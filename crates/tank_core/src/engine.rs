@@ -5,10 +5,12 @@ use crate::{
     rng::SimSeed,
     systems,
     types::{
-        EventCause, EventKind, EventSeverity, PlayerAction, SimError, SimEvent, TankSnapshot,
-        TankState,
+        BudgetDelta, BudgetLedger, BudgetSnapshot, EventCause, EventKind, EventSeverity,
+        PlayerAction, SimError, SimEvent, TankSnapshot, TankState, TickBudgetRecord,
     },
 };
+
+const BUDGET_GUARD_TOLERANCE_MG: f64 = 1e-6;
 
 pub trait SimulationEngine {
     fn apply_action(&mut self, action: PlayerAction) -> Result<(), SimError>;
@@ -21,6 +23,7 @@ pub trait SimulationEngine {
 pub struct Engine {
     state: TankState,
     queued_actions: VecDeque<PlayerAction>,
+    budget_ledger: Option<BudgetLedger>,
 }
 
 impl Engine {
@@ -28,6 +31,7 @@ impl Engine {
         Self {
             state: TankState::new(seed),
             queued_actions: VecDeque::new(),
+            budget_ledger: None,
         }
     }
 
@@ -35,6 +39,7 @@ impl Engine {
         Self {
             state,
             queued_actions: queued_actions.into(),
+            budget_ledger: None,
         }
     }
 
@@ -42,7 +47,25 @@ impl Engine {
         self.queued_actions.iter().cloned().collect()
     }
 
+    pub fn enable_budget_tracking(&mut self) {
+        if self.budget_ledger.is_none() {
+            self.budget_ledger = Some(BudgetLedger::default());
+        }
+    }
+
+    pub fn disable_budget_tracking(&mut self) {
+        self.budget_ledger = None;
+    }
+
+    pub fn budget_ledger(&self) -> Option<&BudgetLedger> {
+        self.budget_ledger.as_ref()
+    }
+
     fn step_one_hour(&mut self) -> Result<(), SimError> {
+        let mut tick = self
+            .budget_ledger
+            .as_ref()
+            .map(|ledger| TickBudgetRecord::start(&self.state, ledger.ticks.len()));
         let actions_slice: Vec<_> = self.queued_actions.iter().cloned().collect();
         // Validate all queued actions (covers from_parts callers that bypass apply_action).
         let mut available_shrimp = self.state.animal.adults_count as i64;
@@ -68,11 +91,18 @@ impl Engine {
         systems::water_change::validate_water_changes(&self.state, &actions_slice)?;
 
         while let Some(action) = self.queued_actions.pop_front() {
-            self.process_action(action);
+            let label = action_budget_label(&action);
+            self.maybe_record_stage_with_explicit_budget(
+                &mut tick,
+                label,
+                move |engine, tracking| ((), engine.process_action(action, tracking)),
+            );
         }
 
         // Step 4: update water temperature from ambient and heater
-        systems::temperature::step_temperature(&mut self.state);
+        self.maybe_record_stage(&mut tick, "system:temperature", |engine| {
+            systems::temperature::step_temperature(&mut engine.state);
+        });
 
         // Step 5: compute light state for the current hour.
         let light_on = self.state.hardware.light.enabled
@@ -86,48 +116,99 @@ impl Engine {
         // This runs between light-state resolution and chemistry/DO/event phases.
         // Nitrification O2 consumption and alkalinity depletion are handled
         // internally by the nitrogen cycle system.
-        let _nc_output = systems::nitrogen_cycle::step_nitrogen_cycle(&mut self.state);
+        self.maybe_record_stage(&mut tick, "system:nitrogen_cycle", |engine| {
+            let _ = systems::nitrogen_cycle::step_nitrogen_cycle(&mut engine.state);
+        });
 
         // Step 9: update DIC, alkalinity, and pH.
-        systems::chemistry::step_hourly_chemistry(&mut self.state, light_on);
+        self.maybe_record_stage(&mut tick, "system:chemistry", |engine| {
+            systems::chemistry::step_hourly_chemistry(&mut engine.state, light_on);
+        });
 
         // Step 10 / 11-partial: update dissolved oxygen with background respiration and
         // light-driven photosynthetic support from existing biomass.
-        systems::dissolved_oxygen::step_dissolved_oxygen(&mut self.state, light_on);
+        self.maybe_record_stage_with_explicit_budget(
+            &mut tick,
+            "system:dissolved_oxygen",
+            move |engine, tracking| {
+                let delta = if tracking {
+                    Some(
+                        systems::dissolved_oxygen::step_dissolved_oxygen_with_budget(
+                            &mut engine.state,
+                            light_on,
+                        ),
+                    )
+                } else {
+                    systems::dissolved_oxygen::step_dissolved_oxygen(&mut engine.state, light_on);
+                    None
+                };
+                ((), delta)
+            },
+        );
 
         // Step 12: hourly shrimp stress accumulation.
-        systems::shrimp::step_hourly_shrimp_stress(&mut self.state);
+        self.maybe_record_stage(&mut tick, "system:shrimp_stress", |engine| {
+            systems::shrimp::step_hourly_shrimp_stress(&mut engine.state);
+        });
 
         // Step 13: emit threshold-based chemistry warnings.
-        systems::events::emit_hourly_threshold_events(&mut self.state);
+        self.maybe_record_stage(&mut tick, "system:hourly_events", |engine| {
+            systems::events::emit_hourly_threshold_events(&mut engine.state);
+        });
 
         self.state.environment.hour_of_day = (self.state.environment.hour_of_day + 1) % 24;
         if self.state.environment.hour_of_day == 0 {
             self.state.environment.day += 1;
             // Daily pipeline
-            self.run_daily_update();
+            self.run_daily_update(&mut tick);
         }
 
-        enforce_invariants(&mut self.state)
+        self.maybe_record_stage(&mut tick, "system:invariants", |engine| {
+            enforce_invariants(&mut engine.state)
+        })?;
+
+        if let Some(tick_record) = tick.as_ref() {
+            enforce_tracked_tick_budget_guard(tick_record)?;
+        }
+
+        if let (Some(ledger), Some(tick)) = (self.budget_ledger.as_mut(), tick) {
+            ledger.push_tick(tick);
+        }
+
+        Ok(())
     }
 
-    fn run_daily_update(&mut self) {
+    fn run_daily_update(&mut self, tick: &mut Option<TickBudgetRecord>) {
         // Daily pipeline: plants → algae → microfauna → stability → shrimp → biofilter
-        systems::plant_growth::step_daily_plants(&mut self.state);
-        systems::algae_growth::step_daily_algae(&mut self.state);
-        systems::microfauna::step_daily_microfauna(&mut self.state);
+        self.maybe_record_stage(tick, "system:daily_plants", |engine| {
+            systems::plant_growth::step_daily_plants(&mut engine.state);
+        });
+        self.maybe_record_stage(tick, "system:daily_algae", |engine| {
+            systems::algae_growth::step_daily_algae(&mut engine.state);
+        });
+        self.maybe_record_stage(tick, "system:daily_microfauna", |engine| {
+            systems::microfauna::step_daily_microfauna(&mut engine.state);
+        });
 
         // Update stability metrics before shrimp so that same-day chemistry
         // swings (water changes, temperature shifts) are reflected in the
         // instability_index that shrimp condition/mortality reads.
-        systems::shrimp::update_stability_tracker(&mut self.state);
+        self.maybe_record_stage(tick, "system:stability_tracker", |engine| {
+            systems::shrimp::update_stability_tracker(&mut engine.state);
+        });
 
-        systems::shrimp::step_daily_shrimp(&mut self.state);
-        systems::nitrogen_cycle::update_daily_filter_clogging(&mut self.state);
+        self.maybe_record_stage(tick, "system:daily_shrimp", |engine| {
+            systems::shrimp::step_daily_shrimp(&mut engine.state);
+        });
+        self.maybe_record_stage(tick, "system:daily_filter_clogging", |engine| {
+            systems::nitrogen_cycle::update_daily_filter_clogging(&mut engine.state);
+        });
 
         // Biofilter maturity summary update
         let maturity_delta =
-            systems::nitrogen_cycle::update_daily_biofilter_maturity(&mut self.state);
+            self.maybe_record_stage(tick, "system:daily_biofilter_maturity", |engine| {
+                systems::nitrogen_cycle::update_daily_biofilter_maturity(&mut engine.state)
+            });
         if maturity_delta > 0.005 {
             self.push_event(
                 EventSeverity::Info,
@@ -152,7 +233,54 @@ impl Engine {
         }
     }
 
-    fn process_action(&mut self, action: PlayerAction) {
+    fn maybe_record_stage<F, R>(
+        &mut self,
+        tick: &mut Option<TickBudgetRecord>,
+        label: &'static str,
+        stage: F,
+    ) -> R
+    where
+        F: FnOnce(&mut Self) -> R,
+    {
+        let before = tick
+            .as_ref()
+            .map(|_| BudgetSnapshot::from_state(&self.state));
+        let result = stage(self);
+        if let (Some(tick), Some(before)) = (tick.as_mut(), before) {
+            let after = BudgetSnapshot::from_state(&self.state);
+            let delta = BudgetDelta::from_snapshots(&before, &after);
+            tick.record_stage(label, before.totals, after.totals, delta);
+        }
+        result
+    }
+
+    fn maybe_record_stage_with_explicit_budget<F, R>(
+        &mut self,
+        tick: &mut Option<TickBudgetRecord>,
+        label: &'static str,
+        stage: F,
+    ) -> R
+    where
+        F: FnOnce(&mut Self, bool) -> (R, Option<BudgetDelta>),
+    {
+        let before = tick
+            .as_ref()
+            .map(|_| BudgetSnapshot::from_state(&self.state));
+        let (result, explicit_delta) = stage(self, tick.is_some());
+        if let (Some(tick), Some(before)) = (tick.as_mut(), before) {
+            let after = BudgetSnapshot::from_state(&self.state);
+            let delta =
+                explicit_delta.unwrap_or_else(|| BudgetDelta::from_snapshots(&before, &after));
+            tick.record_stage(label, before.totals, after.totals, delta);
+        }
+        result
+    }
+
+    fn process_action(
+        &mut self,
+        action: PlayerAction,
+        tracking_budget: bool,
+    ) -> Option<BudgetDelta> {
         match action {
             PlayerAction::Feed { grams } => {
                 self.state.detritus.particulate_organics_g_total += grams;
@@ -162,13 +290,14 @@ impl Engine {
                     vec![EventCause::Overfeeding],
                     format!("Queued feed processed: {grams:.2} g"),
                 );
+                None
             }
             PlayerAction::WaterChangePercent {
                 percent,
                 source_profile_id,
             } => {
                 if percent <= 0.0 {
-                    return;
+                    return None;
                 }
                 // Profile was pre-validated; look it up (guaranteed to exist).
                 let profile = self
@@ -177,13 +306,29 @@ impl Engine {
                     .get(&source_profile_id)
                     .cloned();
                 if let Some(profile) = profile {
-                    systems::water_change::apply_water_change(&mut self.state, percent, &profile);
+                    let delta = if tracking_budget {
+                        Some(systems::water_change::apply_water_change_with_budget(
+                            &mut self.state,
+                            percent,
+                            &profile,
+                        ))
+                    } else {
+                        systems::water_change::apply_water_change(
+                            &mut self.state,
+                            percent,
+                            &profile,
+                        );
+                        None
+                    };
                     self.push_event(
                         EventSeverity::Info,
                         EventKind::StabilityImproving,
                         vec![EventCause::WaterChange],
                         format!("Water change processed: {percent:.1}% with {source_profile_id}"),
                     );
+                    delta
+                } else {
+                    None
                 }
             }
             PlayerAction::TrimPlants { fraction } => {
@@ -193,11 +338,17 @@ impl Engine {
                     plant.biomass_g -= trimmed;
                     trimmed_biomass_g += trimmed;
                 }
-                self.state.detritus.fine_detritus_g_total += trimmed_biomass_g;
+                self.state.detritus.fine_detritus_g_total +=
+                    systems::plant_growth::plant_detrital_mass_g(
+                        trimmed_biomass_g,
+                        self.state.process_params.feed_n_to_c_ratio,
+                    );
+                None
             }
             PlayerAction::SiphonDetritus { fraction } => {
                 self.state.detritus.particulate_organics_g_total *= 1.0 - fraction;
                 self.state.detritus.fine_detritus_g_total *= 1.0 - fraction;
+                None
             }
             PlayerAction::CleanFilter { intensity } => {
                 let current_cleanliness =
@@ -219,32 +370,40 @@ impl Engine {
                     vec![EventCause::FilterMaintenance],
                     format!("Filter cleaned at intensity {intensity:.2}"),
                 );
+                None
             }
             PlayerAction::AddShrimp { count } => {
                 self.state.animal.adults_count =
                     self.state.animal.adults_count.saturating_add(count);
+                None
             }
             PlayerAction::RemoveShrimp { count } => {
                 self.state.animal.adults_count =
                     self.state.animal.adults_count.saturating_sub(count);
                 // Preserve berried_females_count <= adults_count (also trims egg cohorts)
                 self.state.animal.clamp_berried_to_adults();
+                None
             }
             PlayerAction::ChangePhotoperiod { hours } => {
                 self.state.hardware.light.photoperiod_hours = hours;
+                None
             }
             PlayerAction::ChangeLightIntensity { intensity_index } => {
                 self.state.hardware.light.intensity_index = intensity_index;
+                None
             }
             PlayerAction::ChangeHeaterSetpoint { setpoint_c } => {
                 self.state.hardware.heater.setpoint_c = setpoint_c;
+                None
             }
             PlayerAction::ChangeAmbientTemperature { target_c } => {
                 self.state.environment.ambient_temp_c = target_c;
+                None
             }
             PlayerAction::ChangeAeration { enabled, intensity } => {
                 self.state.hardware.aeration.enabled = enabled;
                 self.state.hardware.aeration.intensity = intensity;
+                None
             }
         }
     }
@@ -314,4 +473,73 @@ impl SimulationEngine for Engine {
     fn full_state(&self) -> &TankState {
         &self.state
     }
+}
+
+fn action_budget_label(action: &PlayerAction) -> &'static str {
+    match action {
+        PlayerAction::Feed { .. } => "action:feed",
+        PlayerAction::WaterChangePercent { .. } => "action:water_change",
+        PlayerAction::TrimPlants { .. } => "action:trim_plants",
+        PlayerAction::SiphonDetritus { .. } => "action:siphon_detritus",
+        PlayerAction::CleanFilter { .. } => "action:clean_filter",
+        PlayerAction::AddShrimp { .. } => "action:add_shrimp",
+        PlayerAction::RemoveShrimp { .. } => "action:remove_shrimp",
+        PlayerAction::ChangePhotoperiod { .. } => "action:change_photoperiod",
+        PlayerAction::ChangeLightIntensity { .. } => "action:change_light_intensity",
+        PlayerAction::ChangeHeaterSetpoint { .. } => "action:change_heater_setpoint",
+        PlayerAction::ChangeAmbientTemperature { .. } => "action:change_ambient_temperature",
+        PlayerAction::ChangeAeration { .. } => "action:change_aeration",
+    }
+}
+
+fn enforce_tracked_tick_budget_guard(tick: &TickBudgetRecord) -> Result<(), SimError> {
+    if tick_has_closed_system_nitrogen(tick)
+        && tick.net_delta.nitrogen.net_mg().abs() > BUDGET_GUARD_TOLERANCE_MG
+    {
+        return Err(SimError::BudgetImbalance {
+            element: "nitrogen",
+            delta_mg: tick.net_delta.nitrogen.net_mg(),
+            tick_index: tick.tick_index,
+            day: tick.day,
+            hour: tick.hour,
+        });
+    }
+
+    if tick_has_closed_system_carbon(tick)
+        && tick.net_delta.carbon.net_mg().abs() > BUDGET_GUARD_TOLERANCE_MG
+    {
+        return Err(SimError::BudgetImbalance {
+            element: "carbon",
+            delta_mg: tick.net_delta.carbon.net_mg(),
+            tick_index: tick.tick_index,
+            day: tick.day,
+            hour: tick.hour,
+        });
+    }
+
+    Ok(())
+}
+
+fn tick_has_closed_system_nitrogen(tick: &TickBudgetRecord) -> bool {
+    !tick.entries.iter().any(|entry| {
+        matches!(
+            entry.label.as_str(),
+            "action:feed"
+                | "action:water_change"
+                | "action:siphon_detritus"
+                | "action:clean_filter"
+                | "action:add_shrimp"
+                | "action:remove_shrimp"
+        )
+    })
+}
+
+fn tick_has_closed_system_carbon(tick: &TickBudgetRecord) -> bool {
+    tick_has_closed_system_nitrogen(tick)
+        && tick
+            .entries
+            .iter()
+            .find(|entry| entry.label == "system:chemistry")
+            .map(|entry| entry.delta.carbon.net_mg().abs() <= BUDGET_GUARD_TOLERANCE_MG)
+            .unwrap_or(true)
 }

@@ -1,11 +1,17 @@
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 
 use crate::{
     engine::{Engine, SimulationEngine},
     types::{PlayerAction, SimError, TankState},
 };
 
-pub const SCHEMA_VERSION: u32 = 2;
+const LEGACY_SCHEMA_VERSION: u32 = 2;
+
+// Schema 3 writes net-water chemistry semantics. Schema 2 saves are migrated
+// on load by rescaling dissolved totals from the old gross-volume basis onto
+// the canonical net-water volume derived from geometry + substrate.
+pub const SCHEMA_VERSION: u32 = 3;
 pub const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -36,15 +42,27 @@ impl SaveFile {
     }
 
     pub fn from_json(json: &str) -> Result<Self, SimError> {
-        let save: Self = serde_json::from_str(json)
+        let value: Value = serde_json::from_str(json)
             .map_err(|error| SimError::Deserialization(error.to_string()))?;
-        if save.schema_version != SCHEMA_VERSION {
-            return Err(SimError::SchemaVersionMismatch {
+        let stability_tracker_present = has_serialized_stability_tracker(&value);
+        let mut save: Self = serde_json::from_value(value)
+            .map_err(|error| SimError::Deserialization(error.to_string()))?;
+        match save.schema_version {
+            SCHEMA_VERSION => {
+                reseed_stability_tracker_if_missing(&mut save.state, stability_tracker_present);
+                Ok(save)
+            }
+            LEGACY_SCHEMA_VERSION => {
+                migrate_schema_v2_to_v3(&mut save.state);
+                reseed_stability_tracker_if_missing(&mut save.state, stability_tracker_present);
+                save.schema_version = SCHEMA_VERSION;
+                Ok(save)
+            }
+            actual => Err(SimError::SchemaVersionMismatch {
                 expected: SCHEMA_VERSION,
-                actual: save.schema_version,
-            });
+                actual,
+            }),
         }
-        Ok(save)
     }
 
     pub fn into_engine(self) -> Result<Engine, SimError> {
@@ -60,5 +78,26 @@ impl SaveFile {
             engine.apply_action(action)?;
         }
         Ok(engine)
+    }
+}
+
+fn migrate_schema_v2_to_v3(state: &mut TankState) {
+    let gross_volume_l = state.geometry.gross_water_volume_l();
+    let net_volume_l = state.water_volume_l();
+    state
+        .water
+        .rescale_totals_for_volume(gross_volume_l, net_volume_l);
+}
+
+fn has_serialized_stability_tracker(value: &Value) -> bool {
+    value
+        .get("state")
+        .and_then(|state| state.get("stability_tracker"))
+        .is_some()
+}
+
+fn reseed_stability_tracker_if_missing(state: &mut TankState, stability_tracker_present: bool) {
+    if !stability_tracker_present {
+        state.reseed_stability_tracker();
     }
 }

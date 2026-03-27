@@ -1,7 +1,13 @@
 use crate::systems::chemistry::compute_nh3_mg_l;
 use crate::types::{
-    EggCohort, EventCause, EventKind, EventSeverity, ShrimpRuntimeParams, TankState,
+    algae_carbon_mg, algae_nitrogen_mg, detritus_carbon_mg, detritus_nitrogen_mg,
+    live_biomass_carbon_mg, live_biomass_detrital_mass_g, live_biomass_nitrogen_mg, EggCohort,
+    EventCause, EventKind, EventSeverity, ShrimpRuntimeParams, TankState, ADULT_SHRIMP_BIOMASS_G,
+    JUVENILE_SHRIMP_BIOMASS_G,
 };
+
+const SHRIMP_MINERALIZED_WASTE_FRACTION: f64 = 0.35;
+const JUVENILES_PER_CLUTCH: u32 = 25;
 
 // ── Hourly ──────────────────────────────────────────────────────────────────
 
@@ -13,15 +19,16 @@ pub fn step_hourly_shrimp_stress(state: &mut TankState) {
         return;
     }
 
-    let volume_l = state.geometry.water_volume_l();
+    let chemistry = state.concentrations();
+    let volume_l = chemistry.volume_l();
     if volume_l <= f64::EPSILON {
         return;
     }
 
-    let tan_mg_l = state.water.ammonia_total_mg_n_total / volume_l;
+    let tan_mg_l = chemistry.tan_mg_n_per_l();
     let nh3_mg_l = compute_nh3_mg_l(tan_mg_l, state.water.ph, state.water.temperature_c);
-    let nitrite_mg_l = state.water.nitrite_mg_n_total / volume_l;
-    let do_mg_l = state.water.dissolved_oxygen_mg_total / volume_l;
+    let nitrite_mg_l = chemistry.nitrite_mg_n_per_l();
+    let do_mg_l = chemistry.do_mg_per_l();
     let temp = state.water.temperature_c;
 
     // NH3 stress (threshold 0.02 mg/L, stronger than TAN alone)
@@ -62,32 +69,30 @@ pub fn step_daily_shrimp(state: &mut TankState) {
         return;
     }
 
-    let volume_l = state.geometry.water_volume_l();
+    let volume_l = state.water_volume_l();
     if volume_l <= f64::EPSILON {
         reset_hourly_accumulators(state);
         return;
     }
 
-    shrimp_feeding(state, volume_l);
-    update_condition(state, volume_l);
-    update_molt_stress(state, volume_l);
+    shrimp_feeding(state);
+    update_condition(state);
+    update_molt_stress(state);
     update_reproductive_readiness(state);
     spawning(state);
     egg_development(state);
     juvenile_recruitment(state);
     mortality(state);
-    emit_molt_stress_warning(state, volume_l);
+    emit_molt_stress_warning(state);
 
     reset_hourly_accumulators(state);
 }
 
 /// Updates the stability tracker at the end of each daily cycle.
 pub fn update_stability_tracker(state: &mut TankState) {
-    let volume_l = state.geometry.water_volume_l().max(f64::EPSILON);
-    let ca_mg_l = state.water.calcium_mg_total / volume_l;
-    let mg_mg_l = state.water.magnesium_mg_total / volume_l;
-    let gh_d = ((2.497 * ca_mg_l) + (4.118 * mg_mg_l)) / 17.848;
-    let do_mg_l = state.water.dissolved_oxygen_mg_total / volume_l;
+    let chemistry = state.concentrations();
+    let gh_d = chemistry.gh_d();
+    let do_mg_l = chemistry.do_mg_per_l();
 
     let tracker = &mut state.stability_tracker;
 
@@ -116,7 +121,7 @@ pub fn update_stability_tracker(state: &mut TankState) {
 
 // ── Private helpers ─────────────────────────────────────────────────────────
 
-fn shrimp_feeding(state: &mut TankState, _volume_l: f64) {
+fn shrimp_feeding(state: &mut TankState) {
     let adults = state.animal.adults_count as f64;
     let juveniles = state.animal.juveniles_count as f64;
     let total_feeding_units = adults + juveniles * 0.3;
@@ -125,6 +130,7 @@ fn shrimp_feeding(state: &mut TankState, _volume_l: f64) {
         return;
     }
 
+    let n_to_c_ratio = state.process_params.feed_n_to_c_ratio;
     let rate = state
         .process_params
         .shrimp_periphyton_grazing_g_per_shrimp_per_day;
@@ -137,6 +143,7 @@ fn shrimp_feeding(state: &mut TankState, _volume_l: f64) {
     let periph_consumed = food_demand.min(max_periph).max(0.0);
     state.algae.periphyton_biomass_g =
         (state.algae.periphyton_biomass_g - periph_consumed).max(0.0);
+    route_algae_food_to_waste(state, periph_consumed, n_to_c_ratio);
 
     // Shrimp also eat fine detritus (biofilm, decomposing organic matter)
     let detritus_demand = total_feeding_units * rate * grazing_access_factor;
@@ -144,19 +151,19 @@ fn shrimp_feeding(state: &mut TankState, _volume_l: f64) {
     let detritus_consumed = detritus_demand.min(max_detritus).max(0.0);
     state.detritus.fine_detritus_g_total =
         (state.detritus.fine_detritus_g_total - detritus_consumed).max(0.0);
+    route_detritus_food_to_waste(state, detritus_consumed, n_to_c_ratio);
     state.animal.daily_food_consumed_g = periph_consumed + detritus_consumed;
 }
 
-fn update_condition(state: &mut TankState, volume_l: f64) {
-    let tan_mg_l = state.water.ammonia_total_mg_n_total / volume_l;
+fn update_condition(state: &mut TankState) {
+    let chemistry = state.concentrations();
+    let tan_mg_l = chemistry.tan_mg_n_per_l();
     let nh3_mg_l = compute_nh3_mg_l(tan_mg_l, state.water.ph, state.water.temperature_c);
-    let nitrite_mg_l = state.water.nitrite_mg_n_total / volume_l;
-    let do_mg_l = state.water.dissolved_oxygen_mg_total / volume_l;
+    let nitrite_mg_l = chemistry.nitrite_mg_n_per_l();
+    let do_mg_l = chemistry.do_mg_per_l();
     let temp = state.water.temperature_c;
 
-    let ca_mg_l = state.water.calcium_mg_total / volume_l;
-    let mg_mg_l = state.water.magnesium_mg_total / volume_l;
-    let gh_d = ((2.497 * ca_mg_l) + (4.118 * mg_mg_l)) / 17.848;
+    let gh_d = chemistry.gh_d();
 
     let total_feeding_units =
         state.animal.adults_count as f64 + state.animal.juveniles_count as f64 * 0.3;
@@ -202,10 +209,8 @@ fn update_condition(state: &mut TankState, volume_l: f64) {
     state.animal.condition_index = state.animal.condition_index.clamp(0.0, 1.0);
 }
 
-fn update_molt_stress(state: &mut TankState, volume_l: f64) {
-    let ca_mg_l = state.water.calcium_mg_total / volume_l;
-    let mg_mg_l = state.water.magnesium_mg_total / volume_l;
-    let gh_d = ((2.497 * ca_mg_l) + (4.118 * mg_mg_l)) / 17.848;
+fn update_molt_stress(state: &mut TankState) {
+    let gh_d = state.concentrations().gh_d();
     let params = &state.shrimp_params;
 
     let gh_stress = if gh_d < params.gh_min_d {
@@ -278,10 +283,7 @@ fn spawning(state: &mut TankState) {
     let f_condition = state.animal.condition_index;
     let f_stability = (1.0 - state.stability_tracker.instability_index).clamp(0.0, 1.0);
 
-    let volume_l = state.geometry.water_volume_l().max(f64::EPSILON);
-    let ca_mg_l = state.water.calcium_mg_total / volume_l;
-    let mg_mg_l = state.water.magnesium_mg_total / volume_l;
-    let gh_d = ((2.497 * ca_mg_l) + (4.118 * mg_mg_l)) / 17.848;
+    let gh_d = state.concentrations().gh_d();
     let f_mineral = gh_mineral_factor(gh_d, params);
 
     let p_spawn = params.base_spawn_rate * f_temp * f_condition * f_stability * f_mineral;
@@ -325,8 +327,8 @@ fn egg_development(state: &mut TankState) {
         }
     }
 
-    let volume_l = state.geometry.water_volume_l().max(f64::EPSILON);
-    let do_mg_l = state.water.dissolved_oxygen_mg_total / volume_l;
+    let chemistry = state.concentrations();
+    let do_mg_l = chemistry.do_mg_per_l();
     let temp = state.water.temperature_c;
     let params = &state.shrimp_params;
 
@@ -335,9 +337,7 @@ fn egg_development(state: &mut TankState) {
     let f_temp = temp_repro_factor(temp, params);
     let f_stability = (1.0 - state.stability_tracker.instability_index).clamp(0.0, 1.0);
 
-    let ca_mg_l = state.water.calcium_mg_total / volume_l;
-    let mg_mg_l = state.water.magnesium_mg_total / volume_l;
-    let gh_d = ((2.497 * ca_mg_l) + (4.118 * mg_mg_l)) / 17.848;
+    let gh_d = chemistry.gh_d();
     let f_mineral = gh_mineral_factor(gh_d, params);
 
     let p_hatch =
@@ -346,6 +346,7 @@ fn egg_development(state: &mut TankState) {
     let egg_duration = params.egg_duration_days as f64;
     let mut total_successful = 0u32;
     let mut total_failed = 0u32;
+    let mut total_resource_limited = 0u32;
     let mut resolved_berried = 0u32;
 
     // Advance each cohort; resolve only those that have reached duration
@@ -359,7 +360,11 @@ fn egg_development(state: &mut TankState) {
 
             for _ in 0..cohort.count {
                 if state.rng.next_f64() < p_hatch {
-                    total_successful += 1;
+                    if fund_hatched_clutch_from_water(state) {
+                        total_successful += 1;
+                    } else {
+                        total_resource_limited += 1;
+                    }
                 } else {
                     total_failed += 1;
                 }
@@ -371,9 +376,8 @@ fn egg_development(state: &mut TankState) {
     }
 
     // Successful hatches produce juveniles (~25 per clutch for Neocaridina)
-    let juveniles_per_clutch = 25u32;
     if total_successful > 0 {
-        state.animal.juveniles_count += total_successful * juveniles_per_clutch;
+        state.animal.juveniles_count += total_successful * JUVENILES_PER_CLUTCH;
     }
 
     // Only resolved clutches leave berried_females_count
@@ -382,7 +386,7 @@ fn egg_development(state: &mut TankState) {
         .berried_females_count
         .saturating_sub(resolved_berried);
 
-    if total_failed > 0 {
+    if total_failed > 0 || total_resource_limited > 0 {
         // Failure-mode invariant: on hatch failure, juveniles_count does NOT increase
         let mut causes = Vec::new();
         if f_oxygen < 0.6 {
@@ -397,6 +401,9 @@ fn egg_development(state: &mut TankState) {
         if f_stability < 0.6 {
             causes.push(EventCause::ChemistryInstability);
         }
+        if total_resource_limited > 0 {
+            causes.push(EventCause::Starvation);
+        }
         if causes.is_empty() {
             causes.push(EventCause::PoorCondition);
         }
@@ -406,7 +413,10 @@ fn egg_development(state: &mut TankState) {
             EventSeverity::Warning,
             EventKind::EggFailure,
             causes,
-            format!("{total_failed} clutch(es) failed to hatch"),
+            format!(
+                "{} clutch(es) failed to hatch",
+                total_failed + total_resource_limited
+            ),
         );
     }
 
@@ -430,11 +440,24 @@ fn juvenile_recruitment(state: &mut TankState) {
     // or mature too fast (max(1)). The fractional remainder carries over to
     // the next day.
     state.animal.maturation_accum += state.animal.juveniles_count as f64 * maturation_rate;
-    let maturing = (state.animal.maturation_accum.floor() as u32).min(state.animal.juveniles_count);
-    state.animal.maturation_accum -= maturing as f64;
+    let candidate_maturing =
+        (state.animal.maturation_accum.floor() as u32).min(state.animal.juveniles_count);
+    state.animal.maturation_accum -= candidate_maturing as f64;
 
-    state.animal.juveniles_count -= maturing;
-    state.animal.adults_count += maturing;
+    let growth_biomass_g = (ADULT_SHRIMP_BIOMASS_G - JUVENILE_SHRIMP_BIOMASS_G).max(0.0);
+    let mut funded_maturing = 0u32;
+    for _ in 0..candidate_maturing {
+        if fund_live_shrimp_biomass_from_water(state, growth_biomass_g) {
+            funded_maturing += 1;
+        } else {
+            break;
+        }
+    }
+
+    let unfunded_maturing = candidate_maturing.saturating_sub(funded_maturing);
+    state.animal.maturation_accum += f64::from(unfunded_maturing);
+    state.animal.juveniles_count -= funded_maturing;
+    state.animal.adults_count += funded_maturing;
 }
 
 fn mortality(state: &mut TankState) {
@@ -467,6 +490,8 @@ fn mortality(state: &mut TankState) {
         }
     }
 
+    route_dead_shrimp_to_detritus(state, adult_deaths, juv_deaths);
+
     state.animal.adults_count = state.animal.adults_count.saturating_sub(adult_deaths);
 
     // Scale maturation_accum so dead juveniles' progress doesn't leak to survivors.
@@ -480,15 +505,73 @@ fn mortality(state: &mut TankState) {
     state.animal.clamp_berried_to_adults();
 }
 
-fn emit_molt_stress_warning(state: &mut TankState, volume_l: f64) {
+fn route_dead_shrimp_to_detritus(state: &mut TankState, adult_deaths: u32, juv_deaths: u32) {
+    if adult_deaths == 0 && juv_deaths == 0 {
+        return;
+    }
+
+    let dead_biomass_g = (f64::from(adult_deaths) * ADULT_SHRIMP_BIOMASS_G)
+        + (f64::from(juv_deaths) * JUVENILE_SHRIMP_BIOMASS_G);
+    state.detritus.fine_detritus_g_total +=
+        live_biomass_detrital_mass_g(dead_biomass_g, state.process_params.feed_n_to_c_ratio);
+}
+
+fn fund_hatched_clutch_from_water(state: &mut TankState) -> bool {
+    fund_live_shrimp_biomass_from_water(
+        state,
+        f64::from(JUVENILES_PER_CLUTCH) * JUVENILE_SHRIMP_BIOMASS_G,
+    )
+}
+
+fn withdraw_from_preferred_pools(preferred: &mut f64, fallback: &mut f64, amount_mg: f64) {
+    let preferred_withdrawal = preferred.min(amount_mg);
+    *preferred -= preferred_withdrawal;
+    let remaining = amount_mg - preferred_withdrawal;
+    if remaining > f64::EPSILON {
+        *fallback = (*fallback - remaining).max(0.0);
+    }
+}
+
+fn fund_live_shrimp_biomass_from_water(state: &mut TankState, biomass_g: f64) -> bool {
+    if biomass_g <= f64::EPSILON {
+        return true;
+    }
+
+    let n_to_c_ratio = state.process_params.feed_n_to_c_ratio;
+    let required_nitrogen_mg = live_biomass_nitrogen_mg(biomass_g, n_to_c_ratio);
+    let required_carbon_mg = live_biomass_carbon_mg(biomass_g, n_to_c_ratio);
+    let available_nitrogen_mg =
+        state.water.dissolved_organic_nitrogen_mg_n_total + state.water.ammonia_total_mg_n_total;
+    let available_carbon_mg = state.water.dissolved_organic_carbon_mg_c_total
+        + state.water.dissolved_inorganic_carbon_mg_c_total;
+
+    if available_nitrogen_mg + f64::EPSILON < required_nitrogen_mg
+        || available_carbon_mg + f64::EPSILON < required_carbon_mg
+    {
+        return false;
+    }
+
+    withdraw_from_preferred_pools(
+        &mut state.water.dissolved_organic_nitrogen_mg_n_total,
+        &mut state.water.ammonia_total_mg_n_total,
+        required_nitrogen_mg,
+    );
+    withdraw_from_preferred_pools(
+        &mut state.water.dissolved_organic_carbon_mg_c_total,
+        &mut state.water.dissolved_inorganic_carbon_mg_c_total,
+        required_carbon_mg,
+    );
+
+    true
+}
+
+fn emit_molt_stress_warning(state: &mut TankState) {
     if state.animal.molt_stress_index <= 0.6 {
         return;
     }
 
     let mut causes = Vec::new();
-    let ca_mg_l = state.water.calcium_mg_total / volume_l;
-    let mg_mg_l = state.water.magnesium_mg_total / volume_l;
-    let gh_d = ((2.497 * ca_mg_l) + (4.118 * mg_mg_l)) / 17.848;
+    let gh_d = state.concentrations().gh_d();
 
     if gh_d < state.shrimp_params.gh_min_d {
         causes.push(EventCause::LowMinerals);
@@ -522,6 +605,43 @@ fn reset_hourly_accumulators(state: &mut TankState) {
     state.animal.hourly_heat_stress_accum = 0.0;
     state.animal.hourly_instability_stress_accum = 0.0;
     state.animal.daily_food_consumed_g = 0.0;
+}
+
+fn route_algae_food_to_waste(state: &mut TankState, biomass_g: f64, n_to_c_ratio: f64) {
+    if biomass_g <= f64::EPSILON {
+        return;
+    }
+
+    route_food_to_waste_pools(
+        state,
+        algae_nitrogen_mg(biomass_g),
+        algae_carbon_mg(biomass_g, n_to_c_ratio),
+    );
+}
+
+fn route_detritus_food_to_waste(state: &mut TankState, mass_g: f64, n_to_c_ratio: f64) {
+    if mass_g <= f64::EPSILON {
+        return;
+    }
+
+    route_food_to_waste_pools(
+        state,
+        detritus_nitrogen_mg(mass_g, n_to_c_ratio),
+        detritus_carbon_mg(mass_g, n_to_c_ratio),
+    );
+}
+
+fn route_food_to_waste_pools(state: &mut TankState, nitrogen_mg: f64, carbon_mg: f64) {
+    if nitrogen_mg <= f64::EPSILON && carbon_mg <= f64::EPSILON {
+        return;
+    }
+
+    let dissolved_fraction = 1.0 - SHRIMP_MINERALIZED_WASTE_FRACTION;
+    state.water.ammonia_total_mg_n_total += nitrogen_mg * SHRIMP_MINERALIZED_WASTE_FRACTION;
+    state.water.dissolved_organic_nitrogen_mg_n_total += nitrogen_mg * dissolved_fraction;
+    state.water.dissolved_inorganic_carbon_mg_c_total +=
+        carbon_mg * SHRIMP_MINERALIZED_WASTE_FRACTION;
+    state.water.dissolved_organic_carbon_mg_c_total += carbon_mg * dissolved_fraction;
 }
 
 // ── Factor functions ────────────────────────────────────────────────────────

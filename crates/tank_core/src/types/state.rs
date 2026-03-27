@@ -5,10 +5,10 @@ use serde::{Deserialize, Serialize};
 use crate::rng::{SimRng, SimSeed};
 
 use super::{
-    AlgaeState, AnimalState, DetritusState, EnvironmentState, FilterState, HardwareState,
-    MicrobeState, MicrofaunaState, PlantGuild, PlantGuildState, ProcessParams, ShrimpRuntimeParams,
-    SimEvent, SourceWaterProfile, StabilityTracker, SubstrateKind, SubstrateLayerState,
-    TankGeometry, WaterState,
+    AlgaeState, AnimalState, BudgetTotals, ConcentrationView, DetritusState, EnvironmentState,
+    FilterState, HardwareState, MicrobeState, MicrofaunaState, PlantGuild, PlantGuildState,
+    ProcessParams, ShrimpRuntimeParams, SimEvent, SourceWaterProfile, StabilityTracker,
+    SubstrateKind, SubstrateLayerState, TankGeometry, WaterState,
 };
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Default)]
@@ -51,13 +51,22 @@ pub struct TankState {
 impl TankState {
     pub fn new(seed: SimSeed) -> Self {
         let geometry = TankGeometry::default();
+        let substrate_layers = vec![SubstrateLayerState::default()];
+        let water = WaterState::default_for_volume_l(
+            geometry.water_volume_l_with_substrate_depth(
+                substrate_layers
+                    .iter()
+                    .map(|layer| layer.depth_cm.max(0.0))
+                    .sum(),
+            ),
+        );
         let mut state = Self {
             meta: SimMeta::default(),
             geometry: geometry.clone(),
             environment: EnvironmentState::default(),
             hardware: HardwareState::default(),
-            water: WaterState::default_for_geometry(&geometry),
-            substrate_layers: vec![SubstrateLayerState::default()],
+            water,
+            substrate_layers,
             filter_state: FilterState::default(),
             plant_guilds: vec![
                 PlantGuildState::default(),
@@ -86,15 +95,13 @@ impl TankState {
         };
         // Seed stability baseline from the freshly built water state so the
         // first daily update does not register a false chemistry swing.
-        let volume_l = state.geometry.water_volume_l();
-        state
-            .stability_tracker
-            .seed_from_water(&state.water, volume_l);
+        state.reseed_stability_tracker();
         state
     }
 
     pub fn seeded_example(seed: SimSeed) -> Self {
         let mut state = Self::new(seed);
+        let old_volume_l = state.water_volume_l();
         state.meta.scenario_id = Some("seeded_example".to_string());
         state.substrate_layers = vec![
             SubstrateLayerState {
@@ -120,6 +127,11 @@ impl TankState {
                 grazing_surface_index: 0.7,
             },
         ];
+        let volume_l = state.water_volume_l();
+        state
+            .water
+            .rescale_totals_for_volume(old_volume_l, volume_l);
+        state.reseed_stability_tracker();
         state
     }
 
@@ -148,10 +160,139 @@ impl TankState {
 
         (weighted_sum / total_depth).clamp(0.0, 1.0)
     }
+
+    pub fn substrate_depth_cm(&self) -> f64 {
+        self.substrate_layers
+            .iter()
+            .map(|layer| layer.depth_cm.max(0.0))
+            .sum()
+    }
+
+    pub fn substrate_volume_l(&self) -> f64 {
+        self.geometry
+            .substrate_displacement_l(self.substrate_depth_cm())
+            .max(0.0)
+    }
+
+    pub fn water_volume_l(&self) -> f64 {
+        self.geometry
+            .water_volume_l_with_substrate_depth(self.substrate_depth_cm())
+            .max(0.0)
+    }
+
+    pub fn substrate_n_mg_n_per_m2(&self) -> f64 {
+        area_density_mg_per_m2(
+            self.substrate_layers
+                .iter()
+                .map(|layer| layer.nutrient_store_mg_n_total)
+                .sum(),
+            self.geometry.footprint_area_m2(),
+        )
+    }
+
+    pub fn substrate_p_mg_p_per_m2(&self) -> f64 {
+        area_density_mg_per_m2(
+            self.substrate_layers
+                .iter()
+                .map(|layer| layer.nutrient_store_mg_p_total)
+                .sum(),
+            self.geometry.footprint_area_m2(),
+        )
+    }
+
+    pub fn reseed_stability_tracker(&mut self) {
+        let volume_l = self.water_volume_l();
+        self.stability_tracker
+            .seed_from_water(&self.water, volume_l);
+    }
+
+    pub fn concentrations(&self) -> ConcentrationView<'_> {
+        self.water.concentration_view(self.water_volume_l())
+    }
+
+    pub fn tan_mg_n_per_l(&self) -> f64 {
+        self.concentrations().tan_mg_n_per_l()
+    }
+
+    pub fn nitrite_mg_n_per_l(&self) -> f64 {
+        self.concentrations().nitrite_mg_n_per_l()
+    }
+
+    pub fn nitrate_mg_n_per_l(&self) -> f64 {
+        self.concentrations().nitrate_mg_n_per_l()
+    }
+
+    pub fn don_mg_n_per_l(&self) -> f64 {
+        self.concentrations().don_mg_n_per_l()
+    }
+
+    pub fn doc_mg_c_per_l(&self) -> f64 {
+        self.concentrations().doc_mg_c_per_l()
+    }
+
+    pub fn dic_mg_c_per_l(&self) -> f64 {
+        self.concentrations().dic_mg_c_per_l()
+    }
+
+    pub fn do_mg_per_l(&self) -> f64 {
+        self.concentrations().do_mg_per_l()
+    }
+
+    pub fn total_nitrogen(&self) -> f64 {
+        BudgetTotals::from_state(self).nitrogen_mg
+    }
+
+    pub fn total_carbon(&self) -> f64 {
+        BudgetTotals::from_state(self).carbon_mg
+    }
+
+    pub fn budget_totals(&self) -> BudgetTotals {
+        BudgetTotals::from_state(self)
+    }
+
+    pub fn phosphate_mg_p_per_l(&self) -> f64 {
+        self.concentrations().phosphate_mg_p_per_l()
+    }
+
+    pub fn alkalinity_meq_per_l(&self) -> f64 {
+        self.concentrations().alkalinity_meq_per_l()
+    }
+
+    pub fn calcium_mg_per_l(&self) -> f64 {
+        self.concentrations().calcium_mg_per_l()
+    }
+
+    pub fn magnesium_mg_per_l(&self) -> f64 {
+        self.concentrations().magnesium_mg_per_l()
+    }
+
+    pub fn gh_d(&self) -> f64 {
+        self.concentrations().gh_d()
+    }
+
+    pub fn kh_d(&self) -> f64 {
+        self.concentrations().kh_d()
+    }
+
+    pub fn tds_mg_per_l(&self) -> f64 {
+        self.concentrations().tds_mg_per_l()
+    }
+
+    pub fn conductivity_us_cm(&self) -> f64 {
+        self.concentrations().conductivity_us_cm()
+    }
 }
 
 impl Default for TankState {
     fn default() -> Self {
         Self::new(SimSeed(0))
+    }
+}
+
+fn area_density_mg_per_m2(total_mg: f64, area_m2: f64) -> f64 {
+    if !total_mg.is_finite() || !area_m2.is_finite() || area_m2 <= f64::EPSILON {
+        0.0
+    } else {
+        (total_mg / area_m2).max(0.0)
     }
 }

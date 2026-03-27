@@ -1,10 +1,25 @@
-use crate::types::{PlantGuild, TankState};
+use crate::systems::chemistry::compute_ph_from_totals;
+use crate::types::{
+    legacy_total_param_to_mg_per_l, legacy_total_param_to_mg_per_m2, plant_carbon_mg,
+    plant_nitrogen_mg, PlantGuild, TankState, PLANT_N_MG_PER_G_BIOMASS,
+};
 
-const PLANT_N_MG_PER_G_GROWTH: f64 = 28.0;
 const PLANT_P_MG_PER_G_GROWTH: f64 = 4.0;
 
 pub fn step_daily_plants(state: &mut TankState) {
-    let surface_area_m2 = (state.geometry.surface_area_cm2() / 10_000.0).max(f64::MIN_POSITIVE);
+    let n_to_c_ratio = state.process_params.feed_n_to_c_ratio;
+    let dic_mg_c_per_l = state.concentrations().dic_mg_c_per_l();
+    let plant_half_saturation_n_mg_n_per_l =
+        legacy_total_param_to_mg_per_l(state.process_params.plant_half_saturation_n_mg_total);
+    let plant_half_saturation_p_mg_p_per_l =
+        legacy_total_param_to_mg_per_l(state.process_params.plant_half_saturation_p_mg_total);
+    let plant_half_saturation_c_mg_c_per_l =
+        legacy_total_param_to_mg_per_l(state.process_params.plant_half_saturation_c_mg_total);
+    let plant_half_saturation_n_mg_n_per_m2 =
+        legacy_total_param_to_mg_per_m2(state.process_params.plant_half_saturation_n_mg_total);
+    let plant_half_saturation_p_mg_p_per_m2 =
+        legacy_total_param_to_mg_per_m2(state.process_params.plant_half_saturation_p_mg_total);
+    let surface_area_m2 = state.geometry.footprint_area_m2().max(f64::MIN_POSITIVE);
     let total_plant_biomass_g: f64 = state.plant_guilds.iter().map(|plant| plant.biomass_g).sum();
     let crowding_index = (total_plant_biomass_g
         / (surface_area_m2
@@ -19,10 +34,7 @@ pub fn step_daily_plants(state: &mut TankState) {
         state.process_params.plant_temp_optimum_c,
         state.process_params.plant_temp_sigma_c,
     );
-    let f_c = half_saturation(
-        state.water.dissolved_inorganic_carbon_mg_c_total,
-        state.process_params.plant_half_saturation_c_mg_total,
-    );
+    let f_c = half_saturation(dic_mg_c_per_l, plant_half_saturation_c_mg_c_per_l);
 
     for index in 0..state.plant_guilds.len() {
         let guild = state.plant_guilds[index].guild;
@@ -33,27 +45,33 @@ pub fn step_daily_plants(state: &mut TankState) {
         state.plant_guilds[index].crowding_index = crowding_index;
         state.plant_guilds[index].habitat_index = habitat_index;
 
-        let water_n = state.water.ammonia_total_mg_n_total + state.water.nitrate_mg_n_total;
-        let water_p = state.water.phosphate_mg_p_total;
-        let substrate_n = total_substrate_n(state);
-        let substrate_p = total_substrate_p(state);
+        let substrate_n = state.substrate_n_mg_n_per_m2();
+        let substrate_p = state.substrate_p_mg_p_per_m2();
         let water_bias = state.plant_guilds[index].water_column_uptake_bias();
         let substrate_bias = state.plant_guilds[index].substrate_uptake_bias();
+        let (tan_mg_n_per_l, nitrate_mg_n_per_l, phosphate_mg_p_per_l) = {
+            let chemistry = state.concentrations();
+            (
+                chemistry.tan_mg_n_per_l(),
+                chemistry.nitrate_mg_n_per_l(),
+                chemistry.phosphate_mg_p_per_l(),
+            )
+        };
         // Normalize biases for the accessibility calculation so presets that
         // sum above 1.0 don't inflate the apparent nutrient availability.
         let bias_sum = (water_bias + substrate_bias).max(f64::MIN_POSITIVE);
         let w_norm = water_bias / bias_sum;
         let s_norm = substrate_bias / bias_sum;
-        let accessible_n = (water_n * w_norm) + (substrate_n * s_norm);
-        let accessible_p = (water_p * w_norm) + (substrate_p * s_norm);
-        let f_n = half_saturation(
-            accessible_n,
-            state.process_params.plant_half_saturation_n_mg_total,
+        let water_n_factor = half_saturation(
+            tan_mg_n_per_l + nitrate_mg_n_per_l,
+            plant_half_saturation_n_mg_n_per_l,
         );
-        let f_p = half_saturation(
-            accessible_p,
-            state.process_params.plant_half_saturation_p_mg_total,
-        );
+        let water_p_factor =
+            half_saturation(phosphate_mg_p_per_l, plant_half_saturation_p_mg_p_per_l);
+        let substrate_n_factor = half_saturation(substrate_n, plant_half_saturation_n_mg_n_per_m2);
+        let substrate_p_factor = half_saturation(substrate_p, plant_half_saturation_p_mg_p_per_m2);
+        let f_n = weighted_limitation_factor(water_n_factor, substrate_n_factor, w_norm, s_norm);
+        let f_p = weighted_limitation_factor(water_p_factor, substrate_p_factor, w_norm, s_norm);
         let nutrient_limitation = f_n.min(f_p).min(f_c);
         let max_rate = match guild {
             PlantGuild::FastStem => state.process_params.plant_max_growth_rate_fast_stem_per_day,
@@ -76,8 +94,9 @@ pub fn step_daily_plants(state: &mut TankState) {
             * (1.0 + 0.5 * (1.0 - health_index));
         let realized_growth_g = gross_growth_g.max(0.0);
 
-        let n_demand = realized_growth_g * PLANT_N_MG_PER_G_GROWTH;
+        let n_demand = realized_growth_g * PLANT_N_MG_PER_G_BIOMASS;
         let p_demand = realized_growth_g * PLANT_P_MG_PER_G_GROWTH;
+        let c_demand = plant_carbon_mg(realized_growth_g, n_to_c_ratio);
         let (nh3_removed, no3_removed, sub_n_removed, p_removed) =
             remove_plant_nutrients(state, n_demand, p_demand, water_bias, substrate_bias);
         let n_removed = nh3_removed + no3_removed + sub_n_removed;
@@ -94,7 +113,12 @@ pub fn step_daily_plants(state: &mut TankState) {
             } else {
                 1.0
             };
-            n_frac.min(p_frac).min(1.0)
+            let c_frac = if c_demand > f64::EPSILON {
+                state.water.dissolved_inorganic_carbon_mg_c_total / c_demand
+            } else {
+                1.0
+            };
+            n_frac.min(p_frac).min(c_frac).min(1.0)
         } else {
             0.0
         };
@@ -120,12 +144,19 @@ pub fn step_daily_plants(state: &mut TankState) {
             sub_n_removed,
             p_refund,
         );
+        let c_used = plant_carbon_mg(nutrient_cap_g, n_to_c_ratio);
+        state.water.dissolved_inorganic_carbon_mg_c_total =
+            (state.water.dissolved_inorganic_carbon_mg_c_total - c_used).max(0.0);
 
-        let capped_net = nutrient_cap_g - respiration_g - senescence_g;
-
-        let new_biomass_g = (biomass_g + capped_net).max(0.0);
+        let biomass_after_growth_g = (biomass_g + nutrient_cap_g).max(0.0);
+        let (realized_respiration_g, realized_senescence_g) =
+            clamp_partitioned_losses(biomass_after_growth_g, respiration_g, senescence_g);
+        let new_biomass_g =
+            (biomass_after_growth_g - realized_respiration_g - realized_senescence_g).max(0.0);
         state.plant_guilds[index].biomass_g = new_biomass_g;
-        state.detritus.fine_detritus_g_total += senescence_g.max(0.0);
+        route_plant_loss_to_dissolved_organics(state, realized_respiration_g, n_to_c_ratio);
+        state.detritus.fine_detritus_g_total +=
+            plant_detrital_mass_g(realized_senescence_g, n_to_c_ratio);
 
         let stress_driver = nutrient_limitation.min(f_light).min(habitat_index);
         let poor_conditions = stress_driver < 0.55;
@@ -136,6 +167,21 @@ pub fn step_daily_plants(state: &mut TankState) {
         };
         state.plant_guilds[index].health_index = new_health.clamp(0.0, 1.0);
     }
+
+    state.water.ph = compute_ph_from_totals(
+        state.water.alkalinity_meq_total,
+        state.water.dissolved_inorganic_carbon_mg_c_total,
+        state.water_volume_l(),
+    );
+}
+
+fn weighted_limitation_factor(
+    water_factor: f64,
+    substrate_factor: f64,
+    water_weight: f64,
+    substrate_weight: f64,
+) -> f64 {
+    ((water_factor * water_weight) + (substrate_factor * substrate_weight)).clamp(0.0, 1.0)
 }
 
 fn plant_light_factor(state: &TankState) -> f64 {
@@ -337,20 +383,44 @@ fn remove_substrate_pool(state: &mut TankState, target_mg: f64, is_nitrogen: boo
     removed_total
 }
 
-fn total_substrate_n(state: &TankState) -> f64 {
-    state
-        .substrate_layers
-        .iter()
-        .map(|layer| layer.nutrient_store_mg_n_total)
-        .sum()
+fn route_plant_loss_to_dissolved_organics(
+    state: &mut TankState,
+    biomass_g: f64,
+    n_to_c_ratio: f64,
+) {
+    if biomass_g <= f64::EPSILON {
+        return;
+    }
+
+    state.water.dissolved_organic_nitrogen_mg_n_total += plant_nitrogen_mg(biomass_g);
+    state.water.dissolved_organic_carbon_mg_c_total += plant_carbon_mg(biomass_g, n_to_c_ratio);
 }
 
-fn total_substrate_p(state: &TankState) -> f64 {
-    state
-        .substrate_layers
-        .iter()
-        .map(|layer| layer.nutrient_store_mg_p_total)
-        .sum()
+fn clamp_partitioned_losses(
+    available_biomass_g: f64,
+    primary_loss_g: f64,
+    secondary_loss_g: f64,
+) -> (f64, f64) {
+    let available_biomass_g = available_biomass_g.max(0.0);
+    let primary_loss_g = primary_loss_g.max(0.0);
+    let secondary_loss_g = secondary_loss_g.max(0.0);
+    let requested_total_loss_g = primary_loss_g + secondary_loss_g;
+    if available_biomass_g <= f64::EPSILON || requested_total_loss_g <= f64::EPSILON {
+        return (0.0, 0.0);
+    }
+
+    let realized_total_loss_g = requested_total_loss_g.min(available_biomass_g);
+    let realized_primary_loss_g = realized_total_loss_g * (primary_loss_g / requested_total_loss_g);
+    let realized_secondary_loss_g = realized_total_loss_g - realized_primary_loss_g;
+    (realized_primary_loss_g, realized_secondary_loss_g)
+}
+
+pub(crate) fn plant_detrital_mass_g(biomass_g: f64, n_to_c_ratio: f64) -> f64 {
+    if biomass_g <= f64::EPSILON {
+        return 0.0;
+    }
+
+    (plant_nitrogen_mg(biomass_g) + plant_carbon_mg(biomass_g, n_to_c_ratio)) / 1000.0
 }
 
 fn half_saturation(value: f64, half_sat: f64) -> f64 {

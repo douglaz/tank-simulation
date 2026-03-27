@@ -1,8 +1,9 @@
-use crate::types::TankState;
+use crate::types::{
+    concentration_from_total, legacy_total_param_to_mg_per_l, live_biomass_carbon_mg,
+    live_biomass_nitrogen_mg, TankState, ADULT_SHRIMP_BIOMASS_G, JUVENILE_SHRIMP_BIOMASS_G,
+};
 
 const FEED_P_TO_N_MASS_RATIO: f64 = 0.10;
-const ADULT_SHRIMP_BIOMASS_G: f64 = 0.12;
-const JUVENILE_SHRIMP_BIOMASS_G: f64 = 0.05;
 
 /// Result of one hourly nitrogen cycle step, carrying coupling values
 /// that downstream systems (DO, chemistry) need.
@@ -10,6 +11,12 @@ const JUVENILE_SHRIMP_BIOMASS_G: f64 = 0.05;
 pub struct NitrogenCycleOutput {
     /// Total mg N oxidized to nitrate this tick (AOB + NOB + comammox pathway).
     pub total_mg_n_nitrified: f64,
+}
+
+#[derive(Debug, Clone, Copy, Default)]
+struct NitrifierStepResult {
+    oxidized_n_mg: f64,
+    growth_g: f64,
 }
 
 /// Monod-style environmental factors shared across guilds.
@@ -37,12 +44,13 @@ fn safe_rate(v: f64) -> f64 {
 ///
 /// Returns coupling values for downstream DO and alkalinity systems.
 pub fn step_nitrogen_cycle(state: &mut TankState) -> NitrogenCycleOutput {
-    let volume_l = state.geometry.water_volume_l();
+    let volume_l = state.water_volume_l();
     if volume_l <= f64::EPSILON {
         return NitrogenCycleOutput::default();
     }
 
-    let pp = &state.process_params;
+    let pp = state.process_params.clone();
+    let n_to_c = safe_rate(pp.feed_n_to_c_ratio);
 
     // ---- 1. Feed leaching: particulate -> fine detritus ----
     let trapping_factor =
@@ -60,7 +68,6 @@ pub fn step_nitrogen_cycle(state: &mut TankState) -> NitrogenCycleOutput {
     state.detritus.fine_detritus_g_total -= dissolved;
     // dissolved mass (g) -> mg for dissolved pools: 1 g = 1000 mg
     // Split into DOC and DON using N:C ratio
-    let n_to_c = safe_rate(pp.feed_n_to_c_ratio);
     let doc_mg = dissolved * 1000.0 / (1.0 + n_to_c); // carbon fraction
     let don_mg = doc_mg * n_to_c; // nitrogen fraction
     let phosphate_mg = don_mg * FEED_P_TO_N_MASS_RATIO;
@@ -75,19 +82,22 @@ pub fn step_nitrogen_cycle(state: &mut TankState) -> NitrogenCycleOutput {
     let decomposer_biomass = state.microbe.decomposer_biomass_g;
     let doc_total = state.water.dissolved_organic_carbon_mg_c_total;
     let don_total = state.water.dissolved_organic_nitrogen_mg_n_total;
-    let do_total = state.water.dissolved_oxygen_mg_total;
+    let doc_mg_c_per_l = state.water.doc_mg_c_per_l(volume_l);
+    let do_mg_per_l = state.water.do_mg_per_l(volume_l);
 
     // Environmental factors for decomposers
     let temp = state.water.temperature_c;
     let f_temp_decomp = temperature_factor(temp);
-    let f_do_decomp = do_total / (do_total + 2.0); // half-sat ~2 mg total
+    let decomposer_k_do_mg_per_l = legacy_total_param_to_mg_per_l(pp.decomposer_k_do_mg).max(0.01);
+    let decomposer_k_doc_mg_c_per_l =
+        legacy_total_param_to_mg_per_l(pp.decomposer_k_doc_mg).max(0.01);
+    let f_do_decomp = monod_factor(do_mg_per_l, decomposer_k_do_mg_per_l);
 
     // Microfauna modestly improve mineralization efficiency
     let microfauna_boost =
         1.0 + pp.microfauna_mineralization_boost * state.microfauna.population_index;
     let decomp_vmax = safe_rate(pp.decomposer_vmax_per_hour) * microfauna_boost;
-    let k_doc = pp.decomposer_k_doc_mg.max(0.01);
-    let monod_doc = doc_total / (doc_total + k_doc);
+    let monod_doc = monod_factor(doc_mg_c_per_l, decomposer_k_doc_mg_c_per_l);
 
     let potential_doc_consumed_mg = decomp_vmax * decomposer_biomass * 1000.0 // g->mg conversion for biomass effect
         * f_temp_decomp * f_do_decomp * monod_doc;
@@ -105,16 +115,25 @@ pub fn step_nitrogen_cycle(state: &mut TankState) -> NitrogenCycleOutput {
 
     state.water.dissolved_organic_carbon_mg_c_total -= doc_consumed_mg;
     state.water.dissolved_organic_nitrogen_mg_n_total -= don_consumed_mg;
-    // Mineralized DON becomes TAN
-    state.water.ammonia_total_mg_n_total += don_consumed_mg;
     // Track residue pool depletion
-    let residue_consumed_g = doc_consumed_mg / 1000.0 * (1.0 + n_to_c);
+    let residue_consumed_g = (doc_consumed_mg + don_consumed_mg) / 1000.0;
     state.detritus.dissolved_feed_residue_g_total =
         (state.detritus.dissolved_feed_residue_g_total - residue_consumed_g).max(0.0);
 
     // Decomposer growth/decay
-    let decomp_growth = safe_rate(pp.decomposer_growth_yield) * doc_consumed_mg / 1000.0; // mg->g
+    let decomp_growth_potential = safe_rate(pp.decomposer_growth_yield) * doc_consumed_mg / 1000.0; // mg->g
+    let decomp_growth = constrained_live_growth_g(
+        decomp_growth_potential,
+        don_consumed_mg,
+        doc_consumed_mg,
+        n_to_c,
+    );
+    state.water.ammonia_total_mg_n_total +=
+        (don_consumed_mg - live_biomass_nitrogen_mg(decomp_growth, n_to_c)).max(0.0);
+    state.water.dissolved_inorganic_carbon_mg_c_total +=
+        (doc_consumed_mg - live_biomass_carbon_mg(decomp_growth, n_to_c)).max(0.0);
     let decomp_decay = safe_rate(pp.decomposer_decay_rate_per_hour) * decomposer_biomass;
+    route_live_biomass_to_dissolved_organics(state, decomp_decay, n_to_c);
     state.microbe.decomposer_biomass_g =
         (state.microbe.decomposer_biomass_g + decomp_growth - decomp_decay).max(0.0);
 
@@ -133,18 +152,37 @@ pub fn step_nitrogen_cycle(state: &mut TankState) -> NitrogenCycleOutput {
     let o2_for_aob = 3.43_f64; // TAN -> nitrite
     let o2_for_comammox = pp.o2_per_mg_n_nitrified; // TAN -> nitrate (4.57)
     let o2_for_nob = 1.14_f64; // nitrite -> nitrate
+    let aob_k_tan_mg_n_per_l = legacy_total_param_to_mg_per_l(pp.aob_k_tan_mg).max(0.01);
+    let aob_k_do_mg_per_l = legacy_total_param_to_mg_per_l(pp.aob_k_do_mg).max(0.01);
+    let comammox_k_tan_mg_n_per_l = legacy_total_param_to_mg_per_l(pp.comammox_k_tan_mg).max(0.01);
+    let comammox_k_do_mg_per_l = legacy_total_param_to_mg_per_l(pp.comammox_k_do_mg).max(0.01);
+    let nob_k_nitrite_mg_n_per_l = legacy_total_param_to_mg_per_l(pp.nob_k_nitrite_mg).max(0.01);
+    let nob_k_do_mg_per_l = legacy_total_param_to_mg_per_l(pp.nob_k_do_mg).max(0.01);
+
+    // Shared logistic factor for nitrifier growth bookkeeping.
+    // Growth is suppressed as total biomass approaches the carrying capacity.
+    let capacity_g = 0.5;
+    let total_nitrifier_g = state.microbe.ammonia_oxidizer_biomass_g
+        + state.microbe.nitrite_oxidizer_biomass_g
+        + state.microbe.comammox_biomass_g;
+    let logistic_factor = (1.0 - total_nitrifier_g / capacity_g).clamp(0.0, 1.0);
 
     // 4a. AOB: TAN -> nitrite
-    let aob_env_factor =
-        combined_env * env.f_temp * env.f_ph * (do_budget / (do_budget + pp.aob_k_do_mg.max(0.01)));
+    let aob_env_factor = combined_env
+        * env.f_temp
+        * env.f_ph
+        * monod_factor(
+            concentration_from_total(do_budget, volume_l),
+            aob_k_do_mg_per_l,
+        );
     let aob_potential = monod_rate(
         safe_rate(pp.aob_vmax_mg_n_per_g_per_hour) * env.flow_factor,
         state.microbe.ammonia_oxidizer_biomass_g,
         aob_env_factor,
-        state.water.ammonia_total_mg_n_total,
-        pp.aob_k_tan_mg.max(0.01),
+        state.water.tan_mg_n_per_l(volume_l),
+        aob_k_tan_mg_n_per_l,
     );
-    let aob_rate = safe_rate(aob_potential)
+    let aob_rate_ceiling = safe_rate(aob_potential)
         .min(state.water.ammonia_total_mg_n_total)
         .min(if o2_for_aob > 0.0 {
             do_budget / o2_for_aob
@@ -156,30 +194,51 @@ pub fn step_nitrogen_cycle(state: &mut TankState) -> NitrogenCycleOutput {
         } else {
             f64::MAX
         });
+    let aob_step = resolve_nitrifier_step(
+        aob_rate_ceiling,
+        state.water.ammonia_total_mg_n_total,
+        state.water.dissolved_inorganic_carbon_mg_c_total,
+        pp.aob_growth_yield,
+        logistic_factor,
+        n_to_c,
+    );
+    consume_live_growth_inputs_from_pool(
+        &mut state.water.ammonia_total_mg_n_total,
+        &mut state.water.dissolved_inorganic_carbon_mg_c_total,
+        aob_step.growth_g,
+        n_to_c,
+    );
+    state.water.ammonia_total_mg_n_total =
+        (state.water.ammonia_total_mg_n_total - aob_step.oxidized_n_mg).max(0.0);
+    state.water.nitrite_mg_n_total += aob_step.oxidized_n_mg;
 
-    // Debit shared budgets for AOB
-    let aob_o2_cost = aob_rate * o2_for_aob;
-    let aob_alk_cost = aob_rate * alk_per_mg_n;
+    // Debit shared budgets for AOB.
+    let aob_o2_cost = aob_step.oxidized_n_mg * o2_for_aob;
+    let aob_alk_cost = aob_step.oxidized_n_mg * alk_per_mg_n;
     do_budget = (do_budget - aob_o2_cost).max(0.0);
     alk_budget = (alk_budget - aob_alk_cost).max(0.0);
+    state.water.dissolved_oxygen_mg_total =
+        (state.water.dissolved_oxygen_mg_total - aob_o2_cost).max(0.0);
 
     // 4b. Comammox: TAN -> nitrate directly (lower vmax)
     let comammox_vmax =
         safe_rate(pp.aob_vmax_mg_n_per_g_per_hour * pp.comammox_vmax_fraction) * env.flow_factor;
-    let tan_after_aob = (state.water.ammonia_total_mg_n_total - aob_rate).max(0.0);
     let comammox_env_factor = combined_env
         * env.f_temp
         * env.f_ph
-        * (do_budget / (do_budget + pp.comammox_k_do_mg.max(0.01)));
+        * monod_factor(
+            concentration_from_total(do_budget, volume_l),
+            comammox_k_do_mg_per_l,
+        );
     let comammox_potential = monod_rate(
         comammox_vmax,
         state.microbe.comammox_biomass_g,
         comammox_env_factor,
-        tan_after_aob,
-        pp.comammox_k_tan_mg.max(0.01),
+        state.water.tan_mg_n_per_l(volume_l),
+        comammox_k_tan_mg_n_per_l,
     );
-    let comammox_rate = safe_rate(comammox_potential)
-        .min(tan_after_aob)
+    let comammox_rate_ceiling = safe_rate(comammox_potential)
+        .min(state.water.ammonia_total_mg_n_total)
         .min(if o2_for_comammox > 0.0 {
             do_budget / o2_for_comammox
         } else {
@@ -190,90 +249,103 @@ pub fn step_nitrogen_cycle(state: &mut TankState) -> NitrogenCycleOutput {
         } else {
             f64::MAX
         });
-
-    // Debit shared budgets for comammox
-    let comammox_o2_cost = comammox_rate * o2_for_comammox;
-    do_budget = (do_budget - comammox_o2_cost).max(0.0);
-
-    // Apply AOB + comammox TAN consumption
-    let total_tan_consumed = aob_rate + comammox_rate;
+    let comammox_step = resolve_nitrifier_step(
+        comammox_rate_ceiling,
+        state.water.ammonia_total_mg_n_total,
+        state.water.dissolved_inorganic_carbon_mg_c_total,
+        pp.comammox_growth_yield,
+        logistic_factor,
+        n_to_c,
+    );
+    consume_live_growth_inputs_from_pool(
+        &mut state.water.ammonia_total_mg_n_total,
+        &mut state.water.dissolved_inorganic_carbon_mg_c_total,
+        comammox_step.growth_g,
+        n_to_c,
+    );
     state.water.ammonia_total_mg_n_total =
-        (state.water.ammonia_total_mg_n_total - total_tan_consumed).max(0.0);
-    // AOB produces nitrite
-    state.water.nitrite_mg_n_total += aob_rate;
-    // Comammox produces nitrate directly
-    state.water.nitrate_mg_n_total += comammox_rate;
+        (state.water.ammonia_total_mg_n_total - comammox_step.oxidized_n_mg).max(0.0);
+    state.water.nitrate_mg_n_total += comammox_step.oxidized_n_mg;
 
-    // Apply O2 costs so far (AOB + comammox) to state
+    // Debit shared budgets for comammox.
+    let comammox_o2_cost = comammox_step.oxidized_n_mg * o2_for_comammox;
+    let comammox_alk_cost = comammox_step.oxidized_n_mg * alk_per_mg_n;
+    do_budget = (do_budget - comammox_o2_cost).max(0.0);
     state.water.dissolved_oxygen_mg_total =
-        (state.water.dissolved_oxygen_mg_total - aob_o2_cost - comammox_o2_cost).max(0.0);
+        (state.water.dissolved_oxygen_mg_total - comammox_o2_cost).max(0.0);
 
     // 4c. NOB: nitrite -> nitrate (uses remaining DO/alk budget)
-    let nob_env_factor =
-        combined_env * env.f_temp * env.f_ph * (do_budget / (do_budget + pp.nob_k_do_mg.max(0.01)));
+    let nob_env_factor = combined_env
+        * env.f_temp
+        * env.f_ph
+        * monod_factor(
+            concentration_from_total(do_budget, volume_l),
+            nob_k_do_mg_per_l,
+        );
     let nob_potential = monod_rate(
         safe_rate(pp.nob_vmax_mg_n_per_g_per_hour) * env.flow_factor,
         state.microbe.nitrite_oxidizer_biomass_g,
         nob_env_factor,
-        state.water.nitrite_mg_n_total,
-        pp.nob_k_nitrite_mg.max(0.01),
+        state.water.nitrite_mg_n_per_l(volume_l),
+        nob_k_nitrite_mg_n_per_l,
     );
     // NOB (nitrite -> nitrate) does not consume additional alkalinity beyond
     // what AOB already consumed for the TAN -> nitrite step.  Only DO limits NOB.
-    let nob_rate = safe_rate(nob_potential)
+    let nob_rate_ceiling = safe_rate(nob_potential)
         .min(state.water.nitrite_mg_n_total)
         .min(if o2_for_nob > 0.0 {
             do_budget / o2_for_nob
         } else {
             f64::MAX
         });
-
-    let nob_o2_cost = nob_rate * o2_for_nob;
-
-    state.water.nitrite_mg_n_total = (state.water.nitrite_mg_n_total - nob_rate).max(0.0);
-    state.water.nitrate_mg_n_total += nob_rate;
+    let nob_step = resolve_nitrifier_step(
+        nob_rate_ceiling,
+        state.water.nitrite_mg_n_total,
+        state.water.dissolved_inorganic_carbon_mg_c_total,
+        pp.nob_growth_yield,
+        logistic_factor,
+        n_to_c,
+    );
+    consume_live_growth_inputs_from_pool(
+        &mut state.water.nitrite_mg_n_total,
+        &mut state.water.dissolved_inorganic_carbon_mg_c_total,
+        nob_step.growth_g,
+        n_to_c,
+    );
+    state.water.nitrite_mg_n_total =
+        (state.water.nitrite_mg_n_total - nob_step.oxidized_n_mg).max(0.0);
+    state.water.nitrate_mg_n_total += nob_step.oxidized_n_mg;
+    let nob_o2_cost = nob_step.oxidized_n_mg * o2_for_nob;
     state.water.dissolved_oxygen_mg_total =
         (state.water.dissolved_oxygen_mg_total - nob_o2_cost).max(0.0);
 
     // Total N fully nitrified to nitrate (for alkalinity coupling)
     // AOB only takes TAN -> nitrite, NOB takes nitrite -> nitrate, comammox takes TAN -> nitrate
-    // Full pathway N: nob_rate (came from AOB path) + comammox_rate
-    let total_mg_n_nitrified = nob_rate + comammox_rate;
+    // Full pathway N: NOB (came from the AOB path) + comammox.
+    let total_mg_n_nitrified = nob_step.oxidized_n_mg + comammox_step.oxidized_n_mg;
 
-    // ---- 5. Guild growth and decay ----
-    // Logistic carrying capacity: biofilter surface area limits total nitrifier
-    // biomass. Growth is suppressed as total biomass approaches the capacity.
-    let capacity_g = 0.5;
-    let total_nitrifier_g = state.microbe.ammonia_oxidizer_biomass_g
-        + state.microbe.nitrite_oxidizer_biomass_g
-        + state.microbe.comammox_biomass_g;
-    let logistic_factor = (1.0 - total_nitrifier_g / capacity_g).clamp(0.0, 1.0);
-
-    // AOB growth from TAN oxidized
-    let aob_growth = safe_rate(pp.aob_growth_yield) * aob_rate * logistic_factor;
     let aob_decay =
         safe_rate(pp.aob_decay_rate_per_hour) * state.microbe.ammonia_oxidizer_biomass_g;
+    route_live_biomass_to_dissolved_organics(state, aob_decay, n_to_c);
     state.microbe.ammonia_oxidizer_biomass_g =
-        (state.microbe.ammonia_oxidizer_biomass_g + aob_growth - aob_decay).max(0.0);
+        (state.microbe.ammonia_oxidizer_biomass_g + aob_step.growth_g - aob_decay).max(0.0);
 
-    // NOB growth from nitrite oxidized
-    let nob_growth = safe_rate(pp.nob_growth_yield) * nob_rate * logistic_factor;
     let nob_decay =
         safe_rate(pp.nob_decay_rate_per_hour) * state.microbe.nitrite_oxidizer_biomass_g;
+    route_live_biomass_to_dissolved_organics(state, nob_decay, n_to_c);
     state.microbe.nitrite_oxidizer_biomass_g =
-        (state.microbe.nitrite_oxidizer_biomass_g + nob_growth - nob_decay).max(0.0);
+        (state.microbe.nitrite_oxidizer_biomass_g + nob_step.growth_g - nob_decay).max(0.0);
 
-    // Comammox growth from TAN fully oxidized
-    let comammox_growth = safe_rate(pp.comammox_growth_yield) * comammox_rate * logistic_factor;
     let comammox_decay =
         safe_rate(pp.comammox_decay_rate_per_hour) * state.microbe.comammox_biomass_g;
+    route_live_biomass_to_dissolved_organics(state, comammox_decay, n_to_c);
     state.microbe.comammox_biomass_g =
-        (state.microbe.comammox_biomass_g + comammox_growth - comammox_decay).max(0.0);
+        (state.microbe.comammox_biomass_g + comammox_step.growth_g - comammox_decay).max(0.0);
 
     // ---- 6. Alkalinity consumption from nitrification ----
     // Only AOB and comammox consume alkalinity (TAN oxidation step).
     // NOB (nitrite -> nitrate) does not consume additional alkalinity.
-    let total_alk_consumed = (aob_rate + comammox_rate) * alk_per_mg_n;
+    let total_alk_consumed = aob_alk_cost + comammox_alk_cost;
     state.water.alkalinity_meq_total =
         (state.water.alkalinity_meq_total - total_alk_consumed).max(0.0);
     // Deplete bicarbonate proportionally so TDS/conductivity stay consistent
@@ -282,12 +354,144 @@ pub fn step_nitrogen_cycle(state: &mut TankState) -> NitrogenCycleOutput {
     state.water.bicarbonate_mg_total =
         (state.water.bicarbonate_mg_total - bicarb_consumed_mg).max(0.0);
 
-    // Nitrification is a chemoautotrophic process that produces some DIC fixation
-    // but for simplicity we model it as a net DIC producer via mineralization pathway above.
+    // Nitrifier growth consumes DIC for assimilatory uptake, while the broader
+    // chemistry model still omits a more detailed inorganic-carbon coupling.
 
     NitrogenCycleOutput {
         total_mg_n_nitrified,
     }
+}
+
+fn constrained_live_growth_g(
+    potential_growth_g: f64,
+    available_nitrogen_mg: f64,
+    available_carbon_mg: f64,
+    n_to_c_ratio: f64,
+) -> f64 {
+    if potential_growth_g <= f64::EPSILON {
+        return 0.0;
+    }
+
+    let required_n = live_biomass_nitrogen_mg(potential_growth_g, n_to_c_ratio);
+    let required_c = live_biomass_carbon_mg(potential_growth_g, n_to_c_ratio);
+    let n_scale = if required_n > f64::EPSILON {
+        available_nitrogen_mg / required_n
+    } else {
+        1.0
+    };
+    let c_scale = if required_c > f64::EPSILON {
+        available_carbon_mg / required_c
+    } else {
+        1.0
+    };
+
+    potential_growth_g * n_scale.min(c_scale).clamp(0.0, 1.0)
+}
+
+fn carbon_limited_live_growth_g(
+    potential_growth_g: f64,
+    available_carbon_mg: f64,
+    n_to_c_ratio: f64,
+) -> f64 {
+    if potential_growth_g <= f64::EPSILON {
+        return 0.0;
+    }
+
+    let required_c = live_biomass_carbon_mg(potential_growth_g, n_to_c_ratio);
+    let c_scale = if required_c > f64::EPSILON {
+        available_carbon_mg.max(0.0) / required_c
+    } else {
+        1.0
+    };
+
+    potential_growth_g * c_scale.clamp(0.0, 1.0)
+}
+
+fn resolve_nitrifier_step(
+    oxidation_ceiling_mg_n: f64,
+    source_n_mg: f64,
+    available_carbon_mg: f64,
+    growth_yield_g_per_mg_n: f64,
+    logistic_factor: f64,
+    n_to_c_ratio: f64,
+) -> NitrifierStepResult {
+    let oxidation_ceiling_mg_n = safe_rate(oxidation_ceiling_mg_n).min(source_n_mg.max(0.0));
+    if oxidation_ceiling_mg_n <= f64::EPSILON {
+        return NitrifierStepResult::default();
+    }
+
+    let growth_yield_g_per_mg_n = safe_rate(growth_yield_g_per_mg_n) * logistic_factor;
+    if growth_yield_g_per_mg_n <= f64::EPSILON {
+        return NitrifierStepResult {
+            oxidized_n_mg: oxidation_ceiling_mg_n,
+            growth_g: 0.0,
+        };
+    }
+
+    let carbon_limited_growth = |oxidized_n_mg: f64| {
+        carbon_limited_live_growth_g(
+            growth_yield_g_per_mg_n * oxidized_n_mg,
+            available_carbon_mg,
+            n_to_c_ratio,
+        )
+    };
+    let is_feasible = |oxidized_n_mg: f64| {
+        let growth_g = carbon_limited_growth(oxidized_n_mg);
+        oxidized_n_mg + live_biomass_nitrogen_mg(growth_g, n_to_c_ratio) <= source_n_mg + 1e-9
+    };
+
+    if is_feasible(oxidation_ceiling_mg_n) {
+        return NitrifierStepResult {
+            oxidized_n_mg: oxidation_ceiling_mg_n,
+            growth_g: carbon_limited_growth(oxidation_ceiling_mg_n),
+        };
+    }
+
+    let mut low = 0.0;
+    let mut high = oxidation_ceiling_mg_n;
+    for _ in 0..48 {
+        let mid = (low + high) * 0.5;
+        if is_feasible(mid) {
+            low = mid;
+        } else {
+            high = mid;
+        }
+    }
+
+    NitrifierStepResult {
+        oxidized_n_mg: low,
+        growth_g: carbon_limited_growth(low),
+    }
+}
+
+fn consume_live_growth_inputs_from_pool(
+    nitrogen_pool_mg: &mut f64,
+    carbon_pool_mg: &mut f64,
+    growth_g: f64,
+    n_to_c_ratio: f64,
+) {
+    if growth_g <= f64::EPSILON {
+        return;
+    }
+
+    *nitrogen_pool_mg =
+        (*nitrogen_pool_mg - live_biomass_nitrogen_mg(growth_g, n_to_c_ratio)).max(0.0);
+    *carbon_pool_mg = (*carbon_pool_mg - live_biomass_carbon_mg(growth_g, n_to_c_ratio)).max(0.0);
+}
+
+fn route_live_biomass_to_dissolved_organics(
+    state: &mut TankState,
+    biomass_g: f64,
+    n_to_c_ratio: f64,
+) {
+    if biomass_g <= f64::EPSILON {
+        return;
+    }
+
+    state.water.dissolved_organic_nitrogen_mg_n_total +=
+        live_biomass_nitrogen_mg(biomass_g, n_to_c_ratio);
+    state.water.dissolved_organic_carbon_mg_c_total +=
+        live_biomass_carbon_mg(biomass_g, n_to_c_ratio);
 }
 
 /// Temperature factor: peaks around 25-30°C, drops off at extremes.
@@ -322,7 +526,7 @@ fn compute_env_factors(state: &TankState) -> EnvFactors {
     } else {
         0.1
     };
-    let volume_l = state.geometry.water_volume_l().max(f64::EPSILON);
+    let volume_l = state.water_volume_l().max(f64::EPSILON);
     let flow_factor = if state.hardware.filter.enabled {
         (state.hardware.filter.flow_lph / volume_l).clamp(0.1, 1.0)
     } else {
@@ -339,7 +543,9 @@ fn compute_env_factors(state: &TankState) -> EnvFactors {
     }
 }
 
-/// Monod-style rate: vmax * biomass * environmental_factor * S/(K+S)
+/// Monod-style rate: vmax * biomass * environmental_factor * S/(K+S).
+/// `substrate` and `k_substrate` must use the same units; after the
+/// concentration migration, current call sites pass mg/L rather than totals.
 fn monod_rate(
     vmax: f64,
     biomass_g: f64,
@@ -347,8 +553,16 @@ fn monod_rate(
     substrate: f64,
     k_substrate: f64,
 ) -> f64 {
-    let monod = substrate / (substrate + k_substrate);
+    let monod = monod_factor(substrate, k_substrate);
     safe_rate(vmax * biomass_g * environmental_factor * monod)
+}
+
+/// Monod factor `S / (K + S)` for substrate and half-saturation values in the
+/// same units. Current call sites use concentration terms in mg/L.
+fn monod_factor(substrate: f64, k_substrate: f64) -> f64 {
+    let substrate = safe_rate(substrate);
+    let k_substrate = safe_rate(k_substrate).max(f64::MIN_POSITIVE);
+    substrate / (substrate + k_substrate)
 }
 
 /// Daily biofilter maturity update. Called every 24 ticks.
@@ -376,7 +590,7 @@ pub fn update_daily_filter_clogging(state: &mut TankState) -> f64 {
         return 0.0;
     }
 
-    let volume_l = state.geometry.water_volume_l();
+    let volume_l = state.water_volume_l();
     if volume_l <= f64::EPSILON {
         return 0.0;
     }

@@ -1,5 +1,6 @@
 pub mod actions;
 pub mod biology;
+pub mod budget;
 pub mod environment;
 pub mod events;
 pub mod geometry;
@@ -16,15 +17,29 @@ pub use biology::{
     total_colonizable_area_cm2, AlgaeState, AnimalState, DetritusState, EggCohort, MicrobeState,
     MicrofaunaState, PlantGuild, PlantGuildState, ShrimpRuntimeParams, StabilityTracker,
 };
+pub(crate) use budget::BudgetSnapshot;
+pub use budget::{
+    algae_carbon_mg, algae_nitrogen_mg, carbon_budget_components, detritus_carbon_mg,
+    detritus_nitrogen_mg, live_biomass_carbon_mg, live_biomass_detrital_mass_g,
+    live_biomass_nitrogen_mg, nitrogen_budget_components, plant_carbon_mg, plant_nitrogen_mg,
+    shrimp_biomass_g, shrimp_carbon_mg, shrimp_nitrogen_mg, BudgetComponent, BudgetDelta,
+    BudgetEntry, BudgetLedger, BudgetTotals, ElementBudget, TickBudgetRecord,
+    ADULT_SHRIMP_BIOMASS_G, ALGAE_N_MG_PER_G_BIOMASS, JUVENILE_SHRIMP_BIOMASS_G,
+    LIVE_BIOMASS_ORGANIC_FRACTION_G_PER_G, PLANT_N_MG_PER_G_BIOMASS,
+};
 pub use environment::EnvironmentState;
 pub use events::{EventCause, EventKind, EventSeverity, SimEvent};
 pub use geometry::TankGeometry;
 pub use hardware::{
     AerationState, FilterHardware, FilterState, HardwareState, HeaterState, LightState,
 };
-pub use process::ProcessParams;
+pub use process::{
+    legacy_total_param_to_mg_per_l, legacy_total_param_to_mg_per_m2, ProcessParams,
+    LEGACY_KINETIC_REFERENCE_FOOTPRINT_M2, LEGACY_KINETIC_REFERENCE_VOLUME_L,
+};
 pub use snapshot::TankSnapshot;
 pub use source_water::SourceWaterProfile;
 pub use state::{SimMeta, TankState};
 pub use substrate::{SubstrateKind, SubstrateLayerState};
-pub use water::WaterState;
+pub(crate) use water::concentration_from_total;
+pub use water::{ConcentrationView, WaterState};

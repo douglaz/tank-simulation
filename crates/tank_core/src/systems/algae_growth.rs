@@ -1,16 +1,28 @@
 use crate::{
+    systems::chemistry::compute_ph_from_totals,
     systems::events,
-    types::{total_colonizable_area_cm2, TankState},
+    types::{
+        algae_carbon_mg, algae_nitrogen_mg, legacy_total_param_to_mg_per_l,
+        total_colonizable_area_cm2, TankState, ALGAE_N_MG_PER_G_BIOMASS,
+    },
 };
 
-const ALGAE_N_MG_PER_G_GROWTH: f64 = 35.0;
 const ALGAE_P_MG_PER_G_GROWTH: f64 = 5.0;
 
 pub fn step_daily_algae(state: &mut TankState) {
-    let volume_l = state.geometry.water_volume_l();
+    let concentrations = state.concentrations();
+    let volume_l = concentrations.volume_l();
     if volume_l <= f64::EPSILON {
         return;
     }
+    let n_to_c_ratio = state.process_params.feed_n_to_c_ratio;
+    let tan_mg_n_per_l = concentrations.tan_mg_n_per_l();
+    let nitrate_mg_n_per_l = concentrations.nitrate_mg_n_per_l();
+    let phosphate_mg_p_per_l = concentrations.phosphate_mg_p_per_l();
+    let algae_half_saturation_n_mg_n_per_l =
+        legacy_total_param_to_mg_per_l(state.process_params.algae_half_saturation_n_mg_total);
+    let algae_half_saturation_p_mg_p_per_l =
+        legacy_total_param_to_mg_per_l(state.process_params.algae_half_saturation_p_mg_total);
 
     let previous_nuisance_index = state.algae.nuisance_index;
     let light_factor = algae_light_factor(state);
@@ -29,12 +41,12 @@ pub fn step_daily_algae(state: &mut TankState) {
             * 0.7)
         .clamp(0.2, 1.0);
     let nutrient_factor = half_saturation(
-        state.water.ammonia_total_mg_n_total + state.water.nitrate_mg_n_total,
-        state.process_params.algae_half_saturation_n_mg_total,
+        tan_mg_n_per_l + nitrate_mg_n_per_l,
+        algae_half_saturation_n_mg_n_per_l,
     )
     .min(half_saturation(
-        state.water.phosphate_mg_p_total,
-        state.process_params.algae_half_saturation_p_mg_total,
+        phosphate_mg_p_per_l,
+        algae_half_saturation_p_mg_p_per_l,
     ));
     let microfauna_grazing = (state.microfauna.population_index
         * (0.3 + 0.7 * state.microfauna.grazing_pressure_index))
@@ -52,11 +64,11 @@ pub fn step_daily_algae(state: &mut TankState) {
     let suspended_grazing_g = state.algae.suspended_biomass_g * 0.03 * microfauna_grazing;
     let (susp_nh3_removed, susp_no3_removed, susp_p_removed) = consume_algae_nutrients(
         state,
-        suspended_gross_growth_g * ALGAE_N_MG_PER_G_GROWTH,
+        suspended_gross_growth_g * ALGAE_N_MG_PER_G_BIOMASS,
         suspended_gross_growth_g * ALGAE_P_MG_PER_G_GROWTH,
     );
     let susp_n_removed = susp_nh3_removed + susp_no3_removed;
-    let susp_n_demand = suspended_gross_growth_g * ALGAE_N_MG_PER_G_GROWTH;
+    let susp_n_demand = suspended_gross_growth_g * ALGAE_N_MG_PER_G_BIOMASS;
     let susp_p_demand = suspended_gross_growth_g * ALGAE_P_MG_PER_G_GROWTH;
     let susp_cap_frac = if suspended_gross_growth_g > f64::EPSILON {
         let n_frac = if susp_n_demand > f64::EPSILON {
@@ -69,7 +81,13 @@ pub fn step_daily_algae(state: &mut TankState) {
         } else {
             1.0
         };
-        n_frac.min(p_frac)
+        let c_demand = algae_carbon_mg(suspended_gross_growth_g, n_to_c_ratio);
+        let c_frac = if c_demand > f64::EPSILON {
+            state.water.dissolved_inorganic_carbon_mg_c_total / c_demand
+        } else {
+            1.0
+        };
+        n_frac.min(p_frac).min(c_frac)
     } else {
         0.0
     };
@@ -91,11 +109,17 @@ pub fn step_daily_algae(state: &mut TankState) {
         susp_no3_removed * susp_n_frac,
         susp_p_refund,
     );
-    let suspended_new_g = (state.algae.suspended_biomass_g + susp_cap
-        - suspended_respiration_g
-        - suspended_grazing_g)
+    state.water.dissolved_inorganic_carbon_mg_c_total =
+        (state.water.dissolved_inorganic_carbon_mg_c_total
+            - algae_carbon_mg(susp_cap, n_to_c_ratio))
         .max(0.0);
+    let suspended_available_after_growth_g = (state.algae.suspended_biomass_g + susp_cap).max(0.0);
+    let suspended_realized_loss_g = (suspended_respiration_g + suspended_grazing_g)
+        .max(0.0)
+        .min(suspended_available_after_growth_g);
+    let suspended_new_g = (suspended_available_after_growth_g - suspended_realized_loss_g).max(0.0);
     state.algae.suspended_biomass_g = suspended_new_g;
+    route_algae_loss_to_dissolved_organics(state, suspended_realized_loss_g, n_to_c_ratio);
 
     let colonizable_area_m2 =
         total_colonizable_area_cm2(&state.substrate_layers, state.geometry.wall_area_cm2())
@@ -123,11 +147,11 @@ pub fn step_daily_algae(state: &mut TankState) {
     let periphyton_grazing_g = state.algae.periphyton_biomass_g * 0.06 * microfauna_grazing;
     let (peri_nh3_removed, peri_no3_removed, peri_p_removed) = consume_algae_nutrients(
         state,
-        periphyton_gross_growth_g * ALGAE_N_MG_PER_G_GROWTH,
+        periphyton_gross_growth_g * ALGAE_N_MG_PER_G_BIOMASS,
         periphyton_gross_growth_g * ALGAE_P_MG_PER_G_GROWTH,
     );
     let peri_n_removed = peri_nh3_removed + peri_no3_removed;
-    let peri_n_demand = periphyton_gross_growth_g * ALGAE_N_MG_PER_G_GROWTH;
+    let peri_n_demand = periphyton_gross_growth_g * ALGAE_N_MG_PER_G_BIOMASS;
     let peri_p_demand = periphyton_gross_growth_g * ALGAE_P_MG_PER_G_GROWTH;
     let peri_cap_frac = if periphyton_gross_growth_g > f64::EPSILON {
         let n_frac = if peri_n_demand > f64::EPSILON {
@@ -140,7 +164,13 @@ pub fn step_daily_algae(state: &mut TankState) {
         } else {
             1.0
         };
-        n_frac.min(p_frac)
+        let c_demand = algae_carbon_mg(periphyton_gross_growth_g, n_to_c_ratio);
+        let c_frac = if c_demand > f64::EPSILON {
+            state.water.dissolved_inorganic_carbon_mg_c_total / c_demand
+        } else {
+            1.0
+        };
+        n_frac.min(p_frac).min(c_frac)
     } else {
         0.0
     };
@@ -160,12 +190,22 @@ pub fn step_daily_algae(state: &mut TankState) {
         peri_no3_removed * peri_n_frac,
         peri_p_refund,
     );
-    let periphyton_new_g = (state.algae.periphyton_biomass_g + peri_cap
-        - periphyton_respiration_g
-        - periphyton_grazing_g)
+    state.water.dissolved_inorganic_carbon_mg_c_total =
+        (state.water.dissolved_inorganic_carbon_mg_c_total
+            - algae_carbon_mg(peri_cap, n_to_c_ratio))
+        .max(0.0);
+    let periphyton_available_after_growth_g =
+        (state.algae.periphyton_biomass_g + peri_cap).max(0.0);
+    let periphyton_realized_loss_g = (periphyton_respiration_g + periphyton_grazing_g)
         .max(0.0)
-        .min(periphyton_capacity_g.max(0.0));
+        .min(periphyton_available_after_growth_g);
+    let periphyton_post_loss_g =
+        (periphyton_available_after_growth_g - periphyton_realized_loss_g).max(0.0);
+    let excess_g = (periphyton_post_loss_g - periphyton_capacity_g.max(0.0)).max(0.0);
+    let periphyton_new_g = (periphyton_post_loss_g - excess_g).max(0.0);
     state.algae.periphyton_biomass_g = periphyton_new_g;
+    route_algae_loss_to_dissolved_organics(state, periphyton_realized_loss_g, n_to_c_ratio);
+    route_algae_loss_to_dissolved_organics(state, excess_g, n_to_c_ratio);
 
     let suspended_pressure = (state.algae.suspended_biomass_g / volume_l)
         / state
@@ -181,6 +221,11 @@ pub fn step_daily_algae(state: &mut TankState) {
         (0.55 * suspended_pressure + 0.45 * periphyton_pressure).clamp(0.0, 1.0);
 
     events::emit_daily_algae_events(state, previous_nuisance_index, periphyton_capacity_g);
+    state.water.ph = compute_ph_from_totals(
+        state.water.alkalinity_meq_total,
+        state.water.dissolved_inorganic_carbon_mg_c_total,
+        volume_l,
+    );
 }
 
 fn algae_light_factor(state: &TankState) -> f64 {
@@ -230,6 +275,19 @@ fn consume_algae_nutrients(
     state.water.phosphate_mg_p_total -= phosphate_removed;
 
     (ammonia_removed, nitrate_removed, phosphate_removed)
+}
+
+fn route_algae_loss_to_dissolved_organics(
+    state: &mut TankState,
+    biomass_g: f64,
+    n_to_c_ratio: f64,
+) {
+    if biomass_g <= f64::EPSILON {
+        return;
+    }
+
+    state.water.dissolved_organic_nitrogen_mg_n_total += algae_nitrogen_mg(biomass_g);
+    state.water.dissolved_organic_carbon_mg_c_total += algae_carbon_mg(biomass_g, n_to_c_ratio);
 }
 
 fn half_saturation(value: f64, half_sat: f64) -> f64 {

@@ -1,0 +1,470 @@
+use serde::{Deserialize, Serialize};
+
+use super::TankState;
+
+pub const ADULT_SHRIMP_BIOMASS_G: f64 = 0.12;
+pub const JUVENILE_SHRIMP_BIOMASS_G: f64 = 0.05;
+pub const PLANT_N_MG_PER_G_BIOMASS: f64 = 28.0;
+pub const ALGAE_N_MG_PER_G_BIOMASS: f64 = 35.0;
+pub const LIVE_BIOMASS_ORGANIC_FRACTION_G_PER_G: f64 = 0.20;
+const DEFAULT_N_TO_C_RATIO: f64 = 0.16;
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Default)]
+pub struct ElementBudget {
+    pub in_mg: f64,
+    pub out_mg: f64,
+}
+
+impl ElementBudget {
+    pub fn from_delta(delta_mg: f64) -> Self {
+        if delta_mg >= 0.0 {
+            Self {
+                in_mg: delta_mg,
+                out_mg: 0.0,
+            }
+        } else {
+            Self {
+                in_mg: 0.0,
+                out_mg: -delta_mg,
+            }
+        }
+    }
+
+    pub fn net_mg(&self) -> f64 {
+        self.in_mg - self.out_mg
+    }
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Default)]
+pub struct BudgetDelta {
+    pub nitrogen: ElementBudget,
+    pub carbon: ElementBudget,
+    pub oxygen: ElementBudget,
+}
+
+impl BudgetDelta {
+    pub fn between(before: BudgetTotals, after: BudgetTotals) -> Self {
+        Self {
+            nitrogen: ElementBudget::from_delta(after.nitrogen_mg - before.nitrogen_mg),
+            carbon: ElementBudget::from_delta(after.carbon_mg - before.carbon_mg),
+            oxygen: ElementBudget::from_delta(after.oxygen_mg - before.oxygen_mg),
+        }
+    }
+
+    pub(crate) fn from_snapshots(before: &BudgetSnapshot, after: &BudgetSnapshot) -> Self {
+        Self {
+            nitrogen: gross_element_budget(&before.nitrogen_components, &after.nitrogen_components),
+            carbon: gross_element_budget(&before.carbon_components, &after.carbon_components),
+            oxygen: ElementBudget::from_delta(after.totals.oxygen_mg - before.totals.oxygen_mg),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Default)]
+pub struct BudgetTotals {
+    pub nitrogen_mg: f64,
+    pub carbon_mg: f64,
+    pub oxygen_mg: f64,
+}
+
+impl BudgetTotals {
+    pub fn from_state(state: &TankState) -> Self {
+        Self {
+            nitrogen_mg: total_nitrogen_mg(state),
+            carbon_mg: total_carbon_mg(state),
+            oxygen_mg: state.water.dissolved_oxygen_mg_total.max(0.0),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct BudgetComponent {
+    pub label: &'static str,
+    pub amount_mg: f64,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct BudgetSnapshot {
+    pub(crate) totals: BudgetTotals,
+    nitrogen_components: [BudgetComponent; 16],
+    carbon_components: [BudgetComponent; 13],
+}
+
+impl BudgetSnapshot {
+    pub(crate) fn from_state(state: &TankState) -> Self {
+        Self {
+            totals: BudgetTotals::from_state(state),
+            nitrogen_components: nitrogen_budget_components(state),
+            carbon_components: carbon_budget_components(state),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct BudgetEntry {
+    pub label: String,
+    pub delta: BudgetDelta,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct TickBudgetRecord {
+    pub tick_index: usize,
+    pub day: u32,
+    pub hour: u32,
+    pub before: BudgetTotals,
+    pub after: BudgetTotals,
+    pub net_delta: BudgetDelta,
+    pub entries: Vec<BudgetEntry>,
+}
+
+impl TickBudgetRecord {
+    pub fn start(state: &TankState, tick_index: usize) -> Self {
+        let totals = BudgetTotals::from_state(state);
+        Self {
+            tick_index,
+            day: state.environment.day,
+            hour: u32::from(state.environment.hour_of_day),
+            before: totals,
+            after: totals,
+            net_delta: BudgetDelta::default(),
+            entries: Vec::new(),
+        }
+    }
+
+    pub fn record_stage(
+        &mut self,
+        label: &str,
+        before: BudgetTotals,
+        after: BudgetTotals,
+        delta: BudgetDelta,
+    ) {
+        debug_assert!(delta_net_matches_totals(delta, before, after));
+        self.after = after;
+        self.net_delta = BudgetDelta::between(self.before, after);
+        self.entries.push(BudgetEntry {
+            label: label.to_owned(),
+            delta,
+        });
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
+pub struct BudgetLedger {
+    pub ticks: Vec<TickBudgetRecord>,
+}
+
+impl BudgetLedger {
+    pub fn push_tick(&mut self, tick: TickBudgetRecord) {
+        self.ticks.push(tick);
+    }
+}
+
+/// Canonical nitrogen-bearing TankState components for conservation checks,
+/// diagnostics, and budget snapshots.
+///
+/// The structural coverage test auto-discovers expected fields by naming
+/// convention (`*_mg_n_total`, `*biomass_g`, plus shared detritus/count pools).
+/// When adding a new explicit nitrogen-bearing field, update this function in
+/// the same change. If the field uses a non-standard name, also extend the
+/// budget-path discovery rules used by the coverage test.
+pub fn nitrogen_budget_components(state: &TankState) -> [BudgetComponent; 16] {
+    let n_to_c_ratio = state.process_params.feed_n_to_c_ratio;
+    let substrate_n_mg: f64 = state
+        .substrate_layers
+        .iter()
+        .map(|layer| layer.nutrient_store_mg_n_total)
+        .sum();
+    let plant_n_mg: f64 = state
+        .plant_guilds
+        .iter()
+        .map(|plant| plant_nitrogen_mg(plant.biomass_g))
+        .sum();
+
+    [
+        BudgetComponent {
+            label: "water.ammonia_total_mg_n_total",
+            amount_mg: state.water.ammonia_total_mg_n_total,
+        },
+        BudgetComponent {
+            label: "water.nitrite_mg_n_total",
+            amount_mg: state.water.nitrite_mg_n_total,
+        },
+        BudgetComponent {
+            label: "water.nitrate_mg_n_total",
+            amount_mg: state.water.nitrate_mg_n_total,
+        },
+        BudgetComponent {
+            label: "water.dissolved_organic_nitrogen_mg_n_total",
+            amount_mg: state.water.dissolved_organic_nitrogen_mg_n_total,
+        },
+        BudgetComponent {
+            label: "substrate_layers[*].nutrient_store_mg_n_total",
+            amount_mg: substrate_n_mg,
+        },
+        BudgetComponent {
+            label: "plant_guilds[*].biomass_g",
+            amount_mg: plant_n_mg,
+        },
+        BudgetComponent {
+            label: "algae.suspended_biomass_g",
+            amount_mg: algae_nitrogen_mg(state.algae.suspended_biomass_g),
+        },
+        BudgetComponent {
+            label: "algae.periphyton_biomass_g",
+            amount_mg: algae_nitrogen_mg(state.algae.periphyton_biomass_g),
+        },
+        BudgetComponent {
+            label: "microbe.decomposer_biomass_g",
+            amount_mg: live_biomass_nitrogen_mg(state.microbe.decomposer_biomass_g, n_to_c_ratio),
+        },
+        BudgetComponent {
+            label: "microbe.ammonia_oxidizer_biomass_g",
+            amount_mg: live_biomass_nitrogen_mg(
+                state.microbe.ammonia_oxidizer_biomass_g,
+                n_to_c_ratio,
+            ),
+        },
+        BudgetComponent {
+            label: "microbe.nitrite_oxidizer_biomass_g",
+            amount_mg: live_biomass_nitrogen_mg(
+                state.microbe.nitrite_oxidizer_biomass_g,
+                n_to_c_ratio,
+            ),
+        },
+        BudgetComponent {
+            label: "microbe.comammox_biomass_g",
+            amount_mg: live_biomass_nitrogen_mg(state.microbe.comammox_biomass_g, n_to_c_ratio),
+        },
+        BudgetComponent {
+            label: "animal.adults_count",
+            amount_mg: shrimp_nitrogen_mg(state.animal.adults_count, 0, n_to_c_ratio),
+        },
+        BudgetComponent {
+            label: "animal.juveniles_count",
+            amount_mg: shrimp_nitrogen_mg(0, state.animal.juveniles_count, n_to_c_ratio),
+        },
+        BudgetComponent {
+            label: "detritus.particulate_organics_g_total",
+            amount_mg: detritus_nitrogen_mg(
+                state.detritus.particulate_organics_g_total,
+                n_to_c_ratio,
+            ),
+        },
+        BudgetComponent {
+            label: "detritus.fine_detritus_g_total",
+            amount_mg: detritus_nitrogen_mg(state.detritus.fine_detritus_g_total, n_to_c_ratio),
+        },
+    ]
+}
+
+/// Canonical carbon-bearing TankState components for conservation checks,
+/// diagnostics, and budget snapshots.
+///
+/// The structural coverage test auto-discovers expected fields by naming
+/// convention (`*_mg_c_total`, `*biomass_g`, plus shared detritus/count pools).
+/// When adding a new explicit carbon-bearing field, update this function in the
+/// same change. If the field uses a non-standard name, also extend the
+/// budget-path discovery rules used by the coverage test.
+pub fn carbon_budget_components(state: &TankState) -> [BudgetComponent; 13] {
+    let n_to_c_ratio = state.process_params.feed_n_to_c_ratio;
+    let plant_c_mg: f64 = state
+        .plant_guilds
+        .iter()
+        .map(|plant| plant_carbon_mg(plant.biomass_g, n_to_c_ratio))
+        .sum();
+
+    [
+        BudgetComponent {
+            label: "water.dissolved_inorganic_carbon_mg_c_total",
+            amount_mg: state.water.dissolved_inorganic_carbon_mg_c_total,
+        },
+        BudgetComponent {
+            label: "water.dissolved_organic_carbon_mg_c_total",
+            amount_mg: state.water.dissolved_organic_carbon_mg_c_total,
+        },
+        BudgetComponent {
+            label: "plant_guilds[*].biomass_g",
+            amount_mg: plant_c_mg,
+        },
+        BudgetComponent {
+            label: "algae.suspended_biomass_g",
+            amount_mg: algae_carbon_mg(state.algae.suspended_biomass_g, n_to_c_ratio),
+        },
+        BudgetComponent {
+            label: "algae.periphyton_biomass_g",
+            amount_mg: algae_carbon_mg(state.algae.periphyton_biomass_g, n_to_c_ratio),
+        },
+        BudgetComponent {
+            label: "microbe.decomposer_biomass_g",
+            amount_mg: live_biomass_carbon_mg(state.microbe.decomposer_biomass_g, n_to_c_ratio),
+        },
+        BudgetComponent {
+            label: "microbe.ammonia_oxidizer_biomass_g",
+            amount_mg: live_biomass_carbon_mg(
+                state.microbe.ammonia_oxidizer_biomass_g,
+                n_to_c_ratio,
+            ),
+        },
+        BudgetComponent {
+            label: "microbe.nitrite_oxidizer_biomass_g",
+            amount_mg: live_biomass_carbon_mg(
+                state.microbe.nitrite_oxidizer_biomass_g,
+                n_to_c_ratio,
+            ),
+        },
+        BudgetComponent {
+            label: "microbe.comammox_biomass_g",
+            amount_mg: live_biomass_carbon_mg(state.microbe.comammox_biomass_g, n_to_c_ratio),
+        },
+        BudgetComponent {
+            label: "animal.adults_count",
+            amount_mg: shrimp_carbon_mg(state.animal.adults_count, 0, n_to_c_ratio),
+        },
+        BudgetComponent {
+            label: "animal.juveniles_count",
+            amount_mg: shrimp_carbon_mg(0, state.animal.juveniles_count, n_to_c_ratio),
+        },
+        BudgetComponent {
+            label: "detritus.particulate_organics_g_total",
+            amount_mg: detritus_carbon_mg(
+                state.detritus.particulate_organics_g_total,
+                n_to_c_ratio,
+            ),
+        },
+        BudgetComponent {
+            label: "detritus.fine_detritus_g_total",
+            amount_mg: detritus_carbon_mg(state.detritus.fine_detritus_g_total, n_to_c_ratio),
+        },
+    ]
+}
+
+pub fn total_nitrogen_mg(state: &TankState) -> f64 {
+    nitrogen_budget_components(state)
+        .into_iter()
+        .map(|component| component.amount_mg)
+        .sum()
+}
+
+pub fn total_carbon_mg(state: &TankState) -> f64 {
+    carbon_budget_components(state)
+        .into_iter()
+        .map(|component| component.amount_mg)
+        .sum()
+}
+
+pub fn plant_nitrogen_mg(biomass_g: f64) -> f64 {
+    biomass_g.max(0.0) * PLANT_N_MG_PER_G_BIOMASS
+}
+
+pub fn plant_carbon_mg(biomass_g: f64, n_to_c_ratio: f64) -> f64 {
+    carbon_from_nitrogen_mg(plant_nitrogen_mg(biomass_g), n_to_c_ratio)
+}
+
+pub fn algae_nitrogen_mg(biomass_g: f64) -> f64 {
+    biomass_g.max(0.0) * ALGAE_N_MG_PER_G_BIOMASS
+}
+
+pub fn algae_carbon_mg(biomass_g: f64, n_to_c_ratio: f64) -> f64 {
+    carbon_from_nitrogen_mg(algae_nitrogen_mg(biomass_g), n_to_c_ratio)
+}
+
+pub fn live_biomass_nitrogen_mg(biomass_g: f64, n_to_c_ratio: f64) -> f64 {
+    organic_nitrogen_mg(
+        biomass_g.max(0.0) * LIVE_BIOMASS_ORGANIC_FRACTION_G_PER_G,
+        n_to_c_ratio,
+    )
+}
+
+pub fn live_biomass_carbon_mg(biomass_g: f64, n_to_c_ratio: f64) -> f64 {
+    organic_carbon_mg(
+        biomass_g.max(0.0) * LIVE_BIOMASS_ORGANIC_FRACTION_G_PER_G,
+        n_to_c_ratio,
+    )
+}
+
+pub fn live_biomass_detrital_mass_g(biomass_g: f64, n_to_c_ratio: f64) -> f64 {
+    if biomass_g <= f64::EPSILON {
+        return 0.0;
+    }
+
+    (live_biomass_nitrogen_mg(biomass_g, n_to_c_ratio)
+        + live_biomass_carbon_mg(biomass_g, n_to_c_ratio))
+        / 1000.0
+}
+
+pub fn shrimp_biomass_g(adults_count: u32, juveniles_count: u32) -> f64 {
+    (f64::from(adults_count) * ADULT_SHRIMP_BIOMASS_G)
+        + (f64::from(juveniles_count) * JUVENILE_SHRIMP_BIOMASS_G)
+}
+
+pub fn shrimp_nitrogen_mg(adults_count: u32, juveniles_count: u32, n_to_c_ratio: f64) -> f64 {
+    live_biomass_nitrogen_mg(
+        shrimp_biomass_g(adults_count, juveniles_count),
+        n_to_c_ratio,
+    )
+}
+
+pub fn shrimp_carbon_mg(adults_count: u32, juveniles_count: u32, n_to_c_ratio: f64) -> f64 {
+    live_biomass_carbon_mg(
+        shrimp_biomass_g(adults_count, juveniles_count),
+        n_to_c_ratio,
+    )
+}
+
+pub fn detritus_nitrogen_mg(mass_g: f64, n_to_c_ratio: f64) -> f64 {
+    organic_nitrogen_mg(mass_g, n_to_c_ratio)
+}
+
+pub fn detritus_carbon_mg(mass_g: f64, n_to_c_ratio: f64) -> f64 {
+    organic_carbon_mg(mass_g, n_to_c_ratio)
+}
+
+fn organic_nitrogen_mg(mass_g: f64, n_to_c_ratio: f64) -> f64 {
+    let ratio = sanitize_n_to_c_ratio(n_to_c_ratio);
+    mass_g.max(0.0) * 1000.0 * ratio / (1.0 + ratio)
+}
+
+fn organic_carbon_mg(mass_g: f64, n_to_c_ratio: f64) -> f64 {
+    let ratio = sanitize_n_to_c_ratio(n_to_c_ratio);
+    mass_g.max(0.0) * 1000.0 / (1.0 + ratio)
+}
+
+fn carbon_from_nitrogen_mg(nitrogen_mg: f64, n_to_c_ratio: f64) -> f64 {
+    nitrogen_mg.max(0.0) / sanitize_n_to_c_ratio(n_to_c_ratio)
+}
+
+fn sanitize_n_to_c_ratio(n_to_c_ratio: f64) -> f64 {
+    if n_to_c_ratio.is_finite() && n_to_c_ratio > f64::EPSILON {
+        n_to_c_ratio
+    } else {
+        DEFAULT_N_TO_C_RATIO
+    }
+}
+
+fn gross_element_budget<const N: usize>(
+    before: &[BudgetComponent; N],
+    after: &[BudgetComponent; N],
+) -> ElementBudget {
+    let mut in_mg = 0.0;
+    let mut out_mg = 0.0;
+
+    for (before_component, after_component) in before.iter().zip(after.iter()) {
+        debug_assert_eq!(before_component.label, after_component.label);
+        let delta_mg = after_component.amount_mg - before_component.amount_mg;
+        if delta_mg >= 0.0 {
+            in_mg += delta_mg;
+        } else {
+            out_mg += -delta_mg;
+        }
+    }
+
+    ElementBudget { in_mg, out_mg }
+}
+
+fn delta_net_matches_totals(delta: BudgetDelta, before: BudgetTotals, after: BudgetTotals) -> bool {
+    const TOLERANCE_MG: f64 = 1e-6;
+
+    (delta.nitrogen.net_mg() - (after.nitrogen_mg - before.nitrogen_mg)).abs() <= TOLERANCE_MG
+        && (delta.carbon.net_mg() - (after.carbon_mg - before.carbon_mg)).abs() <= TOLERANCE_MG
+        && (delta.oxygen.net_mg() - (after.oxygen_mg - before.oxygen_mg)).abs() <= TOLERANCE_MG
+}

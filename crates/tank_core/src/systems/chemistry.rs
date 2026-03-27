@@ -1,7 +1,4 @@
-use crate::types::TankState;
-
-const ADULT_SHRIMP_BIOMASS_G: f64 = 0.12;
-const JUVENILE_SHRIMP_BIOMASS_G: f64 = 0.05;
+use crate::types::{TankState, ADULT_SHRIMP_BIOMASS_G, JUVENILE_SHRIMP_BIOMASS_G};
 
 pub fn compute_ph_from_totals(
     alkalinity_meq_total: f64,
@@ -26,11 +23,17 @@ pub fn compute_nh3_mg_l(tan_mg_l: f64, ph: f64, temp_c: f64) -> f64 {
 }
 
 pub fn step_hourly_chemistry(state: &mut TankState, light_on: bool) {
-    let volume_l = state.geometry.water_volume_l();
+    let volume_l = state.water_volume_l();
     if volume_l <= f64::EPSILON {
         return;
     }
 
+    // These DIC terms are an intentional atmospheric-exchange simplification:
+    // respiration adds CO2 into the lumped DIC pool and light-driven uptake
+    // removes it again, even though there is no paired organic-C store inside
+    // this hourly chemistry pass. Closed-system carbon conservation therefore
+    // only holds when these rates are zeroed (the code default used by the
+    // conservation tests); preset packs may opt into this open-system shortcut.
     let respiration_dic_mg = state
         .process_params
         .respiration_dic_rate_mg_c_per_g_per_hour

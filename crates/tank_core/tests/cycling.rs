@@ -1,4 +1,7 @@
-use tank_core::{Engine, EventKind, PlayerAction, SimSeed, SimulationEngine, TankState};
+use tank_core::{
+    systems::nitrogen_cycle::step_nitrogen_cycle, Engine, EventKind, PlayerAction, SimSeed,
+    SimulationEngine, TankState,
+};
 
 /// Feed the engine a small pellet each day for the given number of days.
 fn feed_daily(engine: &mut Engine, days: u32, grams: f64) -> Result<(), tank_core::SimError> {
@@ -7,6 +10,24 @@ fn feed_daily(engine: &mut Engine, days: u32, grams: f64) -> Result<(), tank_cor
         engine.step_hours(24)?;
     }
     Ok(())
+}
+
+fn nitrifier_growth_state(seed: SimSeed) -> TankState {
+    let mut state = TankState::new(seed);
+    state.microbe.decomposer_biomass_g = 0.0;
+    state.filter_state.biofilter_maturity_index = 1.0;
+    state.process_params.reaeration_kla_base = 0.0;
+    state.process_params.aeration_kla_boost = 0.0;
+    state.process_params.aob_vmax_mg_n_per_g_per_hour = 100.0;
+    state.process_params.nob_vmax_mg_n_per_g_per_hour = 100.0;
+    state.process_params.comammox_vmax_fraction = 1.0;
+    state.process_params.aob_decay_rate_per_hour = 0.0;
+    state.process_params.nob_decay_rate_per_hour = 0.0;
+    state.process_params.comammox_decay_rate_per_hour = 0.0;
+    state.water.dissolved_inorganic_carbon_mg_c_total = 10_000.0;
+    state.water.dissolved_oxygen_mg_total = 10_000.0;
+    state.water.alkalinity_meq_total = 10_000.0;
+    state
 }
 
 #[test]
@@ -37,13 +58,10 @@ fn cycling_seeded_vs_unseeded() -> Result<(), tank_core::SimError> {
             unseeded.step_hours(1)?;
 
             let hour = day * 24 + _h + 1;
-            let vol_s = seeded.full_state().geometry.water_volume_l();
-            let vol_u = unseeded.full_state().geometry.water_volume_l();
-
-            let s_tan = seeded.full_state().water.ammonia_total_mg_n_total / vol_s;
-            let s_no2 = seeded.full_state().water.nitrite_mg_n_total / vol_s;
-            let u_tan = unseeded.full_state().water.ammonia_total_mg_n_total / vol_u;
-            let u_no2 = unseeded.full_state().water.nitrite_mg_n_total / vol_u;
+            let s_tan = seeded.full_state().tan_mg_n_per_l();
+            let s_no2 = seeded.full_state().nitrite_mg_n_per_l();
+            let u_tan = unseeded.full_state().tan_mg_n_per_l();
+            let u_no2 = unseeded.full_state().nitrite_mg_n_per_l();
 
             unseeded_peak_tan = unseeded_peak_tan.max(u_tan);
             unseeded_peak_nitrite = unseeded_peak_nitrite.max(u_no2);
@@ -81,10 +99,8 @@ fn cycling_seeded_vs_unseeded() -> Result<(), tank_core::SimError> {
         }
         (None, _) => {
             // Both had ongoing feed, so let's just check the seeded tank has lower final TAN
-            let vol_s = seeded.full_state().geometry.water_volume_l();
-            let vol_u = unseeded.full_state().geometry.water_volume_l();
-            let final_s_tan = seeded.full_state().water.ammonia_total_mg_n_total / vol_s;
-            let final_u_tan = unseeded.full_state().water.ammonia_total_mg_n_total / vol_u;
+            let final_s_tan = seeded.full_state().tan_mg_n_per_l();
+            let final_u_tan = unseeded.full_state().tan_mg_n_per_l();
             assert!(
                 final_s_tan < final_u_tan,
                 "Seeded should have lower final TAN: seeded={final_s_tan:.4}, unseeded={final_u_tan:.4}"
@@ -211,9 +227,8 @@ fn siphon_detritus_reduces_cycling_pressure() -> Result<(), tank_core::SimError>
     // only through the mineralization pathway. We verify the siphon doesn't zero them out
     // by checking the control tank has more dissolved N (which was never siphoned away).
     // The siphoned tank should have less TAN over time because less detritus = less mineralization.
-    let vol = control.full_state().geometry.water_volume_l();
-    let control_tan = control.full_state().water.ammonia_total_mg_n_total / vol;
-    let siphoned_tan = siphoned.full_state().water.ammonia_total_mg_n_total / vol;
+    let control_tan = control.full_state().tan_mg_n_per_l();
+    let siphoned_tan = siphoned.full_state().tan_mg_n_per_l();
     // Note: this might not always hold if nitrification is very active, but with heavy feeding
     // the control should accumulate more TAN due to higher detritus.
     // We just verify pools are non-negative.
@@ -228,7 +243,7 @@ fn siphon_detritus_reduces_cycling_pressure() -> Result<(), tank_core::SimError>
 #[test]
 fn limiter_shared_do_budget() -> Result<(), tank_core::SimError> {
     let mut state = TankState::new(SimSeed(9400));
-    let vol = state.geometry.water_volume_l();
+    let vol = state.water_volume_l();
 
     // Plenty of TAN substrate
     state.water.ammonia_total_mg_n_total = 10.0 * vol;
@@ -283,7 +298,7 @@ fn limiter_shared_do_budget() -> Result<(), tank_core::SimError> {
 #[test]
 fn limiter_low_alkalinity_caps_nitrification() -> Result<(), tank_core::SimError> {
     let mut state = TankState::new(SimSeed(9500));
-    let vol = state.geometry.water_volume_l();
+    let vol = state.water_volume_l();
 
     // Plenty of TAN and DO
     state.water.ammonia_total_mg_n_total = 10.0 * vol;
@@ -331,7 +346,7 @@ fn limiter_low_alkalinity_caps_nitrification() -> Result<(), tank_core::SimError
 fn dirty_filter_slows_nitrification() -> Result<(), tank_core::SimError> {
     let base = {
         let mut state = TankState::new(SimSeed(9600));
-        let vol = state.geometry.water_volume_l();
+        let vol = state.water_volume_l();
         state.water.ammonia_total_mg_n_total = 5.0 * vol;
         state.microbe.ammonia_oxidizer_biomass_g = 0.2;
         state.microbe.nitrite_oxidizer_biomass_g = 0.15;
@@ -346,16 +361,14 @@ fn dirty_filter_slows_nitrification() -> Result<(), tank_core::SimError> {
     let mut dirty_state = base;
     dirty_state.filter_state.clogging_index = 0.9; // heavily clogged
 
-    let vol = clean_state.geometry.water_volume_l();
-
     let mut clean_engine = Engine::from_parts(clean_state, vec![]);
     let mut dirty_engine = Engine::from_parts(dirty_state, vec![]);
 
     clean_engine.step_hours(24)?;
     dirty_engine.step_hours(24)?;
 
-    let clean_tan = clean_engine.full_state().water.ammonia_total_mg_n_total / vol;
-    let dirty_tan = dirty_engine.full_state().water.ammonia_total_mg_n_total / vol;
+    let clean_tan = clean_engine.full_state().tan_mg_n_per_l();
+    let dirty_tan = dirty_engine.full_state().tan_mg_n_per_l();
 
     // Clean filter should oxidize more TAN -> lower remaining TAN
     assert!(
@@ -364,4 +377,156 @@ fn dirty_filter_slows_nitrification() -> Result<(), tank_core::SimError> {
     );
 
     Ok(())
+}
+
+#[test]
+fn aob_growth_reserves_tan_for_assimilation_when_tan_would_otherwise_hit_zero() {
+    let mut state = nitrifier_growth_state(SimSeed(9702));
+    state.microbe.ammonia_oxidizer_biomass_g = 0.1;
+    state.microbe.nitrite_oxidizer_biomass_g = 0.0;
+    state.microbe.comammox_biomass_g = 0.0;
+    state.water.ammonia_total_mg_n_total = 0.8;
+    let aob_before = state.microbe.ammonia_oxidizer_biomass_g;
+
+    step_nitrogen_cycle(&mut state);
+
+    assert!(
+        state.microbe.ammonia_oxidizer_biomass_g > aob_before,
+        "AOB biomass should grow when TAN is fully processed within the tick"
+    );
+    assert!(
+        state.water.ammonia_total_mg_n_total <= 1e-9,
+        "AOB growth bookkeeping should still exhaust the small TAN pool"
+    );
+    assert!(
+        state.water.nitrite_mg_n_total > 0.0,
+        "AOB growth should not collapse nitrification to zero product"
+    );
+}
+
+#[test]
+fn nob_growth_uses_nitrite_source_not_ammonia() {
+    let mut state = nitrifier_growth_state(SimSeed(9703));
+    state.microbe.ammonia_oxidizer_biomass_g = 0.0;
+    state.microbe.nitrite_oxidizer_biomass_g = 0.1;
+    state.microbe.comammox_biomass_g = 0.0;
+    state.water.ammonia_total_mg_n_total = 0.0;
+    state.water.nitrite_mg_n_total = 1.0;
+    let nob_before = state.microbe.nitrite_oxidizer_biomass_g;
+
+    step_nitrogen_cycle(&mut state);
+
+    assert!(
+        state.microbe.nitrite_oxidizer_biomass_g > nob_before,
+        "NOB biomass should grow from nitrite processing even with zero ammonia"
+    );
+    assert!(
+        state.water.nitrate_mg_n_total > 0.0,
+        "NOB processing should still oxidize nitrite into nitrate"
+    );
+}
+
+#[test]
+fn comammox_growth_reserves_tan_for_assimilation_when_tan_would_otherwise_hit_zero() {
+    let mut state = nitrifier_growth_state(SimSeed(9704));
+    state.microbe.ammonia_oxidizer_biomass_g = 0.0;
+    state.microbe.nitrite_oxidizer_biomass_g = 0.0;
+    state.microbe.comammox_biomass_g = 0.1;
+    state.water.ammonia_total_mg_n_total = 0.8;
+    let comammox_before = state.microbe.comammox_biomass_g;
+
+    step_nitrogen_cycle(&mut state);
+
+    assert!(
+        state.microbe.comammox_biomass_g > comammox_before,
+        "Comammox biomass should grow when TAN is fully processed within the tick"
+    );
+    assert!(
+        state.water.ammonia_total_mg_n_total <= 1e-9,
+        "Comammox growth bookkeeping should still exhaust the small TAN pool"
+    );
+    assert!(
+        state.water.nitrate_mg_n_total > 0.0,
+        "Comammox growth should not collapse nitrification to zero nitrate"
+    );
+}
+
+#[test]
+fn decomposer_do_half_saturation_is_tunable() {
+    let build_state = |k_do_mg: f64| {
+        let mut state = TankState::new(SimSeed(9700));
+        state.microbe.decomposer_biomass_g = 0.5;
+        state.microbe.ammonia_oxidizer_biomass_g = 0.0;
+        state.microbe.nitrite_oxidizer_biomass_g = 0.0;
+        state.microbe.comammox_biomass_g = 0.0;
+        state.microfauna.population_index = 0.0;
+        state.water.dissolved_organic_carbon_mg_c_total = 100.0;
+        state.water.dissolved_organic_nitrogen_mg_n_total = 10.0;
+        state.water.dissolved_oxygen_mg_total = 1.0;
+        state.process_params.decomposer_vmax_per_hour = 0.05;
+        state.process_params.decomposer_k_do_mg = k_do_mg;
+        state.process_params.microfauna_mineralization_boost = 0.0;
+        state
+    };
+
+    let mut permissive = build_state(0.1);
+    let mut restrictive = build_state(10.0);
+
+    step_nitrogen_cycle(&mut permissive);
+    step_nitrogen_cycle(&mut restrictive);
+
+    assert!(
+        permissive.water.ammonia_total_mg_n_total > restrictive.water.ammonia_total_mg_n_total,
+        "Lower decomposer DO half-saturation should mineralize more DON into TAN under the same low-DO conditions"
+    );
+    assert!(
+        permissive.water.dissolved_organic_carbon_mg_c_total
+            < restrictive.water.dissolved_organic_carbon_mg_c_total,
+        "Lower decomposer DO half-saturation should consume more DOC under the same low-DO conditions"
+    );
+}
+
+#[test]
+fn decomposer_monod_uses_concentration_instead_of_total_mass() {
+    let build_state = |fill_height_cm: f64| {
+        let mut state = TankState::new(SimSeed(9701));
+        state.geometry.fill_height_cm = fill_height_cm;
+        state.substrate_layers.clear();
+        let volume_l = state.water_volume_l();
+        state.microbe.decomposer_biomass_g = 0.5;
+        state.microbe.ammonia_oxidizer_biomass_g = 0.0;
+        state.microbe.nitrite_oxidizer_biomass_g = 0.0;
+        state.microbe.comammox_biomass_g = 0.0;
+        state.microfauna.population_index = 0.0;
+        state.water.dissolved_organic_carbon_mg_c_total = 4.0 * volume_l;
+        state.water.dissolved_organic_nitrogen_mg_n_total = 0.4 * volume_l;
+        state.water.dissolved_oxygen_mg_total = 2.0 * volume_l;
+        state.process_params.decomposer_vmax_per_hour = 0.05;
+        state.process_params.decomposer_k_doc_mg = 5.0;
+        state.process_params.decomposer_k_do_mg = 1.0;
+        state.process_params.microfauna_mineralization_boost = 0.0;
+        state
+    };
+
+    let mut shallow = build_state(10.0);
+    let mut deep = build_state(20.0);
+    let shallow_doc_before = shallow.water.dissolved_organic_carbon_mg_c_total;
+    let deep_doc_before = deep.water.dissolved_organic_carbon_mg_c_total;
+
+    step_nitrogen_cycle(&mut shallow);
+    step_nitrogen_cycle(&mut deep);
+
+    let shallow_doc_consumed =
+        shallow_doc_before - shallow.water.dissolved_organic_carbon_mg_c_total;
+    let deep_doc_consumed = deep_doc_before - deep.water.dissolved_organic_carbon_mg_c_total;
+
+    assert!(
+        (shallow_doc_consumed - deep_doc_consumed).abs() <= 1e-9,
+        "Same DOC/DO concentrations should yield the same decomposer uptake regardless of tank volume: shallow={shallow_doc_consumed}, deep={deep_doc_consumed}"
+    );
+    assert!(
+        (shallow.water.ammonia_total_mg_n_total - deep.water.ammonia_total_mg_n_total).abs()
+            <= 1e-9,
+        "Same DOC/DO concentrations should yield the same TAN production regardless of tank volume"
+    );
 }

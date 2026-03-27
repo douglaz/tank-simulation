@@ -1,3 +1,4 @@
+use tank_core::systems::chemistry::compute_nh3_mg_l;
 use tank_core::{
     EggCohort, Engine, EventKind, PlayerAction, ProcessParams, SimError, SimSeed, SimulationEngine,
     TankState,
@@ -14,15 +15,13 @@ fn shrimp_test_state(seed: SimSeed) -> TankState {
         open_top: true,
         lid_exchange_factor: 0.25,
     };
-    let water = tank_core::WaterState::default_for_geometry(&geometry);
-
     let mut state = TankState::new(seed);
     state.geometry = geometry;
-    state.water = water;
+    state.water = tank_core::WaterState::default_for_volume_l(state.water_volume_l());
     state.water.temperature_c = 24.0;
     state.environment.ambient_temp_c = 24.0;
 
-    let vol = state.geometry.water_volume_l();
+    let vol = state.water_volume_l();
     state.water.calcium_mg_total = 40.0 * vol;
     state.water.magnesium_mg_total = 10.0 * vol;
     state.water.alkalinity_meq_total = 8.0 * vol; // high buffer to avoid pH crash from nitrification
@@ -33,8 +32,8 @@ fn shrimp_test_state(seed: SimSeed) -> TankState {
 
     state.microbe.decomposer_biomass_g = 0.1;
     state.microbe.ammonia_oxidizer_biomass_g = 0.8;
-    state.microbe.nitrite_oxidizer_biomass_g = 0.5;
-    state.microbe.comammox_biomass_g = 0.15;
+    state.microbe.nitrite_oxidizer_biomass_g = 1.2;
+    state.microbe.comammox_biomass_g = 0.4;
     state.filter_state.biofilter_maturity_index = 1.0;
 
     state.hardware.aeration.enabled = true;
@@ -51,17 +50,15 @@ fn shrimp_test_state(seed: SimSeed) -> TankState {
     state.process_params = ProcessParams::default();
     // Mature biofilter: faster nitrification to keep TAN near zero
     state.process_params.aob_vmax_mg_n_per_g_per_hour = 5.0;
-    state.process_params.nob_vmax_mg_n_per_g_per_hour = 5.0;
+    state.process_params.nob_vmax_mg_n_per_g_per_hour = 8.0;
+    state.process_params.comammox_vmax_fraction = 0.8;
     // Well-established tank with good colonizable surfaces for periphyton
     state.process_params.periphyton_capacity_g_per_m2 = 30.0;
 
     // Initialize stability tracker from actual state to avoid day-1 instability spike
-    let ca_mg_l = state.water.calcium_mg_total / vol;
-    let mg_mg_l = state.water.magnesium_mg_total / vol;
-    let gh_d = ((2.497 * ca_mg_l) + (4.118 * mg_mg_l)) / 17.848;
     state.stability_tracker.prev_temp_c = state.water.temperature_c;
-    state.stability_tracker.prev_gh_d = gh_d;
-    state.stability_tracker.prev_do_mg_l = state.water.dissolved_oxygen_mg_total / vol;
+    state.stability_tracker.prev_gh_d = state.gh_d();
+    state.stability_tracker.prev_do_mg_l = state.do_mg_per_l();
     // pH will be computed on first tick; use a reasonable estimate
     state.stability_tracker.prev_ph = 7.5;
 
@@ -113,14 +110,28 @@ fn hatch_produces_juveniles() -> Result<(), SimError> {
     }
 
     let snap = engine.snapshot();
+    let final_state = engine.full_state();
+    let final_view = final_state.concentrations();
     // In good conditions over 60 days, at least some juveniles should appear
     // (10 adults, 21-day egg cycle, good conditions)
     assert!(
         snap.juveniles_count > 0 || snap.adult_shrimp_count > 10,
         "After 60 days in good conditions, population should have grown. \
-         Adults: {}, Juveniles: {}",
+         Adults: {}, Juveniles: {}, TAN={:.3} mg/L, NH3={:.4} mg/L, NO2={:.3} mg/L, DO={:.3} mg/L, GH={:.3} dGH, condition={:.3}, instability={:.3}, periphyton={:.3} g",
         snap.adult_shrimp_count,
-        snap.juveniles_count
+        snap.juveniles_count,
+        final_view.tan_mg_n_per_l(),
+        compute_nh3_mg_l(
+            final_view.tan_mg_n_per_l(),
+            final_state.water.ph,
+            final_state.water.temperature_c,
+        ),
+        final_view.nitrite_mg_n_per_l(),
+        final_view.do_mg_per_l(),
+        final_view.gh_d(),
+        final_state.animal.condition_index,
+        final_state.stability_tracker.instability_index,
+        final_state.algae.periphyton_biomass_g
     );
 
     Ok(())
@@ -138,7 +149,7 @@ fn egg_failure_under_stress() -> Result<(), SimError> {
     }];
 
     // Create stressful conditions: low DO, high temp
-    let vol = state.geometry.water_volume_l();
+    let vol = state.water_volume_l();
     state.water.dissolved_oxygen_mg_total = 2.0 * vol; // Low DO
     state.water.temperature_c = 32.0;
     state.environment.ambient_temp_c = 32.0;
@@ -184,7 +195,7 @@ fn mortality_under_combined_stress() -> Result<(), SimError> {
     state.animal.juveniles_count = 10;
 
     // Create combined low-DO + high-NH3 stress
-    let vol = state.geometry.water_volume_l();
+    let vol = state.water_volume_l();
     state.water.dissolved_oxygen_mg_total = 1.5 * vol; // Very low DO
     state.water.ammonia_total_mg_n_total = 2.0 * vol; // Very high ammonia
     state.water.alkalinity_meq_total = 8.0 * vol; // High pH -> more NH3
@@ -300,7 +311,7 @@ fn population_fields_never_negative() -> Result<(), SimError> {
     state.animal.juveniles_count = 2;
 
     // Very hostile environment
-    let vol = state.geometry.water_volume_l();
+    let vol = state.water_volume_l();
     state.water.dissolved_oxygen_mg_total = 0.5 * vol;
     state.water.ammonia_total_mg_n_total = 5.0 * vol;
 
