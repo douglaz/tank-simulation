@@ -6,7 +6,7 @@ use tank_core::systems::chemistry::{
     CARBONATE_PH_MIN,
 };
 use tank_core::types::{
-    check_all_ranges, format_param, ParamMeta, RangeWarning, LEGACY_KINETIC_REFERENCE_FOOTPRINT_M2,
+    check_all_ranges, format_param, ParamMeta, RangeWarning, ShrimpRuntimeParams,
     LEGACY_KINETIC_REFERENCE_VOLUME_L,
 };
 
@@ -57,8 +57,12 @@ trait ParamMetaPreset {
     }
 
     fn format_param(&self, name: &str) -> Option<String> {
-        let value = self.provenance_param_value(name)?;
-        Some(match self.param_meta_map().get(name) {
+        let meta = self.param_meta_map().get(name);
+        let value = match meta {
+            Some(_) => self.provenance_param_value(name)?,
+            None => self.lookup_param_value(name)?,
+        };
+        Some(match meta {
             Some(meta) => format_param(name, value, meta),
             None => format_param(name, value, &empty_param_meta()),
         })
@@ -68,6 +72,28 @@ trait ParamMetaPreset {
         check_all_ranges(self.param_meta_map(), &|name| {
             self.provenance_param_value(name)
         })
+    }
+}
+
+fn shrimp_runtime_default_param_value(name: &str) -> Option<f64> {
+    let defaults = ShrimpRuntimeParams::default();
+    match name {
+        "body_nitrogen_mg_per_g_wet_mass" => Some(defaults.body_nitrogen_mg_per_g_wet_mass),
+        "body_carbon_mg_per_g_wet_mass" => Some(defaults.body_carbon_mg_per_g_wet_mass),
+        "juvenile_to_subadult_days" => Some(defaults.juvenile_to_subadult_days),
+        "subadult_to_adult_days" => Some(defaults.subadult_to_adult_days),
+        "juvenile_maturation_condition_threshold" => {
+            Some(defaults.juvenile_maturation_condition_threshold)
+        }
+        "subadult_maturation_condition_threshold" => {
+            Some(defaults.subadult_maturation_condition_threshold)
+        }
+        "base_molt_interval_days" => Some(defaults.base_molt_interval_days),
+        "failed_molt_mortality_scale" => Some(defaults.failed_molt_mortality_scale),
+        "sub_adult_sensitivity" => Some(defaults.sub_adult_sensitivity),
+        "base_clutch_size" => Some(f64::from(defaults.base_clutch_size)),
+        "min_clutch_condition" => Some(defaults.min_clutch_condition),
+        _ => None,
     }
 }
 
@@ -232,6 +258,93 @@ pub struct SubstratePreset {
     pub nutrient_charge_mg_n_total: f64,
     pub nutrient_charge_mg_p_total: f64,
     pub provenance: Option<Provenance>,
+
+    /// Per-parameter provenance metadata keyed by parameter name.
+    /// Missing entries mean no provenance has been attached yet.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub param_meta: BTreeMap<String, ParamMeta>,
+}
+
+impl SubstratePreset {
+    fn unknown_param_meta_keys(&self) -> Vec<&str> {
+        ParamMetaPreset::unknown_param_meta_keys(self)
+    }
+
+    /// Look up a substrate parameter value by name. Returns `None` for
+    /// unknown names.
+    pub fn param_value(&self, name: &str) -> Option<f64> {
+        ParamMetaPreset::lookup_param_value(self, name)
+    }
+
+    pub fn format_param(&self, name: &str) -> Option<String> {
+        ParamMetaPreset::format_param(self, name)
+    }
+
+    /// Check all param_meta entries with valid_range against current values.
+    /// Returns warnings for out-of-range values (never errors).
+    pub fn check_ranges(&self) -> Vec<RangeWarning> {
+        ParamMetaPreset::check_ranges(self)
+    }
+
+    /// Validates that all substrate fields are finite and non-negative.
+    pub fn validate(&self) -> Result<(), String> {
+        let unknown_param_meta_keys = self.unknown_param_meta_keys();
+        if !unknown_param_meta_keys.is_empty() {
+            return Err(format!(
+                "unknown param_meta entries: {}",
+                unknown_param_meta_keys.join(", ")
+            ));
+        }
+
+        let fields: &[(&str, f64)] = &[
+            ("depth_cm", self.depth_cm),
+            (
+                "cation_exchange_capacity_index",
+                self.cation_exchange_capacity_index,
+            ),
+            ("detritus_trapping_index", self.detritus_trapping_index),
+            ("colonizable_area_factor", self.colonizable_area_factor),
+            ("low_oxygen_tendency_index", self.low_oxygen_tendency_index),
+            ("grazing_surface_index", self.grazing_surface_index),
+            (
+                "nutrient_charge_mg_n_total",
+                self.nutrient_charge_mg_n_total,
+            ),
+            (
+                "nutrient_charge_mg_p_total",
+                self.nutrient_charge_mg_p_total,
+            ),
+        ];
+        for (name, value) in fields {
+            if !value.is_finite() {
+                return Err(format!("field `{name}` must be finite, got {value}"));
+            }
+            if *value < 0.0 {
+                return Err(format!("field `{name}` must be non-negative, got {value}"));
+            }
+        }
+        Ok(())
+    }
+}
+
+impl ParamMetaPreset for SubstratePreset {
+    fn param_meta_map(&self) -> &BTreeMap<String, ParamMeta> {
+        &self.param_meta
+    }
+
+    fn lookup_param_value(&self, name: &str) -> Option<f64> {
+        match name {
+            "depth_cm" => Some(self.depth_cm),
+            "cation_exchange_capacity_index" => Some(self.cation_exchange_capacity_index),
+            "detritus_trapping_index" => Some(self.detritus_trapping_index),
+            "colonizable_area_factor" => Some(self.colonizable_area_factor),
+            "low_oxygen_tendency_index" => Some(self.low_oxygen_tendency_index),
+            "grazing_surface_index" => Some(self.grazing_surface_index),
+            "nutrient_charge_mg_n_total" => Some(self.nutrient_charge_mg_n_total),
+            "nutrient_charge_mg_p_total" => Some(self.nutrient_charge_mg_p_total),
+            _ => None,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -243,6 +356,74 @@ pub struct PlantPreset {
     pub water_column_uptake_bias: f64,
     pub substrate_uptake_bias: f64,
     pub provenance: Option<Provenance>,
+
+    /// Per-parameter provenance metadata keyed by parameter name.
+    /// Missing entries mean no provenance has been attached yet.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub param_meta: BTreeMap<String, ParamMeta>,
+}
+
+impl PlantPreset {
+    fn unknown_param_meta_keys(&self) -> Vec<&str> {
+        ParamMetaPreset::unknown_param_meta_keys(self)
+    }
+
+    /// Look up a plant parameter value by name. Returns `None` for unknown
+    /// names.
+    pub fn param_value(&self, name: &str) -> Option<f64> {
+        ParamMetaPreset::lookup_param_value(self, name)
+    }
+
+    pub fn format_param(&self, name: &str) -> Option<String> {
+        ParamMetaPreset::format_param(self, name)
+    }
+
+    /// Check all param_meta entries with valid_range against current values.
+    /// Returns warnings for out-of-range values (never errors).
+    pub fn check_ranges(&self) -> Vec<RangeWarning> {
+        ParamMetaPreset::check_ranges(self)
+    }
+
+    /// Validates that all plant fields are finite and non-negative.
+    pub fn validate(&self) -> Result<(), String> {
+        let unknown_param_meta_keys = self.unknown_param_meta_keys();
+        if !unknown_param_meta_keys.is_empty() {
+            return Err(format!(
+                "unknown param_meta entries: {}",
+                unknown_param_meta_keys.join(", ")
+            ));
+        }
+
+        let fields: &[(&str, f64)] = &[
+            ("growth_rate_index", self.growth_rate_index),
+            ("water_column_uptake_bias", self.water_column_uptake_bias),
+            ("substrate_uptake_bias", self.substrate_uptake_bias),
+        ];
+        for (name, value) in fields {
+            if !value.is_finite() {
+                return Err(format!("field `{name}` must be finite, got {value}"));
+            }
+            if *value < 0.0 {
+                return Err(format!("field `{name}` must be non-negative, got {value}"));
+            }
+        }
+        Ok(())
+    }
+}
+
+impl ParamMetaPreset for PlantPreset {
+    fn param_meta_map(&self) -> &BTreeMap<String, ParamMeta> {
+        &self.param_meta
+    }
+
+    fn lookup_param_value(&self, name: &str) -> Option<f64> {
+        match name {
+            "growth_rate_index" => Some(self.growth_rate_index),
+            "water_column_uptake_bias" => Some(self.water_column_uptake_bias),
+            "substrate_uptake_bias" => Some(self.substrate_uptake_bias),
+            _ => None,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -302,7 +483,8 @@ impl ShrimpPreset {
     }
 
     /// Look up a shrimp parameter value by name. Returns `None` for unknown
-    /// names or known optional parameters that are currently unset.
+    /// names. Optional preset fields fall back to the runtime defaults used by
+    /// `ShrimpRuntimeParams` so provenance on those defaults stays visible.
     pub fn param_value(&self, name: &str) -> Option<f64> {
         ParamMetaPreset::lookup_param_value(self, name)
     }
@@ -485,21 +667,40 @@ impl ParamMetaPreset for ShrimpPreset {
             "juvenile_sensitivity" => Some(self.juvenile_sensitivity),
             "high_temp_repro_penalty_start_c" => Some(self.high_temp_repro_penalty_start_c),
             "high_temp_repro_penalty_full_c" => Some(self.high_temp_repro_penalty_full_c),
-            "body_nitrogen_mg_per_g_wet_mass" => self.body_nitrogen_mg_per_g_wet_mass,
-            "body_carbon_mg_per_g_wet_mass" => self.body_carbon_mg_per_g_wet_mass,
-            "juvenile_to_subadult_days" => self.juvenile_to_subadult_days,
-            "subadult_to_adult_days" => self.subadult_to_adult_days,
-            "juvenile_maturation_condition_threshold" => {
-                self.juvenile_maturation_condition_threshold
-            }
-            "subadult_maturation_condition_threshold" => {
-                self.subadult_maturation_condition_threshold
-            }
-            "base_molt_interval_days" => self.base_molt_interval_days,
-            "failed_molt_mortality_scale" => self.failed_molt_mortality_scale,
-            "sub_adult_sensitivity" => self.sub_adult_sensitivity,
-            "base_clutch_size" => self.base_clutch_size.map(f64::from),
-            "min_clutch_condition" => self.min_clutch_condition,
+            "body_nitrogen_mg_per_g_wet_mass" => self
+                .body_nitrogen_mg_per_g_wet_mass
+                .or_else(|| shrimp_runtime_default_param_value(name)),
+            "body_carbon_mg_per_g_wet_mass" => self
+                .body_carbon_mg_per_g_wet_mass
+                .or_else(|| shrimp_runtime_default_param_value(name)),
+            "juvenile_to_subadult_days" => self
+                .juvenile_to_subadult_days
+                .or_else(|| shrimp_runtime_default_param_value(name)),
+            "subadult_to_adult_days" => self
+                .subadult_to_adult_days
+                .or_else(|| shrimp_runtime_default_param_value(name)),
+            "juvenile_maturation_condition_threshold" => self
+                .juvenile_maturation_condition_threshold
+                .or_else(|| shrimp_runtime_default_param_value(name)),
+            "subadult_maturation_condition_threshold" => self
+                .subadult_maturation_condition_threshold
+                .or_else(|| shrimp_runtime_default_param_value(name)),
+            "base_molt_interval_days" => self
+                .base_molt_interval_days
+                .or_else(|| shrimp_runtime_default_param_value(name)),
+            "failed_molt_mortality_scale" => self
+                .failed_molt_mortality_scale
+                .or_else(|| shrimp_runtime_default_param_value(name)),
+            "sub_adult_sensitivity" => self
+                .sub_adult_sensitivity
+                .or_else(|| shrimp_runtime_default_param_value(name)),
+            "base_clutch_size" => self
+                .base_clutch_size
+                .map(f64::from)
+                .or_else(|| shrimp_runtime_default_param_value(name)),
+            "min_clutch_condition" => self
+                .min_clutch_condition
+                .or_else(|| shrimp_runtime_default_param_value(name)),
             _ => None,
         }
     }
@@ -622,11 +823,15 @@ pub struct ProcessParamsPreset {
     #[serde(default = "default_plant_health_decline")]
     pub plant_health_decline_per_day: f64,
     #[serde(default = "default_plant_half_sat_n")]
-    pub plant_half_saturation_n_mg_total: f64,
+    pub plant_half_saturation_n_mg_n_per_l: f64,
     #[serde(default = "default_plant_half_sat_p")]
-    pub plant_half_saturation_p_mg_total: f64,
+    pub plant_half_saturation_p_mg_p_per_l: f64,
     #[serde(default = "default_plant_half_sat_c")]
-    pub plant_half_saturation_c_mg_total: f64,
+    pub plant_half_saturation_c_mg_c_per_l: f64,
+    #[serde(default = "default_plant_half_sat_n_substrate")]
+    pub plant_half_saturation_n_substrate_mg_n_per_m2: f64,
+    #[serde(default = "default_plant_half_sat_p_substrate")]
+    pub plant_half_saturation_p_substrate_mg_p_per_m2: f64,
     #[serde(default = "default_plant_light_half_sat")]
     pub plant_light_half_saturation: f64,
     #[serde(default = "default_plant_temp_optimum")]
@@ -642,10 +847,16 @@ pub struct ProcessParamsPreset {
     pub periphyton_max_growth_rate_per_day: f64,
     #[serde(default = "default_algae_respiration_fraction")]
     pub algae_respiration_fraction_per_day: f64,
-    #[serde(default = "default_algae_half_sat_n")]
-    pub algae_half_saturation_n_mg_total: f64,
-    #[serde(default = "default_algae_half_sat_p")]
-    pub algae_half_saturation_p_mg_total: f64,
+    #[serde(
+        default = "default_algae_half_sat_n",
+        alias = "algae_half_saturation_n_mg_total"
+    )]
+    pub algae_half_saturation_n_mg_n_per_l: f64,
+    #[serde(
+        default = "default_algae_half_sat_p",
+        alias = "algae_half_saturation_p_mg_total"
+    )]
+    pub algae_half_saturation_p_mg_p_per_l: f64,
     #[serde(default = "default_algae_light_half_sat")]
     pub algae_light_half_saturation: f64,
     #[serde(default = "default_algae_temp_optimum")]
@@ -826,13 +1037,19 @@ fn default_plant_health_decline() -> f64 {
     0.08
 }
 fn default_plant_half_sat_n() -> f64 {
-    8.0
+    0.4
 }
 fn default_plant_half_sat_p() -> f64 {
-    1.2
+    0.06
 }
 fn default_plant_half_sat_c() -> f64 {
-    20.0
+    1.0
+}
+fn default_plant_half_sat_n_substrate() -> f64 {
+    80.0
+}
+fn default_plant_half_sat_p_substrate() -> f64 {
+    12.0
 }
 fn default_plant_light_half_sat() -> f64 {
     0.45
@@ -856,10 +1073,10 @@ fn default_algae_respiration_fraction() -> f64 {
     0.03
 }
 fn default_algae_half_sat_n() -> f64 {
-    5.0
+    0.25
 }
 fn default_algae_half_sat_p() -> f64 {
-    0.8
+    0.04
 }
 fn default_algae_light_half_sat() -> f64 {
     0.35
@@ -963,9 +1180,6 @@ fn normalize_process_param_for_provenance(name: &str, value: f64, unit: Option<&
         ProvenanceNormalization::LegacyMgPerL => {
             preserve_non_finite_division(value, LEGACY_KINETIC_REFERENCE_VOLUME_L)
         }
-        ProvenanceNormalization::LegacyMgPerM2 => {
-            preserve_non_finite_division(value, LEGACY_KINETIC_REFERENCE_FOOTPRINT_M2)
-        }
     }
 }
 
@@ -973,10 +1187,9 @@ fn normalize_process_param_for_provenance(name: &str, value: f64, unit: Option<&
 enum ProvenanceNormalization {
     None,
     LegacyMgPerL,
-    LegacyMgPerM2,
 }
 
-fn legacy_process_param_normalization(name: &str, unit: Option<&str>) -> ProvenanceNormalization {
+fn legacy_process_param_normalization(name: &str, _unit: Option<&str>) -> ProvenanceNormalization {
     match name {
         "decomposer_k_doc_mg"
         | "decomposer_k_do_mg"
@@ -985,33 +1198,18 @@ fn legacy_process_param_normalization(name: &str, unit: Option<&str>) -> Provena
         | "nob_k_nitrite_mg"
         | "nob_k_do_mg"
         | "comammox_k_tan_mg"
-        | "comammox_k_do_mg"
-        | "algae_half_saturation_n_mg_total"
-        | "algae_half_saturation_p_mg_total" => ProvenanceNormalization::LegacyMgPerL,
-        "plant_half_saturation_n_mg_total"
-        | "plant_half_saturation_p_mg_total"
-        | "plant_half_saturation_c_mg_total" => {
-            if unit_requests_area_normalization(unit) {
-                ProvenanceNormalization::LegacyMgPerM2
-            } else {
-                ProvenanceNormalization::LegacyMgPerL
-            }
-        }
+        | "comammox_k_do_mg" => ProvenanceNormalization::LegacyMgPerL,
+        // Algae and plant half-saturation fields are now natively
+        // concentration-based; no legacy normalization needed.
+        "algae_half_saturation_n_mg_n_per_l"
+        | "algae_half_saturation_p_mg_p_per_l"
+        | "plant_half_saturation_n_mg_n_per_l"
+        | "plant_half_saturation_p_mg_p_per_l"
+        | "plant_half_saturation_c_mg_c_per_l"
+        | "plant_half_saturation_n_substrate_mg_n_per_m2"
+        | "plant_half_saturation_p_substrate_mg_p_per_m2" => ProvenanceNormalization::None,
         _ => ProvenanceNormalization::None,
     }
-}
-
-fn unit_requests_area_normalization(unit: Option<&str>) -> bool {
-    let Some(unit) = unit else {
-        return false;
-    };
-    let normalized = unit
-        .chars()
-        .filter(|ch| !ch.is_whitespace())
-        .collect::<String>()
-        .replace('²', "2")
-        .to_ascii_lowercase();
-    normalized.contains("/m2") || normalized.contains("/m^2")
 }
 
 fn preserve_non_finite_division(value: f64, denominator: f64) -> f64 {
@@ -1084,9 +1282,15 @@ impl ParamMetaPreset for ProcessParamsPreset {
             "plant_senescence_fraction_per_day" => Some(self.plant_senescence_fraction_per_day),
             "plant_health_recovery_per_day" => Some(self.plant_health_recovery_per_day),
             "plant_health_decline_per_day" => Some(self.plant_health_decline_per_day),
-            "plant_half_saturation_n_mg_total" => Some(self.plant_half_saturation_n_mg_total),
-            "plant_half_saturation_p_mg_total" => Some(self.plant_half_saturation_p_mg_total),
-            "plant_half_saturation_c_mg_total" => Some(self.plant_half_saturation_c_mg_total),
+            "plant_half_saturation_n_mg_n_per_l" => Some(self.plant_half_saturation_n_mg_n_per_l),
+            "plant_half_saturation_p_mg_p_per_l" => Some(self.plant_half_saturation_p_mg_p_per_l),
+            "plant_half_saturation_c_mg_c_per_l" => Some(self.plant_half_saturation_c_mg_c_per_l),
+            "plant_half_saturation_n_substrate_mg_n_per_m2" => {
+                Some(self.plant_half_saturation_n_substrate_mg_n_per_m2)
+            }
+            "plant_half_saturation_p_substrate_mg_p_per_m2" => {
+                Some(self.plant_half_saturation_p_substrate_mg_p_per_m2)
+            }
             "plant_light_half_saturation" => Some(self.plant_light_half_saturation),
             "plant_temp_optimum_c" => Some(self.plant_temp_optimum_c),
             "plant_temp_sigma_c" => Some(self.plant_temp_sigma_c),
@@ -1094,8 +1298,8 @@ impl ParamMetaPreset for ProcessParamsPreset {
             "algae_max_growth_rate_per_day" => Some(self.algae_max_growth_rate_per_day),
             "periphyton_max_growth_rate_per_day" => Some(self.periphyton_max_growth_rate_per_day),
             "algae_respiration_fraction_per_day" => Some(self.algae_respiration_fraction_per_day),
-            "algae_half_saturation_n_mg_total" => Some(self.algae_half_saturation_n_mg_total),
-            "algae_half_saturation_p_mg_total" => Some(self.algae_half_saturation_p_mg_total),
+            "algae_half_saturation_n_mg_n_per_l" => Some(self.algae_half_saturation_n_mg_n_per_l),
+            "algae_half_saturation_p_mg_p_per_l" => Some(self.algae_half_saturation_p_mg_p_per_l),
             "algae_light_half_saturation" => Some(self.algae_light_half_saturation),
             "algae_temp_optimum_c" => Some(self.algae_temp_optimum_c),
             "algae_temp_sigma_c" => Some(self.algae_temp_sigma_c),
@@ -1255,16 +1459,24 @@ impl ProcessParamsPreset {
                 self.plant_health_decline_per_day,
             ),
             (
-                "plant_half_saturation_n_mg_total",
-                self.plant_half_saturation_n_mg_total,
+                "plant_half_saturation_n_mg_n_per_l",
+                self.plant_half_saturation_n_mg_n_per_l,
             ),
             (
-                "plant_half_saturation_p_mg_total",
-                self.plant_half_saturation_p_mg_total,
+                "plant_half_saturation_p_mg_p_per_l",
+                self.plant_half_saturation_p_mg_p_per_l,
             ),
             (
-                "plant_half_saturation_c_mg_total",
-                self.plant_half_saturation_c_mg_total,
+                "plant_half_saturation_c_mg_c_per_l",
+                self.plant_half_saturation_c_mg_c_per_l,
+            ),
+            (
+                "plant_half_saturation_n_substrate_mg_n_per_m2",
+                self.plant_half_saturation_n_substrate_mg_n_per_m2,
+            ),
+            (
+                "plant_half_saturation_p_substrate_mg_p_per_m2",
+                self.plant_half_saturation_p_substrate_mg_p_per_m2,
             ),
             (
                 "plant_light_half_saturation",
@@ -1289,12 +1501,12 @@ impl ProcessParamsPreset {
                 self.algae_respiration_fraction_per_day,
             ),
             (
-                "algae_half_saturation_n_mg_total",
-                self.algae_half_saturation_n_mg_total,
+                "algae_half_saturation_n_mg_n_per_l",
+                self.algae_half_saturation_n_mg_n_per_l,
             ),
             (
-                "algae_half_saturation_p_mg_total",
-                self.algae_half_saturation_p_mg_total,
+                "algae_half_saturation_p_mg_p_per_l",
+                self.algae_half_saturation_p_mg_p_per_l,
             ),
             (
                 "algae_light_half_saturation",
@@ -1384,6 +1596,12 @@ impl ProcessParamsPreset {
             if *value < 0.0 {
                 return Err(format!("field `{name}` must be non-negative, got {value}"));
             }
+        }
+        if self.shrimp_juvenile_maturation_days <= 0.0 {
+            return Err(format!(
+                "shrimp_juvenile_maturation_days must be > 0.0, got {}",
+                self.shrimp_juvenile_maturation_days
+            ));
         }
         if self.shrimp_assimilation_efficiency <= 0.0 || self.shrimp_assimilation_efficiency >= 1.0
         {
@@ -1516,7 +1734,9 @@ pub struct ScenarioPreset {
 
 #[cfg(test)]
 mod tests {
-    use super::{ProcessParamsPreset, ShrimpPreset, SourceWaterPreset};
+    use super::{
+        PlantPreset, ProcessParamsPreset, ShrimpPreset, SourceWaterPreset, SubstratePreset,
+    };
     use tank_core::types::provenance::{
         check_param_range, format_param, ConfidenceLevel, ParamMeta,
     };
@@ -1532,6 +1752,14 @@ mod tests {
 
     fn shrimp_preset(contents: &str) -> ShrimpPreset {
         toml::from_str(contents).expect("shrimp preset should parse")
+    }
+
+    fn plant_preset(contents: &str) -> PlantPreset {
+        toml::from_str(contents).expect("plant preset should parse")
+    }
+
+    fn substrate_preset(contents: &str) -> SubstratePreset {
+        toml::from_str(contents).expect("substrate preset should parse")
     }
 
     // ---- Provenance acceptance-criteria tests ----
@@ -1625,6 +1853,135 @@ unit = "mg N/L"
             .expect_err("unknown source-water param_meta key should fail");
         assert!(err.contains("unknown param_meta entries"));
         assert!(err.contains("nitrate_typo"));
+        Ok(())
+    }
+
+    #[test]
+    fn test_substrate_param_meta_roundtrip_and_range_warning(
+    ) -> Result<(), Box<dyn std::error::Error>> {
+        let toml_str = r#"
+id = "test_substrate"
+name = "Test Substrate"
+depth_cm = 5.0
+cation_exchange_capacity_index = 0.9
+detritus_trapping_index = 0.6
+colonizable_area_factor = 0.8
+low_oxygen_tendency_index = 0.4
+grazing_surface_index = 0.6
+nutrient_charge_mg_n_total = 60.0
+nutrient_charge_mg_p_total = 18.0
+
+[param_meta.nutrient_charge_mg_n_total]
+unit = "mg N total"
+source = "Starter preset pack"
+confidence = "expert"
+valid_range = [0.0, 40.0]
+notes = "Charged substrate can exceed inert baselines"
+"#;
+        let preset = substrate_preset(toml_str);
+        preset.validate().expect("substrate preset should validate");
+
+        let warnings = preset.check_ranges();
+        assert_eq!(warnings.len(), 1);
+        assert_eq!(warnings[0].param_name, "nutrient_charge_mg_n_total");
+        assert_eq!(warnings[0].value, 60.0);
+
+        let display = preset
+            .format_param("nutrient_charge_mg_n_total")
+            .expect("parameter should format");
+        assert!(display.contains("Starter preset pack"));
+        assert!(display.contains("mg N total"));
+
+        let serialized = toml::to_string(&preset)?;
+        let roundtrip: SubstratePreset = toml::from_str(&serialized)?;
+        assert_eq!(roundtrip.param_meta, preset.param_meta);
+        Ok(())
+    }
+
+    #[test]
+    fn test_substrate_unknown_param_meta_keys_are_rejected(
+    ) -> Result<(), Box<dyn std::error::Error>> {
+        let toml_str = r#"
+id = "test_substrate"
+name = "Test Substrate"
+depth_cm = 5.0
+cation_exchange_capacity_index = 0.9
+detritus_trapping_index = 0.6
+colonizable_area_factor = 0.8
+low_oxygen_tendency_index = 0.4
+grazing_surface_index = 0.6
+nutrient_charge_mg_n_total = 60.0
+nutrient_charge_mg_p_total = 18.0
+
+[param_meta.nutrient_charge_typo]
+unit = "mg N total"
+"#;
+        let preset = substrate_preset(toml_str);
+        let err = preset
+            .validate()
+            .expect_err("unknown substrate param_meta key should fail");
+        assert!(err.contains("unknown param_meta entries"));
+        assert!(err.contains("nutrient_charge_typo"));
+        Ok(())
+    }
+
+    #[test]
+    fn test_plant_param_meta_roundtrip_and_range_warning() -> Result<(), Box<dyn std::error::Error>>
+    {
+        let toml_str = r#"
+id = "test_plant"
+name = "Test Plant"
+guild = "FastStem"
+growth_rate_index = 0.9
+water_column_uptake_bias = 0.9
+substrate_uptake_bias = 0.2
+
+[param_meta.water_column_uptake_bias]
+unit = "relative weight"
+source = "Ecology tuning note"
+confidence = "heuristic"
+valid_range = [0.0, 0.7]
+notes = "Fast stems lean heavily on water-column nutrients"
+"#;
+        let preset = plant_preset(toml_str);
+        preset.validate().expect("plant preset should validate");
+
+        let warnings = preset.check_ranges();
+        assert_eq!(warnings.len(), 1);
+        assert_eq!(warnings[0].param_name, "water_column_uptake_bias");
+        assert_eq!(warnings[0].value, 0.9);
+
+        let display = preset
+            .format_param("water_column_uptake_bias")
+            .expect("parameter should format");
+        assert!(display.contains("Ecology tuning note"));
+        assert!(display.contains("relative weight"));
+
+        let serialized = toml::to_string(&preset)?;
+        let roundtrip: PlantPreset = toml::from_str(&serialized)?;
+        assert_eq!(roundtrip.param_meta, preset.param_meta);
+        Ok(())
+    }
+
+    #[test]
+    fn test_plant_unknown_param_meta_keys_are_rejected() -> Result<(), Box<dyn std::error::Error>> {
+        let toml_str = r#"
+id = "test_plant"
+name = "Test Plant"
+guild = "FastStem"
+growth_rate_index = 0.9
+water_column_uptake_bias = 0.9
+substrate_uptake_bias = 0.2
+
+[param_meta.uptake_bias_typo]
+unit = "relative weight"
+"#;
+        let preset = plant_preset(toml_str);
+        let err = preset
+            .validate()
+            .expect_err("unknown plant param_meta key should fail");
+        assert!(err.contains("unknown param_meta entries"));
+        assert!(err.contains("uptake_bias_typo"));
         Ok(())
     }
 
@@ -1943,6 +2300,16 @@ k_wall_w_per_m2_k = 5.0
     }
 
     #[test]
+    fn test_process_preset_format_param_without_meta_keeps_raw_legacy_value() {
+        let preset = default_process_preset();
+
+        let display = preset
+            .format_param("aob_k_tan_mg")
+            .expect("parameter should format");
+        assert_eq!(display, "aob_k_tan_mg: 0.5");
+    }
+
+    #[test]
     fn test_unknown_param_meta_keys_are_rejected() -> Result<(), Box<dyn std::error::Error>> {
         let toml_str = r#"
 id = "test"
@@ -1996,7 +2363,14 @@ notes = "Serde default should still be provenance-visible"
 [param_meta.base_clutch_size]
 unit = "eggs"
 confidence = "expert"
-notes = "Optional field may remain unset"
+valid_range = [1.0, 20.0]
+notes = "Optional field should inherit the runtime default"
+
+[param_meta.juvenile_to_subadult_days]
+unit = "days"
+confidence = "expert"
+valid_range = [10.0, 20.0]
+notes = "Optional field should inherit the runtime default"
 
 [param_meta.base_molt_interval_days]
 unit = "days"
@@ -2013,15 +2387,25 @@ valid_range = [20.0, 40.0]
         assert!(spawn_display.contains("base_spawn_rate: 0.15"));
         assert!(spawn_display.contains("heuristic"));
 
-        assert!(
-            preset.format_param("base_clutch_size").is_none(),
-            "unset optional fields should not fabricate values"
-        );
+        let clutch_display = preset
+            .format_param("base_clutch_size")
+            .expect("default-backed optional integer should format");
+        assert!(clutch_display.contains("base_clutch_size: 25"));
+        assert!(clutch_display.contains("runtime default"));
+
+        let maturation_display = preset
+            .format_param("juvenile_to_subadult_days")
+            .expect("default-backed optional float should format");
+        assert!(maturation_display.contains("juvenile_to_subadult_days: 30"));
 
         let warnings = preset.check_ranges();
-        assert_eq!(warnings.len(), 1);
-        assert_eq!(warnings[0].param_name, "base_molt_interval_days");
-        assert_eq!(warnings[0].value, 50.0);
+        assert_eq!(warnings.len(), 3);
+        assert_eq!(warnings[0].param_name, "base_clutch_size");
+        assert_eq!(warnings[0].value, 25.0);
+        assert_eq!(warnings[1].param_name, "base_molt_interval_days");
+        assert_eq!(warnings[1].value, 50.0);
+        assert_eq!(warnings[2].param_name, "juvenile_to_subadult_days");
+        assert_eq!(warnings[2].value, 30.0);
         Ok(())
     }
 
@@ -2058,6 +2442,16 @@ valid_range = [20.0, 40.0]
 
         let err = preset.validate().expect_err("preset should be rejected");
         assert!(err.contains("photosynthesis_dic_rate_mg_c_per_g_per_hour"));
+    }
+
+    #[test]
+    fn process_preset_rejects_non_positive_shrimp_juvenile_maturation_days() {
+        let mut preset = default_process_preset();
+        preset.shrimp_juvenile_maturation_days = 0.0;
+
+        let err = preset.validate().expect_err("preset should be rejected");
+        assert!(err.contains("shrimp_juvenile_maturation_days"));
+        assert!(err.contains("> 0.0"));
     }
 
     #[test]

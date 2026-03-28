@@ -397,9 +397,13 @@ fn process_preset_to_params(preset: &tank_data::ProcessParamsPreset) -> ProcessP
         plant_senescence_fraction_per_day: preset.plant_senescence_fraction_per_day,
         plant_health_recovery_per_day: preset.plant_health_recovery_per_day,
         plant_health_decline_per_day: preset.plant_health_decline_per_day,
-        plant_half_saturation_n_mg_total: preset.plant_half_saturation_n_mg_total,
-        plant_half_saturation_p_mg_total: preset.plant_half_saturation_p_mg_total,
-        plant_half_saturation_c_mg_total: preset.plant_half_saturation_c_mg_total,
+        plant_half_saturation_n_mg_n_per_l: preset.plant_half_saturation_n_mg_n_per_l,
+        plant_half_saturation_p_mg_p_per_l: preset.plant_half_saturation_p_mg_p_per_l,
+        plant_half_saturation_c_mg_c_per_l: preset.plant_half_saturation_c_mg_c_per_l,
+        plant_half_saturation_n_substrate_mg_n_per_m2: preset
+            .plant_half_saturation_n_substrate_mg_n_per_m2,
+        plant_half_saturation_p_substrate_mg_p_per_m2: preset
+            .plant_half_saturation_p_substrate_mg_p_per_m2,
         plant_light_half_saturation: preset.plant_light_half_saturation,
         plant_temp_optimum_c: preset.plant_temp_optimum_c,
         plant_temp_sigma_c: preset.plant_temp_sigma_c,
@@ -408,8 +412,8 @@ fn process_preset_to_params(preset: &tank_data::ProcessParamsPreset) -> ProcessP
         algae_max_growth_rate_per_day: preset.algae_max_growth_rate_per_day,
         periphyton_max_growth_rate_per_day: preset.periphyton_max_growth_rate_per_day,
         algae_respiration_fraction_per_day: preset.algae_respiration_fraction_per_day,
-        algae_half_saturation_n_mg_total: preset.algae_half_saturation_n_mg_total,
-        algae_half_saturation_p_mg_total: preset.algae_half_saturation_p_mg_total,
+        algae_half_saturation_n_mg_n_per_l: preset.algae_half_saturation_n_mg_n_per_l,
+        algae_half_saturation_p_mg_p_per_l: preset.algae_half_saturation_p_mg_p_per_l,
         algae_light_half_saturation: preset.algae_light_half_saturation,
         algae_temp_optimum_c: preset.algae_temp_optimum_c,
         algae_temp_sigma_c: preset.algae_temp_sigma_c,
@@ -751,9 +755,11 @@ fn build_substrate_layers(
             nutrient_store_mg_p_total: sub_preset.nutrient_charge_mg_p_total,
             cation_exchange_capacity_index: sub_preset.cation_exchange_capacity_index,
             detritus_trapping_index: sub_preset.detritus_trapping_index,
+            colonizable_area_factor: sub_preset.colonizable_area_factor,
             colonizable_area_cm2: SubstrateLayerState {
                 kind,
                 depth_cm: sub_preset.depth_cm,
+                colonizable_area_factor: sub_preset.colonizable_area_factor,
                 ..SubstrateLayerState::default()
             }
             .derived_colonizable_area_cm2(footprint),

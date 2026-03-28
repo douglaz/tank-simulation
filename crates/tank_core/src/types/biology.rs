@@ -114,7 +114,7 @@ impl StageCohort {
             return;
         }
 
-        let total_count = previous_count + incoming_count;
+        let total_count = previous_count.saturating_add(incoming_count);
         self.count = total_count;
         self.reserve_g += incoming_reserve_g;
         self.condition_index = ((f64::from(previous_count) * self.condition_index)
@@ -539,7 +539,9 @@ impl AnimalState {
     }
 
     pub fn egg_cohort_count_total(&self) -> u32 {
-        self.egg_cohorts.iter().map(|cohort| cohort.count).sum()
+        self.egg_cohorts
+            .iter()
+            .fold(0u32, |total, cohort| total.saturating_add(cohort.count))
     }
 
     /// Adds retained reserve back into the stage pools using the same weights
@@ -592,6 +594,11 @@ impl AnimalState {
             let excess = self.berried_females_count - self.adult.count;
             self.berried_females_count = self.adult.count;
             trim_egg_cohorts(&mut self.egg_cohorts, excess);
+            // If all egg cohorts were removed, clear the hatch carry so a
+            // future clutch does not inherit stale fractional progress.
+            if self.egg_cohorts.is_empty() {
+                self.hatch_success_carry = 0.0;
+            }
         }
     }
 

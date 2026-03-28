@@ -123,6 +123,8 @@ impl TankState {
                 nutrient_store_mg_p_total: 10.0,
                 cation_exchange_capacity_index: 0.8,
                 detritus_trapping_index: 0.4,
+                colonizable_area_factor: SubstrateKind::ActivePlanted
+                    .default_colonizable_area_factor(),
                 colonizable_area_cm2: 400.0,
                 low_oxygen_tendency_index: 0.5,
                 grazing_surface_index: 0.5,
@@ -134,6 +136,8 @@ impl TankState {
                 nutrient_store_mg_p_total: 1.0,
                 cation_exchange_capacity_index: 0.2,
                 detritus_trapping_index: 0.6,
+                colonizable_area_factor: SubstrateKind::CoarsePorous
+                    .default_colonizable_area_factor(),
                 colonizable_area_cm2: 250.0,
                 low_oxygen_tendency_index: 0.6,
                 grazing_surface_index: 0.7,
@@ -240,6 +244,7 @@ impl TankState {
         }
         let footprint_area_cm2 = self.geometry.footprint_area_cm2();
         for layer in &mut self.substrate_layers {
+            layer.colonizable_area_factor = layer.resolved_colonizable_area_factor();
             layer.colonizable_area_cm2 = layer.derived_colonizable_area_cm2(footprint_area_cm2);
         }
         let registry = super::habitat::compute_habitat_registry(self);
