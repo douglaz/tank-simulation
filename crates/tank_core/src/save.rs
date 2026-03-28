@@ -3,7 +3,10 @@ use serde_json::Value;
 
 use crate::{
     engine::{Engine, SimulationEngine},
-    types::{PlayerAction, SimError, TankState},
+    types::{
+        shrimp_biomass_g, PlayerAction, SimError, StabilityTracker, TankState,
+        LIVE_BIOMASS_ORGANIC_FRACTION_G_PER_G,
+    },
 };
 
 /// Current schema version. Bump this when the save format changes.
@@ -80,8 +83,10 @@ const MIGRATIONS: &[MigrationFn] = &[
     // volume (accounting for substrate displacement).
     migrate_v2_to_v3,
     // Index 1: schema 3 → 4
-    // Add shrimp feeding pathway parameters and animal.reserve_g.
-    // All new fields use #[serde(default)], so a no-op migration suffices.
+    // Add shrimp feeding pathway parameters and animal.reserve_g. Process
+    // parameters rely on serde defaults, while reserve_g is reconstructed
+    // from the serialized shrimp population so migrated colonies keep the
+    // retained biomass needed for post-load growth/reproduction transitions.
     migrate_v3_to_v4,
 ];
 
@@ -179,6 +184,7 @@ impl SaveFile {
         let carbonate_cache_normalized = normalize_loaded_carbonate_state(&mut save.state);
         reconcile_stability_tracker(
             &mut save.state,
+            file_version,
             stability_tracker_present,
             carbonate_cache_normalized,
         );
@@ -277,7 +283,10 @@ fn migrate_v2_to_v3(value: &mut Value) -> Result<(), SimError> {
 
     let scale = net_volume_l / gross_volume_l;
 
-    // Rescale every dissolved total field in the water object.
+    // Rescale every canonical dissolved total field in the water object.
+    // `bicarbonate_mg_total` is solver-derived in the current carbonate
+    // contract and is reprojected by `normalize_loaded_carbonate_state()`
+    // after migrations complete, so it is intentionally excluded here.
     let water = required_object_mut_at(value, 2, 3, "/state/water")?;
 
     let dissolved_fields = [
@@ -294,7 +303,6 @@ fn migrate_v2_to_v3(value: &mut Value) -> Result<(), SimError> {
         "magnesium_mg_total",
         "sodium_mg_total",
         "potassium_mg_total",
-        "bicarbonate_mg_total",
         "chloride_mg_total",
         "sulfate_mg_total",
     ];
@@ -316,12 +324,52 @@ fn migrate_v2_to_v3(value: &mut Value) -> Result<(), SimError> {
     Ok(())
 }
 
-/// Schema 3 → 4: add shrimp feeding pathway parameters (assimilation efficiency,
-/// respiration/excretion/growth fractions, O2:C quotient) and `animal.reserve_g`.
-/// All new fields use `#[serde(default)]`, so deserialization fills them in
-/// automatically. No raw JSON transformation needed.
-fn migrate_v3_to_v4(_value: &mut Value) -> Result<(), SimError> {
-    // No-op: serde defaults handle all new fields.
+/// Schema 3 → 4: add shrimp feeding pathway parameters (assimilation
+/// efficiency, respiration/excretion/growth fractions, O2:C quotient) and
+/// `animal.reserve_g`. Process parameters still deserialize through
+/// `#[serde(default)]`, but reserve_g must be reconstructed from the legacy
+/// shrimp population because later growth, hatching, and maturation all draw
+/// exclusively from that retained organic-matter pool.
+fn migrate_v3_to_v4(value: &mut Value) -> Result<(), SimError> {
+    let animal = required_object_mut_at(value, 3, 4, "/state/animal")?;
+
+    if animal.contains_key("reserve_g") {
+        return Ok(());
+    }
+
+    let adults_count = animal
+        .get("adults_count")
+        .and_then(Value::as_u64)
+        .ok_or_else(|| schema_migration_error(3, 4, "expected u32 at /state/animal/adults_count"))
+        .and_then(|count| {
+            u32::try_from(count).map_err(|_| {
+                schema_migration_error(
+                    3,
+                    4,
+                    format!("value at /state/animal/adults_count exceeds u32 range: {count}"),
+                )
+            })
+        })?;
+    let juveniles_count = animal
+        .get("juveniles_count")
+        .and_then(Value::as_u64)
+        .ok_or_else(|| {
+            schema_migration_error(3, 4, "expected u32 at /state/animal/juveniles_count")
+        })
+        .and_then(|count| {
+            u32::try_from(count).map_err(|_| {
+                schema_migration_error(
+                    3,
+                    4,
+                    format!("value at /state/animal/juveniles_count exceeds u32 range: {count}"),
+                )
+            })
+        })?;
+
+    let reserve_g =
+        shrimp_biomass_g(adults_count, juveniles_count) * LIVE_BIOMASS_ORGANIC_FRACTION_G_PER_G;
+    animal.insert("reserve_g".to_string(), serde_json::json!(reserve_g));
+
     Ok(())
 }
 
@@ -349,16 +397,52 @@ fn normalize_loaded_carbonate_state(state: &mut TankState) -> bool {
 
 fn reconcile_stability_tracker(
     state: &mut TankState,
+    source_schema_version: u32,
     stability_tracker_present: bool,
     carbonate_cache_normalized: bool,
 ) {
-    if !stability_tracker_present {
+    if !stability_tracker_present
+        || has_unseeded_legacy_stability_tracker(source_schema_version, state)
+    {
         state.reseed_stability_tracker();
     } else if carbonate_cache_normalized {
         // Avoid a fake load-time chemistry swing when we repaired stale
         // cached pH/bicarbonate fields from the canonical carbonate inputs.
         state.stability_tracker.prev_ph = state.water.ph;
     }
+}
+
+/// Schema-2 saves created before tracker seeding existed can serialize the
+/// `StabilityTracker::default()` sentinel even when the live water baselines
+/// were different. Reseed only that legacy/default case so valid historical
+/// trackers from later schemas keep their recorded baselines.
+fn has_unseeded_legacy_stability_tracker(source_schema_version: u32, state: &TankState) -> bool {
+    source_schema_version == 2
+        && state.stability_tracker == StabilityTracker::default()
+        && !stability_tracker_matches_water(state)
+}
+
+fn stability_tracker_matches_water(state: &TankState) -> bool {
+    let volume_l = state.water_volume_l();
+    approx_eq(
+        state.stability_tracker.prev_temp_c,
+        state.water.temperature_c,
+        1e-9,
+    ) && approx_eq(state.stability_tracker.prev_ph, state.water.ph, 1e-9)
+        && approx_eq(
+            state.stability_tracker.prev_gh_d,
+            state.water.gh_d(volume_l),
+            1e-9,
+        )
+        && approx_eq(
+            state.stability_tracker.prev_do_mg_l,
+            state.water.do_mg_per_l(volume_l),
+            1e-9,
+        )
+}
+
+fn approx_eq(lhs: f64, rhs: f64, tolerance: f64) -> bool {
+    (lhs - rhs).abs() <= tolerance
 }
 
 fn set_schema_version(value: &mut Value, version: u32) -> Result<(), SimError> {

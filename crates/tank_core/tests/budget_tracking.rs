@@ -3,9 +3,12 @@ use std::collections::BTreeSet;
 use serde_json::Value;
 use tank_core::{
     carbon_budget_components, nitrogen_budget_components,
-    systems::{algae_growth::step_daily_algae, plant_growth::step_daily_plants},
-    Engine, PlantGuildState, PlayerAction, SimError, SimSeed, SimulationEngine, SourceWaterProfile,
-    SubstrateKind, SubstrateLayerState, TankState,
+    systems::{
+        algae_growth::step_daily_algae, plant_growth::step_daily_plants, shrimp::step_daily_shrimp,
+    },
+    Engine, PlantGuildState, PlayerAction, ProcessParams, SimError, SimSeed, SimulationEngine,
+    SourceWaterProfile, SubstrateKind, SubstrateLayerState, TankState, WaterState,
+    ADULT_SHRIMP_BIOMASS_G,
 };
 
 fn assert_close(actual: f64, expected: f64, tolerance: f64) {
@@ -13,6 +16,17 @@ fn assert_close(actual: f64, expected: f64, tolerance: f64) {
         (actual - expected).abs() <= tolerance,
         "expected {expected}, got {actual} (tolerance {tolerance})"
     );
+}
+
+fn close_budget_gas_exchange(state: &mut TankState) {
+    // Keep the filter enabled so nitrification scenarios still exercise the
+    // same pathways, but zero all gas-transfer terms that would otherwise make
+    // closed-system carbon checks observe atmospheric exchange.
+    state.process_params.reaeration_kla_base = 0.0;
+    state.process_params.aeration_kla_boost = 0.0;
+    state.hardware.filter.flow_lph = 0.0;
+    state.hardware.aeration.enabled = false;
+    state.hardware.aeration.intensity = 0.0;
 }
 
 fn known_budget_state() -> TankState {
@@ -56,6 +70,7 @@ fn known_budget_state() -> TankState {
 
 fn active_budget_state(seed: SimSeed) -> TankState {
     let mut state = TankState::new(seed);
+    close_budget_gas_exchange(&mut state);
     state.water.ammonia_total_mg_n_total = 6.5;
     state.water.nitrite_mg_n_total = 1.5;
     state.water.nitrate_mg_n_total = 14.0;
@@ -85,6 +100,7 @@ fn active_budget_state(seed: SimSeed) -> TankState {
 
 fn quiescent_budget_state(seed: SimSeed) -> TankState {
     let mut state = TankState::new(seed);
+    close_budget_gas_exchange(&mut state);
     state.hardware.light.enabled = false;
     state.plant_guilds.clear();
     state.algae.suspended_biomass_g = 0.0;
@@ -142,6 +158,16 @@ fn clean_filter_budget_state(seed: SimSeed) -> TankState {
     state
 }
 
+fn siphon_detritus_budget_state(seed: SimSeed) -> TankState {
+    let mut state = quiescent_budget_state(seed);
+    state.detritus.particulate_organics_g_total = 1.2;
+    state.detritus.fine_detritus_g_total = 0.6;
+    state.process_params.fine_detritus_dissolution_rate_per_hour = 0.0;
+    state.process_params.decomposer_vmax_per_hour = 0.0;
+    state.process_params.decomposer_decay_rate_per_hour = 0.0;
+    state
+}
+
 fn shrimp_mortality_budget_state(seed: SimSeed) -> TankState {
     let mut state = quiescent_budget_state(seed);
     state.animal.adults_count = 5;
@@ -157,6 +183,9 @@ fn shrimp_mortality_budget_state(seed: SimSeed) -> TankState {
 
 fn shrimp_reproduction_budget_state(seed: SimSeed) -> TankState {
     let mut state = TankState::new(seed);
+    // NOTE: We intentionally keep K_LA at defaults here so O2 reaeration
+    // works over the 1440-hour run.  The test adjusts its carbon assertion
+    // to account for the open-system CO2 atmospheric exchange that results.
     state.hardware.light.enabled = true;
     state.hardware.light.photoperiod_hours = 12.0;
     state.hardware.light.intensity_index = 0.8;
@@ -179,6 +208,7 @@ fn shrimp_reproduction_budget_state(seed: SimSeed) -> TankState {
     state.animal.condition_index = 0.95;
     state.animal.molt_stress_index = 0.02;
     state.animal.reproductive_readiness_index = 0.95;
+    state.animal.reserve_g = 2.0;
     state.process_params.aob_vmax_mg_n_per_g_per_hour = 5.0;
     state.process_params.nob_vmax_mg_n_per_g_per_hour = 8.0;
     state.process_params.comammox_vmax_fraction = 0.8;
@@ -215,6 +245,16 @@ fn manual_shrimp_biomass_g(adults_count: u32, juveniles_count: u32) -> f64 {
     f64::from(adults_count) * 0.12 + f64::from(juveniles_count) * 0.05
 }
 
+fn manual_shrimp_nitrogen_mg(state: &TankState, adults_count: u32, juveniles_count: u32) -> f64 {
+    manual_shrimp_biomass_g(adults_count, juveniles_count)
+        * state.shrimp_params.body_nitrogen_mg_per_g_wet_mass
+}
+
+fn manual_shrimp_carbon_mg(state: &TankState, adults_count: u32, juveniles_count: u32) -> f64 {
+    manual_shrimp_biomass_g(adults_count, juveniles_count)
+        * state.shrimp_params.body_carbon_mg_per_g_wet_mass
+}
+
 fn collect_numeric_paths(value: &Value, prefix: &str, paths: &mut BTreeSet<String>) {
     match value {
         Value::Object(map) => {
@@ -240,14 +280,18 @@ fn collect_numeric_paths(value: &Value, prefix: &str, paths: &mut BTreeSet<Strin
     }
 }
 
+fn is_animal_mass_budget_path(path: &str) -> bool {
+    path.starts_with("animal.")
+        && path.ends_with("_count")
+        && path != "animal.berried_females_count"
+}
+
 fn is_shared_budget_path(path: &str) -> bool {
     path.ends_with("biomass_g")
         || path.ends_with("particulate_organics_g_total")
         || path.ends_with("fine_detritus_g_total")
-        || matches!(
-            path,
-            "animal.adults_count" | "animal.juveniles_count" | "animal.reserve_g"
-        )
+        || path == "animal.reserve_g"
+        || is_animal_mass_budget_path(path)
 }
 
 fn is_nitrogen_budget_path(path: &str) -> bool {
@@ -281,15 +325,14 @@ fn test_total_n_helper_sums_all_pools() {
         + state.algae.suspended_biomass_g * 35.0
         + state.algae.periphyton_biomass_g * 35.0
         + manual_live_biomass_nitrogen_mg(microbe_biomass_g, ratio)
-        + manual_live_biomass_nitrogen_mg(
-            manual_shrimp_biomass_g(state.animal.adults_count, state.animal.juveniles_count),
-            ratio,
+        + manual_shrimp_nitrogen_mg(
+            &state,
+            state.animal.adults_count,
+            state.animal.juveniles_count,
         )
         + manual_organic_nitrogen_mg(state.animal.reserve_g, ratio)
-        + manual_organic_nitrogen_mg(
-            state.detritus.particulate_organics_g_total + state.detritus.fine_detritus_g_total,
-            ratio,
-        );
+        + manual_organic_nitrogen_mg(state.detritus.particulate_organics_g_total, ratio)
+        + manual_organic_nitrogen_mg(state.detritus.fine_detritus_g_total, ratio);
 
     assert_close(state.total_nitrogen(), expected, 1e-9);
 }
@@ -309,15 +352,14 @@ fn test_total_c_helper_sums_all_pools() {
         + (state.algae.suspended_biomass_g * 35.0 / ratio)
         + (state.algae.periphyton_biomass_g * 35.0 / ratio)
         + manual_live_biomass_carbon_mg(microbe_biomass_g, ratio)
-        + manual_live_biomass_carbon_mg(
-            manual_shrimp_biomass_g(state.animal.adults_count, state.animal.juveniles_count),
-            ratio,
+        + manual_shrimp_carbon_mg(
+            &state,
+            state.animal.adults_count,
+            state.animal.juveniles_count,
         )
         + manual_organic_carbon_mg(state.animal.reserve_g, ratio)
-        + manual_organic_carbon_mg(
-            state.detritus.particulate_organics_g_total + state.detritus.fine_detritus_g_total,
-            ratio,
-        );
+        + manual_organic_carbon_mg(state.detritus.particulate_organics_g_total, ratio)
+        + manual_organic_carbon_mg(state.detritus.fine_detritus_g_total, ratio);
 
     assert_close(state.total_carbon(), expected, 1e-9);
 }
@@ -366,12 +408,16 @@ fn test_budget_path_rules_catch_convention_based_future_fields() {
     assert!(is_carbon_budget_path("water.future_pool_mg_c_total"));
     assert!(is_nitrogen_budget_path("microbe.future_biomass_g"));
     assert!(is_carbon_budget_path("microbe.future_biomass_g"));
+    assert!(is_nitrogen_budget_path("animal.larvae_count"));
+    assert!(is_carbon_budget_path("animal.larvae_count"));
+    assert!(!is_nitrogen_budget_path("animal.berried_females_count"));
+    assert!(!is_carbon_budget_path("animal.berried_females_count"));
 }
 
 #[test]
 fn test_closed_system_n_conservation() -> Result<(), SimError> {
-    // Closed-system conservation assertions intentionally use the code-default
-    // ProcessParams, where hourly DIC respiration/photosynthesis exchange is off.
+    // Closed-system conservation assertions use the fixture helper that zeros
+    // all gas-transfer terms while leaving the biological pathways intact.
     let state = active_budget_state(SimSeed(9_001));
     let initial_total_n = state.total_nitrogen();
     let mut engine = Engine::from_parts(state, vec![]);
@@ -405,8 +451,8 @@ fn test_closed_system_n_conservation() -> Result<(), SimError> {
 
 #[test]
 fn test_closed_system_c_conservation() -> Result<(), SimError> {
-    // Closed-system conservation assertions intentionally use the code-default
-    // ProcessParams, where hourly DIC respiration/photosynthesis exchange is off.
+    // Closed-system conservation assertions use the fixture helper that zeros
+    // all gas-transfer terms while leaving the biological pathways intact.
     let state = active_budget_state(SimSeed(9_002));
     let initial_total_c = state.total_carbon();
     let mut engine = Engine::from_parts(state, vec![]);
@@ -439,7 +485,7 @@ fn test_closed_system_c_conservation() -> Result<(), SimError> {
 }
 
 #[test]
-fn test_periphyton_capacity_excess_routes_to_dissolved_organics() {
+fn test_periphyton_capacity_excess_routes_to_fine_detritus() {
     let mut state = quiescent_budget_state(SimSeed(9_016));
     state.hardware.light.enabled = false;
     state.algae.suspended_biomass_g = 0.0;
@@ -449,6 +495,7 @@ fn test_periphyton_capacity_excess_routes_to_dissolved_organics() {
     state.process_params.periphyton_capacity_g_per_m2 = 0.0;
     let initial_total_n = state.total_nitrogen();
     let initial_total_c = state.total_carbon();
+    let initial_fine_detritus = state.detritus.fine_detritus_g_total;
     let initial_don = state.water.dissolved_organic_nitrogen_mg_n_total;
     let initial_doc = state.water.dissolved_organic_carbon_mg_c_total;
 
@@ -457,12 +504,21 @@ fn test_periphyton_capacity_excess_routes_to_dissolved_organics() {
     assert_close(state.algae.periphyton_biomass_g, 0.0, 1e-9);
     assert_close(state.total_nitrogen(), initial_total_n, 1e-6);
     assert_close(state.total_carbon(), initial_total_c, 1e-6);
-    assert!(state.water.dissolved_organic_nitrogen_mg_n_total > initial_don);
-    assert!(state.water.dissolved_organic_carbon_mg_c_total > initial_doc);
+    assert!(state.detritus.fine_detritus_g_total > initial_fine_detritus);
+    assert_close(
+        state.water.dissolved_organic_nitrogen_mg_n_total,
+        initial_don,
+        1e-9,
+    );
+    assert_close(
+        state.water.dissolved_organic_carbon_mg_c_total,
+        initial_doc,
+        1e-9,
+    );
 }
 
 #[test]
-fn test_algae_loss_routing_is_clamped_to_available_biomass() {
+fn test_algae_loss_routing_is_clamped_to_available_biomass_and_stays_particulate() {
     let mut state = quiescent_budget_state(SimSeed(9_017));
     state.hardware.light.enabled = false;
     state.algae.suspended_biomass_g = 0.4;
@@ -473,6 +529,9 @@ fn test_algae_loss_routing_is_clamped_to_available_biomass() {
     state.process_params.periphyton_capacity_g_per_m2 = 1_000.0;
     let initial_total_n = state.total_nitrogen();
     let initial_total_c = state.total_carbon();
+    let initial_fine_detritus = state.detritus.fine_detritus_g_total;
+    let initial_don = state.water.dissolved_organic_nitrogen_mg_n_total;
+    let initial_doc = state.water.dissolved_organic_carbon_mg_c_total;
 
     step_daily_algae(&mut state);
 
@@ -480,10 +539,21 @@ fn test_algae_loss_routing_is_clamped_to_available_biomass() {
     assert_close(state.algae.periphyton_biomass_g, 0.0, 1e-9);
     assert_close(state.total_nitrogen(), initial_total_n, 1e-6);
     assert_close(state.total_carbon(), initial_total_c, 1e-6);
+    assert!(state.detritus.fine_detritus_g_total > initial_fine_detritus);
+    assert_close(
+        state.water.dissolved_organic_nitrogen_mg_n_total,
+        initial_don,
+        1e-9,
+    );
+    assert_close(
+        state.water.dissolved_organic_carbon_mg_c_total,
+        initial_doc,
+        1e-9,
+    );
 }
 
 #[test]
-fn test_plant_loss_routing_is_clamped_to_available_biomass() {
+fn test_plant_loss_routing_is_clamped_to_available_biomass_and_stays_particulate() {
     let mut state = quiescent_budget_state(SimSeed(9_018));
     state.hardware.light.enabled = false;
     state.plant_guilds = vec![PlantGuildState::default(), PlantGuildState::default()];
@@ -493,12 +563,26 @@ fn test_plant_loss_routing_is_clamped_to_available_biomass() {
     state.process_params.plant_senescence_fraction_per_day = 1.0;
     let initial_total_n = state.total_nitrogen();
     let initial_total_c = state.total_carbon();
+    let initial_fine_detritus = state.detritus.fine_detritus_g_total;
+    let initial_don = state.water.dissolved_organic_nitrogen_mg_n_total;
+    let initial_doc = state.water.dissolved_organic_carbon_mg_c_total;
 
     step_daily_plants(&mut state);
 
     assert_close(state.plant_guilds[0].biomass_g, 0.0, 1e-9);
     assert_close(state.total_nitrogen(), initial_total_n, 1e-6);
     assert_close(state.total_carbon(), initial_total_c, 1e-6);
+    assert!(state.detritus.fine_detritus_g_total > initial_fine_detritus);
+    assert_close(
+        state.water.dissolved_organic_nitrogen_mg_n_total,
+        initial_don,
+        1e-9,
+    );
+    assert_close(
+        state.water.dissolved_organic_carbon_mg_c_total,
+        initial_doc,
+        1e-9,
+    );
 }
 
 #[test]
@@ -631,7 +715,24 @@ fn test_closed_system_shrimp_reproduction_conserves_n_and_c() -> Result<(), SimE
         "expected deterministic hatching to occur in the reproducing shrimp fixture"
     );
     assert_close(engine.full_state().total_nitrogen(), initial_total_n, 1e-6);
-    assert_close(engine.full_state().total_carbon(), initial_total_c, 1e-6);
+
+    // Carbon assertion: the CO2 atmospheric exchange via K_LA is an open-system
+    // flux tracked under "system:chemistry".  Subtract it so we can verify that
+    // all *other* pathways conserve carbon exactly.
+    let chemistry_c_flux: f64 = engine
+        .budget_ledger()
+        .expect("budget tracking enabled")
+        .ticks
+        .iter()
+        .flat_map(|tick| tick.entries.iter())
+        .filter(|entry| entry.label == "system:chemistry")
+        .map(|entry| entry.delta.carbon.net_mg())
+        .sum();
+    assert_close(
+        engine.full_state().total_carbon(),
+        initial_total_c + chemistry_c_flux,
+        1e-6,
+    );
 
     let reproduction_entry = engine
         .budget_ledger()
@@ -754,6 +855,57 @@ fn test_water_change_tracks_gross_n_import_and_export() -> Result<(), SimError> 
 }
 
 #[test]
+fn test_siphon_detritus_n_and_c_export_tracked() -> Result<(), SimError> {
+    let siphon_fraction = 0.25;
+    let state = siphon_detritus_budget_state(SimSeed(9_017));
+    let ratio = state.process_params.feed_n_to_c_ratio;
+    let removed_detritus_g = (state.detritus.particulate_organics_g_total
+        + state.detritus.fine_detritus_g_total)
+        * siphon_fraction;
+    let expected_n_export = manual_organic_nitrogen_mg(removed_detritus_g, ratio);
+    let expected_c_export = manual_organic_carbon_mg(removed_detritus_g, ratio);
+    let initial_total_n = state.total_nitrogen();
+    let initial_total_c = state.total_carbon();
+    let mut engine = Engine::from_parts(state, vec![]);
+    engine.enable_budget_tracking();
+
+    engine.apply_action(PlayerAction::SiphonDetritus {
+        fraction: siphon_fraction,
+    })?;
+    engine.step_hours(1)?;
+
+    assert_close(
+        initial_total_n - engine.full_state().total_nitrogen(),
+        expected_n_export,
+        1e-6,
+    );
+    assert_close(
+        initial_total_c - engine.full_state().total_carbon(),
+        expected_c_export,
+        1e-6,
+    );
+
+    let ledger = engine.budget_ledger().expect("budget tracking enabled");
+    let siphon_entry = ledger.ticks[0]
+        .entries
+        .iter()
+        .find(|entry| entry.label == "action:siphon_detritus")
+        .expect("siphon detritus entry should be recorded");
+    assert_close(siphon_entry.delta.nitrogen.in_mg, 0.0, 1e-9);
+    assert_close(siphon_entry.delta.nitrogen.out_mg, expected_n_export, 1e-6);
+    assert_close(
+        siphon_entry.delta.nitrogen.net_mg(),
+        -expected_n_export,
+        1e-6,
+    );
+    assert_close(siphon_entry.delta.carbon.in_mg, 0.0, 1e-9);
+    assert_close(siphon_entry.delta.carbon.out_mg, expected_c_export, 1e-6);
+    assert_close(siphon_entry.delta.carbon.net_mg(), -expected_c_export, 1e-6);
+
+    Ok(())
+}
+
+#[test]
 fn test_dissolved_oxygen_stage_tracks_gross_in_and_out() -> Result<(), SimError> {
     let mut state = active_budget_state(SimSeed(9_013));
     state.environment.hour_of_day = 12;
@@ -858,6 +1010,333 @@ fn test_budget_ledger_zero_cost_when_disabled() -> Result<(), SimError> {
             .ticks
             .len(),
         1
+    );
+
+    Ok(())
+}
+
+// -- Death → detritus routing conservation tests --
+
+/// Creates a tank with shrimp under high stress (forcing mortality) and no other
+/// biological processes. Isolates the shrimp daily cycle from plants, algae, and
+/// microbes so we can verify death → detritus mass conservation.
+fn high_mortality_shrimp_state(seed: SimSeed) -> TankState {
+    let mut state = TankState::new(seed);
+    state.geometry.length_cm = 40.0;
+    state.geometry.width_cm = 30.0;
+    state.geometry.height_cm = 35.0;
+    state.geometry.fill_height_cm = 30.0;
+    state.water = WaterState::default_for_volume_l(state.water_volume_l());
+    state.water.temperature_c = 24.0;
+    state.environment.ambient_temp_c = 24.0;
+
+    let vol = state.water_volume_l();
+    state.water.dissolved_oxygen_mg_total = 8.0 * vol;
+    state.water.dissolved_inorganic_carbon_mg_c_total = 5.0 * vol;
+    state.water.calcium_mg_total = 40.0 * vol;
+    state.water.magnesium_mg_total = 10.0 * vol;
+    state.water.alkalinity_meq_total = 8.0 * vol;
+    state.water.bicarbonate_mg_total = 300.0 * vol;
+
+    // Food sources for shrimp feeding (so the daily cycle runs normally)
+    state.algae.periphyton_biomass_g = 5.0;
+    state.detritus.fine_detritus_g_total = 2.0;
+
+    // Stock shrimp: adults and juveniles
+    state.animal.adults_count = 20;
+    state.animal.juveniles_count = 15;
+    state.animal.condition_index = 0.3; // poor condition → high mortality
+    state.animal.molt_stress_index = 0.8; // high molt stress
+
+    // Crank up stress accumulators to force high mortality
+    state.animal.hourly_nh3_stress_accum = 0.5;
+    state.animal.hourly_nitrite_stress_accum = 0.3;
+    state.animal.hourly_low_do_stress_accum = 0.2;
+    state.animal.hourly_heat_stress_accum = 0.3;
+
+    // Disable all other biological processes to isolate shrimp
+    state.plant_guilds.clear();
+    state.algae.suspended_biomass_g = 0.0;
+    state.microbe.decomposer_biomass_g = 0.0;
+    state.microbe.ammonia_oxidizer_biomass_g = 0.0;
+    state.microbe.nitrite_oxidizer_biomass_g = 0.0;
+    state.microbe.comammox_biomass_g = 0.0;
+    state.microfauna.population_index = 0.0;
+    state.microfauna.grazing_pressure_index = 0.0;
+
+    state.hardware.light.enabled = false;
+    state.hardware.aeration.enabled = true;
+    state.hardware.aeration.intensity = 0.3;
+
+    state.process_params = ProcessParams::default();
+    state
+        .process_params
+        .background_bod_mg_o2_per_g_biomass_per_hour = 0.0;
+    state.process_params.fine_detritus_dissolution_rate_per_hour = 0.0;
+    state.process_params.feed_leach_rate_per_hour = 0.0;
+
+    state.reseed_stability_tracker();
+    state
+}
+
+#[test]
+fn test_shrimp_death_routes_body_mass_to_detritus_and_conserves_n_c() {
+    let mut state = high_mortality_shrimp_state(SimSeed(7_100));
+    let initial_adults = state.animal.adults_count;
+    let initial_juveniles = state.animal.juveniles_count;
+    let initial_total_n = state.total_nitrogen();
+    let initial_total_c = state.total_carbon();
+    let initial_fine_detritus = state.detritus.fine_detritus_g_total;
+
+    assert!(initial_adults > 0, "need adults for this test");
+    assert!(initial_juveniles > 0, "need juveniles for this test");
+
+    step_daily_shrimp(&mut state);
+
+    // Some shrimp should have died given the high stress
+    let total_after = state.animal.adults_count + state.animal.juveniles_count;
+    assert!(
+        total_after < initial_adults + initial_juveniles,
+        "expected some deaths: before={}, after={total_after}",
+        initial_adults + initial_juveniles
+    );
+
+    // Detritus should have increased (dead biomass routed there, plus feces from feeding)
+    assert!(
+        state.detritus.fine_detritus_g_total > initial_fine_detritus,
+        "detritus should increase from dead shrimp and feeding feces"
+    );
+
+    // Total N and C must be conserved within tolerance
+    assert_close(state.total_nitrogen(), initial_total_n, 1e-6);
+    assert_close(state.total_carbon(), initial_total_c, 1e-6);
+}
+
+#[test]
+fn test_shrimp_death_detritus_amount_matches_expected_body_mass() {
+    // Create a state where we can predict the exact detritus contribution from death.
+    // Disable feeding by removing all food, so only death routing adds to detritus.
+    let mut state = TankState::new(SimSeed(7_200));
+    state.geometry.length_cm = 40.0;
+    state.geometry.width_cm = 30.0;
+    state.geometry.height_cm = 35.0;
+    state.geometry.fill_height_cm = 30.0;
+    state.water = WaterState::default_for_volume_l(state.water_volume_l());
+    state.water.temperature_c = 24.0;
+    state.environment.ambient_temp_c = 24.0;
+
+    let vol = state.water_volume_l();
+    state.water.dissolved_oxygen_mg_total = 8.0 * vol;
+    state.water.dissolved_inorganic_carbon_mg_c_total = 5.0 * vol;
+    state.water.calcium_mg_total = 40.0 * vol;
+    state.water.magnesium_mg_total = 10.0 * vol;
+    state.water.alkalinity_meq_total = 8.0 * vol;
+    state.water.bicarbonate_mg_total = 300.0 * vol;
+
+    // No food → no feeding → detritus changes only from death
+    state.algae.periphyton_biomass_g = 0.0;
+    state.detritus.fine_detritus_g_total = 0.0;
+
+    // 10 adults, no juveniles, no reserve (simplifies accounting)
+    state.animal.adults_count = 10;
+    state.animal.juveniles_count = 0;
+    state.animal.reserve_g = 0.0;
+    state.animal.condition_index = 0.8;
+    state.animal.molt_stress_index = 0.1;
+
+    // Force guaranteed death: set base mortality to 1.0 (every shrimp dies)
+    state.process_params.shrimp_base_mortality_per_day = 1.0;
+    state.process_params.shrimp_stress_mortality_scale = 0.0;
+
+    // Disable everything else
+    state.plant_guilds.clear();
+    state.algae.suspended_biomass_g = 0.0;
+    state.microbe.decomposer_biomass_g = 0.0;
+    state.microbe.ammonia_oxidizer_biomass_g = 0.0;
+    state.microbe.nitrite_oxidizer_biomass_g = 0.0;
+    state.microbe.comammox_biomass_g = 0.0;
+    state.microfauna.population_index = 0.0;
+    state.microfauna.grazing_pressure_index = 0.0;
+    state.hardware.light.enabled = false;
+    state.hardware.aeration.enabled = true;
+    state.hardware.aeration.intensity = 0.3;
+    state
+        .process_params
+        .background_bod_mg_o2_per_g_biomass_per_hour = 0.0;
+    state.process_params.fine_detritus_dissolution_rate_per_hour = 0.0;
+    state.process_params.feed_leach_rate_per_hour = 0.0;
+    state.reseed_stability_tracker();
+
+    let initial_total_n = state.total_nitrogen();
+    let initial_total_c = state.total_carbon();
+
+    step_daily_shrimp(&mut state);
+
+    // All 10 adults should be dead (base mortality capped at 0.5, so up to 5 die per day)
+    let dead_count = 10 - state.animal.adults_count;
+    assert!(dead_count > 0, "expected some shrimp deaths");
+
+    // Expected detritus from dead bodies (no reserve contribution since reserve_g = 0)
+    let dead_biomass_g = f64::from(dead_count) * ADULT_SHRIMP_BIOMASS_G;
+    let expected_detritus_n_mg = tank_core::shrimp_body_nitrogen_mg(
+        dead_biomass_g,
+        state.shrimp_params.body_nitrogen_mg_per_g_wet_mass,
+    );
+    let expected_detritus_c_mg = tank_core::shrimp_body_carbon_mg(
+        dead_biomass_g,
+        state.shrimp_params.body_carbon_mg_per_g_wet_mass,
+    );
+    let expected_detritus_g = tank_core::shrimp_body_detrital_mass_g(
+        dead_biomass_g,
+        state.shrimp_params.body_nitrogen_mg_per_g_wet_mass,
+        state.shrimp_params.body_carbon_mg_per_g_wet_mass,
+    );
+
+    assert_close(
+        state.detritus.fine_detritus_g_total,
+        expected_detritus_g,
+        1e-9,
+    );
+    assert_close(
+        state.detritus.fine_detritus_g_total * 1000.0,
+        expected_detritus_n_mg + expected_detritus_c_mg,
+        1e-9,
+    );
+
+    // Total N and C must still be conserved
+    assert_close(state.total_nitrogen(), initial_total_n, 1e-6);
+    assert_close(state.total_carbon(), initial_total_c, 1e-6);
+}
+
+#[test]
+fn test_high_mortality_200_hours_conserves_n_c_and_accumulates_detritus() -> Result<(), SimError> {
+    // Integration test: 200 hours of a high-mortality scenario with realistic
+    // biological processes running. Verifies that detritus accumulates as shrimp
+    // population declines and that total N and C are conserved throughout.
+    let mut state = TankState::new(SimSeed(7_300));
+    state.geometry.length_cm = 40.0;
+    state.geometry.width_cm = 30.0;
+    state.geometry.height_cm = 35.0;
+    state.geometry.fill_height_cm = 30.0;
+    state.water = WaterState::default_for_volume_l(state.water_volume_l());
+
+    // High temperature → heat stress → mortality
+    state.water.temperature_c = 33.0;
+    state.environment.ambient_temp_c = 33.0;
+
+    let vol = state.water_volume_l();
+    // Poor water quality: elevated ammonia and low DO
+    state.water.ammonia_total_mg_n_total = 3.0;
+    state.water.nitrite_mg_n_total = 1.5;
+    state.water.nitrate_mg_n_total = 15.0;
+    state.water.dissolved_oxygen_mg_total = 4.0 * vol; // low DO
+    state.water.dissolved_inorganic_carbon_mg_c_total = 5.0 * vol;
+    state.water.dissolved_organic_carbon_mg_c_total = 10.0;
+    state.water.dissolved_organic_nitrogen_mg_n_total = 2.0;
+    state.water.calcium_mg_total = 40.0 * vol;
+    state.water.magnesium_mg_total = 10.0 * vol;
+    state.water.alkalinity_meq_total = 4.0 * vol;
+    state.water.bicarbonate_mg_total = 150.0 * vol;
+    state.water.phosphate_mg_p_total = 2.0;
+
+    state.algae.periphyton_biomass_g = 3.0;
+    state.algae.suspended_biomass_g = 0.5;
+    state.detritus.fine_detritus_g_total = 1.0;
+    state.detritus.particulate_organics_g_total = 0.5;
+
+    // Large population under stress
+    state.animal.adults_count = 30;
+    state.animal.juveniles_count = 20;
+    state.animal.condition_index = 0.5;
+    state.animal.molt_stress_index = 0.3;
+
+    // Disable plants to simplify (they have their own conservation tests)
+    state.plant_guilds.clear();
+    // Keep microbes running at moderate levels for realism
+    state.microbe.decomposer_biomass_g = 0.1;
+    state.microbe.ammonia_oxidizer_biomass_g = 0.3;
+    state.microbe.nitrite_oxidizer_biomass_g = 0.2;
+    state.microbe.comammox_biomass_g = 0.1;
+    state.microfauna.population_index = 0.0;
+    state.microfauna.grazing_pressure_index = 0.0;
+    state.filter_state.biofilter_maturity_index = 0.6;
+
+    state.hardware.light.enabled = true;
+    state.hardware.light.intensity_index = 0.5;
+    state.hardware.light.photoperiod_hours = 8.0;
+    state.hardware.aeration.enabled = true;
+    state.hardware.aeration.intensity = 0.2; // weak aeration → low DO recovery
+
+    state.process_params = ProcessParams::default();
+    // Zero K_LA so CO2 atmospheric exchange does not break closed-system
+    // carbon conservation assertions.
+    state.process_params.reaeration_kla_base = 0.0;
+    state.process_params.aeration_kla_boost = 0.0;
+    state.process_params.fine_detritus_dissolution_rate_per_hour = 0.0;
+    state.hardware.filter.flow_lph = 0.0;
+    // Elevated base mortality for this stress scenario
+    state.process_params.shrimp_base_mortality_per_day = 0.01;
+    state.process_params.shrimp_stress_mortality_scale = 0.25;
+
+    state.substrate_layers[0].nutrient_store_mg_n_total = 10.0;
+    state.substrate_layers[0].nutrient_store_mg_p_total = 3.0;
+
+    state.reseed_stability_tracker();
+    state.stability_tracker.prev_temp_c = state.water.temperature_c;
+
+    let initial_total_n = state.total_nitrogen();
+    let initial_total_c = state.total_carbon();
+    let initial_population = state.animal.adults_count + state.animal.juveniles_count;
+    let initial_total_particulate_detritus =
+        state.detritus.particulate_organics_g_total + state.detritus.fine_detritus_g_total;
+
+    let mut engine = Engine::from_parts(state, vec![]);
+    let mut max_total_particulate_detritus = initial_total_particulate_detritus;
+
+    // Run 200 hours, checking detrital buildup hourly and conservation every 25 hours.
+    for hour in 1..=200 {
+        engine.step_hours(1)?;
+        let s = engine.full_state();
+        let total_particulate_detritus =
+            s.detritus.particulate_organics_g_total + s.detritus.fine_detritus_g_total;
+        max_total_particulate_detritus =
+            max_total_particulate_detritus.max(total_particulate_detritus);
+
+        if hour % 25 != 0 {
+            continue;
+        }
+
+        let current_n = s.total_nitrogen();
+        let current_c = s.total_carbon();
+
+        // Verify conservation at each checkpoint. Generous tolerance for floating-point
+        // accumulation over many hours with many interacting subsystems.
+        assert!(
+            (current_n - initial_total_n).abs() < 0.5,
+            "N conservation violated at hour {}: initial={initial_total_n:.4}, current={current_n:.4}, drift={:.4}",
+            hour,
+            (current_n - initial_total_n).abs()
+        );
+        assert!(
+            (current_c - initial_total_c).abs() < 0.5,
+            "C conservation violated at hour {}: initial={initial_total_c:.4}, current={current_c:.4}, drift={:.4}",
+            hour,
+            (current_c - initial_total_c).abs()
+        );
+    }
+
+    let final_state = engine.full_state();
+    let final_population = final_state.animal.adults_count + final_state.animal.juveniles_count;
+
+    // Population should have declined under high-stress conditions
+    assert!(
+        final_population < initial_population,
+        "expected population decline: initial={initial_population}, final={final_population}"
+    );
+
+    assert!(
+        max_total_particulate_detritus > initial_total_particulate_detritus,
+        "expected carcass routing to increase particulate detritus at some checkpoint: initial={initial_total_particulate_detritus}, max={max_total_particulate_detritus}"
     );
 
     Ok(())

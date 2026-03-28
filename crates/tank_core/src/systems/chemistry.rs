@@ -2,6 +2,47 @@ use crate::types::{
     BudgetDelta, ElementBudget, TankState, WaterState, ADULT_SHRIMP_BIOMASS_G,
     JUVENILE_SHRIMP_BIOMASS_G,
 };
+use tracing::debug;
+
+// ---------------------------------------------------------------------------
+// CO2 gas exchange constants (Henry's law)
+// ---------------------------------------------------------------------------
+
+/// Atmospheric CO2 concentration in ppm.
+const ATMOSPHERIC_CO2_PPM: f64 = 410.0;
+
+/// Henry's law constant for CO2 at 25°C in mol/(L·atm).
+const KH_CO2_25C_MOL_PER_L_ATM: f64 = 3.4e-2;
+
+/// Temperature correction coefficient for Henry's law (dimensionless, K).
+///
+/// Derived from -ΔH_sol/R for CO2 dissolution. Dissolution is exothermic
+/// (ΔH_sol < 0), so this value is positive: warmer water holds less CO2.
+const KH_TEMP_FACTOR_K: f64 = 2400.0;
+
+/// Reference temperature for the Henry's law constant (25°C in K).
+const KH_REFERENCE_T_K: f64 = 298.15;
+
+/// K_LA ratio: CO2 transfer coefficient relative to O2.
+///
+/// Derived from the square root of the diffusion coefficient ratio:
+/// (D_CO2 / D_O2)^0.5 ≈ 0.91
+const KLA_CO2_TO_O2_RATIO: f64 = 0.91;
+
+/// Equilibrium dissolved CO2 concentration (mg C/L) at a given temperature,
+/// computed from Henry's law with atmospheric CO2 at ~410 ppm.
+///
+/// At 25°C this returns ≈ 0.167 mg C/L (≈ 0.61 mg CO2/L).
+pub fn co2_sat_mg_c_per_l(temperature_c: f64) -> f64 {
+    let t_k = temperature_c + 273.15;
+    // Temperature-corrected Henry's law constant (van 't Hoff).
+    let kh =
+        KH_CO2_25C_MOL_PER_L_ATM * (KH_TEMP_FACTOR_K * (1.0 / t_k - 1.0 / KH_REFERENCE_T_K)).exp();
+    let pco2_atm = ATMOSPHERIC_CO2_PPM * 1e-6;
+    let co2_mol_per_l = kh * pco2_atm;
+    // Convert mol CO2/L → mg C/L (molar mass of C = 12 g/mol = 12 000 mg/mol).
+    co2_mol_per_l * 12_000.0
+}
 
 // ---------------------------------------------------------------------------
 // Carbonate equilibrium constants
@@ -27,6 +68,8 @@ pub const CARBONATE_PH_MAX: f64 = 8.5;
 
 const DIAGNOSTIC_PH_MIN: f64 = 4.0;
 const DIAGNOSTIC_PH_MAX: f64 = 10.0;
+const NEGLIGIBLE_DIC_MOL_PER_L: f64 = 1e-12;
+const NEGLIGIBLE_ALK_EQ_PER_L: f64 = 1e-9;
 
 /// Molar mass of HCO3- in mg/mmol, used to project solved bicarbonate
 /// back to the cached `bicarbonate_mg_total` field.
@@ -47,6 +90,57 @@ pub struct CarbonateEquilibrium {
     pub co3_mmol_per_l: f64,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum CarbonateSolveStatus {
+    Stable,
+    ZeroDicBufferedLimit,
+    NonFiniteNeutralFallback,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct CarbonateSolveOutcome {
+    equilibrium: CarbonateEquilibrium,
+    status: CarbonateSolveStatus,
+}
+
+impl CarbonateSolveOutcome {
+    fn stable(equilibrium: CarbonateEquilibrium) -> Self {
+        Self {
+            equilibrium,
+            status: CarbonateSolveStatus::Stable,
+        }
+    }
+
+    fn zero_dic_buffered_limit(equilibrium: CarbonateEquilibrium) -> Self {
+        Self {
+            equilibrium,
+            status: CarbonateSolveStatus::ZeroDicBufferedLimit,
+        }
+    }
+
+    fn non_finite_neutral_fallback(equilibrium: CarbonateEquilibrium) -> Self {
+        Self {
+            equilibrium,
+            status: CarbonateSolveStatus::NonFiniteNeutralFallback,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum SourceWaterCarbonateValidationError {
+    OutOfRangePh(f64),
+    NonFiniteNeutralFallback,
+}
+
+impl SourceWaterCarbonateValidationError {
+    pub fn invalid_value(self) -> f64 {
+        match self {
+            Self::OutOfRangePh(ph) => ph,
+            Self::NonFiniteNeutralFallback => f64::NAN,
+        }
+    }
+}
+
 const NEUTRAL_FALLBACK: CarbonateEquilibrium = CarbonateEquilibrium {
     ph: 7.0,
     co2_aq_mmol_per_l: 0.0,
@@ -54,11 +148,11 @@ const NEUTRAL_FALLBACK: CarbonateEquilibrium = CarbonateEquilibrium {
     co3_mmol_per_l: 0.0,
 };
 
-fn clamp_carbonate_ph(ph: f64) -> f64 {
+fn clamp_carbonate_ph(ph: f64) -> (f64, bool) {
     if ph.is_finite() {
-        ph.clamp(CARBONATE_PH_MIN, CARBONATE_PH_MAX)
+        (ph.clamp(CARBONATE_PH_MIN, CARBONATE_PH_MAX), false)
     } else {
-        7.0
+        (7.0, true)
     }
 }
 
@@ -71,49 +165,144 @@ fn carbonate_species_for_ph(dic_mol_per_l: f64, ph: f64, ka1: f64, ka2: f64) -> 
     (co2 * 1000.0, hco3 * 1000.0, co3 * 1000.0)
 }
 
-fn acid_only_fallback_ph(dic_mol_per_l: f64, ka1: f64) -> f64 {
+fn acid_only_fallback_ph(dic_mol_per_l: f64, ka1: f64) -> (f64, bool) {
     let discriminant = ka1 * ka1 + 4.0 * ka1 * dic_mol_per_l.max(0.0);
     let h = (-ka1 + discriminant.sqrt()) / 2.0;
 
     if h.is_finite() && h > 0.0 {
         clamp_carbonate_ph(-h.log10())
     } else {
-        7.0
+        (7.0, true)
     }
 }
 
-fn fallback_all_co2(dic_mol_per_l: f64, ka1: f64) -> CarbonateEquilibrium {
-    CarbonateEquilibrium {
-        ph: acid_only_fallback_ph(dic_mol_per_l, ka1),
-        co2_aq_mmol_per_l: dic_mol_per_l * 1000.0,
-        hco3_mmol_per_l: 0.0,
-        co3_mmol_per_l: 0.0,
-    }
+fn emit_carbonate_fallback_diagnostic(
+    trigger: &'static str,
+    fallback_kind: &'static str,
+    dic_mol_per_l: f64,
+    alk_eq_per_l: f64,
+    temperature_c: f64,
+    ph: f64,
+) {
+    debug!(
+        target: "tank_core::chemistry",
+        carbonate_trigger = trigger,
+        carbonate_fallback = fallback_kind,
+        dic_mol_per_l,
+        alk_eq_per_l,
+        temperature_c,
+        ph,
+        "carbonate solver fallback engaged"
+    );
 }
 
-fn fallback_high_buffer(dic_mol_per_l: f64, ka1: f64, ka2: f64) -> CarbonateEquilibrium {
-    let ph = CARBONATE_PH_MAX;
+fn fallback_acid_dominated(
+    dic_mol_per_l: f64,
+    alk_eq_per_l: f64,
+    temperature_c: f64,
+    ka1: f64,
+    ka2: f64,
+    trigger: &'static str,
+) -> CarbonateSolveOutcome {
+    let (ph, used_non_finite_fallback) = acid_only_fallback_ph(dic_mol_per_l, ka1);
     let (co2_aq_mmol_per_l, hco3_mmol_per_l, co3_mmol_per_l) =
         carbonate_species_for_ph(dic_mol_per_l, ph, ka1, ka2);
+    emit_carbonate_fallback_diagnostic(
+        trigger,
+        "acid_dominated",
+        dic_mol_per_l,
+        alk_eq_per_l,
+        temperature_c,
+        ph,
+    );
 
-    CarbonateEquilibrium {
+    let equilibrium = CarbonateEquilibrium {
         ph,
         co2_aq_mmol_per_l,
         hco3_mmol_per_l,
         co3_mmol_per_l,
+    };
+
+    if used_non_finite_fallback {
+        CarbonateSolveOutcome::non_finite_neutral_fallback(equilibrium)
+    } else {
+        CarbonateSolveOutcome::stable(equilibrium)
     }
+}
+
+fn fallback_high_buffer(
+    dic_mol_per_l: f64,
+    alk_eq_per_l: f64,
+    temperature_c: f64,
+    ka1: f64,
+    ka2: f64,
+    trigger: &'static str,
+) -> CarbonateSolveOutcome {
+    let ph = CARBONATE_PH_MAX;
+    let (co2_aq_mmol_per_l, hco3_mmol_per_l, co3_mmol_per_l) =
+        carbonate_species_for_ph(dic_mol_per_l, ph, ka1, ka2);
+    emit_carbonate_fallback_diagnostic(
+        trigger,
+        "high_buffer_ceiling",
+        dic_mol_per_l,
+        alk_eq_per_l,
+        temperature_c,
+        ph,
+    );
+
+    CarbonateSolveOutcome::stable(CarbonateEquilibrium {
+        ph,
+        co2_aq_mmol_per_l,
+        hco3_mmol_per_l,
+        co3_mmol_per_l,
+    })
+}
+
+fn fallback_zero_dic(alk_eq_per_l: f64, temperature_c: f64) -> CarbonateSolveOutcome {
+    if alk_eq_per_l <= NEGLIGIBLE_ALK_EQ_PER_L {
+        return CarbonateSolveOutcome::stable(NEUTRAL_FALLBACK);
+    }
+
+    emit_carbonate_fallback_diagnostic(
+        "zero_dic_with_buffer",
+        "high_buffer_ceiling",
+        0.0,
+        alk_eq_per_l,
+        temperature_c,
+        CARBONATE_PH_MAX,
+    );
+
+    CarbonateSolveOutcome::zero_dic_buffered_limit(CarbonateEquilibrium {
+        ph: CARBONATE_PH_MAX,
+        ..NEUTRAL_FALLBACK
+    })
 }
 
 fn fallback_outside_quadratic_envelope(
     dic_mol_per_l: f64,
     alk_eq_per_l: f64,
+    temperature_c: f64,
     ka1: f64,
     ka2: f64,
-) -> CarbonateEquilibrium {
+) -> CarbonateSolveOutcome {
     if alk_eq_per_l >= dic_mol_per_l {
-        fallback_high_buffer(dic_mol_per_l, ka1, ka2)
+        fallback_high_buffer(
+            dic_mol_per_l,
+            alk_eq_per_l,
+            temperature_c,
+            ka1,
+            ka2,
+            "outside_quadratic_envelope",
+        )
     } else {
-        fallback_all_co2(dic_mol_per_l, ka1)
+        fallback_acid_dominated(
+            dic_mol_per_l,
+            alk_eq_per_l,
+            temperature_c,
+            ka1,
+            ka2,
+            "outside_quadratic_envelope",
+        )
     }
 }
 
@@ -128,22 +317,22 @@ fn fallback_outside_quadratic_envelope(
 /// quadratic in \[H+\]. See `docs/carbonate_state_contract.md` for derivation.
 ///
 /// The solver is deterministic, O(1), and uses no iteration.
-pub fn solve_carbonate_equilibrium(
+fn solve_carbonate_equilibrium_outcome(
     dic_mg_c_total: f64,
     alkalinity_meq_total: f64,
     temperature_c: f64,
     volume_l: f64,
-) -> CarbonateEquilibrium {
+) -> CarbonateSolveOutcome {
     if volume_l <= f64::EPSILON {
-        return NEUTRAL_FALLBACK;
+        return CarbonateSolveOutcome::stable(NEUTRAL_FALLBACK);
     }
 
     // Convert stored totals to molar concentrations.
     let dic = dic_mg_c_total / 12_000.0 / volume_l;
     let alk = alkalinity_meq_total / 1_000.0 / volume_l;
 
-    if dic <= 1e-12 {
-        return NEUTRAL_FALLBACK;
+    if dic <= NEGLIGIBLE_DIC_MOL_PER_L {
+        return fallback_zero_dic(alk, temperature_c);
     }
 
     let ka1 = 10.0_f64.powf(-pka1(temperature_c));
@@ -151,8 +340,8 @@ pub fn solve_carbonate_equilibrium(
 
     // Negligible alkalinity: treat the water as carbonic-acid dominated so
     // gameplay surfaces an acid crash instead of snapping back to neutral pH.
-    if alk <= 1e-9 {
-        return fallback_all_co2(dic, ka1);
+    if alk <= NEGLIGIBLE_ALK_EQ_PER_L {
+        return fallback_acid_dominated(dic, alk, temperature_c, ka1, ka2, "low_alkalinity");
     }
 
     // Quadratic in [H+]:  a·H² + b·H + c = 0
@@ -166,7 +355,7 @@ pub fn solve_carbonate_equilibrium(
     let discriminant = b * b - 4.0 * a * c;
 
     if discriminant < 0.0 {
-        return fallback_outside_quadratic_envelope(dic, alk, ka1, ka2);
+        return fallback_outside_quadratic_envelope(dic, alk, temperature_c, ka1, ka2);
     }
 
     let sqrt_d = discriminant.sqrt();
@@ -192,20 +381,89 @@ pub fn solve_carbonate_equilibrium(
         }
     } else {
         // No positive root: fallback.
-        return fallback_outside_quadratic_envelope(dic, alk, ka1, ka2);
+        return fallback_outside_quadratic_envelope(dic, alk, temperature_c, ka1, ka2);
     };
 
     // Reproject the species fractions at the storage pH bounds so pH and the
     // cached carbonate species remain idempotent across snapshots and save-load.
-    let ph = clamp_carbonate_ph(-h.log10());
+    // This preserves DIC exactly, but once the pH clamp engages the projected
+    // HCO3-/CO3-- no longer imply the original alkalinity at the boundary.
+    let (ph, used_non_finite_fallback) = clamp_carbonate_ph(-h.log10());
     let (co2_aq_mmol_per_l, hco3_mmol_per_l, co3_mmol_per_l) =
         carbonate_species_for_ph(dic, ph, ka1, ka2);
 
-    CarbonateEquilibrium {
+    let equilibrium = CarbonateEquilibrium {
         ph,
         co2_aq_mmol_per_l,
         hco3_mmol_per_l,
         co3_mmol_per_l,
+    };
+
+    if used_non_finite_fallback {
+        CarbonateSolveOutcome::non_finite_neutral_fallback(equilibrium)
+    } else {
+        CarbonateSolveOutcome::stable(equilibrium)
+    }
+}
+
+pub fn solve_carbonate_equilibrium(
+    dic_mg_c_total: f64,
+    alkalinity_meq_total: f64,
+    temperature_c: f64,
+    volume_l: f64,
+) -> CarbonateEquilibrium {
+    solve_carbonate_equilibrium_outcome(
+        dic_mg_c_total,
+        alkalinity_meq_total,
+        temperature_c,
+        volume_l,
+    )
+    .equilibrium
+}
+
+/// Predicts the carbonate equilibrium for source-water inputs expressed per
+/// liter. This shares the exact same runtime solver path used for live water.
+pub fn preview_source_water_carbonate_equilibrium(
+    dic_mg_c_per_l: f64,
+    alkalinity_meq_per_l: f64,
+    temperature_c: f64,
+) -> CarbonateEquilibrium {
+    solve_carbonate_equilibrium_outcome(dic_mg_c_per_l, alkalinity_meq_per_l, temperature_c, 1.0)
+        .equilibrium
+}
+
+/// Validates that a source-water profile resolves inside the calibrated
+/// freshwater source-water envelope.
+///
+/// Clamp-boundary results are rejected so shipped and custom source waters stay
+/// away from acid-crash and high-buffer fallback cases, except for the
+/// deliberate zero-DIC-with-buffer alkaline limit at `CARBONATE_PH_MAX`.
+pub fn validate_source_water_carbonate_profile(
+    dic_mg_c_per_l: f64,
+    alkalinity_meq_per_l: f64,
+    temperature_c: f64,
+) -> Result<CarbonateEquilibrium, SourceWaterCarbonateValidationError> {
+    let outcome = solve_carbonate_equilibrium_outcome(
+        dic_mg_c_per_l,
+        alkalinity_meq_per_l,
+        temperature_c,
+        1.0,
+    );
+    if matches!(
+        outcome.status,
+        CarbonateSolveStatus::NonFiniteNeutralFallback
+    ) {
+        return Err(SourceWaterCarbonateValidationError::NonFiniteNeutralFallback);
+    }
+
+    let eq = outcome.equilibrium;
+    let allow_zero_dic_buffered_limit =
+        matches!(outcome.status, CarbonateSolveStatus::ZeroDicBufferedLimit);
+
+    if eq.ph <= CARBONATE_PH_MIN || (eq.ph >= CARBONATE_PH_MAX && !allow_zero_dic_buffered_limit) {
+        Err(SourceWaterCarbonateValidationError::OutOfRangePh(eq.ph))
+    } else {
+        Ok(eq)
     }
 }
 
@@ -262,6 +520,7 @@ pub fn step_hourly_chemistry_with_budget(state: &mut TankState, light_on: bool) 
 struct HourlyChemistryTerms {
     respiration_dic_mg: f64,
     photosynthesis_dic_mg: f64,
+    co2_exchange_dic_mg: f64,
 }
 
 fn hourly_chemistry_terms(state: &TankState, light_on: bool) -> Option<HourlyChemistryTerms> {
@@ -291,9 +550,27 @@ fn hourly_chemistry_terms(state: &TankState, light_on: bool) -> Option<HourlyChe
         0.0
     };
 
+    // CO2 gas exchange with the atmosphere via Henry's law.
+    // Uses the same K_LA infrastructure as O2 reaeration, scaled by the
+    // diffusion-coefficient ratio (CO2/O2)^0.5 ≈ 0.91.
+    // Positive = CO2 dissolving in (current CO2 below atmospheric equilibrium).
+    // Negative = CO2 off-gassing (current CO2 above atmospheric equilibrium).
+    let eq = solve_carbonate_equilibrium(
+        state.water.dissolved_inorganic_carbon_mg_c_total,
+        state.water.alkalinity_meq_total,
+        state.water.temperature_c,
+        volume_l,
+    );
+    let co2_current_mg_c_per_l = eq.co2_aq_mmol_per_l * 12.0;
+    let co2_eq_mg_c_per_l = co2_sat_mg_c_per_l(state.water.temperature_c);
+    let k_la_o2 = crate::systems::dissolved_oxygen::compute_o2_kla(state);
+    let k_la_co2 = (k_la_o2 * KLA_CO2_TO_O2_RATIO).min(1.0);
+    let co2_exchange_dic_mg = k_la_co2 * (co2_eq_mg_c_per_l - co2_current_mg_c_per_l) * volume_l;
+
     Some(HourlyChemistryTerms {
         respiration_dic_mg,
         photosynthesis_dic_mg,
+        co2_exchange_dic_mg,
     })
 }
 
@@ -302,8 +579,9 @@ fn apply_hourly_chemistry_terms(
     terms: HourlyChemistryTerms,
 ) -> ElementBudget {
     let dic_before_mg = state.water.dissolved_inorganic_carbon_mg_c_total.max(0.0);
-    let carbon_in_mg = terms.respiration_dic_mg.max(0.0);
-    let carbon_out_requested_mg = terms.photosynthesis_dic_mg.max(0.0);
+    let carbon_in_mg = terms.respiration_dic_mg.max(0.0) + terms.co2_exchange_dic_mg.max(0.0);
+    let carbon_out_requested_mg =
+        terms.photosynthesis_dic_mg.max(0.0) + (-terms.co2_exchange_dic_mg).max(0.0);
     let carbon_out_mg = carbon_out_requested_mg.min(dic_before_mg + carbon_in_mg);
 
     state.water.dissolved_inorganic_carbon_mg_c_total =

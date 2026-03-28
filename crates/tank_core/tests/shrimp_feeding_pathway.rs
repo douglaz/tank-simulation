@@ -7,6 +7,7 @@ use tank_core::systems::chemistry::solve_carbonate_equilibrium;
 ///   fecal_fraction = 1.0 - assimilation_efficiency
 ///   respiration_fraction + excretion_fraction + growth_fraction = 1.0
 use tank_core::{
+    budget_helpers::{assert_c_conserved, assert_n_conserved, step_and_inspect},
     Engine, ProcessParams, SimError, SimSeed, SimulationEngine, TankState, WaterState,
 };
 
@@ -58,10 +59,13 @@ fn feeding_test_state() -> TankState {
     state.microfauna.grazing_pressure_index = 0.0;
 
     state.hardware.light.enabled = false;
-    state.hardware.aeration.enabled = true;
+    state.hardware.aeration.enabled = false;
     state.hardware.aeration.intensity = 0.3;
+    state.hardware.filter.enabled = false;
 
     state.process_params = ProcessParams::default();
+    // Keep the fixture closed-loop unless a test opts back into gas exchange.
+    state.process_params.reaeration_kla_base = 0.0;
     // Zero out background BOD so only shrimp feeding O2 demand shows
     state
         .process_params
@@ -93,6 +97,7 @@ fn default_fraction_sums_are_valid() {
 fn feeding_generates_tan_and_dic_and_feces() -> Result<(), SimError> {
     let state = feeding_test_state();
     let tan_before = state.water.ammonia_total_mg_n_total;
+    let alk_before = state.water.alkalinity_meq_total;
     let dic_before = state.water.dissolved_inorganic_carbon_mg_c_total;
     let detritus_before = state.detritus.fine_detritus_g_total;
 
@@ -106,6 +111,11 @@ fn feeding_generates_tan_and_dic_and_feces() -> Result<(), SimError> {
         after.water.ammonia_total_mg_n_total > tan_before,
         "TAN should increase from shrimp excretion/respiration: before={tan_before}, after={}",
         after.water.ammonia_total_mg_n_total
+    );
+    assert!(
+        after.water.alkalinity_meq_total > alk_before,
+        "alkalinity should increase alongside shrimp TAN release: before={alk_before}, after={}",
+        after.water.alkalinity_meq_total
     );
     // Feeding should generate DIC from respiration
     assert!(
@@ -130,20 +140,28 @@ fn feeding_generates_tan_and_dic_and_feces() -> Result<(), SimError> {
 
 #[test]
 fn feeding_consumes_dissolved_oxygen() -> Result<(), SimError> {
-    let mut state = feeding_test_state();
-    // Disable aeration to isolate O2 consumption
-    state.hardware.aeration.enabled = false;
-    let do_before = state.water.dissolved_oxygen_mg_total;
+    let mut fed_state = feeding_test_state();
+    let mut unfed_state = fed_state.clone();
 
-    let mut engine = Engine::from_parts(state, vec![]);
-    engine.step_hours(24)?;
+    // Disable aeration so both runs see the same passive gas exchange only.
+    fed_state.hardware.aeration.enabled = false;
+    unfed_state.hardware.aeration.enabled = false;
+    unfed_state
+        .process_params
+        .shrimp_periphyton_grazing_g_per_shrimp_per_day = 0.0;
 
-    let after = engine.full_state();
-    // The respiration pathway should have consumed O2
+    let mut fed_engine = Engine::from_parts(fed_state, vec![]);
+    let mut unfed_engine = Engine::from_parts(unfed_state, vec![]);
+    fed_engine.step_hours(24)?;
+    unfed_engine.step_hours(24)?;
+
+    let fed_after = fed_engine.full_state();
+    let unfed_after = unfed_engine.full_state();
     assert!(
-        after.water.dissolved_oxygen_mg_total < do_before,
-        "DO should decrease from shrimp respiration: before={do_before}, after={}",
-        after.water.dissolved_oxygen_mg_total
+        fed_after.water.dissolved_oxygen_mg_total < unfed_after.water.dissolved_oxygen_mg_total,
+        "feeding should leave less DO than the unfed control: fed={}, unfed={}",
+        fed_after.water.dissolved_oxygen_mg_total,
+        unfed_after.water.dissolved_oxygen_mg_total
     );
     Ok(())
 }
@@ -187,34 +205,24 @@ fn daily_shrimp_refreshes_cached_carbonate_state() -> Result<(), SimError> {
 
 #[test]
 fn closed_system_shrimp_feeding_conserves_nitrogen() -> Result<(), SimError> {
-    let state = feeding_test_state();
-    let n_before = state.total_nitrogen();
-
-    let mut engine = Engine::from_parts(state, vec![]);
-    engine.enable_budget_tracking();
+    let mut engine = Engine::from_parts(feeding_test_state(), vec![]);
     // Run 7 days to accumulate feeding effects
-    engine.step_hours(24 * 7)?;
+    let result = step_and_inspect(&mut engine, 24 * 7)?;
 
-    let n_after = engine.full_state().total_nitrogen();
     // Nitrogen must be conserved: consumed periphyton/detritus N should
     // reappear as TAN + fecal detritus N + reserve N (no external inputs/outputs).
-    assert_close(n_after, n_before, 0.01);
+    assert_n_conserved(&result.budget, 0.01);
     Ok(())
 }
 
 #[test]
 fn closed_system_shrimp_feeding_conserves_carbon() -> Result<(), SimError> {
-    let state = feeding_test_state();
-    let c_before = state.total_carbon();
+    let mut engine = Engine::from_parts(feeding_test_state(), vec![]);
+    let result = step_and_inspect(&mut engine, 24 * 7)?;
 
-    let mut engine = Engine::from_parts(state, vec![]);
-    engine.enable_budget_tracking();
-    engine.step_hours(24 * 7)?;
-
-    let c_after = engine.full_state().total_carbon();
     // Carbon must be conserved: consumed periphyton/detritus C should
     // reappear as DIC + DOC + fecal detritus C + reserve C.
-    assert_close(c_after, c_before, 0.01);
+    assert_c_conserved(&result.budget, 0.01);
     Ok(())
 }
 

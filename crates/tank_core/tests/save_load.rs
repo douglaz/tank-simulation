@@ -1,7 +1,9 @@
 use tank_core::systems::chemistry::solve_carbonate_equilibrium;
+use tank_core::systems::shrimp::update_stability_tracker;
 use tank_core::{
-    Engine, MicrobeState, PlayerAction, ProcessParams, SaveFile, SimError, SimSeed,
-    SimulationEngine, SourceWaterProfile, TankState, WaterState, APP_VERSION, SCHEMA_VERSION,
+    shrimp_biomass_g, Engine, MicrobeState, PlayerAction, ProcessParams, SaveFile, SimError,
+    SimSeed, SimulationEngine, SourceWaterProfile, StabilityTracker, TankState, WaterState,
+    APP_VERSION, LIVE_BIOMASS_ORGANIC_FRACTION_G_PER_G, SCHEMA_VERSION,
 };
 
 #[test]
@@ -229,10 +231,60 @@ fn legacy_schema_v2_saves_without_tracker_reseed_stability_baselines(
 }
 
 #[test]
-fn legacy_schema_v3_saves_fill_defaulted_fields_via_noop_migration() -> Result<(), SimError> {
+fn legacy_schema_v2_saves_with_unseeded_tracker_reseed_stability_baselines(
+) -> Result<(), tank_core::SimError> {
+    let mut legacy_state = TankState::new(SimSeed(108));
+    let gross_volume_l = legacy_state.geometry.gross_water_volume_l();
+    legacy_state.water = WaterState::default_for_volume_l(gross_volume_l);
+    legacy_state.stability_tracker = StabilityTracker::default();
+
+    let json = serde_json::json!({
+        "schema_version": 2,
+        "app_version": APP_VERSION,
+        "state": legacy_state,
+        "queued_actions": [],
+    })
+    .to_string();
+
+    let migrated = SaveFile::from_json(&json)?;
+
+    assert_eq!(migrated.schema_version, SCHEMA_VERSION);
+    assert!(
+        (migrated.state.stability_tracker.prev_temp_c - migrated.state.water.temperature_c).abs()
+            < 1e-9
+    );
+    assert!((migrated.state.stability_tracker.prev_ph - migrated.state.water.ph).abs() < 1e-9);
+    assert!(
+        (migrated.state.stability_tracker.prev_do_mg_l - migrated.state.do_mg_per_l()).abs() < 1e-9
+    );
+    assert!((migrated.state.stability_tracker.prev_gh_d - migrated.state.gh_d()).abs() < 1e-9);
+    assert_eq!(migrated.state.stability_tracker.instability_index, 0.0);
+
+    let mut loaded_state = migrated.state.clone();
+    update_stability_tracker(&mut loaded_state);
+    assert!(
+        loaded_state.stability_tracker.instability_index.abs() < 1e-12,
+        "reseeded legacy tracker should not register a fake first-day swing"
+    );
+
+    Ok(())
+}
+
+#[test]
+fn legacy_schema_v3_saves_seed_reserve_from_existing_shrimp_biomass() -> Result<(), SimError> {
     let legacy_state = TankState::new(SimSeed(103));
     let mut state_json = serde_json::to_value(&legacy_state).expect("serialize legacy state");
     let state_obj = state_json.as_object_mut().expect("state json object");
+    state_obj
+        .get_mut("animal")
+        .and_then(serde_json::Value::as_object_mut)
+        .expect("animal object")
+        .insert("adults_count".to_string(), serde_json::json!(30));
+    state_obj
+        .get_mut("animal")
+        .and_then(serde_json::Value::as_object_mut)
+        .expect("animal object")
+        .insert("juveniles_count".to_string(), serde_json::json!(20));
 
     state_obj
         .get_mut("animal")
@@ -264,9 +316,12 @@ fn legacy_schema_v3_saves_fill_defaulted_fields_via_noop_migration() -> Result<(
 
     let migrated = SaveFile::from_json(&json)?;
     let defaults = ProcessParams::default();
-
+    let expected_reserve_g = shrimp_biomass_g(30, 20) * LIVE_BIOMASS_ORGANIC_FRACTION_G_PER_G;
     assert_eq!(migrated.schema_version, SCHEMA_VERSION);
-    assert_eq!(migrated.state.animal.reserve_g, 0.0);
+    assert!(
+        (migrated.state.animal.reserve_g - expected_reserve_g).abs() < 1e-12,
+        "legacy reserve should be reconstructed from serialized shrimp biomass"
+    );
     assert_eq!(
         migrated.state.process_params.shrimp_assimilation_efficiency,
         defaults.shrimp_assimilation_efficiency
@@ -537,6 +592,34 @@ fn malformed_v4_save_with_invalid_shrimp_partition_sum_is_rejected() -> Result<(
         }
         other => panic!("expected shrimp partition invariant violation, got: {other:?}"),
     }
+
+    Ok(())
+}
+
+#[test]
+fn malformed_v4_save_with_out_of_range_death_biomass_fraction_is_rejected() -> Result<(), SimError>
+{
+    let mut state = TankState::new(SimSeed(104));
+    state.process_params.death_biomass_to_detritus_fraction = 2.0;
+
+    let json = serde_json::json!({
+        "schema_version": SCHEMA_VERSION,
+        "app_version": APP_VERSION,
+        "state": state,
+        "queued_actions": [],
+    })
+    .to_string();
+
+    let loaded = SaveFile::from_json(&json)?;
+    let err = loaded.into_engine().unwrap_err();
+
+    assert_eq!(
+        err,
+        SimError::InvariantViolation {
+            field: "process.death_biomass_to_detritus_fraction",
+            value: 2.0,
+        }
+    );
 
     Ok(())
 }

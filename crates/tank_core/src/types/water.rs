@@ -56,7 +56,7 @@ impl WaterState {
             magnesium_mg_total: 5.0 * volume_l,
             sodium_mg_total: 10.0 * volume_l,
             potassium_mg_total: 3.0 * volume_l,
-            bicarbonate_mg_total: 70.0 * volume_l,
+            bicarbonate_mg_total: 0.0, // solver-derived; set by resolve_carbonate_state below
             chloride_mg_total: 12.0 * volume_l,
             sulfate_mg_total: 8.0 * volume_l,
             ph: default_ph(),
@@ -102,7 +102,7 @@ impl WaterState {
             magnesium_mg_total: profile.magnesium_mg_per_l * volume_l,
             sodium_mg_total: profile.sodium_mg_per_l * volume_l,
             potassium_mg_total: profile.potassium_mg_per_l * volume_l,
-            bicarbonate_mg_total: profile.bicarbonate_mg_per_l * volume_l,
+            bicarbonate_mg_total: 0.0, // solver-derived; set by resolve_carbonate_state below
             chloride_mg_total: profile.chloride_mg_per_l * volume_l,
             sulfate_mg_total: profile.sulfate_mg_per_l * volume_l,
             ph: default_ph(),
@@ -207,6 +207,11 @@ impl WaterState {
         crate::systems::chemistry::resolve_carbonate_state(self, new_volume_l.max(0.0));
     }
 
+    /// Returns the ion-total cache used for TDS/conductivity.
+    ///
+    /// `bicarbonate_mg_total` is solver-derived, so callers must ensure
+    /// `resolve_carbonate_state()` has run after the most recent DIC or
+    /// alkalinity mutation before reading this aggregate.
     pub fn total_tracked_ions_mg(&self) -> f64 {
         self.calcium_mg_total
             + self.magnesium_mg_total

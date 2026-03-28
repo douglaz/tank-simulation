@@ -1,5 +1,8 @@
 use tank_core::{
-    systems::chemistry::{compute_nh3_mg_l, resolve_carbonate_state, solve_carbonate_equilibrium},
+    systems::chemistry::{
+        compute_nh3_mg_l, resolve_carbonate_state, solve_carbonate_equilibrium,
+        validate_source_water_carbonate_profile, SourceWaterCarbonateValidationError,
+    },
     Engine, ProcessParams, SimSeed, SimulationEngine, TankState, WaterState,
 };
 
@@ -12,9 +15,13 @@ fn chemistry_state(seed: SimSeed, hour_of_day: u8) -> TankState {
     state.plant_guilds[0].biomass_g = 14.0;
     state.plant_guilds[1].biomass_g = 8.0;
     state.animal.adults_count = 20;
+    // Zero K_LA to isolate biological DIC effects from atmospheric CO2
+    // gas exchange, which would otherwise dominate the respiration rate.
     state.process_params = ProcessParams {
         respiration_dic_rate_mg_c_per_g_per_hour: 0.20,
         photosynthesis_dic_rate_mg_c_per_g_per_hour: 0.35,
+        reaeration_kla_base: 0.0,
+        aeration_kla_boost: 0.0,
         ..ProcessParams::default()
     };
     state
@@ -89,6 +96,28 @@ fn ph_formula_uses_state_storage_bounds() {
         low < high,
         "low pH ({low}) should be less than high pH ({high})"
     );
+}
+
+#[test]
+fn source_water_validation_rejects_nonfinite_neutral_fallback() {
+    let err = validate_source_water_carbonate_profile(1.0e308, 1.0, 25.0)
+        .expect_err("overflowed carbonate solve should be rejected");
+
+    assert_eq!(
+        err,
+        SourceWaterCarbonateValidationError::NonFiniteNeutralFallback
+    );
+}
+
+#[test]
+fn source_water_validation_accepts_zero_dic_buffered_limit_case() {
+    let eq = validate_source_water_carbonate_profile(0.0, 2.0, 25.0)
+        .expect("zero-DIC buffered source water should remain valid at the alkaline ceiling");
+
+    assert_eq!(eq.ph, 8.5);
+    assert_eq!(eq.co2_aq_mmol_per_l, 0.0);
+    assert_eq!(eq.hco3_mmol_per_l, 0.0);
+    assert_eq!(eq.co3_mmol_per_l, 0.0);
 }
 
 #[test]
@@ -250,6 +279,15 @@ fn solver_edge_case_zero_volume() {
 #[test]
 fn solver_edge_case_zero_dic() {
     let eq = solve_carbonate_equilibrium(0.0, 30.0, 25.0, 20.0);
+    assert_eq!(eq.ph, 8.5);
+    assert_eq!(eq.co2_aq_mmol_per_l, 0.0);
+    assert_eq!(eq.hco3_mmol_per_l, 0.0);
+    assert_eq!(eq.co3_mmol_per_l, 0.0);
+}
+
+#[test]
+fn solver_edge_case_zero_dic_and_zero_alkalinity_stays_neutral() {
+    let eq = solve_carbonate_equilibrium(0.0, 0.0, 25.0, 20.0);
     assert_eq!(eq.ph, 7.0);
     assert_eq!(eq.co2_aq_mmol_per_l, 0.0);
 }
@@ -259,8 +297,10 @@ fn solver_edge_case_zero_alkalinity() {
     let eq = solve_carbonate_equilibrium(400.0, 0.0, 25.0, 20.0);
     assert_eq!(eq.ph, 5.5);
     let dic_mmol = 20.0 / 12.0;
-    assert!((eq.co2_aq_mmol_per_l - dic_mmol).abs() < 0.001);
-    assert_eq!(eq.hco3_mmol_per_l, 0.0);
+    let species_sum = eq.co2_aq_mmol_per_l + eq.hco3_mmol_per_l + eq.co3_mmol_per_l;
+    assert!((species_sum - dic_mmol).abs() < 0.001);
+    assert!(eq.co2_aq_mmol_per_l > eq.hco3_mmol_per_l);
+    assert!(eq.hco3_mmol_per_l > 0.0);
 }
 
 #[test]
