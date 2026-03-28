@@ -28,7 +28,8 @@ fn nano_neglect_artifacts_on_violation() -> Result<(), Box<dyn std::error::Error
         initial_adult_shrimp_count: Some(5),
     };
 
-    let mut run = HarnessRun::with_overrides(SimSeed(77), "nano_cycle", overrides)?;
+    let mut run = HarnessRun::with_overrides(SimSeed(77), "nano_cycle", overrides)?
+        .with_artifact_label("nano_cycle_neglect");
     run.enable_instrumentation();
 
     // Overfeed for a week, then abandon
@@ -94,6 +95,7 @@ fn nano_neglect_artifacts_on_violation() -> Result<(), Box<dyn std::error::Error
     let meta: serde_json::Value = serde_json::from_str(&meta_raw)?;
     assert_eq!(meta["seed"], 77);
     assert_eq!(meta["scenario_id"], "nano_cycle");
+    assert_eq!(meta["artifact_label"], "nano_cycle_neglect");
     assert!(
         !meta["assertion_failures"].as_array().unwrap().is_empty(),
         "metadata should record assertion failures"
@@ -114,7 +116,7 @@ fn nano_neglect_artifacts_on_violation() -> Result<(), Box<dyn std::error::Error
     // Deterministic path check: same seed+scenario = same path
     let expected_dir = std::env::temp_dir()
         .join("tank_harness")
-        .join("nano_cycle_seed77");
+        .join("nano_cycle_nano_cycle_neglect_seed77");
     assert_eq!(artifact_dir, expected_dir);
 
     // Clean up artifacts
@@ -125,7 +127,8 @@ fn nano_neglect_artifacts_on_violation() -> Result<(), Box<dyn std::error::Error
 
 #[test]
 fn nano_healthy_no_violations() -> Result<(), Box<dyn std::error::Error>> {
-    let mut run = HarnessRun::new(SimSeed(55), "nano_cycle")?;
+    let mut run =
+        HarnessRun::new(SimSeed(55), "nano_cycle")?.with_artifact_label("nano_cycle_do_guardrail");
     run.enable_instrumentation();
 
     // Gentle care for 14 days

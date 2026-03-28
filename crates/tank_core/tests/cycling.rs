@@ -1,6 +1,6 @@
 use tank_core::{
-    legacy_total_param_to_mg_per_l, systems::nitrogen_cycle::step_nitrogen_cycle, Engine,
-    EventKind, PlayerAction, SimSeed, SimulationEngine, TankState,
+    systems::nitrogen_cycle::step_nitrogen_cycle, Engine, EventKind, PlayerAction, SimSeed,
+    SimulationEngine, TankState,
 };
 
 /// Feed the engine a small pellet each day for the given number of days.
@@ -385,6 +385,9 @@ fn aob_growth_reserves_tan_for_assimilation_when_tan_would_otherwise_hit_zero() 
     state.microbe.ammonia_oxidizer_biomass_g = 0.1;
     state.microbe.nitrite_oxidizer_biomass_g = 0.0;
     state.microbe.comammox_biomass_g = 0.0;
+    // Use a very low K_s so the Monod factor is ~1 at 0.8 mg TAN,
+    // ensuring full consumption in one tick to exercise the bookkeeping path.
+    state.process_params.aob_k_tan_mg_n_per_l = 0.01;
     state.water.ammonia_total_mg_n_total = 0.8;
     let aob_before = state.microbe.ammonia_oxidizer_biomass_g;
 
@@ -432,6 +435,9 @@ fn comammox_growth_reserves_tan_for_assimilation_when_tan_would_otherwise_hit_ze
     state.microbe.ammonia_oxidizer_biomass_g = 0.0;
     state.microbe.nitrite_oxidizer_biomass_g = 0.0;
     state.microbe.comammox_biomass_g = 0.1;
+    // Use a very low K_s so the Monod factor is ~1 at 0.8 mg TAN,
+    // ensuring full consumption in one tick to exercise the bookkeeping path.
+    state.process_params.comammox_k_tan_mg_n_per_l = 0.01;
     state.water.ammonia_total_mg_n_total = 0.8;
     let comammox_before = state.microbe.comammox_biomass_g;
 
@@ -464,7 +470,7 @@ fn decomposer_do_half_saturation_is_tunable() {
         state.water.dissolved_organic_nitrogen_mg_n_total = 10.0;
         state.water.dissolved_oxygen_mg_total = 1.0;
         state.process_params.decomposer_vmax_per_hour = 0.05;
-        state.process_params.decomposer_k_do_mg = k_do_mg;
+        state.process_params.decomposer_k_do_mg_per_l = k_do_mg;
         state.process_params.microfauna_mineralization_boost = 0.0;
         state
     };
@@ -502,8 +508,8 @@ fn decomposer_monod_uses_concentration_instead_of_total_mass() {
         state.water.dissolved_organic_nitrogen_mg_n_total = 0.4 * volume_l;
         state.water.dissolved_oxygen_mg_total = 2.0 * volume_l;
         state.process_params.decomposer_vmax_per_hour = 0.05;
-        state.process_params.decomposer_k_doc_mg = 5.0;
-        state.process_params.decomposer_k_do_mg = 1.0;
+        state.process_params.decomposer_k_doc_mg_c_per_l = 5.0;
+        state.process_params.decomposer_k_do_mg_per_l = 1.0;
         state.process_params.microfauna_mineralization_boost = 0.0;
         state
     };
@@ -538,7 +544,8 @@ fn decomposer_monod_uses_concentration_instead_of_total_mass() {
 /// for all four guilds (decomposers, AOB, NOB, comammox). After one tick of
 /// `step_nitrogen_cycle`, both tanks must show:
 ///   1. Equal Monod limitation factors (same concentrations → same S/(K+S)).
-///   2. Equal concentration changes per liter for TAN, NO2, NO3, DOC, and DON.
+///   2. Equal concentration changes per liter for TAN, NO2, NO3, DOC, DON, DO,
+///      and alkalinity.
 ///
 /// Any accidental use of total-mass pools where concentrations belong, or any
 /// volume leak in the rate-to-mass conversion, will cause this test to fail.
@@ -634,11 +641,11 @@ fn concentration_kinetics_are_volume_independent() {
     let monod = |s: f64, k: f64| s / (s + k.max(f64::MIN_POSITIVE));
     let pp = &small.process_params;
 
-    let k_tan = legacy_total_param_to_mg_per_l(pp.aob_k_tan_mg).max(0.01);
-    let k_no2 = legacy_total_param_to_mg_per_l(pp.nob_k_nitrite_mg).max(0.01);
-    let k_doc = legacy_total_param_to_mg_per_l(pp.decomposer_k_doc_mg).max(0.01);
-    let k_do_aob = legacy_total_param_to_mg_per_l(pp.aob_k_do_mg).max(0.01);
-    let k_do_decomp = legacy_total_param_to_mg_per_l(pp.decomposer_k_do_mg).max(0.01);
+    let k_tan = pp.aob_k_tan_mg_n_per_l.max(0.01);
+    let k_no2 = pp.nob_k_nitrite_mg_n_per_l.max(0.01);
+    let k_doc = pp.decomposer_k_doc_mg_c_per_l.max(0.01);
+    let k_do_aob = pp.aob_k_do_mg_per_l.max(0.01);
+    let k_do_decomp = pp.decomposer_k_do_mg_per_l.max(0.01);
 
     let tan_conc = small.water.tan_mg_n_per_l(sv);
     let no2_conc = small.water.nitrite_mg_n_per_l(sv);
@@ -688,10 +695,12 @@ fn concentration_kinetics_are_volume_independent() {
             st.water.nitrate_mg_n_per_l(v),
             st.water.doc_mg_c_per_l(v),
             st.water.don_mg_n_per_l(v),
+            st.water.do_mg_per_l(v),
+            st.water.alkalinity_meq_per_l(v),
         )
     };
-    let (s_tan0, s_no2_0, s_no3_0, s_doc0, s_don0) = before(&small, sv);
-    let (l_tan0, l_no2_0, l_no3_0, l_doc0, l_don0) = before(&large, lv);
+    let (s_tan0, s_no2_0, s_no3_0, s_doc0, s_don0, s_do0, s_alk0) = before(&small, sv);
+    let (l_tan0, l_no2_0, l_no3_0, l_doc0, l_don0, l_do0, l_alk0) = before(&large, lv);
 
     // ---- Run one tick of nitrogen kinetics ----
     step_nitrogen_cycle(&mut small);
@@ -734,6 +743,23 @@ fn concentration_kinetics_are_volume_independent() {
         "DON Δ mg/L must be volume-independent: small={s_don_d:.12}, large={l_don_d:.12}"
     );
 
+    // DO and alkalinity are consumed stoichiometrically by nitrification;
+    // volume leaks in the bookkeeping (lines 230-235, 288-289, 332-334,
+    // 362-364 of nitrogen_cycle.rs) would show up here.
+    let s_do_d = small.water.do_mg_per_l(sv) - s_do0;
+    let l_do_d = large.water.do_mg_per_l(lv) - l_do0;
+    assert!(
+        (s_do_d - l_do_d).abs() <= tol,
+        "DO Δ mg/L must be volume-independent: small={s_do_d:.12}, large={l_do_d:.12}"
+    );
+
+    let s_alk_d = small.water.alkalinity_meq_per_l(sv) - s_alk0;
+    let l_alk_d = large.water.alkalinity_meq_per_l(lv) - l_alk0;
+    assert!(
+        (s_alk_d - l_alk_d).abs() <= tol,
+        "Alkalinity Δ meq/L must be volume-independent: small={s_alk_d:.12}, large={l_alk_d:.12}"
+    );
+
     // Sanity: verify kinetics actually did something (non-zero deltas).
     assert!(
         s_tan_d.abs() > 1e-12,
@@ -743,12 +769,18 @@ fn concentration_kinetics_are_volume_independent() {
         s_doc_d.abs() > 1e-12,
         "DOC should change during one tick (got zero delta)"
     );
+    assert!(
+        s_do_d.abs() > 1e-12,
+        "DO should change during one tick (got zero delta)"
+    );
 }
 
 /// Stress-test volume independence at extreme scales: 1 L vs 1000 L.
 ///
-/// Same logic as [`concentration_kinetics_are_volume_independent`] but with a
-/// 1000× volume ratio to flush out any subtle floating-point or scaling issues.
+/// Same invariants as [`concentration_kinetics_are_volume_independent`] —
+/// Monod factor equality and per-liter delta equality for all seven species
+/// (TAN, NO2, NO3, DOC, DON, DO, alkalinity) — but with a 1000× volume ratio
+/// to flush out any subtle floating-point or scaling issues.
 #[test]
 fn concentration_kinetics_volume_independent_extreme_scales() {
     let build_state = |length_cm: f64, width_cm: f64, fill_height_cm: f64| {
@@ -814,6 +846,63 @@ fn concentration_kinetics_volume_independent_extreme_scales() {
         "huge tank should be 1000 L, got {hv}"
     );
 
+    // ---- Verify Monod limitation factors are equal (pre-tick) ----
+    let monod = |s: f64, k: f64| s / (s + k.max(f64::MIN_POSITIVE));
+    let pp = &tiny.process_params;
+
+    let tan_conc = tiny.water.tan_mg_n_per_l(tv);
+    let no2_conc = tiny.water.nitrite_mg_n_per_l(tv);
+    let doc_conc = tiny.water.doc_mg_c_per_l(tv);
+    let do_conc = tiny.water.do_mg_per_l(tv);
+
+    let eps_conc = 1e-12;
+    let monod_pairs = [
+        (
+            "TAN",
+            monod(tan_conc, pp.aob_k_tan_mg_n_per_l.max(0.01)),
+            monod(
+                huge.water.tan_mg_n_per_l(hv),
+                pp.aob_k_tan_mg_n_per_l.max(0.01),
+            ),
+        ),
+        (
+            "NO2",
+            monod(no2_conc, pp.nob_k_nitrite_mg_n_per_l.max(0.01)),
+            monod(
+                huge.water.nitrite_mg_n_per_l(hv),
+                pp.nob_k_nitrite_mg_n_per_l.max(0.01),
+            ),
+        ),
+        (
+            "DOC",
+            monod(doc_conc, pp.decomposer_k_doc_mg_c_per_l.max(0.01)),
+            monod(
+                huge.water.doc_mg_c_per_l(hv),
+                pp.decomposer_k_doc_mg_c_per_l.max(0.01),
+            ),
+        ),
+        (
+            "DO-AOB",
+            monod(do_conc, pp.aob_k_do_mg_per_l.max(0.01)),
+            monod(huge.water.do_mg_per_l(hv), pp.aob_k_do_mg_per_l.max(0.01)),
+        ),
+        (
+            "DO-decomp",
+            monod(do_conc, pp.decomposer_k_do_mg_per_l.max(0.01)),
+            monod(
+                huge.water.do_mg_per_l(hv),
+                pp.decomposer_k_do_mg_per_l.max(0.01),
+            ),
+        ),
+    ];
+    for (name, tiny_m, huge_m) in &monod_pairs {
+        assert!(
+            (tiny_m - huge_m).abs() < eps_conc,
+            "Monod {name} factor at 1 L vs 1000 L: tiny={tiny_m}, huge={huge_m}"
+        );
+    }
+
+    // ---- Record pre-tick concentrations ----
     let concs = |st: &TankState, v: f64| {
         (
             st.water.tan_mg_n_per_l(v),
@@ -821,14 +910,18 @@ fn concentration_kinetics_volume_independent_extreme_scales() {
             st.water.nitrate_mg_n_per_l(v),
             st.water.doc_mg_c_per_l(v),
             st.water.don_mg_n_per_l(v),
+            st.water.do_mg_per_l(v),
+            st.water.alkalinity_meq_per_l(v),
         )
     };
-    let (t0_tan, t0_no2, t0_no3, t0_doc, t0_don) = concs(&tiny, tv);
-    let (h0_tan, h0_no2, h0_no3, h0_doc, h0_don) = concs(&huge, hv);
+    let (t0_tan, t0_no2, t0_no3, t0_doc, t0_don, t0_do, t0_alk) = concs(&tiny, tv);
+    let (h0_tan, h0_no2, h0_no3, h0_doc, h0_don, h0_do, h0_alk) = concs(&huge, hv);
 
+    // ---- Run one tick ----
     step_nitrogen_cycle(&mut tiny);
     step_nitrogen_cycle(&mut huge);
 
+    // ---- Assert per-liter concentration deltas are equal ----
     let tol = 1e-9;
     let pairs = [
         (
@@ -856,11 +949,21 @@ fn concentration_kinetics_volume_independent_extreme_scales() {
             tiny.water.don_mg_n_per_l(tv) - t0_don,
             huge.water.don_mg_n_per_l(hv) - h0_don,
         ),
+        (
+            "DO",
+            tiny.water.do_mg_per_l(tv) - t0_do,
+            huge.water.do_mg_per_l(hv) - h0_do,
+        ),
+        (
+            "Alkalinity",
+            tiny.water.alkalinity_meq_per_l(tv) - t0_alk,
+            huge.water.alkalinity_meq_per_l(hv) - h0_alk,
+        ),
     ];
     for (name, tiny_d, huge_d) in &pairs {
         assert!(
             (tiny_d - huge_d).abs() <= tol,
-            "{name} Δ mg/L must be volume-independent at 1 L vs 1000 L: tiny={tiny_d:.12}, huge={huge_d:.12}"
+            "{name} Δ must be volume-independent at 1 L vs 1000 L: tiny={tiny_d:.12}, huge={huge_d:.12}"
         );
     }
 
@@ -869,4 +972,204 @@ fn concentration_kinetics_volume_independent_extreme_scales() {
         pairs[0].1.abs() > 1e-12,
         "TAN should change during one tick at extreme scale"
     );
+    assert!(
+        pairs[5].1.abs() > 1e-12,
+        "DO should change during one tick at extreme scale"
+    );
+}
+
+// ---------------------------------------------------------------------------
+// Per-guild concentration-based unit tests (B3 acceptance criteria)
+// ---------------------------------------------------------------------------
+
+/// Default process params store concentration-based K_s values directly
+/// (no legacy normalization needed).
+#[test]
+fn process_params_store_native_concentration_ks() {
+    let pp = tank_core::ProcessParams::default();
+
+    // AOB K_s values are in the literature concentration range.
+    assert!(
+        pp.aob_k_tan_mg_n_per_l >= 0.5 && pp.aob_k_tan_mg_n_per_l <= 2.0,
+        "AOB TAN K_s should be 0.5–2.0 mg N/L, got {}",
+        pp.aob_k_tan_mg_n_per_l
+    );
+    assert!(
+        pp.aob_k_do_mg_per_l >= 0.3 && pp.aob_k_do_mg_per_l <= 1.0,
+        "AOB DO K_s should be 0.3–1.0 mg O₂/L, got {}",
+        pp.aob_k_do_mg_per_l
+    );
+
+    // NOB K_s values.
+    assert!(
+        pp.nob_k_nitrite_mg_n_per_l >= 0.2 && pp.nob_k_nitrite_mg_n_per_l <= 1.0,
+        "NOB NO₂ K_s should be 0.2–1.0 mg N/L, got {}",
+        pp.nob_k_nitrite_mg_n_per_l
+    );
+    assert!(
+        pp.nob_k_do_mg_per_l >= 0.5 && pp.nob_k_do_mg_per_l <= 1.5,
+        "NOB DO K_s should be 0.5–1.5 mg O₂/L, got {}",
+        pp.nob_k_do_mg_per_l
+    );
+
+    // Comammox K_s values.
+    assert!(
+        pp.comammox_k_tan_mg_n_per_l >= 0.05 && pp.comammox_k_tan_mg_n_per_l <= 0.5,
+        "Comammox TAN K_s should be 0.05–0.5 mg N/L, got {}",
+        pp.comammox_k_tan_mg_n_per_l
+    );
+    assert!(
+        pp.comammox_k_do_mg_per_l >= 0.3 && pp.comammox_k_do_mg_per_l <= 1.0,
+        "Comammox DO K_s should be 0.3–1.0 mg O₂/L, got {}",
+        pp.comammox_k_do_mg_per_l
+    );
+
+    // Decomposer K_s values.
+    assert!(
+        pp.decomposer_k_doc_mg_c_per_l >= 1.0 && pp.decomposer_k_doc_mg_c_per_l <= 10.0,
+        "Decomposer DOC K_s should be 1–10 mg C/L, got {}",
+        pp.decomposer_k_doc_mg_c_per_l
+    );
+    assert!(
+        pp.decomposer_k_do_mg_per_l >= 0.3 && pp.decomposer_k_do_mg_per_l <= 1.0,
+        "Decomposer DO K_s should be 0.3–1.0 mg O₂/L, got {}",
+        pp.decomposer_k_do_mg_per_l
+    );
+}
+
+/// Comammox must have a lower TAN K_s than AOB, giving it a competitive
+/// advantage at low ammonia concentrations. This is a key ecological
+/// distinction preserved by the normalization.
+#[test]
+fn comammox_has_lower_tan_ks_than_aob() {
+    let pp = tank_core::ProcessParams::default();
+    assert!(
+        pp.comammox_k_tan_mg_n_per_l < pp.aob_k_tan_mg_n_per_l,
+        "Comammox TAN K_s ({}) must be lower than AOB TAN K_s ({}) for ecological accuracy",
+        pp.comammox_k_tan_mg_n_per_l,
+        pp.aob_k_tan_mg_n_per_l
+    );
+}
+
+/// NOB must be at least as DO-sensitive as AOB (higher K_s means the guild
+/// reaches half-saturation at a higher DO concentration, i.e. it is more
+/// limited under low-DO conditions).
+#[test]
+fn nob_is_at_least_as_do_sensitive_as_aob() {
+    let pp = tank_core::ProcessParams::default();
+    assert!(
+        pp.nob_k_do_mg_per_l >= pp.aob_k_do_mg_per_l,
+        "NOB DO K_s ({}) must be >= AOB DO K_s ({}) — NOB are more DO-sensitive",
+        pp.nob_k_do_mg_per_l,
+        pp.aob_k_do_mg_per_l
+    );
+}
+
+/// Verify that each guild's activity through the production nitrogen-cycle
+/// path depends on concentration, not raw total mass.  Two states hold the
+/// same *total* nutrient mass but different volumes (10 L vs 100 L), so the
+/// smaller tank has 10× higher concentrations and must show proportionally
+/// stronger Monod-driven oxidation deltas per unit biomass.
+#[test]
+fn per_guild_monod_uses_concentration_not_total() -> Result<(), tank_core::SimError> {
+    let build = |length_cm: f64, width_cm: f64, fill_cm: f64| {
+        let mut state = TankState::new(SimSeed(7742));
+        state.geometry.length_cm = length_cm;
+        state.geometry.width_cm = width_cm;
+        state.geometry.fill_height_cm = fill_cm;
+        state.geometry.height_cm = fill_cm + 5.0;
+        state.substrate_layers.clear();
+
+        // Fixed *total* mass — concentration will differ by volume ratio.
+        // High TAN + minimal DOC so nitrification dominates TAN production.
+        state.water.ammonia_total_mg_n_total = 30.0;
+        state.water.nitrite_mg_n_total = 5.0;
+        state.water.nitrate_mg_n_total = 30.0;
+        state.water.dissolved_organic_carbon_mg_c_total = 1.0;
+        state.water.dissolved_organic_nitrogen_mg_n_total = 0.1;
+        state.water.dissolved_oxygen_mg_total = 80.0;
+        state.water.dissolved_inorganic_carbon_mg_c_total = 200.0;
+        state.water.alkalinity_meq_total = 40.0;
+
+        // Identical biomass (not scaled to volume) to isolate Monod effect.
+        state.microbe.decomposer_biomass_g = 0.1;
+        state.microbe.ammonia_oxidizer_biomass_g = 0.1;
+        state.microbe.nitrite_oxidizer_biomass_g = 0.1;
+        state.microbe.comammox_biomass_g = 0.1;
+
+        // Disable growth/decay so biomass stays constant.
+        state.process_params.decomposer_growth_yield = 0.0;
+        state.process_params.aob_growth_yield = 0.0;
+        state.process_params.nob_growth_yield = 0.0;
+        state.process_params.comammox_growth_yield = 0.0;
+        state.process_params.decomposer_decay_rate_per_hour = 0.0;
+        state.process_params.aob_decay_rate_per_hour = 0.0;
+        state.process_params.nob_decay_rate_per_hour = 0.0;
+        state.process_params.comammox_decay_rate_per_hour = 0.0;
+
+        state.process_params.reaeration_kla_base = 0.0;
+        state.process_params.aeration_kla_boost = 0.0;
+        state.microfauna.population_index = 0.0;
+        state.process_params.microfauna_mineralization_boost = 0.0;
+
+        state.filter_state.biofilter_maturity_index = 0.8;
+        state.filter_state.clogging_index = 0.0;
+        state.hardware.filter.enabled = true;
+        state.hardware.filter.flow_lph = 100.0;
+
+        state.detritus.particulate_organics_g_total = 0.0;
+        state.detritus.fine_detritus_g_total = 0.0;
+        state.detritus.dissolved_feed_residue_g_total = 0.0;
+
+        state
+    };
+
+    // 10 L tank: concentrations are 10× those of the 100 L tank.
+    let mut small = build(20.0, 10.0, 50.0); // 20×10×50/1000 = 10 L
+    let mut large = build(100.0, 10.0, 100.0); // 100×10×100/1000 = 100 L
+
+    let sv = small.water_volume_l();
+    let lv = large.water_volume_l();
+    assert!(
+        (sv - 10.0).abs() < 0.1,
+        "small tank should be ~10 L, got {sv}"
+    );
+    assert!(
+        (lv - 100.0).abs() < 0.1,
+        "large tank should be ~100 L, got {lv}"
+    );
+
+    // Concentrations must differ: small has 10× higher concentration.
+    let small_tan_conc = small.water.tan_mg_n_per_l(sv);
+    let large_tan_conc = large.water.tan_mg_n_per_l(lv);
+    assert!(
+        (small_tan_conc / large_tan_conc - 10.0).abs() < 0.1,
+        "concentration ratio should be ~10, got {}",
+        small_tan_conc / large_tan_conc
+    );
+
+    // Record pre-tick TAN totals.
+    let small_tan_before = small.water.ammonia_total_mg_n_total;
+    let large_tan_before = large.water.ammonia_total_mg_n_total;
+
+    step_nitrogen_cycle(&mut small);
+    step_nitrogen_cycle(&mut large);
+
+    // The small tank's higher concentration means stronger Monod limitation
+    // (closer to Vmax), so it should consume more TAN in absolute terms despite
+    // equal biomass and equal total mass.
+    let small_tan_consumed = small_tan_before - small.water.ammonia_total_mg_n_total;
+    let large_tan_consumed = large_tan_before - large.water.ammonia_total_mg_n_total;
+
+    assert!(
+        small_tan_consumed > 0.0 && large_tan_consumed > 0.0,
+        "both tanks should oxidize some TAN: small={small_tan_consumed}, large={large_tan_consumed}"
+    );
+    assert!(
+        small_tan_consumed > large_tan_consumed * 1.5,
+        "higher concentration should drive faster oxidation: \
+         small consumed {small_tan_consumed:.6} mg vs large {large_tan_consumed:.6} mg"
+    );
+
+    Ok(())
 }

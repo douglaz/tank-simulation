@@ -77,6 +77,27 @@ fn action_queuing() -> Result<(), tank_core::SimError> {
 }
 
 #[test]
+fn add_shrimp_reseeds_empty_adult_stage() -> Result<(), tank_core::SimError> {
+    let mut state = tank_core::TankState::new(SimSeed(15));
+    state.animal.adult.count = 0;
+    state.animal.adult.reserve_g = 1.25;
+    state.animal.adult.condition_index = 0.1;
+    state.animal.adult.maturation_accum = 4.0;
+
+    let mut engine = Engine::from_parts(state, vec![]);
+    engine.apply_action(PlayerAction::AddShrimp { count: 2 })?;
+    engine.step_hours(1)?;
+
+    let adult = &engine.full_state().animal.adult;
+    assert_eq!(adult.count, 2);
+    assert_eq!(adult.reserve_g, 0.0);
+    assert_eq!(adult.condition_index, 0.8);
+    assert_eq!(adult.maturation_accum, 0.0);
+
+    Ok(())
+}
+
+#[test]
 fn apply_action_rejects_bad_source_profile() {
     let mut engine = Engine::new(SimSeed(13));
 
@@ -260,10 +281,36 @@ fn step_hours_read_only_validation_does_not_preserve_partial_clamps() {
 }
 
 #[test]
-fn enforce_invariants_repairs_shrimp_cohort_bookkeeping() -> Result<(), SimError> {
+fn step_hours_rejects_mismatched_shrimp_cohort_bookkeeping() {
     let mut state = tank_core::TankState::new(SimSeed(22));
     state.animal.adult.count = 4;
     state.animal.berried_females_count = 3;
+    state.animal.egg_progress_days = 6.0;
+    state.animal.egg_cohorts = vec![EggCohort {
+        count: 2,
+        progress_days: 4.0,
+    }];
+    let expected = state.clone();
+
+    let mut engine = Engine::from_parts(state, vec![]);
+    let result = engine.step_hours(1);
+
+    assert_eq!(
+        result,
+        Err(SimError::InvariantViolation {
+            field: "animal.egg_cohort_count_total",
+            value: 2.0,
+        })
+    );
+    assert_eq!(engine.full_state(), &expected);
+}
+
+#[test]
+fn enforce_invariants_still_trims_zero_count_cohorts_and_clamps_stage_progress(
+) -> Result<(), SimError> {
+    let mut state = tank_core::TankState::new(SimSeed(23));
+    state.animal.adult.count = 4;
+    state.animal.berried_females_count = 2;
     state.animal.egg_progress_days = 6.0;
     state.animal.egg_cohorts = vec![
         EggCohort {
@@ -281,20 +328,8 @@ fn enforce_invariants_repairs_shrimp_cohort_bookkeeping() -> Result<(), SimError
 
     enforce_invariants(&mut state)?;
 
-    assert_eq!(
-        state
-            .animal
-            .egg_cohorts
-            .iter()
-            .map(|cohort| cohort.count)
-            .sum::<u32>(),
-        3
-    );
-    assert!(state
-        .animal
-        .egg_cohorts
-        .iter()
-        .any(|cohort| cohort.count == 1 && (cohort.progress_days - 6.0).abs() < 1e-12));
+    assert_eq!(state.animal.egg_cohorts.len(), 1);
+    assert_eq!(state.animal.egg_cohort_count_total(), 2);
     assert_eq!(state.animal.egg_progress_days, 6.0);
     assert_eq!(state.animal.juvenile.maturation_accum, 2.0);
     assert_eq!(state.animal.sub_adult.maturation_accum, 0.0);
