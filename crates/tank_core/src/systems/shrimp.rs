@@ -1,12 +1,12 @@
-use crate::systems::chemistry::compute_nh3_mg_l;
+use crate::systems::chemistry::{compute_nh3_mg_l, resolve_carbonate_state};
 use crate::types::{
-    algae_carbon_mg, algae_nitrogen_mg, detritus_carbon_mg, detritus_nitrogen_mg,
-    live_biomass_carbon_mg, live_biomass_detrital_mass_g, live_biomass_nitrogen_mg, EggCohort,
-    EventCause, EventKind, EventSeverity, ShrimpRuntimeParams, TankState, ADULT_SHRIMP_BIOMASS_G,
-    JUVENILE_SHRIMP_BIOMASS_G,
+    algae_carbon_mg, algae_detrital_mass_g, algae_nitrogen_mg, detritus_carbon_mg,
+    detritus_nitrogen_mg, live_biomass_carbon_mg, live_biomass_detrital_mass_g,
+    live_biomass_nitrogen_mg, EggCohort, EventCause, EventKind, EventSeverity, ShrimpRuntimeParams,
+    TankState, ADULT_SHRIMP_BIOMASS_G, JUVENILE_SHRIMP_BIOMASS_G,
+    LIVE_BIOMASS_ORGANIC_FRACTION_G_PER_G,
 };
 
-const SHRIMP_MINERALIZED_WASTE_FRACTION: f64 = 0.35;
 const JUVENILES_PER_CLUTCH: u32 = 25;
 
 // ── Hourly ──────────────────────────────────────────────────────────────────
@@ -83,6 +83,7 @@ pub fn step_daily_shrimp(state: &mut TankState) {
     egg_development(state);
     juvenile_recruitment(state);
     mortality(state);
+    refresh_carbonate_state(state);
     emit_molt_stress_warning(state);
 
     reset_hourly_accumulators(state);
@@ -130,7 +131,6 @@ fn shrimp_feeding(state: &mut TankState) {
         return;
     }
 
-    let n_to_c_ratio = state.process_params.feed_n_to_c_ratio;
     let rate = state
         .process_params
         .shrimp_periphyton_grazing_g_per_shrimp_per_day;
@@ -143,7 +143,6 @@ fn shrimp_feeding(state: &mut TankState) {
     let periph_consumed = food_demand.min(max_periph).max(0.0);
     state.algae.periphyton_biomass_g =
         (state.algae.periphyton_biomass_g - periph_consumed).max(0.0);
-    route_algae_food_to_waste(state, periph_consumed, n_to_c_ratio);
 
     // Shrimp also eat fine detritus (biofilm, decomposing organic matter)
     let detritus_demand = total_feeding_units * rate * grazing_access_factor;
@@ -151,8 +150,93 @@ fn shrimp_feeding(state: &mut TankState) {
     let detritus_consumed = detritus_demand.min(max_detritus).max(0.0);
     state.detritus.fine_detritus_g_total =
         (state.detritus.fine_detritus_g_total - detritus_consumed).max(0.0);
-    route_detritus_food_to_waste(state, detritus_consumed, n_to_c_ratio);
-    state.animal.daily_food_consumed_g = periph_consumed + detritus_consumed;
+
+    // Convert consumed food to elemental N and C for routing.
+    // Phase-1 simplification: periphyton and fine detritus share the same
+    // food-quality assumption (feed_n_to_c_ratio). This is documented in
+    // ProcessParams and acceptable because both food sources are mixed
+    // organic matter at similar N:C in a shrimp tank.
+    let n_to_c_ratio = state.process_params.feed_n_to_c_ratio;
+    let periph_consumed_route_g = algae_detrital_mass_g(periph_consumed, n_to_c_ratio);
+    state.animal.daily_food_consumed_g = periph_consumed_route_g + detritus_consumed;
+    let consumed_n_mg =
+        algae_nitrogen_mg(periph_consumed) + detritus_nitrogen_mg(detritus_consumed, n_to_c_ratio);
+    let consumed_c_mg = algae_carbon_mg(periph_consumed, n_to_c_ratio)
+        + detritus_carbon_mg(detritus_consumed, n_to_c_ratio);
+
+    route_consumed_food(state, consumed_n_mg, consumed_c_mg);
+}
+
+/// Routes consumed food through the consumer routing contract:
+///
+/// ```text
+/// consumed = feces + assimilated
+/// assimilated = respired + excreted + retained
+/// ```
+///
+/// Destinations:
+/// - feces → fine_detritus_g_total (as organic matter grams)
+/// - excreted N → ammonia_total_mg_n_total (TAN)
+/// - excreted C → dissolved_organic_carbon_mg_c_total (DOC)
+/// - respired C → dissolved_inorganic_carbon_mg_c_total (DIC)
+/// - respired → O2 demand (dissolved_oxygen_mg_total)
+/// - retained → animal.reserve_g (organic matter grams)
+fn route_consumed_food(state: &mut TankState, consumed_n_mg: f64, consumed_c_mg: f64) {
+    if consumed_n_mg <= f64::EPSILON && consumed_c_mg <= f64::EPSILON {
+        return;
+    }
+
+    let params = &state.process_params;
+    let ae = params.shrimp_assimilation_efficiency;
+    let fecal_fraction = 1.0 - ae;
+    let resp_frac = params.shrimp_respiration_fraction_of_assimilated;
+    let excr_frac = params.shrimp_excretion_fraction_of_assimilated;
+    let growth_frac = params.shrimp_growth_fraction_of_assimilated;
+    let o2_per_c = params.shrimp_o2_per_mg_c_respired;
+    // ── Feces: unassimilated share → fine detritus ──
+    let fecal_n_mg = consumed_n_mg * fecal_fraction;
+    let fecal_c_mg = consumed_c_mg * fecal_fraction;
+    // Convert elemental mg back to organic-matter grams for the detritus pool.
+    // organic_matter_g = (N_mg + C_mg) / 1000.0
+    let fecal_mass_g = (fecal_n_mg + fecal_c_mg) / 1000.0;
+    state.detritus.fine_detritus_g_total += fecal_mass_g;
+
+    // ── Assimilated share ──
+    let assimilated_n_mg = consumed_n_mg * ae;
+    let assimilated_c_mg = consumed_c_mg * ae;
+
+    // ── Excretion: TAN + DOC ──
+    // Phase-1 lumping: dissolved N excretion goes to TAN and dissolved C
+    // excretion goes to DOC. We still do not create separate urea or DON pools.
+    let excreted_n_mg = assimilated_n_mg * excr_frac;
+    state.water.ammonia_total_mg_n_total += excreted_n_mg;
+
+    // Excreted C goes to the canonical DOC pool.
+    let excreted_c_mg = assimilated_c_mg * excr_frac;
+    state.water.dissolved_organic_carbon_mg_c_total += excreted_c_mg;
+
+    // ── Respiration: O2 demand + DIC ──
+    let respired_c_mg = assimilated_c_mg * resp_frac;
+    state.water.dissolved_inorganic_carbon_mg_c_total += respired_c_mg;
+
+    // O2 consumption: mg O2 = mg C respired × respiratory quotient
+    let o2_demand_mg = respired_c_mg * o2_per_c;
+    state.water.dissolved_oxygen_mg_total =
+        (state.water.dissolved_oxygen_mg_total - o2_demand_mg).max(0.0);
+
+    // Respired N is released as TAN (nitrogen from oxidized amino acids).
+    let respired_n_mg = assimilated_n_mg * resp_frac;
+    state.water.ammonia_total_mg_n_total += respired_n_mg;
+
+    // ── Retained: body reserve ──
+    // Phase 1 only accumulates this retained share. Later reserve/condition
+    // work will add maintenance, molt, and reproduction drains so reserve_g
+    // does not grow without bound over multi-year runs.
+    let retained_n_mg = assimilated_n_mg * growth_frac;
+    let retained_c_mg = assimilated_c_mg * growth_frac;
+    // Convert back to organic-matter grams for the reserve pool.
+    let retained_mass_g = (retained_n_mg + retained_c_mg) / 1000.0;
+    state.animal.reserve_g += retained_mass_g;
 }
 
 fn update_condition(state: &mut TankState) {
@@ -167,11 +251,12 @@ fn update_condition(state: &mut TankState) {
 
     let total_feeding_units =
         state.animal.adults_count as f64 + state.animal.juveniles_count as f64 * 0.3;
+    let n_to_c_ratio = state.process_params.feed_n_to_c_ratio;
     let target_food_g = total_feeding_units
         * state
             .process_params
             .shrimp_periphyton_grazing_g_per_shrimp_per_day
-        * 2.0;
+        * (1.0 + algae_detrital_mass_g(1.0, n_to_c_ratio));
     let food_factor = if target_food_g > f64::EPSILON {
         let satiation = (state.animal.daily_food_consumed_g / target_food_g).clamp(0.0, 1.0);
         0.4 + (0.6 * satiation)
@@ -360,7 +445,7 @@ fn egg_development(state: &mut TankState) {
 
             for _ in 0..cohort.count {
                 if state.rng.next_f64() < p_hatch {
-                    if fund_hatched_clutch_from_water(state) {
+                    if fund_hatched_clutch_biomass(state) {
                         total_successful += 1;
                     } else {
                         total_resource_limited += 1;
@@ -447,7 +532,7 @@ fn juvenile_recruitment(state: &mut TankState) {
     let growth_biomass_g = (ADULT_SHRIMP_BIOMASS_G - JUVENILE_SHRIMP_BIOMASS_G).max(0.0);
     let mut funded_maturing = 0u32;
     for _ in 0..candidate_maturing {
-        if fund_live_shrimp_biomass_from_water(state, growth_biomass_g) {
+        if fund_live_shrimp_biomass(state, growth_biomass_g) {
             funded_maturing += 1;
         } else {
             break;
@@ -510,14 +595,25 @@ fn route_dead_shrimp_to_detritus(state: &mut TankState, adult_deaths: u32, juv_d
         return;
     }
 
+    let total_shrimp = state.animal.adults_count + state.animal.juveniles_count;
+    let total_dead = adult_deaths + juv_deaths;
+
     let dead_biomass_g = (f64::from(adult_deaths) * ADULT_SHRIMP_BIOMASS_G)
         + (f64::from(juv_deaths) * JUVENILE_SHRIMP_BIOMASS_G);
     state.detritus.fine_detritus_g_total +=
         live_biomass_detrital_mass_g(dead_biomass_g, state.process_params.feed_n_to_c_ratio);
+
+    // Proportionally transfer dead shrimp's share of the reserve pool to detritus.
+    if total_shrimp > 0 && state.animal.reserve_g > f64::EPSILON {
+        let dead_fraction = f64::from(total_dead) / f64::from(total_shrimp);
+        let reserve_transfer_g = state.animal.reserve_g * dead_fraction;
+        state.animal.reserve_g -= reserve_transfer_g;
+        state.detritus.fine_detritus_g_total += reserve_transfer_g;
+    }
 }
 
-fn fund_hatched_clutch_from_water(state: &mut TankState) -> bool {
-    fund_live_shrimp_biomass_from_water(
+fn fund_hatched_clutch_biomass(state: &mut TankState) -> bool {
+    fund_live_shrimp_biomass(
         state,
         f64::from(JUVENILES_PER_CLUTCH) * JUVENILE_SHRIMP_BIOMASS_G,
     )
@@ -532,14 +628,23 @@ fn withdraw_from_preferred_pools(preferred: &mut f64, fallback: &mut f64, amount
     }
 }
 
-fn fund_live_shrimp_biomass_from_water(state: &mut TankState, biomass_g: f64) -> bool {
+fn fund_live_shrimp_biomass(state: &mut TankState, biomass_g: f64) -> bool {
     if biomass_g <= f64::EPSILON {
         return true;
     }
 
+    let required_reserve_g = biomass_g * LIVE_BIOMASS_ORGANIC_FRACTION_G_PER_G;
+    let reserve_to_spend_g = state.animal.reserve_g.min(required_reserve_g);
+    let reserve_shortfall_g = required_reserve_g - reserve_to_spend_g;
+    if reserve_shortfall_g <= f64::EPSILON {
+        state.animal.reserve_g -= reserve_to_spend_g;
+        return true;
+    }
+
     let n_to_c_ratio = state.process_params.feed_n_to_c_ratio;
-    let required_nitrogen_mg = live_biomass_nitrogen_mg(biomass_g, n_to_c_ratio);
-    let required_carbon_mg = live_biomass_carbon_mg(biomass_g, n_to_c_ratio);
+    let water_biomass_equivalent_g = reserve_shortfall_g / LIVE_BIOMASS_ORGANIC_FRACTION_G_PER_G;
+    let required_nitrogen_mg = live_biomass_nitrogen_mg(water_biomass_equivalent_g, n_to_c_ratio);
+    let required_carbon_mg = live_biomass_carbon_mg(water_biomass_equivalent_g, n_to_c_ratio);
     let available_nitrogen_mg =
         state.water.dissolved_organic_nitrogen_mg_n_total + state.water.ammonia_total_mg_n_total;
     let available_carbon_mg = state.water.dissolved_organic_carbon_mg_c_total
@@ -550,6 +655,8 @@ fn fund_live_shrimp_biomass_from_water(state: &mut TankState, biomass_g: f64) ->
     {
         return false;
     }
+
+    state.animal.reserve_g -= reserve_to_spend_g;
 
     withdraw_from_preferred_pools(
         &mut state.water.dissolved_organic_nitrogen_mg_n_total,
@@ -563,6 +670,11 @@ fn fund_live_shrimp_biomass_from_water(state: &mut TankState, biomass_g: f64) ->
     );
 
     true
+}
+
+fn refresh_carbonate_state(state: &mut TankState) {
+    let volume_l = state.water_volume_l();
+    resolve_carbonate_state(&mut state.water, volume_l);
 }
 
 fn emit_molt_stress_warning(state: &mut TankState) {
@@ -605,43 +717,6 @@ fn reset_hourly_accumulators(state: &mut TankState) {
     state.animal.hourly_heat_stress_accum = 0.0;
     state.animal.hourly_instability_stress_accum = 0.0;
     state.animal.daily_food_consumed_g = 0.0;
-}
-
-fn route_algae_food_to_waste(state: &mut TankState, biomass_g: f64, n_to_c_ratio: f64) {
-    if biomass_g <= f64::EPSILON {
-        return;
-    }
-
-    route_food_to_waste_pools(
-        state,
-        algae_nitrogen_mg(biomass_g),
-        algae_carbon_mg(biomass_g, n_to_c_ratio),
-    );
-}
-
-fn route_detritus_food_to_waste(state: &mut TankState, mass_g: f64, n_to_c_ratio: f64) {
-    if mass_g <= f64::EPSILON {
-        return;
-    }
-
-    route_food_to_waste_pools(
-        state,
-        detritus_nitrogen_mg(mass_g, n_to_c_ratio),
-        detritus_carbon_mg(mass_g, n_to_c_ratio),
-    );
-}
-
-fn route_food_to_waste_pools(state: &mut TankState, nitrogen_mg: f64, carbon_mg: f64) {
-    if nitrogen_mg <= f64::EPSILON && carbon_mg <= f64::EPSILON {
-        return;
-    }
-
-    let dissolved_fraction = 1.0 - SHRIMP_MINERALIZED_WASTE_FRACTION;
-    state.water.ammonia_total_mg_n_total += nitrogen_mg * SHRIMP_MINERALIZED_WASTE_FRACTION;
-    state.water.dissolved_organic_nitrogen_mg_n_total += nitrogen_mg * dissolved_fraction;
-    state.water.dissolved_inorganic_carbon_mg_c_total +=
-        carbon_mg * SHRIMP_MINERALIZED_WASTE_FRACTION;
-    state.water.dissolved_organic_carbon_mg_c_total += carbon_mg * dissolved_fraction;
 }
 
 // ── Factor functions ────────────────────────────────────────────────────────
@@ -690,5 +765,39 @@ fn gh_mineral_factor(gh_d: f64, params: &ShrimpRuntimeParams) -> f64 {
         (gh_d / params.gh_min_d.max(0.01)).clamp(0.3, 1.0)
     } else {
         (1.0 - (gh_d - params.gh_max_d) / 10.0).clamp(0.3, 1.0)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::shrimp_feeding;
+    use crate::{algae_detrital_mass_g, SimSeed, TankState};
+
+    #[test]
+    fn shrimp_feeding_tracks_daily_food_on_routing_mass_basis() {
+        let mut state = TankState::new(SimSeed(9999));
+        state.algae.periphyton_biomass_g = 5.0;
+        state.detritus.fine_detritus_g_total = 0.0;
+        state.animal.adults_count = 10;
+
+        let n_to_c_ratio = state.process_params.feed_n_to_c_ratio;
+        let grazing_access_factor =
+            0.5 + (0.5 * state.avg_substrate_index(|layer| layer.grazing_surface_index));
+        let expected_periphyton_biomass_removed = 10.0
+            * state
+                .process_params
+                .shrimp_periphyton_grazing_g_per_shrimp_per_day
+            * grazing_access_factor;
+        let expected_consumed_g =
+            algae_detrital_mass_g(expected_periphyton_biomass_removed, n_to_c_ratio);
+
+        shrimp_feeding(&mut state);
+
+        assert!(
+            (state.animal.daily_food_consumed_g - expected_consumed_g).abs() <= 1e-12,
+            "expected {}, got {}",
+            expected_consumed_g,
+            state.animal.daily_food_consumed_g
+        );
     }
 }

@@ -1,7 +1,8 @@
 use tank_core::systems::chemistry::compute_nh3_mg_l;
 use tank_core::{
-    EggCohort, Engine, EventKind, PlayerAction, ProcessParams, SimError, SimSeed, SimulationEngine,
-    TankState,
+    systems::shrimp::step_daily_shrimp, EggCohort, Engine, EventKind, PlayerAction, ProcessParams,
+    SimError, SimSeed, SimulationEngine, TankState, JUVENILE_SHRIMP_BIOMASS_G,
+    LIVE_BIOMASS_ORGANIC_FRACTION_G_PER_G,
 };
 
 /// Creates a well-conditioned tank with shrimp for population tests.
@@ -65,6 +66,13 @@ fn shrimp_test_state(seed: SimSeed) -> TankState {
     state
 }
 
+fn assert_close(actual: f64, expected: f64, tolerance: f64) {
+    assert!(
+        (actual - expected).abs() <= tolerance,
+        "expected {expected}, got {actual} (tolerance {tolerance})"
+    );
+}
+
 #[test]
 fn spawning_creates_berried_females() -> Result<(), SimError> {
     let mut engine = Engine::from_parts(shrimp_test_state(SimSeed(7000)), vec![]);
@@ -100,41 +108,121 @@ fn spawning_creates_berried_females() -> Result<(), SimError> {
 }
 
 #[test]
-fn hatch_produces_juveniles() -> Result<(), SimError> {
-    let mut engine = Engine::from_parts(shrimp_test_state(SimSeed(7100)), vec![]);
+fn hatch_produces_juveniles() {
+    let mut state = shrimp_test_state(SimSeed(7100));
+    state
+        .process_params
+        .shrimp_periphyton_grazing_g_per_shrimp_per_day = 0.0;
+    state.process_params.shrimp_base_mortality_per_day = 0.0;
+    state.process_params.shrimp_stress_mortality_scale = 0.0;
+    state.shrimp_params.base_spawn_rate = 0.0;
+    state.shrimp_params.hatch_success_base = 1.0;
+    state.animal.condition_index = 1.0;
+    state.animal.molt_stress_index = 0.0;
+    state.animal.reproductive_readiness_index = 1.0;
+    state.stability_tracker.instability_index = 0.0;
+    state.animal.berried_females_count = 1;
+    state.animal.egg_progress_days = 20.0;
+    state.animal.egg_cohorts = vec![EggCohort {
+        count: 1,
+        progress_days: 20.0,
+    }];
+    state.animal.reserve_g =
+        f64::from(25) * JUVENILE_SHRIMP_BIOMASS_G * LIVE_BIOMASS_ORGANIC_FRACTION_G_PER_G;
 
-    // Run for 60 days - enough for spawning + egg development (21 days) + hatching
-    for _ in 0..60 {
-        engine.apply_action(PlayerAction::Feed { grams: 0.1 })?;
-        engine.step_hours(24)?;
-    }
+    // Keep all hatch factors at 1.0 so this test exercises a deterministic
+    // success path instead of depending on a lucky RNG draw through the engine.
+    step_daily_shrimp(&mut state);
 
-    let snap = engine.snapshot();
-    let final_state = engine.full_state();
-    let final_view = final_state.concentrations();
-    // In good conditions over 60 days, at least some juveniles should appear
-    // (10 adults, 21-day egg cycle, good conditions)
+    let final_view = state.concentrations();
     assert!(
-        snap.juveniles_count > 0 || snap.adult_shrimp_count > 10,
-        "After 60 days in good conditions, population should have grown. \
-         Adults: {}, Juveniles: {}, TAN={:.3} mg/L, NH3={:.4} mg/L, NO2={:.3} mg/L, DO={:.3} mg/L, GH={:.3} dGH, condition={:.3}, instability={:.3}, periphyton={:.3} g",
-        snap.adult_shrimp_count,
-        snap.juveniles_count,
+        state.animal.juveniles_count == 25,
+        "An ideal near-hatch clutch should deterministically produce 25 juveniles. \
+         Adults: {}, Juveniles: {}, Reserve={:.3}, TAN={:.3} mg/L, NH3={:.4} mg/L, NO2={:.3} mg/L, DO={:.3} mg/L, GH={:.3} dGH, condition={:.3}, instability={:.3}, periphyton={:.3} g",
+        state.animal.adults_count,
+        state.animal.juveniles_count,
+        state.animal.reserve_g,
         final_view.tan_mg_n_per_l(),
         compute_nh3_mg_l(
             final_view.tan_mg_n_per_l(),
-            final_state.water.ph,
-            final_state.water.temperature_c,
+            state.water.ph,
+            state.water.temperature_c,
         ),
         final_view.nitrite_mg_n_per_l(),
         final_view.do_mg_per_l(),
         final_view.gh_d(),
-        final_state.animal.condition_index,
-        final_state.stability_tracker.instability_index,
-        final_state.algae.periphyton_biomass_g
+        state.animal.condition_index,
+        state.stability_tracker.instability_index,
+        state.algae.periphyton_biomass_g
     );
+    assert_eq!(state.animal.berried_females_count, 0);
+    assert_close(state.animal.reserve_g, 0.0, 1e-9);
+}
 
-    Ok(())
+#[test]
+fn reserve_funds_hatching_before_dissolved_pools() {
+    let mut state = shrimp_test_state(SimSeed(7_150));
+    state
+        .process_params
+        .shrimp_periphyton_grazing_g_per_shrimp_per_day = 0.0;
+    state.process_params.shrimp_base_mortality_per_day = 0.0;
+    state.process_params.shrimp_stress_mortality_scale = 0.0;
+    state.shrimp_params.base_spawn_rate = 0.0;
+    state.shrimp_params.hatch_success_base = 1.0;
+    state.water.ammonia_total_mg_n_total = 0.0;
+    state.water.dissolved_organic_nitrogen_mg_n_total = 0.0;
+    state.water.dissolved_organic_carbon_mg_c_total = 0.0;
+    state.water.dissolved_inorganic_carbon_mg_c_total = 0.0;
+    state.animal.adults_count = 1;
+    state.animal.juveniles_count = 0;
+    state.animal.berried_females_count = 1;
+    state.animal.egg_progress_days = 20.0;
+    state.animal.egg_cohorts = vec![EggCohort {
+        count: 1,
+        progress_days: 20.0,
+    }];
+    state.animal.reserve_g =
+        f64::from(25) * JUVENILE_SHRIMP_BIOMASS_G * LIVE_BIOMASS_ORGANIC_FRACTION_G_PER_G;
+
+    step_daily_shrimp(&mut state);
+
+    assert_eq!(state.animal.juveniles_count, 25);
+    assert_eq!(state.animal.berried_females_count, 0);
+    assert_close(state.animal.reserve_g, 0.0, 1e-9);
+    assert_close(state.water.ammonia_total_mg_n_total, 0.0, 1e-9);
+    assert_close(state.water.dissolved_organic_nitrogen_mg_n_total, 0.0, 1e-9);
+    assert_close(state.water.dissolved_organic_carbon_mg_c_total, 0.0, 1e-9);
+    assert_close(state.water.dissolved_inorganic_carbon_mg_c_total, 0.0, 1e-9);
+}
+
+#[test]
+fn reserve_funds_juvenile_maturation_before_dissolved_pools() {
+    let mut state = shrimp_test_state(SimSeed(7_151));
+    state
+        .process_params
+        .shrimp_periphyton_grazing_g_per_shrimp_per_day = 0.0;
+    state.process_params.shrimp_juvenile_maturation_days = 1.0;
+    state.process_params.shrimp_base_mortality_per_day = 0.0;
+    state.process_params.shrimp_stress_mortality_scale = 0.0;
+    state.shrimp_params.base_spawn_rate = 0.0;
+    state.water.ammonia_total_mg_n_total = 0.0;
+    state.water.dissolved_organic_nitrogen_mg_n_total = 0.0;
+    state.water.dissolved_organic_carbon_mg_c_total = 0.0;
+    state.water.dissolved_inorganic_carbon_mg_c_total = 0.0;
+    state.animal.adults_count = 0;
+    state.animal.juveniles_count = 1;
+    state.animal.reserve_g = (tank_core::ADULT_SHRIMP_BIOMASS_G - JUVENILE_SHRIMP_BIOMASS_G)
+        * LIVE_BIOMASS_ORGANIC_FRACTION_G_PER_G;
+
+    step_daily_shrimp(&mut state);
+
+    assert_eq!(state.animal.adults_count, 1);
+    assert_eq!(state.animal.juveniles_count, 0);
+    assert_close(state.animal.reserve_g, 0.0, 1e-9);
+    assert_close(state.water.ammonia_total_mg_n_total, 0.0, 1e-9);
+    assert_close(state.water.dissolved_organic_nitrogen_mg_n_total, 0.0, 1e-9);
+    assert_close(state.water.dissolved_organic_carbon_mg_c_total, 0.0, 1e-9);
+    assert_close(state.water.dissolved_inorganic_carbon_mg_c_total, 0.0, 1e-9);
 }
 
 #[test]

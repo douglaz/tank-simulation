@@ -1,3 +1,4 @@
+use tank_core::systems::chemistry::solve_carbonate_equilibrium;
 use tank_core::{
     Engine, MicrobeState, PlayerAction, ProcessParams, SaveFile, SimError, SimSeed,
     SimulationEngine, SourceWaterProfile, TankState, WaterState, APP_VERSION, SCHEMA_VERSION,
@@ -228,6 +229,148 @@ fn legacy_schema_v2_saves_without_tracker_reseed_stability_baselines(
 }
 
 #[test]
+fn legacy_schema_v3_saves_fill_defaulted_fields_via_noop_migration() -> Result<(), SimError> {
+    let legacy_state = TankState::new(SimSeed(103));
+    let mut state_json = serde_json::to_value(&legacy_state).expect("serialize legacy state");
+    let state_obj = state_json.as_object_mut().expect("state json object");
+
+    state_obj
+        .get_mut("animal")
+        .and_then(serde_json::Value::as_object_mut)
+        .expect("animal object")
+        .remove("reserve_g");
+
+    let process_obj = state_obj
+        .get_mut("process_params")
+        .and_then(serde_json::Value::as_object_mut)
+        .expect("process params object");
+    for field in [
+        "shrimp_assimilation_efficiency",
+        "shrimp_respiration_fraction_of_assimilated",
+        "shrimp_excretion_fraction_of_assimilated",
+        "shrimp_growth_fraction_of_assimilated",
+        "shrimp_o2_per_mg_c_respired",
+    ] {
+        process_obj.remove(field);
+    }
+
+    let json = serde_json::json!({
+        "schema_version": 3,
+        "app_version": APP_VERSION,
+        "state": state_json,
+        "queued_actions": [],
+    })
+    .to_string();
+
+    let migrated = SaveFile::from_json(&json)?;
+    let defaults = ProcessParams::default();
+
+    assert_eq!(migrated.schema_version, SCHEMA_VERSION);
+    assert_eq!(migrated.state.animal.reserve_g, 0.0);
+    assert_eq!(
+        migrated.state.process_params.shrimp_assimilation_efficiency,
+        defaults.shrimp_assimilation_efficiency
+    );
+    assert_eq!(
+        migrated
+            .state
+            .process_params
+            .shrimp_respiration_fraction_of_assimilated,
+        defaults.shrimp_respiration_fraction_of_assimilated
+    );
+    assert_eq!(
+        migrated
+            .state
+            .process_params
+            .shrimp_excretion_fraction_of_assimilated,
+        defaults.shrimp_excretion_fraction_of_assimilated
+    );
+    assert_eq!(
+        migrated
+            .state
+            .process_params
+            .shrimp_growth_fraction_of_assimilated,
+        defaults.shrimp_growth_fraction_of_assimilated
+    );
+    assert_eq!(
+        migrated.state.process_params.shrimp_o2_per_mg_c_respired,
+        defaults.shrimp_o2_per_mg_c_respired
+    );
+
+    let _engine = migrated.into_engine()?;
+    Ok(())
+}
+
+fn assert_schema_v2_migration_failure(state_json: serde_json::Value, expected_message: &str) {
+    let json = serde_json::json!({
+        "schema_version": 2,
+        "app_version": APP_VERSION,
+        "state": state_json,
+        "queued_actions": [],
+    })
+    .to_string();
+
+    let err = SaveFile::from_json(&json).unwrap_err();
+    match err {
+        SimError::SchemaMigration { from, to, message } => {
+            assert_eq!(from, 2);
+            assert_eq!(to, 3);
+            assert!(
+                message.contains(expected_message),
+                "error should mention `{expected_message}`: {message}"
+            );
+        }
+        other => panic!("expected SchemaMigration, got: {other:?}"),
+    }
+}
+
+#[test]
+fn malformed_legacy_schema_v2_save_reports_migration_failure() {
+    let mut state_json =
+        serde_json::to_value(TankState::new(SimSeed(104))).expect("serialize legacy state");
+    state_json
+        .as_object_mut()
+        .expect("state json object")
+        .remove("water");
+
+    assert_schema_v2_migration_failure(state_json, "/state/water");
+}
+
+#[test]
+fn malformed_legacy_schema_v2_negative_fill_height_reports_migration_failure() {
+    let mut state_json =
+        serde_json::to_value(TankState::new(SimSeed(105))).expect("serialize legacy state");
+    *state_json
+        .pointer_mut("/geometry/fill_height_cm")
+        .expect("fill height path") = serde_json::json!(-1.0);
+
+    assert_schema_v2_migration_failure(state_json, "/state/geometry/fill_height_cm");
+}
+
+#[test]
+fn malformed_legacy_schema_v2_negative_substrate_depth_reports_migration_failure() {
+    let mut state_json =
+        serde_json::to_value(TankState::new(SimSeed(106))).expect("serialize legacy state");
+    *state_json
+        .pointer_mut("/substrate_layers/0/depth_cm")
+        .expect("substrate depth path") = serde_json::json!(-0.5);
+
+    assert_schema_v2_migration_failure(state_json, "/state/substrate_layers/0/depth_cm");
+}
+
+#[test]
+fn malformed_legacy_schema_v2_substrate_depth_exceeds_fill_height_reports_migration_failure() {
+    let legacy_state = TankState::new(SimSeed(107));
+    let mut state_json = serde_json::to_value(&legacy_state).expect("serialize legacy state");
+    *state_json
+        .pointer_mut("/substrate_layers/0/depth_cm")
+        .expect("substrate depth path") =
+        serde_json::json!(legacy_state.geometry.fill_height_cm + 1.0);
+
+    assert_schema_v2_migration_failure(state_json, "exceeds fill height");
+}
+
+#[test]
 fn future_schema_version_produces_clear_error() {
     let state = TankState::new(SimSeed(1));
     let json = serde_json::json!({
@@ -281,6 +424,16 @@ fn very_old_schema_version_produces_clear_error() {
         }
         other => panic!("expected SchemaVersionTooOld, got: {other}"),
     }
+
+    let msg = err.to_string();
+    assert!(
+        msg.contains("too old"),
+        "error should mention 'too old': {msg}"
+    );
+    assert!(
+        msg.contains("re-create this save"),
+        "error should suggest re-creating the save: {msg}"
+    );
 }
 
 #[test]
@@ -322,5 +475,109 @@ fn migration_chain_applies_v2_to_current() -> Result<(), SimError> {
 
     // The loaded save should produce a working engine.
     let _engine = loaded.into_engine()?;
+    Ok(())
+}
+
+#[test]
+fn malformed_v4_save_with_negative_reserve_is_rejected() -> Result<(), SimError> {
+    let mut state = TankState::new(SimSeed(101));
+    state.animal.reserve_g = -0.01;
+
+    let json = serde_json::json!({
+        "schema_version": SCHEMA_VERSION,
+        "app_version": APP_VERSION,
+        "state": state,
+        "queued_actions": [],
+    })
+    .to_string();
+
+    let loaded = SaveFile::from_json(&json)?;
+    let err = loaded.into_engine().unwrap_err();
+
+    assert_eq!(
+        err,
+        SimError::InvariantViolation {
+            field: "animal.reserve_g",
+            value: -0.01,
+        }
+    );
+
+    Ok(())
+}
+
+#[test]
+fn malformed_v4_save_with_invalid_shrimp_partition_sum_is_rejected() -> Result<(), SimError> {
+    let mut state = TankState::new(SimSeed(102));
+    state
+        .process_params
+        .shrimp_respiration_fraction_of_assimilated = 0.6;
+    state
+        .process_params
+        .shrimp_excretion_fraction_of_assimilated = 0.1;
+    state.process_params.shrimp_growth_fraction_of_assimilated = 0.1;
+
+    let json = serde_json::json!({
+        "schema_version": SCHEMA_VERSION,
+        "app_version": APP_VERSION,
+        "state": state,
+        "queued_actions": [],
+    })
+    .to_string();
+
+    let loaded = SaveFile::from_json(&json)?;
+    let err = loaded.into_engine().unwrap_err();
+
+    match err {
+        SimError::InvariantViolation { field, value } => {
+            assert_eq!(field, "process.shrimp_assimilated_partition_sum");
+            assert!(
+                (value - 0.8).abs() < 1e-12,
+                "unexpected partition sum: {value}"
+            );
+        }
+        other => panic!("expected shrimp partition invariant violation, got: {other:?}"),
+    }
+
+    Ok(())
+}
+
+#[test]
+fn current_schema_load_repairs_stale_carbonate_caches() -> Result<(), SimError> {
+    let mut state = TankState::new(SimSeed(103));
+    let volume_l = state.water_volume_l();
+    let expected = solve_carbonate_equilibrium(
+        state.water.dissolved_inorganic_carbon_mg_c_total,
+        state.water.alkalinity_meq_total,
+        state.water.temperature_c,
+        volume_l,
+    );
+
+    state.water.ph = 6.05;
+    state.water.bicarbonate_mg_total = 1.0;
+    state.stability_tracker.prev_ph = 6.05;
+    state.stability_tracker.instability_index = 0.42;
+
+    let json = serde_json::json!({
+        "schema_version": SCHEMA_VERSION,
+        "app_version": APP_VERSION,
+        "state": state,
+        "queued_actions": [],
+    })
+    .to_string();
+
+    let loaded = SaveFile::from_json(&json)?;
+
+    assert!((loaded.state.water.ph - expected.ph).abs() < 1e-9);
+    assert!(
+        (loaded.state.water.bicarbonate_mg_total - expected.hco3_mmol_per_l * 61.0 * volume_l)
+            .abs()
+            < 1e-6
+    );
+    assert!((loaded.state.stability_tracker.prev_ph - expected.ph).abs() < 1e-9);
+    assert!(
+        (loaded.state.stability_tracker.instability_index - 0.42).abs() < 1e-12,
+        "repairing stale caches should not wipe tracker history"
+    );
+
     Ok(())
 }

@@ -77,11 +77,21 @@ pub struct AnimalState {
     pub hourly_heat_stress_accum: f64,
     #[serde(default)]
     pub hourly_instability_stress_accum: f64,
+    /// Daily consumed food on the shrimp-routing organic-matter basis.
+    /// Periphyton source biomass is converted onto that basis before this
+    /// field is recorded so satiation and reserve routing use the same units.
     #[serde(default)]
     pub daily_food_consumed_g: f64,
     /// Fractional maturation accumulator for juvenile → adult promotion.
     #[serde(default)]
     pub maturation_accum: f64,
+    /// Assimilated organic reserve (grams of organic matter).
+    /// Tracks the retained share of feeding that has not yet been used for
+    /// growth/reproduction. Carries both N and C at the feed_n_to_c_ratio.
+    /// This pool is the explicit "retained" destination in the consumer
+    /// routing contract (see docs/ROUTING.md).
+    #[serde(default)]
+    pub reserve_g: f64,
 }
 
 /// Species-specific shrimp parameters materialized from ShrimpPreset.
@@ -180,6 +190,7 @@ impl Default for AnimalState {
             hourly_instability_stress_accum: 0.0,
             daily_food_consumed_g: 0.0,
             maturation_accum: 0.0,
+            reserve_g: 0.0,
         }
     }
 }

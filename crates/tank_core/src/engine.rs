@@ -5,7 +5,7 @@ use crate::{
     rng::SimSeed,
     systems,
     types::{
-        live_biomass_carbon_mg, live_biomass_nitrogen_mg, BudgetDelta, BudgetLedger,
+        live_biomass_carbon_mg, live_biomass_nitrogen_mg, BudgetDelta, BudgetEntry, BudgetLedger,
         BudgetSnapshot, ElementBudget, EventCause, EventKind, EventSeverity, PlayerAction,
         SimError, SimEvent, TankSnapshot, TankState, TickBudgetRecord,
     },
@@ -122,9 +122,22 @@ impl Engine {
         });
 
         // Step 9: update DIC, alkalinity, and pH.
-        self.maybe_record_stage(&mut tick, "system:chemistry", |engine| {
-            systems::chemistry::step_hourly_chemistry(&mut engine.state, light_on);
-        });
+        self.maybe_record_stage_with_explicit_budget(
+            &mut tick,
+            "system:chemistry",
+            move |engine, tracking| {
+                let delta = if tracking {
+                    Some(systems::chemistry::step_hourly_chemistry_with_budget(
+                        &mut engine.state,
+                        light_on,
+                    ))
+                } else {
+                    systems::chemistry::step_hourly_chemistry(&mut engine.state, light_on);
+                    None
+                };
+                ((), delta)
+            },
+        );
 
         // Step 10 / 11-partial: update dissolved oxygen with background respiration and
         // light-driven photosynthetic support from existing biomass.
@@ -387,6 +400,12 @@ impl Engine {
                 None
             }
             PlayerAction::RemoveShrimp { count } => {
+                // Export proportional share of reserve with removed shrimp.
+                let total = self.state.animal.adults_count;
+                if total > 0 && self.state.animal.reserve_g > f64::EPSILON {
+                    let removed_frac = f64::from(count.min(total)) / f64::from(total);
+                    self.state.animal.reserve_g -= self.state.animal.reserve_g * removed_frac;
+                }
                 self.state.animal.adults_count =
                     self.state.animal.adults_count.saturating_sub(count);
                 // Preserve berried_females_count <= adults_count (also trims egg cohorts)
@@ -469,6 +488,7 @@ impl SimulationEngine for Engine {
     }
 
     fn step_hours(&mut self, hours: u32) -> Result<(), SimError> {
+        enforce_invariants(&mut self.state)?;
         for _ in 0..hours {
             self.step_one_hour()?;
         }
@@ -502,24 +522,22 @@ fn action_budget_label(action: &PlayerAction) -> &'static str {
 }
 
 fn enforce_tracked_tick_budget_guard(tick: &TickBudgetRecord) -> Result<(), SimError> {
-    if tick_has_closed_system_nitrogen(tick)
-        && tick.net_delta.nitrogen.net_mg().abs() > BUDGET_GUARD_TOLERANCE_MG
-    {
+    let nitrogen_residual_mg = nitrogen_guard_delta_mg(tick);
+    if nitrogen_residual_mg.abs() > BUDGET_GUARD_TOLERANCE_MG {
         return Err(SimError::BudgetImbalance {
             element: "nitrogen",
-            delta_mg: tick.net_delta.nitrogen.net_mg(),
+            delta_mg: nitrogen_residual_mg,
             tick_index: tick.tick_index,
             day: tick.day,
             hour: tick.hour,
         });
     }
 
-    if tick_has_closed_system_carbon(tick)
-        && tick.net_delta.carbon.net_mg().abs() > BUDGET_GUARD_TOLERANCE_MG
-    {
+    let carbon_residual_mg = carbon_guard_delta_mg(tick);
+    if carbon_residual_mg.abs() > BUDGET_GUARD_TOLERANCE_MG {
         return Err(SimError::BudgetImbalance {
             element: "carbon",
-            delta_mg: tick.net_delta.carbon.net_mg(),
+            delta_mg: carbon_residual_mg,
             tick_index: tick.tick_index,
             day: tick.day,
             hour: tick.hour,
@@ -541,6 +559,7 @@ fn route_live_biomass_to_dissolved_organics(state: &mut TankState, biomass_g: f6
         live_biomass_carbon_mg(biomass_g, n_to_c_ratio);
 }
 
+#[cfg_attr(not(test), allow(dead_code))]
 fn tick_has_closed_system_nitrogen(tick: &TickBudgetRecord) -> bool {
     !tick
         .entries
@@ -548,20 +567,52 @@ fn tick_has_closed_system_nitrogen(tick: &TickBudgetRecord) -> bool {
         .any(|entry| entry_has_open_action_flux(entry.label.as_str(), entry.delta.nitrogen))
 }
 
+#[cfg_attr(not(test), allow(dead_code))]
 fn tick_has_closed_system_carbon(tick: &TickBudgetRecord) -> bool {
     !tick
         .entries
         .iter()
         .any(|entry| entry_has_open_action_flux(entry.label.as_str(), entry.delta.carbon))
-        && tick
-            .entries
-            .iter()
-            .find(|entry| entry.label == "system:chemistry")
-            .map(|entry| !element_budget_has_flux(entry.delta.carbon))
-            .unwrap_or(true)
 }
 
+fn nitrogen_guard_delta_mg(tick: &TickBudgetRecord) -> f64 {
+    tick.net_delta.nitrogen.net_mg() - open_action_flux_mg(tick, |entry| entry.delta.nitrogen)
+}
+
+fn carbon_guard_delta_mg(tick: &TickBudgetRecord) -> f64 {
+    // The hourly chemistry system can opt into an explicit atmospheric DIC
+    // shortcut. Subtract that known open-system exchange so the guard still
+    // catches unrelated carbon leaks elsewhere in the same tick.
+    tick.net_delta.carbon.net_mg()
+        - open_action_flux_mg(tick, |entry| entry.delta.carbon)
+        - chemistry_external_carbon_flux_mg(tick)
+}
+
+fn chemistry_external_carbon_flux_mg(tick: &TickBudgetRecord) -> f64 {
+    tick.entries
+        .iter()
+        .filter(|entry| entry.label == "system:chemistry")
+        .map(|entry| entry.delta.carbon.net_mg())
+        .sum()
+}
+
+fn open_action_flux_mg<F>(tick: &TickBudgetRecord, budget: F) -> f64
+where
+    F: Fn(&BudgetEntry) -> ElementBudget,
+{
+    tick.entries
+        .iter()
+        .filter(|entry| is_open_system_action_label(entry.label.as_str()))
+        .map(|entry| budget(entry).net_mg())
+        .sum()
+}
+
+#[cfg_attr(not(test), allow(dead_code))]
 fn entry_has_open_action_flux(label: &str, budget: ElementBudget) -> bool {
+    is_open_system_action_label(label) && element_budget_has_flux(budget)
+}
+
+fn is_open_system_action_label(label: &str) -> bool {
     matches!(
         label,
         "action:feed"
@@ -569,9 +620,10 @@ fn entry_has_open_action_flux(label: &str, budget: ElementBudget) -> bool {
             | "action:siphon_detritus"
             | "action:add_shrimp"
             | "action:remove_shrimp"
-    ) && element_budget_has_flux(budget)
+    )
 }
 
+#[cfg_attr(not(test), allow(dead_code))]
 fn element_budget_has_flux(budget: ElementBudget) -> bool {
     budget.in_mg.abs() > BUDGET_GUARD_TOLERANCE_MG
         || budget.out_mg.abs() > BUDGET_GUARD_TOLERANCE_MG
@@ -583,13 +635,20 @@ mod tests {
     use crate::types::{BudgetEntry, BudgetTotals};
 
     fn synthetic_tick(entries: Vec<BudgetEntry>) -> TickBudgetRecord {
+        synthetic_tick_with_net_delta(entries, BudgetDelta::default())
+    }
+
+    fn synthetic_tick_with_net_delta(
+        entries: Vec<BudgetEntry>,
+        net_delta: BudgetDelta,
+    ) -> TickBudgetRecord {
         TickBudgetRecord {
             tick_index: 0,
             day: 0,
             hour: 0,
             before: BudgetTotals::default(),
             after: BudgetTotals::default(),
-            net_delta: BudgetDelta::default(),
+            net_delta,
             entries,
         }
     }
@@ -659,5 +718,177 @@ mod tests {
 
         assert!(tick_has_closed_system_nitrogen(&tick));
         assert!(tick_has_closed_system_carbon(&tick));
+    }
+
+    #[test]
+    fn chemistry_flux_does_not_open_the_carbon_guard() {
+        let tick = synthetic_tick_with_net_delta(
+            vec![BudgetEntry {
+                label: "system:chemistry".to_owned(),
+                delta: BudgetDelta {
+                    carbon: ElementBudget {
+                        in_mg: 5.0,
+                        out_mg: 3.0,
+                    },
+                    ..BudgetDelta::default()
+                },
+            }],
+            BudgetDelta {
+                carbon: ElementBudget {
+                    in_mg: 5.0,
+                    out_mg: 3.0,
+                },
+                ..BudgetDelta::default()
+            },
+        );
+
+        assert!(tick_has_closed_system_carbon(&tick));
+        assert!((carbon_guard_delta_mg(&tick) - 0.0).abs() <= f64::EPSILON);
+    }
+
+    #[test]
+    fn chemistry_flux_is_subtracted_before_carbon_budget_guard_checks_other_leaks() {
+        let tick = synthetic_tick_with_net_delta(
+            vec![
+                BudgetEntry {
+                    label: "system:chemistry".to_owned(),
+                    delta: BudgetDelta {
+                        carbon: ElementBudget {
+                            in_mg: 5.0,
+                            out_mg: 3.0,
+                        },
+                        ..BudgetDelta::default()
+                    },
+                },
+                BudgetEntry {
+                    label: "system:daily_plants".to_owned(),
+                    delta: BudgetDelta {
+                        carbon: ElementBudget {
+                            in_mg: 0.0,
+                            out_mg: 4.0,
+                        },
+                        ..BudgetDelta::default()
+                    },
+                },
+            ],
+            BudgetDelta {
+                carbon: ElementBudget {
+                    in_mg: 5.0,
+                    out_mg: 7.0,
+                },
+                ..BudgetDelta::default()
+            },
+        );
+
+        let err = enforce_tracked_tick_budget_guard(&tick).expect_err(
+            "chemistry exchange should not hide unrelated carbon drift in the same tick",
+        );
+        assert_eq!(
+            err,
+            SimError::BudgetImbalance {
+                element: "carbon",
+                delta_mg: -4.0,
+                tick_index: 0,
+                day: 0,
+                hour: 0,
+            }
+        );
+    }
+
+    #[test]
+    fn open_action_flux_is_subtracted_before_nitrogen_budget_guard_checks_other_leaks() {
+        let tick = synthetic_tick_with_net_delta(
+            vec![
+                BudgetEntry {
+                    label: "action:feed".to_owned(),
+                    delta: BudgetDelta {
+                        nitrogen: ElementBudget {
+                            in_mg: 10.0,
+                            out_mg: 0.0,
+                        },
+                        ..BudgetDelta::default()
+                    },
+                },
+                BudgetEntry {
+                    label: "system:daily_plants".to_owned(),
+                    delta: BudgetDelta {
+                        nitrogen: ElementBudget {
+                            in_mg: 0.0,
+                            out_mg: 3.0,
+                        },
+                        ..BudgetDelta::default()
+                    },
+                },
+            ],
+            BudgetDelta {
+                nitrogen: ElementBudget {
+                    in_mg: 10.0,
+                    out_mg: 3.0,
+                },
+                ..BudgetDelta::default()
+            },
+        );
+
+        let err = enforce_tracked_tick_budget_guard(&tick).expect_err(
+            "external feed import should not hide unrelated nitrogen drift in the same tick",
+        );
+        assert_eq!(
+            err,
+            SimError::BudgetImbalance {
+                element: "nitrogen",
+                delta_mg: -3.0,
+                tick_index: 0,
+                day: 0,
+                hour: 0,
+            }
+        );
+    }
+
+    #[test]
+    fn open_action_flux_is_subtracted_before_carbon_budget_guard_checks_other_leaks() {
+        let tick = synthetic_tick_with_net_delta(
+            vec![
+                BudgetEntry {
+                    label: "action:water_change".to_owned(),
+                    delta: BudgetDelta {
+                        carbon: ElementBudget {
+                            in_mg: 0.0,
+                            out_mg: 8.0,
+                        },
+                        ..BudgetDelta::default()
+                    },
+                },
+                BudgetEntry {
+                    label: "system:daily_algae".to_owned(),
+                    delta: BudgetDelta {
+                        carbon: ElementBudget {
+                            in_mg: 0.0,
+                            out_mg: 4.0,
+                        },
+                        ..BudgetDelta::default()
+                    },
+                },
+            ],
+            BudgetDelta {
+                carbon: ElementBudget {
+                    in_mg: 0.0,
+                    out_mg: 12.0,
+                },
+                ..BudgetDelta::default()
+            },
+        );
+
+        let err = enforce_tracked_tick_budget_guard(&tick)
+            .expect_err("external carbon export should not hide unrelated same-tick carbon drift");
+        assert_eq!(
+            err,
+            SimError::BudgetImbalance {
+                element: "carbon",
+                delta_mg: -4.0,
+                tick_index: 0,
+                day: 0,
+                hour: 0,
+            }
+        );
     }
 }

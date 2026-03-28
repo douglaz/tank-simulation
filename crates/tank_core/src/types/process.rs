@@ -168,6 +168,46 @@ pub struct ProcessParams {
     pub shrimp_periphyton_grazing_g_per_shrimp_per_day: f64,
     pub shrimp_condition_smoothing: f64,
 
+    // -- Shrimp feeding pathway fractions (consumer routing contract) --
+    // Phase-1 simplification: one shared food-quality assumption for periphyton
+    // and fine detritus. Both are treated as generic organic matter with the
+    // same N:C ratio (feed_n_to_c_ratio). This is acceptable because
+    // periphyton and fine detritus in a shrimp tank have broadly similar
+    // elemental composition at the resolution of this model.
+    //
+    // Routing contract:
+    //   ingested = feces + assimilated
+    //   assimilated = respired + excreted + retained
+    //   fecal_fraction = 1.0 - assimilation_efficiency
+    //   respiration_fraction + excretion_fraction + growth_fraction = 1.0
+    //
+    // See docs/ROUTING.md for the full consumer routing contract.
+    /// Fraction of ingested organic matter that is assimilated (remainder is feces).
+    /// Literature range for detritivorous shrimp: 0.4–0.7.
+    #[serde(default = "default_shrimp_assimilation_efficiency")]
+    pub shrimp_assimilation_efficiency: f64,
+
+    /// Of the assimilated share, fraction routed to respiration (O2 demand + DIC).
+    /// Literature range: 0.6–0.8.
+    #[serde(default = "default_shrimp_respiration_fraction")]
+    pub shrimp_respiration_fraction_of_assimilated: f64,
+
+    /// Of the assimilated share, fraction excreted as dissolved TAN.
+    /// Literature range: 0.1–0.2.
+    #[serde(default = "default_shrimp_excretion_fraction")]
+    pub shrimp_excretion_fraction_of_assimilated: f64,
+
+    /// Of the assimilated share, fraction retained as body reserve/growth.
+    /// Derived: 1.0 - respiration_fraction - excretion_fraction.
+    /// Literature range: 0.1–0.2.
+    #[serde(default = "default_shrimp_growth_fraction")]
+    pub shrimp_growth_fraction_of_assimilated: f64,
+
+    /// Respiratory quotient: mg O2 consumed per mg C respired.
+    /// Stoichiometric value for carbohydrate oxidation ≈ 2.67 (32/12).
+    #[serde(default = "default_shrimp_o2_per_mg_c_respired")]
+    pub shrimp_o2_per_mg_c_respired: f64,
+
     // -- Microfauna turnover --
     pub microfauna_mineralization_boost: f64,
     pub microfauna_periphyton_consumption: f64,
@@ -252,10 +292,37 @@ impl Default for ProcessParams {
             shrimp_periphyton_grazing_g_per_shrimp_per_day: 0.01,
             shrimp_condition_smoothing: 0.15,
 
+            shrimp_assimilation_efficiency: default_shrimp_assimilation_efficiency(),
+            shrimp_respiration_fraction_of_assimilated: default_shrimp_respiration_fraction(),
+            shrimp_excretion_fraction_of_assimilated: default_shrimp_excretion_fraction(),
+            shrimp_growth_fraction_of_assimilated: default_shrimp_growth_fraction(),
+            shrimp_o2_per_mg_c_respired: default_shrimp_o2_per_mg_c_respired(),
+
             microfauna_mineralization_boost: 0.15,
             microfauna_periphyton_consumption: 0.02,
             microfauna_population_smoothing: 0.1,
             microfauna_shrimp_pressure_threshold: 3.0,
         }
     }
+}
+
+// -- Shrimp feeding pathway defaults --
+// Phase-1 values chosen from literature on Neocaridina/Caridina detritivory.
+// respiration (0.70) + excretion (0.10) + growth (0.20) = 1.0
+
+fn default_shrimp_assimilation_efficiency() -> f64 {
+    0.50
+}
+fn default_shrimp_respiration_fraction() -> f64 {
+    0.70
+}
+fn default_shrimp_excretion_fraction() -> f64 {
+    0.10
+}
+fn default_shrimp_growth_fraction() -> f64 {
+    0.20
+}
+/// Stoichiometric O2:C for organic matter oxidation (32/12 ≈ 2.67).
+fn default_shrimp_o2_per_mg_c_respired() -> f64 {
+    2.67
 }

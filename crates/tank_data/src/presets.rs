@@ -1,5 +1,85 @@
 use serde::{Deserialize, Serialize};
 
+const SHRIMP_ROUTE_SUM_TOLERANCE: f64 = 1e-9;
+const SOURCE_WATER_PH_MIN: f64 = 5.5;
+const SOURCE_WATER_PH_MAX: f64 = 8.5;
+const SOURCE_WATER_DIAGNOSTIC_PH_MIN: f64 = 4.0;
+const SOURCE_WATER_DIAGNOSTIC_PH_MAX: f64 = 10.0;
+const CARBONATE_PKA2: f64 = 10.33;
+
+fn carbonate_pka1(temperature_c: f64) -> f64 {
+    let t_k = temperature_c + 273.15;
+    3404.71 / t_k + 0.032786 * t_k - 14.8435
+}
+
+fn acid_only_carbonate_ph(dic_mol_per_l: f64, ka1: f64) -> Option<f64> {
+    let discriminant = ka1 * ka1 + 4.0 * ka1 * dic_mol_per_l.max(0.0);
+    let h = (-ka1 + discriminant.sqrt()) / 2.0;
+    (h.is_finite() && h > 0.0).then(|| -h.log10())
+}
+
+fn fallback_outside_quadratic_envelope(dic_mol_per_l: f64, alk_eq_per_l: f64, ka1: f64) -> f64 {
+    if alk_eq_per_l >= dic_mol_per_l {
+        SOURCE_WATER_PH_MAX
+    } else {
+        acid_only_carbonate_ph(dic_mol_per_l, ka1).unwrap_or(7.0)
+    }
+}
+
+fn predicted_carbonate_ph(
+    dic_mg_c_per_l: f64,
+    alkalinity_meq_per_l: f64,
+    temperature_c: f64,
+) -> Option<f64> {
+    let dic = dic_mg_c_per_l / 12_000.0;
+    let alk = alkalinity_meq_per_l / 1_000.0;
+
+    if dic <= 1e-12 {
+        return Some(7.0);
+    }
+
+    let ka1 = 10.0_f64.powf(-carbonate_pka1(temperature_c));
+    let ka2 = 10.0_f64.powf(-CARBONATE_PKA2);
+
+    if alk <= 1e-9 {
+        return acid_only_carbonate_ph(dic, ka1);
+    }
+
+    let a = alk;
+    let b = ka1 * (alk - dic);
+    let c = ka1 * ka2 * (alk - 2.0 * dic);
+    let discriminant = b * b - 4.0 * a * c;
+
+    if discriminant < 0.0 {
+        return Some(fallback_outside_quadratic_envelope(dic, alk, ka1));
+    }
+
+    let sqrt_d = discriminant.sqrt();
+    let h1 = (-b + sqrt_d) / (2.0 * a);
+    let h2 = (-b - sqrt_d) / (2.0 * a);
+
+    let h = if h1 > 0.0 && h2 <= 0.0 {
+        Some(h1)
+    } else if h2 > 0.0 && h1 <= 0.0 {
+        Some(h2)
+    } else if h1 > 0.0 && h2 > 0.0 {
+        let ph1 = -h1.log10();
+        let ph2 = -h2.log10();
+        let in1 = (SOURCE_WATER_DIAGNOSTIC_PH_MIN..=SOURCE_WATER_DIAGNOSTIC_PH_MAX).contains(&ph1);
+        let in2 = (SOURCE_WATER_DIAGNOSTIC_PH_MIN..=SOURCE_WATER_DIAGNOSTIC_PH_MAX).contains(&ph2);
+        Some(match (in1, in2) {
+            (true, false) => h1,
+            (false, true) => h2,
+            _ => h1.max(h2),
+        })
+    } else {
+        Some(fallback_outside_quadratic_envelope(dic, alk, ka1))
+    }?;
+
+    let ph = -h.log10();
+    ph.is_finite().then_some(ph)
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct Provenance {
     pub source_title: Option<String>,
@@ -65,6 +145,27 @@ impl SourceWaterPreset {
             return Err(format!(
                 "field `temperature_c` must be > 0.0, got {}",
                 self.temperature_c
+            ));
+        }
+        let ph = predicted_carbonate_ph(
+            self.dic_mg_c_per_l,
+            self.alkalinity_meq_per_l,
+            self.temperature_c,
+        )
+        .ok_or_else(|| {
+            format!(
+                "could not derive carbonate pH from dic_mg_c_per_l={} and alkalinity_meq_per_l={}",
+                self.dic_mg_c_per_l, self.alkalinity_meq_per_l
+            )
+        })?;
+        if ph <= SOURCE_WATER_PH_MIN || ph >= SOURCE_WATER_PH_MAX {
+            return Err(format!(
+                "carbonate-derived pH {:.3} falls outside the calibrated interior range ({}, {}) for dic_mg_c_per_l={} and alkalinity_meq_per_l={}",
+                ph,
+                SOURCE_WATER_PH_MIN,
+                SOURCE_WATER_PH_MAX,
+                self.dic_mg_c_per_l,
+                self.alkalinity_meq_per_l
             ));
         }
         Ok(())
@@ -325,6 +426,16 @@ pub struct ProcessParamsPreset {
     pub shrimp_periphyton_grazing_g_per_shrimp_per_day: f64,
     #[serde(default = "default_shrimp_condition_smoothing")]
     pub shrimp_condition_smoothing: f64,
+    #[serde(default = "default_shrimp_assimilation_efficiency")]
+    pub shrimp_assimilation_efficiency: f64,
+    #[serde(default = "default_shrimp_respiration_fraction")]
+    pub shrimp_respiration_fraction_of_assimilated: f64,
+    #[serde(default = "default_shrimp_excretion_fraction")]
+    pub shrimp_excretion_fraction_of_assimilated: f64,
+    #[serde(default = "default_shrimp_growth_fraction")]
+    pub shrimp_growth_fraction_of_assimilated: f64,
+    #[serde(default = "default_shrimp_o2_per_mg_c_respired")]
+    pub shrimp_o2_per_mg_c_respired: f64,
 
     // -- Microfauna turnover --
     #[serde(default = "default_microfauna_mineralization_boost")]
@@ -520,6 +631,21 @@ fn default_shrimp_periphyton_grazing() -> f64 {
 }
 fn default_shrimp_condition_smoothing() -> f64 {
     0.15
+}
+fn default_shrimp_assimilation_efficiency() -> f64 {
+    0.50
+}
+fn default_shrimp_respiration_fraction() -> f64 {
+    0.70
+}
+fn default_shrimp_excretion_fraction() -> f64 {
+    0.10
+}
+fn default_shrimp_growth_fraction() -> f64 {
+    0.20
+}
+fn default_shrimp_o2_per_mg_c_respired() -> f64 {
+    2.67
 }
 fn default_microfauna_mineralization_boost() -> f64 {
     0.15
@@ -719,6 +845,26 @@ impl ProcessParamsPreset {
                 "shrimp_condition_smoothing",
                 self.shrimp_condition_smoothing,
             ),
+            (
+                "shrimp_assimilation_efficiency",
+                self.shrimp_assimilation_efficiency,
+            ),
+            (
+                "shrimp_respiration_fraction_of_assimilated",
+                self.shrimp_respiration_fraction_of_assimilated,
+            ),
+            (
+                "shrimp_excretion_fraction_of_assimilated",
+                self.shrimp_excretion_fraction_of_assimilated,
+            ),
+            (
+                "shrimp_growth_fraction_of_assimilated",
+                self.shrimp_growth_fraction_of_assimilated,
+            ),
+            (
+                "shrimp_o2_per_mg_c_respired",
+                self.shrimp_o2_per_mg_c_respired,
+            ),
         ];
         for (name, value) in shrimp_fields {
             if !value.is_finite() {
@@ -727,6 +873,46 @@ impl ProcessParamsPreset {
             if *value < 0.0 {
                 return Err(format!("field `{name}` must be non-negative, got {value}"));
             }
+        }
+        if self.shrimp_assimilation_efficiency <= 0.0 || self.shrimp_assimilation_efficiency >= 1.0
+        {
+            return Err(format!(
+                "shrimp_assimilation_efficiency must be in (0, 1), got {}",
+                self.shrimp_assimilation_efficiency
+            ));
+        }
+        if self.shrimp_respiration_fraction_of_assimilated > 1.0 {
+            return Err(format!(
+                "shrimp_respiration_fraction_of_assimilated must be <= 1.0, got {}",
+                self.shrimp_respiration_fraction_of_assimilated
+            ));
+        }
+        if self.shrimp_excretion_fraction_of_assimilated > 1.0 {
+            return Err(format!(
+                "shrimp_excretion_fraction_of_assimilated must be <= 1.0, got {}",
+                self.shrimp_excretion_fraction_of_assimilated
+            ));
+        }
+        if self.shrimp_growth_fraction_of_assimilated > 1.0 {
+            return Err(format!(
+                "shrimp_growth_fraction_of_assimilated must be <= 1.0, got {}",
+                self.shrimp_growth_fraction_of_assimilated
+            ));
+        }
+        if self.shrimp_o2_per_mg_c_respired <= 0.0 {
+            return Err(format!(
+                "shrimp_o2_per_mg_c_respired must be > 0.0, got {}",
+                self.shrimp_o2_per_mg_c_respired
+            ));
+        }
+        let shrimp_partition_sum = self.shrimp_respiration_fraction_of_assimilated
+            + self.shrimp_excretion_fraction_of_assimilated
+            + self.shrimp_growth_fraction_of_assimilated;
+        if (shrimp_partition_sum - 1.0).abs() > SHRIMP_ROUTE_SUM_TOLERANCE {
+            return Err(format!(
+                "shrimp assimilated partition sum must equal 1.0, got {}",
+                shrimp_partition_sum
+            ));
         }
         // Validate microfauna turnover fields
         let microfauna_fields: &[(&str, f64)] = &[
@@ -774,4 +960,94 @@ pub struct ScenarioPreset {
     pub fill_height_cm: f64,
     pub ambient_temp_c: f64,
     pub provenance: Option<Provenance>,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{predicted_carbonate_ph, ProcessParamsPreset, SourceWaterPreset};
+
+    fn default_process_preset() -> ProcessParamsPreset {
+        toml::from_str(include_str!("../data/process/default.toml"))
+            .expect("default process preset should parse")
+    }
+
+    fn source_preset(contents: &str) -> SourceWaterPreset {
+        toml::from_str(contents).expect("source preset should parse")
+    }
+
+    #[test]
+    fn process_preset_rejects_degenerate_shrimp_assimilation_efficiency() {
+        let mut preset = default_process_preset();
+        preset.shrimp_assimilation_efficiency = 0.0;
+
+        let err = preset.validate().expect_err("preset should be rejected");
+        assert!(err.contains("shrimp_assimilation_efficiency"));
+    }
+
+    #[test]
+    fn process_preset_rejects_invalid_shrimp_partition_sum() {
+        let mut preset = default_process_preset();
+        preset.shrimp_growth_fraction_of_assimilated = 0.25;
+
+        let err = preset.validate().expect_err("preset should be rejected");
+        assert!(err.contains("partition sum"));
+    }
+
+    #[test]
+    fn source_water_preset_rejects_out_of_range_carbonate_ph() {
+        let mut preset = source_preset(include_str!("../data/source_water/moderate.toml"));
+        preset.dic_mg_c_per_l = 10.0;
+
+        let err = preset.validate().expect_err("preset should be rejected");
+        assert!(err.contains("carbonate-derived pH"));
+    }
+
+    #[test]
+    fn shipped_source_water_presets_have_distinct_carbonate_ph() {
+        let soft = source_preset(include_str!("../data/source_water/soft_acidic.toml"));
+        let moderate = source_preset(include_str!("../data/source_water/moderate.toml"));
+        let hard = source_preset(include_str!("../data/source_water/hard_shrimp.toml"));
+        let ro = source_preset(include_str!("../data/source_water/ro_like.toml"));
+
+        for preset in [&soft, &moderate, &hard, &ro] {
+            preset.validate().expect("shipped preset should validate");
+        }
+
+        let soft_ph = predicted_carbonate_ph(
+            soft.dic_mg_c_per_l,
+            soft.alkalinity_meq_per_l,
+            soft.temperature_c,
+        )
+        .expect("soft preset pH");
+        let moderate_ph = predicted_carbonate_ph(
+            moderate.dic_mg_c_per_l,
+            moderate.alkalinity_meq_per_l,
+            moderate.temperature_c,
+        )
+        .expect("moderate preset pH");
+        let hard_ph = predicted_carbonate_ph(
+            hard.dic_mg_c_per_l,
+            hard.alkalinity_meq_per_l,
+            hard.temperature_c,
+        )
+        .expect("hard preset pH");
+        let ro_ph =
+            predicted_carbonate_ph(ro.dic_mg_c_per_l, ro.alkalinity_meq_per_l, ro.temperature_c)
+                .expect("ro preset pH");
+
+        assert!(
+            soft_ph < moderate_ph,
+            "soft acidic should stay below moderate"
+        );
+        assert!(
+            moderate_ph < hard_ph,
+            "moderate should stay below hard shrimp"
+        );
+        assert!(soft_ph > super::SOURCE_WATER_PH_MIN && soft_ph < super::SOURCE_WATER_PH_MAX);
+        assert!(
+            moderate_ph > super::SOURCE_WATER_PH_MIN && moderate_ph < super::SOURCE_WATER_PH_MAX
+        );
+        assert!(hard_ph > super::SOURCE_WATER_PH_MIN && hard_ph < super::SOURCE_WATER_PH_MAX);
+        assert_eq!(ro_ph, 7.0);
+    }
 }

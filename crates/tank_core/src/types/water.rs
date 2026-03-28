@@ -61,11 +61,7 @@ impl WaterState {
             sulfate_mg_total: 8.0 * volume_l,
             ph: default_ph(),
         };
-        state.ph = crate::systems::chemistry::compute_ph_from_totals(
-            state.alkalinity_meq_total,
-            state.dissolved_inorganic_carbon_mg_c_total,
-            volume_l,
-        );
+        crate::systems::chemistry::resolve_carbonate_state(&mut state, volume_l);
         state
     }
 
@@ -111,11 +107,7 @@ impl WaterState {
             sulfate_mg_total: profile.sulfate_mg_per_l * volume_l,
             ph: default_ph(),
         };
-        state.ph = crate::systems::chemistry::compute_ph_from_totals(
-            state.alkalinity_meq_total,
-            state.dissolved_inorganic_carbon_mg_c_total,
-            volume_l,
-        );
+        crate::systems::chemistry::resolve_carbonate_state(&mut state, volume_l);
         state
     }
 
@@ -209,9 +201,10 @@ impl WaterState {
         self.magnesium_mg_total *= scale;
         self.sodium_mg_total *= scale;
         self.potassium_mg_total *= scale;
-        self.bicarbonate_mg_total *= scale;
         self.chloride_mg_total *= scale;
         self.sulfate_mg_total *= scale;
+
+        crate::systems::chemistry::resolve_carbonate_state(self, new_volume_l.max(0.0));
     }
 
     pub fn total_tracked_ions_mg(&self) -> f64 {
