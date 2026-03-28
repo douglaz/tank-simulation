@@ -60,8 +60,8 @@ fn known_budget_state() -> TankState {
     state.microbe.ammonia_oxidizer_biomass_g = 0.2;
     state.microbe.nitrite_oxidizer_biomass_g = 0.15;
     state.microbe.comammox_biomass_g = 0.05;
-    state.animal.adults_count = 10;
-    state.animal.juveniles_count = 14;
+    state.animal.adult.count = 10;
+    state.animal.juvenile.count = 14;
     state.detritus.particulate_organics_g_total = 1.8;
     state.detritus.fine_detritus_g_total = 0.9;
     state.detritus.dissolved_feed_residue_g_total = 1.1;
@@ -89,8 +89,8 @@ fn active_budget_state(seed: SimSeed) -> TankState {
     state.microbe.comammox_biomass_g = 0.03;
     state.microfauna.population_index = 0.4;
     state.microfauna.grazing_pressure_index = 0.35;
-    state.animal.adults_count = 0;
-    state.animal.juveniles_count = 0;
+    state.animal.adult.count = 0;
+    state.animal.juvenile.count = 0;
     state.animal.berried_females_count = 0;
     state.substrate_layers[0].nutrient_store_mg_n_total = 22.0;
     state.substrate_layers[0].nutrient_store_mg_p_total = 6.0;
@@ -112,8 +112,8 @@ fn quiescent_budget_state(seed: SimSeed) -> TankState {
     state.microbe.comammox_biomass_g = 0.0;
     state.microfauna.population_index = 0.0;
     state.microfauna.grazing_pressure_index = 0.0;
-    state.animal.adults_count = 0;
-    state.animal.juveniles_count = 0;
+    state.animal.adult.count = 0;
+    state.animal.juvenile.count = 0;
     state.animal.berried_females_count = 0;
     state.detritus.particulate_organics_g_total = 0.0;
     state.detritus.fine_detritus_g_total = 0.0;
@@ -170,8 +170,8 @@ fn siphon_detritus_budget_state(seed: SimSeed) -> TankState {
 
 fn shrimp_mortality_budget_state(seed: SimSeed) -> TankState {
     let mut state = quiescent_budget_state(seed);
-    state.animal.adults_count = 5;
-    state.animal.condition_index = 0.0;
+    state.animal.adult.count = 5;
+    state.animal.adult.condition_index = 0.0;
     state.animal.molt_stress_index = 1.0;
     state.process_params.shrimp_base_mortality_per_day = 0.5;
     state.process_params.shrimp_stress_mortality_scale = 0.0;
@@ -204,11 +204,11 @@ fn shrimp_reproduction_budget_state(seed: SimSeed) -> TankState {
     state.microbe.nitrite_oxidizer_biomass_g = 1.2;
     state.microbe.comammox_biomass_g = 0.4;
     state.filter_state.biofilter_maturity_index = 1.0;
-    state.animal.adults_count = 10;
-    state.animal.condition_index = 0.95;
+    state.animal.adult.count = 10;
+    state.animal.adult.condition_index = 0.95;
     state.animal.molt_stress_index = 0.02;
     state.animal.reproductive_readiness_index = 0.95;
-    state.animal.reserve_g = 2.0;
+    state.animal.adult.reserve_g = 2.0;
     state.process_params.aob_vmax_mg_n_per_g_per_hour = 5.0;
     state.process_params.nob_vmax_mg_n_per_g_per_hour = 8.0;
     state.process_params.comammox_vmax_fraction = 0.8;
@@ -281,9 +281,39 @@ fn collect_numeric_paths(value: &Value, prefix: &str, paths: &mut BTreeSet<Strin
 }
 
 fn is_animal_mass_budget_path(path: &str) -> bool {
-    path.starts_with("animal.")
-        && path.ends_with("_count")
-        && path != "animal.berried_females_count"
+    if !path.starts_with("animal.") {
+        return false;
+    }
+    if path == "animal.berried_females_count" {
+        return false;
+    }
+    // Stage-nested count fields follow the current cohort schema:
+    // animal.<stage>.count
+    if let Some(stage_name) = path
+        .strip_prefix("animal.")
+        .and_then(|rest| rest.strip_suffix(".count"))
+    {
+        if !stage_name.is_empty() && !stage_name.contains('.') && !stage_name.contains('[') {
+            return true;
+        }
+    }
+    // Flat count fields for future bookkeeping pools (for example
+    // animal.larvae_count) still count as mass-bearing by convention.
+    if path.ends_with("_count") {
+        return true;
+    }
+    false
+}
+
+/// Stage-nested reserve paths map to the aggregate `animal.reserve_g` budget
+/// component.  This helper identifies them so they can be collapsed during
+/// path normalisation.
+fn is_animal_reserve_path(path: &str) -> bool {
+    path.strip_prefix("animal.")
+        .and_then(|rest| rest.strip_suffix(".reserve_g"))
+        .is_some_and(|stage_name| {
+            !stage_name.is_empty() && !stage_name.contains('.') && !stage_name.contains('[')
+        })
 }
 
 fn is_shared_budget_path(path: &str) -> bool {
@@ -291,8 +321,19 @@ fn is_shared_budget_path(path: &str) -> bool {
         || path.ends_with("particulate_organics_g_total")
         || path.ends_with("fine_detritus_g_total")
         || path == "animal.reserve_g"
+        || is_animal_reserve_path(path)
         || path == "microfauna.reserve_g"
         || is_animal_mass_budget_path(path)
+}
+
+/// Collapse per-stage reserve paths into the aggregate `animal.reserve_g`
+/// label used by the budget component arrays.
+fn normalize_budget_path(path: &str) -> String {
+    if is_animal_reserve_path(path) {
+        "animal.reserve_g".to_string()
+    } else {
+        path.to_string()
+    }
 }
 
 fn is_nitrogen_budget_path(path: &str) -> bool {
@@ -328,10 +369,10 @@ fn test_total_n_helper_sums_all_pools() {
         + manual_live_biomass_nitrogen_mg(microbe_biomass_g, ratio)
         + manual_shrimp_nitrogen_mg(
             &state,
-            state.animal.adults_count,
-            state.animal.juveniles_count,
+            state.animal.adult.count,
+            state.animal.juvenile.count,
         )
-        + manual_organic_nitrogen_mg(state.animal.reserve_g, ratio)
+        + manual_organic_nitrogen_mg(state.animal.adult.reserve_g, ratio)
         + manual_organic_nitrogen_mg(state.microfauna.reserve_g, ratio)
         + manual_organic_nitrogen_mg(state.detritus.particulate_organics_g_total, ratio)
         + manual_organic_nitrogen_mg(state.detritus.fine_detritus_g_total, ratio);
@@ -356,10 +397,10 @@ fn test_total_c_helper_sums_all_pools() {
         + manual_live_biomass_carbon_mg(microbe_biomass_g, ratio)
         + manual_shrimp_carbon_mg(
             &state,
-            state.animal.adults_count,
-            state.animal.juveniles_count,
+            state.animal.adult.count,
+            state.animal.juvenile.count,
         )
-        + manual_organic_carbon_mg(state.animal.reserve_g, ratio)
+        + manual_organic_carbon_mg(state.animal.adult.reserve_g, ratio)
         + manual_organic_carbon_mg(state.microfauna.reserve_g, ratio)
         + manual_organic_carbon_mg(state.detritus.particulate_organics_g_total, ratio)
         + manual_organic_carbon_mg(state.detritus.fine_detritus_g_total, ratio);
@@ -380,12 +421,12 @@ fn test_budget_component_labels_cover_all_element_bearing_fields() {
     let nitrogen_paths: BTreeSet<_> = numeric_paths
         .iter()
         .filter(|path| is_nitrogen_budget_path(path))
-        .cloned()
+        .map(|path| normalize_budget_path(path))
         .collect();
     let carbon_paths: BTreeSet<_> = numeric_paths
         .iter()
         .filter(|path| is_carbon_budget_path(path))
-        .cloned()
+        .map(|path| normalize_budget_path(path))
         .collect();
     let nitrogen_labels: BTreeSet<_> = nitrogen_budget_components(&state)
         .into_iter()
@@ -413,8 +454,14 @@ fn test_budget_path_rules_catch_convention_based_future_fields() {
     assert!(is_carbon_budget_path("microbe.future_biomass_g"));
     assert!(is_nitrogen_budget_path("animal.larvae_count"));
     assert!(is_carbon_budget_path("animal.larvae_count"));
+    assert!(is_nitrogen_budget_path("animal.larvae.count"));
+    assert!(is_carbon_budget_path("animal.larvae.count"));
+    assert!(is_nitrogen_budget_path("animal.larvae.reserve_g"));
+    assert!(is_carbon_budget_path("animal.larvae.reserve_g"));
     assert!(!is_nitrogen_budget_path("animal.berried_females_count"));
     assert!(!is_carbon_budget_path("animal.berried_females_count"));
+    assert!(!is_nitrogen_budget_path("animal.egg_cohorts[*].count"));
+    assert!(!is_carbon_budget_path("animal.egg_cohorts[*].count"));
 }
 
 #[test]
@@ -589,13 +636,13 @@ fn test_plant_loss_routing_is_clamped_to_available_biomass_and_stays_particulate
 }
 
 #[test]
-fn test_trim_plants_preserves_n_and_c_when_routed_to_detritus() -> Result<(), SimError> {
+fn test_trim_plants_and_leave_cuttings_preserves_n_and_c() -> Result<(), SimError> {
     let state = trim_plants_budget_state(SimSeed(9_010));
     let initial_total_n = state.total_nitrogen();
     let initial_total_c = state.total_carbon();
     let mut engine = Engine::from_parts(state, vec![]);
     engine.enable_budget_tracking();
-    engine.apply_action(PlayerAction::TrimPlants { fraction: 0.25 })?;
+    engine.apply_action(PlayerAction::TrimPlantsAndLeaveCuttings { fraction: 0.25 })?;
 
     engine.step_hours(1)?;
 
@@ -606,14 +653,66 @@ fn test_trim_plants_preserves_n_and_c_when_routed_to_detritus() -> Result<(), Si
     let trim_entry = ledger.ticks[0]
         .entries
         .iter()
-        .find(|entry| entry.label == "action:trim_plants")
-        .expect("trim plants entry should be recorded");
+        .find(|entry| entry.label == "action:trim_plants_and_leave_cuttings")
+        .expect("trim plants and leave cuttings entry should be recorded");
     assert!(trim_entry.delta.nitrogen.in_mg > 0.0);
     assert!(trim_entry.delta.nitrogen.out_mg > 0.0);
     assert!(trim_entry.delta.carbon.in_mg > 0.0);
     assert!(trim_entry.delta.carbon.out_mg > 0.0);
     assert_close(trim_entry.delta.nitrogen.net_mg(), 0.0, 1e-6);
     assert_close(trim_entry.delta.carbon.net_mg(), 0.0, 1e-6);
+
+    Ok(())
+}
+
+#[test]
+fn test_trim_plants_and_remove_exports_n_and_c() -> Result<(), SimError> {
+    let state = trim_plants_budget_state(SimSeed(9_010));
+    let initial_total_n = state.total_nitrogen();
+    let initial_total_c = state.total_carbon();
+    let fraction = 0.25;
+    let trimmed_biomass_g: f64 = state
+        .plant_guilds
+        .iter()
+        .map(|plant| plant.biomass_g * fraction)
+        .sum();
+    let ratio = state.process_params.feed_n_to_c_ratio;
+    let expected_exported_n_mg = tank_core::plant_nitrogen_mg(trimmed_biomass_g);
+    let expected_exported_c_mg = tank_core::plant_carbon_mg(trimmed_biomass_g, ratio);
+
+    let mut engine = Engine::from_parts(state, vec![]);
+    engine.enable_budget_tracking();
+    engine.apply_action(PlayerAction::TrimPlantsAndRemove { fraction })?;
+
+    engine.step_hours(1)?;
+
+    // Total N and C should decrease by exactly the exported biomass amount.
+    assert_close(
+        engine.full_state().total_nitrogen(),
+        initial_total_n - expected_exported_n_mg,
+        1e-6,
+    );
+    assert_close(
+        engine.full_state().total_carbon(),
+        initial_total_c - expected_exported_c_mg,
+        1e-6,
+    );
+
+    // Budget entry should show the export as a net negative (out > in).
+    let ledger = engine.budget_ledger().expect("budget tracking enabled");
+    let trim_entry = ledger.ticks[0]
+        .entries
+        .iter()
+        .find(|entry| entry.label == "action:trim_plants_and_remove")
+        .expect("trim plants and remove entry should be recorded");
+    assert!(
+        trim_entry.delta.nitrogen.net_mg() < 0.0,
+        "nitrogen should show net export"
+    );
+    assert!(
+        trim_entry.delta.carbon.net_mg() < 0.0,
+        "carbon should show net export"
+    );
 
     Ok(())
 }
@@ -685,7 +784,7 @@ fn test_closed_system_shrimp_mortality_conserves_n_and_c() -> Result<(), SimErro
     engine.step_hours(72)?;
 
     assert!(
-        engine.full_state().animal.adults_count < 5,
+        engine.full_state().animal.adult.count < 5,
         "expected deterministic shrimp mortality to occur"
     );
     assert_close(engine.full_state().total_nitrogen(), initial_total_n, 1e-6);
@@ -714,7 +813,7 @@ fn test_closed_system_shrimp_reproduction_conserves_n_and_c() -> Result<(), SimE
     engine.step_hours(24 * 60)?;
 
     assert!(
-        engine.full_state().animal.juveniles_count > 0,
+        engine.full_state().animal.juvenile.count > 0,
         "expected deterministic hatching to occur in the reproducing shrimp fixture"
     );
     assert_close(engine.full_state().total_nitrogen(), initial_total_n, 1e-6);
@@ -1046,9 +1145,9 @@ fn high_mortality_shrimp_state(seed: SimSeed) -> TankState {
     state.detritus.fine_detritus_g_total = 2.0;
 
     // Stock shrimp: adults and juveniles
-    state.animal.adults_count = 20;
-    state.animal.juveniles_count = 15;
-    state.animal.condition_index = 0.3; // poor condition → high mortality
+    state.animal.adult.count = 20;
+    state.animal.juvenile.count = 15;
+    state.animal.adult.condition_index = 0.3; // poor condition → high mortality
     state.animal.molt_stress_index = 0.8; // high molt stress
 
     // Crank up stress accumulators to force high mortality
@@ -1085,8 +1184,8 @@ fn high_mortality_shrimp_state(seed: SimSeed) -> TankState {
 #[test]
 fn test_shrimp_death_routes_body_mass_to_detritus_and_conserves_n_c() {
     let mut state = high_mortality_shrimp_state(SimSeed(7_100));
-    let initial_adults = state.animal.adults_count;
-    let initial_juveniles = state.animal.juveniles_count;
+    let initial_adults = state.animal.adult.count;
+    let initial_juveniles = state.animal.juvenile.count;
     let initial_total_n = state.total_nitrogen();
     let initial_total_c = state.total_carbon();
     let initial_fine_detritus = state.detritus.fine_detritus_g_total;
@@ -1097,7 +1196,7 @@ fn test_shrimp_death_routes_body_mass_to_detritus_and_conserves_n_c() {
     step_daily_shrimp(&mut state);
 
     // Some shrimp should have died given the high stress
-    let total_after = state.animal.adults_count + state.animal.juveniles_count;
+    let total_after = state.animal.adult.count + state.animal.juvenile.count;
     assert!(
         total_after < initial_adults + initial_juveniles,
         "expected some deaths: before={}, after={total_after}",
@@ -1141,10 +1240,10 @@ fn test_shrimp_death_detritus_amount_matches_expected_body_mass() {
     state.detritus.fine_detritus_g_total = 0.0;
 
     // 10 adults, no juveniles, no reserve (simplifies accounting)
-    state.animal.adults_count = 10;
-    state.animal.juveniles_count = 0;
-    state.animal.reserve_g = 0.0;
-    state.animal.condition_index = 0.8;
+    state.animal.adult.count = 10;
+    state.animal.juvenile.count = 0;
+    state.animal.adult.reserve_g = 0.0;
+    state.animal.adult.condition_index = 0.8;
     state.animal.molt_stress_index = 0.1;
 
     // Force guaranteed death: set base mortality to 1.0 (every shrimp dies)
@@ -1176,7 +1275,7 @@ fn test_shrimp_death_detritus_amount_matches_expected_body_mass() {
     step_daily_shrimp(&mut state);
 
     // All 10 adults should be dead (base mortality capped at 0.5, so up to 5 die per day)
-    let dead_count = 10 - state.animal.adults_count;
+    let dead_count = 10 - state.animal.adult.count;
     assert!(dead_count > 0, "expected some shrimp deaths");
 
     // Expected detritus from dead bodies (no reserve contribution since reserve_g = 0)
@@ -1248,9 +1347,9 @@ fn test_high_mortality_200_hours_conserves_n_c_and_accumulates_detritus() -> Res
     state.detritus.particulate_organics_g_total = 0.5;
 
     // Large population under stress
-    state.animal.adults_count = 30;
-    state.animal.juveniles_count = 20;
-    state.animal.condition_index = 0.5;
+    state.animal.adult.count = 30;
+    state.animal.juvenile.count = 20;
+    state.animal.adult.condition_index = 0.5;
     state.animal.molt_stress_index = 0.3;
 
     // Disable plants to simplify (they have their own conservation tests)
@@ -1289,7 +1388,7 @@ fn test_high_mortality_200_hours_conserves_n_c_and_accumulates_detritus() -> Res
 
     let initial_total_n = state.total_nitrogen();
     let initial_total_c = state.total_carbon();
-    let initial_population = state.animal.adults_count + state.animal.juveniles_count;
+    let initial_population = state.animal.adult.count + state.animal.juvenile.count;
     let initial_total_particulate_detritus =
         state.detritus.particulate_organics_g_total + state.detritus.fine_detritus_g_total;
 
@@ -1329,7 +1428,7 @@ fn test_high_mortality_200_hours_conserves_n_c_and_accumulates_detritus() -> Res
     }
 
     let final_state = engine.full_state();
-    let final_population = final_state.animal.adults_count + final_state.animal.juveniles_count;
+    let final_population = final_state.animal.adult.count + final_state.animal.juvenile.count;
 
     // Population should have declined under high-stress conditions
     assert!(
@@ -1340,6 +1439,115 @@ fn test_high_mortality_200_hours_conserves_n_c_and_accumulates_detritus() -> Res
     assert!(
         max_total_particulate_detritus > initial_total_particulate_detritus,
         "expected carcass routing to increase particulate detritus at some checkpoint: initial={initial_total_particulate_detritus}, max={max_total_particulate_detritus}"
+    );
+
+    Ok(())
+}
+
+#[test]
+fn test_weekly_trim_and_remove_exports_nutrients_over_500_hours() -> Result<(), SimError> {
+    let mut state = TankState::new(SimSeed(9_020));
+    state.geometry.length_cm = 60.0;
+    state.geometry.width_cm = 30.0;
+    state.geometry.height_cm = 35.0;
+    state.geometry.fill_height_cm = 30.0;
+    state.water = WaterState::default_for_volume_l(state.water_volume_l());
+    state.water.temperature_c = 25.0;
+    state.environment.ambient_temp_c = 25.0;
+
+    let vol = state.water_volume_l();
+    state.water.ammonia_total_mg_n_total = 1.0;
+    state.water.nitrite_mg_n_total = 0.5;
+    state.water.nitrate_mg_n_total = 20.0;
+    state.water.dissolved_oxygen_mg_total = 8.0 * vol;
+    state.water.dissolved_inorganic_carbon_mg_c_total = 10.0 * vol;
+    state.water.dissolved_organic_carbon_mg_c_total = 5.0;
+    state.water.dissolved_organic_nitrogen_mg_n_total = 2.0;
+    state.water.calcium_mg_total = 40.0 * vol;
+    state.water.magnesium_mg_total = 10.0 * vol;
+    state.water.alkalinity_meq_total = 4.0 * vol;
+    state.water.bicarbonate_mg_total = 150.0 * vol;
+    state.water.phosphate_mg_p_total = 2.0;
+
+    state.plant_guilds = vec![
+        PlantGuildState {
+            biomass_g: 8.0,
+            ..PlantGuildState::default()
+        },
+        PlantGuildState {
+            biomass_g: 6.0,
+            ..PlantGuildState::default()
+        },
+        PlantGuildState {
+            biomass_g: 4.0,
+            ..PlantGuildState::default()
+        },
+    ];
+
+    state.animal.adult.count = 5;
+    state.animal.juvenile.count = 0;
+    state.animal.berried_females_count = 0;
+    state.algae.periphyton_biomass_g = 1.0;
+    state.algae.suspended_biomass_g = 0.2;
+    state.detritus.fine_detritus_g_total = 0.5;
+    state.detritus.particulate_organics_g_total = 0.2;
+    state.microfauna.population_index = 0.0;
+    state.microfauna.grazing_pressure_index = 0.0;
+
+    state.hardware.light.enabled = true;
+    state.hardware.light.intensity_index = 0.8;
+    state.hardware.light.photoperiod_hours = 10.0;
+    state.hardware.aeration.enabled = false;
+
+    state.process_params = ProcessParams::default();
+    state.process_params.reaeration_kla_base = 0.0;
+    state.process_params.aeration_kla_boost = 0.0;
+    state.hardware.filter.flow_lph = 0.0;
+
+    state.substrate_layers[0].nutrient_store_mg_n_total = 20.0;
+    state.substrate_layers[0].nutrient_store_mg_p_total = 5.0;
+    state.reseed_stability_tracker();
+
+    let initial_total_n = state.total_nitrogen();
+    let mut cumulative_exported_n_mg = 0.0;
+
+    let mut engine = Engine::from_parts(state, vec![]);
+    engine.enable_budget_tracking();
+
+    let trim_interval = 168;
+    let trim_fraction = 0.25;
+    for hour in 1..=500 {
+        if hour % trim_interval == 0 {
+            let trimmed_n_mg: f64 = engine
+                .full_state()
+                .plant_guilds
+                .iter()
+                .map(|p| tank_core::plant_nitrogen_mg(p.biomass_g * trim_fraction))
+                .sum();
+            cumulative_exported_n_mg += trimmed_n_mg;
+
+            engine.apply_action(PlayerAction::TrimPlantsAndRemove {
+                fraction: trim_fraction,
+            })?;
+        }
+        engine.step_hours(1)?;
+    }
+
+    let final_total_n = engine.full_state().total_nitrogen();
+
+    assert!(
+        cumulative_exported_n_mg > 1.0,
+        "expected non-trivial nutrient export, got {cumulative_exported_n_mg:.4} mg N"
+    );
+    assert!(
+        final_total_n < initial_total_n,
+        "total N should decrease with trim-and-remove: initial={initial_total_n:.4}, final={final_total_n:.4}"
+    );
+
+    let actual_decrease = initial_total_n - final_total_n;
+    assert!(
+        (actual_decrease - cumulative_exported_n_mg).abs() < 2.0,
+        "N decrease ({actual_decrease:.4} mg) should be close to cumulative export ({cumulative_exported_n_mg:.4} mg)"
     );
 
     Ok(())

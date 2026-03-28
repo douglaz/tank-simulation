@@ -14,6 +14,7 @@ fn helper_state() -> TankState {
         glass_thickness_mm: 5.0,
         open_top: true,
         lid_exchange_factor: 0.25,
+        hardscape_area_cm2: 0.0,
     };
     state.substrate_layers = vec![SubstrateLayerState {
         kind: SubstrateKind::InertSand,
@@ -38,7 +39,11 @@ fn assert_close(actual: f64, expected: f64) {
 }
 
 fn expected_gh_d(calcium_mg_per_l: f64, magnesium_mg_per_l: f64) -> f64 {
-    ((2.497 * calcium_mg_per_l) + (4.118 * magnesium_mg_per_l)) / 17.848
+    // Use the same molar-mass-based conversion as the library code
+    // (CaCO3 = 100.0869 g/mol, Ca = 40.078 g/mol, Mg = 24.305 g/mol).
+    let ca_as_caco3 = calcium_mg_per_l * (100.0869 / 40.078);
+    let mg_as_caco3 = magnesium_mg_per_l * (100.0869 / 24.305);
+    (ca_as_caco3 + mg_as_caco3) / 17.848
 }
 
 fn expected_kh_d(alkalinity_meq_per_l: f64) -> f64 {
@@ -148,6 +153,7 @@ fn helpers_remain_stable_for_very_large_tanks() {
         glass_thickness_mm: 12.0,
         open_top: true,
         lid_exchange_factor: 0.25,
+        hardscape_area_cm2: 0.0,
     };
     state.substrate_layers = vec![SubstrateLayerState {
         depth_cm: 10.0,
@@ -195,6 +201,7 @@ fn geometry_water_constructors_use_net_water_volume() {
         glass_thickness_mm: 5.0,
         open_top: true,
         lid_exchange_factor: 0.25,
+        hardscape_area_cm2: 0.0,
     };
     let substrate_depth_cm = 2.0;
     let net_volume_l = geometry.water_volume_l_with_substrate_depth(substrate_depth_cm);
@@ -329,6 +336,7 @@ proptest! {
             glass_thickness_mm: 5.0,
             open_top: true,
             lid_exchange_factor: 0.25,
+            hardscape_area_cm2: 0.0,
         };
         state.substrate_layers = vec![SubstrateLayerState {
             depth_cm: substrate_depth_cm,

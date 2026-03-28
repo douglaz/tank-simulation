@@ -7,6 +7,8 @@ use super::{
 
 /// Average wet mass of one adult shrimp (grams).
 pub const ADULT_SHRIMP_BIOMASS_G: f64 = 0.12;
+/// Average wet mass of one sub-adult shrimp (grams).
+pub const SUB_ADULT_SHRIMP_BIOMASS_G: f64 = 0.08;
 /// Average wet mass of one juvenile shrimp (grams).
 pub const JUVENILE_SHRIMP_BIOMASS_G: f64 = 0.05;
 
@@ -118,8 +120,8 @@ pub struct BudgetComponent {
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) struct BudgetSnapshot {
     pub(crate) totals: BudgetTotals,
-    nitrogen_components: [BudgetComponent; 18],
-    carbon_components: [BudgetComponent; 15],
+    nitrogen_components: [BudgetComponent; 19],
+    carbon_components: [BudgetComponent; 16],
 }
 
 impl BudgetSnapshot {
@@ -203,7 +205,7 @@ impl BudgetLedger {
 /// When adding a new explicit nitrogen-bearing field, update this function in
 /// the same change. If the field uses a non-standard name, also extend the
 /// budget-path discovery rules used by the coverage test.
-pub fn nitrogen_budget_components(state: &TankState) -> [BudgetComponent; 18] {
+pub fn nitrogen_budget_components(state: &TankState) -> [BudgetComponent; 19] {
     let n_to_c_ratio = state.process_params.feed_n_to_c_ratio;
     let substrate_n_mg: f64 = state
         .substrate_layers
@@ -272,24 +274,35 @@ pub fn nitrogen_budget_components(state: &TankState) -> [BudgetComponent; 18] {
             amount_mg: live_biomass_nitrogen_mg(state.microbe.comammox_biomass_g, n_to_c_ratio),
         },
         BudgetComponent {
-            label: "animal.adults_count",
+            label: "animal.adult.count",
             amount_mg: shrimp_nitrogen_mg(
-                state.animal.adults_count,
+                state.animal.adult.count,
+                0,
                 0,
                 state.shrimp_params.body_nitrogen_mg_per_g_wet_mass,
             ),
         },
         BudgetComponent {
-            label: "animal.juveniles_count",
+            label: "animal.sub_adult.count",
             amount_mg: shrimp_nitrogen_mg(
                 0,
-                state.animal.juveniles_count,
+                state.animal.sub_adult.count,
+                0,
+                state.shrimp_params.body_nitrogen_mg_per_g_wet_mass,
+            ),
+        },
+        BudgetComponent {
+            label: "animal.juvenile.count",
+            amount_mg: shrimp_nitrogen_mg(
+                0,
+                0,
+                state.animal.juvenile.count,
                 state.shrimp_params.body_nitrogen_mg_per_g_wet_mass,
             ),
         },
         BudgetComponent {
             label: "animal.reserve_g",
-            amount_mg: detritus_nitrogen_mg(state.animal.reserve_g, n_to_c_ratio),
+            amount_mg: detritus_nitrogen_mg(state.animal.total_reserve_g(), n_to_c_ratio),
         },
         BudgetComponent {
             label: "microfauna.reserve_g",
@@ -317,7 +330,7 @@ pub fn nitrogen_budget_components(state: &TankState) -> [BudgetComponent; 18] {
 /// When adding a new explicit carbon-bearing field, update this function in the
 /// same change. If the field uses a non-standard name, also extend the
 /// budget-path discovery rules used by the coverage test.
-pub fn carbon_budget_components(state: &TankState) -> [BudgetComponent; 15] {
+pub fn carbon_budget_components(state: &TankState) -> [BudgetComponent; 16] {
     let n_to_c_ratio = state.process_params.feed_n_to_c_ratio;
     let plant_c_mg: f64 = state
         .plant_guilds
@@ -369,24 +382,35 @@ pub fn carbon_budget_components(state: &TankState) -> [BudgetComponent; 15] {
             amount_mg: live_biomass_carbon_mg(state.microbe.comammox_biomass_g, n_to_c_ratio),
         },
         BudgetComponent {
-            label: "animal.adults_count",
+            label: "animal.adult.count",
             amount_mg: shrimp_carbon_mg(
-                state.animal.adults_count,
+                state.animal.adult.count,
+                0,
                 0,
                 state.shrimp_params.body_carbon_mg_per_g_wet_mass,
             ),
         },
         BudgetComponent {
-            label: "animal.juveniles_count",
+            label: "animal.sub_adult.count",
             amount_mg: shrimp_carbon_mg(
                 0,
-                state.animal.juveniles_count,
+                state.animal.sub_adult.count,
+                0,
+                state.shrimp_params.body_carbon_mg_per_g_wet_mass,
+            ),
+        },
+        BudgetComponent {
+            label: "animal.juvenile.count",
+            amount_mg: shrimp_carbon_mg(
+                0,
+                0,
+                state.animal.juvenile.count,
                 state.shrimp_params.body_carbon_mg_per_g_wet_mass,
             ),
         },
         BudgetComponent {
             label: "animal.reserve_g",
-            amount_mg: detritus_carbon_mg(state.animal.reserve_g, n_to_c_ratio),
+            amount_mg: detritus_carbon_mg(state.animal.total_reserve_g(), n_to_c_ratio),
         },
         BudgetComponent {
             label: "microfauna.reserve_g",
@@ -468,8 +492,9 @@ pub fn live_biomass_detrital_mass_g(biomass_g: f64, n_to_c_ratio: f64) -> f64 {
         / 1000.0
 }
 
-pub fn shrimp_biomass_g(adults_count: u32, juveniles_count: u32) -> f64 {
+pub fn shrimp_biomass_g(adults_count: u32, sub_adult_count: u32, juveniles_count: u32) -> f64 {
     (f64::from(adults_count) * ADULT_SHRIMP_BIOMASS_G)
+        + (f64::from(sub_adult_count) * SUB_ADULT_SHRIMP_BIOMASS_G)
         + (f64::from(juveniles_count) * JUVENILE_SHRIMP_BIOMASS_G)
 }
 
@@ -505,22 +530,24 @@ pub fn shrimp_body_detrital_mass_g(
 
 pub fn shrimp_nitrogen_mg(
     adults_count: u32,
+    sub_adult_count: u32,
     juveniles_count: u32,
     body_nitrogen_mg_per_g_wet_mass: f64,
 ) -> f64 {
     shrimp_body_nitrogen_mg(
-        shrimp_biomass_g(adults_count, juveniles_count),
+        shrimp_biomass_g(adults_count, sub_adult_count, juveniles_count),
         body_nitrogen_mg_per_g_wet_mass,
     )
 }
 
 pub fn shrimp_carbon_mg(
     adults_count: u32,
+    sub_adult_count: u32,
     juveniles_count: u32,
     body_carbon_mg_per_g_wet_mass: f64,
 ) -> f64 {
     shrimp_body_carbon_mg(
-        shrimp_biomass_g(adults_count, juveniles_count),
+        shrimp_biomass_g(adults_count, sub_adult_count, juveniles_count),
         body_carbon_mg_per_g_wet_mass,
     )
 }

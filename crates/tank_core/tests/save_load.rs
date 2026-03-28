@@ -6,6 +6,69 @@ use tank_core::{
     APP_VERSION, LIVE_BIOMASS_ORGANIC_FRACTION_G_PER_G, SCHEMA_VERSION,
 };
 
+fn legacy_pre_stage_state_json(
+    state: &TankState,
+    adults_count: u32,
+    juveniles_count: u32,
+    reserve_g: Option<f64>,
+    condition_index: f64,
+    maturation_accum: f64,
+) -> serde_json::Value {
+    let mut state_json = serde_json::to_value(state).expect("serialize legacy state");
+    let state_obj = state_json.as_object_mut().expect("state json object");
+    state_obj.remove("habitat_registry");
+    state_obj
+        .get_mut("geometry")
+        .and_then(serde_json::Value::as_object_mut)
+        .expect("geometry object")
+        .remove("hardscape_area_cm2");
+    state_obj
+        .get_mut("hardware")
+        .and_then(serde_json::Value::as_object_mut)
+        .expect("hardware object")
+        .get_mut("filter")
+        .and_then(serde_json::Value::as_object_mut)
+        .expect("filter object")
+        .remove("media_area_cm2");
+
+    let mut animal = serde_json::Map::new();
+    animal.insert("adults_count".to_string(), serde_json::json!(adults_count));
+    animal.insert(
+        "juveniles_count".to_string(),
+        serde_json::json!(juveniles_count),
+    );
+    animal.insert(
+        "condition_index".to_string(),
+        serde_json::json!(condition_index),
+    );
+    animal.insert(
+        "maturation_accum".to_string(),
+        serde_json::json!(maturation_accum),
+    );
+    animal.insert(
+        "berried_females_count".to_string(),
+        serde_json::json!(state.animal.berried_females_count),
+    );
+    animal.insert(
+        "molt_stress_index".to_string(),
+        serde_json::json!(state.animal.molt_stress_index),
+    );
+    animal.insert(
+        "reproductive_readiness_index".to_string(),
+        serde_json::json!(state.animal.reproductive_readiness_index),
+    );
+    animal.insert(
+        "egg_progress_days".to_string(),
+        serde_json::json!(state.animal.egg_progress_days),
+    );
+    if let Some(reserve_g) = reserve_g {
+        animal.insert("reserve_g".to_string(), serde_json::json!(reserve_g));
+    }
+    state_obj.insert("animal".to_string(), serde_json::Value::Object(animal));
+
+    state_json
+}
+
 #[test]
 fn save_load_roundtrip() -> Result<(), tank_core::SimError> {
     let mut engine = Engine::new(SimSeed(42));
@@ -166,11 +229,12 @@ fn legacy_schema_v2_saves_are_migrated_to_net_water_volume() -> Result<(), tank_
     legacy_state.water.ammonia_total_mg_n_total = 1.5 * gross_volume_l;
     legacy_state.water.nitrate_mg_n_total = 3.0 * gross_volume_l;
     legacy_state.water.phosphate_mg_p_total = 0.4 * gross_volume_l;
+    let state_json = legacy_pre_stage_state_json(&legacy_state, 0, 0, None, 0.8, 0.0);
 
     let json = serde_json::json!({
         "schema_version": 2,
         "app_version": APP_VERSION,
-        "state": legacy_state,
+        "state": state_json,
         "queued_actions": [],
     })
     .to_string();
@@ -199,7 +263,7 @@ fn legacy_schema_v2_saves_without_tracker_reseed_stability_baselines(
     legacy_state.water.calcium_mg_total = 34.0 * gross_volume_l;
     legacy_state.water.magnesium_mg_total = 9.0 * gross_volume_l;
 
-    let mut state_json = serde_json::to_value(&legacy_state).expect("serialize legacy state");
+    let mut state_json = legacy_pre_stage_state_json(&legacy_state, 0, 0, None, 0.8, 0.0);
     state_json
         .as_object_mut()
         .expect("state json object")
@@ -237,11 +301,12 @@ fn legacy_schema_v2_saves_with_unseeded_tracker_reseed_stability_baselines(
     let gross_volume_l = legacy_state.geometry.gross_water_volume_l();
     legacy_state.water = WaterState::default_for_volume_l(gross_volume_l);
     legacy_state.stability_tracker = StabilityTracker::default();
+    let state_json = legacy_pre_stage_state_json(&legacy_state, 0, 0, None, 0.8, 0.0);
 
     let json = serde_json::json!({
         "schema_version": 2,
         "app_version": APP_VERSION,
-        "state": legacy_state,
+        "state": state_json,
         "queued_actions": [],
     })
     .to_string();
@@ -273,26 +338,18 @@ fn legacy_schema_v2_saves_with_unseeded_tracker_reseed_stability_baselines(
 #[test]
 fn legacy_schema_v3_saves_seed_reserve_from_existing_shrimp_biomass() -> Result<(), SimError> {
     let legacy_state = TankState::new(SimSeed(103));
-    let mut state_json = serde_json::to_value(&legacy_state).expect("serialize legacy state");
-    let state_obj = state_json.as_object_mut().expect("state json object");
-    state_obj
-        .get_mut("animal")
-        .and_then(serde_json::Value::as_object_mut)
-        .expect("animal object")
-        .insert("adults_count".to_string(), serde_json::json!(30));
-    state_obj
-        .get_mut("animal")
-        .and_then(serde_json::Value::as_object_mut)
-        .expect("animal object")
-        .insert("juveniles_count".to_string(), serde_json::json!(20));
-
-    state_obj
+    let mut state_json = legacy_pre_stage_state_json(&legacy_state, 30, 20, None, 0.8, 0.0);
+    state_json
+        .as_object_mut()
+        .expect("state json object")
         .get_mut("animal")
         .and_then(serde_json::Value::as_object_mut)
         .expect("animal object")
         .remove("reserve_g");
 
-    let process_obj = state_obj
+    let process_obj = state_json
+        .as_object_mut()
+        .expect("state json object")
         .get_mut("process_params")
         .and_then(serde_json::Value::as_object_mut)
         .expect("process params object");
@@ -316,10 +373,10 @@ fn legacy_schema_v3_saves_seed_reserve_from_existing_shrimp_biomass() -> Result<
 
     let migrated = SaveFile::from_json(&json)?;
     let defaults = ProcessParams::default();
-    let expected_reserve_g = shrimp_biomass_g(30, 20) * LIVE_BIOMASS_ORGANIC_FRACTION_G_PER_G;
+    let expected_reserve_g = shrimp_biomass_g(30, 0, 20) * LIVE_BIOMASS_ORGANIC_FRACTION_G_PER_G;
     assert_eq!(migrated.schema_version, SCHEMA_VERSION);
     assert!(
-        (migrated.state.animal.reserve_g - expected_reserve_g).abs() < 1e-12,
+        (migrated.state.animal.total_reserve_g() - expected_reserve_g).abs() < 1e-12,
         "legacy reserve should be reconstructed from serialized shrimp biomass"
     );
     assert_eq!(
@@ -353,6 +410,89 @@ fn legacy_schema_v3_saves_seed_reserve_from_existing_shrimp_biomass() -> Result<
     );
 
     let _engine = migrated.into_engine()?;
+    Ok(())
+}
+
+#[test]
+fn legacy_schema_v4_saves_preserve_trim_plants_as_leave_cuttings() -> Result<(), SimError> {
+    let mut legacy_state = TankState::new(SimSeed(110));
+    legacy_state.animal.berried_females_count = 1;
+    legacy_state.animal.molt_stress_index = 0.25;
+    legacy_state.animal.reproductive_readiness_index = 0.6;
+    legacy_state.animal.egg_progress_days = 4.0;
+
+    let mut state_json = serde_json::to_value(&legacy_state).expect("serialize legacy state");
+    let state_obj = state_json.as_object_mut().expect("state json object");
+    state_obj.remove("habitat_registry");
+    state_obj
+        .get_mut("geometry")
+        .and_then(serde_json::Value::as_object_mut)
+        .expect("geometry object")
+        .remove("hardscape_area_cm2");
+    state_obj
+        .get_mut("hardware")
+        .and_then(serde_json::Value::as_object_mut)
+        .expect("hardware object")
+        .get_mut("filter")
+        .and_then(serde_json::Value::as_object_mut)
+        .expect("filter object")
+        .remove("media_area_cm2");
+    state_obj.insert(
+        "animal".to_string(),
+        serde_json::json!({
+            "adults_count": 4,
+            "juveniles_count": 7,
+            "condition_index": 0.65,
+            "reserve_g": 1.2,
+            "maturation_accum": 0.35,
+            "berried_females_count": legacy_state.animal.berried_females_count,
+            "molt_stress_index": legacy_state.animal.molt_stress_index,
+            "reproductive_readiness_index": legacy_state.animal.reproductive_readiness_index,
+            "egg_progress_days": legacy_state.animal.egg_progress_days,
+        }),
+    );
+
+    let json = serde_json::json!({
+        "schema_version": 4,
+        "app_version": APP_VERSION,
+        "state": state_json,
+        "queued_actions": [
+            { "TrimPlants": { "fraction": 0.3 } },
+            { "Feed": { "grams": 1.0 } },
+            { "TrimPlants": { "fraction": 0.5 } },
+        ],
+    })
+    .to_string();
+
+    let migrated = SaveFile::from_json(&json)?;
+    assert_eq!(migrated.schema_version, SCHEMA_VERSION);
+    assert_eq!(migrated.state.animal.adult.count, 4);
+    assert_eq!(migrated.state.animal.juvenile.count, 7);
+    assert_eq!(migrated.state.animal.sub_adult.count, 0);
+    assert_eq!(migrated.state.animal.berried_females_count, 1);
+    assert!(!migrated.state.habitat_registry.is_empty());
+    assert_eq!(
+        migrated.queued_actions,
+        vec![
+            PlayerAction::TrimPlantsAndLeaveCuttings { fraction: 0.3 },
+            PlayerAction::Feed { grams: 1.0 },
+            PlayerAction::TrimPlantsAndLeaveCuttings { fraction: 0.5 },
+        ]
+    );
+
+    let engine = migrated.into_engine()?;
+    let actions = engine.queued_actions();
+    assert_eq!(actions.len(), 3);
+    assert_eq!(
+        actions[0],
+        PlayerAction::TrimPlantsAndLeaveCuttings { fraction: 0.3 }
+    );
+    assert_eq!(actions[1], PlayerAction::Feed { grams: 1.0 });
+    assert_eq!(
+        actions[2],
+        PlayerAction::TrimPlantsAndLeaveCuttings { fraction: 0.5 }
+    );
+
     Ok(())
 }
 
@@ -514,11 +654,12 @@ fn migration_chain_applies_v2_to_current() -> Result<(), SimError> {
     let gross_volume_l = legacy_state.geometry.gross_water_volume_l();
     legacy_state.water = WaterState::default_for_volume_l(gross_volume_l);
     legacy_state.water.ammonia_total_mg_n_total = 2.0 * gross_volume_l;
+    let state_json = legacy_pre_stage_state_json(&legacy_state, 0, 0, None, 0.8, 0.0);
 
     let json = serde_json::json!({
         "schema_version": 2,
         "app_version": APP_VERSION,
-        "state": legacy_state,
+        "state": state_json,
         "queued_actions": [],
     })
     .to_string();
@@ -536,7 +677,7 @@ fn migration_chain_applies_v2_to_current() -> Result<(), SimError> {
 #[test]
 fn malformed_v4_save_with_negative_reserve_is_rejected() -> Result<(), SimError> {
     let mut state = TankState::new(SimSeed(101));
-    state.animal.reserve_g = -0.01;
+    state.animal.adult.reserve_g = -0.01;
 
     let json = serde_json::json!({
         "schema_version": SCHEMA_VERSION,
@@ -552,7 +693,7 @@ fn malformed_v4_save_with_negative_reserve_is_rejected() -> Result<(), SimError>
     assert_eq!(
         err,
         SimError::InvariantViolation {
-            field: "animal.reserve_g",
+            field: "animal.adult.reserve_g",
             value: -0.01,
         }
     );

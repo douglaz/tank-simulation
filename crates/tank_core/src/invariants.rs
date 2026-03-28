@@ -28,11 +28,17 @@ pub fn enforce_invariants(state: &mut TankState) -> Result<(), SimError> {
     state.microfauna.population_index = state.microfauna.population_index.clamp(0.0, 1.0);
     state.microfauna.grazing_pressure_index =
         state.microfauna.grazing_pressure_index.clamp(0.0, 1.0);
-    state.animal.condition_index = state.animal.condition_index.clamp(0.0, 1.0);
+    state.animal.adult.condition_index = state.animal.adult.condition_index.clamp(0.0, 1.0);
+    state.animal.sub_adult.condition_index = state.animal.sub_adult.condition_index.clamp(0.0, 1.0);
+    state.animal.juvenile.condition_index = state.animal.juvenile.condition_index.clamp(0.0, 1.0);
     state.animal.molt_stress_index = state.animal.molt_stress_index.clamp(0.0, 1.0);
     state.animal.reproductive_readiness_index =
         state.animal.reproductive_readiness_index.clamp(0.0, 1.0);
+    state.animal.molt_readiness = state.animal.molt_readiness.clamp(0.0, 1.0);
+    state.animal.failed_molt_accum = state.animal.failed_molt_accum.clamp(0.0, 1.0);
     state.animal.daily_food_consumed_g = state.animal.daily_food_consumed_g.max(0.0);
+    state.animal.spawn_progress_accum = state.animal.spawn_progress_accum.clamp(-1.0, 1.0);
+    state.animal.hatch_success_carry = state.animal.hatch_success_carry.clamp(-1.0, 1.0);
     state.animal.clamp_berried_to_adults();
     state.animal.egg_progress_days = state.animal.egg_progress_days.max(0.0);
     state.animal.egg_cohorts.retain(|c| c.count > 0);
@@ -49,6 +55,12 @@ pub fn enforce_invariants(state: &mut TankState) -> Result<(), SimError> {
         layer.detritus_trapping_index = layer.detritus_trapping_index.clamp(0.0, 1.0);
         layer.low_oxygen_tendency_index = layer.low_oxygen_tendency_index.clamp(0.0, 1.0);
         layer.grazing_surface_index = layer.grazing_surface_index.clamp(0.0, 1.0);
+    }
+    for habitat in &mut state.habitat_registry {
+        habitat.colonizable_area_cm2 = habitat.colonizable_area_cm2.max(0.0);
+        habitat.flow_exposure = habitat.flow_exposure.clamp(0.0, 1.0);
+        habitat.oxygen_exposure = habitat.oxygen_exposure.clamp(0.0, 1.0);
+        habitat.light_exposure = habitat.light_exposure.clamp(0.0, 1.0);
     }
 
     if state.event_log.len() > 200 {
@@ -158,7 +170,12 @@ fn validate_invariants_inner(state: &TankState) -> Result<(), SimError> {
             value: state.geometry.fill_height_cm,
         });
     }
-    check_non_negative("animal.reserve_g", state.animal.reserve_g)?;
+    check_non_negative("animal.adult.reserve_g", state.animal.adult.reserve_g)?;
+    check_non_negative(
+        "animal.sub_adult.reserve_g",
+        state.animal.sub_adult.reserve_g,
+    )?;
+    check_non_negative("animal.juvenile.reserve_g", state.animal.juvenile.reserve_g)?;
 
     // Process parameters: reject negative coefficients that would produce
     // nonsensical physics (negative heat transfer, negative reaeration, etc.).

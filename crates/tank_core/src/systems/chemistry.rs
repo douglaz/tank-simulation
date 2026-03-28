@@ -1,6 +1,6 @@
 use crate::types::{
     BudgetDelta, ElementBudget, TankState, WaterState, ADULT_SHRIMP_BIOMASS_G,
-    JUVENILE_SHRIMP_BIOMASS_G,
+    JUVENILE_SHRIMP_BIOMASS_G, SUB_ADULT_SHRIMP_BIOMASS_G,
 };
 use tracing::debug;
 
@@ -42,6 +42,19 @@ pub fn co2_sat_mg_c_per_l(temperature_c: f64) -> f64 {
     let co2_mol_per_l = kh * pco2_atm;
     // Convert mol CO2/L → mg C/L (molar mass of C = 12 g/mol = 12 000 mg/mol).
     co2_mol_per_l * 12_000.0
+}
+
+/// Volumetric gas-transfer coefficient K_LA for CO2 (h⁻¹).
+///
+/// Derived from the O2 K_LA by applying the Euler stability cap first (same
+/// cap the O2 reaeration path uses), then scaling by the square root of the
+/// diffusion-coefficient ratio `(D_CO2 / D_O2)^0.5 ≈ 0.91`.
+///
+/// Capping before scaling preserves the physical CO2/O2 ratio at all aeration
+/// levels.  Since 0.91 < 1.0 the result is always below the Euler limit.
+pub fn compute_co2_kla(state: &TankState) -> f64 {
+    let k_la_o2 = crate::systems::dissolved_oxygen::compute_o2_kla(state);
+    k_la_o2.min(1.0) * KLA_CO2_TO_O2_RATIO
 }
 
 // ---------------------------------------------------------------------------
@@ -487,10 +500,10 @@ pub fn resolve_carbonate_state(water: &mut WaterState, volume_l: f64) {
 // NH3 speciation (unchanged)
 // ---------------------------------------------------------------------------
 
-pub fn compute_nh3_mg_l(tan_mg_l: f64, ph: f64, temp_c: f64) -> f64 {
+pub fn compute_nh3_mg_n_per_l(tan_mg_n_per_l: f64, ph: f64, temp_c: f64) -> f64 {
     let pka = 0.09018 + 2729.92 / (273.2 + temp_c);
     let fraction_nh3 = 1.0 / (1.0 + 10.0_f64.powf(pka - ph));
-    tan_mg_l * fraction_nh3
+    tan_mg_n_per_l * fraction_nh3
 }
 
 // ---------------------------------------------------------------------------
@@ -563,8 +576,7 @@ fn hourly_chemistry_terms(state: &TankState, light_on: bool) -> Option<HourlyChe
     );
     let co2_current_mg_c_per_l = eq.co2_aq_mmol_per_l * 12.0;
     let co2_eq_mg_c_per_l = co2_sat_mg_c_per_l(state.water.temperature_c);
-    let k_la_o2 = crate::systems::dissolved_oxygen::compute_o2_kla(state);
-    let k_la_co2 = (k_la_o2 * KLA_CO2_TO_O2_RATIO).min(1.0);
+    let k_la_co2 = compute_co2_kla(state);
     let co2_exchange_dic_mg = k_la_co2 * (co2_eq_mg_c_per_l - co2_current_mg_c_per_l) * volume_l;
 
     Some(HourlyChemistryTerms {
@@ -603,8 +615,9 @@ pub(crate) fn respiring_biomass_g(state: &TankState) -> f64 {
         + state.microbe.ammonia_oxidizer_biomass_g
         + state.microbe.nitrite_oxidizer_biomass_g
         + state.microbe.comammox_biomass_g;
-    let shrimp_biomass_g = (f64::from(state.animal.adults_count) * ADULT_SHRIMP_BIOMASS_G)
-        + (f64::from(state.animal.juveniles_count) * JUVENILE_SHRIMP_BIOMASS_G);
+    let shrimp_biomass_g = (f64::from(state.animal.adult.count) * ADULT_SHRIMP_BIOMASS_G)
+        + (f64::from(state.animal.sub_adult.count) * SUB_ADULT_SHRIMP_BIOMASS_G)
+        + (f64::from(state.animal.juvenile.count) * JUVENILE_SHRIMP_BIOMASS_G);
 
     plant_biomass_g + algae_biomass_g + microbe_biomass_g + shrimp_biomass_g
 }
