@@ -1,4 +1,4 @@
-use tank_core::SimSeed;
+use tank_core::{compute_habitat_registry, SimSeed};
 
 #[test]
 fn nano_cycle_materializes_correctly() {
@@ -101,6 +101,20 @@ fn warm_room_materializes_with_high_ambient() {
 }
 
 #[test]
+fn materialized_scenarios_preserve_total_shrimp_maturation_days() {
+    let state = tank_scenarios::seeded_state(SimSeed(45), "nano_cycle")
+        .expect("nano_cycle should materialize");
+
+    let total_stage_days =
+        state.shrimp_params.juvenile_to_subadult_days + state.shrimp_params.subadult_to_adult_days;
+    assert!(
+        (total_stage_days - state.process_params.shrimp_juvenile_maturation_days).abs()
+            < f64::EPSILON,
+        "scenario materialization should preserve the legacy total maturation schedule"
+    );
+}
+
+#[test]
 fn deterministic_materialization() {
     let state_a =
         tank_scenarios::seeded_state(SimSeed(99), "nano_cycle").expect("should materialize");
@@ -111,6 +125,14 @@ fn deterministic_materialization() {
         state_a, state_b,
         "Same seed + scenario must produce identical state"
     );
+}
+
+#[test]
+fn materialized_state_keeps_habitat_registry_current() {
+    let state = tank_scenarios::seeded_state(SimSeed(120), "medium_planted")
+        .expect("scenario should materialize");
+
+    assert_eq!(state.habitat_registry, compute_habitat_registry(&state));
 }
 
 #[test]
