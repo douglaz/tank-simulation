@@ -38,7 +38,7 @@ use std::path::PathBuf;
 
 use tank_core::{
     Engine, JsonLinesSink, PlayerAction, SimSeed, SimTracer, SimulationEngine, TankSnapshot,
-    TraceSink, Verbosity,
+    TankState, TraceSink, Verbosity,
 };
 use tank_scenarios::StartupOverrides;
 
@@ -72,7 +72,14 @@ pub struct Envelope {
     pub nitrate_mg_n_per_l_bounds: Option<(f64, f64)>,
     pub do_mg_l_bounds: Option<(f64, f64)>,
     pub shrimp_count_bounds: Option<(u32, u32)>,
+    pub juveniles_count_bounds: Option<(u32, u32)>,
+    pub berried_females_count_bounds: Option<(u32, u32)>,
+    pub shrimp_reproductive_readiness_bounds: Option<(f64, f64)>,
     pub plant_biomass_g_bounds: Option<(f64, f64)>,
+    pub algae_nuisance_bounds: Option<(f64, f64)>,
+    pub biofilter_maturity_bounds: Option<(f64, f64)>,
+    pub fast_stem_biomass_g_bounds: Option<(f64, f64)>,
+    pub periphyton_biomass_g_bounds: Option<(f64, f64)>,
 }
 
 impl Envelope {
@@ -116,8 +123,43 @@ impl Envelope {
         self
     }
 
+    pub fn juveniles_count(mut self, min: u32, max: u32) -> Self {
+        self.juveniles_count_bounds = Some((min, max));
+        self
+    }
+
+    pub fn berried_females_count(mut self, min: u32, max: u32) -> Self {
+        self.berried_females_count_bounds = Some((min, max));
+        self
+    }
+
+    pub fn shrimp_reproductive_readiness(mut self, min: f64, max: f64) -> Self {
+        self.shrimp_reproductive_readiness_bounds = Some((min, max));
+        self
+    }
+
     pub fn plant_biomass_g(mut self, min: f64, max: f64) -> Self {
         self.plant_biomass_g_bounds = Some((min, max));
+        self
+    }
+
+    pub fn algae_nuisance(mut self, min: f64, max: f64) -> Self {
+        self.algae_nuisance_bounds = Some((min, max));
+        self
+    }
+
+    pub fn biofilter_maturity(mut self, min: f64, max: f64) -> Self {
+        self.biofilter_maturity_bounds = Some((min, max));
+        self
+    }
+
+    pub fn fast_stem_biomass_g(mut self, min: f64, max: f64) -> Self {
+        self.fast_stem_biomass_g_bounds = Some((min, max));
+        self
+    }
+
+    pub fn periphyton_biomass_g(mut self, min: f64, max: f64) -> Self {
+        self.periphyton_biomass_g_bounds = Some((min, max));
         self
     }
 
@@ -179,11 +221,68 @@ impl Envelope {
                 violations.push(format!("shrimp count {} outside [{}, {}]", total, min, max));
             }
         }
+        if let Some((min, max)) = self.juveniles_count_bounds {
+            if snap.juveniles_count < min || snap.juveniles_count > max {
+                violations.push(format!(
+                    "juveniles {} outside [{}, {}]",
+                    snap.juveniles_count, min, max
+                ));
+            }
+        }
+        if let Some((min, max)) = self.berried_females_count_bounds {
+            if snap.berried_females_count < min || snap.berried_females_count > max {
+                violations.push(format!(
+                    "berried females {} outside [{}, {}]",
+                    snap.berried_females_count, min, max
+                ));
+            }
+        }
+        if let Some((min, max)) = self.shrimp_reproductive_readiness_bounds {
+            if snap.shrimp_reproductive_readiness < min || snap.shrimp_reproductive_readiness > max
+            {
+                violations.push(format!(
+                    "shrimp reproductive readiness {:.3} outside [{:.2}, {:.2}]",
+                    snap.shrimp_reproductive_readiness, min, max
+                ));
+            }
+        }
         if let Some((min, max)) = self.plant_biomass_g_bounds {
             if snap.total_plant_biomass_g < min || snap.total_plant_biomass_g > max {
                 violations.push(format!(
                     "plant biomass {:.3}g outside [{:.2}, {:.2}]",
                     snap.total_plant_biomass_g, min, max
+                ));
+            }
+        }
+        if let Some((min, max)) = self.algae_nuisance_bounds {
+            if snap.algae_nuisance_index < min || snap.algae_nuisance_index > max {
+                violations.push(format!(
+                    "algae nuisance {:.3} outside [{:.2}, {:.2}]",
+                    snap.algae_nuisance_index, min, max
+                ));
+            }
+        }
+        if let Some((min, max)) = self.biofilter_maturity_bounds {
+            if snap.biofilter_maturity_index < min || snap.biofilter_maturity_index > max {
+                violations.push(format!(
+                    "biofilter maturity {:.3} outside [{:.2}, {:.2}]",
+                    snap.biofilter_maturity_index, min, max
+                ));
+            }
+        }
+        if let Some((min, max)) = self.fast_stem_biomass_g_bounds {
+            if snap.fast_stem_biomass_g < min || snap.fast_stem_biomass_g > max {
+                violations.push(format!(
+                    "fast stem biomass {:.3}g outside [{:.2}, {:.2}]",
+                    snap.fast_stem_biomass_g, min, max
+                ));
+            }
+        }
+        if let Some((min, max)) = self.periphyton_biomass_g_bounds {
+            if snap.periphyton_biomass_g < min || snap.periphyton_biomass_g > max {
+                violations.push(format!(
+                    "periphyton biomass {:.4}g outside [{:.3}, {:.3}]",
+                    snap.periphyton_biomass_g, min, max
                 ));
             }
         }
@@ -254,28 +353,6 @@ impl From<tank_data::PresetError> for HarnessError {
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::Envelope;
-    use tank_core::{SimSeed, TankSnapshot, TankState};
-
-    #[test]
-    fn shrimp_envelope_uses_total_population_count() {
-        let mut state = TankState::new(SimSeed(8_001));
-        state.animal.adult.count = 2;
-        state.animal.sub_adult.count = 3;
-        state.animal.juvenile.count = 1;
-        let snapshot = TankSnapshot::from_state(&state);
-
-        let violations = Envelope::default().shrimp_count(6, 6).check(&snapshot);
-
-        assert!(
-            violations.is_empty(),
-            "unexpected violations: {violations:?}"
-        );
-    }
-}
-
 // ---------------------------------------------------------------------------
 // HarnessRun
 // ---------------------------------------------------------------------------
@@ -326,6 +403,19 @@ impl HarnessRun {
             failures: Vec::new(),
             verbose,
         })
+    }
+
+    /// Create a new harness run from a caller-prepared state.
+    pub fn from_state(seed: SimSeed, scenario_id: &str, state: TankState) -> Self {
+        let verbose = is_verbose();
+        Self {
+            seed,
+            scenario_id: scenario_id.to_owned(),
+            engine: Engine::from_parts(state, vec![]),
+            checkpoints: Vec::new(),
+            failures: Vec::new(),
+            verbose,
+        }
     }
 
     /// Enable budget tracking and tracing on the engine.
@@ -572,4 +662,50 @@ fn is_verbose() -> bool {
 fn write_json(path: &std::path::Path, value: &impl serde::Serialize) {
     let json = serde_json::to_string_pretty(value).expect("failed to serialize artifact");
     std::fs::write(path, json).expect("failed to write artifact");
+}
+
+// ---------------------------------------------------------------------------
+// Tests
+// ---------------------------------------------------------------------------
+
+#[cfg(test)]
+mod tests {
+    use super::Envelope;
+    use tank_core::{SimSeed, TankSnapshot, TankState};
+
+    #[test]
+    fn shrimp_envelope_uses_total_population_count() {
+        let mut state = TankState::new(SimSeed(8_001));
+        state.animal.adult.count = 2;
+        state.animal.sub_adult.count = 3;
+        state.animal.juvenile.count = 1;
+        let snapshot = TankSnapshot::from_state(&state);
+
+        let violations = Envelope::default().shrimp_count(6, 6).check(&snapshot);
+
+        assert!(
+            violations.is_empty(),
+            "unexpected violations: {violations:?}"
+        );
+    }
+
+    #[test]
+    fn reproduction_envelope_checks_snapshot_fields() {
+        let mut state = TankState::new(SimSeed(8_002));
+        state.animal.juvenile.count = 12;
+        state.animal.berried_females_count = 2;
+        state.animal.reproductive_readiness_index = 0.6;
+        let snapshot = TankSnapshot::from_state(&state);
+
+        let violations = Envelope::default()
+            .juveniles_count(10, 15)
+            .berried_females_count(1, 3)
+            .shrimp_reproductive_readiness(0.5, 0.7)
+            .check(&snapshot);
+
+        assert!(
+            violations.is_empty(),
+            "unexpected violations: {violations:?}"
+        );
+    }
 }
