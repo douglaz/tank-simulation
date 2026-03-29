@@ -289,7 +289,7 @@ pub fn startup_defaults_for_scenario(
     let (light_preset, heater_preset, aeration_enabled, initial_adult_shrimp_count) =
         match scenario_id {
             "medium_planted" => (
-                StartupLightPreset::Hours10,
+                StartupLightPreset::Hours12,
                 StartupHeaterPreset::Celsius25,
                 false,
                 10,
@@ -954,7 +954,7 @@ fn cycling_base_state(seed: SimSeed) -> TankState {
 #[cfg(test)]
 mod tests {
     use super::{process_preset_to_params, shrimp_preset_to_params, source_water_to_profile};
-    use tank_core::WaterState;
+    use tank_core::{ProcessParams, WaterState, NITRIFICATION_ALK_MEQ_PER_MG_N};
 
     #[test]
     fn process_preset_mapping_carries_shrimp_routing_fields() {
@@ -992,6 +992,23 @@ mod tests {
         assert_eq!(params.microfauna_respiration_fraction_of_assimilated, 0.64);
         assert_eq!(params.microfauna_excretion_fraction_of_assimilated, 0.11);
         assert_eq!(params.microfauna_growth_fraction_of_assimilated, 0.25);
+    }
+
+    #[test]
+    fn default_process_preset_matches_runtime_nitrification_alkalinity_constant() {
+        let preset =
+            tank_data::load_process_params("default").expect("default process preset should load");
+        let params = process_preset_to_params(&preset);
+
+        assert_eq!(
+            preset.alkalinity_meq_per_mg_n_nitrified, NITRIFICATION_ALK_MEQ_PER_MG_N,
+            "the shipped process preset should stay aligned with the named stoichiometric constant"
+        );
+        assert_eq!(
+            params.alkalinity_meq_per_mg_n_nitrified,
+            ProcessParams::default().alkalinity_meq_per_mg_n_nitrified,
+            "preset-driven scenarios should match the runtime ProcessParams default"
+        );
     }
 
     #[test]
