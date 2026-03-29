@@ -28,10 +28,10 @@ pub use budget::{
     live_biomass_nitrogen_mg, nitrogen_budget_components, plant_carbon_mg, plant_nitrogen_mg,
     shrimp_biomass_g, shrimp_body_carbon_mg, shrimp_body_detrital_mass_g, shrimp_body_nitrogen_mg,
     shrimp_carbon_mg, shrimp_nitrogen_mg, BudgetComponent, BudgetDelta, BudgetEntry, BudgetLedger,
-    BudgetRecordingKind, BudgetTotals, ElementBudget, TickBudgetRecord, ADULT_SHRIMP_BIOMASS_G,
-    ALGAE_N_MG_PER_G_BIOMASS, JUVENILE_SHRIMP_BIOMASS_G, LIVE_BIOMASS_ORGANIC_FRACTION_G_PER_G,
-    PLANT_N_MG_PER_G_BIOMASS, SHRIMP_C_MG_PER_G_WET_MASS, SHRIMP_N_MG_PER_G_WET_MASS,
-    SUB_ADULT_SHRIMP_BIOMASS_G,
+    BudgetMetric, BudgetRecordingKind, BudgetTotals, ElementBudget, TickBudgetRecord,
+    ADULT_SHRIMP_BIOMASS_G, ALGAE_N_MG_PER_G_BIOMASS, JUVENILE_SHRIMP_BIOMASS_G,
+    LIVE_BIOMASS_ORGANIC_FRACTION_G_PER_G, PLANT_N_MG_PER_G_BIOMASS, SHRIMP_C_MG_PER_G_WET_MASS,
+    SHRIMP_N_MG_PER_G_WET_MASS, SUB_ADULT_SHRIMP_BIOMASS_G,
 };
 pub use environment::EnvironmentState;
 pub use events::{EventCause, EventKind, EventSeverity, SimEvent};
@@ -43,7 +43,7 @@ pub use hardware::{
 pub use process::{
     legacy_total_param_to_mg_per_l, legacy_total_param_to_mg_per_m2, ProcessParams,
     DENITRIFICATION_ALK_MEQ_PER_MG_N, LEGACY_KINETIC_REFERENCE_FOOTPRINT_M2,
-    LEGACY_KINETIC_REFERENCE_VOLUME_L, NITRIFICATION_ALK_MEQ_PER_MG_N,
+    LEGACY_KINETIC_REFERENCE_VOLUME_L, MG_N_PER_MEQ_AMMONIA, NITRIFICATION_ALK_MEQ_PER_MG_N,
 };
 pub use provenance::{
     check_all_ranges, check_param_range, format_param, ConfidenceLevel, ParamMeta, RangeWarning,
