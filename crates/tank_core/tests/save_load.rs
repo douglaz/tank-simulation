@@ -350,6 +350,7 @@ fn save_load_with_active_cycle_state() -> Result<(), tank_core::SimError> {
         // Empty map: ensure_habitat_pools() will distribute using registry
         // weights on engine creation, keeping scalar and map in sync.
         decomposer_by_habitat: BTreeMap::new(),
+        denitrifier_activity_index: 0.0,
     };
     state.filter_state.biofilter_maturity_index = 0.5;
 
@@ -1097,6 +1098,7 @@ fn malformed_current_save_with_invalid_molt_mineral_parameters_is_rejected() -> 
         ("shrimp_params.sub_adult_molt_interval_days", 0.0),
         ("shrimp_params.molt_success_threshold", 1.2),
         ("shrimp_params.critical_molt_gh_ratio", 1.2),
+        ("shrimp_params.chloride_protection_factor", -1.0),
     ];
 
     for (index, (field, value)) in invalid_cases.into_iter().enumerate() {
@@ -1115,6 +1117,9 @@ fn malformed_current_save_with_invalid_molt_mineral_parameters_is_rejected() -> 
             }
             "shrimp_params.critical_molt_gh_ratio" => {
                 state.shrimp_params.critical_molt_gh_ratio = value;
+            }
+            "shrimp_params.chloride_protection_factor" => {
+                state.shrimp_params.chloride_protection_factor = value;
             }
             _ => unreachable!(),
         }
