@@ -106,6 +106,7 @@ pub fn step_hourly_shrimp_stress(state: &mut TankState) {
         return;
     }
 
+    let params = &state.shrimp_params;
     let chemistry = state.concentrations();
     let volume_l = chemistry.volume_l();
     if volume_l <= f64::EPSILON {
@@ -119,16 +120,19 @@ pub fn step_hourly_shrimp_stress(state: &mut TankState) {
     let do_mg_l = chemistry.do_mg_per_l();
     let temp = state.water.temperature_c;
 
-    // NH3 stress (threshold 0.02 mg/L, stronger than TAN alone)
-    if nh3_mg_l > 0.02 {
-        state.animal.hourly_nh3_stress_accum += (nh3_mg_l - 0.02) * 2.0 / 24.0;
+    // NH3 stress (stronger than TAN alone once unionized ammonia clears the
+    // species-specific threshold).
+    if nh3_mg_l > params.nh3_stress_threshold_mg_n_per_l {
+        state.animal.hourly_nh3_stress_accum += (nh3_mg_l - params.nh3_stress_threshold_mg_n_per_l)
+            * params.nh3_stress_response_scale
+            / 24.0;
     }
 
     // Nitrite stress with chloride protection (threshold 0.5 mg/L effective hazard)
     let nitrite_diagnostics = compute_nitrite_stress_diagnostics(
         nitrite_mg_l,
         chloride_mg_l,
-        state.shrimp_params.chloride_protection_factor,
+        params.chloride_protection_factor,
     );
     if nitrite_diagnostics.hourly_stress_increment > 0.0 {
         state.animal.hourly_nitrite_stress_accum += nitrite_diagnostics.hourly_stress_increment;
@@ -401,6 +405,7 @@ fn update_condition(state: &mut TankState) {
     let do_mg_l = chemistry.do_mg_per_l();
     let temp = state.water.temperature_c;
     let gh_d = chemistry.gh_d();
+    let params = &state.shrimp_params;
 
     // Compute population-level food factor using the same access-adjusted
     // routing target as shrimp_feeding().
@@ -411,16 +416,16 @@ fn update_condition(state: &mut TankState) {
     } else {
         1.0
     };
-    let do_factor = (do_mg_l / 6.0).clamp(0.0, 1.0);
-    let nh3_factor = (1.0 - nh3_mg_l * 3.0).clamp(0.0, 1.0);
+    let do_factor = (do_mg_l / params.condition_do_reference_mg_l.max(0.01)).clamp(0.0, 1.0);
+    let nh3_factor = (1.0 - nh3_mg_l * params.condition_nh3_sensitivity).clamp(0.0, 1.0);
     let nitrite_diagnostics = compute_nitrite_stress_diagnostics(
         nitrite_mg_l,
         chloride_mg_l,
-        state.shrimp_params.chloride_protection_factor,
+        params.chloride_protection_factor,
     );
-    let nitrite_factor = (1.0 - nitrite_diagnostics.effective_hazard_mg_l * 0.5).clamp(0.0, 1.0);
-
-    let params = &state.shrimp_params;
+    let nitrite_factor = (1.0
+        - nitrite_diagnostics.effective_hazard_mg_l * params.condition_nitrite_sensitivity)
+        .clamp(0.0, 1.0);
     let temp_factor = temp_condition_factor(temp, params);
     let gh_factor = gh_mineral_factor(gh_d, params);
     let instability_factor = (1.0 - state.stability_tracker.instability_index).clamp(0.0, 1.0);
@@ -438,7 +443,7 @@ fn update_condition(state: &mut TankState) {
         * temp_factor
         * gh_factor
         * instability_factor
-        - stress_penalty * 0.5)
+        - stress_penalty * params.condition_hourly_stress_penalty_weight)
         .clamp(0.0, 1.0);
 
     let smoothing = state.process_params.shrimp_condition_smoothing;
@@ -487,9 +492,13 @@ fn update_molt_stress(state: &mut TankState) {
         .clamp(0.0, 1.0);
 
     let instability_stress = state.stability_tracker.instability_index;
-    let condition_stress = (0.5 - state.animal.population_condition_index()).max(0.0);
+    let condition_stress = (params.molt_stress_condition_midpoint
+        - state.animal.population_condition_index())
+    .max(0.0);
     let thermal_stress = if state.water.temperature_c > params.optimal_temp_max_c {
-        ((state.water.temperature_c - params.optimal_temp_max_c) / 8.0).clamp(0.0, 0.5)
+        ((state.water.temperature_c - params.optimal_temp_max_c)
+            / params.temp_condition_high_divisor_c.max(0.01))
+        .clamp(0.0, params.molt_stress_thermal_cap)
     } else {
         0.0
     };
@@ -542,9 +551,12 @@ fn molt_cycle(state: &mut TankState) {
     let ca_mg_per_l = chemistry.calcium_mg_per_l();
     let mg_mg_per_l = chemistry.magnesium_mg_per_l();
     let mineral_factor = molt_mineral_modifier(gh_d, ca_mg_per_l, mg_mg_per_l, &params);
-    let critical_gh_deficit = (gh_d / params.gh_min_d.max(0.01)) < params.critical_molt_gh_ratio;
+    let critical_gh_deficit =
+        params.gh_min_d > 0.0 && (gh_d / params.gh_min_d.max(0.01)) < params.critical_molt_gh_ratio;
     let raw_temp_factor = temp_condition_factor(state.water.temperature_c, &params);
-    let temp_factor = raw_temp_factor.max(0.25);
+    let cadence_temp_factor = raw_temp_factor
+        .max(params.temp_condition_min_factor)
+        .max(0.01);
     let thermal_factor = raw_temp_factor;
     let instability_factor = (1.0 - state.stability_tracker.instability_index).clamp(0.0, 1.0);
 
@@ -617,7 +629,7 @@ fn molt_cycle(state: &mut TankState) {
             continue;
         }
 
-        let effective_interval = (base_interval_days / temp_factor).max(1.0);
+        let effective_interval = (base_interval_days / cadence_temp_factor).max(1.0);
         let readiness = (timer_days / effective_interval).clamp(0.0, 1.0);
         max_readiness = max_readiness.max(readiness);
 
@@ -1600,12 +1612,15 @@ fn temp_repro_factor(temp: f64, params: &ShrimpRuntimeParams) -> f64 {
 
 /// Temperature factor for general condition (broader bell than reproduction).
 fn temp_condition_factor(temp: f64, params: &ShrimpRuntimeParams) -> f64 {
+    let min_factor = params.temp_condition_min_factor;
     if temp >= params.optimal_temp_min_c && temp <= params.optimal_temp_max_c {
         1.0
     } else if temp < params.optimal_temp_min_c {
-        (1.0 - (params.optimal_temp_min_c - temp) / 10.0).clamp(0.2, 1.0)
+        (1.0 - (params.optimal_temp_min_c - temp) / params.temp_condition_low_divisor_c.max(0.01))
+            .clamp(min_factor, 1.0)
     } else {
-        (1.0 - (temp - params.optimal_temp_max_c) / 8.0).clamp(0.2, 1.0)
+        (1.0 - (temp - params.optimal_temp_max_c) / params.temp_condition_high_divisor_c.max(0.01))
+            .clamp(min_factor, 1.0)
     }
 }
 
@@ -1742,7 +1757,10 @@ pub fn molt_mineral_modifier(
         1.0
     } else if gh_d < params.gh_min_d {
         let gh_ratio = (gh_d / gh_min_d).clamp(0.0, 1.0);
-        gh_ratio * gh_ratio
+        // GH is the aggregate mineral-availability signal, so let low GH bite
+        // faster than isolated Ca/Mg shortfalls; the shared floor still keeps
+        // subcritical deficits from forcing a hard zero on their own.
+        (gh_ratio * gh_ratio).max(mineral_factor_floor)
     } else {
         (1.0 - (gh_d - params.gh_max_d) / gh_excess_penalty_divisor)
             .clamp(mineral_factor_floor, 1.0)
@@ -1799,10 +1817,10 @@ fn molt_condition_breakdown(
 #[cfg(test)]
 mod tests {
     use super::{
-        compute_effective_nitrite_hazard, compute_mortality_probabilities, refresh_carbonate_state,
-        route_consumed_food, shrimp_feeding, shrimp_grazing_access_factor,
-        shrimp_target_food_route_g, step_daily_shrimp, step_hourly_shrimp_stress, update_condition,
-        MG_N_PER_MEQ_AMMONIA,
+        compute_effective_nitrite_hazard, compute_mortality_probabilities, compute_nh3_mg_n_per_l,
+        refresh_carbonate_state, route_consumed_food, shrimp_feeding, shrimp_grazing_access_factor,
+        shrimp_target_food_route_g, step_daily_shrimp, step_hourly_shrimp_stress,
+        temp_condition_factor, update_condition, update_molt_stress, MG_N_PER_MEQ_AMMONIA,
     };
     use crate::{algae_detrital_mass_g, SimSeed, TankState, WaterState};
 
@@ -1963,6 +1981,111 @@ mod tests {
             low_access.animal.adult.condition_index,
             full_access.animal.adult.condition_index,
             1e-3,
+        );
+    }
+
+    #[test]
+    fn test_condition_environment_reference_and_sensitivities_are_named_parameters() {
+        let mut do_strict = carbonate_condition_test_state();
+        do_strict.animal.sub_adult.count = 0;
+        do_strict.animal.juvenile.count = 0;
+        do_strict.animal.adult.condition_index = 1.0;
+        do_strict.process_params.shrimp_condition_smoothing = 1.0;
+        do_strict.water.dissolved_oxygen_mg_total = 4.0 * do_strict.water_volume_l();
+        do_strict.water.ammonia_total_mg_n_total = 0.0;
+        do_strict.water.nitrite_mg_n_total = 0.0;
+        do_strict.animal.daily_food_consumed_g = shrimp_target_food_route_g(&do_strict);
+        do_strict.shrimp_params.condition_do_reference_mg_l = 8.0;
+
+        let mut do_relaxed = do_strict.clone();
+        do_relaxed.shrimp_params.condition_do_reference_mg_l = 4.0;
+
+        update_condition(&mut do_strict);
+        update_condition(&mut do_relaxed);
+
+        assert!(
+            do_relaxed.animal.adult.condition_index > do_strict.animal.adult.condition_index,
+            "lowering the named DO reference should preserve more condition at the same low oxygen"
+        );
+
+        let mut nh3_strict = carbonate_condition_test_state();
+        nh3_strict.animal.sub_adult.count = 0;
+        nh3_strict.animal.juvenile.count = 0;
+        nh3_strict.animal.adult.condition_index = 1.0;
+        nh3_strict.process_params.shrimp_condition_smoothing = 1.0;
+        nh3_strict.water.dissolved_oxygen_mg_total = 8.0 * nh3_strict.water_volume_l();
+        nh3_strict.water.ammonia_total_mg_n_total = 2.0 * nh3_strict.water_volume_l();
+        nh3_strict.water.nitrite_mg_n_total = 0.0;
+        nh3_strict.animal.daily_food_consumed_g = shrimp_target_food_route_g(&nh3_strict);
+        nh3_strict.shrimp_params.condition_nh3_sensitivity = 6.0;
+
+        let mut nh3_relaxed = nh3_strict.clone();
+        nh3_relaxed.shrimp_params.condition_nh3_sensitivity = 1.0;
+
+        update_condition(&mut nh3_strict);
+        update_condition(&mut nh3_relaxed);
+
+        assert!(
+            nh3_relaxed.animal.adult.condition_index > nh3_strict.animal.adult.condition_index,
+            "lowering the named NH3 sensitivity should soften condition loss at the same ammonia load"
+        );
+
+        let mut nitrite_strict = carbonate_condition_test_state();
+        nitrite_strict.animal.sub_adult.count = 0;
+        nitrite_strict.animal.juvenile.count = 0;
+        nitrite_strict.animal.adult.condition_index = 1.0;
+        nitrite_strict.process_params.shrimp_condition_smoothing = 1.0;
+        nitrite_strict.water.dissolved_oxygen_mg_total = 8.0 * nitrite_strict.water_volume_l();
+        nitrite_strict.water.ammonia_total_mg_n_total = 0.0;
+        nitrite_strict.water.nitrite_mg_n_total = 1.0 * nitrite_strict.water_volume_l();
+        nitrite_strict.water.chloride_mg_total = 0.0;
+        nitrite_strict.animal.daily_food_consumed_g = shrimp_target_food_route_g(&nitrite_strict);
+        nitrite_strict.shrimp_params.condition_nitrite_sensitivity = 1.0;
+
+        let mut nitrite_relaxed = nitrite_strict.clone();
+        nitrite_relaxed.shrimp_params.condition_nitrite_sensitivity = 0.2;
+
+        update_condition(&mut nitrite_strict);
+        update_condition(&mut nitrite_relaxed);
+
+        assert!(
+            nitrite_relaxed.animal.adult.condition_index
+                > nitrite_strict.animal.adult.condition_index,
+            "lowering the named nitrite sensitivity should soften condition loss at the same nitrite hazard"
+        );
+    }
+
+    #[test]
+    fn test_condition_hourly_stress_penalty_weight_is_named_parameter() {
+        let mut low_weight = carbonate_condition_test_state();
+        low_weight.animal.sub_adult.count = 0;
+        low_weight.animal.juvenile.count = 0;
+        low_weight.animal.adult.condition_index = 1.0;
+        low_weight.process_params.shrimp_condition_smoothing = 1.0;
+        low_weight.water.dissolved_oxygen_mg_total = 8.0 * low_weight.water_volume_l();
+        low_weight.water.ammonia_total_mg_n_total = 0.0;
+        low_weight.water.nitrite_mg_n_total = 0.0;
+        low_weight.animal.daily_food_consumed_g = shrimp_target_food_route_g(&low_weight);
+        low_weight.animal.hourly_nh3_stress_accum = 0.2;
+        low_weight.animal.hourly_nitrite_stress_accum = 0.1;
+        low_weight.animal.hourly_low_do_stress_accum = 0.15;
+        low_weight.animal.hourly_heat_stress_accum = 0.1;
+        low_weight.animal.hourly_instability_stress_accum = 0.1;
+        low_weight
+            .shrimp_params
+            .condition_hourly_stress_penalty_weight = 0.1;
+
+        let mut high_weight = low_weight.clone();
+        high_weight
+            .shrimp_params
+            .condition_hourly_stress_penalty_weight = 0.9;
+
+        update_condition(&mut low_weight);
+        update_condition(&mut high_weight);
+
+        assert!(
+            low_weight.animal.adult.condition_index > high_weight.animal.adult.condition_index,
+            "raising the named hourly stress penalty weight should lower condition under the same accumulated stress"
         );
     }
 
@@ -2225,6 +2348,157 @@ mod tests {
             low_cl_mortality > high_cl_mortality,
             "low chloride should produce higher adult mortality probability: \
              low_cl={low_cl_mortality}, high_cl={high_cl_mortality}"
+        );
+    }
+
+    #[test]
+    fn test_temp_condition_parameters_are_named_parameters() {
+        let params = crate::types::ShrimpRuntimeParams::default();
+        let cold_temp = params.optimal_temp_min_c - 2.0;
+        let hot_temp = params.optimal_temp_max_c + 2.0;
+
+        let baseline_cold = temp_condition_factor(cold_temp, &params);
+        let baseline_hot = temp_condition_factor(hot_temp, &params);
+
+        let mut relaxed = params.clone();
+        relaxed.temp_condition_low_divisor_c = 20.0;
+        relaxed.temp_condition_high_divisor_c = 16.0;
+
+        assert!(
+            temp_condition_factor(cold_temp, &relaxed) > baseline_cold,
+            "widening the named cold divisor should soften low-temperature penalties"
+        );
+        assert!(
+            temp_condition_factor(hot_temp, &relaxed) > baseline_hot,
+            "widening the named hot divisor should soften high-temperature penalties"
+        );
+
+        let severe_cold = params.optimal_temp_min_c - params.temp_condition_low_divisor_c * 3.0;
+        let floor_baseline = temp_condition_factor(severe_cold, &params);
+
+        let mut lowered_floor = params;
+        lowered_floor.temp_condition_min_factor = 0.05;
+
+        assert!(
+            (floor_baseline - 0.2).abs() < 1e-9,
+            "default temperature condition floor should remain at the species-backed value"
+        );
+        assert!(
+            (temp_condition_factor(severe_cold, &lowered_floor) - 0.05).abs() < 1e-9,
+            "lowering the named temperature-condition floor should allow deeper thermal suppression"
+        );
+    }
+
+    #[test]
+    fn test_molt_stress_midpoint_and_thermal_cap_are_named_parameters() {
+        let mut condition_baseline = carbonate_condition_test_state();
+        condition_baseline.animal.adult.condition_index = 0.45;
+        condition_baseline.animal.sub_adult.count = 0;
+        condition_baseline.animal.juvenile.count = 0;
+        condition_baseline.animal.molt_stress_index = 0.0;
+        condition_baseline
+            .shrimp_params
+            .molt_stress_pressure_mineral_weight = 0.0;
+        condition_baseline
+            .shrimp_params
+            .molt_stress_pressure_instability_weight = 0.0;
+        condition_baseline
+            .shrimp_params
+            .molt_stress_pressure_condition_weight = 1.0;
+        condition_baseline
+            .shrimp_params
+            .molt_stress_pressure_thermal_weight = 0.0;
+        condition_baseline
+            .shrimp_params
+            .molt_stress_pressure_hourly_weight = 0.0;
+        condition_baseline.shrimp_params.molt_stress_rise_smoothing = 1.0;
+
+        let mut condition_relaxed = condition_baseline.clone();
+        condition_relaxed
+            .shrimp_params
+            .molt_stress_condition_midpoint = 0.4;
+
+        update_molt_stress(&mut condition_baseline);
+        update_molt_stress(&mut condition_relaxed);
+
+        assert!(
+            condition_baseline.animal.molt_stress_index
+                > condition_relaxed.animal.molt_stress_index,
+            "lowering the named condition midpoint should reduce condition-driven molt stress"
+        );
+
+        let mut thermal_baseline = carbonate_condition_test_state();
+        thermal_baseline.animal.adult.condition_index = 1.0;
+        thermal_baseline.animal.sub_adult.count = 0;
+        thermal_baseline.animal.juvenile.count = 0;
+        thermal_baseline.animal.molt_stress_index = 0.0;
+        thermal_baseline.water.temperature_c =
+            thermal_baseline.shrimp_params.optimal_temp_max_c + 4.0;
+        thermal_baseline.environment.ambient_temp_c = thermal_baseline.water.temperature_c;
+        thermal_baseline
+            .shrimp_params
+            .molt_stress_pressure_mineral_weight = 0.0;
+        thermal_baseline
+            .shrimp_params
+            .molt_stress_pressure_instability_weight = 0.0;
+        thermal_baseline
+            .shrimp_params
+            .molt_stress_pressure_condition_weight = 0.0;
+        thermal_baseline
+            .shrimp_params
+            .molt_stress_pressure_thermal_weight = 1.0;
+        thermal_baseline
+            .shrimp_params
+            .molt_stress_pressure_hourly_weight = 0.0;
+        thermal_baseline.shrimp_params.molt_stress_rise_smoothing = 1.0;
+
+        let mut thermal_relaxed = thermal_baseline.clone();
+        thermal_relaxed.shrimp_params.temp_condition_high_divisor_c = 16.0;
+        thermal_relaxed.shrimp_params.molt_stress_thermal_cap = 0.25;
+
+        update_molt_stress(&mut thermal_baseline);
+        update_molt_stress(&mut thermal_relaxed);
+
+        assert!(
+            thermal_baseline.animal.molt_stress_index > thermal_relaxed.animal.molt_stress_index,
+            "relaxing the named thermal divisor/cap should reduce heat-driven molt stress"
+        );
+    }
+
+    #[test]
+    fn test_nh3_stress_threshold_and_scale_are_named_parameters() {
+        let mut baseline = carbonate_condition_test_state();
+        baseline.animal.hourly_nh3_stress_accum = 0.0;
+        let nh3_mg_n_per_l = compute_nh3_mg_n_per_l(
+            baseline.concentrations().tan_mg_n_per_l(),
+            baseline.water.ph,
+            baseline.water.temperature_c,
+        );
+        assert!(
+            nh3_mg_n_per_l > baseline.shrimp_params.nh3_stress_threshold_mg_n_per_l,
+            "test setup must exceed the default NH3 stress threshold"
+        );
+
+        let mut higher_threshold = baseline.clone();
+        higher_threshold
+            .shrimp_params
+            .nh3_stress_threshold_mg_n_per_l = nh3_mg_n_per_l + 0.01;
+
+        let mut higher_scale = baseline.clone();
+        higher_scale.shrimp_params.nh3_stress_response_scale = 4.0;
+
+        step_hourly_shrimp_stress(&mut baseline);
+        step_hourly_shrimp_stress(&mut higher_threshold);
+        step_hourly_shrimp_stress(&mut higher_scale);
+
+        assert!(
+            baseline.animal.hourly_nh3_stress_accum
+                > higher_threshold.animal.hourly_nh3_stress_accum,
+            "raising the named NH3 threshold should suppress hourly NH3 stress"
+        );
+        assert!(
+            higher_scale.animal.hourly_nh3_stress_accum > baseline.animal.hourly_nh3_stress_accum,
+            "raising the named NH3 response scale should increase hourly NH3 stress"
         );
     }
 

@@ -112,6 +112,9 @@ fn shrimp_runtime_default_param_value(name: &str) -> Option<f64> {
             Some(defaults.molt_failure_poor_condition_threshold)
         }
         "molt_failure_instability_threshold" => Some(defaults.molt_failure_instability_threshold),
+        "temp_condition_low_divisor_c" => Some(defaults.temp_condition_low_divisor_c),
+        "temp_condition_high_divisor_c" => Some(defaults.temp_condition_high_divisor_c),
+        "temp_condition_min_factor" => Some(defaults.temp_condition_min_factor),
         "molt_stress_warning_threshold" => Some(defaults.molt_stress_warning_threshold),
         "molt_stress_mortality_threshold" => Some(defaults.molt_stress_mortality_threshold),
         "molt_stress_mineral_gh_weight" => Some(defaults.molt_stress_mineral_gh_weight),
@@ -124,7 +127,9 @@ fn shrimp_runtime_default_param_value(name: &str) -> Option<f64> {
         "molt_stress_pressure_condition_weight" => {
             Some(defaults.molt_stress_pressure_condition_weight)
         }
+        "molt_stress_condition_midpoint" => Some(defaults.molt_stress_condition_midpoint),
         "molt_stress_pressure_thermal_weight" => Some(defaults.molt_stress_pressure_thermal_weight),
+        "molt_stress_thermal_cap" => Some(defaults.molt_stress_thermal_cap),
         "molt_stress_pressure_hourly_weight" => Some(defaults.molt_stress_pressure_hourly_weight),
         "molt_stress_rise_smoothing" => Some(defaults.molt_stress_rise_smoothing),
         "molt_stress_decay_smoothing" => Some(defaults.molt_stress_decay_smoothing),
@@ -135,6 +140,14 @@ fn shrimp_runtime_default_param_value(name: &str) -> Option<f64> {
         "molt_success_threshold" => Some(defaults.molt_success_threshold),
         "critical_molt_gh_ratio" => Some(defaults.critical_molt_gh_ratio),
         "chloride_protection_factor" => Some(defaults.chloride_protection_factor),
+        "nh3_stress_threshold_mg_n_per_l" => Some(defaults.nh3_stress_threshold_mg_n_per_l),
+        "nh3_stress_response_scale" => Some(defaults.nh3_stress_response_scale),
+        "condition_do_reference_mg_l" => Some(defaults.condition_do_reference_mg_l),
+        "condition_nh3_sensitivity" => Some(defaults.condition_nh3_sensitivity),
+        "condition_nitrite_sensitivity" => Some(defaults.condition_nitrite_sensitivity),
+        "condition_hourly_stress_penalty_weight" => {
+            Some(defaults.condition_hourly_stress_penalty_weight)
+        }
         "density_repro_threshold_per_l" => Some(defaults.density_repro_threshold_per_l),
         "density_repro_half_suppression_per_l" => {
             Some(defaults.density_repro_half_suppression_per_l)
@@ -560,6 +573,12 @@ pub struct ShrimpPreset {
     #[serde(default)]
     pub molt_failure_instability_threshold: Option<f64>,
     #[serde(default)]
+    pub temp_condition_low_divisor_c: Option<f64>,
+    #[serde(default)]
+    pub temp_condition_high_divisor_c: Option<f64>,
+    #[serde(default)]
+    pub temp_condition_min_factor: Option<f64>,
+    #[serde(default)]
     pub molt_stress_warning_threshold: Option<f64>,
     #[serde(default)]
     pub molt_stress_mortality_threshold: Option<f64>,
@@ -576,7 +595,11 @@ pub struct ShrimpPreset {
     #[serde(default)]
     pub molt_stress_pressure_condition_weight: Option<f64>,
     #[serde(default)]
+    pub molt_stress_condition_midpoint: Option<f64>,
+    #[serde(default)]
     pub molt_stress_pressure_thermal_weight: Option<f64>,
+    #[serde(default)]
+    pub molt_stress_thermal_cap: Option<f64>,
     #[serde(default)]
     pub molt_stress_pressure_hourly_weight: Option<f64>,
     #[serde(default)]
@@ -597,6 +620,18 @@ pub struct ShrimpPreset {
     pub critical_molt_gh_ratio: Option<f64>,
     #[serde(default)]
     pub chloride_protection_factor: Option<f64>,
+    #[serde(default)]
+    pub nh3_stress_threshold_mg_n_per_l: Option<f64>,
+    #[serde(default)]
+    pub nh3_stress_response_scale: Option<f64>,
+    #[serde(default)]
+    pub condition_do_reference_mg_l: Option<f64>,
+    #[serde(default)]
+    pub condition_nh3_sensitivity: Option<f64>,
+    #[serde(default)]
+    pub condition_nitrite_sensitivity: Option<f64>,
+    #[serde(default)]
+    pub condition_hourly_stress_penalty_weight: Option<f64>,
     #[serde(default)]
     pub density_repro_threshold_per_l: Option<f64>,
     #[serde(default)]
@@ -818,9 +853,14 @@ impl ShrimpPreset {
                 self.molt_stress_pressure_condition_weight,
             ),
             (
+                "molt_stress_condition_midpoint",
+                self.molt_stress_condition_midpoint,
+            ),
+            (
                 "molt_stress_pressure_thermal_weight",
                 self.molt_stress_pressure_thermal_weight,
             ),
+            ("molt_stress_thermal_cap", self.molt_stress_thermal_cap),
             (
                 "molt_stress_pressure_hourly_weight",
                 self.molt_stress_pressure_hourly_weight,
@@ -852,6 +892,25 @@ impl ShrimpPreset {
                 "chloride_protection_factor",
                 self.chloride_protection_factor,
             ),
+            (
+                "nh3_stress_threshold_mg_n_per_l",
+                self.nh3_stress_threshold_mg_n_per_l,
+            ),
+            ("nh3_stress_response_scale", self.nh3_stress_response_scale),
+            (
+                "condition_do_reference_mg_l",
+                self.condition_do_reference_mg_l,
+            ),
+            ("condition_nh3_sensitivity", self.condition_nh3_sensitivity),
+            (
+                "condition_nitrite_sensitivity",
+                self.condition_nitrite_sensitivity,
+            ),
+            (
+                "condition_hourly_stress_penalty_weight",
+                self.condition_hourly_stress_penalty_weight,
+            ),
+            ("temp_condition_min_factor", self.temp_condition_min_factor),
             (
                 "density_repro_threshold_per_l",
                 self.density_repro_threshold_per_l,
@@ -891,6 +950,11 @@ impl ShrimpPreset {
                 "full_clutch_condition_threshold",
                 self.full_clutch_condition_threshold,
             ),
+            (
+                "nh3_stress_threshold_mg_n_per_l",
+                self.nh3_stress_threshold_mg_n_per_l,
+            ),
+            ("nh3_stress_response_scale", self.nh3_stress_response_scale),
             ("instability_temp_swing_c", self.instability_temp_swing_c),
             ("instability_ph_swing", self.instability_ph_swing),
             ("instability_gh_swing_d", self.instability_gh_swing_d),
@@ -930,9 +994,21 @@ impl ShrimpPreset {
                 "low_temp_repro_ramp_width_c",
                 self.low_temp_repro_ramp_width_c,
             ),
+            (
+                "temp_condition_low_divisor_c",
+                self.temp_condition_low_divisor_c,
+            ),
+            (
+                "temp_condition_high_divisor_c",
+                self.temp_condition_high_divisor_c,
+            ),
             ("ca_min_mg_per_l", self.ca_min_mg_per_l),
             ("mg_min_mg_per_l", self.mg_min_mg_per_l),
             ("molt_reserve_fraction", self.molt_reserve_fraction),
+            (
+                "condition_do_reference_mg_l",
+                self.condition_do_reference_mg_l,
+            ),
             (
                 "molt_gh_excess_penalty_divisor",
                 self.molt_gh_excess_penalty_divisor,
@@ -1025,9 +1101,14 @@ impl ShrimpPreset {
                 self.molt_stress_pressure_condition_weight,
             ),
             (
+                "molt_stress_condition_midpoint",
+                self.molt_stress_condition_midpoint,
+            ),
+            (
                 "molt_stress_pressure_thermal_weight",
                 self.molt_stress_pressure_thermal_weight,
             ),
+            ("molt_stress_thermal_cap", self.molt_stress_thermal_cap),
             (
                 "molt_stress_pressure_hourly_weight",
                 self.molt_stress_pressure_hourly_weight,
@@ -1055,6 +1136,10 @@ impl ShrimpPreset {
             (
                 "full_clutch_condition_threshold",
                 self.full_clutch_condition_threshold,
+            ),
+            (
+                "condition_hourly_stress_penalty_weight",
+                self.condition_hourly_stress_penalty_weight,
             ),
             (
                 "instability_rise_smoothing",
@@ -1261,6 +1346,15 @@ impl ParamMetaPreset for ShrimpPreset {
             "molt_failure_instability_threshold" => self
                 .molt_failure_instability_threshold
                 .or_else(|| shrimp_runtime_default_param_value(name)),
+            "temp_condition_low_divisor_c" => self
+                .temp_condition_low_divisor_c
+                .or_else(|| shrimp_runtime_default_param_value(name)),
+            "temp_condition_high_divisor_c" => self
+                .temp_condition_high_divisor_c
+                .or_else(|| shrimp_runtime_default_param_value(name)),
+            "temp_condition_min_factor" => self
+                .temp_condition_min_factor
+                .or_else(|| shrimp_runtime_default_param_value(name)),
             "molt_stress_warning_threshold" => self
                 .molt_stress_warning_threshold
                 .or_else(|| shrimp_runtime_default_param_value(name)),
@@ -1285,8 +1379,14 @@ impl ParamMetaPreset for ShrimpPreset {
             "molt_stress_pressure_condition_weight" => self
                 .molt_stress_pressure_condition_weight
                 .or_else(|| shrimp_runtime_default_param_value(name)),
+            "molt_stress_condition_midpoint" => self
+                .molt_stress_condition_midpoint
+                .or_else(|| shrimp_runtime_default_param_value(name)),
             "molt_stress_pressure_thermal_weight" => self
                 .molt_stress_pressure_thermal_weight
+                .or_else(|| shrimp_runtime_default_param_value(name)),
+            "molt_stress_thermal_cap" => self
+                .molt_stress_thermal_cap
                 .or_else(|| shrimp_runtime_default_param_value(name)),
             "molt_stress_pressure_hourly_weight" => self
                 .molt_stress_pressure_hourly_weight
@@ -1317,6 +1417,24 @@ impl ParamMetaPreset for ShrimpPreset {
                 .or_else(|| shrimp_runtime_default_param_value(name)),
             "chloride_protection_factor" => self
                 .chloride_protection_factor
+                .or_else(|| shrimp_runtime_default_param_value(name)),
+            "nh3_stress_threshold_mg_n_per_l" => self
+                .nh3_stress_threshold_mg_n_per_l
+                .or_else(|| shrimp_runtime_default_param_value(name)),
+            "nh3_stress_response_scale" => self
+                .nh3_stress_response_scale
+                .or_else(|| shrimp_runtime_default_param_value(name)),
+            "condition_do_reference_mg_l" => self
+                .condition_do_reference_mg_l
+                .or_else(|| shrimp_runtime_default_param_value(name)),
+            "condition_nh3_sensitivity" => self
+                .condition_nh3_sensitivity
+                .or_else(|| shrimp_runtime_default_param_value(name)),
+            "condition_nitrite_sensitivity" => self
+                .condition_nitrite_sensitivity
+                .or_else(|| shrimp_runtime_default_param_value(name)),
+            "condition_hourly_stress_penalty_weight" => self
+                .condition_hourly_stress_penalty_weight
                 .or_else(|| shrimp_runtime_default_param_value(name)),
             "density_repro_threshold_per_l" => self
                 .density_repro_threshold_per_l
@@ -1412,6 +1530,9 @@ impl ParamMetaPreset for ShrimpPreset {
                 | "molt_reserve_weight"
                 | "molt_failure_poor_condition_threshold"
                 | "molt_failure_instability_threshold"
+                | "temp_condition_low_divisor_c"
+                | "temp_condition_high_divisor_c"
+                | "temp_condition_min_factor"
                 | "molt_stress_warning_threshold"
                 | "molt_stress_mortality_threshold"
                 | "molt_stress_mineral_gh_weight"
@@ -1420,7 +1541,9 @@ impl ParamMetaPreset for ShrimpPreset {
                 | "molt_stress_pressure_mineral_weight"
                 | "molt_stress_pressure_instability_weight"
                 | "molt_stress_pressure_condition_weight"
+                | "molt_stress_condition_midpoint"
                 | "molt_stress_pressure_thermal_weight"
+                | "molt_stress_thermal_cap"
                 | "molt_stress_pressure_hourly_weight"
                 | "molt_stress_rise_smoothing"
                 | "molt_stress_decay_smoothing"
@@ -1431,6 +1554,12 @@ impl ParamMetaPreset for ShrimpPreset {
                 | "molt_success_threshold"
                 | "critical_molt_gh_ratio"
                 | "chloride_protection_factor"
+                | "nh3_stress_threshold_mg_n_per_l"
+                | "nh3_stress_response_scale"
+                | "condition_do_reference_mg_l"
+                | "condition_nh3_sensitivity"
+                | "condition_nitrite_sensitivity"
+                | "condition_hourly_stress_penalty_weight"
                 | "density_repro_threshold_per_l"
                 | "density_repro_half_suppression_per_l"
                 | "tan_repro_threshold_mg_n_per_l"
@@ -3698,6 +3827,16 @@ valid_range = [20.0, 40.0]
             assert!(meta.source.is_some(), "source should be documented");
             assert!(meta.notes.is_some(), "notes should be documented");
         }
+
+        let porous_notes = porous
+            .param_meta
+            .get("colonizable_area_factor")
+            .and_then(|meta| meta.notes.as_deref())
+            .expect("coarse porous note should explain porous-media scaling");
+        assert!(
+            porous_notes.contains("surface area") && porous_notes.contains("projected footprint"),
+            "coarse_porous colonizable_area_factor note should explain why porous media may exceed projected footprint"
+        );
     }
 
     #[test]
@@ -3756,5 +3895,63 @@ valid_range = [20.0, 40.0]
             assert_eq!(meta.confidence, Some(ConfidenceLevel::Heuristic));
             assert!(meta.notes.is_some(), "{name} should explain the derivation");
         }
+    }
+
+    #[test]
+    fn shipped_shrimp_condition_and_nh3_tunables_have_provenance_metadata() {
+        let preset = shrimp_preset(include_str!("../data/shrimp/neocaridina_davidi.toml"));
+
+        preset
+            .validate()
+            .expect("shipped shrimp preset should validate");
+
+        for name in [
+            "temp_condition_low_divisor_c",
+            "temp_condition_high_divisor_c",
+            "temp_condition_min_factor",
+            "molt_stress_condition_midpoint",
+            "molt_stress_thermal_cap",
+            "nh3_stress_response_scale",
+        ] {
+            let meta = preset
+                .param_meta
+                .get(name)
+                .unwrap_or_else(|| panic!("{name} metadata should exist"));
+            assert_eq!(
+                meta.confidence,
+                Some(ConfidenceLevel::Heuristic),
+                "{name} should stay heuristic"
+            );
+            assert!(meta.source.is_some(), "{name} should document a source");
+            assert!(meta.notes.is_some(), "{name} should document rationale");
+        }
+
+        let nh3_threshold = preset
+            .param_meta
+            .get("nh3_stress_threshold_mg_n_per_l")
+            .expect("NH3 threshold metadata should exist");
+        assert_eq!(
+            nh3_threshold.confidence,
+            Some(ConfidenceLevel::Expert),
+            "NH3 threshold should stay expert-curated"
+        );
+        assert!(
+            nh3_threshold.source.is_some(),
+            "NH3 threshold should document a source"
+        );
+        assert!(
+            nh3_threshold.notes.is_some(),
+            "NH3 threshold should document rationale"
+        );
+    }
+
+    #[test]
+    fn shrimp_preset_allows_zero_temp_condition_min_factor() {
+        let mut preset = shrimp_preset(include_str!("../data/shrimp/neocaridina_davidi.toml"));
+        preset.temp_condition_min_factor = Some(0.0);
+
+        preset
+            .validate()
+            .expect("zero temp_condition_min_factor should remain valid");
     }
 }
