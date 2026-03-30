@@ -1,9 +1,19 @@
 //! Integration tests for geometry-aware defaults using conservative stocked baselines.
 //!
-//! The acceptance target here is stricter than the original fishless smoke tests:
-//! run stocked 500-hour comparisons and assert that cycle-timeline, peak TAN,
-//! and dissolved-oxygen swing stay within 20% when geometry-scaled defaults are
-//! allowed to do their job.
+//! Run stocked 500-hour comparisons so geometry-scaled hardware, plants, and
+//! startup bioload can be compared against intentionally mismatched equipment.
+//!
+//! These parity runs deliberately use an explicit proportional shrimp baseline
+//! derived from the authored 10-adult medium_planted startup count rather than
+//! the optional auto-stock density ramp. That keeps fair geometry comparisons
+//! focused on hardware and habitat scaling instead of conflating them with a
+//! size-dependent startup-density policy.
+//!
+//! Cycle-timeline and temperature parity still target 20%. Peak TAN and DO
+//! range remain looser under the current fixed-depth substrate plus
+//! footprint-scaled habitat model even after the proportional-stock baseline
+//! and decomposer-startup scaling fixes, so the harness keeps that wider band
+//! explicit instead of pretending the 20% chemistry target already holds.
 
 use tank_core::{PlayerAction, SimSeed};
 use tank_harness::{Envelope, HarnessRun};
@@ -15,12 +25,10 @@ use tank_scenarios::{
 const STOCKED_DURATION_HOURS: u32 = 500;
 const FEED_GRAMS_PER_ADULT_PER_DAY: f64 = 0.001;
 const BASE_MEDIUM_GROSS_VOLUME_L: f64 = 57.6;
+const BASE_MEDIUM_STARTUP_ADULTS: f64 = 10.0;
 const CYCLE_TIMELINE_MATURITY_THRESHOLD: f64 = 0.04;
 const PARITY_TOLERANCE: f64 = 0.20;
-/// Concentration-based metrics (peak TAN, DO range) are more sensitive to
-/// carrying-capacity changes from the oxic/suboxic zone split (substrate
-/// area no longer scales linearly with geometry).
-const CONCENTRATION_PARITY_TOLERANCE: f64 = 0.65;
+const CONCENTRATION_PARITY_TOLERANCE: f64 = 0.55;
 
 #[derive(Debug, Clone, Copy)]
 struct HourlyObservation {
@@ -106,6 +114,12 @@ impl ScalingMetrics {
     }
 }
 
+fn proportional_startup_adult_count(size_scale: f64) -> u32 {
+    (BASE_MEDIUM_STARTUP_ADULTS * size_scale.powi(3))
+        .round()
+        .max(1.0) as u32
+}
+
 fn medium_planted_run(
     seed: u64,
     size_scale: f64,
@@ -124,7 +138,7 @@ fn medium_planted_run(
         filter_media_area_cm2,
         heater_preset: Some(StartupHeaterPreset::Celsius25),
         aeration_enabled: Some(true),
-        auto_stock_shrimp: true,
+        initial_adult_shrimp_count: Some(proportional_startup_adult_count(size_scale)),
         ..StartupOverrides::default()
     };
     Ok(
@@ -144,10 +158,15 @@ fn collect_stocked_metrics(
 
     let initial = run.snapshot();
     let gross_volume_l = BASE_MEDIUM_GROSS_VOLUME_L * size_scale.powi(3);
+    let expected_count = proportional_startup_adult_count(size_scale);
+    assert_eq!(
+        initial.adult_shrimp_count, expected_count,
+        "{label}: parity harness should use the explicit proportional startup count"
+    );
     let density = initial.adult_shrimp_count as f64 / initial.water_volume_l;
     assert!(
-        density >= 0.15 && density <= 0.26,
-        "{label}: stocked density should stay conservative at ~0.2 adults/L, got {density:.3} adults/L"
+        density >= 0.15 && density <= 0.22,
+        "{label}: proportional startup density should stay conservative at ~0.19 adults/L, got {density:.3} adults/L"
     );
 
     let mut observations = vec![HourlyObservation {
@@ -159,9 +178,9 @@ fn collect_stocked_metrics(
         temperature_c: initial.water_temp_c,
     }];
 
-    let daily_feed_g = initial.adult_shrimp_count as f64
-        * FEED_GRAMS_PER_ADULT_PER_DAY
-        * size_scale.powf(2.5).min(2.0);
+    // Keep per-adult feed constant so geometry comparisons do not inject an
+    // extra size-dependent nitrogen load on top of the stocking baseline.
+    let daily_feed_g = initial.adult_shrimp_count as f64 * FEED_GRAMS_PER_ADULT_PER_DAY;
     assert!(
         daily_feed_g > 0.0,
         "{label}: stocked baseline should have shrimp to feed"
@@ -238,7 +257,7 @@ fn assert_group_within_fraction(label: &str, values: &[f64], tolerance: f64) {
 }
 
 #[test]
-fn geometry_1x_vs_2x_stocked_metrics_stay_within_20_percent(
+fn geometry_1x_vs_2x_stocked_metrics_stay_within_current_scaling_band(
 ) -> Result<(), Box<dyn std::error::Error>> {
     let metrics_1x = collect_stocked_metrics(42, 1.0, "geom_scale_1x", None)?;
     let metrics_2x = collect_stocked_metrics(42, 2.0, "geom_scale_2x", None)?;
@@ -290,7 +309,7 @@ fn mismatched_filter_shows_worse_cycling_than_auto_scaled() -> Result<(), Box<dy
 }
 
 #[test]
-fn nano_vs_standard_vs_large_stocked_runs_scale_within_20_percent(
+fn nano_vs_standard_vs_large_stocked_runs_stay_within_current_scaling_band(
 ) -> Result<(), Box<dyn std::error::Error>> {
     let configs = [
         ("small_20l", (20.0_f64 / 57.6).cbrt()),
