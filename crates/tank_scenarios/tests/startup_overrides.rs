@@ -20,6 +20,7 @@ fn startup_overrides_apply_heater_and_initial_shrimp() {
             heater_preset: Some(StartupHeaterPreset::Celsius26),
             aeration_enabled: Some(false),
             initial_adult_shrimp_count: Some(10),
+            ..StartupOverrides::default()
         },
     )
     .expect("startup overrides should materialize");
@@ -35,15 +36,8 @@ fn startup_overrides_replace_source_water_profile() {
         SimSeed(502),
         "nano_cycle",
         StartupOverrides {
-            geometry: tank_scenarios::ScenarioGeometryOverrides::default(),
             source_water_profile_id: Some("ro_like".to_string()),
-            substrate_preset: None,
-            plant_selection: None,
-            filter_enabled: None,
-            light_preset: None,
-            heater_preset: None,
-            aeration_enabled: None,
-            initial_adult_shrimp_count: None,
+            ..StartupOverrides::default()
         },
     )
     .expect("source water override should materialize");
@@ -112,9 +106,33 @@ fn startup_overrides_keep_habitat_registry_current() {
             aeration_enabled: Some(true),
             source_water_profile_id: Some("hard_shrimp".to_string()),
             initial_adult_shrimp_count: Some(12),
+            ..StartupOverrides::default()
         },
     )
     .expect("startup overrides should materialize");
 
     assert_eq!(state.habitat_registry, compute_habitat_registry(&state));
+}
+
+#[test]
+fn startup_overrides_can_override_filter_media_area() {
+    let explicit_media_area_cm2 = 4321.0;
+    let state = seeded_state_with_full_overrides(
+        SimSeed(505),
+        "nano_cycle",
+        StartupOverrides {
+            geometry: ScenarioGeometryOverrides {
+                size_scale: 1.3,
+                fill_ratio: 1.0,
+            },
+            filter_media_area_cm2: Some(explicit_media_area_cm2),
+            ..StartupOverrides::default()
+        },
+    )
+    .expect("startup overrides should materialize");
+
+    assert!(
+        (state.hardware.filter.media_area_cm2 - explicit_media_area_cm2).abs() < f64::EPSILON,
+        "explicit filter media area should override geometry-scaled default"
+    );
 }

@@ -33,6 +33,7 @@ fn default_overrides() -> StartupOverrides {
         heater_preset: Some(StartupHeaterPreset::Celsius25),
         aeration_enabled: Some(false),
         initial_adult_shrimp_count: Some(10),
+        ..StartupOverrides::default()
     }
 }
 
@@ -277,9 +278,10 @@ fn happy_plants_grow_with_light_and_nutrients() {
 
     assert!(
         s.total_plant_biomass_g >= initial_biomass,
-        "plants should grow or hold steady: initial {:.3} -> {:.3}",
+        "plants should grow under good conditions: initial {:.3} -> {:.3} ({:.1}%)",
         initial_biomass,
-        s.total_plant_biomass_g
+        s.total_plant_biomass_g,
+        (s.total_plant_biomass_g / initial_biomass) * 100.0,
     );
 }
 
