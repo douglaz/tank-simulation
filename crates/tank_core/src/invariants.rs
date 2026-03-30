@@ -273,6 +273,7 @@ fn validate_invariants_inner(state: &TankState) -> Result<(), SimError> {
         "process.denitrification_activity_maturation_days",
         pp.denitrification_activity_maturation_days,
     )?;
+    check_non_negative("process.rol_rate_cm_per_g", pp.rol_rate_cm_per_g)?;
     check_open_unit_interval(
         "process.shrimp_assimilation_efficiency",
         pp.shrimp_assimilation_efficiency,
@@ -414,6 +415,26 @@ fn validate_shrimp_runtime_params(params: &ShrimpRuntimeParams) -> Result<(), Si
     )?;
     check_positive("shrimp_params.ca_min_mg_per_l", params.ca_min_mg_per_l)?;
     check_positive("shrimp_params.mg_min_mg_per_l", params.mg_min_mg_per_l)?;
+    check_positive(
+        "shrimp_params.molt_reserve_fraction",
+        params.molt_reserve_fraction,
+    )?;
+    check_unit_interval(
+        "shrimp_params.molt_reserve_factor_floor",
+        params.molt_reserve_factor_floor,
+    )?;
+    check_unit_interval(
+        "shrimp_params.molt_condition_weight",
+        params.molt_condition_weight,
+    )?;
+    check_unit_interval(
+        "shrimp_params.molt_reserve_weight",
+        params.molt_reserve_weight,
+    )?;
+    check_sum_close_to_one(
+        "shrimp_params.molt_condition_weight + shrimp_params.molt_reserve_weight",
+        params.molt_condition_weight + params.molt_reserve_weight,
+    )?;
     check_positive(
         "shrimp_params.juvenile_molt_interval_days",
         params.juvenile_molt_interval_days,
