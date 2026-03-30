@@ -1524,6 +1524,18 @@ pub struct ProcessParamsPreset {
     #[serde(default = "default_comammox_decay_rate")]
     pub comammox_decay_rate_per_hour: f64,
 
+    // Denitrification kinetics
+    #[serde(default = "default_denitrification_vmax")]
+    pub denitrification_vmax_mg_n_per_l_per_hour: f64,
+    #[serde(default = "default_denitrification_k_no3")]
+    pub denitrification_k_no3_mg_n_per_l: f64,
+    #[serde(default = "default_denitrification_k_doc")]
+    pub denitrification_k_doc_mg_c_per_l: f64,
+    #[serde(default = "default_denitrification_pore_water_mixing_factor")]
+    pub denitrification_pore_water_mixing_factor: f64,
+    #[serde(default = "default_denitrification_activity_maturation_days")]
+    pub denitrification_activity_maturation_days: f64,
+
     // Root-zone oxygenation (radial oxygen loss)
     #[serde(default = "default_rol_rate_cm_per_g")]
     pub rol_rate_cm_per_g: f64,
@@ -1735,6 +1747,21 @@ fn default_comammox_growth_yield() -> f64 {
 }
 fn default_comammox_decay_rate() -> f64 {
     0.004
+}
+fn default_denitrification_vmax() -> f64 {
+    0.1
+}
+fn default_denitrification_k_no3() -> f64 {
+    2.0
+}
+fn default_denitrification_k_doc() -> f64 {
+    5.0
+}
+fn default_denitrification_pore_water_mixing_factor() -> f64 {
+    0.5
+}
+fn default_denitrification_activity_maturation_days() -> f64 {
+    60.0
 }
 fn default_rol_rate_cm_per_g() -> f64 {
     0.15
@@ -2139,6 +2166,17 @@ impl ParamMetaPreset for ProcessParamsPreset {
             "comammox_k_do_mg_per_l" => Some(self.comammox_k_do_mg_per_l),
             "comammox_growth_yield" => Some(self.comammox_growth_yield),
             "comammox_decay_rate_per_hour" => Some(self.comammox_decay_rate_per_hour),
+            "denitrification_vmax_mg_n_per_l_per_hour" => {
+                Some(self.denitrification_vmax_mg_n_per_l_per_hour)
+            }
+            "denitrification_k_no3_mg_n_per_l" => Some(self.denitrification_k_no3_mg_n_per_l),
+            "denitrification_k_doc_mg_c_per_l" => Some(self.denitrification_k_doc_mg_c_per_l),
+            "denitrification_pore_water_mixing_factor" => {
+                Some(self.denitrification_pore_water_mixing_factor)
+            }
+            "denitrification_activity_maturation_days" => {
+                Some(self.denitrification_activity_maturation_days)
+            }
             "rol_rate_cm_per_g" => Some(self.rol_rate_cm_per_g),
             "o2_per_mg_n_nitrified" => Some(self.o2_per_mg_n_nitrified),
             "alkalinity_meq_per_mg_n_nitrified" => Some(self.alkalinity_meq_per_mg_n_nitrified),
@@ -2301,6 +2339,26 @@ impl ProcessParamsPreset {
             (
                 "comammox_decay_rate_per_hour",
                 self.comammox_decay_rate_per_hour,
+            ),
+            (
+                "denitrification_vmax_mg_n_per_l_per_hour",
+                self.denitrification_vmax_mg_n_per_l_per_hour,
+            ),
+            (
+                "denitrification_k_no3_mg_n_per_l",
+                self.denitrification_k_no3_mg_n_per_l,
+            ),
+            (
+                "denitrification_k_doc_mg_c_per_l",
+                self.denitrification_k_doc_mg_c_per_l,
+            ),
+            (
+                "denitrification_pore_water_mixing_factor",
+                self.denitrification_pore_water_mixing_factor,
+            ),
+            (
+                "denitrification_activity_maturation_days",
+                self.denitrification_activity_maturation_days,
             ),
             ("rol_rate_cm_per_g", self.rol_rate_cm_per_g),
             ("o2_per_mg_n_nitrified", self.o2_per_mg_n_nitrified),
@@ -3094,15 +3152,16 @@ valid_range = [0.1, 5.0]
     /// AC 5: Existing TOML data files WITHOUT provenance metadata still load.
     #[test]
     fn test_backward_compatible_loading() -> Result<(), Box<dyn std::error::Error>> {
-        // The shipped default.toml has no param_meta section.
+        // The shipped default.toml now carries param_meta (added in 6e5.7.2).
+        // Verify it loads and validates successfully with the metadata present.
         let preset = default_process_preset();
         assert!(
-            preset.param_meta.is_empty(),
-            "legacy file should load with empty param_meta"
+            !preset.param_meta.is_empty(),
+            "shipped default.toml should carry param_meta entries"
         );
         preset
             .validate()
-            .expect("legacy file should still validate");
+            .expect("default file with param_meta should still validate");
 
         // Also verify a minimal TOML with only required fields.
         let minimal = r#"
@@ -3330,10 +3389,12 @@ unit = "mg N total"
     fn test_process_preset_format_param_without_meta_shows_raw_value() {
         let preset = default_process_preset();
 
+        // aob_k_tan_mg_n_per_l now carries param_meta in shipped default.toml,
+        // so use a parameter that does NOT have param_meta for this test.
         let display = preset
-            .format_param("aob_k_tan_mg_n_per_l")
+            .format_param("feed_leach_rate_per_hour")
             .expect("parameter should format");
-        assert_eq!(display, "aob_k_tan_mg_n_per_l: 1");
+        assert_eq!(display, "feed_leach_rate_per_hour: 0.12");
     }
 
     #[test]
@@ -3573,5 +3634,127 @@ valid_range = [20.0, 40.0]
             (5.5..=6.5).contains(&ro_ph),
             "ro-like pH {ro_ph:.3} out of band"
         );
+    }
+
+    #[test]
+    fn shipped_source_water_priority_metadata_matches_summary() {
+        let moderate = source_preset(include_str!("../data/source_water/moderate.toml"));
+        let hard = source_preset(include_str!("../data/source_water/hard_shrimp.toml"));
+
+        for preset in [&moderate, &hard] {
+            preset.validate().expect("shipped preset should validate");
+        }
+
+        for name in [
+            "dic_mg_c_per_l",
+            "alkalinity_meq_per_l",
+            "bicarbonate_mg_per_l",
+            "chloride_mg_per_l",
+        ] {
+            assert_eq!(
+                moderate
+                    .param_meta
+                    .get(name)
+                    .and_then(|meta| meta.confidence),
+                Some(ConfidenceLevel::Heuristic),
+                "moderate.{name} should stay heuristic"
+            );
+            assert_eq!(
+                hard.param_meta.get(name).and_then(|meta| meta.confidence),
+                Some(ConfidenceLevel::Heuristic),
+                "hard_shrimp.{name} should stay heuristic"
+            );
+        }
+
+        for name in ["calcium_mg_per_l", "magnesium_mg_per_l"] {
+            assert_eq!(
+                moderate
+                    .param_meta
+                    .get(name)
+                    .and_then(|meta| meta.confidence),
+                Some(ConfidenceLevel::Expert),
+                "moderate.{name} should be expert-curated"
+            );
+            assert_eq!(
+                hard.param_meta.get(name).and_then(|meta| meta.confidence),
+                Some(ConfidenceLevel::Expert),
+                "hard_shrimp.{name} should be expert-curated"
+            );
+        }
+    }
+
+    #[test]
+    fn shipped_substrate_presets_expose_colonizable_area_metadata() {
+        let active = substrate_preset(include_str!("../data/substrate/active_planted.toml"));
+        let porous = substrate_preset(include_str!("../data/substrate/coarse_porous.toml"));
+
+        for preset in [&active, &porous] {
+            preset.validate().expect("shipped preset should validate");
+            let meta = preset
+                .param_meta
+                .get("colonizable_area_factor")
+                .expect("colonizable area metadata should exist");
+            assert_eq!(meta.confidence, Some(ConfidenceLevel::Heuristic));
+            assert!(meta.source.is_some(), "source should be documented");
+            assert!(meta.notes.is_some(), "notes should be documented");
+        }
+    }
+
+    #[test]
+    fn shipped_process_priority_metadata_covers_denitrification_fields() {
+        let preset = default_process_preset();
+
+        preset
+            .validate()
+            .expect("shipped process preset should validate");
+
+        for name in [
+            "denitrification_vmax_mg_n_per_l_per_hour",
+            "denitrification_k_no3_mg_n_per_l",
+            "denitrification_k_doc_mg_c_per_l",
+        ] {
+            let meta = preset
+                .param_meta
+                .get(name)
+                .unwrap_or_else(|| panic!("{name} metadata should exist"));
+            assert_eq!(meta.confidence, Some(ConfidenceLevel::Literature));
+            assert!(meta.source.is_some(), "{name} should document a source");
+        }
+
+        assert_eq!(
+            preset
+                .param_meta
+                .get("denitrification_pore_water_mixing_factor")
+                .and_then(|meta| meta.confidence),
+            Some(ConfidenceLevel::Heuristic)
+        );
+        assert_eq!(
+            preset
+                .param_meta
+                .get("denitrification_activity_maturation_days")
+                .and_then(|meta| meta.confidence),
+            Some(ConfidenceLevel::Expert)
+        );
+    }
+
+    #[test]
+    fn shipped_shrimp_priority_metadata_covers_repro_suppression_curve_endpoints() {
+        let preset = shrimp_preset(include_str!("../data/shrimp/neocaridina_davidi.toml"));
+
+        preset
+            .validate()
+            .expect("shipped shrimp preset should validate");
+
+        for name in [
+            "tan_repro_full_suppression_mg_n_per_l",
+            "no2_repro_full_suppression_mg_n_per_l",
+        ] {
+            let meta = preset
+                .param_meta
+                .get(name)
+                .unwrap_or_else(|| panic!("{name} metadata should exist"));
+            assert_eq!(meta.confidence, Some(ConfidenceLevel::Heuristic));
+            assert!(meta.notes.is_some(), "{name} should explain the derivation");
+        }
     }
 }

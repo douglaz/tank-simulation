@@ -1,7 +1,7 @@
 use tank_core::systems::shrimp::step_daily_shrimp;
 use tank_core::{
-    EggCohort, Engine, EventCause, EventKind, PlayerAction, ProcessParams, SimError, SimSeed,
-    SimulationEngine, SourceWaterProfile, TankGeometry, TankState, WaterState,
+    EggCohort, Engine, EventCause, EventKind, PlayerAction, ProcessParams, ShrimpRuntimeParams,
+    SimError, SimSeed, SimulationEngine, SourceWaterProfile, TankGeometry, TankState, WaterState,
 };
 
 // ── Test fixture ───────────────────────────────────────────────────────────
@@ -1020,6 +1020,32 @@ fn test_all_reproduction_factors_are_named_parameters() -> Result<(), SimError> 
 }
 
 #[test]
+fn test_default_toxic_repro_full_suppression_points_preserve_legacy_span() {
+    let defaults = ShrimpRuntimeParams::default();
+    let preset = tank_data::load_shrimp("neocaridina_davidi")
+        .expect("neocaridina_davidi preset should load with reproduction defaults");
+
+    assert_eq!(defaults.tan_repro_full_suppression_mg_n_per_l, 3.0);
+    assert_eq!(
+        defaults.tan_repro_full_suppression_mg_n_per_l - defaults.tan_repro_threshold_mg_n_per_l,
+        defaults.tan_repro_threshold_mg_n_per_l * 2.0
+    );
+    assert_eq!(defaults.no2_repro_full_suppression_mg_n_per_l, 1.5);
+    assert_eq!(
+        defaults.no2_repro_full_suppression_mg_n_per_l - defaults.no2_repro_threshold_mg_n_per_l,
+        defaults.no2_repro_threshold_mg_n_per_l * 2.0
+    );
+    assert_eq!(
+        preset.param_value("tan_repro_full_suppression_mg_n_per_l"),
+        Some(defaults.tan_repro_full_suppression_mg_n_per_l)
+    );
+    assert_eq!(
+        preset.param_value("no2_repro_full_suppression_mg_n_per_l"),
+        Some(defaults.no2_repro_full_suppression_mg_n_per_l)
+    );
+}
+
+#[test]
 fn test_extracted_reproduction_tuning_parameters_change_behavior() {
     // Readiness smoothing should control how quickly a bad environment
     // suppresses breeding readiness.
@@ -1349,11 +1375,18 @@ fn test_mature_stable_tank_breeds_well() -> Result<(), SimError> {
         .iter()
         .filter(|e| e.kind == EventKind::ShrimpBerried)
         .count();
+    let hatched_events = events
+        .iter()
+        .filter(|e| e.kind == EventKind::ShrimpHatched)
+        .count();
 
-    // At least 3 reproductive cycles observed (ShrimpBerried events)
     assert!(
         berried_events >= 3,
-        "Stable tank should show at least 3 reproductive cycles in 2000 hours. Got {berried_events}"
+        "Stable tank should enter berried state at least 3 times in 2000 hours. Got {berried_events}"
+    );
+    assert!(
+        hatched_events >= 3,
+        "Stable tank should complete at least 3 hatch cycles in 2000 hours. Got {hatched_events}"
     );
 
     let snap = engine.snapshot();
