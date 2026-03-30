@@ -9,9 +9,89 @@ use crate::types::{
 const ROUTING_MASS_ASSERT_TOLERANCE_G: f64 = 1e-12;
 const DEATH_DETRITUS_FRACTION_TOLERANCE: f64 = 1e-9;
 const DETERMINISTIC_CARRY_LIMIT: f64 = 1.0;
-const CRITICAL_MOLT_GH_RATIO: f64 = 0.3;
+
+#[derive(Debug, Clone, Copy)]
+struct MoltConditionBreakdown {
+    modifier: f64,
+    reserve_factor: f64,
+    reserve_per_shrimp_g: f64,
+    reserve_target_g: f64,
+}
+
+#[derive(Debug, Clone, Copy)]
+struct FailedMoltDiagnostics {
+    min_condition_index: f64,
+    poor_condition_involved: bool,
+    reserve_limited: bool,
+    min_reserve_per_shrimp_g: f64,
+    reserve_target_g: f64,
+}
+
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct NitriteStressDiagnostics {
+    pub nitrite_mg_l: f64,
+    pub chloride_mg_l: f64,
+    pub effective_hazard_mg_l: f64,
+    pub hourly_stress_increment: f64,
+}
+
+#[derive(Debug, Clone, Copy)]
+struct MortalityProbabilities {
+    adult: f64,
+    sub_adult: f64,
+    juvenile: f64,
+}
 
 // ── Hourly ──────────────────────────────────────────────────────────────────
+
+/// Computes the effective nitrite hazard after chloride protection.
+///
+/// Chloride competes with nitrite for uptake at crustacean gill sites.
+/// High chloride relative to nitrite reduces the effective toxic dose.
+///
+/// Formula: `effective = [NO2] / (1 + chloride_protection_factor × [Cl] / [NO2])`
+///
+/// Properties:
+/// - Returns 0.0 when nitrite is zero regardless of chloride.
+/// - Returns raw nitrite when chloride is zero (no protection).
+/// - Monotonically decreasing in chloride for fixed nitrite > 0.
+///
+/// Confidence: medium. Directionally well-supported by freshwater crustacean
+/// literature; scalar calibrated so Cl:NO2 > 10:1 yields < 20% hazard.
+pub fn compute_effective_nitrite_hazard(
+    nitrite_mg_l: f64,
+    chloride_mg_l: f64,
+    chloride_protection_factor: f64,
+) -> f64 {
+    if nitrite_mg_l <= 0.0 {
+        return 0.0;
+    }
+    let cl_no2_ratio = chloride_mg_l.max(0.0) / nitrite_mg_l;
+    nitrite_mg_l / (1.0 + chloride_protection_factor.max(0.0) * cl_no2_ratio)
+}
+
+fn compute_hourly_nitrite_stress_increment(effective_nitrite_mg_l: f64) -> f64 {
+    if effective_nitrite_mg_l > 0.5 {
+        (effective_nitrite_mg_l - 0.5) * 0.5 / 24.0
+    } else {
+        0.0
+    }
+}
+
+pub(crate) fn compute_nitrite_stress_diagnostics(
+    nitrite_mg_l: f64,
+    chloride_mg_l: f64,
+    chloride_protection_factor: f64,
+) -> NitriteStressDiagnostics {
+    let effective_hazard_mg_l =
+        compute_effective_nitrite_hazard(nitrite_mg_l, chloride_mg_l, chloride_protection_factor);
+    NitriteStressDiagnostics {
+        nitrite_mg_l: nitrite_mg_l.max(0.0),
+        chloride_mg_l: chloride_mg_l.max(0.0),
+        effective_hazard_mg_l,
+        hourly_stress_increment: compute_hourly_nitrite_stress_increment(effective_hazard_mg_l),
+    }
+}
 
 /// Accumulates NH3, nitrite, low-DO, heat, and instability stress each hour.
 /// Runs after chemistry/DO updates, before hourly event emission.
@@ -29,6 +109,7 @@ pub fn step_hourly_shrimp_stress(state: &mut TankState) {
     let tan_mg_l = chemistry.tan_mg_n_per_l();
     let nh3_mg_l = compute_nh3_mg_n_per_l(tan_mg_l, state.water.ph, state.water.temperature_c);
     let nitrite_mg_l = chemistry.nitrite_mg_n_per_l();
+    let chloride_mg_l = chemistry.chloride_mg_per_l();
     let do_mg_l = chemistry.do_mg_per_l();
     let temp = state.water.temperature_c;
 
@@ -37,9 +118,14 @@ pub fn step_hourly_shrimp_stress(state: &mut TankState) {
         state.animal.hourly_nh3_stress_accum += (nh3_mg_l - 0.02) * 2.0 / 24.0;
     }
 
-    // Nitrite stress (threshold 0.5 mg/L)
-    if nitrite_mg_l > 0.5 {
-        state.animal.hourly_nitrite_stress_accum += (nitrite_mg_l - 0.5) * 0.5 / 24.0;
+    // Nitrite stress with chloride protection (threshold 0.5 mg/L effective hazard)
+    let nitrite_diagnostics = compute_nitrite_stress_diagnostics(
+        nitrite_mg_l,
+        chloride_mg_l,
+        state.shrimp_params.chloride_protection_factor,
+    );
+    if nitrite_diagnostics.hourly_stress_increment > 0.0 {
+        state.animal.hourly_nitrite_stress_accum += nitrite_diagnostics.hourly_stress_increment;
     }
 
     // Low DO stress (threshold 5.0 mg/L)
@@ -292,6 +378,7 @@ fn update_condition(state: &mut TankState) {
     let tan_mg_l = chemistry.tan_mg_n_per_l();
     let nh3_mg_l = compute_nh3_mg_n_per_l(tan_mg_l, state.water.ph, state.water.temperature_c);
     let nitrite_mg_l = chemistry.nitrite_mg_n_per_l();
+    let chloride_mg_l = chemistry.chloride_mg_per_l();
     let do_mg_l = chemistry.do_mg_per_l();
     let temp = state.water.temperature_c;
     let gh_d = chemistry.gh_d();
@@ -307,7 +394,12 @@ fn update_condition(state: &mut TankState) {
     };
     let do_factor = (do_mg_l / 6.0).clamp(0.0, 1.0);
     let nh3_factor = (1.0 - nh3_mg_l * 3.0).clamp(0.0, 1.0);
-    let nitrite_factor = (1.0 - nitrite_mg_l * 0.5).clamp(0.0, 1.0);
+    let nitrite_diagnostics = compute_nitrite_stress_diagnostics(
+        nitrite_mg_l,
+        chloride_mg_l,
+        state.shrimp_params.chloride_protection_factor,
+    );
+    let nitrite_factor = (1.0 - nitrite_diagnostics.effective_hazard_mg_l * 0.5).clamp(0.0, 1.0);
 
     let params = &state.shrimp_params;
     let temp_factor = temp_condition_factor(temp, params);
@@ -436,7 +528,7 @@ fn molt_cycle(state: &mut TankState) {
     let ca_mg_per_l = chemistry.calcium_mg_per_l();
     let mg_mg_per_l = chemistry.magnesium_mg_per_l();
     let mineral_factor = molt_mineral_modifier(gh_d, ca_mg_per_l, mg_mg_per_l, &params);
-    let critical_gh_deficit = (gh_d / params.gh_min_d.max(0.01)) < CRITICAL_MOLT_GH_RATIO;
+    let critical_gh_deficit = (gh_d / params.gh_min_d.max(0.01)) < params.critical_molt_gh_ratio;
     let temp_factor = temp_condition_factor(state.water.temperature_c, &params).max(0.25);
     let thermal_factor = temp_condition_factor(state.water.temperature_c, &params);
     let instability_factor = (1.0 - state.stability_tracker.instability_index).clamp(0.0, 1.0);
@@ -474,9 +566,14 @@ fn molt_cycle(state: &mut TankState) {
     let mut any_resolved = false;
     let mut failed_stage_count = 0u32;
     let mut successful_stage_count = 0u32;
-    let mut any_failed_condition = false;
-    let mut min_failed_condition: f64 = 1.0;
     let mut max_readiness: f64 = 0.0;
+    let mut failed_diagnostics = FailedMoltDiagnostics {
+        min_condition_index: 1.0,
+        poor_condition_involved: false,
+        reserve_limited: false,
+        min_reserve_per_shrimp_g: f64::INFINITY,
+        reserve_target_g: 0.0,
+    };
 
     for (
         stage_index,
@@ -499,8 +596,9 @@ fn molt_cycle(state: &mut TankState) {
         if readiness >= 1.0 {
             any_resolved = true;
 
-            let condition_factor =
-                molt_condition_modifier(condition_index, reserve_g, count, biomass_g);
+            let condition_breakdown =
+                molt_condition_breakdown(condition_index, reserve_g, count, biomass_g);
+            let condition_factor = condition_breakdown.modifier;
             let success_score =
                 (mineral_factor * condition_factor * instability_factor * thermal_factor)
                     .clamp(0.0, 1.0);
@@ -509,8 +607,18 @@ fn molt_cycle(state: &mut TankState) {
                 successful_stage_count += 1;
             } else {
                 failed_stage_count += 1;
-                any_failed_condition |= condition_factor < 0.65;
-                min_failed_condition = min_failed_condition.min(condition_index);
+                failed_diagnostics.poor_condition_involved |= condition_factor < 0.65;
+                failed_diagnostics.min_condition_index =
+                    failed_diagnostics.min_condition_index.min(condition_index);
+                if condition_breakdown.reserve_factor < 1.0 - f64::EPSILON
+                    && condition_breakdown.reserve_per_shrimp_g
+                        < failed_diagnostics.min_reserve_per_shrimp_g
+                {
+                    failed_diagnostics.reserve_limited = true;
+                    failed_diagnostics.min_reserve_per_shrimp_g =
+                        condition_breakdown.reserve_per_shrimp_g;
+                    failed_diagnostics.reserve_target_g = condition_breakdown.reserve_target_g;
+                }
             }
 
             match stage_index {
@@ -555,8 +663,7 @@ fn molt_cycle(state: &mut TankState) {
             gh_d,
             ca_mg_per_l,
             mg_mg_per_l,
-            min_failed_condition,
-            any_failed_condition,
+            failed_diagnostics,
         );
     }
 
@@ -899,49 +1006,25 @@ fn subadult_to_adult(state: &mut TankState) {
 }
 
 fn mortality(state: &mut TankState) {
-    let base_rate = state.process_params.shrimp_base_mortality_per_day;
-    let stress_scale = state.process_params.shrimp_stress_mortality_scale;
-
-    let pop_condition = state.animal.population_condition_index();
-    let stress_total = state.animal.hourly_nh3_stress_accum
-        + state.animal.hourly_nitrite_stress_accum
-        + state.animal.hourly_low_do_stress_accum
-        + state.animal.hourly_heat_stress_accum
-        + (state.animal.molt_stress_index - 0.5).max(0.0)
-        + (0.5 - pop_condition).max(0.0);
-
-    // Failed molt accumulator contribution to mortality
-    let molt_mortality =
-        state.animal.failed_molt_accum * state.shrimp_params.failed_molt_mortality_scale;
-
-    let p_adult_death = (base_rate + stress_total * stress_scale + molt_mortality).clamp(0.0, 0.5);
-
-    let sub_adult_sensitivity = state.shrimp_params.sub_adult_sensitivity;
-    let p_sub_adult_death =
-        (base_rate + stress_total * stress_scale * sub_adult_sensitivity + molt_mortality)
-            .clamp(0.0, 0.5);
-
-    let juv_sensitivity = state.shrimp_params.juvenile_sensitivity;
-    let p_juv_death = (base_rate + stress_total * stress_scale * juv_sensitivity + molt_mortality)
-        .clamp(0.0, 0.5);
+    let mortality_probabilities = compute_mortality_probabilities(state);
 
     let mut adult_deaths = 0u32;
     for _ in 0..state.animal.adult.count {
-        if state.rng.next_f64() < p_adult_death {
+        if state.rng.next_f64() < mortality_probabilities.adult {
             adult_deaths += 1;
         }
     }
 
     let mut sub_adult_deaths = 0u32;
     for _ in 0..state.animal.sub_adult.count {
-        if state.rng.next_f64() < p_sub_adult_death {
+        if state.rng.next_f64() < mortality_probabilities.sub_adult {
             sub_adult_deaths += 1;
         }
     }
 
     let mut juv_deaths = 0u32;
     for _ in 0..state.animal.juvenile.count {
-        if state.rng.next_f64() < p_juv_death {
+        if state.rng.next_f64() < mortality_probabilities.juvenile {
             juv_deaths += 1;
         }
     }
@@ -968,6 +1051,37 @@ fn mortality(state: &mut TankState) {
 
     // Preserve berried_females <= adults invariant (also trims egg cohorts)
     state.animal.clamp_berried_to_adults();
+}
+
+fn compute_mortality_probabilities(state: &TankState) -> MortalityProbabilities {
+    let base_rate = state.process_params.shrimp_base_mortality_per_day;
+    let stress_scale = state.process_params.shrimp_stress_mortality_scale;
+
+    let pop_condition = state.animal.population_condition_index();
+    let stress_total = state.animal.hourly_nh3_stress_accum
+        + state.animal.hourly_nitrite_stress_accum
+        + state.animal.hourly_low_do_stress_accum
+        + state.animal.hourly_heat_stress_accum
+        + (state.animal.molt_stress_index - 0.5).max(0.0)
+        + (0.5 - pop_condition).max(0.0);
+
+    let molt_mortality =
+        state.animal.failed_molt_accum * state.shrimp_params.failed_molt_mortality_scale;
+    let adult = (base_rate + stress_total * stress_scale + molt_mortality).clamp(0.0, 0.5);
+    let sub_adult = (base_rate
+        + stress_total * stress_scale * state.shrimp_params.sub_adult_sensitivity
+        + molt_mortality)
+        .clamp(0.0, 0.5);
+    let juvenile = (base_rate
+        + stress_total * stress_scale * state.shrimp_params.juvenile_sensitivity
+        + molt_mortality)
+        .clamp(0.0, 0.5);
+
+    MortalityProbabilities {
+        adult,
+        sub_adult,
+        juvenile,
+    }
 }
 
 /// Routes dead shrimp body biomass and reserve into fine_detritus_g_total.
@@ -1074,8 +1188,7 @@ fn emit_molt_failure(
     gh_d: f64,
     ca_mg_per_l: f64,
     mg_mg_per_l: f64,
-    min_failed_condition: f64,
-    poor_condition_involved: bool,
+    failed_diagnostics: FailedMoltDiagnostics,
 ) {
     let params = &state.shrimp_params;
     let mut causes = Vec::new();
@@ -1110,20 +1223,30 @@ fn emit_molt_failure(
             state.stability_tracker.instability_index
         ));
     }
-    if state.water.temperature_c > params.optimal_temp_max_c {
-        causes.push(EventCause::HighTemperature);
+    if let Some((cause, detail)) = temperature_penalty_detail(state.water.temperature_c, params) {
+        causes.push(cause);
+        details.push(detail);
+    }
+    if failed_diagnostics.reserve_limited {
+        causes.push(EventCause::Starvation);
         details.push(format!(
-            "temp {:.1}>{:.1} C",
-            state.water.temperature_c, params.optimal_temp_max_c
+            "reserve {:.4}<{:.4} g/shrimp",
+            failed_diagnostics.min_reserve_per_shrimp_g, failed_diagnostics.reserve_target_g
         ));
     }
-    if poor_condition_involved {
+    if failed_diagnostics.poor_condition_involved {
         causes.push(EventCause::PoorCondition);
-        details.push(format!("condition {:.2}", min_failed_condition));
+        details.push(format!(
+            "condition {:.2}",
+            failed_diagnostics.min_condition_index
+        ));
     }
     if causes.is_empty() {
         causes.push(EventCause::PoorCondition);
-        details.push(format!("condition {:.2}", min_failed_condition));
+        details.push(format!(
+            "condition {:.2}",
+            failed_diagnostics.min_condition_index
+        ));
     }
 
     crate::systems::events::emit_once_per_day_pub(
@@ -1158,12 +1281,16 @@ fn emit_molt_stress_warning(state: &mut TankState) {
     if state.stability_tracker.instability_index > 0.3 {
         causes.push(EventCause::ChemistryInstability);
     }
-    if state.water.temperature_c > state.shrimp_params.optimal_temp_max_c {
-        causes.push(EventCause::HighTemperature);
+    if let Some((cause, _)) =
+        temperature_penalty_detail(state.water.temperature_c, &state.shrimp_params)
+    {
+        causes.push(cause);
     }
     if causes.is_empty() {
         causes.push(EventCause::PoorCondition);
     }
+
+    let temp_summary = temperature_summary(state.water.temperature_c, &state.shrimp_params);
 
     crate::systems::events::emit_once_per_day_pub(
         state,
@@ -1171,8 +1298,8 @@ fn emit_molt_stress_warning(state: &mut TankState) {
         EventKind::MoltStressWarning,
         causes,
         format!(
-            "Molt stress elevated: {:.2} (GH {:.1} dGH, Ca {:.1} mg/L, Mg {:.1} mg/L)",
-            state.animal.molt_stress_index, gh_d, ca_mg_per_l, mg_mg_per_l
+            "Molt stress elevated: {:.2} ({}, GH {:.1} dGH, Ca {:.1} mg/L, Mg {:.1} mg/L)",
+            state.animal.molt_stress_index, temp_summary, gh_d, ca_mg_per_l, mg_mg_per_l
         ),
     );
 }
@@ -1235,6 +1362,41 @@ fn gh_mineral_factor(gh_d: f64, params: &ShrimpRuntimeParams) -> f64 {
     }
 }
 
+fn temperature_penalty_detail(
+    temp_c: f64,
+    params: &ShrimpRuntimeParams,
+) -> Option<(EventCause, String)> {
+    if temp_c < params.optimal_temp_min_c {
+        Some((
+            EventCause::LowTemperature,
+            format!("temp {:.1}<{:.1} C", temp_c, params.optimal_temp_min_c),
+        ))
+    } else if temp_c > params.optimal_temp_max_c {
+        Some((
+            EventCause::HighTemperature,
+            format!("temp {:.1}>{:.1} C", temp_c, params.optimal_temp_max_c),
+        ))
+    } else {
+        None
+    }
+}
+
+fn temperature_summary(temp_c: f64, params: &ShrimpRuntimeParams) -> String {
+    if temp_c < params.optimal_temp_min_c {
+        format!(
+            "temp {:.1} C below {:.1}-{:.1} C optimal",
+            temp_c, params.optimal_temp_min_c, params.optimal_temp_max_c
+        )
+    } else if temp_c > params.optimal_temp_max_c {
+        format!(
+            "temp {:.1} C above {:.1}-{:.1} C optimal",
+            temp_c, params.optimal_temp_min_c, params.optimal_temp_max_c
+        )
+    } else {
+        format!("temp {:.1} C", temp_c)
+    }
+}
+
 pub fn molt_mineral_modifier(
     gh_d: f64,
     ca_mg_per_l: f64,
@@ -1255,14 +1417,19 @@ pub fn molt_mineral_modifier(
     (gh_factor * ca_factor.sqrt() * mg_factor.sqrt()).clamp(0.0, 1.0)
 }
 
-fn molt_condition_modifier(
+fn molt_condition_breakdown(
     condition_index: f64,
     reserve_g: f64,
     count: u32,
     wet_biomass_g: f64,
-) -> f64 {
+) -> MoltConditionBreakdown {
     if count == 0 {
-        return 1.0;
+        return MoltConditionBreakdown {
+            modifier: 1.0,
+            reserve_factor: 1.0,
+            reserve_per_shrimp_g: 0.0,
+            reserve_target_g: 0.0,
+        };
     }
 
     let reserve_per_shrimp_g = reserve_g / f64::from(count);
@@ -1273,14 +1440,21 @@ fn molt_condition_modifier(
         1.0
     };
 
-    (0.75 * condition_index.clamp(0.0, 1.0) + 0.25 * reserve_factor).clamp(0.0, 1.0)
+    MoltConditionBreakdown {
+        modifier: (0.75 * condition_index.clamp(0.0, 1.0) + 0.25 * reserve_factor).clamp(0.0, 1.0),
+        reserve_factor,
+        reserve_per_shrimp_g,
+        reserve_target_g,
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::{
-        refresh_carbonate_state, route_consumed_food, shrimp_feeding, shrimp_grazing_access_factor,
-        shrimp_target_food_route_g, step_daily_shrimp, update_condition, MG_N_PER_MEQ_AMMONIA,
+        compute_effective_nitrite_hazard, compute_mortality_probabilities,
+        refresh_carbonate_state, route_consumed_food, shrimp_feeding,
+        shrimp_grazing_access_factor, shrimp_target_food_route_g, step_daily_shrimp,
+        step_hourly_shrimp_stress, update_condition, MG_N_PER_MEQ_AMMONIA,
     };
     use crate::{algae_detrital_mass_g, SimSeed, TankState, WaterState};
 
@@ -1520,6 +1694,189 @@ mod tests {
             actual.animal.adult.condition_index,
             expected.animal.adult.condition_index,
             1e-9,
+        );
+    }
+
+    // ── Chloride protection tests ──────────────────────────────────────────
+
+    #[test]
+    fn test_chloride_reduces_nitrite_hazard() {
+        let cpf = 0.5;
+        let no2 = 1.0;
+
+        let hazard_no_cl = compute_effective_nitrite_hazard(no2, 0.0, cpf);
+        assert_close(hazard_no_cl, 1.0, 1e-12);
+
+        let hazard_30_cl = compute_effective_nitrite_hazard(no2, 30.0, cpf);
+        assert!(
+            hazard_30_cl < hazard_no_cl,
+            "30 mg/L Cl should reduce hazard: {hazard_30_cl} >= {hazard_no_cl}"
+        );
+
+        // Verify monotonic decrease with increasing chloride
+        let mut prev_hazard = hazard_no_cl;
+        for cl in [5.0, 10.0, 20.0, 30.0, 50.0, 100.0] {
+            let h = compute_effective_nitrite_hazard(no2, cl, cpf);
+            assert!(
+                h < prev_hazard,
+                "hazard should decrease monotonically: Cl={cl}, h={h} >= prev={prev_hazard}"
+            );
+            prev_hazard = h;
+        }
+    }
+
+    #[test]
+    fn test_chloride_protection_ratio() {
+        let cpf = 0.5;
+        let no2 = 1.0;
+        let unprotected = compute_effective_nitrite_hazard(no2, 0.0, cpf);
+
+        // At Cl:NO2 > 10:1, effective hazard < 20% of unprotected
+        let cl_10_ratio = compute_effective_nitrite_hazard(no2, 10.0 * no2, cpf);
+        assert!(
+            cl_10_ratio < 0.20 * unprotected,
+            "Cl:NO2=10:1 should give <20% hazard: {cl_10_ratio} vs 20% of {unprotected}"
+        );
+
+        // Also check at higher ratios
+        let cl_20_ratio = compute_effective_nitrite_hazard(no2, 20.0 * no2, cpf);
+        assert!(
+            cl_20_ratio < cl_10_ratio,
+            "higher ratio should give less hazard"
+        );
+    }
+
+    #[test]
+    fn test_zero_nitrite_zero_hazard() {
+        let cpf = 0.5;
+        // Zero nitrite regardless of chloride level
+        assert_close(compute_effective_nitrite_hazard(0.0, 0.0, cpf), 0.0, 1e-15);
+        assert_close(compute_effective_nitrite_hazard(0.0, 50.0, cpf), 0.0, 1e-15);
+        assert_close(
+            compute_effective_nitrite_hazard(0.0, 200.0, cpf),
+            0.0,
+            1e-15,
+        );
+    }
+
+    #[test]
+    fn test_protection_factor_is_species_parameter() {
+        // Verify that different chloride_protection_factor values produce
+        // different effective hazards, proving it's a configurable parameter.
+        let no2 = 2.0;
+        let cl = 20.0;
+        let h_low_cpf = compute_effective_nitrite_hazard(no2, cl, 0.2);
+        let h_high_cpf = compute_effective_nitrite_hazard(no2, cl, 0.8);
+        assert!(
+            h_high_cpf < h_low_cpf,
+            "higher cpf should give more protection: cpf=0.8 -> {h_high_cpf}, cpf=0.2 -> {h_low_cpf}"
+        );
+
+        // Also verify the parameter is a named field in ShrimpRuntimeParams
+        let params = crate::types::ShrimpRuntimeParams::default();
+        assert!(
+            params.chloride_protection_factor > 0.0,
+            "chloride_protection_factor should be a positive species parameter"
+        );
+    }
+
+    #[test]
+    fn test_stress_accounting_integrates_with_existing() {
+        // Chloride-modified nitrite stress feeds into hourly_nitrite_stress_accum,
+        // not a parallel stress system.
+        let mut state = TankState::new(SimSeed(20_001));
+        state.geometry.length_cm = 40.0;
+        state.geometry.width_cm = 30.0;
+        state.geometry.height_cm = 35.0;
+        state.geometry.fill_height_cm = 30.0;
+        state.water = WaterState::default_for_volume_l(state.water_volume_l());
+        state.water.temperature_c = 24.0;
+        state.environment.ambient_temp_c = 24.0;
+        state.animal.adult.count = 10;
+
+        let volume_l = state.water_volume_l();
+        state.water.dissolved_oxygen_mg_total = 8.0 * volume_l;
+
+        // High nitrite, zero chloride — should accumulate stress
+        state.water.nitrite_mg_n_total = 3.0 * volume_l;
+        state.water.chloride_mg_total = 0.0;
+
+        state.reseed_stability_tracker();
+        step_hourly_shrimp_stress(&mut state);
+
+        let stress_no_cl = state.animal.hourly_nitrite_stress_accum;
+        assert!(
+            stress_no_cl > 0.0,
+            "3 mg/L nitrite with no chloride should accumulate stress"
+        );
+
+        // Same nitrite, high chloride — should accumulate less stress
+        let mut state_cl = state.clone();
+        state_cl.animal.hourly_nitrite_stress_accum = 0.0;
+        state_cl.water.chloride_mg_total = 100.0 * volume_l;
+
+        step_hourly_shrimp_stress(&mut state_cl);
+
+        let stress_with_cl = state_cl.animal.hourly_nitrite_stress_accum;
+        assert!(
+            stress_with_cl < stress_no_cl,
+            "chloride should reduce nitrite stress: with_cl={stress_with_cl}, no_cl={stress_no_cl}"
+        );
+
+        // Stress goes through the same hourly_nitrite_stress_accum field
+        // (not a separate accumulator), confirming integration with existing path.
+    }
+
+    #[test]
+    fn test_high_nitrite_low_chloride_vs_high_chloride() {
+        // High nitrite + low chloride → more nitrite stress than high nitrite + high chloride
+        let mut low_cl = TankState::new(SimSeed(20_002));
+        low_cl.geometry.length_cm = 40.0;
+        low_cl.geometry.width_cm = 30.0;
+        low_cl.geometry.height_cm = 35.0;
+        low_cl.geometry.fill_height_cm = 30.0;
+        low_cl.water = WaterState::default_for_volume_l(low_cl.water_volume_l());
+        low_cl.water.temperature_c = 24.0;
+        low_cl.environment.ambient_temp_c = 24.0;
+        low_cl.animal.adult.count = 10;
+
+        let volume_l = low_cl.water_volume_l();
+        low_cl.water.dissolved_oxygen_mg_total = 8.0 * volume_l;
+        low_cl.water.nitrite_mg_n_total = 5.0 * volume_l; // 5 mg/L — severe
+        low_cl.water.chloride_mg_total = 0.0; // no protection
+
+        let mut high_cl = low_cl.clone();
+        high_cl.water.chloride_mg_total = 100.0 * volume_l; // 100 mg/L Cl
+
+        low_cl.reseed_stability_tracker();
+        high_cl.reseed_stability_tracker();
+
+        // Accumulate stress over 24 hours
+        for _ in 0..24 {
+            step_hourly_shrimp_stress(&mut low_cl);
+            step_hourly_shrimp_stress(&mut high_cl);
+        }
+
+        assert!(
+            low_cl.animal.hourly_nitrite_stress_accum > high_cl.animal.hourly_nitrite_stress_accum,
+            "low chloride should produce more nitrite stress: low_cl={}, high_cl={}",
+            low_cl.animal.hourly_nitrite_stress_accum,
+            high_cl.animal.hourly_nitrite_stress_accum
+        );
+
+        // The low-chloride scenario should produce substantially more stress
+        assert!(
+            low_cl.animal.hourly_nitrite_stress_accum
+                > 3.0 * high_cl.animal.hourly_nitrite_stress_accum,
+            "at 100 mg/L Cl and cpf=0.5, protection should be substantial"
+        );
+
+        let low_cl_mortality = compute_mortality_probabilities(&low_cl).adult;
+        let high_cl_mortality = compute_mortality_probabilities(&high_cl).adult;
+        assert!(
+            low_cl_mortality > high_cl_mortality,
+            "low chloride should produce higher adult mortality probability: \
+             low_cl={low_cl_mortality}, high_cl={high_cl_mortality}"
         );
     }
 }

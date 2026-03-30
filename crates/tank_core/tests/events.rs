@@ -1,5 +1,6 @@
 use tank_core::{
-    EggCohort, Engine, EventKind, PlayerAction, ProcessParams, SimSeed, SimulationEngine, TankState,
+    EggCohort, Engine, EventCause, EventKind, PlayerAction, ProcessParams, SimSeed,
+    SimulationEngine, TankState,
 };
 
 fn threshold_state(seed: SimSeed) -> TankState {
@@ -65,6 +66,34 @@ fn threshold_event_summaries_use_explicit_chemistry_units() -> Result<(), tank_c
     assert!(
         nitrite.summary.contains("Nitrite-N") && nitrite.summary.contains("mg N/L"),
         "nitrite summary should spell out the N basis: {}",
+        nitrite.summary
+    );
+
+    Ok(())
+}
+
+#[test]
+fn nitrite_warning_summary_reports_effective_hazard_and_stress_increment(
+) -> Result<(), tank_core::SimError> {
+    let mut state = threshold_state(SimSeed(5075));
+    let volume_l = state.water_volume_l();
+    state.water.nitrite_mg_n_total = 3.0 * volume_l;
+    state.water.chloride_mg_total = 30.0 * volume_l;
+
+    let mut engine = Engine::from_parts(state, vec![]);
+    engine.step_hours(1)?;
+
+    let nitrite = engine
+        .full_state()
+        .event_log
+        .iter()
+        .find(|event| event.kind == EventKind::NitriteWarning)
+        .expect("expected nitrite warning");
+
+    assert!(
+        nitrite.summary.contains("effective hazard")
+            && nitrite.summary.contains("nitrite stress +"),
+        "nitrite warning should report effective hazard and stress increment: {}",
         nitrite.summary
     );
 
@@ -316,6 +345,54 @@ fn molt_stress_warning_has_cause_codes() -> Result<(), tank_core::SimError> {
             "MoltStressWarning events must have non-empty cause_codes"
         );
     }
+
+    Ok(())
+}
+
+#[test]
+fn molt_stress_warning_reports_low_temperature() -> Result<(), tank_core::SimError> {
+    let mut state = TankState::new(SimSeed(5501));
+    state.water.temperature_c = 12.0;
+    state.environment.ambient_temp_c = 12.0;
+    let vol = state.water_volume_l();
+    state.water.calcium_mg_total = 40.0 * vol;
+    state.water.magnesium_mg_total = 10.0 * vol;
+    state.water.alkalinity_meq_total = 8.0 * vol;
+    state.water.dissolved_inorganic_carbon_mg_c_total = 5.0 * vol;
+    state.water.dissolved_oxygen_mg_total = 8.0 * vol;
+
+    state.animal.adult.count = 10;
+    state.animal.adult.condition_index = 0.95;
+    state.animal.adult.reserve_g = 0.05;
+    state.animal.molt_stress_index = 0.65;
+    state.animal.inter_molt_timer_days = 0.0;
+    state.animal.adult.molt_timer_days = state.shrimp_params.base_molt_interval_days / 0.25;
+    state.hardware.aeration.enabled = true;
+    state.hardware.aeration.intensity = 0.2;
+    state.algae.set_periphyton_total(0.1);
+    state.reseed_stability_tracker();
+
+    let mut engine = Engine::from_parts(state, vec![]);
+
+    engine.step_hours(24)?;
+
+    let cold_warnings: Vec<_> = engine
+        .full_state()
+        .event_log
+        .iter()
+        .filter(|e| e.kind == EventKind::MoltStressWarning)
+        .collect();
+
+    assert!(
+        !cold_warnings.is_empty(),
+        "Should emit MoltStressWarning under sustained cold-water stress"
+    );
+    assert!(cold_warnings
+        .iter()
+        .any(|event| event.cause_codes.contains(&EventCause::LowTemperature)));
+    assert!(cold_warnings
+        .iter()
+        .any(|event| event.summary.contains("below 22.0-26.0 C optimal")));
 
     Ok(())
 }
