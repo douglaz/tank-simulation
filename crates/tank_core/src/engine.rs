@@ -1,7 +1,7 @@
 use std::collections::VecDeque;
 
 use crate::{
-    invariants::enforce_invariants,
+    invariants::{enforce_invariants, validate_invariants},
     rng::SimSeed,
     systems,
     tracing::{PoolSnapshot, SimTracer, SystemTraceEntry, TickTraceBuilder, Verbosity},
@@ -123,6 +123,13 @@ impl Engine {
     }
 
     pub fn from_parts(mut state: TankState, queued_actions: Vec<PlayerAction>) -> Self {
+        // Only normalize derived substrate zones for states that already pass
+        // read-only invariant validation. Invalid states are preserved as-is
+        // so callers still get the expected pre-simulation validation error
+        // without incidental mutation from engine construction.
+        if validate_invariants(&state).is_ok() {
+            systems::substrate::step_substrate_zones(&mut state);
+        }
         state.refresh_habitat_registry();
         Self {
             state,
@@ -367,6 +374,16 @@ impl Engine {
                     ));
                 }
                 ((), delta)
+            },
+        );
+
+        // Step 11b: recompute substrate O₂ penetration depths from water-column
+        // DO and biological demand (Bouldin steady-state model).
+        self.maybe_record_stage(
+            &mut ctx,
+            "system:substrate_zones",
+            |engine, _stage_trace| {
+                systems::substrate::step_substrate_zones(&mut engine.state);
             },
         );
 

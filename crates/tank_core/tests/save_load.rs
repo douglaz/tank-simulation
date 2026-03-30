@@ -1233,3 +1233,130 @@ fn current_schema_load_repairs_stale_carbonate_caches() -> Result<(), SimError> 
 
     Ok(())
 }
+
+// ---- oxic/suboxic zone state round-trip tests ----
+
+#[test]
+fn save_load_roundtrip_preserves_o2_penetration_depth() -> Result<(), SimError> {
+    let mut state = TankState::new(SimSeed(200));
+    // Set a non-default penetration depth on each layer.
+    for layer in &mut state.substrate_layers {
+        layer.o2_penetration_depth_cm = layer.depth_cm * 0.35;
+    }
+    state.refresh_habitat_registry();
+
+    let save = SaveFile {
+        schema_version: SCHEMA_VERSION,
+        app_version: APP_VERSION.to_string(),
+        state: state.clone(),
+        queued_actions: vec![],
+    };
+    let json = save.to_json_pretty()?;
+    let loaded = SaveFile::from_json(&json)?;
+
+    for (orig, loaded_layer) in state
+        .substrate_layers
+        .iter()
+        .zip(&loaded.state.substrate_layers)
+    {
+        assert!(
+            (orig.o2_penetration_depth_cm - loaded_layer.o2_penetration_depth_cm).abs() < 1e-12,
+            "o2_penetration_depth_cm should survive round-trip: original={}, loaded={}",
+            orig.o2_penetration_depth_cm,
+            loaded_layer.o2_penetration_depth_cm,
+        );
+        assert!(
+            (orig.porosity - loaded_layer.porosity).abs() < 1e-12,
+            "porosity should survive round-trip: original={}, loaded={}",
+            orig.porosity,
+            loaded_layer.porosity,
+        );
+    }
+
+    Ok(())
+}
+
+#[test]
+fn save_load_roundtrip_preserves_zero_penetration_depth() -> Result<(), SimError> {
+    let mut state = TankState::new(SimSeed(202));
+    for layer in &mut state.substrate_layers {
+        layer.o2_penetration_depth_cm = 0.0;
+    }
+    state.refresh_habitat_registry();
+
+    let json = SaveFile {
+        schema_version: SCHEMA_VERSION,
+        app_version: APP_VERSION.to_string(),
+        state,
+        queued_actions: vec![],
+    }
+    .to_json_pretty()?;
+    let loaded = SaveFile::from_json(&json)?;
+
+    assert!(
+        loaded
+            .state
+            .substrate_layers
+            .iter()
+            .all(|layer| layer.o2_penetration_depth_cm.abs() < 1e-12),
+        "valid 0 cm penetration should survive round-trip without being treated as legacy/uncomputed"
+    );
+    assert!(
+        loaded.state.substrate_oxic_zone_geometry().volume_cm3.abs() < 1e-12,
+        "0 cm penetration should leave no oxic substrate volume after load"
+    );
+
+    Ok(())
+}
+
+#[test]
+fn legacy_save_without_o2_penetration_loads_with_computed_default(
+) -> Result<(), Box<dyn std::error::Error>> {
+    let state = TankState::new(SimSeed(201));
+    let mut state_json = serde_json::to_value(&state).expect("serialize state");
+
+    // Strip the new fields from each substrate layer to simulate a legacy save.
+    if let Some(layers) = state_json
+        .get_mut("substrate_layers")
+        .and_then(|v| v.as_array_mut())
+    {
+        for layer in layers {
+            if let Some(obj) = layer.as_object_mut() {
+                obj.remove("o2_penetration_depth_cm");
+                obj.remove("porosity");
+            }
+        }
+    }
+
+    let save_json = serde_json::json!({
+        "schema_version": SCHEMA_VERSION - 1,
+        "app_version": APP_VERSION,
+        "state": state_json,
+        "queued_actions": [],
+    });
+
+    let loaded = SaveFile::from_json(&serde_json::to_string(&save_json)?)?;
+    let restored = &loaded.state;
+    assert_eq!(loaded.schema_version, SCHEMA_VERSION);
+
+    for layer in &restored.substrate_layers {
+        assert!(
+            layer.o2_penetration_depth_cm > 0.0,
+            "legacy load should compute a positive penetration depth, got {}",
+            layer.o2_penetration_depth_cm,
+        );
+        assert!(
+            layer.o2_penetration_depth_cm <= layer.depth_cm,
+            "penetration depth ({}) should not exceed layer depth ({})",
+            layer.o2_penetration_depth_cm,
+            layer.depth_cm,
+        );
+        assert!(
+            layer.resolved_porosity() > 0.0,
+            "legacy load should resolve porosity from substrate kind default, got {}",
+            layer.resolved_porosity(),
+        );
+    }
+
+    Ok(())
+}
