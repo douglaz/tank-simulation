@@ -805,6 +805,9 @@ fn shrimp_preset_to_params(
     if let Some(value) = shrimp_preset.sub_adult_sensitivity {
         params.sub_adult_sensitivity = value;
     }
+    if let Some(value) = shrimp_preset.low_temp_repro_ramp_width_c {
+        params.low_temp_repro_ramp_width_c = value;
+    }
     if let Some(value) = shrimp_preset.base_clutch_size {
         params.base_clutch_size = value;
     }
@@ -835,6 +838,48 @@ fn shrimp_preset_to_params(
     if let Some(value) = shrimp_preset.molt_failure_instability_threshold {
         params.molt_failure_instability_threshold = value;
     }
+    if let Some(value) = shrimp_preset.molt_stress_warning_threshold {
+        params.molt_stress_warning_threshold = value;
+    }
+    if let Some(value) = shrimp_preset.molt_stress_mortality_threshold {
+        params.molt_stress_mortality_threshold = value;
+    }
+    if let Some(value) = shrimp_preset.molt_stress_mineral_gh_weight {
+        params.molt_stress_mineral_gh_weight = value;
+    }
+    if let Some(value) = shrimp_preset.molt_stress_mineral_ca_weight {
+        params.molt_stress_mineral_ca_weight = value;
+    }
+    if let Some(value) = shrimp_preset.molt_stress_mineral_mg_weight {
+        params.molt_stress_mineral_mg_weight = value;
+    }
+    if let Some(value) = shrimp_preset.molt_stress_pressure_mineral_weight {
+        params.molt_stress_pressure_mineral_weight = value;
+    }
+    if let Some(value) = shrimp_preset.molt_stress_pressure_instability_weight {
+        params.molt_stress_pressure_instability_weight = value;
+    }
+    if let Some(value) = shrimp_preset.molt_stress_pressure_condition_weight {
+        params.molt_stress_pressure_condition_weight = value;
+    }
+    if let Some(value) = shrimp_preset.molt_stress_pressure_thermal_weight {
+        params.molt_stress_pressure_thermal_weight = value;
+    }
+    if let Some(value) = shrimp_preset.molt_stress_pressure_hourly_weight {
+        params.molt_stress_pressure_hourly_weight = value;
+    }
+    if let Some(value) = shrimp_preset.molt_stress_rise_smoothing {
+        params.molt_stress_rise_smoothing = value;
+    }
+    if let Some(value) = shrimp_preset.molt_stress_decay_smoothing {
+        params.molt_stress_decay_smoothing = value;
+    }
+    if let Some(value) = shrimp_preset.molt_gh_excess_penalty_divisor {
+        params.molt_gh_excess_penalty_divisor = value;
+    }
+    if let Some(value) = shrimp_preset.molt_mineral_factor_floor {
+        params.molt_mineral_factor_floor = value;
+    }
     if let Some(value) = shrimp_preset.juvenile_molt_interval_days {
         params.juvenile_molt_interval_days = value;
     }
@@ -849,6 +894,60 @@ fn shrimp_preset_to_params(
     }
     if let Some(value) = shrimp_preset.chloride_protection_factor {
         params.chloride_protection_factor = value;
+    }
+    if let Some(value) = shrimp_preset.density_repro_threshold_per_l {
+        params.density_repro_threshold_per_l = value;
+    }
+    if let Some(value) = shrimp_preset.density_repro_half_suppression_per_l {
+        params.density_repro_half_suppression_per_l = value;
+    }
+    if let Some(value) = shrimp_preset.tan_repro_threshold_mg_n_per_l {
+        params.tan_repro_threshold_mg_n_per_l = value;
+    }
+    if let Some(value) = shrimp_preset.tan_repro_full_suppression_mg_n_per_l {
+        params.tan_repro_full_suppression_mg_n_per_l = value;
+    }
+    if let Some(value) = shrimp_preset.no2_repro_threshold_mg_n_per_l {
+        params.no2_repro_threshold_mg_n_per_l = value;
+    }
+    if let Some(value) = shrimp_preset.no2_repro_full_suppression_mg_n_per_l {
+        params.no2_repro_full_suppression_mg_n_per_l = value;
+    }
+    if let Some(value) = shrimp_preset.egg_drop_temp_swing_c {
+        params.egg_drop_temp_swing_c = value;
+    }
+    if let Some(value) = shrimp_preset.egg_drop_instability_threshold {
+        params.egg_drop_instability_threshold = value;
+    }
+    if let Some(value) = shrimp_preset.egg_drop_max_probability {
+        params.egg_drop_max_probability = value;
+    }
+    if let Some(value) = shrimp_preset.egg_oxygen_reference_mg_l {
+        params.egg_oxygen_reference_mg_l = value;
+    }
+    if let Some(value) = shrimp_preset.reproductive_readiness_smoothing {
+        params.reproductive_readiness_smoothing = value;
+    }
+    if let Some(value) = shrimp_preset.full_clutch_condition_threshold {
+        params.full_clutch_condition_threshold = value;
+    }
+    if let Some(value) = shrimp_preset.instability_temp_swing_c {
+        params.instability_temp_swing_c = value;
+    }
+    if let Some(value) = shrimp_preset.instability_ph_swing {
+        params.instability_ph_swing = value;
+    }
+    if let Some(value) = shrimp_preset.instability_gh_swing_d {
+        params.instability_gh_swing_d = value;
+    }
+    if let Some(value) = shrimp_preset.instability_do_swing_mg_l {
+        params.instability_do_swing_mg_l = value;
+    }
+    if let Some(value) = shrimp_preset.instability_rise_smoothing {
+        params.instability_rise_smoothing = value;
+    }
+    if let Some(value) = shrimp_preset.instability_decay_smoothing {
+        params.instability_decay_smoothing = value;
     }
 
     params
@@ -1251,7 +1350,7 @@ mod tests {
         materialize_scenario, process_preset_to_params, shrimp_preset_to_params,
         source_water_to_profile,
     };
-    use tank_core::{SimSeed, WaterState};
+    use tank_core::{ProcessParams, SimSeed, WaterState, NITRIFICATION_ALK_MEQ_PER_MG_N};
 
     #[test]
     fn process_preset_mapping_carries_shrimp_routing_fields() {
@@ -1292,6 +1391,32 @@ mod tests {
     }
 
     #[test]
+    fn process_preset_mapping_keeps_default_alkalinity_constant_in_sync() {
+        let preset =
+            tank_data::load_process_params("default").expect("default process preset should load");
+        let params = process_preset_to_params(&preset);
+        let runtime_default = ProcessParams::default();
+
+        assert!(
+            (preset.alkalinity_meq_per_mg_n_nitrified - NITRIFICATION_ALK_MEQ_PER_MG_N).abs()
+                < 1e-12,
+            "shipped process preset should match the core nitrification alkalinity constant"
+        );
+        assert!(
+            (params.alkalinity_meq_per_mg_n_nitrified - NITRIFICATION_ALK_MEQ_PER_MG_N).abs()
+                < 1e-12,
+            "scenario materialization should preserve the synchronized alkalinity constant"
+        );
+        assert!(
+            (params.alkalinity_meq_per_mg_n_nitrified
+                - runtime_default.alkalinity_meq_per_mg_n_nitrified)
+                .abs()
+                < 1e-12,
+            "scenario-mapped process params should match runtime defaults for alkalinity consumption"
+        );
+    }
+
+    #[test]
     fn shrimp_preset_mapping_carries_stage_runtime_fields_and_legacy_split() {
         let mut preset = tank_data::load_shrimp("neocaridina_davidi")
             .expect("default shrimp preset should load");
@@ -1307,16 +1432,35 @@ mod tests {
         preset.failed_molt_accum_recovery_per_successful_stage = Some(0.41);
         preset.failed_molt_stress_blend = Some(0.33);
         preset.sub_adult_sensitivity = Some(1.9);
+        preset.low_temp_repro_ramp_width_c = Some(2.5);
         preset.base_clutch_size = Some(17);
         preset.min_clutch_condition = Some(0.44);
         preset.ca_min_mg_per_l = Some(18.0);
         preset.mg_min_mg_per_l = Some(4.0);
         preset.molt_failure_poor_condition_threshold = Some(0.7);
         preset.molt_failure_instability_threshold = Some(0.24);
+        preset.molt_stress_warning_threshold = Some(0.58);
+        preset.molt_stress_mortality_threshold = Some(0.42);
+        preset.molt_stress_mineral_gh_weight = Some(0.4);
+        preset.molt_stress_mineral_ca_weight = Some(0.35);
+        preset.molt_stress_mineral_mg_weight = Some(0.25);
+        preset.molt_stress_pressure_mineral_weight = Some(0.28);
+        preset.molt_stress_pressure_instability_weight = Some(0.27);
+        preset.molt_stress_pressure_condition_weight = Some(0.19);
+        preset.molt_stress_pressure_thermal_weight = Some(0.18);
+        preset.molt_stress_pressure_hourly_weight = Some(0.22);
+        preset.molt_stress_rise_smoothing = Some(0.44);
+        preset.molt_stress_decay_smoothing = Some(0.12);
+        preset.molt_gh_excess_penalty_divisor = Some(12.0);
+        preset.molt_mineral_factor_floor = Some(0.18);
         preset.juvenile_molt_interval_days = Some(11.0);
         preset.sub_adult_molt_interval_days = Some(17.0);
         preset.molt_success_threshold = Some(0.61);
         preset.critical_molt_gh_ratio = Some(0.22);
+        preset.tan_repro_threshold_mg_n_per_l = Some(0.8);
+        preset.tan_repro_full_suppression_mg_n_per_l = Some(1.7);
+        preset.no2_repro_threshold_mg_n_per_l = Some(0.3);
+        preset.no2_repro_full_suppression_mg_n_per_l = Some(0.9);
 
         let params = shrimp_preset_to_params(&preset, 40.0);
         assert_eq!(params.body_nitrogen_mg_per_g_wet_mass, 31.0);
@@ -1331,16 +1475,35 @@ mod tests {
         assert_eq!(params.failed_molt_accum_recovery_per_successful_stage, 0.41);
         assert_eq!(params.failed_molt_stress_blend, 0.33);
         assert_eq!(params.sub_adult_sensitivity, 1.9);
+        assert_eq!(params.low_temp_repro_ramp_width_c, 2.5);
         assert_eq!(params.base_clutch_size, 17);
         assert_eq!(params.min_clutch_condition, 0.44);
         assert_eq!(params.ca_min_mg_per_l, 18.0);
         assert_eq!(params.mg_min_mg_per_l, 4.0);
         assert_eq!(params.molt_failure_poor_condition_threshold, 0.7);
         assert_eq!(params.molt_failure_instability_threshold, 0.24);
+        assert_eq!(params.molt_stress_warning_threshold, 0.58);
+        assert_eq!(params.molt_stress_mortality_threshold, 0.42);
+        assert_eq!(params.molt_stress_mineral_gh_weight, 0.4);
+        assert_eq!(params.molt_stress_mineral_ca_weight, 0.35);
+        assert_eq!(params.molt_stress_mineral_mg_weight, 0.25);
+        assert_eq!(params.molt_stress_pressure_mineral_weight, 0.28);
+        assert_eq!(params.molt_stress_pressure_instability_weight, 0.27);
+        assert_eq!(params.molt_stress_pressure_condition_weight, 0.19);
+        assert_eq!(params.molt_stress_pressure_thermal_weight, 0.18);
+        assert_eq!(params.molt_stress_pressure_hourly_weight, 0.22);
+        assert_eq!(params.molt_stress_rise_smoothing, 0.44);
+        assert_eq!(params.molt_stress_decay_smoothing, 0.12);
+        assert_eq!(params.molt_gh_excess_penalty_divisor, 12.0);
+        assert_eq!(params.molt_mineral_factor_floor, 0.18);
         assert_eq!(params.juvenile_molt_interval_days, 11.0);
         assert_eq!(params.sub_adult_molt_interval_days, 17.0);
         assert_eq!(params.molt_success_threshold, 0.61);
         assert_eq!(params.critical_molt_gh_ratio, 0.22);
+        assert_eq!(params.tan_repro_threshold_mg_n_per_l, 0.8);
+        assert_eq!(params.tan_repro_full_suppression_mg_n_per_l, 1.7);
+        assert_eq!(params.no2_repro_threshold_mg_n_per_l, 0.3);
+        assert_eq!(params.no2_repro_full_suppression_mg_n_per_l, 0.9);
 
         preset.juvenile_to_subadult_days = Some(15.0);
         preset.subadult_to_adult_days = Some(9.0);

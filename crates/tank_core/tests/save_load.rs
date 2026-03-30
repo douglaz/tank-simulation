@@ -1108,11 +1108,28 @@ fn malformed_current_save_with_invalid_molt_mineral_parameters_is_rejected() -> 
         ("shrimp_params.failed_molt_stress_blend", 1.2),
         ("shrimp_params.molt_failure_poor_condition_threshold", 1.2),
         ("shrimp_params.molt_failure_instability_threshold", -0.1),
+        ("shrimp_params.molt_stress_warning_threshold", 1.2),
+        ("shrimp_params.molt_stress_mortality_threshold", 1.2),
+        ("shrimp_params.molt_stress_mineral_gh_weight", 1.2),
+        ("shrimp_params.molt_stress_mineral_ca_weight", -0.1),
+        ("shrimp_params.molt_stress_mineral_mg_weight", 1.2),
+        ("shrimp_params.molt_stress_pressure_hourly_weight", 1.2),
+        ("shrimp_params.molt_stress_rise_smoothing", 1.2),
+        ("shrimp_params.molt_stress_decay_smoothing", -0.1),
+        ("shrimp_params.molt_gh_excess_penalty_divisor", 0.0),
+        ("shrimp_params.molt_mineral_factor_floor", 1.2),
         ("shrimp_params.juvenile_molt_interval_days", 0.0),
         ("shrimp_params.sub_adult_molt_interval_days", 0.0),
         ("shrimp_params.molt_success_threshold", 1.2),
         ("shrimp_params.critical_molt_gh_ratio", 1.2),
         ("shrimp_params.chloride_protection_factor", -1.0),
+        ("shrimp_params.low_temp_repro_ramp_width_c", 0.0),
+        ("shrimp_params.tan_repro_full_suppression_mg_n_per_l", 0.0),
+        ("shrimp_params.no2_repro_full_suppression_mg_n_per_l", 0.0),
+        ("shrimp_params.egg_drop_max_probability", 1.2),
+        ("shrimp_params.egg_oxygen_reference_mg_l", 0.0),
+        ("shrimp_params.reproductive_readiness_smoothing", -0.1),
+        ("shrimp_params.full_clutch_condition_threshold", 1.2),
     ];
 
     for (index, (field, value)) in invalid_cases.into_iter().enumerate() {
@@ -1148,6 +1165,36 @@ fn malformed_current_save_with_invalid_molt_mineral_parameters_is_rejected() -> 
             "shrimp_params.molt_failure_instability_threshold" => {
                 state.shrimp_params.molt_failure_instability_threshold = value;
             }
+            "shrimp_params.molt_stress_warning_threshold" => {
+                state.shrimp_params.molt_stress_warning_threshold = value;
+            }
+            "shrimp_params.molt_stress_mortality_threshold" => {
+                state.shrimp_params.molt_stress_mortality_threshold = value;
+            }
+            "shrimp_params.molt_stress_mineral_gh_weight" => {
+                state.shrimp_params.molt_stress_mineral_gh_weight = value;
+            }
+            "shrimp_params.molt_stress_mineral_ca_weight" => {
+                state.shrimp_params.molt_stress_mineral_ca_weight = value;
+            }
+            "shrimp_params.molt_stress_mineral_mg_weight" => {
+                state.shrimp_params.molt_stress_mineral_mg_weight = value;
+            }
+            "shrimp_params.molt_stress_pressure_hourly_weight" => {
+                state.shrimp_params.molt_stress_pressure_hourly_weight = value;
+            }
+            "shrimp_params.molt_stress_rise_smoothing" => {
+                state.shrimp_params.molt_stress_rise_smoothing = value;
+            }
+            "shrimp_params.molt_stress_decay_smoothing" => {
+                state.shrimp_params.molt_stress_decay_smoothing = value;
+            }
+            "shrimp_params.molt_gh_excess_penalty_divisor" => {
+                state.shrimp_params.molt_gh_excess_penalty_divisor = value;
+            }
+            "shrimp_params.molt_mineral_factor_floor" => {
+                state.shrimp_params.molt_mineral_factor_floor = value;
+            }
             "shrimp_params.juvenile_molt_interval_days" => {
                 state.shrimp_params.juvenile_molt_interval_days = value;
             }
@@ -1162,6 +1209,27 @@ fn malformed_current_save_with_invalid_molt_mineral_parameters_is_rejected() -> 
             }
             "shrimp_params.chloride_protection_factor" => {
                 state.shrimp_params.chloride_protection_factor = value;
+            }
+            "shrimp_params.low_temp_repro_ramp_width_c" => {
+                state.shrimp_params.low_temp_repro_ramp_width_c = value;
+            }
+            "shrimp_params.tan_repro_full_suppression_mg_n_per_l" => {
+                state.shrimp_params.tan_repro_full_suppression_mg_n_per_l = value;
+            }
+            "shrimp_params.no2_repro_full_suppression_mg_n_per_l" => {
+                state.shrimp_params.no2_repro_full_suppression_mg_n_per_l = value;
+            }
+            "shrimp_params.egg_drop_max_probability" => {
+                state.shrimp_params.egg_drop_max_probability = value;
+            }
+            "shrimp_params.egg_oxygen_reference_mg_l" => {
+                state.shrimp_params.egg_oxygen_reference_mg_l = value;
+            }
+            "shrimp_params.reproductive_readiness_smoothing" => {
+                state.shrimp_params.reproductive_readiness_smoothing = value;
+            }
+            "shrimp_params.full_clutch_condition_threshold" => {
+                state.shrimp_params.full_clutch_condition_threshold = value;
             }
             _ => unreachable!(),
         }
@@ -1205,6 +1273,36 @@ fn malformed_current_save_with_invalid_molt_condition_weight_sum_is_rejected(
         SimError::InvariantViolation {
             field: "shrimp_params.molt_condition_weight + shrimp_params.molt_reserve_weight",
             value: 1.1,
+        }
+    );
+
+    Ok(())
+}
+
+#[test]
+fn malformed_current_save_with_invalid_molt_stress_mineral_weight_sum_is_rejected(
+) -> Result<(), SimError> {
+    let mut state = TankState::new(SimSeed(128));
+    state.shrimp_params.molt_stress_mineral_gh_weight = 0.6;
+    state.shrimp_params.molt_stress_mineral_ca_weight = 0.3;
+    state.shrimp_params.molt_stress_mineral_mg_weight = 0.3;
+
+    let json = serde_json::json!({
+        "schema_version": SCHEMA_VERSION,
+        "app_version": APP_VERSION,
+        "state": state,
+        "queued_actions": [],
+    })
+    .to_string();
+
+    let loaded = SaveFile::from_json(&json)?;
+    let err = loaded.into_engine().unwrap_err();
+
+    assert_eq!(
+        err,
+        SimError::InvariantViolation {
+            field: "shrimp_params.molt_stress_mineral_gh_weight + shrimp_params.molt_stress_mineral_ca_weight + shrimp_params.molt_stress_mineral_mg_weight",
+            value: 1.2,
         }
     );
 

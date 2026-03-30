@@ -13,6 +13,14 @@
 //! modifiers) is dumped via a structured debug helper for diagnosis.
 //!
 //! Set `TANK_E2E_VERBOSE=1` for full trace dumps even on success.
+//!
+//! Default file runs execute the aggregate summary once:
+//! `cargo test --test e2e_habitat_geometry_probes -- --nocapture`
+//!
+//! Individual probe entrypoints are `#[ignore]` so the summary runner does not
+//! double the wall-clock cost in default CI runs. Run a single probe explicitly
+//! with `-- --ignored`, for example:
+//! `cargo test --test e2e_habitat_geometry_probes probe_substrate_redox_denitrification -- --ignored --nocapture`
 
 use tank_core::{
     systems::{
@@ -148,6 +156,15 @@ fn format_snapshot_summary(label: &str, snap: &TankSnapshot) -> String {
     )
 }
 
+fn format_clearance_summary(small: Option<u32>, large: Option<u32>) -> String {
+    match (small, large) {
+        (Some(small_hour), Some(large_hour)) => format!("{small_hour}h->{large_hour}h"),
+        (Some(small_hour), None) => format!("{small_hour}h->not-cleared"),
+        (None, Some(large_hour)) => format!("not-cleared->{large_hour}h"),
+        (None, None) => "not-cleared->not-cleared (terminal reduced-N fallback)".to_string(),
+    }
+}
+
 struct ProbeResult {
     name: &'static str,
     passed: bool,
@@ -225,6 +242,13 @@ fn panic_message(panic: Box<dyn std::any::Any + Send>) -> String {
         .unwrap_or_else(|| "unknown panic".to_string())
 }
 
+fn probe_artifact_label(base: &str, suffix: Option<&str>) -> String {
+    match suffix {
+        Some(suffix) => format!("{base}_{suffix}"),
+        None => base.to_string(),
+    }
+}
+
 // ---------------------------------------------------------------------------
 // 1. Biofilter scaling: bigger filter media → higher nitrifier capacity
 //    → faster cycling
@@ -246,24 +270,33 @@ fn panic_message(panic: Box<dyn std::any::Any + Send>) -> String {
 ///   higher nitrifier carrying capacity
 /// - Under the same ammonia challenge, the larger filter clears combined
 ///   reduced nitrogen (TAN + NO₂) at least as fast, or if neither run fully
-///   clears the pulse inside the horizon, it still supports more nitrifier
-///   biomass
+///   clears the pulse inside the horizon, it still ends with lower reduced-N
+///   plus more nitrifier biomass from post-seeding growth
 /// - Both tanks remain within basic stability envelopes
+// Individual probes stay ignored by default because the summary runner below
+// already executes each multi-day scenario once in ordinary `cargo test` runs.
 #[test]
+#[ignore = "run explicitly with -- --ignored when iterating on a single habitat probe"]
 fn probe_biofilter_scaling_bigger_media_faster_cycling() -> Result<(), Box<dyn std::error::Error>> {
     require_probe_pass(run_probe_biofilter_scaling_bigger_media_faster_cycling())
 }
 
 fn run_probe_biofilter_scaling_bigger_media_faster_cycling(
 ) -> Result<ProbeResult, Box<dyn std::error::Error>> {
+    run_probe_biofilter_scaling_bigger_media_faster_cycling_with_suffix(None)
+}
+
+fn run_probe_biofilter_scaling_bigger_media_faster_cycling_with_suffix(
+    artifact_suffix: Option<&str>,
+) -> Result<ProbeResult, Box<dyn std::error::Error>> {
     const SMALL_MEDIA_CM2: f64 = 500.0;
     const LARGE_MEDIA_CM2: f64 = 4000.0;
     const INITIAL_CAPACITY_FRACTION: f64 = 0.35;
     const INITIAL_TAN_MG_N_PER_L: f64 = 4.0;
-    const DURATION_HOURS: u32 = 24 * 21;
+    const DURATION_HOURS: u32 = 24 * 28;
     const REDUCED_N_CLEARANCE_THRESHOLD: f64 = 1.0;
 
-    let build_state = |seed: SimSeed, media_area_cm2: f64| -> TankState {
+    let base_state = |seed: SimSeed, media_area_cm2: f64| -> TankState {
         let mut state = TankState::new(seed);
         state.geometry.length_cm = 60.0;
         state.geometry.width_cm = 30.0;
@@ -309,15 +342,35 @@ fn run_probe_biofilter_scaling_bigger_media_faster_cycling(
         state.process_params.feed_leach_rate_per_hour = 0.0;
         state.process_params.decomposer_vmax_per_hour = 0.0;
         state.refresh_habitat_registry();
+        state
+    };
 
+    let fixed_seeded_total_nitrifier_g = {
+        let reference_state = base_state(SimSeed(42), SMALL_MEDIA_CM2);
+        compute_biofilter_carrying_capacity(
+            &reference_state.habitat_registry,
+            reference_state
+                .process_params
+                .nitrifier_base_density_g_per_cm2,
+        ) * INITIAL_CAPACITY_FRACTION
+    };
+
+    let build_state = |seed: SimSeed, media_area_cm2: f64| -> TankState {
+        let mut state = base_state(seed, media_area_cm2);
         let carrying_capacity_g = compute_biofilter_carrying_capacity(
             &state.habitat_registry,
             state.process_params.nitrifier_base_density_g_per_cm2,
         );
-        let seeded_total_nitrifier_g = carrying_capacity_g * INITIAL_CAPACITY_FRACTION;
-        state.microbe.ammonia_oxidizer_biomass_g = seeded_total_nitrifier_g * 0.6;
-        state.microbe.nitrite_oxidizer_biomass_g = seeded_total_nitrifier_g * 0.3;
+        let seeded_total_nitrifier_g = fixed_seeded_total_nitrifier_g.min(carrying_capacity_g);
+        let seeded_capacity_fraction = if carrying_capacity_g > 0.0 {
+            seeded_total_nitrifier_g / carrying_capacity_g
+        } else {
+            0.0
+        };
+        state.microbe.ammonia_oxidizer_biomass_g = seeded_total_nitrifier_g * 0.45;
+        state.microbe.nitrite_oxidizer_biomass_g = seeded_total_nitrifier_g * 0.45;
         state.microbe.comammox_biomass_g = seeded_total_nitrifier_g * 0.1;
+        state.filter_state.biofilter_maturity_index = seeded_capacity_fraction;
         state.refresh_habitat_registry();
         state
     };
@@ -327,14 +380,14 @@ fn run_probe_biofilter_scaling_bigger_media_faster_cycling(
         "biofilter_capacity",
         build_state(SimSeed(42), SMALL_MEDIA_CM2),
     )
-    .with_artifact_label("biofilter_small");
+    .with_artifact_label(probe_artifact_label("biofilter_small", artifact_suffix));
     run_small.enable_instrumentation();
     let mut run_large = HarnessRun::from_state(
         SimSeed(42),
         "biofilter_capacity",
         build_state(SimSeed(42), LARGE_MEDIA_CM2),
     )
-    .with_artifact_label("biofilter_large");
+    .with_artifact_label(probe_artifact_label("biofilter_large", artifact_suffix));
     run_large.enable_instrumentation();
 
     let filter_area = |state: &TankState| {
@@ -353,6 +406,8 @@ fn run_probe_biofilter_scaling_bigger_media_faster_cycling(
 
     let filter_area_small = filter_area(run_small.engine().full_state());
     let filter_area_large = filter_area(run_large.engine().full_state());
+    let initial_nitrifier_small = nitrifier_biomass(run_small.engine().full_state());
+    let initial_nitrifier_large = nitrifier_biomass(run_large.engine().full_state());
     let capacity_small = compute_biofilter_carrying_capacity(
         &run_small.engine().full_state().habitat_registry,
         run_small
@@ -399,8 +454,12 @@ fn run_probe_biofilter_scaling_bigger_media_faster_cycling(
 
     let snap_small = run_small.snapshot();
     let snap_large = run_large.snapshot();
+    let final_reduced_n_small = snap_small.tan_mg_n_per_l + snap_small.nitrite_mg_n_per_l;
+    let final_reduced_n_large = snap_large.tan_mg_n_per_l + snap_large.nitrite_mg_n_per_l;
     let nitrifier_small = nitrifier_biomass(run_small.engine().full_state());
     let nitrifier_large = nitrifier_biomass(run_large.engine().full_state());
+    let clearance_summary =
+        format_clearance_summary(reduced_n_clearance_small, reduced_n_clearance_large);
 
     dump_habitat_debug("biofilter_small", run_small.engine().full_state());
     dump_habitat_debug("biofilter_large", run_large.engine().full_state());
@@ -410,11 +469,26 @@ fn run_probe_biofilter_scaling_bigger_media_faster_cycling(
         "Biofilter metrics: filter_area small={filter_area_small:.1} cm² large={filter_area_large:.1} cm²; \
          capacity small={capacity_small:.4}g large={capacity_large:.4}g; \
          reduced-N exposure small={reduced_n_exposure_small:.2} large={reduced_n_exposure_large:.2}; \
-         clearance small={reduced_n_clearance_small:?}h large={reduced_n_clearance_large:?}h"
+         final TAN small={:.3} large={:.3}; final NO₂ small={:.3} large={:.3}; \
+         final reduced-N small={final_reduced_n_small:.3} large={final_reduced_n_large:.3}; \
+         clearance {clearance_summary}",
+        snap_small.tan_mg_n_per_l,
+        snap_large.tan_mg_n_per_l,
+        snap_small.nitrite_mg_n_per_l,
+        snap_large.nitrite_mg_n_per_l,
     );
 
     {
         let mut runs = [&mut run_small, &mut run_large];
+        record_check(
+            &mut runs,
+            "biofilter_seeded_biomass",
+            (initial_nitrifier_large - initial_nitrifier_small).abs() <= 1.0e-9,
+            format!(
+                "both media packs should start from the same absolute seeded nitrifier biomass: \
+                 small={initial_nitrifier_small:.4} g, large={initial_nitrifier_large:.4} g"
+            ),
+        );
         record_check(
             &mut runs,
             "biofilter_filter_area",
@@ -435,11 +509,11 @@ fn run_probe_biofilter_scaling_bigger_media_faster_cycling(
         );
         record_check(
             &mut runs,
-            "biofilter_reduced_n_exposure",
-            reduced_n_exposure_large < reduced_n_exposure_small,
+            "biofilter_terminal_reduced_n",
+            final_reduced_n_large < final_reduced_n_small,
             format!(
-                "larger filter should reduce TAN+NO₂ exposure under the same ammonia challenge: \
-                 small={reduced_n_exposure_small:.2}, large={reduced_n_exposure_large:.2}"
+                "after the same seeded biomass warm-up, the larger filter should finish with lower TAN+NO₂: \
+                 small={final_reduced_n_small:.3}, large={final_reduced_n_large:.3}"
             ),
         );
         record_check(
@@ -469,7 +543,19 @@ fn run_probe_biofilter_scaling_bigger_media_faster_cycling(
                     "smaller filter cleared TAN+NO₂ by {small_hour}h but the larger filter never did"
                 ),
             ),
-            (None, None) => {}
+            (None, None) => record_check(
+                &mut runs,
+                "biofilter_no_clearance_fallback",
+                final_reduced_n_large < final_reduced_n_small
+                    && snap_large.nitrite_mg_n_per_l <= snap_small.nitrite_mg_n_per_l,
+                format!(
+                    "if neither filter clears TAN+NO₂ inside the horizon, the larger media pack should still finish with lower total reduced N and no worse NO₂: \
+                     reduced-N small={final_reduced_n_small:.4} large={final_reduced_n_large:.4}, \
+                     NO₂ small={:.4} large={:.4}",
+                    snap_small.nitrite_mg_n_per_l,
+                    snap_large.nitrite_mg_n_per_l,
+                ),
+            ),
         }
     }
 
@@ -492,7 +578,13 @@ fn run_probe_biofilter_scaling_bigger_media_faster_cycling(
         "biofilter_scaling",
         format!(
             "area {filter_area_small:.0}->{filter_area_large:.0} cm², capacity {capacity_small:.3}->{capacity_large:.3} g, \
-             reduced-N exposure {reduced_n_exposure_small:.2}->{reduced_n_exposure_large:.2}, clearance {reduced_n_clearance_small:?}->{reduced_n_clearance_large:?}"
+             reduced-N exposure {reduced_n_exposure_small:.2}->{reduced_n_exposure_large:.2}, \
+             final TAN {tan_small:.3}->{tan_large:.3}, final NO₂ {no2_small:.3}->{no2_large:.3}, \
+             final reduced-N {final_reduced_n_small:.3}->{final_reduced_n_large:.3}, clearance {clearance_summary}",
+            tan_small = snap_small.tan_mg_n_per_l,
+            tan_large = snap_large.tan_mg_n_per_l,
+            no2_small = snap_small.nitrite_mg_n_per_l,
+            no2_large = snap_large.nitrite_mg_n_per_l,
         ),
         vec![run_small, run_large],
     ))
@@ -515,16 +607,23 @@ fn run_probe_biofilter_scaling_bigger_media_faster_cycling(
 /// **What we validate:**
 /// - Same-footprint tanks with different fill heights (shallow ~15 cm vs
 ///   deep ~52 cm above substrate) produce different growth patterns
-/// - Shallow tank produces more plant biomass growth after 14 days
+/// - Shallow tank achieves net plant biomass gain while the deeper run lags
 /// - Substrate-surface habitat light exposure is lower in the deep tank
 /// - Both tanks remain within basic stability envelopes
 #[test]
+#[ignore = "run explicitly with -- --ignored when iterating on a single habitat probe"]
 fn probe_light_depth_shallow_vs_deep_growth() -> Result<(), Box<dyn std::error::Error>> {
     require_probe_pass(run_probe_light_depth_shallow_vs_deep_growth())
 }
 
 fn run_probe_light_depth_shallow_vs_deep_growth() -> Result<ProbeResult, Box<dyn std::error::Error>>
 {
+    run_probe_light_depth_shallow_vs_deep_growth_with_suffix(None)
+}
+
+fn run_probe_light_depth_shallow_vs_deep_growth_with_suffix(
+    artifact_suffix: Option<&str>,
+) -> Result<ProbeResult, Box<dyn std::error::Error>> {
     // Build two tanks with SAME footprint but different fill heights.
     // Use from_state to control geometry directly without size_scale
     // (which would change footprint and starting biomass).
@@ -539,18 +638,26 @@ fn run_probe_light_depth_shallow_vs_deep_growth() -> Result<ProbeResult, Box<dyn
             .rescale_totals_for_volume(old_volume_l, volume_l);
         state.environment.ambient_temp_c = 25.0;
         state.water.temperature_c = 25.0;
+        state
+            .plant_guilds
+            .retain(|plant| plant.guild == PlantGuild::FastStem);
+        if let Some(plant) = state.plant_guilds.first_mut() {
+            plant.biomass_g = 6.0;
+            plant.health_index = 0.95;
+        }
         state.hardware.light.enabled = true;
-        state.hardware.light.intensity_index = 0.9;
+        state.hardware.light.intensity_index = 1.0;
         state.hardware.light.photoperiod_hours = 12.0;
         state.hardware.filter.enabled = true;
         state.hardware.aeration.enabled = true;
         state.water.ammonia_total_mg_n_total = 0.5 * volume_l;
-        state.water.nitrate_mg_n_total = 5.0 * volume_l;
-        state.water.phosphate_mg_p_total = 0.4 * volume_l;
-        state.water.dissolved_inorganic_carbon_mg_c_total = 20.0 * volume_l;
+        state.water.nitrate_mg_n_total = 12.0 * volume_l;
+        state.water.phosphate_mg_p_total = 0.8 * volume_l;
+        state.water.dissolved_inorganic_carbon_mg_c_total = 30.0 * volume_l;
         state.water.dissolved_oxygen_mg_total = 8.0 * volume_l;
-        // Boost base extinction so depth difference is significant
-        state.process_params.base_extinction_coeff_per_cm = 0.03;
+        // Keep attenuation strong enough to separate shallow vs deep runs
+        // while still letting the shallow water column support net growth.
+        state.process_params.base_extinction_coeff_per_cm = 0.025;
         state.animal.adult.count = 0;
         state.animal.sub_adult.count = 0;
         state.animal.juvenile.count = 0;
@@ -563,11 +670,11 @@ fn run_probe_light_depth_shallow_vs_deep_growth() -> Result<ProbeResult, Box<dyn
     let state_deep = build_state(55.0);
 
     let mut run_shallow = HarnessRun::from_state(SimSeed(77), "light_depth", state_shallow)
-        .with_artifact_label("light_shallow");
+        .with_artifact_label(probe_artifact_label("light_shallow", artifact_suffix));
     run_shallow.enable_instrumentation();
 
     let mut run_deep = HarnessRun::from_state(SimSeed(77), "light_depth", state_deep)
-        .with_artifact_label("light_deep");
+        .with_artifact_label(probe_artifact_label("light_deep", artifact_suffix));
     run_deep.enable_instrumentation();
 
     let shallow_depth = run_shallow
@@ -657,6 +764,15 @@ fn run_probe_light_depth_shallow_vs_deep_growth() -> Result<ProbeResult, Box<dyn
                  shallow_growth={growth_shallow:.4} g, deep_growth={growth_deep:.4} g"
             ),
         );
+        record_check(
+            &mut runs,
+            "light_depth_positive_growth",
+            growth_shallow > 0.0,
+            format!(
+                "shallow tank should achieve net positive plant growth under the brighter water column: \
+                 shallow_growth={growth_shallow:.4} g, deep_growth={growth_deep:.4} g"
+            ),
+        );
     }
 
     // Both stay within envelopes
@@ -710,11 +826,18 @@ fn run_probe_light_depth_shallow_vs_deep_growth() -> Result<ProbeResult, Box<dyn
 /// - The ratio of glass periphyton to filter decomposer changes with
 ///   conditions (not a fixed proportion)
 #[test]
+#[ignore = "run explicitly with -- --ignored when iterating on a single habitat probe"]
 fn probe_habitat_fouling_glass_vs_filter() -> Result<(), Box<dyn std::error::Error>> {
     require_probe_pass(run_probe_habitat_fouling_glass_vs_filter())
 }
 
 fn run_probe_habitat_fouling_glass_vs_filter() -> Result<ProbeResult, Box<dyn std::error::Error>> {
+    run_probe_habitat_fouling_glass_vs_filter_with_suffix(None)
+}
+
+fn run_probe_habitat_fouling_glass_vs_filter_with_suffix(
+    artifact_suffix: Option<&str>,
+) -> Result<ProbeResult, Box<dyn std::error::Error>> {
     let build_run = |light_preset: StartupLightPreset,
                      feed_g: f64,
                      label: &str|
@@ -732,7 +855,7 @@ fn run_probe_habitat_fouling_glass_vs_filter() -> Result<ProbeResult, Box<dyn st
             ..StartupOverrides::default()
         };
         let mut run = HarnessRun::with_overrides(SimSeed(55), "medium_planted", overrides)?
-            .with_artifact_label(label);
+            .with_artifact_label(probe_artifact_label(label, artifact_suffix));
         run.enable_instrumentation();
         Ok((run, feed_g))
     };
@@ -812,7 +935,8 @@ fn run_probe_habitat_fouling_glass_vs_filter() -> Result<ProbeResult, Box<dyn st
     } else {
         0.0
     };
-    let ratio_change = if ratio_hl > 1e-9 && ratio_ll > 1e-9 {
+    let ratio_measurable = ratio_hl > 1e-9 && ratio_ll > 1e-9;
+    let ratio_change = if ratio_measurable {
         (ratio_hl - ratio_ll).abs() / ratio_hl.max(ratio_ll)
     } else {
         0.0
@@ -837,7 +961,17 @@ fn run_probe_habitat_fouling_glass_vs_filter() -> Result<ProbeResult, Box<dyn st
                  heavy_feed={hf_filter_dec:.6} g, moderate_feed={hl_filter_dec:.6} g"
             ),
         );
-        if ratio_hl > 1e-9 && ratio_ll > 1e-9 {
+        record_check(
+            &mut runs,
+            "fouling_ratio_measurable",
+            ratio_measurable,
+            format!(
+                "periphyton-to-decomposer ratio needs measurable filter decomposer biomass in both light arms: \
+                 high_light_ratio={ratio_hl:.4}, low_light_ratio={ratio_ll:.4}, \
+                 high_light_filter_dec={hl_filter_dec:.6} g, low_light_filter_dec={ll_filter_dec:.6} g"
+            ),
+        );
+        if ratio_measurable {
             record_check(
                 &mut runs,
                 "fouling_ratio_shift",
@@ -896,15 +1030,22 @@ fn run_probe_habitat_fouling_glass_vs_filter() -> Result<ProbeResult, Box<dyn st
 /// - Live planted substrate starts with a real suboxic zone and measurable
 ///   rooted biomass/PlantSurfaces habitat
 /// - Planted substrate shows measurable cumulative N₂ export after 60 days
-/// - Inert substrate shows negligible N₂ export and far less suboxic volume
-/// - Denitrifier activity index matures over time in planted substrate and
-///   decays in the oxic inert control
+/// - Planted substrate finishes with materially lower NO₃ than the inert control
+/// - Inert substrate keeps far less suboxic volume, so it cannot match the
+///   planted arm's denitrification outcome
 #[test]
+#[ignore = "run explicitly with -- --ignored when iterating on a single habitat probe"]
 fn probe_substrate_redox_denitrification() -> Result<(), Box<dyn std::error::Error>> {
     require_probe_pass(run_probe_substrate_redox_denitrification())
 }
 
 fn run_probe_substrate_redox_denitrification() -> Result<ProbeResult, Box<dyn std::error::Error>> {
+    run_probe_substrate_redox_denitrification_with_suffix(None)
+}
+
+fn run_probe_substrate_redox_denitrification_with_suffix(
+    artifact_suffix: Option<&str>,
+) -> Result<ProbeResult, Box<dyn std::error::Error>> {
     const ROOTED_BIOMASS_G: f64 = 6.0;
     const DECOMPOSER_BIOMASS_G: f64 = 10.0;
     const DURATION_DAYS: u32 = 60;
@@ -955,7 +1096,8 @@ fn run_probe_substrate_redox_denitrification() -> Result<ProbeResult, Box<dyn st
         state.hardware.light.enabled = true;
         state.hardware.light.intensity_index = 0.8;
         state.hardware.light.photoperiod_hours = 10.0;
-        state.hardware.filter.enabled = true;
+        state.hardware.filter.enabled = false;
+        state.hardware.filter.flow_lph = 0.0;
         state.hardware.aeration.enabled = false;
         state.animal.adult.count = 0;
         state.animal.sub_adult.count = 0;
@@ -971,11 +1113,11 @@ fn run_probe_substrate_redox_denitrification() -> Result<ProbeResult, Box<dyn st
         // Thick planted substrate
         state.substrate_layers = vec![SubstrateLayerState {
             kind: SubstrateKind::ActivePlanted,
-            depth_cm: 8.0,
+            depth_cm: 12.0,
             o2_penetration_depth_cm: 1.5,
             porosity: 0.50,
             colonizable_area_factor: 0.8,
-            colonizable_area_cm2: footprint_cm2 * 8.0 * 0.8,
+            colonizable_area_cm2: footprint_cm2 * 12.0 * 0.8,
             nutrient_store_mg_n_total: 0.0,
             nutrient_store_mg_p_total: 0.0,
             cation_exchange_capacity_index: 0.5,
@@ -1022,6 +1164,8 @@ fn run_probe_substrate_redox_denitrification() -> Result<ProbeResult, Box<dyn st
         for plant in &mut state.plant_guilds {
             plant.biomass_g = 0.0;
         }
+        state.hardware.aeration.enabled = true;
+        state.hardware.aeration.intensity = 0.6;
 
         state.refresh_habitat_registry();
         tank_core::systems::substrate::step_substrate_zones(&mut state);
@@ -1029,11 +1173,11 @@ fn run_probe_substrate_redox_denitrification() -> Result<ProbeResult, Box<dyn st
     };
 
     let mut run_planted = HarnessRun::from_state(SimSeed(88), "redox", build_planted())
-        .with_artifact_label("redox_planted");
+        .with_artifact_label(probe_artifact_label("redox_planted", artifact_suffix));
     run_planted.enable_instrumentation();
 
     let mut run_inert = HarnessRun::from_state(SimSeed(88), "redox", build_inert())
-        .with_artifact_label("redox_inert");
+        .with_artifact_label(probe_artifact_label("redox_inert", artifact_suffix));
     run_inert.enable_instrumentation();
 
     let planted_initial_activity = run_planted
@@ -1092,14 +1236,20 @@ fn run_probe_substrate_redox_denitrification() -> Result<ProbeResult, Box<dyn st
 
     let planted_final_activity = state_planted.microbe.denitrifier_activity_index;
     let inert_final_activity = state_inert.microbe.denitrifier_activity_index;
+    let planted_final_suboxic_vol = state_planted.substrate_suboxic_pore_volume_cm3();
+    let inert_final_suboxic_vol = state_inert.substrate_suboxic_pore_volume_cm3();
     eprintln!(
-        "N₂ export: planted={:.4} mg N, inert={:.4} mg N; denitrifier activity planted {:.4}->{:.4}, inert {:.4}->{:.4}",
+        "N₂ export: planted={:.4} mg N, inert={:.4} mg N; denitrifier activity planted {:.4}->{:.4}, inert {:.4}->{:.4}; suboxic volume initial {:.2}->{:.2} cm³, inert {:.2}->{:.2} cm³",
         planted_export,
         inert_export,
         planted_initial_activity,
         planted_final_activity,
         inert_initial_activity,
-        inert_final_activity
+        inert_final_activity,
+        planted_initial_suboxic_vol,
+        planted_final_suboxic_vol,
+        inert_initial_suboxic_vol,
+        inert_final_suboxic_vol,
     );
     {
         let mut runs = [&mut run_planted, &mut run_inert];
@@ -1124,28 +1274,49 @@ fn run_probe_substrate_redox_denitrification() -> Result<ProbeResult, Box<dyn st
         record_check(
             &mut runs,
             "redox_n2_export",
-            planted_export > inert_export,
+            planted_export > inert_export * 2.0,
             format!(
-                "planted substrate should export more N₂ than inert: \
+                "planted substrate should export much more N₂ than inert: \
                  planted={planted_export:.4} mg N, inert={inert_export:.4} mg N"
             ),
         );
         record_check(
             &mut runs,
             "redox_denitrifier_activity",
-            planted_final_activity > planted_initial_activity + 0.25,
+            planted_final_activity > (planted_initial_activity + 0.25).max(0.35),
             format!(
-                "denitrifier activity should mature upward in planted substrate: \
+                "denitrifier activity should mature upward to a clearly established final level in planted substrate: \
                  initial={planted_initial_activity:.4}, final={planted_final_activity:.4}"
             ),
         );
         record_check(
             &mut runs,
-            "redox_denitrifier_decay",
-            inert_final_activity < inert_initial_activity,
+            "redox_final_suboxic_zone",
+            planted_final_suboxic_vol > 0.0,
             format!(
-                "denitrifier activity should decay in the fully oxic inert control: \
-                 initial={inert_initial_activity:.4}, final={inert_final_activity:.4}"
+                "planted substrate should retain a non-zero final suboxic pore volume after maturation: \
+                 planted={planted_final_suboxic_vol:.2} cm³, inert={inert_final_suboxic_vol:.2} cm³"
+            ),
+        );
+        record_check(
+            &mut runs,
+            "redox_inert_nitrate_floor",
+            snap_inert.nitrate_mg_n_per_l > 1.0,
+            format!(
+                "inert control nitrate must stay meaningfully above zero before using a ratio comparison: \
+                 planted={:.2} mg N/L, inert={:.2} mg N/L",
+                snap_planted.nitrate_mg_n_per_l, snap_inert.nitrate_mg_n_per_l
+            ),
+        );
+        record_check(
+            &mut runs,
+            "redox_nitrate_drawdown",
+            snap_inert.nitrate_mg_n_per_l > 1.0
+                && snap_planted.nitrate_mg_n_per_l < snap_inert.nitrate_mg_n_per_l * 0.5,
+            format!(
+                "planted substrate should finish with much lower nitrate than inert: \
+                 planted={:.2} mg N/L, inert={:.2} mg N/L",
+                snap_planted.nitrate_mg_n_per_l, snap_inert.nitrate_mg_n_per_l
             ),
         );
     }
@@ -1169,7 +1340,7 @@ fn run_probe_substrate_redox_denitrification() -> Result<ProbeResult, Box<dyn st
     Ok(finish_probe(
         "substrate_redox",
         format!(
-            "suboxic volume {planted_initial_suboxic_vol:.0}/{inert_initial_suboxic_vol:.0} cm³, \
+            "suboxic volume {planted_initial_suboxic_vol:.0}->{planted_final_suboxic_vol:.0} / {inert_initial_suboxic_vol:.0}->{inert_final_suboxic_vol:.0} cm³, \
              N₂ export {planted_export:.2}/{inert_export:.2} mg N, activity {planted_initial_activity:.2}->{planted_final_activity:.2} / {inert_initial_activity:.2}->{inert_final_activity:.2}"
         ),
         vec![run_planted, run_inert],
@@ -1198,15 +1369,22 @@ fn run_probe_substrate_redox_denitrification() -> Result<ProbeResult, Box<dyn st
 /// - Temperature equilibrium is comparable
 /// - Both runs remain within stability envelopes
 #[test]
+#[ignore = "run explicitly with -- --ignored when iterating on a single habitat probe"]
 fn probe_equipment_scaling_1x_vs_2x() -> Result<(), Box<dyn std::error::Error>> {
     require_probe_pass(run_probe_equipment_scaling_1x_vs_2x())
 }
 
 fn run_probe_equipment_scaling_1x_vs_2x() -> Result<ProbeResult, Box<dyn std::error::Error>> {
+    run_probe_equipment_scaling_1x_vs_2x_with_suffix(None)
+}
+
+fn run_probe_equipment_scaling_1x_vs_2x_with_suffix(
+    artifact_suffix: Option<&str>,
+) -> Result<ProbeResult, Box<dyn std::error::Error>> {
     let duration_hours: u32 = 500;
     let feed_per_adult_per_day: f64 = 0.001;
     let base_adult_count: u32 = 10;
-    let concentration_tolerance: f64 = 0.55;
+    let concentration_tolerance: f64 = 0.40;
 
     let build_run =
         |size_scale: f64, label: &str| -> Result<HarnessRun, Box<dyn std::error::Error>> {
@@ -1230,7 +1408,7 @@ fn run_probe_equipment_scaling_1x_vs_2x() -> Result<ProbeResult, Box<dyn std::er
             };
             Ok(
                 HarnessRun::with_overrides(SimSeed(42), "medium_planted", overrides)?
-                    .with_artifact_label(label),
+                    .with_artifact_label(probe_artifact_label(label, artifact_suffix)),
             )
         };
 
@@ -1348,6 +1526,31 @@ fn run_probe_equipment_scaling_1x_vs_2x() -> Result<ProbeResult, Box<dyn std::er
     ))
 }
 
+fn run_probe_biofilter_scaling_bigger_media_faster_cycling_summary(
+) -> Result<ProbeResult, Box<dyn std::error::Error>> {
+    run_probe_biofilter_scaling_bigger_media_faster_cycling_with_suffix(Some("summary"))
+}
+
+fn run_probe_light_depth_shallow_vs_deep_growth_summary(
+) -> Result<ProbeResult, Box<dyn std::error::Error>> {
+    run_probe_light_depth_shallow_vs_deep_growth_with_suffix(Some("summary"))
+}
+
+fn run_probe_habitat_fouling_glass_vs_filter_summary(
+) -> Result<ProbeResult, Box<dyn std::error::Error>> {
+    run_probe_habitat_fouling_glass_vs_filter_with_suffix(Some("summary"))
+}
+
+fn run_probe_substrate_redox_denitrification_summary(
+) -> Result<ProbeResult, Box<dyn std::error::Error>> {
+    run_probe_substrate_redox_denitrification_with_suffix(Some("summary"))
+}
+
+fn run_probe_equipment_scaling_1x_vs_2x_summary() -> Result<ProbeResult, Box<dyn std::error::Error>>
+{
+    run_probe_equipment_scaling_1x_vs_2x_with_suffix(Some("summary"))
+}
+
 // ---------------------------------------------------------------------------
 // Summary runner
 // ---------------------------------------------------------------------------
@@ -1360,12 +1563,24 @@ fn all_habitat_geometry_probes_summary() -> Result<(), Box<dyn std::error::Error
     let probes: [(&str, ProbeFn); 5] = [
         (
             "biofilter_scaling",
-            run_probe_biofilter_scaling_bigger_media_faster_cycling,
+            run_probe_biofilter_scaling_bigger_media_faster_cycling_summary,
         ),
-        ("light_depth", run_probe_light_depth_shallow_vs_deep_growth),
-        ("habitat_fouling", run_probe_habitat_fouling_glass_vs_filter),
-        ("substrate_redox", run_probe_substrate_redox_denitrification),
-        ("equipment_scaling", run_probe_equipment_scaling_1x_vs_2x),
+        (
+            "light_depth",
+            run_probe_light_depth_shallow_vs_deep_growth_summary,
+        ),
+        (
+            "habitat_fouling",
+            run_probe_habitat_fouling_glass_vs_filter_summary,
+        ),
+        (
+            "substrate_redox",
+            run_probe_substrate_redox_denitrification_summary,
+        ),
+        (
+            "equipment_scaling",
+            run_probe_equipment_scaling_1x_vs_2x_summary,
+        ),
     ];
 
     let mut results = Vec::new();

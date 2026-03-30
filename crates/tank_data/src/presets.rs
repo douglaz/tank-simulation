@@ -8,6 +8,7 @@ use tank_core::systems::chemistry::{
 use tank_core::types::{
     check_all_ranges, format_param, legacy_total_param_to_mg_per_l,
     legacy_total_param_to_mg_per_m2, ParamMeta, RangeWarning, ShrimpRuntimeParams,
+    NITRIFICATION_ALK_MEQ_PER_MG_N,
 };
 
 const SHRIMP_ROUTE_SUM_TOLERANCE: f64 = 1e-9;
@@ -98,6 +99,7 @@ fn shrimp_runtime_default_param_value(name: &str) -> Option<f64> {
         }
         "failed_molt_stress_blend" => Some(defaults.failed_molt_stress_blend),
         "sub_adult_sensitivity" => Some(defaults.sub_adult_sensitivity),
+        "low_temp_repro_ramp_width_c" => Some(defaults.low_temp_repro_ramp_width_c),
         "base_clutch_size" => Some(f64::from(defaults.base_clutch_size)),
         "min_clutch_condition" => Some(defaults.min_clutch_condition),
         "ca_min_mg_per_l" => Some(defaults.ca_min_mg_per_l),
@@ -110,11 +112,53 @@ fn shrimp_runtime_default_param_value(name: &str) -> Option<f64> {
             Some(defaults.molt_failure_poor_condition_threshold)
         }
         "molt_failure_instability_threshold" => Some(defaults.molt_failure_instability_threshold),
+        "molt_stress_warning_threshold" => Some(defaults.molt_stress_warning_threshold),
+        "molt_stress_mortality_threshold" => Some(defaults.molt_stress_mortality_threshold),
+        "molt_stress_mineral_gh_weight" => Some(defaults.molt_stress_mineral_gh_weight),
+        "molt_stress_mineral_ca_weight" => Some(defaults.molt_stress_mineral_ca_weight),
+        "molt_stress_mineral_mg_weight" => Some(defaults.molt_stress_mineral_mg_weight),
+        "molt_stress_pressure_mineral_weight" => Some(defaults.molt_stress_pressure_mineral_weight),
+        "molt_stress_pressure_instability_weight" => {
+            Some(defaults.molt_stress_pressure_instability_weight)
+        }
+        "molt_stress_pressure_condition_weight" => {
+            Some(defaults.molt_stress_pressure_condition_weight)
+        }
+        "molt_stress_pressure_thermal_weight" => Some(defaults.molt_stress_pressure_thermal_weight),
+        "molt_stress_pressure_hourly_weight" => Some(defaults.molt_stress_pressure_hourly_weight),
+        "molt_stress_rise_smoothing" => Some(defaults.molt_stress_rise_smoothing),
+        "molt_stress_decay_smoothing" => Some(defaults.molt_stress_decay_smoothing),
+        "molt_gh_excess_penalty_divisor" => Some(defaults.molt_gh_excess_penalty_divisor),
+        "molt_mineral_factor_floor" => Some(defaults.molt_mineral_factor_floor),
         "juvenile_molt_interval_days" => Some(defaults.juvenile_molt_interval_days),
         "sub_adult_molt_interval_days" => Some(defaults.sub_adult_molt_interval_days),
         "molt_success_threshold" => Some(defaults.molt_success_threshold),
         "critical_molt_gh_ratio" => Some(defaults.critical_molt_gh_ratio),
         "chloride_protection_factor" => Some(defaults.chloride_protection_factor),
+        "density_repro_threshold_per_l" => Some(defaults.density_repro_threshold_per_l),
+        "density_repro_half_suppression_per_l" => {
+            Some(defaults.density_repro_half_suppression_per_l)
+        }
+        "tan_repro_threshold_mg_n_per_l" => Some(defaults.tan_repro_threshold_mg_n_per_l),
+        "tan_repro_full_suppression_mg_n_per_l" => {
+            Some(defaults.tan_repro_full_suppression_mg_n_per_l)
+        }
+        "no2_repro_threshold_mg_n_per_l" => Some(defaults.no2_repro_threshold_mg_n_per_l),
+        "no2_repro_full_suppression_mg_n_per_l" => {
+            Some(defaults.no2_repro_full_suppression_mg_n_per_l)
+        }
+        "egg_drop_temp_swing_c" => Some(defaults.egg_drop_temp_swing_c),
+        "egg_drop_instability_threshold" => Some(defaults.egg_drop_instability_threshold),
+        "egg_drop_max_probability" => Some(defaults.egg_drop_max_probability),
+        "egg_oxygen_reference_mg_l" => Some(defaults.egg_oxygen_reference_mg_l),
+        "reproductive_readiness_smoothing" => Some(defaults.reproductive_readiness_smoothing),
+        "full_clutch_condition_threshold" => Some(defaults.full_clutch_condition_threshold),
+        "instability_temp_swing_c" => Some(defaults.instability_temp_swing_c),
+        "instability_ph_swing" => Some(defaults.instability_ph_swing),
+        "instability_gh_swing_d" => Some(defaults.instability_gh_swing_d),
+        "instability_do_swing_mg_l" => Some(defaults.instability_do_swing_mg_l),
+        "instability_rise_smoothing" => Some(defaults.instability_rise_smoothing),
+        "instability_decay_smoothing" => Some(defaults.instability_decay_smoothing),
         _ => None,
     }
 }
@@ -470,6 +514,8 @@ pub struct ShrimpPreset {
     #[serde(default = "default_shrimp_high_temp_repro_penalty_full")]
     pub high_temp_repro_penalty_full_c: f64,
     #[serde(default)]
+    pub low_temp_repro_ramp_width_c: Option<f64>,
+    #[serde(default)]
     pub body_nitrogen_mg_per_g_wet_mass: Option<f64>,
     #[serde(default)]
     pub body_carbon_mg_per_g_wet_mass: Option<f64>,
@@ -514,6 +560,34 @@ pub struct ShrimpPreset {
     #[serde(default)]
     pub molt_failure_instability_threshold: Option<f64>,
     #[serde(default)]
+    pub molt_stress_warning_threshold: Option<f64>,
+    #[serde(default)]
+    pub molt_stress_mortality_threshold: Option<f64>,
+    #[serde(default)]
+    pub molt_stress_mineral_gh_weight: Option<f64>,
+    #[serde(default)]
+    pub molt_stress_mineral_ca_weight: Option<f64>,
+    #[serde(default)]
+    pub molt_stress_mineral_mg_weight: Option<f64>,
+    #[serde(default)]
+    pub molt_stress_pressure_mineral_weight: Option<f64>,
+    #[serde(default)]
+    pub molt_stress_pressure_instability_weight: Option<f64>,
+    #[serde(default)]
+    pub molt_stress_pressure_condition_weight: Option<f64>,
+    #[serde(default)]
+    pub molt_stress_pressure_thermal_weight: Option<f64>,
+    #[serde(default)]
+    pub molt_stress_pressure_hourly_weight: Option<f64>,
+    #[serde(default)]
+    pub molt_stress_rise_smoothing: Option<f64>,
+    #[serde(default)]
+    pub molt_stress_decay_smoothing: Option<f64>,
+    #[serde(default)]
+    pub molt_gh_excess_penalty_divisor: Option<f64>,
+    #[serde(default)]
+    pub molt_mineral_factor_floor: Option<f64>,
+    #[serde(default)]
     pub juvenile_molt_interval_days: Option<f64>,
     #[serde(default)]
     pub sub_adult_molt_interval_days: Option<f64>,
@@ -523,6 +597,42 @@ pub struct ShrimpPreset {
     pub critical_molt_gh_ratio: Option<f64>,
     #[serde(default)]
     pub chloride_protection_factor: Option<f64>,
+    #[serde(default)]
+    pub density_repro_threshold_per_l: Option<f64>,
+    #[serde(default)]
+    pub density_repro_half_suppression_per_l: Option<f64>,
+    #[serde(default)]
+    pub tan_repro_threshold_mg_n_per_l: Option<f64>,
+    #[serde(default)]
+    pub tan_repro_full_suppression_mg_n_per_l: Option<f64>,
+    #[serde(default)]
+    pub no2_repro_threshold_mg_n_per_l: Option<f64>,
+    #[serde(default)]
+    pub no2_repro_full_suppression_mg_n_per_l: Option<f64>,
+    #[serde(default)]
+    pub egg_drop_temp_swing_c: Option<f64>,
+    #[serde(default)]
+    pub egg_drop_instability_threshold: Option<f64>,
+    #[serde(default)]
+    pub egg_drop_max_probability: Option<f64>,
+    #[serde(default)]
+    pub egg_oxygen_reference_mg_l: Option<f64>,
+    #[serde(default)]
+    pub reproductive_readiness_smoothing: Option<f64>,
+    #[serde(default)]
+    pub full_clutch_condition_threshold: Option<f64>,
+    #[serde(default)]
+    pub instability_temp_swing_c: Option<f64>,
+    #[serde(default)]
+    pub instability_ph_swing: Option<f64>,
+    #[serde(default)]
+    pub instability_gh_swing_d: Option<f64>,
+    #[serde(default)]
+    pub instability_do_swing_mg_l: Option<f64>,
+    #[serde(default)]
+    pub instability_rise_smoothing: Option<f64>,
+    #[serde(default)]
+    pub instability_decay_smoothing: Option<f64>,
     pub provenance: Option<Provenance>,
 
     /// Per-parameter provenance metadata keyed by parameter name.
@@ -656,6 +766,10 @@ impl ShrimpPreset {
             ),
             ("failed_molt_stress_blend", self.failed_molt_stress_blend),
             ("sub_adult_sensitivity", self.sub_adult_sensitivity),
+            (
+                "low_temp_repro_ramp_width_c",
+                self.low_temp_repro_ramp_width_c,
+            ),
             ("min_clutch_condition", self.min_clutch_condition),
             ("ca_min_mg_per_l", self.ca_min_mg_per_l),
             ("mg_min_mg_per_l", self.mg_min_mg_per_l),
@@ -672,6 +786,59 @@ impl ShrimpPreset {
                 self.molt_failure_instability_threshold,
             ),
             (
+                "molt_stress_warning_threshold",
+                self.molt_stress_warning_threshold,
+            ),
+            (
+                "molt_stress_mortality_threshold",
+                self.molt_stress_mortality_threshold,
+            ),
+            (
+                "molt_stress_mineral_gh_weight",
+                self.molt_stress_mineral_gh_weight,
+            ),
+            (
+                "molt_stress_mineral_ca_weight",
+                self.molt_stress_mineral_ca_weight,
+            ),
+            (
+                "molt_stress_mineral_mg_weight",
+                self.molt_stress_mineral_mg_weight,
+            ),
+            (
+                "molt_stress_pressure_mineral_weight",
+                self.molt_stress_pressure_mineral_weight,
+            ),
+            (
+                "molt_stress_pressure_instability_weight",
+                self.molt_stress_pressure_instability_weight,
+            ),
+            (
+                "molt_stress_pressure_condition_weight",
+                self.molt_stress_pressure_condition_weight,
+            ),
+            (
+                "molt_stress_pressure_thermal_weight",
+                self.molt_stress_pressure_thermal_weight,
+            ),
+            (
+                "molt_stress_pressure_hourly_weight",
+                self.molt_stress_pressure_hourly_weight,
+            ),
+            (
+                "molt_stress_rise_smoothing",
+                self.molt_stress_rise_smoothing,
+            ),
+            (
+                "molt_stress_decay_smoothing",
+                self.molt_stress_decay_smoothing,
+            ),
+            (
+                "molt_gh_excess_penalty_divisor",
+                self.molt_gh_excess_penalty_divisor,
+            ),
+            ("molt_mineral_factor_floor", self.molt_mineral_factor_floor),
+            (
                 "juvenile_molt_interval_days",
                 self.juvenile_molt_interval_days,
             ),
@@ -684,6 +851,57 @@ impl ShrimpPreset {
             (
                 "chloride_protection_factor",
                 self.chloride_protection_factor,
+            ),
+            (
+                "density_repro_threshold_per_l",
+                self.density_repro_threshold_per_l,
+            ),
+            (
+                "density_repro_half_suppression_per_l",
+                self.density_repro_half_suppression_per_l,
+            ),
+            (
+                "tan_repro_threshold_mg_n_per_l",
+                self.tan_repro_threshold_mg_n_per_l,
+            ),
+            (
+                "tan_repro_full_suppression_mg_n_per_l",
+                self.tan_repro_full_suppression_mg_n_per_l,
+            ),
+            (
+                "no2_repro_threshold_mg_n_per_l",
+                self.no2_repro_threshold_mg_n_per_l,
+            ),
+            (
+                "no2_repro_full_suppression_mg_n_per_l",
+                self.no2_repro_full_suppression_mg_n_per_l,
+            ),
+            ("egg_drop_temp_swing_c", self.egg_drop_temp_swing_c),
+            (
+                "egg_drop_instability_threshold",
+                self.egg_drop_instability_threshold,
+            ),
+            ("egg_drop_max_probability", self.egg_drop_max_probability),
+            ("egg_oxygen_reference_mg_l", self.egg_oxygen_reference_mg_l),
+            (
+                "reproductive_readiness_smoothing",
+                self.reproductive_readiness_smoothing,
+            ),
+            (
+                "full_clutch_condition_threshold",
+                self.full_clutch_condition_threshold,
+            ),
+            ("instability_temp_swing_c", self.instability_temp_swing_c),
+            ("instability_ph_swing", self.instability_ph_swing),
+            ("instability_gh_swing_d", self.instability_gh_swing_d),
+            ("instability_do_swing_mg_l", self.instability_do_swing_mg_l),
+            (
+                "instability_rise_smoothing",
+                self.instability_rise_smoothing,
+            ),
+            (
+                "instability_decay_smoothing",
+                self.instability_decay_smoothing,
             ),
         ] {
             let Some(value) = value else {
@@ -708,9 +926,17 @@ impl ShrimpPreset {
             ("juvenile_to_subadult_days", self.juvenile_to_subadult_days),
             ("subadult_to_adult_days", self.subadult_to_adult_days),
             ("base_molt_interval_days", self.base_molt_interval_days),
+            (
+                "low_temp_repro_ramp_width_c",
+                self.low_temp_repro_ramp_width_c,
+            ),
             ("ca_min_mg_per_l", self.ca_min_mg_per_l),
             ("mg_min_mg_per_l", self.mg_min_mg_per_l),
             ("molt_reserve_fraction", self.molt_reserve_fraction),
+            (
+                "molt_gh_excess_penalty_divisor",
+                self.molt_gh_excess_penalty_divisor,
+            ),
             (
                 "juvenile_molt_interval_days",
                 self.juvenile_molt_interval_days,
@@ -719,6 +945,24 @@ impl ShrimpPreset {
                 "sub_adult_molt_interval_days",
                 self.sub_adult_molt_interval_days,
             ),
+            (
+                "density_repro_half_suppression_per_l",
+                self.density_repro_half_suppression_per_l,
+            ),
+            (
+                "tan_repro_full_suppression_mg_n_per_l",
+                self.tan_repro_full_suppression_mg_n_per_l,
+            ),
+            (
+                "no2_repro_full_suppression_mg_n_per_l",
+                self.no2_repro_full_suppression_mg_n_per_l,
+            ),
+            ("egg_drop_temp_swing_c", self.egg_drop_temp_swing_c),
+            ("egg_oxygen_reference_mg_l", self.egg_oxygen_reference_mg_l),
+            ("instability_temp_swing_c", self.instability_temp_swing_c),
+            ("instability_ph_swing", self.instability_ph_swing),
+            ("instability_gh_swing_d", self.instability_gh_swing_d),
+            ("instability_do_swing_mg_l", self.instability_do_swing_mg_l),
         ] {
             if let Some(value) = value {
                 if value <= 0.0 {
@@ -748,8 +992,78 @@ impl ShrimpPreset {
                 "molt_failure_instability_threshold",
                 self.molt_failure_instability_threshold,
             ),
+            (
+                "molt_stress_warning_threshold",
+                self.molt_stress_warning_threshold,
+            ),
+            (
+                "molt_stress_mortality_threshold",
+                self.molt_stress_mortality_threshold,
+            ),
+            (
+                "molt_stress_mineral_gh_weight",
+                self.molt_stress_mineral_gh_weight,
+            ),
+            (
+                "molt_stress_mineral_ca_weight",
+                self.molt_stress_mineral_ca_weight,
+            ),
+            (
+                "molt_stress_mineral_mg_weight",
+                self.molt_stress_mineral_mg_weight,
+            ),
+            (
+                "molt_stress_pressure_mineral_weight",
+                self.molt_stress_pressure_mineral_weight,
+            ),
+            (
+                "molt_stress_pressure_instability_weight",
+                self.molt_stress_pressure_instability_weight,
+            ),
+            (
+                "molt_stress_pressure_condition_weight",
+                self.molt_stress_pressure_condition_weight,
+            ),
+            (
+                "molt_stress_pressure_thermal_weight",
+                self.molt_stress_pressure_thermal_weight,
+            ),
+            (
+                "molt_stress_pressure_hourly_weight",
+                self.molt_stress_pressure_hourly_weight,
+            ),
+            (
+                "molt_stress_rise_smoothing",
+                self.molt_stress_rise_smoothing,
+            ),
+            (
+                "molt_stress_decay_smoothing",
+                self.molt_stress_decay_smoothing,
+            ),
+            ("molt_mineral_factor_floor", self.molt_mineral_factor_floor),
             ("molt_success_threshold", self.molt_success_threshold),
             ("critical_molt_gh_ratio", self.critical_molt_gh_ratio),
+            (
+                "egg_drop_instability_threshold",
+                self.egg_drop_instability_threshold,
+            ),
+            ("egg_drop_max_probability", self.egg_drop_max_probability),
+            (
+                "reproductive_readiness_smoothing",
+                self.reproductive_readiness_smoothing,
+            ),
+            (
+                "full_clutch_condition_threshold",
+                self.full_clutch_condition_threshold,
+            ),
+            (
+                "instability_rise_smoothing",
+                self.instability_rise_smoothing,
+            ),
+            (
+                "instability_decay_smoothing",
+                self.instability_decay_smoothing,
+            ),
         ] {
             if let Some(value) = value {
                 if value > 1.0 {
@@ -787,10 +1101,74 @@ impl ShrimpPreset {
                 "molt_condition_weight ({molt_condition_weight}) + molt_reserve_weight ({molt_reserve_weight}) must sum to 1.0"
             ));
         }
+        let molt_stress_mineral_gh_weight = self
+            .molt_stress_mineral_gh_weight
+            .unwrap_or(ShrimpRuntimeParams::default().molt_stress_mineral_gh_weight);
+        let molt_stress_mineral_ca_weight = self
+            .molt_stress_mineral_ca_weight
+            .unwrap_or(ShrimpRuntimeParams::default().molt_stress_mineral_ca_weight);
+        let molt_stress_mineral_mg_weight = self
+            .molt_stress_mineral_mg_weight
+            .unwrap_or(ShrimpRuntimeParams::default().molt_stress_mineral_mg_weight);
+        if (molt_stress_mineral_gh_weight
+            + molt_stress_mineral_ca_weight
+            + molt_stress_mineral_mg_weight
+            - 1.0)
+            .abs()
+            > 1.0e-9
+        {
+            return Err(format!(
+                "molt_stress_mineral_gh_weight ({molt_stress_mineral_gh_weight}) + molt_stress_mineral_ca_weight ({molt_stress_mineral_ca_weight}) + molt_stress_mineral_mg_weight ({molt_stress_mineral_mg_weight}) must sum to 1.0"
+            ));
+        }
         if let Some(base_clutch_size) = self.base_clutch_size {
             if base_clutch_size == 0 {
                 return Err("base_clutch_size must be > 0".to_string());
             }
+        }
+        let density_repro_threshold_per_l = self
+            .density_repro_threshold_per_l
+            .unwrap_or(ShrimpRuntimeParams::default().density_repro_threshold_per_l);
+        let density_repro_half_suppression_per_l = self
+            .density_repro_half_suppression_per_l
+            .unwrap_or(ShrimpRuntimeParams::default().density_repro_half_suppression_per_l);
+        if density_repro_threshold_per_l >= density_repro_half_suppression_per_l {
+            return Err(format!(
+                "density_repro_threshold_per_l ({density_repro_threshold_per_l}) must be < density_repro_half_suppression_per_l ({density_repro_half_suppression_per_l})"
+            ));
+        }
+        let tan_repro_threshold_mg_n_per_l = self
+            .tan_repro_threshold_mg_n_per_l
+            .unwrap_or(ShrimpRuntimeParams::default().tan_repro_threshold_mg_n_per_l);
+        let tan_repro_full_suppression_mg_n_per_l = self
+            .tan_repro_full_suppression_mg_n_per_l
+            .unwrap_or(ShrimpRuntimeParams::default().tan_repro_full_suppression_mg_n_per_l);
+        if tan_repro_threshold_mg_n_per_l >= tan_repro_full_suppression_mg_n_per_l {
+            return Err(format!(
+                "tan_repro_threshold_mg_n_per_l ({tan_repro_threshold_mg_n_per_l}) must be < tan_repro_full_suppression_mg_n_per_l ({tan_repro_full_suppression_mg_n_per_l})"
+            ));
+        }
+        let no2_repro_threshold_mg_n_per_l = self
+            .no2_repro_threshold_mg_n_per_l
+            .unwrap_or(ShrimpRuntimeParams::default().no2_repro_threshold_mg_n_per_l);
+        let no2_repro_full_suppression_mg_n_per_l = self
+            .no2_repro_full_suppression_mg_n_per_l
+            .unwrap_or(ShrimpRuntimeParams::default().no2_repro_full_suppression_mg_n_per_l);
+        if no2_repro_threshold_mg_n_per_l >= no2_repro_full_suppression_mg_n_per_l {
+            return Err(format!(
+                "no2_repro_threshold_mg_n_per_l ({no2_repro_threshold_mg_n_per_l}) must be < no2_repro_full_suppression_mg_n_per_l ({no2_repro_full_suppression_mg_n_per_l})"
+            ));
+        }
+        let min_clutch_condition = self
+            .min_clutch_condition
+            .unwrap_or(ShrimpRuntimeParams::default().min_clutch_condition);
+        let full_clutch_condition_threshold = self
+            .full_clutch_condition_threshold
+            .unwrap_or(ShrimpRuntimeParams::default().full_clutch_condition_threshold);
+        if min_clutch_condition >= full_clutch_condition_threshold {
+            return Err(format!(
+                "min_clutch_condition ({min_clutch_condition}) must be < full_clutch_condition_threshold ({full_clutch_condition_threshold})"
+            ));
         }
         Ok(())
     }
@@ -813,6 +1191,9 @@ impl ParamMetaPreset for ShrimpPreset {
             "juvenile_sensitivity" => Some(self.juvenile_sensitivity),
             "high_temp_repro_penalty_start_c" => Some(self.high_temp_repro_penalty_start_c),
             "high_temp_repro_penalty_full_c" => Some(self.high_temp_repro_penalty_full_c),
+            "low_temp_repro_ramp_width_c" => self
+                .low_temp_repro_ramp_width_c
+                .or_else(|| shrimp_runtime_default_param_value(name)),
             "body_nitrogen_mg_per_g_wet_mass" => self
                 .body_nitrogen_mg_per_g_wet_mass
                 .or_else(|| shrimp_runtime_default_param_value(name)),
@@ -880,6 +1261,48 @@ impl ParamMetaPreset for ShrimpPreset {
             "molt_failure_instability_threshold" => self
                 .molt_failure_instability_threshold
                 .or_else(|| shrimp_runtime_default_param_value(name)),
+            "molt_stress_warning_threshold" => self
+                .molt_stress_warning_threshold
+                .or_else(|| shrimp_runtime_default_param_value(name)),
+            "molt_stress_mortality_threshold" => self
+                .molt_stress_mortality_threshold
+                .or_else(|| shrimp_runtime_default_param_value(name)),
+            "molt_stress_mineral_gh_weight" => self
+                .molt_stress_mineral_gh_weight
+                .or_else(|| shrimp_runtime_default_param_value(name)),
+            "molt_stress_mineral_ca_weight" => self
+                .molt_stress_mineral_ca_weight
+                .or_else(|| shrimp_runtime_default_param_value(name)),
+            "molt_stress_mineral_mg_weight" => self
+                .molt_stress_mineral_mg_weight
+                .or_else(|| shrimp_runtime_default_param_value(name)),
+            "molt_stress_pressure_mineral_weight" => self
+                .molt_stress_pressure_mineral_weight
+                .or_else(|| shrimp_runtime_default_param_value(name)),
+            "molt_stress_pressure_instability_weight" => self
+                .molt_stress_pressure_instability_weight
+                .or_else(|| shrimp_runtime_default_param_value(name)),
+            "molt_stress_pressure_condition_weight" => self
+                .molt_stress_pressure_condition_weight
+                .or_else(|| shrimp_runtime_default_param_value(name)),
+            "molt_stress_pressure_thermal_weight" => self
+                .molt_stress_pressure_thermal_weight
+                .or_else(|| shrimp_runtime_default_param_value(name)),
+            "molt_stress_pressure_hourly_weight" => self
+                .molt_stress_pressure_hourly_weight
+                .or_else(|| shrimp_runtime_default_param_value(name)),
+            "molt_stress_rise_smoothing" => self
+                .molt_stress_rise_smoothing
+                .or_else(|| shrimp_runtime_default_param_value(name)),
+            "molt_stress_decay_smoothing" => self
+                .molt_stress_decay_smoothing
+                .or_else(|| shrimp_runtime_default_param_value(name)),
+            "molt_gh_excess_penalty_divisor" => self
+                .molt_gh_excess_penalty_divisor
+                .or_else(|| shrimp_runtime_default_param_value(name)),
+            "molt_mineral_factor_floor" => self
+                .molt_mineral_factor_floor
+                .or_else(|| shrimp_runtime_default_param_value(name)),
             "juvenile_molt_interval_days" => self
                 .juvenile_molt_interval_days
                 .or_else(|| shrimp_runtime_default_param_value(name)),
@@ -894,6 +1317,60 @@ impl ParamMetaPreset for ShrimpPreset {
                 .or_else(|| shrimp_runtime_default_param_value(name)),
             "chloride_protection_factor" => self
                 .chloride_protection_factor
+                .or_else(|| shrimp_runtime_default_param_value(name)),
+            "density_repro_threshold_per_l" => self
+                .density_repro_threshold_per_l
+                .or_else(|| shrimp_runtime_default_param_value(name)),
+            "density_repro_half_suppression_per_l" => self
+                .density_repro_half_suppression_per_l
+                .or_else(|| shrimp_runtime_default_param_value(name)),
+            "tan_repro_threshold_mg_n_per_l" => self
+                .tan_repro_threshold_mg_n_per_l
+                .or_else(|| shrimp_runtime_default_param_value(name)),
+            "tan_repro_full_suppression_mg_n_per_l" => self
+                .tan_repro_full_suppression_mg_n_per_l
+                .or_else(|| shrimp_runtime_default_param_value(name)),
+            "no2_repro_threshold_mg_n_per_l" => self
+                .no2_repro_threshold_mg_n_per_l
+                .or_else(|| shrimp_runtime_default_param_value(name)),
+            "no2_repro_full_suppression_mg_n_per_l" => self
+                .no2_repro_full_suppression_mg_n_per_l
+                .or_else(|| shrimp_runtime_default_param_value(name)),
+            "egg_drop_temp_swing_c" => self
+                .egg_drop_temp_swing_c
+                .or_else(|| shrimp_runtime_default_param_value(name)),
+            "egg_drop_instability_threshold" => self
+                .egg_drop_instability_threshold
+                .or_else(|| shrimp_runtime_default_param_value(name)),
+            "egg_drop_max_probability" => self
+                .egg_drop_max_probability
+                .or_else(|| shrimp_runtime_default_param_value(name)),
+            "egg_oxygen_reference_mg_l" => self
+                .egg_oxygen_reference_mg_l
+                .or_else(|| shrimp_runtime_default_param_value(name)),
+            "reproductive_readiness_smoothing" => self
+                .reproductive_readiness_smoothing
+                .or_else(|| shrimp_runtime_default_param_value(name)),
+            "full_clutch_condition_threshold" => self
+                .full_clutch_condition_threshold
+                .or_else(|| shrimp_runtime_default_param_value(name)),
+            "instability_temp_swing_c" => self
+                .instability_temp_swing_c
+                .or_else(|| shrimp_runtime_default_param_value(name)),
+            "instability_ph_swing" => self
+                .instability_ph_swing
+                .or_else(|| shrimp_runtime_default_param_value(name)),
+            "instability_gh_swing_d" => self
+                .instability_gh_swing_d
+                .or_else(|| shrimp_runtime_default_param_value(name)),
+            "instability_do_swing_mg_l" => self
+                .instability_do_swing_mg_l
+                .or_else(|| shrimp_runtime_default_param_value(name)),
+            "instability_rise_smoothing" => self
+                .instability_rise_smoothing
+                .or_else(|| shrimp_runtime_default_param_value(name)),
+            "instability_decay_smoothing" => self
+                .instability_decay_smoothing
                 .or_else(|| shrimp_runtime_default_param_value(name)),
             _ => None,
         }
@@ -912,6 +1389,7 @@ impl ParamMetaPreset for ShrimpPreset {
                 | "juvenile_sensitivity"
                 | "high_temp_repro_penalty_start_c"
                 | "high_temp_repro_penalty_full_c"
+                | "low_temp_repro_ramp_width_c"
                 | "body_nitrogen_mg_per_g_wet_mass"
                 | "body_carbon_mg_per_g_wet_mass"
                 | "juvenile_to_subadult_days"
@@ -934,11 +1412,43 @@ impl ParamMetaPreset for ShrimpPreset {
                 | "molt_reserve_weight"
                 | "molt_failure_poor_condition_threshold"
                 | "molt_failure_instability_threshold"
+                | "molt_stress_warning_threshold"
+                | "molt_stress_mortality_threshold"
+                | "molt_stress_mineral_gh_weight"
+                | "molt_stress_mineral_ca_weight"
+                | "molt_stress_mineral_mg_weight"
+                | "molt_stress_pressure_mineral_weight"
+                | "molt_stress_pressure_instability_weight"
+                | "molt_stress_pressure_condition_weight"
+                | "molt_stress_pressure_thermal_weight"
+                | "molt_stress_pressure_hourly_weight"
+                | "molt_stress_rise_smoothing"
+                | "molt_stress_decay_smoothing"
+                | "molt_gh_excess_penalty_divisor"
+                | "molt_mineral_factor_floor"
                 | "juvenile_molt_interval_days"
                 | "sub_adult_molt_interval_days"
                 | "molt_success_threshold"
                 | "critical_molt_gh_ratio"
                 | "chloride_protection_factor"
+                | "density_repro_threshold_per_l"
+                | "density_repro_half_suppression_per_l"
+                | "tan_repro_threshold_mg_n_per_l"
+                | "tan_repro_full_suppression_mg_n_per_l"
+                | "no2_repro_threshold_mg_n_per_l"
+                | "no2_repro_full_suppression_mg_n_per_l"
+                | "egg_drop_temp_swing_c"
+                | "egg_drop_instability_threshold"
+                | "egg_drop_max_probability"
+                | "egg_oxygen_reference_mg_l"
+                | "reproductive_readiness_smoothing"
+                | "full_clutch_condition_threshold"
+                | "instability_temp_swing_c"
+                | "instability_ph_swing"
+                | "instability_gh_swing_d"
+                | "instability_do_swing_mg_l"
+                | "instability_rise_smoothing"
+                | "instability_decay_smoothing"
         )
     }
 }
@@ -1233,7 +1743,7 @@ fn default_o2_per_mg_n() -> f64 {
     4.57
 }
 fn default_alk_per_mg_n() -> f64 {
-    0.1428
+    NITRIFICATION_ALK_MEQ_PER_MG_N
 }
 fn default_plant_max_growth_fast_stem() -> f64 {
     0.08
@@ -2109,7 +2619,10 @@ mod tests {
     use tank_core::types::provenance::{
         check_param_range, format_param, ConfidenceLevel, ParamMeta,
     };
-    use tank_core::{legacy_total_param_to_mg_per_l, legacy_total_param_to_mg_per_m2};
+    use tank_core::{
+        legacy_total_param_to_mg_per_l, legacy_total_param_to_mg_per_m2,
+        NITRIFICATION_ALK_MEQ_PER_MG_N,
+    };
 
     fn default_process_preset() -> ProcessParamsPreset {
         parse_process_params_preset(include_str!("../data/process/default.toml"))
@@ -2615,6 +3128,16 @@ k_wall_w_per_m2_k = 5.0
         assert_eq!(preset.microfauna_excretion_fraction_of_assimilated, 0.10);
         assert_eq!(preset.microfauna_growth_fraction_of_assimilated, 0.20);
         Ok(())
+    }
+
+    #[test]
+    fn default_process_preset_alkalinity_matches_core_constant() {
+        let preset = default_process_preset();
+        assert!(
+            (preset.alkalinity_meq_per_mg_n_nitrified - NITRIFICATION_ALK_MEQ_PER_MG_N).abs()
+                < 1e-12,
+            "default process preset should stay synchronized with the core nitrification alkalinity constant"
+        );
     }
 
     #[test]

@@ -244,6 +244,10 @@ pub struct ShrimpRuntimeParams {
     pub juvenile_sensitivity: f64,
     pub high_temp_repro_penalty_start_c: f64,
     pub high_temp_repro_penalty_full_c: f64,
+    /// Width of the cold-side reproduction ramp below `optimal_temp_min_c`
+    /// before the fixed minimum temperature factor is reached.
+    #[serde(default = "default_low_temp_repro_ramp_width_c")]
+    pub low_temp_repro_ramp_width_c: f64,
     /// Species/body-composition nitrogen content used for mortality routing and
     /// closed-system shrimp biomass accounting.
     ///
@@ -325,6 +329,61 @@ pub struct ShrimpRuntimeParams {
     /// `ChemistryInstability` diagnostic on molt failure/stress events.
     #[serde(default = "default_molt_failure_instability_threshold")]
     pub molt_failure_instability_threshold: f64,
+    /// Molt-stress index threshold above which a `MoltStressWarning` event
+    /// should fire.
+    #[serde(default = "default_molt_stress_warning_threshold")]
+    pub molt_stress_warning_threshold: f64,
+    /// Molt-stress index threshold above which molt stress contributes to the
+    /// generic mortality stress total.
+    #[serde(default = "default_molt_stress_mortality_threshold")]
+    pub molt_stress_mortality_threshold: f64,
+    /// Relative GH contribution within the mineral-stress blend used to update
+    /// `molt_stress_index`.
+    #[serde(default = "default_molt_stress_mineral_gh_weight")]
+    pub molt_stress_mineral_gh_weight: f64,
+    /// Relative calcium contribution within the mineral-stress blend used to
+    /// update `molt_stress_index`.
+    #[serde(default = "default_molt_stress_mineral_ca_weight")]
+    pub molt_stress_mineral_ca_weight: f64,
+    /// Relative magnesium contribution within the mineral-stress blend used to
+    /// update `molt_stress_index`.
+    #[serde(default = "default_molt_stress_mineral_mg_weight")]
+    pub molt_stress_mineral_mg_weight: f64,
+    /// Weight of mineral stress in the overall molt-stress pressure blend.
+    #[serde(default = "default_molt_stress_pressure_mineral_weight")]
+    pub molt_stress_pressure_mineral_weight: f64,
+    /// Weight of chemistry instability in the overall molt-stress pressure
+    /// blend.
+    #[serde(default = "default_molt_stress_pressure_instability_weight")]
+    pub molt_stress_pressure_instability_weight: f64,
+    /// Weight of low condition in the overall molt-stress pressure blend.
+    #[serde(default = "default_molt_stress_pressure_condition_weight")]
+    pub molt_stress_pressure_condition_weight: f64,
+    /// Weight of thermal stress in the overall molt-stress pressure blend.
+    #[serde(default = "default_molt_stress_pressure_thermal_weight")]
+    pub molt_stress_pressure_thermal_weight: f64,
+    /// Weight of short-horizon hourly stress accumulation in the overall
+    /// molt-stress pressure blend.
+    #[serde(default = "default_molt_stress_pressure_hourly_weight")]
+    pub molt_stress_pressure_hourly_weight: f64,
+    /// EMA smoothing factor applied when `molt_stress_index` is rising toward
+    /// today's pressure.
+    #[serde(default = "default_molt_stress_rise_smoothing")]
+    pub molt_stress_rise_smoothing: f64,
+    /// EMA smoothing factor applied when `molt_stress_index` is decaying toward
+    /// today's pressure.
+    #[serde(default = "default_molt_stress_decay_smoothing")]
+    pub molt_stress_decay_smoothing: f64,
+    /// Degrees GH above `gh_max_d` required to apply the full high-mineral
+    /// penalty in `molt_mineral_modifier` and the shared reproduction GH
+    /// penalty curve.
+    #[serde(default = "default_molt_gh_excess_penalty_divisor")]
+    pub molt_gh_excess_penalty_divisor: f64,
+    /// Floor applied to GH/Ca/Mg factors inside `molt_mineral_modifier` and
+    /// the shared reproduction GH penalty curve so mineral shortfalls degrade
+    /// outcomes without forcing a hard zero.
+    #[serde(default = "default_molt_mineral_factor_floor")]
+    pub molt_mineral_factor_floor: f64,
     /// Base inter-molt period for juveniles (days). Shorter than adults.
     #[serde(default = "default_juvenile_molt_interval_days")]
     pub juvenile_molt_interval_days: f64,
@@ -361,9 +420,17 @@ pub struct ShrimpRuntimeParams {
     /// TAN concentration (mg N/L) above which reproduction is suppressed.
     #[serde(default = "default_tan_repro_threshold_mg_n_per_l")]
     pub tan_repro_threshold_mg_n_per_l: f64,
+    /// TAN concentration (mg N/L) at which the reproduction TAN curve reaches
+    /// its fixed minimum factor.
+    #[serde(default = "default_tan_repro_full_suppression_mg_n_per_l")]
+    pub tan_repro_full_suppression_mg_n_per_l: f64,
     /// NO2 concentration (mg N/L) above which reproduction is suppressed.
     #[serde(default = "default_no2_repro_threshold_mg_n_per_l")]
     pub no2_repro_threshold_mg_n_per_l: f64,
+    /// NO2 concentration (mg N/L) at which the reproduction nitrite curve
+    /// reaches its fixed minimum factor.
+    #[serde(default = "default_no2_repro_full_suppression_mg_n_per_l")]
+    pub no2_repro_full_suppression_mg_n_per_l: f64,
     /// Temperature swing (°C per day) that begins to trigger egg dropping
     /// in berried females.
     #[serde(default = "default_egg_drop_temp_swing_c")]
@@ -371,6 +438,22 @@ pub struct ShrimpRuntimeParams {
     /// Instability index threshold above which egg dropping can occur.
     #[serde(default = "default_egg_drop_instability_threshold")]
     pub egg_drop_instability_threshold: f64,
+    /// Maximum daily egg-drop probability even under severe instability.
+    #[serde(default = "default_egg_drop_max_probability")]
+    pub egg_drop_max_probability: f64,
+    /// Dissolved-oxygen reference used to normalize hatch success during egg
+    /// development.
+    #[serde(default = "default_egg_oxygen_reference_mg_l")]
+    pub egg_oxygen_reference_mg_l: f64,
+    /// EMA smoothing factor applied when reproductive readiness moves toward
+    /// today's target.
+    #[serde(default = "default_reproductive_readiness_smoothing")]
+    pub reproductive_readiness_smoothing: f64,
+    /// Condition threshold at which clutches reach full size. Below this, the
+    /// clutch-size modifier linearly tapers down toward
+    /// `min_clutch_condition`.
+    #[serde(default = "default_full_clutch_condition_threshold")]
+    pub full_clutch_condition_threshold: f64,
     /// Temperature swing (°C per day) that contributes a full unit of
     /// instability pressure.
     #[serde(default = "default_instability_temp_swing_c")]
@@ -732,6 +815,7 @@ impl Default for ShrimpRuntimeParams {
             juvenile_sensitivity: 1.5,
             high_temp_repro_penalty_start_c: 28.0,
             high_temp_repro_penalty_full_c: 33.0,
+            low_temp_repro_ramp_width_c: default_low_temp_repro_ramp_width_c(),
             body_nitrogen_mg_per_g_wet_mass: default_shrimp_body_nitrogen_mg_per_g_wet_mass(),
             body_carbon_mg_per_g_wet_mass: default_shrimp_body_carbon_mg_per_g_wet_mass(),
             juvenile_to_subadult_days: default_juvenile_to_subadult_days(),
@@ -758,6 +842,21 @@ impl Default for ShrimpRuntimeParams {
             molt_reserve_weight: default_molt_reserve_weight(),
             molt_failure_poor_condition_threshold: default_molt_failure_poor_condition_threshold(),
             molt_failure_instability_threshold: default_molt_failure_instability_threshold(),
+            molt_stress_warning_threshold: default_molt_stress_warning_threshold(),
+            molt_stress_mortality_threshold: default_molt_stress_mortality_threshold(),
+            molt_stress_mineral_gh_weight: default_molt_stress_mineral_gh_weight(),
+            molt_stress_mineral_ca_weight: default_molt_stress_mineral_ca_weight(),
+            molt_stress_mineral_mg_weight: default_molt_stress_mineral_mg_weight(),
+            molt_stress_pressure_mineral_weight: default_molt_stress_pressure_mineral_weight(),
+            molt_stress_pressure_instability_weight:
+                default_molt_stress_pressure_instability_weight(),
+            molt_stress_pressure_condition_weight: default_molt_stress_pressure_condition_weight(),
+            molt_stress_pressure_thermal_weight: default_molt_stress_pressure_thermal_weight(),
+            molt_stress_pressure_hourly_weight: default_molt_stress_pressure_hourly_weight(),
+            molt_stress_rise_smoothing: default_molt_stress_rise_smoothing(),
+            molt_stress_decay_smoothing: default_molt_stress_decay_smoothing(),
+            molt_gh_excess_penalty_divisor: default_molt_gh_excess_penalty_divisor(),
+            molt_mineral_factor_floor: default_molt_mineral_factor_floor(),
             juvenile_molt_interval_days: default_juvenile_molt_interval_days(),
             sub_adult_molt_interval_days: default_sub_adult_molt_interval_days(),
             molt_success_threshold: default_molt_success_threshold(),
@@ -766,9 +865,15 @@ impl Default for ShrimpRuntimeParams {
             density_repro_threshold_per_l: default_density_repro_threshold_per_l(),
             density_repro_half_suppression_per_l: default_density_repro_half_suppression_per_l(),
             tan_repro_threshold_mg_n_per_l: default_tan_repro_threshold_mg_n_per_l(),
+            tan_repro_full_suppression_mg_n_per_l: default_tan_repro_full_suppression_mg_n_per_l(),
             no2_repro_threshold_mg_n_per_l: default_no2_repro_threshold_mg_n_per_l(),
+            no2_repro_full_suppression_mg_n_per_l: default_no2_repro_full_suppression_mg_n_per_l(),
             egg_drop_temp_swing_c: default_egg_drop_temp_swing_c(),
             egg_drop_instability_threshold: default_egg_drop_instability_threshold(),
+            egg_drop_max_probability: default_egg_drop_max_probability(),
+            egg_oxygen_reference_mg_l: default_egg_oxygen_reference_mg_l(),
+            reproductive_readiness_smoothing: default_reproductive_readiness_smoothing(),
+            full_clutch_condition_threshold: default_full_clutch_condition_threshold(),
             instability_temp_swing_c: default_instability_temp_swing_c(),
             instability_ph_swing: default_instability_ph_swing(),
             instability_gh_swing_d: default_instability_gh_swing_d(),
@@ -846,6 +951,10 @@ fn default_sub_adult_sensitivity() -> f64 {
     1.2
 }
 
+fn default_low_temp_repro_ramp_width_c() -> f64 {
+    4.0
+}
+
 fn default_base_clutch_size() -> u32 {
     25
 }
@@ -886,6 +995,62 @@ fn default_molt_failure_instability_threshold() -> f64 {
     0.3
 }
 
+fn default_molt_stress_warning_threshold() -> f64 {
+    0.6
+}
+
+fn default_molt_stress_mortality_threshold() -> f64 {
+    0.5
+}
+
+fn default_molt_stress_mineral_gh_weight() -> f64 {
+    0.5
+}
+
+fn default_molt_stress_mineral_ca_weight() -> f64 {
+    0.3
+}
+
+fn default_molt_stress_mineral_mg_weight() -> f64 {
+    0.2
+}
+
+fn default_molt_stress_pressure_mineral_weight() -> f64 {
+    0.3
+}
+
+fn default_molt_stress_pressure_instability_weight() -> f64 {
+    0.3
+}
+
+fn default_molt_stress_pressure_condition_weight() -> f64 {
+    0.2
+}
+
+fn default_molt_stress_pressure_thermal_weight() -> f64 {
+    0.2
+}
+
+fn default_molt_stress_pressure_hourly_weight() -> f64 {
+    0.3
+}
+
+fn default_molt_stress_rise_smoothing() -> f64 {
+    0.2
+}
+
+fn default_molt_stress_decay_smoothing() -> f64 {
+    0.05
+}
+
+fn default_molt_gh_excess_penalty_divisor() -> f64 {
+    10.0
+}
+
+fn default_molt_mineral_factor_floor() -> f64 {
+    0.3
+}
+
 fn default_juvenile_molt_interval_days() -> f64 {
     14.0
 }
@@ -918,8 +1083,16 @@ fn default_tan_repro_threshold_mg_n_per_l() -> f64 {
     1.0
 }
 
+fn default_tan_repro_full_suppression_mg_n_per_l() -> f64 {
+    2.0
+}
+
 fn default_no2_repro_threshold_mg_n_per_l() -> f64 {
     0.5
+}
+
+fn default_no2_repro_full_suppression_mg_n_per_l() -> f64 {
+    1.0
 }
 
 fn default_egg_drop_temp_swing_c() -> f64 {
@@ -928,6 +1101,22 @@ fn default_egg_drop_temp_swing_c() -> f64 {
 
 fn default_egg_drop_instability_threshold() -> f64 {
     0.5
+}
+
+fn default_egg_drop_max_probability() -> f64 {
+    0.6
+}
+
+fn default_egg_oxygen_reference_mg_l() -> f64 {
+    6.0
+}
+
+fn default_reproductive_readiness_smoothing() -> f64 {
+    0.1
+}
+
+fn default_full_clutch_condition_threshold() -> f64 {
+    0.7
 }
 
 fn default_instability_temp_swing_c() -> f64 {

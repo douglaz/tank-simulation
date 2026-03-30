@@ -199,12 +199,14 @@ pub fn update_stability_tracker(state: &mut TankState) {
     let do_swing = (do_mg_l - tracker.prev_do_mg_l).abs();
     tracker.last_temp_swing_c = temp_swing;
 
-    // Weighted instability normalised to 0..1
-    let raw_instability = (temp_swing / params.instability_temp_swing_c.max(0.01)
-        + ph_swing / params.instability_ph_swing.max(0.01)
-        + gh_swing / params.instability_gh_swing_d.max(0.01)
-        + do_swing / params.instability_do_swing_mg_l.max(0.01))
-    .clamp(0.0, 1.0);
+    // Use the dominant normalized swing rather than summing components, so a
+    // single moderate chemistry nudge does not saturate the instability index
+    // just because another channel moved slightly on the same day.
+    let raw_instability = (temp_swing / params.instability_temp_swing_c.max(0.01))
+        .max(ph_swing / params.instability_ph_swing.max(0.01))
+        .max(gh_swing / params.instability_gh_swing_d.max(0.01))
+        .max(do_swing / params.instability_do_swing_mg_l.max(0.01))
+        .clamp(0.0, 1.0);
 
     let rise_smoothing = params.instability_rise_smoothing.clamp(0.0, 1.0);
     let decay_smoothing = params.instability_decay_smoothing.clamp(0.0, 1.0);
@@ -477,7 +479,10 @@ fn update_molt_stress(state: &mut TankState) {
     } else {
         0.0
     };
-    let mineral_stress = (0.5 * gh_stress + 0.3 * ca_stress + 0.2 * mg_stress).clamp(0.0, 1.0);
+    let mineral_stress = (params.molt_stress_mineral_gh_weight * gh_stress
+        + params.molt_stress_mineral_ca_weight * ca_stress
+        + params.molt_stress_mineral_mg_weight * mg_stress)
+        .clamp(0.0, 1.0);
 
     let instability_stress = state.stability_tracker.instability_index;
     let condition_stress = (0.5 - state.animal.population_condition_index()).max(0.0);
@@ -490,18 +495,24 @@ fn update_molt_stress(state: &mut TankState) {
     let hourly_pressure =
         state.animal.hourly_heat_stress_accum + state.animal.hourly_instability_stress_accum;
 
-    let stress_pressure = (mineral_stress * 0.3
-        + instability_stress * 0.3
-        + condition_stress * 0.2
-        + thermal_stress * 0.2
-        + hourly_pressure * 0.3)
+    // These pressure weights are sensitivity coefficients rather than a
+    // normalized partition. Allowing them to sum above 1.0 lets overlapping
+    // moderate stressors saturate the blended pressure sooner; clamp keeps the
+    // resulting index bounded.
+    let stress_pressure = (mineral_stress * params.molt_stress_pressure_mineral_weight
+        + instability_stress * params.molt_stress_pressure_instability_weight
+        + condition_stress * params.molt_stress_pressure_condition_weight
+        + thermal_stress * params.molt_stress_pressure_thermal_weight
+        + hourly_pressure * params.molt_stress_pressure_hourly_weight)
         .clamp(0.0, 1.0);
 
     // Rises quickly, decays slowly
     if stress_pressure > state.animal.molt_stress_index {
-        state.animal.molt_stress_index += 0.2 * (stress_pressure - state.animal.molt_stress_index);
+        state.animal.molt_stress_index +=
+            params.molt_stress_rise_smoothing * (stress_pressure - state.animal.molt_stress_index);
     } else {
-        state.animal.molt_stress_index += 0.05 * (stress_pressure - state.animal.molt_stress_index);
+        state.animal.molt_stress_index +=
+            params.molt_stress_decay_smoothing * (stress_pressure - state.animal.molt_stress_index);
     }
     state.animal.molt_stress_index = state.animal.molt_stress_index.clamp(0.0, 1.0);
 }
@@ -689,9 +700,13 @@ fn molt_cycle(state: &mut TankState) {
 
 fn update_reproductive_readiness(state: &mut TankState) {
     let target = reproductive_readiness_target(state);
+    let smoothing = state
+        .shrimp_params
+        .reproductive_readiness_smoothing
+        .clamp(0.0, 1.0);
 
     state.animal.reproductive_readiness_index +=
-        0.1 * (target - state.animal.reproductive_readiness_index);
+        smoothing * (target - state.animal.reproductive_readiness_index);
     state.animal.reproductive_readiness_index =
         state.animal.reproductive_readiness_index.clamp(0.0, 1.0);
 }
@@ -712,8 +727,6 @@ fn spawning(state: &mut TankState) {
     }
 
     let params = &state.shrimp_params;
-    let gh_d = state.concentrations().gh_d();
-    let f_mineral = gh_mineral_factor(gh_d, params);
     let volume_l = state.water_volume_l();
     let density_per_l = if volume_l > f64::EPSILON {
         f64::from(state.animal.total_count()) / volume_l
@@ -728,7 +741,7 @@ fn spawning(state: &mut TankState) {
         .animal
         .reproductive_readiness_index
         .min(density_factor);
-    let spawn_rate = (params.base_spawn_rate * spawn_readiness * f_mineral).clamp(0.0, 1.0);
+    let spawn_rate = (params.base_spawn_rate * spawn_readiness).clamp(0.0, 1.0);
     let new_berried =
         deterministic_transfer_count(eligible, spawn_rate, &mut state.animal.spawn_progress_accum);
 
@@ -790,7 +803,7 @@ fn egg_dropping(state: &mut TankState) {
     let temp_swing_pressure = egg_drop_temp_swing_pressure(temp_swing_c, params);
     let drop_prob = instability_pressure
         .max(temp_swing_pressure)
-        .clamp(0.0, 0.6);
+        .clamp(0.0, params.egg_drop_max_probability.clamp(0.0, 1.0));
 
     if drop_prob <= f64::EPSILON {
         return;
@@ -873,13 +886,15 @@ fn egg_development(state: &mut TankState) {
     let params = &state.shrimp_params;
 
     let f_condition = state.animal.adult.condition_index;
-    let f_oxygen = (do_mg_l / 6.0).clamp(0.0, 1.0);
+    let f_oxygen = (do_mg_l / params.egg_oxygen_reference_mg_l.max(0.01)).clamp(0.0, 1.0);
     let f_temp = temp_repro_factor(temp, params);
     let f_stability = (1.0 - state.stability_tracker.instability_index).clamp(0.0, 1.0);
     let f_tan = tan_repro_factor(tan_mg_n_per_l, params);
     let f_no2 = no2_repro_factor(nitrite_mg_n_per_l, params);
 
     let gh_d = chemistry.gh_d();
+    // Hatch success still depends on today's GH directly because incubation does
+    // not flow through the smoothed reproductive-readiness EMA used for spawning.
     let f_mineral = gh_mineral_factor(gh_d, params);
 
     let hatch_rate = (params.hatch_success_base
@@ -996,12 +1011,16 @@ fn egg_development(state: &mut TankState) {
 fn clutch_condition_modifier(adult_condition: f64, params: &ShrimpRuntimeParams) -> u32 {
     let base = params.base_clutch_size;
     let min_cond = params.min_clutch_condition;
+    let full_cond = params
+        .full_clutch_condition_threshold
+        .max(min_cond + f64::EPSILON);
 
-    let modifier = if adult_condition >= 0.7 {
+    let modifier = if adult_condition >= full_cond {
         1.0
     } else if adult_condition >= min_cond {
-        // Linear taper from 1.0 at 0.7 to 0.5 at min_clutch_condition
-        0.5 + 0.5 * (adult_condition - min_cond) / (0.7 - min_cond).max(f64::EPSILON)
+        // Linear taper from 1.0 at the configured full-clutch threshold to
+        // 0.5 at min_clutch_condition.
+        0.5 + 0.5 * (adult_condition - min_cond) / (full_cond - min_cond).max(f64::EPSILON)
     } else {
         0.0
     };
@@ -1193,7 +1212,8 @@ fn compute_mortality_probabilities(state: &TankState) -> MortalityProbabilities 
         + state.animal.hourly_nitrite_stress_accum
         + state.animal.hourly_low_do_stress_accum
         + state.animal.hourly_heat_stress_accum
-        + (state.animal.molt_stress_index - 0.5).max(0.0)
+        + (state.animal.molt_stress_index - state.shrimp_params.molt_stress_mortality_threshold)
+            .max(0.0)
         + (0.5 - pop_condition).max(0.0);
 
     // Keep a direct lethality channel from failed molts in addition to the
@@ -1408,7 +1428,7 @@ fn emit_molt_failure(
 }
 
 fn emit_molt_stress_warning(state: &mut TankState) {
-    if state.animal.molt_stress_index <= 0.6 {
+    if state.animal.molt_stress_index <= state.shrimp_params.molt_stress_warning_threshold {
         return;
     }
 
@@ -1519,6 +1539,10 @@ pub(crate) fn dominant_repro_suppression_label(state: &TankState) -> &'static st
     }
 }
 
+const LOW_TEMP_REPRO_MIN_FACTOR: f64 = 0.1;
+const HIGH_TEMP_REPRO_SHOULDER_FACTOR: f64 = 0.5;
+const MIN_REPRO_SUPPRESSION_FACTOR: f64 = 0.05;
+
 /// Temperature factor for reproduction.
 /// Best 22-26 C, clearly worse by 30 C, near-zero by 33 C.
 fn temp_repro_factor(temp: f64, params: &ShrimpRuntimeParams) -> f64 {
@@ -1526,21 +1550,30 @@ fn temp_repro_factor(temp: f64, params: &ShrimpRuntimeParams) -> f64 {
     let opt_max = params.optimal_temp_max_c;
     let penalty_start = params.high_temp_repro_penalty_start_c;
     let penalty_full = params.high_temp_repro_penalty_full_c;
+    let cold_ramp_width = params.low_temp_repro_ramp_width_c.max(0.01);
 
-    if temp < opt_min - 4.0 {
-        0.1
+    if temp < opt_min - cold_ramp_width {
+        LOW_TEMP_REPRO_MIN_FACTOR
     } else if temp < opt_min {
-        0.1 + 0.9 * (temp - (opt_min - 4.0)) / 4.0
+        LOW_TEMP_REPRO_MIN_FACTOR
+            + (1.0 - LOW_TEMP_REPRO_MIN_FACTOR) * (temp - (opt_min - cold_ramp_width))
+                / cold_ramp_width
     } else if temp <= opt_max {
         1.0
     } else if temp <= penalty_start {
         let range = (penalty_start - opt_max).max(0.01);
-        1.0 - 0.5 * (temp - opt_max) / range
+        // Keep the warm-side curve anchored at fixed, interpretable factors for
+        // the first-pass model: 1.0 at the optimal edge, 0.5 at the warm-stress
+        // shoulder, and 0.05 beyond the full-penalty point.
+        1.0 - (1.0 - HIGH_TEMP_REPRO_SHOULDER_FACTOR) * (temp - opt_max) / range
     } else if temp <= penalty_full {
         let range = (penalty_full - penalty_start).max(0.01);
-        0.5 - 0.45 * (temp - penalty_start) / range
+        HIGH_TEMP_REPRO_SHOULDER_FACTOR
+            - (HIGH_TEMP_REPRO_SHOULDER_FACTOR - MIN_REPRO_SUPPRESSION_FACTOR)
+                * (temp - penalty_start)
+                / range
     } else {
-        0.05
+        MIN_REPRO_SUPPRESSION_FACTOR
     }
 }
 
@@ -1600,7 +1633,10 @@ fn tan_repro_factor(tan_mg_n_per_l: f64, params: &ShrimpRuntimeParams) -> f64 {
         1.0
     } else {
         let excess = tan_mg_n_per_l - params.tan_repro_threshold_mg_n_per_l;
-        (1.0 - excess / (params.tan_repro_threshold_mg_n_per_l.max(0.01) * 2.0)).clamp(0.05, 1.0)
+        let span = (params.tan_repro_full_suppression_mg_n_per_l
+            - params.tan_repro_threshold_mg_n_per_l)
+            .max(0.01);
+        (1.0 - excess / span).clamp(MIN_REPRO_SUPPRESSION_FACTOR, 1.0)
     }
 }
 
@@ -1611,18 +1647,27 @@ fn no2_repro_factor(no2_mg_n_per_l: f64, params: &ShrimpRuntimeParams) -> f64 {
         1.0
     } else {
         let excess = no2_mg_n_per_l - params.no2_repro_threshold_mg_n_per_l;
-        (1.0 - excess / (params.no2_repro_threshold_mg_n_per_l.max(0.01) * 2.0)).clamp(0.05, 1.0)
+        let span = (params.no2_repro_full_suppression_mg_n_per_l
+            - params.no2_repro_threshold_mg_n_per_l)
+            .max(0.01);
+        (1.0 - excess / span).clamp(MIN_REPRO_SUPPRESSION_FACTOR, 1.0)
     }
 }
 
 /// GH/mineral factor for spawning and condition.
+/// Reuses the shared molt mineral floor/divisor so GH penalties stay aligned
+/// across molt and reproduction tuning.
 fn gh_mineral_factor(gh_d: f64, params: &ShrimpRuntimeParams) -> f64 {
+    let mineral_factor_floor = params.molt_mineral_factor_floor.clamp(0.0, 1.0);
+    let gh_excess_penalty_divisor = params.molt_gh_excess_penalty_divisor.max(0.01);
+
     if gh_d >= params.gh_min_d && gh_d <= params.gh_max_d {
         1.0
     } else if gh_d < params.gh_min_d {
-        (gh_d / params.gh_min_d.max(0.01)).clamp(0.3, 1.0)
+        (gh_d / params.gh_min_d.max(0.01)).clamp(mineral_factor_floor, 1.0)
     } else {
-        (1.0 - (gh_d - params.gh_max_d) / 10.0).clamp(0.3, 1.0)
+        (1.0 - (gh_d - params.gh_max_d) / gh_excess_penalty_divisor)
+            .clamp(mineral_factor_floor, 1.0)
     }
 }
 
@@ -1670,23 +1715,26 @@ pub fn molt_mineral_modifier(
     let gh_min_d = params.gh_min_d.max(0.01);
     let ca_min_mg_per_l = params.ca_min_mg_per_l.max(0.01);
     let mg_min_mg_per_l = params.mg_min_mg_per_l.max(0.01);
+    let gh_excess_penalty_divisor = params.molt_gh_excess_penalty_divisor.max(0.01);
+    let mineral_factor_floor = params.molt_mineral_factor_floor.clamp(0.0, 1.0);
     let gh_factor = if gh_d >= params.gh_min_d && gh_d <= params.gh_max_d {
         1.0
     } else if gh_d < params.gh_min_d {
         let gh_ratio = (gh_d / gh_min_d).clamp(0.0, 1.0);
         gh_ratio * gh_ratio
     } else {
-        (1.0 - (gh_d - params.gh_max_d) / 10.0).clamp(0.3, 1.0)
+        (1.0 - (gh_d - params.gh_max_d) / gh_excess_penalty_divisor)
+            .clamp(mineral_factor_floor, 1.0)
     };
     let ca_factor = if params.ca_min_mg_per_l <= 0.0 {
         1.0
     } else {
-        (ca_mg_per_l / ca_min_mg_per_l).clamp(0.3, 1.0)
+        (ca_mg_per_l / ca_min_mg_per_l).clamp(mineral_factor_floor, 1.0)
     };
     let mg_factor = if params.mg_min_mg_per_l <= 0.0 {
         1.0
     } else {
-        (mg_mg_per_l / mg_min_mg_per_l).clamp(0.3, 1.0)
+        (mg_mg_per_l / mg_min_mg_per_l).clamp(mineral_factor_floor, 1.0)
     };
 
     (gh_factor * ca_factor.sqrt() * mg_factor.sqrt()).clamp(0.0, 1.0)
@@ -2156,6 +2204,39 @@ mod tests {
             low_cl_mortality > high_cl_mortality,
             "low chloride should produce higher adult mortality probability: \
              low_cl={low_cl_mortality}, high_cl={high_cl_mortality}"
+        );
+    }
+
+    #[test]
+    fn test_molt_stress_mortality_threshold_is_named_parameter() {
+        let mut baseline = TankState::new(SimSeed(20_003));
+        baseline.animal.adult.count = 10;
+        baseline.animal.adult.condition_index = 1.0;
+        baseline.animal.molt_stress_index = 0.55;
+        baseline.process_params.shrimp_base_mortality_per_day = 0.0;
+        baseline.process_params.shrimp_stress_mortality_scale = 1.0;
+
+        let mut lower_threshold = baseline.clone();
+        lower_threshold
+            .shrimp_params
+            .molt_stress_mortality_threshold = 0.3;
+
+        let mut higher_threshold = baseline.clone();
+        higher_threshold
+            .shrimp_params
+            .molt_stress_mortality_threshold = 0.7;
+
+        let baseline_mortality = compute_mortality_probabilities(&baseline).adult;
+        let lower_threshold_mortality = compute_mortality_probabilities(&lower_threshold).adult;
+        let higher_threshold_mortality = compute_mortality_probabilities(&higher_threshold).adult;
+
+        assert!(
+            lower_threshold_mortality > baseline_mortality,
+            "lowering the named molt-stress mortality threshold should increase mortality ({lower_threshold_mortality} > {baseline_mortality})"
+        );
+        assert!(
+            baseline_mortality > higher_threshold_mortality,
+            "raising the named molt-stress mortality threshold should reduce mortality ({baseline_mortality} > {higher_threshold_mortality})"
         );
     }
 }

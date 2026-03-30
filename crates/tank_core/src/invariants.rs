@@ -368,6 +368,10 @@ fn validate_shrimp_runtime_params(params: &ShrimpRuntimeParams) -> Result<(), Si
         params.high_temp_repro_penalty_full_c,
     )?;
     check_positive(
+        "shrimp_params.low_temp_repro_ramp_width_c",
+        params.low_temp_repro_ramp_width_c,
+    )?;
+    check_positive(
         "shrimp_params.body_nitrogen_mg_per_g_wet_mass",
         params.body_nitrogen_mg_per_g_wet_mass,
     )?;
@@ -451,6 +455,68 @@ fn validate_shrimp_runtime_params(params: &ShrimpRuntimeParams) -> Result<(), Si
         "shrimp_params.molt_failure_instability_threshold",
         params.molt_failure_instability_threshold,
     )?;
+    check_unit_interval(
+        "shrimp_params.molt_stress_warning_threshold",
+        params.molt_stress_warning_threshold,
+    )?;
+    check_unit_interval(
+        "shrimp_params.molt_stress_mortality_threshold",
+        params.molt_stress_mortality_threshold,
+    )?;
+    check_unit_interval(
+        "shrimp_params.molt_stress_mineral_gh_weight",
+        params.molt_stress_mineral_gh_weight,
+    )?;
+    check_unit_interval(
+        "shrimp_params.molt_stress_mineral_ca_weight",
+        params.molt_stress_mineral_ca_weight,
+    )?;
+    check_unit_interval(
+        "shrimp_params.molt_stress_mineral_mg_weight",
+        params.molt_stress_mineral_mg_weight,
+    )?;
+    check_sum_close_to_one(
+        "shrimp_params.molt_stress_mineral_gh_weight + shrimp_params.molt_stress_mineral_ca_weight + shrimp_params.molt_stress_mineral_mg_weight",
+        params.molt_stress_mineral_gh_weight
+            + params.molt_stress_mineral_ca_weight
+            + params.molt_stress_mineral_mg_weight,
+    )?;
+    check_unit_interval(
+        "shrimp_params.molt_stress_pressure_mineral_weight",
+        params.molt_stress_pressure_mineral_weight,
+    )?;
+    check_unit_interval(
+        "shrimp_params.molt_stress_pressure_instability_weight",
+        params.molt_stress_pressure_instability_weight,
+    )?;
+    check_unit_interval(
+        "shrimp_params.molt_stress_pressure_condition_weight",
+        params.molt_stress_pressure_condition_weight,
+    )?;
+    check_unit_interval(
+        "shrimp_params.molt_stress_pressure_thermal_weight",
+        params.molt_stress_pressure_thermal_weight,
+    )?;
+    check_unit_interval(
+        "shrimp_params.molt_stress_pressure_hourly_weight",
+        params.molt_stress_pressure_hourly_weight,
+    )?;
+    check_unit_interval(
+        "shrimp_params.molt_stress_rise_smoothing",
+        params.molt_stress_rise_smoothing,
+    )?;
+    check_unit_interval(
+        "shrimp_params.molt_stress_decay_smoothing",
+        params.molt_stress_decay_smoothing,
+    )?;
+    check_positive(
+        "shrimp_params.molt_gh_excess_penalty_divisor",
+        params.molt_gh_excess_penalty_divisor,
+    )?;
+    check_unit_interval(
+        "shrimp_params.molt_mineral_factor_floor",
+        params.molt_mineral_factor_floor,
+    )?;
     check_sum_close_to_one(
         "shrimp_params.molt_condition_weight + shrimp_params.molt_reserve_weight",
         params.molt_condition_weight + params.molt_reserve_weight,
@@ -474,6 +540,102 @@ fn validate_shrimp_runtime_params(params: &ShrimpRuntimeParams) -> Result<(), Si
     check_non_negative(
         "shrimp_params.chloride_protection_factor",
         params.chloride_protection_factor,
+    )?;
+    check_non_negative(
+        "shrimp_params.density_repro_threshold_per_l",
+        params.density_repro_threshold_per_l,
+    )?;
+    check_positive(
+        "shrimp_params.density_repro_half_suppression_per_l",
+        params.density_repro_half_suppression_per_l,
+    )?;
+    check_strictly_increasing(
+        "shrimp_params.density_repro_threshold_per_l",
+        params.density_repro_threshold_per_l,
+        "shrimp_params.density_repro_half_suppression_per_l",
+        params.density_repro_half_suppression_per_l,
+    )?;
+    check_non_negative(
+        "shrimp_params.tan_repro_threshold_mg_n_per_l",
+        params.tan_repro_threshold_mg_n_per_l,
+    )?;
+    check_positive(
+        "shrimp_params.tan_repro_full_suppression_mg_n_per_l",
+        params.tan_repro_full_suppression_mg_n_per_l,
+    )?;
+    check_strictly_increasing(
+        "shrimp_params.tan_repro_threshold_mg_n_per_l",
+        params.tan_repro_threshold_mg_n_per_l,
+        "shrimp_params.tan_repro_full_suppression_mg_n_per_l",
+        params.tan_repro_full_suppression_mg_n_per_l,
+    )?;
+    check_non_negative(
+        "shrimp_params.no2_repro_threshold_mg_n_per_l",
+        params.no2_repro_threshold_mg_n_per_l,
+    )?;
+    check_positive(
+        "shrimp_params.no2_repro_full_suppression_mg_n_per_l",
+        params.no2_repro_full_suppression_mg_n_per_l,
+    )?;
+    check_strictly_increasing(
+        "shrimp_params.no2_repro_threshold_mg_n_per_l",
+        params.no2_repro_threshold_mg_n_per_l,
+        "shrimp_params.no2_repro_full_suppression_mg_n_per_l",
+        params.no2_repro_full_suppression_mg_n_per_l,
+    )?;
+    check_positive(
+        "shrimp_params.egg_drop_temp_swing_c",
+        params.egg_drop_temp_swing_c,
+    )?;
+    check_unit_interval(
+        "shrimp_params.egg_drop_instability_threshold",
+        params.egg_drop_instability_threshold,
+    )?;
+    check_unit_interval(
+        "shrimp_params.egg_drop_max_probability",
+        params.egg_drop_max_probability,
+    )?;
+    check_positive(
+        "shrimp_params.egg_oxygen_reference_mg_l",
+        params.egg_oxygen_reference_mg_l,
+    )?;
+    check_unit_interval(
+        "shrimp_params.reproductive_readiness_smoothing",
+        params.reproductive_readiness_smoothing,
+    )?;
+    check_unit_interval(
+        "shrimp_params.full_clutch_condition_threshold",
+        params.full_clutch_condition_threshold,
+    )?;
+    check_strictly_increasing(
+        "shrimp_params.min_clutch_condition",
+        params.min_clutch_condition,
+        "shrimp_params.full_clutch_condition_threshold",
+        params.full_clutch_condition_threshold,
+    )?;
+    check_positive(
+        "shrimp_params.instability_temp_swing_c",
+        params.instability_temp_swing_c,
+    )?;
+    check_positive(
+        "shrimp_params.instability_ph_swing",
+        params.instability_ph_swing,
+    )?;
+    check_positive(
+        "shrimp_params.instability_gh_swing_d",
+        params.instability_gh_swing_d,
+    )?;
+    check_positive(
+        "shrimp_params.instability_do_swing_mg_l",
+        params.instability_do_swing_mg_l,
+    )?;
+    check_unit_interval(
+        "shrimp_params.instability_rise_smoothing",
+        params.instability_rise_smoothing,
+    )?;
+    check_unit_interval(
+        "shrimp_params.instability_decay_smoothing",
+        params.instability_decay_smoothing,
     )?;
     check_strictly_increasing(
         "shrimp_params.juvenile_molt_interval_days",

@@ -691,6 +691,39 @@ fn test_density_suppression_applies_immediately_to_spawning() -> Result<(), SimE
 }
 
 #[test]
+fn test_mineral_suppression_is_applied_once_in_spawning() {
+    let mut state = breeding_fixture_with_volume(SimSeed(8018), 120.0);
+    state.animal.adult.count = 100;
+    state.animal.adult.reserve_g = 50.0;
+    state.animal.adult.condition_index = 1.0;
+    state.animal.molt_stress_index = 0.0;
+    state.process_params.shrimp_base_mortality_per_day = 0.0;
+    state.process_params.shrimp_stress_mortality_scale = 0.0;
+    state.shrimp_params.base_spawn_rate = 1.0;
+    state.algae.set_periphyton_total(400.0);
+    state.water.calcium_mg_total = 10.0 * state.water_volume_l();
+    state.water.magnesium_mg_total = 2.0 * state.water_volume_l();
+
+    let mineral_factor = (state.gh_d() / state.shrimp_params.gh_min_d.max(0.01))
+        .clamp(state.shrimp_params.molt_mineral_factor_floor, 1.0);
+    state.animal.reproductive_readiness_index = mineral_factor;
+
+    let eligible = ((0.5 * f64::from(state.animal.adult.count))
+        - f64::from(state.animal.berried_females_count))
+    .max(0.0);
+
+    step_daily_shrimp(&mut state);
+
+    let spawn_per_capita = f64::from(state.animal.berried_females_count) / eligible.max(1.0);
+    let readiness = state.animal.reproductive_readiness_index;
+
+    assert!(
+        (spawn_per_capita - readiness).abs() < 0.03,
+        "Low-GH spawning should track the readiness EMA once, not apply a second mineral penalty: readiness={readiness:.4}, spawned_per_capita={spawn_per_capita:.4}"
+    );
+}
+
+#[test]
 fn test_multiple_stressors_compound() -> Result<(), SimError> {
     // Two moderate stressors produce greater suppression than either alone.
 
@@ -745,6 +778,39 @@ fn test_multiple_stressors_compound() -> Result<(), SimError> {
 
 #[test]
 fn test_all_reproduction_factors_are_named_parameters() -> Result<(), SimError> {
+    let preset = tank_data::load_shrimp("neocaridina_davidi")
+        .expect("neocaridina_davidi preset should load with reproduction knobs");
+    for param in [
+        "low_temp_repro_ramp_width_c",
+        "high_temp_repro_penalty_start_c",
+        "high_temp_repro_penalty_full_c",
+        "density_repro_threshold_per_l",
+        "density_repro_half_suppression_per_l",
+        "molt_gh_excess_penalty_divisor",
+        "molt_mineral_factor_floor",
+        "tan_repro_threshold_mg_n_per_l",
+        "tan_repro_full_suppression_mg_n_per_l",
+        "no2_repro_threshold_mg_n_per_l",
+        "no2_repro_full_suppression_mg_n_per_l",
+        "egg_drop_temp_swing_c",
+        "egg_drop_instability_threshold",
+        "egg_drop_max_probability",
+        "egg_oxygen_reference_mg_l",
+        "reproductive_readiness_smoothing",
+        "full_clutch_condition_threshold",
+        "instability_temp_swing_c",
+        "instability_ph_swing",
+        "instability_gh_swing_d",
+        "instability_do_swing_mg_l",
+        "instability_rise_smoothing",
+        "instability_decay_smoothing",
+    ] {
+        assert!(
+            preset.param_value(param).is_some(),
+            "Shrimp preset should expose `{param}` as a named tuning parameter"
+        );
+    }
+
     // Temperature curve knobs should change readiness under the same warm state.
     let mut temp_default = breeding_fixture(SimSeed(8008));
     temp_default.water.temperature_c = 29.0;
@@ -821,7 +887,7 @@ fn test_all_reproduction_factors_are_named_parameters() -> Result<(), SimError> 
     tan_strict.filter_state.biofilter_maturity_index = 0.0;
     tan_strict.shrimp_params.tan_repro_threshold_mg_n_per_l = 0.5;
     let mut tan_relaxed = tan_strict.clone();
-    tan_relaxed.shrimp_params.tan_repro_threshold_mg_n_per_l = 2.0;
+    tan_relaxed.shrimp_params.tan_repro_threshold_mg_n_per_l = 1.5;
 
     let mut tan_strict_engine = Engine::from_parts(tan_strict, vec![]);
     let mut tan_relaxed_engine = Engine::from_parts(tan_relaxed, vec![]);
@@ -849,7 +915,7 @@ fn test_all_reproduction_factors_are_named_parameters() -> Result<(), SimError> 
     no2_strict.filter_state.biofilter_maturity_index = 0.0;
     no2_strict.shrimp_params.no2_repro_threshold_mg_n_per_l = 0.2;
     let mut no2_relaxed = no2_strict.clone();
-    no2_relaxed.shrimp_params.no2_repro_threshold_mg_n_per_l = 1.0;
+    no2_relaxed.shrimp_params.no2_repro_threshold_mg_n_per_l = 0.8;
 
     let mut no2_strict_engine = Engine::from_parts(no2_strict, vec![]);
     let mut no2_relaxed_engine = Engine::from_parts(no2_relaxed, vec![]);
@@ -951,6 +1017,267 @@ fn test_all_reproduction_factors_are_named_parameters() -> Result<(), SimError> 
     );
 
     Ok(())
+}
+
+#[test]
+fn test_extracted_reproduction_tuning_parameters_change_behavior() {
+    // Readiness smoothing should control how quickly a bad environment
+    // suppresses breeding readiness.
+    let mut fast_smoothing = breeding_fixture(SimSeed(8018));
+    fast_smoothing.animal.reproductive_readiness_index = 1.0;
+    fast_smoothing.animal.adult.condition_index = 1.0;
+    fast_smoothing.animal.molt_stress_index = 0.0;
+    fast_smoothing.shrimp_params.base_spawn_rate = 0.0;
+    fast_smoothing
+        .shrimp_params
+        .reproductive_readiness_smoothing = 0.8;
+    fast_smoothing.water.temperature_c = 31.0;
+    fast_smoothing.environment.ambient_temp_c = 31.0;
+    fast_smoothing.stability_tracker.prev_temp_c = 31.0;
+    fast_smoothing.hardware.heater.enabled = false;
+
+    let mut slow_smoothing = fast_smoothing.clone();
+    slow_smoothing
+        .shrimp_params
+        .reproductive_readiness_smoothing = 0.02;
+
+    step_daily_shrimp(&mut fast_smoothing);
+    step_daily_shrimp(&mut slow_smoothing);
+
+    assert!(
+        fast_smoothing.animal.reproductive_readiness_index
+            < slow_smoothing.animal.reproductive_readiness_index,
+        "Higher readiness smoothing should react faster to the same heat stress: fast={:.4}, slow={:.4}",
+        fast_smoothing.animal.reproductive_readiness_index,
+        slow_smoothing.animal.reproductive_readiness_index,
+    );
+
+    // Cold-ramp width should tune how punishing cool-but-not-freezing water is.
+    let mut narrow_cold = breeding_fixture(SimSeed(8022));
+    narrow_cold.animal.reproductive_readiness_index = 1.0;
+    narrow_cold.animal.adult.condition_index = 1.0;
+    narrow_cold.animal.molt_stress_index = 0.0;
+    narrow_cold.process_params.shrimp_condition_smoothing = 0.0;
+    narrow_cold.shrimp_params.base_spawn_rate = 0.0;
+    narrow_cold.shrimp_params.reproductive_readiness_smoothing = 1.0;
+    narrow_cold.shrimp_params.low_temp_repro_ramp_width_c = 2.0;
+    narrow_cold.water.temperature_c = 20.0;
+    narrow_cold.environment.ambient_temp_c = 20.0;
+    narrow_cold.stability_tracker.prev_temp_c = 20.0;
+    narrow_cold.hardware.heater.enabled = false;
+
+    let mut wide_cold = narrow_cold.clone();
+    wide_cold.shrimp_params.low_temp_repro_ramp_width_c = 6.0;
+
+    step_daily_shrimp(&mut narrow_cold);
+    step_daily_shrimp(&mut wide_cold);
+
+    assert!(
+        wide_cold.animal.reproductive_readiness_index
+            > narrow_cold.animal.reproductive_readiness_index,
+        "Wider low-temp ramp should preserve more readiness at the same cool temperature: wide={:.4}, narrow={:.4}",
+        wide_cold.animal.reproductive_readiness_index,
+        narrow_cold.animal.reproductive_readiness_index,
+    );
+
+    // Full-suppression TAN point should tune the steepness above the onset threshold.
+    let mut tan_steep = breeding_fixture(SimSeed(8023));
+    tan_steep.animal.reproductive_readiness_index = 1.0;
+    tan_steep.animal.adult.condition_index = 1.0;
+    tan_steep.animal.molt_stress_index = 0.0;
+    tan_steep.process_params.shrimp_condition_smoothing = 0.0;
+    tan_steep.shrimp_params.base_spawn_rate = 0.0;
+    tan_steep.shrimp_params.reproductive_readiness_smoothing = 1.0;
+    tan_steep.shrimp_params.tan_repro_threshold_mg_n_per_l = 1.0;
+    tan_steep
+        .shrimp_params
+        .tan_repro_full_suppression_mg_n_per_l = 1.6;
+    tan_steep.water.ammonia_total_mg_n_total = 1.4 * tan_steep.water_volume_l();
+
+    let mut tan_shallow = tan_steep.clone();
+    tan_shallow
+        .shrimp_params
+        .tan_repro_full_suppression_mg_n_per_l = 3.0;
+
+    step_daily_shrimp(&mut tan_steep);
+    step_daily_shrimp(&mut tan_shallow);
+
+    assert!(
+        tan_shallow.animal.reproductive_readiness_index
+            > tan_steep.animal.reproductive_readiness_index,
+        "Higher TAN full-suppression point should soften the same TAN load: shallow={:.4}, steep={:.4}",
+        tan_shallow.animal.reproductive_readiness_index,
+        tan_steep.animal.reproductive_readiness_index,
+    );
+
+    // Full-suppression NO2 point should do the same for nitrite stress.
+    let mut no2_steep = breeding_fixture(SimSeed(8024));
+    no2_steep.animal.reproductive_readiness_index = 1.0;
+    no2_steep.animal.adult.condition_index = 1.0;
+    no2_steep.animal.molt_stress_index = 0.0;
+    no2_steep.process_params.shrimp_condition_smoothing = 0.0;
+    no2_steep.shrimp_params.base_spawn_rate = 0.0;
+    no2_steep.shrimp_params.reproductive_readiness_smoothing = 1.0;
+    no2_steep.shrimp_params.no2_repro_threshold_mg_n_per_l = 0.5;
+    no2_steep
+        .shrimp_params
+        .no2_repro_full_suppression_mg_n_per_l = 0.8;
+    no2_steep.water.nitrite_mg_n_total = 0.7 * no2_steep.water_volume_l();
+
+    let mut no2_shallow = no2_steep.clone();
+    no2_shallow
+        .shrimp_params
+        .no2_repro_full_suppression_mg_n_per_l = 1.5;
+
+    step_daily_shrimp(&mut no2_steep);
+    step_daily_shrimp(&mut no2_shallow);
+
+    assert!(
+        no2_shallow.animal.reproductive_readiness_index
+            > no2_steep.animal.reproductive_readiness_index,
+        "Higher NO2 full-suppression point should soften the same nitrite load: shallow={:.4}, steep={:.4}",
+        no2_shallow.animal.reproductive_readiness_index,
+        no2_steep.animal.reproductive_readiness_index,
+    );
+
+    // The shared mineral floor should tune low-GH reproduction pressure.
+    let mut low_floor = breeding_fixture(SimSeed(8025));
+    low_floor.animal.reproductive_readiness_index = 1.0;
+    low_floor.animal.adult.condition_index = 1.0;
+    low_floor.animal.molt_stress_index = 0.0;
+    low_floor.process_params.shrimp_condition_smoothing = 0.0;
+    low_floor.shrimp_params.base_spawn_rate = 0.0;
+    low_floor.shrimp_params.reproductive_readiness_smoothing = 1.0;
+    low_floor.shrimp_params.molt_mineral_factor_floor = 0.2;
+    low_floor.water.calcium_mg_total = 10.0 * low_floor.water_volume_l();
+    low_floor.water.magnesium_mg_total = 2.0 * low_floor.water_volume_l();
+
+    let mut high_floor = low_floor.clone();
+    high_floor.shrimp_params.molt_mineral_factor_floor = 0.6;
+
+    step_daily_shrimp(&mut low_floor);
+    step_daily_shrimp(&mut high_floor);
+
+    assert!(
+        high_floor.animal.reproductive_readiness_index
+            > low_floor.animal.reproductive_readiness_index,
+        "Higher shared mineral floor should soften low-GH suppression: high_floor={:.4}, low_floor={:.4}",
+        high_floor.animal.reproductive_readiness_index,
+        low_floor.animal.reproductive_readiness_index,
+    );
+
+    // The shared high-GH divisor should tune high-mineral reproduction pressure.
+    let mut strict_high_gh = breeding_fixture(SimSeed(8026));
+    strict_high_gh.animal.reproductive_readiness_index = 1.0;
+    strict_high_gh.animal.adult.condition_index = 1.0;
+    strict_high_gh.animal.molt_stress_index = 0.0;
+    strict_high_gh.process_params.shrimp_condition_smoothing = 0.0;
+    strict_high_gh.shrimp_params.base_spawn_rate = 0.0;
+    strict_high_gh
+        .shrimp_params
+        .reproductive_readiness_smoothing = 1.0;
+    strict_high_gh.shrimp_params.molt_gh_excess_penalty_divisor = 4.0;
+    strict_high_gh.water.calcium_mg_total = 80.0 * strict_high_gh.water_volume_l();
+    strict_high_gh.water.magnesium_mg_total = 20.0 * strict_high_gh.water_volume_l();
+
+    let mut relaxed_high_gh = strict_high_gh.clone();
+    relaxed_high_gh.shrimp_params.molt_gh_excess_penalty_divisor = 12.0;
+
+    step_daily_shrimp(&mut strict_high_gh);
+    step_daily_shrimp(&mut relaxed_high_gh);
+
+    assert!(
+        relaxed_high_gh.animal.reproductive_readiness_index
+            > strict_high_gh.animal.reproductive_readiness_index,
+        "Larger shared GH excess divisor should soften high-GH suppression: relaxed={:.4}, strict={:.4}",
+        relaxed_high_gh.animal.reproductive_readiness_index,
+        strict_high_gh.animal.reproductive_readiness_index,
+    );
+
+    // Egg-drop cap should tune clutch-loss severity under the same shock.
+    let mut low_cap = breeding_fixture(SimSeed(8019));
+    low_cap.animal.adult.count = 120;
+    low_cap.animal.berried_females_count = 60;
+    low_cap.animal.egg_cohorts = vec![EggCohort {
+        count: 60,
+        progress_days: 5.0,
+    }];
+    low_cap.shrimp_params.base_spawn_rate = 0.0;
+    low_cap.shrimp_params.egg_duration_days = 30;
+    low_cap.shrimp_params.egg_drop_instability_threshold = 0.0;
+    low_cap.shrimp_params.egg_drop_temp_swing_c = 1.0;
+    low_cap.shrimp_params.egg_drop_max_probability = 0.2;
+    low_cap.stability_tracker.instability_index = 1.0;
+    low_cap.stability_tracker.last_temp_swing_c = 5.0;
+
+    let mut high_cap = low_cap.clone();
+    high_cap.shrimp_params.egg_drop_max_probability = 0.9;
+
+    step_daily_shrimp(&mut low_cap);
+    step_daily_shrimp(&mut high_cap);
+
+    assert!(
+        low_cap.animal.berried_females_count > high_cap.animal.berried_females_count,
+        "Higher egg-drop cap should remove more clutches under the same disturbance: low_cap={} high_cap={}",
+        low_cap.animal.berried_females_count,
+        high_cap.animal.berried_females_count,
+    );
+
+    // Egg oxygen reference should tune hatch success at the same low DO level.
+    let mut oxygen_easy = breeding_fixture(SimSeed(8020));
+    oxygen_easy.animal.berried_females_count = 10;
+    oxygen_easy.animal.egg_cohorts = vec![EggCohort {
+        count: 10,
+        progress_days: f64::from(oxygen_easy.shrimp_params.egg_duration_days) - 1.0,
+    }];
+    oxygen_easy.shrimp_params.base_spawn_rate = 0.0;
+    oxygen_easy.shrimp_params.hatch_success_base = 1.0;
+    oxygen_easy.shrimp_params.base_clutch_size = 4;
+    oxygen_easy.animal.adult.condition_index = 1.0;
+    oxygen_easy.animal.adult.reserve_g = 100.0;
+    oxygen_easy.water.dissolved_oxygen_mg_total = 4.0 * oxygen_easy.water_volume_l();
+    oxygen_easy.shrimp_params.egg_oxygen_reference_mg_l = 4.0;
+
+    let mut oxygen_strict = oxygen_easy.clone();
+    oxygen_strict.shrimp_params.egg_oxygen_reference_mg_l = 8.0;
+
+    step_daily_shrimp(&mut oxygen_easy);
+    step_daily_shrimp(&mut oxygen_strict);
+
+    assert!(
+        oxygen_easy.animal.juvenile.count > oxygen_strict.animal.juvenile.count,
+        "Lower oxygen reference should permit more hatching at the same DO: easy={} strict={}",
+        oxygen_easy.animal.juvenile.count,
+        oxygen_strict.animal.juvenile.count,
+    );
+
+    // Full-clutch threshold should tune clutch size for middling-condition adults.
+    let mut relaxed_clutch = breeding_fixture(SimSeed(8021));
+    relaxed_clutch.animal.adult.condition_index = 0.6;
+    relaxed_clutch.animal.adult.reserve_g = 100.0;
+    relaxed_clutch.animal.berried_females_count = 6;
+    relaxed_clutch.animal.egg_cohorts = vec![EggCohort {
+        count: 6,
+        progress_days: f64::from(relaxed_clutch.shrimp_params.egg_duration_days) - 1.0,
+    }];
+    relaxed_clutch.shrimp_params.base_spawn_rate = 0.0;
+    relaxed_clutch.shrimp_params.hatch_success_base = 1.0;
+    relaxed_clutch.shrimp_params.base_clutch_size = 10;
+    relaxed_clutch.shrimp_params.min_clutch_condition = 0.3;
+    relaxed_clutch.shrimp_params.full_clutch_condition_threshold = 0.55;
+
+    let mut strict_clutch = relaxed_clutch.clone();
+    strict_clutch.shrimp_params.full_clutch_condition_threshold = 0.75;
+
+    step_daily_shrimp(&mut relaxed_clutch);
+    step_daily_shrimp(&mut strict_clutch);
+
+    assert!(
+        relaxed_clutch.animal.juvenile.count > strict_clutch.animal.juvenile.count,
+        "Lower full-clutch threshold should yield larger clutches at the same adult condition: relaxed={} strict={}",
+        relaxed_clutch.animal.juvenile.count,
+        strict_clutch.animal.juvenile.count,
+    );
 }
 
 // ── Integration tests ──────────────────────────────────────────────────────
