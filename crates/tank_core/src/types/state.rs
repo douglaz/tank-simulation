@@ -267,6 +267,20 @@ impl TankState {
         }
         let registry = super::habitat::compute_habitat_registry(self);
         self.habitat_registry = registry;
+
+        // Reconcile per-habitat pools against the refreshed registry.
+        self.ensure_habitat_pools();
+    }
+
+    /// Normalize per-habitat biomass maps against the current habitat registry.
+    ///
+    /// Legacy saves still backfill from lumped totals, while existing maps are
+    /// also pruned and redistributed when habitats disappear or appear.
+    fn ensure_habitat_pools(&mut self) {
+        self.algae
+            .normalize_periphyton_habitats(&self.habitat_registry);
+        self.microbe
+            .normalize_decomposer_habitats(&self.habitat_registry);
     }
 
     pub fn concentrations(&self) -> ConcentrationView<'_> {

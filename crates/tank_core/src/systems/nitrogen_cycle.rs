@@ -1,6 +1,9 @@
+use std::collections::BTreeMap;
+
 use crate::types::{
-    concentration_from_total, live_biomass_carbon_mg, live_biomass_nitrogen_mg, TankState,
-    ADULT_SHRIMP_BIOMASS_G, JUVENILE_SHRIMP_BIOMASS_G, SUB_ADULT_SHRIMP_BIOMASS_G,
+    concentration_from_total, find_habitat, live_biomass_carbon_mg, live_biomass_nitrogen_mg,
+    HabitatKind, TankState, ADULT_SHRIMP_BIOMASS_G, JUVENILE_SHRIMP_BIOMASS_G,
+    SUB_ADULT_SHRIMP_BIOMASS_G,
 };
 
 const FEED_P_TO_N_MASS_RATIO: f64 = 0.10;
@@ -142,6 +145,12 @@ pub fn step_nitrogen_cycle(state: &mut TankState) -> NitrogenCycleOutput {
 
     // ---- 3. Decomposer mineralization: DOC/DON -> TAN + DIC ----
     //
+    // Habitat-based decomposer activity: each habitat's decomposer biomass
+    // contributes to DOC/DON consumption weighted by its local oxygen and
+    // flow exposure. Growth and decay are distributed proportionally back
+    // to per-habitat pools. The net chemistry effect is identical to the
+    // pre-split model when exposure modifiers are uniform.
+    //
     // Simplification: decomposer remineralization does not debit dissolved
     // oxygen stoichiometrically.  DO modulates the rate via a Monod factor
     // (f_do_decomp) but is not consumed.  Background BOD in the DO system
@@ -152,26 +161,66 @@ pub fn step_nitrogen_cycle(state: &mut TankState) -> NitrogenCycleOutput {
     let doc_mg_c_per_l = state.water.doc_mg_c_per_l(volume_l);
     let do_mg_per_l = state.water.do_mg_per_l(volume_l);
 
-    // Environmental factors for decomposers
+    // Shared environmental factors for decomposers.
     let temp = state.water.temperature_c;
     let f_temp_decomp = temperature_factor(temp);
     let decomposer_k_do_mg_per_l = pp.decomposer_k_do_mg_per_l.max(0.01);
     let decomposer_k_doc_mg_c_per_l = pp.decomposer_k_doc_mg_c_per_l.max(0.01);
-    let f_do_decomp = monod_factor(do_mg_per_l, decomposer_k_do_mg_per_l);
+    let monod_doc = monod_factor(doc_mg_c_per_l, decomposer_k_doc_mg_c_per_l);
 
-    // Microfauna modestly improve mineralization efficiency
+    // Microfauna modestly improve mineralization efficiency.
     let microfauna_boost =
         1.0 + pp.microfauna_mineralization_boost * state.microfauna.population_index;
     let decomp_vmax = safe_rate(pp.decomposer_vmax_per_hour) * microfauna_boost;
-    let monod_doc = monod_factor(doc_mg_c_per_l, decomposer_k_doc_mg_c_per_l);
 
-    let potential_doc_consumed_mg = decomp_vmax * decomposer_biomass * 1000.0 // g->mg conversion for biomass effect
-        * f_temp_decomp * f_do_decomp * monod_doc;
+    // Compute per-habitat effective decomposer activity (biomass × local
+    // oxygen modifier). Habitats with higher O2 exposure have more active
+    // aerobic decomposers; SubstrateDeep still contributes via its baseline.
+    //
+    // The habitat weights determine growth/decay distribution only; aggregate
+    // DOC consumption uses the bulk-water DO factor to avoid amplifying the
+    // total rate when high-O2 habitats (FilterMedia) carry biomass.
+    let f_do_decomp = monod_factor(do_mg_per_l, decomposer_k_do_mg_per_l);
+    let habitat_keys: Vec<HabitatKind> = state
+        .microbe
+        .decomposer_by_habitat
+        .keys()
+        .copied()
+        .collect();
+    let mut habitat_effective: Vec<(HabitatKind, f64)> = Vec::with_capacity(habitat_keys.len());
+    let mut total_effective_biomass = 0.0_f64;
+    for kind in &habitat_keys {
+        let biomass_g = state
+            .microbe
+            .decomposer_by_habitat
+            .get(kind)
+            .copied()
+            .unwrap_or(0.0);
+        // Per-habitat oxygen modulation: lookup the habitat entry's oxygen
+        // exposure and use it to scale the base Monod DO factor.
+        let habitat_o2_factor = find_habitat(&state.habitat_registry, *kind)
+            .map(|h| {
+                // Blend bulk-water DO Monod with habitat-specific O2 exposure.
+                // Filter media gets near-full DO benefit; SubstrateDeep gets
+                // only its (low) oxygen_exposure fraction.
+                f_do_decomp * (0.3 + 0.7 * h.oxygen_exposure)
+            })
+            .unwrap_or(f_do_decomp);
+
+        let effective = biomass_g * habitat_o2_factor;
+        total_effective_biomass += effective;
+        habitat_effective.push((*kind, effective));
+    }
+
+    // Aggregate DOC consumption uses bulk-water DO factor × total biomass
+    // (habitat weights only influence growth/decay distribution below).
+    let potential_doc_consumed_mg =
+        decomp_vmax * decomposer_biomass * f_do_decomp * 1000.0 * f_temp_decomp * monod_doc;
     let potential_doc_consumed_mg = safe_rate(potential_doc_consumed_mg);
 
-    // Clamp: cannot consume more DOC than exists
+    // Clamp: cannot consume more DOC than exists.
     let doc_consumed_mg = potential_doc_consumed_mg.min(doc_total);
-    // Proportional DON consumed
+    // Proportional DON consumed.
     let don_consumed_mg = if doc_total > f64::EPSILON {
         doc_consumed_mg * (don_total / doc_total)
     } else {
@@ -181,13 +230,13 @@ pub fn step_nitrogen_cycle(state: &mut TankState) -> NitrogenCycleOutput {
 
     state.water.dissolved_organic_carbon_mg_c_total -= doc_consumed_mg;
     state.water.dissolved_organic_nitrogen_mg_n_total -= don_consumed_mg;
-    // Track residue pool depletion
+    // Track residue pool depletion.
     let residue_consumed_g = (doc_consumed_mg + don_consumed_mg) / 1000.0;
     state.detritus.dissolved_feed_residue_g_total =
         (state.detritus.dissolved_feed_residue_g_total - residue_consumed_g).max(0.0);
 
-    // Decomposer growth/decay
-    let decomp_growth_potential = safe_rate(pp.decomposer_growth_yield) * doc_consumed_mg / 1000.0; // mg->g
+    // Decomposer growth/decay on the aggregate level (chemistry is well-mixed).
+    let decomp_growth_potential = safe_rate(pp.decomposer_growth_yield) * doc_consumed_mg / 1000.0;
     let decomp_growth = constrained_live_growth_g(
         decomp_growth_potential,
         don_consumed_mg,
@@ -203,9 +252,31 @@ pub fn step_nitrogen_cycle(state: &mut TankState) -> NitrogenCycleOutput {
         "decomposer DOC remineralization",
     );
     let decomp_decay = safe_rate(pp.decomposer_decay_rate_per_hour) * decomposer_biomass;
-    route_live_biomass_to_dissolved_organics(state, decomp_decay, n_to_c);
-    state.microbe.decomposer_biomass_g =
-        (state.microbe.decomposer_biomass_g + decomp_growth - decomp_decay).max(0.0);
+
+    // Distribute growth back to per-habitat pools proportionally to each
+    // habitat's effective contribution. Decay is then removed using the same
+    // weights, but routed according to the biomass actually removed so low-DO
+    // edge cases stay mass-conservative.
+    if total_effective_biomass > f64::EPSILON {
+        for (kind, effective) in &habitat_effective {
+            let fraction = effective / total_effective_biomass;
+            let current = state
+                .microbe
+                .decomposer_by_habitat
+                .get(kind)
+                .copied()
+                .unwrap_or(0.0);
+            let new_g = (current + decomp_growth * fraction).max(0.0);
+            state.microbe.decomposer_by_habitat.insert(*kind, new_g);
+        }
+    }
+    let actual_decomp_decay = remove_weighted_biomass(
+        &mut state.microbe.decomposer_by_habitat,
+        decomp_decay,
+        &habitat_effective,
+    );
+    route_live_biomass_to_dissolved_organics(state, actual_decomp_decay, n_to_c);
+    state.microbe.sync_decomposer_total();
 
     // ---- 4. Nitrification: TAN -> nitrite -> nitrate (+ comammox TAN -> nitrate) ----
     //
@@ -582,6 +653,110 @@ fn route_live_biomass_to_dissolved_organics(
         live_biomass_nitrogen_mg(biomass_g, n_to_c_ratio);
     state.water.dissolved_organic_carbon_mg_c_total +=
         live_biomass_carbon_mg(biomass_g, n_to_c_ratio);
+}
+
+fn remove_weighted_biomass(
+    pools: &mut BTreeMap<HabitatKind, f64>,
+    requested_g: f64,
+    weights: &[(HabitatKind, f64)],
+) -> f64 {
+    if requested_g <= f64::EPSILON {
+        return 0.0;
+    }
+
+    let total_biomass: f64 = pools.values().copied().sum();
+    let target = requested_g.min(total_biomass);
+    if target <= f64::EPSILON {
+        return 0.0;
+    }
+
+    let mut removal_by_kind = BTreeMap::new();
+    let mut active: Vec<(HabitatKind, f64, f64)> = weights
+        .iter()
+        .filter_map(|(kind, weight)| {
+            let current = pools.get(kind).copied().unwrap_or(0.0).max(0.0);
+            (current > f64::EPSILON).then_some((*kind, current, weight.max(0.0)))
+        })
+        .collect();
+    if active.is_empty() {
+        return 0.0;
+    }
+
+    let mut remaining = target;
+    while remaining > f64::EPSILON && !active.is_empty() {
+        let has_positive_weight = active.iter().any(|(_, _, weight)| *weight > f64::EPSILON);
+        let total_score: f64 = active
+            .iter()
+            .map(|(_, current, weight)| {
+                if has_positive_weight {
+                    current * weight.max(0.0)
+                } else {
+                    *current
+                }
+            })
+            .sum();
+        if total_score <= f64::EPSILON {
+            let total_current: f64 = active.iter().map(|(_, current, _)| *current).sum();
+            if total_current <= f64::EPSILON {
+                break;
+            }
+            for (kind, current, _) in &active {
+                let share = remaining * (*current / total_current);
+                removal_by_kind
+                    .entry(*kind)
+                    .and_modify(|removal| *removal += share)
+                    .or_insert(share);
+            }
+            break;
+        }
+
+        let mut saturated_any = false;
+        let mut next_active = Vec::with_capacity(active.len());
+        for (kind, current, weight) in active.iter().copied() {
+            let score = if has_positive_weight {
+                current * weight.max(0.0)
+            } else {
+                current
+            };
+            let proposed = remaining * score / total_score;
+            if proposed >= current - f64::EPSILON {
+                saturated_any = true;
+                remaining = (remaining - current).max(0.0);
+                removal_by_kind
+                    .entry(kind)
+                    .and_modify(|removal| *removal += current)
+                    .or_insert(current);
+            } else {
+                next_active.push((kind, current, weight));
+            }
+        }
+
+        if !saturated_any {
+            for (kind, current, weight) in next_active {
+                let score = if has_positive_weight {
+                    current * weight.max(0.0)
+                } else {
+                    current
+                };
+                let share = remaining * score / total_score;
+                removal_by_kind
+                    .entry(kind)
+                    .and_modify(|removal| *removal += share)
+                    .or_insert(share);
+            }
+            remaining = 0.0;
+        } else {
+            active = next_active;
+        }
+    }
+
+    let actual_removed: f64 = removal_by_kind.values().copied().sum();
+    for (kind, removal) in removal_by_kind {
+        if let Some(current) = pools.get_mut(&kind) {
+            *current = (*current - removal).max(0.0);
+        }
+    }
+    actual_removed
 }
 
 /// Temperature factor: peaks around 25-30°C, drops off at extremes.
