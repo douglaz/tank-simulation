@@ -328,6 +328,49 @@ pub struct ShrimpRuntimeParams {
     /// calibrated so that Cl:NO2 > 10:1 yields < 20% of unprotected hazard.
     #[serde(default = "default_chloride_protection_factor")]
     pub chloride_protection_factor: f64,
+
+    // ── Reproduction suppression parameters ────────────────────────────────
+    /// Density (shrimp per litre) below which per-capita reproduction is
+    /// unaffected. Above this, breeding rate declines monotonically.
+    #[serde(default = "default_density_repro_threshold_per_l")]
+    pub density_repro_threshold_per_l: f64,
+    /// Density (shrimp per litre) at which the density factor reaches 50%
+    /// of its unpenalised value (half-suppression point).
+    #[serde(default = "default_density_repro_half_suppression_per_l")]
+    pub density_repro_half_suppression_per_l: f64,
+    /// TAN concentration (mg N/L) above which reproduction is suppressed.
+    #[serde(default = "default_tan_repro_threshold_mg_n_per_l")]
+    pub tan_repro_threshold_mg_n_per_l: f64,
+    /// NO2 concentration (mg N/L) above which reproduction is suppressed.
+    #[serde(default = "default_no2_repro_threshold_mg_n_per_l")]
+    pub no2_repro_threshold_mg_n_per_l: f64,
+    /// Temperature swing (°C per day) that begins to trigger egg dropping
+    /// in berried females.
+    #[serde(default = "default_egg_drop_temp_swing_c")]
+    pub egg_drop_temp_swing_c: f64,
+    /// Instability index threshold above which egg dropping can occur.
+    #[serde(default = "default_egg_drop_instability_threshold")]
+    pub egg_drop_instability_threshold: f64,
+    /// Temperature swing (°C per day) that contributes a full unit of
+    /// instability pressure.
+    #[serde(default = "default_instability_temp_swing_c")]
+    pub instability_temp_swing_c: f64,
+    /// pH swing per day that contributes a full unit of instability pressure.
+    #[serde(default = "default_instability_ph_swing")]
+    pub instability_ph_swing: f64,
+    /// GH swing (°dGH per day) that contributes a full unit of instability pressure.
+    #[serde(default = "default_instability_gh_swing_d")]
+    pub instability_gh_swing_d: f64,
+    /// Dissolved oxygen swing (mg/L per day) that contributes a full unit of
+    /// instability pressure.
+    #[serde(default = "default_instability_do_swing_mg_l")]
+    pub instability_do_swing_mg_l: f64,
+    /// Smoothing applied when instability is rising.
+    #[serde(default = "default_instability_rise_smoothing")]
+    pub instability_rise_smoothing: f64,
+    /// Smoothing applied when instability is decaying.
+    #[serde(default = "default_instability_decay_smoothing")]
+    pub instability_decay_smoothing: f64,
 }
 
 /// Tracks recent chemistry swings for shrimp stress calculations.
@@ -337,6 +380,8 @@ pub struct StabilityTracker {
     pub prev_ph: f64,
     pub prev_gh_d: f64,
     pub prev_do_mg_l: f64,
+    #[serde(default)]
+    pub last_temp_swing_c: f64,
     pub instability_index: f64,
 }
 
@@ -691,6 +736,18 @@ impl Default for ShrimpRuntimeParams {
             molt_success_threshold: default_molt_success_threshold(),
             critical_molt_gh_ratio: default_critical_molt_gh_ratio(),
             chloride_protection_factor: default_chloride_protection_factor(),
+            density_repro_threshold_per_l: default_density_repro_threshold_per_l(),
+            density_repro_half_suppression_per_l: default_density_repro_half_suppression_per_l(),
+            tan_repro_threshold_mg_n_per_l: default_tan_repro_threshold_mg_n_per_l(),
+            no2_repro_threshold_mg_n_per_l: default_no2_repro_threshold_mg_n_per_l(),
+            egg_drop_temp_swing_c: default_egg_drop_temp_swing_c(),
+            egg_drop_instability_threshold: default_egg_drop_instability_threshold(),
+            instability_temp_swing_c: default_instability_temp_swing_c(),
+            instability_ph_swing: default_instability_ph_swing(),
+            instability_gh_swing_d: default_instability_gh_swing_d(),
+            instability_do_swing_mg_l: default_instability_do_swing_mg_l(),
+            instability_rise_smoothing: default_instability_rise_smoothing(),
+            instability_decay_smoothing: default_instability_decay_smoothing(),
         }
     }
 }
@@ -802,6 +859,54 @@ fn default_chloride_protection_factor() -> f64 {
     0.5
 }
 
+fn default_density_repro_threshold_per_l() -> f64 {
+    10.0
+}
+
+fn default_density_repro_half_suppression_per_l() -> f64 {
+    20.0
+}
+
+fn default_tan_repro_threshold_mg_n_per_l() -> f64 {
+    1.0
+}
+
+fn default_no2_repro_threshold_mg_n_per_l() -> f64 {
+    0.5
+}
+
+fn default_egg_drop_temp_swing_c() -> f64 {
+    2.0
+}
+
+fn default_egg_drop_instability_threshold() -> f64 {
+    0.5
+}
+
+fn default_instability_temp_swing_c() -> f64 {
+    3.0
+}
+
+fn default_instability_ph_swing() -> f64 {
+    0.5
+}
+
+fn default_instability_gh_swing_d() -> f64 {
+    3.0
+}
+
+fn default_instability_do_swing_mg_l() -> f64 {
+    3.0
+}
+
+fn default_instability_rise_smoothing() -> f64 {
+    0.3
+}
+
+fn default_instability_decay_smoothing() -> f64 {
+    0.1
+}
+
 impl Default for StabilityTracker {
     fn default() -> Self {
         Self {
@@ -809,6 +914,7 @@ impl Default for StabilityTracker {
             prev_ph: 7.0,
             prev_gh_d: 7.0,
             prev_do_mg_l: 8.0,
+            last_temp_swing_c: 0.0,
             instability_index: 0.0,
         }
     }
@@ -822,6 +928,7 @@ impl StabilityTracker {
         self.prev_ph = water.ph;
         self.prev_gh_d = water.gh_d(volume_l);
         self.prev_do_mg_l = water.do_mg_per_l(volume_l);
+        self.last_temp_swing_c = 0.0;
         self.instability_index = 0.0;
     }
 }

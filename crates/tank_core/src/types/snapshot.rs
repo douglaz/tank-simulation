@@ -3,7 +3,8 @@ use serde_json::{Map, Value};
 
 use super::{PlantGuild, SimEvent, TankState};
 use crate::systems::{
-    chemistry::compute_nh3_mg_n_per_l, shrimp::compute_effective_nitrite_hazard,
+    chemistry::compute_nh3_mg_n_per_l,
+    shrimp::{compute_effective_nitrite_hazard, dominant_repro_suppression_label},
     temperature::do_sat_mg_l,
 };
 
@@ -62,6 +63,8 @@ pub struct TankSnapshot {
     pub shrimp_condition_index: f64,
     pub shrimp_molt_stress_index: f64,
     pub shrimp_reproductive_readiness: f64,
+    /// Dominant factor currently suppressing reproduction, or "none".
+    pub repro_dominant_suppression: String,
     pub microfauna_population_index: f64,
     pub microfauna_grazing_pressure_index: f64,
     pub total_plant_biomass_g: f64,
@@ -129,6 +132,8 @@ struct TankSnapshotRepr {
     shrimp_condition_index: f64,
     shrimp_molt_stress_index: f64,
     shrimp_reproductive_readiness: f64,
+    #[serde(default)]
+    repro_dominant_suppression: Option<String>,
     microfauna_population_index: f64,
     microfauna_grazing_pressure_index: f64,
     total_plant_biomass_g: f64,
@@ -197,6 +202,9 @@ impl From<TankSnapshotRepr> for TankSnapshot {
             shrimp_condition_index: value.shrimp_condition_index,
             shrimp_molt_stress_index: value.shrimp_molt_stress_index,
             shrimp_reproductive_readiness: value.shrimp_reproductive_readiness,
+            repro_dominant_suppression: value
+                .repro_dominant_suppression
+                .unwrap_or_else(|| "none".to_string()),
             microfauna_population_index: value.microfauna_population_index,
             microfauna_grazing_pressure_index: value.microfauna_grazing_pressure_index,
             total_plant_biomass_g: value.total_plant_biomass_g,
@@ -328,6 +336,7 @@ impl TankSnapshot {
             shrimp_condition_index: state.animal.population_condition_index(),
             shrimp_molt_stress_index: state.animal.molt_stress_index,
             shrimp_reproductive_readiness: state.animal.reproductive_readiness_index,
+            repro_dominant_suppression: dominant_repro_suppression_label(state).to_string(),
             microfauna_population_index: state.microfauna.population_index,
             microfauna_grazing_pressure_index: state.microfauna.grazing_pressure_index,
             total_plant_biomass_g: state.plant_guilds.iter().map(|plant| plant.biomass_g).sum(),

@@ -150,8 +150,9 @@ pub fn step_hourly_shrimp_stress(state: &mut TankState) {
 // ── Daily ───────────────────────────────────────────────────────────────────
 
 /// Full daily shrimp lifecycle: feeding -> condition -> molt stress ->
-/// molt cycle -> reproductive readiness -> spawning -> egg development/hatching ->
-/// juvenile recruitment (two-stage) -> mortality -> events.
+/// molt cycle -> reproductive readiness -> spawning -> egg dropping ->
+/// egg development/hatching -> juvenile recruitment (two-stage) ->
+/// mortality -> events.
 pub fn step_daily_shrimp(state: &mut TankState) {
     if state.animal.total_count() == 0 && state.animal.berried_females_count == 0 {
         reset_hourly_accumulators(state);
@@ -171,6 +172,7 @@ pub fn step_daily_shrimp(state: &mut TankState) {
     molt_cycle(state);
     update_reproductive_readiness(state);
     spawning(state);
+    egg_dropping(state);
     egg_development(state);
     juvenile_to_subadult(state);
     subadult_to_adult(state);
@@ -186,6 +188,7 @@ pub fn update_stability_tracker(state: &mut TankState) {
     let chemistry = state.concentrations();
     let gh_d = chemistry.gh_d();
     let do_mg_l = chemistry.do_mg_per_l();
+    let params = &state.shrimp_params;
 
     let tracker = &mut state.stability_tracker;
 
@@ -193,16 +196,25 @@ pub fn update_stability_tracker(state: &mut TankState) {
     let ph_swing = (state.water.ph - tracker.prev_ph).abs();
     let gh_swing = (gh_d - tracker.prev_gh_d).abs();
     let do_swing = (do_mg_l - tracker.prev_do_mg_l).abs();
+    tracker.last_temp_swing_c = temp_swing;
 
     // Weighted instability normalised to 0..1
-    let raw_instability =
-        (temp_swing / 3.0 + ph_swing / 0.5 + gh_swing / 3.0 + do_swing / 3.0).clamp(0.0, 1.0);
+    let raw_instability = (temp_swing / params.instability_temp_swing_c.max(0.01)
+        + ph_swing / params.instability_ph_swing.max(0.01)
+        + gh_swing / params.instability_gh_swing_d.max(0.01)
+        + do_swing / params.instability_do_swing_mg_l.max(0.01))
+    .clamp(0.0, 1.0);
+
+    let rise_smoothing = params.instability_rise_smoothing.clamp(0.0, 1.0);
+    let decay_smoothing = params.instability_decay_smoothing.clamp(0.0, 1.0);
 
     // Rises quickly, decays slowly
     if raw_instability > tracker.instability_index {
-        tracker.instability_index += 0.3 * (raw_instability - tracker.instability_index);
+        tracker.instability_index +=
+            rise_smoothing * (raw_instability - tracker.instability_index);
     } else {
-        tracker.instability_index += 0.1 * (raw_instability - tracker.instability_index);
+        tracker.instability_index +=
+            decay_smoothing * (raw_instability - tracker.instability_index);
     }
     tracker.instability_index = tracker.instability_index.clamp(0.0, 1.0);
 
@@ -446,19 +458,22 @@ fn update_molt_stress(state: &mut TankState) {
     let ca_mg_per_l = chemistry.calcium_mg_per_l();
     let mg_mg_per_l = chemistry.magnesium_mg_per_l();
     let params = &state.shrimp_params;
+    let gh_min_d = params.gh_min_d.max(0.01);
+    let ca_min_mg_per_l = params.ca_min_mg_per_l.max(0.01);
+    let mg_min_mg_per_l = params.mg_min_mg_per_l.max(0.01);
 
     let gh_stress = if gh_d < params.gh_min_d {
-        (params.gh_min_d - gh_d) / params.gh_min_d
+        (params.gh_min_d - gh_d) / gh_min_d
     } else {
         0.0
     };
-    let ca_stress = if ca_mg_per_l < params.ca_min_mg_per_l {
-        (params.ca_min_mg_per_l - ca_mg_per_l) / params.ca_min_mg_per_l
+    let ca_stress = if params.ca_min_mg_per_l > 0.0 && ca_mg_per_l < params.ca_min_mg_per_l {
+        (params.ca_min_mg_per_l - ca_mg_per_l) / ca_min_mg_per_l
     } else {
         0.0
     };
-    let mg_stress = if mg_mg_per_l < params.mg_min_mg_per_l {
-        (params.mg_min_mg_per_l - mg_mg_per_l) / params.mg_min_mg_per_l
+    let mg_stress = if params.mg_min_mg_per_l > 0.0 && mg_mg_per_l < params.mg_min_mg_per_l {
+        (params.mg_min_mg_per_l - mg_mg_per_l) / mg_min_mg_per_l
     } else {
         0.0
     };
@@ -665,15 +680,7 @@ fn molt_cycle(state: &mut TankState) {
 }
 
 fn update_reproductive_readiness(state: &mut TankState) {
-    let temp = state.water.temperature_c;
-    let params = &state.shrimp_params;
-
-    let f_temp = temp_repro_factor(temp, params);
-    let f_condition = state.animal.adult.condition_index;
-    let f_stability = (1.0 - state.stability_tracker.instability_index).clamp(0.0, 1.0);
-    let f_molt = (1.0 - state.animal.molt_stress_index).clamp(0.0, 1.0);
-
-    let target = (f_temp * f_condition * f_stability * f_molt).clamp(0.0, 1.0);
+    let target = reproductive_readiness_target(state);
 
     state.animal.reproductive_readiness_index +=
         0.1 * (target - state.animal.reproductive_readiness_index);
@@ -699,6 +706,13 @@ fn spawning(state: &mut TankState) {
     let params = &state.shrimp_params;
     let gh_d = state.concentrations().gh_d();
     let f_mineral = gh_mineral_factor(gh_d, params);
+    let volume_l = state.water_volume_l();
+    let density_per_l = if volume_l > f64::EPSILON {
+        f64::from(state.animal.total_count()) / volume_l
+    } else {
+        0.0
+    };
+    let density_factor = density_repro_factor(state.animal.total_count(), volume_l, params);
     let spawn_rate =
         (params.base_spawn_rate * state.animal.reproductive_readiness_index * f_mineral)
             .clamp(0.0, 1.0);
@@ -713,14 +727,109 @@ fn spawning(state: &mut TankState) {
             progress_days: 0.0,
         });
 
+        let mut causes = vec![EventCause::RoutineAction];
+        let density_detail = if density_factor < 1.0 - f64::EPSILON {
+            causes.push(EventCause::HighDensity);
+            format!(
+                ", density {:.2}/L (factor {:.2})",
+                density_per_l, density_factor
+            )
+        } else {
+            String::new()
+        };
+
         crate::systems::events::emit_once_per_day_pub(
             state,
             EventSeverity::Info,
             EventKind::ShrimpBerried,
-            vec![EventCause::RoutineAction],
-            format!("{new_berried} female(s) became berried"),
+            causes,
+            format!(
+                "{new_berried} female(s) became berried (readiness {:.2}{density_detail})",
+                state.animal.reproductive_readiness_index
+            ),
         );
     }
+}
+
+/// Egg dropping: berried females may lose their clutch when the
+/// environment is unstable (temperature swings, chemistry swings).
+///
+/// The stability tracker is updated *before* the daily shrimp pipeline, so
+/// `instability_index` already reflects today's chemistry/temperature swings.
+/// `last_temp_swing_c` preserves the unsmoothed thermal shock so a first-day
+/// 4 C jump can still drop eggs even if the smoothed instability index has not
+/// risen above the broader instability threshold yet.
+fn egg_dropping(state: &mut TankState) {
+    if state.animal.egg_cohorts.is_empty() || state.animal.berried_females_count == 0 {
+        return;
+    }
+
+    let params = &state.shrimp_params;
+    let instability = state.stability_tracker.instability_index;
+    let temp_swing_c = state.stability_tracker.last_temp_swing_c;
+
+    let instability_pressure = egg_drop_instability_pressure(instability, params);
+    let temp_swing_pressure = egg_drop_temp_swing_pressure(temp_swing_c, params);
+    let drop_prob = instability_pressure
+        .max(temp_swing_pressure)
+        .clamp(0.0, 0.6);
+
+    if drop_prob <= f64::EPSILON {
+        return;
+    }
+
+    let mut total_dropped = 0u32;
+    for cohort in &mut state.animal.egg_cohorts {
+        let mut dropped = 0u32;
+        for _ in 0..cohort.count {
+            if state.rng.next_f64() < drop_prob {
+                dropped += 1;
+            }
+        }
+        dropped = dropped.min(cohort.count);
+        cohort.count -= dropped;
+        total_dropped += dropped;
+    }
+
+    // Remove empty cohorts
+    state.animal.egg_cohorts.retain(|c| c.count > 0);
+
+    if total_dropped > 0 {
+        state.animal.berried_females_count = state
+            .animal
+            .berried_females_count
+            .saturating_sub(total_dropped);
+
+        let mut details = Vec::new();
+        if instability_pressure > 0.0 {
+            details.push(format!(
+                "instability {instability:.2}>{:.2}",
+                params.egg_drop_instability_threshold
+            ));
+        }
+        if temp_swing_pressure > 0.0 {
+            details.push(format!(
+                "temp swing {temp_swing_c:.1}>{:.1} C/day",
+                params.egg_drop_temp_swing_c
+            ));
+        }
+
+        let causes = vec![EventCause::ChemistryInstability];
+
+        crate::systems::events::emit_once_per_day_pub(
+            state,
+            EventSeverity::Warning,
+            EventKind::EggDropping,
+            causes,
+            format!(
+                "{total_dropped} berried female(s) dropped eggs \
+                 ({}; p={drop_prob:.2})",
+                details.join(", "),
+            ),
+        );
+    }
+
+    state.animal.sync_egg_progress_from_cohorts();
 }
 
 fn egg_development(state: &mut TankState) {
@@ -740,6 +849,8 @@ fn egg_development(state: &mut TankState) {
 
     let chemistry = state.concentrations();
     let do_mg_l = chemistry.do_mg_per_l();
+    let tan_mg_n_per_l = chemistry.tan_mg_n_per_l();
+    let nitrite_mg_n_per_l = chemistry.nitrite_mg_n_per_l();
     let temp = state.water.temperature_c;
     let params = &state.shrimp_params;
 
@@ -747,13 +858,21 @@ fn egg_development(state: &mut TankState) {
     let f_oxygen = (do_mg_l / 6.0).clamp(0.0, 1.0);
     let f_temp = temp_repro_factor(temp, params);
     let f_stability = (1.0 - state.stability_tracker.instability_index).clamp(0.0, 1.0);
+    let f_tan = tan_repro_factor(tan_mg_n_per_l, params);
+    let f_no2 = no2_repro_factor(nitrite_mg_n_per_l, params);
 
     let gh_d = chemistry.gh_d();
     let f_mineral = gh_mineral_factor(gh_d, params);
 
-    let hatch_rate =
-        (params.hatch_success_base * f_condition * f_oxygen * f_temp * f_stability * f_mineral)
-            .clamp(0.0, 1.0);
+    let hatch_rate = (params.hatch_success_base
+        * f_condition
+        * f_oxygen
+        * f_temp
+        * f_stability
+        * f_mineral
+        * f_tan
+        * f_no2)
+        .clamp(0.0, 1.0);
 
     // Condition-dependent clutch size
     let adult_condition = state.animal.adult.condition_index;
@@ -824,6 +943,12 @@ fn egg_development(state: &mut TankState) {
         }
         if f_stability < 0.6 {
             causes.push(EventCause::ChemistryInstability);
+        }
+        if f_tan < 0.6 {
+            causes.push(EventCause::HighAmmonia);
+        }
+        if f_no2 < 0.6 {
+            causes.push(EventCause::HighNitrite);
         }
         if total_resource_limited > 0 {
             causes.push(EventCause::Starvation);
@@ -1311,6 +1436,64 @@ fn reset_hourly_accumulators(state: &mut TankState) {
 
 // ── Factor functions ────────────────────────────────────────────────────────
 
+fn reproductive_readiness_factors(state: &TankState) -> [(&'static str, f64); 7] {
+    let chemistry = state.concentrations();
+    let params = &state.shrimp_params;
+
+    [
+        (
+            "temperature",
+            temp_repro_factor(state.water.temperature_c, params),
+        ),
+        ("condition", state.animal.adult.condition_index),
+        (
+            "stability",
+            (1.0 - state.stability_tracker.instability_index).clamp(0.0, 1.0),
+        ),
+        (
+            "molt_stress",
+            (1.0 - state.animal.molt_stress_index).clamp(0.0, 1.0),
+        ),
+        (
+            "density",
+            density_repro_factor(state.animal.total_count(), chemistry.volume_l(), params),
+        ),
+        ("tan", tan_repro_factor(chemistry.tan_mg_n_per_l(), params)),
+        (
+            "nitrite",
+            no2_repro_factor(chemistry.nitrite_mg_n_per_l(), params),
+        ),
+    ]
+}
+
+fn reproductive_readiness_target(state: &TankState) -> f64 {
+    reproductive_readiness_factors(state)
+        .iter()
+        .map(|(_, factor)| *factor)
+        .product::<f64>()
+        .clamp(0.0, 1.0)
+}
+
+/// Keep snapshot diagnostics and runtime readiness updates on the same factor set.
+pub(crate) fn dominant_repro_suppression_label(state: &TankState) -> &'static str {
+    let (label, factor) = reproductive_readiness_factors(state)
+        .iter()
+        .min_by(|a, b| a.1.partial_cmp(&b.1).unwrap_or(std::cmp::Ordering::Equal))
+        .copied()
+        .expect("reproductive factor list is non-empty");
+
+    if factor < 0.8 {
+        label
+    } else {
+        "none"
+    }
+}
+
+/// Public accessor for the temperature reproduction factor.
+pub fn temp_repro_factor_pub(temp: f64, params: &ShrimpRuntimeParams) -> f64 {
+    temp_repro_factor(temp, params)
+}
+
 /// Temperature factor for reproduction.
 /// Best 22-26 C, clearly worse by 30 C, near-zero by 33 C.
 fn temp_repro_factor(temp: f64, params: &ShrimpRuntimeParams) -> f64 {
@@ -1344,6 +1527,66 @@ fn temp_condition_factor(temp: f64, params: &ShrimpRuntimeParams) -> f64 {
         (1.0 - (params.optimal_temp_min_c - temp) / 10.0).clamp(0.2, 1.0)
     } else {
         (1.0 - (temp - params.optimal_temp_max_c) / 8.0).clamp(0.2, 1.0)
+    }
+}
+
+/// Density-dependent per-capita reproduction suppression.
+/// Returns 1.0 below the threshold, then declines hyperbolically toward the
+/// half-suppression point.
+fn density_repro_factor(total_count: u32, volume_l: f64, params: &ShrimpRuntimeParams) -> f64 {
+    if volume_l <= f64::EPSILON || total_count == 0 {
+        return 1.0;
+    }
+    let density = f64::from(total_count) / volume_l;
+    if density <= params.density_repro_threshold_per_l {
+        1.0
+    } else {
+        let excess = density - params.density_repro_threshold_per_l;
+        let half = (params.density_repro_half_suppression_per_l
+            - params.density_repro_threshold_per_l)
+            .max(0.01);
+        (1.0 / (1.0 + excess / half)).clamp(0.05, 1.0)
+    }
+}
+
+fn egg_drop_instability_pressure(instability: f64, params: &ShrimpRuntimeParams) -> f64 {
+    if instability > params.egg_drop_instability_threshold {
+        ((instability - params.egg_drop_instability_threshold)
+            / (1.0 - params.egg_drop_instability_threshold).max(0.01))
+        .clamp(0.0, 1.0)
+    } else {
+        0.0
+    }
+}
+
+fn egg_drop_temp_swing_pressure(temp_swing_c: f64, params: &ShrimpRuntimeParams) -> f64 {
+    if temp_swing_c > params.egg_drop_temp_swing_c {
+        ((temp_swing_c - params.egg_drop_temp_swing_c) / params.egg_drop_temp_swing_c.max(0.01))
+            .clamp(0.0, 1.0)
+    } else {
+        0.0
+    }
+}
+
+/// TAN-dependent reproduction suppression.
+/// Returns 1.0 below the threshold, then linearly declines.
+fn tan_repro_factor(tan_mg_n_per_l: f64, params: &ShrimpRuntimeParams) -> f64 {
+    if tan_mg_n_per_l <= params.tan_repro_threshold_mg_n_per_l {
+        1.0
+    } else {
+        let excess = tan_mg_n_per_l - params.tan_repro_threshold_mg_n_per_l;
+        (1.0 - excess / (params.tan_repro_threshold_mg_n_per_l.max(0.01) * 2.0)).clamp(0.05, 1.0)
+    }
+}
+
+/// NO2-dependent reproduction suppression.
+/// Returns 1.0 below the threshold, then linearly declines.
+fn no2_repro_factor(no2_mg_n_per_l: f64, params: &ShrimpRuntimeParams) -> f64 {
+    if no2_mg_n_per_l <= params.no2_repro_threshold_mg_n_per_l {
+        1.0
+    } else {
+        let excess = no2_mg_n_per_l - params.no2_repro_threshold_mg_n_per_l;
+        (1.0 - excess / (params.no2_repro_threshold_mg_n_per_l.max(0.01) * 2.0)).clamp(0.05, 1.0)
     }
 }
 
@@ -1399,16 +1642,27 @@ pub fn molt_mineral_modifier(
     mg_mg_per_l: f64,
     params: &ShrimpRuntimeParams,
 ) -> f64 {
+    let gh_min_d = params.gh_min_d.max(0.01);
+    let ca_min_mg_per_l = params.ca_min_mg_per_l.max(0.01);
+    let mg_min_mg_per_l = params.mg_min_mg_per_l.max(0.01);
     let gh_factor = if gh_d >= params.gh_min_d && gh_d <= params.gh_max_d {
         1.0
     } else if gh_d < params.gh_min_d {
-        let gh_ratio = (gh_d / params.gh_min_d).clamp(0.0, 1.0);
+        let gh_ratio = (gh_d / gh_min_d).clamp(0.0, 1.0);
         gh_ratio * gh_ratio
     } else {
         (1.0 - (gh_d - params.gh_max_d) / 10.0).clamp(0.3, 1.0)
     };
-    let ca_factor = (ca_mg_per_l / params.ca_min_mg_per_l).clamp(0.3, 1.0);
-    let mg_factor = (mg_mg_per_l / params.mg_min_mg_per_l).clamp(0.3, 1.0);
+    let ca_factor = if params.ca_min_mg_per_l <= 0.0 {
+        1.0
+    } else {
+        (ca_mg_per_l / ca_min_mg_per_l).clamp(0.3, 1.0)
+    };
+    let mg_factor = if params.mg_min_mg_per_l <= 0.0 {
+        1.0
+    } else {
+        (mg_mg_per_l / mg_min_mg_per_l).clamp(0.3, 1.0)
+    };
 
     (gh_factor * ca_factor.sqrt() * mg_factor.sqrt()).clamp(0.0, 1.0)
 }
