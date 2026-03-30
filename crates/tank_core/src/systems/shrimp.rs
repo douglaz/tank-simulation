@@ -25,6 +25,7 @@ struct FailedMoltDiagnostics {
     reserve_limited: bool,
     min_reserve_per_shrimp_g: f64,
     reserve_target_g: f64,
+    min_success_score: f64,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -210,8 +211,7 @@ pub fn update_stability_tracker(state: &mut TankState) {
 
     // Rises quickly, decays slowly
     if raw_instability > tracker.instability_index {
-        tracker.instability_index +=
-            rise_smoothing * (raw_instability - tracker.instability_index);
+        tracker.instability_index += rise_smoothing * (raw_instability - tracker.instability_index);
     } else {
         tracker.instability_index +=
             decay_smoothing * (raw_instability - tracker.instability_index);
@@ -585,6 +585,7 @@ fn molt_cycle(state: &mut TankState) {
         reserve_limited: false,
         min_reserve_per_shrimp_g: f64::INFINITY,
         reserve_target_g: 0.0,
+        min_success_score: 1.0,
     };
 
     for (
@@ -619,7 +620,10 @@ fn molt_cycle(state: &mut TankState) {
                 successful_stage_count += 1;
             } else {
                 failed_stage_count += 1;
-                failed_diagnostics.poor_condition_involved |= condition_factor < 0.65;
+                failed_diagnostics.min_success_score =
+                    failed_diagnostics.min_success_score.min(success_score);
+                failed_diagnostics.poor_condition_involved |=
+                    condition_factor < params.molt_failure_poor_condition_threshold;
                 failed_diagnostics.min_condition_index =
                     failed_diagnostics.min_condition_index.min(condition_index);
                 if condition_breakdown.reserve_factor < 1.0 - f64::EPSILON
@@ -646,12 +650,15 @@ fn molt_cycle(state: &mut TankState) {
     if any_resolved {
         if failed_stage_count > 0 {
             state.animal.last_molt_success = false;
-            state.animal.failed_molt_accum =
-                (state.animal.failed_molt_accum + 0.3 * f64::from(failed_stage_count)).min(1.0);
+            state.animal.failed_molt_accum = (state.animal.failed_molt_accum
+                + params.failed_molt_accum_increase_per_failed_stage
+                    * f64::from(failed_stage_count))
+            .min(1.0);
         } else {
             state.animal.last_molt_success = true;
             state.animal.failed_molt_accum = (state.animal.failed_molt_accum
-                - 0.35 * f64::from(successful_stage_count))
+                - params.failed_molt_accum_recovery_per_successful_stage
+                    * f64::from(successful_stage_count))
             .max(0.0);
         }
     }
@@ -672,9 +679,10 @@ fn molt_cycle(state: &mut TankState) {
     // Derive molt_stress_index from failed_molt_accum and current factors.
     // This grounds the existing index in explicit state rather than independent
     // integration. The update_molt_stress call has already set a baseline; we
-    // intentionally blend in failed_molt_accum here as a separate stress path
-    // even though mortality also reads failed_molt_accum directly below.
-    let accum_stress = state.animal.failed_molt_accum * 0.5;
+    // intentionally keep a second configurable path from failed_molt_accum into
+    // stress even though mortality also reads failed_molt_accum directly.
+    // `failed_molt_stress_blend` makes that coupling inspectable in preset data.
+    let accum_stress = state.animal.failed_molt_accum * params.failed_molt_stress_blend;
     state.animal.molt_stress_index =
         (state.animal.molt_stress_index + accum_stress).clamp(0.0, 1.0);
 }
@@ -713,9 +721,14 @@ fn spawning(state: &mut TankState) {
         0.0
     };
     let density_factor = density_repro_factor(state.animal.total_count(), volume_l, params);
-    let spawn_rate =
-        (params.base_spawn_rate * state.animal.reproductive_readiness_index * f_mineral)
-            .clamp(0.0, 1.0);
+    // Readiness is smoothed over multiple days, but crowding should still cap
+    // spawning immediately so sudden stock increases do not wait for the EMA
+    // to catch up.
+    let spawn_readiness = state
+        .animal
+        .reproductive_readiness_index
+        .min(density_factor);
+    let spawn_rate = (params.base_spawn_rate * spawn_readiness * f_mineral).clamp(0.0, 1.0);
     let new_berried =
         deterministic_transfer_count(eligible, spawn_rate, &mut state.animal.spawn_progress_accum);
 
@@ -737,16 +750,21 @@ fn spawning(state: &mut TankState) {
         } else {
             String::new()
         };
+        let readiness_detail = if density_factor < 1.0 - f64::EPSILON {
+            format!(
+                "effective readiness {:.2} (baseline {:.2}{density_detail})",
+                spawn_readiness, state.animal.reproductive_readiness_index
+            )
+        } else {
+            format!("readiness {:.2}", state.animal.reproductive_readiness_index)
+        };
 
         crate::systems::events::emit_once_per_day_pub(
             state,
             EventSeverity::Info,
             EventKind::ShrimpBerried,
             causes,
-            format!(
-                "{new_berried} female(s) became berried (readiness {:.2}{density_detail})",
-                state.animal.reproductive_readiness_index
-            ),
+            format!("{new_berried} female(s) became berried ({readiness_detail})"),
         );
     }
 }
@@ -1309,6 +1327,8 @@ fn emit_molt_failure(
     let params = &state.shrimp_params;
     let mut causes = Vec::new();
     let mut details = Vec::new();
+    let gh_ratio = gh_d / params.gh_min_d.max(0.01);
+    let critical_gh_failure = gh_ratio < params.critical_molt_gh_ratio;
 
     if gh_d < params.gh_min_d {
         causes.push(EventCause::LowMinerals);
@@ -1335,11 +1355,11 @@ fn emit_molt_failure(
             mg_mg_per_l, params.mg_min_mg_per_l
         ));
     }
-    if state.stability_tracker.instability_index > 0.3 {
+    if state.stability_tracker.instability_index > params.molt_failure_instability_threshold {
         causes.push(EventCause::ChemistryInstability);
         details.push(format!(
-            "instability {:.2}",
-            state.stability_tracker.instability_index
+            "instability {:.2}>{:.2}",
+            state.stability_tracker.instability_index, params.molt_failure_instability_threshold
         ));
     }
     if let Some((cause, detail)) = temperature_penalty_detail(state.water.temperature_c, params) {
@@ -1356,16 +1376,23 @@ fn emit_molt_failure(
     if failed_diagnostics.poor_condition_involved {
         causes.push(EventCause::PoorCondition);
         details.push(format!(
-            "condition {:.2}",
-            failed_diagnostics.min_condition_index
+            "condition {:.2}<{:.2}",
+            failed_diagnostics.min_condition_index, params.molt_failure_poor_condition_threshold
+        ));
+    }
+    if critical_gh_failure {
+        details.push(format!(
+            "critical GH ratio {:.2}<{:.2}",
+            gh_ratio, params.critical_molt_gh_ratio
+        ));
+    } else {
+        details.push(format!(
+            "score {:.2}<{:.2}",
+            failed_diagnostics.min_success_score, params.molt_success_threshold
         ));
     }
     if causes.is_empty() {
-        causes.push(EventCause::PoorCondition);
-        details.push(format!(
-            "condition {:.2}",
-            failed_diagnostics.min_condition_index
-        ));
+        causes.push(EventCause::MarginalFailure);
     }
 
     crate::systems::events::emit_once_per_day_pub(
@@ -1399,7 +1426,9 @@ fn emit_molt_stress_warning(state: &mut TankState) {
     } else if gh_d > state.shrimp_params.gh_max_d {
         causes.push(EventCause::HighMinerals);
     }
-    if state.stability_tracker.instability_index > 0.3 {
+    if state.stability_tracker.instability_index
+        > state.shrimp_params.molt_failure_instability_threshold
+    {
         causes.push(EventCause::ChemistryInstability);
     }
     if let Some((cause, _)) =
@@ -1436,7 +1465,7 @@ fn reset_hourly_accumulators(state: &mut TankState) {
 
 // ── Factor functions ────────────────────────────────────────────────────────
 
-fn reproductive_readiness_factors(state: &TankState) -> [(&'static str, f64); 7] {
+fn reproductive_readiness_factors(state: &TankState) -> [(&'static str, f64); 8] {
     let chemistry = state.concentrations();
     let params = &state.shrimp_params;
 
@@ -1446,6 +1475,7 @@ fn reproductive_readiness_factors(state: &TankState) -> [(&'static str, f64); 7]
             temp_repro_factor(state.water.temperature_c, params),
         ),
         ("condition", state.animal.adult.condition_index),
+        ("minerals", gh_mineral_factor(chemistry.gh_d(), params)),
         (
             "stability",
             (1.0 - state.stability_tracker.instability_index).clamp(0.0, 1.0),
@@ -1487,11 +1517,6 @@ pub(crate) fn dominant_repro_suppression_label(state: &TankState) -> &'static st
     } else {
         "none"
     }
-}
-
-/// Public accessor for the temperature reproduction factor.
-pub fn temp_repro_factor_pub(temp: f64, params: &ShrimpRuntimeParams) -> f64 {
-    temp_repro_factor(temp, params)
 }
 
 /// Temperature factor for reproduction.
