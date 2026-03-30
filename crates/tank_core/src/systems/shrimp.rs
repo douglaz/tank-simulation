@@ -9,6 +9,11 @@ use crate::types::{
 const ROUTING_MASS_ASSERT_TOLERANCE_G: f64 = 1e-12;
 const DEATH_DETRITUS_FRACTION_TOLERANCE: f64 = 1e-9;
 const DETERMINISTIC_CARRY_LIMIT: f64 = 1.0;
+const PARTIAL_HATCH_DIAGNOSTIC_THRESHOLD: f64 = 0.8;
+const HATCH_SEVERE_CAUSE_FACTOR_THRESHOLD: f64 = 0.6;
+const HATCH_TEMPERATURE_CAUSE_FACTOR_THRESHOLD: f64 = 0.5;
+const HATCH_LIMITING_FACTOR_REPORT_THRESHOLD: f64 = 0.95;
+const HATCH_LIMITING_FACTOR_GROUP_EPSILON: f64 = 0.05;
 
 #[derive(Debug, Clone, Copy)]
 struct MoltConditionBreakdown {
@@ -43,6 +48,17 @@ struct MortalityProbabilities {
     adult: f64,
     sub_adult: f64,
     juvenile: f64,
+}
+
+#[derive(Debug, Clone, Copy)]
+struct HatchOutcomeFactors {
+    condition: f64,
+    oxygen: f64,
+    temperature: f64,
+    stability: f64,
+    minerals: f64,
+    tan: f64,
+    nitrite: f64,
 }
 
 // ── Hourly ──────────────────────────────────────────────────────────────────
@@ -554,19 +570,20 @@ fn molt_cycle(state: &mut TankState) {
     let critical_gh_deficit =
         params.gh_min_d > 0.0 && (gh_d / params.gh_min_d.max(0.01)) < params.critical_molt_gh_ratio;
     let raw_temp_factor = temp_condition_factor(state.water.temperature_c, &params);
-    let cadence_temp_factor = raw_temp_factor
-        .max(params.temp_condition_min_factor)
-        .max(0.01);
+    // Allow an explicit zero cadence floor to halt molt progression completely
+    // instead of silently advancing via a hidden epsilon floor.
+    let cadence_temp_factor = raw_temp_factor.max(params.temp_condition_min_factor);
+    let cadence_frozen = cadence_temp_factor <= 0.0;
     let thermal_factor = raw_temp_factor;
     let instability_factor = (1.0 - state.stability_tracker.instability_index).clamp(0.0, 1.0);
 
-    if state.animal.juvenile.count > 0 {
+    if !cadence_frozen && state.animal.juvenile.count > 0 {
         state.animal.juvenile.molt_timer_days += 1.0;
     }
-    if state.animal.sub_adult.count > 0 {
+    if !cadence_frozen && state.animal.sub_adult.count > 0 {
         state.animal.sub_adult.molt_timer_days += 1.0;
     }
-    if state.animal.adult.count > 0 {
+    if !cadence_frozen && state.animal.adult.count > 0 {
         state.animal.adult.molt_timer_days += 1.0;
     }
 
@@ -629,8 +646,12 @@ fn molt_cycle(state: &mut TankState) {
             continue;
         }
 
-        let effective_interval = (base_interval_days / cadence_temp_factor).max(1.0);
-        let readiness = (timer_days / effective_interval).clamp(0.0, 1.0);
+        let readiness = if cadence_frozen {
+            0.0
+        } else {
+            let effective_interval = (base_interval_days / cadence_temp_factor).max(1.0);
+            (timer_days / effective_interval).clamp(0.0, 1.0)
+        };
         max_readiness = max_readiness.max(readiness);
 
         if readiness >= 1.0 {
@@ -902,19 +923,19 @@ fn egg_development(state: &mut TankState) {
     let tan_mg_n_per_l = chemistry.tan_mg_n_per_l();
     let nitrite_mg_n_per_l = chemistry.nitrite_mg_n_per_l();
     let temp = state.water.temperature_c;
-    let params = &state.shrimp_params;
+    let params = state.shrimp_params.clone();
 
     let f_condition = state.animal.adult.condition_index;
     let f_oxygen = (do_mg_l / params.egg_oxygen_reference_mg_l.max(0.01)).clamp(0.0, 1.0);
-    let f_temp = temp_repro_factor(temp, params);
+    let f_temp = temp_repro_factor(temp, &params);
     let f_stability = (1.0 - state.stability_tracker.instability_index).clamp(0.0, 1.0);
-    let f_tan = tan_repro_factor(tan_mg_n_per_l, params);
-    let f_no2 = no2_repro_factor(nitrite_mg_n_per_l, params);
+    let f_tan = tan_repro_factor(tan_mg_n_per_l, &params);
+    let f_no2 = no2_repro_factor(nitrite_mg_n_per_l, &params);
 
     let gh_d = chemistry.gh_d();
     // Hatch success still depends on today's GH directly because incubation does
     // not flow through the smoothed reproductive-readiness EMA used for spawning.
-    let f_mineral = gh_mineral_factor(gh_d, params);
+    let f_mineral = gh_mineral_factor(gh_d, &params);
 
     let hatch_rate = (params.hatch_success_base
         * f_condition
@@ -928,7 +949,7 @@ fn egg_development(state: &mut TankState) {
 
     // Condition-dependent clutch size
     let adult_condition = state.animal.adult.condition_index;
-    let effective_clutch_size = clutch_condition_modifier(adult_condition, params);
+    let effective_clutch_size = clutch_condition_modifier(adult_condition, &params);
 
     let egg_duration = params.egg_duration_days as f64;
     let mut total_successful = 0u32;
@@ -967,6 +988,18 @@ fn egg_development(state: &mut TankState) {
         }
     }
 
+    let hatch_factors = HatchOutcomeFactors {
+        condition: f_condition,
+        oxygen: f_oxygen,
+        temperature: f_temp,
+        stability: f_stability,
+        minerals: f_mineral,
+        tan: f_tan,
+        nitrite: f_no2,
+    };
+    let hatch_causes =
+        hatch_outcome_causes(hatch_factors, temp, total_resource_limited > 0, &params);
+
     // Successful hatches produce juveniles
     if total_successful > 0 {
         state.animal.juvenile.receive_entrants(
@@ -975,15 +1008,33 @@ fn egg_development(state: &mut TankState) {
             state.animal.adult.condition_index,
         );
 
+        let hatch_summary =
+            if hatch_rate < PARTIAL_HATCH_DIAGNOSTIC_THRESHOLD && !hatch_causes.is_empty() {
+                format!(
+                    "{total_successful} clutch(es) hatched into {} juvenile(s) \
+                 (hatch rate {hatch_rate:.2}; limited by {})",
+                    total_successful * effective_clutch_size,
+                    hatch_cause_summary(&hatch_causes)
+                )
+            } else {
+                format!(
+                    "{total_successful} clutch(es) hatched into {} juvenile(s)",
+                    total_successful * effective_clutch_size
+                )
+            };
+        let hatch_event_causes =
+            if hatch_rate < PARTIAL_HATCH_DIAGNOSTIC_THRESHOLD && !hatch_causes.is_empty() {
+                hatch_causes.clone()
+            } else {
+                vec![EventCause::RoutineAction]
+            };
+
         crate::systems::events::emit_once_per_day_pub(
             state,
             EventSeverity::Info,
             EventKind::ShrimpHatched,
-            vec![EventCause::RoutineAction],
-            format!(
-                "{total_successful} clutch(es) hatched into {} juvenile(s)",
-                total_successful * effective_clutch_size
-            ),
+            hatch_event_causes,
+            hatch_summary,
         );
     }
 
@@ -994,28 +1045,7 @@ fn egg_development(state: &mut TankState) {
         .saturating_sub(resolved_berried);
 
     if total_failed > 0 || total_resource_limited > 0 {
-        let mut causes = Vec::new();
-        if f_oxygen < 0.6 {
-            causes.push(EventCause::LowOxygen);
-        }
-        if f_temp < 0.5 {
-            causes.push(EventCause::HighTemperature);
-        }
-        if f_mineral < 0.6 {
-            causes.push(EventCause::LowMinerals);
-        }
-        if f_stability < 0.6 {
-            causes.push(EventCause::ChemistryInstability);
-        }
-        if f_tan < 0.6 {
-            causes.push(EventCause::HighAmmonia);
-        }
-        if f_no2 < 0.6 {
-            causes.push(EventCause::HighNitrite);
-        }
-        if total_resource_limited > 0 {
-            causes.push(EventCause::Starvation);
-        }
+        let mut causes = hatch_causes;
         if causes.is_empty() {
             causes.push(EventCause::PoorCondition);
         }
@@ -1377,8 +1407,12 @@ fn emit_molt_failure(
     let params = &state.shrimp_params;
     let mut causes = Vec::new();
     let mut details = Vec::new();
-    let gh_ratio = gh_d / params.gh_min_d.max(0.01);
-    let critical_gh_failure = gh_ratio < params.critical_molt_gh_ratio;
+    let gh_ratio = if params.gh_min_d > 0.0 {
+        Some(gh_d / params.gh_min_d.max(0.01))
+    } else {
+        None
+    };
+    let critical_gh_failure = gh_ratio.is_some_and(|ratio| ratio < params.critical_molt_gh_ratio);
 
     if gh_d < params.gh_min_d {
         causes.push(EventCause::LowMinerals);
@@ -1433,7 +1467,7 @@ fn emit_molt_failure(
             failed_diagnostics.min_reserve_factor
         ));
     }
-    if critical_gh_failure {
+    if let Some(gh_ratio) = gh_ratio.filter(|_| critical_gh_failure) {
         details.push(format!(
             "critical GH ratio {:.2}<{:.2}",
             gh_ratio, params.critical_molt_gh_ratio
@@ -1740,6 +1774,134 @@ fn temperature_summary(temp_c: f64, params: &ShrimpRuntimeParams) -> String {
     } else {
         format!("temp {:.1} C", temp_c)
     }
+}
+
+fn hatch_outcome_causes(
+    factors: HatchOutcomeFactors,
+    temp_c: f64,
+    resource_limited: bool,
+    params: &ShrimpRuntimeParams,
+) -> Vec<EventCause> {
+    let mut causes = Vec::new();
+
+    if factors.oxygen < HATCH_SEVERE_CAUSE_FACTOR_THRESHOLD {
+        push_unique_cause(&mut causes, EventCause::LowOxygen);
+    }
+    if factors.temperature < HATCH_TEMPERATURE_CAUSE_FACTOR_THRESHOLD {
+        if let Some((cause, _)) = temperature_penalty_detail(temp_c, params) {
+            push_unique_cause(&mut causes, cause);
+        }
+    }
+    if factors.minerals < HATCH_SEVERE_CAUSE_FACTOR_THRESHOLD {
+        push_unique_cause(&mut causes, EventCause::LowMinerals);
+    }
+    if factors.stability < HATCH_SEVERE_CAUSE_FACTOR_THRESHOLD {
+        push_unique_cause(&mut causes, EventCause::ChemistryInstability);
+    }
+    if factors.tan < HATCH_SEVERE_CAUSE_FACTOR_THRESHOLD {
+        push_unique_cause(&mut causes, EventCause::HighAmmonia);
+    }
+    if factors.nitrite < HATCH_SEVERE_CAUSE_FACTOR_THRESHOLD {
+        push_unique_cause(&mut causes, EventCause::HighNitrite);
+    }
+    if resource_limited {
+        push_unique_cause(&mut causes, EventCause::Starvation);
+    }
+
+    if causes.is_empty() {
+        for cause in dominant_hatch_limiting_causes(factors, temp_c, params) {
+            push_unique_cause(&mut causes, cause);
+        }
+    }
+
+    causes
+}
+
+fn dominant_hatch_limiting_causes(
+    factors: HatchOutcomeFactors,
+    temp_c: f64,
+    params: &ShrimpRuntimeParams,
+) -> Vec<EventCause> {
+    let mut candidates = Vec::new();
+
+    if factors.condition <= HATCH_LIMITING_FACTOR_REPORT_THRESHOLD {
+        candidates.push((EventCause::PoorCondition, factors.condition));
+    }
+    if factors.oxygen <= HATCH_LIMITING_FACTOR_REPORT_THRESHOLD {
+        candidates.push((EventCause::LowOxygen, factors.oxygen));
+    }
+    if factors.temperature <= HATCH_LIMITING_FACTOR_REPORT_THRESHOLD {
+        if let Some((cause, _)) = temperature_penalty_detail(temp_c, params) {
+            candidates.push((cause, factors.temperature));
+        }
+    }
+    if factors.stability <= HATCH_LIMITING_FACTOR_REPORT_THRESHOLD {
+        candidates.push((EventCause::ChemistryInstability, factors.stability));
+    }
+    if factors.minerals <= HATCH_LIMITING_FACTOR_REPORT_THRESHOLD {
+        candidates.push((EventCause::LowMinerals, factors.minerals));
+    }
+    if factors.tan <= HATCH_LIMITING_FACTOR_REPORT_THRESHOLD {
+        candidates.push((EventCause::HighAmmonia, factors.tan));
+    }
+    if factors.nitrite <= HATCH_LIMITING_FACTOR_REPORT_THRESHOLD {
+        candidates.push((EventCause::HighNitrite, factors.nitrite));
+    }
+
+    let Some(min_factor) = candidates
+        .iter()
+        .map(|(_, factor)| *factor)
+        .min_by(f64::total_cmp)
+    else {
+        return Vec::new();
+    };
+
+    let mut causes = Vec::new();
+    for (cause, factor) in candidates {
+        if factor <= min_factor + HATCH_LIMITING_FACTOR_GROUP_EPSILON {
+            push_unique_cause(&mut causes, cause);
+        }
+    }
+
+    causes
+}
+
+fn push_unique_cause(causes: &mut Vec<EventCause>, cause: EventCause) {
+    if !causes.contains(&cause) {
+        causes.push(cause);
+    }
+}
+
+fn hatch_cause_summary(causes: &[EventCause]) -> String {
+    causes
+        .iter()
+        .filter_map(|cause| match cause {
+            EventCause::LowOxygen => Some("low oxygen"),
+            EventCause::LowTemperature => Some("low temperature"),
+            EventCause::HighTemperature => Some("high temperature"),
+            EventCause::LowMinerals => Some("low minerals"),
+            EventCause::HighMinerals => Some("high minerals"),
+            EventCause::ChemistryInstability => Some("instability"),
+            EventCause::HighAmmonia => Some("high TAN"),
+            EventCause::HighNitrite => Some("high nitrite"),
+            EventCause::Starvation => Some("low reserves"),
+            EventCause::PoorCondition => Some("poor condition"),
+            EventCause::MarginalFailure => Some("marginal conditions"),
+            EventCause::RoutineAction
+            | EventCause::Overfeeding
+            | EventCause::WaterChange
+            | EventCause::FilterMaintenance
+            | EventCause::BiofilterImmature
+            | EventCause::SurfaceExchangeRestricted
+            | EventCause::HighNutrients
+            | EventCause::PlantCrowding
+            | EventCause::SurfaceSaturation
+            | EventCause::SubstrateExhausted
+            | EventCause::HighDensity
+            | EventCause::PlantTrimming => None,
+        })
+        .collect::<Vec<_>>()
+        .join(", ")
 }
 
 pub fn molt_mineral_modifier(

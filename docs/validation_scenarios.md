@@ -11,8 +11,12 @@ of every real aquarium.
 
 **Usage**: Run the validation suite with
 `cargo test --test e2e_validation_suite -- --nocapture` to get a pass/fail
-summary for each scenario. The calibration workflow (G4) can auto-populate
-the report template at the end of this document.
+summary for each scenario. Run
+`cargo run -p tank_harness --bin calibration_report -- --output-dir artifacts/calibration/latest`
+to generate `calibration_report.json` and `calibration_summary.txt` for the
+same eight shipped scenarios, including confidence/provenance markers and
+artifact paths for marginal or failed rows. The calibration workflow (G4)
+can auto-populate the report template at the end of this document.
 
 ---
 
@@ -56,7 +60,8 @@ dosing (~2 mg N/L/day equivalent):
 2. TAN peaks and begins declining by weeks 2–4 as AOB biomass grows.
 3. Nitrite appears as an intermediate, peaking after TAN begins to fall.
 4. By weeks 4–8, both TAN and NO₂⁻ are near zero; NO₃⁻ accumulates.
-5. Biofilter maturity index reaches ≥ 0.7 by week 6.
+5. The biofilter maturity index can be reported for observability, but pass/fail
+   remains anchored to nitrification output rather than the maturity scalar.
 
 ### Confidence: **high**
 
@@ -494,6 +499,8 @@ as better calibration data becomes available.
 
 The calibration workflow (G4) can auto-populate this template by running
 each scenario and recording observed values against the envelope bounds.
+Use `--compare-to <previous_report.json>` to emit a machine-readable diff of
+status changes between parameter sets.
 
 ```
 ============================================================
@@ -504,11 +511,13 @@ each scenario and recording observed values against the envelope bounds.
 
 SCENARIO 1: Fishless cycling timeline
   Status: PASS / FAIL
+  Note: biofilter maturity may be recorded as an observability field, but it is
+        not scored for pass/fail.
   Checkpoints:
-    Week 2: TAN=X.XX NO2=X.XX NO3=X.XX maturity=X.XX pH=X.XX  [PASS/FAIL]
-    Week 4: TAN=X.XX NO2=X.XX NO3=X.XX maturity=X.XX pH=X.XX  [PASS/FAIL]
-    Week 6: TAN=X.XX NO2=X.XX NO3=X.XX maturity=X.XX pH=X.XX  [PASS/FAIL]
-    Week 8: TAN=X.XX NO2=X.XX NO3=X.XX maturity=X.XX pH=X.XX  [PASS/FAIL]
+    Week 2: TAN=X.XX NO2=X.XX NO3=X.XX pH=X.XX  [PASS/FAIL]
+    Week 4: TAN=X.XX NO2=X.XX NO3=X.XX pH=X.XX  [PASS/FAIL]
+    Week 6: TAN=X.XX NO2=X.XX NO3=X.XX pH=X.XX  [PASS/FAIL]
+    Week 8: TAN=X.XX NO2=X.XX NO3=X.XX pH=X.XX  [PASS/FAIL]
   Violations: <list or "none">
 
 SCENARIO 2: Aeration effects
