@@ -229,8 +229,8 @@ impl Engine {
         if validate_invariants(&state).is_ok() {
             state.refresh_habitat_registry();
             systems::substrate::step_substrate_zones(&mut state);
+            state.refresh_habitat_registry();
         }
-        state.refresh_habitat_registry();
         Self {
             state,
             queued_actions: queued_actions.into(),

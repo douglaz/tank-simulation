@@ -1,5 +1,6 @@
 use tank_core::{
-    enforce_invariants, EggCohort, Engine, PlayerAction, SimError, SimSeed, SimulationEngine,
+    enforce_invariants, find_habitat, EggCohort, Engine, HabitatKind, PlayerAction, SimError,
+    SimSeed, SimulationEngine,
 };
 
 #[test]
@@ -163,6 +164,53 @@ fn step_hours_leaves_state_untouched_when_clamps_precede_a_validation_error() {
         })
     );
     assert_eq!(engine.full_state(), &expected);
+}
+
+#[test]
+fn from_parts_preserves_invalid_state_with_stale_habitat_fields() {
+    let mut state = tank_core::TankState::new(SimSeed(24));
+    state.process_params.shrimp_assimilation_efficiency = 1.2;
+    state.substrate_layers[0].colonizable_area_cm2 = 0.0;
+    state.habitat_registry.clear();
+    let expected = state.clone();
+
+    let mut refreshed = expected.clone();
+    refreshed.refresh_habitat_registry();
+    assert_ne!(refreshed.habitat_registry, expected.habitat_registry);
+
+    let mut engine = Engine::from_parts(state, vec![]);
+    assert_eq!(
+        engine.full_state(),
+        &expected,
+        "constructor changed invalid state"
+    );
+    assert_eq!(
+        engine.step_hours(1),
+        Err(SimError::InvariantViolation {
+            field: "process.shrimp_assimilation_efficiency",
+            value: 1.2,
+        })
+    );
+    assert_eq!(engine.full_state(), &expected);
+}
+
+#[test]
+fn from_parts_refreshes_valid_state_habitat_fields_after_substrate_step() {
+    let mut state = tank_core::TankState::new(SimSeed(24));
+    // With no dissolved oxygen or plants, the default sand bed becomes fully suboxic.
+    state.water.dissolved_oxygen_mg_total = 0.0;
+    state.plant_guilds.clear();
+    state.substrate_layers[0].colonizable_area_cm2 = 0.0;
+    state.habitat_registry.clear();
+
+    let engine = Engine::from_parts(state, vec![]);
+    let refreshed = engine.full_state();
+    let layer = &refreshed.substrate_layers[0];
+    let deep_habitat = find_habitat(&refreshed.habitat_registry, HabitatKind::SubstrateDeep)
+        .expect("missing deep substrate habitat");
+    assert_eq!(layer.o2_penetration_depth_cm, 0.0);
+    assert_eq!(layer.colonizable_area_cm2, 1_500.0);
+    assert_eq!(deep_habitat.colonizable_area_cm2, 1_500.0);
 }
 
 #[test]
