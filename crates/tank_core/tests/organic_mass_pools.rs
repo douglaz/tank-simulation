@@ -161,3 +161,364 @@ fn invalid_element_cannot_hide_in_positive_total() {
     state.detritus.fine_detritus.p_mg = f64::NAN;
     assert!(enforce_invariants(&mut state).is_err());
 }
+
+fn closed(before: &TankState, after: &TankState) {
+    close(after.total_nitrogen(), before.total_nitrogen());
+    close(after.total_carbon(), before.total_carbon());
+}
+
+fn action(state: &TankState, action: PlayerAction, n: f64, c: f64) -> (TankState, BudgetDelta) {
+    let mut engine = Engine::from_parts(state.clone(), vec![]);
+    engine.enable_budget_tracking();
+    engine.apply_action(action).unwrap();
+    engine.step_hours(1).unwrap();
+    let delta = engine.budget_ledger().unwrap().ticks[0]
+        .entries
+        .iter()
+        .find(|entry| entry.label.starts_with("action:"))
+        .unwrap()
+        .delta;
+    close(delta.nitrogen.net_mg(), n);
+    close(delta.carbon.net_mg(), c);
+    (engine.full_state().clone(), delta)
+}
+
+#[test]
+fn mixed_imports_trims_siphon_stocking_and_removal() {
+    use PlayerAction::*;
+    let mut s = mixed_state();
+    s.process_params.feed_leach_rate_per_hour = 0.0;
+    s.process_params.fine_detritus_dissolution_rate_per_hour = 0.0;
+    let (fed, _) = action(&s, Feed { grams: 0.25 }, 50.0, 200.0);
+    check_mass(fed.detritus.particulate_organics, 70.0, 680.0);
+    let (siphoned, _) = action(&fed, SiphonDetritus { fraction: 0.25 }, -47.5, -190.0);
+    check_mass(siphoned.detritus.fine_detritus, 90.0, 60.0);
+    check_mass(siphoned.detritus.particulate_organics, 52.5, 510.0);
+
+    let g = s.plant_guilds.iter().map(|p| p.biomass_g).sum::<f64>() * 0.25;
+    let (trimmed, _) = action(
+        &s,
+        TrimPlantsAndRemove { fraction: 0.25 },
+        -g * 28.0,
+        -g * 28.0 / 0.16,
+    );
+    assert_eq!(trimmed.detritus, s.detritus);
+    let (left, _) = action(&s, TrimPlantsAndLeaveCuttings { fraction: 0.25 }, 0.0, 0.0);
+    check_mass(
+        left.detritus.fine_detritus,
+        120.0 + g * 28.0,
+        80.0 + g * 28.0 / 0.16,
+    );
+
+    let (added, _) = action(&s, AddShrimp { count: 2 }, 0.24 * 40.0, 0.24 * 190.0);
+    assert_eq!(added.animal.adult.reserve, s.animal.adult.reserve);
+    let (removed, _) = action(&s, RemoveShrimp { count: 5 }, -24.0 - 7.0, -114.0 - 3.0);
+    check_mass(removed.animal.adult.reserve, 7.0, 3.0);
+}
+
+#[test]
+fn water_change_exports_algae_and_dissolved_material_once() {
+    let mut s = mixed_state();
+    s.algae.suspended_biomass_g = 0.5;
+    s.water.dissolved_organic_nitrogen_mg_n_total = 2.0;
+    s.water.dissolved_organic_carbon_mg_c_total = 17.0;
+    s.detritus.dissolved_feed_residue_g_total = 0.019;
+    let before = s.clone();
+    let source = SourceWaterProfile {
+        don_mg_n_per_l: 0.4,
+        doc_mg_c_per_l: 1.2,
+        ..SourceWaterProfile::zero()
+    };
+    let delta = systems::water_change::apply_water_change_with_budget(&mut s, 25.0, &source);
+    let w = &before.water;
+    let n = (2.0
+        + w.ammonia_total_mg_n_total
+        + w.nitrite_mg_n_total
+        + w.nitrate_mg_n_total
+        + 0.5 * 35.0)
+        * 0.25;
+    let c = (17.0 + w.dissolved_inorganic_carbon_mg_c_total + 0.5 * 35.0 / 0.16) * 0.25;
+    let l = before.water_volume_l() * 0.25;
+    close(delta.nitrogen.out_mg, n);
+    close(delta.carbon.out_mg, c);
+    close(delta.nitrogen.in_mg, l * 0.4);
+    close(delta.carbon.in_mg, l * 1.2);
+    close(s.total_nitrogen(), before.total_nitrogen() + l * 0.4 - n);
+    close(s.total_carbon(), before.total_carbon() + l * 1.2 - c);
+    close(s.detritus.dissolved_feed_residue_g_total, 0.019 * 0.75);
+}
+
+#[test]
+fn microbial_turnover_and_filter_cleaning_use_tissue_composition() {
+    let mut s = mixed_state();
+    s.process_params.feed_leach_rate_per_hour = 0.0;
+    s.process_params.fine_detritus_dissolution_rate_per_hour = 0.0;
+    s.process_params.decomposer_vmax_per_hour = 0.0;
+    s.process_params.denitrification_vmax_mg_n_per_l_per_hour = 0.0;
+    s.water.ammonia_total_mg_n_total = 0.0;
+    s.water.nitrite_mg_n_total = 0.0;
+    let microbes = |m: &MicrobeState| {
+        m.decomposer_biomass_g
+            + m.ammonia_oxidizer_biomass_g
+            + m.nitrite_oxidizer_biomass_g
+            + m.comammox_biomass_g
+    };
+    let initial = microbes(&s.microbe);
+    let mut decayed = s.clone();
+    systems::nitrogen_cycle::step_nitrogen_cycle(&mut decayed);
+    closed(&s, &decayed);
+    let (cleaned, delta) = action(&s, PlayerAction::CleanFilter { intensity: 0.8 }, 0.0, 0.0);
+    assert!(delta.nitrogen.in_mg > 0.0 && delta.carbon.in_mg > 0.0);
+    assert!(microbes(&cleaned.microbe) < microbes(&decayed.microbe));
+    for after in [decayed, cleaned] {
+        let loss = initial - microbes(&after.microbe);
+        assert!(loss > 0.0);
+        close(
+            after.water.dissolved_organic_nitrogen_mg_n_total,
+            loss * 200.0 * 0.16 / 1.16,
+        );
+        close(
+            after.water.dissolved_organic_carbon_mg_c_total,
+            loss * 200.0 / 1.16,
+        );
+    }
+}
+
+#[test]
+fn leaching_dissolution_and_mineralization_preserve_mixed_elements() {
+    let mut s = mixed_state();
+    s.substrate_layers[0].detritus_trapping_index = 0.0;
+    s.process_params.feed_leach_rate_per_hour = 0.5;
+    s.process_params.fine_detritus_dissolution_rate_per_hour = 0.25;
+    s.microbe.set_decomposer_total(0.0);
+    s.microbe.ammonia_oxidizer_biomass_g = 0.0;
+    s.microbe.nitrite_oxidizer_biomass_g = 0.0;
+    s.microbe.comammox_biomass_g = 0.0;
+    s.process_params.denitrification_vmax_mg_n_per_l_per_hour = 0.0;
+    let before = s.clone();
+    systems::nitrogen_cycle::step_nitrogen_cycle(&mut s);
+    closed(&before, &s);
+    check_mass(s.detritus.particulate_organics, 10.0, 240.0);
+    check_mass(s.detritus.fine_detritus, 97.5, 240.0);
+    close(s.water.dissolved_organic_nitrogen_mg_n_total, 32.5);
+    close(s.water.dissolved_organic_carbon_mg_c_total, 80.0);
+    close(
+        s.water.phosphate_mg_p_total - before.water.phosphate_mg_p_total,
+        3.25,
+    );
+    close(s.detritus.dissolved_feed_residue_g_total, 0.1125);
+
+    s.process_params.feed_leach_rate_per_hour = 0.0;
+    s.process_params.fine_detritus_dissolution_rate_per_hour = 0.0;
+    s.microbe.set_decomposer_total(0.1);
+    let before = s.clone();
+    systems::nitrogen_cycle::step_nitrogen_cycle(&mut s);
+    closed(&before, &s);
+    assert!(s.water.ammonia_total_mg_n_total > before.water.ammonia_total_mg_n_total);
+    assert!(
+        s.water.dissolved_inorganic_carbon_mg_c_total
+            > before.water.dissolved_inorganic_carbon_mg_c_total
+    );
+}
+
+#[test]
+fn plant_and_algae_turnover_are_feed_independent() {
+    let mut s = mixed_state();
+    s.algae.suspended_biomass_g = 1.0;
+    s.hardware.light.enabled = false;
+    s.process_params.plant_max_growth_rate_fast_stem_per_day = 0.0;
+    s.process_params.plant_max_growth_rate_root_rosette_per_day = 0.0;
+    s.water.dissolved_inorganic_carbon_mg_c_total = 0.0;
+    let mut other = s.clone();
+    other.process_params.feed_n_to_c_ratio = 0.71;
+    assert_eq!(
+        BudgetTotals::from_state(&s),
+        BudgetTotals::from_state(&other)
+    );
+    for step in [
+        systems::plant_growth::step_daily_plants,
+        systems::algae_growth::step_daily_algae,
+    ] {
+        let before = s.clone();
+        step(&mut s);
+        step(&mut other);
+        closed(&before, &s);
+        let loss = s.detritus.fine_detritus - before.detritus.fine_detritus;
+        assert!(loss.n_mg > 0.0);
+        close(loss.c_mg, loss.n_mg / 0.16);
+        assert_eq!(s.detritus, other.detritus);
+        assert_eq!(s.water, other.water);
+    }
+}
+
+#[test]
+fn mixed_grazing_feces_excretion_respiration_and_retention() {
+    for shrimp in [true, false] {
+        let mut s = mixed_state();
+        s.process_params.shrimp_base_mortality_per_day = 0.0;
+        s.process_params.shrimp_stress_mortality_scale = 0.0;
+        s.process_params
+            .shrimp_periphyton_grazing_g_per_shrimp_per_day = 1.0;
+        s.process_params.microfauna_population_smoothing = 0.0;
+        s.microfauna.population_index = 1.0;
+        let before = s.clone();
+        let (retained, fraction) = if shrimp {
+            systems::shrimp::step_daily_shrimp(&mut s);
+            (
+                s.animal.total_reserve() - before.animal.total_reserve(),
+                0.2,
+            )
+        } else {
+            systems::microfauna::step_daily_microfauna(&mut s);
+            (s.microfauna.reserve - before.microfauna.reserve, 0.01)
+        };
+        closed(&before, &s);
+        let grazed = before.algae.periphyton_biomass_g - s.algae.periphyton_biomass_g;
+        assert!(grazed > 0.0);
+        let n = 35.0 * grazed + 120.0 * fraction;
+        let c = 35.0 * grazed / 0.16 + 80.0 * fraction;
+        // Default split is 50% feces, 5% excretion, 35% respiration, 10% retained.
+        let feces = s.detritus.fine_detritus - before.detritus.fine_detritus.scale(1.0 - fraction);
+        check_mass(feces, n * 0.5, c * 0.5);
+        check_mass(retained, n * 0.1, c * 0.1);
+        close(
+            s.water.ammonia_total_mg_n_total - before.water.ammonia_total_mg_n_total,
+            n * 0.4,
+        );
+        close(
+            s.water.dissolved_organic_carbon_mg_c_total
+                - before.water.dissolved_organic_carbon_mg_c_total,
+            c * 0.05,
+        );
+        close(
+            s.water.dissolved_inorganic_carbon_mg_c_total
+                - before.water.dissolved_inorganic_carbon_mg_c_total,
+            c * 0.35,
+        );
+    }
+}
+
+fn breeder() -> TankState {
+    let mut s = mixed_state();
+    s.animal = AnimalState::default();
+    s.animal.adult.count = 10;
+    s.animal.set_population_condition_index(1.0);
+    s.shrimp_params.base_spawn_rate = 0.0;
+    s.shrimp_params.hatch_success_base = 1.0;
+    s.shrimp_params.base_clutch_size = 20;
+    s.process_params.shrimp_base_mortality_per_day = 0.0;
+    s.process_params.shrimp_stress_mortality_scale = 0.0;
+    s.process_params.shrimp_condition_smoothing = 0.0;
+    s.process_params
+        .shrimp_periphyton_grazing_g_per_shrimp_per_day = 0.0;
+    // Isolate the internal transfers from atmospheric CO2 exchange.
+    s.process_params.reaeration_kla_base = 0.0;
+    s.process_params.aeration_kla_boost = 0.0;
+    s.hardware.filter.flow_lph = 0.0;
+    s.hardware.aeration.enabled = false;
+    s.process_params.respiration_dic_rate_mg_c_per_g_per_hour = 0.0;
+    s.process_params.photosynthesis_dic_rate_mg_c_per_g_per_hour = 0.0;
+    s.plant_guilds.clear();
+    s.algae.set_periphyton_total(0.0);
+    s.detritus = DetritusState::default();
+    let volume = s.water_volume_l();
+    s.water.temperature_c = 24.0;
+    s.water.calcium_mg_total = 40.0 * volume;
+    s.water.magnesium_mg_total = 10.0 * volume;
+    s.water.dissolved_oxygen_mg_total = 8.0 * volume;
+    systems::chemistry::resolve_carbonate_state(&mut s.water, volume);
+    s.reseed_stability_tracker();
+    s.environment.hour_of_day = 23;
+    s
+}
+
+fn prepare_hatch(s: &mut TankState, count: u32) {
+    let progress_days = f64::from(s.shrimp_params.egg_duration_days);
+    s.animal.berried_females_count = count;
+    s.animal.egg_progress_days = progress_days;
+    s.animal.egg_cohorts = vec![EggCohort {
+        count,
+        progress_days,
+    }];
+}
+
+#[test]
+fn w0_nondefault_shrimp_composition_conserves_n_and_c() -> Result<(), SimError> {
+    let mut s = breeder();
+    prepare_hatch(&mut s, 1);
+    s.animal.adult.reserve = OrganicMass::from_nc(60.0, 193.0);
+    let mut engine = Engine::from_parts(s.clone(), vec![]);
+    engine.enable_budget_tracking();
+    engine.step_hours(1)?;
+    let born = engine.full_state();
+    assert_eq!(born.animal.juvenile.count, 20);
+    check_mass(born.animal.adult.reserve, 20.0, 3.0);
+    closed(&s, born);
+
+    let mut next = born.clone();
+    next.environment.hour_of_day = 23;
+    next.process_params.shrimp_base_mortality_per_day = 1.0;
+    let mut deaths = Engine::from_parts(next, vec![]);
+    deaths.enable_budget_tracking();
+    deaths.step_hours(1)?;
+    let after = deaths.full_state();
+    let adults = f64::from(10 - after.animal.adult.count);
+    let juveniles = f64::from(20 - after.animal.juvenile.count);
+    assert!(adults > 0.0 && juveniles > 0.0);
+    let wet_g = adults * 0.12 + juveniles * 0.05;
+    check_mass(
+        after.detritus.fine_detritus,
+        wet_g * 40.0 + adults * 2.0,
+        wet_g * 190.0 + adults * 0.3,
+    );
+    closed(&s, after);
+    Ok(())
+}
+
+#[test]
+fn limiting_element_caps_whole_clutches_and_both_promotions() {
+    for n_limited in [true, false] {
+        // Enough total grams for several, enough of the limiting element for one.
+        let reserve = |g: f64| {
+            if n_limited {
+                OrganicMass::from_nc(g * 50.0, g * 800.0)
+            } else {
+                OrganicMass::from_nc(g * 600.0, g * 200.0)
+            }
+        };
+        let mut s = breeder();
+        prepare_hatch(&mut s, 3);
+        s.animal.adult.reserve = reserve(1.0);
+        let before = s.clone();
+        systems::shrimp::step_daily_shrimp(&mut s);
+        assert_eq!(s.animal.juvenile.count, 20);
+        let excess = reserve(1.0) - OrganicMass::from_nc(40.0, 190.0);
+        check_mass(s.animal.adult.reserve, excess.n_mg, excess.c_mg);
+        closed(&before, &s);
+
+        for juvenile in [true, false] {
+            let mut s = breeder();
+            let (stage, growth) = if juvenile {
+                (&mut s.animal.juvenile, 0.03)
+            } else {
+                (&mut s.animal.sub_adult, 0.04)
+            };
+            stage.count = 3;
+            stage.maturation_accum = 3.0;
+            stage.reserve = reserve(growth);
+            let before = s.clone();
+            systems::shrimp::step_daily_shrimp(&mut s);
+            let (source, target) = if juvenile {
+                (&s.animal.juvenile, &s.animal.sub_adult)
+            } else {
+                (&s.animal.sub_adult, &s.animal.adult)
+            };
+            assert_eq!(source.count, 2);
+            assert_eq!(target.count, if juvenile { 1 } else { 11 });
+            let share = excess.scale(growth / 3.0);
+            check_mass(target.reserve, share.n_mg, share.c_mg);
+            check_mass(source.reserve, 2.0 * share.n_mg, 2.0 * share.c_mg);
+            closed(&before, &s);
+        }
+    }
+}
