@@ -22,7 +22,6 @@ const PLANT_P_MG_PER_G_GROWTH: f64 = 4.0;
 /// Phase 3 (E4) will add substrate-zone differentiation with explicit
 /// oxic/suboxic layers and root-zone redox coupling.
 pub fn step_daily_plants(state: &mut TankState) {
-    let n_to_c_ratio = state.process_params.feed_n_to_c_ratio;
     let dic_mg_c_per_l = state.concentrations().dic_mg_c_per_l();
 
     // Concentration-based half-saturation constants — used directly,
@@ -104,7 +103,7 @@ pub fn step_daily_plants(state: &mut TankState) {
 
         let n_demand = realized_growth_g * PLANT_N_MG_PER_G_BIOMASS;
         let p_demand = realized_growth_g * PLANT_P_MG_PER_G_GROWTH;
-        let c_demand = plant_carbon_mg(realized_growth_g, n_to_c_ratio);
+        let c_demand = plant_carbon_mg(realized_growth_g);
         let (nh3_removed, no3_removed, sub_n_removed, p_removed) =
             remove_plant_nutrients(state, n_demand, p_demand, water_bias, substrate_bias);
         let n_removed = nh3_removed + no3_removed + sub_n_removed;
@@ -152,7 +151,7 @@ pub fn step_daily_plants(state: &mut TankState) {
             sub_n_removed,
             p_refund,
         );
-        let c_used = plant_carbon_mg(nutrient_cap_g, n_to_c_ratio);
+        let c_used = plant_carbon_mg(nutrient_cap_g);
         state.water.dissolved_inorganic_carbon_mg_c_total =
             (state.water.dissolved_inorganic_carbon_mg_c_total - c_used).max(0.0);
 
@@ -164,11 +163,7 @@ pub fn step_daily_plants(state: &mut TankState) {
         state.plant_guilds[index].biomass_g = new_biomass_g;
         // Daily plant-loss fractions are modeled as particulate turnover here;
         // the separate hourly chemistry/DO passes own explicit respiration.
-        route_plant_loss_to_fine_detritus(
-            state,
-            realized_respiration_g + realized_senescence_g,
-            n_to_c_ratio,
-        );
+        route_plant_loss_to_fine_detritus(state, realized_respiration_g + realized_senescence_g);
 
         let stress_driver = nutrient_limitation.min(f_light).min(habitat_index);
         let poor_conditions = stress_driver < 0.55;
@@ -399,8 +394,8 @@ fn remove_substrate_pool(state: &mut TankState, target_mg: f64, is_nitrogen: boo
 /// loss enters fine_detritus_g_total, joining feed-derived waste in the
 /// same downstream dissolution -> mineralization path.
 /// See docs/MASS_FLOW.md, section 9.
-fn route_plant_loss_to_fine_detritus(state: &mut TankState, biomass_g: f64, n_to_c_ratio: f64) {
-    state.detritus.fine_detritus_g_total += plant_detrital_mass_g(biomass_g, n_to_c_ratio);
+fn route_plant_loss_to_fine_detritus(state: &mut TankState, biomass_g: f64) {
+    state.detritus.fine_detritus_g_total += plant_detrital_mass_g(biomass_g);
 }
 
 fn clamp_partitioned_losses(
@@ -422,12 +417,12 @@ fn clamp_partitioned_losses(
     (realized_primary_loss_g, realized_secondary_loss_g)
 }
 
-pub(crate) fn plant_detrital_mass_g(biomass_g: f64, n_to_c_ratio: f64) -> f64 {
+pub(crate) fn plant_detrital_mass_g(biomass_g: f64) -> f64 {
     if biomass_g <= f64::EPSILON {
         return 0.0;
     }
 
-    (plant_nitrogen_mg(biomass_g) + plant_carbon_mg(biomass_g, n_to_c_ratio)) / 1000.0
+    (plant_nitrogen_mg(biomass_g) + plant_carbon_mg(biomass_g)) / 1000.0
 }
 
 fn half_saturation(value: f64, half_sat: f64) -> f64 {

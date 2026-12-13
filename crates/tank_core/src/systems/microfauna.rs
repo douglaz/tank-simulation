@@ -80,8 +80,8 @@ pub fn step_daily_microfauna(state: &mut TankState) {
     // Periphyton uses algae stoichiometry; detritus uses organic-matter stoichiometry.
     let consumed_n_mg = algae_nitrogen_mg(periphyton_consumed)
         + detritus_nitrogen_mg(detritus_consumed, n_to_c_ratio);
-    let consumed_c_mg = algae_carbon_mg(periphyton_consumed, n_to_c_ratio)
-        + detritus_carbon_mg(detritus_consumed, n_to_c_ratio);
+    let consumed_c_mg =
+        algae_carbon_mg(periphyton_consumed) + detritus_carbon_mg(detritus_consumed, n_to_c_ratio);
 
     route_consumed_food(state, consumed_n_mg, consumed_c_mg);
 }

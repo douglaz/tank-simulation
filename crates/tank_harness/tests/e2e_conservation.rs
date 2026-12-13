@@ -533,8 +533,7 @@ fn run_trim_and_remove() -> Result<ScenarioOutcome, String> {
         .map(|p| p.biomass_g * fraction)
         .sum();
     let expected_n_export = plant_nitrogen_mg(trimmed_biomass_g);
-    let expected_c_export =
-        plant_carbon_mg(trimmed_biomass_g, state.process_params.feed_n_to_c_ratio);
+    let expected_c_export = plant_carbon_mg(trimmed_biomass_g);
     let initial_total_n = state.total_nitrogen();
     let initial_total_c = state.total_carbon();
     let mut engine = Engine::from_parts(state, vec![]);
