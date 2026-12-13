@@ -1043,7 +1043,8 @@ fn controlled_ideal_reproduction_path_still_hatches() -> Result<(), Box<dyn std:
     if state.algae.periphyton_biomass_g < 5.0 {
         state.algae.set_periphyton_total(12.0);
     }
-    state.animal.adult.reserve_g = state.animal.adult.reserve_g.max(5.0);
+    state.animal.adult.reserve =
+        tank_core::OrganicMass::from_grams(state.animal.adult.reserve_g().max(5.0), 0.16);
     state.animal.reproductive_readiness_index = state.animal.reproductive_readiness_index.max(0.5);
     state.process_params.shrimp_base_mortality_per_day = 0.0;
     state.process_params.shrimp_stress_mortality_scale = 0.0;

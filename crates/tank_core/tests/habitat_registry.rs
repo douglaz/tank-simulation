@@ -762,7 +762,7 @@ fn daily_update_keeps_stored_registry_current() -> Result<(), tank_core::SimErro
     let mut state = default_state();
     state.hardware.filter.enabled = true;
     state.hardware.filter.cleanliness_index = 1.0;
-    state.detritus.fine_detritus_g_total = 3.0;
+    state.detritus.fine_detritus = tank_core::OrganicMass::from_grams(3.0, 0.16);
     state.filter_state.clogging_index = 0.0;
     state.refresh_habitat_registry();
 

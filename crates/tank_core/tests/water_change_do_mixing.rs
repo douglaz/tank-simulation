@@ -26,8 +26,8 @@ fn water_change_do_mixing() -> Result<(), tank_core::SimError> {
     state.microbe.ammonia_oxidizer_biomass_g = 0.0;
     state.microbe.nitrite_oxidizer_biomass_g = 0.0;
     state.microbe.comammox_biomass_g = 0.0;
-    state.detritus.particulate_organics_g_total = 0.0;
-    state.detritus.fine_detritus_g_total = 0.0;
+    state.detritus.particulate_organics = Default::default();
+    state.detritus.fine_detritus = Default::default();
     state.detritus.dissolved_feed_residue_g_total = 0.0;
 
     let mut source = SourceWaterProfile::zero();

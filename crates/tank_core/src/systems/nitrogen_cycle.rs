@@ -122,33 +122,30 @@ pub fn step_nitrogen_cycle(state: &mut TankState) -> NitrogenCycleOutput {
     }
 
     let pp = state.process_params.clone();
-    let n_to_c = safe_rate(pp.feed_n_to_c_ratio);
+    let n_to_c = crate::MICROBE_N_TO_C_RATIO;
 
     // ---- 1. Feed leaching: particulate -> fine detritus ----
     let trapping_factor =
         1.0 - (0.5 * state.avg_substrate_index(|layer| layer.detritus_trapping_index));
     let leach_rate = safe_rate(pp.feed_leach_rate_per_hour * trapping_factor);
-    let leached = (state.detritus.particulate_organics_g_total * leach_rate)
-        .min(state.detritus.particulate_organics_g_total);
-    state.detritus.particulate_organics_g_total -= leached;
-    state.detritus.fine_detritus_g_total += leached;
+    let leached = state
+        .detritus
+        .particulate_organics
+        .take_fraction(leach_rate);
+    state.detritus.fine_detritus += leached;
 
     // ---- 2. Fine detritus dissolution: fine detritus -> dissolved organic pools ----
     let diss_rate = safe_rate(pp.fine_detritus_dissolution_rate_per_hour);
-    let dissolved = (state.detritus.fine_detritus_g_total * diss_rate)
-        .min(state.detritus.fine_detritus_g_total);
-    state.detritus.fine_detritus_g_total -= dissolved;
-    // dissolved mass (g) -> mg for dissolved pools: 1 g = 1000 mg
-    // Split into DOC and DON using N:C ratio
-    let doc_mg = dissolved * 1000.0 / (1.0 + n_to_c); // carbon fraction
-    let don_mg = doc_mg * n_to_c; // nitrogen fraction
+    let dissolved = state.detritus.fine_detritus.take_fraction(diss_rate);
+    let doc_mg = dissolved.c_mg;
+    let don_mg = dissolved.n_mg;
     let phosphate_mg = don_mg * FEED_P_TO_N_MASS_RATIO;
     state.water.dissolved_organic_carbon_mg_c_total += doc_mg;
     state.water.dissolved_organic_nitrogen_mg_n_total += don_mg;
     // Feed introduces dissolved phosphorus alongside organic C/N, supporting algae pressure.
     state.water.phosphate_mg_p_total += phosphate_mg;
     // Track flow through dissolved_feed_residue (bookkeeping, decremented by mineralization)
-    state.detritus.dissolved_feed_residue_g_total += dissolved;
+    state.detritus.dissolved_feed_residue_g_total += dissolved.dry_mass_g();
 
     // ---- 3. Decomposer mineralization: DOC/DON -> TAN + DIC ----
     //
@@ -282,7 +279,7 @@ pub fn step_nitrogen_cycle(state: &mut TankState) -> NitrogenCycleOutput {
         decomp_decay,
         &habitat_effective,
     );
-    route_live_biomass_to_dissolved_organics(state, actual_decomp_decay, n_to_c);
+    route_live_biomass_to_dissolved_organics(state, actual_decomp_decay);
     state.microbe.sync_decomposer_total();
 
     // ---- 4. Nitrification: TAN -> nitrite -> nitrate (+ comammox TAN -> nitrate) ----
@@ -489,19 +486,19 @@ pub fn step_nitrogen_cycle(state: &mut TankState) -> NitrogenCycleOutput {
 
     let aob_decay =
         safe_rate(pp.aob_decay_rate_per_hour) * state.microbe.ammonia_oxidizer_biomass_g;
-    route_live_biomass_to_dissolved_organics(state, aob_decay, n_to_c);
+    route_live_biomass_to_dissolved_organics(state, aob_decay);
     state.microbe.ammonia_oxidizer_biomass_g =
         (state.microbe.ammonia_oxidizer_biomass_g + aob_step.growth_g - aob_decay).max(0.0);
 
     let nob_decay =
         safe_rate(pp.nob_decay_rate_per_hour) * state.microbe.nitrite_oxidizer_biomass_g;
-    route_live_biomass_to_dissolved_organics(state, nob_decay, n_to_c);
+    route_live_biomass_to_dissolved_organics(state, nob_decay);
     state.microbe.nitrite_oxidizer_biomass_g =
         (state.microbe.nitrite_oxidizer_biomass_g + nob_step.growth_g - nob_decay).max(0.0);
 
     let comammox_decay =
         safe_rate(pp.comammox_decay_rate_per_hour) * state.microbe.comammox_biomass_g;
-    route_live_biomass_to_dissolved_organics(state, comammox_decay, n_to_c);
+    route_live_biomass_to_dissolved_organics(state, comammox_decay);
     state.microbe.comammox_biomass_g =
         (state.microbe.comammox_biomass_g + comammox_step.growth_g - comammox_decay).max(0.0);
 
@@ -722,11 +719,8 @@ fn consume_live_growth_inputs_from_pool(
     *carbon_pool_mg = (*carbon_pool_mg - live_biomass_carbon_mg(growth_g, n_to_c_ratio)).max(0.0);
 }
 
-fn route_live_biomass_to_dissolved_organics(
-    state: &mut TankState,
-    biomass_g: f64,
-    n_to_c_ratio: f64,
-) {
+pub(crate) fn route_live_biomass_to_dissolved_organics(state: &mut TankState, biomass_g: f64) {
+    let n_to_c_ratio = crate::MICROBE_N_TO_C_RATIO;
     if biomass_g <= f64::EPSILON {
         return;
     }
@@ -998,8 +992,8 @@ pub fn update_daily_filter_clogging(state: &mut TankState) -> f64 {
         return 0.0;
     }
 
-    let fine_detritus_g_l = state.detritus.fine_detritus_g_total / volume_l;
-    let particulate_detritus_g_l = state.detritus.particulate_organics_g_total / volume_l;
+    let fine_detritus_g_l = state.detritus.fine_detritus_g_total() / volume_l;
+    let particulate_detritus_g_l = state.detritus.particulate_organics_g_total() / volume_l;
     let dissolved_residue_g_l = state.detritus.dissolved_feed_residue_g_total / volume_l;
     let detritus_pressure =
         (fine_detritus_g_l + (0.35 * particulate_detritus_g_l) + (0.25 * dissolved_residue_g_l))

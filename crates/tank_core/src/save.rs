@@ -14,7 +14,7 @@ use crate::{
 ///
 /// When you bump from N to N+1, you **must** also append a migration function
 /// to [`MIGRATIONS`]. See the migration contract below.
-pub const SCHEMA_VERSION: u32 = 14;
+pub const SCHEMA_VERSION: u32 = 15;
 pub const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
 
 /// Oldest schema version that the migration chain can handle.
@@ -145,6 +145,7 @@ const MIGRATIONS: &[MigrationFn] = &[
     // Serde defaults are sufficient for legacy saves, so this is a no-op
     // schema boundary for save/load auditing.
     migrate_v13_to_v14,
+    migrate_v14_to_v15,
 ];
 
 // Compile-time check: MIGRATIONS length must equal SCHEMA_VERSION - MIN_SUPPORTED_SCHEMA.
@@ -866,6 +867,49 @@ fn migrate_v12_to_v13(value: &mut Value) -> Result<(), SimError> {
             .or_insert_with(|| Value::from(if count > 0 { legacy_timer_days } else { 0.0 }));
     }
 
+    Ok(())
+}
+
+/// Expand each independent scalar with the feed composition stored in the save.
+/// Reserve fields were optional before v15 (zero if absent).
+fn migrate_v14_to_v15(value: &mut Value) -> Result<(), SimError> {
+    let ratio = required_f64_at(value, 14, 15, "/state/process_params/feed_n_to_c_ratio")?;
+    for (pointer, field, pool) in [
+        (
+            "/state/detritus",
+            "particulate_organics_g_total",
+            "particulate_organics",
+        ),
+        ("/state/detritus", "fine_detritus_g_total", "fine_detritus"),
+        ("/state/microfauna", "reserve_g", "reserve"),
+        ("/state/animal/adult", "reserve_g", "reserve"),
+        ("/state/animal/sub_adult", "reserve_g", "reserve"),
+        ("/state/animal/juvenile", "reserve_g", "reserve"),
+    ] {
+        let object = required_object_mut_at(value, 14, 15, pointer)?;
+        let grams = match object.remove(field) {
+            None if field == "reserve_g" => 0.0,
+            scalar => scalar
+                .and_then(|v| v.as_f64())
+                .filter(|g| g.is_finite() && *g >= 0.0)
+                .ok_or_else(|| {
+                    schema_migration_error(
+                        14,
+                        15,
+                        format!("expected nonnegative grams at {pointer}/{field}"),
+                    )
+                })?,
+        };
+        let mass = crate::OrganicMass::from_grams(grams, ratio);
+        if !mass.is_finite() {
+            return Err(schema_migration_error(
+                14,
+                15,
+                format!("mass overflow at {pointer}/{field}"),
+            ));
+        }
+        object.insert(pool.into(), serde_json::json!(mass));
+    }
     Ok(())
 }
 

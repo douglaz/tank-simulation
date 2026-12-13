@@ -41,12 +41,12 @@ fn microfauna_test_state() -> TankState {
 
     // Provide ample periphyton and detritus as food for microfauna
     state.algae.set_periphyton_total(4.0);
-    state.detritus.fine_detritus_g_total = 3.0;
+    state.detritus.fine_detritus = tank_core::OrganicMass::from_grams(3.0, 0.16);
 
     // Active microfauna population
     state.microfauna.population_index = 0.7;
     state.microfauna.grazing_pressure_index = 0.5;
-    state.microfauna.reserve_g = 0.0;
+    state.microfauna.reserve = Default::default();
 
     // No shrimp, no plants, no algae growth, no microbes
     state.animal.adult.count = 0;
@@ -205,7 +205,7 @@ fn microfauna_feeding_generates_dic_and_feces() {
         "alkalinity should increase alongside microfauna TAN release"
     );
     assert!(
-        state.microfauna.reserve_g > 0.0,
+        state.microfauna.reserve_g() > 0.0,
         "microfauna reserve should accumulate retained share"
     );
 }

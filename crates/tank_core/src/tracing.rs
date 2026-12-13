@@ -374,9 +374,9 @@ impl PoolSnapshot {
                 // Detritus
                 (
                     "detritus.particulate_g",
-                    state.detritus.particulate_organics_g_total,
+                    state.detritus.particulate_organics_g_total(),
                 ),
-                ("detritus.fine_g", state.detritus.fine_detritus_g_total),
+                ("detritus.fine_g", state.detritus.fine_detritus_g_total()),
                 (
                     "detritus.feed_residue_g",
                     state.detritus.dissolved_feed_residue_g_total,

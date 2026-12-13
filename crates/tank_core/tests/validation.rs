@@ -81,7 +81,7 @@ fn action_queuing() -> Result<(), tank_core::SimError> {
 fn add_shrimp_reseeds_empty_adult_stage() -> Result<(), tank_core::SimError> {
     let mut state = tank_core::TankState::new(SimSeed(15));
     state.animal.adult.count = 0;
-    state.animal.adult.reserve_g = 1.25;
+    state.animal.adult.reserve = tank_core::OrganicMass::from_grams(1.25, 0.16);
     state.animal.adult.condition_index = 0.1;
     state.animal.adult.maturation_accum = 4.0;
 
@@ -91,7 +91,7 @@ fn add_shrimp_reseeds_empty_adult_stage() -> Result<(), tank_core::SimError> {
 
     let adult = &engine.full_state().animal.adult;
     assert_eq!(adult.count, 2);
-    assert_eq!(adult.reserve_g, 0.0);
+    assert_eq!(adult.reserve_g(), 0.0);
     assert_eq!(adult.condition_index, 0.8);
     assert_eq!(adult.maturation_accum, 0.0);
 
@@ -312,7 +312,7 @@ fn step_hours_rejects_sub_unity_death_biomass_fraction_without_export_path() {
 fn step_hours_read_only_validation_does_not_preserve_partial_clamps() {
     let mut state = tank_core::TankState::new(SimSeed(18));
     state.water.ph = 9.2;
-    state.animal.adult.reserve_g = -0.01;
+    state.animal.adult.reserve.n_mg = -0.01;
     let expected = state.clone();
 
     let mut engine = Engine::from_parts(state, vec![]);
@@ -321,7 +321,7 @@ fn step_hours_read_only_validation_does_not_preserve_partial_clamps() {
     assert_eq!(
         result,
         Err(SimError::InvariantViolation {
-            field: "animal.adult.reserve_g",
+            field: "animal.adult.reserve",
             value: -0.01,
         })
     );

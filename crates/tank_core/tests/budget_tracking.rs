@@ -70,8 +70,8 @@ fn known_budget_state() -> TankState {
     state.microbe.comammox_biomass_g = 0.05;
     state.animal.adult.count = 10;
     state.animal.juvenile.count = 14;
-    state.detritus.particulate_organics_g_total = 1.8;
-    state.detritus.fine_detritus_g_total = 0.9;
+    state.detritus.particulate_organics = tank_core::OrganicMass::from_grams(1.8, 0.16);
+    state.detritus.fine_detritus = tank_core::OrganicMass::from_grams(0.9, 0.16);
     state.detritus.dissolved_feed_residue_g_total = 1.1;
     state
 }
@@ -86,8 +86,8 @@ fn active_budget_state(seed: SimSeed) -> TankState {
     state.water.dissolved_inorganic_carbon_mg_c_total = 300.0;
     state.water.dissolved_organic_carbon_mg_c_total = 32.0;
     state.water.dissolved_organic_nitrogen_mg_n_total = 5.5;
-    state.detritus.particulate_organics_g_total = 0.7;
-    state.detritus.fine_detritus_g_total = 0.45;
+    state.detritus.particulate_organics = tank_core::OrganicMass::from_grams(0.7, 0.16);
+    state.detritus.fine_detritus = tank_core::OrganicMass::from_grams(0.45, 0.16);
     state.detritus.dissolved_feed_residue_g_total = 0.2;
     state.algae.suspended_biomass_g = 0.35;
     state.algae.set_periphyton_total(0.55);
@@ -123,8 +123,8 @@ fn quiescent_budget_state(seed: SimSeed) -> TankState {
     state.animal.adult.count = 0;
     state.animal.juvenile.count = 0;
     state.animal.berried_females_count = 0;
-    state.detritus.particulate_organics_g_total = 0.0;
-    state.detritus.fine_detritus_g_total = 0.0;
+    state.detritus.particulate_organics = Default::default();
+    state.detritus.fine_detritus = Default::default();
     state.detritus.dissolved_feed_residue_g_total = 0.0;
     state.substrate_layers = vec![SubstrateLayerState {
         nutrient_store_mg_n_total: 18.0,
@@ -168,8 +168,8 @@ fn clean_filter_budget_state(seed: SimSeed) -> TankState {
 
 fn siphon_detritus_budget_state(seed: SimSeed) -> TankState {
     let mut state = quiescent_budget_state(seed);
-    state.detritus.particulate_organics_g_total = 1.2;
-    state.detritus.fine_detritus_g_total = 0.6;
+    state.detritus.particulate_organics = tank_core::OrganicMass::from_grams(1.2, 0.16);
+    state.detritus.fine_detritus = tank_core::OrganicMass::from_grams(0.6, 0.16);
     state.process_params.fine_detritus_dissolution_rate_per_hour = 0.0;
     state.process_params.decomposer_vmax_per_hour = 0.0;
     state.process_params.decomposer_decay_rate_per_hour = 0.0;
@@ -219,7 +219,7 @@ fn shrimp_reproduction_budget_state(seed: SimSeed) -> TankState {
     state.animal.adult.condition_index = 0.95;
     state.animal.molt_stress_index = 0.02;
     state.animal.reproductive_readiness_index = 0.95;
-    state.animal.adult.reserve_g = 2.0;
+    state.animal.adult.reserve = tank_core::OrganicMass::from_grams(2.0, 0.16);
     state.process_params.aob_vmax_mg_n_per_g_per_hour = 5.0;
     state.process_params.nob_vmax_mg_n_per_g_per_hour = 8.0;
     state.process_params.comammox_vmax_fraction = 0.8;
@@ -322,7 +322,7 @@ fn is_animal_mass_budget_path(path: &str) -> bool {
     false
 }
 
-/// Stage-nested reserve paths map to the aggregate `animal.reserve_g` budget
+/// Stage-nested reserve paths map to the aggregate `animal.reserve_g()` budget
 /// component.  This helper identifies them so they can be collapsed during
 /// path normalisation.
 fn is_animal_reserve_path(path: &str) -> bool {
@@ -343,9 +343,21 @@ fn is_shared_budget_path(path: &str) -> bool {
         || is_animal_mass_budget_path(path)
 }
 
-/// Collapse per-stage reserve paths into the aggregate `animal.reserve_g`
+/// Collapse per-stage reserve paths into the aggregate `animal.reserve_g()`
 /// label used by the budget component arrays.
 fn normalize_budget_path(path: &str) -> String {
+    if let Some(pool) = path
+        .strip_suffix(".n_mg")
+        .or_else(|| path.strip_suffix(".c_mg"))
+    {
+        if pool.starts_with("animal.") && pool.ends_with(".reserve") {
+            return "animal.reserve_g".into();
+        }
+        if pool == "microfauna.reserve" {
+            return "microfauna.reserve_g".into();
+        }
+        return format!("{pool}_g_total");
+    }
     if is_animal_reserve_path(path) {
         "animal.reserve_g".to_string()
     } else {
@@ -355,12 +367,13 @@ fn normalize_budget_path(path: &str) -> String {
 
 fn is_nitrogen_budget_path(path: &str) -> bool {
     is_shared_budget_path(path)
+        || path.ends_with(".n_mg")
         || path.ends_with("_mg_n_total")
         || path == "cumulative_n2_export_mg_n"
 }
 
 fn is_carbon_budget_path(path: &str) -> bool {
-    is_shared_budget_path(path) || path.ends_with("_mg_c_total")
+    is_shared_budget_path(path) || path.ends_with(".c_mg") || path.ends_with("_mg_c_total")
 }
 
 #[test]
@@ -391,10 +404,10 @@ fn test_total_n_helper_sums_all_pools() {
             state.animal.adult.count,
             state.animal.juvenile.count,
         )
-        + manual_organic_nitrogen_mg(state.animal.adult.reserve_g, ratio)
-        + manual_organic_nitrogen_mg(state.microfauna.reserve_g, ratio)
-        + manual_organic_nitrogen_mg(state.detritus.particulate_organics_g_total, ratio)
-        + manual_organic_nitrogen_mg(state.detritus.fine_detritus_g_total, ratio);
+        + manual_organic_nitrogen_mg(state.animal.adult.reserve_g(), ratio)
+        + manual_organic_nitrogen_mg(state.microfauna.reserve_g(), ratio)
+        + manual_organic_nitrogen_mg(state.detritus.particulate_organics_g_total(), ratio)
+        + manual_organic_nitrogen_mg(state.detritus.fine_detritus_g_total(), ratio);
 
     assert_close(state.total_nitrogen(), expected, 1e-9);
 }
@@ -419,10 +432,10 @@ fn test_total_c_helper_sums_all_pools() {
             state.animal.adult.count,
             state.animal.juvenile.count,
         )
-        + manual_organic_carbon_mg(state.animal.adult.reserve_g, ratio)
-        + manual_organic_carbon_mg(state.microfauna.reserve_g, ratio)
-        + manual_organic_carbon_mg(state.detritus.particulate_organics_g_total, ratio)
-        + manual_organic_carbon_mg(state.detritus.fine_detritus_g_total, ratio);
+        + manual_organic_carbon_mg(state.animal.adult.reserve_g(), ratio)
+        + manual_organic_carbon_mg(state.microfauna.reserve_g(), ratio)
+        + manual_organic_carbon_mg(state.detritus.particulate_organics_g_total(), ratio)
+        + manual_organic_carbon_mg(state.detritus.fine_detritus_g_total(), ratio);
 
     assert_close(state.total_carbon(), expected, 1e-9);
 }
@@ -564,7 +577,7 @@ fn test_periphyton_capacity_excess_routes_to_fine_detritus() {
     state.process_params.periphyton_capacity_g_per_m2 = 0.0;
     let initial_total_n = state.total_nitrogen();
     let initial_total_c = state.total_carbon();
-    let initial_fine_detritus = state.detritus.fine_detritus_g_total;
+    let initial_fine_detritus = state.detritus.fine_detritus_g_total();
     let initial_don = state.water.dissolved_organic_nitrogen_mg_n_total;
     let initial_doc = state.water.dissolved_organic_carbon_mg_c_total;
 
@@ -573,7 +586,7 @@ fn test_periphyton_capacity_excess_routes_to_fine_detritus() {
     assert_close(state.algae.periphyton_biomass_g, 0.0, 1e-9);
     assert_close(state.total_nitrogen(), initial_total_n, 1e-6);
     assert_close(state.total_carbon(), initial_total_c, 1e-6);
-    assert!(state.detritus.fine_detritus_g_total > initial_fine_detritus);
+    assert!(state.detritus.fine_detritus_g_total() > initial_fine_detritus);
     assert_close(
         state.water.dissolved_organic_nitrogen_mg_n_total,
         initial_don,
@@ -598,7 +611,7 @@ fn test_algae_loss_routing_is_clamped_to_available_biomass_and_stays_particulate
     state.process_params.periphyton_capacity_g_per_m2 = 1_000.0;
     let initial_total_n = state.total_nitrogen();
     let initial_total_c = state.total_carbon();
-    let initial_fine_detritus = state.detritus.fine_detritus_g_total;
+    let initial_fine_detritus = state.detritus.fine_detritus_g_total();
     let initial_don = state.water.dissolved_organic_nitrogen_mg_n_total;
     let initial_doc = state.water.dissolved_organic_carbon_mg_c_total;
 
@@ -608,7 +621,7 @@ fn test_algae_loss_routing_is_clamped_to_available_biomass_and_stays_particulate
     assert_close(state.algae.periphyton_biomass_g, 0.0, 1e-9);
     assert_close(state.total_nitrogen(), initial_total_n, 1e-6);
     assert_close(state.total_carbon(), initial_total_c, 1e-6);
-    assert!(state.detritus.fine_detritus_g_total > initial_fine_detritus);
+    assert!(state.detritus.fine_detritus_g_total() > initial_fine_detritus);
     assert_close(
         state.water.dissolved_organic_nitrogen_mg_n_total,
         initial_don,
@@ -632,7 +645,7 @@ fn test_plant_loss_routing_is_clamped_to_available_biomass_and_stays_particulate
     state.process_params.plant_senescence_fraction_per_day = 1.0;
     let initial_total_n = state.total_nitrogen();
     let initial_total_c = state.total_carbon();
-    let initial_fine_detritus = state.detritus.fine_detritus_g_total;
+    let initial_fine_detritus = state.detritus.fine_detritus_g_total();
     let initial_don = state.water.dissolved_organic_nitrogen_mg_n_total;
     let initial_doc = state.water.dissolved_organic_carbon_mg_c_total;
 
@@ -641,7 +654,7 @@ fn test_plant_loss_routing_is_clamped_to_available_biomass_and_stays_particulate
     assert_close(state.plant_guilds[0].biomass_g, 0.0, 1e-9);
     assert_close(state.total_nitrogen(), initial_total_n, 1e-6);
     assert_close(state.total_carbon(), initial_total_c, 1e-6);
-    assert!(state.detritus.fine_detritus_g_total > initial_fine_detritus);
+    assert!(state.detritus.fine_detritus_g_total() > initial_fine_detritus);
     assert_close(
         state.water.dissolved_organic_nitrogen_mg_n_total,
         initial_don,
@@ -983,8 +996,8 @@ fn test_siphon_detritus_n_and_c_export_tracked() -> Result<(), SimError> {
     let siphon_fraction = 0.25;
     let state = siphon_detritus_budget_state(SimSeed(9_017));
     let ratio = state.process_params.feed_n_to_c_ratio;
-    let removed_detritus_g = (state.detritus.particulate_organics_g_total
-        + state.detritus.fine_detritus_g_total)
+    let removed_detritus_g = (state.detritus.particulate_organics_g_total()
+        + state.detritus.fine_detritus_g_total())
         * siphon_fraction;
     let expected_n_export = manual_organic_nitrogen_mg(removed_detritus_g, ratio);
     let expected_c_export = manual_organic_carbon_mg(removed_detritus_g, ratio);
@@ -1164,7 +1177,7 @@ fn high_mortality_shrimp_state(seed: SimSeed) -> TankState {
 
     // Food sources for shrimp feeding (so the daily cycle runs normally)
     state.algae.set_periphyton_total(5.0);
-    state.detritus.fine_detritus_g_total = 2.0;
+    state.detritus.fine_detritus = tank_core::OrganicMass::from_grams(2.0, 0.16);
 
     // Stock shrimp: adults and juveniles
     state.animal.adult.count = 20;
@@ -1210,7 +1223,7 @@ fn test_shrimp_death_routes_body_mass_to_detritus_and_conserves_n_c() {
     let initial_juveniles = state.animal.juvenile.count;
     let initial_total_n = state.total_nitrogen();
     let initial_total_c = state.total_carbon();
-    let initial_fine_detritus = state.detritus.fine_detritus_g_total;
+    let initial_fine_detritus = state.detritus.fine_detritus_g_total();
 
     assert!(initial_adults > 0, "need adults for this test");
     assert!(initial_juveniles > 0, "need juveniles for this test");
@@ -1227,7 +1240,7 @@ fn test_shrimp_death_routes_body_mass_to_detritus_and_conserves_n_c() {
 
     // Detritus should have increased (dead biomass routed there, plus feces from feeding)
     assert!(
-        state.detritus.fine_detritus_g_total > initial_fine_detritus,
+        state.detritus.fine_detritus_g_total() > initial_fine_detritus,
         "detritus should increase from dead shrimp and feeding feces"
     );
 
@@ -1259,12 +1272,12 @@ fn test_shrimp_death_detritus_amount_matches_expected_body_mass() {
 
     // No food → no feeding → detritus changes only from death
     state.algae.set_periphyton_total(0.0);
-    state.detritus.fine_detritus_g_total = 0.0;
+    state.detritus.fine_detritus = Default::default();
 
     // 10 adults, no juveniles, no reserve (simplifies accounting)
     state.animal.adult.count = 10;
     state.animal.juvenile.count = 0;
-    state.animal.adult.reserve_g = 0.0;
+    state.animal.adult.reserve = Default::default();
     state.animal.adult.condition_index = 0.8;
     state.animal.molt_stress_index = 0.1;
 
@@ -1317,12 +1330,12 @@ fn test_shrimp_death_detritus_amount_matches_expected_body_mass() {
     );
 
     assert_close(
-        state.detritus.fine_detritus_g_total,
+        state.detritus.fine_detritus_g_total(),
         expected_detritus_g,
         1e-9,
     );
     assert_close(
-        state.detritus.fine_detritus_g_total * 1000.0,
+        state.detritus.fine_detritus_g_total() * 1000.0,
         expected_detritus_n_mg + expected_detritus_c_mg,
         1e-9,
     );
@@ -1365,8 +1378,8 @@ fn test_high_mortality_200_hours_conserves_n_c_and_accumulates_detritus() -> Res
 
     state.algae.set_periphyton_total(3.0);
     state.algae.suspended_biomass_g = 0.5;
-    state.detritus.fine_detritus_g_total = 1.0;
-    state.detritus.particulate_organics_g_total = 0.5;
+    state.detritus.fine_detritus = tank_core::OrganicMass::from_grams(1.0, 0.16);
+    state.detritus.particulate_organics = tank_core::OrganicMass::from_grams(0.5, 0.16);
 
     // Large population under stress
     state.animal.adult.count = 30;
@@ -1420,7 +1433,7 @@ fn test_high_mortality_200_hours_conserves_n_c_and_accumulates_detritus() -> Res
     let initial_total_c = state.total_carbon();
     let initial_population = state.animal.adult.count + state.animal.juvenile.count;
     let initial_total_particulate_detritus =
-        state.detritus.particulate_organics_g_total + state.detritus.fine_detritus_g_total;
+        state.detritus.particulate_organics_g_total() + state.detritus.fine_detritus_g_total();
 
     let mut engine = Engine::from_parts(state, vec![]);
     let mut max_total_particulate_detritus = initial_total_particulate_detritus;
@@ -1430,7 +1443,7 @@ fn test_high_mortality_200_hours_conserves_n_c_and_accumulates_detritus() -> Res
         engine.step_hours(1)?;
         let s = engine.full_state();
         let total_particulate_detritus =
-            s.detritus.particulate_organics_g_total + s.detritus.fine_detritus_g_total;
+            s.detritus.particulate_organics_g_total() + s.detritus.fine_detritus_g_total();
         max_total_particulate_detritus =
             max_total_particulate_detritus.max(total_particulate_detritus);
 
@@ -1519,8 +1532,8 @@ fn test_weekly_trim_and_remove_exports_nutrients_over_500_hours() -> Result<(), 
     state.animal.berried_females_count = 0;
     state.algae.set_periphyton_total(1.0);
     state.algae.suspended_biomass_g = 0.2;
-    state.detritus.fine_detritus_g_total = 0.5;
-    state.detritus.particulate_organics_g_total = 0.2;
+    state.detritus.fine_detritus = tank_core::OrganicMass::from_grams(0.5, 0.16);
+    state.detritus.particulate_organics = tank_core::OrganicMass::from_grams(0.2, 0.16);
     state.microfauna.population_index = 0.0;
     state.microfauna.grazing_pressure_index = 0.0;
 

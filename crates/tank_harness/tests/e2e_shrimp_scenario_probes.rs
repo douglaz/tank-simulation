@@ -165,13 +165,13 @@ fn shrimp_diag(state: &TankState) -> String {
         state.animal.total_count(),
         state.animal.adult.count,
         state.animal.adult.condition_index,
-        state.animal.adult.reserve_g,
+        state.animal.adult.reserve_g(),
         state.animal.sub_adult.count,
         state.animal.sub_adult.condition_index,
-        state.animal.sub_adult.reserve_g,
+        state.animal.sub_adult.reserve_g(),
         state.animal.juvenile.count,
         state.animal.juvenile.condition_index,
-        state.animal.juvenile.reserve_g,
+        state.animal.juvenile.reserve_g(),
         state.animal.berried_females_count,
         state.animal.population_condition_index(),
         state.animal.molt_stress_index,
@@ -412,7 +412,7 @@ fn breeding_success_state(seed: SimSeed) -> TankState {
     state.animal.set_population_condition_index(0.85);
     state.animal.molt_stress_index = 0.0;
     state.animal.reproductive_readiness_index = 0.85;
-    state.animal.adult.reserve_g = 10.0;
+    state.animal.adult.reserve = tank_core::OrganicMass::from_grams(10.0, 0.16);
     state.animal.last_molt_success = true;
 
     state.process_params = ProcessParams::default();

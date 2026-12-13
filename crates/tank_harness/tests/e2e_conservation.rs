@@ -158,8 +158,8 @@ fn grazing_fixture() -> TankState {
     state.water.alkalinity_meq_total = 8.0 * vol;
     state.water.bicarbonate_mg_total = 300.0 * vol;
     state.algae.set_periphyton_total(5.0);
-    state.detritus.particulate_organics_g_total = 0.0;
-    state.detritus.fine_detritus_g_total = 0.0;
+    state.detritus.particulate_organics = Default::default();
+    state.detritus.fine_detritus = Default::default();
     state.detritus.dissolved_feed_residue_g_total = 0.0;
     state.animal.adult.count = 8;
     state.animal.adult.condition_index = 0.8;
@@ -221,7 +221,7 @@ fn feeding_fixture() -> TankState {
     state.microfauna.grazing_pressure_index = 0.2;
     state.animal.adult.count = 5;
     state.animal.adult.condition_index = 0.8;
-    state.detritus.particulate_organics_g_total += 0.5;
+    state.detritus.particulate_organics += tank_core::OrganicMass::from_grams(0.5, 0.16);
     close_gas_exchange(&mut state);
     disable_dic_shortcuts(&mut state);
     state.hardware.light.enabled = true;
@@ -305,8 +305,8 @@ fn trim_fixture() -> TankState {
     state.animal.adult.count = 0;
     state.animal.juvenile.count = 0;
     state.animal.berried_females_count = 0;
-    state.detritus.particulate_organics_g_total = 0.0;
-    state.detritus.fine_detritus_g_total = 0.0;
+    state.detritus.particulate_organics = Default::default();
+    state.detritus.fine_detritus = Default::default();
     state.detritus.dissolved_feed_residue_g_total = 0.0;
     state.reseed_stability_tracker();
     state
@@ -340,8 +340,8 @@ fn water_change_fixture() -> TankState {
     state.animal.adult.count = 0;
     state.animal.juvenile.count = 0;
     state.animal.berried_females_count = 0;
-    state.detritus.particulate_organics_g_total = 0.0;
-    state.detritus.fine_detritus_g_total = 0.0;
+    state.detritus.particulate_organics = Default::default();
+    state.detritus.fine_detritus = Default::default();
     state.detritus.dissolved_feed_residue_g_total = 0.0;
     for layer in &mut state.substrate_layers {
         layer.nutrient_store_mg_n_total = 0.0;
@@ -392,7 +392,7 @@ fn run_grazing() -> Result<ScenarioOutcome, String> {
 fn run_feeding() -> Result<ScenarioOutcome, String> {
     let label = "feeding";
     let state = feeding_fixture();
-    let initial_particulate = state.detritus.particulate_organics_g_total;
+    let initial_particulate = state.detritus.particulate_organics_g_total();
     let mut engine = Engine::from_parts(state, vec![]);
     engine.enable_tracing(SimTracer::new(Verbosity::Detail));
     let result = step_and_inspect(&mut engine, 120).map_err(|e| e.to_string())?;
@@ -406,11 +406,11 @@ fn run_feeding() -> Result<ScenarioOutcome, String> {
     ensure(
         label,
         &engine,
-        after.detritus.particulate_organics_g_total < initial_particulate,
+        after.detritus.particulate_organics_g_total() < initial_particulate,
         || {
             format!(
                 "feed should leave particulate organics: before={initial_particulate}, after={}",
-                after.detritus.particulate_organics_g_total
+                after.detritus.particulate_organics_g_total()
             )
         },
     )?;

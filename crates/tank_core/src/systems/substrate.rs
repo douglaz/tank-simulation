@@ -3,8 +3,8 @@ use crate::systems::microfauna::{
     MICROFAUNA_O2_PER_MG_C_RESPIRED,
 };
 use crate::types::{
-    algae_carbon_mg, compute_habitat_registry, detritus_carbon_mg, find_habitat, HabitatEntry,
-    HabitatKind, PlantGuild, TankState,
+    algae_carbon_mg, compute_habitat_registry, find_habitat, HabitatEntry, HabitatKind, PlantGuild,
+    TankState,
 };
 
 /// Free-water O₂ diffusion coefficient at 20 °C (cm²/s).
@@ -330,16 +330,12 @@ fn estimate_substrate_microfauna_o2_demand_mg_per_s(
             / total_accessible_periphyton_g
     };
 
-    let substrate_detritus_consumed_g = state.detritus.fine_detritus_g_total.max(0.0)
+    let substrate_detritus_c_mg = state.detritus.fine_detritus.c_mg.max(0.0)
         * MICROFAUNA_DETRITUS_DAILY_FRACTION
         * population_index
         * substrate_habitat_area_fraction(habitat_registry);
 
-    let consumed_c_mg = algae_carbon_mg(substrate_periphyton_consumed_g)
-        + detritus_carbon_mg(
-            substrate_detritus_consumed_g,
-            state.process_params.feed_n_to_c_ratio,
-        );
+    let consumed_c_mg = algae_carbon_mg(substrate_periphyton_consumed_g) + substrate_detritus_c_mg;
     if consumed_c_mg <= f64::EPSILON {
         return 0.0;
     }
@@ -643,7 +639,7 @@ mod tests {
         without_microfauna.water.dissolved_oxygen_mg_total = 7.0 * volume_l;
         without_microfauna.microbe.decomposer_biomass_g = 0.0;
         without_microfauna.plant_guilds.clear();
-        without_microfauna.detritus.fine_detritus_g_total = 3.0;
+        without_microfauna.detritus.fine_detritus = crate::OrganicMass::from_grams(3.0, 0.16);
         without_microfauna.algae.periphyton_by_habitat = BTreeMap::from([
             (HabitatKind::SubstrateSurface, 10.0),
             (HabitatKind::GlassHardscape, 0.0),

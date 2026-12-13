@@ -117,8 +117,8 @@ fn substrate_trapping_divergence() -> Result<(), tank_core::SimError> {
     let (gravel_peak_tan, _) = run_daily_feed(&mut gravel, 14, 0.35)?;
     let (porous_peak_tan, _) = run_daily_feed(&mut porous, 14, 0.35)?;
 
-    let gravel_particulate = gravel.full_state().detritus.particulate_organics_g_total;
-    let porous_particulate = porous.full_state().detritus.particulate_organics_g_total;
+    let gravel_particulate = gravel.full_state().detritus.particulate_organics_g_total();
+    let porous_particulate = porous.full_state().detritus.particulate_organics_g_total();
 
     assert!(
         porous_particulate >= gravel_particulate * 1.10,
@@ -149,7 +149,7 @@ fn substrate_grazing_divergence() -> Result<(), tank_core::SimError> {
     low_grazing.water.nitrate_mg_n_total = 3.0 * low_grazing.water_volume_l();
     low_grazing.water.phosphate_mg_p_total = 0.6 * low_grazing.water_volume_l();
     low_grazing.algae.set_periphyton_total(25.0);
-    low_grazing.detritus.fine_detritus_g_total = 18.0;
+    low_grazing.detritus.fine_detritus = tank_core::OrganicMass::from_grams(18.0, 0.16);
     low_grazing.animal.adult.count = 8;
     low_grazing.animal.adult.condition_index = 0.55;
     low_grazing.animal.molt_stress_index = 0.1;
@@ -169,8 +169,8 @@ fn substrate_grazing_divergence() -> Result<(), tank_core::SimError> {
         high.step_hours(24)?;
     }
 
-    let low_reserve = low.full_state().animal.adult.reserve_g;
-    let high_reserve = high.full_state().animal.adult.reserve_g;
+    let low_reserve = low.full_state().animal.adult.reserve_g();
+    let high_reserve = high.full_state().animal.adult.reserve_g();
 
     // Higher grazing-surface substrate increases the amount of food shrimp can
     // actually route into retained biomass. Terminal condition is now heavily

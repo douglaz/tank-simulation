@@ -76,18 +76,27 @@ fn set_minerals(state: &mut TankState, ca_mg_per_l: f64, mg_mg_per_l: f64) {
 }
 
 fn seed_molt_reserves(state: &mut TankState) {
-    state.animal.adult.reserve_g = f64::from(state.animal.adult.count)
-        * ADULT_SHRIMP_BIOMASS_G
-        * LIVE_BIOMASS_ORGANIC_FRACTION_G_PER_G
-        * state.shrimp_params.molt_reserve_fraction;
-    state.animal.sub_adult.reserve_g = f64::from(state.animal.sub_adult.count)
-        * SUB_ADULT_SHRIMP_BIOMASS_G
-        * LIVE_BIOMASS_ORGANIC_FRACTION_G_PER_G
-        * state.shrimp_params.molt_reserve_fraction;
-    state.animal.juvenile.reserve_g = f64::from(state.animal.juvenile.count)
-        * JUVENILE_SHRIMP_BIOMASS_G
-        * LIVE_BIOMASS_ORGANIC_FRACTION_G_PER_G
-        * state.shrimp_params.molt_reserve_fraction;
+    state.animal.adult.reserve = tank_core::OrganicMass::from_grams(
+        f64::from(state.animal.adult.count)
+            * ADULT_SHRIMP_BIOMASS_G
+            * LIVE_BIOMASS_ORGANIC_FRACTION_G_PER_G
+            * state.shrimp_params.molt_reserve_fraction,
+        0.16,
+    );
+    state.animal.sub_adult.reserve = tank_core::OrganicMass::from_grams(
+        f64::from(state.animal.sub_adult.count)
+            * SUB_ADULT_SHRIMP_BIOMASS_G
+            * LIVE_BIOMASS_ORGANIC_FRACTION_G_PER_G
+            * state.shrimp_params.molt_reserve_fraction,
+        0.16,
+    );
+    state.animal.juvenile.reserve = tank_core::OrganicMass::from_grams(
+        f64::from(state.animal.juvenile.count)
+            * JUVENILE_SHRIMP_BIOMASS_G
+            * LIVE_BIOMASS_ORGANIC_FRACTION_G_PER_G
+            * state.shrimp_params.molt_reserve_fraction,
+        0.16,
+    );
 }
 
 fn load_source_profile(id: &str) -> SourceWaterProfile {
@@ -459,7 +468,7 @@ fn test_molt_condition_modifier_named_parameters() {
         state.shrimp_params.base_spawn_rate = 0.0;
         state.shrimp_params.molt_success_threshold = 0.6;
         state.animal.adult.condition_index = 0.6;
-        state.animal.adult.reserve_g = 0.0;
+        state.animal.adult.reserve = Default::default();
         state.animal.adult.molt_timer_days = state.shrimp_params.base_molt_interval_days;
         configure(&mut state);
         step_daily_shrimp(&mut state);
@@ -486,10 +495,13 @@ fn test_molt_condition_modifier_named_parameters() {
     assert!(
         run_case(|state| {
             state.shrimp_params.molt_reserve_fraction = 0.05;
-            state.animal.adult.reserve_g = f64::from(state.animal.adult.count)
-                * ADULT_SHRIMP_BIOMASS_G
-                * LIVE_BIOMASS_ORGANIC_FRACTION_G_PER_G
-                * 0.05;
+            state.animal.adult.reserve = tank_core::OrganicMass::from_grams(
+                f64::from(state.animal.adult.count)
+                    * ADULT_SHRIMP_BIOMASS_G
+                    * LIVE_BIOMASS_ORGANIC_FRACTION_G_PER_G
+                    * 0.05,
+                0.16,
+            );
         }),
         "lowering the named reserve target should let the same reserve pool clear the molt gate"
     );
@@ -630,7 +642,7 @@ fn test_failed_molt_accumulation_parameters_are_named() {
     set_minerals(&mut default_failure, 40.0, 10.0);
     default_failure.process_params.shrimp_condition_smoothing = 0.0;
     default_failure.animal.adult.condition_index = 0.05;
-    default_failure.animal.adult.reserve_g = 0.0;
+    default_failure.animal.adult.reserve = Default::default();
     default_failure.animal.adult.molt_timer_days =
         default_failure.shrimp_params.base_molt_interval_days;
 
@@ -895,7 +907,7 @@ fn test_molt_failure_reports_reserve_shortfall() {
     set_minerals(&mut state, 40.0, 10.0);
     state.process_params.shrimp_condition_smoothing = 0.0;
     state.animal.adult.condition_index = 0.58;
-    state.animal.adult.reserve_g = 0.0;
+    state.animal.adult.reserve = Default::default();
     state.animal.adult.molt_timer_days = state.shrimp_params.base_molt_interval_days;
 
     step_daily_shrimp(&mut state);
@@ -945,7 +957,7 @@ fn test_reserve_driven_poor_condition_reports_blended_factor() {
     set_minerals(&mut state, 40.0, 10.0);
     state.process_params.shrimp_condition_smoothing = 0.0;
     state.animal.adult.condition_index = 0.70;
-    state.animal.adult.reserve_g = 0.0;
+    state.animal.adult.reserve = Default::default();
     state.shrimp_params.molt_failure_poor_condition_threshold = 0.65;
     state.shrimp_params.molt_success_threshold = 0.70;
     state.animal.adult.molt_timer_days = state.shrimp_params.base_molt_interval_days;

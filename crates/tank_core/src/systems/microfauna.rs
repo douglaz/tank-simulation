@@ -1,7 +1,4 @@
-use crate::types::{
-    algae_carbon_mg, algae_nitrogen_mg, detritus_carbon_mg, detritus_nitrogen_mg, AlgaeState,
-    HabitatKind, TankState, MG_N_PER_MEQ_AMMONIA,
-};
+use crate::types::{AlgaeState, HabitatKind, OrganicMass, TankState, MG_N_PER_MEQ_AMMONIA};
 
 /// Stoichiometric O2:C for organic matter oxidation (32/12 ≈ 2.67).
 pub(crate) const MICROFAUNA_O2_PER_MG_C_RESPIRED: f64 = 2.67;
@@ -19,7 +16,7 @@ pub(crate) const MICROFAUNA_DETRITUS_DAILY_FRACTION: f64 = 0.01;
 /// - feces → fine_detritus_g_total
 /// - excretion → TAN (N) + DOC (C)
 /// - respiration → DIC (C) + O2 demand
-/// - retained → microfauna.reserve_g
+/// - retained → microfauna.reserve_g()
 pub fn step_daily_microfauna(state: &mut TankState) {
     let volume_l = state.water_volume_l();
     if volume_l <= f64::EPSILON {
@@ -27,12 +24,11 @@ pub fn step_daily_microfauna(state: &mut TankState) {
     }
 
     let pp = &state.process_params;
-    let n_to_c_ratio = state.process_params.feed_n_to_c_ratio;
 
     // Resource availability (detritus + periphyton as food for microfauna)
     // Reference densities are generous so microfauna don't over-respond to
     // short-term feeding pulses.
-    let detritus_density = state.detritus.fine_detritus_g_total / volume_l;
+    let detritus_density = state.detritus.fine_detritus_g_total() / volume_l;
     let detritus_resource = (detritus_density / 2.0).clamp(0.0, 1.0);
     let periphyton_density = state.algae.periphyton_biomass_g / volume_l;
     let periphyton_resource = (periphyton_density / 1.0).clamp(0.0, 1.0);
@@ -70,20 +66,12 @@ pub fn step_daily_microfauna(state: &mut TankState) {
         });
 
     // Microfauna also process some fine detritus (modest)
-    let detritus_consumed = state.detritus.fine_detritus_g_total
-        * MICROFAUNA_DETRITUS_DAILY_FRACTION
-        * state.microfauna.population_index;
-    state.detritus.fine_detritus_g_total =
-        (state.detritus.fine_detritus_g_total - detritus_consumed).max(0.0);
-
-    // Convert consumed biomass to elemental mg for routing.
-    // Periphyton uses algae stoichiometry; detritus uses organic-matter stoichiometry.
-    let consumed_n_mg = algae_nitrogen_mg(periphyton_consumed)
-        + detritus_nitrogen_mg(detritus_consumed, n_to_c_ratio);
-    let consumed_c_mg =
-        algae_carbon_mg(periphyton_consumed) + detritus_carbon_mg(detritus_consumed, n_to_c_ratio);
-
-    route_consumed_food(state, consumed_n_mg, consumed_c_mg);
+    let detritus = state
+        .detritus
+        .fine_detritus
+        .take_fraction(MICROFAUNA_DETRITUS_DAILY_FRACTION * state.microfauna.population_index);
+    let consumed = OrganicMass::algae(periphyton_consumed) + detritus;
+    route_consumed_food(state, consumed.n_mg, consumed.c_mg);
 }
 
 /// Route consumed food through the consumer routing contract.
@@ -94,7 +82,7 @@ pub fn step_daily_microfauna(state: &mut TankState) {
 /// - excreted C → dissolved_organic_carbon_mg_c_total (DOC)
 /// - respired C → dissolved_inorganic_carbon_mg_c_total (DIC)
 /// - respired → O2 demand (dissolved_oxygen_mg_total)
-/// - retained → microfauna.reserve_g (organic matter grams)
+/// - retained → microfauna.reserve_g() (organic matter grams)
 fn route_consumed_food(state: &mut TankState, consumed_n_mg: f64, consumed_c_mg: f64) {
     if consumed_n_mg <= f64::EPSILON && consumed_c_mg <= f64::EPSILON {
         return;
@@ -110,8 +98,7 @@ fn route_consumed_food(state: &mut TankState, consumed_n_mg: f64, consumed_c_mg:
     // ── Feces: unassimilated share → fine detritus ──
     let fecal_n_mg = consumed_n_mg * fecal_fraction;
     let fecal_c_mg = consumed_c_mg * fecal_fraction;
-    let fecal_mass_g = (fecal_n_mg + fecal_c_mg) / 1000.0;
-    state.detritus.fine_detritus_g_total += fecal_mass_g;
+    state.detritus.fine_detritus += OrganicMass::from_nc(fecal_n_mg, fecal_c_mg);
 
     // ── Assimilated share ──
     let assimilated_n_mg = consumed_n_mg * ae;
@@ -152,8 +139,8 @@ fn route_consumed_food(state: &mut TankState, consumed_n_mg: f64, consumed_c_mg:
     // ── Retained: microfauna reserve ──
     let retained_n_mg = assimilated_n_mg * growth_frac + (target_respired_n_mg - respired_n_mg);
     let retained_c_mg = assimilated_c_mg * growth_frac + (target_respired_c_mg - respired_c_mg);
-    let retained_mass_g = (retained_n_mg + retained_c_mg) / 1000.0;
-    state.microfauna.reserve_g += retained_mass_g;
+    let retained = OrganicMass::from_nc(retained_n_mg, retained_c_mg);
+    state.microfauna.reserve += retained;
 }
 
 pub(crate) fn microfauna_periphyton_accessibility(

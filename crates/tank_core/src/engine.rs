@@ -6,10 +6,10 @@ use crate::{
     systems,
     tracing::{PoolSnapshot, SimTracer, SystemTraceEntry, TickTraceBuilder, Verbosity},
     types::{
-        live_biomass_carbon_mg, live_biomass_nitrogen_mg, BudgetDelta, BudgetEntry, BudgetLedger,
-        BudgetMetric, BudgetMetricUnit, BudgetRecordingKind, BudgetSnapshot, ElementBudget,
-        EventCause, EventKind, EventSeverity, HabitatKind, PlayerAction, SimError, SimEvent,
-        TankSnapshot, TankState, TickBudgetRecord,
+        BudgetDelta, BudgetEntry, BudgetLedger, BudgetMetric, BudgetMetricUnit,
+        BudgetRecordingKind, BudgetSnapshot, ElementBudget, EventCause, EventKind, EventSeverity,
+        HabitatKind, OrganicMass, PlayerAction, SimError, SimEvent, TankSnapshot, TankState,
+        TickBudgetRecord,
     },
 };
 
@@ -137,7 +137,7 @@ fn emit_tick_snapshot(stage_trace: &mut StageTrace, state: &TankState) {
     ));
     stage_trace.note(format!(
         "tick_snapshot.shrimp.adult.reserve_g={:.6}",
-        state.animal.adult.reserve_g
+        state.animal.adult.reserve_g()
     ));
     stage_trace.note(format!(
         "tick_snapshot.shrimp.sub_adult.count={}",
@@ -149,7 +149,7 @@ fn emit_tick_snapshot(stage_trace: &mut StageTrace, state: &TankState) {
     ));
     stage_trace.note(format!(
         "tick_snapshot.shrimp.sub_adult.reserve_g={:.6}",
-        state.animal.sub_adult.reserve_g
+        state.animal.sub_adult.reserve_g()
     ));
     stage_trace.note(format!(
         "tick_snapshot.shrimp.juvenile.count={}",
@@ -161,7 +161,7 @@ fn emit_tick_snapshot(stage_trace: &mut StageTrace, state: &TankState) {
     ));
     stage_trace.note(format!(
         "tick_snapshot.shrimp.juvenile.reserve_g={:.6}",
-        state.animal.juvenile.reserve_g
+        state.animal.juvenile.reserve_g()
     ));
     stage_trace.note(format!(
         "tick_snapshot.shrimp.berried_females={}",
@@ -882,7 +882,8 @@ impl Engine {
         let refresh_habitat_registry = action.affects_habitat_registry();
         let delta = match action {
             PlayerAction::Feed { grams } => {
-                self.state.detritus.particulate_organics_g_total += grams;
+                self.state.detritus.particulate_organics +=
+                    OrganicMass::from_grams(grams, self.state.process_params.feed_n_to_c_ratio);
                 self.push_event(
                     EventSeverity::Info,
                     EventKind::CycleProgressing,
@@ -957,8 +958,7 @@ impl Engine {
                     plant.biomass_g -= trimmed;
                     trimmed_biomass_g += trimmed;
                 }
-                self.state.detritus.fine_detritus_g_total +=
-                    systems::plant_growth::plant_detrital_mass_g(trimmed_biomass_g);
+                self.state.detritus.fine_detritus += OrganicMass::plant(trimmed_biomass_g);
                 self.push_event(
                     EventSeverity::Info,
                     EventKind::CycleProgressing,
@@ -971,8 +971,11 @@ impl Engine {
                 None
             }
             PlayerAction::SiphonDetritus { fraction } => {
-                self.state.detritus.particulate_organics_g_total *= 1.0 - fraction;
-                self.state.detritus.fine_detritus_g_total *= 1.0 - fraction;
+                self.state
+                    .detritus
+                    .particulate_organics
+                    .take_fraction(fraction);
+                self.state.detritus.fine_detritus.take_fraction(fraction);
                 None
             }
             PlayerAction::CleanFilter { intensity } => {
@@ -1002,7 +1005,7 @@ impl Engine {
                 self.state.microbe.ammonia_oxidizer_biomass_g -= removed_aob;
                 self.state.microbe.nitrite_oxidizer_biomass_g -= removed_nob;
                 self.state.microbe.comammox_biomass_g -= removed_comammox;
-                route_live_biomass_to_dissolved_organics(
+                systems::nitrogen_cycle::route_live_biomass_to_dissolved_organics(
                     &mut self.state,
                     removed_decomposer + removed_aob + removed_nob + removed_comammox,
                 );
@@ -1017,7 +1020,7 @@ impl Engine {
             PlayerAction::AddShrimp { count } => {
                 self.state.animal.adult.receive_entrants(
                     count,
-                    0.0,
+                    OrganicMass::default(),
                     crate::types::biology::DEFAULT_STAGE_CONDITION_INDEX,
                 );
                 self.state.animal.inter_molt_timer_days = self.state.animal.adult.molt_timer_days;
@@ -1026,11 +1029,10 @@ impl Engine {
             PlayerAction::RemoveShrimp { count } => {
                 // Export proportional share of adult reserve with removed shrimp.
                 let adults_before_removal = self.state.animal.adult.count;
-                if adults_before_removal > 0 && self.state.animal.adult.reserve_g > f64::EPSILON {
+                if adults_before_removal > 0 {
                     let removed_frac = f64::from(count.min(adults_before_removal))
                         / f64::from(adults_before_removal);
-                    self.state.animal.adult.reserve_g -=
-                        self.state.animal.adult.reserve_g * removed_frac;
+                    self.state.animal.adult.reserve.take_fraction(removed_frac);
                 }
                 self.state.animal.adult.count = self.state.animal.adult.count.saturating_sub(count);
                 // Preserve berried_females_count <= adult.count (also trims egg cohorts)
@@ -1176,18 +1178,6 @@ fn enforce_tracked_tick_budget_guard(tick: &TickBudgetRecord) -> Result<(), SimE
     }
 
     Ok(())
-}
-
-fn route_live_biomass_to_dissolved_organics(state: &mut TankState, biomass_g: f64) {
-    if biomass_g <= f64::EPSILON {
-        return;
-    }
-
-    let n_to_c_ratio = state.process_params.feed_n_to_c_ratio;
-    state.water.dissolved_organic_nitrogen_mg_n_total +=
-        live_biomass_nitrogen_mg(biomass_g, n_to_c_ratio);
-    state.water.dissolved_organic_carbon_mg_c_total +=
-        live_biomass_carbon_mg(biomass_g, n_to_c_ratio);
 }
 
 fn filter_cleaning_decomposer_setback_factor(kind: HabitatKind) -> f64 {
