@@ -995,7 +995,7 @@ fn egg_development(state: &mut TankState) {
 
     // Successful hatches produce juveniles
     if total_successful > 0 {
-        state.animal.juvenile.receive_entrants(
+        state.detritus.fine_detritus += state.animal.juvenile.receive_entrants(
             total_successful * effective_clutch_size,
             OrganicMass::default(),
             state.animal.adult.condition_index,
@@ -1138,10 +1138,11 @@ fn juvenile_to_subadult(state: &mut TankState) {
 
     state.animal.juvenile.count -= funded_maturing;
     state.animal.juvenile.clamp_maturation_accum_to_count();
-    state
-        .animal
-        .sub_adult
-        .receive_entrants(funded_maturing, reserve_transfer, incoming_condition);
+    state.detritus.fine_detritus += state.animal.sub_adult.receive_entrants(
+        funded_maturing,
+        reserve_transfer,
+        incoming_condition,
+    );
 }
 
 /// Sub-adult -> adult stage transition.
@@ -1202,10 +1203,11 @@ fn subadult_to_adult(state: &mut TankState) {
 
     state.animal.sub_adult.count -= funded_maturing;
     state.animal.sub_adult.clamp_maturation_accum_to_count();
-    state
-        .animal
-        .adult
-        .receive_entrants(funded_maturing, reserve_transfer, incoming_condition);
+    state.detritus.fine_detritus +=
+        state
+            .animal
+            .adult
+            .receive_entrants(funded_maturing, reserve_transfer, incoming_condition);
 }
 
 fn mortality(state: &mut TankState) {

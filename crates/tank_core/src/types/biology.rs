@@ -135,25 +135,27 @@ impl StageCohort {
     ///
     /// Empty stages are re-seeded from the incoming animals so stale reserve,
     /// condition, or maturation state cannot leak into newly recruited shrimp.
+    /// Return any displaced reserve for routing to fine detritus.
+    #[must_use]
     pub fn receive_entrants(
         &mut self,
         incoming_count: u32,
         incoming_reserve: OrganicMass,
         incoming_condition_index: f64,
-    ) {
+    ) -> OrganicMass {
         if incoming_count == 0 {
-            return;
+            return OrganicMass::default();
         }
 
         let incoming_condition_index = incoming_condition_index.clamp(0.0, 1.0);
         let previous_count = self.count;
         if previous_count == 0 {
             self.count = incoming_count;
-            self.reserve = incoming_reserve;
+            let displaced = std::mem::replace(&mut self.reserve, incoming_reserve);
             self.condition_index = incoming_condition_index;
             self.maturation_accum = 0.0;
             self.molt_timer_days = 0.0;
-            return;
+            return displaced;
         }
 
         let total_count = previous_count.saturating_add(incoming_count);
@@ -162,6 +164,7 @@ impl StageCohort {
         self.condition_index = ((f64::from(previous_count) * self.condition_index)
             + (f64::from(incoming_count) * incoming_condition_index))
             / f64::from(total_count);
+        OrganicMass::default()
     }
 
     pub fn clamp_maturation_accum_to_count(&mut self) {
