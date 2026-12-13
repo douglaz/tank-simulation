@@ -48,3 +48,46 @@ fn vs08_stocking_density_crash() -> Result<(), Box<dyn std::error::Error>> {
 fn validation_suite_summary() {
     tank_harness::validation_suite::validation_suite_summary();
 }
+
+/// Default calibration observations and bounds captured at 52f3d4b. Compare
+/// every field while excluding timestamps and run-local artifact paths.
+#[test]
+fn w0_behavior_neutral() -> Result<(), Box<dyn std::error::Error>> {
+    use tank_harness::calibration::CheckStatus;
+    let baseline: Vec<serde_json::Value> = serde_json::from_str(include_str!("w0_baseline.json"))?;
+    let report = tank_harness::validation_suite::run_calibration_suite("default")?;
+    assert_eq!(report.scenarios.len(), 8);
+    let mut expected = baseline.iter();
+    for scenario in report.scenarios {
+        for checkpoint in scenario.checkpoints {
+            for field in checkpoint.fields {
+                let row = expected.next().expect("unexpected calibration field");
+                let actual = field.observed.expect("finite observation");
+                let reference = row[8].as_f64().unwrap();
+                assert_eq!(
+                    &serde_json::json!([
+                        scenario.scenario_id,
+                        scenario.status,
+                        checkpoint.label,
+                        checkpoint.status,
+                        field.field,
+                        field.status,
+                        field.envelope_min,
+                        field.envelope_max,
+                        reference
+                    ]),
+                    row
+                );
+                assert_ne!(field.status, CheckStatus::Fail);
+                assert!(field.envelope_min.is_none_or(|min| actual >= min));
+                assert!(field.envelope_max.is_none_or(|max| actual <= max));
+                assert!(
+                    (actual - reference).abs() <= (1e-9 * reference.abs()).max(1e-12),
+                    "observed {actual} for {row}"
+                );
+            }
+        }
+    }
+    assert!(expected.next().is_none(), "missing calibration fields");
+    Ok(())
+}
