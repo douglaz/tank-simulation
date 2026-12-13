@@ -192,8 +192,8 @@ fn grazing_fixture() -> TankState {
     // Ample periphyton for grazing
     state.algae.set_periphyton_total(5.0);
     // Start with no fine detritus so we can verify feces production
-    state.detritus.particulate_organics_g_total = 0.0;
-    state.detritus.fine_detritus_g_total = 0.0;
+    state.detritus.particulate_organics = Default::default();
+    state.detritus.fine_detritus = Default::default();
     state.detritus.dissolved_feed_residue_g_total = 0.0;
 
     // Stock shrimp
@@ -246,7 +246,7 @@ fn closed_system_grazing_conserves_n_and_c() -> Result<(), SimError> {
     let state = grazing_fixture();
     let initial_periphyton = state.algae.periphyton_biomass_g;
     let initial_tan = state.water.ammonia_total_mg_n_total;
-    let initial_fine_detritus = state.detritus.fine_detritus_g_total;
+    let initial_fine_detritus = state.detritus.fine_detritus_g_total();
 
     let mut engine = Engine::from_parts(state, vec![]);
     enable_tracing(&mut engine);
@@ -265,9 +265,9 @@ fn closed_system_grazing_conserves_n_and_c() -> Result<(), SimError> {
         after.water.ammonia_total_mg_n_total
     );
     assert!(
-        after.detritus.fine_detritus_g_total > initial_fine_detritus,
+        after.detritus.fine_detritus_g_total() > initial_fine_detritus,
         "fine detritus should increase from feces: before={initial_fine_detritus}, after={}",
-        after.detritus.fine_detritus_g_total
+        after.detritus.fine_detritus_g_total()
     );
 
     // Conservation: N and C flat within tolerance.
@@ -323,7 +323,7 @@ fn feeding_fixture() -> TankState {
 
     // Pre-load feed into particulate organics (already inside the system
     // before the budget snapshot, avoiding external-input accounting).
-    state.detritus.particulate_organics_g_total += 0.5;
+    state.detritus.particulate_organics += tank_core::OrganicMass::from_grams(0.5, 0.16);
 
     close_gas_exchange(&mut state);
     disable_dic_shortcuts(&mut state);
@@ -353,7 +353,7 @@ fn feeding_fixture() -> TankState {
 #[test]
 fn closed_system_feeding_conserves_n_and_c() -> Result<(), SimError> {
     let state = feeding_fixture();
-    let initial_particulate = state.detritus.particulate_organics_g_total;
+    let initial_particulate = state.detritus.particulate_organics_g_total();
     let mut engine = Engine::from_parts(state, vec![]);
     enable_tracing(&mut engine);
     let result = step_and_inspect_or_dump("feeding", &mut engine, 120)?;
@@ -362,11 +362,11 @@ fn closed_system_feeding_conserves_n_and_c() -> Result<(), SimError> {
     assert_or_dump(
         "feeding",
         &engine,
-        after.detritus.particulate_organics_g_total < initial_particulate,
+        after.detritus.particulate_organics_g_total() < initial_particulate,
         || {
             format!(
                 "feed should leave particulate organics: before={initial_particulate}, after={}",
-                after.detritus.particulate_organics_g_total
+                after.detritus.particulate_organics_g_total()
             )
         },
     );
@@ -589,8 +589,8 @@ fn trim_fixture() -> TankState {
     state.animal.adult.count = 0;
     state.animal.juvenile.count = 0;
     state.animal.berried_females_count = 0;
-    state.detritus.particulate_organics_g_total = 0.0;
-    state.detritus.fine_detritus_g_total = 0.0;
+    state.detritus.particulate_organics = Default::default();
+    state.detritus.fine_detritus = Default::default();
     state.detritus.dissolved_feed_residue_g_total = 0.0;
 
     state.reseed_stability_tracker();
@@ -697,7 +697,7 @@ fn trim_and_leave_conserves_n_and_c() -> Result<(), SimError> {
     let state = trim_fixture();
     let initial_total_n = state.total_nitrogen();
     let initial_total_c = state.total_carbon();
-    let initial_fine_detritus = state.detritus.fine_detritus_g_total;
+    let initial_fine_detritus = state.detritus.fine_detritus_g_total();
     let fraction = 0.25;
 
     let mut engine = Engine::from_parts(state, vec![]);
@@ -727,11 +727,11 @@ fn trim_and_leave_conserves_n_and_c() -> Result<(), SimError> {
     assert_or_dump(
         label,
         &engine,
-        engine.full_state().detritus.fine_detritus_g_total > initial_fine_detritus,
+        engine.full_state().detritus.fine_detritus_g_total() > initial_fine_detritus,
         || {
             format!(
                 "fine detritus should increase from cuttings: before={initial_fine_detritus}, after={}",
-                engine.full_state().detritus.fine_detritus_g_total
+                engine.full_state().detritus.fine_detritus_g_total()
             )
         },
     );
@@ -807,8 +807,8 @@ fn water_change_fixture() -> TankState {
     state.animal.adult.count = 0;
     state.animal.juvenile.count = 0;
     state.animal.berried_females_count = 0;
-    state.detritus.particulate_organics_g_total = 0.0;
-    state.detritus.fine_detritus_g_total = 0.0;
+    state.detritus.particulate_organics = Default::default();
+    state.detritus.fine_detritus = Default::default();
     state.detritus.dissolved_feed_residue_g_total = 0.0;
     for layer in &mut state.substrate_layers {
         layer.nutrient_store_mg_n_total = 0.0;

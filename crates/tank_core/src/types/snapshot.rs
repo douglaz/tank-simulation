@@ -347,8 +347,8 @@ impl TankSnapshot {
             suspended_algae_biomass_g: state.algae.suspended_biomass_g,
             periphyton_biomass_g: state.algae.periphyton_biomass_g,
             algae_nuisance_index: state.algae.nuisance_index,
-            detritus_particulate_g_total: state.detritus.particulate_organics_g_total,
-            detritus_fine_g_total: state.detritus.fine_detritus_g_total,
+            detritus_particulate_g_total: state.detritus.particulate_organics_g_total(),
+            detritus_fine_g_total: state.detritus.fine_detritus_g_total(),
             substrate_nutrient_remaining_mg_n_total: state
                 .substrate_layers
                 .iter()

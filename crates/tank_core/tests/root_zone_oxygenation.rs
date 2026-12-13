@@ -50,8 +50,8 @@ fn make_rol_test_state(seed: SimSeed, rooted_biomass_g: f64) -> TankState {
     state.water.ammonia_total_mg_n_total = 5.0 * vol;
     state.water.dissolved_organic_carbon_mg_c_total = 12.0 * vol;
     state.water.dissolved_organic_nitrogen_mg_n_total = 1.5 * vol;
-    state.detritus.particulate_organics_g_total = 1.5;
-    state.detritus.fine_detritus_g_total = 0.8;
+    state.detritus.particulate_organics = tank_core::OrganicMass::from_grams(1.5, 0.16);
+    state.detritus.fine_detritus = tank_core::OrganicMass::from_grams(0.8, 0.16);
 
     // Disable plant growth/respiration so biomass stays fixed
     state

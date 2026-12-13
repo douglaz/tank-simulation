@@ -181,8 +181,8 @@ fn limiter_correctness_no_negative_pools() -> Result<(), tank_core::SimError> {
     assert!(s.water.nitrate_mg_n_total >= 0.0);
     assert!(s.water.dissolved_oxygen_mg_total >= 0.0);
     assert!(s.water.alkalinity_meq_total >= 0.0);
-    assert!(s.detritus.particulate_organics_g_total >= 0.0);
-    assert!(s.detritus.fine_detritus_g_total >= 0.0);
+    assert!(s.detritus.particulate_organics_g_total() >= 0.0);
+    assert!(s.detritus.fine_detritus_g_total() >= 0.0);
     assert!(s.detritus.dissolved_feed_residue_g_total >= 0.0);
     assert!(s.water.dissolved_organic_carbon_mg_c_total >= 0.0);
     assert!(s.water.dissolved_organic_nitrogen_mg_n_total >= 0.0);
@@ -218,8 +218,11 @@ fn siphon_detritus_reduces_cycling_pressure() -> Result<(), tank_core::SimError>
 
     // Siphoned tank should have lower detritus
     assert!(
-        siphoned.full_state().detritus.particulate_organics_g_total
-            < control.full_state().detritus.particulate_organics_g_total,
+        siphoned
+            .full_state()
+            .detritus
+            .particulate_organics_g_total()
+            < control.full_state().detritus.particulate_organics_g_total(),
         "Siphoning should reduce particulate detritus"
     );
 
@@ -603,8 +606,8 @@ fn concentration_kinetics_are_volume_independent() {
         state.hardware.filter.flow_lph = vol * 10.0;
 
         // No detritus — feed leaching/dissolution do not confound the test.
-        state.detritus.particulate_organics_g_total = 0.0;
-        state.detritus.fine_detritus_g_total = 0.0;
+        state.detritus.particulate_organics = Default::default();
+        state.detritus.fine_detritus = Default::default();
         state.detritus.dissolved_feed_residue_g_total = 0.0;
 
         state
@@ -826,8 +829,8 @@ fn concentration_kinetics_volume_independent_extreme_scales() {
         state.hardware.filter.enabled = true;
         state.hardware.filter.flow_lph = vol * 10.0;
 
-        state.detritus.particulate_organics_g_total = 0.0;
-        state.detritus.fine_detritus_g_total = 0.0;
+        state.detritus.particulate_organics = Default::default();
+        state.detritus.fine_detritus = Default::default();
         state.detritus.dissolved_feed_residue_g_total = 0.0;
 
         state
@@ -1117,8 +1120,8 @@ fn per_guild_monod_uses_concentration_not_total() -> Result<(), tank_core::SimEr
         state.hardware.filter.enabled = true;
         state.hardware.filter.flow_lph = 100.0;
 
-        state.detritus.particulate_organics_g_total = 0.0;
-        state.detritus.fine_detritus_g_total = 0.0;
+        state.detritus.particulate_organics = Default::default();
+        state.detritus.fine_detritus = Default::default();
         state.detritus.dissolved_feed_residue_g_total = 0.0;
 
         state

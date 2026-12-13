@@ -63,7 +63,7 @@ fn breeding_fixture(seed: SimSeed) -> TankState {
     // Moderate population, well-conditioned adults
     state.animal.adult.count = 10;
     state.animal.adult.condition_index = 0.8;
-    state.animal.adult.reserve_g = 5.0;
+    state.animal.adult.reserve = tank_core::OrganicMass::from_grams(5.0, 0.16);
     state.animal.molt_stress_index = 0.1;
     state.animal.reproductive_readiness_index = 0.8;
 
@@ -397,19 +397,22 @@ fn test_density_reduces_per_capita_breeding() -> Result<(), SimError> {
     let low_count = (2.0 * vol_l).round() as u32;
     let mut low_state = breeding_fixture(SimSeed(8004));
     low_state.animal.adult.count = low_count;
-    low_state.animal.adult.reserve_g = f64::from(low_count) * 0.5;
+    low_state.animal.adult.reserve =
+        tank_core::OrganicMass::from_grams(f64::from(low_count) * 0.5, 0.16);
 
     // Medium density: ~8/L
     let med_count = (8.0 * vol_l).round() as u32;
     let mut med_state = breeding_fixture(SimSeed(8004));
     med_state.animal.adult.count = med_count;
-    med_state.animal.adult.reserve_g = f64::from(med_count) * 0.5;
+    med_state.animal.adult.reserve =
+        tank_core::OrganicMass::from_grams(f64::from(med_count) * 0.5, 0.16);
 
     // High density: ~15/L
     let high_count = (15.0 * vol_l).round() as u32;
     let mut high_state = breeding_fixture(SimSeed(8004));
     high_state.animal.adult.count = high_count;
-    high_state.animal.adult.reserve_g = f64::from(high_count) * 0.5;
+    high_state.animal.adult.reserve =
+        tank_core::OrganicMass::from_grams(f64::from(high_count) * 0.5, 0.16);
 
     let mut low_engine = Engine::from_parts(low_state, vec![]);
     let mut med_engine = Engine::from_parts(med_state, vec![]);
@@ -617,7 +620,7 @@ fn test_egg_dropping_from_sudden_change() -> Result<(), SimError> {
 fn test_high_density_berried_events_report_density_cause() -> Result<(), SimError> {
     let mut state = breeding_fixture(SimSeed(8010));
     state.animal.adult.count = 20;
-    state.animal.adult.reserve_g = 10.0;
+    state.animal.adult.reserve = tank_core::OrganicMass::from_grams(10.0, 0.16);
     state.animal.adult.condition_index = 0.9;
     state.animal.reproductive_readiness_index = 1.0;
     state.process_params.shrimp_condition_smoothing = 0.0;
@@ -660,7 +663,7 @@ fn test_high_density_berried_events_report_density_cause() -> Result<(), SimErro
 fn test_density_suppression_applies_immediately_to_spawning() -> Result<(), SimError> {
     let mut low_density = breeding_fixture_with_volume(SimSeed(8017), 10.0);
     low_density.animal.adult.count = 10;
-    low_density.animal.adult.reserve_g = 5.0;
+    low_density.animal.adult.reserve = tank_core::OrganicMass::from_grams(5.0, 0.16);
     low_density.animal.adult.condition_index = 1.0;
     low_density.animal.molt_stress_index = 0.0;
     low_density.animal.reproductive_readiness_index = 1.0;
@@ -674,7 +677,7 @@ fn test_density_suppression_applies_immediately_to_spawning() -> Result<(), SimE
 
     let mut high_density = low_density.clone();
     high_density.animal.adult.count = 150;
-    high_density.animal.adult.reserve_g = 75.0;
+    high_density.animal.adult.reserve = tank_core::OrganicMass::from_grams(75.0, 0.16);
 
     let low_eligible = ((0.5 * f64::from(low_density.animal.adult.count))
         - f64::from(low_density.animal.berried_females_count))
@@ -711,7 +714,7 @@ fn test_density_suppression_applies_immediately_to_spawning() -> Result<(), SimE
 fn test_mineral_suppression_is_applied_once_in_spawning() {
     let mut state = breeding_fixture_with_volume(SimSeed(8018), 120.0);
     state.animal.adult.count = 100;
-    state.animal.adult.reserve_g = 50.0;
+    state.animal.adult.reserve = tank_core::OrganicMass::from_grams(50.0, 0.16);
     state.animal.adult.condition_index = 1.0;
     state.animal.molt_stress_index = 0.0;
     state.process_params.shrimp_base_mortality_per_day = 0.0;
@@ -865,7 +868,7 @@ fn test_all_reproduction_factors_are_named_parameters() -> Result<(), SimError> 
     // Density threshold knobs should change readiness under the same crowding.
     let mut density_strict = breeding_fixture_with_volume(SimSeed(8009), 10.0);
     density_strict.animal.adult.count = 120;
-    density_strict.animal.adult.reserve_g = 60.0;
+    density_strict.animal.adult.reserve = tank_core::OrganicMass::from_grams(60.0, 0.16);
     density_strict.animal.adult.condition_index = 1.0;
     density_strict.animal.reproductive_readiness_index = 0.8;
     density_strict.animal.molt_stress_index = 0.0;
@@ -1282,7 +1285,7 @@ fn test_extracted_reproduction_tuning_parameters_change_behavior() {
     oxygen_easy.shrimp_params.hatch_success_base = 1.0;
     oxygen_easy.shrimp_params.base_clutch_size = 4;
     oxygen_easy.animal.adult.condition_index = 1.0;
-    oxygen_easy.animal.adult.reserve_g = 100.0;
+    oxygen_easy.animal.adult.reserve = tank_core::OrganicMass::from_grams(100.0, 0.16);
     oxygen_easy.water.dissolved_oxygen_mg_total = 4.0 * oxygen_easy.water_volume_l();
     oxygen_easy.shrimp_params.egg_oxygen_reference_mg_l = 4.0;
 
@@ -1302,7 +1305,7 @@ fn test_extracted_reproduction_tuning_parameters_change_behavior() {
     // Full-clutch threshold should tune clutch size for middling-condition adults.
     let mut relaxed_clutch = breeding_fixture(SimSeed(8021));
     relaxed_clutch.animal.adult.condition_index = 0.6;
-    relaxed_clutch.animal.adult.reserve_g = 100.0;
+    relaxed_clutch.animal.adult.reserve = tank_core::OrganicMass::from_grams(100.0, 0.16);
     relaxed_clutch.animal.berried_females_count = 6;
     relaxed_clutch.animal.egg_cohorts = vec![EggCohort {
         count: 6,
@@ -1340,7 +1343,7 @@ fn test_mature_stable_tank_breeds_well() -> Result<(), SimError> {
     state.process_params.shrimp_stress_mortality_scale = 0.0;
     // Good initial population
     state.animal.adult.count = 20;
-    state.animal.adult.reserve_g = 10.0;
+    state.animal.adult.reserve = tank_core::OrganicMass::from_grams(10.0, 0.16);
     state.animal.adult.condition_index = 0.85;
     state.animal.reproductive_readiness_index = 0.85;
     // Fast reproduction timing
@@ -1438,7 +1441,7 @@ fn test_neglected_tank_breeding_stalls() -> Result<(), SimError> {
     baseline_state.process_params.shrimp_base_mortality_per_day = 0.002;
     baseline_state.process_params.shrimp_stress_mortality_scale = 0.15;
     baseline_state.animal.adult.count = 15;
-    baseline_state.animal.adult.reserve_g = 8.0;
+    baseline_state.animal.adult.reserve = tank_core::OrganicMass::from_grams(8.0, 0.16);
     baseline_state.animal.adult.condition_index = 0.8;
     baseline_state.shrimp_params.base_spawn_rate = 0.12;
     baseline_state.shrimp_params.egg_duration_days = 21;

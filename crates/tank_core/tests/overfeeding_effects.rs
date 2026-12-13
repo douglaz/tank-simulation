@@ -82,5 +82,5 @@ fn configured_state(seed: SimSeed) -> tank_core::TankState {
 }
 
 fn total_detritus_g(state: &tank_core::TankState) -> f64 {
-    state.detritus.particulate_organics_g_total + state.detritus.fine_detritus_g_total
+    state.detritus.particulate_organics_g_total() + state.detritus.fine_detritus_g_total()
 }

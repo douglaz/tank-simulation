@@ -71,7 +71,7 @@ pub struct ProcessParams {
     pub feed_leach_rate_per_hour: f64,
     /// Fraction of fine detritus that dissolves to DOC/DON per hour.
     pub fine_detritus_dissolution_rate_per_hour: f64,
-    /// N:C mass ratio in feed/detritus (mg N per mg C).
+    /// N:C mass ratio in new feed (mg N per mg C).
     pub feed_n_to_c_ratio: f64,
 
     // -- Decomposer mineralization --
@@ -272,12 +272,7 @@ pub struct ProcessParams {
     pub shrimp_condition_smoothing: f64,
 
     // -- Shrimp feeding pathway fractions (consumer routing contract) --
-    // Phase-1 simplification: one shared food-quality assumption for periphyton
-    // and fine detritus. Both are treated as generic organic matter with the
-    // same N:C ratio (feed_n_to_c_ratio). This is acceptable because
-    // periphyton and fine detritus in a shrimp tank have broadly similar
-    // elemental composition at the resolution of this model.
-    //
+    // Apply the same fractions to each element of the ingested mixture.
     // Routing contract:
     //   ingested = feces + assimilated
     //   assimilated = respired + excreted + retained

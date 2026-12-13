@@ -271,7 +271,7 @@ fn shrimp_hatched_event_has_cause_codes() -> Result<(), tank_core::SimError> {
 
     state.animal.adult.count = 6;
     state.animal.adult.condition_index = 0.95;
-    state.animal.adult.reserve_g = 1.0;
+    state.animal.adult.reserve = tank_core::OrganicMass::from_grams(1.0, 0.16);
     state.animal.berried_females_count = 2;
     state.animal.egg_progress_days = 20.0;
     state.animal.egg_cohorts = vec![EggCohort {
@@ -329,7 +329,7 @@ fn shrimp_hatched_event_reports_limiting_causes_when_suppressed() -> Result<(), 
 
     state.animal.adult.count = 12;
     state.animal.adult.condition_index = 0.95;
-    state.animal.adult.reserve_g = 4.0;
+    state.animal.adult.reserve = tank_core::OrganicMass::from_grams(4.0, 0.16);
     state.animal.berried_females_count = 6;
     state.animal.egg_progress_days = 20.0;
     state.animal.egg_cohorts = vec![EggCohort {
@@ -479,7 +479,7 @@ fn molt_stress_warning_reports_low_temperature() -> Result<(), tank_core::SimErr
 
     state.animal.adult.count = 10;
     state.animal.adult.condition_index = 0.95;
-    state.animal.adult.reserve_g = 0.05;
+    state.animal.adult.reserve = tank_core::OrganicMass::from_grams(0.05, 0.16);
     state.animal.molt_stress_index = 0.65;
     state.animal.inter_molt_timer_days = 0.0;
     state.animal.adult.molt_timer_days =

@@ -337,8 +337,8 @@ fn run_probe_biofilter_scaling_bigger_media_higher_capacity_lower_reduced_n_with
         state.animal.adult.count = 0;
         state.animal.sub_adult.count = 0;
         state.animal.juvenile.count = 0;
-        state.detritus.particulate_organics_g_total = 0.0;
-        state.detritus.fine_detritus_g_total = 0.0;
+        state.detritus.particulate_organics = Default::default();
+        state.detritus.fine_detritus = Default::default();
         state.detritus.dissolved_feed_residue_g_total = 0.0;
         state.process_params.feed_leach_rate_per_hour = 0.0;
         state.process_params.decomposer_vmax_per_hour = 0.0;
@@ -1107,8 +1107,8 @@ fn run_probe_substrate_redox_denitrification_with_suffix(
         state.process_params.feed_leach_rate_per_hour = 0.0;
         state.process_params.decomposer_vmax_per_hour = 0.0;
         state.process_params.fine_detritus_dissolution_rate_per_hour = 0.02;
-        state.detritus.particulate_organics_g_total = 0.0;
-        state.detritus.fine_detritus_g_total = 0.5;
+        state.detritus.particulate_organics = Default::default();
+        state.detritus.fine_detritus = tank_core::OrganicMass::from_grams(0.5, 0.16);
         state
             .process_params
             .plant_photosynthesis_o2_mg_per_g_per_hour = 0.0;

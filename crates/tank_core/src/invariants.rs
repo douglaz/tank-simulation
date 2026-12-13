@@ -108,14 +108,11 @@ fn validate_invariants_inner(state: &TankState) -> Result<(), SimError> {
     check_non_negative("bicarbonate_mg_total", state.water.bicarbonate_mg_total)?;
     check_non_negative("chloride_mg_total", state.water.chloride_mg_total)?;
     check_non_negative("sulfate_mg_total", state.water.sulfate_mg_total)?;
-    check_non_negative(
-        "particulate_organics_g_total",
-        state.detritus.particulate_organics_g_total,
+    check_organic(
+        "detritus.particulate_organics",
+        state.detritus.particulate_organics,
     )?;
-    check_non_negative(
-        "fine_detritus_g_total",
-        state.detritus.fine_detritus_g_total,
-    )?;
+    check_organic("detritus.fine_detritus", state.detritus.fine_detritus)?;
     check_non_negative(
         "dissolved_feed_residue_g_total",
         state.detritus.dissolved_feed_residue_g_total,
@@ -186,20 +183,18 @@ fn validate_invariants_inner(state: &TankState) -> Result<(), SimError> {
             value: state.geometry.fill_height_cm,
         });
     }
-    check_non_negative("animal.adult.reserve_g", state.animal.adult.reserve_g)?;
+    check_organic("microfauna.reserve", state.microfauna.reserve)?;
+    check_organic("animal.adult.reserve", state.animal.adult.reserve)?;
     check_non_negative(
         "animal.adult.molt_timer_days",
         state.animal.adult.molt_timer_days,
     )?;
-    check_non_negative(
-        "animal.sub_adult.reserve_g",
-        state.animal.sub_adult.reserve_g,
-    )?;
+    check_organic("animal.sub_adult.reserve", state.animal.sub_adult.reserve)?;
     check_non_negative(
         "animal.sub_adult.molt_timer_days",
         state.animal.sub_adult.molt_timer_days,
     )?;
-    check_non_negative("animal.juvenile.reserve_g", state.animal.juvenile.reserve_g)?;
+    check_organic("animal.juvenile.reserve", state.animal.juvenile.reserve)?;
     check_non_negative(
         "animal.juvenile.molt_timer_days",
         state.animal.juvenile.molt_timer_days,
@@ -703,6 +698,13 @@ fn normalized_non_negative_if_finite(value: f64) -> f64 {
     } else {
         value
     }
+}
+
+fn check_organic(field: &'static str, pool: crate::OrganicMass) -> Result<(), SimError> {
+    for amount in [pool.n_mg, pool.c_mg, pool.p_mg] {
+        check_non_negative(field, amount)?;
+    }
+    Ok(())
 }
 
 fn check_non_negative(field: &'static str, value: f64) -> Result<(), SimError> {

@@ -1,7 +1,5 @@
 use crate::systems::chemistry::resolve_carbonate_state;
-use crate::types::{
-    plant_carbon_mg, plant_nitrogen_mg, PlantGuild, TankState, PLANT_N_MG_PER_G_BIOMASS,
-};
+use crate::types::{plant_carbon_mg, PlantGuild, TankState, PLANT_N_MG_PER_G_BIOMASS};
 
 const PLANT_P_MG_PER_G_GROWTH: f64 = 4.0;
 
@@ -395,7 +393,7 @@ fn remove_substrate_pool(state: &mut TankState, target_mg: f64, is_nitrogen: boo
 /// same downstream dissolution -> mineralization path.
 /// See docs/MASS_FLOW.md, section 9.
 fn route_plant_loss_to_fine_detritus(state: &mut TankState, biomass_g: f64) {
-    state.detritus.fine_detritus_g_total += plant_detrital_mass_g(biomass_g);
+    state.detritus.fine_detritus += crate::OrganicMass::plant(biomass_g);
 }
 
 fn clamp_partitioned_losses(
@@ -415,14 +413,6 @@ fn clamp_partitioned_losses(
     let realized_primary_loss_g = realized_total_loss_g * (primary_loss_g / requested_total_loss_g);
     let realized_secondary_loss_g = realized_total_loss_g - realized_primary_loss_g;
     (realized_primary_loss_g, realized_secondary_loss_g)
-}
-
-pub(crate) fn plant_detrital_mass_g(biomass_g: f64) -> f64 {
-    if biomass_g <= f64::EPSILON {
-        return 0.0;
-    }
-
-    (plant_nitrogen_mg(biomass_g) + plant_carbon_mg(biomass_g)) / 1000.0
 }
 
 fn half_saturation(value: f64, half_sat: f64) -> f64 {

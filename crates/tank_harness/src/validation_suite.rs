@@ -882,7 +882,7 @@ fn breeding_state(seed: SimSeed, temp_c: f64) -> TankState {
     state.animal.set_population_condition_index(0.85);
     state.animal.molt_stress_index = 0.0;
     state.animal.reproductive_readiness_index = 0.85;
-    state.animal.adult.reserve_g = 10.0;
+    state.animal.adult.reserve = tank_core::OrganicMass::from_grams(10.0, 0.16);
     state.animal.last_molt_success = true;
 
     state.process_params = ProcessParams::default();
@@ -1184,7 +1184,7 @@ fn run_vs07_nitrate_removal() -> Result<ProbeResult, Box<dyn std::error::Error>>
     let prepare_vs07_biology = |state: &mut TankState| {
         normalize_fast_stems(state, 18.0);
         state.microbe.decomposer_biomass_g = 8.0;
-        state.detritus.fine_detritus_g_total = 2.0;
+        state.detritus.fine_detritus = tank_core::OrganicMass::from_grams(2.0, 0.16);
         state.microfauna.population_index = 0.8;
         state.algae.set_periphyton_total(4.0);
         state.algae.suspended_biomass_g = 0.4;
@@ -2101,7 +2101,7 @@ fn calibrate_vs07(parameter_variant: &str) -> Result<ScenarioRow, Box<dyn Error>
     let prepare_vs07_biology = |state: &mut TankState| {
         normalize_fast_stems(state, 18.0);
         state.microbe.decomposer_biomass_g = 8.0;
-        state.detritus.fine_detritus_g_total = 2.0;
+        state.detritus.fine_detritus = tank_core::OrganicMass::from_grams(2.0, 0.16);
         state.microfauna.population_index = 0.8;
         state.algae.set_periphyton_total(4.0);
         state.algae.suspended_biomass_g = 0.4;

@@ -42,7 +42,7 @@ fn feeding_test_state() -> TankState {
 
     // Provide ample periphyton and detritus as food
     state.algae.set_periphyton_total(5.0);
-    state.detritus.fine_detritus_g_total = 2.0;
+    state.detritus.fine_detritus = tank_core::OrganicMass::from_grams(2.0, 0.16);
 
     // Stock shrimp
     state.animal.adult.count = 10;
@@ -108,7 +108,7 @@ fn feeding_generates_tan_and_dic_and_feces() -> Result<(), SimError> {
     let tan_before = state.water.ammonia_total_mg_n_total;
     let alk_before = state.water.alkalinity_meq_total;
     let dic_before = state.water.dissolved_inorganic_carbon_mg_c_total;
-    let detritus_before = state.detritus.fine_detritus_g_total;
+    let detritus_before = state.detritus.fine_detritus_g_total();
 
     let mut engine = Engine::from_parts(state, vec![]);
     // Run 24 hours (one full day cycle which includes shrimp feeding)
@@ -135,14 +135,14 @@ fn feeding_generates_tan_and_dic_and_feces() -> Result<(), SimError> {
     // Feces should add to detritus (net increase depends on whether dissolution is off)
     // With dissolution off, fecal output should be visible
     assert!(
-        after.detritus.fine_detritus_g_total != detritus_before,
+        after.detritus.fine_detritus_g_total() != detritus_before,
         "fine detritus should change from fecal output"
     );
     // Reserve should accumulate from retained share
     assert!(
-        after.animal.adult.reserve_g > 0.0,
+        after.animal.adult.reserve_g() > 0.0,
         "reserve should accumulate from feeding: got {}",
-        after.animal.adult.reserve_g
+        after.animal.adult.reserve_g()
     );
     Ok(())
 }
@@ -239,7 +239,7 @@ fn closed_system_shrimp_feeding_conserves_carbon() -> Result<(), SimError> {
 fn shrimp_mortality_transfers_reserve_to_detritus() -> Result<(), SimError> {
     let mut state = feeding_test_state();
     // Give shrimp a starting reserve
-    state.animal.adult.reserve_g = 0.05;
+    state.animal.adult.reserve = tank_core::OrganicMass::from_grams(0.05, 0.16);
 
     // Kill all shrimp by extreme stress
     // Lethal stress conditions
@@ -265,7 +265,7 @@ fn shrimp_mortality_transfers_reserve_to_detritus() -> Result<(), SimError> {
         "all shrimp should be dead"
     );
     // Reserve should be drained (all shrimp dead → proportional transfer emptied it)
-    assert_close(after.animal.adult.reserve_g, 0.0, 1e-9);
+    assert_close(after.animal.adult.reserve_g(), 0.0, 1e-9);
     // N and C should still be conserved
     let n_after = after.total_nitrogen();
     let c_after = after.total_carbon();

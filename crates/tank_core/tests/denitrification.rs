@@ -71,8 +71,8 @@ fn denitrifying_state(seed: SimSeed) -> TankState {
     state.process_params.feed_leach_rate_per_hour = 0.0;
     state.process_params.fine_detritus_dissolution_rate_per_hour = 0.0;
     state.process_params.decomposer_vmax_per_hour = 0.0;
-    state.detritus.particulate_organics_g_total = 0.0;
-    state.detritus.fine_detritus_g_total = 0.0;
+    state.detritus.particulate_organics = Default::default();
+    state.detritus.fine_detritus = Default::default();
 
     state
 }
@@ -150,8 +150,8 @@ fn long_horizon_denitrification_state(seed: SimSeed, active_denitrification: boo
         .process_params
         .denitrification_vmax_mg_n_per_l_per_hour = 0.25;
 
-    state.detritus.particulate_organics_g_total = 0.0;
-    state.detritus.fine_detritus_g_total = 0.5;
+    state.detritus.particulate_organics = Default::default();
+    state.detritus.fine_detritus = tank_core::OrganicMass::from_grams(0.5, 0.16);
 
     state.animal.adult.count = 0;
     state.animal.sub_adult.count = 0;

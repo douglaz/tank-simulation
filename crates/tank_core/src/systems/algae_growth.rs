@@ -1,10 +1,7 @@
 use crate::{
     systems::chemistry::resolve_carbonate_state,
     systems::events,
-    types::{
-        algae_carbon_mg, algae_detrital_mass_g, find_habitat, HabitatKind, TankState,
-        ALGAE_N_MG_PER_G_BIOMASS,
-    },
+    types::{algae_carbon_mg, find_habitat, HabitatKind, TankState, ALGAE_N_MG_PER_G_BIOMASS},
 };
 
 const ALGAE_P_MG_PER_G_GROWTH: f64 = 5.0;
@@ -387,7 +384,7 @@ fn consume_algae_nutrients(
 /// joining feed-derived waste in the same downstream dissolution ->
 /// mineralization path.  See docs/MASS_FLOW.md, section 9.
 fn route_algae_loss_to_fine_detritus(state: &mut TankState, biomass_g: f64) {
-    state.detritus.fine_detritus_g_total += algae_detrital_mass_g(biomass_g);
+    state.detritus.fine_detritus += crate::OrganicMass::algae(biomass_g);
 }
 
 fn half_saturation(value: f64, half_sat: f64) -> f64 {

@@ -47,8 +47,8 @@ fn active_budget_state(seed: SimSeed) -> TankState {
     state.water.dissolved_inorganic_carbon_mg_c_total = 300.0;
     state.water.dissolved_organic_carbon_mg_c_total = 32.0;
     state.water.dissolved_organic_nitrogen_mg_n_total = 5.5;
-    state.detritus.particulate_organics_g_total = 0.7;
-    state.detritus.fine_detritus_g_total = 0.45;
+    state.detritus.particulate_organics = tank_core::OrganicMass::from_grams(0.7, 0.16);
+    state.detritus.fine_detritus = tank_core::OrganicMass::from_grams(0.45, 0.16);
     state.detritus.dissolved_feed_residue_g_total = 0.2;
     state.algae.suspended_biomass_g = 0.35;
     state.algae.set_periphyton_total(0.55);
@@ -84,8 +84,8 @@ fn quiescent_budget_state(seed: SimSeed) -> TankState {
     state.animal.adult.count = 0;
     state.animal.juvenile.count = 0;
     state.animal.berried_females_count = 0;
-    state.detritus.particulate_organics_g_total = 0.0;
-    state.detritus.fine_detritus_g_total = 0.0;
+    state.detritus.particulate_organics = Default::default();
+    state.detritus.fine_detritus = Default::default();
     state.detritus.dissolved_feed_residue_g_total = 0.0;
     state.substrate_layers = vec![SubstrateLayerState {
         nutrient_store_mg_n_total: 18.0,

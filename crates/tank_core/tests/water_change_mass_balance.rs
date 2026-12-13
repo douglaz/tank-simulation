@@ -41,8 +41,8 @@ fn isolated_water_change_state(seed: SimSeed) -> TankState {
     state.animal.adult.count = 0;
     state.animal.juvenile.count = 0;
     state.animal.berried_females_count = 0;
-    state.detritus.particulate_organics_g_total = 0.0;
-    state.detritus.fine_detritus_g_total = 0.0;
+    state.detritus.particulate_organics = Default::default();
+    state.detritus.fine_detritus = Default::default();
     state.detritus.dissolved_feed_residue_g_total = 0.0;
     for layer in &mut state.substrate_layers {
         layer.nutrient_store_mg_n_total = 0.0;
@@ -283,7 +283,7 @@ fn unknown_source_profile_returns_error() -> Result<(), tank_core::SimError> {
 #[test]
 fn queued_unknown_profile_leaves_state_unchanged() -> Result<(), tank_core::SimError> {
     let mut state = TankState::new(SimSeed(600));
-    state.detritus.particulate_organics_g_total = 5.0;
+    state.detritus.particulate_organics = tank_core::OrganicMass::from_grams(5.0, 0.16);
     let before = state.clone();
 
     let mut engine = Engine::from_parts(
@@ -356,9 +356,9 @@ fn invalid_resolved_profile_returns_error_and_leaves_state_unchanged() -> Result
     );
     // Detritus should not have been modified (feed not applied)
     assert!(
-        (before.detritus.particulate_organics_g_total
-            - after.detritus.particulate_organics_g_total)
-            .abs()
+        (before.detritus.particulate_organics_g_total()
+            - after.detritus.particulate_organics_g_total())
+        .abs()
             < f64::EPSILON,
     );
 

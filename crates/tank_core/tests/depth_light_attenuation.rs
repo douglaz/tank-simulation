@@ -175,11 +175,11 @@ fn turbidity_reduces_algae_growth() {
     let mut clear = growth_state(SimSeed(9400), 22.0);
     clear.algae.suspended_biomass_g = 0.5;
     clear.algae.set_periphyton_total(0.0);
-    clear.detritus.fine_detritus_g_total = 0.0;
+    clear.detritus.fine_detritus = Default::default();
     clear.water.dissolved_organic_carbon_mg_c_total = 0.0;
 
     let mut turbid = clear.clone();
-    turbid.detritus.fine_detritus_g_total = 5.0;
+    turbid.detritus.fine_detritus = tank_core::OrganicMass::from_grams(5.0, 0.16);
     turbid.water.dissolved_organic_carbon_mg_c_total = 50.0;
 
     // Verify extinction coefficients differ.
@@ -322,7 +322,7 @@ fn extinction_coefficient_is_additive() {
     );
 
     let mut with_detritus = base.clone();
-    with_detritus.detritus.fine_detritus_g_total = 3.0;
+    with_detritus.detritus.fine_detritus = tank_core::OrganicMass::from_grams(3.0, 0.16);
     assert!(
         with_detritus.extinction_coefficient() > k_base,
         "adding detritus should increase k"

@@ -2,6 +2,7 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
+use super::OrganicMass;
 use crate::types::habitat::HabitatKind;
 use crate::types::substrate::SubstrateLayerState;
 
@@ -78,20 +79,18 @@ pub struct MicrobeState {
 pub struct MicrofaunaState {
     pub population_index: f64,
     pub grazing_pressure_index: f64,
-    /// Retained organic matter from consumer routing (organic matter grams).
+    /// Retained organic matter from consumer routing.
     /// Microfauna are index-based so this lightweight reserve pool serves as
     /// the explicit "retained" destination required by the routing contract.
-    #[serde(default)]
-    pub reserve_g: f64,
+    pub reserve: OrganicMass,
 }
 
 /// Per-stage cohort with its own count, reserve, condition, and maturation.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct StageCohort {
     pub count: u32,
-    /// Assimilated organic reserve (grams of organic matter) for this stage.
-    #[serde(default)]
-    pub reserve_g: f64,
+    /// Assimilated organic reserve for this stage.
+    pub reserve: OrganicMass,
     /// Condition index for this stage, in [0, 1].
     #[serde(default = "default_condition_index")]
     pub condition_index: f64,
@@ -113,7 +112,7 @@ impl Default for StageCohort {
     fn default() -> Self {
         Self {
             count: 0,
-            reserve_g: 0.0,
+            reserve: OrganicMass::default(),
             condition_index: DEFAULT_STAGE_CONDITION_INDEX,
             maturation_accum: 0.0,
             molt_timer_days: 0.0,
@@ -121,7 +120,17 @@ impl Default for StageCohort {
     }
 }
 
+impl MicrofaunaState {
+    pub fn reserve_g(&self) -> f64 {
+        self.reserve.dry_mass_g()
+    }
+}
+
 impl StageCohort {
+    pub fn reserve_g(&self) -> f64 {
+        self.reserve.dry_mass_g()
+    }
+
     /// Adds entrants to a stage cohort.
     ///
     /// Empty stages are re-seeded from the incoming animals so stale reserve,
@@ -129,7 +138,7 @@ impl StageCohort {
     pub fn receive_entrants(
         &mut self,
         incoming_count: u32,
-        incoming_reserve_g: f64,
+        incoming_reserve: OrganicMass,
         incoming_condition_index: f64,
     ) {
         if incoming_count == 0 {
@@ -140,7 +149,7 @@ impl StageCohort {
         let previous_count = self.count;
         if previous_count == 0 {
             self.count = incoming_count;
-            self.reserve_g = incoming_reserve_g;
+            self.reserve = incoming_reserve;
             self.condition_index = incoming_condition_index;
             self.maturation_accum = 0.0;
             self.molt_timer_days = 0.0;
@@ -149,7 +158,7 @@ impl StageCohort {
 
         let total_count = previous_count.saturating_add(incoming_count);
         self.count = total_count;
-        self.reserve_g += incoming_reserve_g;
+        self.reserve += incoming_reserve;
         self.condition_index = ((f64::from(previous_count) * self.condition_index)
             + (f64::from(incoming_count) * incoming_condition_index))
             / f64::from(total_count);
@@ -539,9 +548,18 @@ pub struct StabilityTracker {
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct DetritusState {
-    pub particulate_organics_g_total: f64,
-    pub fine_detritus_g_total: f64,
+    pub particulate_organics: OrganicMass,
+    pub fine_detritus: OrganicMass,
     pub dissolved_feed_residue_g_total: f64,
+}
+
+impl DetritusState {
+    pub fn particulate_organics_g_total(&self) -> f64 {
+        self.particulate_organics.dry_mass_g()
+    }
+    pub fn fine_detritus_g_total(&self) -> f64 {
+        self.fine_detritus.dry_mass_g()
+    }
 }
 
 impl Default for PlantGuildState {
@@ -819,7 +837,7 @@ impl Default for MicrofaunaState {
         Self {
             population_index: 0.2,
             grazing_pressure_index: 0.2,
-            reserve_g: 0.0,
+            reserve: OrganicMass::default(),
         }
     }
 }
@@ -1279,8 +1297,8 @@ impl StabilityTracker {
 impl Default for DetritusState {
     fn default() -> Self {
         Self {
-            particulate_organics_g_total: 0.0,
-            fine_detritus_g_total: 0.0,
+            particulate_organics: OrganicMass::default(),
+            fine_detritus: OrganicMass::default(),
             dissolved_feed_residue_g_total: 0.0,
         }
     }
@@ -1327,7 +1345,11 @@ impl AnimalState {
 
     /// Total organic reserve across all stages (grams).
     pub fn total_reserve_g(&self) -> f64 {
-        self.adult.reserve_g + self.sub_adult.reserve_g + self.juvenile.reserve_g
+        self.total_reserve().dry_mass_g()
+    }
+
+    pub fn total_reserve(&self) -> OrganicMass {
+        self.adult.reserve + self.sub_adult.reserve + self.juvenile.reserve
     }
 
     /// Population-weighted condition index across all stages.
@@ -1361,45 +1383,39 @@ impl AnimalState {
 
     /// Adds retained reserve back into the stage pools using the same weights
     /// that the legacy feeding model used for daily food demand.
-    pub fn add_reserve_by_feeding_units(&mut self, reserve_g: f64) {
-        if reserve_g <= f64::EPSILON {
-            return;
-        }
-
+    pub fn add_reserve_by_feeding_units(&mut self, reserve: OrganicMass) {
         let adult_weight = f64::from(self.adult.count) * ADULT_FEEDING_WEIGHT;
         let sub_adult_weight = f64::from(self.sub_adult.count) * SUB_ADULT_FEEDING_WEIGHT;
         let juvenile_weight = f64::from(self.juvenile.count) * JUVENILE_FEEDING_WEIGHT;
         let total_weight = adult_weight + sub_adult_weight + juvenile_weight;
 
         if total_weight <= f64::EPSILON {
-            self.adult.reserve_g += reserve_g;
+            self.adult.reserve += reserve;
             return;
         }
 
-        self.adult.reserve_g += reserve_g * adult_weight / total_weight;
-        self.sub_adult.reserve_g += reserve_g * sub_adult_weight / total_weight;
-        self.juvenile.reserve_g += reserve_g * juvenile_weight / total_weight;
+        self.adult.reserve += reserve.scale(adult_weight / total_weight);
+        self.sub_adult.reserve += reserve.scale(sub_adult_weight / total_weight);
+        self.juvenile.reserve += reserve.scale(juvenile_weight / total_weight);
     }
 
-    pub fn transfer_dead_reserve_g(
+    pub fn transfer_dead_reserve(
         &mut self,
         adult_deaths: u32,
         sub_adult_deaths: u32,
         juvenile_deaths: u32,
-    ) -> f64 {
-        let adult_fraction = reserve_fraction(self.adult.count, adult_deaths);
-        let sub_adult_fraction = reserve_fraction(self.sub_adult.count, sub_adult_deaths);
-        let juvenile_fraction = reserve_fraction(self.juvenile.count, juvenile_deaths);
-
-        let adult_transfer = self.adult.reserve_g * adult_fraction;
-        let sub_adult_transfer = self.sub_adult.reserve_g * sub_adult_fraction;
-        let juvenile_transfer = self.juvenile.reserve_g * juvenile_fraction;
-
-        self.adult.reserve_g -= adult_transfer;
-        self.sub_adult.reserve_g -= sub_adult_transfer;
-        self.juvenile.reserve_g -= juvenile_transfer;
-
-        adult_transfer + sub_adult_transfer + juvenile_transfer
+    ) -> OrganicMass {
+        self.adult
+            .reserve
+            .take_fraction(reserve_fraction(self.adult.count, adult_deaths))
+            + self
+                .sub_adult
+                .reserve
+                .take_fraction(reserve_fraction(self.sub_adult.count, sub_adult_deaths))
+            + self
+                .juvenile
+                .reserve
+                .take_fraction(reserve_fraction(self.juvenile.count, juvenile_deaths))
     }
 
     /// Ensures `berried_females_count <= adult.count` by trimming

@@ -423,7 +423,7 @@ impl BudgetLedger {
 /// the same change. If the field uses a non-standard name, also extend the
 /// budget-path discovery rules used by the coverage test.
 pub fn nitrogen_budget_components(state: &TankState) -> [BudgetComponent; 20] {
-    let n_to_c_ratio = state.process_params.feed_n_to_c_ratio;
+    let n_to_c_ratio = MICROBE_N_TO_C_RATIO;
     let substrate_n_mg: f64 = state
         .substrate_layers
         .iter()
@@ -519,22 +519,19 @@ pub fn nitrogen_budget_components(state: &TankState) -> [BudgetComponent; 20] {
         },
         BudgetComponent {
             label: "animal.reserve_g",
-            amount_mg: detritus_nitrogen_mg(state.animal.total_reserve_g(), n_to_c_ratio),
+            amount_mg: state.animal.total_reserve().n_mg,
         },
         BudgetComponent {
             label: "microfauna.reserve_g",
-            amount_mg: detritus_nitrogen_mg(state.microfauna.reserve_g, n_to_c_ratio),
+            amount_mg: state.microfauna.reserve.n_mg,
         },
         BudgetComponent {
             label: "detritus.particulate_organics_g_total",
-            amount_mg: detritus_nitrogen_mg(
-                state.detritus.particulate_organics_g_total,
-                n_to_c_ratio,
-            ),
+            amount_mg: state.detritus.particulate_organics.n_mg,
         },
         BudgetComponent {
             label: "detritus.fine_detritus_g_total",
-            amount_mg: detritus_nitrogen_mg(state.detritus.fine_detritus_g_total, n_to_c_ratio),
+            amount_mg: state.detritus.fine_detritus.n_mg,
         },
         BudgetComponent {
             label: "cumulative_n2_export_mg_n",
@@ -552,7 +549,7 @@ pub fn nitrogen_budget_components(state: &TankState) -> [BudgetComponent; 20] {
 /// same change. If the field uses a non-standard name, also extend the
 /// budget-path discovery rules used by the coverage test.
 pub fn carbon_budget_components(state: &TankState) -> [BudgetComponent; 16] {
-    let n_to_c_ratio = state.process_params.feed_n_to_c_ratio;
+    let n_to_c_ratio = MICROBE_N_TO_C_RATIO;
     let plant_c_mg: f64 = state
         .plant_guilds
         .iter()
@@ -631,22 +628,19 @@ pub fn carbon_budget_components(state: &TankState) -> [BudgetComponent; 16] {
         },
         BudgetComponent {
             label: "animal.reserve_g",
-            amount_mg: detritus_carbon_mg(state.animal.total_reserve_g(), n_to_c_ratio),
+            amount_mg: state.animal.total_reserve().c_mg,
         },
         BudgetComponent {
             label: "microfauna.reserve_g",
-            amount_mg: detritus_carbon_mg(state.microfauna.reserve_g, n_to_c_ratio),
+            amount_mg: state.microfauna.reserve.c_mg,
         },
         BudgetComponent {
             label: "detritus.particulate_organics_g_total",
-            amount_mg: detritus_carbon_mg(
-                state.detritus.particulate_organics_g_total,
-                n_to_c_ratio,
-            ),
+            amount_mg: state.detritus.particulate_organics.c_mg,
         },
         BudgetComponent {
             label: "detritus.fine_detritus_g_total",
-            amount_mg: detritus_carbon_mg(state.detritus.fine_detritus_g_total, n_to_c_ratio),
+            amount_mg: state.detritus.fine_detritus.c_mg,
         },
     ]
 }

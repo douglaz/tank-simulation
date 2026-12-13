@@ -139,8 +139,8 @@ fn doc_pathway_state() -> TankState {
     state.water.bicarbonate_mg_total = 300.0 * vol;
 
     // Start with known fine detritus
-    state.detritus.particulate_organics_g_total = 0.0;
-    state.detritus.fine_detritus_g_total = 2.0;
+    state.detritus.particulate_organics = Default::default();
+    state.detritus.fine_detritus = tank_core::OrganicMass::from_grams(2.0, 0.16);
     state.detritus.dissolved_feed_residue_g_total = 0.0;
 
     // Active decomposers
@@ -189,7 +189,7 @@ fn feed_pulse_nitrogen_conserved_over_120_hours() -> Result<(), SimError> {
     // Pre-load feed mass into particulate_organics (simulates a feed pulse
     // already in the system).  This way the "before" budget snapshot includes
     // the feed, and we verify closed-system conservation from that point.
-    state.detritus.particulate_organics_g_total += 0.5;
+    state.detritus.particulate_organics += tank_core::OrganicMass::from_grams(0.5, 0.16);
 
     let mut engine = Engine::from_parts(state, vec![]);
 
@@ -210,7 +210,7 @@ fn feed_pulse_nitrogen_conserved_over_120_hours() -> Result<(), SimError> {
 fn feed_pulse_carbon_conserved_over_120_hours() -> Result<(), SimError> {
     let mut state = audit_tank_state();
     // Pre-load feed mass into particulate_organics.
-    state.detritus.particulate_organics_g_total += 0.5;
+    state.detritus.particulate_organics += tank_core::OrganicMass::from_grams(0.5, 0.16);
 
     let mut engine = Engine::from_parts(state, vec![]);
 
@@ -229,8 +229,8 @@ fn feed_pulse_moves_through_all_major_pools() -> Result<(), SimError> {
     let n_to_c = state.process_params.feed_n_to_c_ratio;
 
     // Record initial pool states
-    let initial_particulate = state.detritus.particulate_organics_g_total;
-    let initial_fine_detritus = state.detritus.fine_detritus_g_total;
+    let initial_particulate = state.detritus.particulate_organics_g_total();
+    let initial_fine_detritus = state.detritus.fine_detritus_g_total();
     let initial_doc = state.water.dissolved_organic_carbon_mg_c_total;
     let initial_tan = state.water.ammonia_total_mg_n_total;
 
@@ -241,13 +241,13 @@ fn feed_pulse_moves_through_all_major_pools() -> Result<(), SimError> {
     engine.step_hours(1)?;
     let s1 = engine.full_state();
     assert!(
-        s1.detritus.particulate_organics_g_total < initial_particulate + 1.0,
+        s1.detritus.particulate_organics_g_total() < initial_particulate + 1.0,
         "some coarse feed should have leached: particulate={}, initial+feed={}",
-        s1.detritus.particulate_organics_g_total,
+        s1.detritus.particulate_organics_g_total(),
         initial_particulate + 1.0
     );
     assert!(
-        s1.detritus.fine_detritus_g_total > initial_fine_detritus,
+        s1.detritus.fine_detritus_g_total() > initial_fine_detritus,
         "fine detritus should increase from leaching"
     );
 
@@ -294,7 +294,7 @@ fn feed_pulse_moves_through_all_major_pools() -> Result<(), SimError> {
 fn doc_pathway_dissolution_and_consumption_balance() -> Result<(), SimError> {
     let state = doc_pathway_state();
 
-    let initial_fine_detritus = state.detritus.fine_detritus_g_total;
+    let initial_fine_detritus = state.detritus.fine_detritus_g_total();
     let initial_tan = state.water.ammonia_total_mg_n_total;
 
     let mut engine = Engine::from_parts(state, vec![]);
@@ -303,9 +303,9 @@ fn doc_pathway_dissolution_and_consumption_balance() -> Result<(), SimError> {
 
     // 1. Fine detritus should decrease (dissolution + no replenishment)
     assert!(
-        after.detritus.fine_detritus_g_total < initial_fine_detritus,
+        after.detritus.fine_detritus_g_total() < initial_fine_detritus,
         "fine detritus should decrease from dissolution: before={initial_fine_detritus}, after={}",
-        after.detritus.fine_detritus_g_total
+        after.detritus.fine_detritus_g_total()
     );
     // 2. TAN should increase from mineralization
     assert!(
@@ -346,8 +346,8 @@ fn doc_pathway_dissolution_and_consumption_balance() -> Result<(), SimError> {
 fn doc_pathway_feed_leaching_produces_doc() -> Result<(), SimError> {
     // Start with coarse feed, no fine detritus, verify dissolution path.
     let mut state = doc_pathway_state();
-    state.detritus.fine_detritus_g_total = 0.0;
-    state.detritus.particulate_organics_g_total = 1.0;
+    state.detritus.fine_detritus = Default::default();
+    state.detritus.particulate_organics = tank_core::OrganicMass::from_grams(1.0, 0.16);
     // Disable decomposer so DOC accumulates without consumption
     state.microbe.set_decomposer_total(0.0);
 
@@ -359,9 +359,9 @@ fn doc_pathway_feed_leaching_produces_doc() -> Result<(), SimError> {
 
     // Coarse → fine → DOC should all progress
     assert!(
-        after.detritus.particulate_organics_g_total < 1.0,
+        after.detritus.particulate_organics_g_total() < 1.0,
         "coarse feed should leach: remaining={}",
-        after.detritus.particulate_organics_g_total
+        after.detritus.particulate_organics_g_total()
     );
     assert!(
         after.water.dissolved_organic_carbon_mg_c_total > initial_doc,
@@ -388,8 +388,8 @@ fn death_derived_detritus_follows_same_downstream_path() -> Result<(), SimError>
 
     // Scenario A: feed-derived detritus only (no organisms to die)
     let mut state_feed = doc_pathway_state();
-    state_feed.detritus.fine_detritus_g_total = 1.0;
-    state_feed.detritus.particulate_organics_g_total = 0.0;
+    state_feed.detritus.fine_detritus = tank_core::OrganicMass::from_grams(1.0, 0.16);
+    state_feed.detritus.particulate_organics = Default::default();
 
     let mut engine_feed = Engine::from_parts(state_feed, vec![]);
     let result_feed = step_and_inspect(&mut engine_feed, 48)?;
@@ -399,8 +399,8 @@ fn death_derived_detritus_follows_same_downstream_path() -> Result<(), SimError>
     // The point: the downstream path is identical because both sources
     // enter the same fine_detritus_g_total pool.
     let mut state_death = doc_pathway_state();
-    state_death.detritus.fine_detritus_g_total = 1.0;
-    state_death.detritus.particulate_organics_g_total = 0.0;
+    state_death.detritus.fine_detritus = tank_core::OrganicMass::from_grams(1.0, 0.16);
+    state_death.detritus.particulate_organics = Default::default();
 
     let mut engine_death = Engine::from_parts(state_death, vec![]);
     let result_death = step_and_inspect(&mut engine_death, 48)?;
@@ -442,7 +442,7 @@ fn shrimp_death_plus_feed_conserves_nitrogen() -> Result<(), SimError> {
     let mut state = audit_tank_state();
     // High mortality conditions
     state.animal.adult.count = 8;
-    state.animal.adult.reserve_g = 0.1;
+    state.animal.adult.reserve = tank_core::OrganicMass::from_grams(0.1, 0.16);
     state.process_params.shrimp_base_mortality_per_day = 0.2;
     state.process_params.shrimp_stress_mortality_scale = 0.0;
     state.shrimp_params.base_spawn_rate = 0.0;
@@ -450,7 +450,7 @@ fn shrimp_death_plus_feed_conserves_nitrogen() -> Result<(), SimError> {
 
     // Pre-load feed mass into particulate_organics so it is inside the system
     // before the "before" budget snapshot (avoids external-input accounting).
-    state.detritus.particulate_organics_g_total += 0.3;
+    state.detritus.particulate_organics += tank_core::OrganicMass::from_grams(0.3, 0.16);
 
     let mut engine = Engine::from_parts(state, vec![]);
 
@@ -486,7 +486,7 @@ fn plant_senescence_enters_detritus_and_conserves() -> Result<(), SimError> {
     state.animal.adult.count = 0;
     state.microfauna.population_index = 0.0;
 
-    let initial_fine_detritus = state.detritus.fine_detritus_g_total;
+    let initial_fine_detritus = state.detritus.fine_detritus_g_total();
 
     let mut engine = Engine::from_parts(state, vec![]);
     let result = step_and_inspect(&mut engine, 120)?;
@@ -494,10 +494,10 @@ fn plant_senescence_enters_detritus_and_conserves() -> Result<(), SimError> {
 
     // Fine detritus should increase from plant senescence
     assert!(
-        after.detritus.fine_detritus_g_total > initial_fine_detritus
+        after.detritus.fine_detritus_g_total() > initial_fine_detritus
             || after.water.dissolved_organic_carbon_mg_c_total > 1.0,
         "plant senescence should produce detritus or DOC: fine_detritus={}, DOC={}",
-        after.detritus.fine_detritus_g_total,
+        after.detritus.fine_detritus_g_total(),
         after.water.dissolved_organic_carbon_mg_c_total,
     );
 
@@ -522,8 +522,8 @@ fn plant_senescence_enters_detritus_and_conserves() -> Result<(), SimError> {
 fn doc_pathway_quantitative_rates() -> Result<(), SimError> {
     // ── Phase A: dissolution only (no decomposer consumption) ──
     let mut state_a = doc_pathway_state();
-    state_a.detritus.fine_detritus_g_total = 2.0;
-    state_a.detritus.particulate_organics_g_total = 0.0;
+    state_a.detritus.fine_detritus = tank_core::OrganicMass::from_grams(2.0, 0.16);
+    state_a.detritus.particulate_organics = Default::default();
     state_a.microbe.set_decomposer_total(0.0); // no consumption
     state_a.water.dissolved_organic_carbon_mg_c_total = 0.0;
     state_a.water.dissolved_organic_nitrogen_mg_n_total = 0.0;
@@ -532,7 +532,7 @@ fn doc_pathway_quantitative_rates() -> Result<(), SimError> {
         .process_params
         .fine_detritus_dissolution_rate_per_hour;
     let n_to_c = state_a.process_params.feed_n_to_c_ratio;
-    let initial_fine_detritus_a = state_a.detritus.fine_detritus_g_total;
+    let initial_fine_detritus_a = state_a.detritus.fine_detritus_g_total();
 
     let mut engine_a = Engine::from_parts(state_a, vec![]);
     let hours_a = 12u32;
@@ -548,7 +548,7 @@ fn doc_pathway_quantitative_rates() -> Result<(), SimError> {
 
     // Verify fine detritus matches geometric decay
     assert_close(
-        after_a.detritus.fine_detritus_g_total,
+        after_a.detritus.fine_detritus_g_total(),
         expected_remaining_a,
         1e-6,
     );
@@ -563,8 +563,8 @@ fn doc_pathway_quantitative_rates() -> Result<(), SimError> {
 
     // ── Phase B: decomposer consumption only (no dissolution source) ──
     let mut state_b = doc_pathway_state();
-    state_b.detritus.fine_detritus_g_total = 0.0; // no dissolution source
-    state_b.detritus.particulate_organics_g_total = 0.0;
+    state_b.detritus.fine_detritus = Default::default(); // no dissolution source
+    state_b.detritus.particulate_organics = Default::default();
     state_b.water.dissolved_organic_carbon_mg_c_total = 50.0; // pre-loaded DOC
     state_b.water.dissolved_organic_nitrogen_mg_n_total = 50.0 * n_to_c;
     state_b.microbe.set_decomposer_total(0.2);
@@ -630,7 +630,7 @@ fn algae_loss_enters_detritus_and_conserves() -> Result<(), SimError> {
     // No shrimp to avoid interaction noise
     state.animal.adult.count = 0;
 
-    let initial_fine_detritus = state.detritus.fine_detritus_g_total;
+    let initial_fine_detritus = state.detritus.fine_detritus_g_total();
 
     let mut engine = Engine::from_parts(state, vec![]);
     let result = step_and_inspect(&mut engine, 120)?;
@@ -638,10 +638,10 @@ fn algae_loss_enters_detritus_and_conserves() -> Result<(), SimError> {
 
     // Fine detritus should increase from algae respiration + grazing loss
     assert!(
-        after.detritus.fine_detritus_g_total > initial_fine_detritus
+        after.detritus.fine_detritus_g_total() > initial_fine_detritus
             || after.water.dissolved_organic_carbon_mg_c_total > 1.0,
         "algae loss should produce detritus or DOC: fine_detritus={}, DOC={}",
-        after.detritus.fine_detritus_g_total,
+        after.detritus.fine_detritus_g_total(),
         after.water.dissolved_organic_carbon_mg_c_total,
     );
 
@@ -663,7 +663,7 @@ fn microfauna_routing_conserves_with_feed() -> Result<(), SimError> {
     // No shrimp to isolate microfauna effect
     state.animal.adult.count = 0;
     // Pre-load detritus
-    state.detritus.fine_detritus_g_total += 1.0;
+    state.detritus.fine_detritus += tank_core::OrganicMass::from_grams(1.0, 0.16);
 
     let mut engine = Engine::from_parts(state, vec![]);
     let result = step_and_inspect(&mut engine, 120)?;

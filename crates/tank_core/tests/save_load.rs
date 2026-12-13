@@ -175,7 +175,7 @@ fn legacy_schema_v8_saves_convert_algae_half_saturation_totals_to_concentrations
     let json = serde_json::json!({
         "schema_version": 8,
         "app_version": APP_VERSION,
-        "state": state_json,
+        "state": legacy_pools(state_json),
         "queued_actions": [],
     })
     .to_string();
@@ -393,7 +393,7 @@ fn legacy_schema_v2_saves_are_migrated_to_net_water_volume() -> Result<(), tank_
     let json = serde_json::json!({
         "schema_version": 2,
         "app_version": APP_VERSION,
-        "state": state_json,
+        "state": legacy_pools(state_json),
         "queued_actions": [],
     })
     .to_string();
@@ -431,7 +431,7 @@ fn legacy_schema_v2_saves_without_tracker_reseed_stability_baselines(
     let json = serde_json::json!({
         "schema_version": 2,
         "app_version": APP_VERSION,
-        "state": state_json,
+        "state": legacy_pools(state_json),
         "queued_actions": [],
     })
     .to_string();
@@ -465,7 +465,7 @@ fn legacy_schema_v2_saves_with_unseeded_tracker_reseed_stability_baselines(
     let json = serde_json::json!({
         "schema_version": 2,
         "app_version": APP_VERSION,
-        "state": state_json,
+        "state": legacy_pools(state_json),
         "queued_actions": [],
     })
     .to_string();
@@ -525,7 +525,7 @@ fn legacy_schema_v3_saves_seed_reserve_from_existing_shrimp_biomass() -> Result<
     let json = serde_json::json!({
         "schema_version": 3,
         "app_version": APP_VERSION,
-        "state": state_json,
+        "state": legacy_pools(state_json),
         "queued_actions": [],
     })
     .to_string();
@@ -615,7 +615,7 @@ fn legacy_schema_v4_saves_preserve_trim_plants_as_leave_cuttings() -> Result<(),
     let json = serde_json::json!({
         "schema_version": 4,
         "app_version": APP_VERSION,
-        "state": state_json,
+        "state": legacy_pools(state_json),
         "queued_actions": [
             { "TrimPlants": { "fraction": 0.3 } },
             { "Feed": { "grams": 1.0 } },
@@ -669,7 +669,7 @@ fn legacy_schema_v6_saves_gain_explicit_substrate_area_factor() -> Result<(), Si
     let json = serde_json::json!({
         "schema_version": 6,
         "app_version": APP_VERSION,
-        "state": state_json,
+        "state": legacy_pools(state_json),
         "queued_actions": [],
     })
     .to_string();
@@ -736,7 +736,7 @@ fn legacy_schema_v7_saves_migrate_renamed_plant_half_saturation_fields() -> Resu
     let json = serde_json::json!({
         "schema_version": 7,
         "app_version": APP_VERSION,
-        "state": state_json,
+        "state": legacy_pools(state_json),
         "queued_actions": [],
     })
     .to_string();
@@ -802,7 +802,7 @@ fn legacy_schema_v4_saves_split_legacy_maturation_days_into_stage_params() -> Re
     let json = serde_json::json!({
         "schema_version": 4,
         "app_version": APP_VERSION,
-        "state": state_json,
+        "state": legacy_pools(state_json),
         "queued_actions": [],
     })
     .to_string();
@@ -824,7 +824,7 @@ fn assert_schema_v2_migration_failure(state_json: serde_json::Value, expected_me
     let json = serde_json::json!({
         "schema_version": 2,
         "app_version": APP_VERSION,
-        "state": state_json,
+        "state": legacy_pools(state_json),
         "queued_actions": [],
     })
     .to_string();
@@ -983,7 +983,7 @@ fn migration_chain_applies_v2_to_current() -> Result<(), SimError> {
     let json = serde_json::json!({
         "schema_version": 2,
         "app_version": APP_VERSION,
-        "state": state_json,
+        "state": legacy_pools(state_json),
         "queued_actions": [],
     })
     .to_string();
@@ -1001,7 +1001,7 @@ fn migration_chain_applies_v2_to_current() -> Result<(), SimError> {
 #[test]
 fn malformed_v4_save_with_negative_reserve_is_rejected() -> Result<(), SimError> {
     let mut state = TankState::new(SimSeed(101));
-    state.animal.adult.reserve_g = -0.01;
+    state.animal.adult.reserve.n_mg = -0.01;
 
     let json = serde_json::json!({
         "schema_version": SCHEMA_VERSION,
@@ -1017,7 +1017,7 @@ fn malformed_v4_save_with_negative_reserve_is_rejected() -> Result<(), SimError>
     assert_eq!(
         err,
         SimError::InvariantViolation {
-            field: "animal.adult.reserve_g",
+            field: "animal.adult.reserve",
             value: -0.01,
         }
     );
@@ -1649,7 +1649,7 @@ fn legacy_schema_v12_saves_backfill_stage_molt_timers_from_population_timer(
     let save_json = serde_json::json!({
         "schema_version": 12,
         "app_version": APP_VERSION,
-        "state": state_json,
+        "state": legacy_pools(state_json),
         "queued_actions": [],
     });
 
@@ -1677,7 +1677,7 @@ fn legacy_schema_v12_migration_preserves_explicit_stage_molt_timers(
     let save_json = serde_json::json!({
         "schema_version": 12,
         "app_version": APP_VERSION,
-        "state": serde_json::to_value(&state)?,
+        "state": legacy_pools(serde_json::to_value(&state)?),
         "queued_actions": [],
     });
 
@@ -1712,7 +1712,7 @@ fn legacy_save_without_o2_penetration_loads_with_computed_default(
     let save_json = serde_json::json!({
         "schema_version": SCHEMA_VERSION - 1,
         "app_version": APP_VERSION,
-        "state": state_json,
+        "state": legacy_pools(state_json),
         "queued_actions": [],
     });
 
@@ -1740,4 +1740,31 @@ fn legacy_save_without_o2_penetration_loads_with_computed_default(
     }
 
     Ok(())
+}
+
+// Restore the scalar layout before exercising migrations from older schemas.
+fn legacy_pools(mut state: serde_json::Value) -> serde_json::Value {
+    for (pointer, pool, field) in [
+        (
+            "/detritus",
+            "particulate_organics",
+            "particulate_organics_g_total",
+        ),
+        ("/detritus", "fine_detritus", "fine_detritus_g_total"),
+        ("/microfauna", "reserve", "reserve_g"),
+        ("/animal/adult", "reserve", "reserve_g"),
+        ("/animal/sub_adult", "reserve", "reserve_g"),
+        ("/animal/juvenile", "reserve", "reserve_g"),
+    ] {
+        if let Some(object) = state
+            .pointer_mut(pointer)
+            .and_then(serde_json::Value::as_object_mut)
+        {
+            if let Some(value) = object.remove(pool) {
+                let mass: tank_core::OrganicMass = serde_json::from_value(value).unwrap();
+                object.insert(field.to_string(), serde_json::json!(mass.dry_mass_g()));
+            }
+        }
+    }
+    state
 }
