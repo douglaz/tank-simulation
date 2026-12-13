@@ -231,6 +231,15 @@ impl Engine {
             systems::substrate::step_substrate_zones(&mut state);
             state.refresh_habitat_registry();
         }
+        Self::from_initialized_state(state, queued_actions)
+    }
+
+    /// Resume at a tick boundary without running the substrate stage again.
+    /// Daily feeding can change oxygen demand after the last hourly zone update.
+    pub(crate) fn from_initialized_state(
+        state: TankState,
+        queued_actions: Vec<PlayerAction>,
+    ) -> Self {
         Self {
             state,
             queued_actions: queued_actions.into(),
@@ -1018,7 +1027,7 @@ impl Engine {
                 None
             }
             PlayerAction::AddShrimp { count } => {
-                self.state.animal.adult.receive_entrants(
+                self.state.detritus.fine_detritus += self.state.animal.adult.receive_entrants(
                     count,
                     OrganicMass::default(),
                     crate::types::biology::DEFAULT_STAGE_CONDITION_INDEX,

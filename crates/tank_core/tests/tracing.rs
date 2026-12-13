@@ -300,6 +300,8 @@ fn feed_action_shows_detritus_increase_in_trace() -> Result<(), tank_core::SimEr
         .system("action:feed")
         .expect("feed action should appear in trace");
 
+    assert!((feed.delta_for("detritus.particulate.n_mg") - 160.0 / 1.16).abs() < 1e-12);
+    assert!((feed.delta_for("detritus.particulate.c_mg") - 1000.0 / 1.16).abs() < 1e-12);
     // Feed adds to particulate detritus
     let detritus_delta = feed.delta_for("detritus.particulate_g");
     assert!(

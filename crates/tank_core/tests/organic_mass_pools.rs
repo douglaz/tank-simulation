@@ -102,6 +102,22 @@ fn w0_legacy_save_migrates() -> Result<(), SimError> {
     let snapshot = save.into_engine()?.snapshot();
     close(snapshot.detritus_particulate_g_total, 1.7);
     close(snapshot.detritus_fine_g_total, 0.933);
+    let mut minimal = json.clone();
+    minimal["state"]["process_params"]
+        .as_object_mut()
+        .unwrap()
+        .remove("feed_n_to_c_ratio");
+    minimal["state"]["microfauna"]
+        .as_object_mut()
+        .unwrap()
+        .remove("reserve_g");
+    let old = SaveFile::from_value(minimal)?.state;
+    check_mass(old.microfauna.reserve, 0.0, 0.0);
+    check_mass(
+        old.detritus.fine_detritus,
+        933.0 * 0.16 / 1.16,
+        933.0 / 1.16,
+    );
     json["state"]["microfauna"]["reserve_g"] = (-0.1).into();
     assert!(matches!(
         SaveFile::from_value(json),
@@ -520,5 +536,78 @@ fn limiting_element_caps_whole_clutches_and_both_promotions() {
             check_mass(source.reserve, 2.0 * share.n_mg, 2.0 * share.c_mg);
             closed(&before, &s);
         }
+    }
+}
+
+#[test]
+fn replay_at_midnight_after_a_stage_empties() -> Result<(), SimError> {
+    let mut s = mixed_state();
+    s.substrate_layers[0].depth_cm = 8.0;
+    s.microbe.set_decomposer_total(2.0);
+    s.process_params.decomposer_vmax_per_hour = 0.0;
+    s.environment.hour_of_day = 23;
+    s.animal.sub_adult.molt_timer_days = 3.0;
+    s.animal.sub_adult.maturation_accum = 1.0;
+    s.animal.sub_adult.reserve = OrganicMass::from_nc(3.0, 11.0);
+    s.process_params.shrimp_base_mortality_per_day = 0.0;
+    s.process_params.shrimp_stress_mortality_scale = 0.0;
+    let mut engine = Engine::from_parts(s, vec![]);
+    engine.step_hours(1)?;
+    assert_eq!(engine.full_state().animal.sub_adult.count, 0);
+    let save = SaveFile::from_engine(&engine).to_json_pretty()?;
+    let mut loaded = SaveFile::from_json(&save)?.into_engine()?;
+    assert_eq!(
+        loaded.full_state().substrate_layers,
+        engine.full_state().substrate_layers
+    );
+    assert_eq!(loaded.full_state().animal, engine.full_state().animal);
+    engine.step_hours(48)?;
+    loaded.step_hours(48)?;
+    assert_eq!(
+        SaveFile::from_engine(&engine).to_json_pretty()?,
+        SaveFile::from_engine(&loaded).to_json_pretty()?
+    );
+    Ok(())
+}
+
+#[test]
+fn reseeding_empty_stage_preserves_displaced_reserve() {
+    let mut s = breeder();
+    s.environment.hour_of_day = 0;
+    s.animal.adult.count = 0;
+    s.animal.adult.reserve = OrganicMass::from_nc(1.25, 4.5);
+    s.process_params.fine_detritus_dissolution_rate_per_hour = 0.0;
+    let (stocked, _) = action(&s, PlayerAction::AddShrimp { count: 1 }, 4.8, 22.8);
+    check_mass(stocked.animal.adult.reserve, 0.0, 0.0);
+    check_mass(stocked.detritus.fine_detritus, 1.25, 4.5);
+}
+
+#[test]
+fn growing_tissue_draws_the_same_carbon_under_different_feeds() {
+    let mut s = mixed_state();
+    s.hardware.light.enabled = true;
+    s.hardware.light.intensity_index = 1.0;
+    s.hardware.light.photoperiod_hours = 12.0;
+    s.algae.suspended_biomass_g = 1.0;
+    s.water.nitrate_mg_n_total = 400.0;
+    s.water.phosphate_mg_p_total = 80.0;
+    s.refresh_habitat_registry();
+    let mut other = s.clone();
+    other.process_params.feed_n_to_c_ratio = 0.71;
+    for step in [
+        systems::plant_growth::step_daily_plants,
+        systems::algae_growth::step_daily_algae,
+    ] {
+        let before = s.clone();
+        step(&mut s);
+        step(&mut other);
+        assert!(
+            s.water.dissolved_inorganic_carbon_mg_c_total
+                < before.water.dissolved_inorganic_carbon_mg_c_total
+        );
+        assert_eq!(s.water, other.water);
+        assert_eq!(s.plant_guilds, other.plant_guilds);
+        assert_eq!(s.algae, other.algae);
+        closed(&before, &s);
     }
 }

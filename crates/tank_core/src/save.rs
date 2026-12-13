@@ -278,7 +278,7 @@ impl SaveFile {
         // Validate queued actions including state-aware checks (source
         // profile existence, shrimp removal counts) by routing through the
         // same path as live action submission.
-        let mut engine = Engine::from_parts(state, vec![]);
+        let mut engine = Engine::from_initialized_state(state, vec![]);
         for action in self.queued_actions {
             engine.apply_action(action)?;
         }
@@ -870,9 +870,23 @@ fn migrate_v12_to_v13(value: &mut Value) -> Result<(), SimError> {
     Ok(())
 }
 
+/// Schema 13 → 14: explicit critical GH hard-fail ratio for molts.
+///
+/// `ShrimpRuntimeParams.critical_molt_gh_ratio` carries a serde default, so
+/// no JSON transform is required.
+fn migrate_v13_to_v14(_value: &mut Value) -> Result<(), SimError> {
+    Ok(())
+}
+
 /// Expand each independent scalar with the feed composition stored in the save.
 /// Reserve fields were optional before v15 (zero if absent).
 fn migrate_v14_to_v15(value: &mut Value) -> Result<(), SimError> {
+    // ProcessParams allowed omitted fields via serde(default). Pin that
+    // historical default only for omissions, independently of future presets.
+    let process = required_object_mut_at(value, 14, 15, "/state/process_params")?;
+    process
+        .entry("feed_n_to_c_ratio")
+        .or_insert(serde_json::json!(0.16));
     let ratio = required_f64_at(value, 14, 15, "/state/process_params/feed_n_to_c_ratio")?;
     for (pointer, field, pool) in [
         (
@@ -910,14 +924,6 @@ fn migrate_v14_to_v15(value: &mut Value) -> Result<(), SimError> {
         }
         object.insert(pool.into(), serde_json::json!(mass));
     }
-    Ok(())
-}
-
-/// Schema 13 → 14: explicit critical GH hard-fail ratio for molts.
-///
-/// `ShrimpRuntimeParams.critical_molt_gh_ratio` carries a serde default, so
-/// no JSON transform is required.
-fn migrate_v13_to_v14(_value: &mut Value) -> Result<(), SimError> {
     Ok(())
 }
 
@@ -992,14 +998,18 @@ fn normalize_loaded_shrimp_reproduction_state(state: &mut TankState, source_sche
     state.animal.egg_cohorts.retain(|cohort| cohort.count > 0);
     state.animal.clamp_berried_to_adults();
     state.animal.repair_egg_cohort_counts_for_load();
-    if state.animal.adult.count == 0 {
-        state.animal.adult.molt_timer_days = 0.0;
-    }
-    if state.animal.sub_adult.count == 0 {
-        state.animal.sub_adult.molt_timer_days = 0.0;
-    }
-    if state.animal.juvenile.count == 0 {
-        state.animal.juvenile.molt_timer_days = 0.0;
+    // An empty stage may still carry its last timer at a tick boundary.
+    // Entrants reset it. Preserve the saved bits for current-schema replay.
+    if source_schema_version < 15 {
+        for stage in [
+            &mut state.animal.adult,
+            &mut state.animal.sub_adult,
+            &mut state.animal.juvenile,
+        ] {
+            if stage.count == 0 {
+                stage.molt_timer_days = 0.0;
+            }
+        }
     }
     if source_schema_version < PER_STAGE_MOLT_TIMER_SCHEMA_VERSION
         && state.animal.inter_molt_timer_days > 0.0
