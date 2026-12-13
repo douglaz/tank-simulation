@@ -107,7 +107,6 @@ pub fn apply_water_change_with_budget(
 
     let fraction = percent / 100.0;
     let exchanged_l = state.water_volume_l() * fraction;
-    let n_to_c_ratio = state.process_params.feed_n_to_c_ratio;
 
     let nitrogen_out_mg = fraction
         * (state.water.ammonia_total_mg_n_total
@@ -118,7 +117,7 @@ pub fn apply_water_change_with_budget(
     let carbon_out_mg = fraction
         * (state.water.dissolved_inorganic_carbon_mg_c_total
             + state.water.dissolved_organic_carbon_mg_c_total
-            + algae_carbon_mg(state.algae.suspended_biomass_g, n_to_c_ratio));
+            + algae_carbon_mg(state.algae.suspended_biomass_g));
     let oxygen_out_mg = fraction * state.water.dissolved_oxygen_mg_total.max(0.0);
 
     let nitrogen_in_mg = exchanged_l

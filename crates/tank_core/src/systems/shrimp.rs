@@ -265,10 +265,7 @@ fn shrimp_target_food_route_g(state: &TankState) -> f64 {
             .process_params
             .shrimp_periphyton_grazing_g_per_shrimp_per_day
         * shrimp_grazing_access_factor(state);
-    algae_detrital_mass_g(
-        food_demand_biomass_g,
-        state.process_params.feed_n_to_c_ratio,
-    )
+    algae_detrital_mass_g(food_demand_biomass_g)
 }
 
 fn shrimp_periphyton_accessibility(substrate_surface_access: f64, kind: HabitatKind) -> f64 {
@@ -295,7 +292,7 @@ fn shrimp_feeding(state: &mut TankState) {
     let grazing_access_factor = shrimp_grazing_access_factor(state);
     let food_demand_biomass_g = total_feeding_units * rate * grazing_access_factor;
     let n_to_c_ratio = state.process_params.feed_n_to_c_ratio;
-    let food_demand_route_g = algae_detrital_mass_g(food_demand_biomass_g, n_to_c_ratio);
+    let food_demand_route_g = algae_detrital_mass_g(food_demand_biomass_g);
 
     // Shrimp graze periphyton (at most 50% of available per day), preferring
     // exposed surfaces over filter-internal or buried biofilm.
@@ -308,7 +305,7 @@ fn shrimp_feeding(state: &mut TankState) {
         requested_periph_biomass_g,
         |kind| shrimp_periphyton_accessibility(substrate_surface_access, kind),
     );
-    let periph_consumed_route_g = algae_detrital_mass_g(periph_consumed_biomass_g, n_to_c_ratio);
+    let periph_consumed_route_g = algae_detrital_mass_g(periph_consumed_biomass_g);
 
     // Fine detritus only fills the remaining appetite on the same routing
     // organic-matter basis used by daily_food_consumed_g and reserve routing.
@@ -322,7 +319,7 @@ fn shrimp_feeding(state: &mut TankState) {
     state.animal.daily_food_consumed_g = periph_consumed_route_g + detritus_consumed_route_g;
     let consumed_n_mg = algae_nitrogen_mg(periph_consumed_biomass_g)
         + detritus_nitrogen_mg(detritus_consumed_route_g, n_to_c_ratio);
-    let consumed_c_mg = algae_carbon_mg(periph_consumed_biomass_g, n_to_c_ratio)
+    let consumed_c_mg = algae_carbon_mg(periph_consumed_biomass_g)
         + detritus_carbon_mg(detritus_consumed_route_g, n_to_c_ratio);
     let elemental_food_mass_g = (consumed_n_mg + consumed_c_mg) / 1000.0;
     debug_assert!(
@@ -2037,7 +2034,6 @@ mod tests {
         state.detritus.fine_detritus_g_total = 0.0;
         state.animal.adult.count = 10;
 
-        let n_to_c_ratio = state.process_params.feed_n_to_c_ratio;
         let grazing_access_factor = shrimp_grazing_access_factor(&state);
         let total_feeding_units = state.animal.feeding_units();
         let expected_periphyton_biomass_removed = total_feeding_units
@@ -2045,8 +2041,7 @@ mod tests {
                 .process_params
                 .shrimp_periphyton_grazing_g_per_shrimp_per_day
             * grazing_access_factor;
-        let expected_consumed_g =
-            algae_detrital_mass_g(expected_periphyton_biomass_removed, n_to_c_ratio);
+        let expected_consumed_g = algae_detrital_mass_g(expected_periphyton_biomass_removed);
 
         shrimp_feeding(&mut state);
 
@@ -2073,14 +2068,12 @@ mod tests {
             layer.grazing_surface_index = 1.0;
         }
 
-        let n_to_c_ratio = state.process_params.feed_n_to_c_ratio;
         let max_daily_intake_route_g = shrimp_target_food_route_g(&state);
 
         shrimp_feeding(&mut state);
 
         let periphyton_consumed_biomass_g = 0.08 - state.algae.periphyton_biomass_g;
-        let periphyton_consumed_route_g =
-            algae_detrital_mass_g(periphyton_consumed_biomass_g, n_to_c_ratio);
+        let periphyton_consumed_route_g = algae_detrital_mass_g(periphyton_consumed_biomass_g);
         let detritus_consumed_route_g = 5.0 - state.detritus.fine_detritus_g_total;
 
         assert_close(periphyton_consumed_biomass_g, 0.04, 1e-12);

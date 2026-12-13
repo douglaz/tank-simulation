@@ -695,9 +695,8 @@ fn test_trim_plants_and_remove_exports_n_and_c() -> Result<(), SimError> {
         .iter()
         .map(|plant| plant.biomass_g * fraction)
         .sum();
-    let ratio = state.process_params.feed_n_to_c_ratio;
     let expected_exported_n_mg = tank_core::plant_nitrogen_mg(trimmed_biomass_g);
-    let expected_exported_c_mg = tank_core::plant_carbon_mg(trimmed_biomass_g, ratio);
+    let expected_exported_c_mg = tank_core::plant_carbon_mg(trimmed_biomass_g);
 
     let mut engine = Engine::from_parts(state, vec![]);
     engine.enable_budget_tracking();

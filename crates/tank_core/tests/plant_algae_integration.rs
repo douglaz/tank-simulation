@@ -221,9 +221,8 @@ fn trim_plants_and_leave_cuttings_routes_mass_to_detritus() -> Result<(), tank_c
 
     let state = engine.full_state();
     let trimmed_biomass_g = 2.5;
-    let expected_detritus_g = (plant_nitrogen_mg(trimmed_biomass_g)
-        + plant_carbon_mg(trimmed_biomass_g, state.process_params.feed_n_to_c_ratio))
-        / 1000.0;
+    let expected_detritus_g =
+        (plant_nitrogen_mg(trimmed_biomass_g) + plant_carbon_mg(trimmed_biomass_g)) / 1000.0;
     assert!((state.plant_guilds[0].biomass_g - 7.5).abs() < 1e-6);
     assert!((state.detritus.fine_detritus_g_total - expected_detritus_g).abs() < 1e-6);
 

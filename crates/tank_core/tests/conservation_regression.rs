@@ -616,9 +616,8 @@ fn trim_and_remove_exports_exact_amount() -> Result<(), SimError> {
         .iter()
         .map(|p| p.biomass_g * fraction)
         .sum();
-    let ratio = state.process_params.feed_n_to_c_ratio;
     let expected_n_export = plant_nitrogen_mg(trimmed_biomass_g);
-    let expected_c_export = plant_carbon_mg(trimmed_biomass_g, ratio);
+    let expected_c_export = plant_carbon_mg(trimmed_biomass_g);
 
     let mut engine = Engine::from_parts(state, vec![]);
     enable_tracing(&mut engine);

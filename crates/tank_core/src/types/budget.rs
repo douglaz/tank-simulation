@@ -17,10 +17,146 @@ pub const PLANT_N_MG_PER_G_BIOMASS: f64 = 28.0;
 /// Algae nitrogen content: mg N per gram wet biomass.
 pub const ALGAE_N_MG_PER_G_BIOMASS: f64 = 35.0;
 
+/// Nitrogen to carbon mass ratios in wet tissue, independent of feed composition.
+pub const PLANT_N_TO_C_RATIO: f64 = 0.16;
+pub const ALGAE_N_TO_C_RATIO: f64 = 0.16;
+/// All microbial guilds share the legacy live-biomass composition.
+pub const MICROBE_N_TO_C_RATIO: f64 = 0.16;
+
+/// Provenance for code-resident composition constants, outside the saved presets.
+pub fn composition_param_meta() -> std::collections::BTreeMap<String, super::ParamMeta> {
+    [
+        "plant_n_to_c_ratio",
+        "algae_n_to_c_ratio",
+        "microbe_n_to_c_ratio",
+    ]
+    .into_iter()
+    .map(|name| {
+        (
+            name.to_owned(),
+            super::ParamMeta {
+                unit: Some("mg N/mg C".into()),
+                confidence: Some(super::ConfidenceLevel::Heuristic),
+                source: Some(
+                    "v0.6 default tissue projection, retained for v0.7 W0 (docs/impl_spec_v0.7.md)"
+                        .into(),
+                ),
+                notes: Some("Compatibility value pending independent tissue data.".into()),
+                valid_range: None,
+            },
+        )
+    })
+    .collect()
+}
+
+/// Independent organic inventory. Phosphorus remains zero in current routes.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Default)]
+pub struct OrganicMass {
+    pub n_mg: f64,
+    pub c_mg: f64,
+    pub p_mg: f64,
+}
+
+impl OrganicMass {
+    pub fn from_nc(n_mg: f64, c_mg: f64) -> Self {
+        Self {
+            n_mg,
+            c_mg,
+            p_mg: 0.0,
+        }
+    }
+
+    /// Project a new feed input or a legacy scalar, never a mixed pool.
+    pub fn from_grams(mass_g: f64, n_to_c_ratio: f64) -> Self {
+        Self::from_nc(
+            organic_nitrogen_mg(mass_g, n_to_c_ratio),
+            organic_carbon_mg(mass_g, n_to_c_ratio),
+        )
+    }
+
+    pub fn plant(biomass_g: f64) -> Self {
+        Self::from_nc(plant_nitrogen_mg(biomass_g), plant_carbon_mg(biomass_g))
+    }
+
+    pub fn algae(biomass_g: f64) -> Self {
+        Self::from_nc(algae_nitrogen_mg(biomass_g), algae_carbon_mg(biomass_g))
+    }
+
+    pub fn shrimp(biomass_g: f64, params: &super::ShrimpRuntimeParams) -> Self {
+        Self::from_nc(
+            shrimp_body_nitrogen_mg(biomass_g, params.body_nitrogen_mg_per_g_wet_mass),
+            shrimp_body_carbon_mg(biomass_g, params.body_carbon_mg_per_g_wet_mass),
+        )
+    }
+
+    /// Legacy organic gram view counts only nitrogen and carbon.
+    pub fn dry_mass_g(&self) -> f64 {
+        (self.n_mg + self.c_mg) / 1000.0
+    }
+
+    #[must_use]
+    pub fn scale(self, fraction: f64) -> Self {
+        let f = fraction.clamp(0.0, 1.0);
+        Self {
+            n_mg: self.n_mg * f,
+            c_mg: self.c_mg * f,
+            p_mg: self.p_mg * f,
+        }
+    }
+
+    /// Return (kept, removed), computing the remainder by subtraction.
+    pub fn split(self, removed_fraction: f64) -> (Self, Self) {
+        let removed = self.scale(removed_fraction);
+        (self - removed, removed)
+    }
+
+    pub fn take_fraction(&mut self, fraction: f64) -> Self {
+        let (kept, removed) = self.split(fraction);
+        *self = kept;
+        removed
+    }
+
+    pub fn is_finite(&self) -> bool {
+        self.n_mg.is_finite() && self.c_mg.is_finite() && self.p_mg.is_finite()
+    }
+
+    pub fn has_negative(&self) -> bool {
+        self.n_mg < 0.0 || self.c_mg < 0.0 || self.p_mg < 0.0
+    }
+}
+
+impl std::ops::Add for OrganicMass {
+    type Output = Self;
+    fn add(self, rhs: Self) -> Self {
+        Self {
+            n_mg: self.n_mg + rhs.n_mg,
+            c_mg: self.c_mg + rhs.c_mg,
+            p_mg: self.p_mg + rhs.p_mg,
+        }
+    }
+}
+
+impl std::ops::AddAssign for OrganicMass {
+    fn add_assign(&mut self, rhs: Self) {
+        *self = *self + rhs;
+    }
+}
+
+impl std::ops::Sub for OrganicMass {
+    type Output = Self;
+    fn sub(self, rhs: Self) -> Self {
+        Self {
+            n_mg: self.n_mg - rhs.n_mg,
+            c_mg: self.c_mg - rhs.c_mg,
+            p_mg: self.p_mg - rhs.p_mg,
+        }
+    }
+}
+
 /// Fraction of wet mass that is metabolizable organic matter for generic
 /// live-biomass bookkeeping. Shrimp body biomass now uses species-specific
 /// composition fields from `ShrimpRuntimeParams`; this constant still governs
-/// reserve funding and generic microbe biomass accounting.
+/// generic microbe biomass accounting.
 pub const LIVE_BIOMASS_ORGANIC_FRACTION_G_PER_G: f64 = 0.20;
 
 /// Default shrimp body N content: mg N per gram wet mass.
@@ -420,7 +556,7 @@ pub fn carbon_budget_components(state: &TankState) -> [BudgetComponent; 16] {
     let plant_c_mg: f64 = state
         .plant_guilds
         .iter()
-        .map(|plant| plant_carbon_mg(plant.biomass_g, n_to_c_ratio))
+        .map(|plant| plant_carbon_mg(plant.biomass_g))
         .sum();
 
     [
@@ -438,11 +574,11 @@ pub fn carbon_budget_components(state: &TankState) -> [BudgetComponent; 16] {
         },
         BudgetComponent {
             label: "algae.suspended_biomass_g",
-            amount_mg: algae_carbon_mg(state.algae.suspended_biomass_g, n_to_c_ratio),
+            amount_mg: algae_carbon_mg(state.algae.suspended_biomass_g),
         },
         BudgetComponent {
             label: "algae.periphyton_biomass_g",
-            amount_mg: algae_carbon_mg(state.algae.periphyton_biomass_g, n_to_c_ratio),
+            amount_mg: algae_carbon_mg(state.algae.periphyton_biomass_g),
         },
         BudgetComponent {
             label: "microbe.decomposer_biomass_g",
@@ -533,24 +669,24 @@ pub fn plant_nitrogen_mg(biomass_g: f64) -> f64 {
     biomass_g.max(0.0) * PLANT_N_MG_PER_G_BIOMASS
 }
 
-pub fn plant_carbon_mg(biomass_g: f64, n_to_c_ratio: f64) -> f64 {
-    carbon_from_nitrogen_mg(plant_nitrogen_mg(biomass_g), n_to_c_ratio)
+pub fn plant_carbon_mg(biomass_g: f64) -> f64 {
+    carbon_from_nitrogen_mg(plant_nitrogen_mg(biomass_g), PLANT_N_TO_C_RATIO)
 }
 
 pub fn algae_nitrogen_mg(biomass_g: f64) -> f64 {
     biomass_g.max(0.0) * ALGAE_N_MG_PER_G_BIOMASS
 }
 
-pub fn algae_carbon_mg(biomass_g: f64, n_to_c_ratio: f64) -> f64 {
-    carbon_from_nitrogen_mg(algae_nitrogen_mg(biomass_g), n_to_c_ratio)
+pub fn algae_carbon_mg(biomass_g: f64) -> f64 {
+    carbon_from_nitrogen_mg(algae_nitrogen_mg(biomass_g), ALGAE_N_TO_C_RATIO)
 }
 
-pub fn algae_detrital_mass_g(biomass_g: f64, n_to_c_ratio: f64) -> f64 {
+pub fn algae_detrital_mass_g(biomass_g: f64) -> f64 {
     if biomass_g <= f64::EPSILON {
         return 0.0;
     }
 
-    (algae_nitrogen_mg(biomass_g) + algae_carbon_mg(biomass_g, n_to_c_ratio)) / 1000.0
+    (algae_nitrogen_mg(biomass_g) + algae_carbon_mg(biomass_g)) / 1000.0
 }
 
 pub fn live_biomass_nitrogen_mg(biomass_g: f64, n_to_c_ratio: f64) -> f64 {

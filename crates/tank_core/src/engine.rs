@@ -958,10 +958,7 @@ impl Engine {
                     trimmed_biomass_g += trimmed;
                 }
                 self.state.detritus.fine_detritus_g_total +=
-                    systems::plant_growth::plant_detrital_mass_g(
-                        trimmed_biomass_g,
-                        self.state.process_params.feed_n_to_c_ratio,
-                    );
+                    systems::plant_growth::plant_detrital_mass_g(trimmed_biomass_g);
                 self.push_event(
                     EventSeverity::Info,
                     EventKind::CycleProgressing,

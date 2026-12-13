@@ -335,13 +335,11 @@ fn estimate_substrate_microfauna_o2_demand_mg_per_s(
         * population_index
         * substrate_habitat_area_fraction(habitat_registry);
 
-    let consumed_c_mg = algae_carbon_mg(
-        substrate_periphyton_consumed_g,
-        state.process_params.feed_n_to_c_ratio,
-    ) + detritus_carbon_mg(
-        substrate_detritus_consumed_g,
-        state.process_params.feed_n_to_c_ratio,
-    );
+    let consumed_c_mg = algae_carbon_mg(substrate_periphyton_consumed_g)
+        + detritus_carbon_mg(
+            substrate_detritus_consumed_g,
+            state.process_params.feed_n_to_c_ratio,
+        );
     if consumed_c_mg <= f64::EPSILON {
         return 0.0;
     }

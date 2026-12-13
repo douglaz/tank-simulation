@@ -53,7 +53,6 @@ pub fn step_daily_algae(state: &mut TankState) {
     if volume_l <= f64::EPSILON {
         return;
     }
-    let n_to_c_ratio = state.process_params.feed_n_to_c_ratio;
     let tan_mg_n_per_l = concentrations.tan_mg_n_per_l();
     let nitrate_mg_n_per_l = concentrations.nitrate_mg_n_per_l();
     let phosphate_mg_p_per_l = concentrations.phosphate_mg_p_per_l();
@@ -128,7 +127,7 @@ pub fn step_daily_algae(state: &mut TankState) {
         } else {
             1.0
         };
-        let c_demand = algae_carbon_mg(suspended_gross_growth_g, n_to_c_ratio);
+        let c_demand = algae_carbon_mg(suspended_gross_growth_g);
         let c_frac = if c_demand > f64::EPSILON {
             state.water.dissolved_inorganic_carbon_mg_c_total / c_demand
         } else {
@@ -157,9 +156,7 @@ pub fn step_daily_algae(state: &mut TankState) {
         susp_p_refund,
     );
     state.water.dissolved_inorganic_carbon_mg_c_total =
-        (state.water.dissolved_inorganic_carbon_mg_c_total
-            - algae_carbon_mg(susp_cap, n_to_c_ratio))
-        .max(0.0);
+        (state.water.dissolved_inorganic_carbon_mg_c_total - algae_carbon_mg(susp_cap)).max(0.0);
     let suspended_available_after_growth_g = (state.algae.suspended_biomass_g + susp_cap).max(0.0);
     let suspended_realized_loss_g = (suspended_respiration_g + suspended_grazing_g)
         .max(0.0)
@@ -168,7 +165,7 @@ pub fn step_daily_algae(state: &mut TankState) {
     state.algae.suspended_biomass_g = suspended_new_g;
     // Daily algae-loss fractions are modeled as particulate turnover here;
     // the separate hourly chemistry/DO passes own explicit respiration.
-    route_algae_loss_to_fine_detritus(state, suspended_realized_loss_g, n_to_c_ratio);
+    route_algae_loss_to_fine_detritus(state, suspended_realized_loss_g);
 
     // ── Habitat-based periphyton growth ────────────────────────────────────
     //
@@ -253,7 +250,7 @@ pub fn step_daily_algae(state: &mut TankState) {
             } else {
                 1.0
             };
-            let c_demand = algae_carbon_mg(gross_growth_g, n_to_c_ratio);
+            let c_demand = algae_carbon_mg(gross_growth_g);
             let c_frac = if c_demand > f64::EPSILON {
                 state.water.dissolved_inorganic_carbon_mg_c_total / c_demand
             } else {
@@ -285,7 +282,7 @@ pub fn step_daily_algae(state: &mut TankState) {
         // DIC consumption.
         state.water.dissolved_inorganic_carbon_mg_c_total =
             (state.water.dissolved_inorganic_carbon_mg_c_total
-                - algae_carbon_mg(realized_growth_g, n_to_c_ratio))
+                - algae_carbon_mg(realized_growth_g))
             .max(0.0);
 
         let available_after_growth = (current_g + realized_growth_g).max(0.0);
@@ -302,7 +299,7 @@ pub fn step_daily_algae(state: &mut TankState) {
 
     // Sync total from per-habitat pools.
     state.algae.sync_periphyton_total();
-    route_algae_loss_to_fine_detritus(state, total_periphyton_loss_g, n_to_c_ratio);
+    route_algae_loss_to_fine_detritus(state, total_periphyton_loss_g);
 
     let suspended_pressure = (state.algae.suspended_biomass_g / volume_l)
         / state
@@ -389,8 +386,8 @@ fn consume_algae_nutrients(
 /// grazing, and excess shedding all enter fine_detritus_g_total,
 /// joining feed-derived waste in the same downstream dissolution ->
 /// mineralization path.  See docs/MASS_FLOW.md, section 9.
-fn route_algae_loss_to_fine_detritus(state: &mut TankState, biomass_g: f64, n_to_c_ratio: f64) {
-    state.detritus.fine_detritus_g_total += algae_detrital_mass_g(biomass_g, n_to_c_ratio);
+fn route_algae_loss_to_fine_detritus(state: &mut TankState, biomass_g: f64) {
+    state.detritus.fine_detritus_g_total += algae_detrital_mass_g(biomass_g);
 }
 
 fn half_saturation(value: f64, half_sat: f64) -> f64 {
