@@ -35,3 +35,71 @@ pub fn build_router(state: AppState) -> Router {
         .layer(CorsLayer::permissive())
         .with_state(state)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use axum::{
+        body::{to_bytes, Body},
+        http::{Request, StatusCode},
+    };
+    use serde_json::{json, Value};
+    use tank_core::{Engine, SimError, SimSeed};
+    use tower::ServiceExt;
+
+    async fn request(
+        router: &Router,
+        path: &str,
+        payload: Option<Value>,
+        status: StatusCode,
+    ) -> Value {
+        let req = if let Some(body) = payload {
+            Request::post(path)
+                .header("Content-Type", "application/json")
+                .body(Body::from(body.to_string()))
+        } else {
+            Request::get(path).body(Body::empty())
+        };
+        let response = router.clone().oneshot(req.unwrap()).await.unwrap();
+        assert_eq!(response.status(), status);
+        serde_json::from_slice(&to_bytes(response.into_body(), usize::MAX).await.unwrap()).unwrap()
+    }
+
+    #[tokio::test]
+    async fn rejected_load_preserves_state_and_queued_actions() {
+        let router = build_router(AppState::new(Engine::new(SimSeed(705)), String::new()));
+        request(
+            &router,
+            "/actions",
+            Some(json!({"Feed":{"grams":0.15}})),
+            StatusCode::OK,
+        )
+        .await;
+        let original = request(&router, "/save", None, StatusCode::OK).await;
+        for path in [
+            "/state/water/phosphate_mg_p_total",
+            "/state/detritus/fine_detritus/n_mg",
+            "/queued_actions/0/Feed/grams",
+        ] {
+            let mut invalid = original.clone();
+            *invalid.pointer_mut(path).unwrap() = json!(-1.0);
+            let body = request(&router, "/load", Some(invalid), StatusCode::BAD_REQUEST).await;
+            assert!(body["error"].is_string());
+            assert_eq!(
+                request(&router, "/save", None, StatusCode::OK).await,
+                original
+            );
+        }
+        assert_eq!(
+            crate::error::ApiError::from(SimError::BudgetImbalance {
+                element: "oxygen",
+                delta_mg: 0.1,
+                tick_index: 1,
+                day: 0,
+                hour: 1
+            })
+            .status,
+            StatusCode::INTERNAL_SERVER_ERROR
+        );
+    }
+}

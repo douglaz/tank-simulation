@@ -886,7 +886,7 @@ fn migrate_v14_to_v15(value: &mut Value) -> Result<(), SimError> {
     process
         .entry("feed_n_to_c_ratio")
         .or_insert(serde_json::json!(0.16));
-    let ratio = required_f64_at(value, 14, 15, "/state/process_params/feed_n_to_c_ratio")?;
+    let ratio = required_positive_f64_at(value, 14, 15, "/state/process_params/feed_n_to_c_ratio")?;
     for (pointer, field, pool) in [
         (
             "/state/detritus",

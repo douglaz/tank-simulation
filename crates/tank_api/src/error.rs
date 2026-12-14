@@ -39,7 +39,9 @@ impl From<SimError> for ApiError {
             SimError::InvariantViolation { .. } | SimError::OrderingViolation { .. } => {
                 StatusCode::INTERNAL_SERVER_ERROR
             }
-            SimError::Serialization(_) => StatusCode::INTERNAL_SERVER_ERROR,
+            SimError::Serialization(_) | SimError::BudgetImbalance { .. } => {
+                StatusCode::INTERNAL_SERVER_ERROR
+            }
             _ => StatusCode::BAD_REQUEST,
         };
         Self {
