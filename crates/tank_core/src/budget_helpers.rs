@@ -61,9 +61,9 @@ use crate::{
     SimulationEngine,
 };
 
-/// Which conserved mass element to query or assert on.
+/// Which tracked mass element to query or assert on.
 ///
-/// This helper surface is intentionally limited to the mg-based N/C/O ledger.
+/// This helper surface is intentionally limited to the mg-based element ledger.
 /// Scalar diagnostics with other units, such as alkalinity in meq, stay on
 /// `BudgetMetric` instead of flowing through this enum.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -71,9 +71,11 @@ pub enum Element {
     Nitrogen,
     Carbon,
     Oxygen,
+    /// Water and substrate only. No conservation guarantee.
+    Phosphorus,
 }
 
-/// Per-system delta for a single conserved element, returned by
+/// Per-system delta for a single tracked element, returned by
 /// [`InspectionResult::system_deltas`].
 #[derive(Debug, Clone)]
 pub struct SystemElementDelta {
@@ -172,6 +174,9 @@ impl BudgetInspector {
         match element {
             Element::Nitrogen => self.after_totals.nitrogen_mg - self.before_totals.nitrogen_mg,
             Element::Carbon => self.after_totals.carbon_mg - self.before_totals.carbon_mg,
+            Element::Phosphorus => {
+                self.after_totals.phosphorus_mg - self.before_totals.phosphorus_mg
+            }
             Element::Oxygen => self.after_totals.oxygen_mg - self.before_totals.oxygen_mg,
         }
     }
@@ -427,6 +432,7 @@ pub fn assert_budget_balanced(budget: &BudgetInspector, element: Element, tolera
     let element_name = match element {
         Element::Nitrogen => "nitrogen",
         Element::Carbon => "carbon",
+        Element::Phosphorus => "phosphorus",
         Element::Oxygen => "oxygen",
     };
 
@@ -447,11 +453,13 @@ pub fn assert_budget_balanced(budget: &BudgetInspector, element: Element, tolera
         match element {
             Element::Nitrogen => budget.before_totals.nitrogen_mg,
             Element::Carbon => budget.before_totals.carbon_mg,
+            Element::Phosphorus => budget.before_totals.phosphorus_mg,
             Element::Oxygen => budget.before_totals.oxygen_mg,
         },
         match element {
             Element::Nitrogen => budget.after_totals.nitrogen_mg,
             Element::Carbon => budget.after_totals.carbon_mg,
+            Element::Phosphorus => budget.after_totals.phosphorus_mg,
             Element::Oxygen => budget.after_totals.oxygen_mg,
         }
     ));
@@ -474,6 +482,7 @@ pub fn assert_per_tick_balanced(budget: &BudgetInspector, element: Element, tole
             let element_name = match element {
                 Element::Nitrogen => "nitrogen",
                 Element::Carbon => "carbon",
+                Element::Phosphorus => "phosphorus",
                 Element::Oxygen => "oxygen",
             };
             let tick = &budget.ledger.ticks[i];
@@ -522,30 +531,39 @@ fn print_tick_debug(tick: &TickBudgetRecord) {
         tick.tick_index, tick.day, tick.hour
     );
     eprintln!(
-        "  totals before: N={:.6} C={:.6} O2={:.6}",
-        tick.before.nitrogen_mg, tick.before.carbon_mg, tick.before.oxygen_mg
+        "  totals before: N={:.6} C={:.6} O2={:.6} P={:.6}",
+        tick.before.nitrogen_mg,
+        tick.before.carbon_mg,
+        tick.before.oxygen_mg,
+        tick.before.phosphorus_mg
     );
     eprintln!(
-        "  totals after:  N={:.6} C={:.6} O2={:.6}",
-        tick.after.nitrogen_mg, tick.after.carbon_mg, tick.after.oxygen_mg
+        "  totals after:  N={:.6} C={:.6} O2={:.6} P={:.6}",
+        tick.after.nitrogen_mg,
+        tick.after.carbon_mg,
+        tick.after.oxygen_mg,
+        tick.after.phosphorus_mg
     );
     eprintln!(
-        "  net delta:     N={:+.6} C={:+.6} O2={:+.6}",
+        "  net delta:     N={:+.6} C={:+.6} O2={:+.6} P={:+.6}",
         tick.net_delta.nitrogen.net_mg(),
         tick.net_delta.carbon.net_mg(),
-        tick.net_delta.oxygen.net_mg()
+        tick.net_delta.oxygen.net_mg(),
+        tick.net_delta.phosphorus.net_mg()
     );
     for entry in &tick.entries {
         let n = &entry.delta.nitrogen;
         let c = &entry.delta.carbon;
         let o = &entry.delta.oxygen;
-        if n.net_mg().abs() > 1e-12 || c.net_mg().abs() > 1e-12 || o.net_mg().abs() > 1e-12 {
+        let p = &entry.delta.phosphorus;
+        if [n, c, o, p].iter().any(|b| b.net_mg().abs() > 1e-12) {
             eprintln!(
-                "  {:<35} N={:+.6} C={:+.6} O2={:+.6}",
+                "  {:<35} N={:+.6} C={:+.6} O2={:+.6} P={:+.6}",
                 entry.label,
                 n.net_mg(),
                 c.net_mg(),
-                o.net_mg()
+                o.net_mg(),
+                p.net_mg()
             );
         }
     }
@@ -555,6 +573,9 @@ fn print_tick_debug(tick: &TickBudgetRecord) {
     }
     if let Some(c_max) = largest_mover_in_tick(tick, Element::Carbon) {
         eprintln!("  >> largest C mover: {} ({:+.6} mg)", c_max.0, c_max.1);
+    }
+    if let Some(p_max) = largest_mover_in_tick(tick, Element::Phosphorus) {
+        eprintln!("  >> largest P mover: {} ({:+.6} mg)", p_max.0, p_max.1);
     }
     if let Some(o_max) = largest_mover_in_tick(tick, Element::Oxygen) {
         eprintln!("  >> largest O2 mover: {} ({:+.6} mg)", o_max.0, o_max.1);
@@ -605,6 +626,7 @@ fn select_element(delta: &BudgetDelta, element: Element) -> ElementBudget {
     match element {
         Element::Nitrogen => delta.nitrogen,
         Element::Carbon => delta.carbon,
+        Element::Phosphorus => delta.phosphorus,
         Element::Oxygen => delta.oxygen,
     }
 }

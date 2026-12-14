@@ -205,6 +205,9 @@ pub struct BudgetDelta {
     pub nitrogen: ElementBudget,
     pub carbon: ElementBudget,
     pub oxygen: ElementBudget,
+    /// Partial inventory only. Biomass and organic P are untracked.
+    #[serde(default)]
+    pub phosphorus: ElementBudget,
 }
 
 impl BudgetDelta {
@@ -213,6 +216,7 @@ impl BudgetDelta {
             nitrogen: ElementBudget::from_delta(after.nitrogen_mg - before.nitrogen_mg),
             carbon: ElementBudget::from_delta(after.carbon_mg - before.carbon_mg),
             oxygen: ElementBudget::from_delta(after.oxygen_mg - before.oxygen_mg),
+            phosphorus: ElementBudget::from_delta(after.phosphorus_mg - before.phosphorus_mg),
         }
     }
 
@@ -220,6 +224,10 @@ impl BudgetDelta {
         Self {
             nitrogen: gross_element_budget(&before.nitrogen_components, &after.nitrogen_components),
             carbon: gross_element_budget(&before.carbon_components, &after.carbon_components),
+            phosphorus: gross_element_budget(
+                &before.phosphorus_components,
+                &after.phosphorus_components,
+            ),
             oxygen: ElementBudget::from_delta(after.totals.oxygen_mg - before.totals.oxygen_mg),
         }
     }
@@ -230,6 +238,8 @@ pub struct BudgetTotals {
     pub nitrogen_mg: f64,
     pub carbon_mg: f64,
     pub oxygen_mg: f64,
+    #[serde(default)]
+    pub phosphorus_mg: f64,
 }
 
 impl BudgetTotals {
@@ -242,6 +252,7 @@ impl BudgetTotals {
         Self {
             nitrogen_mg: total_nitrogen_mg(state),
             carbon_mg: total_carbon_mg(state),
+            phosphorus_mg: total_phosphorus_mg(state),
             oxygen_mg: dissolved_oxygen_mg_total.max(0.0),
         }
     }
@@ -254,18 +265,20 @@ pub struct BudgetComponent {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
-pub(crate) struct BudgetSnapshot {
-    pub(crate) totals: BudgetTotals,
-    nitrogen_components: [BudgetComponent; 20],
-    carbon_components: [BudgetComponent; 16],
+pub struct BudgetSnapshot {
+    pub totals: BudgetTotals,
+    pub nitrogen_components: [BudgetComponent; 20],
+    pub phosphorus_components: [BudgetComponent; 2],
+    pub carbon_components: [BudgetComponent; 16],
 }
 
 impl BudgetSnapshot {
-    pub(crate) fn from_state(state: &TankState) -> Self {
+    pub fn from_state(state: &TankState) -> Self {
         Self {
             totals: BudgetTotals::from_state(state),
             nitrogen_components: nitrogen_budget_components(state),
             carbon_components: carbon_budget_components(state),
+            phosphorus_components: phosphorus_budget_components(state),
         }
     }
 }
@@ -273,8 +286,7 @@ impl BudgetSnapshot {
 /// Unit tag for scalar budget metrics that sit alongside the conserved element
 /// ledger.
 ///
-/// `ElementBudget` remains mg-only because it is limited to conserved nitrogen,
-/// carbon, and oxygen mass. Scalar diagnostics such as alkalinity therefore use
+/// `ElementBudget` tracks mass in mg, including partial inventories. Scalar diagnostics such as alkalinity therefore use
 /// `BudgetMetric` plus an explicit unit tag instead of overloading the element
 /// budget surface.
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Default)]
@@ -412,6 +424,32 @@ impl BudgetLedger {
     pub fn push_tick(&mut self, tick: TickBudgetRecord) {
         self.ticks.push(tick);
     }
+}
+
+/// Only dissolved phosphate and substrate stores are tracked in Phase A.
+/// Uptake and mineralization can change their sum even in a closed tank.
+pub fn phosphorus_budget_components(state: &TankState) -> [BudgetComponent; 2] {
+    [
+        BudgetComponent {
+            label: "water.phosphate_mg_p_total",
+            amount_mg: state.water.phosphate_mg_p_total,
+        },
+        BudgetComponent {
+            label: "substrate_layers[*].nutrient_store_mg_p_total",
+            amount_mg: state
+                .substrate_layers
+                .iter()
+                .map(|layer| layer.nutrient_store_mg_p_total)
+                .sum(),
+        },
+    ]
+}
+
+pub fn total_phosphorus_mg(state: &TankState) -> f64 {
+    phosphorus_budget_components(state)
+        .iter()
+        .map(|component| component.amount_mg)
+        .sum()
 }
 
 /// Canonical nitrogen-bearing TankState components for conservation checks,
@@ -830,6 +868,8 @@ fn delta_net_matches_totals(delta: BudgetDelta, before: BudgetTotals, after: Bud
 
     (delta.nitrogen.net_mg() - (after.nitrogen_mg - before.nitrogen_mg)).abs() <= TOLERANCE_MG
         && (delta.carbon.net_mg() - (after.carbon_mg - before.carbon_mg)).abs() <= TOLERANCE_MG
+        && (delta.phosphorus.net_mg() - (after.phosphorus_mg - before.phosphorus_mg)).abs()
+            <= TOLERANCE_MG
         && (delta.oxygen.net_mg() - (after.oxygen_mg - before.oxygen_mg)).abs() <= TOLERANCE_MG
 }
 
