@@ -73,6 +73,7 @@ struct TickContext {
 struct StageTrace {
     enabled: bool,
     budget_metrics_enabled: bool,
+    oxygen_consumed_mg: Option<f64>,
     notes: Vec<String>,
     budget_metrics: Vec<BudgetMetric>,
 }
@@ -82,6 +83,7 @@ impl StageTrace {
         Self {
             enabled,
             budget_metrics_enabled,
+            oxygen_consumed_mg: None,
             notes: Vec::new(),
             budget_metrics: Vec::new(),
         }
@@ -356,6 +358,7 @@ impl Engine {
         self.maybe_record_stage(&mut ctx, "system:nitrogen_cycle", |engine, stage_trace| {
             let alkalinity_before = engine.state.water.alkalinity_meq_total;
             let output = systems::nitrogen_cycle::step_nitrogen_cycle(&mut engine.state);
+            stage_trace.oxygen_consumed_mg = Some(output.oxygen_consumed_mg);
             let alkalinity_after = engine.state.water.alkalinity_meq_total;
             stage_trace.metric_with_unit(
                 "water.alkalinity_meq.delta",
@@ -642,8 +645,10 @@ impl Engine {
         self.maybe_record_stage(ctx, "system:daily_algae", |engine, _stage_trace| {
             systems::algae_growth::step_daily_algae(&mut engine.state);
         });
-        self.maybe_record_stage(ctx, "system:daily_microfauna", |engine, _stage_trace| {
-            systems::microfauna::step_daily_microfauna(&mut engine.state);
+        self.maybe_record_stage(ctx, "system:daily_microfauna", |engine, stage_trace| {
+            stage_trace.oxygen_consumed_mg = Some(
+                systems::microfauna::step_daily_microfauna_with_oxygen(&mut engine.state),
+            );
         });
 
         // Microfauna consumer routing modifies DIC (respiration) without
@@ -671,8 +676,10 @@ impl Engine {
             systems::shrimp::update_stability_tracker(&mut engine.state);
         });
 
-        self.maybe_record_stage(ctx, "system:daily_shrimp", |engine, _stage_trace| {
-            systems::shrimp::step_daily_shrimp(&mut engine.state);
+        self.maybe_record_stage(ctx, "system:daily_shrimp", |engine, stage_trace| {
+            stage_trace.oxygen_consumed_mg = Some(systems::shrimp::step_daily_shrimp_with_oxygen(
+                &mut engine.state,
+            ));
         });
         self.maybe_record_stage(
             ctx,
@@ -758,59 +765,9 @@ impl Engine {
     where
         F: FnOnce(&mut Self, &mut StageTrace) -> R,
     {
-        let budget_before = ctx
-            .budget
-            .as_ref()
-            .map(|_| BudgetSnapshot::from_state(&self.state));
-        let trace_before = ctx
-            .trace
-            .as_ref()
-            .filter(|t| t.verbosity >= Verbosity::Detail)
-            .map(|_| PoolSnapshot::capture(&self.state));
-        let event_count_before = ctx.trace.as_ref().map(|_| self.state.event_log.len());
-        let mut stage_trace = StageTrace::new(
-            matches!(
-                ctx.trace.as_ref(),
-                Some(trace) if trace.verbosity >= Verbosity::Trace
-            ),
-            ctx.budget.is_some(),
-        );
-
-        let result = stage(self, &mut stage_trace);
-        let (notes, budget_metrics) = stage_trace.into_parts();
-
-        if let (Some(tick), Some(before)) = (ctx.budget.as_mut(), budget_before) {
-            let after = BudgetSnapshot::from_state(&self.state);
-            let delta = BudgetDelta::from_snapshots(&before, &after);
-            tick.record_stage(
-                label,
-                before.totals,
-                after.totals,
-                delta,
-                BudgetRecordingKind::Snapshot,
-                budget_metrics,
-            );
-        }
-
-        if let Some(trace) = ctx.trace.as_mut() {
-            let pool_deltas = if let Some(before) = trace_before {
-                let after = PoolSnapshot::capture(&self.state);
-                before.deltas_to(&after)
-            } else {
-                Vec::new()
-            };
-            let events_generated = event_count_before
-                .map(|before| self.state.event_log.len().saturating_sub(before))
-                .unwrap_or(0);
-            trace.entries.push(SystemTraceEntry {
-                system: label.to_owned(),
-                pool_deltas,
-                notes,
-                events_generated,
-            });
-        }
-
-        result
+        self.maybe_record_stage_with_explicit_budget(ctx, label, |engine, trace, _| {
+            (stage(engine, trace), None)
+        })
     }
 
     fn maybe_record_stage_with_explicit_budget<F, R>(
@@ -841,17 +798,23 @@ impl Engine {
         );
 
         let (result, explicit_delta) = stage(self, &mut stage_trace, ctx.budget.is_some());
+        let oxygen_consumed_mg = stage_trace.oxygen_consumed_mg;
         let (notes, budget_metrics) = stage_trace.into_parts();
 
         if let (Some(tick), Some(before)) = (ctx.budget.as_mut(), budget_before) {
             let after = BudgetSnapshot::from_state(&self.state);
-            let recording_kind = if explicit_delta.is_some() {
+            let recording_kind = if explicit_delta.is_some() || oxygen_consumed_mg.is_some() {
                 BudgetRecordingKind::Explicit
             } else {
                 BudgetRecordingKind::Snapshot
             };
-            let delta =
+            let mut delta =
                 explicit_delta.unwrap_or_else(|| BudgetDelta::from_snapshots(&before, &after));
+            // Single-direction O2 consumers supply their actual debit. Derive
+            // other elements from the component snapshots as before.
+            if let Some(out_mg) = oxygen_consumed_mg {
+                delta.oxygen = ElementBudget { in_mg: 0.0, out_mg };
+            }
             tick.record_stage(
                 label,
                 before.totals,
@@ -1163,29 +1126,32 @@ fn action_budget_label(action: &PlayerAction) -> &'static str {
     }
 }
 
-fn enforce_tracked_tick_budget_guard(tick: &TickBudgetRecord) -> Result<(), SimError> {
-    let nitrogen_residual_mg = nitrogen_guard_delta_mg(tick);
-    if nitrogen_residual_mg.abs() > BUDGET_GUARD_TOLERANCE_MG {
-        return Err(SimError::BudgetImbalance {
-            element: "nitrogen",
-            delta_mg: nitrogen_residual_mg,
-            tick_index: tick.tick_index,
-            day: tick.day,
-            hour: tick.hour,
-        });
-    }
+/// Check a recorded tick, including known open boundaries. Phosphorus
+/// remains observational until organic and living inventories are tracked.
+pub fn enforce_tracked_tick_budget_guard(tick: &TickBudgetRecord) -> Result<(), SimError> {
+    use crate::budget_helpers::{missing_explicit_oxygen, tick_gross_flow, Element};
 
-    let carbon_residual_mg = carbon_guard_delta_mg(tick);
-    if carbon_residual_mg.abs() > BUDGET_GUARD_TOLERANCE_MG {
-        return Err(SimError::BudgetImbalance {
-            element: "carbon",
-            delta_mg: carbon_residual_mg,
-            tick_index: tick.tick_index,
-            day: tick.day,
-            hour: tick.hour,
-        });
+    let imbalance = |element, delta_mg| SimError::BudgetImbalance {
+        element,
+        delta_mg,
+        tick_index: tick.tick_index,
+        day: tick.day,
+        hour: tick.hour,
+    };
+    let gross = tick_gross_flow(tick, Element::Oxygen);
+    for (element, delta_mg) in [
+        ("nitrogen", nitrogen_guard_delta_mg(tick)),
+        ("carbon", carbon_guard_delta_mg(tick)),
+        ("oxygen", tick.net_delta.oxygen.net_mg() - gross.net_mg()),
+    ] {
+        if !delta_mg.is_finite() || delta_mg.abs() > BUDGET_GUARD_TOLERANCE_MG {
+            return Err(imbalance(element, delta_mg));
+        }
     }
-
+    // Snapshot-only oxygen changes would otherwise explain themselves.
+    if let Some(entry) = missing_explicit_oxygen(tick, BUDGET_GUARD_TOLERANCE_MG) {
+        return Err(imbalance("oxygen", entry.delta.oxygen.net_mg()));
+    }
     Ok(())
 }
 
