@@ -798,7 +798,7 @@ fn sanitize_n_to_c_ratio(n_to_c_ratio: f64) -> f64 {
 }
 
 fn sanitize_body_composition_mg_per_g(value: f64, fallback: f64) -> f64 {
-    if value.is_finite() && value > f64::EPSILON {
+    if value.is_finite() && value > 0.0 {
         value
     } else {
         fallback
