@@ -331,7 +331,14 @@ pub fn assert_c_conserved(budget: &BudgetInspector, tolerance_mg: f64) {
 /// oxygen-moving stages that are expected to preserve explicit gross
 /// bookkeeping but were only recorded from snapshot deltas.
 pub fn assert_o2_balanced(budget: &BudgetInspector, tolerance_mg: f64) {
-    let gross = budget.gross_flow(Element::Oxygen);
+    let gross = budget
+        .ledger
+        .ticks
+        .iter()
+        .fold(ElementBudget::default(), |mut total, tick| {
+            add_element_budget(&mut total, tick_explicit_oxygen_flow(tick));
+            total
+        });
     let net = budget.net_delta(Element::Oxygen);
     let accounting_error = net - gross.net_mg();
     let missing_explicit_stage =
@@ -349,7 +356,7 @@ pub fn assert_o2_balanced(budget: &BudgetInspector, tolerance_mg: f64) {
         .iter()
         .enumerate()
         .map(|(index, tick)| {
-            let gross = tick_gross_flow(tick, Element::Oxygen);
+            let gross = tick_explicit_oxygen_flow(tick);
             let observed = tick.net_delta.oxygen.net_mg();
             let error = observed - gross.net_mg();
             (index, error, gross, tick)
@@ -605,11 +612,21 @@ fn abs_cmp(left: f64, right: f64) -> std::cmp::Ordering {
     left.abs().total_cmp(&right.abs())
 }
 
-pub(crate) fn tick_gross_flow(tick: &TickBudgetRecord, element: Element) -> ElementBudget {
+fn tick_gross_flow(tick: &TickBudgetRecord, element: Element) -> ElementBudget {
     tick.entries
         .iter()
         .fold(ElementBudget::default(), |mut total, entry| {
             add_element_budget(&mut total, select_element(&entry.delta, element));
+            total
+        })
+}
+
+pub(crate) fn tick_explicit_oxygen_flow(tick: &TickBudgetRecord) -> ElementBudget {
+    tick.entries
+        .iter()
+        .filter(|entry| entry.recording_kind == BudgetRecordingKind::Explicit)
+        .fold(ElementBudget::default(), |mut total, entry| {
+            add_element_budget(&mut total, entry.delta.oxygen);
             total
         })
 }
@@ -635,6 +652,9 @@ pub(crate) fn missing_explicit_oxygen(
     tick.entries.iter().find(|entry| {
         let oxygen = entry.delta.oxygen;
         entry.recording_kind != BudgetRecordingKind::Explicit
-            && (oxygen.in_mg.abs() > tolerance_mg || oxygen.out_mg.abs() > tolerance_mg)
+            && (!oxygen.in_mg.is_finite()
+                || !oxygen.out_mg.is_finite()
+                || oxygen.in_mg.abs() > tolerance_mg
+                || oxygen.out_mg.abs() > tolerance_mg)
     })
 }

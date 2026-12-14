@@ -98,6 +98,32 @@ fn missing_gross_oxygen_or_snapshot_substitution_fails() {
 }
 
 #[test]
+fn small_snapshot_changes_cannot_explain_a_tick_oxygen_leak() {
+    let mut tick = active_tick();
+    let unrecorded_mg = 0.75e-6;
+    tick.entries.extend(
+        ["system:temperature", "system:hourly_events"].map(|label| BudgetEntry {
+            label: label.into(),
+            delta: BudgetDelta {
+                oxygen: ElementBudget::from_delta(unrecorded_mg),
+                ..BudgetDelta::default()
+            },
+            recording_kind: BudgetRecordingKind::Snapshot,
+            metrics: vec![],
+        }),
+    );
+    tick.after.oxygen_mg += 2.0 * unrecorded_mg;
+    tick.net_delta = BudgetDelta::between(tick.before, tick.after);
+    assert!(matches!(
+        guard(&tick),
+        Err(SimError::BudgetImbalance {
+            element: "oxygen",
+            ..
+        })
+    ));
+}
+
+#[test]
 fn guard_defaults_cover_construction_and_resume() -> Result<(), SimError> {
     let enabled =
         cfg!(debug_assertions) || std::env::var("TANK_BUDGET_GUARD").as_deref() == Ok("1");
