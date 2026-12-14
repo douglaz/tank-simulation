@@ -7,7 +7,7 @@
 //!
 //! # Quick start
 //!
-//! ```rust,ignore
+//! ```rust
 //! use tank_core::SimSeed;
 //! use tank_harness::{HarnessRun, Envelope};
 //!
@@ -16,6 +16,7 @@
 //! run.step_hours(24 * 7)?;
 //! run.assert_envelope("week_1", &Envelope::default().ph(6.0, 8.5).do_min(2.0));
 //! run.finish().unwrap();
+//! # Ok::<(), Box<dyn std::error::Error>>(())
 //! ```
 //!
 //! # Verbose mode
