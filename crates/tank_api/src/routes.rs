@@ -145,6 +145,30 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn feed_with_unrepresentable_mass_is_rejected_before_queueing() {
+        let router = build_router(AppState::new(Engine::new(SimSeed(709)), String::new()));
+        let checkpoint = request(&router, "/save", None, StatusCode::OK).await;
+        let feed = json!({"Feed":{"grams":f64::MAX}});
+        let mut invalid_save = checkpoint.clone();
+        invalid_save["queued_actions"] = json!([feed]);
+        for (route, payload) in [("/actions", feed), ("/load", invalid_save)] {
+            let error = request(&router, route, Some(payload), StatusCode::BAD_REQUEST).await;
+            assert!(error["error"].as_str().unwrap().contains("feed_mass_mg"));
+        }
+        assert_eq!(
+            request(&router, "/save", None, StatusCode::OK).await,
+            checkpoint
+        );
+        request(
+            &router,
+            "/time/step",
+            Some(json!({"hours":1})),
+            StatusCode::OK,
+        )
+        .await;
+    }
+
+    #[tokio::test]
     async fn seeded_http_save_load_replays_across_midnight() {
         let state = tank_scenarios::seeded_state(SimSeed(707), "medium_planted").unwrap();
         let app = AppState::new(Engine::from_parts(state, vec![]), "medium_planted".into());
