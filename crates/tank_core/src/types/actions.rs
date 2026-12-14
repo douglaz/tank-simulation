@@ -113,7 +113,11 @@ pub enum SimError {
 impl PlayerAction {
     pub fn validate(&self) -> Result<(), SimError> {
         match self {
-            Self::Feed { grams } => validate_non_negative("grams", *grams),
+            Self::Feed { grams } => {
+                validate_non_negative("grams", *grams)?;
+                // Feed enters the organic inventory as milligrams.
+                validate_finite("feed_mass_mg", *grams * 1000.0)
+            }
             Self::WaterChangePercent {
                 percent,
                 source_profile_id,
