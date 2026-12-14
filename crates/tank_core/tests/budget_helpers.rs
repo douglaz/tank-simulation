@@ -469,3 +469,16 @@ fn net_delta_accessor_matches_before_after() -> Result<(), SimError> {
 
     Ok(())
 }
+
+#[test]
+fn non_finite_tick_cannot_hide_behind_a_later_balanced_tick() -> Result<(), SimError> {
+    let mut budget = step_and_inspect(&mut Engine::new(SimSeed(706)), 2)?.budget;
+    assert_per_tick_balanced(&budget, Element::Nitrogen, 1e-6);
+    assert_o2_balanced(&budget, 1e-6);
+    let first = &mut budget.ledger.ticks[0].net_delta;
+    first.nitrogen.in_mg = f64::NAN;
+    first.oxygen.out_mg = f64::NAN;
+    assert!(catch_unwind(|| assert_per_tick_balanced(&budget, Element::Nitrogen, 1e-6)).is_err());
+    assert!(catch_unwind(|| assert_o2_balanced(&budget, 1e-6)).is_err());
+    Ok(())
+}

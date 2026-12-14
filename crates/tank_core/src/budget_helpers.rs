@@ -471,7 +471,7 @@ pub fn assert_budget_balanced(budget: &BudgetInspector, element: Element, tolera
 /// across a multi-tick run.
 pub fn assert_per_tick_balanced(budget: &BudgetInspector, element: Element, tolerance_mg: f64) {
     for (i, net) in budget.per_tick_net(element).iter().enumerate() {
-        if net.abs() > tolerance_mg {
+        if !net.is_finite() || net.abs() > tolerance_mg {
             let element_name = match element {
                 Element::Nitrogen => "nitrogen",
                 Element::Carbon => "carbon",
@@ -596,9 +596,8 @@ fn recorded_ticks_since(engine: &Engine, tick_offset: usize) -> &[TickBudgetReco
 }
 
 fn abs_cmp(left: f64, right: f64) -> std::cmp::Ordering {
-    left.abs()
-        .partial_cmp(&right.abs())
-        .unwrap_or(std::cmp::Ordering::Equal)
+    // Positive NaN sorts above finite errors, so a later valid tick cannot hide it.
+    left.abs().total_cmp(&right.abs())
 }
 
 pub(crate) fn tick_gross_flow(tick: &TickBudgetRecord, element: Element) -> ElementBudget {
