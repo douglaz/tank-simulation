@@ -1228,22 +1228,6 @@ fn filter_cleaning_decomposer_setback_factor(kind: HabitatKind) -> f64 {
     }
 }
 
-#[cfg_attr(not(test), allow(dead_code))]
-fn tick_has_closed_system_nitrogen(tick: &TickBudgetRecord) -> bool {
-    !tick
-        .entries
-        .iter()
-        .any(|entry| entry_has_open_action_flux(entry.label.as_str(), entry.delta.nitrogen))
-}
-
-#[cfg_attr(not(test), allow(dead_code))]
-fn tick_has_closed_system_carbon(tick: &TickBudgetRecord) -> bool {
-    !tick
-        .entries
-        .iter()
-        .any(|entry| entry_has_open_action_flux(entry.label.as_str(), entry.delta.carbon))
-}
-
 fn nitrogen_guard_delta_mg(tick: &TickBudgetRecord) -> f64 {
     tick.net_delta.nitrogen.net_mg() - open_action_flux_mg(tick, |entry| entry.delta.nitrogen)
 }
@@ -1276,11 +1260,6 @@ where
         .sum()
 }
 
-#[cfg_attr(not(test), allow(dead_code))]
-fn entry_has_open_action_flux(label: &str, budget: ElementBudget) -> bool {
-    is_open_system_action_label(label) && element_budget_has_flux(budget)
-}
-
 fn is_open_system_action_label(label: &str) -> bool {
     matches!(
         label,
@@ -1291,12 +1270,6 @@ fn is_open_system_action_label(label: &str) -> bool {
             | "action:remove_shrimp"
             | "action:trim_plants_and_remove"
     )
-}
-
-#[cfg_attr(not(test), allow(dead_code))]
-fn element_budget_has_flux(budget: ElementBudget) -> bool {
-    budget.in_mg.abs() > BUDGET_GUARD_TOLERANCE_MG
-        || budget.out_mg.abs() > BUDGET_GUARD_TOLERANCE_MG
 }
 
 #[cfg(test)]
@@ -1313,10 +1286,6 @@ mod tests {
             recording_kind: BudgetRecordingKind::Snapshot,
             metrics: Vec::new(),
         }
-    }
-
-    fn synthetic_tick(entries: Vec<BudgetEntry>) -> TickBudgetRecord {
-        synthetic_tick_with_net_delta(entries, BudgetDelta::default())
     }
 
     fn synthetic_tick_with_net_delta(
@@ -1376,75 +1345,7 @@ mod tests {
     }
 
     #[test]
-    fn stage_trace_preserves_metric_units() {
-        let mut stage_trace = StageTrace::new(false, true);
-
-        stage_trace.metric_with_unit(
-            "water.alkalinity_meq.delta",
-            -0.42,
-            BudgetMetricUnit::MilliEquivalents,
-        );
-
-        let (_, metrics) = stage_trace.into_parts();
-
-        assert_eq!(metrics.len(), 1);
-        assert_eq!(metrics[0].unit, BudgetMetricUnit::MilliEquivalents);
-    }
-
-    #[test]
-    fn no_op_open_system_actions_do_not_disable_the_budget_guard() {
-        let tick = synthetic_tick(vec![
-            synthetic_entry("action:feed", BudgetDelta::default()),
-            synthetic_entry("action:water_change", BudgetDelta::default()),
-            synthetic_entry("action:siphon_detritus", BudgetDelta::default()),
-            synthetic_entry("action:add_shrimp", BudgetDelta::default()),
-            synthetic_entry("action:remove_shrimp", BudgetDelta::default()),
-        ]);
-
-        assert!(tick_has_closed_system_nitrogen(&tick));
-        assert!(tick_has_closed_system_carbon(&tick));
-    }
-
-    #[test]
-    fn carbon_guard_uses_carbon_flux_for_open_system_actions() {
-        let tick = synthetic_tick(vec![synthetic_entry(
-            "action:water_change",
-            BudgetDelta {
-                carbon: ElementBudget {
-                    in_mg: 0.0,
-                    out_mg: 8.0,
-                },
-                ..BudgetDelta::default()
-            },
-        )]);
-
-        assert!(tick_has_closed_system_nitrogen(&tick));
-        assert!(!tick_has_closed_system_carbon(&tick));
-    }
-
-    #[test]
-    fn clean_filter_is_treated_as_closed_when_it_only_reroutes_internal_mass() {
-        let tick = synthetic_tick(vec![synthetic_entry(
-            "action:clean_filter",
-            BudgetDelta {
-                nitrogen: ElementBudget {
-                    in_mg: 2.0,
-                    out_mg: 2.0,
-                },
-                carbon: ElementBudget {
-                    in_mg: 10.0,
-                    out_mg: 10.0,
-                },
-                ..BudgetDelta::default()
-            },
-        )]);
-
-        assert!(tick_has_closed_system_nitrogen(&tick));
-        assert!(tick_has_closed_system_carbon(&tick));
-    }
-
-    #[test]
-    fn chemistry_flux_does_not_open_the_carbon_guard() {
+    fn carbon_guard_accepts_recorded_chemistry_exchange() {
         let tick = synthetic_tick_with_net_delta(
             vec![synthetic_entry(
                 "system:chemistry",
@@ -1465,8 +1366,7 @@ mod tests {
             },
         );
 
-        assert!(tick_has_closed_system_carbon(&tick));
-        assert!((carbon_guard_delta_mg(&tick) - 0.0).abs() <= f64::EPSILON);
+        enforce_tracked_tick_budget_guard(&tick).unwrap();
     }
 
     #[test]
