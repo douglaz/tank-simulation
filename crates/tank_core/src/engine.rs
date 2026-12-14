@@ -314,6 +314,29 @@ impl Engine {
     }
 
     fn step_one_hour(&mut self) -> Result<(), SimError> {
+        if self.budget_ledger.is_none() {
+            return self.advance_one_hour();
+        }
+
+        // The guard checks the tentative hour before its ledger and trace
+        // are appended. Keep the same boundary for state and queued actions.
+        let before = (
+            self.state.clone(),
+            self.queued_actions.clone(),
+            self.pending_do_floor_debt_mg,
+        );
+        let result = self.advance_one_hour();
+        if result.is_err() {
+            (
+                self.state,
+                self.queued_actions,
+                self.pending_do_floor_debt_mg,
+            ) = before;
+        }
+        result
+    }
+
+    fn advance_one_hour(&mut self) -> Result<(), SimError> {
         let mut ctx = TickContext {
             budget: self
                 .budget_ledger
