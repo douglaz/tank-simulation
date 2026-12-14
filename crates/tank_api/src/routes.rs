@@ -102,4 +102,50 @@ mod tests {
             StatusCode::INTERNAL_SERVER_ERROR
         );
     }
+
+    #[tokio::test]
+    async fn seeded_http_save_load_replays_across_midnight() {
+        let state = tank_scenarios::seeded_state(SimSeed(707), "medium_planted").unwrap();
+        let app = AppState::new(Engine::from_parts(state, vec![]), "medium_planted".into());
+        let router = build_router(app.clone());
+        let step = |hours| {
+            request(
+                &router,
+                "/time/step",
+                Some(json!({"hours":hours})),
+                StatusCode::OK,
+            )
+        };
+        let save = || request(&router, "/save", None, StatusCode::OK);
+        step(23).await;
+        request(
+            &router,
+            "/actions",
+            Some(json!({"Feed":{"grams":0.37}})),
+            StatusCode::OK,
+        )
+        .await;
+        let checkpoint = save().await;
+        assert_eq!(checkpoint["schema_version"], 15);
+        assert!(checkpoint.get("budget_ledger").is_none());
+        assert_eq!(checkpoint["queued_actions"].as_array().unwrap().len(), 1);
+        let expected = step(49).await;
+        let continued = save().await;
+        request(&router, "/load", Some(checkpoint.clone()), StatusCode::OK).await;
+        assert_eq!(save().await.to_string(), checkpoint.to_string());
+        assert_eq!(step(49).await.to_string(), expected.to_string());
+        assert_eq!(save().await.to_string(), continued.to_string());
+        if cfg!(debug_assertions) {
+            assert_eq!(
+                app.engine
+                    .lock()
+                    .unwrap()
+                    .budget_ledger()
+                    .unwrap()
+                    .ticks
+                    .len(),
+                49
+            );
+        }
+    }
 }
