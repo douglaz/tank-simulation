@@ -169,6 +169,43 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn budget_error_leaves_the_failed_hour_unapplied() {
+        let mut state = tank_scenarios::seeded_state(SimSeed(710), "medium_planted").unwrap();
+        // Exercise a real budget failure by making mineralization active
+        // while decomposer biomass is too small to apportion its growth.
+        state.process_params.decomposer_vmax_per_hour = 1e24;
+        for biomass in state.microbe.decomposer_by_habitat.values_mut() {
+            *biomass = 1e-15;
+        }
+        state.microbe.sync_decomposer_total();
+        state.water.dissolved_oxygen_mg_total = 1e-5;
+        state.water.dissolved_organic_carbon_mg_c_total = 100.0;
+        state.water.dissolved_organic_nitrogen_mg_n_total = 10.0;
+        let mut engine =
+            Engine::from_parts(state, vec![tank_core::PlayerAction::Feed { grams: 0.1 }]);
+        engine.enable_budget_tracking();
+        let router = build_router(AppState::new(engine, "medium_planted".into()));
+        let original = request(&router, "/save", None, StatusCode::OK).await;
+        let error = request(
+            &router,
+            "/time/step",
+            Some(json!({"hours":1})),
+            StatusCode::INTERNAL_SERVER_ERROR,
+        )
+        .await;
+        assert!(error["error"]
+            .as_str()
+            .unwrap()
+            .contains("unexplained nitrogen drift"));
+        let after = request(&router, "/save", None, StatusCode::OK).await;
+        assert_eq!(
+            after["state"]["environment"],
+            original["state"]["environment"]
+        );
+        assert_eq!(after, original);
+    }
+
+    #[tokio::test]
     async fn seeded_http_save_load_replays_across_midnight() {
         let state = tank_scenarios::seeded_state(SimSeed(707), "medium_planted").unwrap();
         let app = AppState::new(Engine::from_parts(state, vec![]), "medium_planted".into());
