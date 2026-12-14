@@ -1169,7 +1169,7 @@ fn action_budget_label(action: &PlayerAction) -> &'static str {
 /// Check a recorded tick, including known open boundaries. Phosphorus
 /// remains observational until organic and living inventories are tracked.
 pub fn enforce_tracked_tick_budget_guard(tick: &TickBudgetRecord) -> Result<(), SimError> {
-    use crate::budget_helpers::{missing_explicit_oxygen, tick_gross_flow, Element};
+    use crate::budget_helpers::{missing_explicit_oxygen, tick_explicit_oxygen_flow};
 
     let imbalance = |element, delta_mg| SimError::BudgetImbalance {
         element,
@@ -1178,7 +1178,7 @@ pub fn enforce_tracked_tick_budget_guard(tick: &TickBudgetRecord) -> Result<(), 
         day: tick.day,
         hour: tick.hour,
     };
-    let gross = tick_gross_flow(tick, Element::Oxygen);
+    let gross = tick_explicit_oxygen_flow(tick);
     for (element, delta_mg) in [
         ("nitrogen", nitrogen_guard_delta_mg(tick)),
         ("carbon", carbon_guard_delta_mg(tick)),
@@ -1188,7 +1188,7 @@ pub fn enforce_tracked_tick_budget_guard(tick: &TickBudgetRecord) -> Result<(), 
             return Err(imbalance(element, delta_mg));
         }
     }
-    // Snapshot-only oxygen changes would otherwise explain themselves.
+    // Also catch large snapshot-only changes that cancel across stages.
     if let Some(entry) = missing_explicit_oxygen(tick, BUDGET_GUARD_TOLERANCE_MG) {
         return Err(imbalance("oxygen", entry.delta.oxygen.net_mg()));
     }
