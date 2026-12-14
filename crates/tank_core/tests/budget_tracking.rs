@@ -1130,6 +1130,7 @@ fn test_preset_dic_exchange_is_explicitly_tracked_without_disabling_carbon_guard
 #[test]
 fn test_budget_ledger_zero_cost_when_disabled() -> Result<(), SimError> {
     let mut engine = Engine::from_parts(quiescent_budget_state(SimSeed(9_004)), vec![]);
+    engine.disable_budget_tracking();
     assert!(engine.budget_ledger().is_none());
 
     engine.step_hours(2)?;

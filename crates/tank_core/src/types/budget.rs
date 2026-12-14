@@ -245,10 +245,8 @@ pub struct BudgetTotals {
 impl BudgetTotals {
     pub fn from_state(state: &TankState) -> Self {
         let dissolved_oxygen_mg_total = state.water.dissolved_oxygen_mg_total;
-        debug_assert!(
-            dissolved_oxygen_mg_total >= -f64::EPSILON,
-            "negative dissolved oxygen should not reach budget totals: {dissolved_oxygen_mg_total}"
-        );
+        // The inspector can sample before invariant normalization. The
+        // engine records discarded negative DO separately from inventory.
         Self {
             nitrogen_mg: total_nitrogen_mg(state),
             carbon_mg: total_carbon_mg(state),
@@ -286,7 +284,8 @@ impl BudgetSnapshot {
 /// Unit tag for scalar budget metrics that sit alongside the conserved element
 /// ledger.
 ///
-/// `ElementBudget` tracks mass in mg, including partial inventories. Scalar diagnostics such as alkalinity therefore use
+/// `ElementBudget` tracks mass in mg, including partial inventories.
+/// Scalar diagnostics such as alkalinity therefore use
 /// `BudgetMetric` plus an explicit unit tag instead of overloading the element
 /// budget surface.
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Default)]

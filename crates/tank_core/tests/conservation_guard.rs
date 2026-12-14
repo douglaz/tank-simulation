@@ -96,3 +96,61 @@ fn missing_gross_oxygen_or_snapshot_substitution_fails() {
         ));
     }
 }
+
+#[test]
+fn guard_defaults_cover_construction_and_resume() -> Result<(), SimError> {
+    let enabled =
+        cfg!(debug_assertions) || std::env::var("TANK_BUDGET_GUARD").as_deref() == Ok("1");
+    let state = TankState::new(SimSeed(701));
+    for mut engine in [
+        Engine::new(SimSeed(701)),
+        Engine::from_parts(state.clone(), vec![]),
+        SaveFile::new(state, vec![]).into_engine()?,
+    ] {
+        assert_eq!(engine.budget_ledger().is_some(), enabled);
+        engine.step_hours(2)?;
+        assert_eq!(
+            engine.budget_ledger().map(|l| l.ticks.len()),
+            enabled.then_some(2)
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn do_floor_records_debt_diagnostic() -> Result<(), SimError> {
+    let mut state = TankState::new(SimSeed(702));
+    state.water.dissolved_oxygen_mg_total = -3.125;
+    let mut zero = state.clone();
+    zero.water.dissolved_oxygen_mg_total = 0.0;
+    let mut reference = Engine::from_parts(zero, vec![]);
+    reference.enable_budget_tracking();
+    reference.step_hours(2)?;
+    for mut e in [
+        Engine::from_parts(state.clone(), vec![]),
+        SaveFile::new(state.clone(), vec![]).into_engine()?,
+    ] {
+        e.enable_budget_tracking();
+        e.step_hours(0)?;
+        e.step_hours(2)?;
+        let ticks = &e.budget_ledger().unwrap().ticks;
+        let debts: Vec<_> = ticks
+            .iter()
+            .flat_map(|t| &t.entries)
+            .flat_map(|e| &e.metrics)
+            .filter(|m| m.label == "clamp:do_floor_debt")
+            .collect();
+        assert_eq!(debts.len(), 1);
+        assert_eq!(
+            (debts[0].value, debts[0].unit),
+            (-3.125, BudgetMetricUnit::Milligrams)
+        );
+        for (a, b) in ticks.iter().zip(&reference.budget_ledger().unwrap().ticks) {
+            assert_eq!(a.net_delta, b.net_delta);
+            for (x, y) in a.entries.iter().zip(&b.entries) {
+                assert_eq!(x.delta, y.delta);
+            }
+        }
+    }
+    Ok(())
+}

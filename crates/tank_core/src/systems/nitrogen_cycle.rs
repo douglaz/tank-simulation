@@ -23,6 +23,8 @@ const DENITRIFICATION_DOC_MG_C_PER_MG_N: f64 = 5.0 / 4.0 * 12.0 / 14.007;
 pub struct NitrogenCycleOutput {
     /// Combined AOB, comammox and NOB debit against dissolved oxygen.
     pub oxygen_consumed_mg: f64,
+    /// Signed negative remainder discarded by the nitrification DO floors.
+    pub do_floor_debt_mg: f64,
     /// Total mg N that reached nitrate this tick (NOB + comammox pathway).
     ///
     /// This excludes AOB TAN -> NO₂ oxidation that remains buffered in the
@@ -292,6 +294,12 @@ pub fn step_nitrogen_cycle(state: &mut TankState) -> NitrogenCycleOutput {
     let combined_env = env.maturity_factor * env.dirty_filter_factor * env.filter_enabled_factor;
 
     let mut do_budget = state.water.dissolved_oxygen_mg_total;
+    let mut do_floor_debt_mg = 0.0;
+    let mut debit_oxygen = |pool: &mut f64, cost: f64| {
+        let remaining = *pool - cost;
+        do_floor_debt_mg += remaining.min(0.0);
+        *pool = remaining.max(0.0);
+    };
     let alk_per_mg_n = safe_rate(pp.alkalinity_meq_per_mg_n_nitrified);
     let mut alk_budget = state.water.alkalinity_meq_total;
 
@@ -372,8 +380,7 @@ pub fn step_nitrogen_cycle(state: &mut TankState) -> NitrogenCycleOutput {
     let aob_alk_cost = aob_step.oxidized_n_mg * alk_per_mg_n;
     do_budget = (do_budget - aob_o2_cost).max(0.0);
     alk_budget = (alk_budget - aob_alk_cost).max(0.0);
-    state.water.dissolved_oxygen_mg_total =
-        (state.water.dissolved_oxygen_mg_total - aob_o2_cost).max(0.0);
+    debit_oxygen(&mut state.water.dissolved_oxygen_mg_total, aob_o2_cost);
 
     // 4b. Comammox: TAN -> nitrate directly (lower vmax)
     let comammox_vmax =
@@ -432,8 +439,7 @@ pub fn step_nitrogen_cycle(state: &mut TankState) -> NitrogenCycleOutput {
         "running alkalinity budget over-deducted before the pool commit: remaining={remaining_alk_budget} meq, cost={comammox_alk_cost} meq, prior_budget={alk_budget} meq"
     );
     alk_budget = remaining_alk_budget.max(0.0);
-    state.water.dissolved_oxygen_mg_total =
-        (state.water.dissolved_oxygen_mg_total - comammox_o2_cost).max(0.0);
+    debit_oxygen(&mut state.water.dissolved_oxygen_mg_total, comammox_o2_cost);
 
     // 4c. NOB: nitrite -> nitrate (uses remaining DO budget only)
     let nob_env_factor = combined_env
@@ -477,8 +483,7 @@ pub fn step_nitrogen_cycle(state: &mut TankState) -> NitrogenCycleOutput {
         (state.water.nitrite_mg_n_total - nob_step.oxidized_n_mg).max(0.0);
     state.water.nitrate_mg_n_total += nob_step.oxidized_n_mg;
     let nob_o2_cost = nob_step.oxidized_n_mg * o2_for_nob;
-    state.water.dissolved_oxygen_mg_total =
-        (state.water.dissolved_oxygen_mg_total - nob_o2_cost).max(0.0);
+    debit_oxygen(&mut state.water.dissolved_oxygen_mg_total, nob_o2_cost);
 
     // Keep both nitrate production and TAN oxidation explicit. Nitrate
     // production can lag TAN oxidation when nitrite accumulates, but the
@@ -592,6 +597,7 @@ pub fn step_nitrogen_cycle(state: &mut TankState) -> NitrogenCycleOutput {
     // chemistry model still omits a more detailed inorganic-carbon coupling.
 
     NitrogenCycleOutput {
+        do_floor_debt_mg,
         oxygen_consumed_mg: aob_o2_cost + comammox_o2_cost + nob_o2_cost,
         nitrate_produced_mg_n,
         tan_oxidized_mg,

@@ -10,6 +10,15 @@ pub fn validate_invariants(state: &TankState) -> Result<(), SimError> {
 pub fn enforce_invariants(state: &mut TankState) -> Result<(), SimError> {
     validate_invariants_inner(state)?;
 
+    if state.water.dissolved_oxygen_mg_total < 0.0 {
+        tracing::warn!(
+            metric = "clamp:do_floor_debt",
+            value_mg = state.water.dissolved_oxygen_mg_total,
+            day = state.environment.day,
+            hour = state.environment.hour_of_day,
+            "normalized negative dissolved oxygen"
+        );
+    }
     state.water.dissolved_oxygen_mg_total =
         normalized_non_negative_if_finite(state.water.dissolved_oxygen_mg_total);
     state.water.ph = state.water.ph.clamp(CARBONATE_PH_MIN, CARBONATE_PH_MAX);

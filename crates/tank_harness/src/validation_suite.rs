@@ -176,6 +176,14 @@ fn dump_trace_artifact(label: &str, engine: &Engine) -> Option<std::path::PathBu
     Some(path)
 }
 
+// Direct probes bypass HarnessRun instrumentation. Force the same guard
+// in release without changing process-wide environment variables.
+fn validation_engine(state: TankState) -> Engine {
+    let mut engine = Engine::from_parts(state, vec![]);
+    engine.enable_budget_tracking();
+    engine
+}
+
 fn enable_instrumentation(run: &mut HarnessRun) {
     run.engine_mut().enable_budget_tracking();
     let verbosity = if is_verbose() {
@@ -489,8 +497,8 @@ fn run_vs02_aeration_effects() -> Result<ProbeResult, tank_core::SimError> {
         state
     };
 
-    let mut aerated_engine = Engine::from_parts(make_state(true), vec![]);
-    let mut passive_engine = Engine::from_parts(make_state(false), vec![]);
+    let mut aerated_engine = validation_engine(make_state(true));
+    let mut passive_engine = validation_engine(make_state(false));
 
     if is_verbose() {
         aerated_engine.enable_tracing(SimTracer::new(Verbosity::Detail));
@@ -631,7 +639,7 @@ fn run_vs03_day_night_ph_swing() -> Result<ProbeResult, tank_core::SimError> {
     let end_of_dark = end_of_dark.expect("photoperiod should define end-of-dark");
     let end_of_light = end_of_light.expect("photoperiod should define end-of-light");
 
-    let mut engine = Engine::from_parts(state, vec![]);
+    let mut engine = validation_engine(state);
     if is_verbose() {
         engine.enable_tracing(SimTracer::new(Verbosity::Detail));
     }
@@ -764,8 +772,8 @@ fn run_vs04_source_water_differentiation() -> Result<ProbeResult, tank_core::Sim
     let hard_state = equilibrium_tank(&hard, volume_l, SimSeed(7304));
     let ro_state = equilibrium_tank(&ro, volume_l, SimSeed(7304));
 
-    let mut hard_engine = Engine::from_parts(hard_state, vec![]);
-    let mut ro_engine = Engine::from_parts(ro_state, vec![]);
+    let mut hard_engine = validation_engine(hard_state);
+    let mut ro_engine = validation_engine(ro_state);
 
     if is_verbose() {
         hard_engine.enable_tracing(SimTracer::new(Verbosity::Detail));
@@ -1070,7 +1078,7 @@ fn run_vs06_algae_plant_competition() -> Result<ProbeResult, tank_core::SimError
     let initial_plant = initial_snap.total_plant_biomass_g;
     let initial_health = initial_snap.root_feeding_rosette_health_index;
 
-    let mut engine = Engine::from_parts(state, vec![]);
+    let mut engine = validation_engine(state);
     if is_verbose() {
         engine.enable_tracing(SimTracer::new(Verbosity::Detail));
     }
