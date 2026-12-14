@@ -154,3 +154,34 @@ fn do_floor_records_debt_diagnostic() -> Result<(), SimError> {
     }
     Ok(())
 }
+
+#[test]
+fn invalid_routing_inputs_fail_before_inventory_changes() {
+    for (field, value) in [
+        ("feed_n_to_c_ratio", -0.5),
+        ("o2_per_mg_n_nitrified", -1.0),
+        ("aob_decay_rate_per_hour", 1.5),
+        ("nob_decay_rate_per_hour", 1.5),
+        ("comammox_decay_rate_per_hour", 1.5),
+        ("microfauna_growth_fraction_of_assimilated", 0.8),
+        ("microfauna_assimilation_efficiency", 1.5),
+    ] {
+        let mut save =
+            serde_json::to_value(SaveFile::new(TankState::new(SimSeed(703)), vec![])).unwrap();
+        save["state"]["process_params"][field] = value.into();
+        let bad = SaveFile::from_value(save).unwrap();
+        let mut engine = Engine::from_parts(bad.state.clone(), vec![]);
+        assert!(
+            matches!(
+                engine.step_hours(1),
+                Err(SimError::InvariantViolation { .. })
+            ),
+            "{field}"
+        );
+        assert_eq!(engine.full_state(), &bad.state);
+        assert!(
+            matches!(bad.into_engine(), Err(SimError::InvariantViolation { .. })),
+            "{field}"
+        );
+    }
+}

@@ -118,6 +118,18 @@ fn w0_legacy_save_migrates() -> Result<(), SimError> {
         933.0 * 0.16 / 1.16,
         933.0 / 1.16,
     );
+    for ratio in [0.0, -1.0] {
+        let mut invalid = json.clone();
+        invalid["state"]["process_params"]["feed_n_to_c_ratio"] = ratio.into();
+        assert!(matches!(
+            SaveFile::from_value(invalid),
+            Err(SimError::SchemaMigration {
+                from: 14,
+                to: 15,
+                ..
+            })
+        ));
+    }
     json["state"]["microfauna"]["reserve_g"] = (-0.1).into();
     assert!(matches!(
         SaveFile::from_value(json),

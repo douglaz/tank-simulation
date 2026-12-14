@@ -225,6 +225,22 @@ fn validate_invariants_inner(state: &TankState) -> Result<(), SimError> {
     // Process parameters: reject negative coefficients that would produce
     // nonsensical physics (negative heat transfer, negative reaeration, etc.).
     let pp = &state.process_params;
+    check_positive("process.feed_n_to_c_ratio", pp.feed_n_to_c_ratio)?;
+    check_non_negative("process.o2_per_mg_n_nitrified", pp.o2_per_mg_n_nitrified)?;
+    // Each nitrifier routes this fraction of its starting biomass to
+    // dissolved organics. A larger debit would exceed the source pool.
+    check_unit_interval(
+        "process.aob_decay_rate_per_hour",
+        pp.aob_decay_rate_per_hour,
+    )?;
+    check_unit_interval(
+        "process.nob_decay_rate_per_hour",
+        pp.nob_decay_rate_per_hour,
+    )?;
+    check_unit_interval(
+        "process.comammox_decay_rate_per_hour",
+        pp.comammox_decay_rate_per_hour,
+    )?;
     check_non_negative("process.reaeration_kla_base", pp.reaeration_kla_base)?;
     check_non_negative("process.aeration_kla_boost", pp.aeration_kla_boost)?;
     check_non_negative("process.k_surface_w_per_m2_k", pp.k_surface_w_per_m2_k)?;
@@ -313,6 +329,28 @@ fn validate_invariants_inner(state: &TankState) -> Result<(), SimError> {
         pp.shrimp_respiration_fraction_of_assimilated
             + pp.shrimp_excretion_fraction_of_assimilated
             + pp.shrimp_growth_fraction_of_assimilated,
+    )?;
+    check_open_unit_interval(
+        "process.microfauna_assimilation_efficiency",
+        pp.microfauna_assimilation_efficiency,
+    )?;
+    check_unit_interval(
+        "process.microfauna_respiration_fraction_of_assimilated",
+        pp.microfauna_respiration_fraction_of_assimilated,
+    )?;
+    check_unit_interval(
+        "process.microfauna_excretion_fraction_of_assimilated",
+        pp.microfauna_excretion_fraction_of_assimilated,
+    )?;
+    check_unit_interval(
+        "process.microfauna_growth_fraction_of_assimilated",
+        pp.microfauna_growth_fraction_of_assimilated,
+    )?;
+    check_sum_close_to_one(
+        "process.microfauna_assimilated_partition_sum",
+        pp.microfauna_respiration_fraction_of_assimilated
+            + pp.microfauna_excretion_fraction_of_assimilated
+            + pp.microfauna_growth_fraction_of_assimilated,
     )?;
     validate_shrimp_runtime_params(&state.shrimp_params)?;
 

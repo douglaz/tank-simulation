@@ -22,7 +22,11 @@ pub async fn post_load(
 ) -> Result<impl IntoResponse, ApiError> {
     let save = SaveFile::from_value(payload).map_err(ApiError::from)?;
 
-    let engine: Engine = save.into_engine().map_err(ApiError::from)?;
+    // Invariant violations here describe the submitted save. Leave the
+    // running engine untouched until the state and all queued actions pass.
+    let engine: Engine = save
+        .into_engine()
+        .map_err(|err| ApiError::bad_request(err.to_string()))?;
     let snapshot = engine.snapshot();
     *state.engine.lock().unwrap() = engine;
 
