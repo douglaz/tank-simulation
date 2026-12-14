@@ -6,8 +6,8 @@ use tank_core::{
     WaterState,
 };
 use tank_scenarios::{
-    ScenarioGeometryOverrides, StartupHeaterPreset, StartupLightPreset, StartupOverrides,
-    StartupPlantSelection, StartupSubstratePreset,
+    StartupHeaterPreset, StartupLightPreset, StartupOverrides, StartupPlantSelection,
+    StartupSubstratePreset,
 };
 
 // ---------------------------------------------------------------------------
@@ -275,11 +275,11 @@ fn test_differentiated_source_waters_produce_different_ph() -> Result<(), SimErr
 
     // Sanity: both pH values should be in their expected ranges
     assert!(
-        soft_ph >= 5.5 && soft_ph <= 7.5,
+        (5.5..=7.5).contains(&soft_ph),
         "soft_acidic pH {soft_ph:.3} should be in 5.5-7.5 range"
     );
     assert!(
-        hard_ph >= 7.0 && hard_ph <= 8.5,
+        (7.0..=8.5).contains(&hard_ph),
         "hard_shrimp pH {hard_ph:.3} should be in 7.0-8.5 range"
     );
 
@@ -463,11 +463,11 @@ fn test_source_water_ph_story() -> Result<(), SimError> {
 
     // Envelope bounds
     assert!(
-        soft_ph_final >= 5.5 && soft_ph_final <= 8.5,
+        (5.5..=8.5).contains(&soft_ph_final),
         "soft_acidic pH {soft_ph_final:.3} out of solver bounds"
     );
     assert!(
-        hard_ph_final >= 5.5 && hard_ph_final <= 8.5,
+        (5.5..=8.5).contains(&hard_ph_final),
         "hard_shrimp pH {hard_ph_final:.3} out of solver bounds"
     );
 
