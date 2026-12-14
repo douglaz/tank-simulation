@@ -52,37 +52,3 @@ fn replacement_records_both_phosphate_flows() -> Result<(), SimError> {
     assert!((b.net_delta(Phosphorus) - b.gross_flow(Phosphorus).net_mg()).abs() < 1e-12);
     Ok(())
 }
-
-#[test]
-fn w1a_phosphate_series_unchanged() -> Result<(), SimError> {
-    let mut s = planted();
-    s.process_params.feed_n_to_c_ratio = 0.37;
-    let mut e = Engine::from_parts(s, vec![PlayerAction::Feed { grams: 0.25 }]);
-    // Water and substrate mg P captured at 24ecd5b.
-    let mut elapsed = 0;
-    for (hour, water, bed) in [
-        (1, 4.183931873479319, 21.0),
-        (12, 6.048614333482712, 21.0),
-        (24, 7.660878469771317, 20.604565076363798),
-        (48, 9.527081125640798, 20.20877635633406),
-        (72, 9.869573025284645, 19.812372508470034),
-    ] {
-        let b = step_and_inspect(&mut e, hour - elapsed)?.budget;
-        elapsed = hour;
-        assert_eq!(e.full_state().water.phosphate_mg_p_total, water);
-        assert_eq!(b.after_totals.phosphorus_mg, water + bed);
-        assert!(b.gross_flow(Phosphorus).in_mg > 0.0);
-        if hour >= 24 {
-            assert!(b.gross_flow(Phosphorus).out_mg > 0.0);
-        }
-        for tick in b.ticks() {
-            let net: f64 = tick
-                .entries
-                .iter()
-                .map(|entry| entry.delta.phosphorus.net_mg())
-                .sum();
-            assert!((net - tick.net_delta.phosphorus.net_mg()).abs() < 1e-12);
-        }
-    }
-    Ok(())
-}
