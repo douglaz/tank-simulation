@@ -6,12 +6,16 @@
 //!
 //! # Quick start
 //!
-//! ```rust,ignore
+//! ```rust
 //! use tank_core::budget_helpers::{
 //!     assert_c_conserved, assert_n_conserved, assert_o2_balanced, step_and_inspect, Element,
 //! };
 //!
-//! // Closed-system C assertions require gas exchange to be disabled in the fixture.
+//! use tank_core::{Engine, SimSeed, TankState};
+//! let mut state = TankState::new(SimSeed(42));
+//! // Isolate internal transfers from gas exchange and hourly DIC shortcuts.
+//! state.process_params.respiration_dic_rate_mg_c_per_g_per_hour = 0.0;
+//! state.process_params.photosynthesis_dic_rate_mg_c_per_g_per_hour = 0.0;
 //! state.process_params.reaeration_kla_base = 0.0;
 //! state.process_params.aeration_kla_boost = 0.0;
 //! state.hardware.filter.flow_lph = 0.0;
@@ -28,6 +32,7 @@
 //! for entry in result.budget.system_deltas(Element::Nitrogen) {
 //!     println!("{}: {:+.6} mg N", entry.label, entry.net_mg);
 //! }
+//! # Ok::<(), Box<dyn std::error::Error>>(())
 //! ```
 //!
 //! # Debug output

@@ -11,7 +11,7 @@
 //!
 //! # Example
 //!
-//! ```rust,ignore
+//! ```rust
 //! use tank_core::SimSeed;
 //! use tank_harness::{Envelope, HarnessRun};
 //! use tank_harness::calibration::{CalibrationRun, CalibrationReport};
@@ -24,6 +24,7 @@
 //! let row = cal.finish();
 //! let report = CalibrationReport::from_rows("default_params", vec![row]);
 //! println!("{}", serde_json::to_string_pretty(&report).unwrap());
+//! # Ok::<(), Box<dyn std::error::Error>>(())
 //! ```
 
 use std::fmt;
