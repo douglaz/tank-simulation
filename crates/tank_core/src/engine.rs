@@ -474,10 +474,26 @@ impl Engine {
                 let dic_before = engine.state.water.dissolved_inorganic_carbon_mg_c_total;
                 let alkalinity_before = engine.state.water.alkalinity_meq_total;
                 let delta = if tracking {
-                    Some(systems::chemistry::step_hourly_chemistry_with_budget(
-                        &mut engine.state,
-                        light_on,
-                    ))
+                    let (delta, residual_meq) =
+                        systems::chemistry::hourly_chemistry_budget(&mut engine.state, light_on);
+                    if let Some(residual) = residual_meq {
+                        stage_trace.metric_with_unit(
+                            "carbonate:boundary_alk_residual_meq",
+                            residual,
+                            BudgetMetricUnit::MilliEquivalents,
+                        );
+                        stage_trace.metric_with_unit(
+                            "carbonate:boundary_ph",
+                            engine.state.water.ph,
+                            BudgetMetricUnit::Unitless,
+                        );
+                        stage_trace.metric_with_unit(
+                            "carbonate:tracked_alk_meq",
+                            engine.state.water.alkalinity_meq_total,
+                            BudgetMetricUnit::MilliEquivalents,
+                        );
+                    }
+                    Some(delta)
                 } else {
                     systems::chemistry::step_hourly_chemistry(&mut engine.state, light_on);
                     None
