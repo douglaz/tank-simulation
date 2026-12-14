@@ -1112,7 +1112,8 @@ fn juvenile_to_subadult(state: &mut TankState) {
     let growth_biomass_g = (SUB_ADULT_SHRIMP_BIOMASS_G - JUVENILE_SHRIMP_BIOMASS_G).max(0.0);
     let funded_maturing = fund_biomass(
         &mut state.animal.juvenile.reserve,
-        OrganicMass::shrimp(growth_biomass_g, params),
+        growth_biomass_g,
+        params,
         candidate_maturing,
     );
 
@@ -1177,7 +1178,8 @@ fn subadult_to_adult(state: &mut TankState) {
     let growth_biomass_g = (ADULT_SHRIMP_BIOMASS_G - SUB_ADULT_SHRIMP_BIOMASS_G).max(0.0);
     let funded_maturing = fund_biomass(
         &mut state.animal.sub_adult.reserve,
-        OrganicMass::shrimp(growth_biomass_g, params),
+        growth_biomass_g,
+        params,
         candidate_maturing,
     );
 
@@ -1347,25 +1349,48 @@ fn fund_hatched_clutches(
         return 0;
     }
 
-    let clutch = OrganicMass::shrimp(
+    fund_biomass(
+        &mut state.animal.adult.reserve,
         f64::from(effective_clutch_size) * JUVENILE_SHRIMP_BIOMASS_G,
         &state.shrimp_params,
-    );
-    fund_biomass(&mut state.animal.adult.reserve, clutch, requested_clutches)
+        requested_clutches,
+    )
 }
 
 /// Buy whole clutches or stage promotions. Excess of one element cannot
 /// substitute for a shortage of the other. Allow roundoff at an exact multiple.
-fn fund_biomass(reserve: &mut OrganicMass, cost: OrganicMass, requested: u32) -> u32 {
-    fn affordable(available: f64, required: f64) -> u32 {
-        let units = available / required;
+fn fund_biomass(
+    reserve: &mut OrganicMass,
+    wet_biomass_g: f64,
+    params: &ShrimpRuntimeParams,
+    requested: u32,
+) -> u32 {
+    fn scaled_cost(wet_biomass_g: f64, mg_per_g: f64) -> (f64, f64) {
+        let cost_mg = wet_biomass_g * mg_per_g;
+        if cost_mg < f64::MIN_POSITIVE {
+            // Scale before multiplying so a positive per-unit cost cannot round to zero.
+            (
+                wet_biomass_g * (mg_per_g / f64::MIN_POSITIVE),
+                f64::MIN_POSITIVE,
+            )
+        } else {
+            (cost_mg, 1.0)
+        }
+    }
+
+    fn affordable(available_mg: f64, cost: f64, mg_per_unit: f64) -> u32 {
+        let units = (available_mg / mg_per_unit) / cost;
         (units + 2.0 * f64::EPSILON * units).floor() as u32
     }
+
+    let composition = OrganicMass::shrimp(1.0, params);
+    let (n_cost, n_mg_per_unit) = scaled_cost(wet_biomass_g, composition.n_mg);
+    let (c_cost, c_mg_per_unit) = scaled_cost(wet_biomass_g, composition.c_mg);
     let funded = requested
-        .min(affordable(reserve.n_mg, cost.n_mg))
-        .min(affordable(reserve.c_mg, cost.c_mg));
-    reserve.n_mg = (reserve.n_mg - f64::from(funded) * cost.n_mg).max(0.0);
-    reserve.c_mg = (reserve.c_mg - f64::from(funded) * cost.c_mg).max(0.0);
+        .min(affordable(reserve.n_mg, n_cost, n_mg_per_unit))
+        .min(affordable(reserve.c_mg, c_cost, c_mg_per_unit));
+    reserve.n_mg = (reserve.n_mg - f64::from(funded) * n_cost * n_mg_per_unit).max(0.0);
+    reserve.c_mg = (reserve.c_mg - f64::from(funded) * c_cost * c_mg_per_unit).max(0.0);
     funded
 }
 

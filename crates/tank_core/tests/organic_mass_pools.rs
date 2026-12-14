@@ -459,6 +459,29 @@ fn prepare_hatch(s: &mut TankState, count: u32) {
 }
 
 #[test]
+fn hatch_uses_tiny_body_composition() {
+    let smallest = f64::from_bits(1);
+    for (mg_per_g, available, funded_clutches) in [(1e-17, 4e-17, 5), (smallest, smallest, 4)] {
+        let mut s = breeder();
+        s.shrimp_params.base_clutch_size = 5;
+        s.shrimp_params.body_nitrogen_mg_per_g_wet_mass = mg_per_g;
+        s.shrimp_params.body_carbon_mg_per_g_wet_mass = mg_per_g;
+        s.animal.adult.reserve = OrganicMass::from_nc(available, available);
+        prepare_hatch(&mut s, 5);
+
+        systems::shrimp::step_daily_shrimp(&mut s);
+
+        let juveniles = funded_clutches * 5;
+        let remaining = available - f64::from(juveniles) * JUVENILE_SHRIMP_BIOMASS_G * mg_per_g;
+        assert_eq!(s.animal.juvenile.count, juveniles);
+        assert_eq!(
+            s.animal.adult.reserve,
+            OrganicMass::from_nc(remaining, remaining)
+        );
+    }
+}
+
+#[test]
 fn w0_nondefault_shrimp_composition_conserves_n_and_c() -> Result<(), SimError> {
     let mut s = breeder();
     prepare_hatch(&mut s, 1);
