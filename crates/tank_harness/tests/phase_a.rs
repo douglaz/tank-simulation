@@ -1,13 +1,59 @@
 //! Regression inputs and expected results from 24ecd5b. Keep the historical
 //! W0 comparison independent of this milestone's full report comparison.
 use serde_json::Value;
-use tank_core::{SaveFile, SimulationEngine};
+use tank_core::{
+    budget_helpers::{step_and_inspect, Element},
+    phosphorus_budget_components, Engine, PlayerAction, SaveFile, SimError, SimSeed,
+    SimulationEngine,
+};
 
 fn close(a: f64, b: f64, path: &str) {
     // In the field's own unit, 1e-12 bounds rounding near zero where a
     // relative error alone would require an exact zero.
     let limit = (1e-9 * a.abs().max(b.abs())).max(1e-12);
     assert!((a - b).abs() <= limit, "{path}: {a} vs {b} (limit {limit})");
+}
+
+#[test]
+fn phosphate_series_matches_phase_a_base() -> Result<(), SimError> {
+    let mut state = tank_scenarios::seeded_state(SimSeed(7315), "medium_planted").unwrap();
+    state.process_params.feed_n_to_c_ratio = 0.37;
+    let mut engine = Engine::from_parts(state, vec![PlayerAction::Feed { grams: 0.25 }]);
+    let mut elapsed = 0;
+    for (hour, water, bed) in [
+        (1, 4.183931873479319, 21.0),
+        (12, 6.048614333482712, 21.0),
+        (24, 7.660878469771317, 20.604565076363798),
+        (48, 9.527081125640798, 20.20877635633406),
+        (72, 9.869573025284645, 19.812372508470034),
+    ] {
+        let budget = step_and_inspect(&mut engine, hour - elapsed)?.budget;
+        elapsed = hour;
+        let [water_p, substrate_p] = phosphorus_budget_components(engine.full_state());
+        close(
+            water_p.amount_mg,
+            water,
+            &format!("{} at hour {hour}", water_p.label),
+        );
+        close(
+            substrate_p.amount_mg,
+            bed,
+            &format!("{} at hour {hour}", substrate_p.label),
+        );
+        assert!(budget.gross_flow(Element::Phosphorus).in_mg > 0.0);
+        if hour >= 24 {
+            assert!(budget.gross_flow(Element::Phosphorus).out_mg > 0.0);
+        }
+        for tick in budget.ticks() {
+            let net: f64 = tick
+                .entries
+                .iter()
+                .map(|entry| entry.delta.phosphorus.net_mg())
+                .sum();
+            assert!((net - tick.net_delta.phosphorus.net_mg()).abs() < 1e-12);
+        }
+    }
+    Ok(())
 }
 
 #[test]
