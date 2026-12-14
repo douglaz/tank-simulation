@@ -874,7 +874,28 @@ fn delta_net_matches_totals(delta: BudgetDelta, before: BudgetTotals, after: Bud
 
 #[cfg(test)]
 mod tests {
-    use super::{BudgetMetric, BudgetMetricUnit};
+    use super::{
+        delta_net_matches_totals, BudgetDelta, BudgetMetric, BudgetMetricUnit, BudgetTotals,
+    };
+
+    #[test]
+    fn missing_phosphate_transfer_is_inconsistent() {
+        let before = BudgetTotals::default();
+        let after = BudgetTotals {
+            phosphorus_mg: 0.5,
+            ..before
+        };
+        assert!(!delta_net_matches_totals(
+            BudgetDelta::default(),
+            before,
+            after
+        ));
+        assert!(delta_net_matches_totals(
+            BudgetDelta::between(before, after),
+            before,
+            after
+        ));
+    }
 
     #[test]
     fn legacy_budget_metrics_infer_units_from_labels() {
