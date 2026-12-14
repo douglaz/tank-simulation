@@ -523,6 +523,10 @@ pub fn bicarbonate_mg_total_from_mmol_per_l(hco3_mmol_per_l: f64, volume_l: f64)
 /// Call this after any mutation of DIC, alkalinity, or temperature to keep
 /// derived caches consistent.
 pub fn resolve_carbonate_state(water: &mut WaterState, volume_l: f64) {
+    resolve_and_cache(water, volume_l);
+}
+
+fn resolve_and_cache(water: &mut WaterState, volume_l: f64) -> CarbonateEquilibrium {
     let eq = solve_carbonate_equilibrium(
         water.dissolved_inorganic_carbon_mg_c_total,
         water.alkalinity_meq_total,
@@ -531,6 +535,7 @@ pub fn resolve_carbonate_state(water: &mut WaterState, volume_l: f64) {
     );
     water.ph = eq.ph;
     water.bicarbonate_mg_total = bicarbonate_mg_total_from_mmol_per_l(eq.hco3_mmol_per_l, volume_l);
+    eq
 }
 
 // ---------------------------------------------------------------------------
@@ -556,14 +561,30 @@ pub fn step_hourly_chemistry(state: &mut TankState, light_on: bool) {
 }
 
 pub fn step_hourly_chemistry_with_budget(state: &mut TankState, light_on: bool) -> BudgetDelta {
-    let Some(terms) = hourly_chemistry_terms(state, light_on) else {
-        return BudgetDelta::default();
-    };
+    hourly_chemistry_budget(state, light_on).0
+}
 
-    BudgetDelta {
-        carbon: apply_hourly_chemistry_terms(state, terms),
-        ..BudgetDelta::default()
-    }
+/// Return the boundary residual from the same solve that populated the
+/// caches. The simplified carbonate contract uses HCO3 + 2 CO3 in meq/L.
+pub(crate) fn hourly_chemistry_budget(
+    state: &mut TankState,
+    light_on: bool,
+) -> (BudgetDelta, Option<f64>) {
+    let Some(terms) = hourly_chemistry_terms(state, light_on) else {
+        return (BudgetDelta::default(), None);
+    };
+    let (carbon, eq) = apply_hourly_chemistry_terms(state, terms);
+    let residual_meq = (eq.ph == CARBONATE_PH_MIN || eq.ph == CARBONATE_PH_MAX).then(|| {
+        (eq.hco3_mmol_per_l + 2.0 * eq.co3_mmol_per_l) * state.water_volume_l()
+            - state.water.alkalinity_meq_total
+    });
+    (
+        BudgetDelta {
+            carbon,
+            ..BudgetDelta::default()
+        },
+        residual_meq,
+    )
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -628,7 +649,7 @@ fn hourly_chemistry_terms(state: &TankState, light_on: bool) -> Option<HourlyChe
 fn apply_hourly_chemistry_terms(
     state: &mut TankState,
     terms: HourlyChemistryTerms,
-) -> ElementBudget {
+) -> (ElementBudget, CarbonateEquilibrium) {
     let dic_before_mg = state.water.dissolved_inorganic_carbon_mg_c_total.max(0.0);
     let carbon_in_mg = terms.respiration_dic_mg.max(0.0) + terms.co2_exchange_dic_mg.max(0.0);
     let carbon_out_requested_mg =
@@ -639,12 +660,15 @@ fn apply_hourly_chemistry_terms(
         (dic_before_mg + carbon_in_mg - carbon_out_mg).max(0.0);
 
     let volume_l = state.water_volume_l();
-    resolve_carbonate_state(&mut state.water, volume_l);
+    let equilibrium = resolve_and_cache(&mut state.water, volume_l);
 
-    ElementBudget {
-        in_mg: carbon_in_mg,
-        out_mg: carbon_out_mg,
-    }
+    (
+        ElementBudget {
+            in_mg: carbon_in_mg,
+            out_mg: carbon_out_mg,
+        },
+        equilibrium,
+    )
 }
 
 pub(crate) fn respiring_biomass_g(state: &TankState) -> f64 {

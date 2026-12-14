@@ -452,3 +452,66 @@ fn photosynthesis_raises_ph_without_changing_alkalinity() -> Result<(), tank_cor
 
     Ok(())
 }
+
+#[test]
+fn carbonate_boundary_residual_reported() -> Result<(), tank_core::SimError> {
+    use tank_core::BudgetMetricUnit;
+
+    for (dic, alk, boundary) in [
+        (20.0, 0.0, Some(5.5)),
+        (5.0, 8.0, Some(8.5)),
+        (0.0, 1.5, Some(8.5)),
+        (20.0, 1.5, None),
+    ] {
+        let mut s = TankState::new(SimSeed(706));
+        let volume = s.water_volume_l();
+        s.water.dissolved_inorganic_carbon_mg_c_total = dic * volume;
+        s.water.alkalinity_meq_total = alk * volume;
+        s.process_params.reaeration_kla_base = 0.0;
+        s.process_params.aeration_kla_boost = 0.0;
+        s.hardware.filter.enabled = false;
+        s.process_params.respiration_dic_rate_mg_c_per_g_per_hour = 0.0;
+        s.process_params.photosynthesis_dic_rate_mg_c_per_g_per_hour = 0.0;
+        // Cross midnight to exercise the other carbonate solves in this tick.
+        s.environment.hour_of_day = 23;
+        let mut engine = Engine::from_parts(s, vec![]);
+        let mut reference = engine.clone();
+        reference.disable_budget_tracking();
+        reference.step_hours(1)?;
+        engine.enable_budget_tracking();
+        engine.step_hours(1)?;
+        assert_eq!(engine.full_state(), reference.full_state());
+        let entries = &engine.budget_ledger().unwrap().ticks[0].entries;
+        let residuals: Vec<_> = entries
+            .iter()
+            .flat_map(|e| &e.metrics)
+            .filter(|m| m.label == "carbonate:boundary_alk_residual_meq")
+            .collect();
+        let Some(ph) = boundary else {
+            assert!(residuals.is_empty());
+            continue;
+        };
+        assert_eq!(residuals.len(), 1);
+        let entry = entries
+            .iter()
+            .find(|e| e.label == "system:chemistry")
+            .unwrap();
+        let residual = entry.metric("carbonate:boundary_alk_residual_meq").unwrap();
+        assert_eq!(residual.unit, BudgetMetricUnit::MilliEquivalents);
+        assert_eq!(entry.metric("carbonate:boundary_ph").unwrap().value, ph);
+        let tracked = entry.metric("carbonate:tracked_alk_meq").unwrap().value;
+        let eq = solve_carbonate_equilibrium(
+            dic * volume,
+            tracked,
+            engine.full_state().water.temperature_c,
+            volume,
+        );
+        assert_eq!(eq.ph, ph);
+        let expected = (eq.hco3_mmol_per_l + 2.0 * eq.co3_mmol_per_l) * volume - tracked;
+        assert!(
+            (residual.value - expected).abs() < 1e-12,
+            "{dic} {alk} {residual:?} {expected}"
+        );
+    }
+    Ok(())
+}
