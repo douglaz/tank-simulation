@@ -41,10 +41,11 @@
 //! # Runtime opt-out
 //!
 //! Budget tracking is runtime-gated by `Engine`'s internal
-//! `Option<BudgetLedger>`. When that ledger is `None` (the default, or after
+//! `Option<BudgetLedger>`. Debug builds and `TANK_BUDGET_GUARD=1` enable it.
+//! When that ledger is `None` (the release default, or after
 //! `Engine::disable_budget_tracking()`), the engine skips budget snapshot work
 //! and does not allocate tick records. [`step_and_inspect`] opts into tracking
-//! only for the inspected run.
+//! and leaves it enabled.
 
 use std::{
     cell::Cell,

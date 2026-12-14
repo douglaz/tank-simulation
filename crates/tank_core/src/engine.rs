@@ -26,6 +26,8 @@ pub struct Engine {
     state: TankState,
     queued_actions: VecDeque<PlayerAction>,
     budget_ledger: Option<BudgetLedger>,
+    // Input normalization can precede the first recorded tick (load or step_hours(0)).
+    pending_do_floor_debt_mg: f64,
     tracer: Option<SimTracer>,
 }
 
@@ -35,6 +37,7 @@ impl std::fmt::Debug for Engine {
             .field("state", &self.state)
             .field("queued_actions", &self.queued_actions)
             .field("budget_ledger", &self.budget_ledger)
+            .field("pending_do_floor_debt_mg", &self.pending_do_floor_debt_mg)
             .field("tracer", &self.tracer)
             .finish()
     }
@@ -51,6 +54,7 @@ impl Clone for Engine {
             state: self.state.clone(),
             queued_actions: self.queued_actions.clone(),
             budget_ledger: self.budget_ledger.clone(),
+            pending_do_floor_debt_mg: self.pending_do_floor_debt_mg,
             tracer: None,
         }
     }
@@ -61,6 +65,7 @@ impl PartialEq for Engine {
         self.state == other.state
             && self.queued_actions == other.queued_actions
             && self.budget_ledger == other.budget_ledger
+            && self.pending_do_floor_debt_mg == other.pending_do_floor_debt_mg
     }
 }
 
@@ -106,6 +111,15 @@ impl StageTrace {
                 value,
                 unit,
             });
+        }
+    }
+
+    fn do_floor_debt(&mut self, debt_mg: f64) {
+        if debt_mg < 0.0 {
+            self.metric_with_unit("clamp:do_floor_debt", debt_mg, BudgetMetricUnit::Milligrams);
+            if self.is_enabled() {
+                self.note(format!("clamp:do_floor_debt={debt_mg} mg"));
+            }
         }
     }
 
@@ -215,12 +229,7 @@ fn emit_tick_snapshot(stage_trace: &mut StageTrace, state: &TankState) {
 
 impl Engine {
     pub fn new(seed: SimSeed) -> Self {
-        Self {
-            state: TankState::new(seed),
-            queued_actions: VecDeque::new(),
-            budget_ledger: None,
-            tracer: None,
-        }
+        Self::from_initialized_state(TankState::new(seed), vec![])
     }
 
     pub fn from_parts(mut state: TankState, queued_actions: Vec<PlayerAction>) -> Self {
@@ -245,9 +254,21 @@ impl Engine {
         Self {
             state,
             queued_actions: queued_actions.into(),
-            budget_ledger: None,
+            budget_ledger: (cfg!(debug_assertions)
+                || std::env::var_os("TANK_BUDGET_GUARD").is_some_and(|v| v == "1"))
+            .then(BudgetLedger::default),
+            pending_do_floor_debt_mg: 0.0,
             tracer: None,
         }
+    }
+
+    pub(crate) fn enforce_boundary_invariants(&mut self) -> Result<(), SimError> {
+        let raw_do = self.state.water.dissolved_oxygen_mg_total;
+        enforce_invariants(&mut self.state)?;
+        if raw_do < 0.0 {
+            self.pending_do_floor_debt_mg += raw_do;
+        }
+        Ok(())
     }
 
     pub fn queued_actions(&self) -> Vec<PlayerAction> {
@@ -359,6 +380,7 @@ impl Engine {
             let alkalinity_before = engine.state.water.alkalinity_meq_total;
             let output = systems::nitrogen_cycle::step_nitrogen_cycle(&mut engine.state);
             stage_trace.oxygen_consumed_mg = Some(output.oxygen_consumed_mg);
+            stage_trace.do_floor_debt(output.do_floor_debt_mg);
             let alkalinity_after = engine.state.water.alkalinity_meq_total;
             stage_trace.metric_with_unit(
                 "water.alkalinity_meq.delta",
@@ -615,8 +637,10 @@ impl Engine {
             self.state.refresh_habitat_registry();
         }
 
-        self.maybe_record_stage(&mut ctx, "system:invariants", |engine, _stage_trace| {
-            enforce_invariants(&mut engine.state)
+        self.maybe_record_stage(&mut ctx, "system:invariants", |engine, stage_trace| {
+            engine.enforce_boundary_invariants()?;
+            stage_trace.do_floor_debt(std::mem::take(&mut engine.pending_do_floor_debt_mg));
+            Ok::<_, SimError>(())
         })?;
         self.maybe_record_stage(&mut ctx, "system:tick_snapshot", |engine, stage_trace| {
             emit_tick_snapshot(stage_trace, &engine.state);
@@ -1092,7 +1116,7 @@ impl SimulationEngine for Engine {
     }
 
     fn step_hours(&mut self, hours: u32) -> Result<(), SimError> {
-        enforce_invariants(&mut self.state)?;
+        self.enforce_boundary_invariants()?;
         for _ in 0..hours {
             self.step_one_hour()?;
         }
