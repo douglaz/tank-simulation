@@ -18,9 +18,14 @@ pub(crate) const MICROFAUNA_DETRITUS_DAILY_FRACTION: f64 = 0.01;
 /// - respiration → DIC (C) + O2 demand
 /// - retained → microfauna.reserve_g()
 pub fn step_daily_microfauna(state: &mut TankState) {
+    step_daily_microfauna_with_oxygen(state);
+}
+
+/// Return actual respiratory O2 consumption in mg before any later stage runs.
+pub(crate) fn step_daily_microfauna_with_oxygen(state: &mut TankState) -> f64 {
     let volume_l = state.water_volume_l();
     if volume_l <= f64::EPSILON {
-        return;
+        return 0.0;
     }
 
     let pp = &state.process_params;
@@ -71,7 +76,7 @@ pub fn step_daily_microfauna(state: &mut TankState) {
         .fine_detritus
         .take_fraction(MICROFAUNA_DETRITUS_DAILY_FRACTION * state.microfauna.population_index);
     let consumed = OrganicMass::algae(periphyton_consumed) + detritus;
-    route_consumed_food(state, consumed.n_mg, consumed.c_mg);
+    route_consumed_food(state, consumed.n_mg, consumed.c_mg)
 }
 
 /// Route consumed food through the consumer routing contract.
@@ -83,9 +88,9 @@ pub fn step_daily_microfauna(state: &mut TankState) {
 /// - respired C → dissolved_inorganic_carbon_mg_c_total (DIC)
 /// - respired → O2 demand (dissolved_oxygen_mg_total)
 /// - retained → microfauna.reserve_g() (organic matter grams)
-fn route_consumed_food(state: &mut TankState, consumed_n_mg: f64, consumed_c_mg: f64) {
+fn route_consumed_food(state: &mut TankState, consumed_n_mg: f64, consumed_c_mg: f64) -> f64 {
     if consumed_n_mg <= f64::EPSILON && consumed_c_mg <= f64::EPSILON {
-        return;
+        return 0.0;
     }
 
     let params = &state.process_params;
@@ -141,6 +146,7 @@ fn route_consumed_food(state: &mut TankState, consumed_n_mg: f64, consumed_c_mg:
     let retained_c_mg = assimilated_c_mg * growth_frac + (target_respired_c_mg - respired_c_mg);
     let retained = OrganicMass::from_nc(retained_n_mg, retained_c_mg);
     state.microfauna.reserve += retained;
+    actual_o2_consumed_mg
 }
 
 pub(crate) fn microfauna_periphyton_accessibility(

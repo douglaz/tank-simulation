@@ -175,18 +175,23 @@ pub fn step_hourly_shrimp_stress(state: &mut TankState) {
 /// egg development/hatching -> juvenile recruitment (two-stage) ->
 /// mortality -> events.
 pub fn step_daily_shrimp(state: &mut TankState) {
+    step_daily_shrimp_with_oxygen(state);
+}
+
+/// Return actual respiratory O2 consumption in mg before any later stage runs.
+pub(crate) fn step_daily_shrimp_with_oxygen(state: &mut TankState) -> f64 {
     if state.animal.total_count() == 0 && state.animal.berried_females_count == 0 {
         reset_hourly_accumulators(state);
-        return;
+        return 0.0;
     }
 
     let volume_l = state.water_volume_l();
     if volume_l <= f64::EPSILON {
         reset_hourly_accumulators(state);
-        return;
+        return 0.0;
     }
 
-    shrimp_feeding(state);
+    let oxygen_mg = shrimp_feeding(state);
     refresh_carbonate_state(state);
     update_condition(state);
     update_molt_stress(state);
@@ -202,6 +207,7 @@ pub fn step_daily_shrimp(state: &mut TankState) {
     emit_molt_stress_warning(state);
 
     reset_hourly_accumulators(state);
+    oxygen_mg
 }
 
 /// Updates the stability tracker at the end of each daily cycle.
@@ -276,12 +282,12 @@ fn shrimp_periphyton_accessibility(substrate_surface_access: f64, kind: HabitatK
     }
 }
 
-fn shrimp_feeding(state: &mut TankState) {
+fn shrimp_feeding(state: &mut TankState) -> f64 {
     let total_feeding_units = state.animal.feeding_units();
 
     if total_feeding_units <= f64::EPSILON {
         state.animal.daily_food_consumed_g = 0.0;
-        return;
+        return 0.0;
     }
 
     let rate = state
@@ -327,7 +333,7 @@ fn shrimp_feeding(state: &mut TankState) {
         elemental_food_mass_g,
     );
 
-    route_consumed_food(state, consumed.n_mg, consumed.c_mg);
+    route_consumed_food(state, consumed.n_mg, consumed.c_mg)
 }
 
 /// Routes consumed food through the consumer routing contract:
@@ -344,9 +350,9 @@ fn shrimp_feeding(state: &mut TankState) {
 /// - respired C -> dissolved_inorganic_carbon_mg_c_total (DIC)
 /// - respired -> O2 demand (dissolved_oxygen_mg_total)
 /// - retained -> per-stage reserve_g (organic matter grams, proportional to feeding weight)
-fn route_consumed_food(state: &mut TankState, consumed_n_mg: f64, consumed_c_mg: f64) {
+fn route_consumed_food(state: &mut TankState, consumed_n_mg: f64, consumed_c_mg: f64) -> f64 {
     if consumed_n_mg <= f64::EPSILON && consumed_c_mg <= f64::EPSILON {
-        return;
+        return 0.0;
     }
 
     let params = &state.process_params;
@@ -403,6 +409,7 @@ fn route_consumed_food(state: &mut TankState, consumed_n_mg: f64, consumed_c_mg:
     let retained = OrganicMass::from_nc(retained_n_mg, retained_c_mg);
 
     state.animal.add_reserve_by_feeding_units(retained);
+    actual_o2_consumed_mg
 }
 
 fn update_condition(state: &mut TankState) {

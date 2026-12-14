@@ -21,6 +21,8 @@ const DENITRIFICATION_DOC_MG_C_PER_MG_N: f64 = 5.0 / 4.0 * 12.0 / 14.007;
 /// that downstream systems (DO, chemistry) need.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct NitrogenCycleOutput {
+    /// Combined AOB, comammox and NOB debit against dissolved oxygen.
+    pub oxygen_consumed_mg: f64,
     /// Total mg N that reached nitrate this tick (NOB + comammox pathway).
     ///
     /// This excludes AOB TAN -> NO₂ oxidation that remains buffered in the
@@ -590,6 +592,7 @@ pub fn step_nitrogen_cycle(state: &mut TankState) -> NitrogenCycleOutput {
     // chemistry model still omits a more detailed inorganic-carbon coupling.
 
     NitrogenCycleOutput {
+        oxygen_consumed_mg: aob_o2_cost + comammox_o2_cost + nob_o2_cost,
         nitrate_produced_mg_n,
         tan_oxidized_mg,
         alkalinity_consumed_meq,

@@ -55,8 +55,8 @@ use std::{
 use crate::{
     engine::Engine,
     types::{
-        BudgetDelta, BudgetLedger, BudgetRecordingKind, BudgetTotals, ElementBudget, SimError,
-        TankSnapshot, TickBudgetRecord,
+        BudgetDelta, BudgetEntry, BudgetLedger, BudgetRecordingKind, BudgetTotals, ElementBudget,
+        SimError, TankSnapshot, TickBudgetRecord,
     },
     SimulationEngine,
 };
@@ -335,15 +335,7 @@ pub fn assert_o2_balanced(budget: &BudgetInspector, tolerance_mg: f64) {
             .iter()
             .enumerate()
             .find_map(|(index, tick)| {
-                tick.entries.iter().find_map(|entry| {
-                    let oxygen = entry.delta.oxygen;
-                    let has_flux =
-                        oxygen.in_mg.abs() > tolerance_mg || oxygen.out_mg.abs() > tolerance_mg;
-                    (has_flux
-                        && oxygen_stage_requires_explicit_budget(entry.label.as_str())
-                        && entry.recording_kind != BudgetRecordingKind::Explicit)
-                        .then_some((index, tick, entry))
-                })
+                missing_explicit_oxygen(tick, tolerance_mg).map(|entry| (index, tick, entry))
             });
     let worst_tick = budget
         .ledger
@@ -608,7 +600,7 @@ fn abs_cmp(left: f64, right: f64) -> std::cmp::Ordering {
         .unwrap_or(std::cmp::Ordering::Equal)
 }
 
-fn tick_gross_flow(tick: &TickBudgetRecord, element: Element) -> ElementBudget {
+pub(crate) fn tick_gross_flow(tick: &TickBudgetRecord, element: Element) -> ElementBudget {
     tick.entries
         .iter()
         .fold(ElementBudget::default(), |mut total, entry| {
@@ -631,6 +623,13 @@ fn select_element(delta: &BudgetDelta, element: Element) -> ElementBudget {
     }
 }
 
-fn oxygen_stage_requires_explicit_budget(label: &str) -> bool {
-    matches!(label, "system:dissolved_oxygen" | "action:water_change")
+pub(crate) fn missing_explicit_oxygen(
+    tick: &TickBudgetRecord,
+    tolerance_mg: f64,
+) -> Option<&BudgetEntry> {
+    tick.entries.iter().find(|entry| {
+        let oxygen = entry.delta.oxygen;
+        entry.recording_kind != BudgetRecordingKind::Explicit
+            && (oxygen.in_mg.abs() > tolerance_mg || oxygen.out_mg.abs() > tolerance_mg)
+    })
 }
