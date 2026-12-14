@@ -66,6 +66,47 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn save_load_replays_after_removing_berried_shrimp() {
+        let mut state = tank_scenarios::seeded_state(SimSeed(708), "medium_planted").unwrap();
+        state.animal.adult.count = 2;
+        state.animal.berried_females_count = 2;
+        state.animal.egg_cohorts = vec![tank_core::EggCohort {
+            count: 2,
+            progress_days: 4.5,
+        }];
+        state.animal.sync_egg_progress_from_cohorts();
+        let engine = Engine::from_parts(state, vec![]);
+        let router = build_router(AppState::new(engine, "medium_planted".into()));
+        request(
+            &router,
+            "/actions",
+            Some(json!({"RemoveShrimp":{"count":2}})),
+            StatusCode::OK,
+        )
+        .await;
+        let step = || {
+            request(
+                &router,
+                "/time/step",
+                Some(json!({"hours":1})),
+                StatusCode::OK,
+            )
+        };
+        step().await;
+        let checkpoint = request(&router, "/save", None, StatusCode::OK).await;
+        assert_eq!(checkpoint["state"]["animal"]["egg_cohorts"], json!([]));
+        let expected = step().await;
+        request(&router, "/load", Some(checkpoint.clone()), StatusCode::OK).await;
+        let loaded = request(&router, "/save", None, StatusCode::OK).await;
+        assert_eq!(
+            checkpoint["state"]["animal"]["egg_progress_days"],
+            loaded["state"]["animal"]["egg_progress_days"]
+        );
+        assert_eq!(loaded.to_string(), checkpoint.to_string());
+        assert_eq!(step().await.to_string(), expected.to_string());
+    }
+
+    #[tokio::test]
     async fn rejected_load_preserves_state_and_queued_actions() {
         let router = build_router(AppState::new(Engine::new(SimSeed(705)), String::new()));
         request(
