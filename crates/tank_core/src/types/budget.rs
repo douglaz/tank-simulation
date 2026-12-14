@@ -244,15 +244,7 @@ pub struct BudgetTotals {
 
 impl BudgetTotals {
     pub fn from_state(state: &TankState) -> Self {
-        let dissolved_oxygen_mg_total = state.water.dissolved_oxygen_mg_total;
-        // The inspector can sample before invariant normalization. The
-        // engine records discarded negative DO separately from inventory.
-        Self {
-            nitrogen_mg: total_nitrogen_mg(state),
-            carbon_mg: total_carbon_mg(state),
-            phosphorus_mg: total_phosphorus_mg(state),
-            oxygen_mg: dissolved_oxygen_mg_total.max(0.0),
-        }
+        BudgetSnapshot::from_state(state).totals
     }
 }
 
@@ -272,11 +264,20 @@ pub struct BudgetSnapshot {
 
 impl BudgetSnapshot {
     pub fn from_state(state: &TankState) -> Self {
+        let nitrogen_components = nitrogen_budget_components(state);
+        let carbon_components = carbon_budget_components(state);
+        let phosphorus_components = phosphorus_budget_components(state);
         Self {
-            totals: BudgetTotals::from_state(state),
-            nitrogen_components: nitrogen_budget_components(state),
-            carbon_components: carbon_budget_components(state),
-            phosphorus_components: phosphorus_budget_components(state),
+            totals: BudgetTotals {
+                nitrogen_mg: sum_components_mg(&nitrogen_components),
+                carbon_mg: sum_components_mg(&carbon_components),
+                phosphorus_mg: sum_components_mg(&phosphorus_components),
+                // Negative DO discarded by normalization is recorded separately.
+                oxygen_mg: state.water.dissolved_oxygen_mg_total.max(0.0),
+            },
+            nitrogen_components,
+            carbon_components,
+            phosphorus_components,
         }
     }
 }
@@ -445,10 +446,7 @@ pub fn phosphorus_budget_components(state: &TankState) -> [BudgetComponent; 2] {
 }
 
 pub fn total_phosphorus_mg(state: &TankState) -> f64 {
-    phosphorus_budget_components(state)
-        .iter()
-        .map(|component| component.amount_mg)
-        .sum()
+    sum_components_mg(&phosphorus_budget_components(state))
 }
 
 /// Canonical nitrogen-bearing TankState components for conservation checks,
@@ -683,17 +681,15 @@ pub fn carbon_budget_components(state: &TankState) -> [BudgetComponent; 16] {
 }
 
 pub fn total_nitrogen_mg(state: &TankState) -> f64 {
-    nitrogen_budget_components(state)
-        .into_iter()
-        .map(|component| component.amount_mg)
-        .sum()
+    sum_components_mg(&nitrogen_budget_components(state))
 }
 
 pub fn total_carbon_mg(state: &TankState) -> f64 {
-    carbon_budget_components(state)
-        .into_iter()
-        .map(|component| component.amount_mg)
-        .sum()
+    sum_components_mg(&carbon_budget_components(state))
+}
+
+fn sum_components_mg(components: &[BudgetComponent]) -> f64 {
+    components.iter().map(|component| component.amount_mg).sum()
 }
 
 pub fn plant_nitrogen_mg(biomass_g: f64) -> f64 {

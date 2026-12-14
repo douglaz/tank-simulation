@@ -81,6 +81,26 @@ pub enum Element {
     Phosphorus,
 }
 
+impl Element {
+    fn name(self) -> &'static str {
+        match self {
+            Self::Nitrogen => "nitrogen",
+            Self::Carbon => "carbon",
+            Self::Oxygen => "oxygen",
+            Self::Phosphorus => "phosphorus",
+        }
+    }
+
+    fn total_mg(self, totals: &BudgetTotals) -> f64 {
+        match self {
+            Self::Nitrogen => totals.nitrogen_mg,
+            Self::Carbon => totals.carbon_mg,
+            Self::Oxygen => totals.oxygen_mg,
+            Self::Phosphorus => totals.phosphorus_mg,
+        }
+    }
+}
+
 /// Per-system delta for a single tracked element, returned by
 /// [`InspectionResult::system_deltas`].
 #[derive(Debug, Clone)]
@@ -177,14 +197,7 @@ pub fn with_budget_debug_env<T>(enabled: bool, f: impl FnOnce() -> T) -> T {
 impl BudgetInspector {
     /// Overall net change for a given element across all inspected ticks.
     pub fn net_delta(&self, element: Element) -> f64 {
-        match element {
-            Element::Nitrogen => self.after_totals.nitrogen_mg - self.before_totals.nitrogen_mg,
-            Element::Carbon => self.after_totals.carbon_mg - self.before_totals.carbon_mg,
-            Element::Phosphorus => {
-                self.after_totals.phosphorus_mg - self.before_totals.phosphorus_mg
-            }
-            Element::Oxygen => self.after_totals.oxygen_mg - self.before_totals.oxygen_mg,
-        }
+        element.total_mg(&self.after_totals) - element.total_mg(&self.before_totals)
     }
 
     /// Per-system deltas for a given element, aggregated across all ticks.
@@ -327,9 +340,8 @@ pub fn assert_c_conserved(budget: &BudgetInspector, tolerance_mg: f64) {
 ///
 /// Unlike [`assert_budget_balanced`], this does not require oxygen inventory
 /// to stay flat. It checks that the recorded gross O2 inputs and outputs across
-/// each tick reconcile to the observed inventory delta, and it rejects
-/// oxygen-moving stages that are expected to preserve explicit gross
-/// bookkeeping but were only recorded from snapshot deltas.
+/// each tick reconcile to the observed inventory delta. It also rejects
+/// significant oxygen changes recorded only as snapshot deltas.
 pub fn assert_o2_balanced(budget: &BudgetInspector, tolerance_mg: f64) {
     let gross = budget
         .ledger
@@ -434,12 +446,7 @@ pub fn assert_budget_balanced(budget: &BudgetInspector, element: Element, tolera
         .iter()
         .enumerate()
         .max_by(|(_, a), (_, b)| abs_cmp(**a, **b));
-    let element_name = match element {
-        Element::Nitrogen => "nitrogen",
-        Element::Carbon => "carbon",
-        Element::Phosphorus => "phosphorus",
-        Element::Oxygen => "oxygen",
-    };
+    let element_name = element.name();
 
     let mut msg = format!(
         "{element_name} budget imbalance: net delta = {net:+.9} mg (tolerance = {tolerance_mg:.9} mg)\n"
@@ -455,18 +462,8 @@ pub fn assert_budget_balanced(budget: &BudgetInspector, element: Element, tolera
     }
     msg.push_str(&format!(
         "  before: {:.6} mg, after: {:.6} mg\n",
-        match element {
-            Element::Nitrogen => budget.before_totals.nitrogen_mg,
-            Element::Carbon => budget.before_totals.carbon_mg,
-            Element::Phosphorus => budget.before_totals.phosphorus_mg,
-            Element::Oxygen => budget.before_totals.oxygen_mg,
-        },
-        match element {
-            Element::Nitrogen => budget.after_totals.nitrogen_mg,
-            Element::Carbon => budget.after_totals.carbon_mg,
-            Element::Phosphorus => budget.after_totals.phosphorus_mg,
-            Element::Oxygen => budget.after_totals.oxygen_mg,
-        }
+        element.total_mg(&budget.before_totals),
+        element.total_mg(&budget.after_totals),
     ));
     msg.push_str("  all systems:\n");
     for sd in budget.system_deltas(element) {
@@ -484,12 +481,7 @@ pub fn assert_budget_balanced(budget: &BudgetInspector, element: Element, tolera
 pub fn assert_per_tick_balanced(budget: &BudgetInspector, element: Element, tolerance_mg: f64) {
     for (i, net) in budget.per_tick_net(element).iter().enumerate() {
         if !net.is_finite() || net.abs() > tolerance_mg {
-            let element_name = match element {
-                Element::Nitrogen => "nitrogen",
-                Element::Carbon => "carbon",
-                Element::Phosphorus => "phosphorus",
-                Element::Oxygen => "oxygen",
-            };
+            let element_name = element.name();
             let tick = &budget.ledger.ticks[i];
             let mut msg = format!(
                 "{element_name} per-tick imbalance at tick {i} (day {}, hour {}): \
