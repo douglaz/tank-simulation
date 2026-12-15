@@ -567,7 +567,12 @@ impl CalibrationRun {
         let day = state.environment.day;
         let hour = state.environment.hour_of_day;
 
-        let fields = check_classified(&snap, envelope);
+        let mut fields = check_classified(&snap, envelope);
+        if let Some(detail) = crate::carbonate_ceiling_violation(state, &snap, envelope) {
+            // pH is the first field whenever the envelope constrains it.
+            fields[0].status = CheckStatus::Fail;
+            fields[0].detail = Some(detail);
+        }
         let status = overall_status(fields.iter().map(|f| f.status));
 
         // Record checkpoint in harness for artifact capture.

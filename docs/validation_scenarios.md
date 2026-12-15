@@ -85,6 +85,8 @@ rising NO₃⁻) rather than the maturity index.
 
 The same pH envelope applies at all four checkpoints and uses the general freshwater
 pH range in U.S. EPA (1986), *Quality Criteria for Water*, EPA 440/5-86-001.
+At the upper limit the probe also checks whether tracked DIC is sufficient
+to support that pH at the tracked alkalinity and temperature.
 
 ### Test cross-reference
 

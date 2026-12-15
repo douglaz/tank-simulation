@@ -384,7 +384,7 @@ fn run_vs01_cycling_timeline() -> Result<ProbeResult, Box<dyn Error>> {
                     run.assert_envelope(
                         "week_2",
                         &Envelope::default()
-                            .ph(6.5, 9.0)
+                            .carbonate_ph(6.5, 9.0)
                             .tan_mg_n_per_l(0.0, 15.0)
                             .nitrite_mg_n_per_l(0.0, 5.0)
                             .nitrate_mg_n_per_l(0.0, 15.0)
@@ -396,7 +396,7 @@ fn run_vs01_cycling_timeline() -> Result<ProbeResult, Box<dyn Error>> {
                     run.assert_envelope(
                         "week_4",
                         &Envelope::default()
-                            .ph(6.5, 9.0)
+                            .carbonate_ph(6.5, 9.0)
                             .tan_mg_n_per_l(0.0, 10.0)
                             .nitrite_mg_n_per_l(0.0, 10.0)
                             .nitrate_mg_n_per_l(0.5, 25.0)
@@ -408,7 +408,7 @@ fn run_vs01_cycling_timeline() -> Result<ProbeResult, Box<dyn Error>> {
                     run.assert_envelope(
                         "week_6",
                         &Envelope::default()
-                            .ph(6.5, 9.0)
+                            .carbonate_ph(6.5, 9.0)
                             .tan_mg_n_per_l(0.0, 3.0)
                             .nitrite_mg_n_per_l(0.0, 3.0)
                             .nitrate_mg_n_per_l(2.0, 40.0)
@@ -423,7 +423,7 @@ fn run_vs01_cycling_timeline() -> Result<ProbeResult, Box<dyn Error>> {
                     run.assert_envelope(
                         "week_8",
                         &Envelope::default()
-                            .ph(6.5, 9.0)
+                            .carbonate_ph(6.5, 9.0)
                             .tan_mg_n_per_l(0.0, 2.0)
                             .nitrite_mg_n_per_l(0.0, 2.0)
                             .nitrate_mg_n_per_l(5.0, 60.0)
@@ -1621,7 +1621,7 @@ fn calibrate_vs01(parameter_variant: &str) -> Result<ScenarioRow, Box<dyn Error>
                 2 => calibration.check_envelope(
                     "week_2",
                     &Envelope::default()
-                        .ph(6.5, 9.0)
+                        .carbonate_ph(6.5, 9.0)
                         .tan_mg_n_per_l(0.0, 15.0)
                         .nitrite_mg_n_per_l(0.0, 5.0)
                         .nitrate_mg_n_per_l(0.0, 15.0)
@@ -1630,7 +1630,7 @@ fn calibrate_vs01(parameter_variant: &str) -> Result<ScenarioRow, Box<dyn Error>
                 4 => calibration.check_envelope(
                     "week_4",
                     &Envelope::default()
-                        .ph(6.5, 9.0)
+                        .carbonate_ph(6.5, 9.0)
                         .tan_mg_n_per_l(0.0, 10.0)
                         .nitrite_mg_n_per_l(0.0, 10.0)
                         .nitrate_mg_n_per_l(0.5, 25.0)
@@ -1639,7 +1639,7 @@ fn calibrate_vs01(parameter_variant: &str) -> Result<ScenarioRow, Box<dyn Error>
                 6 => calibration.check_envelope(
                     "week_6",
                     &Envelope::default()
-                        .ph(6.5, 9.0)
+                        .carbonate_ph(6.5, 9.0)
                         .tan_mg_n_per_l(0.0, 3.0)
                         .nitrite_mg_n_per_l(0.0, 3.0)
                         .nitrate_mg_n_per_l(2.0, 40.0)
@@ -1648,7 +1648,7 @@ fn calibrate_vs01(parameter_variant: &str) -> Result<ScenarioRow, Box<dyn Error>
                 8 => calibration.check_envelope(
                     "week_8",
                     &Envelope::default()
-                        .ph(6.5, 9.0)
+                        .carbonate_ph(6.5, 9.0)
                         .tan_mg_n_per_l(0.0, 2.0)
                         .nitrite_mg_n_per_l(0.0, 2.0)
                         .nitrate_mg_n_per_l(5.0, 60.0)

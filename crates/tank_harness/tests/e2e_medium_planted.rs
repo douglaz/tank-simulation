@@ -20,7 +20,7 @@ fn medium_planted_weekly_maintenance_envelope() -> Result<(), Box<dyn std::error
         light_preset: Some(StartupLightPreset::Hours8),
         heater_preset: Some(StartupHeaterPreset::Celsius25),
         aeration_enabled: Some(false),
-        initial_adult_shrimp_count: Some(10),
+        initial_adult_shrimp_count: Some(0),
         ..StartupOverrides::default()
     };
 
@@ -30,14 +30,24 @@ fn medium_planted_weekly_maintenance_envelope() -> Result<(), Box<dyn std::error
 
     // Phase 1: Fishless cycle (30 days, no feeding, no shrimp yet)
     run.step_hours(24 * 30)?;
+    assert_eq!(run.snapshot().total_shrimp_count, 0);
 
+    // Replenish source water before adding the colony.
+    run.apply_action(PlayerAction::WaterChangePercent {
+        percent: 25.0,
+        source_profile_id: "moderate".to_string(),
+    })?;
+    run.step_hours(1)?;
     let cycle_envelope = Envelope::default()
-        .ph(5.5, 9.0)
+        .carbonate_ph(5.5, 9.0)
         .temperature_c(22.0, 28.0)
         .do_min(1.0);
     run.assert_envelope("post_cycle", &cycle_envelope);
 
     // Phase 2: Stocked with weekly maintenance (60 days)
+    run.apply_action(PlayerAction::AddShrimp { count: 10 })?;
+    run.step_hours(1)?;
+    assert_eq!(run.snapshot().adult_shrimp_count, 10);
     let maintenance_envelope = Envelope::default()
         .ph(5.5, 8.5)
         .temperature_c(22.0, 28.0)

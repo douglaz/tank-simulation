@@ -256,7 +256,7 @@ fn run_probe_successful_breeding_with_suffix(
             run.assert_envelope(
                 &format!("window_{}", day / window_days),
                 &Envelope::default()
-                    .ph(6.8, 9.0)
+                    .carbonate_ph(6.8, 9.0)
                     .temperature_c(23.0, 26.5)
                     .tan_mg_n_per_l(0.0, 0.6)
                     .nitrite_mg_n_per_l(0.0, 0.6)
@@ -375,14 +375,15 @@ fn breeding_success_state(seed: SimSeed) -> TankState {
     let vol = state.water_volume_l();
     state.water.calcium_mg_total = 40.0 * vol;
     state.water.magnesium_mg_total = 10.0 * vol;
-    state.water.alkalinity_meq_total = 12.0 * vol;
-    state.water.dissolved_inorganic_carbon_mg_c_total = 5.0 * vol;
+    // Start with carbonate totals consistent with the replenishment water.
+    let source = load_source_profile("hard_shrimp");
+    state.water.alkalinity_meq_total = source.alkalinity_meq_per_l * vol;
+    state.water.dissolved_inorganic_carbon_mg_c_total = source.dic_mg_c_per_l * vol;
     // Keep DOC/DON as low absolute totals so mineralization does not inject
     // a transient ammonia pulse into the otherwise stable breeding baseline.
     state.water.dissolved_organic_carbon_mg_c_total = 5.0;
     state.water.dissolved_organic_nitrogen_mg_n_total = 0.8;
     state.water.dissolved_oxygen_mg_total = 8.0 * vol;
-    state.water.bicarbonate_mg_total = 400.0 * vol;
     state.water.ammonia_total_mg_n_total = 0.0;
     state.water.nitrite_mg_n_total = 0.0;
     state.water.nitrate_mg_n_total = 5.0 * vol;
@@ -397,10 +398,9 @@ fn breeding_success_state(seed: SimSeed) -> TankState {
     state.microbe.nitrite_oxidizer_biomass_g = 10.0;
     state.microbe.comammox_biomass_g = 2.0;
     state.filter_state.biofilter_maturity_index = 1.0;
-    state.source_water_catalog.insert(
-        "hard_shrimp".to_string(),
-        load_source_profile("hard_shrimp"),
-    );
+    state
+        .source_water_catalog
+        .insert("hard_shrimp".to_string(), source);
 
     state.hardware.aeration.enabled = true;
     state.hardware.aeration.intensity = 1.0;
@@ -546,7 +546,7 @@ fn run_probe_thermal_suppression_with_suffix(
             cool_run.assert_envelope(
                 &format!("cool_window_{}", day / window_days),
                 &Envelope::default()
-                    .ph(6.8, 9.0)
+                    .carbonate_ph(6.8, 9.0)
                     .temperature_c(23.0, 26.5)
                     .tan_mg_n_per_l(0.0, 0.6)
                     .nitrite_mg_n_per_l(0.0, 0.6)
@@ -555,7 +555,7 @@ fn run_probe_thermal_suppression_with_suffix(
             warm_run.assert_envelope(
                 &format!("warm_window_{}", day / window_days),
                 &Envelope::default()
-                    .ph(6.8, 9.0)
+                    .carbonate_ph(6.8, 9.0)
                     .temperature_c(29.5, 32.5)
                     .tan_mg_n_per_l(0.0, 0.6)
                     .nitrite_mg_n_per_l(0.0, 0.6)

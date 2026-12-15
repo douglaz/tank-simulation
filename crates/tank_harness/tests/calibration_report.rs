@@ -497,3 +497,32 @@ fn calibration_compares_to_the_previous_bundle_in_the_output_directory() {
     assert_eq!(comparison.changes[0].before, CheckStatus::Fail);
     assert_eq!(comparison.changes[0].after, CheckStatus::Marginal);
 }
+
+#[test]
+fn cycling_ph_check_detects_overshoot_at_the_storage_ceiling() {
+    let mut state = TankState::new(SimSeed(810));
+    state.water.alkalinity_meq_total = state.water_volume_l() * 4.0;
+    state.water.dissolved_inorganic_carbon_mg_c_total = state.water_volume_l() * 10.0;
+    let run = HarnessRun::from_state(SimSeed(810), "cycling_ph_ceiling", state);
+    assert_eq!(
+        run.snapshot().ph,
+        tank_core::systems::chemistry::CARBONATE_PH_MAX
+    );
+    let bounds = Envelope::default().carbonate_ph(6.5, 9.0);
+    let mut calibration = CalibrationRun::new(run, "default");
+    calibration.inner_mut().assert_envelope("direct", &bounds);
+    calibration.check_envelope("report", &bounds);
+    let report = calibration.finish();
+    assert_eq!(report.checkpoints[0].fields[0].status, CheckStatus::Fail);
+    assert!(report.checkpoints[0].fields[0]
+        .detail
+        .as_deref()
+        .unwrap()
+        .contains("DIC"));
+    let summary = std::fs::read_to_string(
+        std::path::Path::new(report.artifact_path.as_deref().unwrap())
+            .join("assertion_summary.txt"),
+    )
+    .unwrap();
+    assert!(summary.contains("direct"));
+}
