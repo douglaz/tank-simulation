@@ -117,7 +117,7 @@ fn clamp_post_growth_residual_mg(value_mg: f64, pool: &'static str) -> f64 {
 /// no separate treatment or double-counting.
 ///
 /// Microbe decay (decomposers + nitrifiers) bypasses fine detritus and
-/// routes directly to DOC/DON via route_live_biomass_to_dissolved_organics.
+/// routes directly to DOC, DON and phosphate via route_live_biomass_to_dissolved_organics.
 pub fn step_nitrogen_cycle(state: &mut TankState) -> NitrogenCycleOutput {
     let volume_l = state.water_volume_l();
     if volume_l <= f64::EPSILON {

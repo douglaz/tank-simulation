@@ -33,17 +33,17 @@ still isolate media area and nitrogen kinetics. No validation envelope changed.
 | vs01_cycling_timeline / week_8 / nitrite_mg_n_per_l | 0.0023925721574440816 | 0.0023925721574440816 | 0.0023270146039589454 | Microbial growth competes for phosphate and real feed/decay P shifts algal uptake, altering nitrogen partition and its oxygen demand. |
 | vs01_cycling_timeline / week_8 / nitrate_mg_n_per_l | 7.878549114370681 | 7.878549114370681 | 7.866996775006564 | Microbial growth competes for phosphate and real feed/decay P shifts algal uptake, altering nitrogen partition and its oxygen demand. |
 | vs01_cycling_timeline / week_8 / do_mg_l | 8.403155896887455 | 8.403155896887455 | 8.403211052984219 | Microbial growth competes for phosphate and real feed/decay P shifts algal uptake, altering nitrogen partition and its oxygen demand. |
-| vs02_aeration_effects / comparison_24h / aerated_do_mg_l | 8.445400191208046 | 8.445400191208046 | 8.44526190068297 | Coupled trajectory changed; inspect the adjacent measurements and packet rationale. |
-| vs02_aeration_effects / comparison_24h / passive_do_mg_l | 4.170172315055598 | 4.170172315055598 | 4.170033993385453 | Coupled trajectory changed; inspect the adjacent measurements and packet rationale. |
-| vs02_aeration_effects / comparison_24h / do_gap_mg_l | 4.2752278761524485 | 4.2752278761524485 | 4.275227907297517 | Coupled trajectory changed; inspect the adjacent measurements and packet rationale. |
-| vs02_aeration_effects / comparison_24h / aerated_ph | 8.33011641240269 | 8.33011641240269 | 8.5 | Coupled trajectory changed; inspect the adjacent measurements and packet rationale. |
-| vs02_aeration_effects / comparison_24h / passive_ph | 6.730211509494891 | 6.730211509494891 | 6.751106298037054 | Coupled trajectory changed; inspect the adjacent measurements and packet rationale. |
-| vs02_aeration_effects / comparison_24h / ph_gap | 1.5999049029077987 | 1.5999049029077987 | 1.7488937019629462 | Coupled trajectory changed; inspect the adjacent measurements and packet rationale. |
+| vs02_aeration_effects / comparison_24h / aerated_do_mg_l | 8.445400191208046 | 8.445400191208046 | 8.44526190068297 | Providing and recycling phosphate changes microbial growth and nitrogen oxidation, shifting oxygen demand in both aeration arms. |
+| vs02_aeration_effects / comparison_24h / passive_do_mg_l | 4.170172315055598 | 4.170172315055598 | 4.170033993385453 | Providing and recycling phosphate changes microbial growth and nitrogen oxidation, shifting oxygen demand in both aeration arms. |
+| vs02_aeration_effects / comparison_24h / do_gap_mg_l | 4.2752278761524485 | 4.2752278761524485 | 4.275227907297517 | Providing and recycling phosphate changes microbial growth and nitrogen oxidation, shifting oxygen demand in both aeration arms. |
+| vs02_aeration_effects / comparison_24h / aerated_ph | 8.33011641240269 | 8.33011641240269 | 8.5 | Phosphate-limited growth changes microbial DIC drawdown and TAN oxidation; the aerated arm reaches the pH ceiling under faster CO₂ exchange. |
+| vs02_aeration_effects / comparison_24h / passive_ph | 6.730211509494891 | 6.730211509494891 | 6.751106298037054 | Phosphate-limited growth changes microbial DIC drawdown and TAN oxidation; the aerated arm reaches the pH ceiling under faster CO₂ exchange. |
+| vs02_aeration_effects / comparison_24h / ph_gap | 1.5999049029077987 | 1.5999049029077987 | 1.7488937019629462 | Phosphate-limited growth changes microbial DIC drawdown and TAN oxidation; the aerated arm reaches the pH ceiling under faster CO₂ exchange. |
 | vs03_day_night_ph_swing / day_night_cycles / ph_swing | 0.9199599414225137 | 0.9199599414225137 | 0.9184348332499459 | Turnover P and microbial P uptake shift producer biomass and net carbonate drawdown. |
 | vs03_day_night_ph_swing / day_night_cycles / cycle_1_light_minus_dark | 0.9199599414225137 | 0.9199599414225137 | 0.9184348332499459 | Turnover P and microbial P uptake shift producer biomass and net carbonate drawdown. |
 | vs03_day_night_ph_swing / day_night_cycles / cycle_2_light_minus_dark | 0.7717055407519089 | 0.7717055407519089 | 0.7696763420330646 | Turnover P and microbial P uptake shift producer biomass and net carbonate drawdown. |
-| vs04_source_water_differentiation / equilibrium_100h / hard_shrimp_ph | 8.256977003154834 | 8.256977003154834 | 8.2569773860163 | Coupled trajectory changed; inspect the adjacent measurements and packet rationale. |
-| vs04_source_water_differentiation / equilibrium_100h / ph_gap | 1.5253632652188296 | 1.5253632652188296 | 1.5253636480802966 | Coupled trajectory changed; inspect the adjacent measurements and packet rationale. |
+| vs04_source_water_differentiation / equilibrium_100h / hard_shrimp_ph | 8.256977003154834 | 8.256977003154834 | 8.2569773860163 | The fixture zeros visible algae but leaves the light and algal growth enabled. Regrowth, grazing and recycling under the new P routing slightly shift hard-water DIC and the pH gap. |
+| vs04_source_water_differentiation / equilibrium_100h / ph_gap | 1.5253632652188296 | 1.5253632652188296 | 1.5253636480802966 | The fixture zeros visible algae but leaves the light and algal growth enabled. Regrowth, grazing and recycling under the new P routing slightly shift hard-water DIC and the pH gap. |
 | vs05_shrimp_breeding_thermal_window / day_60 / cool_minus_warm_readiness | 0.8980576173804334 | 0.8980576173804334 | 0.906303846107072 | Body and dietary P alter nutrient recycling and hence the chemistry and condition of the breeding colony. |
 | vs06_algae_plant_competition / day_90 / algae_fraction_of_initial | 0.6997895501098965 | 0.6997895501098965 | 0.7064264385272456 | Living biomass retains P, while tissue turnover redistributes it between algae and plants. |
 | vs06_algae_plant_competition / day_90 / plant_biomass_multiplier | 0.2163651856536033 | 0.2163651856536033 | 0.21643911027304566 | Living biomass retains P, while tissue turnover redistributes it between algae and plants. |
@@ -78,3 +78,7 @@ the P needed to fund the wet body mass already affordable from their existing N 
 Mixed fine detritus and microfauna reserves retain zero where their legacy composition is
 unknown. Living biomass P is derived from the unchanged biomass fields. Neither water
 nor the bed is debited for these reconstructed starting inventories.
+
+W6b also re-solves derived pH and bicarbonate when loading a Phase A save.
+It preserves the recorded stability tracker and canonical DIC and
+alkalinity values. See the [carbonate contract](../../../carbonate_state_contract.md).

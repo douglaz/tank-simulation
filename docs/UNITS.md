@@ -43,13 +43,18 @@ Current canonical internal examples:
 - substrate nutrient totals in `crates/tank_core/src/types/substrate.rs`
 - detritus and biomass totals in `crates/tank_core/src/types/biology.rs`
 
-This bead does not change the storage basis. Future chemistry or habitat work can add helper views, but the authoritative state remains whole-tank totals unless a later bead makes an explicit schema change.
+Organic matter in coarse feed, fine detritus and consumer reserves stores
+`n_mg`, `c_mg` and `p_mg`. The public gram view is `(n_mg + c_mg) / 1000`.
+It is a routing scale used by existing snapshots and callers. The feed P parameter
+uses mg P per gram on that scale. Plant tissue uses mg per dry gram, shrimp body
+uses mg per wet gram, and plant N:C is a mass ratio even when its provenance is
+given in molar C:N.
 
 Approved carbonate exception:
 
 - `dissolved_inorganic_carbon_mg_c_total` and `alkalinity_meq_total` remain the authoritative carbonate stores.
 - `ph` and `bicarbonate_mg_total` are derived or cached projections.
-- Speciated carbonate outputs such as `co2_aq_mmol_per_l` are helper/view values, not canonical saved state.
+- Speciated carbonate outputs such as `co2_aq_mmol_per_l` are derived views. At the upper pH boundary they imply the tracked alkalinity. The difference between the species sum and tracked DIC is emitted in mg C at hourly chemistry as `carbonate:boundary_dic_residual_mg_c`.
 
 ### 2. Source-water and preset inputs stay per liter
 
@@ -69,7 +74,7 @@ Save files serialize `TankState`, so the canonical persisted chemistry remains t
 
 Policy for save/schema work:
 
-- `SaveFile.state.water.*` remains total-based and basis-explicit.
+- `SaveFile.state.water.*` remains total-based and basis-explicit. Schema 16 adds `feed_phosphorus_mg_per_g` and `body_phosphorus_mg_per_g_wet_mass`. The schema 14→15 migration expands old grams using the saved N:C. Schema 16 initializes legacy feed and shrimp reserve P as described in the [migration notes](traces/v0.7_phase_b/W1b/changes.md#save-compatibility).
 - Concentrations are re-derived from saved totals and saved geometry on load or snapshot projection.
 - Snapshot/API renames that affect serialized structs require a deliberate migration step, not silent semantic reuse.
 
