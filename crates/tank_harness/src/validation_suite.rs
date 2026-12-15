@@ -378,8 +378,31 @@ fn cycling_envelope(week: u32) -> Option<Envelope> {
     )
 }
 
+fn require_cycling_nitrate_production(run: &mut HarnessRun) {
+    let ledger = run
+        .engine()
+        .budget_ledger()
+        .expect("cycling budget enabled");
+    let produced_nitrate = ledger
+        .ticks
+        .iter()
+        .flat_map(|tick| &tick.entries)
+        .filter(|entry| entry.label == "system:nitrogen_cycle")
+        .filter_map(|entry| entry.metric("nitrogen_cycle.nitrate_produced_mg_n"))
+        .any(|metric| metric.value.is_finite() && metric.value > 0.0);
+    if !produced_nitrate {
+        run.record_failure(
+            "week_8",
+            "nitrification produced no nitrate during the cycle",
+        );
+    }
+}
+
 fn run_vs01_cycling_timeline() -> Result<ProbeResult, Box<dyn Error>> {
-    let mut run = cycling_fixture()?;
+    run_cycling_probe(cycling_fixture()?)
+}
+
+fn run_cycling_probe(mut run: HarnessRun) -> Result<ProbeResult, Box<dyn Error>> {
     enable_instrumentation(&mut run);
 
     // 8 weeks of fishless cycling with daily feed as ammonia source.
@@ -415,6 +438,7 @@ fn run_vs01_cycling_timeline() -> Result<ProbeResult, Box<dyn Error>> {
     );
     eprintln!("vs01_cycling_timeline: {observed}");
 
+    require_cycling_nitrate_production(&mut run);
     Ok(finish_probe("VS-01 Cycling timeline", observed, vec![run]))
 }
 
@@ -1554,8 +1578,15 @@ pub fn run_calibration_scenario(
 }
 
 fn calibrate_vs01(parameter_variant: &str) -> Result<ScenarioRow, Box<dyn Error>> {
+    calibrate_cycling_fixture(cycling_fixture()?, parameter_variant)
+}
+
+fn calibrate_cycling_fixture(
+    run: HarnessRun,
+    parameter_variant: &str,
+) -> Result<ScenarioRow, Box<dyn Error>> {
     let definition = scenario_definition("vs01_cycling_timeline");
-    let mut calibration = CalibrationRun::new(cycling_fixture()?, parameter_variant);
+    let mut calibration = CalibrationRun::new(run, parameter_variant);
     calibration.enable_instrumentation();
 
     for day in 1..=56 {
@@ -1586,6 +1617,7 @@ fn calibrate_vs01(parameter_variant: &str) -> Result<ScenarioRow, Box<dyn Error>
         snap.biofilter_maturity_index,
     );
 
+    require_cycling_nitrate_production(calibration.inner_mut());
     Ok(annotate_row(definition, calibration.finish(), observed))
 }
 
@@ -2423,4 +2455,36 @@ pub fn validation_suite_summary() {
         "{} of {total} validation scenarios failed",
         total - passed_count,
     );
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn cycling_rejects_an_inactive_biofilter_despite_source_water_nitrate() {
+        let fixture = cycling_fixture().unwrap();
+        let mut state = fixture.engine().full_state().clone();
+        state.process_params.aob_vmax_mg_n_per_g_per_hour = 0.0;
+        state.process_params.nob_vmax_mg_n_per_g_per_hour = 0.0;
+        state.process_params.comammox_vmax_fraction = 0.0;
+        let direct = run_cycling_probe(HarnessRun::from_state(
+            fixture.seed(),
+            "cycling_no_nitrifiers_direct",
+            state.clone(),
+        ))
+        .unwrap();
+        let row = calibrate_cycling_fixture(
+            HarnessRun::from_state(fixture.seed(), "cycling_no_nitrifiers_report", state),
+            "default",
+        )
+        .unwrap();
+
+        assert_eq!((direct.passed, row.status), (false, CheckStatus::Fail));
+        assert!(direct.failure_detail.contains("produced no nitrate"));
+        assert!(row
+            .checkpoints
+            .iter()
+            .all(|checkpoint| checkpoint.status != CheckStatus::Fail));
+    }
 }
