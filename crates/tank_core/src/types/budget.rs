@@ -12,7 +12,7 @@ pub const SUB_ADULT_SHRIMP_BIOMASS_G: f64 = 0.08;
 /// Average wet mass of one juvenile shrimp (grams).
 pub const JUVENILE_SHRIMP_BIOMASS_G: f64 = 0.05;
 
-/// Plant nitrogen content: mg N per gram wet biomass.
+/// Plant nitrogen content: mg N per modeled gram of dry plant biomass.
 pub const PLANT_N_MG_PER_G_BIOMASS: f64 = 28.0;
 /// Algae nitrogen content: mg N per gram wet biomass.
 pub const ALGAE_N_MG_PER_G_BIOMASS: f64 = 35.0;
@@ -23,22 +23,19 @@ pub const ALGAE_P_MG_PER_G_BIOMASS: f64 = 5.0;
 /// Approximate 60:1 molar microbial C:P at 172.4 mg C per modeled gram.
 pub const MICROBE_P_MG_PER_G_BIOMASS: f64 = 7.4;
 
-/// Nitrogen to carbon mass ratios in wet tissue, independent of feed composition.
-pub const PLANT_N_TO_C_RATIO: f64 = 0.16;
+/// Dry macrophyte tissue at 18 mol C per mol N, converted to mg N per mg C.
+pub const PLANT_N_TO_C_RATIO: f64 = 14.007 / (18.0 * 12.011);
+/// Algal tissue mass ratio, independent of feed composition.
 pub const ALGAE_N_TO_C_RATIO: f64 = 0.16;
 /// All microbial guilds share the legacy live-biomass composition.
 pub const MICROBE_N_TO_C_RATIO: f64 = 0.16;
 
 /// Provenance for code-resident composition constants, outside the saved presets.
 pub fn composition_param_meta() -> std::collections::BTreeMap<String, super::ParamMeta> {
-    let mut meta: std::collections::BTreeMap<_, _> = [
-        "plant_n_to_c_ratio",
-        "algae_n_to_c_ratio",
-        "microbe_n_to_c_ratio",
-    ]
-    .into_iter()
-    .map(|name| {
-        (
+    let mut meta: std::collections::BTreeMap<_, _> = ["algae_n_to_c_ratio", "microbe_n_to_c_ratio"]
+        .into_iter()
+        .map(|name| {
+            (
             name.to_owned(),
             super::ParamMeta {
                 unit: Some("mg N/mg C".into()),
@@ -51,8 +48,15 @@ pub fn composition_param_meta() -> std::collections::BTreeMap<String, super::Par
                 valid_range: None,
             },
         )
-    })
-    .collect();
+        })
+        .collect();
+    meta.insert("plant_n_to_c_ratio".into(), super::ParamMeta {
+        unit: Some("mg N/mg C".into()),
+        confidence: Some(super::ConfidenceLevel::Heuristic),
+        source: Some("Duarte (1992), Nutrient concentration of aquatic plants: patterns across species, Limnology and Oceanography 37:882–889, doi:10.4319/lo.1992.37.4.0882".into()),
+        notes: Some("18 mol C/mol N is a representative macrophyte value in the 15–30 design band. Convert to N:C by mass as 14.007 / (18 × 12.011). A model gram is dry plant tissue. Species and nutrient supply affect the ratio.".into()),
+        valid_range: Some([14.007 / (30.0 * 12.011), 14.007 / (15.0 * 12.011)]),
+    });
     for (name, source, notes) in [
         ("plant_p_mg_per_g_biomass", "docs/impl_spec_v0.7.md, W1b", "Fixed macrophyte tissue P; inherited uptake coefficient."),
         ("algae_p_mg_per_g_biomass", "docs/impl_spec_v0.7.md, W1b", "Fixed algae tissue P; inherited uptake coefficient."),
