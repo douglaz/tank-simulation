@@ -87,6 +87,9 @@ The same pH envelope applies at all four checkpoints and uses the general freshw
 pH range in U.S. EPA (1986), *Quality Criteria for Water*, EPA 440/5-86-001.
 At the upper limit the probe also checks whether tracked DIC is sufficient
 to support that pH at the tracked alkalinity and temperature.
+The cycling probe requires positive nitrate production in the nitrogen-cycle
+ledger. Nitrate supplied by the weekly water changes is measured in the
+concentration checkpoints and cannot satisfy the conversion check.
 
 ### Test cross-reference
 
