@@ -51,13 +51,24 @@ struct MortalityProbabilities {
 
 #[derive(Debug, Clone, Copy)]
 struct HatchOutcomeFactors {
-    condition: f64,
     oxygen: f64,
     temperature: f64,
     stability: f64,
     minerals: f64,
     tan: f64,
     nitrite: f64,
+}
+
+#[derive(Default)]
+pub(crate) struct DailyShrimpOutput {
+    pub feeding: FoodRouting,
+    pub readiness_target: Option<f64>,
+    pub hatch: Option<HatchOutput>,
+}
+
+pub(crate) struct HatchOutput {
+    pub probability: f64,
+    pub clutch_size: u32,
 }
 
 // ── Hourly ──────────────────────────────────────────────────────────────────
@@ -176,20 +187,20 @@ pub fn step_hourly_shrimp_stress(state: &mut TankState) {
 /// egg development/hatching -> juvenile recruitment (two-stage) ->
 /// mortality -> events.
 pub fn step_daily_shrimp(state: &mut TankState) {
-    step_daily_shrimp_with_feeding_budget(state);
+    step_daily_shrimp_with_budget(state);
 }
 
 /// Return the feeding-stage oxygen budget before any later stage runs.
-pub(crate) fn step_daily_shrimp_with_feeding_budget(state: &mut TankState) -> FoodRouting {
+pub(crate) fn step_daily_shrimp_with_budget(state: &mut TankState) -> DailyShrimpOutput {
     if state.animal.total_count() == 0 && state.animal.berried_females_count == 0 {
         reset_hourly_accumulators(state);
-        return FoodRouting::default();
+        return DailyShrimpOutput::default();
     }
 
     let volume_l = state.water_volume_l();
     if volume_l <= f64::EPSILON {
         reset_hourly_accumulators(state);
-        return FoodRouting::default();
+        return DailyShrimpOutput::default();
     }
 
     let feeding = shrimp_feeding(state);
@@ -197,10 +208,10 @@ pub(crate) fn step_daily_shrimp_with_feeding_budget(state: &mut TankState) -> Fo
     update_condition(state);
     update_molt_stress(state);
     molt_cycle(state);
-    update_reproductive_readiness(state);
+    let readiness_target = update_reproductive_readiness(state);
     spawning(state);
     egg_dropping(state);
-    egg_development(state);
+    let hatch = egg_development(state);
     juvenile_to_subadult(state);
     subadult_to_adult(state);
     mortality(state);
@@ -208,7 +219,11 @@ pub(crate) fn step_daily_shrimp_with_feeding_budget(state: &mut TankState) -> Fo
     emit_molt_stress_warning(state);
 
     reset_hourly_accumulators(state);
-    feeding
+    DailyShrimpOutput {
+        feeding,
+        readiness_target: Some(readiness_target),
+        hatch,
+    }
 }
 
 /// Updates the stability tracker at the end of each daily cycle.
@@ -410,14 +425,15 @@ fn update_condition(state: &mut TankState) {
         + state.animal.hourly_heat_stress_accum
         + state.animal.hourly_instability_stress_accum;
 
-    let target = (food_factor
-        * do_factor
-        * nh3_factor
-        * nitrite_factor
-        * temp_factor
-        * gh_factor
-        * instability_factor
-        - stress_penalty * params.condition_hourly_stress_penalty_weight)
+    let target = (combine_stressors(&[
+        food_factor,
+        do_factor,
+        nh3_factor,
+        nitrite_factor,
+        temp_factor,
+        gh_factor,
+        instability_factor,
+    ]) - stress_penalty * params.condition_hourly_stress_penalty_weight)
         .clamp(0.0, 1.0);
 
     let smoothing = state.process_params.shrimp_condition_smoothing;
@@ -696,7 +712,7 @@ fn molt_cycle(state: &mut TankState) {
         (state.animal.molt_stress_index + accum_stress).clamp(0.0, 1.0);
 }
 
-fn update_reproductive_readiness(state: &mut TankState) {
+fn update_reproductive_readiness(state: &mut TankState) -> f64 {
     let target = reproductive_readiness_target(state);
     let smoothing = state
         .shrimp_params
@@ -707,6 +723,7 @@ fn update_reproductive_readiness(state: &mut TankState) {
         smoothing * (target - state.animal.reproductive_readiness_index);
     state.animal.reproductive_readiness_index =
         state.animal.reproductive_readiness_index.clamp(0.0, 1.0);
+    target
 }
 
 fn spawning(state: &mut TankState) {
@@ -861,7 +878,7 @@ fn egg_dropping(state: &mut TankState) {
     state.animal.sync_egg_progress_from_cohorts();
 }
 
-fn egg_development(state: &mut TankState) {
+fn egg_development(state: &mut TankState) -> Option<HatchOutput> {
     if state.animal.egg_cohorts.is_empty() {
         // Legacy path: if berried females exist without cohorts (e.g. from old save),
         // migrate them into a single cohort using the current egg_progress_days.
@@ -872,7 +889,7 @@ fn egg_development(state: &mut TankState) {
             });
         } else {
             state.animal.hatch_success_carry = 0.0;
-            return;
+            return None;
         }
     }
 
@@ -883,7 +900,6 @@ fn egg_development(state: &mut TankState) {
     let temp = state.water.temperature_c;
     let params = state.shrimp_params.clone();
 
-    let f_condition = state.animal.adult.condition_index;
     let f_oxygen = (do_mg_l / params.egg_oxygen_reference_mg_l.max(0.01)).clamp(0.0, 1.0);
     let f_temp = temp_repro_factor(temp, &params);
     let f_stability = (1.0 - state.stability_tracker.instability_index).clamp(0.0, 1.0);
@@ -895,19 +911,16 @@ fn egg_development(state: &mut TankState) {
     // not flow through the smoothed reproductive-readiness EMA used for spawning.
     let f_mineral = gh_mineral_factor(gh_d, &params);
 
-    let hatch_rate = (params.hatch_success_base
-        * f_condition
-        * f_oxygen
-        * f_temp
-        * f_stability
-        * f_mineral
-        * f_tan
-        * f_no2)
-        .clamp(0.0, 1.0);
-
-    // Condition-dependent clutch size
-    let adult_condition = state.animal.adult.condition_index;
-    let effective_clutch_size = clutch_condition_modifier(adult_condition, &params);
+    let hatch_factors = HatchOutcomeFactors {
+        oxygen: f_oxygen,
+        temperature: f_temp,
+        stability: f_stability,
+        minerals: f_mineral,
+        tan: f_tan,
+        nitrite: f_no2,
+    };
+    let hatch_rate = hatch_success(&params, hatch_factors);
+    let effective_clutch_size = params.base_clutch_size;
 
     let egg_duration = params.egg_duration_days as f64;
     let mut total_successful = 0u32;
@@ -946,15 +959,6 @@ fn egg_development(state: &mut TankState) {
         }
     }
 
-    let hatch_factors = HatchOutcomeFactors {
-        condition: f_condition,
-        oxygen: f_oxygen,
-        temperature: f_temp,
-        stability: f_stability,
-        minerals: f_mineral,
-        tan: f_tan,
-        nitrite: f_no2,
-    };
     let hatch_causes =
         hatch_outcome_causes(hatch_factors, temp, total_resource_limited > 0, &params);
 
@@ -1005,7 +1009,7 @@ fn egg_development(state: &mut TankState) {
     if total_failed > 0 || total_resource_limited > 0 {
         let mut causes = hatch_causes;
         if causes.is_empty() {
-            causes.push(EventCause::PoorCondition);
+            causes.push(EventCause::MarginalFailure);
         }
 
         crate::systems::events::emit_once_per_day_pub(
@@ -1022,28 +1026,28 @@ fn egg_development(state: &mut TankState) {
 
     // Update egg_progress_days from remaining cohorts for display/snapshot
     state.animal.sync_egg_progress_from_cohorts();
+    (resolved_berried > 0).then_some(HatchOutput {
+        probability: hatch_rate,
+        clutch_size: effective_clutch_size,
+    })
 }
 
-/// Condition-dependent effective clutch size. Returns the number of juveniles
-/// per clutch adjusted by the mother's condition.
-fn clutch_condition_modifier(adult_condition: f64, params: &ShrimpRuntimeParams) -> u32 {
-    let base = params.base_clutch_size;
+/// Adult condition governs readiness to spawn. Thresholds keep their historic
+/// serialized names, while extant eggs use their own environmental factors.
+fn adult_readiness_factor(adult_condition: f64, params: &ShrimpRuntimeParams) -> f64 {
     let min_cond = params.min_clutch_condition;
     let full_cond = params
         .full_clutch_condition_threshold
         .max(min_cond + f64::EPSILON);
 
-    let modifier = if adult_condition >= full_cond {
+    if adult_condition >= full_cond {
         1.0
     } else if adult_condition >= min_cond {
-        // Linear taper from 1.0 at the configured full-clutch threshold to
-        // 0.5 at min_clutch_condition.
+        // Linear taper from full readiness support to 0.5 at the minimum.
         0.5 + 0.5 * (adult_condition - min_cond) / (full_cond - min_cond).max(f64::EPSILON)
     } else {
-        0.0
-    };
-
-    (f64::from(base) * modifier).round().max(0.0) as u32
+        0.5 * adult_condition / min_cond
+    }
 }
 
 /// Juvenile -> sub-adult stage transition.
@@ -1532,7 +1536,10 @@ fn reproductive_readiness_factors(state: &TankState) -> [(&'static str, f64); 8]
             "temperature",
             temp_repro_factor(state.water.temperature_c, params),
         ),
-        ("condition", state.animal.adult.condition_index),
+        (
+            "condition",
+            adult_readiness_factor(state.animal.adult.condition_index, params),
+        ),
         ("minerals", gh_mineral_factor(chemistry.gh_d(), params)),
         (
             "stability",
@@ -1554,12 +1561,27 @@ fn reproductive_readiness_factors(state: &TankState) -> [(&'static str, f64); 8]
     ]
 }
 
+/// Each factor is already scaled to [0, 1]. The most limiting input caps
+/// the response even when every other input is optimal.
+fn combine_stressors(factors: &[f64]) -> f64 {
+    factors.iter().copied().fold(1.0, f64::min)
+}
+
 fn reproductive_readiness_target(state: &TankState) -> f64 {
-    reproductive_readiness_factors(state)
-        .iter()
-        .map(|(_, factor)| *factor)
-        .product::<f64>()
-        .clamp(0.0, 1.0)
+    combine_stressors(&reproductive_readiness_factors(state).map(|(_, factor)| factor))
+}
+
+fn hatch_success(params: &ShrimpRuntimeParams, factors: HatchOutcomeFactors) -> f64 {
+    (params.hatch_success_base
+        * combine_stressors(&[
+            factors.oxygen,
+            factors.temperature,
+            factors.stability,
+            factors.minerals,
+            factors.tan,
+            factors.nitrite,
+        ]))
+    .clamp(0.0, 1.0)
 }
 
 /// Keep snapshot diagnostics and runtime readiness updates on the same factor set.
@@ -1795,9 +1817,6 @@ fn dominant_hatch_limiting_causes(
 ) -> Vec<EventCause> {
     let mut candidates = Vec::new();
 
-    if factors.condition <= HATCH_LIMITING_FACTOR_REPORT_THRESHOLD {
-        candidates.push((EventCause::PoorCondition, factors.condition));
-    }
     if factors.oxygen <= HATCH_LIMITING_FACTOR_REPORT_THRESHOLD {
         candidates.push((EventCause::LowOxygen, factors.oxygen));
     }
@@ -1951,7 +1970,7 @@ fn molt_condition_breakdown(
 mod tests {
     use super::{
         compute_effective_nitrite_hazard, compute_mortality_probabilities, compute_nh3_mg_n_per_l,
-        refresh_carbonate_state, route_consumed_food, shrimp_feeding, shrimp_grazing_access_factor,
+        refresh_carbonate_state, shrimp_feeding, shrimp_grazing_access_factor,
         shrimp_target_food_route_g, step_daily_shrimp, step_hourly_shrimp_stress,
         temp_condition_factor, update_condition, update_molt_stress,
     };
@@ -1962,6 +1981,30 @@ mod tests {
             (actual - expected).abs() <= tolerance,
             "expected {expected}, got {actual} (tolerance {tolerance})"
         );
+    }
+
+    #[test]
+    fn reproduction_plausible_under_optimal_and_limiting_inputs() {
+        use super::{combine_stressors, hatch_success, HatchOutcomeFactors};
+        let params = crate::ShrimpRuntimeParams::default();
+        for (inputs, minimum) in [([1.0; 3], 1.0), ([0.8; 3], 0.8), ([0.05, 1.0, 1.0], 0.05)] {
+            let [temperature, tan, nitrite] = inputs;
+            assert_close(
+                combine_stressors(&[temperature, tan, nitrite, 1.0, 1.0, 1.0, 1.0, 1.0]),
+                minimum,
+                1e-12,
+            );
+            let factors = HatchOutcomeFactors {
+                oxygen: 1.0,
+                temperature,
+                stability: 1.0,
+                minerals: 1.0,
+                tan,
+                nitrite,
+            };
+            assert_close(hatch_success(&params, factors), 0.7 * minimum, 1e-12);
+        }
+        assert_eq!(params.base_clutch_size, 25);
     }
 
     fn carbonate_condition_test_state() -> TankState {

@@ -756,9 +756,27 @@ impl Engine {
         });
 
         self.maybe_record_stage(ctx, "system:daily_shrimp", |engine, stage_trace| {
-            stage_trace.record_feeding(systems::shrimp::step_daily_shrimp_with_feeding_budget(
-                &mut engine.state,
-            ));
+            let daily = systems::shrimp::step_daily_shrimp_with_budget(&mut engine.state);
+            stage_trace.record_feeding(daily.feeding);
+            if let Some(target) = daily.readiness_target {
+                stage_trace.metric_with_unit(
+                    "reproduction:readiness_target",
+                    target,
+                    BudgetMetricUnit::Unitless,
+                );
+            }
+            if let Some(hatch) = daily.hatch {
+                stage_trace.metric_with_unit(
+                    "reproduction:hatch_probability",
+                    hatch.probability,
+                    BudgetMetricUnit::Unitless,
+                );
+                stage_trace.metric_with_unit(
+                    "reproduction:clutch_size",
+                    f64::from(hatch.clutch_size),
+                    BudgetMetricUnit::Unitless,
+                );
+            }
         });
         self.maybe_record_stage(
             ctx,

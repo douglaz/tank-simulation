@@ -27,8 +27,10 @@ fn stocked_scenario(seed: SimSeed, ambient_temp_c: f64) -> TankState {
     state.water.magnesium_mg_total = 10.0 * vol;
     state.water.alkalinity_meq_total = 12.0 * vol; // Very high buffering
     state.water.dissolved_inorganic_carbon_mg_c_total = 5.0 * vol;
-    state.water.dissolved_organic_carbon_mg_c_total = 2_400.0;
-    state.water.dissolved_organic_nitrogen_mg_n_total = 384.0;
+    // A small organic background avoids introducing an ammonia challenge
+    // large enough to dominate the temperature contrast.
+    state.water.dissolved_organic_carbon_mg_c_total = 5.0;
+    state.water.dissolved_organic_nitrogen_mg_n_total = 0.8;
     state.water.dissolved_oxygen_mg_total = 8.0 * vol;
     state.water.bicarbonate_mg_total = 400.0 * vol;
 
@@ -68,6 +70,7 @@ fn stocked_scenario(seed: SimSeed, ambient_temp_c: f64) -> TankState {
     // focused on readiness, spawning, and hatch outcomes.
     state.process_params.shrimp_base_mortality_per_day = 0.0;
     state.process_params.shrimp_stress_mortality_scale = 0.0;
+    state.shrimp_params.failed_molt_mortality_scale = 0.0;
 
     // Use a low spawn rate so population growth doesn't create a food competition
     // differential large enough to mask the direct thermal reproduction penalty.

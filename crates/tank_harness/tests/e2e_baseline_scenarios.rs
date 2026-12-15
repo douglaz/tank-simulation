@@ -1050,6 +1050,10 @@ fn controlled_ideal_reproduction_path_still_hatches() -> Result<(), Box<dyn std:
     state.process_params.shrimp_base_mortality_per_day = 0.0;
     state.process_params.shrimp_stress_mortality_scale = 0.0;
     state.shrimp_params.failed_molt_mortality_scale = 0.0;
+    // Keep this hatch-pipeline fixture within its intended cohort sizes
+    // after clutch size was decoupled from adult condition.
+    state.shrimp_params.base_clutch_size = 18;
+    state.shrimp_params.base_spawn_rate = 0.10;
     state
         .shrimp_params
         .apply_legacy_total_maturation_days(120.0);
