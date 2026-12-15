@@ -336,7 +336,8 @@ pub fn vs01_cycling_timeline() -> Result<(), Box<dyn Error>> {
     require_probe_pass(run_vs01_cycling_timeline())
 }
 
-fn run_vs01_cycling_timeline() -> Result<ProbeResult, Box<dyn Error>> {
+fn cycling_fixture() -> Result<HarnessRun, crate::HarnessError> {
+    let definition = scenario_definition("vs01_cycling_timeline");
     let overrides = StartupOverrides {
         geometry: ScenarioGeometryOverrides {
             size_scale: 2.0,
@@ -352,8 +353,33 @@ fn run_vs01_cycling_timeline() -> Result<ProbeResult, Box<dyn Error>> {
         initial_adult_shrimp_count: Some(0),
         ..StartupOverrides::default()
     };
-    let mut run = HarnessRun::with_overrides(SimSeed(7301), "medium_planted", overrides)?
-        .with_artifact_label("vs01_cycling_timeline");
+    Ok(
+        HarnessRun::with_overrides(definition.seed, "medium_planted", overrides)?
+            .with_artifact_label(definition.id),
+    )
+}
+
+fn cycling_envelope(week: u32) -> Option<Envelope> {
+    // The nitrogen measurements test cycling without relying on the maturity index.
+    let (tan_max, nitrite_max, nitrate_min, nitrate_max, do_min) = match week {
+        2 => (15.0, 5.0, 0.0, 15.0, 6.0),
+        4 => (10.0, 10.0, 0.5, 25.0, 5.5),
+        6 => (3.0, 3.0, 2.0, 40.0, 5.5),
+        8 => (2.0, 2.0, 5.0, 60.0, 5.5),
+        _ => return None,
+    };
+    Some(
+        Envelope::default()
+            .carbonate_ph(6.5, 9.0)
+            .tan_mg_n_per_l(0.0, tan_max)
+            .nitrite_mg_n_per_l(0.0, nitrite_max)
+            .nitrate_mg_n_per_l(nitrate_min, nitrate_max)
+            .do_min(do_min),
+    )
+}
+
+fn run_vs01_cycling_timeline() -> Result<ProbeResult, Box<dyn Error>> {
+    let mut run = cycling_fixture()?;
     enable_instrumentation(&mut run);
 
     // 8 weeks of fishless cycling with daily feed as ammonia source.
@@ -372,65 +398,8 @@ fn run_vs01_cycling_timeline() -> Result<ProbeResult, Box<dyn Error>> {
             let week = day / 7;
             run.checkpoint(&format!("week_{week}"));
 
-            match week {
-                2 => {
-                    // In the model, nitrification begins quickly in a well-
-                    // buffered tank with active substrate. TAN may already be
-                    // low if the biofilter seeds fast; NO₃ can already be
-                    // accumulating from the substrate nutrient charge.
-                    // Biofilter maturity index tracks a slow ramp (60-day
-                    // denitrifier-like scale) so it stays low even when
-                    // nitrification is active.
-                    run.assert_envelope(
-                        "week_2",
-                        &Envelope::default()
-                            .carbonate_ph(6.5, 9.0)
-                            .tan_mg_n_per_l(0.0, 15.0)
-                            .nitrite_mg_n_per_l(0.0, 5.0)
-                            .nitrate_mg_n_per_l(0.0, 15.0)
-                            .do_min(6.0),
-                    );
-                }
-                4 => {
-                    // TAN declining, NO₃ building steadily.
-                    run.assert_envelope(
-                        "week_4",
-                        &Envelope::default()
-                            .carbonate_ph(6.5, 9.0)
-                            .tan_mg_n_per_l(0.0, 10.0)
-                            .nitrite_mg_n_per_l(0.0, 10.0)
-                            .nitrate_mg_n_per_l(0.5, 25.0)
-                            .do_min(5.5),
-                    );
-                }
-                6 => {
-                    // Both TAN and NO₂ should be clearing.
-                    run.assert_envelope(
-                        "week_6",
-                        &Envelope::default()
-                            .carbonate_ph(6.5, 9.0)
-                            .tan_mg_n_per_l(0.0, 3.0)
-                            .nitrite_mg_n_per_l(0.0, 3.0)
-                            .nitrate_mg_n_per_l(2.0, 40.0)
-                            .do_min(5.5),
-                    );
-                }
-                8 => {
-                    // Cycle complete: TAN and NO₂ near zero. The model's
-                    // biofilter maturity index tracks a slow ramp, so we
-                    // check nitrification output (low TAN, high NO₃) rather
-                    // than the maturity index itself.
-                    run.assert_envelope(
-                        "week_8",
-                        &Envelope::default()
-                            .carbonate_ph(6.5, 9.0)
-                            .tan_mg_n_per_l(0.0, 2.0)
-                            .nitrite_mg_n_per_l(0.0, 2.0)
-                            .nitrate_mg_n_per_l(5.0, 60.0)
-                            .do_min(5.5),
-                    );
-                }
-                _ => {}
+            if let Some(envelope) = cycling_envelope(week) {
+                run.assert_envelope(&format!("week_{week}"), &envelope);
             }
         }
     }
@@ -1586,24 +1555,7 @@ pub fn run_calibration_scenario(
 
 fn calibrate_vs01(parameter_variant: &str) -> Result<ScenarioRow, Box<dyn Error>> {
     let definition = scenario_definition("vs01_cycling_timeline");
-    let overrides = StartupOverrides {
-        geometry: ScenarioGeometryOverrides {
-            size_scale: 2.0,
-            fill_ratio: 1.0,
-        },
-        source_water_profile_id: Some("hard_shrimp".to_string()),
-        substrate_preset: Some(StartupSubstratePreset::ActivePlantedWithCoarsePorous),
-        plant_selection: Some(StartupPlantSelection::BothGuilds),
-        filter_enabled: Some(true),
-        light_preset: Some(StartupLightPreset::Hours12),
-        heater_preset: Some(StartupHeaterPreset::Celsius25),
-        aeration_enabled: Some(true),
-        initial_adult_shrimp_count: Some(0),
-        ..StartupOverrides::default()
-    };
-    let run = HarnessRun::with_overrides(definition.seed, "medium_planted", overrides)?
-        .with_artifact_label(definition.id);
-    let mut calibration = CalibrationRun::new(run, parameter_variant);
+    let mut calibration = CalibrationRun::new(cycling_fixture()?, parameter_variant);
     calibration.enable_instrumentation();
 
     for day in 1..=56 {
@@ -1617,44 +1569,9 @@ fn calibrate_vs01(parameter_variant: &str) -> Result<ScenarioRow, Box<dyn Error>
             })?;
             calibration.step_hours(1)?;
 
-            match day / 7 {
-                2 => calibration.check_envelope(
-                    "week_2",
-                    &Envelope::default()
-                        .carbonate_ph(6.5, 9.0)
-                        .tan_mg_n_per_l(0.0, 15.0)
-                        .nitrite_mg_n_per_l(0.0, 5.0)
-                        .nitrate_mg_n_per_l(0.0, 15.0)
-                        .do_min(6.0),
-                ),
-                4 => calibration.check_envelope(
-                    "week_4",
-                    &Envelope::default()
-                        .carbonate_ph(6.5, 9.0)
-                        .tan_mg_n_per_l(0.0, 10.0)
-                        .nitrite_mg_n_per_l(0.0, 10.0)
-                        .nitrate_mg_n_per_l(0.5, 25.0)
-                        .do_min(5.5),
-                ),
-                6 => calibration.check_envelope(
-                    "week_6",
-                    &Envelope::default()
-                        .carbonate_ph(6.5, 9.0)
-                        .tan_mg_n_per_l(0.0, 3.0)
-                        .nitrite_mg_n_per_l(0.0, 3.0)
-                        .nitrate_mg_n_per_l(2.0, 40.0)
-                        .do_min(5.5),
-                ),
-                8 => calibration.check_envelope(
-                    "week_8",
-                    &Envelope::default()
-                        .carbonate_ph(6.5, 9.0)
-                        .tan_mg_n_per_l(0.0, 2.0)
-                        .nitrite_mg_n_per_l(0.0, 2.0)
-                        .nitrate_mg_n_per_l(5.0, 60.0)
-                        .do_min(5.5),
-                ),
-                _ => {}
+            let week = day / 7;
+            if let Some(envelope) = cycling_envelope(week) {
+                calibration.check_envelope(&format!("week_{week}"), &envelope);
             }
         }
     }

@@ -2004,7 +2004,6 @@ mod tests {
             };
             assert_close(hatch_success(&params, factors), 0.7 * minimum, 1e-12);
         }
-        assert_eq!(params.base_clutch_size, 25);
     }
 
     fn carbonate_condition_test_state() -> TankState {

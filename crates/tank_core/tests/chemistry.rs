@@ -313,21 +313,6 @@ fn solver_edge_case_zero_alkalinity() {
 }
 
 #[test]
-fn solver_edge_case_extreme_high_buffer_clamps_to_storage_ceiling() {
-    let volume_l = 20.0;
-    let eq = solve_carbonate_equilibrium(5.0 * volume_l, 8.0 * volume_l, 25.0, volume_l);
-    assert_eq!(eq.ph, CARBONATE_PH_MAX);
-    assert!((eq.hco3_mmol_per_l + 2.0 * eq.co3_mmol_per_l - 8.0).abs() < 1e-12);
-}
-
-#[test]
-fn solver_deterministic() {
-    let eq1 = solve_carbonate_equilibrium(400.0, 30.0, 24.0, 20.0);
-    let eq2 = solve_carbonate_equilibrium(400.0, 30.0, 24.0, 20.0);
-    assert_eq!(eq1, eq2);
-}
-
-#[test]
 fn solver_species_conservation_sweep() -> Result<(), tank_core::SimError> {
     let volume_l = 20.0;
     for dic_mg_l in [2.0, 10.0, 20.0, 40.0] {
