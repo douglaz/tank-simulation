@@ -215,12 +215,16 @@ fn test_reproduction_suppressed_above_30c() -> Result<(), SimError> {
     hot_state.stability_tracker.prev_temp_c = 31.0;
     // Heater off so temp stays at ambient
     hot_state.hardware.heater.enabled = false;
+    hot_state.shrimp_params.failed_molt_mortality_scale = 0.0;
+    hot_state.shrimp_params.base_clutch_size = 10;
 
     let mut cool_state = breeding_fixture(SimSeed(8001));
     cool_state.water.temperature_c = 25.0;
     cool_state.environment.ambient_temp_c = 25.0;
     cool_state.stability_tracker.prev_temp_c = 25.0;
     cool_state.hardware.heater.enabled = false;
+    cool_state.shrimp_params.failed_molt_mortality_scale = 0.0;
+    cool_state.shrimp_params.base_clutch_size = 10;
 
     let mut hot_engine = Engine::from_parts(hot_state, vec![]);
     let mut cool_engine = Engine::from_parts(cool_state, vec![]);
@@ -1312,9 +1316,13 @@ fn test_extracted_reproduction_tuning_parameters_change_behavior() {
         oxygen_strict.animal.juvenile.count,
     );
 
-    // Full-clutch threshold should tune clutch size for middling-condition adults.
+    // Adult condition thresholds tune readiness but cannot re-penalize existing clutches.
     let mut relaxed_clutch = breeding_fixture(SimSeed(8021));
     relaxed_clutch.animal.adult.condition_index = 0.6;
+    relaxed_clutch.process_params.shrimp_condition_smoothing = 0.0;
+    relaxed_clutch
+        .shrimp_params
+        .reproductive_readiness_smoothing = 1.0;
     relaxed_clutch.animal.adult.reserve = tank_core::OrganicMass::from_grams(100.0, 0.16)
         .with_shrimp_reserve_phosphorus(&relaxed_clutch.shrimp_params);
     relaxed_clutch.animal.berried_females_count = 6;
@@ -1335,10 +1343,13 @@ fn test_extracted_reproduction_tuning_parameters_change_behavior() {
     step_daily_shrimp(&mut strict_clutch);
 
     assert!(
-        relaxed_clutch.animal.juvenile.count > strict_clutch.animal.juvenile.count,
-        "Lower full-clutch threshold should yield larger clutches at the same adult condition: relaxed={} strict={}",
+        relaxed_clutch.animal.reproductive_readiness_index
+            > strict_clutch.animal.reproductive_readiness_index
+    );
+    assert_eq!(relaxed_clutch.animal.juvenile.count, 60);
+    assert_eq!(
         relaxed_clutch.animal.juvenile.count,
-        strict_clutch.animal.juvenile.count,
+        strict_clutch.animal.juvenile.count
     );
 }
 

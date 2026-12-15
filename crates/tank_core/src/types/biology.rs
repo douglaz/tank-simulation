@@ -309,10 +309,11 @@ pub struct ShrimpRuntimeParams {
     /// Stress sensitivity multiplier for sub-adult mortality.
     #[serde(default = "default_sub_adult_sensitivity")]
     pub sub_adult_sensitivity: f64,
-    /// Base juveniles per clutch at good condition.
+    /// Juveniles per successful, fully funded clutch.
     #[serde(default = "default_base_clutch_size")]
     pub base_clutch_size: u32,
-    /// Condition below which clutch size is zero.
+    /// Adult condition that gives half support to today's readiness target.
+    /// The stored name is retained for save and preset compatibility.
     #[serde(default = "default_min_clutch_condition")]
     pub min_clutch_condition: f64,
     /// Minimum calcium concentration (mg/L) for full molt mineral support.
@@ -512,9 +513,9 @@ pub struct ShrimpRuntimeParams {
     /// today's target.
     #[serde(default = "default_reproductive_readiness_smoothing")]
     pub reproductive_readiness_smoothing: f64,
-    /// Condition threshold at which clutches reach full size. Below this, the
-    /// clutch-size modifier linearly tapers down toward
-    /// `min_clutch_condition`.
+    /// Adult condition threshold for full support of today's readiness target.
+    /// It tapers toward half support at `min_clutch_condition`.
+    /// The stored name is retained for save and preset compatibility.
     #[serde(default = "default_full_clutch_condition_threshold")]
     pub full_clutch_condition_threshold: f64,
     /// Temperature swing (°C per day) that contributes a full unit of
