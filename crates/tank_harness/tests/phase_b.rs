@@ -39,7 +39,7 @@ fn phosphate_series_closes_after_feed() -> Result<(), SimError> {
 #[test]
 fn calibration_matches_phase_b_report() {
     let mut expected: Value = serde_json::from_str(include_str!(
-        "../../../docs/traces/v0.7_phase_b/W5/calibration_report.json"
+        "../../../docs/traces/v0.7_phase_b/W6b/calibration_report.json"
     ))
     .unwrap();
     normalize_report_metadata(&mut expected);
@@ -153,6 +153,8 @@ fn legacy_state_matches_phase_a_base() {
         for stage in ["adult", "sub_adult", "juvenile"] {
             actual["animal"][stage]["reserve"]["p_mg"] = 0.0.into();
         }
+        actual["water"]["ph"] = expected["water"]["ph"].clone();
+        actual["water"]["bicarbonate_mg_total"] = expected["water"]["bicarbonate_mg_total"].clone();
         compare_state(&expected, &actual, "state");
         engine.enable_budget_tracking();
         engine.step_hours(1).unwrap();

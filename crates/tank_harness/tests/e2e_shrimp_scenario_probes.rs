@@ -256,7 +256,7 @@ fn run_probe_successful_breeding_with_suffix(
             run.assert_envelope(
                 &format!("window_{}", day / window_days),
                 &Envelope::default()
-                    .ph(6.8, 8.6)
+                    .ph(6.8, 9.0)
                     .temperature_c(23.0, 26.5)
                     .tan_mg_n_per_l(0.0, 0.6)
                     .nitrite_mg_n_per_l(0.0, 0.6)
@@ -546,7 +546,7 @@ fn run_probe_thermal_suppression_with_suffix(
             cool_run.assert_envelope(
                 &format!("cool_window_{}", day / window_days),
                 &Envelope::default()
-                    .ph(6.8, 8.6)
+                    .ph(6.8, 9.0)
                     .temperature_c(23.0, 26.5)
                     .tan_mg_n_per_l(0.0, 0.6)
                     .nitrite_mg_n_per_l(0.0, 0.6)
@@ -555,7 +555,7 @@ fn run_probe_thermal_suppression_with_suffix(
             warm_run.assert_envelope(
                 &format!("warm_window_{}", day / window_days),
                 &Envelope::default()
-                    .ph(6.8, 8.6)
+                    .ph(6.8, 9.0)
                     .temperature_c(29.5, 32.5)
                     .tan_mg_n_per_l(0.0, 0.6)
                     .nitrite_mg_n_per_l(0.0, 0.6)

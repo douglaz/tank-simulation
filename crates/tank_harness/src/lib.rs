@@ -14,7 +14,7 @@
 //! let mut run = HarnessRun::new(SimSeed(42), "medium_planted")?;
 //! run.enable_instrumentation();
 //! run.step_hours(24 * 7)?;
-//! run.assert_envelope("week_1", &Envelope::default().ph(6.0, 8.5).do_min(2.0));
+//! run.assert_envelope("week_1", &Envelope::default().ph(6.0, 9.0).do_min(2.0));
 //! run.finish().unwrap();
 //! # Ok::<(), Box<dyn std::error::Error>>(())
 //! ```

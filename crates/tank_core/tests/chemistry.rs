@@ -2,6 +2,7 @@ use tank_core::{
     systems::chemistry::{
         compute_nh3_mg_n_per_l, resolve_carbonate_state, solve_carbonate_equilibrium,
         validate_source_water_carbonate_profile, SourceWaterCarbonateValidationError,
+        CARBONATE_PH_MAX, CARBONATE_PH_MIN,
     },
     Engine, ProcessParams, SimSeed, SimulationEngine, TankState, WaterState,
 };
@@ -90,8 +91,14 @@ fn ph_formula_uses_state_storage_bounds() {
     let high = solve_carbonate_equilibrium(0.01, 12.0, 25.0, 20.0).ph;
 
     // The carbonate solver clamps output to the gameplay storage bounds.
-    assert!((5.5..=8.5).contains(&low), "low pH {low} out of bounds");
-    assert!((5.5..=8.5).contains(&high), "high pH {high} out of bounds");
+    assert!(
+        (CARBONATE_PH_MIN..=CARBONATE_PH_MAX).contains(&low),
+        "low pH {low} out of bounds"
+    );
+    assert!(
+        (CARBONATE_PH_MIN..=CARBONATE_PH_MAX).contains(&high),
+        "high pH {high} out of bounds"
+    );
     assert!(
         low < high,
         "low pH ({low}) should be less than high pH ({high})"
@@ -114,10 +121,8 @@ fn source_water_validation_accepts_zero_dic_buffered_limit_case() {
     let eq = validate_source_water_carbonate_profile(0.0, 2.0, 25.0)
         .expect("zero-DIC buffered source water should remain valid at the alkaline ceiling");
 
-    assert_eq!(eq.ph, 8.5);
-    assert_eq!(eq.co2_aq_mmol_per_l, 0.0);
-    assert_eq!(eq.hco3_mmol_per_l, 0.0);
-    assert_eq!(eq.co3_mmol_per_l, 0.0);
+    assert_eq!(eq.ph, CARBONATE_PH_MAX);
+    assert!((eq.hco3_mmol_per_l + 2.0 * eq.co3_mmol_per_l - 2.0).abs() < 1e-12);
 }
 
 #[test]
@@ -185,10 +190,10 @@ fn nitrification_lowers_alkalinity_and_ph() -> Result<(), tank_core::SimError> {
     );
 
     // Active nitrification should lower pH relative to control.
-    // Both values cluster at the 8.5 storage ceiling, so allow a small
+    // Both values cluster at the 9.0 storage ceiling, so allow a small
     // tolerance for the comparison.
     // TODO: retune in B6 — with concentration-based K_s values the rate
-    // change over 48 h may be too small to shift pH below the 8.5 ceiling.
+    // change over 48 h may be too small to shift pH below the 9.0 ceiling.
     // After retuning, restore the strict inequality.
     assert!(
         ph_nitrifying <= ph_control + 0.01,
@@ -196,7 +201,7 @@ fn nitrification_lowers_alkalinity_and_ph() -> Result<(), tank_core::SimError> {
     );
 
     // pH must still be within invariant bounds
-    assert!((5.5..=8.5).contains(&ph_nitrifying));
+    assert!((CARBONATE_PH_MIN..=CARBONATE_PH_MAX).contains(&ph_nitrifying));
 
     Ok(())
 }
@@ -284,10 +289,9 @@ fn solver_edge_case_zero_volume() {
 #[test]
 fn solver_edge_case_zero_dic() {
     let eq = solve_carbonate_equilibrium(0.0, 30.0, 25.0, 20.0);
-    assert_eq!(eq.ph, 8.5);
-    assert_eq!(eq.co2_aq_mmol_per_l, 0.0);
-    assert_eq!(eq.hco3_mmol_per_l, 0.0);
-    assert_eq!(eq.co3_mmol_per_l, 0.0);
+    assert_eq!(eq.ph, CARBONATE_PH_MAX);
+    assert!((eq.hco3_mmol_per_l + 2.0 * eq.co3_mmol_per_l - 1.5).abs() < 1e-12);
+    assert!(eq.co2_aq_mmol_per_l > 0.0);
 }
 
 #[test]
@@ -312,10 +316,8 @@ fn solver_edge_case_zero_alkalinity() {
 fn solver_edge_case_extreme_high_buffer_clamps_to_storage_ceiling() {
     let volume_l = 20.0;
     let eq = solve_carbonate_equilibrium(5.0 * volume_l, 8.0 * volume_l, 25.0, volume_l);
-    assert_eq!(eq.ph, 8.5);
-    let species_sum = eq.co2_aq_mmol_per_l + eq.hco3_mmol_per_l + eq.co3_mmol_per_l;
-    let dic_mmol = 5.0 / 12.0;
-    assert!((species_sum - dic_mmol).abs() < 1e-6);
+    assert_eq!(eq.ph, CARBONATE_PH_MAX);
+    assert!((eq.hco3_mmol_per_l + 2.0 * eq.co3_mmol_per_l - 8.0).abs() < 1e-12);
 }
 
 #[test]
@@ -340,17 +342,14 @@ fn solver_species_conservation_sweep() -> Result<(), tank_core::SimError> {
                 let dic_mmol = dic_mg_l / 12.0;
                 let species_sum = eq.co2_aq_mmol_per_l + eq.hco3_mmol_per_l + eq.co3_mmol_per_l;
 
-                assert!(
-                    (species_sum - dic_mmol).abs() < 0.01,
-                    "conservation failed: DIC={dic_mg_l}, Alk={alk_meq_l}, T={temp}: \
-                     sum={species_sum:.4} vs DIC={dic_mmol:.4}"
-                );
-
-                assert!(
-                    eq.ph.is_finite() && eq.ph >= 5.5 && eq.ph <= 8.5,
-                    "pH out of storage bounds: DIC={dic_mg_l}, Alk={alk_meq_l}, T={temp}: pH={:.3}",
-                    eq.ph
-                );
+                if eq.ph == CARBONATE_PH_MAX {
+                    assert!(
+                        (eq.hco3_mmol_per_l + 2.0 * eq.co3_mmol_per_l - alk_meq_l).abs() < 1e-12
+                    );
+                } else {
+                    assert!((species_sum - dic_mmol).abs() < 1e-12);
+                }
+                assert!((CARBONATE_PH_MIN..=CARBONATE_PH_MAX).contains(&eq.ph));
             }
         }
     }
@@ -459,8 +458,8 @@ fn carbonate_boundary_residual_reported() -> Result<(), tank_core::SimError> {
 
     for (dic, alk, boundary) in [
         (20.0, 0.0, Some(5.5)),
-        (5.0, 8.0, Some(8.5)),
-        (0.0, 1.5, Some(8.5)),
+        (5.0, 8.0, Some(CARBONATE_PH_MAX)),
+        (0.0, 1.5, Some(CARBONATE_PH_MAX)),
         (20.0, 1.5, None),
     ] {
         let mut s = TankState::new(SimSeed(706));
@@ -485,7 +484,7 @@ fn carbonate_boundary_residual_reported() -> Result<(), tank_core::SimError> {
         let residuals: Vec<_> = entries
             .iter()
             .flat_map(|e| &e.metrics)
-            .filter(|m| m.label == "carbonate:boundary_alk_residual_meq")
+            .filter(|m| m.label == "carbonate:boundary_dic_residual_mg_c")
             .collect();
         let Some(ph) = boundary else {
             assert!(residuals.is_empty());
@@ -500,6 +499,9 @@ fn carbonate_boundary_residual_reported() -> Result<(), tank_core::SimError> {
         assert_eq!(residual.unit, BudgetMetricUnit::MilliEquivalents);
         assert_eq!(entry.metric("carbonate:boundary_ph").unwrap().value, ph);
         let tracked = entry.metric("carbonate:tracked_alk_meq").unwrap().value;
+        let tracked_dic = entry.metric("carbonate:tracked_dic_mg_c").unwrap().value;
+        assert_eq!(tracked_dic, dic * volume);
+        assert_eq!(tracked, alk * volume);
         let eq = solve_carbonate_equilibrium(
             dic * volume,
             tracked,
@@ -508,10 +510,100 @@ fn carbonate_boundary_residual_reported() -> Result<(), tank_core::SimError> {
         );
         assert_eq!(eq.ph, ph);
         let expected = (eq.hco3_mmol_per_l + 2.0 * eq.co3_mmol_per_l) * volume - tracked;
-        assert!(
-            (residual.value - expected).abs() < 1e-12,
-            "{dic} {alk} {residual:?} {expected}"
-        );
+        assert!((residual.value - expected).abs() < 1e-12);
+        let dic_residual = residuals[0];
+        assert_eq!(dic_residual.unit, BudgetMetricUnit::Milligrams);
+        let implied_dic =
+            (eq.co2_aq_mmol_per_l + eq.hco3_mmol_per_l + eq.co3_mmol_per_l) * 12.0 * volume;
+        assert!((dic_residual.value - (implied_dic - tracked_dic)).abs() < 1e-12);
+        if ph == CARBONATE_PH_MAX {
+            assert!(residual.value.abs() < 1e-12);
+            assert!(dic_residual.value > 0.0);
+        } else {
+            assert!(residual.value > 0.0);
+            assert!(dic_residual.value.abs() < 1e-12);
+        }
     }
+    Ok(())
+}
+
+#[test]
+fn carbonate_reference_vectors_cover_both_sides_of_the_upper_limit() {
+    // Forward equilibrium at a specified pH gives known DIC and alkalinity.
+    // Inverting those totals tests the analytic root and the boundary projection.
+    for temp_c in [15.0, 25.0, 35.0] {
+        let kelvin = temp_c + 273.15;
+        let pka1 = 3404.71 / kelvin + 0.032786 * kelvin - 14.8435;
+        for reference_ph in [7.0, 8.49, 8.75, 8.99, 9.0, 9.5] {
+            let hco3 = 1.5;
+            let co2 = hco3 * 10.0_f64.powf(pka1 - reference_ph);
+            let co3 = hco3 * 10.0_f64.powf(reference_ph - 10.33);
+            let volume_l = 20.0;
+            let dic = (co2 + hco3 + co3) * 12.0 * volume_l;
+            let alk = (hco3 + 2.0 * co3) * volume_l;
+            let solved = solve_carbonate_equilibrium(dic, alk, temp_c, volume_l);
+            let expected_ph = reference_ph.min(CARBONATE_PH_MAX);
+            assert!((solved.ph - expected_ph).abs() < 1e-9);
+            let implied_alk = (solved.hco3_mmol_per_l + 2.0 * solved.co3_mmol_per_l) * volume_l;
+            assert!((implied_alk - alk).abs() < 1e-9);
+            if reference_ph <= CARBONATE_PH_MAX {
+                assert!((solved.co2_aq_mmol_per_l - co2).abs() < 1e-12);
+                assert!((solved.hco3_mmol_per_l - hco3).abs() < 1e-12);
+                assert!((solved.co3_mmol_per_l - co3).abs() < 1e-12);
+            } else {
+                let implied_dic =
+                    (solved.co2_aq_mmol_per_l + solved.hco3_mmol_per_l + solved.co3_mmol_per_l)
+                        * 12.0
+                        * volume_l;
+                assert!(implied_dic > dic);
+            }
+        }
+    }
+}
+
+#[test]
+fn bright_tank_drawdown_reaches_alkalinity_consistent_ceiling() -> Result<(), tank_core::SimError> {
+    let mut state = chemistry_state(SimSeed(4205), 10);
+    let volume = state.water_volume_l();
+    state.hardware.filter.enabled = false;
+    state.hardware.aeration.enabled = false;
+    state.water.dissolved_inorganic_carbon_mg_c_total = 22.0 * volume;
+    state.water.alkalinity_meq_total = 1.8 * volume;
+    state
+        .process_params
+        .photosynthesis_dic_rate_mg_c_per_g_per_hour = 1.8;
+    state.process_params.aob_vmax_mg_n_per_g_per_hour = 0.0;
+    resolve_carbonate_state(&mut state.water, volume);
+    assert!(state.water.ph < 8.5);
+    let alk = state.water.alkalinity_meq_total;
+    let initial_dic = state.water.dissolved_inorganic_carbon_mg_c_total;
+    let mut engine = Engine::from_parts(state, vec![]);
+    engine.enable_budget_tracking();
+    engine.step_hours(3)?;
+    let water = &engine.full_state().water;
+    assert_eq!(water.ph, CARBONATE_PH_MAX);
+    assert_eq!(water.alkalinity_meq_total, alk);
+    assert!(water.dissolved_inorganic_carbon_mg_c_total < initial_dic);
+    let last = engine.budget_ledger().unwrap().ticks.last().unwrap();
+    let stage = last
+        .entries
+        .iter()
+        .find(|stage| stage.label == "system:chemistry")
+        .unwrap();
+    assert!(
+        stage
+            .metric("carbonate:boundary_alk_residual_meq")
+            .unwrap()
+            .value
+            .abs()
+            < 1e-10
+    );
+    assert!(
+        stage
+            .metric("carbonate:boundary_dic_residual_mg_c")
+            .unwrap()
+            .value
+            > 0.0
+    );
     Ok(())
 }

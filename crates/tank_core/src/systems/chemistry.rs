@@ -101,14 +101,15 @@ fn pka1(temperature_c: f64) -> f64 {
 /// Source: 25°C freshwater carbonate tables, with the first-pass usage and
 /// upgrade path documented in `docs/carbonate_state_contract.md`.
 /// Confidence: expert. The 10.33 anchor is literature-consistent at 25°C, but
-/// holding it fixed across 15-35°C is an intentional simplification while
-/// `CO3--` remains a minor fraction in the current pH envelope.
+/// holding it fixed across 15–35°C is an intentional simplification.
+/// At pH 9.0 the carbonate/bicarbonate ratio has about +25% to −16%
+/// relative error versus temperature-corrected pKa2 (see contract).
 const PKA2: f64 = 10.33;
 
-/// Storage and gameplay pH bounds. The solver reprojects species at these
-/// bounds so cached carbonate outputs remain self-consistent.
+/// Storage bounds for the simplified freshwater carbonate solver.
+/// At the upper limit carbonate remains a small fraction of the species.
 pub const CARBONATE_PH_MIN: f64 = 5.5;
-pub const CARBONATE_PH_MAX: f64 = 8.5;
+pub const CARBONATE_PH_MAX: f64 = 9.0;
 
 const DIAGNOSTIC_PH_MIN: f64 = 4.0;
 const DIAGNOSTIC_PH_MAX: f64 = 10.0;
@@ -209,6 +210,33 @@ fn carbonate_species_for_ph(dic_mol_per_l: f64, ph: f64, ka1: f64, ka2: f64) -> 
     (co2 * 1000.0, hco3 * 1000.0, co3 * 1000.0)
 }
 
+/// Return mmol/L at a prescribed pH and carbonate alkalinity (eq/L).
+fn carbonate_species_for_alkalinity_ph(
+    alk_eq_per_l: f64,
+    ph: f64,
+    ka1: f64,
+    ka2: f64,
+) -> (f64, f64, f64) {
+    let h = 10.0_f64.powf(-ph);
+    let co3_to_hco3 = ka2 / h;
+    let hco3 = alk_eq_per_l * 1000.0 / (1.0 + 2.0 * co3_to_hco3);
+    (hco3 * (h / ka1), hco3, hco3 * co3_to_hco3)
+}
+
+fn carbonate_species_at_resolved_ph(
+    dic_mol_per_l: f64,
+    alk_eq_per_l: f64,
+    ph: f64,
+    ka1: f64,
+    ka2: f64,
+) -> (f64, f64, f64) {
+    if ph == CARBONATE_PH_MAX {
+        carbonate_species_for_alkalinity_ph(alk_eq_per_l, ph, ka1, ka2)
+    } else {
+        carbonate_species_for_ph(dic_mol_per_l, ph, ka1, ka2)
+    }
+}
+
 fn acid_only_fallback_ph(dic_mol_per_l: f64, ka1: f64) -> (f64, bool) {
     let discriminant = ka1 * ka1 + 4.0 * ka1 * dic_mol_per_l.max(0.0);
     let h = (-ka1 + discriminant.sqrt()) / 2.0;
@@ -250,7 +278,7 @@ fn fallback_acid_dominated(
 ) -> CarbonateSolveOutcome {
     let (ph, used_non_finite_fallback) = acid_only_fallback_ph(dic_mol_per_l, ka1);
     let (co2_aq_mmol_per_l, hco3_mmol_per_l, co3_mmol_per_l) =
-        carbonate_species_for_ph(dic_mol_per_l, ph, ka1, ka2);
+        carbonate_species_at_resolved_ph(dic_mol_per_l, alk_eq_per_l, ph, ka1, ka2);
     emit_carbonate_fallback_diagnostic(
         trigger,
         "acid_dominated",
@@ -284,7 +312,7 @@ fn fallback_high_buffer(
 ) -> CarbonateSolveOutcome {
     let ph = CARBONATE_PH_MAX;
     let (co2_aq_mmol_per_l, hco3_mmol_per_l, co3_mmol_per_l) =
-        carbonate_species_for_ph(dic_mol_per_l, ph, ka1, ka2);
+        carbonate_species_for_alkalinity_ph(alk_eq_per_l, ph, ka1, ka2);
     emit_carbonate_fallback_diagnostic(
         trigger,
         "high_buffer_ceiling",
@@ -302,7 +330,12 @@ fn fallback_high_buffer(
     })
 }
 
-fn fallback_zero_dic(alk_eq_per_l: f64, temperature_c: f64) -> CarbonateSolveOutcome {
+fn fallback_zero_dic(
+    alk_eq_per_l: f64,
+    temperature_c: f64,
+    ka1: f64,
+    ka2: f64,
+) -> CarbonateSolveOutcome {
     if alk_eq_per_l <= NEGLIGIBLE_ALK_EQ_PER_L {
         return CarbonateSolveOutcome::stable(NEUTRAL_FALLBACK);
     }
@@ -316,9 +349,14 @@ fn fallback_zero_dic(alk_eq_per_l: f64, temperature_c: f64) -> CarbonateSolveOut
         CARBONATE_PH_MAX,
     );
 
+    let ph = CARBONATE_PH_MAX;
+    let (co2_aq_mmol_per_l, hco3_mmol_per_l, co3_mmol_per_l) =
+        carbonate_species_for_alkalinity_ph(alk_eq_per_l, ph, ka1, ka2);
     CarbonateSolveOutcome::zero_dic_buffered_limit(CarbonateEquilibrium {
-        ph: CARBONATE_PH_MAX,
-        ..NEUTRAL_FALLBACK
+        ph,
+        co2_aq_mmol_per_l,
+        hco3_mmol_per_l,
+        co3_mmol_per_l,
     })
 }
 
@@ -375,12 +413,12 @@ fn solve_carbonate_equilibrium_outcome(
     let dic = dic_mg_c_total / 12_000.0 / volume_l;
     let alk = alkalinity_meq_total / 1_000.0 / volume_l;
 
-    if dic <= NEGLIGIBLE_DIC_MOL_PER_L {
-        return fallback_zero_dic(alk, temperature_c);
-    }
-
     let ka1 = 10.0_f64.powf(-pka1(temperature_c));
     let ka2 = 10.0_f64.powf(-PKA2);
+
+    if dic <= NEGLIGIBLE_DIC_MOL_PER_L {
+        return fallback_zero_dic(alk, temperature_c, ka1, ka2);
+    }
 
     // Negligible alkalinity: treat the water as carbonic-acid dominated so
     // gameplay surfaces an acid crash instead of snapping back to neutral pH.
@@ -428,13 +466,12 @@ fn solve_carbonate_equilibrium_outcome(
         return fallback_outside_quadratic_envelope(dic, alk, temperature_c, ka1, ka2);
     };
 
-    // Reproject the species fractions at the storage pH bounds so pH and the
-    // cached carbonate species remain idempotent across snapshots and save-load.
-    // This preserves DIC exactly, but once the pH clamp engages the projected
-    // HCO3-/CO3-- no longer imply the original alkalinity at the boundary.
+    // Preserve the analytical solution in range. At the upper boundary
+    // project from alkalinity while keeping tracked DIC authoritative.
+    // The lower boundary keeps its historic DIC-preserving acid solve.
     let (ph, used_non_finite_fallback) = clamp_carbonate_ph(-h.log10());
     let (co2_aq_mmol_per_l, hco3_mmol_per_l, co3_mmol_per_l) =
-        carbonate_species_for_ph(dic, ph, ka1, ka2);
+        carbonate_species_at_resolved_ph(dic, alk, ph, ka1, ka2);
 
     let equilibrium = CarbonateEquilibrium {
         ph,
@@ -564,26 +601,38 @@ pub fn step_hourly_chemistry_with_budget(state: &mut TankState, light_on: bool) 
     hourly_chemistry_budget(state, light_on).0
 }
 
-/// Return the boundary residual from the same solve that populated the
-/// caches. The simplified carbonate contract uses HCO3 + 2 CO3 in meq/L.
+pub(crate) struct CarbonateBoundaryResidual {
+    pub alk_meq: f64,
+    pub dic_mg_c: f64,
+}
+
+/// Return signed species-minus-tracked residuals from the hourly solve that
+/// populated the carbonate caches.
 pub(crate) fn hourly_chemistry_budget(
     state: &mut TankState,
     light_on: bool,
-) -> (BudgetDelta, Option<f64>) {
+) -> (BudgetDelta, Option<CarbonateBoundaryResidual>) {
     let Some(terms) = hourly_chemistry_terms(state, light_on) else {
         return (BudgetDelta::default(), None);
     };
     let (carbon, eq) = apply_hourly_chemistry_terms(state, terms);
-    let residual_meq = (eq.ph == CARBONATE_PH_MIN || eq.ph == CARBONATE_PH_MAX).then(|| {
-        (eq.hco3_mmol_per_l + 2.0 * eq.co3_mmol_per_l) * state.water_volume_l()
-            - state.water.alkalinity_meq_total
+    let residual = (eq.ph == CARBONATE_PH_MIN || eq.ph == CARBONATE_PH_MAX).then(|| {
+        let volume_l = state.water_volume_l();
+        CarbonateBoundaryResidual {
+            alk_meq: (eq.hco3_mmol_per_l + 2.0 * eq.co3_mmol_per_l) * volume_l
+                - state.water.alkalinity_meq_total,
+            dic_mg_c: (eq.co2_aq_mmol_per_l + eq.hco3_mmol_per_l + eq.co3_mmol_per_l)
+                * 12.0
+                * volume_l
+                - state.water.dissolved_inorganic_carbon_mg_c_total,
+        }
     });
     (
         BudgetDelta {
             carbon,
             ..BudgetDelta::default()
         },
-        residual_meq,
+        residual,
     )
 }
 
