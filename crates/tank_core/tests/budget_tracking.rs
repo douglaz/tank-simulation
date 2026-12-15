@@ -423,8 +423,8 @@ fn test_total_c_helper_sums_all_pools() {
         + state.microbe.comammox_biomass_g;
     let expected = state.water.dissolved_inorganic_carbon_mg_c_total
         + state.water.dissolved_organic_carbon_mg_c_total
-        + (state.plant_guilds[0].biomass_g * 28.0 / ratio)
-        + (state.plant_guilds[1].biomass_g * 28.0 / ratio)
+        + (state.plant_guilds[0].biomass_g * 28.0 * 18.0 * 12.011 / 14.007)
+        + (state.plant_guilds[1].biomass_g * 28.0 * 18.0 * 12.011 / 14.007)
         + (state.algae.suspended_biomass_g * 35.0 / ratio)
         + (state.algae.periphyton_biomass_g * 35.0 / ratio)
         + manual_live_biomass_carbon_mg(microbe_biomass_g, ratio)

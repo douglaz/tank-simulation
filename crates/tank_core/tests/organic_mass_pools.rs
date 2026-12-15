@@ -24,10 +24,16 @@ fn organic_mass_split_conserves() {
 }
 
 #[test]
-fn tissue_carbon_preserves_projection_bits() {
+fn plant_dry_mass_has_macrophyte_cn_and_algae_preserves_projection_bits() {
+    let plant = OrganicMass::plant(1.0);
+    let molar_cn = (plant.c_mg / 12.011) / (plant.n_mg / 14.007);
+    assert!((15.0..=30.0).contains(&molar_cn));
+    close(molar_cn, 18.0);
+    close(plant.n_mg, 28.0);
+    close(plant.p_mg, 4.0);
+    assert!(plant.n_mg + plant.c_mg + plant.p_mg < 1000.0);
     for i in 1..1000 {
         let g = f64::from(i) / 997.0;
-        assert_eq!(plant_carbon_mg(g).to_bits(), ((g * 28.0) / 0.16).to_bits());
         assert_eq!(algae_carbon_mg(g).to_bits(), ((g * 35.0) / 0.16).to_bits());
     }
     let meta = composition_param_meta();
@@ -726,17 +732,28 @@ fn growing_tissue_draws_the_same_carbon_under_different_feeds() {
     s.refresh_habitat_registry();
     let mut other = s.clone();
     other.process_params.feed_n_to_c_ratio = 0.71;
-    for step in [
-        systems::plant_growth::step_daily_plants,
-        systems::algae_growth::step_daily_algae,
+    for (guild, step) in [
+        (
+            "plant",
+            systems::plant_growth::step_daily_plants as fn(&mut TankState),
+        ),
+        ("algae", systems::algae_growth::step_daily_algae),
     ] {
         let before = s.clone();
         step(&mut s);
         step(&mut other);
-        assert!(
-            s.water.dissolved_inorganic_carbon_mg_c_total
-                < before.water.dissolved_inorganic_carbon_mg_c_total
-        );
+        let dic_draw = before.water.dissolved_inorganic_carbon_mg_c_total
+            - s.water.dissolved_inorganic_carbon_mg_c_total;
+        assert!(dic_draw > 0.0);
+        if guild == "plant" {
+            let biomass =
+                |tank: &TankState| tank.plant_guilds.iter().map(|p| p.biomass_g).sum::<f64>();
+            let shed_g =
+                (s.detritus.fine_detritus.n_mg - before.detritus.fine_detritus.n_mg) / 28.0;
+            let growth_g = biomass(&s) - biomass(&before) + shed_g;
+            close(dic_draw, growth_g * 28.0 * 18.0 * 12.011 / 14.007);
+            assert!(dic_draw > growth_g * 175.0);
+        }
         assert_eq!(s.water, other.water);
         assert_eq!(s.plant_guilds, other.plant_guilds);
         assert_eq!(s.algae, other.algae);

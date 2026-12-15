@@ -183,6 +183,11 @@ fn test_respiration_produces_dic() -> Result<(), tank_core::SimError> {
 fn test_day_night_ph_swing() -> Result<(), tank_core::SimError> {
     // Start at hour 0 (midnight), run for 48 hours with 12h/12h cycle.
     let mut state = planted_dic_state(SimSeed(10_200));
+    // Use a fixed, strong light-period DIC signal to isolate the hourly
+    // mechanism from the separately tested daily biomass stoichiometry.
+    state
+        .process_params
+        .photosynthesis_dic_rate_mg_c_per_g_per_hour *= 2.0;
     state.environment.hour_of_day = 0;
     state.environment.day = 1;
     let (end_of_dark_hour, end_of_light_hour) =
