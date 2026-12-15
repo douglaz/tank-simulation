@@ -461,3 +461,39 @@ fn test_full_calibration_workflow() -> Result<(), Box<dyn std::error::Error>> {
 
     Ok(())
 }
+
+#[test]
+fn calibration_compares_to_the_previous_bundle_in_the_output_directory() {
+    let output_dir =
+        std::env::temp_dir().join(format!("tank-calibration-overwrite-{}", std::process::id()));
+    std::fs::create_dir_all(&output_dir).unwrap();
+    let previous_path = output_dir.join("calibration_report.json");
+    let mut previous: CalibrationReport = serde_json::from_str(include_str!(
+        "../../../docs/traces/v0.7_phase_b/final/calibration_report.json"
+    ))
+    .unwrap();
+    previous.parameter_set = "previous".into();
+    previous.scenarios[0].status = CheckStatus::Fail;
+    std::fs::write(&previous_path, serde_json::to_vec(&previous).unwrap()).unwrap();
+    let run = std::process::Command::new(env!("CARGO_BIN_EXE_calibration_report"))
+        .arg("--output-dir")
+        .arg(&output_dir)
+        .arg("--compare-to")
+        .arg(&previous_path)
+        .output()
+        .unwrap();
+    assert!(
+        run.status.success(),
+        "{}",
+        String::from_utf8_lossy(&run.stderr)
+    );
+    let comparison: ComparisonReport = serde_json::from_slice(
+        &std::fs::read(output_dir.join("calibration_comparison.json")).unwrap(),
+    )
+    .unwrap();
+    std::fs::remove_dir_all(output_dir).unwrap();
+    assert_eq!(comparison.before_parameter_set, "previous");
+    assert_eq!(comparison.changes.len(), 1);
+    assert_eq!(comparison.changes[0].before, CheckStatus::Fail);
+    assert_eq!(comparison.changes[0].after, CheckStatus::Marginal);
+}

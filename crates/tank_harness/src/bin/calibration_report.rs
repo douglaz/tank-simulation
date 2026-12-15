@@ -19,6 +19,12 @@ fn main() {
 
 fn run() -> Result<(), Box<dyn Error>> {
     let args = parse_args()?;
+    let previous = args
+        .compare_to
+        .map(|path| -> Result<CalibrationReport, Box<dyn Error>> {
+            Ok(serde_json::from_str(&std::fs::read_to_string(path)?)?)
+        })
+        .transpose()?;
     std::fs::create_dir_all(&args.output_dir)?;
     let output_dir = args.output_dir.canonicalize()?;
     // Set the artifact root before any scenario starts. These files belong
@@ -32,9 +38,7 @@ fn run() -> Result<(), Box<dyn Error>> {
     println!("JSON report: {}", artifacts.report_json.display());
     println!("Text summary: {}", artifacts.summary_txt.display());
 
-    if let Some(compare_to) = args.compare_to {
-        let before: CalibrationReport =
-            serde_json::from_str(&std::fs::read_to_string(compare_to)?)?;
+    if let Some(before) = previous {
         let comparison = before.compare(&report);
         let comparison_artifacts = comparison.write_bundle(&args.output_dir)?;
         println!("{}", comparison.render_text_summary());
