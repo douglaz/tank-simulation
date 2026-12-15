@@ -1768,3 +1768,46 @@ fn legacy_pools(mut state: serde_json::Value) -> serde_json::Value {
     }
     state
 }
+
+#[test]
+fn phase_a_saves_reproject_only_carbonate_caches_at_the_new_ceiling() -> Result<(), SimError> {
+    for schema in [14, 15] {
+        let mut state = TankState::new(SimSeed(106));
+        let volume = state.water_volume_l();
+        state.water.dissolved_inorganic_carbon_mg_c_total = 5.0 * volume;
+        state.water.alkalinity_meq_total = 2.0 * volume;
+        state.water.ph = 8.5;
+        state.water.bicarbonate_mg_total = 0.4 * 61.0 * volume;
+        state.stability_tracker.prev_ph = 8.21;
+        state.animal.adult.molt_timer_days = 1.25;
+        let mut raw = serde_json::to_value(&state).unwrap();
+        if schema == 14 {
+            raw = legacy_pools(raw);
+        }
+        let loaded = SaveFile::from_value(serde_json::json!({
+            "schema_version": schema,
+            "app_version": APP_VERSION,
+            "state": raw,
+            "queued_actions": [],
+        }))?;
+        assert_eq!(
+            loaded.state.water.ph,
+            tank_core::systems::chemistry::CARBONATE_PH_MAX
+        );
+        assert_eq!(loaded.state.stability_tracker, state.stability_tracker);
+        assert_eq!(loaded.state.animal.adult.molt_timer_days, 1.25);
+        assert_eq!(
+            loaded.state.water.dissolved_inorganic_carbon_mg_c_total,
+            state.water.dissolved_inorganic_carbon_mg_c_total
+        );
+        assert_eq!(
+            loaded.state.water.alkalinity_meq_total,
+            state.water.alkalinity_meq_total
+        );
+        assert!(loaded.state.water.bicarbonate_mg_total > state.water.bicarbonate_mg_total);
+        let mut engine = loaded.into_engine()?;
+        engine.enable_budget_tracking();
+        engine.step_hours(1)?;
+    }
+    Ok(())
+}

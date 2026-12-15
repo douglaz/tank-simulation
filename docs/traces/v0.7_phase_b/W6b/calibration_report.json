@@ -1,0 +1,674 @@
+{
+  "generated_at": "2026-12-15T01:37:41Z",
+  "parameter_set": "default",
+  "summary": {
+    "total": 8,
+    "passed": 7,
+    "marginal": 1,
+    "failed": 0
+  },
+  "scenarios": [
+    {
+      "scenario_id": "vs01_cycling_timeline",
+      "scenario_name": "Fishless cycling timeline",
+      "seed": 7301,
+      "parameter_variant": "default",
+      "domain": "Chemistry / Microbiology",
+      "confidence": "high",
+      "provenance_status": "validated_directionally",
+      "status": "marginal",
+      "observed_summary": "week8: TAN=1.165 NO2=0.002 NO3=7.871 pH=8.418 maturity=0.005",
+      "checkpoints": [
+        {
+          "label": "week_2",
+          "day": 14,
+          "hour": 2,
+          "checkpoint_hours": 338,
+          "status": "marginal",
+          "fields": [
+            {
+              "field": "ph",
+              "observed": 8.793913292890657,
+              "envelope_min": 6.5,
+              "envelope_max": 9.0,
+              "status": "marginal",
+              "detail": "ph 8.7939 within 10% of envelope boundary"
+            },
+            {
+              "field": "tan_mg_n_per_l",
+              "observed": 0.27289446454762073,
+              "envelope_min": 0.0,
+              "envelope_max": 15.0,
+              "status": "marginal",
+              "detail": "tan_mg_n_per_l 0.2729 within 10% of envelope boundary"
+            },
+            {
+              "field": "nitrite_mg_n_per_l",
+              "observed": 0.0008844368674909099,
+              "envelope_min": 0.0,
+              "envelope_max": 5.0,
+              "status": "marginal",
+              "detail": "nitrite_mg_n_per_l 0.0009 within 10% of envelope boundary"
+            },
+            {
+              "field": "nitrate_mg_n_per_l",
+              "observed": 7.937687597247799,
+              "envelope_min": 0.0,
+              "envelope_max": 15.0,
+              "status": "pass"
+            },
+            {
+              "field": "do_mg_l",
+              "observed": 8.379778193742792,
+              "envelope_min": 6.0,
+              "envelope_max": null,
+              "status": "pass"
+            }
+          ],
+          "artifact_path": "/tmp/nix-shell.X5S4r7/tank_harness/medium_planted_vs01_cycling_timeline_seed7301"
+        },
+        {
+          "label": "week_4",
+          "day": 28,
+          "hour": 4,
+          "checkpoint_hours": 676,
+          "status": "marginal",
+          "fields": [
+            {
+              "field": "ph",
+              "observed": 8.505687620958511,
+              "envelope_min": 6.5,
+              "envelope_max": 9.0,
+              "status": "pass"
+            },
+            {
+              "field": "tan_mg_n_per_l",
+              "observed": 0.6499420967871965,
+              "envelope_min": 0.0,
+              "envelope_max": 10.0,
+              "status": "marginal",
+              "detail": "tan_mg_n_per_l 0.6499 within 10% of envelope boundary"
+            },
+            {
+              "field": "nitrite_mg_n_per_l",
+              "observed": 0.0017218192210238523,
+              "envelope_min": 0.0,
+              "envelope_max": 10.0,
+              "status": "marginal",
+              "detail": "nitrite_mg_n_per_l 0.0017 within 10% of envelope boundary"
+            },
+            {
+              "field": "nitrate_mg_n_per_l",
+              "observed": 7.925639915375036,
+              "envelope_min": 0.5,
+              "envelope_max": 25.0,
+              "status": "pass"
+            },
+            {
+              "field": "do_mg_l",
+              "observed": 8.376386004277014,
+              "envelope_min": 5.5,
+              "envelope_max": null,
+              "status": "pass"
+            }
+          ],
+          "artifact_path": "/tmp/nix-shell.X5S4r7/tank_harness/medium_planted_vs01_cycling_timeline_seed7301"
+        },
+        {
+          "label": "week_6",
+          "day": 42,
+          "hour": 6,
+          "checkpoint_hours": 1014,
+          "status": "marginal",
+          "fields": [
+            {
+              "field": "ph",
+              "observed": 8.434962932739117,
+              "envelope_min": 6.5,
+              "envelope_max": 9.0,
+              "status": "pass"
+            },
+            {
+              "field": "tan_mg_n_per_l",
+              "observed": 0.9627403146938694,
+              "envelope_min": 0.0,
+              "envelope_max": 3.0,
+              "status": "pass"
+            },
+            {
+              "field": "nitrite_mg_n_per_l",
+              "observed": 0.002096690269567248,
+              "envelope_min": 0.0,
+              "envelope_max": 3.0,
+              "status": "marginal",
+              "detail": "nitrite_mg_n_per_l 0.0021 within 10% of envelope boundary"
+            },
+            {
+              "field": "nitrate_mg_n_per_l",
+              "observed": 7.905228277872941,
+              "envelope_min": 2.0,
+              "envelope_max": 40.0,
+              "status": "pass"
+            },
+            {
+              "field": "do_mg_l",
+              "observed": 8.375835996145222,
+              "envelope_min": 5.5,
+              "envelope_max": null,
+              "status": "pass"
+            }
+          ],
+          "artifact_path": "/tmp/nix-shell.X5S4r7/tank_harness/medium_planted_vs01_cycling_timeline_seed7301"
+        },
+        {
+          "label": "week_8",
+          "day": 56,
+          "hour": 8,
+          "checkpoint_hours": 1352,
+          "status": "marginal",
+          "fields": [
+            {
+              "field": "ph",
+              "observed": 8.418266408190377,
+              "envelope_min": 6.5,
+              "envelope_max": 9.0,
+              "status": "pass"
+            },
+            {
+              "field": "tan_mg_n_per_l",
+              "observed": 1.165496508317699,
+              "envelope_min": 0.0,
+              "envelope_max": 2.0,
+              "status": "pass"
+            },
+            {
+              "field": "nitrite_mg_n_per_l",
+              "observed": 0.002071589200019667,
+              "envelope_min": 0.0,
+              "envelope_max": 2.0,
+              "status": "marginal",
+              "detail": "nitrite_mg_n_per_l 0.0021 within 10% of envelope boundary"
+            },
+            {
+              "field": "nitrate_mg_n_per_l",
+              "observed": 7.8713038297323035,
+              "envelope_min": 5.0,
+              "envelope_max": 60.0,
+              "status": "marginal",
+              "detail": "nitrate_mg_n_per_l 7.8713 within 10% of envelope boundary"
+            },
+            {
+              "field": "do_mg_l",
+              "observed": 8.402493016733814,
+              "envelope_min": 5.5,
+              "envelope_max": null,
+              "status": "pass"
+            }
+          ],
+          "artifact_path": "/tmp/nix-shell.X5S4r7/tank_harness/medium_planted_vs01_cycling_timeline_seed7301"
+        }
+      ],
+      "artifact_path": "/tmp/nix-shell.X5S4r7/tank_harness/medium_planted_vs01_cycling_timeline_seed7301",
+      "artifacts": [
+        {
+          "label": "harness",
+          "path": "/tmp/nix-shell.X5S4r7/tank_harness/medium_planted_vs01_cycling_timeline_seed7301"
+        }
+      ]
+    },
+    {
+      "scenario_id": "vs02_aeration_effects",
+      "scenario_name": "Aeration effects (DO + pH)",
+      "seed": 7302,
+      "parameter_variant": "default",
+      "domain": "Physics / Chemistry",
+      "confidence": "high",
+      "provenance_status": "validated_directionally",
+      "status": "pass",
+      "observed_summary": "aerated: DO=8.44 pH=9.000 | passive: DO=4.17 pH=6.779 | DO_gap=4.28 pH_gap=2.221",
+      "checkpoints": [
+        {
+          "label": "comparison_24h",
+          "day": 1,
+          "hour": 0,
+          "checkpoint_hours": 24,
+          "status": "pass",
+          "fields": [
+            {
+              "field": "aerated_do_mg_l",
+              "observed": 8.442427022407268,
+              "envelope_min": null,
+              "envelope_max": null,
+              "status": "pass"
+            },
+            {
+              "field": "passive_do_mg_l",
+              "observed": 4.167199115069571,
+              "envelope_min": null,
+              "envelope_max": null,
+              "status": "pass"
+            },
+            {
+              "field": "do_gap_mg_l",
+              "observed": 4.275227907337697,
+              "envelope_min": 0.5,
+              "envelope_max": null,
+              "status": "pass"
+            },
+            {
+              "field": "aerated_ph",
+              "observed": 9.0,
+              "envelope_min": null,
+              "envelope_max": null,
+              "status": "pass"
+            },
+            {
+              "field": "passive_ph",
+              "observed": 6.77920771553392,
+              "envelope_min": null,
+              "envelope_max": null,
+              "status": "pass"
+            },
+            {
+              "field": "ph_gap",
+              "observed": 2.2207922844660803,
+              "envelope_min": 0.2,
+              "envelope_max": null,
+              "status": "pass"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "scenario_id": "vs03_day_night_ph_swing",
+      "scenario_name": "Day/night pH swing",
+      "seed": 7303,
+      "parameter_variant": "default",
+      "domain": "Chemistry / Plant biology",
+      "confidence": "high",
+      "provenance_status": "validated_directionally",
+      "status": "pass",
+      "observed_summary": "light_max_pH=8.854 dark_min_pH=7.523 swing=1.331 (samples: light=2, dark=2)",
+      "checkpoints": [
+        {
+          "label": "day_night_cycles",
+          "day": 4,
+          "hour": 0,
+          "checkpoint_hours": 96,
+          "status": "pass",
+          "fields": [
+            {
+              "field": "light_sample_count",
+              "observed": 2.0,
+              "envelope_min": null,
+              "envelope_max": null,
+              "status": "pass"
+            },
+            {
+              "field": "dark_sample_count",
+              "observed": 2.0,
+              "envelope_min": null,
+              "envelope_max": null,
+              "status": "pass"
+            },
+            {
+              "field": "ph_swing",
+              "observed": 1.3314216146698499,
+              "envelope_min": 0.2,
+              "envelope_max": 2.0,
+              "status": "pass"
+            },
+            {
+              "field": "cycle_1_light_minus_dark",
+              "observed": 1.3047863415387315,
+              "envelope_min": 0.001,
+              "envelope_max": null,
+              "status": "pass"
+            },
+            {
+              "field": "cycle_2_light_minus_dark",
+              "observed": 1.0235922227867995,
+              "envelope_min": 0.001,
+              "envelope_max": null,
+              "status": "pass"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "scenario_id": "vs04_source_water_differentiation",
+      "scenario_name": "Source-water differentiation",
+      "seed": 7304,
+      "parameter_variant": "default",
+      "domain": "Chemistry",
+      "confidence": "high",
+      "provenance_status": "validated_directionally",
+      "status": "pass",
+      "observed_summary": "hard_shrimp: pH=8.257 | ro_like: pH=6.732 | gap=1.525",
+      "checkpoints": [
+        {
+          "label": "equilibrium_100h",
+          "day": 4,
+          "hour": 4,
+          "checkpoint_hours": 100,
+          "status": "pass",
+          "fields": [
+            {
+              "field": "hard_shrimp_ph",
+              "observed": 8.2569773860163,
+              "envelope_min": 7.0,
+              "envelope_max": 8.5,
+              "status": "pass"
+            },
+            {
+              "field": "ro_like_ph",
+              "observed": 6.731613737936004,
+              "envelope_min": 5.5,
+              "envelope_max": 7.0,
+              "status": "pass"
+            },
+            {
+              "field": "ph_gap",
+              "observed": 1.5253636480802966,
+              "envelope_min": 1.0,
+              "envelope_max": null,
+              "status": "pass"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "scenario_id": "vs05_shrimp_breeding_thermal_window",
+      "scenario_name": "Shrimp breeding thermal window",
+      "seed": 7305,
+      "parameter_variant": "default",
+      "domain": "Animal behavior",
+      "confidence": "high",
+      "provenance_status": "validated_directionally",
+      "status": "pass",
+      "observed_summary": "cool: pop=285 cycles=11 juv=225 sub=40 readiness=0.968 | warm: pop=35 juv=25 sub=0 readiness=0.176",
+      "checkpoints": [
+        {
+          "label": "day_60",
+          "day": 60,
+          "hour": 12,
+          "checkpoint_hours": 1452,
+          "status": "pass",
+          "fields": [
+            {
+              "field": "cool_final_population",
+              "observed": 285.0,
+              "envelope_min": 11.0,
+              "envelope_max": null,
+              "status": "pass"
+            },
+            {
+              "field": "cool_complete_cycles",
+              "observed": 11.0,
+              "envelope_min": 2.0,
+              "envelope_max": null,
+              "status": "pass"
+            },
+            {
+              "field": "cool_offspring_count",
+              "observed": 265.0,
+              "envelope_min": 1.0,
+              "envelope_max": null,
+              "status": "pass"
+            },
+            {
+              "field": "cool_minus_warm_offspring",
+              "observed": 240.0,
+              "envelope_min": 0.001,
+              "envelope_max": null,
+              "status": "pass"
+            },
+            {
+              "field": "cool_minus_warm_readiness",
+              "observed": 0.7925187792179369,
+              "envelope_min": 0.001,
+              "envelope_max": null,
+              "status": "pass"
+            },
+            {
+              "field": "warm_final_population",
+              "observed": 35.0,
+              "envelope_min": null,
+              "envelope_max": null,
+              "status": "pass"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "scenario_id": "vs06_algae_plant_competition",
+      "scenario_name": "Algae-plant competition",
+      "seed": 7306,
+      "parameter_variant": "default",
+      "domain": "Ecology",
+      "confidence": "medium",
+      "provenance_status": "still_heuristic",
+      "status": "pass",
+      "observed_summary": "plants: 8.00g->1.73g health: 0.800->0.000 | algae: 2.500g->1.840g nuisance: 0.100->0.615",
+      "checkpoints": [
+        {
+          "label": "day_90",
+          "day": 90,
+          "hour": 0,
+          "checkpoint_hours": 2160,
+          "status": "pass",
+          "fields": [
+            {
+              "field": "algae_fraction_of_initial",
+              "observed": 0.7360132526352815,
+              "envelope_min": 0.5,
+              "envelope_max": null,
+              "status": "pass"
+            },
+            {
+              "field": "plant_biomass_multiplier",
+              "observed": 0.21629760999551367,
+              "envelope_min": null,
+              "envelope_max": 1.2,
+              "status": "pass"
+            },
+            {
+              "field": "plant_health_drop",
+              "observed": 0.8,
+              "envelope_min": 0.001,
+              "envelope_max": null,
+              "status": "pass"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "scenario_id": "vs07_nitrate_removal_denitrification",
+      "scenario_name": "Nitrate removal (denitrification)",
+      "seed": 7307,
+      "parameter_variant": "default",
+      "domain": "Microbiology / Chemistry",
+      "confidence": "medium",
+      "provenance_status": "still_heuristic",
+      "status": "pass",
+      "observed_summary": "planted: NO3=0.02 N2_export=98.90mg_N denitrifier_act=0.224 | bare: NO3=0.16 N2_export=0.00mg_N",
+      "checkpoints": [
+        {
+          "label": "day_120",
+          "day": 120,
+          "hour": 17,
+          "checkpoint_hours": 2897,
+          "status": "pass",
+          "fields": [
+            {
+              "field": "bare_minus_planted_no3_mg_n_per_l",
+              "observed": 0.13310930706335988,
+              "envelope_min": 0.001,
+              "envelope_max": null,
+              "status": "pass"
+            },
+            {
+              "field": "planted_n2_export_mg_n",
+              "observed": 98.90048781981862,
+              "envelope_min": 1.0,
+              "envelope_max": null,
+              "status": "pass"
+            },
+            {
+              "field": "bare_n2_export_mg_n",
+              "observed": 0.0,
+              "envelope_min": null,
+              "envelope_max": 0.1,
+              "status": "pass"
+            },
+            {
+              "field": "planted_denitrifier_activity",
+              "observed": 0.2240617646348635,
+              "envelope_min": 0.1,
+              "envelope_max": null,
+              "status": "pass"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "scenario_id": "vs08_stocking_density_crash",
+      "scenario_name": "Stocking density crash",
+      "seed": 7308,
+      "parameter_variant": "default",
+      "domain": "Toxicology / Husbandry",
+      "confidence": "high",
+      "provenance_status": "validated_directionally",
+      "status": "pass",
+      "observed_summary": "initial=20, final=0, TAN=275.04, NO2=21.94, pH=5.500",
+      "checkpoints": [
+        {
+          "label": "week_1",
+          "day": 7,
+          "hour": 0,
+          "checkpoint_hours": 168,
+          "status": "pass",
+          "fields": [
+            {
+              "field": "ph",
+              "observed": 7.9981630165417865,
+              "envelope_min": 5.0,
+              "envelope_max": 8.5,
+              "status": "pass"
+            },
+            {
+              "field": "tan_mg_n_per_l",
+              "observed": 5.041223378408154,
+              "envelope_min": 1.0,
+              "envelope_max": 30.0,
+              "status": "pass"
+            },
+            {
+              "field": "shrimp_count",
+              "observed": 7.0,
+              "envelope_min": 5.0,
+              "envelope_max": 20.0,
+              "status": "pass"
+            }
+          ]
+        },
+        {
+          "label": "week_2",
+          "day": 14,
+          "hour": 0,
+          "checkpoint_hours": 336,
+          "status": "pass",
+          "fields": [
+            {
+              "field": "ph",
+              "observed": 7.731431845098849,
+              "envelope_min": 4.5,
+              "envelope_max": 8.5,
+              "status": "pass"
+            },
+            {
+              "field": "tan_mg_n_per_l",
+              "observed": 11.972877332495061,
+              "envelope_min": 3.0,
+              "envelope_max": 60.0,
+              "status": "pass"
+            },
+            {
+              "field": "shrimp_count",
+              "observed": 3.0,
+              "envelope_min": 0.0,
+              "envelope_max": 15.0,
+              "status": "pass"
+            }
+          ]
+        },
+        {
+          "label": "week_4",
+          "day": 28,
+          "hour": 0,
+          "checkpoint_hours": 672,
+          "status": "pass",
+          "fields": [
+            {
+              "field": "ph",
+              "observed": 7.007542638783277,
+              "envelope_min": 4.5,
+              "envelope_max": 8.5,
+              "status": "pass"
+            },
+            {
+              "field": "tan_mg_n_per_l",
+              "observed": 54.73216637358366,
+              "envelope_min": 5.0,
+              "envelope_max": 100.0,
+              "status": "pass"
+            },
+            {
+              "field": "shrimp_count",
+              "observed": 1.0,
+              "envelope_min": 0.0,
+              "envelope_max": 5.0,
+              "status": "pass"
+            }
+          ]
+        },
+        {
+          "label": "week_8",
+          "day": 56,
+          "hour": 0,
+          "checkpoint_hours": 1344,
+          "status": "pass",
+          "fields": [
+            {
+              "field": "ph",
+              "observed": 5.5,
+              "envelope_min": 4.5,
+              "envelope_max": 8.5,
+              "status": "pass"
+            },
+            {
+              "field": "tan_mg_n_per_l",
+              "observed": 275.03504822628753,
+              "envelope_min": 10.0,
+              "envelope_max": 400.0,
+              "status": "pass"
+            },
+            {
+              "field": "shrimp_count",
+              "observed": 0.0,
+              "envelope_min": 0.0,
+              "envelope_max": 0.0,
+              "status": "pass"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

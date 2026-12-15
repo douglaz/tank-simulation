@@ -32,7 +32,7 @@ fn medium_planted_weekly_maintenance_envelope() -> Result<(), Box<dyn std::error
     run.step_hours(24 * 30)?;
 
     let cycle_envelope = Envelope::default()
-        .ph(5.5, 8.5)
+        .ph(5.5, 9.0)
         .temperature_c(22.0, 28.0)
         .do_min(1.0);
     run.assert_envelope("post_cycle", &cycle_envelope);

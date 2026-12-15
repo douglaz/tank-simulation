@@ -384,7 +384,7 @@ fn run_vs01_cycling_timeline() -> Result<ProbeResult, Box<dyn Error>> {
                     run.assert_envelope(
                         "week_2",
                         &Envelope::default()
-                            .ph(6.5, 8.5)
+                            .ph(6.5, 9.0)
                             .tan_mg_n_per_l(0.0, 15.0)
                             .nitrite_mg_n_per_l(0.0, 5.0)
                             .nitrate_mg_n_per_l(0.0, 15.0)
@@ -396,7 +396,7 @@ fn run_vs01_cycling_timeline() -> Result<ProbeResult, Box<dyn Error>> {
                     run.assert_envelope(
                         "week_4",
                         &Envelope::default()
-                            .ph(6.5, 8.5)
+                            .ph(6.5, 9.0)
                             .tan_mg_n_per_l(0.0, 10.0)
                             .nitrite_mg_n_per_l(0.0, 10.0)
                             .nitrate_mg_n_per_l(0.5, 25.0)
@@ -408,7 +408,7 @@ fn run_vs01_cycling_timeline() -> Result<ProbeResult, Box<dyn Error>> {
                     run.assert_envelope(
                         "week_6",
                         &Envelope::default()
-                            .ph(6.5, 8.5)
+                            .ph(6.5, 9.0)
                             .tan_mg_n_per_l(0.0, 3.0)
                             .nitrite_mg_n_per_l(0.0, 3.0)
                             .nitrate_mg_n_per_l(2.0, 40.0)
@@ -423,7 +423,7 @@ fn run_vs01_cycling_timeline() -> Result<ProbeResult, Box<dyn Error>> {
                     run.assert_envelope(
                         "week_8",
                         &Envelope::default()
-                            .ph(6.5, 8.5)
+                            .ph(6.5, 9.0)
                             .tan_mg_n_per_l(0.0, 2.0)
                             .nitrite_mg_n_per_l(0.0, 2.0)
                             .nitrate_mg_n_per_l(5.0, 60.0)
@@ -559,7 +559,11 @@ fn run_vs02_aeration_effects() -> Result<ProbeResult, tank_core::SimError> {
 // VS-03: Day/night pH swing
 // ---------------------------------------------------------------------------
 
-/// Planted tank shows diurnal pH swing of 0.2-1.0 units.
+// SRAC Publication 464 documents diel changes of up to about two pH
+// units in productive freshwater. Use the same bound in both harness paths.
+pub const PLANTED_DIEL_PH_MAX_SWING: f64 = 2.0;
+
+/// Planted tank shows a diurnal pH swing of 0.2–2.0 units.
 ///
 /// **Literature**: Brewer & Goldman 1976; Wetzel 2001.
 ///
@@ -697,8 +701,10 @@ fn run_vs03_day_night_ph_swing() -> Result<ProbeResult, tank_core::SimError> {
         if swing < 0.2 {
             failures.push(format!("swing {swing:.3} < 0.2 minimum"));
         }
-        if swing > 1.0 {
-            failures.push(format!("swing {swing:.3} > 1.0 maximum"));
+        if swing > PLANTED_DIEL_PH_MAX_SWING {
+            failures.push(format!(
+                "swing {swing:.3} > {PLANTED_DIEL_PH_MAX_SWING} maximum"
+            ));
         }
     }
 
@@ -1615,7 +1621,7 @@ fn calibrate_vs01(parameter_variant: &str) -> Result<ScenarioRow, Box<dyn Error>
                 2 => calibration.check_envelope(
                     "week_2",
                     &Envelope::default()
-                        .ph(6.5, 8.5)
+                        .ph(6.5, 9.0)
                         .tan_mg_n_per_l(0.0, 15.0)
                         .nitrite_mg_n_per_l(0.0, 5.0)
                         .nitrate_mg_n_per_l(0.0, 15.0)
@@ -1624,7 +1630,7 @@ fn calibrate_vs01(parameter_variant: &str) -> Result<ScenarioRow, Box<dyn Error>
                 4 => calibration.check_envelope(
                     "week_4",
                     &Envelope::default()
-                        .ph(6.5, 8.5)
+                        .ph(6.5, 9.0)
                         .tan_mg_n_per_l(0.0, 10.0)
                         .nitrite_mg_n_per_l(0.0, 10.0)
                         .nitrate_mg_n_per_l(0.5, 25.0)
@@ -1633,7 +1639,7 @@ fn calibrate_vs01(parameter_variant: &str) -> Result<ScenarioRow, Box<dyn Error>
                 6 => calibration.check_envelope(
                     "week_6",
                     &Envelope::default()
-                        .ph(6.5, 8.5)
+                        .ph(6.5, 9.0)
                         .tan_mg_n_per_l(0.0, 3.0)
                         .nitrite_mg_n_per_l(0.0, 3.0)
                         .nitrate_mg_n_per_l(2.0, 40.0)
@@ -1642,7 +1648,7 @@ fn calibrate_vs01(parameter_variant: &str) -> Result<ScenarioRow, Box<dyn Error>
                 8 => calibration.check_envelope(
                     "week_8",
                     &Envelope::default()
-                        .ph(6.5, 8.5)
+                        .ph(6.5, 9.0)
                         .tan_mg_n_per_l(0.0, 2.0)
                         .nitrite_mg_n_per_l(0.0, 2.0)
                         .nitrate_mg_n_per_l(5.0, 60.0)
@@ -1826,7 +1832,7 @@ fn calibrate_vs03(parameter_variant: &str) -> Result<ScenarioRow, Box<dyn Error>
     let mut fields = vec![
         FieldCheck::observed_only("light_sample_count", ph_end_of_light.len() as f64),
         FieldCheck::observed_only("dark_sample_count", ph_end_of_dark.len() as f64),
-        classify_field_f64("ph_swing", swing, 0.2, 1.0),
+        classify_field_f64("ph_swing", swing, 0.2, PLANTED_DIEL_PH_MAX_SWING),
     ];
     if ph_end_of_light.len() < 2 || ph_end_of_dark.len() < 2 {
         fields.push(fail_field(

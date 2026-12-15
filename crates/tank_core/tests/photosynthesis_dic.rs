@@ -557,7 +557,7 @@ fn test_planted_tank_day_night_cycle() -> Result<(), tank_core::SimError> {
     // pH must stay within the simulator's storage bounds at all times.
     for (i, sample) in samples.iter().enumerate() {
         assert!(
-            (5.5..=8.5).contains(&sample.ph),
+            (5.5..=tank_core::systems::chemistry::CARBONATE_PH_MAX).contains(&sample.ph),
             "pH out of bounds at hour {}: {:.3}",
             i + 1,
             sample.ph

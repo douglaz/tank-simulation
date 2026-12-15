@@ -1,12 +1,10 @@
 # Carbonate State Contract
 
-This note is the implementation contract for `tanksim-6e5.4.1`. It fixes the minimum viable carbonate model for the freshwater aquarium envelope the simulator currently targets so `tanksim-6e5.4.2` can implement one solver without reopening the state-model debate.
+The freshwater solver derives pH and carbonate species from tracked DIC, alkalinity and temperature.
 
 ## Scope
 
-- Target envelope: well-mixed freshwater aquaria, roughly `15..=35 C`, usually `pH 5.5..=8.5`, no marine salinity, and no strong non-carbonate buffers.
-- Goal: replace the current `compute_ph_from_totals()` shortcut with a deterministic carbonate-equilibrium solve that keeps DIC and alkalinity authoritative.
-- Non-goal: full geochemical speciation. This is a carbonate-only first pass.
+- Target envelope: well-mixed freshwater aquaria, roughly 15–35 °C, with pH stored in 5.5–9.0 and carbonate-dominated buffering.
 
 ## Chosen State Contract
 
@@ -14,7 +12,7 @@ This note is the implementation contract for `tanksim-6e5.4.1`. It fixes the min
 
 | Quantity | Current field | Why it stays explicit |
 | --- | --- | --- |
-| Total dissolved inorganic carbon | `WaterState.dissolved_inorganic_carbon_mg_c_total` | Respiration, photosynthesis, water changes, and future gas exchange all naturally add or remove total carbon. |
+| Total dissolved inorganic carbon | `WaterState.dissolved_inorganic_carbon_mg_c_total` | Respiration, photosynthesis, water changes, and gas exchange all naturally add or remove total carbon. |
 | Alkalinity | `WaterState.alkalinity_meq_total` | Nitrification and source-water mixing already mutate alkalinity directly, and it is the correct carbonate charge-balance input. |
 | Temperature | `WaterState.temperature_c` | The solver needs it to choose equilibrium constants. |
 
@@ -60,9 +58,9 @@ Use the freshwater carbonate system only:
 - `HCO3- <-> H+ + CO3--`
 - `DIC = [CO2(aq)] + [HCO3-] + [CO3--]`
 
-First-pass alkalinity approximation:
+Carbonate-only alkalinity equation:
 
-- `Alk ~= [HCO3-] + 2[CO3--]`
+- `Alk = [HCO3-] + 2[CO3--]`
 
 Deliberately omitted from the first-pass charge balance:
 
@@ -83,7 +81,26 @@ Use temperature-corrected `pKa1` (Harned & Davis, 1943) and fixed first-pass `pK
 
 The Harned & Davis formula is three arithmetic operations and accurate across the full 15-35°C target range without linearization error. A linear approximation `pKa1(T) ≈ 6.352 - 0.0055 * (temperature_c - 25.0)` is acceptable (~±0.03 pK units across 15-35°C) but should be replaced with the full formula if the temperature range expands.
 
-`pKa2` stays fixed in the first pass because `CO3--` is a minor fraction across most of the `pH 5.5..=8.5` target range. The solver interface should still keep both constants explicit so a later bead can temperature-correct `pKa2` without changing the state layout.
+At the pH 9.0 ceiling, fixed `pKa2` gives a molar carbonate/bicarbonate
+ratio of 0.04677. The zero-salinity temperature expression of Plummer &
+Busenberg (1982) gives the following values.
+
+| Temperature | Reference pKa2 | Model minus reference pKa2 | Reference CO₃/HCO₃ at pH 9.0 | Relative ratio error |
+|---:|---:|---:|---:|---:|
+| 15 °C | 10.4284 | −0.0984 | 0.03729 | +25.4% |
+| 25 °C | 10.3289 | +0.0011 | 0.04690 | −0.3% |
+| 35 °C | 10.2523 | +0.0777 | 0.05594 | −16.4% |
+
+Carbonate remains roughly 3.6–5.3% of the combined bicarbonate and carbonate
+concentration at the ceiling over this temperature range. The upper limit
+admits freshwater daytime excursions while the simplifications remain
+manageable. pH 9.0 also matches the upper end of the U.S. EPA's general
+freshwater aquatic-life pH range. This is a solver boundary. In very weakly
+buffered water, omitted hydroxide can matter even there, since it contributes
+about 0.01 meq/L at 25 °C and pH 9.0. Activity and other weak-acid effects are
+outside the model.
+[Plummer and Busenberg (1982)](https://doi.org/10.1016/0016-7037(82)90056-4).
+[U.S. EPA, Quality Criteria for Water (1986), EPA 440/5-86-001](https://www.epa.gov/sites/default/files/2018-10/documents/quality-criteria-water-1986.pdf).
 
 ### Closed-form solve
 
@@ -107,11 +124,38 @@ Implementation requirements:
 
 ### Edge-case handling
 
-- If `volume_l <= f64::EPSILON`, return a neutral fallback (`pH 7.0`) and zero speciation outputs.
-- If `dic_mol_per_l <= 1e-12`, return zero carbonate species. Use `pH 7.0` only for truly unbuffered water; if alkalinity remains positive, hold the alkaline ceiling (`pH 8.5`) so the zero-DIC limit stays consistent with the live solver.
-- If `alk_eq_per_l <= 1e-9` or the quadratic does not yield a valid positive root, emit a structured diagnostic and use an acid-dominated fallback path. Compute the fallback `pH` from the carbonic-acid quadratic, clamp it to storage bounds, and reproject `CO2(aq)`, `HCO3-`, and `CO3--` at that fallback `pH` so reported species stay thermodynamically self-consistent.
+- A negligible volume returns pH 7.0 with zero species. Negligible DIC and alkalinity also return that neutral solution.
+- Negligible DIC with positive buffer holds the alkaline ceiling. An invalid carbonate root routes to the high-buffer fallback when alkalinity is at least DIC, or the acid fallback otherwise.
+- Negligible alkalinity uses the carbonic-acid fallback and bounds its pH. The historical lower boundary at pH 5.5 reprojects species from tracked DIC and retains the signed alkalinity residual.
 
-Those fallbacks are intentionally explicit. They are stability guards for aquarium edge cases such as `ro_like` or temporarily DIC-starved water, not a claim that the first-pass model captures atmospheric CO2 equilibrium or full alkalinity chemistry.
+### Alkaline boundary
+
+The analytical solution and projection are unchanged at interior pH, including
+the previously valid interval below 8.5. When the unbounded pH reaches 9.0,
+or a buffered fallback forces the upper limit, compute species at that pH
+and the tracked alkalinity. With `H = 10^-9`:
+
+```text
+r = Ka2 / H
+[HCO3-] = Alk / (1 + 2r)
+[CO3--] = [HCO3-] * r
+[CO2(aq)] = [HCO3-] * H / Ka1
+```
+
+Both tracked totals remain authoritative. The two constraints generally
+require different species totals at a forced pH. At the upper boundary,
+the caches preserve carbonate alkalinity, so the species may imply more DIC
+than is tracked. This also applies to source water with zero DIC and positive
+alkalinity. Carbon budgets use tracked DIC. Hourly gas exchange reads
+the solver's derived CO₂ at the boundary.
+
+The hourly chemistry stage emits `carbonate:boundary_dic_residual_mg_c`
+and `carbonate:boundary_alk_residual_meq` at either boundary. Both residuals
+are species-implied total minus tracked total and belong to diagnostics.
+The same record includes the pH and tracked DIC and alkalinity. Other
+resolve calls update caches without emitting this boundary budget record.
+A source-water profile that hits a clamp fails validation except for the
+buffered zero-DIC compatibility case.
 
 ### Cached field projection
 
@@ -129,11 +173,11 @@ After each solve:
 3. The hourly chemistry step remains responsible for biological DIC deltas from respiration and photosynthesis.
 4. After all same-hour DIC/alkalinity mutations are applied, one shared carbonate resolve helper computes speciation and overwrites the derived caches (`ph`, `bicarbonate_mg_total`).
 5. NH3 speciation, shrimp stress, events, snapshots, and display helpers read the derived outputs but do not mutate them directly.
-6. Future CO2 gas exchange plugs in as another DIC delta immediately before the carbonate solve. It does not become a separate persisted pH state.
+6. Atmospheric CO₂ exchange and hourly light/respiration terms adjust DIC before the hourly resolve.
 
 Ownership boundary:
 
-- Authoritative mutators: water changes, startup materialization, nitrification, respiration/photosynthesis, and future gas-exchange/CO2-injection logic.
+- Authoritative mutators: water changes, startup materialization, nitrification, respiration/photosynthesis, and gas exchange.
 - Derived-only readers: NH3 logic, warnings/events, UI snapshots, TDS/conductivity estimates, and debugging tools.
 
 ## Stability And Precision Expectations
@@ -151,7 +195,6 @@ Ownership boundary:
 
 ## Intentionally Excluded In The First Pass
 
-- atmospheric `pCO2` forcing or Henry-law gas exchange
 - CO2 injection hardware
 - borate, phosphate, humic, or other non-carbonate buffers
 - precipitation/dissolution of carbonate minerals

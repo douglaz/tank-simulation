@@ -1029,7 +1029,7 @@ fn normalize_loaded_shrimp_reproduction_state(state: &mut TankState, source_sche
     state.animal.repair_egg_cohort_counts_for_load();
     // An empty stage may still carry its last timer at a tick boundary.
     // Entrants reset it. Preserve the saved bits for current-schema replay.
-    if source_schema_version < 15 {
+    if source_schema_version < 14 {
         for stage in [
             &mut state.animal.adult,
             &mut state.animal.sub_adult,
@@ -1069,9 +1069,10 @@ fn reconcile_stability_tracker(
         || has_unseeded_legacy_stability_tracker(source_schema_version, state)
     {
         state.reseed_stability_tracker();
-    } else if carbonate_cache_normalized {
-        // Avoid a fake load-time chemistry swing when we repaired stale
-        // cached pH/bicarbonate fields from the canonical carbonate inputs.
+    } else if carbonate_cache_normalized && !matches!(source_schema_version, 14 | 15) {
+        // Repair stale-cache baselines where that was already part of loading.
+        // Phase A saves keep their measured history if their carbonate caches
+        // move under the new upper boundary.
         state.stability_tracker.prev_ph = state.water.ph;
     }
 }

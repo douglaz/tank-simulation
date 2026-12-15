@@ -78,10 +78,13 @@ rising NO₃⁻) rather than the maturity index.
 
 | Checkpoint | TAN (mg N/L) | NO₂⁻ (mg N/L) | NO₃⁻ (mg N/L) | pH |
 |------------|-------------|---------------|---------------|-----|
-| Week 2 | 0.0 – 15.0 | 0.0 – 5.0 | 0.0 – 15.0 | 6.5 – 8.5 |
-| Week 4 | 0.0 – 10.0 | 0.0 – 10.0 | 0.5 – 25.0 | 6.5 – 8.5 |
-| Week 6 | 0.0 – 3.0 | 0.0 – 3.0 | 2.0 – 40.0 | 6.5 – 8.5 |
-| Week 8 | 0.0 – 2.0 | 0.0 – 2.0 | 5.0 – 60.0 | 6.5 – 8.5 |
+| Week 2 | 0.0 – 15.0 | 0.0 – 5.0 | 0.0 – 15.0 | 6.5 – 9.0 |
+| Week 4 | 0.0 – 10.0 | 0.0 – 10.0 | 0.5 – 25.0 | 6.5 – 9.0 |
+| Week 6 | 0.0 – 3.0 | 0.0 – 3.0 | 2.0 – 40.0 | 6.5 – 9.0 |
+| Week 8 | 0.0 – 2.0 | 0.0 – 2.0 | 5.0 – 60.0 | 6.5 – 9.0 |
+
+The same pH envelope applies at all four checkpoints and uses the general freshwater
+pH range in U.S. EPA (1986), *Quality Criteria for Water*, EPA 440/5-86-001.
 
 ### Test cross-reference
 
@@ -160,18 +163,21 @@ is a well-documented phenomenon in planted aquaria.
 - Stumm, W. & Morgan, J.J. (1996). *Aquatic Chemistry*, 3rd ed.
   Wiley-Interscience. Chapter 4: Carbonate system.
 
+- Wurts, W.A. & Durborow, R.M. (1992). *Interactions of pH, Carbon Dioxide,
+  Alkalinity and Hardness in Fish Ponds*. SRAC Publication 464.
+
 ### Expected qualitative outcome
 
 A high-productivity planted tank with 30 g total plant biomass, 12h/12h
 photoperiod, moderate buffering, and no mechanical aeration:
 
 1. End-of-light pH exceeds end-of-dark pH every cycle.
-2. pH swing amplitude (max light pH − min dark pH) is 0.2–1.0 units.
+2. pH swing amplitude (max light pH − min dark pH) is 0.2–2.0 units.
 
 ### Confidence: **high**
 
 The photosynthesis/respiration CO₂ flux is a direct consequence of plant
-metabolism and the carbonate equilibrium. The 0.2–1.0 range covers
+metabolism and the carbonate equilibrium. The 0.2–2.0 range covers
 heavily planted tanks with strong biological turnover but still plausible
 buffering.
 
@@ -180,7 +186,7 @@ buffering.
 | Metric | Bound | Justification |
 |--------|-------|---------------|
 | Light pH > dark pH | every sampled cycle from day 2 onward | photosynthetic CO₂ draw is obligate |
-| Swing amplitude | 0.2 – 1.0 units | planted-tank literature envelope for pronounced but still plausible diurnal chemistry |
+| Swing amplitude | 0.2 – 2.0 units | SRAC 464 describes pronounced daily pH variation in productive freshwater; the lower bound still requires a detectable signal |
 
 ### Test cross-reference
 

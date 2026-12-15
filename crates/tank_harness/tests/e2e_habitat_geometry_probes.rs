@@ -315,9 +315,13 @@ fn run_probe_biofilter_scaling_bigger_media_higher_capacity_lower_reduced_n_with
         state.water.ammonia_total_mg_n_total = INITIAL_TAN_MG_N_PER_L * volume_l;
         // This probe isolates media area while nutrients are available.
         state.water.phosphate_mg_p_total = 2.0 * volume_l;
-        state.water.dissolved_oxygen_mg_total = 8.5 * volume_l;
-        state.water.alkalinity_meq_total = 8.0 * volume_l;
-        state.water.dissolved_inorganic_carbon_mg_c_total = 35.0 * volume_l;
+        // Supply enough dissolved oxygen for the TAN pulse while holding
+        // atmospheric exchange off to isolate media area from CO₂ stripping.
+        state.water.dissolved_oxygen_mg_total = 25.0 * volume_l;
+        state.water.alkalinity_meq_total = 3.0 * volume_l;
+        state.water.dissolved_inorganic_carbon_mg_c_total = 50.0 * volume_l;
+        state.process_params.reaeration_kla_base = 0.0;
+        state.process_params.aeration_kla_boost = 0.0;
         resolve_carbonate_state(&mut state.water, volume_l);
 
         state.hardware.filter.enabled = true;
@@ -326,8 +330,7 @@ fn run_probe_biofilter_scaling_bigger_media_higher_capacity_lower_reduced_n_with
         state.hardware.filter.cleanliness_index = 1.0;
         state.filter_state.clogging_index = 0.0;
         state.filter_state.biofilter_maturity_index = INITIAL_CAPACITY_FRACTION;
-        state.hardware.aeration.enabled = true;
-        state.hardware.aeration.intensity = 0.5;
+        state.hardware.aeration.enabled = false;
         state.hardware.light.enabled = false;
         state.plant_guilds.clear();
         state.algae.set_periphyton_total(0.0);
