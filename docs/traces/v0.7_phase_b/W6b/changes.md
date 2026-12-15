@@ -41,6 +41,13 @@ continues to isolate clutch resolution.
 | Thermal probe warm windows | 8.6 | 9.0 | EPA 440/5-86-001 supports the same freshwater pH bound for the matched warm arm; temperature is the independent contrast. |
 | Harness doctest week 1 | 8.5 | 9.0 | EPA 440/5-86-001 supports the upper bound for this early-cycle freshwater example. |
 
+The maintenance check applies the pH maximum to the tracked carbonate totals
+at all four VS01 checkpoints and the breeding and thermal windows. The
+breeding fixtures start with the alkalinity and DIC of their replenishment
+water. The medium-planted probe cycles without shrimp, refreshes source
+water before its post-cycle check, and then stocks the colony. The doctest
+demonstrates the storage pH range and harness interface.
+
 The supplemental media-area fixture keeps aeration and atmospheric exchange
 off with enough initial O₂ for its TAN pulse, and starts from DIC and
 alkalinity inside the solver's range. The test continues to compare

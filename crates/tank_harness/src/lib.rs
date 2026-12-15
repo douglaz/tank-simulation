@@ -73,6 +73,7 @@ pub struct Checkpoint {
 #[derive(Debug, Clone, Default)]
 pub struct Envelope {
     pub ph_bounds: Option<(f64, f64)>,
+    pub check_carbonate_ceiling: bool,
     pub temperature_c_bounds: Option<(f64, f64)>,
     pub tan_mg_n_per_l_bounds: Option<(f64, f64)>,
     pub nitrite_mg_n_per_l_bounds: Option<(f64, f64)>,
@@ -94,6 +95,15 @@ pub struct Envelope {
 impl Envelope {
     pub fn ph(mut self, min: f64, max: f64) -> Self {
         self.ph_bounds = Some((min, max));
+        self.check_carbonate_ceiling = false;
+        self
+    }
+
+    /// Check the pH range and test the canonical DIC when the upper bound
+    /// coincides with the storage ceiling.
+    pub fn carbonate_ph(mut self, min: f64, max: f64) -> Self {
+        self.ph_bounds = Some((min, max));
+        self.check_carbonate_ceiling = true;
         self
     }
 
@@ -564,7 +574,8 @@ impl HarnessRun {
         let day = state.environment.day;
         let hour = state.environment.hour_of_day;
 
-        let violations = envelope.check(&snap);
+        let mut violations = envelope.check(&snap);
+        violations.extend(carbonate_ceiling_violation(state, &snap, envelope));
         for v in &violations {
             self.failures.push(AssertionFailure {
                 checkpoint_label: label.to_owned(),
@@ -808,6 +819,37 @@ fn non_finite_label(value: f64) -> &'static str {
     } else {
         "inf"
     }
+}
+
+fn carbonate_ceiling_violation(
+    state: &TankState,
+    snap: &TankSnapshot,
+    envelope: &Envelope,
+) -> Option<String> {
+    use tank_core::systems::chemistry::{solve_carbonate_equilibrium, CARBONATE_PH_MAX};
+
+    let (_, max) = envelope.ph_bounds?;
+    if !envelope.check_carbonate_ceiling || max != CARBONATE_PH_MAX || snap.ph != max {
+        return None;
+    }
+
+    // The upper projection preserves alkalinity. At that fixed alkalinity,
+    // less DIC than the projection requires implies a pH above the ceiling.
+    let water = &state.water;
+    let tracked_dic_mg_c = water.dissolved_inorganic_carbon_mg_c_total;
+    let eq = solve_carbonate_equilibrium(
+        tracked_dic_mg_c,
+        water.alkalinity_meq_total,
+        water.temperature_c,
+        snap.water_volume_l,
+    );
+    let minimum_dic_mg_c = (eq.co2_aq_mmol_per_l + eq.hco3_mmol_per_l + eq.co3_mmol_per_l)
+        * 12.0
+        * snap.water_volume_l;
+    let tolerance_mg_c = (1e-9 * minimum_dic_mg_c).max(1e-12);
+    (minimum_dic_mg_c - tracked_dic_mg_c > tolerance_mg_c).then(|| {
+        format!("pH exceeds {max:.1}: DIC {tracked_dic_mg_c:.6} mg C is below the carbonate requirement of {minimum_dic_mg_c:.6} mg C")
+    })
 }
 
 fn check_f64_bounds(
