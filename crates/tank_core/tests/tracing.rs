@@ -305,6 +305,19 @@ fn feed_action_shows_detritus_increase_in_trace() -> Result<(), tank_core::SimEr
 
     assert!((feed.delta_for("detritus.particulate.n_mg") - 160.0 / 1.16).abs() < 1e-12);
     assert!((feed.delta_for("detritus.particulate.c_mg") - 1000.0 / 1.16).abs() < 1e-12);
+    assert_eq!(
+        feed.try_delta_for("detritus.particulate.p_mg").unwrap(),
+        13.8
+    );
+    for pool in [
+        "animal.adult.reserve.p_mg",
+        "animal.sub_adult.reserve.p_mg",
+        "animal.juvenile.reserve.p_mg",
+        "microfauna.reserve.p_mg",
+        "detritus.fine.p_mg",
+    ] {
+        assert_eq!(feed.try_delta_for(pool).unwrap(), 0.0);
+    }
     // Feed adds to particulate detritus
     let detritus_delta = feed.delta_for("detritus.particulate_g");
     assert!(
