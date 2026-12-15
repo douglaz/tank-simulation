@@ -39,7 +39,7 @@ fn phosphate_series_closes_after_feed() -> Result<(), SimError> {
 #[test]
 fn calibration_matches_phase_b_report() {
     let mut expected: Value = serde_json::from_str(include_str!(
-        "../../../docs/traces/v0.7_phase_b/W3b/calibration_report.json"
+        "../../../docs/traces/v0.7_phase_b/W4/calibration_report.json"
     ))
     .unwrap();
     normalize_report_metadata(&mut expected);

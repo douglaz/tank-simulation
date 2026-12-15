@@ -1,0 +1,75 @@
+use crate::{OrganicMass, WaterState, MG_N_PER_MEQ_AMMONIA};
+
+pub(crate) struct FoodPartition {
+    pub assimilation: f64,
+    pub respiration: f64,
+    pub excretion: f64,
+    pub growth: f64,
+    pub o2_per_mg_c: f64,
+}
+
+pub(crate) struct FoodRouting {
+    pub retained: OrganicMass,
+    pub oxygen_demand_mg: f64,
+    pub oxygen_consumed_mg: f64,
+    pub oxygen_support: f64,
+}
+
+impl Default for FoodRouting {
+    fn default() -> Self {
+        Self {
+            retained: OrganicMass::default(),
+            oxygen_demand_mg: 0.0,
+            oxygen_consumed_mg: 0.0,
+            oxygen_support: 1.0,
+        }
+    }
+}
+
+/// Limit the assimilable ration by the oxygen needed to respire it. The
+/// surplus returns to fine detritus as an intact share of the ingested N/C/P.
+pub(crate) fn route_food(
+    water: &mut WaterState,
+    fine_detritus: &mut OrganicMass,
+    consumed: OrganicMass,
+    partition: FoodPartition,
+) -> FoodRouting {
+    let assimilable = consumed.scale(partition.assimilation);
+    let oxygen_demand_mg = assimilable.c_mg * partition.respiration * partition.o2_per_mg_c;
+    let oxygen_consumed_mg = water
+        .dissolved_oxygen_mg_total
+        .max(0.0)
+        .min(oxygen_demand_mg);
+    let oxygen_support = if oxygen_demand_mg > 0.0 {
+        oxygen_consumed_mg / oxygen_demand_mg
+    } else {
+        1.0
+    };
+    let assimilated = assimilable.scale(oxygen_support);
+    *fine_detritus +=
+        consumed.scale(1.0 - partition.assimilation) + assimilable.scale(1.0 - oxygen_support);
+    let retained = assimilated.scale(partition.growth);
+
+    let excreted_n_mg = assimilated.n_mg * partition.excretion;
+    water.ammonia_total_mg_n_total += excreted_n_mg;
+    water.alkalinity_meq_total += excreted_n_mg / MG_N_PER_MEQ_AMMONIA;
+    water.dissolved_organic_carbon_mg_c_total += assimilated.c_mg * partition.excretion;
+
+    let respired_n_mg = assimilated.n_mg * partition.respiration;
+    water.ammonia_total_mg_n_total += respired_n_mg;
+    water.alkalinity_meq_total += respired_n_mg / MG_N_PER_MEQ_AMMONIA;
+    water.dissolved_inorganic_carbon_mg_c_total += assimilated.c_mg * partition.respiration;
+    water.dissolved_oxygen_mg_total =
+        (water.dissolved_oxygen_mg_total - oxygen_consumed_mg).max(0.0);
+
+    // P is not oxidized for energy. Mineralize the assimilated share that
+    // was not retained, including P in respired food.
+    water.phosphate_mg_p_total += assimilated.p_mg - retained.p_mg;
+
+    FoodRouting {
+        retained,
+        oxygen_demand_mg,
+        oxygen_consumed_mg,
+        oxygen_support,
+    }
+}

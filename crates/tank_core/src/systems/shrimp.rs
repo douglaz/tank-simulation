@@ -1,8 +1,9 @@
+use super::consumer::{route_food, FoodPartition, FoodRouting};
 use crate::systems::chemistry::{compute_nh3_mg_n_per_l, resolve_carbonate_state};
 use crate::types::{
     algae_detrital_mass_g, EggCohort, EventCause, EventKind, EventSeverity, HabitatKind,
     OrganicMass, ShrimpRuntimeParams, TankState, ADULT_SHRIMP_BIOMASS_G, JUVENILE_SHRIMP_BIOMASS_G,
-    MG_N_PER_MEQ_AMMONIA, SUB_ADULT_SHRIMP_BIOMASS_G,
+    SUB_ADULT_SHRIMP_BIOMASS_G,
 };
 const ROUTING_MASS_ASSERT_TOLERANCE_G: f64 = 1e-12;
 const DEATH_DETRITUS_FRACTION_TOLERANCE: f64 = 1e-9;
@@ -175,23 +176,23 @@ pub fn step_hourly_shrimp_stress(state: &mut TankState) {
 /// egg development/hatching -> juvenile recruitment (two-stage) ->
 /// mortality -> events.
 pub fn step_daily_shrimp(state: &mut TankState) {
-    step_daily_shrimp_with_oxygen(state);
+    step_daily_shrimp_with_feeding_budget(state);
 }
 
-/// Return actual respiratory O2 consumption in mg before any later stage runs.
-pub(crate) fn step_daily_shrimp_with_oxygen(state: &mut TankState) -> f64 {
+/// Return the feeding-stage oxygen budget before any later stage runs.
+pub(crate) fn step_daily_shrimp_with_feeding_budget(state: &mut TankState) -> FoodRouting {
     if state.animal.total_count() == 0 && state.animal.berried_females_count == 0 {
         reset_hourly_accumulators(state);
-        return 0.0;
+        return FoodRouting::default();
     }
 
     let volume_l = state.water_volume_l();
     if volume_l <= f64::EPSILON {
         reset_hourly_accumulators(state);
-        return 0.0;
+        return FoodRouting::default();
     }
 
-    let oxygen_mg = shrimp_feeding(state);
+    let feeding = shrimp_feeding(state);
     refresh_carbonate_state(state);
     update_condition(state);
     update_molt_stress(state);
@@ -207,7 +208,7 @@ pub(crate) fn step_daily_shrimp_with_oxygen(state: &mut TankState) -> f64 {
     emit_molt_stress_warning(state);
 
     reset_hourly_accumulators(state);
-    oxygen_mg
+    feeding
 }
 
 /// Updates the stability tracker at the end of each daily cycle.
@@ -282,12 +283,12 @@ fn shrimp_periphyton_accessibility(substrate_surface_access: f64, kind: HabitatK
     }
 }
 
-fn shrimp_feeding(state: &mut TankState) -> f64 {
+fn shrimp_feeding(state: &mut TankState) -> FoodRouting {
     let total_feeding_units = state.animal.feeding_units();
 
     if total_feeding_units <= f64::EPSILON {
         state.animal.daily_food_consumed_g = 0.0;
-        return 0.0;
+        return FoodRouting::default();
     }
 
     let rate = state
@@ -350,72 +351,23 @@ fn shrimp_feeding(state: &mut TankState) -> f64 {
 /// - respired C -> dissolved_inorganic_carbon_mg_c_total (DIC)
 /// - respired -> O2 demand (dissolved_oxygen_mg_total)
 /// - retained -> per-stage reserve_g (organic matter grams, proportional to feeding weight)
-fn route_consumed_food(state: &mut TankState, consumed: OrganicMass) -> f64 {
-    if consumed == OrganicMass::default() {
-        return 0.0;
-    }
-
+fn route_consumed_food(state: &mut TankState, consumed: OrganicMass) -> FoodRouting {
     let params = &state.process_params;
-    let ae = params.shrimp_assimilation_efficiency;
-    let fecal_fraction = 1.0 - ae;
-    let resp_frac = params.shrimp_respiration_fraction_of_assimilated;
-    let excr_frac = params.shrimp_excretion_fraction_of_assimilated;
-    let growth_frac = params.shrimp_growth_fraction_of_assimilated;
-    let o2_per_c = params.shrimp_o2_per_mg_c_respired;
-
-    // ── Feces: unassimilated share -> fine detritus ──
-    state.detritus.fine_detritus += consumed.scale(fecal_fraction);
-
-    // ── Assimilated share ──
-    let assimilated_n_mg = consumed.n_mg * ae;
-    let assimilated_c_mg = consumed.c_mg * ae;
-    let assimilated_p_mg = consumed.p_mg * ae;
-
-    // ── Excretion: TAN + DOC ──
-    let excreted_n_mg = assimilated_n_mg * excr_frac;
-    state.water.ammonia_total_mg_n_total += excreted_n_mg;
-    state.water.alkalinity_meq_total += excreted_n_mg / MG_N_PER_MEQ_AMMONIA;
-
-    let excreted_c_mg = assimilated_c_mg * excr_frac;
-    state.water.dissolved_organic_carbon_mg_c_total += excreted_c_mg;
-
-    // ── Respiration: O2 demand + DIC ──
-    let target_respired_c_mg = assimilated_c_mg * resp_frac;
-    let o2_demand_mg = target_respired_c_mg * o2_per_c;
-    let actual_o2_consumed_mg = state
-        .water
-        .dissolved_oxygen_mg_total
-        .max(0.0)
-        .min(o2_demand_mg);
-    let respiration_scale = if o2_demand_mg > f64::EPSILON {
-        actual_o2_consumed_mg / o2_demand_mg
-    } else {
-        1.0
+    let partition = FoodPartition {
+        assimilation: params.shrimp_assimilation_efficiency,
+        respiration: params.shrimp_respiration_fraction_of_assimilated,
+        excretion: params.shrimp_excretion_fraction_of_assimilated,
+        growth: params.shrimp_growth_fraction_of_assimilated,
+        o2_per_mg_c: params.shrimp_o2_per_mg_c_respired,
     };
-    let respired_c_mg = target_respired_c_mg * respiration_scale;
-    state.water.dissolved_inorganic_carbon_mg_c_total += respired_c_mg;
-    state.water.dissolved_oxygen_mg_total =
-        (state.water.dissolved_oxygen_mg_total - actual_o2_consumed_mg).max(0.0);
-
-    let target_respired_n_mg = assimilated_n_mg * resp_frac;
-    let respired_n_mg = target_respired_n_mg * respiration_scale;
-    state.water.ammonia_total_mg_n_total += respired_n_mg;
-    state.water.alkalinity_meq_total += respired_n_mg / MG_N_PER_MEQ_AMMONIA;
-
-    // ── Retained: per-stage reserve ──
-    let retained_n_mg = assimilated_n_mg * growth_frac + (target_respired_n_mg - respired_n_mg);
-    let retained_c_mg = assimilated_c_mg * growth_frac + (target_respired_c_mg - respired_c_mg);
-    let retained = OrganicMass {
-        n_mg: retained_n_mg,
-        c_mg: retained_c_mg,
-        p_mg: assimilated_p_mg * growth_frac,
-    };
-    // Phosphorus is not oxidized for energy. Mineralize the assimilated
-    // portion that was not retained, including P in respired food.
-    state.water.phosphate_mg_p_total += assimilated_p_mg - retained.p_mg;
-
-    state.animal.add_reserve_by_feeding_units(retained);
-    actual_o2_consumed_mg
+    let routing = route_food(
+        &mut state.water,
+        &mut state.detritus.fine_detritus,
+        consumed,
+        partition,
+    );
+    state.animal.add_reserve_by_feeding_units(routing.retained);
+    routing
 }
 
 fn update_condition(state: &mut TankState) {
@@ -2001,7 +1953,7 @@ mod tests {
         compute_effective_nitrite_hazard, compute_mortality_probabilities, compute_nh3_mg_n_per_l,
         refresh_carbonate_state, route_consumed_food, shrimp_feeding, shrimp_grazing_access_factor,
         shrimp_target_food_route_g, step_daily_shrimp, step_hourly_shrimp_stress,
-        temp_condition_factor, update_condition, update_molt_stress, MG_N_PER_MEQ_AMMONIA,
+        temp_condition_factor, update_condition, update_molt_stress,
     };
     use crate::{algae_detrital_mass_g, SimSeed, TankState, WaterState};
 
@@ -2263,65 +2215,6 @@ mod tests {
         assert!(
             low_weight.animal.adult.condition_index > high_weight.animal.adult.condition_index,
             "raising the named hourly stress penalty weight should lower condition under the same accumulated stress"
-        );
-    }
-
-    #[test]
-    fn oxygen_limited_respiration_scales_dissolved_fluxes_and_retains_shortfall() {
-        let mut state = TankState::new(SimSeed(10_002));
-        state.water.dissolved_oxygen_mg_total = 10.0;
-        state.water.ammonia_total_mg_n_total = 0.0;
-        state.water.alkalinity_meq_total = 0.0;
-        state.water.dissolved_organic_carbon_mg_c_total = 0.0;
-        state.water.dissolved_inorganic_carbon_mg_c_total = 0.0;
-        state.animal.adult.reserve = Default::default();
-
-        let consumed_n_mg = 16.0;
-        let consumed_c_mg = 100.0;
-        let params = &state.process_params;
-        let ae = params.shrimp_assimilation_efficiency;
-        let excr_frac = params.shrimp_excretion_fraction_of_assimilated;
-        let growth_frac = params.shrimp_growth_fraction_of_assimilated;
-        let resp_frac = params.shrimp_respiration_fraction_of_assimilated;
-        let assimilated_n_mg = consumed_n_mg * ae;
-        let assimilated_c_mg = consumed_c_mg * ae;
-        let target_respired_n_mg = assimilated_n_mg * resp_frac;
-        let target_respired_c_mg = assimilated_c_mg * resp_frac;
-        let o2_demand_mg = target_respired_c_mg * params.shrimp_o2_per_mg_c_respired;
-        let respiration_scale = state.water.dissolved_oxygen_mg_total / o2_demand_mg;
-
-        // Route with all feeding weight going to adults (no sub-adults or juveniles).
-        state.animal.adult.count = 1;
-        route_consumed_food(
-            &mut state,
-            crate::OrganicMass::from_nc(consumed_n_mg, consumed_c_mg),
-        );
-
-        assert_close(state.water.dissolved_oxygen_mg_total, 0.0, 1e-12);
-        assert_close(
-            state.water.dissolved_inorganic_carbon_mg_c_total,
-            target_respired_c_mg * respiration_scale,
-            1e-12,
-        );
-        assert_close(
-            state.water.ammonia_total_mg_n_total,
-            assimilated_n_mg * excr_frac + target_respired_n_mg * respiration_scale,
-            1e-12,
-        );
-        assert_close(
-            state.water.alkalinity_meq_total,
-            (assimilated_n_mg * excr_frac + target_respired_n_mg * respiration_scale)
-                / MG_N_PER_MEQ_AMMONIA,
-            1e-12,
-        );
-        assert_close(
-            state.animal.adult.reserve_g(),
-            (assimilated_n_mg * growth_frac
-                + (target_respired_n_mg - target_respired_n_mg * respiration_scale)
-                + assimilated_c_mg * growth_frac
-                + (target_respired_c_mg - target_respired_c_mg * respiration_scale))
-                / 1000.0,
-            1e-12,
         );
     }
 

@@ -94,6 +94,22 @@ impl StageTrace {
         }
     }
 
+    fn record_feeding(&mut self, feeding: systems::consumer::FoodRouting) {
+        self.oxygen_consumed_mg = Some(feeding.oxygen_consumed_mg);
+        if feeding.oxygen_demand_mg > 0.0 {
+            self.metric_with_unit(
+                "feeding:oxygen_demand_mg",
+                feeding.oxygen_demand_mg,
+                BudgetMetricUnit::Milligrams,
+            );
+            self.metric_with_unit(
+                "feeding:oxygen_support",
+                feeding.oxygen_support,
+                BudgetMetricUnit::Unitless,
+            );
+        }
+    }
+
     fn is_enabled(&self) -> bool {
         self.enabled
     }
@@ -709,8 +725,8 @@ impl Engine {
             systems::algae_growth::step_daily_algae(&mut engine.state);
         });
         self.maybe_record_stage(ctx, "system:daily_microfauna", |engine, stage_trace| {
-            stage_trace.oxygen_consumed_mg = Some(
-                systems::microfauna::step_daily_microfauna_with_oxygen(&mut engine.state),
+            stage_trace.record_feeding(
+                systems::microfauna::step_daily_microfauna_with_feeding_budget(&mut engine.state),
             );
         });
 
@@ -740,7 +756,7 @@ impl Engine {
         });
 
         self.maybe_record_stage(ctx, "system:daily_shrimp", |engine, stage_trace| {
-            stage_trace.oxygen_consumed_mg = Some(systems::shrimp::step_daily_shrimp_with_oxygen(
+            stage_trace.record_feeding(systems::shrimp::step_daily_shrimp_with_feeding_budget(
                 &mut engine.state,
             ));
         });

@@ -808,3 +808,49 @@ fn migrated_colony_funds_hatch_and_promotion_under_the_guard() -> Result<(), Sim
     }
     Ok(())
 }
+
+#[test]
+fn hypoxia_depresses_growth() {
+    let mut initial = breeder();
+    initial.animal.adult.count = 0;
+    initial.animal.juvenile.count = 2;
+    initial.animal.juvenile.maturation_accum = 1.0;
+    initial.algae.set_periphyton_total(8.0);
+    initial.detritus.fine_detritus = OrganicMass::feed(10.0, &initial.process_params);
+    initial.microfauna.population_index = 0.01;
+    initial.microfauna.reserve = OrganicMass::default();
+    initial
+        .process_params
+        .shrimp_periphyton_grazing_g_per_shrimp_per_day = 3.0;
+
+    let run = |step: fn(&mut TankState), oxygen_mg| {
+        let mut state = initial.clone();
+        state.water.dissolved_oxygen_mg_total = oxygen_mg;
+        let before = state.clone();
+        step(&mut state);
+        closed(&before, &state);
+        state
+    };
+
+    let normoxic = run(systems::shrimp::step_daily_shrimp, 200.0);
+    let hypoxic = run(systems::shrimp::step_daily_shrimp, 0.01);
+    assert_eq!(normoxic.animal.sub_adult.count, 1);
+    assert_eq!(hypoxic.animal.sub_adult.count, 0);
+    assert!(normoxic.animal.total_reserve_g() > hypoxic.animal.total_reserve_g());
+    assert!(hypoxic.animal.total_reserve_g() > 0.0);
+    assert!(hypoxic.detritus.fine_detritus.p_mg > normoxic.detritus.fine_detritus.p_mg);
+
+    let normoxic = run(systems::microfauna::step_daily_microfauna, 200.0);
+    let hypoxic = run(systems::microfauna::step_daily_microfauna, 0.01);
+    let anoxic = run(systems::microfauna::step_daily_microfauna, 0.0);
+    assert!(normoxic.microfauna.reserve_g() > hypoxic.microfauna.reserve_g());
+    assert!(hypoxic.microfauna.reserve_g() > 0.0);
+    assert!(normoxic.microfauna.population_index > hypoxic.microfauna.population_index);
+    assert!(hypoxic.microfauna.population_index > initial.microfauna.population_index);
+    assert_eq!(anoxic.microfauna.reserve, OrganicMass::default());
+    assert_eq!(
+        anoxic.microfauna.population_index,
+        initial.microfauna.population_index
+    );
+    assert!(hypoxic.detritus.fine_detritus.p_mg > normoxic.detritus.fine_detritus.p_mg);
+}
