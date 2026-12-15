@@ -1,5 +1,6 @@
 pub mod algae_growth;
 pub mod chemistry;
+pub(crate) mod consumer;
 pub mod dissolved_oxygen;
 pub mod events;
 pub mod light;

@@ -1,4 +1,5 @@
-use crate::types::{AlgaeState, HabitatKind, OrganicMass, TankState, MG_N_PER_MEQ_AMMONIA};
+use super::consumer::{route_food, FoodPartition, FoodRouting};
+use crate::types::{AlgaeState, HabitatKind, OrganicMass, TankState};
 
 /// Stoichiometric O2:C for organic matter oxidation (32/12 ≈ 2.67).
 pub(crate) const MICROFAUNA_O2_PER_MG_C_RESPIRED: f64 = 2.67;
@@ -18,14 +19,14 @@ pub(crate) const MICROFAUNA_DETRITUS_DAILY_FRACTION: f64 = 0.01;
 /// - respiration → DIC (C) + O2 demand
 /// - retained → microfauna.reserve_g()
 pub fn step_daily_microfauna(state: &mut TankState) {
-    step_daily_microfauna_with_oxygen(state);
+    step_daily_microfauna_with_feeding_budget(state);
 }
 
-/// Return actual respiratory O2 consumption in mg before any later stage runs.
-pub(crate) fn step_daily_microfauna_with_oxygen(state: &mut TankState) -> f64 {
+/// Return the feeding-stage oxygen budget before any later stage runs.
+pub(crate) fn step_daily_microfauna_with_feeding_budget(state: &mut TankState) -> FoodRouting {
     let volume_l = state.water_volume_l();
     if volume_l <= f64::EPSILON {
-        return 0.0;
+        return FoodRouting::default();
     }
 
     let pp = &state.process_params;
@@ -49,19 +50,14 @@ pub(crate) fn step_daily_microfauna_with_oxygen(state: &mut TankState) -> f64 {
     // Population target: grows with resources, declines with shrimp pressure
     let growth_target = resource_availability * (1.0 - 0.6 * shrimp_pressure);
     let smoothing = pp.microfauna_population_smoothing;
-    state.microfauna.population_index = (state.microfauna.population_index
-        + smoothing * (growth_target - state.microfauna.population_index))
-        .clamp(0.0, 1.0);
-
-    // Grazing pressure reflects population and available food
-    state.microfauna.grazing_pressure_index =
-        (state.microfauna.population_index * resource_availability.sqrt()).clamp(0.0, 1.0);
+    let population_before = state.microfauna.population_index;
+    let candidate_population =
+        (population_before + smoothing * (growth_target - population_before)).clamp(0.0, 1.0);
 
     // Microfauna graze accessible surface biofilm first. Filter-internal biofilm
     // remains partially protected, which keeps habitat differentiation visible
     // without introducing species-level grazer state.
-    let consumption_fraction =
-        pp.microfauna_periphyton_consumption * state.microfauna.population_index;
+    let consumption_fraction = pp.microfauna_periphyton_consumption * candidate_population;
     let requested_periphyton = state.algae.periphyton_biomass_g * consumption_fraction;
     let substrate_surface_access =
         0.6 + 0.4 * state.avg_substrate_index(|layer| layer.grazing_surface_index);
@@ -74,9 +70,21 @@ pub(crate) fn step_daily_microfauna_with_oxygen(state: &mut TankState) -> f64 {
     let detritus = state
         .detritus
         .fine_detritus
-        .take_fraction(MICROFAUNA_DETRITUS_DAILY_FRACTION * state.microfauna.population_index);
+        .take_fraction(MICROFAUNA_DETRITUS_DAILY_FRACTION * candidate_population);
     let consumed = OrganicMass::algae(periphyton_consumed) + detritus;
-    route_consumed_food(state, consumed)
+    let feeding = route_consumed_food(state, consumed);
+
+    // Food-supported population increases require respiration. Resource-
+    // driven declines proceed even when the remaining oxygen is insufficient.
+    state.microfauna.population_index =
+        if feeding.oxygen_support < 1.0 && candidate_population > population_before {
+            population_before + (candidate_population - population_before) * feeding.oxygen_support
+        } else {
+            candidate_population
+        };
+    state.microfauna.grazing_pressure_index =
+        (state.microfauna.population_index * resource_availability.sqrt()).clamp(0.0, 1.0);
+    feeding
 }
 
 /// Route consumed food through the consumer routing contract.
@@ -88,71 +96,23 @@ pub(crate) fn step_daily_microfauna_with_oxygen(state: &mut TankState) -> f64 {
 /// - respired C → dissolved_inorganic_carbon_mg_c_total (DIC)
 /// - respired → O2 demand (dissolved_oxygen_mg_total)
 /// - retained → microfauna.reserve_g() (organic matter grams)
-fn route_consumed_food(state: &mut TankState, consumed: OrganicMass) -> f64 {
-    if consumed == OrganicMass::default() {
-        return 0.0;
-    }
-
+fn route_consumed_food(state: &mut TankState, consumed: OrganicMass) -> FoodRouting {
     let params = &state.process_params;
-    let ae = params.microfauna_assimilation_efficiency;
-    let fecal_fraction = 1.0 - ae;
-    let resp_frac = params.microfauna_respiration_fraction_of_assimilated;
-    let excr_frac = params.microfauna_excretion_fraction_of_assimilated;
-    let growth_frac = params.microfauna_growth_fraction_of_assimilated;
-
-    // ── Feces: unassimilated share → fine detritus ──
-    state.detritus.fine_detritus += consumed.scale(fecal_fraction);
-
-    // ── Assimilated share ──
-    let assimilated_n_mg = consumed.n_mg * ae;
-    let assimilated_c_mg = consumed.c_mg * ae;
-    let assimilated_p_mg = consumed.p_mg * ae;
-
-    // ── Excretion: TAN + DOC ──
-    let excreted_n_mg = assimilated_n_mg * excr_frac;
-    state.water.ammonia_total_mg_n_total += excreted_n_mg;
-    state.water.alkalinity_meq_total += excreted_n_mg / MG_N_PER_MEQ_AMMONIA;
-
-    let excreted_c_mg = assimilated_c_mg * excr_frac;
-    state.water.dissolved_organic_carbon_mg_c_total += excreted_c_mg;
-
-    // ── Respiration: O2 demand + DIC ──
-    // O2-limited: only oxidize the share that available O2 can support.
-    let target_respired_c_mg = assimilated_c_mg * resp_frac;
-    let o2_demand_mg = target_respired_c_mg * MICROFAUNA_O2_PER_MG_C_RESPIRED;
-    let actual_o2_consumed_mg = state
-        .water
-        .dissolved_oxygen_mg_total
-        .max(0.0)
-        .min(o2_demand_mg);
-    let respiration_scale = if o2_demand_mg > f64::EPSILON {
-        actual_o2_consumed_mg / o2_demand_mg
-    } else {
-        1.0
+    let partition = FoodPartition {
+        assimilation: params.microfauna_assimilation_efficiency,
+        respiration: params.microfauna_respiration_fraction_of_assimilated,
+        excretion: params.microfauna_excretion_fraction_of_assimilated,
+        growth: params.microfauna_growth_fraction_of_assimilated,
+        o2_per_mg_c: MICROFAUNA_O2_PER_MG_C_RESPIRED,
     };
-    let respired_c_mg = target_respired_c_mg * respiration_scale;
-    state.water.dissolved_inorganic_carbon_mg_c_total += respired_c_mg;
-    state.water.dissolved_oxygen_mg_total =
-        (state.water.dissolved_oxygen_mg_total - actual_o2_consumed_mg).max(0.0);
-
-    let target_respired_n_mg = assimilated_n_mg * resp_frac;
-    let respired_n_mg = target_respired_n_mg * respiration_scale;
-    state.water.ammonia_total_mg_n_total += respired_n_mg;
-    state.water.alkalinity_meq_total += respired_n_mg / MG_N_PER_MEQ_AMMONIA;
-
-    // ── Retained: microfauna reserve ──
-    let retained_n_mg = assimilated_n_mg * growth_frac + (target_respired_n_mg - respired_n_mg);
-    let retained_c_mg = assimilated_c_mg * growth_frac + (target_respired_c_mg - respired_c_mg);
-    let retained = OrganicMass {
-        n_mg: retained_n_mg,
-        c_mg: retained_c_mg,
-        p_mg: assimilated_p_mg * growth_frac,
-    };
-    // Phosphorus is not oxidized for energy. Mineralize the assimilated
-    // portion that was not retained, including P in respired food.
-    state.water.phosphate_mg_p_total += assimilated_p_mg - retained.p_mg;
-    state.microfauna.reserve += retained;
-    actual_o2_consumed_mg
+    let routing = route_food(
+        &mut state.water,
+        &mut state.detritus.fine_detritus,
+        consumed,
+        partition,
+    );
+    state.microfauna.reserve += routing.retained;
+    routing
 }
 
 pub(crate) fn microfauna_periphyton_accessibility(
