@@ -26,7 +26,6 @@ fn phosphorus_structural_coverage() {
                 + s.microbe.nitrite_oxidizer_biomass_g
                 + s.microbe.comammox_biomass_g);
     let snapshot = BudgetSnapshot::from_state(&s);
-    assert_eq!(snapshot.phosphorus_components.len(), 16);
     assert!((snapshot.totals.phosphorus_mg - expected).abs() < 1e-12);
     assert!((total_phosphorus_mg(&s) - expected).abs() < 1e-12);
 }

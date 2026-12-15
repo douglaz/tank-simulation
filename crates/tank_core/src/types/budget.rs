@@ -485,8 +485,7 @@ impl BudgetLedger {
     }
 }
 
-/// Only dissolved phosphate and substrate stores are tracked in Phase A.
-/// Uptake and mineralization can change their sum even in a closed tank.
+/// Elemental P inventory in mg across water, substrate, tissue and organic pools.
 pub fn phosphorus_budget_components(state: &TankState) -> [BudgetComponent; 16] {
     [
         BudgetComponent {
