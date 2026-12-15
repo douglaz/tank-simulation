@@ -1,8 +1,8 @@
 use std::error::Error;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use tank_harness::calibration::CalibrationReport;
-use tank_harness::validation_suite::run_calibration_suite;
+use tank_harness::{validation_suite::run_calibration_suite, ARTIFACT_ROOT_ENV};
 
 struct Args {
     output_dir: PathBuf,
@@ -19,7 +19,13 @@ fn main() {
 
 fn run() -> Result<(), Box<dyn Error>> {
     let args = parse_args()?;
-    let report = run_calibration_suite(&args.parameter_set)?;
+    std::fs::create_dir_all(&args.output_dir)?;
+    let output_dir = args.output_dir.canonicalize()?;
+    // Set the artifact root before any scenario starts. These files belong
+    // to the bundle and their links should survive moving that directory.
+    std::env::set_var(ARTIFACT_ROOT_ENV, output_dir.join("traces"));
+    let mut report = run_calibration_suite(&args.parameter_set)?;
+    make_artifact_paths_relative(&mut report, &output_dir);
     let artifacts = report.write_bundle(&args.output_dir)?;
 
     println!("{}", report.render_text_summary());
@@ -43,6 +49,31 @@ fn run() -> Result<(), Box<dyn Error>> {
     }
 
     Ok(())
+}
+
+fn make_artifact_paths_relative(report: &mut CalibrationReport, output_dir: &Path) {
+    for scenario in &mut report.scenarios {
+        let paths = scenario
+            .artifact_path
+            .iter_mut()
+            .chain(
+                scenario
+                    .artifacts
+                    .iter_mut()
+                    .map(|artifact| &mut artifact.path),
+            )
+            .chain(
+                scenario
+                    .checkpoints
+                    .iter_mut()
+                    .filter_map(|point| point.artifact_path.as_mut()),
+            );
+        for path in paths {
+            if let Ok(relative) = Path::new(path).strip_prefix(output_dir) {
+                *path = relative.display().to_string();
+            }
+        }
+    }
 }
 
 fn parse_args() -> Result<Args, Box<dyn Error>> {

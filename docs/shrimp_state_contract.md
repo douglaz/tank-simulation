@@ -48,7 +48,7 @@ Each of the three stages carries its own state block. The new struct layout repl
 | Field | Unit | Per-stage? | Description |
 | --- | --- | --- | --- |
 | `count` | integer | Yes | Number of shrimp in this stage |
-| `reserve_g` | g organic matter | Yes | Assimilated organic reserve for this stage cohort |
+| `reserve` | mg N, mg C, mg P | Yes | Assimilated organic reserve for this stage cohort; `reserve_g()` derives an N+C gram view |
 | `condition_index` | 0..1 | Yes | Body condition derived from feeding, temperature, water quality |
 | `maturation_accum` | fractional days | Yes (juvenile, sub-adult only) | Fractional accumulator toward next stage transition |
 
@@ -78,13 +78,12 @@ Each of the three stages carries its own state block. The new struct layout repl
 
 ### Reserve pool
 
-Each stage's `reserve_g` is the retained share of assimilated intake, as defined in [ROUTING.md](ROUTING.md). The consumer routing contract is unchanged:
-
-```
-ingested = retained + feces + dissolved_excretion + respiration_routed_share
-```
-
-The change is that `retained` now routes to the specific stage's `reserve_g` based on which stage consumed the food.
+Each stage's `reserve` contains the retained N/C/P in its assimilated
+food. Respiratory oxygen limits assimilation and sends the remaining intake
+to fine detritus. The derived gram view uses N+C and is available in
+snapshots and HTTP state. Stage promotions and hatching require the full
+body composition of the increment in the source reserve.
+[Routing conventions](ROUTING.md).
 
 ### Per-stage food allocation
 
@@ -99,7 +98,11 @@ The juvenile feeding weight of `0.3` relative to adults (current `shrimp.rs` con
 
 ### Condition index
 
-Each stage's `condition_index` is computed from the same factors as today (food satiation, DO, NH3, nitrite, temperature, GH, instability) but applied to the stage's own reserve level. A stage with depleted reserve will have lower condition regardless of population-wide feeding success.
+The daily condition target is the minimum of the normalized food satiation,
+DO, ammonia, nitrite, temperature, GH and stability factors, reduced by
+accumulated hourly stress. Each stage applies the same target to its own
+smoothed condition. Maturation and hatching also require their elemental
+reserve funding.
 
 Condition drives:
 - mortality rate (lower condition = higher mortality)
@@ -196,29 +199,22 @@ Berried females remain a tracked subset of adults. The reproduction flow is unch
 3. Egg cohorts advance `progress_days` each day.
 4. Mature cohorts (>= `egg_duration_days`) resolve: hatching produces juveniles, berried count decrements.
 
-### Clutch size
+### Readiness, hatch success and clutch size
 
-Current model: fixed 25 `juveniles_per_clutch`.
+The daily readiness target uses the minimum of temperature, adult condition,
+GH, stability, molt stress, density, TAN and nitrite. Its smoothed value
+drives spawning with an immediate density cap. The adult condition term
+rises linearly from 0 at zero condition to 0.5 at the saved
+`min_clutch_condition` (0.3 by default), and then to 1 at
+`full_clutch_condition_threshold` (0.7). The historical key names still
+load from saves and presets.
 
-New contract: base clutch size with condition modifier.
-
-```
-effective_clutch_size = base_clutch_size * clutch_condition_modifier(adult_condition)
-```
-
-where `clutch_condition_modifier` is:
-- `1.0` when `adult.condition_index >= 0.7`
-- linear taper to `0.5` when `adult.condition_index == 0.3`
-- `0.0` below `0.3` (spawning should not occur at very low condition, but this is a safety floor)
-
-| New parameter | Default | Description |
-| --- | --- | --- |
-| `base_clutch_size` | 25 | Base juveniles per clutch at good condition |
-| `min_clutch_condition` | 0.3 | Condition below which clutch size is zero |
-
-### Hatch success
-
-Hatch success factors are unchanged from the current model: base rate modified by temperature, DO, mineral stress, and instability. The hatched juveniles enter the juvenile stage cohort with initial reserve proportional to egg reserve (funded from adult reserve at spawning time, as currently implemented).
+Hatch success is the baseline probability times the minimum of temperature,
+O₂, GH, stability, TAN and nitrite. Each successful and funded clutch
+recruits `base_clutch_size` juveniles, 25 by default. Cohorts keep egg
+counts, and the adult reserve pays the new juvenile body tissue on hatch.
+The adult condition index enters reproductive output through readiness.
+The hatch does not charge a second condition penalty.
 
 ### Incubation progress
 
@@ -375,6 +371,6 @@ Implementation beads consuming this contract should test:
 1. **Stage transition**: juveniles accumulate and promote to sub-adults, sub-adults to adults, with correct carry-over of fractional accumulators.
 2. **Per-stage reserve isolation**: feeding a population where only adults have food access should not increase juvenile reserve.
 3. **Molt cycle**: timer advances, readiness triggers molt events, failed molts accumulate penalty, successful molts reset.
-4. **Condition-dependent clutch size**: well-conditioned adults produce larger clutches than stressed adults.
+4. **Single adult condition input**: readiness responds to maternal condition; an existing, funded clutch resolves at the configured size.
 5. **Migration**: loading a V1 (flat) save produces a valid V2 (staged) state with no assertion failures.
 6. **Conservation**: total shrimp biomass (sum of all stage counts * weights + reserves) is accounted for across feeding, transitions, reproduction, and mortality, consistent with [ROUTING.md](ROUTING.md).

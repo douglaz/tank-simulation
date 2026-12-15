@@ -1,10 +1,70 @@
-I reviewed the project statically and wrote up a fuller note here: [aquarium_sim_review_vnext.md](aquarium_sim_review_vnext.md)
+# Scientific scope and current contracts
 
-Top line: this is already a strong **v0.1 foundation**. The crate layout is good, the sim is clearly engine-first instead of UI-first, and you already have meaningful regression coverage around cycling, oxygen, shrimp population, substrate effects, water changes, ambient temperature, and tank-size thermal behavior. The biggest gaps are not architectural — they are in the **scientific core**.
+The simulator represents a well-mixed, freshwater planted aquarium with
+habitat-specific biomass and a seeded hourly simulation clock. Phase B
+closes the phosphorus inventory and revises tissue composition, hypoxic
+assimilation, reproduction and the carbonate boundary.
 
-Update on 2026-03-27: the prescriptive routing contract for the mass-conservation gap in issue 2 and the trim/export split in issue 8 now lives in [ROUTING.md](ROUTING.md). This note remains the broader scientific review.
+## Material and oxygen accounting
 
-**Update on 2026-03-30 (post-scientific-core upgrade):** The v0.2 through v0.6 milestones described in aquarium_sim_review_vnext.md have all been implemented. The three critical gaps identified below — concentration kinetics, closed mass loops, and carbonate/pH realism — are now resolved. The simulator is no longer "directionally credible but not yet predictive"; it now implements mechanistic concentration-based kinetics, a closed-form carbonate equilibrium solver, stage-structured shrimp ecology, a five-zone habitat registry, and parameter provenance annotations. See [ARCHITECTURE.md](ARCHITECTURE.md) for the current model overview and [PROVENANCE_STATUS.md](PROVENANCE_STATUS.md) for parameter confidence tiers.
+Nitrogen and carbon are budgeted over both inorganic and organic stores.
+Phosphate is measured as elemental phosphorus, and phosphorus also enters
+the modeled feed, producer tissue, microbes and wet shrimp biomass. It
+travels with detritus and reserves, mineralizes as phosphate, and leaves
+through documented exports. Potassium is tracked as a water and source-water
+ion and contributes to the major-ion estimates. The guard accounts for N,
+C and P independently after known boundary flows. Dissolved O₂ reconciles
+gross gas exchange, photosynthesis and consumption. These are bookkeeping
+guarantees within the tracked model.
+
+Plant biomass uses dry composition of 28 mg N, about 432 mg C and 4 mg P
+per gram. The 18:1 molar C:N converts to 0.06479 mg N per mg C. Algae,
+microbes and shrimp have their own tissue coefficients, and feed P is set
+per modeled feed gram. Oxygen availability limits the fraction of a meal
+that can be assimilated. The remaining material routes to detritus.
+Microfauna population remains an index with an explicit organic reserve.
+See the [mass-flow map](MASS_FLOW.md), [routing contract](ROUTING.md) and
+[parameter provenance](PROVENANCE_STATUS.md).
+
+## Carbonate chemistry and reproduction
+
+The hourly respiration and photosynthesis DIC rates are live in the default
+process preset, at 0.01875 and 0.075 mg C per biomass gram per hour. The
+hourly chemistry budget records the resulting carbon terms along with
+atmospheric CO₂ exchange. A quadratic solve uses DIC and carbonate
+alkalinity with temperature-corrected pKa1 and fixed pKa2. The upper pH 9.0
+boundary projects species from alkalinity and reports the signed implied
+DIC difference without rewriting either total. The contract gives the
+approximation's temperature and pH limitations.
+[Carbonate state contract](carbonate_state_contract.md).
+
+Adult condition contributes to spawning readiness. Both readiness and hatch
+use the smallest normalized factor from their applicable inputs. Existing
+eggs depend on direct incubation conditions and each successful hatch needs
+adult reserve N/C/P to fund the fixed clutch size. The comparison with a
+geometric mean and the observed effects on the cool and warm calibration
+arms are recorded in the [W5 evidence](traces/v0.7_phase_b/W5/changes.md).
+
+## Verification and limitations
+
+The default calibration suite checks eight directional scenarios. The
+reports preserve seeds, measurement bounds and changes that exceed the
+Phase A comparison rule. These tests exercise plausibility and numerical
+behavior. Field data would be needed for predictive rates or
+species-specific treatment of nutrient, oxygen and temperature limits.
+The model does not include activity corrections, noncarbonate buffers,
+explicit DOP kinetics, microfauna maintenance metabolism or potassium and
+iron colimitation.
+[Validation scenarios](validation_scenarios.md).
+[Phase B reports](traces/v0.7_phase_b).
+
+## Historical review of the v0.1 foundation
+
+The remainder records the pre-upgrade findings and recommendations. Its
+present-tense statements describe the old checkout reviewed in March 2026.
+Current behavior is defined above and in the linked contracts.
+[Aquarium simulation review](aquarium_sim_review_vnext.md).
+[Architecture](ARCHITECTURE.md).
 
 What is already solid
 

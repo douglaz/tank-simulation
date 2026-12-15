@@ -34,6 +34,9 @@
 //! - `budget_ledger.json` — budget ledger (if tracking was enabled)
 //! - `trace.jsonl` — JSON-lines trace output (if tracing was enabled)
 
+/// Location for harness artifacts written by a calibration bundle.
+pub const ARTIFACT_ROOT_ENV: &str = "TANK_HARNESS_ARTIFACT_ROOT";
+
 pub mod calibration;
 pub mod validation_suite;
 
@@ -627,8 +630,7 @@ impl HarnessRun {
 
     /// Deterministic artifact directory path for this run.
     ///
-    /// Path is derived solely from scenario_id and seed, so the same inputs
-    /// always produce the same artifact path.
+    /// Scenario, label and seed determine the name beneath the artifact root.
     pub fn artifact_dir(&self) -> PathBuf {
         let scenario_component = sanitize_artifact_component(&self.scenario_id);
         let dir_name = if self.artifact_label() == self.scenario_id {
@@ -641,7 +643,10 @@ impl HarnessRun {
                 self.seed.0
             )
         };
-        std::env::temp_dir().join("tank_harness").join(dir_name)
+        let root = std::env::var_os(ARTIFACT_ROOT_ENV)
+            .map(PathBuf::from)
+            .unwrap_or_else(|| std::env::temp_dir().join("tank_harness"));
+        root.join(dir_name)
     }
 
     /// Persist the current artifact bundle even when the run has not failed.

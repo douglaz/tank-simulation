@@ -42,7 +42,7 @@ controlled hatch-pipeline fixture uses a smaller fixed clutch and spawn rate
 to keep its intended modest colony size with the new aggregation. None of
 the fixture or calibration envelope bounds changed.
 
-All compared observations in shrimp-free scenarios VS01–VS04, VS06 and VS07
+All compared observations outside the breeding and stocking-crash scenarios
 match [W4](../W4/calibration_report.json). The daily shrimp budget records
 readiness target, hatch success probability and the configured clutch size at hatch resolution.
 

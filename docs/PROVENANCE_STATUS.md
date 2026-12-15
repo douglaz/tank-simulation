@@ -18,6 +18,7 @@ can focus on the weakest assumptions first.
 | Substrate: inert_sand, inert_gravel | `substrate/*.toml` | **No** | |
 | Shrimp biology | `shrimp/neocaridina_davidi.toml` | Yes (22 entries) | Literature anchors + heuristic thresholds |
 | Plant presets | `plants/*.toml` | **No** | Growth rates, uptake biases |
+| Feed and tissue P | `process/default.toml`, shrimp preset and `types/budget.rs` | Yes | Explicit composition in mg P per modeled, dry or wet gram |
 | Process routing fractions | `process/default.toml` | **No** | Assimilation, respiration, excretion splits |
 | Thermal transport | `process/default.toml` | **No** | k_surface, k_wall |
 
@@ -126,7 +127,10 @@ registry exists.
 | `KH_CO2_25C_MOL_PER_L_ATM` | `3.4e-2 mol/(L·atm)` | literature | Stumm & Morgan 1996 | 25°C Henry-law anchor for atmospheric CO₂ coupling |
 | `KH_TEMP_FACTOR_K` | `2400 K` | expert | First-pass van 't Hoff fit for the 15-35°C aquarium envelope | Revisit if salinity or temperature envelope expands |
 | `pKa1(T)` | `3404.71/T + 0.032786*T - 14.8435` (`T` in K); `pKa1(25°C) ≈ 6.35` | literature | Harned & Davis 1943 | Full temperature correction across the current freshwater range |
-| `PKA2` | `10.33` | expert | 25°C freshwater carbonate tables; `docs/carbonate_state_contract.md` | Literature-consistent anchor, but the fixed-temperature use is still a first-pass simplification |
+| `PKA2` | `10.33` | expert | 25 °C freshwater carbonate tables | At pH 9.0, fixed pKa2 changes CO₃/HCO₃ by +25.4% at 15 °C and −16.4% at 35 °C relative to the temperature expression. See the [carbonate contract](carbonate_state_contract.md). |
+| `CARBONATE_PH_MAX` | `9.0` | expert | U.S. EPA (1986), Quality Criteria for Water | Freshwater envelope ceiling. Alkalinity-preserving cache projection and signed DIC residual. |
+| `respiration_dic_rate_mg_c_per_g_per_hour` | `0.01875` | expert | Oxygen default × 12/32 | Live hourly DIC source term for respiring biomass. |
+| `photosynthesis_dic_rate_mg_c_per_g_per_hour` | `0.075` | expert | Oxygen default × 12/32 | Live hourly DIC sink for photosynthetic biomass with light scaling. |
 
 ### Not Yet Annotated
 - `soft_acidic.toml` and `ro_like.toml` source water profiles do not yet carry `param_meta`.
@@ -221,3 +225,19 @@ about 464.18 mg/g. N and P per gram retain their previous values. This bulk
 composition is provisional across species, plant parts, and nutrient supply.
 Duarte's cross-species survey is the composition anchor.
 [Duarte (1992)](https://doi.org/10.4319/lo.1992.37.4.0882)
+
+## Phosphorus composition and scope
+
+| Parameter | Default | Basis and confidence | Source and assumption |
+|---|---:|---|---|
+| `feed_phosphorus_mg_per_g` | 13.8 | mg P/modeled feed gram, heuristic | National Research Council (2011), *Nutrient Requirements of Fish and Shrimp*, supports percent-level total P in formulated feed. This value preserves the legacy default feed P input by mass. |
+| `body_phosphorus_mg_per_g_wet_mass` | 2.0 | mg P/wet shrimp gram, heuristic | Vrede, Andersen & Hessen (1999), *Limnology and Oceanography* 44:225–229, is a cross-taxon freshwater crustacean proxy. It applies 1% dry-mass P and a provisional 20% dry fraction. |
+| `MICROBE_P_MG_PER_G_BIOMASS` | 7.4 | mg P/modeled microbial gram, heuristic | Cleveland & Liptzin (2007), *Biogeochemistry* 85:235–252, gives a soil microbial C:P proxy of about 60 mol/mol. This uses about 172.4 mg C per modeled gram. |
+| `PLANT_P_MG_PER_G_BIOMASS` | 4.0 | mg P/dry plant gram, heuristic | Existing plant uptake composition carried through from the W1b implementation spec. |
+| `ALGAE_P_MG_PER_G_BIOMASS` | 5.0 | mg P/modeled algae gram, heuristic | Existing algae uptake composition carried through from the W1b implementation spec. |
+
+Water phosphate remains elemental mg P and participates in uptake, recycling
+and water-change export. Potassium is an explicit major-ion pool and
+source-water input. The N/C/P guard verifies material routing, and oxygen
+has a separate gross-flux balance. Composition and uptake estimates remain
+provisional even when those balances close.

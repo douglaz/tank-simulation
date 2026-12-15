@@ -8,7 +8,8 @@
 //!
 //! ```rust
 //! use tank_core::budget_helpers::{
-//!     assert_c_conserved, assert_n_conserved, assert_o2_balanced, step_and_inspect, Element,
+//!     assert_budget_balanced, assert_c_conserved, assert_n_conserved, assert_o2_balanced,
+//!     step_and_inspect, Element,
 //! };
 //!
 //! use tank_core::{Engine, SimSeed, TankState};
@@ -26,6 +27,7 @@
 //! // One-liner conservation checks:
 //! assert_n_conserved(&result.budget, 1e-6);
 //! assert_c_conserved(&result.budget, 1e-6);
+//! assert_budget_balanced(&result.budget, Element::Phosphorus, 1e-6);
 //! assert_o2_balanced(&result.budget, 1e-6);
 //!
 //! // Inspect which system moved nitrogen:

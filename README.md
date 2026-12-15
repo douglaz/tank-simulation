@@ -12,7 +12,7 @@ The simulator supports:
 - configurable tank geometry and fill height
 - source-water profiles with hardness, alkalinity, and tracked ions
 - substrate presets and rooted plant guilds
-- nitrogen cycling with distinct microbial groups (AOB, NOB, comammox, decomposers)
+- nitrogen cycling with distinct microbial groups (AOB, NOB, comammox, decomposers) and phosphorus cycling through feed, the water, substrate and biomass
 - carbonate equilibrium with temperature-corrected pKa1 and closed-form quadratic pH solver
 - five-zone habitat registry (filter media, glass/hardscape, plant surfaces, substrate surface, substrate deep) with flow, oxygen, and light exposure modifiers
 - stage-structured shrimp population (juvenile, sub-adult, adult) with per-stage reserves, molt cycle, reproduction, and mineral stress
@@ -44,11 +44,11 @@ Representative shipped presets include:
 
 The simulator is intentionally engine-first and deterministic. It aims to teach what it knows and flag what it is still approximating.
 
-**What the model measures** — deterministic mass-balance chemistry: nitrogen cycling (TAN, nitrite, nitrate with AOB/NOB/comammox guilds), carbonate equilibrium (DIC + alkalinity to pH via closed-form quadratic solver with temperature-corrected pKa1), dissolved oxygen dynamics, and seven tracked major ions (Ca, Mg, Na, K, HCO3, Cl, SO4). Stage-structured shrimp population dynamics with per-stage reserves, condition-dependent molt and reproduction, and mineral stress. Habitat-aware biofilm ecology across five zones with geometry-derived colonizable areas and exposure modifiers.
+**What the simulator tracks.** Water includes nitrogen species, phosphate in mg P/L, dissolved inorganic carbon, alkalinity, O₂ and seven major ions including potassium. Nitrogen, carbon and phosphorus are independently balanced across tracked material and documented boundary flows. Oxygen reconciles gross sources and sinks. The development and calibration guard checks those budgets at 1e-6 mg per tick. See the [mass-flow map](docs/MASS_FLOW.md).
 
 **What it estimates** — TDS and conductivity are derived from the seven tracked ions, explicitly omitting trace species, organics, and nitrogen/phosphorus species. GH and KH are ion-derived proxies. Free ammonia (NH3) is speciated from TAN using pH and temperature. All estimates are labeled as such in the TUI and API.
 
-**What it deliberately approximates** — a well-mixed water column with no stratification, a quadratic carbonate solver without activity corrections (sufficient for the freshwater 15-35 C envelope), guild-based biology rather than individual-based models, and fixed atmospheric CO2. Microfauna grazing uses a simpler mass-conservation approximation than the full shrimp routing.
+**Where the physics is simplified.** The water column is well mixed. The carbonate solve uses temperature-corrected pKa1, fixed pKa2 and carbonate alkalinity, with a pH 9.0 ceiling that preserves tracked alkalinity in the species projection. The hourly stage reports the implied DIC residual at the boundary. Hourly light and respiration use live carbon rates, alongside atmospheric CO₂ exchange. Shrimp and microfauna reduce assimilation when respiratory O₂ is limited. Reproductive readiness and hatch success follow their most limiting inputs. See the [carbonate contract](docs/carbonate_state_contract.md) and [scientific scope](docs/scientific_specs.md).
 
 **Where parameters are provisional** — the [parameter provenance status](docs/PROVENANCE_STATUS.md) documents which values are literature-anchored, which are expert-curated, and which are heuristic calibration fits. Heuristic-tier parameters (some decomposer rates, plant growth ceilings, shrimp thermal thresholds) are calibrated to literature envelopes but not field-validated. Placeholder-tier parameters must be resolved before any scientific claim depends on them.
 
@@ -72,8 +72,8 @@ nix develop
 From the repository root:
 
 ```bash
-cargo build
-cargo test
+cargo build --locked
+cargo test --locked --workspace
 ```
 
 ### Run the API server
@@ -119,8 +119,24 @@ The API is intended for local control and inspection of a running simulation. Re
 - `GET /scenarios`
 - `POST /scenarios/load`
 - `GET /source-water`
+- `GET /state`
 - `GET /save`
 - `POST /load`
+
+`GET /snapshot` and `GET /snapshot/chemistry` report phosphate as
+`phosphate_mg_p_per_l`. Legacy snapshot aliases retain the canonical
+value's unit. `GET /state` exposes potassium as `water.potassium_mg_total`,
+and source-water profiles use `potassium_mg_per_l`. Full state also includes
+each stored organic vector (`n_mg`, `c_mg`, `p_mg`) and the compatibility
+gram views. Those views count N+C and exclude P.
+
+`GET /save` returns schema 16 with the canonical state, the two added
+composition parameters, and queued actions. `POST /load` accepts schema 14
+and 15 through migration and returns the current snapshot. Invalid payloads
+leave the running engine intact. Saves at an hourly boundary resume
+deterministically on the same build and runtime with saved RNG and queued
+actions. See the [save migration notes](docs/traces/v0.7_phase_b/W1b/changes.md#save-compatibility)
+and [unit contract](docs/UNITS.md).
 
 The full router is implemented in `crates/tank_api/src/routes.rs`.
 
@@ -156,11 +172,19 @@ The repository already contains broad automated coverage across the core engine,
 - tank-size thermal response
 - API/TUI-facing scenario and startup behavior
 
-Run the full suite with:
+Run the workspace gates and generate the default calibration bundle from the checkout.
 
 ```bash
-cargo test
+nix develop -c cargo test --locked --workspace
+nix develop -c cargo clippy --locked --workspace -- -D warnings
+nix develop -c cargo fmt --check
+nix build
+nix develop -c cargo run --locked -p tank_harness --bin calibration_report -- --output-dir artifacts/calibration/latest
 ```
+
+The JSON report uses trace paths relative to its bundle and is reproducible
+apart from `generated_at`. Phase B's baseline, per-packet reports and
+comparisons are under [docs/traces/v0.7_phase_b](docs/traces/v0.7_phase_b).
 
 ## Backlog and planning
 
