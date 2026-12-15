@@ -62,6 +62,27 @@ fn guard_trips_on_injected_n_c_o_and_p_leaks() {
 }
 
 #[test]
+fn snapshot_action_delta_cannot_explain_a_phosphorus_leak() {
+    let mut tick = active_tick();
+    let feed = tick
+        .entries
+        .iter_mut()
+        .find(|entry| entry.label == "action:feed")
+        .unwrap();
+    feed.recording_kind = BudgetRecordingKind::Snapshot;
+    feed.delta.phosphorus.in_mg -= 0.01;
+    tick.after.phosphorus_mg -= 0.01;
+    tick.net_delta = BudgetDelta::between(tick.before, tick.after);
+    assert!(matches!(
+        guard(&tick),
+        Err(SimError::BudgetImbalance {
+            element: "phosphorus",
+            ..
+        })
+    ));
+}
+
+#[test]
 fn missing_gross_oxygen_or_snapshot_substitution_fails() {
     let original = active_tick();
     for label in [
