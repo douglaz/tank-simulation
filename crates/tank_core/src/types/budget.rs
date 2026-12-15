@@ -261,6 +261,15 @@ pub struct BudgetDelta {
 }
 
 impl BudgetDelta {
+    pub(crate) fn organic_transfer(mass: OrganicMass, direction: f64) -> Self {
+        Self {
+            nitrogen: ElementBudget::from_delta(direction * mass.n_mg),
+            carbon: ElementBudget::from_delta(direction * mass.c_mg),
+            phosphorus: ElementBudget::from_delta(direction * mass.p_mg),
+            ..Self::default()
+        }
+    }
+
     pub fn between(before: BudgetTotals, after: BudgetTotals) -> Self {
         Self {
             nitrogen: ElementBudget::from_delta(after.nitrogen_mg - before.nitrogen_mg),

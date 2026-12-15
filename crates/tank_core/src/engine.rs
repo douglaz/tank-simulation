@@ -9,7 +9,7 @@ use crate::{
         BudgetDelta, BudgetEntry, BudgetLedger, BudgetMetric, BudgetMetricUnit,
         BudgetRecordingKind, BudgetSnapshot, ElementBudget, EventCause, EventKind, EventSeverity,
         HabitatKind, OrganicMass, PlayerAction, SimError, SimEvent, TankSnapshot, TankState,
-        TickBudgetRecord,
+        TickBudgetRecord, ADULT_SHRIMP_BIOMASS_G,
     },
 };
 
@@ -961,15 +961,15 @@ impl Engine {
         let refresh_habitat_registry = action.affects_habitat_registry();
         let delta = match action {
             PlayerAction::Feed { grams } => {
-                self.state.detritus.particulate_organics +=
-                    OrganicMass::feed(grams, &self.state.process_params);
+                let feed = OrganicMass::feed(grams, &self.state.process_params);
+                self.state.detritus.particulate_organics += feed;
                 self.push_event(
                     EventSeverity::Info,
                     EventKind::CycleProgressing,
                     vec![EventCause::Overfeeding],
                     format!("Queued feed processed: {grams:.2} g"),
                 );
-                None
+                tracking_budget.then(|| BudgetDelta::organic_transfer(feed, 1.0))
             }
             PlayerAction::WaterChangePercent {
                 percent,
@@ -1026,9 +1026,9 @@ impl Engine {
                         fraction = fraction * 100.0,
                     ),
                 );
-                // Biomass exits the system — snapshot delta captures the loss;
-                // the budget guard recognises this label as open-system.
-                None
+                tracking_budget.then(|| {
+                    BudgetDelta::organic_transfer(OrganicMass::plant(trimmed_biomass_g), -1.0)
+                })
             }
             PlayerAction::TrimPlantsAndLeaveCuttings { fraction } => {
                 let mut trimmed_biomass_g = 0.0;
@@ -1050,12 +1050,13 @@ impl Engine {
                 None
             }
             PlayerAction::SiphonDetritus { fraction } => {
-                self.state
+                let coarse = self
+                    .state
                     .detritus
                     .particulate_organics
                     .take_fraction(fraction);
-                self.state.detritus.fine_detritus.take_fraction(fraction);
-                None
+                let fine = self.state.detritus.fine_detritus.take_fraction(fraction);
+                tracking_budget.then(|| BudgetDelta::organic_transfer(coarse + fine, -1.0))
             }
             PlayerAction::CleanFilter { intensity } => {
                 let current_cleanliness =
@@ -1097,26 +1098,42 @@ impl Engine {
                 None
             }
             PlayerAction::AddShrimp { count } => {
+                let added_count = count.min(u32::MAX - self.state.animal.adult.count);
                 self.state.detritus.fine_detritus += self.state.animal.adult.receive_entrants(
                     count,
                     OrganicMass::default(),
                     crate::types::biology::DEFAULT_STAGE_CONDITION_INDEX,
                 );
                 self.state.animal.inter_molt_timer_days = self.state.animal.adult.molt_timer_days;
-                None
+                tracking_budget.then(|| {
+                    BudgetDelta::organic_transfer(
+                        OrganicMass::shrimp(
+                            f64::from(added_count) * ADULT_SHRIMP_BIOMASS_G,
+                            &self.state.shrimp_params,
+                        ),
+                        1.0,
+                    )
+                })
             }
             PlayerAction::RemoveShrimp { count } => {
                 // Export proportional share of adult reserve with removed shrimp.
                 let adults_before_removal = self.state.animal.adult.count;
+                let removed_count = count.min(adults_before_removal);
+                let mut reserve = OrganicMass::default();
                 if adults_before_removal > 0 {
-                    let removed_frac = f64::from(count.min(adults_before_removal))
-                        / f64::from(adults_before_removal);
-                    self.state.animal.adult.reserve.take_fraction(removed_frac);
+                    let removed_frac = f64::from(removed_count) / f64::from(adults_before_removal);
+                    reserve = self.state.animal.adult.reserve.take_fraction(removed_frac);
                 }
-                self.state.animal.adult.count = self.state.animal.adult.count.saturating_sub(count);
+                self.state.animal.adult.count -= removed_count;
                 // Preserve berried_females_count <= adult.count (also trims egg cohorts)
                 self.state.animal.clamp_berried_to_adults();
-                None
+                tracking_budget.then(|| {
+                    let body = OrganicMass::shrimp(
+                        f64::from(removed_count) * ADULT_SHRIMP_BIOMASS_G,
+                        &self.state.shrimp_params,
+                    );
+                    BudgetDelta::organic_transfer(body + reserve, -1.0)
+                })
             }
             PlayerAction::ChangePhotoperiod { hours } => {
                 self.state.hardware.light.photoperiod_hours = hours;
@@ -1248,11 +1265,7 @@ pub fn enforce_tracked_tick_budget_guard(tick: &TickBudgetRecord) -> Result<(), 
     for (element, delta_mg) in [
         ("nitrogen", nitrogen_guard_delta_mg(tick)),
         ("carbon", carbon_guard_delta_mg(tick)),
-        (
-            "phosphorus",
-            tick.net_delta.phosphorus.net_mg()
-                - open_action_flux_mg(tick, |entry| entry.delta.phosphorus),
-        ),
+        ("phosphorus", phosphorus_guard_delta_mg(tick)),
         ("oxygen", tick.net_delta.oxygen.net_mg() - gross.net_mg()),
     ] {
         if !delta_mg.is_finite() || delta_mg.abs() > BUDGET_GUARD_TOLERANCE_MG {
@@ -1262,6 +1275,14 @@ pub fn enforce_tracked_tick_budget_guard(tick: &TickBudgetRecord) -> Result<(), 
     // Also catch large snapshot-only changes that cancel across stages.
     if let Some(entry) = missing_explicit_oxygen(tick, BUDGET_GUARD_TOLERANCE_MG) {
         return Err(imbalance("oxygen", entry.delta.oxygen.net_mg()));
+    }
+    if let Some(entry) = tick.entries.iter().find(|entry| {
+        let delta_mg = entry.delta.phosphorus.net_mg();
+        is_open_system_action_label(&entry.label)
+            && entry.recording_kind != BudgetRecordingKind::Explicit
+            && (!delta_mg.is_finite() || delta_mg.abs() > BUDGET_GUARD_TOLERANCE_MG)
+    }) {
+        return Err(imbalance("phosphorus", entry.delta.phosphorus.net_mg()));
     }
     Ok(())
 }
@@ -1278,6 +1299,19 @@ fn filter_cleaning_decomposer_setback_factor(kind: HabitatKind) -> f64 {
 
 fn nitrogen_guard_delta_mg(tick: &TickBudgetRecord) -> f64 {
     tick.net_delta.nitrogen.net_mg() - open_action_flux_mg(tick, |entry| entry.delta.nitrogen)
+}
+
+fn phosphorus_guard_delta_mg(tick: &TickBudgetRecord) -> f64 {
+    let boundary_mg: f64 = tick
+        .entries
+        .iter()
+        .filter(|entry| {
+            entry.recording_kind == BudgetRecordingKind::Explicit
+                && is_open_system_action_label(&entry.label)
+        })
+        .map(|entry| entry.delta.phosphorus.net_mg())
+        .sum();
+    tick.net_delta.phosphorus.net_mg() - boundary_mg
 }
 
 fn carbon_guard_delta_mg(tick: &TickBudgetRecord) -> f64 {
