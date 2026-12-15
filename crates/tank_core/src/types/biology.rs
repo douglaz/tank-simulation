@@ -274,6 +274,8 @@ pub struct ShrimpRuntimeParams {
     /// releases derived implicitly from the generic detrital `feed_n_to_c_ratio`.
     #[serde(default = "default_shrimp_body_carbon_mg_per_g_wet_mass")]
     pub body_carbon_mg_per_g_wet_mass: f64,
+    /// Elemental phosphorus in mg per gram of wet shrimp tissue.
+    pub body_phosphorus_mg_per_g_wet_mass: f64,
     /// Base days for juvenile -> sub-adult transition at optimal conditions.
     #[serde(default = "default_juvenile_to_subadult_days")]
     pub juvenile_to_subadult_days: f64,
@@ -888,6 +890,7 @@ impl Default for ShrimpRuntimeParams {
             low_temp_repro_ramp_width_c: default_low_temp_repro_ramp_width_c(),
             body_nitrogen_mg_per_g_wet_mass: default_shrimp_body_nitrogen_mg_per_g_wet_mass(),
             body_carbon_mg_per_g_wet_mass: default_shrimp_body_carbon_mg_per_g_wet_mass(),
+            body_phosphorus_mg_per_g_wet_mass: 2.0,
             juvenile_to_subadult_days: default_juvenile_to_subadult_days(),
             subadult_to_adult_days: default_subadult_to_adult_days(),
             juvenile_maturation_condition_threshold:

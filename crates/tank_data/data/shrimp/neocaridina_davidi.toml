@@ -14,6 +14,7 @@ high_temp_repro_penalty_full_c = 33.0
 low_temp_repro_ramp_width_c = 4.0
 body_nitrogen_mg_per_g_wet_mass = 27.586206896551722
 body_carbon_mg_per_g_wet_mass = 172.41379310344828
+body_phosphorus_mg_per_g_wet_mass = 2.0
 juvenile_maturation_condition_threshold = 0.3
 subadult_maturation_condition_threshold = 0.4
 base_molt_interval_days = 28.0
@@ -336,3 +337,9 @@ notes = """\
 NO₂⁻ concentration where the reproduction penalty reaches 100%. 1.5 mg N/L \
 keeps the same legacy decline span used before the threshold correction; treat \
 it as a model-curve endpoint rather than a literature-backed toxicology limit."""
+
+[param_meta.body_phosphorus_mg_per_g_wet_mass]
+unit = "mg P/g wet mass"
+confidence = "heuristic"
+source = "Vrede, Andersen & Hessen (1999), Phosphorus distribution in three crustacean zooplankton species, Limnology and Oceanography 44:225–229"
+notes = "Percent-level dry-mass phosphorus in freshwater crustaceans is a cross-taxon proxy. At 1% P and a 20% dry fraction, wet tissue contains 2.0 mg P/g; no Neocaridina-specific value is assumed."

@@ -61,10 +61,12 @@ fn test_biofilter_capacity_scales_with_media_area() -> Result<(), Box<dyn std::e
     let mut s2 = state_large;
     // Seed generous TAN and resources
     s1.water.ammonia_total_mg_n_total = 200.0;
+    s1.water.phosphate_mg_p_total = 200.0;
     s1.water.dissolved_oxygen_mg_total = 5000.0;
     s1.water.alkalinity_meq_total = 5000.0;
     s1.water.dissolved_inorganic_carbon_mg_c_total = 5000.0;
     s2.water.ammonia_total_mg_n_total = 200.0;
+    s2.water.phosphate_mg_p_total = 200.0;
     s2.water.dissolved_oxygen_mg_total = 5000.0;
     s2.water.alkalinity_meq_total = 5000.0;
     s2.water.dissolved_inorganic_carbon_mg_c_total = 5000.0;

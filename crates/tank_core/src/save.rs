@@ -14,7 +14,7 @@ use crate::{
 ///
 /// When you bump from N to N+1, you **must** also append a migration function
 /// to [`MIGRATIONS`]. See the migration contract below.
-pub const SCHEMA_VERSION: u32 = 15;
+pub const SCHEMA_VERSION: u32 = 16;
 pub const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
 
 /// Oldest schema version that the migration chain can handle.
@@ -146,6 +146,9 @@ const MIGRATIONS: &[MigrationFn] = &[
     // schema boundary for save/load auditing.
     migrate_v13_to_v14,
     migrate_v14_to_v15,
+    // New process and shrimp composition use serde defaults. Organic P
+    // placeholders are interpreted after those parameters have been read.
+    migrate_v15_to_v16,
 ];
 
 // Compile-time check: MIGRATIONS length must equal SCHEMA_VERSION - MIN_SUPPORTED_SCHEMA.
@@ -243,6 +246,9 @@ impl SaveFile {
         let mut save: Self = serde_json::from_value(value)
             .map_err(|error| SimError::Deserialization(error.to_string()))?;
 
+        if file_version < 16 {
+            initialize_legacy_phosphorus(&mut save.state);
+        }
         normalize_loaded_shrimp_reproduction_state(&mut save.state, file_version);
         let carbonate_cache_normalized = normalize_loaded_carbonate_state(&mut save.state);
         reconcile_stability_tracker(
@@ -924,6 +930,30 @@ fn migrate_v14_to_v15(value: &mut Value) -> Result<(), SimError> {
         object.insert(pool.into(), serde_json::json!(mass));
     }
     Ok(())
+}
+
+fn migrate_v15_to_v16(_value: &mut Value) -> Result<(), SimError> {
+    Ok(())
+}
+
+fn initialize_legacy_phosphorus(state: &mut TankState) {
+    let feed = &mut state.detritus.particulate_organics;
+    if feed.p_mg == 0.0 {
+        feed.p_mg = feed.dry_mass_g() * state.process_params.feed_phosphorus_mg_per_g;
+    }
+    // Grant the P needed for exactly the body mass already fundable from
+    // legacy N and C. Mixed fine detritus and microfauna reserves have unknown
+    // origins, so their unspecified P remains zero.
+    for stage in [
+        &mut state.animal.adult,
+        &mut state.animal.sub_adult,
+        &mut state.animal.juvenile,
+    ] {
+        let reserve = &mut stage.reserve;
+        if reserve.p_mg == 0.0 {
+            *reserve = reserve.with_shrimp_reserve_phosphorus(&state.shrimp_params);
+        }
+    }
 }
 
 // ---------------------------------------------------------------------------

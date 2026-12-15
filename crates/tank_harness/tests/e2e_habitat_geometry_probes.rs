@@ -313,6 +313,8 @@ fn run_probe_biofilter_scaling_bigger_media_higher_capacity_lower_reduced_n_with
         state.water.temperature_c = 25.0;
         state.environment.ambient_temp_c = 25.0;
         state.water.ammonia_total_mg_n_total = INITIAL_TAN_MG_N_PER_L * volume_l;
+        // This probe isolates media area while nutrients are available.
+        state.water.phosphate_mg_p_total = 2.0 * volume_l;
         state.water.dissolved_oxygen_mg_total = 8.5 * volume_l;
         state.water.alkalinity_meq_total = 8.0 * volume_l;
         state.water.dissolved_inorganic_carbon_mg_c_total = 35.0 * volume_l;

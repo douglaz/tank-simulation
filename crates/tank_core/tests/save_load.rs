@@ -1710,7 +1710,7 @@ fn legacy_save_without_o2_penetration_loads_with_computed_default(
     }
 
     let save_json = serde_json::json!({
-        "schema_version": SCHEMA_VERSION - 1,
+        "schema_version": 14,
         "app_version": APP_VERSION,
         "state": legacy_pools(state_json),
         "queued_actions": [],

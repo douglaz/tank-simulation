@@ -120,7 +120,9 @@ pub fn apply_water_change_with_budget(
             + algae_carbon_mg(state.algae.suspended_biomass_g));
     let phosphorus = ElementBudget {
         in_mg: exchanged_l * source.phosphate_mg_p_per_l,
-        out_mg: fraction * state.water.phosphate_mg_p_total,
+        out_mg: fraction
+            * (state.water.phosphate_mg_p_total
+                + crate::algae_phosphorus_mg(state.algae.suspended_biomass_g)),
     };
     let oxygen_out_mg = fraction * state.water.dissolved_oxygen_mg_total.max(0.0);
 

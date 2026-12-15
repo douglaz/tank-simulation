@@ -82,21 +82,24 @@ fn seed_molt_reserves(state: &mut TankState) {
             * LIVE_BIOMASS_ORGANIC_FRACTION_G_PER_G
             * state.shrimp_params.molt_reserve_fraction,
         0.16,
-    );
+    )
+    .with_shrimp_reserve_phosphorus(&state.shrimp_params);
     state.animal.sub_adult.reserve = tank_core::OrganicMass::from_grams(
         f64::from(state.animal.sub_adult.count)
             * SUB_ADULT_SHRIMP_BIOMASS_G
             * LIVE_BIOMASS_ORGANIC_FRACTION_G_PER_G
             * state.shrimp_params.molt_reserve_fraction,
         0.16,
-    );
+    )
+    .with_shrimp_reserve_phosphorus(&state.shrimp_params);
     state.animal.juvenile.reserve = tank_core::OrganicMass::from_grams(
         f64::from(state.animal.juvenile.count)
             * JUVENILE_SHRIMP_BIOMASS_G
             * LIVE_BIOMASS_ORGANIC_FRACTION_G_PER_G
             * state.shrimp_params.molt_reserve_fraction,
         0.16,
-    );
+    )
+    .with_shrimp_reserve_phosphorus(&state.shrimp_params);
 }
 
 fn load_source_profile(id: &str) -> SourceWaterProfile {
@@ -505,7 +508,8 @@ fn test_molt_condition_modifier_named_parameters() {
                     * LIVE_BIOMASS_ORGANIC_FRACTION_G_PER_G
                     * 0.05,
                 0.16,
-            );
+            )
+            .with_shrimp_reserve_phosphorus(&state.shrimp_params);
         }),
         "lowering the named reserve target should let the same reserve pool clear the molt gate"
     );

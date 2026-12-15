@@ -81,6 +81,7 @@ fn shrimp_runtime_default_param_value(name: &str) -> Option<f64> {
     match name {
         "body_nitrogen_mg_per_g_wet_mass" => Some(defaults.body_nitrogen_mg_per_g_wet_mass),
         "body_carbon_mg_per_g_wet_mass" => Some(defaults.body_carbon_mg_per_g_wet_mass),
+        "body_phosphorus_mg_per_g_wet_mass" => Some(defaults.body_phosphorus_mg_per_g_wet_mass),
         "juvenile_to_subadult_days" => Some(defaults.juvenile_to_subadult_days),
         "subadult_to_adult_days" => Some(defaults.subadult_to_adult_days),
         "juvenile_maturation_condition_threshold" => {
@@ -532,6 +533,7 @@ pub struct ShrimpPreset {
     pub body_nitrogen_mg_per_g_wet_mass: Option<f64>,
     #[serde(default)]
     pub body_carbon_mg_per_g_wet_mass: Option<f64>,
+    pub body_phosphorus_mg_per_g_wet_mass: Option<f64>,
     #[serde(default)]
     pub juvenile_to_subadult_days: Option<f64>,
     #[serde(default)]
@@ -776,6 +778,10 @@ impl ShrimpPreset {
                 "body_carbon_mg_per_g_wet_mass",
                 self.body_carbon_mg_per_g_wet_mass,
             ),
+            (
+                "body_phosphorus_mg_per_g_wet_mass",
+                self.body_phosphorus_mg_per_g_wet_mass,
+            ),
             ("juvenile_to_subadult_days", self.juvenile_to_subadult_days),
             ("subadult_to_adult_days", self.subadult_to_adult_days),
             (
@@ -986,6 +992,10 @@ impl ShrimpPreset {
             (
                 "body_carbon_mg_per_g_wet_mass",
                 self.body_carbon_mg_per_g_wet_mass,
+            ),
+            (
+                "body_phosphorus_mg_per_g_wet_mass",
+                self.body_phosphorus_mg_per_g_wet_mass,
             ),
             ("juvenile_to_subadult_days", self.juvenile_to_subadult_days),
             ("subadult_to_adult_days", self.subadult_to_adult_days),
@@ -1282,6 +1292,9 @@ impl ParamMetaPreset for ShrimpPreset {
             "body_nitrogen_mg_per_g_wet_mass" => self
                 .body_nitrogen_mg_per_g_wet_mass
                 .or_else(|| shrimp_runtime_default_param_value(name)),
+            "body_phosphorus_mg_per_g_wet_mass" => self
+                .body_phosphorus_mg_per_g_wet_mass
+                .or_else(|| shrimp_runtime_default_param_value(name)),
             "body_carbon_mg_per_g_wet_mass" => self
                 .body_carbon_mg_per_g_wet_mass
                 .or_else(|| shrimp_runtime_default_param_value(name)),
@@ -1510,6 +1523,7 @@ impl ParamMetaPreset for ShrimpPreset {
                 | "low_temp_repro_ramp_width_c"
                 | "body_nitrogen_mg_per_g_wet_mass"
                 | "body_carbon_mg_per_g_wet_mass"
+                | "body_phosphorus_mg_per_g_wet_mass"
                 | "juvenile_to_subadult_days"
                 | "subadult_to_adult_days"
                 | "juvenile_maturation_condition_threshold"
@@ -1604,6 +1618,8 @@ pub struct ProcessParamsPreset {
     pub fine_detritus_dissolution_rate_per_hour: f64,
     #[serde(default = "default_feed_n_to_c_ratio")]
     pub feed_n_to_c_ratio: f64,
+    #[serde(default = "default_feed_phosphorus_mg_per_g")]
+    pub feed_phosphorus_mg_per_g: f64,
 
     // Decomposer mineralization
     #[serde(default = "default_decomposer_vmax")]
@@ -1814,6 +1830,10 @@ fn default_feed_leach_rate() -> f64 {
 fn default_fine_detritus_dissolution_rate() -> f64 {
     0.08
 }
+fn default_feed_phosphorus_mg_per_g() -> f64 {
+    tank_core::DEFAULT_FEED_PHOSPHORUS_MG_PER_G
+}
+
 fn default_feed_n_to_c_ratio() -> f64 {
     0.16
 }
@@ -2341,6 +2361,7 @@ impl ParamMetaPreset for ProcessParamsPreset {
                 Some(self.fine_detritus_dissolution_rate_per_hour)
             }
             "feed_n_to_c_ratio" => Some(self.feed_n_to_c_ratio),
+            "feed_phosphorus_mg_per_g" => Some(self.feed_phosphorus_mg_per_g),
             "decomposer_vmax_per_hour" => Some(self.decomposer_vmax_per_hour),
             "decomposer_k_doc_mg_c_per_l" => Some(self.decomposer_k_doc_mg_c_per_l),
             "decomposer_k_do_mg_per_l" => Some(self.decomposer_k_do_mg_per_l),
@@ -2460,6 +2481,9 @@ impl ParamMetaPreset for ProcessParamsPreset {
 
 impl ProcessParamsPreset {
     pub fn validate(&self) -> Result<(), String> {
+        if !(0.0..=1000.0).contains(&self.feed_phosphorus_mg_per_g) {
+            return Err("feed_phosphorus_mg_per_g must be between 0 and 1000".into());
+        }
         let unknown_param_meta_keys = self.unknown_param_meta_keys();
         if !unknown_param_meta_keys.is_empty() {
             return Err(format!(
@@ -2500,6 +2524,7 @@ impl ProcessParamsPreset {
                 self.fine_detritus_dissolution_rate_per_hour,
             ),
             ("feed_n_to_c_ratio", self.feed_n_to_c_ratio),
+            ("feed_phosphorus_mg_per_g", self.feed_phosphorus_mg_per_g),
             ("decomposer_vmax_per_hour", self.decomposer_vmax_per_hour),
             (
                 "decomposer_k_doc_mg_c_per_l",

@@ -411,6 +411,21 @@ impl PoolSnapshot {
                     "detritus.particulate.c_mg",
                     state.detritus.particulate_organics.c_mg,
                 ),
+                ("animal.adult.reserve.p_mg", state.animal.adult.reserve.p_mg),
+                (
+                    "animal.sub_adult.reserve.p_mg",
+                    state.animal.sub_adult.reserve.p_mg,
+                ),
+                (
+                    "animal.juvenile.reserve.p_mg",
+                    state.animal.juvenile.reserve.p_mg,
+                ),
+                ("microfauna.reserve.p_mg", state.microfauna.reserve.p_mg),
+                ("detritus.fine.p_mg", state.detritus.fine_detritus.p_mg),
+                (
+                    "detritus.particulate.p_mg",
+                    state.detritus.particulate_organics.p_mg,
+                ),
                 // Substrate & filter
                 ("substrate.n_mg", substrate_n_mg),
                 ("substrate.p_mg", substrate_p_mg),

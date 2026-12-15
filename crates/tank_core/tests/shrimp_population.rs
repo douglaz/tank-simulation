@@ -162,7 +162,8 @@ fn hatch_produces_juveniles() {
     state.animal.adult.reserve = tank_core::OrganicMass::from_grams(
         f64::from(25) * JUVENILE_SHRIMP_BIOMASS_G * LIVE_BIOMASS_ORGANIC_FRACTION_G_PER_G,
         0.16,
-    );
+    )
+    .with_shrimp_reserve_phosphorus(&state.shrimp_params);
 
     // Keep all hatch factors at 1.0 so this test exercises a deterministic
     // success path instead of depending on a lucky RNG draw through the engine.
@@ -218,7 +219,8 @@ fn hatch_resolution_uses_deterministic_counts() {
     state.animal.adult.reserve = tank_core::OrganicMass::from_grams(
         f64::from(4) * JUVENILE_SHRIMP_BIOMASS_G * LIVE_BIOMASS_ORGANIC_FRACTION_G_PER_G,
         0.16,
-    );
+    )
+    .with_shrimp_reserve_phosphorus(&state.shrimp_params);
 
     step_daily_shrimp(&mut state);
 
@@ -253,7 +255,8 @@ fn reserve_funds_hatching_before_dissolved_pools() {
     state.animal.adult.reserve = tank_core::OrganicMass::from_grams(
         f64::from(25) * JUVENILE_SHRIMP_BIOMASS_G * LIVE_BIOMASS_ORGANIC_FRACTION_G_PER_G,
         0.16,
-    );
+    )
+    .with_shrimp_reserve_phosphorus(&state.shrimp_params);
 
     step_daily_shrimp(&mut state);
 
@@ -331,7 +334,8 @@ fn reserve_funds_juvenile_maturation_before_dissolved_pools() {
         (SUB_ADULT_SHRIMP_BIOMASS_G - JUVENILE_SHRIMP_BIOMASS_G)
             * LIVE_BIOMASS_ORGANIC_FRACTION_G_PER_G,
         0.16,
-    );
+    )
+    .with_shrimp_reserve_phosphorus(&state.shrimp_params);
     state.animal.adult.reserve = Default::default();
 
     step_daily_shrimp(&mut state);
@@ -409,7 +413,8 @@ fn hatch_into_empty_juvenile_resets_stale_stage_state() {
         (SUB_ADULT_SHRIMP_BIOMASS_G - JUVENILE_SHRIMP_BIOMASS_G)
             * LIVE_BIOMASS_ORGANIC_FRACTION_G_PER_G,
         0.16,
-    );
+    )
+    .with_shrimp_reserve_phosphorus(&state.shrimp_params);
     state.animal.berried_females_count = 1;
     state.animal.egg_progress_days = 20.0;
     state.animal.egg_cohorts = vec![EggCohort {
@@ -419,7 +424,8 @@ fn hatch_into_empty_juvenile_resets_stale_stage_state() {
     state.animal.adult.reserve = tank_core::OrganicMass::from_grams(
         JUVENILE_SHRIMP_BIOMASS_G * LIVE_BIOMASS_ORGANIC_FRACTION_G_PER_G,
         0.16,
-    );
+    )
+    .with_shrimp_reserve_phosphorus(&state.shrimp_params);
 
     step_daily_shrimp(&mut state);
 
@@ -451,14 +457,16 @@ fn promotion_into_empty_subadult_resets_stale_stage_state() {
         (SUB_ADULT_SHRIMP_BIOMASS_G - JUVENILE_SHRIMP_BIOMASS_G)
             * LIVE_BIOMASS_ORGANIC_FRACTION_G_PER_G,
         0.16,
-    );
+    )
+    .with_shrimp_reserve_phosphorus(&state.shrimp_params);
     state.animal.sub_adult.condition_index = 0.05;
     state.animal.sub_adult.maturation_accum = 1.0;
     state.animal.sub_adult.reserve = tank_core::OrganicMass::from_grams(
         (ADULT_SHRIMP_BIOMASS_G - SUB_ADULT_SHRIMP_BIOMASS_G)
             * LIVE_BIOMASS_ORGANIC_FRACTION_G_PER_G,
         0.16,
-    );
+    )
+    .with_shrimp_reserve_phosphorus(&state.shrimp_params);
     state.animal.last_molt_success = true;
 
     step_daily_shrimp(&mut state);
@@ -497,7 +505,8 @@ fn stage_model_conserves_population_counts_across_births_and_deaths() {
     state.animal.adult.reserve = tank_core::OrganicMass::from_grams(
         4.0 * JUVENILE_SHRIMP_BIOMASS_G * LIVE_BIOMASS_ORGANIC_FRACTION_G_PER_G,
         0.16,
-    );
+    )
+    .with_shrimp_reserve_phosphorus(&state.shrimp_params);
 
     let initial_total = state.animal.total_count();
     let mut total_births = 0u32;
@@ -689,7 +698,8 @@ fn shrimp_removal_exports_removed_adult_reserve() -> Result<(), SimError> {
     let mut state = shrimp_test_state(SimSeed(7_550));
     state.animal.adult.count = 4;
     state.animal.juvenile.count = 6;
-    state.animal.adult.reserve = tank_core::OrganicMass::from_grams(10.0, 0.16);
+    state.animal.adult.reserve = tank_core::OrganicMass::from_grams(10.0, 0.16)
+        .with_shrimp_reserve_phosphorus(&state.shrimp_params);
 
     let mut engine = Engine::from_parts(state, vec![]);
     engine.apply_action(PlayerAction::RemoveShrimp { count: 4 })?;
@@ -893,7 +903,8 @@ fn adult_molt_resolves_on_configured_interval() {
             * LIVE_BIOMASS_ORGANIC_FRACTION_G_PER_G
             * state.shrimp_params.molt_reserve_fraction,
         0.16,
-    );
+    )
+    .with_shrimp_reserve_phosphorus(&state.shrimp_params);
     state.animal.adult.molt_timer_days = state.shrimp_params.base_molt_interval_days - 1.0;
 
     step_daily_shrimp(&mut state);
@@ -930,7 +941,8 @@ fn prior_molt_failure_does_not_block_subadult_maturation() {
         (ADULT_SHRIMP_BIOMASS_G - SUB_ADULT_SHRIMP_BIOMASS_G)
             * LIVE_BIOMASS_ORGANIC_FRACTION_G_PER_G,
         0.16,
-    );
+    )
+    .with_shrimp_reserve_phosphorus(&state.shrimp_params);
     state.animal.last_molt_success = false;
 
     step_daily_shrimp(&mut state);

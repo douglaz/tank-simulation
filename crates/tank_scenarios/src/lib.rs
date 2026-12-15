@@ -448,6 +448,7 @@ fn process_preset_to_params(preset: &tank_data::ProcessParamsPreset) -> ProcessP
         feed_leach_rate_per_hour: preset.feed_leach_rate_per_hour,
         fine_detritus_dissolution_rate_per_hour: preset.fine_detritus_dissolution_rate_per_hour,
         feed_n_to_c_ratio: preset.feed_n_to_c_ratio,
+        feed_phosphorus_mg_per_g: preset.feed_phosphorus_mg_per_g,
 
         decomposer_vmax_per_hour: preset.decomposer_vmax_per_hour,
         decomposer_k_doc_mg_c_per_l: preset.decomposer_k_doc_mg_c_per_l,
@@ -774,6 +775,9 @@ fn shrimp_preset_to_params(
     }
     if let Some(value) = shrimp_preset.body_carbon_mg_per_g_wet_mass {
         params.body_carbon_mg_per_g_wet_mass = value;
+    }
+    if let Some(value) = shrimp_preset.body_phosphorus_mg_per_g_wet_mass {
+        params.body_phosphorus_mg_per_g_wet_mass = value;
     }
     if let Some(value) = shrimp_preset.juvenile_to_subadult_days {
         params.juvenile_to_subadult_days = value;

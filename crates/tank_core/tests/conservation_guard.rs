@@ -22,18 +22,19 @@ fn active_tick() -> TickBudgetRecord {
 }
 
 #[test]
-fn guard_trips_on_injected_n_c_and_o_leaks() {
+fn guard_trips_on_injected_n_c_o_and_p_leaks() {
     let original = active_tick();
     assert_ne!(original.net_delta.oxygen.net_mg(), 0.0);
     assert_ne!(original.net_delta.phosphorus.net_mg(), 0.0);
     guard(&original).unwrap();
-    for element in ["nitrogen", "carbon", "oxygen"] {
+    for element in ["nitrogen", "carbon", "oxygen", "phosphorus"] {
         for leak in [-0.002, 0.002, f64::NAN] {
             let mut tick = original.clone();
             // Change inventory without recording an external transfer.
             match element {
                 "nitrogen" => tick.after.nitrogen_mg += leak,
                 "carbon" => tick.after.carbon_mg += leak,
+                "phosphorus" => tick.after.phosphorus_mg += leak,
                 _ => tick.after.oxygen_mg += leak,
             }
             tick.net_delta = BudgetDelta::between(tick.before, tick.after);

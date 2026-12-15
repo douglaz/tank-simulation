@@ -918,7 +918,7 @@ impl Engine {
         let delta = match action {
             PlayerAction::Feed { grams } => {
                 self.state.detritus.particulate_organics +=
-                    OrganicMass::from_grams(grams, self.state.process_params.feed_n_to_c_ratio);
+                    OrganicMass::feed(grams, &self.state.process_params);
                 self.push_event(
                     EventSeverity::Info,
                     EventKind::CycleProgressing,
@@ -1189,8 +1189,7 @@ fn action_budget_label(action: &PlayerAction) -> &'static str {
     }
 }
 
-/// Check a recorded tick, including known open boundaries. Phosphorus
-/// remains observational until organic and living inventories are tracked.
+/// Check a recorded tick, including known open boundaries.
 pub fn enforce_tracked_tick_budget_guard(tick: &TickBudgetRecord) -> Result<(), SimError> {
     use crate::budget_helpers::{missing_explicit_oxygen, tick_explicit_oxygen_flow};
 
@@ -1205,6 +1204,11 @@ pub fn enforce_tracked_tick_budget_guard(tick: &TickBudgetRecord) -> Result<(), 
     for (element, delta_mg) in [
         ("nitrogen", nitrogen_guard_delta_mg(tick)),
         ("carbon", carbon_guard_delta_mg(tick)),
+        (
+            "phosphorus",
+            tick.net_delta.phosphorus.net_mg()
+                - open_action_flux_mg(tick, |entry| entry.delta.phosphorus),
+        ),
         ("oxygen", tick.net_delta.oxygen.net_mg() - gross.net_mg()),
     ] {
         if !delta_mg.is_finite() || delta_mg.abs() > BUDGET_GUARD_TOLERANCE_MG {

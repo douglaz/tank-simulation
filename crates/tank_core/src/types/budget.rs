@@ -17,6 +17,12 @@ pub const PLANT_N_MG_PER_G_BIOMASS: f64 = 28.0;
 /// Algae nitrogen content: mg N per gram wet biomass.
 pub const ALGAE_N_MG_PER_G_BIOMASS: f64 = 35.0;
 
+/// Phosphorus content in mg P per gram of plant or algae biomass.
+pub const PLANT_P_MG_PER_G_BIOMASS: f64 = 4.0;
+pub const ALGAE_P_MG_PER_G_BIOMASS: f64 = 5.0;
+/// Approximate 60:1 molar microbial C:P at 172.4 mg C per modeled gram.
+pub const MICROBE_P_MG_PER_G_BIOMASS: f64 = 7.4;
+
 /// Nitrogen to carbon mass ratios in wet tissue, independent of feed composition.
 pub const PLANT_N_TO_C_RATIO: f64 = 0.16;
 pub const ALGAE_N_TO_C_RATIO: f64 = 0.16;
@@ -25,7 +31,7 @@ pub const MICROBE_N_TO_C_RATIO: f64 = 0.16;
 
 /// Provenance for code-resident composition constants, outside the saved presets.
 pub fn composition_param_meta() -> std::collections::BTreeMap<String, super::ParamMeta> {
-    [
+    let mut meta: std::collections::BTreeMap<_, _> = [
         "plant_n_to_c_ratio",
         "algae_n_to_c_ratio",
         "microbe_n_to_c_ratio",
@@ -46,10 +52,24 @@ pub fn composition_param_meta() -> std::collections::BTreeMap<String, super::Par
             },
         )
     })
-    .collect()
+    .collect();
+    for (name, source, notes) in [
+        ("plant_p_mg_per_g_biomass", "docs/impl_spec_v0.7.md, W1b", "Fixed macrophyte tissue P; inherited uptake coefficient."),
+        ("algae_p_mg_per_g_biomass", "docs/impl_spec_v0.7.md, W1b", "Fixed algae tissue P; inherited uptake coefficient."),
+        ("microbe_p_mg_per_g_biomass", "Cleveland & Liptzin (2007), Biogeochemistry 85:235–252", "Soil microbial C:P is a proxy for aquarium guilds. 60 mol C/mol P at 172.4 mg C per model gram gives 7.4 mg P."),
+    ] {
+        meta.insert(name.into(), super::ParamMeta {
+            unit: Some("mg P/g biomass".into()),
+            confidence: Some(super::ConfidenceLevel::Heuristic),
+            source: Some(source.into()),
+            notes: Some(notes.into()),
+            valid_range: None,
+        });
+    }
+    meta
 }
 
-/// Independent organic inventory. Phosphorus remains zero in current routes.
+/// Independent organic inventory in elemental milligrams.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Default)]
 pub struct OrganicMass {
     pub n_mg: f64,
@@ -66,7 +86,7 @@ impl OrganicMass {
         }
     }
 
-    /// Project a new feed input or a legacy scalar, never a mixed pool.
+    /// Project N and C of a new feed input or a legacy scalar.
     pub fn from_grams(mass_g: f64, n_to_c_ratio: f64) -> Self {
         Self::from_nc(
             organic_nitrogen_mg(mass_g, n_to_c_ratio),
@@ -74,19 +94,46 @@ impl OrganicMass {
         )
     }
 
+    pub fn feed(grams: f64, params: &super::ProcessParams) -> Self {
+        Self {
+            p_mg: grams.max(0.0) * params.feed_phosphorus_mg_per_g,
+            ..Self::from_grams(grams, params.feed_n_to_c_ratio)
+        }
+    }
+
+    /// Initialize a legacy or synthetic reserve derived from N and C alone.
+    /// Its P can fund the same wet body mass as the existing N and C.
+    #[must_use]
+    pub fn with_shrimp_reserve_phosphorus(self, params: &super::ShrimpRuntimeParams) -> Self {
+        let body = Self::shrimp(1.0, params);
+        Self {
+            p_mg: (self.n_mg / body.n_mg).min(self.c_mg / body.c_mg) * body.p_mg,
+            ..self
+        }
+    }
+
     pub fn plant(biomass_g: f64) -> Self {
-        Self::from_nc(plant_nitrogen_mg(biomass_g), plant_carbon_mg(biomass_g))
+        Self {
+            n_mg: plant_nitrogen_mg(biomass_g),
+            c_mg: plant_carbon_mg(biomass_g),
+            p_mg: biomass_g.max(0.0) * PLANT_P_MG_PER_G_BIOMASS,
+        }
     }
 
     pub fn algae(biomass_g: f64) -> Self {
-        Self::from_nc(algae_nitrogen_mg(biomass_g), algae_carbon_mg(biomass_g))
+        Self {
+            n_mg: algae_nitrogen_mg(biomass_g),
+            c_mg: algae_carbon_mg(biomass_g),
+            p_mg: algae_phosphorus_mg(biomass_g),
+        }
     }
 
     pub fn shrimp(biomass_g: f64, params: &super::ShrimpRuntimeParams) -> Self {
-        Self::from_nc(
-            shrimp_body_nitrogen_mg(biomass_g, params.body_nitrogen_mg_per_g_wet_mass),
-            shrimp_body_carbon_mg(biomass_g, params.body_carbon_mg_per_g_wet_mass),
-        )
+        Self {
+            n_mg: shrimp_body_nitrogen_mg(biomass_g, params.body_nitrogen_mg_per_g_wet_mass),
+            c_mg: shrimp_body_carbon_mg(biomass_g, params.body_carbon_mg_per_g_wet_mass),
+            p_mg: biomass_g.max(0.0) * params.body_phosphorus_mg_per_g_wet_mass,
+        }
     }
 
     /// Legacy organic gram view counts only nitrogen and carbon.
@@ -205,7 +252,6 @@ pub struct BudgetDelta {
     pub nitrogen: ElementBudget,
     pub carbon: ElementBudget,
     pub oxygen: ElementBudget,
-    /// Partial inventory only. Biomass and organic P are untracked.
     #[serde(default)]
     pub phosphorus: ElementBudget,
 }
@@ -258,7 +304,7 @@ pub struct BudgetComponent {
 pub struct BudgetSnapshot {
     pub totals: BudgetTotals,
     pub nitrogen_components: [BudgetComponent; 20],
-    pub phosphorus_components: [BudgetComponent; 2],
+    pub phosphorus_components: [BudgetComponent; 16],
     pub carbon_components: [BudgetComponent; 16],
 }
 
@@ -285,7 +331,7 @@ impl BudgetSnapshot {
 /// Unit tag for scalar budget metrics that sit alongside the conserved element
 /// ledger.
 ///
-/// `ElementBudget` tracks mass in mg, including partial inventories.
+/// `ElementBudget` tracks elemental mass in mg.
 /// Scalar diagnostics such as alkalinity therefore use
 /// `BudgetMetric` plus an explicit unit tag instead of overloading the element
 /// budget surface.
@@ -428,7 +474,7 @@ impl BudgetLedger {
 
 /// Only dissolved phosphate and substrate stores are tracked in Phase A.
 /// Uptake and mineralization can change their sum even in a closed tank.
-pub fn phosphorus_budget_components(state: &TankState) -> [BudgetComponent; 2] {
+pub fn phosphorus_budget_components(state: &TankState) -> [BudgetComponent; 16] {
     [
         BudgetComponent {
             label: "water.phosphate_mg_p_total",
@@ -441,6 +487,72 @@ pub fn phosphorus_budget_components(state: &TankState) -> [BudgetComponent; 2] {
                 .iter()
                 .map(|layer| layer.nutrient_store_mg_p_total)
                 .sum(),
+        },
+        BudgetComponent {
+            label: "plant_guilds[*].biomass_g",
+            amount_mg: state
+                .plant_guilds
+                .iter()
+                .map(|plant| plant.biomass_g * PLANT_P_MG_PER_G_BIOMASS)
+                .sum(),
+        },
+        BudgetComponent {
+            label: "algae.suspended_biomass_g",
+            amount_mg: algae_phosphorus_mg(state.algae.suspended_biomass_g),
+        },
+        BudgetComponent {
+            label: "algae.periphyton_biomass_g",
+            amount_mg: algae_phosphorus_mg(state.algae.periphyton_biomass_g),
+        },
+        BudgetComponent {
+            label: "microbe.decomposer_biomass_g",
+            amount_mg: state.microbe.decomposer_biomass_g * MICROBE_P_MG_PER_G_BIOMASS,
+        },
+        BudgetComponent {
+            label: "microbe.ammonia_oxidizer_biomass_g",
+            amount_mg: state.microbe.ammonia_oxidizer_biomass_g * MICROBE_P_MG_PER_G_BIOMASS,
+        },
+        BudgetComponent {
+            label: "microbe.nitrite_oxidizer_biomass_g",
+            amount_mg: state.microbe.nitrite_oxidizer_biomass_g * MICROBE_P_MG_PER_G_BIOMASS,
+        },
+        BudgetComponent {
+            label: "microbe.comammox_biomass_g",
+            amount_mg: state.microbe.comammox_biomass_g * MICROBE_P_MG_PER_G_BIOMASS,
+        },
+        BudgetComponent {
+            label: "animal.adult.body",
+            amount_mg: f64::from(state.animal.adult.count)
+                * ADULT_SHRIMP_BIOMASS_G
+                * state.shrimp_params.body_phosphorus_mg_per_g_wet_mass,
+        },
+        BudgetComponent {
+            label: "animal.sub_adult.body",
+            amount_mg: f64::from(state.animal.sub_adult.count)
+                * SUB_ADULT_SHRIMP_BIOMASS_G
+                * state.shrimp_params.body_phosphorus_mg_per_g_wet_mass,
+        },
+        BudgetComponent {
+            label: "animal.juvenile.body",
+            amount_mg: f64::from(state.animal.juvenile.count)
+                * JUVENILE_SHRIMP_BIOMASS_G
+                * state.shrimp_params.body_phosphorus_mg_per_g_wet_mass,
+        },
+        BudgetComponent {
+            label: "animal.reserve_g",
+            amount_mg: state.animal.total_reserve().p_mg,
+        },
+        BudgetComponent {
+            label: "microfauna.reserve_g",
+            amount_mg: state.microfauna.reserve.p_mg,
+        },
+        BudgetComponent {
+            label: "detritus.particulate_organics_g_total",
+            amount_mg: state.detritus.particulate_organics.p_mg,
+        },
+        BudgetComponent {
+            label: "detritus.fine_detritus_g_total",
+            amount_mg: state.detritus.fine_detritus.p_mg,
         },
     ]
 }
@@ -706,6 +818,10 @@ pub fn algae_nitrogen_mg(biomass_g: f64) -> f64 {
 
 pub fn algae_carbon_mg(biomass_g: f64) -> f64 {
     carbon_from_nitrogen_mg(algae_nitrogen_mg(biomass_g), ALGAE_N_TO_C_RATIO)
+}
+
+pub fn algae_phosphorus_mg(biomass_g: f64) -> f64 {
+    biomass_g.max(0.0) * ALGAE_P_MG_PER_G_BIOMASS
 }
 
 pub fn algae_detrital_mass_g(biomass_g: f64) -> f64 {

@@ -1,8 +1,6 @@
 use crate::systems::chemistry::resolve_carbonate_state;
 use crate::types::{plant_carbon_mg, PlantGuild, TankState, PLANT_N_MG_PER_G_BIOMASS};
 
-const PLANT_P_MG_PER_G_GROWTH: f64 = 4.0;
-
 /// Advance plant growth for one daily tick.
 ///
 /// ## Nutrient source assumptions
@@ -100,7 +98,7 @@ pub fn step_daily_plants(state: &mut TankState) {
         let realized_growth_g = gross_growth_g.max(0.0);
 
         let n_demand = realized_growth_g * PLANT_N_MG_PER_G_BIOMASS;
-        let p_demand = realized_growth_g * PLANT_P_MG_PER_G_GROWTH;
+        let p_demand = realized_growth_g * crate::PLANT_P_MG_PER_G_BIOMASS;
         let c_demand = plant_carbon_mg(realized_growth_g);
         let (nh3_removed, no3_removed, sub_n_removed, p_removed) =
             remove_plant_nutrients(state, n_demand, p_demand, water_bias, substrate_bias);

@@ -239,7 +239,8 @@ fn closed_system_shrimp_feeding_conserves_carbon() -> Result<(), SimError> {
 fn shrimp_mortality_transfers_reserve_to_detritus() -> Result<(), SimError> {
     let mut state = feeding_test_state();
     // Give shrimp a starting reserve
-    state.animal.adult.reserve = tank_core::OrganicMass::from_grams(0.05, 0.16);
+    state.animal.adult.reserve = tank_core::OrganicMass::from_grams(0.05, 0.16)
+        .with_shrimp_reserve_phosphorus(&state.shrimp_params);
 
     // Kill all shrimp by extreme stress
     // Lethal stress conditions

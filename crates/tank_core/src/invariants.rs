@@ -226,6 +226,12 @@ fn validate_invariants_inner(state: &TankState) -> Result<(), SimError> {
     // nonsensical physics (negative heat transfer, negative reaeration, etc.).
     let pp = &state.process_params;
     check_positive("process.feed_n_to_c_ratio", pp.feed_n_to_c_ratio)?;
+    if !(0.0..=1000.0).contains(&pp.feed_phosphorus_mg_per_g) {
+        return Err(SimError::InvariantViolation {
+            field: "process.feed_phosphorus_mg_per_g",
+            value: pp.feed_phosphorus_mg_per_g,
+        });
+    }
     check_non_negative("process.o2_per_mg_n_nitrified", pp.o2_per_mg_n_nitrified)?;
     // Each nitrifier routes this fraction of its starting biomass to
     // dissolved organics. A larger debit would exceed the source pool.
@@ -420,6 +426,10 @@ fn validate_shrimp_runtime_params(params: &ShrimpRuntimeParams) -> Result<(), Si
     check_positive(
         "shrimp_params.body_carbon_mg_per_g_wet_mass",
         params.body_carbon_mg_per_g_wet_mass,
+    )?;
+    check_positive(
+        "shrimp_params.body_phosphorus_mg_per_g_wet_mass",
+        params.body_phosphorus_mg_per_g_wet_mass,
     )?;
     check_positive(
         "shrimp_params.juvenile_to_subadult_days",

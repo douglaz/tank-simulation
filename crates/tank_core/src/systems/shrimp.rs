@@ -333,7 +333,7 @@ fn shrimp_feeding(state: &mut TankState) -> f64 {
         elemental_food_mass_g,
     );
 
-    route_consumed_food(state, consumed.n_mg, consumed.c_mg)
+    route_consumed_food(state, consumed)
 }
 
 /// Routes consumed food through the consumer routing contract:
@@ -350,8 +350,8 @@ fn shrimp_feeding(state: &mut TankState) -> f64 {
 /// - respired C -> dissolved_inorganic_carbon_mg_c_total (DIC)
 /// - respired -> O2 demand (dissolved_oxygen_mg_total)
 /// - retained -> per-stage reserve_g (organic matter grams, proportional to feeding weight)
-fn route_consumed_food(state: &mut TankState, consumed_n_mg: f64, consumed_c_mg: f64) -> f64 {
-    if consumed_n_mg <= f64::EPSILON && consumed_c_mg <= f64::EPSILON {
+fn route_consumed_food(state: &mut TankState, consumed: OrganicMass) -> f64 {
+    if consumed == OrganicMass::default() {
         return 0.0;
     }
 
@@ -364,13 +364,12 @@ fn route_consumed_food(state: &mut TankState, consumed_n_mg: f64, consumed_c_mg:
     let o2_per_c = params.shrimp_o2_per_mg_c_respired;
 
     // ── Feces: unassimilated share -> fine detritus ──
-    let fecal_n_mg = consumed_n_mg * fecal_fraction;
-    let fecal_c_mg = consumed_c_mg * fecal_fraction;
-    state.detritus.fine_detritus += OrganicMass::from_nc(fecal_n_mg, fecal_c_mg);
+    state.detritus.fine_detritus += consumed.scale(fecal_fraction);
 
     // ── Assimilated share ──
-    let assimilated_n_mg = consumed_n_mg * ae;
-    let assimilated_c_mg = consumed_c_mg * ae;
+    let assimilated_n_mg = consumed.n_mg * ae;
+    let assimilated_c_mg = consumed.c_mg * ae;
+    let assimilated_p_mg = consumed.p_mg * ae;
 
     // ── Excretion: TAN + DOC ──
     let excreted_n_mg = assimilated_n_mg * excr_frac;
@@ -406,7 +405,14 @@ fn route_consumed_food(state: &mut TankState, consumed_n_mg: f64, consumed_c_mg:
     // ── Retained: per-stage reserve ──
     let retained_n_mg = assimilated_n_mg * growth_frac + (target_respired_n_mg - respired_n_mg);
     let retained_c_mg = assimilated_c_mg * growth_frac + (target_respired_c_mg - respired_c_mg);
-    let retained = OrganicMass::from_nc(retained_n_mg, retained_c_mg);
+    let retained = OrganicMass {
+        n_mg: retained_n_mg,
+        c_mg: retained_c_mg,
+        p_mg: assimilated_p_mg * growth_frac,
+    };
+    // Phosphorus is not oxidized for energy. Mineralize the assimilated
+    // portion that was not retained, including P in respired food.
+    state.water.phosphate_mg_p_total += assimilated_p_mg - retained.p_mg;
 
     state.animal.add_reserve_by_feeding_units(retained);
     actual_o2_consumed_mg
@@ -1393,11 +1399,14 @@ fn fund_biomass(
     let composition = OrganicMass::shrimp(1.0, params);
     let (n_cost, n_mg_per_unit) = scaled_cost(wet_biomass_g, composition.n_mg);
     let (c_cost, c_mg_per_unit) = scaled_cost(wet_biomass_g, composition.c_mg);
+    let (p_cost, p_mg_per_unit) = scaled_cost(wet_biomass_g, composition.p_mg);
     let funded = requested
         .min(affordable(reserve.n_mg, n_cost, n_mg_per_unit))
-        .min(affordable(reserve.c_mg, c_cost, c_mg_per_unit));
+        .min(affordable(reserve.c_mg, c_cost, c_mg_per_unit))
+        .min(affordable(reserve.p_mg, p_cost, p_mg_per_unit));
     reserve.n_mg = (reserve.n_mg - f64::from(funded) * n_cost * n_mg_per_unit).max(0.0);
     reserve.c_mg = (reserve.c_mg - f64::from(funded) * c_cost * c_mg_per_unit).max(0.0);
+    reserve.p_mg = (reserve.p_mg - f64::from(funded) * p_cost * p_mg_per_unit).max(0.0);
     funded
 }
 
@@ -2283,7 +2292,10 @@ mod tests {
 
         // Route with all feeding weight going to adults (no sub-adults or juveniles).
         state.animal.adult.count = 1;
-        route_consumed_food(&mut state, consumed_n_mg, consumed_c_mg);
+        route_consumed_food(
+            &mut state,
+            crate::OrganicMass::from_nc(consumed_n_mg, consumed_c_mg),
+        );
 
         assert_close(state.water.dissolved_oxygen_mg_total, 0.0, 1e-12);
         assert_close(
