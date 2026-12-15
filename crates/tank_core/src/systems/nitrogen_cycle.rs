@@ -3,10 +3,9 @@ use std::collections::BTreeMap;
 use crate::types::{
     concentration_from_total, find_habitat, live_biomass_carbon_mg, live_biomass_nitrogen_mg,
     HabitatKind, TankState, ADULT_SHRIMP_BIOMASS_G, DENITRIFICATION_ALK_MEQ_PER_MG_N,
-    JUVENILE_SHRIMP_BIOMASS_G, SUB_ADULT_SHRIMP_BIOMASS_G,
+    JUVENILE_SHRIMP_BIOMASS_G, MICROBE_P_MG_PER_G_BIOMASS, SUB_ADULT_SHRIMP_BIOMASS_G,
 };
 
-const FEED_P_TO_N_MASS_RATIO: f64 = 0.10;
 const SMALL_NEGATIVE_ROUNDING_TOLERANCE_MG: f64 = 1e-9;
 const SMALL_NEGATIVE_ROUNDING_TOLERANCE_MEQ: f64 = 1e-9;
 
@@ -143,11 +142,10 @@ pub fn step_nitrogen_cycle(state: &mut TankState) -> NitrogenCycleOutput {
     let dissolved = state.detritus.fine_detritus.take_fraction(diss_rate);
     let doc_mg = dissolved.c_mg;
     let don_mg = dissolved.n_mg;
-    let phosphate_mg = don_mg * FEED_P_TO_N_MASS_RATIO;
     state.water.dissolved_organic_carbon_mg_c_total += doc_mg;
     state.water.dissolved_organic_nitrogen_mg_n_total += don_mg;
-    // Feed introduces dissolved phosphorus alongside organic C/N, supporting algae pressure.
-    state.water.phosphate_mg_p_total += phosphate_mg;
+    // Organic P mineralizes directly to phosphate when particles dissolve.
+    state.water.phosphate_mg_p_total += dissolved.p_mg;
     // Track flow through dissolved_feed_residue (bookkeeping, decremented by mineralization)
     state.detritus.dissolved_feed_residue_g_total += dissolved.dry_mass_g();
 
@@ -245,12 +243,18 @@ pub fn step_nitrogen_cycle(state: &mut TankState) -> NitrogenCycleOutput {
 
     // Decomposer growth/decay on the aggregate level (chemistry is well-mixed).
     let decomp_growth_potential = safe_rate(pp.decomposer_growth_yield) * doc_consumed_mg / 1000.0;
-    let decomp_growth = constrained_live_growth_g(
-        decomp_growth_potential,
-        don_consumed_mg,
-        doc_consumed_mg,
-        n_to_c,
-    );
+    let decomp_growth = if total_effective_biomass > f64::EPSILON {
+        constrained_live_growth_g(
+            decomp_growth_potential,
+            don_consumed_mg,
+            doc_consumed_mg,
+            n_to_c,
+        )
+        .min(state.water.phosphate_mg_p_total / MICROBE_P_MG_PER_G_BIOMASS)
+    } else {
+        0.0
+    };
+    consume_microbe_phosphate(&mut state.water.phosphate_mg_p_total, decomp_growth);
     state.water.ammonia_total_mg_n_total += clamp_post_growth_residual_mg(
         don_consumed_mg - live_biomass_nitrogen_mg(decomp_growth, n_to_c),
         "decomposer DON remineralization",
@@ -361,6 +365,7 @@ pub fn step_nitrogen_cycle(state: &mut TankState) -> NitrogenCycleOutput {
         aob_rate_ceiling,
         state.water.ammonia_total_mg_n_total,
         state.water.dissolved_inorganic_carbon_mg_c_total,
+        state.water.phosphate_mg_p_total,
         pp.aob_growth_yield,
         logistic_factor,
         n_to_c,
@@ -371,6 +376,7 @@ pub fn step_nitrogen_cycle(state: &mut TankState) -> NitrogenCycleOutput {
         aob_step.growth_g,
         n_to_c,
     );
+    consume_microbe_phosphate(&mut state.water.phosphate_mg_p_total, aob_step.growth_g);
     state.water.ammonia_total_mg_n_total =
         (state.water.ammonia_total_mg_n_total - aob_step.oxidized_n_mg).max(0.0);
     state.water.nitrite_mg_n_total += aob_step.oxidized_n_mg;
@@ -415,6 +421,7 @@ pub fn step_nitrogen_cycle(state: &mut TankState) -> NitrogenCycleOutput {
         comammox_rate_ceiling,
         state.water.ammonia_total_mg_n_total,
         state.water.dissolved_inorganic_carbon_mg_c_total,
+        state.water.phosphate_mg_p_total,
         pp.comammox_growth_yield,
         logistic_factor,
         n_to_c,
@@ -424,6 +431,10 @@ pub fn step_nitrogen_cycle(state: &mut TankState) -> NitrogenCycleOutput {
         &mut state.water.dissolved_inorganic_carbon_mg_c_total,
         comammox_step.growth_g,
         n_to_c,
+    );
+    consume_microbe_phosphate(
+        &mut state.water.phosphate_mg_p_total,
+        comammox_step.growth_g,
     );
     state.water.ammonia_total_mg_n_total =
         (state.water.ammonia_total_mg_n_total - comammox_step.oxidized_n_mg).max(0.0);
@@ -469,6 +480,7 @@ pub fn step_nitrogen_cycle(state: &mut TankState) -> NitrogenCycleOutput {
         nob_rate_ceiling,
         state.water.nitrite_mg_n_total,
         state.water.dissolved_inorganic_carbon_mg_c_total,
+        state.water.phosphate_mg_p_total,
         pp.nob_growth_yield,
         logistic_factor,
         n_to_c,
@@ -479,6 +491,7 @@ pub fn step_nitrogen_cycle(state: &mut TankState) -> NitrogenCycleOutput {
         nob_step.growth_g,
         n_to_c,
     );
+    consume_microbe_phosphate(&mut state.water.phosphate_mg_p_total, nob_step.growth_g);
     state.water.nitrite_mg_n_total =
         (state.water.nitrite_mg_n_total - nob_step.oxidized_n_mg).max(0.0);
     state.water.nitrate_mg_n_total += nob_step.oxidized_n_mg;
@@ -660,6 +673,7 @@ fn resolve_nitrifier_step(
     oxidation_ceiling_mg_n: f64,
     source_n_mg: f64,
     available_carbon_mg: f64,
+    available_phosphorus_mg: f64,
     growth_yield_g_per_mg_n: f64,
     logistic_factor: f64,
     n_to_c_ratio: f64,
@@ -677,22 +691,23 @@ fn resolve_nitrifier_step(
         };
     }
 
-    let carbon_limited_growth = |oxidized_n_mg: f64| {
+    let nutrient_limited_growth = |oxidized_n_mg: f64| {
         carbon_limited_live_growth_g(
             growth_yield_g_per_mg_n * oxidized_n_mg,
             available_carbon_mg,
             n_to_c_ratio,
         )
+        .min(available_phosphorus_mg / MICROBE_P_MG_PER_G_BIOMASS)
     };
     let is_feasible = |oxidized_n_mg: f64| {
-        let growth_g = carbon_limited_growth(oxidized_n_mg);
+        let growth_g = nutrient_limited_growth(oxidized_n_mg);
         oxidized_n_mg + live_biomass_nitrogen_mg(growth_g, n_to_c_ratio) <= source_n_mg + 1e-9
     };
 
     if is_feasible(oxidation_ceiling_mg_n) {
         return NitrifierStepResult {
             oxidized_n_mg: oxidation_ceiling_mg_n,
-            growth_g: carbon_limited_growth(oxidation_ceiling_mg_n),
+            growth_g: nutrient_limited_growth(oxidation_ceiling_mg_n),
         };
     }
 
@@ -709,7 +724,7 @@ fn resolve_nitrifier_step(
 
     NitrifierStepResult {
         oxidized_n_mg: low,
-        growth_g: carbon_limited_growth(low),
+        growth_g: nutrient_limited_growth(low),
     }
 }
 
@@ -728,6 +743,13 @@ fn consume_live_growth_inputs_from_pool(
     *carbon_pool_mg = (*carbon_pool_mg - live_biomass_carbon_mg(growth_g, n_to_c_ratio)).max(0.0);
 }
 
+fn consume_microbe_phosphate(phosphate_mg: &mut f64, growth_g: f64) {
+    *phosphate_mg = clamp_post_growth_residual_mg(
+        *phosphate_mg - growth_g * MICROBE_P_MG_PER_G_BIOMASS,
+        "microbial growth phosphate",
+    );
+}
+
 pub(crate) fn route_live_biomass_to_dissolved_organics(state: &mut TankState, biomass_g: f64) {
     let n_to_c_ratio = crate::MICROBE_N_TO_C_RATIO;
     if biomass_g <= f64::EPSILON {
@@ -738,6 +760,7 @@ pub(crate) fn route_live_biomass_to_dissolved_organics(state: &mut TankState, bi
         live_biomass_nitrogen_mg(biomass_g, n_to_c_ratio);
     state.water.dissolved_organic_carbon_mg_c_total +=
         live_biomass_carbon_mg(biomass_g, n_to_c_ratio);
+    state.water.phosphate_mg_p_total += biomass_g * MICROBE_P_MG_PER_G_BIOMASS;
 }
 
 fn remove_weighted_biomass(

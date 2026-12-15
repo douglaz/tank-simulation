@@ -442,7 +442,8 @@ fn shrimp_death_plus_feed_conserves_nitrogen() -> Result<(), SimError> {
     let mut state = audit_tank_state();
     // High mortality conditions
     state.animal.adult.count = 8;
-    state.animal.adult.reserve = tank_core::OrganicMass::from_grams(0.1, 0.16);
+    state.animal.adult.reserve = tank_core::OrganicMass::from_grams(0.1, 0.16)
+        .with_shrimp_reserve_phosphorus(&state.shrimp_params);
     state.process_params.shrimp_base_mortality_per_day = 0.2;
     state.process_params.shrimp_stress_mortality_scale = 0.0;
     state.shrimp_params.base_spawn_rate = 0.0;

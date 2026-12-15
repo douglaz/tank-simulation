@@ -50,7 +50,6 @@ fn close(actual: f64, expected: f64) {
 fn check_mass(mass: OrganicMass, n: f64, c: f64) {
     close(mass.n_mg, n);
     close(mass.c_mg, c);
-    assert_eq!(mass.p_mg, 0.0);
 }
 
 #[test]
@@ -84,7 +83,7 @@ fn w0_legacy_save_migrates() -> Result<(), SimError> {
         obj.insert(legacy.into(), g.into());
     }
     let save = SaveFile::from_json(&json.to_string())?;
-    assert_eq!(save.schema_version, 15);
+    assert_eq!(save.schema_version, 16);
     assert_eq!(save.queued_actions, actions);
     let s = &save.state;
     assert_eq!(s.detritus.dissolved_feed_residue_g_total, 0.678);
@@ -147,11 +146,23 @@ fn mixed_state() -> TankState {
     state.process_params.feed_n_to_c_ratio = 0.25;
     state.shrimp_params.body_nitrogen_mg_per_g_wet_mass = 40.0;
     state.shrimp_params.body_carbon_mg_per_g_wet_mass = 190.0;
-    state.detritus.particulate_organics = OrganicMass::from_nc(20.0, 480.0);
-    state.detritus.fine_detritus = OrganicMass::from_nc(120.0, 80.0);
+    state.detritus.particulate_organics = OrganicMass {
+        n_mg: 20.0,
+        c_mg: 480.0,
+        p_mg: 8.0,
+    };
+    state.detritus.fine_detritus = OrganicMass {
+        n_mg: 120.0,
+        c_mg: 80.0,
+        p_mg: 6.0,
+    };
     state.microfauna.reserve = OrganicMass::from_nc(1.0, 3.0);
     state.animal.adult.count = 10;
-    state.animal.adult.reserve = OrganicMass::from_nc(14.0, 6.0);
+    state.animal.adult.reserve = OrganicMass {
+        n_mg: 14.0,
+        c_mg: 6.0,
+        p_mg: 0.5,
+    };
     state.animal.juvenile.count = 3;
     state.animal.juvenile.reserve = OrganicMass::from_nc(2.0, 19.0);
     state.animal.sub_adult.count = 1;
@@ -193,9 +204,16 @@ fn invalid_element_cannot_hide_in_positive_total() {
 fn closed(before: &TankState, after: &TankState) {
     close(after.total_nitrogen(), before.total_nitrogen());
     close(after.total_carbon(), before.total_carbon());
+    close(total_phosphorus_mg(after), total_phosphorus_mg(before));
 }
 
-fn action(state: &TankState, action: PlayerAction, n: f64, c: f64) -> (TankState, BudgetDelta) {
+fn action(
+    state: &TankState,
+    action: PlayerAction,
+    n: f64,
+    c: f64,
+    p: f64,
+) -> (TankState, BudgetDelta) {
     let mut engine = Engine::from_parts(state.clone(), vec![]);
     engine.enable_budget_tracking();
     engine.apply_action(action).unwrap();
@@ -208,6 +226,7 @@ fn action(state: &TankState, action: PlayerAction, n: f64, c: f64) -> (TankState
         .delta;
     close(delta.nitrogen.net_mg(), n);
     close(delta.carbon.net_mg(), c);
+    close(delta.phosphorus.net_mg(), p);
     (engine.full_state().clone(), delta)
 }
 
@@ -217,9 +236,15 @@ fn mixed_imports_trims_siphon_stocking_and_removal() {
     let mut s = mixed_state();
     s.process_params.feed_leach_rate_per_hour = 0.0;
     s.process_params.fine_detritus_dissolution_rate_per_hour = 0.0;
-    let (fed, _) = action(&s, Feed { grams: 0.25 }, 50.0, 200.0);
+    let (fed, _) = action(&s, Feed { grams: 0.25 }, 50.0, 200.0, 3.45);
     check_mass(fed.detritus.particulate_organics, 70.0, 680.0);
-    let (siphoned, _) = action(&fed, SiphonDetritus { fraction: 0.25 }, -47.5, -190.0);
+    let (siphoned, _) = action(
+        &fed,
+        SiphonDetritus { fraction: 0.25 },
+        -47.5,
+        -190.0,
+        -(8.0 + 6.0 + 3.45) * 0.25,
+    );
     check_mass(siphoned.detritus.fine_detritus, 90.0, 60.0);
     check_mass(siphoned.detritus.particulate_organics, 52.5, 510.0);
 
@@ -228,19 +253,39 @@ fn mixed_imports_trims_siphon_stocking_and_removal() {
         &s,
         TrimPlantsAndRemove { fraction: 0.25 },
         -g * 28.0,
-        -g * 28.0 / 0.16,
+        -plant_carbon_mg(g),
+        -g * 4.0,
     );
     assert_eq!(trimmed.detritus, s.detritus);
-    let (left, _) = action(&s, TrimPlantsAndLeaveCuttings { fraction: 0.25 }, 0.0, 0.0);
+    let (left, _) = action(
+        &s,
+        TrimPlantsAndLeaveCuttings { fraction: 0.25 },
+        0.0,
+        0.0,
+        0.0,
+    );
+    close(left.detritus.fine_detritus.p_mg, 6.0 + 4.0 * g);
     check_mass(
         left.detritus.fine_detritus,
         120.0 + g * 28.0,
-        80.0 + g * 28.0 / 0.16,
+        80.0 + plant_carbon_mg(g),
     );
 
-    let (added, _) = action(&s, AddShrimp { count: 2 }, 0.24 * 40.0, 0.24 * 190.0);
+    let (added, _) = action(
+        &s,
+        AddShrimp { count: 2 },
+        0.24 * 40.0,
+        0.24 * 190.0,
+        0.24 * 2.0,
+    );
     assert_eq!(added.animal.adult.reserve, s.animal.adult.reserve);
-    let (removed, _) = action(&s, RemoveShrimp { count: 5 }, -24.0 - 7.0, -114.0 - 3.0);
+    let (removed, _) = action(
+        &s,
+        RemoveShrimp { count: 5 },
+        -24.0 - 7.0,
+        -114.0 - 3.0,
+        -1.2 - 0.25,
+    );
     check_mass(removed.animal.adult.reserve, 7.0, 3.0);
 }
 
@@ -255,6 +300,7 @@ fn water_change_exports_algae_and_dissolved_material_once() {
     let source = SourceWaterProfile {
         don_mg_n_per_l: 0.4,
         doc_mg_c_per_l: 1.2,
+        phosphate_mg_p_per_l: 0.35,
         ..SourceWaterProfile::zero()
     };
     let delta = systems::water_change::apply_water_change_with_budget(&mut s, 25.0, &source);
@@ -271,6 +317,13 @@ fn water_change_exports_algae_and_dissolved_material_once() {
     close(delta.carbon.out_mg, c);
     close(delta.nitrogen.in_mg, l * 0.4);
     close(delta.carbon.in_mg, l * 1.2);
+    let exported_p = 0.25 * (w.phosphate_mg_p_total + 0.5 * 5.0);
+    close(delta.phosphorus.out_mg, exported_p);
+    close(delta.phosphorus.in_mg, l * 0.35);
+    close(
+        total_phosphorus_mg(&s),
+        total_phosphorus_mg(&before) + l * 0.35 - exported_p,
+    );
     close(s.total_nitrogen(), before.total_nitrogen() + l * 0.4 - n);
     close(s.total_carbon(), before.total_carbon() + l * 1.2 - c);
     close(s.detritus.dissolved_feed_residue_g_total, 0.019 * 0.75);
@@ -295,12 +348,22 @@ fn microbial_turnover_and_filter_cleaning_use_tissue_composition() {
     let mut decayed = s.clone();
     systems::nitrogen_cycle::step_nitrogen_cycle(&mut decayed);
     closed(&s, &decayed);
-    let (cleaned, delta) = action(&s, PlayerAction::CleanFilter { intensity: 0.8 }, 0.0, 0.0);
+    let (cleaned, delta) = action(
+        &s,
+        PlayerAction::CleanFilter { intensity: 0.8 },
+        0.0,
+        0.0,
+        0.0,
+    );
     assert!(delta.nitrogen.in_mg > 0.0 && delta.carbon.in_mg > 0.0);
     assert!(microbes(&cleaned.microbe) < microbes(&decayed.microbe));
     for after in [decayed, cleaned] {
         let loss = initial - microbes(&after.microbe);
         assert!(loss > 0.0);
+        close(
+            after.water.phosphate_mg_p_total - s.water.phosphate_mg_p_total,
+            7.4 * loss,
+        );
         close(
             after.water.dissolved_organic_nitrogen_mg_n_total,
             loss * 200.0 * 0.16 / 1.16,
@@ -332,7 +395,7 @@ fn leaching_dissolution_and_mineralization_preserve_mixed_elements() {
     close(s.water.dissolved_organic_carbon_mg_c_total, 80.0);
     close(
         s.water.phosphate_mg_p_total - before.water.phosphate_mg_p_total,
-        3.25,
+        2.5,
     );
     close(s.detritus.dissolved_feed_residue_g_total, 0.1125);
 
@@ -373,7 +436,18 @@ fn plant_and_algae_turnover_are_feed_independent() {
         closed(&before, &s);
         let loss = s.detritus.fine_detritus - before.detritus.fine_detritus;
         assert!(loss.n_mg > 0.0);
-        close(loss.c_mg, loss.n_mg / 0.16);
+        let plant = before.plant_guilds != s.plant_guilds;
+        let n_per_g = if plant { 28.0 } else { 35.0 };
+        let p_per_g = if plant { 4.0 } else { 5.0 };
+        close(
+            loss.c_mg,
+            if plant {
+                plant_carbon_mg(loss.n_mg / n_per_g)
+            } else {
+                loss.n_mg / 0.16
+            },
+        );
+        close(loss.p_mg, loss.n_mg / n_per_g * p_per_g);
         assert_eq!(s.detritus, other.detritus);
         assert_eq!(s.water, other.water);
     }
@@ -409,6 +483,13 @@ fn mixed_grazing_feces_excretion_respiration_and_retention() {
         let feces = s.detritus.fine_detritus - before.detritus.fine_detritus.scale(1.0 - fraction);
         check_mass(feces, n * 0.5, c * 0.5);
         check_mass(retained, n * 0.1, c * 0.1);
+        let p = 5.0 * grazed + 6.0 * fraction;
+        close(feces.p_mg, p * 0.5);
+        close(retained.p_mg, p * 0.1);
+        close(
+            s.water.phosphate_mg_p_total - before.water.phosphate_mg_p_total,
+            p * 0.4,
+        );
         close(
             s.water.ammonia_total_mg_n_total - before.water.ammonia_total_mg_n_total,
             n * 0.4,
@@ -478,7 +559,12 @@ fn hatch_uses_tiny_body_composition() {
         s.shrimp_params.base_clutch_size = 5;
         s.shrimp_params.body_nitrogen_mg_per_g_wet_mass = mg_per_g;
         s.shrimp_params.body_carbon_mg_per_g_wet_mass = mg_per_g;
-        s.animal.adult.reserve = OrganicMass::from_nc(available, available);
+        s.shrimp_params.body_phosphorus_mg_per_g_wet_mass = mg_per_g;
+        s.animal.adult.reserve = OrganicMass {
+            n_mg: available,
+            c_mg: available,
+            p_mg: available,
+        };
         prepare_hatch(&mut s, 5);
 
         systems::shrimp::step_daily_shrimp(&mut s);
@@ -488,7 +574,11 @@ fn hatch_uses_tiny_body_composition() {
         assert_eq!(s.animal.juvenile.count, juveniles);
         assert_eq!(
             s.animal.adult.reserve,
-            OrganicMass::from_nc(remaining, remaining)
+            OrganicMass {
+                n_mg: remaining,
+                c_mg: remaining,
+                p_mg: remaining
+            }
         );
     }
 }
@@ -497,13 +587,18 @@ fn hatch_uses_tiny_body_composition() {
 fn w0_nondefault_shrimp_composition_conserves_n_and_c() -> Result<(), SimError> {
     let mut s = breeder();
     prepare_hatch(&mut s, 1);
-    s.animal.adult.reserve = OrganicMass::from_nc(60.0, 193.0);
+    s.animal.adult.reserve = OrganicMass {
+        n_mg: 60.0,
+        c_mg: 193.0,
+        p_mg: 3.0,
+    };
     let mut engine = Engine::from_parts(s.clone(), vec![]);
     engine.enable_budget_tracking();
     engine.step_hours(1)?;
     let born = engine.full_state();
     assert_eq!(born.animal.juvenile.count, 20);
     check_mass(born.animal.adult.reserve, 20.0, 3.0);
+    close(born.animal.adult.reserve.p_mg, 1.0);
     closed(&s, born);
 
     let mut next = born.clone();
@@ -528,14 +623,12 @@ fn w0_nondefault_shrimp_composition_conserves_n_and_c() -> Result<(), SimError> 
 
 #[test]
 fn limiting_element_caps_whole_clutches_and_both_promotions() {
-    for n_limited in [true, false] {
+    for limited in ["N", "C", "P"] {
         // Enough total grams for several, enough of the limiting element for one.
-        let reserve = |g: f64| {
-            if n_limited {
-                OrganicMass::from_nc(g * 50.0, g * 800.0)
-            } else {
-                OrganicMass::from_nc(g * 600.0, g * 200.0)
-            }
+        let reserve = |g: f64| OrganicMass {
+            n_mg: g * if limited == "N" { 50.0 } else { 600.0 },
+            c_mg: g * if limited == "C" { 200.0 } else { 800.0 },
+            p_mg: g * if limited == "P" { 2.5 } else { 15.0 },
         };
         let mut s = breeder();
         prepare_hatch(&mut s, 3);
@@ -543,7 +636,7 @@ fn limiting_element_caps_whole_clutches_and_both_promotions() {
         let before = s.clone();
         systems::shrimp::step_daily_shrimp(&mut s);
         assert_eq!(s.animal.juvenile.count, 20);
-        let excess = reserve(1.0) - OrganicMass::from_nc(40.0, 190.0);
+        let excess = reserve(1.0) - OrganicMass::shrimp(1.0, &s.shrimp_params);
         check_mass(s.animal.adult.reserve, excess.n_mg, excess.c_mg);
         closed(&before, &s);
 
@@ -583,7 +676,11 @@ fn replay_at_midnight_after_a_stage_empties() -> Result<(), SimError> {
     s.environment.hour_of_day = 23;
     s.animal.sub_adult.molt_timer_days = 3.0;
     s.animal.sub_adult.maturation_accum = 1.0;
-    s.animal.sub_adult.reserve = OrganicMass::from_nc(3.0, 11.0);
+    s.animal.sub_adult.reserve = OrganicMass {
+        n_mg: 3.0,
+        c_mg: 11.0,
+        p_mg: 1.0,
+    };
     s.process_params.shrimp_base_mortality_per_day = 0.0;
     s.process_params.shrimp_stress_mortality_scale = 0.0;
     let mut engine = Engine::from_parts(s, vec![]);
@@ -612,7 +709,7 @@ fn reseeding_empty_stage_preserves_displaced_reserve() {
     s.animal.adult.count = 0;
     s.animal.adult.reserve = OrganicMass::from_nc(1.25, 4.5);
     s.process_params.fine_detritus_dissolution_rate_per_hour = 0.0;
-    let (stocked, _) = action(&s, PlayerAction::AddShrimp { count: 1 }, 4.8, 22.8);
+    let (stocked, _) = action(&s, PlayerAction::AddShrimp { count: 1 }, 4.8, 22.8, 0.24);
     check_mass(stocked.animal.adult.reserve, 0.0, 0.0);
     check_mass(stocked.detritus.fine_detritus, 1.25, 4.5);
 }
@@ -645,4 +742,52 @@ fn growing_tissue_draws_the_same_carbon_under_different_feeds() {
         assert_eq!(s.algae, other.algae);
         closed(&before, &s);
     }
+}
+
+#[test]
+fn migrated_colony_funds_hatch_and_promotion_under_the_guard() -> Result<(), SimError> {
+    for schema in [14, 15] {
+        let mut s = breeder();
+        s.animal.adult.reserve = OrganicMass::shrimp(1.2, &s.shrimp_params);
+        s.animal.juvenile.count = 1;
+        s.animal.juvenile.maturation_accum = 1.0;
+        s.animal.juvenile.reserve = OrganicMass::shrimp(0.05, &s.shrimp_params);
+        prepare_hatch(&mut s, 1);
+        let mut json = serde_json::to_value(SaveFile::new(s, vec![])).unwrap();
+        json["schema_version"] = schema.into();
+        for (object_path, pool, old_pool) in [
+            (
+                "/state/detritus",
+                "particulate_organics",
+                "particulate_organics_g_total",
+            ),
+            ("/state/detritus", "fine_detritus", "fine_detritus_g_total"),
+            ("/state/microfauna", "reserve", "reserve_g"),
+            ("/state/animal/adult", "reserve", "reserve_g"),
+            ("/state/animal/sub_adult", "reserve", "reserve_g"),
+            ("/state/animal/juvenile", "reserve", "reserve_g"),
+        ] {
+            let object = json
+                .pointer_mut(object_path)
+                .unwrap()
+                .as_object_mut()
+                .unwrap();
+            if schema == 14 {
+                let mass: OrganicMass =
+                    serde_json::from_value(object.remove(pool).unwrap()).unwrap();
+                object.insert(old_pool.into(), mass.dry_mass_g().into());
+            } else {
+                object.get_mut(pool).unwrap()["p_mg"] = 0.0.into();
+            }
+        }
+        let mut engine = SaveFile::from_value(json)?.into_engine()?;
+        engine.enable_budget_tracking();
+        let initial_p = total_phosphorus_mg(engine.full_state());
+        engine.step_hours(1)?;
+        let after = engine.full_state();
+        assert_eq!(after.animal.juvenile.count, 20);
+        assert_eq!(after.animal.sub_adult.count, 1);
+        close(total_phosphorus_mg(after), initial_p);
+    }
+    Ok(())
 }

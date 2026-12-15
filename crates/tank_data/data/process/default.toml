@@ -28,6 +28,7 @@ k_wall_w_per_m2_k = 5.0
 feed_leach_rate_per_hour = 0.12
 fine_detritus_dissolution_rate_per_hour = 0.08
 feed_n_to_c_ratio = 0.16
+feed_phosphorus_mg_per_g = 13.8
 
 # ── Decomposer mineralization ────────────────────────────────────────
 # Half-saturation constants are concentration-based (mg/L).
@@ -492,3 +493,9 @@ valid_range = [0.08, 0.30]
 notes = """\
 Periphyton (attached algae) max growth rate. 0.15 is set lower than planktonic \
 algae to reflect boundary-layer mass-transfer limitation on surfaces."""
+
+[param_meta.feed_phosphorus_mg_per_g]
+unit = "mg P/g modeled feed"
+confidence = "heuristic"
+source = "National Research Council (2011), Nutrient Requirements of Fish and Shrimp, doi:10.17226/13039"
+notes = "Percent-level total phosphorus in formulated aquatic feeds is an order-of-magnitude anchor. 13.8 mg P per N+C routing gram preserves the prior default feed phosphorus potential (13.79 mg P/g). It is a modeled feed composition, not a digestible-P requirement."

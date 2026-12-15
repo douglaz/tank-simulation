@@ -27,6 +27,7 @@ fn nitrifier_growth_state(seed: SimSeed) -> TankState {
     state.water.dissolved_inorganic_carbon_mg_c_total = 10_000.0;
     state.water.dissolved_oxygen_mg_total = 10_000.0;
     state.water.alkalinity_meq_total = 10_000.0;
+    state.water.phosphate_mg_p_total = 10.0;
     state
 }
 

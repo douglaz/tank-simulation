@@ -412,7 +412,8 @@ fn breeding_success_state(seed: SimSeed) -> TankState {
     state.animal.set_population_condition_index(0.85);
     state.animal.molt_stress_index = 0.0;
     state.animal.reproductive_readiness_index = 0.85;
-    state.animal.adult.reserve = tank_core::OrganicMass::from_grams(10.0, 0.16);
+    state.animal.adult.reserve = tank_core::OrganicMass::from_grams(10.0, 0.16)
+        .with_shrimp_reserve_phosphorus(&state.shrimp_params);
     state.animal.last_molt_success = true;
 
     state.process_params = ProcessParams::default();

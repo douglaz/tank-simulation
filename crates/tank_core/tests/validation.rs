@@ -81,7 +81,8 @@ fn action_queuing() -> Result<(), tank_core::SimError> {
 fn add_shrimp_reseeds_empty_adult_stage() -> Result<(), tank_core::SimError> {
     let mut state = tank_core::TankState::new(SimSeed(15));
     state.animal.adult.count = 0;
-    state.animal.adult.reserve = tank_core::OrganicMass::from_grams(1.25, 0.16);
+    state.animal.adult.reserve = tank_core::OrganicMass::from_grams(1.25, 0.16)
+        .with_shrimp_reserve_phosphorus(&state.shrimp_params);
     state.animal.adult.condition_index = 0.1;
     state.animal.adult.maturation_accum = 4.0;
 

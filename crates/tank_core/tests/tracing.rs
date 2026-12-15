@@ -250,9 +250,12 @@ fn trace_verbosity_reports_tick_snapshot_for_shrimp_probe_debugging(
     state.environment.hour_of_day = 23;
     state.animal.sub_adult.count = 4;
     state.animal.juvenile.count = 6;
-    state.animal.adult.reserve = tank_core::OrganicMass::from_grams(1.2, 0.16);
-    state.animal.sub_adult.reserve = tank_core::OrganicMass::from_grams(0.4, 0.16);
-    state.animal.juvenile.reserve = tank_core::OrganicMass::from_grams(0.2, 0.16);
+    state.animal.adult.reserve = tank_core::OrganicMass::from_grams(1.2, 0.16)
+        .with_shrimp_reserve_phosphorus(&state.shrimp_params);
+    state.animal.sub_adult.reserve = tank_core::OrganicMass::from_grams(0.4, 0.16)
+        .with_shrimp_reserve_phosphorus(&state.shrimp_params);
+    state.animal.juvenile.reserve = tank_core::OrganicMass::from_grams(0.2, 0.16)
+        .with_shrimp_reserve_phosphorus(&state.shrimp_params);
     let mut engine = Engine::from_parts(state, vec![]);
     engine.enable_tracing(SimTracer::new(Verbosity::Trace));
     engine.apply_action(PlayerAction::Feed { grams: 0.25 })?;
@@ -406,7 +409,8 @@ fn detail_tracing_surfaces_failed_molt_accumulation_state() -> Result<(), tank_c
     state.environment.hour_of_day = 23;
     state.animal.adult.count = 12;
     state.animal.adult.condition_index = 0.95;
-    state.animal.adult.reserve = tank_core::OrganicMass::from_grams(5.0, 0.16);
+    state.animal.adult.reserve = tank_core::OrganicMass::from_grams(5.0, 0.16)
+        .with_shrimp_reserve_phosphorus(&state.shrimp_params);
     state.animal.adult.molt_timer_days = state.shrimp_params.base_molt_interval_days - 1.0;
     let volume_l = state.water_volume_l();
     state.water.calcium_mg_total = volume_l;

@@ -1,5 +1,7 @@
 use serde::{Deserialize, Serialize};
 
+pub const DEFAULT_FEED_PHOSPHORUS_MG_PER_G: f64 = 13.8;
+
 pub const LEGACY_KINETIC_REFERENCE_VOLUME_L: f64 = 20.0;
 pub const LEGACY_KINETIC_REFERENCE_FOOTPRINT_M2: f64 = 0.1;
 
@@ -73,6 +75,8 @@ pub struct ProcessParams {
     pub fine_detritus_dissolution_rate_per_hour: f64,
     /// N:C mass ratio in new feed (mg N per mg C).
     pub feed_n_to_c_ratio: f64,
+    /// Elemental phosphorus per modeled gram of feed (N+C routing basis).
+    pub feed_phosphorus_mg_per_g: f64,
 
     // -- Decomposer mineralization --
     /// Max mineralization rate per g decomposer biomass per hour (g DOC consumed).
@@ -365,6 +369,7 @@ impl Default for ProcessParams {
             feed_leach_rate_per_hour: 0.12,
             fine_detritus_dissolution_rate_per_hour: 0.08,
             feed_n_to_c_ratio: 0.16,
+            feed_phosphorus_mg_per_g: DEFAULT_FEED_PHOSPHORUS_MG_PER_G,
 
             decomposer_vmax_per_hour: 0.02,
             decomposer_k_doc_mg_c_per_l: 3.0,

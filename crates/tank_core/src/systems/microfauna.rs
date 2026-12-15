@@ -76,7 +76,7 @@ pub(crate) fn step_daily_microfauna_with_oxygen(state: &mut TankState) -> f64 {
         .fine_detritus
         .take_fraction(MICROFAUNA_DETRITUS_DAILY_FRACTION * state.microfauna.population_index);
     let consumed = OrganicMass::algae(periphyton_consumed) + detritus;
-    route_consumed_food(state, consumed.n_mg, consumed.c_mg)
+    route_consumed_food(state, consumed)
 }
 
 /// Route consumed food through the consumer routing contract.
@@ -88,8 +88,8 @@ pub(crate) fn step_daily_microfauna_with_oxygen(state: &mut TankState) -> f64 {
 /// - respired C → dissolved_inorganic_carbon_mg_c_total (DIC)
 /// - respired → O2 demand (dissolved_oxygen_mg_total)
 /// - retained → microfauna.reserve_g() (organic matter grams)
-fn route_consumed_food(state: &mut TankState, consumed_n_mg: f64, consumed_c_mg: f64) -> f64 {
-    if consumed_n_mg <= f64::EPSILON && consumed_c_mg <= f64::EPSILON {
+fn route_consumed_food(state: &mut TankState, consumed: OrganicMass) -> f64 {
+    if consumed == OrganicMass::default() {
         return 0.0;
     }
 
@@ -101,13 +101,12 @@ fn route_consumed_food(state: &mut TankState, consumed_n_mg: f64, consumed_c_mg:
     let growth_frac = params.microfauna_growth_fraction_of_assimilated;
 
     // ── Feces: unassimilated share → fine detritus ──
-    let fecal_n_mg = consumed_n_mg * fecal_fraction;
-    let fecal_c_mg = consumed_c_mg * fecal_fraction;
-    state.detritus.fine_detritus += OrganicMass::from_nc(fecal_n_mg, fecal_c_mg);
+    state.detritus.fine_detritus += consumed.scale(fecal_fraction);
 
     // ── Assimilated share ──
-    let assimilated_n_mg = consumed_n_mg * ae;
-    let assimilated_c_mg = consumed_c_mg * ae;
+    let assimilated_n_mg = consumed.n_mg * ae;
+    let assimilated_c_mg = consumed.c_mg * ae;
+    let assimilated_p_mg = consumed.p_mg * ae;
 
     // ── Excretion: TAN + DOC ──
     let excreted_n_mg = assimilated_n_mg * excr_frac;
@@ -144,7 +143,14 @@ fn route_consumed_food(state: &mut TankState, consumed_n_mg: f64, consumed_c_mg:
     // ── Retained: microfauna reserve ──
     let retained_n_mg = assimilated_n_mg * growth_frac + (target_respired_n_mg - respired_n_mg);
     let retained_c_mg = assimilated_c_mg * growth_frac + (target_respired_c_mg - respired_c_mg);
-    let retained = OrganicMass::from_nc(retained_n_mg, retained_c_mg);
+    let retained = OrganicMass {
+        n_mg: retained_n_mg,
+        c_mg: retained_c_mg,
+        p_mg: assimilated_p_mg * growth_frac,
+    };
+    // Phosphorus is not oxidized for energy. Mineralize the assimilated
+    // portion that was not retained, including P in respired food.
+    state.water.phosphate_mg_p_total += assimilated_p_mg - retained.p_mg;
     state.microfauna.reserve += retained;
     actual_o2_consumed_mg
 }

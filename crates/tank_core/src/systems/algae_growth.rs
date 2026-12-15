@@ -4,8 +4,6 @@ use crate::{
     types::{algae_carbon_mg, find_habitat, HabitatKind, TankState, ALGAE_N_MG_PER_G_BIOMASS},
 };
 
-const ALGAE_P_MG_PER_G_GROWTH: f64 = 5.0;
-
 /// Daily algae growth step for both suspended (planktonic) and periphyton
 /// (surface-attached) pools.
 ///
@@ -108,11 +106,11 @@ pub fn step_daily_algae(state: &mut TankState) {
     let (susp_nh3_removed, susp_no3_removed, susp_p_removed) = consume_algae_nutrients(
         state,
         suspended_gross_growth_g * ALGAE_N_MG_PER_G_BIOMASS,
-        suspended_gross_growth_g * ALGAE_P_MG_PER_G_GROWTH,
+        suspended_gross_growth_g * crate::ALGAE_P_MG_PER_G_BIOMASS,
     );
     let susp_n_removed = susp_nh3_removed + susp_no3_removed;
     let susp_n_demand = suspended_gross_growth_g * ALGAE_N_MG_PER_G_BIOMASS;
-    let susp_p_demand = suspended_gross_growth_g * ALGAE_P_MG_PER_G_GROWTH;
+    let susp_p_demand = suspended_gross_growth_g * crate::ALGAE_P_MG_PER_G_BIOMASS;
     let susp_cap_frac = if suspended_gross_growth_g > f64::EPSILON {
         let n_frac = if susp_n_demand > f64::EPSILON {
             susp_n_removed / susp_n_demand
@@ -231,11 +229,11 @@ pub fn step_daily_algae(state: &mut TankState) {
         let (hab_nh3_removed, hab_no3_removed, hab_p_removed) = consume_algae_nutrients(
             state,
             gross_growth_g * ALGAE_N_MG_PER_G_BIOMASS,
-            gross_growth_g * ALGAE_P_MG_PER_G_GROWTH,
+            gross_growth_g * crate::ALGAE_P_MG_PER_G_BIOMASS,
         );
         let hab_n_removed = hab_nh3_removed + hab_no3_removed;
         let hab_n_demand = gross_growth_g * ALGAE_N_MG_PER_G_BIOMASS;
-        let hab_p_demand = gross_growth_g * ALGAE_P_MG_PER_G_GROWTH;
+        let hab_p_demand = gross_growth_g * crate::ALGAE_P_MG_PER_G_BIOMASS;
         let cap_frac = if gross_growth_g > f64::EPSILON {
             let n_frac = if hab_n_demand > f64::EPSILON {
                 hab_n_removed / hab_n_demand

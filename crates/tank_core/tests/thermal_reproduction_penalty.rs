@@ -56,7 +56,8 @@ fn stocked_scenario(seed: SimSeed, ambient_temp_c: f64) -> TankState {
     state.animal.adult.condition_index = 0.8;
     state.animal.molt_stress_index = 0.1;
     state.animal.reproductive_readiness_index = 0.8;
-    state.animal.adult.reserve = tank_core::OrganicMass::from_grams(5.0, 0.16);
+    state.animal.adult.reserve = tank_core::OrganicMass::from_grams(5.0, 0.16)
+        .with_shrimp_reserve_phosphorus(&state.shrimp_params);
 
     state.process_params = ProcessParams::default();
     state.process_params.aob_vmax_mg_n_per_g_per_hour = 10.0;

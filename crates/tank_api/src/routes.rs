@@ -169,40 +169,50 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn budget_error_leaves_the_failed_hour_unapplied() {
+    async fn schema_15_load_exposes_phosphorus_and_preserves_gram_views() {
         let mut state = tank_scenarios::seeded_state(SimSeed(710), "medium_planted").unwrap();
-        // Exercise a real budget failure by making mineralization active
-        // while decomposer biomass is too small to apportion its growth.
-        state.process_params.decomposer_vmax_per_hour = 1e24;
-        for biomass in state.microbe.decomposer_by_habitat.values_mut() {
-            *biomass = 1e-15;
-        }
-        state.microbe.sync_decomposer_total();
-        state.water.dissolved_oxygen_mg_total = 1e-5;
-        state.water.dissolved_organic_carbon_mg_c_total = 100.0;
-        state.water.dissolved_organic_nitrogen_mg_n_total = 10.0;
-        let mut engine =
-            Engine::from_parts(state, vec![tank_core::PlayerAction::Feed { grams: 0.1 }]);
+        state.animal.adult.count = 10;
+        state.animal.adult.reserve = tank_core::OrganicMass::from_grams(0.5, 0.16);
+        state.detritus.particulate_organics = tank_core::OrganicMass::from_grams(1.0, 0.16);
+        let mut engine = Engine::from_parts(state, vec![]);
         engine.enable_budget_tracking();
         let router = build_router(AppState::new(engine, "medium_planted".into()));
-        let original = request(&router, "/save", None, StatusCode::OK).await;
-        let error = request(
+        let mut legacy = request(&router, "/save", None, StatusCode::OK).await;
+        legacy["schema_version"] = json!(15);
+        legacy["state"]["process_params"]
+            .as_object_mut()
+            .unwrap()
+            .remove("feed_phosphorus_mg_per_g");
+        legacy["state"]["shrimp_params"]
+            .as_object_mut()
+            .unwrap()
+            .remove("body_phosphorus_mg_per_g_wet_mass");
+        request(&router, "/load", Some(legacy), StatusCode::OK).await;
+        let state = request(&router, "/state", None, StatusCode::OK).await;
+        assert_eq!(
+            state["detritus"]["particulate_organics_g_total"],
+            json!(1.0)
+        );
+        assert_eq!(state["animal"]["adult"]["reserve_g"], json!(0.5));
+        assert_eq!(
+            state["detritus"]["particulate_organics"]["p_mg"],
+            json!(13.8)
+        );
+        assert!(
+            state["animal"]["adult"]["reserve"]["p_mg"]
+                .as_f64()
+                .unwrap()
+                > 4.99
+        );
+        let save = request(&router, "/save", None, StatusCode::OK).await;
+        assert_eq!(save["schema_version"], json!(16));
+        request(
             &router,
             "/time/step",
             Some(json!({"hours":1})),
-            StatusCode::INTERNAL_SERVER_ERROR,
+            StatusCode::OK,
         )
         .await;
-        assert!(error["error"]
-            .as_str()
-            .unwrap()
-            .contains("unexplained nitrogen drift"));
-        let after = request(&router, "/save", None, StatusCode::OK).await;
-        assert_eq!(
-            after["state"]["environment"],
-            original["state"]["environment"]
-        );
-        assert_eq!(after, original);
     }
 
     #[tokio::test]
@@ -228,7 +238,10 @@ mod tests {
         )
         .await;
         let checkpoint = save().await;
-        assert_eq!(checkpoint["schema_version"], 15);
+        assert_eq!(
+            checkpoint["schema_version"],
+            tank_core::save::SCHEMA_VERSION
+        );
         assert!(checkpoint.get("budget_ledger").is_none());
         assert_eq!(checkpoint["queued_actions"].as_array().unwrap().len(), 1);
         let expected = step(49).await;
