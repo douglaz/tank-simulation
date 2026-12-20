@@ -2,6 +2,9 @@ use serde::{Deserialize, Serialize};
 
 use super::{actions::validate_temperature, SimError};
 
+// A broad upper limit for an individual dissolved constituent in freshwater.
+const MAX_CONSTITUENT_PER_L: f64 = 10_000.0;
+
 /// Runtime source-water profile with explicit per-liter chemistry.
 /// Stored in `TankState.source_water_catalog` for deterministic continuation.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -25,8 +28,7 @@ pub struct SourceWaterProfile {
 }
 
 impl SourceWaterProfile {
-    /// Validates that all chemistry fields are finite and non-negative,
-    /// and temperature is within the liquid-water model.
+    /// Validates that chemistry and temperature are within model limits.
     /// Returns `Ok(())` if the profile is valid for use in water changes.
     pub fn validate(&self, profile_id: &str) -> Result<(), SimError> {
         let fields: &[(&str, f64)] = &[
@@ -47,7 +49,7 @@ impl SourceWaterProfile {
             ("sulfate_mg_per_l", self.sulfate_mg_per_l),
         ];
         for &(field, value) in fields {
-            if !value.is_finite() || value < 0.0 {
+            if !(0.0..=MAX_CONSTITUENT_PER_L).contains(&value) {
                 return Err(SimError::InvalidSourceProfile {
                     id: profile_id.to_string(),
                     field,

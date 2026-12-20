@@ -124,3 +124,43 @@ fn reaeration_converges_toward_saturation() -> Result<(), tank_core::SimError> {
 
     Ok(())
 }
+
+#[test]
+fn greater_exposed_area_speeds_passive_oxygen_recovery() {
+    let mut deep = TankState::new(SimSeed(42));
+    deep.hardware.filter.enabled = false;
+    deep.water.dissolved_oxygen_mg_total = 0.0;
+    deep.process_params
+        .background_bod_mg_o2_per_g_biomass_per_hour = 0.0;
+    let mut shallow = deep.clone();
+    shallow.geometry.fill_height_cm /= 2.0;
+    shallow.geometry.length_cm *= 2.0;
+    for state in [&mut shallow, &mut deep] {
+        tank_core::systems::dissolved_oxygen::step_dissolved_oxygen(state, false);
+    }
+    assert!(
+        (shallow.water.dissolved_oxygen_mg_total - 2.0 * deep.water.dissolved_oxygen_mg_total)
+            .abs()
+            < 1e-12
+    );
+}
+
+#[test]
+fn fractional_photoperiod_supplies_oxygen_and_uses_carbon() {
+    let mut state = TankState::new(SimSeed(42));
+    state.environment.hour_of_day = 11;
+    state
+        .process_params
+        .photosynthesis_dic_rate_mg_c_per_g_per_hour = 0.2;
+    state.hardware.light.photoperiod_hours = 0.5;
+    let mut light = Engine::from_parts(state.clone(), vec![]);
+    state.hardware.light.photoperiod_hours = 0.0;
+    let mut dark = Engine::from_parts(state, vec![]);
+    light.step_hours(1).unwrap();
+    dark.step_hours(1).unwrap();
+    assert!(light.snapshot().do_mg_l > dark.snapshot().do_mg_l);
+    assert!(
+        light.snapshot().dissolved_inorganic_carbon_mg_l
+            < dark.snapshot().dissolved_inorganic_carbon_mg_l
+    );
+}

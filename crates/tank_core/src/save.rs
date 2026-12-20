@@ -65,6 +65,12 @@ impl SaveFile {
             // Upgrade the previous default without replacing custom coefficients.
             state.process_params.nob_growth_yield = ProcessParams::default().nob_growth_yield;
         }
+        validate_loaded_population(&state)?;
+        validate_loaded_hardware(&state)?;
+        for (id, profile) in &state.source_water_catalog {
+            profile.validate(id)?;
+        }
+        state.animal.restore_legacy_egg_cohort();
         // Litter defaults to zero in version 2 because its share of existing
         // detritus is unknown. Validate original action payloads at current limits.
         crate::invariants::enforce_invariants(&mut state)?;
@@ -78,4 +84,57 @@ impl SaveFile {
         }
         Ok(engine)
     }
+}
+
+// A mismatched cohort would mature clutches belonging to nonexistent adults.
+fn validate_loaded_population(state: &TankState) -> Result<(), SimError> {
+    let animal = &state.animal;
+    let eggs = &animal.egg_cohorts;
+    let count: u64 = eggs.iter().map(|cohort| u64::from(cohort.count)).sum();
+    if animal.berried_females_count > animal.adults_count
+        || (!eggs.is_empty() && count != u64::from(animal.berried_females_count))
+        || eggs
+            .iter()
+            .any(|cohort| !cohort.progress_days.is_finite() || cohort.progress_days < 0.0)
+    {
+        return Err(SimError::InvariantViolation {
+            field: "animal.egg_cohorts",
+            value: count as f64,
+        });
+    }
+    Ok(())
+}
+
+fn validate_loaded_hardware(state: &TankState) -> Result<(), SimError> {
+    PlayerAction::ChangePhotoperiod {
+        hours: state.hardware.light.photoperiod_hours,
+    }
+    .validate()?;
+    PlayerAction::ChangeLightIntensity {
+        intensity_index: state.hardware.light.intensity_index,
+    }
+    .validate()?;
+    PlayerAction::ChangeAeration {
+        enabled: state.hardware.aeration.enabled,
+        intensity: state.hardware.aeration.intensity,
+    }
+    .validate()?;
+    let heater = &state.hardware.heater;
+    for (field, value) in [
+        ("heater.deadband_c", heater.deadband_c),
+        ("heater.max_watts", heater.max_watts),
+        ("heater.last_output_w", heater.last_output_w),
+        ("filter.flow_lph", state.hardware.filter.flow_lph),
+    ] {
+        if !value.is_finite() || value < 0.0 {
+            return Err(SimError::InvariantViolation { field, value });
+        }
+    }
+    if !(0.0..=1.0).contains(&heater.efficiency) {
+        return Err(SimError::FractionOutOfRange {
+            field: "heater.efficiency",
+            value: heater.efficiency,
+        });
+    }
+    Ok(())
 }

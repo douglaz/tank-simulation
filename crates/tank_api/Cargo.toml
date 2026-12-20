@@ -16,3 +16,6 @@ tower-http = { version = "0.6", features = ["cors"] }
 [[bin]]
 name = "tank_api"
 path = "src/main.rs"
+
+[dev-dependencies]
+tower = { version = "0.5", features = ["util"] }

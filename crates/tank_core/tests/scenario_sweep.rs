@@ -34,7 +34,7 @@ fn sweep(variants: usize, days: u32) {
                     light_preset: Some(StartupLightPreset::ALL[(case + case / 5) % 4]),
                     heater_preset: Some(StartupHeaterPreset::ALL[(case + case / 7) % 4]),
                     filter_enabled: Some(case % 3 != 0),
-                    aeration_enabled: Some(case % 2 == 0),
+                    aeration_enabled: Some((case / 4).is_multiple_of(2)),
                     initial_adult_shrimp_count: Some([0, 5, 10, 15, 20][case % 5]),
                 }
             };
@@ -42,7 +42,11 @@ fn sweep(variants: usize, days: u32) {
             let mut engine = Engine::from_parts(state, vec![]);
             let mut restored = None;
             for hour in 0..days * 24 {
-                let actions = actions_for(case, hour, waters);
+                let actions = if case == variants {
+                    Vec::new()
+                } else {
+                    actions_for(case, hour, waters)
+                };
                 if hour == days * 12 {
                     let save = SaveFile::from_engine(&engine).to_json_pretty().unwrap();
                     restored = Some(SaveFile::from_json(&save).unwrap().into_engine().unwrap());
@@ -64,6 +68,9 @@ fn sweep(variants: usize, days: u32) {
                     (view.gh_d, 0.0, 100.0),
                     (view.kh_d, 0.0, 100.0),
                     (view.tds_mg_l, 0.0, 2_000.0),
+                    (view.tan_mg_l, 0.0, 1_000.0),
+                    (view.nitrite_mg_l, 0.0, 1_000.0),
+                    (view.nitrate_mg_l, 0.0, 1_000.0),
                 ] {
                     assert!(
                         (min..=max).contains(&value),
@@ -72,6 +79,8 @@ fn sweep(variants: usize, days: u32) {
                 }
                 let animal = &engine.full_state().animal;
                 assert!(animal.berried_females_count <= animal.adults_count);
+                assert!(animal.adults_count + animal.juveniles_count <= tank_core::MAX_SHRIMP);
+                assert!(engine.full_state().detritus.plant_litter_g <= view.detritus_fine_g_total);
                 assert_eq!(
                     animal.berried_females_count,
                     animal
@@ -105,6 +114,24 @@ fn actions_for(case: usize, hour: u32, waters: &[&str]) -> Vec<PlayerAction> {
             percent: if case.is_multiple_of(4) { 90.0 } else { 30.0 },
             source_profile_id: waters[(case + (hour / (7 * 24)) as usize) % waters.len()].into(),
         });
+    }
+    if case % 20 == 18 && hour == 48 {
+        actions.extend([
+            PlayerAction::Feed { grams: 100.0 },
+            PlayerAction::WaterChangePercent {
+                percent: 100.0,
+                source_profile_id: waters[case % waters.len()].into(),
+            },
+            PlayerAction::ChangeHeaterSetpoint { setpoint_c: 40.0 },
+            PlayerAction::ChangePhotoperiod { hours: 24.0 },
+            PlayerAction::ChangeLightIntensity {
+                intensity_index: 1.0,
+            },
+            PlayerAction::ChangeAeration {
+                enabled: true,
+                intensity: 1.0,
+            },
+        ]);
     }
     if case % 4 == 3 && hour == 48 {
         actions.extend([

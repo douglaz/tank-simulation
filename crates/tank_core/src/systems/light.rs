@@ -13,6 +13,14 @@ pub fn is_light_on(hour_of_day: u8, photoperiod_hours: f64) -> bool {
     midpoint_hour >= start_hour && midpoint_hour < end_hour
 }
 
+/// Fraction of the given hour covered by the photoperiod centered on noon.
+pub(crate) fn hourly_light_fraction(hour_of_day: u8, photoperiod_hours: f64) -> f64 {
+    let hour_start = f64::from(hour_of_day % 24);
+    let start = 12.0 - photoperiod_hours / 2.0;
+    let end = 12.0 + photoperiod_hours / 2.0;
+    ((hour_start + 1.0).min(end) - hour_start.max(start)).clamp(0.0, 1.0)
+}
+
 #[cfg(test)]
 mod tests {
     use super::is_light_on;

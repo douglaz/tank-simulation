@@ -10,6 +10,8 @@ pub enum EventSeverity {
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub enum EventKind {
     CycleProgressing,
+    Feeding,
+    WaterChanged,
     AmmoniaWarning,
     NitriteWarning,
     OxygenDip,
@@ -34,6 +36,7 @@ pub enum EventCause {
     HighNitrite,
     LowOxygen,
     HighTemperature,
+    LowTemperature,
     LowMinerals,
     BiofilterImmature,
     SurfaceExchangeRestricted,

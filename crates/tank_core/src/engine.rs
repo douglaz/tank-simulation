@@ -56,11 +56,14 @@ impl Engine {
         systems::temperature::step_temperature(&mut self.state);
 
         // Step 5: compute light state for the current hour.
-        let light_on = self.state.hardware.light.enabled
-            && systems::light::is_light_on(
+        let light_fraction = if self.state.hardware.light.enabled {
+            systems::light::hourly_light_fraction(
                 self.state.environment.hour_of_day,
                 self.state.hardware.light.photoperiod_hours,
-            );
+            )
+        } else {
+            0.0
+        };
 
         // Step 6-8: nitrogen cycle phase (feed leaching, detritus breakdown,
         // mineralization, nitrification, guild growth/decay).
@@ -70,11 +73,14 @@ impl Engine {
         let _nc_output = systems::nitrogen_cycle::step_nitrogen_cycle(&mut self.state);
 
         // Step 9: update DIC, alkalinity, and pH.
-        systems::chemistry::step_hourly_chemistry(&mut self.state, light_on);
+        systems::chemistry::step_hourly_chemistry_with_exposure(&mut self.state, light_fraction);
 
         // Step 10 / 11-partial: update dissolved oxygen with background respiration and
         // light-driven photosynthetic support from existing biomass.
-        systems::dissolved_oxygen::step_dissolved_oxygen(&mut self.state, light_on);
+        systems::dissolved_oxygen::step_dissolved_oxygen_with_exposure(
+            &mut self.state,
+            light_fraction,
+        );
 
         // Step 12: hourly shrimp stress accumulation.
         systems::shrimp::step_hourly_shrimp_stress(&mut self.state);
@@ -136,12 +142,15 @@ impl Engine {
     fn process_action(&mut self, action: PlayerAction) {
         match action {
             PlayerAction::Feed { grams } => {
+                if grams == 0.0 {
+                    return;
+                }
                 self.state.detritus.particulate_organics_g_total += grams;
                 self.push_event(
                     EventSeverity::Info,
-                    EventKind::CycleProgressing,
-                    vec![EventCause::Overfeeding],
-                    format!("Queued feed processed: {grams:.2} g"),
+                    EventKind::Feeding,
+                    vec![EventCause::RoutineAction],
+                    format!("Feed added: {grams:.2} g"),
                 );
             }
             PlayerAction::WaterChangePercent {
@@ -161,7 +170,7 @@ impl Engine {
                     systems::water_change::apply_water_change(&mut self.state, percent, &profile);
                     self.push_event(
                         EventSeverity::Info,
-                        EventKind::StabilityImproving,
+                        EventKind::WaterChanged,
                         vec![EventCause::WaterChange],
                         format!("Water change processed: {percent:.1}% with {source_profile_id}"),
                     );
@@ -182,6 +191,9 @@ impl Engine {
                 self.state.detritus.remove_fine_detritus(fine_removed);
             }
             PlayerAction::CleanFilter { intensity } => {
+                if intensity == 0.0 {
+                    return;
+                }
                 let current_cleanliness =
                     self.state.hardware.filter.cleanliness_index.clamp(0.0, 1.0);
                 self.state.hardware.filter.cleanliness_index = (current_cleanliness

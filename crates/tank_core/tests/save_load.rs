@@ -197,3 +197,41 @@ fn version_two_saves_migrate_the_default_nitrite_growth_rate() {
         assert_eq!(engine.full_state().detritus.plant_litter_g, 0.0);
     }
 }
+
+#[test]
+fn invalid_saved_equipment_is_rejected() {
+    let mut save = SaveFile::from_engine(&Engine::new(SimSeed(42)));
+    save.state.hardware.light.photoperiod_hours = 25.0;
+    assert!(save.into_engine().is_err());
+}
+
+#[test]
+fn unphysical_source_water_is_rejected_on_load() {
+    let mut save = SaveFile::from_engine(&Engine::new(SimSeed(42)));
+    let mut water = tank_core::SourceWaterProfile::zero();
+    water.calcium_mg_per_l = 1e308;
+    save.state
+        .source_water_catalog
+        .insert("invalid".into(), water);
+    assert!(save.into_engine().is_err());
+}
+
+#[test]
+fn loaded_egg_cohorts_must_agree_with_the_saved_population() {
+    let mut save = SaveFile::from_engine(&Engine::new(SimSeed(42)));
+    save.state.animal.egg_cohorts.push(tank_core::EggCohort {
+        count: 1,
+        progress_days: 20.0,
+    });
+    assert!(save.clone().into_engine().is_err());
+
+    save.state.animal.egg_cohorts.clear();
+    save.state.animal.adults_count = 2;
+    save.state.animal.berried_females_count = 1;
+    save.state.animal.egg_progress_days = 12.0;
+    let loaded = save.into_engine().unwrap();
+    assert_eq!(
+        loaded.full_state().animal.egg_cohorts[0].progress_days,
+        12.0
+    );
+}

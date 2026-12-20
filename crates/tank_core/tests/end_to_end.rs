@@ -138,7 +138,7 @@ fn happy_medium_planted_well_maintained() {
 
     // Biofilter should be establishing
     assert!(
-        s30.ammonia_oxidizer_biomass_g > 0.0,
+        s30.ammonia_oxidizer_biomass_g > s0.ammonia_oxidizer_biomass_g,
         "AOB should have grown during cycling"
     );
 
@@ -163,8 +163,8 @@ fn happy_medium_planted_well_maintained() {
         "temp viable"
     );
 
-    // Plants should still be alive
-    assert!(s120.total_plant_biomass_g > 0.0, "plants should be alive");
+    assert!(s120.total_plant_biomass_g > 1.0, "plants should be alive");
+    assert!(s120.adult_shrimp_count > 0, "shrimp should survive");
 
     // Nitrifier biomass should be present (cycle is active)
     assert!(
@@ -313,28 +313,19 @@ fn happy_determinism_full_journey() {
 // SAD PATH TESTS
 // ===========================================================================
 
-/// User never does water changes. Waste products accumulate,
-/// pH crashes, shrimp die.
+/// Without water changes, dissolved nitrogen builds up and shrimp condition falls.
 #[test]
 fn sad_no_water_changes() {
     let mut engine = make_engine("nano_cycle", default_overrides());
 
-    // Feed daily for 60 days, never do a water change
+    let initial = snap(&engine);
     feed_daily(&mut engine, 60, 0.05);
 
     let s = snap(&engine);
-    let state = engine.full_state();
-    print_status("Day 60 (no WC)", &s, &engine);
     assert_finite_snapshot(&s);
-
-    // TAN or nitrate should be elevated from no dilution
-    let total_dissolved_n = s.tan_mg_l + s.nitrite_mg_l + s.nitrate_mg_l;
-    println!("  Total dissolved N: {:.2} mg/L", total_dissolved_n);
-
-    // In a neglected nano, shrimp should be stressed or dead
-    let alive = state.animal.adults_count + state.animal.juveniles_count;
-    println!("  Shrimp remaining: {alive}");
-    // We don't assert all dead (some may survive), but conditions should be poor
+    assert!(s.tan_mg_l + s.nitrite_mg_l + s.nitrate_mg_l > initial.nitrate_mg_l + 1.0);
+    assert!(s.ph < initial.ph);
+    assert!(s.shrimp_condition_index < initial.shrimp_condition_index);
 }
 
 /// Massive overfeeding leads to ammonia spike and detritus buildup.
@@ -595,27 +586,6 @@ fn sad_rapid_water_changes_cause_instability() {
         "instability should be elevated after rapid large water changes, got {:.4}",
         instability_after
     );
-}
-
-/// Tank left completely unattended for 60 days — no feeding, no maintenance.
-#[test]
-fn sad_total_neglect() {
-    let mut engine = make_engine("nano_cycle", default_overrides());
-
-    // Feed for a week to establish some organic load
-    feed_daily(&mut engine, 7, 0.03);
-
-    // Then abandon for 60 days
-    step_days(&mut engine, 60);
-
-    let s = snap(&engine);
-    let state = engine.full_state();
-    print_status("Day 67 (neglected)", &s, &engine);
-    assert_finite_snapshot(&s);
-
-    let alive = state.animal.adults_count + state.animal.juveniles_count;
-    println!("  Shrimp alive after neglect: {alive}");
-    println!("  Events: {}", state.event_log.len());
 }
 
 /// Extreme temperature swing — ambient jumps from 24 to 38 and back.

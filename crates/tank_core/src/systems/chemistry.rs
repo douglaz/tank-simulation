@@ -26,6 +26,10 @@ pub fn compute_nh3_mg_l(tan_mg_l: f64, ph: f64, temp_c: f64) -> f64 {
 }
 
 pub fn step_hourly_chemistry(state: &mut TankState, light_on: bool) {
+    step_hourly_chemistry_with_exposure(state, if light_on { 1.0 } else { 0.0 });
+}
+
+pub(crate) fn step_hourly_chemistry_with_exposure(state: &mut TankState, light_fraction: f64) {
     let volume_l = state.geometry.water_volume_l();
     if volume_l <= f64::EPSILON {
         return;
@@ -35,15 +39,12 @@ pub fn step_hourly_chemistry(state: &mut TankState, light_on: bool) {
         .process_params
         .respiration_dic_rate_mg_c_per_g_per_hour
         * respiring_biomass_g(state);
-    let photosynthesis_dic_mg = if light_on {
-        state
-            .process_params
-            .photosynthesis_dic_rate_mg_c_per_g_per_hour
-            * photosynthetic_biomass_g(state)
-            * state.hardware.light.intensity_index
-    } else {
-        0.0
-    };
+    let photosynthesis_dic_mg = state
+        .process_params
+        .photosynthesis_dic_rate_mg_c_per_g_per_hour
+        * photosynthetic_biomass_g(state)
+        * state.hardware.light.intensity_index
+        * light_fraction;
     let net_dic_delta_mg = respiration_dic_mg - photosynthesis_dic_mg;
 
     state.water.dissolved_inorganic_carbon_mg_c_total =

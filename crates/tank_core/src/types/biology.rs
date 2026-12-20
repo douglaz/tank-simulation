@@ -76,6 +76,8 @@ pub struct AnimalState {
     #[serde(default)]
     pub hourly_heat_stress_accum: f64,
     #[serde(default)]
+    pub hourly_cold_stress_accum: f64,
+    #[serde(default)]
     pub hourly_instability_stress_accum: f64,
     #[serde(default)]
     pub daily_food_consumed_g: f64,
@@ -180,6 +182,7 @@ impl Default for AnimalState {
             hourly_nitrite_stress_accum: 0.0,
             hourly_low_do_stress_accum: 0.0,
             hourly_heat_stress_accum: 0.0,
+            hourly_cold_stress_accum: 0.0,
             hourly_instability_stress_accum: 0.0,
             daily_food_consumed_g: 0.0,
             maturation_accum: 0.0,
@@ -293,7 +296,19 @@ impl AnimalState {
         if self.berried_females_count > self.adults_count {
             let excess = self.berried_females_count - self.adults_count;
             self.berried_females_count = self.adults_count;
-            trim_egg_cohorts(&mut self.egg_cohorts, excess);
+            if !self.egg_cohorts.is_empty() {
+                trim_egg_cohorts(&mut self.egg_cohorts, excess);
+                self.sync_egg_progress_from_cohorts();
+            }
+        }
+    }
+
+    pub(crate) fn restore_legacy_egg_cohort(&mut self) {
+        if self.egg_cohorts.is_empty() && self.berried_females_count > 0 {
+            self.egg_cohorts.push(EggCohort {
+                count: self.berried_females_count,
+                progress_days: self.egg_progress_days.max(0.0),
+            });
         }
     }
 
