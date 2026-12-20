@@ -4,6 +4,8 @@ use crate::types::TankState;
 const FEED_P_TO_N_MASS_RATIO: f64 = 0.10;
 // Approximate carbon content of dry plant litter; N and P use the growth budget.
 const PLANT_C_MG_PER_G_LITTER: f64 = 400.0;
+// Approximate carbon content of dry microbial biomass (g C per g biomass).
+const DECOMPOSER_CARBON_FRACTION: f64 = 0.5;
 const O2_MG_PER_MG_C_OXIDIZED: f64 = 32.0 / 12.0;
 const ADULT_SHRIMP_BIOMASS_G: f64 = 0.12;
 const JUVENILE_SHRIMP_BIOMASS_G: f64 = 0.05;
@@ -101,7 +103,7 @@ pub fn step_nitrogen_cycle(state: &mut TankState) -> NitrogenCycleOutput {
     // The unassimilated carbon is aerobically oxidized to DIC. Reserve its
     // oxygen here so nitrifiers can only spend the remaining oxygen.
     let growth_yield = safe_rate(pp.decomposer_growth_yield).min(1.0);
-    let oxidized_fraction = 1.0 - growth_yield;
+    let oxidized_fraction = 1.0 - growth_yield * DECOMPOSER_CARBON_FRACTION;
     let oxygen_per_doc = oxidized_fraction * O2_MG_PER_MG_C_OXIDIZED;
     let mut doc_consumed_mg = potential_doc_consumed_mg.min(doc_total);
     if oxygen_per_doc > 0.0 {

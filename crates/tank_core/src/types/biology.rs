@@ -41,9 +41,13 @@ pub struct AlgaeState {
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct MicrobeState {
+    /// Total dry biomass in the tank (g).
     pub decomposer_biomass_g: f64,
+    /// Total dry biomass in the tank (g).
     pub ammonia_oxidizer_biomass_g: f64,
+    /// Total dry biomass in the tank (g).
     pub nitrite_oxidizer_biomass_g: f64,
+    /// Total dry biomass in the tank (g).
     pub comammox_biomass_g: f64,
     pub maturity_index: f64,
 }

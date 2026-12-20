@@ -317,6 +317,8 @@ fn decomposition_uses_oxygen_and_returns_oxidized_carbon() {
     state.water.dissolved_organic_carbon_mg_c_total = 10.0;
     state.process_params.decomposer_vmax_per_hour = 1.0;
     let initial_dic = state.water.dissolved_inorganic_carbon_mg_c_total;
+    let initial_biomass = state.microbe.decomposer_biomass_g;
+    state.process_params.decomposer_decay_rate_per_hour = 0.0;
 
     tank_core::systems::nitrogen_cycle::step_nitrogen_cycle(&mut state);
     assert!(state.water.dissolved_oxygen_mg_total.abs() < 1e-12);
@@ -324,6 +326,47 @@ fn decomposition_uses_oxygen_and_returns_oxidized_carbon() {
         (state.water.dissolved_inorganic_carbon_mg_c_total - initial_dic - 0.375).abs() < 1e-10
     );
     let doc_left = state.water.dissolved_organic_carbon_mg_c_total;
+    let biomass_gain_mg = (state.microbe.decomposer_biomass_g - initial_biomass) * 1000.0;
+    assert!(((10.0 - doc_left) - 0.375 - 0.5 * biomass_gain_mg).abs() < 1e-10);
     tank_core::systems::nitrogen_cycle::step_nitrogen_cycle(&mut state);
     assert_eq!(state.water.dissolved_organic_carbon_mg_c_total, doc_left);
+}
+
+#[test]
+fn measured_nitrite_oxidizer_yield_converts_milligrams_of_nitrogen_to_grams_of_biomass() {
+    let mut state = TankState::new(SimSeed(42));
+    state.microbe.ammonia_oxidizer_biomass_g = 0.0;
+    state.microbe.comammox_biomass_g = 0.0;
+    state.microbe.nitrite_oxidizer_biomass_g = 0.05;
+    state.water.nitrite_mg_n_total = 10.0;
+    state.process_params.nob_decay_rate_per_hour = 0.0;
+
+    let output = tank_core::systems::nitrogen_cycle::step_nitrogen_cycle(&mut state);
+    assert!(output.total_mg_n_nitrified > 0.0);
+    let realized_yield = (state.microbe.nitrite_oxidizer_biomass_g - 0.05)
+        / (output.total_mg_n_nitrified * (1.0 - 0.05 / 0.5));
+    assert!((realized_yield - 0.06 / 1000.0).abs() < 1e-12);
+}
+
+#[test]
+fn nitrite_pulse_outlasts_declining_nitrite_oxidizers() {
+    // Even at favorable pH, temperature and flow, oxidation cannot sustain
+    // NOB at the measured yield with the current maximum rate and decay.
+    let mut state = TankState::new(SimSeed(42));
+    state.water.temperature_c = 28.0;
+    state.water.ph = 7.5;
+    state.water.nitrite_mg_n_total = 50.0;
+    state.microbe.ammonia_oxidizer_biomass_g = 0.0;
+    state.microbe.comammox_biomass_g = 0.0;
+    state.microbe.nitrite_oxidizer_biomass_g = 0.05;
+    state.hardware.filter.flow_lph = state.geometry.water_volume_l();
+
+    for _ in 0..(60 * 24) {
+        state.water.dissolved_oxygen_mg_total = 8.0 * state.geometry.water_volume_l();
+        tank_core::systems::nitrogen_cycle::step_nitrogen_cycle(&mut state);
+    }
+
+    assert!(state.microbe.nitrite_oxidizer_biomass_g < 0.001);
+    assert!(state.water.nitrite_mg_n_total > 25.0);
+    assert!(state.water.nitrate_mg_n_total > 0.0);
 }

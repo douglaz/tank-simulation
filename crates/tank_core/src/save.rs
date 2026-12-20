@@ -2,7 +2,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     engine::{Engine, SimulationEngine},
-    types::{PlayerAction, ProcessParams, SimError, TankState},
+    systems::temperature,
+    types::{PlayerAction, SimError, TankState},
 };
 
 const PREVIOUS_SCHEMA_VERSION: u32 = 2;
@@ -59,29 +60,22 @@ impl SaveFile {
     pub fn into_engine(self) -> Result<Engine, SimError> {
         self.validate_schema()?;
         let mut state = self.state;
-        if self.schema_version == PREVIOUS_SCHEMA_VERSION
-            && state.process_params.nob_growth_yield == 0.04
-        {
-            // Upgrade the previous default without replacing custom coefficients.
-            state.process_params.nob_growth_yield = ProcessParams::default().nob_growth_yield;
+        if self.schema_version == PREVIOUS_SCHEMA_VERSION {
+            state.animal.restore_legacy_egg_cohort();
         }
         validate_loaded_population(&state)?;
         validate_loaded_hardware(&state)?;
         for (id, profile) in &state.source_water_catalog {
             profile.validate(id)?;
         }
-        state.animal.restore_legacy_egg_cohort();
         // Litter defaults to zero in version 2 because its share of existing
         // detritus is unknown. Validate original action payloads at current limits.
         crate::invariants::enforce_invariants(&mut state)?;
 
-        // Validate queued actions including state-aware checks (source
-        // profile existence, shrimp removal counts) by routing through the
-        // same path as live action submission.
-        let mut engine = Engine::from_parts(state, vec![]);
-        for action in self.queued_actions {
-            engine.apply_action(action)?;
-        }
+        let engine = Engine::from_parts(state, self.queued_actions);
+        // Validate the queue in order and exercise the first hour on a copy.
+        // The loaded clock, RNG, pending actions and state stay at the save point.
+        engine.clone().advance_hours(1)?;
         Ok(engine)
     }
 }
@@ -92,7 +86,7 @@ fn validate_loaded_population(state: &TankState) -> Result<(), SimError> {
     let eggs = &animal.egg_cohorts;
     let count: u64 = eggs.iter().map(|cohort| u64::from(cohort.count)).sum();
     if animal.berried_females_count > animal.adults_count
-        || (!eggs.is_empty() && count != u64::from(animal.berried_females_count))
+        || count != u64::from(animal.berried_females_count)
         || eggs
             .iter()
             .any(|cohort| !cohort.progress_days.is_finite() || cohort.progress_days < 0.0)
@@ -134,6 +128,13 @@ fn validate_loaded_hardware(state: &TankState) -> Result<(), SimError> {
         return Err(SimError::FractionOutOfRange {
             field: "heater.efficiency",
             value: heater.efficiency,
+        });
+    }
+    let heater_energy = temperature::heater_energy_j(heater.max_watts * heater.efficiency);
+    if !heater_energy.is_finite() {
+        return Err(SimError::InvariantViolation {
+            field: "heater.max_energy_per_hour_j",
+            value: heater_energy,
         });
     }
     Ok(())

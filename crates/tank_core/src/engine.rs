@@ -42,6 +42,24 @@ impl Engine {
         self.queued_actions.iter().cloned().collect()
     }
 
+    pub(crate) fn advance_hours(&mut self, hours: u32) -> Result<(), SimError> {
+        let environment = &self.state.environment;
+        if environment.hour_of_day >= 24 {
+            return Err(SimError::InvariantViolation {
+                field: "environment.hour_of_day",
+                value: f64::from(environment.hour_of_day),
+            });
+        }
+        let days = (u64::from(environment.hour_of_day) + u64::from(hours)) / 24;
+        if u64::from(environment.day) + days > u64::from(u32::MAX) {
+            return Err(SimError::ClockExhausted);
+        }
+        for _ in 0..hours {
+            self.step_one_hour()?;
+        }
+        enforce_invariants(&mut self.state)
+    }
+
     fn step_one_hour(&mut self) -> Result<(), SimError> {
         let mut adults = self.state.animal.adults_count;
         for action in &self.queued_actions {
@@ -310,21 +328,10 @@ impl SimulationEngine for Engine {
     }
 
     fn step_hours(&mut self, hours: u32) -> Result<(), SimError> {
-        let environment = &self.state.environment;
-        if environment.hour_of_day >= 24 {
-            return Err(SimError::InvariantViolation {
-                field: "environment.hour_of_day",
-                value: f64::from(environment.hour_of_day),
-            });
-        }
-        let days = (u64::from(environment.hour_of_day) + u64::from(hours)) / 24;
-        if u64::from(environment.day) + days > u64::from(u32::MAX) {
-            return Err(SimError::ClockExhausted);
-        }
-        for _ in 0..hours {
-            self.step_one_hour()?;
-        }
-        enforce_invariants(&mut self.state)
+        let mut next = self.clone();
+        next.advance_hours(hours)?;
+        *self = next;
+        Ok(())
     }
 
     fn snapshot(&self) -> TankSnapshot {

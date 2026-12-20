@@ -137,3 +137,14 @@ fn clock_exhaustion_leaves_state_and_actions_intact() {
     assert_eq!(engine.snapshot().hour, 23);
     assert!(engine.step_hours(1).is_err());
 }
+
+#[test]
+fn failed_tick_leaves_state_and_actions_intact() {
+    let mut state = tank_core::TankState::new(SimSeed(12));
+    state.process_params.reaeration_kla_base = -1.0;
+    let mut engine = Engine::from_parts(state, vec![PlayerAction::Feed { grams: 0.1 }]);
+    let before = engine.clone();
+
+    assert!(engine.step_hours(1).is_err());
+    assert_eq!(engine, before);
+}

@@ -104,24 +104,20 @@ fn spawning_creates_berried_females() -> Result<(), SimError> {
 
 #[test]
 fn hatch_produces_juveniles() -> Result<(), SimError> {
-    let mut engine = Engine::from_parts(shrimp_test_state(SimSeed(7100)), vec![]);
+    let mut state = shrimp_test_state(SimSeed(7100));
+    state.animal.berried_females_count = 3;
+    state.animal.egg_progress_days = 20.0;
+    state.animal.egg_cohorts = vec![EggCohort {
+        count: 3,
+        progress_days: 20.0,
+    }];
 
-    // Run for 60 days - enough for spawning + egg development (21 days) + hatching
-    for _ in 0..60 {
-        engine.apply_action(PlayerAction::Feed { grams: 0.1 })?;
-        engine.step_hours(24)?;
-    }
+    let mut engine = Engine::from_parts(state, vec![]);
+    engine.step_hours(24)?;
 
-    let snap = engine.snapshot();
-    // In good conditions over 60 days, at least some juveniles should appear
-    // (10 adults, 21-day egg cycle, good conditions)
-    assert!(
-        snap.juveniles_count > 0 || snap.adult_shrimp_count > 10,
-        "After 60 days in good conditions, population should have grown. \
-         Adults: {}, Juveniles: {}",
-        snap.adult_shrimp_count,
-        snap.juveniles_count
-    );
+    let state = engine.full_state();
+    assert!(state.animal.juveniles_count > 0);
+    assert!(state.animal.egg_cohorts.is_empty());
 
     Ok(())
 }

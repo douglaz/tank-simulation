@@ -169,38 +169,51 @@ fn save_load_rejects_invalid_clock_and_stock() {
     let mut save = SaveFile::from_engine(&Engine::new(SimSeed(42)));
     save.state.environment.hour_of_day = 255;
     assert!(save.clone().into_engine().is_err());
+    save.state.environment.day = u32::MAX;
+    save.state.environment.hour_of_day = 23;
+    assert!(matches!(
+        save.clone().into_engine(),
+        Err(tank_core::SimError::ClockExhausted)
+    ));
+    save.state.environment.day = 0;
     save.state.environment.hour_of_day = 0;
     save.state.animal.adults_count = u32::MAX;
     assert!(save.into_engine().is_err());
 }
 
 #[test]
-fn version_two_saves_migrate_the_default_nitrite_growth_rate() {
+fn version_two_preserves_recorded_temperature_and_yield() {
     for old_yield in [0.04, 0.05] {
         let mut old =
             serde_json::to_value(SaveFile::from_engine(&Engine::new(SimSeed(42)))).unwrap();
         old["schema_version"] = 2.into();
+        old["state"]["environment"]["ambient_temp_c"] = 41.0.into();
         old["state"]["process_params"]["nob_growth_yield"] = old_yield.into();
         old["state"]["detritus"]
             .as_object_mut()
             .unwrap()
             .remove("plant_litter_g");
-        let engine = SaveFile::from_json(&old.to_string())
+        let mut engine = SaveFile::from_json(&old.to_string())
             .unwrap()
             .into_engine()
             .unwrap();
-        let expected_yield = if old_yield == 0.04 { 0.08 } else { old_yield };
         assert_eq!(
             engine.full_state().process_params.nob_growth_yield,
-            expected_yield
+            old_yield
         );
+        assert_eq!(engine.full_state().environment.ambient_temp_c, 41.0);
         assert_eq!(engine.full_state().detritus.plant_litter_g, 0.0);
+        engine.step_hours(48).unwrap();
+        assert!(engine.full_state().water.temperature_c <= 41.0);
     }
 }
 
 #[test]
 fn invalid_saved_equipment_is_rejected() {
     let mut save = SaveFile::from_engine(&Engine::new(SimSeed(42)));
+    save.state.hardware.heater.max_watts = f64::MAX;
+    assert!(save.clone().into_engine().is_err());
+    save.state.hardware.heater.max_watts = 25.0;
     save.state.hardware.light.photoperiod_hours = 25.0;
     assert!(save.into_engine().is_err());
 }
@@ -229,9 +242,35 @@ fn loaded_egg_cohorts_must_agree_with_the_saved_population() {
     save.state.animal.adults_count = 2;
     save.state.animal.berried_females_count = 1;
     save.state.animal.egg_progress_days = 12.0;
+    assert!(save.clone().into_engine().is_err());
+    save.schema_version = 2;
     let loaded = save.into_engine().unwrap();
     assert_eq!(
         loaded.full_state().animal.egg_cohorts[0].progress_days,
         12.0
     );
+}
+
+#[test]
+fn load_validates_long_stocking_queue_in_order() {
+    let mut save = SaveFile::from_engine(&Engine::new(SimSeed(42)));
+    save.state.animal.adults_count = 1;
+    save.queued_actions = vec![PlayerAction::AddShrimp { count: 0 }; 20_000];
+    save.queued_actions.extend([
+        PlayerAction::RemoveShrimp { count: 1 },
+        PlayerAction::AddShrimp { count: 2 },
+        PlayerAction::RemoveShrimp { count: 2 },
+    ]);
+
+    let mut engine = save.clone().into_engine().unwrap();
+    assert_eq!(engine.queued_actions(), save.queued_actions);
+    engine.step_hours(1).unwrap();
+    assert_eq!(engine.full_state().animal.adults_count, 0);
+
+    save.queued_actions
+        .push(PlayerAction::RemoveShrimp { count: 1 });
+    assert!(matches!(
+        save.into_engine(),
+        Err(tank_core::SimError::ShrimpRemovalExceedsAvailable { available: 0, .. })
+    ));
 }
