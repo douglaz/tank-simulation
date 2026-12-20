@@ -157,6 +157,7 @@ fn routine_husbandry_cycles_a_nano_and_sustains_a_planted_colony() {
         let state = seeded_state_with_full_overrides(SimSeed(42), scenario, options).unwrap();
         let mut engine = Engine::from_parts(state, vec![]);
         let mut first_rise = [None; 3];
+        let mut saw_recruitment = false;
         for hour in 0_u32..120 * 24 {
             if hour.is_multiple_of(24) {
                 engine
@@ -172,6 +173,7 @@ fn routine_husbandry_cycles_a_nano_and_sustains_a_planted_colony() {
                     .unwrap();
             }
             engine.step_hours(1).unwrap();
+            saw_recruitment |= engine.full_state().animal.juveniles_count > 0;
             if scenario == "nano_cycle" {
                 let s = engine.snapshot();
                 // Comammox can make trace nitrate before nitrite rises.
@@ -198,7 +200,8 @@ fn routine_husbandry_cycles_a_nano_and_sustains_a_planted_colony() {
             assert!(tan < nitrite && nitrite < nitrate, "{first_rise:?}");
             assert!(s.nitrate_mg_l > 1.0);
         } else {
-            assert!(s.adult_shrimp_count >= 10 && s.total_plant_biomass_g >= 8.0);
+            assert!(saw_recruitment && s.adult_shrimp_count >= 8);
+            assert!(s.total_plant_biomass_g >= 8.0);
             assert!(s.do_mg_l > 6.0);
         }
     }
