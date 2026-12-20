@@ -1,4 +1,11 @@
-use crate::types::{actions::validate_temperature, SimError, TankState, MAX_SHRIMP};
+use crate::{
+    systems::temperature,
+    types::{source_water::MAX_CONSTITUENT_PER_L, SimError, TankState, MAX_SHRIMP},
+};
+
+// Recorded temperatures may be above the interactive limit while the water
+// remains liquid. The oxygen saturation model clamps to its table endpoints.
+const BOILING_POINT_C: f64 = 100.0;
 
 pub fn enforce_invariants(state: &mut TankState) -> Result<(), SimError> {
     if state.water.dissolved_oxygen_mg_total.is_finite() {
@@ -82,12 +89,12 @@ pub fn enforce_invariants(state: &mut TankState) -> Result<(), SimError> {
         )?;
         check_non_negative("substrate.colonizable_area_cm2", layer.colonizable_area_cm2)?;
     }
-    validate_temperature("water.temperature_c", state.water.temperature_c)?;
-    validate_temperature(
+    validate_recorded_temperature("water.temperature_c", state.water.temperature_c)?;
+    validate_recorded_temperature(
         "environment.ambient_temp_c",
         state.environment.ambient_temp_c,
     )?;
-    validate_temperature("heater.setpoint_c", state.hardware.heater.setpoint_c)?;
+    validate_recorded_temperature("heater.setpoint_c", state.hardware.heater.setpoint_c)?;
     if state.environment.hour_of_day >= 24 {
         return Err(SimError::InvariantViolation {
             field: "environment.hour_of_day",
@@ -129,6 +136,14 @@ pub fn enforce_invariants(state: &mut TankState) -> Result<(), SimError> {
     check_positive("geometry.wall_area_cm2", state.geometry.wall_area_cm2())?;
     let volume_l = state.geometry.water_volume_l();
     check_positive("geometry.water_volume_l", volume_l - f64::EPSILON)?;
+    check_positive(
+        "geometry.heat_capacity_j_per_k",
+        temperature::heat_capacity_j_per_k(&state.geometry),
+    )?;
+    check_positive(
+        "geometry.max_replacement_mass",
+        volume_l * MAX_CONSTITUENT_PER_L,
+    )?;
 
     state.geometry.lid_exchange_factor = state.geometry.lid_exchange_factor.clamp(0.0, 1.0);
     state.hardware.light.intensity_index = state.hardware.light.intensity_index.clamp(0.0, 1.0);
@@ -206,11 +221,24 @@ pub fn enforce_invariants(state: &mut TankState) -> Result<(), SimError> {
         pp.plant_photosynthesis_o2_mg_per_g_per_hour,
     )?;
 
+    check_non_negative(
+        "geometry.passive_heat_transfer_j_per_k",
+        temperature::passive_heat_transfer_j_per_k(state),
+    )?;
+
     if state.event_log.len() > 200 {
         let keep_from = state.event_log.len() - 200;
         state.event_log.drain(0..keep_from);
     }
 
+    Ok(())
+}
+
+fn validate_recorded_temperature(field: &'static str, value: f64) -> Result<(), SimError> {
+    check_positive(field, value)?;
+    if value >= BOILING_POINT_C {
+        return Err(SimError::InvariantViolation { field, value });
+    }
     Ok(())
 }
 

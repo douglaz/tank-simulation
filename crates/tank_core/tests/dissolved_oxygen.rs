@@ -152,15 +152,17 @@ fn fractional_photoperiod_supplies_oxygen_and_uses_carbon() {
     state
         .process_params
         .photosynthesis_dic_rate_mg_c_per_g_per_hour = 0.2;
-    state.hardware.light.photoperiod_hours = 0.5;
-    let mut light = Engine::from_parts(state.clone(), vec![]);
-    state.hardware.light.photoperiod_hours = 0.0;
-    let mut dark = Engine::from_parts(state, vec![]);
-    light.step_hours(1).unwrap();
-    dark.step_hours(1).unwrap();
-    assert!(light.snapshot().do_mg_l > dark.snapshot().do_mg_l);
-    assert!(
-        light.snapshot().dissolved_inorganic_carbon_mg_l
-            < dark.snapshot().dissolved_inorganic_carbon_mg_l
-    );
+    let readings = [0.0, 0.5, 2.0].map(|hours| {
+        state.hardware.light.photoperiod_hours = hours;
+        let mut engine = Engine::from_parts(state.clone(), vec![]);
+        engine.step_hours(1).unwrap();
+        let snap = engine.snapshot();
+        [snap.do_mg_l, snap.dissolved_inorganic_carbon_mg_l]
+    });
+    let [dark, quarter, full] = readings;
+    assert!(full[0] > dark[0]);
+    assert!(full[1] < dark[1]);
+    for ((dark, quarter), full) in dark.into_iter().zip(quarter).zip(full) {
+        assert!(((quarter - dark) - 0.25 * (full - dark)).abs() < 1e-12);
+    }
 }

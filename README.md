@@ -121,10 +121,28 @@ Chemistry snapshots report TAN, NH3, nitrite, and nitrate as mg N/L,
 phosphate as mg P/L, dissolved inorganic carbon as mg C/L, and dissolved
 oxygen as mg O₂/L. TDS and conductivity are estimates from the tracked ions.
 
-A feed action accepts up to 100 g. Temperature actions accept values
-above 0 °C and up to 40 °C, the upper end of the oxygen saturation table. The simulation supports up to 10,000 adult
-and juvenile shrimp combined. Version 2 saves load into the current schema
-with their recorded state and any queued actions that meet these limits.
+A feed action accepts up to 100 g. Temperature actions and source profiles
+accept values above 0 °C through 40 °C. The simulation supports up to 10,000
+adult and juvenile shrimp combined.
+
+Schema 2 saves carry forward their recorded settings, stock, water chemistry,
+and process coefficients. Water temperature, ambient temperature, and heater
+setpoint may be above 40 °C in a save, up to the liquid-water model's
+exclusive 100 °C limit. The oxygen saturation lookup uses its 40 °C endpoint
+above 40 °C. Queued actions must meet current limits, including the 40 °C cap.
+Saves with invalid equipment, stock, source chemistry, or geometry that
+overflows heat or exchange calculations are rejected before replacing the
+running tank. Schema 2 restores missing egg cohorts from its saved berried
+count and defaults untracked plant litter and cold stress to zero. Current
+saves require egg cohorts to agree with the berried count.
+
+Nitrifier biomass is tracked in grams of dry biomass. Growth yields use grams
+of dry biomass per milligram of nitrogen oxidized. New tanks default to
+0.18 g/g N for AOB, 0.06 g/g N for NOB, and a provisional 0.10 g/g N for
+comammox. Older saves retain their recorded coefficients, including older
+defaults, because the save records the value alone. The default fishless nano
+still fails to clear its nitrogen load under light feeding. Nitrite oxidation
+is too slow to sustain the NOB population with the current rates. [AOB and NOB yield measurements](https://doi.org/10.1016/j.watres.2012.08.006)
 
 ## Player actions and simulation controls
 

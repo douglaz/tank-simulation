@@ -3,7 +3,7 @@ use serde::{Deserialize, Serialize};
 use super::{actions::validate_temperature, SimError};
 
 // A broad upper limit for an individual dissolved constituent in freshwater.
-const MAX_CONSTITUENT_PER_L: f64 = 10_000.0;
+pub(crate) const MAX_CONSTITUENT_PER_L: f64 = 10_000.0;
 
 /// Runtime source-water profile with explicit per-liter chemistry.
 /// Stored in `TankState.source_water_catalog` for deterministic continuation.
