@@ -1,6 +1,6 @@
 use crate::systems::chemistry::compute_nh3_mg_l;
 use crate::types::{
-    EggCohort, EventCause, EventKind, EventSeverity, ShrimpRuntimeParams, TankState,
+    EggCohort, EventCause, EventKind, EventSeverity, ShrimpRuntimeParams, TankState, MAX_SHRIMP,
 };
 
 // ── Hourly ──────────────────────────────────────────────────────────────────
@@ -373,7 +373,9 @@ fn egg_development(state: &mut TankState) {
     // Successful hatches produce juveniles (~25 per clutch for Neocaridina)
     let juveniles_per_clutch = 25u32;
     if total_successful > 0 {
-        state.animal.juveniles_count += total_successful * juveniles_per_clutch;
+        let space =
+            MAX_SHRIMP.saturating_sub(state.animal.adults_count + state.animal.juveniles_count);
+        state.animal.juveniles_count += (total_successful * juveniles_per_clutch).min(space);
     }
 
     // Only resolved clutches leave berried_females_count

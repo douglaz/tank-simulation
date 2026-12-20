@@ -38,16 +38,24 @@ impl SaveFile {
     pub fn from_json(json: &str) -> Result<Self, SimError> {
         let save: Self = serde_json::from_str(json)
             .map_err(|error| SimError::Deserialization(error.to_string()))?;
-        if save.schema_version != SCHEMA_VERSION {
-            return Err(SimError::SchemaVersionMismatch {
-                expected: SCHEMA_VERSION,
-                actual: save.schema_version,
-            });
-        }
+        save.validate_schema()?;
         Ok(save)
     }
 
+    fn validate_schema(&self) -> Result<(), SimError> {
+        if self.schema_version != SCHEMA_VERSION {
+            return Err(SimError::SchemaVersionMismatch {
+                expected: SCHEMA_VERSION,
+                actual: self.schema_version,
+            });
+        }
+        Ok(())
+    }
+
     pub fn into_engine(self) -> Result<Engine, SimError> {
+        self.validate_schema()?;
+        // Version 2 stores the original action payloads. Validate them against
+        // current limits without rewriting queued actions on load.
         // Validate state invariants before exposing the engine.
         let mut state = self.state;
         crate::invariants::enforce_invariants(&mut state)?;

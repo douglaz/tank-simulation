@@ -1,4 +1,4 @@
-use crate::types::{SimError, TankState};
+use crate::types::{actions::validate_temperature, SimError, TankState, MAX_SHRIMP};
 
 pub fn enforce_invariants(state: &mut TankState) -> Result<(), SimError> {
     if state.water.dissolved_oxygen_mg_total.is_finite() {
@@ -77,12 +77,25 @@ pub fn enforce_invariants(state: &mut TankState) -> Result<(), SimError> {
         )?;
         check_non_negative("substrate.colonizable_area_cm2", layer.colonizable_area_cm2)?;
     }
-    check_non_negative("water.temperature_c", state.water.temperature_c)?;
-    if state.water.temperature_c <= 0.0 {
-        return Err(SimError::TemperatureTooLow {
-            field: "water.temperature_c",
-            value: state.water.temperature_c,
+    validate_temperature("water.temperature_c", state.water.temperature_c)?;
+    validate_temperature(
+        "environment.ambient_temp_c",
+        state.environment.ambient_temp_c,
+    )?;
+    validate_temperature("heater.setpoint_c", state.hardware.heater.setpoint_c)?;
+    if state.environment.hour_of_day >= 24 {
+        return Err(SimError::InvariantViolation {
+            field: "environment.hour_of_day",
+            value: f64::from(state.environment.hour_of_day),
         });
+    }
+    if state
+        .animal
+        .adults_count
+        .saturating_add(state.animal.juveniles_count)
+        > MAX_SHRIMP
+    {
+        return Err(SimError::ShrimpCapacityExceeded);
     }
     if !state.water.ph.is_finite() {
         return Err(SimError::InvariantViolation {
@@ -103,6 +116,14 @@ pub fn enforce_invariants(state: &mut TankState) -> Result<(), SimError> {
             value: state.geometry.fill_height_cm,
         });
     }
+
+    check_positive(
+        "geometry.surface_area_cm2",
+        state.geometry.surface_area_cm2(),
+    )?;
+    check_positive("geometry.wall_area_cm2", state.geometry.wall_area_cm2())?;
+    let volume_l = state.geometry.water_volume_l();
+    check_positive("geometry.water_volume_l", volume_l - f64::EPSILON)?;
 
     state.geometry.lid_exchange_factor = state.geometry.lid_exchange_factor.clamp(0.0, 1.0);
     state.hardware.light.intensity_index = state.hardware.light.intensity_index.clamp(0.0, 1.0);

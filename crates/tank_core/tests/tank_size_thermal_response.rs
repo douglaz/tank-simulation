@@ -192,3 +192,31 @@ fn feed_pulse_tan_concentration_scales_with_volume() -> Result<(), tank_core::Si
 
     Ok(())
 }
+
+#[test]
+fn passive_heat_exchange_cannot_overshoot_in_a_shallow_tank() {
+    let state = tank_scenarios::seeded_state_with_full_overrides(
+        SimSeed(42),
+        "nano_cycle",
+        tank_scenarios::StartupOverrides {
+            geometry: tank_scenarios::ScenarioGeometryOverrides {
+                size_scale: 0.1,
+                fill_ratio: 0.1,
+            },
+            heater_preset: Some(tank_scenarios::StartupHeaterPreset::Off),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let mut engine = Engine::from_parts(state, vec![]);
+    engine
+        .apply_action(PlayerAction::ChangeAmbientTemperature { target_c: 8.0 })
+        .unwrap();
+    let mut previous = engine.snapshot().water_temp_c;
+    for _ in 0..4 {
+        engine.step_hours(1).unwrap();
+        let current = engine.snapshot().water_temp_c;
+        assert!((8.0..=previous).contains(&current));
+        previous = current;
+    }
+}

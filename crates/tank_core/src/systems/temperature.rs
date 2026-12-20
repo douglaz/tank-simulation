@@ -56,8 +56,6 @@ pub fn step_temperature(state: &mut TankState) {
     let ambient_temp_c = state.environment.ambient_temp_c;
     let water_temp_c = state.water.temperature_c;
 
-    let q_ambient_w = ua_total_w_per_k * (ambient_temp_c - water_temp_c);
-
     // Heater: only fires when enabled and water is below setpoint - deadband/2
     let q_heater_w = if state.hardware.heater.enabled
         && water_temp_c
@@ -72,8 +70,9 @@ pub fn step_temperature(state: &mut TankState) {
     // cannot push the temperature above the setpoint.  This way a hot room can
     // still warm the tank beyond the setpoint (the heater has no cooling path)
     // while the thermostat duty-cycle stops heating once the target is reached.
-    let delta_ambient_c = q_ambient_w * dt_s / heat_capacity_j_per_k;
-    state.water.temperature_c += delta_ambient_c;
+    // Integrate passive exchange over the hour; shallow tanks cannot overshoot ambient.
+    let ambient_fraction = -(-ua_total_w_per_k * dt_s / heat_capacity_j_per_k).exp_m1();
+    state.water.temperature_c += (ambient_temp_c - water_temp_c) * ambient_fraction;
 
     if q_heater_w > 0.0 {
         let delta_heater_c = q_heater_w * dt_s / heat_capacity_j_per_k;

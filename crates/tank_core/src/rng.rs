@@ -87,7 +87,10 @@ impl<'de> Deserialize<'de> for SimRng {
         D: Deserializer<'de>,
     {
         let repr = SimRngRepr::deserialize(deserializer)?;
-        if repr.draws > u32::MAX as u64 {
+        // A simulated day draws at most once per animal for mortality
+        // and once per adult each for spawning and hatching. This bound
+        // keeps the counter away from overflow even at the end of the clock.
+        if repr.draws > u64::from(u32::MAX) * u64::from(crate::MAX_SHRIMP) * 3 {
             return Err(D::Error::custom("draw count is unexpectedly large"));
         }
         Ok(Self::from_repr(repr))

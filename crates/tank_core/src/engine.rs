@@ -6,7 +6,7 @@ use crate::{
     systems,
     types::{
         EventCause, EventKind, EventSeverity, PlayerAction, SimError, SimEvent, TankSnapshot,
-        TankState,
+        TankState, MAX_SHRIMP,
     },
 };
 
@@ -43,29 +43,10 @@ impl Engine {
     }
 
     fn step_one_hour(&mut self) -> Result<(), SimError> {
-        let actions_slice: Vec<_> = self.queued_actions.iter().cloned().collect();
-        // Validate all queued actions (covers from_parts callers that bypass apply_action).
-        let mut available_shrimp = self.state.animal.adults_count as i64;
-        for action in &actions_slice {
-            action.validate()?;
-            // State-aware check: RemoveShrimp must not exceed available adults.
-            match action {
-                PlayerAction::RemoveShrimp { count } => {
-                    if (*count as i64) > available_shrimp {
-                        return Err(SimError::ShrimpRemovalExceedsAvailable {
-                            requested: *count,
-                            available: available_shrimp.max(0) as u32,
-                        });
-                    }
-                    available_shrimp -= *count as i64;
-                }
-                PlayerAction::AddShrimp { count } => {
-                    available_shrimp += *count as i64;
-                }
-                _ => {}
-            }
+        let mut adults = self.state.animal.adults_count;
+        for action in &self.queued_actions {
+            adults = self.validate_action(action, adults)?;
         }
-        systems::water_change::validate_water_changes(&self.state, &actions_slice)?;
 
         while let Some(action) = self.queued_actions.pop_front() {
             self.process_action(action);
@@ -249,6 +230,34 @@ impl Engine {
         }
     }
 
+    fn validate_action(&self, action: &PlayerAction, adults: u32) -> Result<u32, SimError> {
+        action.validate()?;
+        match action {
+            PlayerAction::AddShrimp { count } => {
+                let adults = adults.saturating_add(*count);
+                if adults.saturating_add(self.state.animal.juveniles_count) > MAX_SHRIMP {
+                    return Err(SimError::ShrimpCapacityExceeded);
+                }
+                Ok(adults)
+            }
+            PlayerAction::RemoveShrimp { count } => {
+                adults
+                    .checked_sub(*count)
+                    .ok_or(SimError::ShrimpRemovalExceedsAvailable {
+                        requested: *count,
+                        available: adults,
+                    })
+            }
+            PlayerAction::WaterChangePercent {
+                source_profile_id, ..
+            } => {
+                systems::water_change::validate_source_profile(&self.state, source_profile_id)?;
+                Ok(adults)
+            }
+            _ => Ok(adults),
+        }
+    }
+
     fn push_event(
         &mut self,
         severity: EventSeverity,
@@ -269,38 +278,36 @@ impl Engine {
 
 impl SimulationEngine for Engine {
     fn apply_action(&mut self, action: PlayerAction) -> Result<(), SimError> {
-        action.validate()?;
-
-        // State-aware validation for RemoveShrimp
-        if let PlayerAction::RemoveShrimp { count } = &action {
-            let mut available = self.state.animal.adults_count as i64;
+        let mut adults = self.state.animal.adults_count;
+        if matches!(
+            action,
+            PlayerAction::AddShrimp { .. } | PlayerAction::RemoveShrimp { .. }
+        ) {
             for queued in &self.queued_actions {
                 match queued {
-                    PlayerAction::RemoveShrimp { count: c } => available -= *c as i64,
-                    PlayerAction::AddShrimp { count: c } => available += *c as i64,
+                    PlayerAction::AddShrimp { count } => adults = adults.saturating_add(*count),
+                    PlayerAction::RemoveShrimp { count } => adults = adults.saturating_sub(*count),
                     _ => {}
                 }
             }
-            if (*count as i64) > available {
-                return Err(SimError::ShrimpRemovalExceedsAvailable {
-                    requested: *count,
-                    available: available.max(0) as u32,
-                });
-            }
         }
-
-        if let PlayerAction::WaterChangePercent {
-            source_profile_id, ..
-        } = &action
-        {
-            systems::water_change::validate_source_profile(&self.state, source_profile_id)?;
-        }
-
+        self.validate_action(&action, adults)?;
         self.queued_actions.push_back(action);
         Ok(())
     }
 
     fn step_hours(&mut self, hours: u32) -> Result<(), SimError> {
+        let environment = &self.state.environment;
+        if environment.hour_of_day >= 24 {
+            return Err(SimError::InvariantViolation {
+                field: "environment.hour_of_day",
+                value: f64::from(environment.hour_of_day),
+            });
+        }
+        let days = (u64::from(environment.hour_of_day) + u64::from(hours)) / 24;
+        if u64::from(environment.day) + days > u64::from(u32::MAX) {
+            return Err(SimError::ClockExhausted);
+        }
         for _ in 0..hours {
             self.step_one_hour()?;
         }
