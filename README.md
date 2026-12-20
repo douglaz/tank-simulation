@@ -45,7 +45,7 @@ The main known limitations are documented rather than hidden:
 - pH and carbonate chemistry are still simplified
 - habitat-specific biofilms, denitrification, and deeper shrimp ecology are planned but not fully implemented
 
-A structured scientific roadmap covering units/kinetics normalization, mass conservation, carbonate chemistry, habitat-aware ecology, shrimp life history, and calibration is tracked as an 80-bead backlog in `.beads/issues.jsonl` (use `br list --pretty` or `bv` to browse). For background on the review that motivated the roadmap, see [docs/aquarium_sim_review_vnext.md](docs/aquarium_sim_review_vnext.md) and [docs/scientific_specs.md](docs/scientific_specs.md).
+A structured scientific roadmap covering units/kinetics normalization, mass conservation, carbonate chemistry, habitat-aware ecology, shrimp life history, and calibration is tracked in `.beads/issues.jsonl` (use `br list --pretty` or `bv` to browse). For background on the review that motivated the roadmap, see [docs/aquarium_sim_review_vnext.md](docs/aquarium_sim_review_vnext.md) and [docs/scientific_specs.md](docs/scientific_specs.md).
 
 ## Quick start
 
@@ -54,7 +54,7 @@ A structured scientific roadmap covering units/kinetics normalization, mass cons
 - Rust toolchain with Cargo
 - optionally, Nix for the provided development shell
 
-The repository includes a simple `flake.nix` that provides stable Rust plus `rust-src`, `rust-analyzer`, and `clippy`.
+The repository includes a simple `flake.nix` that provides stable Rust plus `rust-src`, `rust-analyzer`, `rustfmt`, and `clippy`.
 
 ```bash
 nix develop
@@ -136,6 +136,8 @@ The current action model supports:
 Snapshots expose chemistry, hardware, shrimp population, plant biomass, algae/periphyton, detritus, biofilter state, and recent events for inspection or UI rendering.
 
 ## Testing
+
+CI runs `cargo fmt`, Clippy, and the workspace tests on pushes to `master` and on pull requests.
 
 The repository already contains broad automated coverage across the core engine, scenario materialization, save/load behavior, and end-to-end flows. Existing tests cover areas such as:
 
