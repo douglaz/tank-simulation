@@ -1,5 +1,6 @@
 use tank_core::{
-    EggCohort, Engine, EventKind, PlayerAction, ProcessParams, SimSeed, SimulationEngine, TankState,
+    EggCohort, Engine, EventCause, EventKind, PlayerAction, ProcessParams, SimSeed,
+    SimulationEngine, TankState,
 };
 
 fn threshold_state(seed: SimSeed) -> TankState {
@@ -278,4 +279,31 @@ fn molt_stress_warning_has_cause_codes() -> Result<(), tank_core::SimError> {
     }
 
     Ok(())
+}
+
+#[test]
+fn maintenance_events_report_actions_without_assuming_harm_or_benefit() {
+    let mut state = TankState::new(SimSeed(42));
+    state
+        .source_water_catalog
+        .insert("ro_like".into(), tank_core::SourceWaterProfile::zero());
+    let mut engine = Engine::from_parts(
+        state,
+        vec![
+            PlayerAction::Feed { grams: 0.0 },
+            PlayerAction::CleanFilter { intensity: 0.0 },
+            PlayerAction::Feed { grams: 0.01 },
+            PlayerAction::WaterChangePercent {
+                percent: 10.0,
+                source_profile_id: "ro_like".into(),
+            },
+        ],
+    );
+    engine.step_hours(1).unwrap();
+    let events = &engine.full_state().event_log;
+    assert_eq!(events.len(), 2);
+    assert_eq!(events[0].cause_codes, vec![EventCause::RoutineAction]);
+    assert_eq!(events[1].cause_codes, vec![EventCause::WaterChange]);
+    assert_ne!(events[0].kind, EventKind::CycleProgressing);
+    assert_ne!(events[1].kind, EventKind::StabilityImproving);
 }

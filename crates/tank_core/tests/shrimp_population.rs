@@ -323,3 +323,33 @@ fn population_fields_never_negative() -> Result<(), SimError> {
 
     Ok(())
 }
+
+#[test]
+fn sustained_cold_reduces_survival_and_resumes_midday() {
+    let mut state = shrimp_test_state(SimSeed(42));
+    state.animal.adults_count = 100;
+    state.environment.ambient_temp_c = 8.0;
+    state.water.temperature_c = 8.0;
+    state.hardware.heater.enabled = false;
+    state.shrimp_params.base_spawn_rate = 0.0;
+    state.process_params.shrimp_base_mortality_per_day = 0.0;
+    state.process_params.shrimp_condition_smoothing = 0.0;
+    let mut cold = Engine::from_parts(state.clone(), vec![]);
+    state.environment.ambient_temp_c = 24.0;
+    state.water.temperature_c = 24.0;
+    let mut temperate = Engine::from_parts(state, vec![]);
+
+    cold.step_hours(12).unwrap();
+    let save = tank_core::SaveFile::from_engine(&cold)
+        .to_json_pretty()
+        .unwrap();
+    let mut resumed = tank_core::SaveFile::from_json(&save)
+        .unwrap()
+        .into_engine()
+        .unwrap();
+    cold.step_hours(14 * 24).unwrap();
+    resumed.step_hours(14 * 24).unwrap();
+    temperate.step_hours(14 * 24 + 12).unwrap();
+    assert_eq!(cold, resumed);
+    assert!(cold.snapshot().adult_shrimp_count + 20 < temperate.snapshot().adult_shrimp_count);
+}

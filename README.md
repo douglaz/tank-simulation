@@ -117,6 +117,15 @@ The API is intended for local control and inspection of a running simulation. Re
 
 The full router is implemented in `crates/tank_api/src/routes.rs`.
 
+Chemistry snapshots report TAN, NH3, nitrite, and nitrate as mg N/L,
+phosphate as mg P/L, dissolved inorganic carbon as mg C/L, and dissolved
+oxygen as mg O₂/L. TDS and conductivity are estimates from the tracked ions.
+
+A feed action accepts up to 100 g. Temperature actions accept values
+above 0 °C and up to 40 °C, the upper end of the oxygen saturation table. The simulation supports up to 10,000 adult
+and juvenile shrimp combined. Version 2 saves load into the current schema
+with their recorded state and any queued actions that meet these limits.
+
 ## Player actions and simulation controls
 
 The current action model supports:
@@ -155,6 +164,12 @@ Run the full suite with:
 
 ```bash
 cargo test
+```
+
+The extended startup and husbandry sweep covers 180 simulated days per case.
+
+```bash
+nix develop -c cargo test -p tank_core --test scenario_sweep long_scenario_sweep -- --ignored --nocapture
 ```
 
 ## Backlog and planning

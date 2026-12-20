@@ -1267,6 +1267,7 @@ dependencies = [
  "tank_data",
  "tank_scenarios",
  "tokio",
+ "tower",
  "tower-http",
 ]
 

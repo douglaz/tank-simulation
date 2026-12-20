@@ -45,6 +45,10 @@ pub fn step_hourly_shrimp_stress(state: &mut TankState) {
         state.animal.hourly_heat_stress_accum += (temp - opt_max) * 0.1 / 24.0;
     }
 
+    // Below the lower tolerance shoulder, prolonged cold also adds stress.
+    let cold_limit = state.shrimp_params.optimal_temp_min_c - 4.0;
+    state.animal.hourly_cold_stress_accum += (cold_limit - temp).max(0.0) * 0.1 / 24.0;
+
     // Instability stress from stability tracker
     state.animal.hourly_instability_stress_accum +=
         state.stability_tracker.instability_index * 0.05 / 24.0;
@@ -72,6 +76,7 @@ pub fn step_daily_shrimp(state: &mut TankState) {
     update_condition(state, volume_l);
     update_molt_stress(state, volume_l);
     update_reproductive_readiness(state);
+    state.animal.restore_legacy_egg_cohort();
     spawning(state);
     egg_development(state);
     juvenile_recruitment(state);
@@ -184,6 +189,7 @@ fn update_condition(state: &mut TankState, volume_l: f64) {
         + state.animal.hourly_nitrite_stress_accum
         + state.animal.hourly_low_do_stress_accum
         + state.animal.hourly_heat_stress_accum
+        + state.animal.hourly_cold_stress_accum
         + state.animal.hourly_instability_stress_accum;
 
     let target = (food_factor
@@ -221,8 +227,9 @@ fn update_molt_stress(state: &mut TankState, volume_l: f64) {
         0.0
     };
 
-    let hourly_pressure =
-        state.animal.hourly_heat_stress_accum + state.animal.hourly_instability_stress_accum;
+    let hourly_pressure = state.animal.hourly_heat_stress_accum
+        + state.animal.hourly_cold_stress_accum
+        + state.animal.hourly_instability_stress_accum;
 
     let stress_pressure = (gh_stress * 0.3
         + instability_stress * 0.3
@@ -312,16 +319,7 @@ fn spawning(state: &mut TankState) {
 
 fn egg_development(state: &mut TankState) {
     if state.animal.egg_cohorts.is_empty() {
-        // Legacy path: if berried females exist without cohorts (e.g. from old save),
-        // migrate them into a single cohort using the current egg_progress_days.
-        if state.animal.berried_females_count > 0 {
-            state.animal.egg_cohorts.push(EggCohort {
-                count: state.animal.berried_females_count,
-                progress_days: state.animal.egg_progress_days,
-            });
-        } else {
-            return;
-        }
+        return;
     }
 
     let volume_l = state.geometry.water_volume_l().max(f64::EPSILON);
@@ -390,7 +388,11 @@ fn egg_development(state: &mut TankState) {
             causes.push(EventCause::LowOxygen);
         }
         if f_temp < 0.5 {
-            causes.push(EventCause::HighTemperature);
+            causes.push(if temp < params.optimal_temp_min_c {
+                EventCause::LowTemperature
+            } else {
+                EventCause::HighTemperature
+            });
         }
         if f_mineral < 0.6 {
             causes.push(EventCause::LowMinerals);
@@ -446,6 +448,7 @@ fn mortality(state: &mut TankState) {
         + state.animal.hourly_nitrite_stress_accum
         + state.animal.hourly_low_do_stress_accum
         + state.animal.hourly_heat_stress_accum
+        + state.animal.hourly_cold_stress_accum
         + (state.animal.molt_stress_index - 0.5).max(0.0)
         + (0.5 - state.animal.condition_index).max(0.0);
 
@@ -499,6 +502,8 @@ fn emit_molt_stress_warning(state: &mut TankState, volume_l: f64) {
     }
     if state.water.temperature_c > state.shrimp_params.optimal_temp_max_c {
         causes.push(EventCause::HighTemperature);
+    } else if state.animal.hourly_cold_stress_accum > 0.0 {
+        causes.push(EventCause::LowTemperature);
     }
     if causes.is_empty() {
         causes.push(EventCause::PoorCondition);
@@ -521,6 +526,7 @@ fn reset_hourly_accumulators(state: &mut TankState) {
     state.animal.hourly_nitrite_stress_accum = 0.0;
     state.animal.hourly_low_do_stress_accum = 0.0;
     state.animal.hourly_heat_stress_accum = 0.0;
+    state.animal.hourly_cold_stress_accum = 0.0;
     state.animal.hourly_instability_stress_accum = 0.0;
     state.animal.daily_food_consumed_g = 0.0;
 }

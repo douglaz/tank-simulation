@@ -5,6 +5,8 @@ use thiserror::Error;
 pub const MAX_SHRIMP: u32 = 10_000;
 /// Maximum single feeding, in grams.
 pub const MAX_FEED_GRAMS: f64 = 100.0;
+// Upper end of the dissolved oxygen saturation reference table.
+const MAX_TEMPERATURE_C: f64 = 40.0;
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub enum PlayerAction {
@@ -62,7 +64,7 @@ pub enum SimError {
     HoursOutOfRange { field: &'static str, value: f64 },
     #[error("field `{field}` must be above 0.0 C, got {value}")]
     TemperatureTooLow { field: &'static str, value: f64 },
-    #[error("field `{field}` must be below 100.0 C, got {value}")]
+    #[error("field `{field}` must be at most {MAX_TEMPERATURE_C} C, got {value}")]
     TemperatureTooHigh { field: &'static str, value: f64 },
     #[error("feed must be at most {MAX_FEED_GRAMS} g, got {0}")]
     FeedTooLarge(f64),
@@ -188,7 +190,7 @@ pub(crate) fn validate_temperature(field: &'static str, value: f64) -> Result<()
     if value <= 0.0 {
         return Err(SimError::TemperatureTooLow { field, value });
     }
-    if value >= 100.0 {
+    if value > MAX_TEMPERATURE_C {
         return Err(SimError::TemperatureTooHigh { field, value });
     }
     Ok(())

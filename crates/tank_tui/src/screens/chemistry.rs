@@ -20,13 +20,13 @@ pub fn render(frame: &mut Frame<'_>, area: Rect, app: &TuiApp) {
 
     let dissolved = Paragraph::new(vec![
         Line::from(format!("pH {:.3}", snapshot.ph)),
-        Line::from(format!("TAN {:.4} mg/L", snapshot.tan_mg_l)),
-        Line::from(format!("NH3 {:.5} mg/L", snapshot.nh3_mg_l)),
-        Line::from(format!("Nitrite {:.4} mg/L", snapshot.nitrite_mg_l)),
-        Line::from(format!("Nitrate {:.4} mg/L", snapshot.nitrate_mg_l)),
-        Line::from(format!("Phosphate {:.4} mg/L", snapshot.phosphate_mg_l)),
+        Line::from(format!("TAN {:.4} mg N/L", snapshot.tan_mg_l)),
+        Line::from(format!("NH3 {:.5} mg N/L", snapshot.nh3_mg_l)),
+        Line::from(format!("Nitrite {:.4} mg N/L", snapshot.nitrite_mg_l)),
+        Line::from(format!("Nitrate {:.4} mg N/L", snapshot.nitrate_mg_l)),
+        Line::from(format!("Phosphate {:.4} mg P/L", snapshot.phosphate_mg_l)),
         Line::from(format!(
-            "DIC {:.4} mg/L",
+            "DIC {:.4} mg C/L",
             snapshot.dissolved_inorganic_carbon_mg_l
         )),
     ])
@@ -142,5 +142,35 @@ fn trend_arrow(history: &[f64]) -> &'static str {
         "v"
     } else {
         "->"
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::api_client::ApiClient;
+    use ratatui::backend::TestBackend;
+    use tank_core::{Engine, SimSeed, SimulationEngine};
+
+    #[test]
+    fn chemistry_screen_displays_elemental_units() {
+        let app = TuiApp::new(
+            ApiClient::new("http://127.0.0.1").unwrap(),
+            Engine::new(SimSeed(42)).snapshot(),
+            Default::default(),
+            "test",
+            vec![],
+        );
+        let mut terminal = Terminal::new(TestBackend::new(100, 28)).unwrap();
+        terminal
+            .draw(|frame| render(frame, frame.size(), &app))
+            .unwrap();
+        let buffer = terminal.backend().buffer();
+        for (row, unit) in [(5, "mg N/L"), (6, "mg P/L"), (7, "mg C/L")] {
+            let line: String = (0..50)
+                .map(|column| buffer.get(column, row).symbol())
+                .collect();
+            assert!(line.contains(unit), "{line}");
+        }
     }
 }
