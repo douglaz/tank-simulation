@@ -330,3 +330,19 @@ fn invalid_resolved_profile_negative_chemistry_returns_error() -> Result<(), Sim
 
     Ok(())
 }
+
+#[test]
+fn dissolved_residue_and_ions_follow_each_replacement_fraction() {
+    let mut state = tank_scenarios::seeded_state(SimSeed(42), "nano_cycle").unwrap();
+    let volume = state.geometry.water_volume_l();
+    state.detritus.dissolved_feed_residue_g_total = 1.0;
+    let mut remaining = 1.0;
+    for profile in state.source_water_catalog.clone().values() {
+        let old_ca = state.water.calcium_mg_total;
+        tank_core::systems::water_change::apply_water_change(&mut state, 90.0, profile);
+        remaining *= 0.1;
+        let expected_ca = old_ca * 0.1 + profile.calcium_mg_per_l * volume * 0.9;
+        assert!((state.water.calcium_mg_total - expected_ca).abs() < 1e-10);
+        assert!((state.detritus.dissolved_feed_residue_g_total - remaining).abs() < 1e-12);
+    }
+}

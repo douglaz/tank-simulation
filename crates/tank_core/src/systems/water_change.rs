@@ -47,6 +47,7 @@ pub fn apply_water_change(state: &mut TankState, percent: f64, source: &SourceWa
 
     // Remove fraction of each dissolved total and suspended biomass
     state.algae.suspended_biomass_g *= retention;
+    state.detritus.dissolved_feed_residue_g_total *= retention;
     state.water.ammonia_total_mg_n_total *= retention;
     state.water.nitrite_mg_n_total *= retention;
     state.water.nitrate_mg_n_total *= retention;

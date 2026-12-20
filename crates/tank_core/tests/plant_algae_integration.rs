@@ -201,3 +201,19 @@ fn trim_plants_routes_mass_to_detritus() -> Result<(), tank_core::SimError> {
 
     Ok(())
 }
+
+#[test]
+fn trim_litter_releases_the_nutrients_charged_for_plant_growth() {
+    let mut state = TankState::new(SimSeed(42));
+    state.plant_guilds.truncate(1);
+    state.plant_guilds[0].biomass_g = 1.0;
+    state.process_params.fine_detritus_dissolution_rate_per_hour = 1.0;
+    state.process_params.decomposer_vmax_per_hour = 0.0;
+    let mut engine = Engine::from_parts(state, vec![PlayerAction::TrimPlants { fraction: 1.0 }]);
+
+    engine.step_hours(1).unwrap();
+    let water = &engine.full_state().water;
+    assert!((water.dissolved_organic_nitrogen_mg_n_total - 28.0).abs() < 1e-12);
+    assert!((water.phosphate_mg_p_total - 4.0).abs() < 1e-12);
+    assert_eq!(engine.snapshot().total_plant_biomass_g, 0.0);
+}

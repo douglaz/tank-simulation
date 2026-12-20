@@ -1,7 +1,7 @@
 use crate::types::{PlantGuild, TankState};
 
-const PLANT_N_MG_PER_G_GROWTH: f64 = 28.0;
-const PLANT_P_MG_PER_G_GROWTH: f64 = 4.0;
+pub(super) const PLANT_N_MG_PER_G_GROWTH: f64 = 28.0;
+pub(super) const PLANT_P_MG_PER_G_GROWTH: f64 = 4.0;
 
 pub fn step_daily_plants(state: &mut TankState) {
     let surface_area_m2 = (state.geometry.surface_area_cm2() / 10_000.0).max(f64::MIN_POSITIVE);
@@ -125,7 +125,7 @@ pub fn step_daily_plants(state: &mut TankState) {
 
         let new_biomass_g = (biomass_g + capped_net).max(0.0);
         state.plant_guilds[index].biomass_g = new_biomass_g;
-        state.detritus.fine_detritus_g_total += senescence_g.max(0.0);
+        state.detritus.add_plant_litter(senescence_g.max(0.0));
 
         let stress_driver = nutrient_limitation.min(f_light).min(habitat_index);
         let poor_conditions = stress_driver < 0.55;

@@ -119,3 +119,60 @@ fn actions_for(case: usize, hour: u32, waters: &[&str]) -> Vec<PlayerAction> {
     }
     actions
 }
+
+#[test]
+fn routine_husbandry_cycles_a_nano_and_sustains_a_planted_colony() {
+    for (scenario, food, water) in [
+        ("nano_cycle", 0.01, "soft_acidic"),
+        ("medium_planted", 0.02, "moderate"),
+    ] {
+        let options = startup_defaults_for_scenario(scenario).unwrap();
+        let state = seeded_state_with_full_overrides(SimSeed(42), scenario, options).unwrap();
+        let mut engine = Engine::from_parts(state, vec![]);
+        let mut first_rise = [None; 3];
+        for hour in 0_u32..120 * 24 {
+            if hour.is_multiple_of(24) {
+                engine
+                    .apply_action(PlayerAction::Feed { grams: food })
+                    .unwrap();
+            }
+            if hour % (7 * 24) == 6 * 24 {
+                engine
+                    .apply_action(PlayerAction::WaterChangePercent {
+                        percent: 25.0,
+                        source_profile_id: water.into(),
+                    })
+                    .unwrap();
+            }
+            engine.step_hours(1).unwrap();
+            if scenario == "nano_cycle" {
+                let s = engine.snapshot();
+                // Comammox can make trace nitrate before nitrite rises.
+                for (rise, (concentration, threshold)) in first_rise.iter_mut().zip([
+                    (s.tan_mg_l, 0.02),
+                    (s.nitrite_mg_l, 0.02),
+                    (s.nitrate_mg_l, 0.1),
+                ]) {
+                    if concentration > threshold {
+                        rise.get_or_insert(hour);
+                    }
+                }
+            }
+        }
+        let s = engine.snapshot();
+        assert!(
+            s.tan_mg_l < 0.1 && s.nitrite_mg_l < 0.1,
+            "{scenario}: {s:?}"
+        );
+        if scenario == "nano_cycle" {
+            let [Some(tan), Some(nitrite), Some(nitrate)] = first_rise else {
+                panic!("a cycling phase never appeared: {first_rise:?}");
+            };
+            assert!(tan < nitrite && nitrite < nitrate, "{first_rise:?}");
+            assert!(s.nitrate_mg_l > 1.0);
+        } else {
+            assert!(s.adult_shrimp_count >= 10 && s.total_plant_biomass_g >= 8.0);
+            assert!(s.do_mg_l > 6.0);
+        }
+    }
+}

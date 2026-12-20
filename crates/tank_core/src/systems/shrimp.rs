@@ -142,8 +142,7 @@ fn shrimp_feeding(state: &mut TankState, _volume_l: f64) {
     let detritus_demand = total_feeding_units * rate * grazing_access_factor;
     let max_detritus = state.detritus.fine_detritus_g_total * 0.2;
     let detritus_consumed = detritus_demand.min(max_detritus).max(0.0);
-    state.detritus.fine_detritus_g_total =
-        (state.detritus.fine_detritus_g_total - detritus_consumed).max(0.0);
+    state.detritus.remove_fine_detritus(detritus_consumed);
     state.animal.daily_food_consumed_g = periph_consumed + detritus_consumed;
 }
 
