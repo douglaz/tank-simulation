@@ -155,7 +155,7 @@ impl Default for ProcessParams {
             nob_vmax_mg_n_per_g_per_hour: 1.2,
             nob_k_nitrite_mg: 0.3,
             nob_k_do_mg: 1.0,
-            nob_growth_yield: 0.04,
+            nob_growth_yield: 0.08,
             nob_decay_rate_per_hour: 0.003,
 
             comammox_vmax_fraction: 0.4,

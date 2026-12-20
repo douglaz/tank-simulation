@@ -2,10 +2,11 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     engine::{Engine, SimulationEngine},
-    types::{PlayerAction, SimError, TankState},
+    types::{PlayerAction, ProcessParams, SimError, TankState},
 };
 
-pub const SCHEMA_VERSION: u32 = 2;
+const PREVIOUS_SCHEMA_VERSION: u32 = 2;
+pub const SCHEMA_VERSION: u32 = 3;
 pub const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -43,7 +44,10 @@ impl SaveFile {
     }
 
     fn validate_schema(&self) -> Result<(), SimError> {
-        if self.schema_version != SCHEMA_VERSION {
+        if !matches!(
+            self.schema_version,
+            PREVIOUS_SCHEMA_VERSION | SCHEMA_VERSION
+        ) {
             return Err(SimError::SchemaVersionMismatch {
                 expected: SCHEMA_VERSION,
                 actual: self.schema_version,
@@ -54,10 +58,15 @@ impl SaveFile {
 
     pub fn into_engine(self) -> Result<Engine, SimError> {
         self.validate_schema()?;
-        // Version 2 stores the original action payloads. Validate them against
-        // current limits without rewriting queued actions on load.
-        // Validate state invariants before exposing the engine.
         let mut state = self.state;
+        if self.schema_version == PREVIOUS_SCHEMA_VERSION
+            && state.process_params.nob_growth_yield == 0.04
+        {
+            // Upgrade the previous default without replacing custom coefficients.
+            state.process_params.nob_growth_yield = ProcessParams::default().nob_growth_yield;
+        }
+        // Litter defaults to zero in version 2 because its share of existing
+        // detritus is unknown. Validate original action payloads at current limits.
         crate::invariants::enforce_invariants(&mut state)?;
 
         // Validate queued actions including state-aware checks (source

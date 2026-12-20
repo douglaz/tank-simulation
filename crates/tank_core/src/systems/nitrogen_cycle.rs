@@ -1,6 +1,10 @@
+use super::plant_growth::{PLANT_N_MG_PER_G_GROWTH, PLANT_P_MG_PER_G_GROWTH};
 use crate::types::TankState;
 
 const FEED_P_TO_N_MASS_RATIO: f64 = 0.10;
+// Approximate carbon content of dry plant litter; N and P use the growth budget.
+const PLANT_C_MG_PER_G_LITTER: f64 = 400.0;
+const O2_MG_PER_MG_C_OXIDIZED: f64 = 32.0 / 12.0;
 const ADULT_SHRIMP_BIOMASS_G: f64 = 0.12;
 const JUVENILE_SHRIMP_BIOMASS_G: f64 = 0.05;
 
@@ -16,7 +20,6 @@ pub struct NitrogenCycleOutput {
 struct EnvFactors {
     f_temp: f64,
     f_ph: f64,
-    maturity_factor: f64,
     /// Dirty-filter penalty: 1.0 = clean, lower = clogged/dirty.
     dirty_filter_factor: f64,
     filter_enabled_factor: f64,
@@ -57,13 +60,15 @@ pub fn step_nitrogen_cycle(state: &mut TankState) -> NitrogenCycleOutput {
     let diss_rate = safe_rate(pp.fine_detritus_dissolution_rate_per_hour);
     let dissolved = (state.detritus.fine_detritus_g_total * diss_rate)
         .min(state.detritus.fine_detritus_g_total);
-    state.detritus.fine_detritus_g_total -= dissolved;
-    // dissolved mass (g) -> mg for dissolved pools: 1 g = 1000 mg
-    // Split into DOC and DON using N:C ratio
+    let plant_litter = state.detritus.remove_fine_detritus(dissolved);
+    let feed_litter = dissolved - plant_litter;
     let n_to_c = safe_rate(pp.feed_n_to_c_ratio);
-    let doc_mg = dissolved * 1000.0 / (1.0 + n_to_c); // carbon fraction
-    let don_mg = doc_mg * n_to_c; // nitrogen fraction
-    let phosphate_mg = don_mg * FEED_P_TO_N_MASS_RATIO;
+    let feed_doc_mg = feed_litter * 1000.0 / (1.0 + n_to_c);
+    let feed_don_mg = feed_doc_mg * n_to_c;
+    let doc_mg = feed_doc_mg + plant_litter * PLANT_C_MG_PER_G_LITTER;
+    let don_mg = feed_don_mg + plant_litter * PLANT_N_MG_PER_G_GROWTH;
+    let phosphate_mg =
+        feed_don_mg * FEED_P_TO_N_MASS_RATIO + plant_litter * PLANT_P_MG_PER_G_GROWTH;
     state.water.dissolved_organic_carbon_mg_c_total += doc_mg;
     state.water.dissolved_organic_nitrogen_mg_n_total += don_mg;
     // Feed introduces dissolved phosphorus alongside organic C/N, supporting algae pressure.
@@ -93,27 +98,34 @@ pub fn step_nitrogen_cycle(state: &mut TankState) -> NitrogenCycleOutput {
         * f_temp_decomp * f_do_decomp * monod_doc;
     let potential_doc_consumed_mg = safe_rate(potential_doc_consumed_mg);
 
-    // Clamp: cannot consume more DOC than exists
-    let doc_consumed_mg = potential_doc_consumed_mg.min(doc_total);
-    // Proportional DON consumed
-    let don_consumed_mg = if doc_total > f64::EPSILON {
-        doc_consumed_mg * (don_total / doc_total)
+    // The unassimilated carbon is aerobically oxidized to DIC. Reserve its
+    // oxygen here so nitrifiers can only spend the remaining oxygen.
+    let growth_yield = safe_rate(pp.decomposer_growth_yield).min(1.0);
+    let oxidized_fraction = 1.0 - growth_yield;
+    let oxygen_per_doc = oxidized_fraction * O2_MG_PER_MG_C_OXIDIZED;
+    let mut doc_consumed_mg = potential_doc_consumed_mg.min(doc_total);
+    if oxygen_per_doc > 0.0 {
+        doc_consumed_mg = doc_consumed_mg.min(do_total / oxygen_per_doc);
+    }
+    state.water.dissolved_oxygen_mg_total -= (doc_consumed_mg * oxygen_per_doc).min(do_total);
+    state.water.dissolved_inorganic_carbon_mg_c_total += doc_consumed_mg * oxidized_fraction;
+    // Decomposition removes the same fraction of all mixed dissolved organics.
+    let dissolved_fraction_consumed = if doc_total > 0.0 {
+        doc_consumed_mg / doc_total
     } else {
         0.0
     };
-    let don_consumed_mg = don_consumed_mg.min(don_total);
+    let don_consumed_mg = don_total * dissolved_fraction_consumed;
 
     state.water.dissolved_organic_carbon_mg_c_total -= doc_consumed_mg;
     state.water.dissolved_organic_nitrogen_mg_n_total -= don_consumed_mg;
     // Mineralized DON becomes TAN
     state.water.ammonia_total_mg_n_total += don_consumed_mg;
     // Track residue pool depletion
-    let residue_consumed_g = doc_consumed_mg / 1000.0 * (1.0 + n_to_c);
-    state.detritus.dissolved_feed_residue_g_total =
-        (state.detritus.dissolved_feed_residue_g_total - residue_consumed_g).max(0.0);
+    state.detritus.dissolved_feed_residue_g_total *= 1.0 - dissolved_fraction_consumed;
 
     // Decomposer growth/decay
-    let decomp_growth = safe_rate(pp.decomposer_growth_yield) * doc_consumed_mg / 1000.0; // mg->g
+    let decomp_growth = growth_yield * doc_consumed_mg / 1000.0; // mg->g
     let decomp_decay = safe_rate(pp.decomposer_decay_rate_per_hour) * decomposer_biomass;
     state.microbe.decomposer_biomass_g =
         (state.microbe.decomposer_biomass_g + decomp_growth - decomp_decay).max(0.0);
@@ -123,7 +135,8 @@ pub fn step_nitrogen_cycle(state: &mut TankState) -> NitrogenCycleOutput {
     // Shared DO and alkalinity budgets enforce that combined nitrification
     // can never consume more O2 or alkalinity than available this tick.
     let env = compute_env_factors(state);
-    let combined_env = env.maturity_factor * env.dirty_filter_factor * env.filter_enabled_factor;
+    // Biomass already controls the capacity of an immature filter.
+    let combined_env = env.dirty_filter_factor * env.filter_enabled_factor;
 
     let mut do_budget = state.water.dissolved_oxygen_mg_total;
     let alk_per_mg_n = safe_rate(pp.alkalinity_meq_per_mg_n_nitrified);
@@ -208,7 +221,7 @@ pub fn step_nitrogen_cycle(state: &mut TankState) -> NitrogenCycleOutput {
     state.water.dissolved_oxygen_mg_total =
         (state.water.dissolved_oxygen_mg_total - aob_o2_cost - comammox_o2_cost).max(0.0);
 
-    // 4c. NOB: nitrite -> nitrate (uses remaining DO/alk budget)
+    // 4c. NOB: nitrite -> nitrate (uses remaining DO budget)
     let nob_env_factor =
         combined_env * env.f_temp * env.f_ph * (do_budget / (do_budget + pp.nob_k_do_mg.max(0.01)));
     let nob_potential = monod_rate(
@@ -282,9 +295,6 @@ pub fn step_nitrogen_cycle(state: &mut TankState) -> NitrogenCycleOutput {
     state.water.bicarbonate_mg_total =
         (state.water.bicarbonate_mg_total - bicarb_consumed_mg).max(0.0);
 
-    // Nitrification is a chemoautotrophic process that produces some DIC fixation
-    // but for simplicity we model it as a net DIC producer via mineralization pathway above.
-
     NitrogenCycleOutput {
         total_mg_n_nitrified,
     }
@@ -311,9 +321,6 @@ fn compute_env_factors(state: &TankState) -> EnvFactors {
     let f_temp = temperature_factor(state.water.temperature_c);
     let f_ph = ph_factor(state.water.ph);
 
-    // Maturity factor: immature filters slow nitrification
-    let maturity_factor = state.filter_state.biofilter_maturity_index.clamp(0.05, 1.0);
-
     // Dirty-filter factor: clogged filters reduce nitrification efficiency.
     // clogging_index of 0 = clean (factor=1), clogging_index of 1 = fully clogged (factor=0.2)
     let dirty_filter_factor = (1.0 - 0.8 * state.filter_state.clogging_index).clamp(0.2, 1.0);
@@ -332,7 +339,6 @@ fn compute_env_factors(state: &TankState) -> EnvFactors {
     EnvFactors {
         f_temp,
         f_ph,
-        maturity_factor,
         dirty_filter_factor,
         filter_enabled_factor,
         flow_factor,

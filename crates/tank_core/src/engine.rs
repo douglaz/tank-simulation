@@ -174,11 +174,12 @@ impl Engine {
                     plant.biomass_g -= trimmed;
                     trimmed_biomass_g += trimmed;
                 }
-                self.state.detritus.fine_detritus_g_total += trimmed_biomass_g;
+                self.state.detritus.add_plant_litter(trimmed_biomass_g);
             }
             PlayerAction::SiphonDetritus { fraction } => {
                 self.state.detritus.particulate_organics_g_total *= 1.0 - fraction;
-                self.state.detritus.fine_detritus_g_total *= 1.0 - fraction;
+                let fine_removed = self.state.detritus.fine_detritus_g_total * fraction;
+                self.state.detritus.remove_fine_detritus(fine_removed);
             }
             PlayerAction::CleanFilter { intensity } => {
                 let current_cleanliness =

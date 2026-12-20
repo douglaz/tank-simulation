@@ -114,6 +114,9 @@ pub struct StabilityTracker {
 pub struct DetritusState {
     pub particulate_organics_g_total: f64,
     pub fine_detritus_g_total: f64,
+    /// Plant material included in fine detritus. Older saves did not track its origin.
+    #[serde(default)]
+    pub plant_litter_g: f64,
     pub dissolved_feed_residue_g_total: f64,
 }
 
@@ -228,11 +231,33 @@ impl StabilityTracker {
     }
 }
 
+impl DetritusState {
+    pub(crate) fn add_plant_litter(&mut self, grams: f64) {
+        self.fine_detritus_g_total += grams;
+        self.plant_litter_g += grams;
+    }
+
+    /// Remove a representative sample and return the plant litter it contained.
+    pub(crate) fn remove_fine_detritus(&mut self, grams: f64) -> f64 {
+        if self.fine_detritus_g_total <= 0.0 {
+            return 0.0;
+        }
+        let removed = grams.min(self.fine_detritus_g_total);
+        let fraction = removed / self.fine_detritus_g_total;
+        let plant_litter_removed = self.plant_litter_g * fraction;
+        self.fine_detritus_g_total -= removed;
+        self.plant_litter_g =
+            (self.plant_litter_g - plant_litter_removed).min(self.fine_detritus_g_total);
+        plant_litter_removed.min(removed)
+    }
+}
+
 impl Default for DetritusState {
     fn default() -> Self {
         Self {
             particulate_organics_g_total: 0.0,
             fine_detritus_g_total: 0.0,
+            plant_litter_g: 0.0,
             dissolved_feed_residue_g_total: 0.0,
         }
     }

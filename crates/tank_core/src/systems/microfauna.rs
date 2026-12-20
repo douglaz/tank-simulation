@@ -51,6 +51,5 @@ pub fn step_daily_microfauna(state: &mut TankState) {
     // Microfauna also process some fine detritus (modest)
     let detritus_consumed =
         state.detritus.fine_detritus_g_total * 0.01 * state.microfauna.population_index;
-    state.detritus.fine_detritus_g_total =
-        (state.detritus.fine_detritus_g_total - detritus_consumed).max(0.0);
+    state.detritus.remove_fine_detritus(detritus_consumed);
 }

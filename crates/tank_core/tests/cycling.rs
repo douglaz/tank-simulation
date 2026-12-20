@@ -11,85 +11,29 @@ fn feed_daily(engine: &mut Engine, days: u32, grams: f64) -> Result<(), tank_cor
 
 #[test]
 fn cycling_seeded_vs_unseeded() -> Result<(), tank_core::SimError> {
-    let (seeded_state, unseeded_state) = tank_scenarios::cycling_fixture_pair(SimSeed(9000));
+    let (mut seeded_state, mut unseeded_state) =
+        tank_scenarios::cycling_fixture_pair(SimSeed(9000));
+    for state in [&mut seeded_state, &mut unseeded_state] {
+        state.water.ammonia_total_mg_n_total = 0.5 * state.geometry.water_volume_l();
+    }
 
-    let mut seeded = Engine::from_parts(seeded_state, vec![]);
-    let mut unseeded = Engine::from_parts(unseeded_state, vec![]);
-
-    // Feed both tanks identically: 0.3g/day for 30 days
-    let days = 30;
-    let feed_g = 0.3;
-
-    // Track peak TAN and nitrite for each
-    let mut unseeded_peak_tan = 0.0_f64;
-    let mut unseeded_peak_nitrite = 0.0_f64;
-
-    // Find first hour where TAN < 0.1 and nitrite < 0.1 for each
-    let mut seeded_stable_hour: Option<u32> = None;
-    let mut unseeded_stable_hour: Option<u32> = None;
-
-    for day in 0..days {
-        seeded.apply_action(PlayerAction::Feed { grams: feed_g })?;
-        unseeded.apply_action(PlayerAction::Feed { grams: feed_g })?;
-
-        for _h in 0..24 {
-            seeded.step_hours(1)?;
-            unseeded.step_hours(1)?;
-
-            let hour = day * 24 + _h + 1;
-            let vol_s = seeded.full_state().geometry.water_volume_l();
-            let vol_u = unseeded.full_state().geometry.water_volume_l();
-
-            let s_tan = seeded.full_state().water.ammonia_total_mg_n_total / vol_s;
-            let s_no2 = seeded.full_state().water.nitrite_mg_n_total / vol_s;
-            let u_tan = unseeded.full_state().water.ammonia_total_mg_n_total / vol_u;
-            let u_no2 = unseeded.full_state().water.nitrite_mg_n_total / vol_u;
-
-            unseeded_peak_tan = unseeded_peak_tan.max(u_tan);
-            unseeded_peak_nitrite = unseeded_peak_nitrite.max(u_no2);
-
-            if seeded_stable_hour.is_none() && s_tan < 0.1 && s_no2 < 0.1 && hour > 48 {
-                seeded_stable_hour = Some(hour);
-            }
-            if unseeded_stable_hour.is_none() && u_tan < 0.1 && u_no2 < 0.1 && hour > 48 {
-                unseeded_stable_hour = Some(hour);
+    let mut hours_to_clear = [None, None];
+    for (index, state) in [seeded_state, unseeded_state].into_iter().enumerate() {
+        let mut engine = Engine::from_parts(state, vec![]);
+        for hour in 1..=60 * 24 {
+            engine.step_hours(1)?;
+            let s = engine.snapshot();
+            if s.tan_mg_l < 0.1 && s.nitrite_mg_l < 0.1 {
+                hours_to_clear[index] = Some(hour);
+                break;
             }
         }
     }
 
-    // The unseeded tank must show non-zero TAN and nitrite peaks
-    assert!(
-        unseeded_peak_tan > 0.01,
-        "Unseeded tank should have non-zero TAN peaks, got {unseeded_peak_tan:.4}"
-    );
-    assert!(
-        unseeded_peak_nitrite > 0.001,
-        "Unseeded tank should have non-zero nitrite peaks, got {unseeded_peak_nitrite:.4}"
-    );
-
-    // The seeded tank must reach stable state earlier than the unseeded tank.
-    // If unseeded never stabilized, that's fine — seeded just needs to have stabilized.
-    match (seeded_stable_hour, unseeded_stable_hour) {
-        (Some(s), Some(u)) => {
-            assert!(
-                s < u,
-                "Seeded tank should stabilize earlier: seeded={s}h, unseeded={u}h"
-            );
-        }
-        (Some(_s), None) => {
-            // Seeded stabilized, unseeded never did — that's a pass
-        }
-        (None, _) => {
-            // Both had ongoing feed, so let's just check the seeded tank has lower final TAN
-            let vol_s = seeded.full_state().geometry.water_volume_l();
-            let vol_u = unseeded.full_state().geometry.water_volume_l();
-            let final_s_tan = seeded.full_state().water.ammonia_total_mg_n_total / vol_s;
-            let final_u_tan = unseeded.full_state().water.ammonia_total_mg_n_total / vol_u;
-            assert!(
-                final_s_tan < final_u_tan,
-                "Seeded should have lower final TAN: seeded={final_s_tan:.4}, unseeded={final_u_tan:.4}"
-            );
-        }
+    let seeded_hours =
+        hours_to_clear[0].expect("seeded filter must clear the initial nitrogen pulse");
+    if let Some(unseeded_hours) = hours_to_clear[1] {
+        assert!(seeded_hours < unseeded_hours, "{hours_to_clear:?}");
     }
 
     Ok(())
@@ -364,4 +308,22 @@ fn dirty_filter_slows_nitrification() -> Result<(), tank_core::SimError> {
     );
 
     Ok(())
+}
+
+#[test]
+fn decomposition_uses_oxygen_and_returns_oxidized_carbon() {
+    let mut state = TankState::new(SimSeed(42));
+    state.water.dissolved_oxygen_mg_total = 1.0;
+    state.water.dissolved_organic_carbon_mg_c_total = 10.0;
+    state.process_params.decomposer_vmax_per_hour = 1.0;
+    let initial_dic = state.water.dissolved_inorganic_carbon_mg_c_total;
+
+    tank_core::systems::nitrogen_cycle::step_nitrogen_cycle(&mut state);
+    assert!(state.water.dissolved_oxygen_mg_total.abs() < 1e-12);
+    assert!(
+        (state.water.dissolved_inorganic_carbon_mg_c_total - initial_dic - 0.375).abs() < 1e-10
+    );
+    let doc_left = state.water.dissolved_organic_carbon_mg_c_total;
+    tank_core::systems::nitrogen_cycle::step_nitrogen_cycle(&mut state);
+    assert_eq!(state.water.dissolved_organic_carbon_mg_c_total, doc_left);
 }

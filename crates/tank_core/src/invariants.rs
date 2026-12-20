@@ -43,6 +43,11 @@ pub fn enforce_invariants(state: &mut TankState) -> Result<(), SimError> {
         "fine_detritus_g_total",
         state.detritus.fine_detritus_g_total,
     )?;
+    check_non_negative("detritus.plant_litter_g", state.detritus.plant_litter_g)?;
+    check_non_negative(
+        "detritus.fine_detritus_excluding_plants",
+        state.detritus.fine_detritus_g_total - state.detritus.plant_litter_g,
+    )?;
     check_non_negative(
         "dissolved_feed_residue_g_total",
         state.detritus.dissolved_feed_residue_g_total,

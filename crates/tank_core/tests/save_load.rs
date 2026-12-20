@@ -173,3 +173,27 @@ fn save_load_rejects_invalid_clock_and_stock() {
     save.state.animal.adults_count = u32::MAX;
     assert!(save.into_engine().is_err());
 }
+
+#[test]
+fn version_two_saves_migrate_the_default_nitrite_growth_rate() {
+    for old_yield in [0.04, 0.05] {
+        let mut old =
+            serde_json::to_value(SaveFile::from_engine(&Engine::new(SimSeed(42)))).unwrap();
+        old["schema_version"] = 2.into();
+        old["state"]["process_params"]["nob_growth_yield"] = old_yield.into();
+        old["state"]["detritus"]
+            .as_object_mut()
+            .unwrap()
+            .remove("plant_litter_g");
+        let engine = SaveFile::from_json(&old.to_string())
+            .unwrap()
+            .into_engine()
+            .unwrap();
+        let expected_yield = if old_yield == 0.04 { 0.08 } else { old_yield };
+        assert_eq!(
+            engine.full_state().process_params.nob_growth_yield,
+            expected_yield
+        );
+        assert_eq!(engine.full_state().detritus.plant_litter_g, 0.0);
+    }
+}
