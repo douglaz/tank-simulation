@@ -72,7 +72,7 @@ pub fn step_daily_shrimp(state: &mut TankState) {
         return;
     }
 
-    shrimp_feeding(state, volume_l);
+    shrimp_feeding(state);
     update_condition(state, volume_l);
     update_molt_stress(state, volume_l);
     update_reproductive_readiness(state);
@@ -121,10 +121,24 @@ pub fn update_stability_tracker(state: &mut TankState) {
 
 // ── Private helpers ─────────────────────────────────────────────────────────
 
-fn shrimp_feeding(state: &mut TankState, _volume_l: f64) {
-    let adults = state.animal.adults_count as f64;
-    let juveniles = state.animal.juveniles_count as f64;
-    let total_feeding_units = adults + juveniles * 0.3;
+fn feeding_units(state: &TankState) -> f64 {
+    f64::from(state.animal.adults_count) + f64::from(state.animal.juveniles_count) * 0.3
+}
+
+fn food_satiation(state: &TankState) -> f64 {
+    let target_food_g = feeding_units(state)
+        * state
+            .process_params
+            .shrimp_periphyton_grazing_g_per_shrimp_per_day
+        * 2.0;
+    if target_food_g <= f64::EPSILON {
+        return 0.0;
+    }
+    (state.animal.daily_food_consumed_g / target_food_g).clamp(0.0, 1.0)
+}
+
+fn shrimp_feeding(state: &mut TankState) {
+    let total_feeding_units = feeding_units(state);
     if total_feeding_units <= f64::EPSILON {
         state.animal.daily_food_consumed_g = 0.0;
         return;
@@ -162,19 +176,7 @@ fn update_condition(state: &mut TankState, volume_l: f64) {
     let mg_mg_l = state.water.magnesium_mg_total / volume_l;
     let gh_d = ((2.497 * ca_mg_l) + (4.118 * mg_mg_l)) / 17.848;
 
-    let total_feeding_units =
-        state.animal.adults_count as f64 + state.animal.juveniles_count as f64 * 0.3;
-    let target_food_g = total_feeding_units
-        * state
-            .process_params
-            .shrimp_periphyton_grazing_g_per_shrimp_per_day
-        * 2.0;
-    let food_factor = if target_food_g > f64::EPSILON {
-        let satiation = (state.animal.daily_food_consumed_g / target_food_g).clamp(0.0, 1.0);
-        0.4 + (0.6 * satiation)
-    } else {
-        1.0
-    };
+    let food_factor = 0.4 + 0.6 * food_satiation(state);
     let do_factor = (do_mg_l / 6.0).clamp(0.0, 1.0);
     // NH3 risk: condition degrades steadily, reaching zero at ~0.33 mg/L NH3
     let nh3_factor = (1.0 - nh3_mg_l * 3.0).clamp(0.0, 1.0);
@@ -256,7 +258,8 @@ fn update_reproductive_readiness(state: &mut TankState) {
     let f_stability = (1.0 - state.stability_tracker.instability_index).clamp(0.0, 1.0);
     let f_molt = (1.0 - state.animal.molt_stress_index).clamp(0.0, 1.0);
 
-    let target = (f_temp * f_condition * f_stability * f_molt).clamp(0.0, 1.0);
+    let target =
+        (f_temp * f_condition * f_stability * f_molt * food_satiation(state)).clamp(0.0, 1.0);
 
     state.animal.reproductive_readiness_index +=
         0.1 * (target - state.animal.reproductive_readiness_index);
@@ -290,7 +293,17 @@ fn spawning(state: &mut TankState) {
     let gh_d = ((2.497 * ca_mg_l) + (4.118 * mg_mg_l)) / 17.848;
     let f_mineral = gh_mineral_factor(gh_d, params);
 
-    let p_spawn = params.base_spawn_rate * f_temp * f_condition * f_stability * f_mineral;
+    // Condition includes reserves and remains positive during starvation.
+    // Starting new clutches also requires actual intake.
+    let p_spawn = params.base_spawn_rate
+        * f_temp
+        * f_condition
+        * f_stability
+        * f_mineral
+        * food_satiation(state);
+    if p_spawn <= 0.0 {
+        return;
+    }
 
     let mut new_berried = 0u32;
     for _ in 0..eligible {

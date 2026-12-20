@@ -353,3 +353,14 @@ fn sustained_cold_reduces_survival_and_resumes_midday() {
     assert_eq!(cold, resumed);
     assert!(cold.snapshot().adult_shrimp_count + 20 < temperate.snapshot().adult_shrimp_count);
 }
+
+#[test]
+fn shrimp_need_food_to_spawn_even_with_good_initial_condition() {
+    let mut state = shrimp_test_state(SimSeed(42));
+    state.animal.adults_count = 50;
+    state.algae.periphyton_biomass_g = 0.0;
+    state.shrimp_params.base_spawn_rate = 1.0;
+    tank_core::systems::shrimp::step_daily_shrimp(&mut state);
+    assert_eq!(state.animal.berried_females_count, 0);
+    assert!(state.animal.egg_cohorts.is_empty());
+}
