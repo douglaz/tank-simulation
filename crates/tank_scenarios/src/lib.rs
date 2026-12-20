@@ -243,6 +243,13 @@ pub fn seeded_state_with_full_overrides(
         }
     }
 
+    tank_core::enforce_invariants(&mut state).map_err(|error| {
+        tank_data::PresetError::Validation {
+            category: "scenarios",
+            id: scenario_id.to_string(),
+            message: error.to_string(),
+        }
+    })?;
     Ok(state)
 }
 

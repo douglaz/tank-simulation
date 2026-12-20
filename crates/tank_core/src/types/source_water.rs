@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 
-use super::SimError;
+use super::{actions::validate_temperature, SimError};
 
 /// Runtime source-water profile with explicit per-liter chemistry.
 /// Stored in `TankState.source_water_catalog` for deterministic continuation.
@@ -26,7 +26,7 @@ pub struct SourceWaterProfile {
 
 impl SourceWaterProfile {
     /// Validates that all chemistry fields are finite and non-negative,
-    /// and temperature is finite and above 0.0 C.
+    /// and temperature is within the liquid-water model.
     /// Returns `Ok(())` if the profile is valid for use in water changes.
     pub fn validate(&self, profile_id: &str) -> Result<(), SimError> {
         let fields: &[(&str, f64)] = &[
@@ -55,7 +55,7 @@ impl SourceWaterProfile {
                 });
             }
         }
-        if !self.temperature_c.is_finite() || self.temperature_c <= 0.0 {
+        if validate_temperature("temperature_c", self.temperature_c).is_err() {
             return Err(SimError::InvalidSourceProfile {
                 id: profile_id.to_string(),
                 field: "temperature_c",

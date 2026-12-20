@@ -153,3 +153,23 @@ fn save_load_with_active_cycle_state() -> Result<(), tank_core::SimError> {
 
     Ok(())
 }
+
+#[test]
+fn saved_rng_can_resume_past_32_bit_draw_positions() {
+    let repr = serde_json::json!({ "seed": 42, "draws": 4_294_967_296_u64 });
+    let mut rng: tank_core::SimRng = serde_json::from_value(repr).unwrap();
+    rng.next_u64();
+    let mut restored: tank_core::SimRng =
+        serde_json::from_str(&serde_json::to_string(&rng).unwrap()).unwrap();
+    assert_eq!(restored.next_u64(), rng.next_u64());
+}
+
+#[test]
+fn save_load_rejects_invalid_clock_and_stock() {
+    let mut save = SaveFile::from_engine(&Engine::new(SimSeed(42)));
+    save.state.environment.hour_of_day = 255;
+    assert!(save.clone().into_engine().is_err());
+    save.state.environment.hour_of_day = 0;
+    save.state.animal.adults_count = u32::MAX;
+    assert!(save.into_engine().is_err());
+}
