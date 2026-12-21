@@ -567,3 +567,30 @@ fn molt_stress_warning_threshold_is_named_parameter() -> Result<(), tank_core::S
 
     Ok(())
 }
+
+#[test]
+fn maintenance_events_distinguish_routine_inputs_from_problems() {
+    let mut state = TankState::new(SimSeed(42));
+    state
+        .source_water_catalog
+        .insert("ro_like".into(), tank_core::SourceWaterProfile::zero());
+    let mut engine = Engine::from_parts(
+        state,
+        vec![
+            PlayerAction::Feed { grams: 0.0 },
+            PlayerAction::CleanFilter { intensity: 0.0 },
+            PlayerAction::Feed { grams: 0.01 },
+            PlayerAction::WaterChangePercent {
+                percent: 10.0,
+                source_profile_id: "ro_like".into(),
+            },
+        ],
+    );
+    engine.step_hours(1).unwrap();
+    let events = &engine.full_state().event_log;
+    assert_eq!(events.len(), 2);
+    assert_eq!(events[0].kind, EventKind::Feeding);
+    assert_eq!(events[0].cause_codes, vec![EventCause::RoutineAction]);
+    assert_eq!(events[1].kind, EventKind::WaterChanged);
+    assert_eq!(events[1].cause_codes, vec![EventCause::WaterChange]);
+}

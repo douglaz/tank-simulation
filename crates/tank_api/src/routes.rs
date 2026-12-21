@@ -210,7 +210,7 @@ mod tests {
                 > 4.99
         );
         let save = request(&router, "/save", None, StatusCode::OK).await;
-        assert_eq!(save["schema_version"], json!(16));
+        assert_eq!(save["schema_version"], json!(tank_core::SCHEMA_VERSION));
         request(
             &router,
             "/time/step",

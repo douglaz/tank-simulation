@@ -14,7 +14,7 @@ use crate::{
 ///
 /// When you bump from N to N+1, you **must** also append a migration function
 /// to [`MIGRATIONS`]. See the migration contract below.
-pub const SCHEMA_VERSION: u32 = 16;
+pub const SCHEMA_VERSION: u32 = 17;
 pub const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
 
 /// Oldest schema version that the migration chain can handle.
@@ -149,6 +149,8 @@ const MIGRATIONS: &[MigrationFn] = &[
     // New process and shrimp composition use serde defaults. Organic P
     // placeholders are interpreted after those parameters have been read.
     migrate_v15_to_v16,
+    // Cold-stress accumulation defaults to zero until the next hourly tick.
+    |_| Ok(()),
 ];
 
 // Compile-time check: MIGRATIONS length must equal SCHEMA_VERSION - MIN_SUPPORTED_SCHEMA.

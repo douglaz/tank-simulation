@@ -174,6 +174,8 @@ pub fn step_hourly_shrimp_stress(state: &mut TankState) {
     if temp > opt_max {
         state.animal.hourly_heat_stress_accum += (temp - opt_max) * 0.1 / 24.0;
     }
+    let cold_limit = params.optimal_temp_min_c - 4.0;
+    state.animal.hourly_cold_stress_accum += (cold_limit - temp).max(0.0) * 0.1 / 24.0;
 
     // Instability stress from stability tracker
     state.animal.hourly_instability_stress_accum +=
@@ -423,6 +425,7 @@ fn update_condition(state: &mut TankState) {
         + state.animal.hourly_nitrite_stress_accum
         + state.animal.hourly_low_do_stress_accum
         + state.animal.hourly_heat_stress_accum
+        + state.animal.hourly_cold_stress_accum
         + state.animal.hourly_instability_stress_accum;
 
     let target = (combine_stressors(&[
@@ -493,8 +496,9 @@ fn update_molt_stress(state: &mut TankState) {
         0.0
     };
 
-    let hourly_pressure =
-        state.animal.hourly_heat_stress_accum + state.animal.hourly_instability_stress_accum;
+    let hourly_pressure = state.animal.hourly_heat_stress_accum
+        + state.animal.hourly_cold_stress_accum
+        + state.animal.hourly_instability_stress_accum;
 
     // These pressure weights are sensitivity coefficients rather than a
     // normalized partition. Allowing them to sum above 1.0 lets overlapping
@@ -756,6 +760,11 @@ fn spawning(state: &mut TankState) {
         .animal
         .reproductive_readiness_index
         .min(density_factor);
+    // Condition can remain high on reserves during a day without intake.
+    // Accumulated spawning progress can resume once shrimp feed again.
+    if state.animal.daily_food_consumed_g == 0.0 {
+        return;
+    }
     let spawn_rate = (params.base_spawn_rate * spawn_readiness).clamp(0.0, 1.0);
     let new_berried =
         deterministic_transfer_count(eligible, spawn_rate, &mut state.animal.spawn_progress_accum);
@@ -1245,6 +1254,7 @@ fn compute_mortality_probabilities(state: &TankState) -> MortalityProbabilities 
         + state.animal.hourly_nitrite_stress_accum
         + state.animal.hourly_low_do_stress_accum
         + state.animal.hourly_heat_stress_accum
+        + state.animal.hourly_cold_stress_accum
         + (state.animal.molt_stress_index - state.shrimp_params.molt_stress_mortality_threshold)
             .max(0.0)
         + (0.5 - pop_condition).max(0.0);
@@ -1528,6 +1538,7 @@ fn reset_hourly_accumulators(state: &mut TankState) {
     state.animal.hourly_nitrite_stress_accum = 0.0;
     state.animal.hourly_low_do_stress_accum = 0.0;
     state.animal.hourly_heat_stress_accum = 0.0;
+    state.animal.hourly_cold_stress_accum = 0.0;
     state.animal.hourly_instability_stress_accum = 0.0;
     state.animal.daily_food_consumed_g = 0.0;
 }

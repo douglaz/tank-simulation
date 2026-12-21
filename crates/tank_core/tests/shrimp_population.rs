@@ -111,9 +111,7 @@ fn spawning_creates_berried_females() -> Result<(), SimError> {
 #[test]
 fn spawning_uses_deterministic_fractional_progress() {
     let mut state = shrimp_test_state(SimSeed(7_005));
-    state
-        .process_params
-        .shrimp_periphyton_grazing_g_per_shrimp_per_day = 0.0;
+    state.algae.set_periphyton_total(0.5);
     state.process_params.shrimp_base_mortality_per_day = 0.0;
     state.process_params.shrimp_stress_mortality_scale = 0.0;
     state.shrimp_params.base_spawn_rate = 0.24;
@@ -123,6 +121,13 @@ fn spawning_uses_deterministic_fractional_progress() {
     state.animal.molt_stress_index = 0.0;
     state.animal.reproductive_readiness_index = 1.0;
     state.stability_tracker.instability_index = 0.0;
+
+    let mut unfed = state.clone();
+    unfed.algae.set_periphyton_total(0.0);
+    unfed.detritus.fine_detritus = Default::default();
+    step_daily_shrimp(&mut unfed);
+    assert_eq!(unfed.animal.berried_females_count, 0);
+    assert_eq!(unfed.animal.spawn_progress_accum, 0.0);
 
     step_daily_shrimp(&mut state);
 

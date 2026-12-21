@@ -54,7 +54,11 @@ pub fn compute_o2_kla(state: &TankState) -> f64 {
 }
 
 pub fn step_dissolved_oxygen(state: &mut TankState, light_on: bool) {
-    let Some(terms) = dissolved_oxygen_terms(state, light_on) else {
+    step_dissolved_oxygen_with_exposure(state, u8::from(light_on).into());
+}
+
+pub(crate) fn step_dissolved_oxygen_with_exposure(state: &mut TankState, light_fraction: f64) {
+    let Some(terms) = dissolved_oxygen_terms(state, light_fraction) else {
         return;
     };
 
@@ -62,7 +66,14 @@ pub fn step_dissolved_oxygen(state: &mut TankState, light_on: bool) {
 }
 
 pub fn step_dissolved_oxygen_with_budget(state: &mut TankState, light_on: bool) -> BudgetDelta {
-    let Some(terms) = dissolved_oxygen_terms(state, light_on) else {
+    dissolved_oxygen_budget_with_exposure(state, u8::from(light_on).into())
+}
+
+pub(crate) fn dissolved_oxygen_budget_with_exposure(
+    state: &mut TankState,
+    light_fraction: f64,
+) -> BudgetDelta {
+    let Some(terms) = dissolved_oxygen_terms(state, light_fraction) else {
         return BudgetDelta::default();
     };
 
@@ -79,7 +90,7 @@ struct DissolvedOxygenTerms {
     respiration_mg: f64,
 }
 
-fn dissolved_oxygen_terms(state: &TankState, light_on: bool) -> Option<DissolvedOxygenTerms> {
+fn dissolved_oxygen_terms(state: &TankState, light_fraction: f64) -> Option<DissolvedOxygenTerms> {
     let volume_l = state.water_volume_l();
     if volume_l <= f64::EPSILON {
         return None;
@@ -97,12 +108,13 @@ fn dissolved_oxygen_terms(state: &TankState, light_on: bool) -> Option<Dissolved
         .process_params
         .background_bod_mg_o2_per_g_biomass_per_hour
         * respiring_biomass_g(state);
-    let photosynthetic_o2_mg = if light_on {
+    let photosynthetic_o2_mg = if light_fraction > 0.0 {
         state
             .process_params
             .plant_photosynthesis_o2_mg_per_g_per_hour
             * photosynthetic_biomass_g(state)
             * state.hardware.light.intensity_index
+            * light_fraction
     } else {
         0.0
     };

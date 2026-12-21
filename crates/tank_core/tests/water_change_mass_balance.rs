@@ -451,3 +451,13 @@ fn oversized_source_constituent_is_rejected_before_carbonate_calculation() -> Re
 
     Ok(())
 }
+
+#[test]
+fn temperature_mixing_preserves_positive_subnormal_water() {
+    let mut state = TankState::new(SimSeed(42));
+    let mut source = SourceWaterProfile::zero();
+    source.temperature_c = f64::from_bits(1);
+    state.water.temperature_c = source.temperature_c;
+    tank_core::systems::water_change::apply_water_change(&mut state, 50.0, &source);
+    assert_eq!(state.water.temperature_c, source.temperature_c);
+}

@@ -239,6 +239,11 @@ pub(crate) fn validate_state_bounds(state: &TankState) -> Result<(), SimError> {
             0.0..=100.0,
         ),
         (
+            "animal.hourly_cold_stress_accum",
+            animal.hourly_cold_stress_accum,
+            0.0..=100.0,
+        ),
+        (
             "animal.hourly_instability_stress_accum",
             animal.hourly_instability_stress_accum,
             0.0..=100.0,

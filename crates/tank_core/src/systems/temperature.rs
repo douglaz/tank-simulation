@@ -73,13 +73,22 @@ pub fn step_temperature(state: &mut TankState) {
     // still warm the tank beyond the setpoint (the heater has no cooling path)
     // while the thermostat duty-cycle stops heating once the target is reached.
     let delta_ambient_c = q_ambient_w * dt_s / heat_capacity_j_per_k;
-    state.water.temperature_c += delta_ambient_c;
+    // An hourly Euler step may cross ambient for very small bodies of water.
+    // Bound the passive transfer to the two endpoints.
+    state.water.temperature_c = (water_temp_c + delta_ambient_c).clamp(
+        water_temp_c.min(ambient_temp_c),
+        water_temp_c.max(ambient_temp_c),
+    );
 
     if q_heater_w > 0.0 {
         let delta_heater_c = q_heater_w * dt_s / heat_capacity_j_per_k;
         let headroom = (state.hardware.heater.setpoint_c - state.water.temperature_c).max(0.0);
         let realized_heater_c = delta_heater_c.min(headroom);
-        state.water.temperature_c += realized_heater_c;
+        let upper = state
+            .water
+            .temperature_c
+            .max(state.hardware.heater.setpoint_c);
+        state.water.temperature_c = (state.water.temperature_c + realized_heater_c).min(upper);
         // Record the actually-used heater power, not the commanded watts.
         let realized_fraction = if delta_heater_c > f64::EPSILON {
             realized_heater_c / delta_heater_c

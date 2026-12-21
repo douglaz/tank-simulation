@@ -141,6 +141,11 @@ fn legacy_state_matches_phase_a_base() {
             .into_engine()
             .unwrap();
         let mut actual = serde_json::to_value(engine.full_state()).unwrap();
+        assert_eq!(actual["animal"]["hourly_cold_stress_accum"], 0.0);
+        actual["animal"]
+            .as_object_mut()
+            .unwrap()
+            .remove("hourly_cold_stress_accum");
         actual["process_params"]
             .as_object_mut()
             .unwrap()
