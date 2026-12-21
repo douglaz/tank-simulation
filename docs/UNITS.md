@@ -76,9 +76,9 @@ Save files serialize `TankState`, so the canonical persisted chemistry remains t
 
 Policy for save/schema work:
 
-- `SaveFile.state.water.*` remains total-based and basis-explicit. Schema 16 adds `feed_phosphorus_mg_per_g` and `body_phosphorus_mg_per_g_wet_mass`. The schema 14→15 migration expands old grams using the saved N:C. Schema 16 initializes legacy feed and shrimp reserve P as described in the [migration notes](traces/v0.7_phase_b/W1b/changes.md#save-compatibility). Schema 17 records the unitless hourly cold-stress accumulator. Schema 18 moves legacy juvenile body mass above the hatchling allowance into the juvenile reserve where migration is eligible. See the [API compatibility rules](API.md#save-compatibility).
+- `SaveFile.state.water.*` remains total-based and basis-explicit. The loader accepts only [schema 19](API.md#save-compatibility).
 - Concentrations are re-derived from saved totals and saved geometry on load or snapshot projection.
-- Snapshot/API renames that affect serialized structs require a deliberate migration step, not silent semantic reuse.
+- Review changes to serialized snapshot or API field names against the public unit contract.
 
 ### 4. Parameter names must encode the quantity they expect
 
@@ -294,7 +294,7 @@ All migration beads referenced below have been completed:
 - ~~`tanksim-6e5.2.2` should add canonical concentration helpers and net-volume accessors.~~ **Done.**
 - ~~`tanksim-6e5.2.3`, `tanksim-6e5.2.4`, and `tanksim-6e5.2.5` should migrate nitrification, plant, and algae kinetics to concentration-based parameter names.~~ **Done.** See the parameter rename table above.
 - ~~`tanksim-6e5.2.7` should rename snapshot/API chemistry fields, add the scientific-versus-ion display policy, and relabel estimated TDS/conductivity in the TUI.~~ **Done.** Legacy aliases maintained via `LEGACY_SNAPSHOT_CHEMISTRY_FIELD_ALIASES`.
-- Save/schema work that renames serialized fields must use explicit migration handling such as `serde(alias)` during transition or a schema-version bump with a loader migration.
+- Bump the save schema when persisted fields change. If an earlier format needs support, add and test an explicit migration.
 - Tests that lock serialized snapshots or exact JSON field names must be updated alongside those schema changes; tests should never preserve an ambiguous chemistry name merely for backward compatibility.
 
 ## Summary Decision Record

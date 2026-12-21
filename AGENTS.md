@@ -16,9 +16,9 @@ Keep project workflow and policy in this file for contributors using `br` and `b
 - Treat structured tracing/logging as part of the deliverable for scientific-core work. Reuse shared regression/e2e harness conventions rather than inventing one-off scenario runners per bead.
 - Keep tests deterministic and add right-sized coverage for any code change: unit tests for local logic, integration tests for cross-system behavior, and scenario/e2e coverage when long-horizon behavior changes.
 - Prefer explicit, inspectable behavior over hidden tuning. If diagnostics or tracing are needed, wire them in cleanly rather than relying on ad hoc prints.
-- If a change affects persisted state or action semantics, update save/migration handling and the relevant bead context.
-- Run `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets -- -D warnings` and `cargo test --workspace` in the Nix development shell. The workspace suite checks the calibration reference and migration fixtures.
-- Preserve the scientific-core unit contract and schema migrations. Apply the same state bounds at import and hourly commit. Check pending actions in order and preserve the submitted queue on a failed advance.
+- If a change affects persisted state or action semantics, update save handling and the relevant bead context.
+- Run `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets -- -D warnings` and `cargo test --workspace` in the Nix development shell. The workspace suite checks the calibration reference and current-format saves.
+- Preserve the scientific-core unit contract and current save format. Apply the same state bounds at import and hourly commit. Check pending actions in order and preserve the submitted queue on a failed advance.
 
 ## Beads Workflow Integration
 

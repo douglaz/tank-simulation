@@ -67,7 +67,10 @@ The bed is drawn down slightly less at later points as total producer demand cha
 | 48 | 9.527081125640798 | 6.925529458222449 | 20.20877635633406 | 20.218720374156618 |
 | 72 | 9.869573025284645 | 7.303137472923919 | 19.812372508470034 | 19.827031493218797 |
 
-## Save compatibility
+## Save compatibility at Phase B
+
+The loader used during Phase B followed these conversion rules. The current loader
+accepts only [schema 19](../../../API.md#save-compatibility).
 
 Schema 16 adds the feed P and shrimp body P parameters. Schema 14 first expands each
 organic scalar with the feed N:C from the saved process parameters. Schema 15 already

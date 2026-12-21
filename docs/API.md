@@ -65,24 +65,15 @@ budget-ledger or stage-trace endpoint.
 
 ## Save compatibility
 
-`GET /save` writes schema 19. Saves carry hourly cold-stress
-accumulation, stage molt timers, RNG state and queued actions. Schema 18 already
-uses active dry nitrifier biomass and stores the excess juvenile body mass in
-the growth reserve. Its reserve and molt state carry forward as stored.
-Earlier scientific schemas can migrate if all three nitrifier inventories are
-zero. A nonzero inventory cannot be converted exactly because both the biomass
-basis and the rate's dependence on filter maturity changed. Open schema 17
-saves with build `3511c11` and earlier saves with the build that created them.
-Eligible saves validate the original juvenile reserve, then transfer the
-difference between the former juvenile body mass and hatch mass to that reserve,
-preserving nitrogen, carbon and phosphorus. Schema 2 and ambiguous original
-layouts remain unsupported in this build.
-Older queued actions are checked against current limits, including 100 g per
-`Feed` and 40 °C for temperature changes. An over-limit action causes the
-whole load to fail with the action and limit in the error. Current saves resume
-deterministically on the same build and runtime with saved RNG and queued
-actions. Recognized scientific schema 3 and 4 saves default an omitted
-`state.animal.maturation_accum` to zero. See the [unit contract](UNITS.md).
+`GET /save` writes schema 19. The API, browser and TUI accept schema 19
+only. Older and newer saves are refused with an error that names the supported
+version.
+
+Saves record hourly cold stress, stage molt timers, RNG state and queued
+actions. The loader validates queued actions in order against the same limits
+as live submission. An invalid action causes the whole load to fail with the
+action and limit in the error. Valid saves resume deterministically on the same
+build and runtime. See the [unit contract](UNITS.md).
 
 ## Recovering a blocked save
 
