@@ -7,7 +7,7 @@ use crate::{
 };
 
 const FRACTION: RangeInclusive<f64> = 0.0..=1.0;
-const MASS_MG: RangeInclusive<f64> = 0.0..=1.0e15;
+pub(crate) const MASS_MG: RangeInclusive<f64> = 0.0..=1.0e15;
 const BIOMASS_G: RangeInclusive<f64> = 0.0..=MAX_ORGANIC_GRAMS;
 const DIMENSION_CM: RangeInclusive<f64> = f64::from_bits(1)..=10_000.0;
 const TEMPERATURE_C: RangeInclusive<f64> = f64::from_bits(1)..=100.0_f64.next_down();

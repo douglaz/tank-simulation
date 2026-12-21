@@ -229,8 +229,7 @@ nix develop -c cargo test -p tank_core --test scenario_sweep long_scenario_sweep
 ```
 
 The JSON report uses trace paths relative to its bundle and is reproducible
-apart from `generated_at`. Phase B's baseline, per-packet reports and
-comparisons are under [docs/traces/v0.7_phase_b](docs/traces/v0.7_phase_b).
+apart from `generated_at`. Phase B's reference reports and change notes are under [docs/traces/v0.7_phase_b](docs/traces/v0.7_phase_b).
 
 ## Backlog and planning
 

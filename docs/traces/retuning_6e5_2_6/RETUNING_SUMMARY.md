@@ -77,7 +77,4 @@ All 9 envelope tests pass with the retuned parameters:
 - Day 30: TAN=8.2, NO2=0.42, biofilter maturity=0.27 (faster than medium)
 - Day 114: TAN=28.5, algae nuisance=0.57, plants declining (3.1 g)
 
-## Files in This Archive
-
-- `discover_baselines.txt`: Full checkpoint trace from all three scenarios
-- `RETUNING_SUMMARY.md`: This file
+The original checkpoint trace is available in the repository history.

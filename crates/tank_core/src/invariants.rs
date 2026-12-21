@@ -2,7 +2,6 @@ use crate::systems::chemistry::{CARBONATE_PH_MAX, CARBONATE_PH_MIN};
 use crate::types::{ShrimpRuntimeParams, SimError, TankState};
 
 pub(crate) const MAX_ORGANIC_GRAMS: f64 = 1.0e6;
-const MAX_ELEMENT_MG: f64 = 1.0e15;
 
 pub const MAX_EVENT_LOG_ENTRIES: usize = 200;
 
@@ -140,11 +139,6 @@ fn validate_invariants_inner(state: &TankState) -> Result<(), SimError> {
     for plant in &state.plant_guilds {
         check_non_negative("plant.biomass_g", plant.biomass_g)?;
     }
-    check_non_negative("algae.suspended_biomass_g", state.algae.suspended_biomass_g)?;
-    check_non_negative(
-        "algae.periphyton_biomass_g",
-        state.algae.periphyton_biomass_g,
-    )?;
     for biomass in state.algae.periphyton_by_habitat.values() {
         check_non_negative("algae.periphyton_by_habitat[*]", *biomass)?;
     }
@@ -152,19 +146,6 @@ fn validate_invariants_inner(state: &TankState) -> Result<(), SimError> {
         check_non_negative("microbe.decomposer_by_habitat[*]", *biomass)?;
     }
     for layer in &state.substrate_layers {
-        check_non_negative("substrate.depth_cm", layer.depth_cm)?;
-        check_non_negative(
-            "substrate.nutrient_store_mg_n_total",
-            layer.nutrient_store_mg_n_total,
-        )?;
-        check_non_negative(
-            "substrate.nutrient_store_mg_p_total",
-            layer.nutrient_store_mg_p_total,
-        )?;
-        check_non_negative(
-            "substrate.colonizable_area_factor",
-            layer.colonizable_area_factor,
-        )?;
         check_non_negative("substrate.colonizable_area_cm2", layer.colonizable_area_cm2)?;
     }
     check_non_negative("water.temperature_c", state.water.temperature_c)?;
@@ -767,8 +748,7 @@ fn normalized_non_negative_if_finite(value: f64) -> f64 {
 
 fn check_organic(field: &'static str, pool: crate::OrganicMass) -> Result<(), SimError> {
     for amount in [pool.n_mg, pool.c_mg, pool.p_mg] {
-        check_non_negative(field, amount)?;
-        crate::bounds::check_range(field, amount, 0.0..=MAX_ELEMENT_MG)?;
+        crate::bounds::check_range(field, amount, crate::bounds::MASS_MG)?;
     }
     crate::bounds::check_range(field, pool.dry_mass_g(), 0.0..=MAX_ORGANIC_GRAMS)
 }

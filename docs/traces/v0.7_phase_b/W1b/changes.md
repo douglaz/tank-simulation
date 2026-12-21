@@ -1,7 +1,7 @@
 # W1b phosphorus inventory
 
 The report uses the default eight scenarios, seeds and envelopes. The immediately preceding
-report is [a235332](../before/calibration_report.json). Each modeled feed gram introduces
+report is [the Phase A reference](../../../../crates/tank_harness/tests/fixtures/phase_a/calibration_report.json). Each modeled feed gram introduces
 13.8 mg elemental P, equivalent to about 42.3 mg PO₄. Phase A's default conversion released
 13.79 mg **as P** per gram of feed and applied that same N-based proxy to all other detritus.
 Now P moves with actual particles, is released as phosphate on dissolution, and can be retained by
