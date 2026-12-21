@@ -127,7 +127,7 @@ fn stocking_limit_accounts_for_juveniles_and_pending_actions() {
 }
 
 #[test]
-fn clock_exhaustion_preserves_the_last_save_and_queued_actions() {
+fn clock_exhaustion_preserves_the_last_save_and_rejects_new_actions() {
     let mut save = SaveFile::from_engine(&Engine::new(SimSeed(12)));
     save.state.environment.day = MAX_SIMULATION_DAY + 1;
     save.state.environment.hour_of_day = 23;
@@ -148,9 +148,11 @@ fn clock_exhaustion_preserves_the_last_save_and_queued_actions() {
         (engine.snapshot().day, engine.snapshot().hour),
         (MAX_SIMULATION_DAY, 23)
     );
-    engine
-        .apply_action(PlayerAction::Feed { grams: 0.1 })
-        .unwrap();
+    assert_eq!(
+        engine.apply_action(PlayerAction::Feed { grams: 0.1 }),
+        Err(SimError::ClockExhausted)
+    );
+    assert!(engine.queued_actions().is_empty());
     let json = SaveFile::from_engine(&engine).to_json_pretty().unwrap();
     let mut loaded = SaveFile::from_json(&json).unwrap().into_engine().unwrap();
     assert_eq!(loaded.step_hours(1), Err(SimError::ClockExhausted));

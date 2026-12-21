@@ -82,12 +82,17 @@ pub fn render(frame: &mut Frame<'_>, area: Rect, app: &TuiApp) {
     let biofilter = Paragraph::new(vec![
         Line::from(format!("Maturity {:.2}", snapshot.biofilter_maturity_index)),
         Line::from(format!(
-            "AOB {:.4} g  NOB {:.4} g",
-            snapshot.ammonia_oxidizer_biomass_g, snapshot.nitrite_oxidizer_biomass_g
+            "AOB {:.5} mg  NOB {:.5} mg",
+            snapshot.ammonia_oxidizer_biomass_g * 1000.0,
+            snapshot.nitrite_oxidizer_biomass_g * 1000.0
         )),
         Line::from(format!(
-            "Comammox {:.4} g  Decomposer {:.4} g",
-            snapshot.comammox_biomass_g, snapshot.decomposer_biomass_g
+            "Comammox {:.5} mg",
+            snapshot.comammox_biomass_g * 1000.0
+        )),
+        Line::from(format!(
+            "Decomposer {:.4} g",
+            snapshot.decomposer_biomass_g
         )),
     ])
     .block(Block::default().title("Biofilter").borders(Borders::ALL));

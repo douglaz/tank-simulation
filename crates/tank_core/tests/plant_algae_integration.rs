@@ -54,6 +54,10 @@ fn plant_growth_improves_with_light_and_nutrients() -> Result<(), tank_core::Sim
 #[test]
 fn guild_differentiated_uptake_prefers_expected_pools() -> Result<(), tank_core::SimError> {
     let mut fast_stem_state = base_growth_state(SimSeed(8101));
+    // Supply inorganic N as nitrate so oxidation cannot move it into nitrite
+    // during this comparison of plant uptake routes.
+    fast_stem_state.water.nitrate_mg_n_total += fast_stem_state.water.ammonia_total_mg_n_total;
+    fast_stem_state.water.ammonia_total_mg_n_total = 0.0;
     fast_stem_state.plant_guilds = vec![PlantGuildState {
         guild: PlantGuild::FastStem,
         biomass_g: 5.0,

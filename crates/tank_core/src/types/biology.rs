@@ -43,11 +43,11 @@ pub struct AlgaeState {
 pub struct MicrobeState {
     /// Total dry biomass in the tank (g).
     pub decomposer_biomass_g: f64,
-    /// Total dry biomass in the tank (g).
+    /// Active dry biomass in the tank (g).
     pub ammonia_oxidizer_biomass_g: f64,
-    /// Total dry biomass in the tank (g).
+    /// Active dry biomass in the tank (g).
     pub nitrite_oxidizer_biomass_g: f64,
-    /// Total dry biomass in the tank (g).
+    /// Active dry biomass in the tank (g).
     pub comammox_biomass_g: f64,
     pub maturity_index: f64,
 }
@@ -150,13 +150,20 @@ impl Default for AlgaeState {
     }
 }
 
+impl MicrobeState {
+    pub fn total_nitrifier_biomass_g(&self) -> f64 {
+        self.ammonia_oxidizer_biomass_g + self.nitrite_oxidizer_biomass_g + self.comammox_biomass_g
+    }
+}
+
 impl Default for MicrobeState {
     fn default() -> Self {
         Self {
             decomposer_biomass_g: 0.1,
-            ammonia_oxidizer_biomass_g: 0.05,
-            nitrite_oxidizer_biomass_g: 0.05,
-            comammox_biomass_g: 0.01,
+            // Small inoculum of active biomass (g), scaled from the earlier pools.
+            ammonia_oxidizer_biomass_g: 0.00025,
+            nitrite_oxidizer_biomass_g: 0.000125,
+            comammox_biomass_g: 0.00005,
             maturity_index: 0.1,
         }
     }

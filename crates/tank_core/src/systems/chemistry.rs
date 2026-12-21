@@ -59,10 +59,8 @@ pub(crate) fn step_hourly_chemistry_with_exposure(state: &mut TankState, light_f
 pub(crate) fn respiring_biomass_g(state: &TankState) -> f64 {
     let plant_biomass_g: f64 = state.plant_guilds.iter().map(|plant| plant.biomass_g).sum();
     let algae_biomass_g = state.algae.suspended_biomass_g + state.algae.periphyton_biomass_g;
-    let microbe_biomass_g = state.microbe.decomposer_biomass_g
-        + state.microbe.ammonia_oxidizer_biomass_g
-        + state.microbe.nitrite_oxidizer_biomass_g
-        + state.microbe.comammox_biomass_g;
+    let microbe_biomass_g =
+        state.microbe.decomposer_biomass_g + state.microbe.total_nitrifier_biomass_g();
     let shrimp_biomass_g = (f64::from(state.animal.adults_count) * ADULT_SHRIMP_BIOMASS_G)
         + (f64::from(state.animal.juveniles_count) * JUVENILE_SHRIMP_BIOMASS_G);
 

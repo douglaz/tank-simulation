@@ -122,9 +122,9 @@ fn save_load_with_active_cycle_state() -> Result<(), tank_core::SimError> {
     // Set up active nitrogen cycle state
     state.microbe = MicrobeState {
         decomposer_biomass_g: 0.2,
-        ammonia_oxidizer_biomass_g: 0.15,
-        nitrite_oxidizer_biomass_g: 0.12,
-        comammox_biomass_g: 0.03,
+        ammonia_oxidizer_biomass_g: 0.00075,
+        nitrite_oxidizer_biomass_g: 0.0003,
+        comammox_biomass_g: 0.00015,
         maturity_index: 0.5,
     };
     state.filter_state.biofilter_maturity_index = 0.5;
@@ -165,7 +165,61 @@ fn saved_rng_can_resume_past_32_bit_draw_positions() {
 }
 
 #[test]
-fn version_two_preserves_recorded_temperature_and_yield() {
+fn saved_rng_at_the_previous_limit_can_advance_and_reload() {
+    let mut save = SaveFile::from_engine(&Engine::new(SimSeed(42)));
+    save.state.environment.hour_of_day = 23;
+    save.state.animal.adults_count = 10;
+    let legacy_max = u64::from(u32::MAX) * u64::from(tank_core::MAX_SHRIMP) * 3;
+    save.state.rng =
+        serde_json::from_value(serde_json::json!({ "seed": 42, "draws": legacy_max })).unwrap();
+
+    let mut engine = save.into_engine().unwrap();
+    engine.step_hours(1).unwrap();
+    assert!(engine.full_state().rng.draws() > legacy_max);
+    let json = SaveFile::from_engine(&engine).to_json_pretty().unwrap();
+    let resumed = SaveFile::from_json(&json).unwrap().into_engine().unwrap();
+    assert_eq!(engine, resumed);
+}
+
+#[test]
+fn legacy_biofilter_keeps_its_guild_oxidation_potential() {
+    let mut legacy = SaveFile::from_engine(&Engine::new(SimSeed(42)));
+    legacy.schema_version = 3;
+    let params = &mut legacy.state.process_params;
+    params.aob_vmax_mg_n_per_g_per_hour = 1.6; // custom rate
+    params.nob_vmax_mg_n_per_g_per_hour = 1.2;
+    params.comammox_vmax_fraction = 0.3; // custom fraction
+    let microbes = &mut legacy.state.microbe;
+    microbes.ammonia_oxidizer_biomass_g = 0.2;
+    microbes.nitrite_oxidizer_biomass_g = 0.15;
+    microbes.comammox_biomass_g = 0.05;
+
+    let potential = |state: &tank_core::TankState| {
+        let p = &state.process_params;
+        let m = &state.microbe;
+        [
+            p.aob_vmax_mg_n_per_g_per_hour * m.ammonia_oxidizer_biomass_g,
+            p.nob_vmax_mg_n_per_g_per_hour * m.nitrite_oxidizer_biomass_g,
+            p.aob_vmax_mg_n_per_g_per_hour * p.comammox_vmax_fraction * m.comammox_biomass_g,
+        ]
+    };
+    let previous = potential(&legacy.state);
+    let engine = legacy.into_engine().unwrap();
+    let s = engine.snapshot();
+    assert_eq!(s.ammonia_oxidizer_biomass_g, 0.001);
+    assert_eq!(s.nitrite_oxidizer_biomass_g, 0.000375);
+    assert_eq!(s.comammox_biomass_g, 0.00025);
+    for (before, after) in previous.into_iter().zip(potential(engine.full_state())) {
+        assert!((before - after).abs() < 1e-12);
+    }
+    assert_eq!(
+        SaveFile::from_engine(&engine).into_engine().unwrap(),
+        engine
+    );
+}
+
+#[test]
+fn version_two_preserves_recorded_temperature_and_converts_legacy_yield() {
     for old_yield in [0.04, 0.05] {
         let mut old =
             serde_json::to_value(SaveFile::from_engine(&Engine::new(SimSeed(42)))).unwrap();
@@ -182,7 +236,7 @@ fn version_two_preserves_recorded_temperature_and_yield() {
             .unwrap();
         assert_eq!(
             engine.full_state().process_params.nob_growth_yield,
-            old_yield
+            old_yield / 400.0
         );
         assert_eq!(engine.full_state().environment.ambient_temp_c, 41.0);
         assert_eq!(engine.full_state().detritus.plant_litter_g, 0.0);

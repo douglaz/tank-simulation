@@ -93,9 +93,9 @@ fn event_generation_warm_overfed_weak_aeration() -> Result<(), tank_core::SimErr
     // Strong decomposer biomass to mineralize feed quickly into TAN
     state.microbe.decomposer_biomass_g = 0.5;
     // Minimal nitrification so TAN accumulates
-    state.microbe.ammonia_oxidizer_biomass_g = 0.005;
-    state.microbe.nitrite_oxidizer_biomass_g = 0.005;
-    state.microbe.comammox_biomass_g = 0.001;
+    state.microbe.ammonia_oxidizer_biomass_g = 0.000025;
+    state.microbe.nitrite_oxidizer_biomass_g = 0.0000125;
+    state.microbe.comammox_biomass_g = 0.000005;
     state.filter_state.biofilter_maturity_index = 0.05;
 
     let mut engine = Engine::from_parts(state, vec![]);
@@ -157,8 +157,8 @@ fn shrimp_berried_event_has_cause_codes() -> Result<(), tank_core::SimError> {
     state.animal.condition_index = 0.8;
     state.animal.reproductive_readiness_index = 0.8;
     state.microbe.decomposer_biomass_g = 0.2;
-    state.microbe.ammonia_oxidizer_biomass_g = 0.15;
-    state.microbe.nitrite_oxidizer_biomass_g = 0.1;
+    state.microbe.ammonia_oxidizer_biomass_g = 0.00075;
+    state.microbe.nitrite_oxidizer_biomass_g = 0.00025;
     state.filter_state.biofilter_maturity_index = 0.5;
 
     let mut engine = Engine::from_parts(state, vec![]);

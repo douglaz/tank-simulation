@@ -52,8 +52,11 @@ pub struct TankSnapshot {
     pub substrate_nutrient_remaining_mg_n_total: f64,
     pub substrate_nutrient_remaining_mg_p_total: f64,
     pub biofilter_maturity_index: f64,
+    /// Active dry biomass in grams.
     pub ammonia_oxidizer_biomass_g: f64,
+    /// Active dry biomass in grams.
     pub nitrite_oxidizer_biomass_g: f64,
+    /// Active dry biomass in grams.
     pub comammox_biomass_g: f64,
     pub decomposer_biomass_g: f64,
     pub last_heater_output_w: f64,

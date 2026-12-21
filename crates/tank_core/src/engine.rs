@@ -240,12 +240,13 @@ impl Engine {
                     .clamp(0.0, 1.0);
                 self.state.filter_state.biofilter_maturity_index *= 1.0 - (intensity * 0.5);
                 self.state.filter_state.clogging_index *= 1.0 - intensity;
-                // Proportional setback in active nitrifier and decomposer biomass
-                let setback = intensity * 0.5;
-                self.state.microbe.decomposer_biomass_g *= 1.0 - setback;
-                self.state.microbe.ammonia_oxidizer_biomass_g *= 1.0 - setback;
-                self.state.microbe.nitrite_oxidizer_biomass_g *= 1.0 - setback;
-                self.state.microbe.comammox_biomass_g *= 1.0 - setback;
+                // A full wipe removes 90% of active nitrifiers. The residual
+                // tank biofilm allows recovery under continued feeding.
+                let nitrifier_survival = 1.0 - 0.9 * intensity;
+                self.state.microbe.decomposer_biomass_g *= 1.0 - 0.5 * intensity;
+                self.state.microbe.ammonia_oxidizer_biomass_g *= nitrifier_survival;
+                self.state.microbe.nitrite_oxidizer_biomass_g *= nitrifier_survival;
+                self.state.microbe.comammox_biomass_g *= nitrifier_survival;
                 self.push_event(
                     EventSeverity::Warning,
                     EventKind::FilterCleaningSetback,
@@ -300,6 +301,10 @@ impl Engine {
 
 impl SimulationEngine for Engine {
     fn apply_action(&mut self, action: PlayerAction) -> Result<(), SimError> {
+        let clock = &self.state.environment;
+        if clock.day == MAX_SIMULATION_DAY && clock.hour_of_day == 23 {
+            return Err(SimError::ClockExhausted);
+        }
         let adults = *self.projected_adults.as_ref().map_err(Clone::clone)?;
         let projected = validate_action(&self.state, &action, adults)?;
         self.projected_adults = Ok(projected);

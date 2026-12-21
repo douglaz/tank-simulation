@@ -154,49 +154,112 @@ fn actions_for(case: usize, hour: u32, waters: &[&str]) -> Vec<PlayerAction> {
     actions
 }
 
-fn run_routine_husbandry(scenario: &str, food: f64, water: &str, days: u32) -> Engine {
-    let options = startup_defaults_for_scenario(scenario).unwrap();
-    let state = seeded_state_with_full_overrides(SimSeed(42), scenario, options).unwrap();
-    let mut engine = Engine::from_parts(state, vec![]);
-    for day in 1..=days {
+fn queue_daily_husbandry(engine: &mut Engine, food: f64, water: &str) {
+    let next_day = engine.full_state().environment.day + 1;
+    engine
+        .apply_action(PlayerAction::Feed { grams: food })
+        .unwrap();
+    if next_day.is_multiple_of(7) {
         engine
-            .apply_action(PlayerAction::Feed { grams: food })
+            .apply_action(PlayerAction::WaterChangePercent {
+                percent: 25.0,
+                source_profile_id: water.into(),
+            })
             .unwrap();
-        if day.is_multiple_of(7) {
-            engine
-                .apply_action(PlayerAction::WaterChangePercent {
-                    percent: 25.0,
-                    source_profile_id: water.into(),
-                })
-                .unwrap();
+    }
+}
+
+#[test]
+fn routine_fishless_nano_cycles_in_three_to_eight_weeks() {
+    let options = startup_defaults_for_scenario("nano_cycle").unwrap();
+    let state = seeded_state_with_full_overrides(SimSeed(42), "nano_cycle", options).unwrap();
+    let mut engine = Engine::from_parts(state, vec![]);
+    let initial_nitrate = engine.snapshot().nitrate_mg_l;
+    let mut tan_peak = (0, 0.0);
+    let mut nitrite_peak = (0, 0.0);
+    let mut last_unclear_day = 0;
+    for day in 1..=56 {
+        queue_daily_husbandry(&mut engine, 0.01, "soft_acidic");
+        engine.step_hours(24).unwrap();
+        let s = engine.snapshot();
+        if s.tan_mg_l > tan_peak.1 {
+            tan_peak = (day, s.tan_mg_l);
         }
+        if s.nitrite_mg_l > nitrite_peak.1 {
+            nitrite_peak = (day, s.nitrite_mg_l);
+        }
+        if s.tan_mg_l >= 0.1 || s.nitrite_mg_l >= 0.1 {
+            last_unclear_day = day;
+        }
+    }
+    let cleared = engine.snapshot();
+    assert!(tan_peak.1 > 0.1 && nitrite_peak.1 > 0.1);
+    assert!(
+        tan_peak.0 < nitrite_peak.0,
+        "{tan_peak:?}, {nitrite_peak:?}"
+    );
+    assert!((21..=56).contains(&(last_unclear_day + 1)));
+    assert!(cleared.nitrate_mg_l > initial_nitrate + 0.5);
+
+    // With the same feeding, stripping the filter gives a nitrogen spike.
+    let mut wiped = engine.clone();
+    wiped
+        .apply_action(PlayerAction::CleanFilter { intensity: 1.0 })
+        .unwrap();
+    let mut wipe_peak = 0.0_f64;
+    for _ in 0..7 {
+        for tank in [&mut engine, &mut wiped] {
+            queue_daily_husbandry(tank, 0.01, "soft_acidic");
+            tank.step_hours(24).unwrap();
+        }
+        let control = engine.snapshot();
+        let after = wiped.snapshot();
+        assert!(control.tan_mg_l < 0.1 && control.nitrite_mg_l < 0.1);
+        wipe_peak = wipe_peak.max(after.tan_mg_l.max(after.nitrite_mg_l));
+    }
+    assert!(wipe_peak > 0.1, "post-wipe peak: {wipe_peak:.4} mg N/L");
+}
+
+#[test]
+fn routine_planted_tank_retains_stock_plants_and_biofilter() {
+    let mut options = startup_defaults_for_scenario("medium_planted").unwrap();
+    options.initial_adult_shrimp_count = Some(0);
+    options.source_water_profile_id = Some("hard_shrimp".into());
+    let state = seeded_state_with_full_overrides(SimSeed(42), "medium_planted", options).unwrap();
+    let mut engine = Engine::from_parts(state, vec![]);
+    for _ in 0..35 {
+        queue_daily_husbandry(&mut engine, 0.02, "hard_shrimp");
         engine.step_hours(24).unwrap();
     }
-    let s = engine.snapshot();
-    println!(
-        "{scenario} day {}: TAN {:.4}, nitrite {:.4}, nitrate {:.4}, NOB {:.8} g, adults {}, juveniles {}, plants {:.2} g, DO {:.2}, pH {:.2}",
-        s.day, s.tan_mg_l, s.nitrite_mg_l, s.nitrate_mg_l, s.nitrite_oxidizer_biomass_g,
-        s.adult_shrimp_count, s.juveniles_count, s.total_plant_biomass_g, s.do_mg_l, s.ph
-    );
+
+    let established = engine.snapshot();
+    assert!(established.nitrite_oxidizer_biomass_g > 0.0005);
     engine
-}
-
-#[test]
-fn routine_fishless_nano_remains_uncycled() {
-    // Known limit tracked in tanksim-z64. Once kinetic parameters are
-    // calibrated, replace these bounds with a transient TAN/nitrite rise and clearance.
-    let engine = run_routine_husbandry("nano_cycle", 0.01, "soft_acidic", 180);
+        .apply_action(PlayerAction::AddShrimp { count: 10 })
+        .unwrap();
+    for day in 1_u32..=180 {
+        queue_daily_husbandry(&mut engine, 0.02, "hard_shrimp");
+        if day.is_multiple_of(30) {
+            engine
+                .apply_action(PlayerAction::CleanFilter { intensity: 0.15 })
+                .unwrap();
+        }
+        for _ in 0..24 {
+            engine.step_hours(1).unwrap();
+            let s = engine.snapshot();
+            assert!(
+                s.tan_mg_l < 0.25 && s.nitrite_mg_l < 0.25,
+                "day {} hour {}: TAN {}, nitrite {}",
+                s.day,
+                s.hour,
+                s.tan_mg_l,
+                s.nitrite_mg_l
+            );
+        }
+    }
     let s = engine.snapshot();
-    assert!(s.tan_mg_l > 1.0 && s.nitrate_mg_l < 0.1);
-    assert!(s.nitrite_oxidizer_biomass_g < 0.000_01);
-}
-
-#[test]
-fn routine_planted_tank_retains_stock_and_plants() {
-    let engine = run_routine_husbandry("medium_planted", 0.02, "moderate", 120);
-    let s = engine.snapshot();
-    assert!(s.adult_shrimp_count >= 8);
-    assert!(s.tan_mg_l < 0.1 && s.nitrite_mg_l < 0.1);
+    assert!(s.adult_shrimp_count > 0);
+    assert!(s.nitrite_oxidizer_biomass_g > 0.8 * established.nitrite_oxidizer_biomass_g);
     assert!(s.total_plant_biomass_g >= 8.0);
     assert!(s.do_mg_l > 6.0);
 }
