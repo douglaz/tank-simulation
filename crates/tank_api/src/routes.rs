@@ -322,7 +322,11 @@ mod tests {
             ),
             ("/schema_version", json!(1), "too old"),
             ("/schema_version", json!(u64::MAX), "newer"),
-            ("/schema_version", json!(2), "ambiguous"),
+            (
+                "/schema_version",
+                json!(2),
+                "Open the save with the build that created it",
+            ),
             (
                 "/state/process_params",
                 json!(null),
@@ -352,6 +356,36 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn out_of_range_json_numbers_are_bad_requests() {
+        let router = build_router(AppState::new(Engine::new(SimSeed(715))).unwrap());
+        let saved = request(&router, "/save", None, StatusCode::OK).await;
+        let mut invalid = saved.clone();
+        invalid["state"]["water"]["temperature_c"] = json!("out-of-range number");
+        let invalid = invalid
+            .to_string()
+            .replace("\"out-of-range number\"", "1e400");
+        for (path, body) in [
+            ("/load", invalid.as_str()),
+            ("/time/step", r#"{"hours":1e400}"#),
+            ("/actions", r#"{"Feed":{"grams":1e400}}"#),
+            ("/scenarios/load", r#"{"scenario_id":1e400}"#),
+        ] {
+            let response = router
+                .clone()
+                .oneshot(
+                    Request::post(path)
+                        .header("Content-Type", "application/json")
+                        .body(Body::from(body.to_owned()))
+                        .unwrap(),
+                )
+                .await
+                .unwrap();
+            assert_eq!(response.status(), StatusCode::BAD_REQUEST, "{path}");
+        }
+        assert_eq!(request(&router, "/save", None, StatusCode::OK).await, saved);
+    }
+
+    #[tokio::test]
     async fn invalid_http_inputs_preserve_the_save() {
         let router = build_router(AppState::new(Engine::new(SimSeed(715))).unwrap());
         let saved = request(&router, "/save", None, StatusCode::OK).await;
@@ -366,6 +400,23 @@ mod tests {
                 .as_str()
                 .unwrap()
                 .contains("hours"));
+        }
+        for body in [r#"{"hours":-1}"#, r#"{"hours":4294967296}"#] {
+            let response = router
+                .clone()
+                .oneshot(
+                    Request::post("/time/step")
+                        .header("Content-Type", "application/json")
+                        .body(Body::from(body))
+                        .unwrap(),
+                )
+                .await
+                .unwrap();
+            assert_eq!(
+                response.status(),
+                StatusCode::UNPROCESSABLE_ENTITY,
+                "{body}"
+            );
         }
         for query in ["limit=-1", "limit=201", "limit=all", "other=1"] {
             assert!(request(

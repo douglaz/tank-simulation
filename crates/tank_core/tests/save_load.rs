@@ -1,11 +1,10 @@
 use std::collections::BTreeMap;
 use tank_core::systems::chemistry::solve_carbonate_equilibrium;
-use tank_core::systems::shrimp::update_stability_tracker;
 use tank_core::{
     compute_habitat_registry, legacy_total_param_to_mg_per_l, legacy_total_param_to_mg_per_m2,
     shrimp_biomass_g, Engine, MicrobeState, PlayerAction, ProcessParams, SaveFile,
-    ShrimpRuntimeParams, SimError, SimSeed, SimulationEngine, SourceWaterProfile, StabilityTracker,
-    TankState, WaterState, APP_VERSION, LIVE_BIOMASS_ORGANIC_FRACTION_G_PER_G, SCHEMA_VERSION,
+    ShrimpRuntimeParams, SimError, SimSeed, SimulationEngine, SourceWaterProfile, TankState,
+    WaterState, APP_VERSION, LIVE_BIOMASS_ORGANIC_FRACTION_G_PER_G, SCHEMA_VERSION,
 };
 
 fn legacy_pre_stage_state_json(
@@ -380,109 +379,6 @@ fn save_load_with_active_cycle_state() -> Result<(), tank_core::SimError> {
 }
 
 #[test]
-fn schema_two_with_displacement_refuses_both_historical_volume_bases() {
-    let mut state = TankState::new(SimSeed(99));
-    for volume_l in [
-        state.geometry.gross_water_volume_l(),
-        state.water_volume_l(),
-    ] {
-        state.water = WaterState::default_for_volume_l(volume_l);
-        let json = legacy_pre_stage_state_json(&state, 0, 0, None, 0.8, 0.0);
-        assert_schema_v2_migration_failure(
-            json,
-            "schema 2 with substrate displacement is ambiguous",
-        );
-    }
-}
-
-#[test]
-fn legacy_schema_v2_saves_without_tracker_reseed_stability_baselines(
-) -> Result<(), tank_core::SimError> {
-    let mut legacy_state = TankState::new(SimSeed(100));
-    legacy_state.substrate_layers.clear();
-    let gross_volume_l = legacy_state.geometry.gross_water_volume_l();
-    legacy_state.water = WaterState::default_for_volume_l(gross_volume_l);
-    legacy_state.water.temperature_c = 26.5;
-    legacy_state.water.ph = 6.6;
-    legacy_state.water.dissolved_oxygen_mg_total = 6.2 * gross_volume_l;
-    legacy_state.water.alkalinity_meq_total = 2.3 * gross_volume_l;
-    legacy_state.water.calcium_mg_total = 34.0 * gross_volume_l;
-    legacy_state.water.magnesium_mg_total = 9.0 * gross_volume_l;
-
-    let mut state_json = legacy_pre_stage_state_json(&legacy_state, 0, 0, None, 0.8, 0.0);
-    state_json
-        .as_object_mut()
-        .expect("state json object")
-        .remove("stability_tracker");
-
-    let json = serde_json::json!({
-        "schema_version": 2,
-        "app_version": APP_VERSION,
-        "state": legacy_pools(state_json),
-        "queued_actions": [],
-    })
-    .to_string();
-
-    let migrated = SaveFile::from_json(&json)?;
-
-    assert_eq!(migrated.schema_version, SCHEMA_VERSION);
-    assert!(
-        (migrated.state.stability_tracker.prev_temp_c - migrated.state.water.temperature_c).abs()
-            < 1e-9
-    );
-    assert!((migrated.state.stability_tracker.prev_ph - migrated.state.water.ph).abs() < 1e-9);
-    assert!(
-        (migrated.state.stability_tracker.prev_do_mg_l - migrated.state.do_mg_per_l()).abs() < 1e-9
-    );
-    assert!((migrated.state.stability_tracker.prev_gh_d - migrated.state.gh_d()).abs() < 1e-9);
-    assert_eq!(migrated.state.stability_tracker.instability_index, 0.0);
-
-    Ok(())
-}
-
-#[test]
-fn legacy_schema_v2_saves_with_unseeded_tracker_reseed_stability_baselines(
-) -> Result<(), tank_core::SimError> {
-    let mut legacy_state = TankState::new(SimSeed(108));
-    legacy_state.substrate_layers.clear();
-    let gross_volume_l = legacy_state.geometry.gross_water_volume_l();
-    legacy_state.water = WaterState::default_for_volume_l(gross_volume_l);
-    legacy_state.stability_tracker = StabilityTracker::default();
-    let state_json = legacy_pre_stage_state_json(&legacy_state, 0, 0, None, 0.8, 0.0);
-
-    let json = serde_json::json!({
-        "schema_version": 2,
-        "app_version": APP_VERSION,
-        "state": legacy_pools(state_json),
-        "queued_actions": [],
-    })
-    .to_string();
-
-    let migrated = SaveFile::from_json(&json)?;
-
-    assert_eq!(migrated.schema_version, SCHEMA_VERSION);
-    assert!(
-        (migrated.state.stability_tracker.prev_temp_c - migrated.state.water.temperature_c).abs()
-            < 1e-9
-    );
-    assert!((migrated.state.stability_tracker.prev_ph - migrated.state.water.ph).abs() < 1e-9);
-    assert!(
-        (migrated.state.stability_tracker.prev_do_mg_l - migrated.state.do_mg_per_l()).abs() < 1e-9
-    );
-    assert!((migrated.state.stability_tracker.prev_gh_d - migrated.state.gh_d()).abs() < 1e-9);
-    assert_eq!(migrated.state.stability_tracker.instability_index, 0.0);
-
-    let mut loaded_state = migrated.state.clone();
-    update_stability_tracker(&mut loaded_state);
-    assert!(
-        loaded_state.stability_tracker.instability_index.abs() < 1e-12,
-        "reseeded legacy tracker should not register a fake first-day swing"
-    );
-
-    Ok(())
-}
-
-#[test]
 fn legacy_schema_v3_saves_seed_reserve_from_existing_shrimp_biomass() -> Result<(), SimError> {
     let legacy_state = TankState::new(SimSeed(103));
     let mut state_json = legacy_pre_stage_state_json(&legacy_state, 30, 20, None, 0.8, 0.0);
@@ -808,40 +704,6 @@ fn legacy_schema_v4_saves_split_legacy_maturation_days_into_stage_params() -> Re
     Ok(())
 }
 
-fn assert_schema_v2_migration_failure(state_json: serde_json::Value, expected_message: &str) {
-    let json = serde_json::json!({
-        "schema_version": 2,
-        "app_version": APP_VERSION,
-        "state": legacy_pools(state_json),
-        "queued_actions": [],
-    })
-    .to_string();
-
-    let err = SaveFile::from_json(&json).unwrap_err();
-    match err {
-        SimError::SchemaMigration { from, to, message } => {
-            assert_eq!(from, 2);
-            assert_eq!(to, 3);
-            assert!(
-                message.contains(expected_message),
-                "error should mention `{expected_message}`: {message}"
-            );
-        }
-        other => panic!("expected SchemaMigration, got: {other:?}"),
-    }
-}
-
-#[test]
-fn malformed_legacy_schema_v2_negative_substrate_depth_reports_migration_failure() {
-    let mut state_json =
-        serde_json::to_value(TankState::new(SimSeed(106))).expect("serialize legacy state");
-    *state_json
-        .pointer_mut("/substrate_layers/0/depth_cm")
-        .expect("substrate depth path") = serde_json::json!(-0.5);
-
-    assert_schema_v2_migration_failure(state_json, "/state/substrate_layers/0/depth_cm");
-}
-
 #[test]
 fn future_schema_version_produces_clear_error() {
     let state = TankState::new(SimSeed(1));
@@ -892,7 +754,7 @@ fn very_old_schema_version_produces_clear_error() {
             min_supported,
         } => {
             assert_eq!(actual, 1);
-            assert_eq!(min_supported, 2);
+            assert_eq!(min_supported, 3);
         }
         other => panic!("expected SchemaVersionTooOld, got: {other}"),
     }
@@ -925,35 +787,23 @@ fn zero_schema_version_produces_clear_error() {
 }
 
 #[test]
-fn migration_chain_applies_v2_to_current() -> Result<(), SimError> {
-    // Build a v2 save and verify the full migration chain lands at current schema.
-    let mut legacy_state = TankState::new(SimSeed(50));
-    legacy_state.substrate_layers.clear();
-    let gross_volume_l = legacy_state.geometry.gross_water_volume_l();
-    legacy_state.water = WaterState::default_for_volume_l(gross_volume_l);
-    legacy_state.water.ammonia_total_mg_n_total = 2.0 * gross_volume_l;
-    let mut state_json = legacy_pre_stage_state_json(&legacy_state, 0, 0, None, 0.8, 0.0);
-
-    state_json["animal"]
-        .as_object_mut()
-        .unwrap()
-        .remove("maturation_accum");
+fn schema_two_without_displacement_requires_the_original_build() {
+    let mut state = TankState::new(SimSeed(50));
+    state.substrate_layers.clear();
+    state.water = WaterState::default_for_volume_l(state.water_volume_l());
+    let state = legacy_pre_stage_state_json(&state, 0, 0, None, 0.8, 0.0);
     let json = serde_json::json!({
         "schema_version": 2,
         "app_version": APP_VERSION,
-        "state": legacy_pools(state_json),
+        "state": legacy_pools(state),
         "queued_actions": [],
-    })
-    .to_string();
-
-    let loaded = SaveFile::from_json(&json)?;
-    assert_eq!(loaded.schema_version, SCHEMA_VERSION);
-    // After migration, concentration should be preserved at 2.0 mg/L.
-    assert!((loaded.state.tan_mg_n_per_l() - 2.0).abs() < 1e-9);
-
-    // The loaded save should produce a working engine.
-    let _engine = loaded.into_engine()?;
-    Ok(())
+    });
+    let error = SaveFile::from_value(json).unwrap_err().to_string();
+    assert!(error.contains("schema 2 saves are unsupported"), "{error}");
+    assert!(
+        error.contains("Open the save with the build that created it"),
+        "{error}"
+    );
 }
 
 #[test]
@@ -2045,38 +1895,23 @@ fn omitted_process_fields_preserve_historical_defaults() {
 #[test]
 fn differing_historical_defaults_require_an_explicit_value() {
     let save = serde_json::to_value(SaveFile::from_engine(&Engine::new(SimSeed(42)))).unwrap();
-    for (schema, fields) in [
-        (
-            2,
-            [
-                "aob_growth_yield",
-                "nob_growth_yield",
-                "comammox_growth_yield",
-            ],
-        ),
-        (
-            10,
-            [
-                "respiration_dic_rate_mg_c_per_g_per_hour",
-                "photosynthesis_dic_rate_mg_c_per_g_per_hour",
-                "alkalinity_meq_per_mg_n_nitrified",
-            ],
-        ),
+    for field in [
+        "respiration_dic_rate_mg_c_per_g_per_hour",
+        "photosynthesis_dic_rate_mg_c_per_g_per_hour",
+        "alkalinity_meq_per_mg_n_nitrified",
     ] {
-        for field in fields {
-            let mut omitted = save.clone();
-            omitted["schema_version"] = schema.into();
-            omitted["state"]["process_params"]
-                .as_object_mut()
-                .unwrap()
-                .remove(field)
-                .unwrap();
-            let error = SaveFile::from_value(omitted).unwrap_err().to_string();
-            assert!(
-                error.contains("ambiguous omitted process parameter") && error.contains(field),
-                "{error}"
-            );
-        }
+        let mut omitted = save.clone();
+        omitted["schema_version"] = 10.into();
+        omitted["state"]["process_params"]
+            .as_object_mut()
+            .unwrap()
+            .remove(field)
+            .unwrap();
+        let error = SaveFile::from_value(omitted).unwrap_err().to_string();
+        assert!(
+            error.contains("ambiguous omitted process parameter") && error.contains(field),
+            "{error}"
+        );
     }
 }
 

@@ -6,7 +6,7 @@ use axum::{
     response::{IntoResponse, Response},
 };
 use serde::de::DeserializeOwned;
-use serde_json::value::RawValue;
+use serde_json::Value;
 
 pub struct JsonBody<T>(pub T);
 
@@ -34,11 +34,12 @@ impl<S: Send + Sync, T: DeserializeOwned> FromRequest<S> for JsonBody<T> {
         let bytes = Bytes::from_request(request, state)
             .await
             .map_err(IntoResponse::into_response)?;
-        // Check syntax and the end of the body before decoding the request
-        // type. A raw slice preserves duplicate keys for the typed decoder.
-        let raw: &RawValue = serde_json::from_slice(&bytes)
+        // Validate the full JSON body, including numeric range, before
+        // checking the request type. Decode from the original bytes so
+        // the typed decoder still sees duplicate keys.
+        serde_json::from_slice::<Value>(&bytes)
             .map_err(|error| (StatusCode::BAD_REQUEST, error.to_string()).into_response())?;
-        serde_json::from_str(raw.get())
+        serde_json::from_slice(&bytes)
             .map(Self)
             .map_err(|error| (StatusCode::UNPROCESSABLE_ENTITY, error.to_string()).into_response())
     }
