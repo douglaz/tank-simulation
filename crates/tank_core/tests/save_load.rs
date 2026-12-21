@@ -93,6 +93,33 @@ fn rewrite_algae_half_saturation_fields_to_legacy_totals(
 }
 
 #[test]
+fn v17_juvenile_body_mass_becomes_growth_reserve() -> Result<(), SimError> {
+    let mut state = TankState::new(SimSeed(8400));
+    state.animal.juvenile.count = 12;
+    state.animal.juvenile.reserve = tank_core::OrganicMass::shrimp(0.75, &state.shrimp_params);
+    let original = state.animal.juvenile.reserve;
+    let expected = original
+        + tank_core::OrganicMass::shrimp(
+            12.0 * (0.05 - tank_core::JUVENILE_SHRIMP_BIOMASS_G),
+            &state.shrimp_params,
+        );
+    let mut save = SaveFile::new(state, vec![]);
+    save.schema_version = 17;
+    let loaded = SaveFile::from_json(&save.to_json_pretty()?)?;
+    assert_eq!(loaded.state.animal.juvenile.count, 12);
+    assert_eq!(loaded.state.animal.juvenile.reserve, expected);
+    assert_eq!(
+        SaveFile::from_json(&loaded.to_json_pretty()?)?
+            .state
+            .animal
+            .juvenile
+            .reserve,
+        expected
+    );
+    Ok(())
+}
+
+#[test]
 fn save_load_roundtrip() -> Result<(), tank_core::SimError> {
     let mut engine = Engine::new(SimSeed(42));
     engine.apply_action(PlayerAction::Feed { grams: 1.25 })?;
@@ -416,7 +443,10 @@ fn legacy_schema_v3_saves_seed_reserve_from_existing_shrimp_biomass() -> Result<
 
     let migrated = SaveFile::from_json(&json)?;
     let defaults = ProcessParams::default();
-    let expected_reserve_g = shrimp_biomass_g(30, 0, 20) * LIVE_BIOMASS_ORGANIC_FRACTION_G_PER_G;
+    let old_wet_body_g = shrimp_biomass_g(30, 0, 0) + 20.0 * 0.05;
+    let migrated_body_credit_g = 20.0 * (0.05 - tank_core::JUVENILE_SHRIMP_BIOMASS_G);
+    let expected_reserve_g =
+        (old_wet_body_g + migrated_body_credit_g) * LIVE_BIOMASS_ORGANIC_FRACTION_G_PER_G;
     assert_eq!(migrated.schema_version, SCHEMA_VERSION);
     assert!(
         (migrated.state.animal.total_reserve_g() - expected_reserve_g).abs() < 1e-12,

@@ -40,9 +40,21 @@ use crate::{
 ///   exposure and carrying capacity while nutrient access remains bulk-water.
 /// - P cycling is not fully closed; the model over-indexes on N limitation.
 ///   This is acceptable until the P cycle is closed in a later phase.
-/// - CO₂/DIC interaction with photosynthesis and pH is deferred to
-///   tanksim-6e5.4.4.
+/// - The engine apportions growth to lit hours and limits inorganic carbon
+///   uptake to dissolved molecular CO₂.
 pub fn step_daily_algae(state: &mut TankState) {
+    step_algae(state, 1.0, 1.0, false);
+}
+
+pub(crate) fn step_hourly_algae(state: &mut TankState, light_fraction: f64, daily: bool) {
+    if light_fraction == 0.0 && !daily {
+        return;
+    }
+    let lit_share = super::light::daily_light_share(state, light_fraction);
+    step_algae(state, lit_share, f64::from(u8::from(daily)), true);
+}
+
+fn step_algae(state: &mut TankState, lit_share: f64, day_share: f64, limit_co2: bool) {
     let concentrations = state.concentrations();
     let volume_l = concentrations.volume_l();
     if volume_l <= f64::EPSILON {
@@ -97,12 +109,15 @@ pub fn step_daily_algae(state: &mut TankState) {
     let suspended_gross_growth_g = suspended_seed_g
         * state.process_params.algae_max_growth_rate_per_day
         * light_factor
+        * lit_share
         * plant_shading
         * temp_factor
         * nutrient_factor;
-    let suspended_respiration_g =
-        state.algae.suspended_biomass_g * state.process_params.algae_respiration_fraction_per_day;
-    let suspended_grazing_g = state.algae.suspended_biomass_g * 0.03 * microfauna_grazing;
+    let suspended_respiration_g = state.algae.suspended_biomass_g
+        * state.process_params.algae_respiration_fraction_per_day
+        * day_share;
+    let suspended_grazing_g =
+        state.algae.suspended_biomass_g * 0.03 * microfauna_grazing * day_share;
     let (susp_nh3_removed, susp_no3_removed, susp_p_removed) = consume_algae_nutrients(
         state,
         suspended_gross_growth_g * ALGAE_N_MG_PER_G_BIOMASS,
@@ -124,7 +139,7 @@ pub fn step_daily_algae(state: &mut TankState) {
         };
         let c_demand = algae_carbon_mg(suspended_gross_growth_g);
         let c_frac = if c_demand > f64::EPSILON {
-            state.water.dissolved_inorganic_carbon_mg_c_total / c_demand
+            super::chemistry::growth_carbon_available_mg(state, limit_co2) / c_demand
         } else {
             1.0
         };
@@ -216,14 +231,15 @@ pub fn step_daily_algae(state: &mut TankState) {
         let gross_growth_g = seed_g
             * max_growth
             * habitat_light_factor
+            * lit_share
             * plant_shading
             * temp_factor
             * nutrient_factor
             * surface_cap_factor;
         _total_periphyton_gross_growth_g += gross_growth_g;
 
-        let respiration_g = current_g * respiration_frac;
-        let grazing_g = current_g * 0.06 * microfauna_grazing;
+        let respiration_g = current_g * respiration_frac * day_share;
+        let grazing_g = current_g * 0.06 * microfauna_grazing * day_share;
 
         // Nutrient consumption for this habitat's growth.
         let (hab_nh3_removed, hab_no3_removed, hab_p_removed) = consume_algae_nutrients(
@@ -247,7 +263,7 @@ pub fn step_daily_algae(state: &mut TankState) {
             };
             let c_demand = algae_carbon_mg(gross_growth_g);
             let c_frac = if c_demand > f64::EPSILON {
-                state.water.dissolved_inorganic_carbon_mg_c_total / c_demand
+                super::chemistry::growth_carbon_available_mg(state, limit_co2) / c_demand
             } else {
                 1.0
             };
@@ -285,7 +301,7 @@ pub fn step_daily_algae(state: &mut TankState) {
             .max(0.0)
             .min(available_after_growth);
         let post_loss_g = (available_after_growth - realized_loss_g).max(0.0);
-        let excess_g = (post_loss_g - habitat_capacity_g.max(0.0)).max(0.0);
+        let excess_g = (post_loss_g - habitat_capacity_g.max(0.0)).max(0.0) * day_share;
         let new_g = (post_loss_g - excess_g).max(0.0);
 
         total_periphyton_loss_g += realized_loss_g + excess_g;

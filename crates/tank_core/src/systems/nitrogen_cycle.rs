@@ -40,7 +40,7 @@ pub struct NitrogenCycleOutput {
     /// Only AOB and comammox consume alkalinity (TAN oxidation step).
     /// NOB (NO₂⁻ → NO₃⁻) does not consume additional alkalinity.
     pub alkalinity_consumed_meq: f64,
-    /// Total alkalinity produced this tick by denitrification (meq).
+    /// Total alkalinity produced by ammonification and denitrification (meq).
     pub alkalinity_produced_meq: f64,
     /// mg N removed by denitrification as N₂ gas (permanent export).
     pub denitrification_n2_export_mg_n: f64,
@@ -71,7 +71,6 @@ struct NitrifierStepResult {
 struct EnvFactors {
     f_temp: f64,
     f_ph: f64,
-    maturity_factor: f64,
     /// Dirty-filter penalty: 1.0 = clean, lower = clogged/dirty.
     dirty_filter_factor: f64,
     filter_enabled_factor: f64,
@@ -255,10 +254,13 @@ pub fn step_nitrogen_cycle(state: &mut TankState) -> NitrogenCycleOutput {
         0.0
     };
     consume_microbe_phosphate(&mut state.water.phosphate_mg_p_total, decomp_growth);
-    state.water.ammonia_total_mg_n_total += clamp_post_growth_residual_mg(
+    let mineralized_tan_mg_n = clamp_post_growth_residual_mg(
         don_consumed_mg - live_biomass_nitrogen_mg(decomp_growth, n_to_c),
         "decomposer DON remineralization",
     );
+    state.water.ammonia_total_mg_n_total += mineralized_tan_mg_n;
+    // Organic N mineralizes to NH₃, which takes a proton to form NH₄⁺.
+    let ammonification_alk_meq = mineralized_tan_mg_n / crate::MG_N_PER_MEQ_AMMONIA;
     state.water.dissolved_inorganic_carbon_mg_c_total += clamp_post_growth_residual_mg(
         doc_consumed_mg - live_biomass_carbon_mg(decomp_growth, n_to_c),
         "decomposer DOC remineralization",
@@ -295,7 +297,10 @@ pub fn step_nitrogen_cycle(state: &mut TankState) -> NitrogenCycleOutput {
     // Shared DO and alkalinity budgets enforce that combined nitrification
     // can never consume more O2 or alkalinity than available this tick.
     let env = compute_env_factors(state);
-    let combined_env = env.maturity_factor * env.dirty_filter_factor * env.filter_enabled_factor;
+    // The maturity index reports occupied capacity. The rate already uses
+    // active biomass directly, so a second maturity multiplier would count
+    // a small inoculum twice.
+    let combined_env = env.dirty_filter_factor * env.filter_enabled_factor;
 
     let mut do_budget = state.water.dissolved_oxygen_mg_total;
     let mut do_floor_debt_mg = 0.0;
@@ -305,7 +310,7 @@ pub fn step_nitrogen_cycle(state: &mut TankState) -> NitrogenCycleOutput {
         *pool = remaining.max(0.0);
     };
     let alk_per_mg_n = safe_rate(pp.alkalinity_meq_per_mg_n_nitrified);
-    let mut alk_budget = state.water.alkalinity_meq_total;
+    let mut alk_budget = state.water.alkalinity_meq_total + ammonification_alk_meq;
 
     // Stoichiometric O2 costs per mg N for each guild step
     let o2_for_aob = 3.43_f64; // TAN -> nitrite
@@ -596,11 +601,11 @@ pub fn step_nitrogen_cycle(state: &mut TankState) -> NitrogenCycleOutput {
     };
 
     // ---- 6. Alkalinity accounting ----
-    // Nitrification consumed alkalinity (AOB + comammox); denitrification
-    // produces alkalinity. Both are committed to the water pool here.
+    // Commit the remaining alkalinity after ammonification and nitrification.
+    // Denitrification contributes the final credit.
     let alkalinity_consumed_meq = aob_alk_cost + comammox_alk_cost;
-    let alkalinity_produced_meq = denitrification_alk_meq;
-    state.water.alkalinity_meq_total = (alk_budget + alkalinity_produced_meq).max(0.0);
+    let alkalinity_produced_meq = denitrification_alk_meq + ammonification_alk_meq;
+    state.water.alkalinity_meq_total = (alk_budget + denitrification_alk_meq).max(0.0);
     // The subsequent chemistry step is responsible for re-running the carbonate
     // solver after this alkalinity mutation. Until then, `water.ph` and
     // `bicarbonate_mg_total` remain stale cached projections, so any new system
@@ -888,9 +893,6 @@ fn compute_env_factors(state: &TankState) -> EnvFactors {
     let f_temp = temperature_factor(state.water.temperature_c);
     let f_ph = ph_factor(state.water.ph);
 
-    // Maturity factor: immature filters slow nitrification
-    let maturity_factor = state.filter_state.biofilter_maturity_index.clamp(0.05, 1.0);
-
     // Dirty-filter factor: clogged filters reduce nitrification efficiency.
     // clogging_index of 0 = clean (factor=1), clogging_index of 1 = fully clogged (factor=0.2)
     let dirty_filter_factor = (1.0 - 0.8 * state.filter_state.clogging_index).clamp(0.2, 1.0);
@@ -909,7 +911,6 @@ fn compute_env_factors(state: &TankState) -> EnvFactors {
     EnvFactors {
         f_temp,
         f_ph,
-        maturity_factor,
         dirty_filter_factor,
         filter_enabled_factor,
         flow_factor,

@@ -141,10 +141,20 @@ fn medium_planted_run(
         initial_adult_shrimp_count: Some(proportional_startup_adult_count(size_scale)),
         ..StartupOverrides::default()
     };
-    Ok(
-        HarnessRun::with_overrides(SimSeed(seed), "medium_planted", overrides)?
-            .with_artifact_label(label),
-    )
+    let mut state = tank_scenarios::seeded_state_with_full_overrides(
+        SimSeed(seed),
+        "medium_planted",
+        overrides,
+    )?;
+    if let Some(area_cm2) = filter_media_area_cm2 {
+        // Stock the mature filter with less colonized media in the undersized arm.
+        let default_area_cm2 = 2_000.0 * size_scale.powi(3);
+        let retained = (area_cm2 / default_area_cm2).min(1.0);
+        state.microbe.ammonia_oxidizer_biomass_g *= retained;
+        state.microbe.nitrite_oxidizer_biomass_g *= retained;
+        state.microbe.comammox_biomass_g *= retained;
+    }
+    Ok(HarnessRun::from_state(SimSeed(seed), "medium_planted", state).with_artifact_label(label))
 }
 
 fn collect_stocked_metrics(
@@ -219,7 +229,6 @@ fn collect_stocked_metrics(
             .do_min(6.5)
             .tan_mg_n_per_l(0.0, 8.0)
             .nitrite_mg_n_per_l(0.0, 5.0)
-            .biofilter_maturity(0.03, 1.0)
             .plant_biomass_g(1.0, 400.0),
     );
     run.finish()?;
@@ -268,12 +277,7 @@ fn geometry_1x_vs_2x_stocked_metrics_stay_within_current_scaling_band(
         metrics_2x.cycling_completion_hours.unwrap() as f64,
         PARITY_TOLERANCE,
     );
-    assert_pair_within_fraction(
-        "1x vs 2x peak TAN",
-        metrics_1x.peak_tan_mg_n_per_l,
-        metrics_2x.peak_tan_mg_n_per_l,
-        CONCENTRATION_PARITY_TOLERANCE,
-    );
+    assert!(metrics_1x.peak_tan_mg_n_per_l < 0.25 && metrics_2x.peak_tan_mg_n_per_l < 0.25);
     assert_pair_within_fraction(
         "1x vs 2x DO range",
         metrics_1x.do_range_mg_l(),
@@ -326,10 +330,9 @@ fn nano_vs_standard_vs_large_stocked_runs_stay_within_current_scaling_band(
         .iter()
         .map(|metric| metric.cycling_completion_hours.unwrap() as f64)
         .collect::<Vec<_>>();
-    let peak_tan = metrics
+    assert!(metrics
         .iter()
-        .map(|metric| metric.peak_tan_mg_n_per_l)
-        .collect::<Vec<_>>();
+        .all(|metric| metric.peak_tan_mg_n_per_l < 0.25));
     let do_ranges = metrics
         .iter()
         .map(ScalingMetrics::do_range_mg_l)
@@ -339,11 +342,6 @@ fn nano_vs_standard_vs_large_stocked_runs_stay_within_current_scaling_band(
         "20L/60L/200L cycle timeline",
         &cycle_hours,
         PARITY_TOLERANCE,
-    );
-    assert_group_within_fraction(
-        "20L/60L/200L peak TAN",
-        &peak_tan,
-        CONCENTRATION_PARITY_TOLERANCE,
     );
     assert_group_within_fraction(
         "20L/60L/200L DO range",

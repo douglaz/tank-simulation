@@ -169,13 +169,11 @@ pub fn step_hourly_shrimp_stress(state: &mut TankState) {
         state.animal.hourly_low_do_stress_accum += (5.0 - do_mg_l) * 0.3 / 24.0;
     }
 
-    // Heat stress (above species optimal max)
-    let opt_max = state.shrimp_params.optimal_temp_max_c;
-    if temp > opt_max {
-        state.animal.hourly_heat_stress_accum += (temp - opt_max) * 0.1 / 24.0;
-    }
-    let cold_limit = params.optimal_temp_min_c - 4.0;
-    state.animal.hourly_cold_stress_accum += (cold_limit - temp).max(0.0) * 0.1 / 24.0;
+    // The reproductive shoulder also marks the onset of direct heat stress.
+    // Scale acute heat injury nonlinearly above that shoulder.
+    let heat_excess_c = (temp - params.high_temp_repro_penalty_start_c).max(0.0);
+    state.animal.hourly_heat_stress_accum += heat_excess_c.powi(3) * 0.012 / 24.0;
+    state.animal.hourly_cold_stress_accum += cold_stress_per_day(temp, params) / 24.0;
 
     // Instability stress from stability tracker
     state.animal.hourly_instability_stress_accum +=
@@ -552,7 +550,10 @@ fn molt_cycle(state: &mut TankState) {
     // instead of silently advancing via a hidden epsilon floor.
     let cadence_temp_factor = raw_temp_factor.max(params.temp_condition_min_factor);
     let cadence_frozen = cadence_temp_factor <= 0.0;
-    let thermal_factor = raw_temp_factor;
+    let acute_thermal_stress =
+        state.animal.hourly_heat_stress_accum + state.animal.hourly_cold_stress_accum;
+    let acute_cold = cold_stress_per_day(state.water.temperature_c, &params);
+    let thermal_factor = 1.0 - acute_thermal_stress.max(acute_cold).clamp(0.0, 1.0);
     let instability_factor = (1.0 - state.stability_tracker.instability_index).clamp(0.0, 1.0);
 
     if !cadence_frozen && state.animal.juvenile.count > 0 {
@@ -705,15 +706,11 @@ fn molt_cycle(state: &mut TankState) {
         );
     }
 
-    // Derive molt_stress_index from failed_molt_accum and current factors.
-    // This grounds the existing index in explicit state rather than independent
-    // integration. The update_molt_stress call has already set a baseline; we
-    // intentionally keep a second configurable path from failed_molt_accum into
-    // stress even though mortality also reads failed_molt_accum directly.
-    // `failed_molt_stress_blend` makes that coupling inspectable in preset data.
-    let accum_stress = state.animal.failed_molt_accum * params.failed_molt_stress_blend;
-    state.animal.molt_stress_index =
-        (state.animal.molt_stress_index + accum_stress).clamp(0.0, 1.0);
+    // Hold a stress floor while a failed molt is outstanding. The previous
+    // value already includes that floor, so adding it again each day would
+    // drive stress up without any new molt injury.
+    let failed_molt_floor = state.animal.failed_molt_accum * params.failed_molt_stress_blend;
+    state.animal.molt_stress_index = state.animal.molt_stress_index.max(failed_molt_floor);
 }
 
 fn update_reproductive_readiness(state: &mut TankState) -> f64 {
@@ -1659,6 +1656,10 @@ fn temp_repro_factor(temp: f64, params: &ShrimpRuntimeParams) -> f64 {
     }
 }
 
+fn cold_stress_per_day(temp_c: f64, params: &ShrimpRuntimeParams) -> f64 {
+    (params.optimal_temp_min_c - 4.0 - temp_c).max(0.0) * 0.1
+}
+
 /// Temperature factor for general condition (broader bell than reproduction).
 fn temp_condition_factor(temp: f64, params: &ShrimpRuntimeParams) -> f64 {
     let min_factor = params.temp_condition_min_factor;
@@ -2002,6 +2003,22 @@ mod tests {
         assert!(
             (actual - expected).abs() <= tolerance,
             "expected {expected}, got {actual} (tolerance {tolerance})"
+        );
+    }
+
+    #[test]
+    fn past_molt_failure_does_not_reapply_each_day() {
+        let mut state = carbonate_condition_test_state();
+        state.animal.adult.count = 1;
+        state.animal.adult.molt_timer_days = 0.0;
+        state.animal.failed_molt_accum = 0.3;
+        state.animal.molt_stress_index = 0.0;
+        for _ in 0..7 {
+            super::molt_cycle(&mut state);
+        }
+        assert_eq!(
+            state.animal.molt_stress_index,
+            0.3 * state.shrimp_params.failed_molt_stress_blend
         );
     }
 

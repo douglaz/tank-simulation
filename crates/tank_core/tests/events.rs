@@ -424,8 +424,8 @@ fn egg_failure_event_has_cause_codes() -> Result<(), tank_core::SimError> {
 #[test]
 fn molt_stress_warning_has_cause_codes() -> Result<(), tank_core::SimError> {
     let mut state = TankState::new(SimSeed(5500));
-    state.water.temperature_c = 30.0;
-    state.environment.ambient_temp_c = 30.0;
+    state.water.temperature_c = 33.0;
+    state.environment.ambient_temp_c = 33.0;
     let vol = state.water_volume_l();
     state.water.calcium_mg_total = 2.0 * vol;
     state.water.magnesium_mg_total = 0.5 * vol;

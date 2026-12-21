@@ -89,7 +89,7 @@ body composition of the increment in the source reserve.
 
 Daily food intake is allocated across stages proportional to biomass demand:
 
-- Juvenile weight: `0.05 g` (current constant)
+- Juvenile body mass starts at the measured hatch mass of `0.0002 g`. Accumulated growth material stays in the stage reserve until promotion.
 - Sub-adult weight: `0.08 g` (new, interpolated between juvenile and adult)
 - Adult weight: `0.12 g` (current constant)
 - Feeding allocation per stage: `stage_count * stage_weight / total_population_weight`
@@ -103,6 +103,11 @@ DO, ammonia, nitrite, temperature, GH and stability factors, reduced by
 accumulated hourly stress. Each stage applies the same target to its own
 smoothed condition. Maturation and hatching also require their elemental
 reserve funding.
+
+A failed molt holds a floor under the smoothed molt stress, and direct acute
+thermal injury contributes to the molt outcome. Sustained temperature also
+affects condition and cadence. Schema 18 transfers the former excess
+juvenile body mass to the stage reserve using the saved body composition.
 
 Condition drives:
 - mortality rate (lower condition = higher mortality)

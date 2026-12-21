@@ -69,7 +69,11 @@ oxidize TAN directly to nitrate. These legs cost approximately 3.43,
 1.14 and 4.57 mg O₂ per mg N, respectively. TAN oxidation consumes
 alkalinity. Nitrifier growth assimilates N from the guild's own substrate
 (TAN or nitrite), alongside DIC and phosphate. Decay returns DOC, DON and
-phosphate. Denitrification consumes nitrate and DOC, produces DIC and
+phosphate. Ammonification of DON adds one alkalinity equivalent per mole of
+net TAN released. Oxidation to nitrate consumes two equivalents per mole of
+TAN-N. The maturity display follows the proportion of occupied nitrifier
+capacity. Oxidation uses guild biomass directly.
+Denitrification consumes nitrate and DOC, produces DIC and
 alkalinity, and records exported N₂.
 
 ## 6. Consumers partition ingested food

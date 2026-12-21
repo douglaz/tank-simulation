@@ -525,7 +525,7 @@ fn closed_system_mortality_senescence_conserves_n_and_c() -> Result<(), SimError
     assert_trace_delta(
         "mortality_senescence",
         &engine,
-        "system:daily_plants",
+        "system:hourly_plants",
         "plants.biomass_g",
         |delta| delta < 0.0,
         "plant senescence reducing plant biomass",
@@ -533,7 +533,7 @@ fn closed_system_mortality_senescence_conserves_n_and_c() -> Result<(), SimError
     assert_trace_delta(
         "mortality_senescence",
         &engine,
-        "system:daily_plants",
+        "system:hourly_plants",
         "detritus.fine_g",
         |delta| delta > 0.0,
         "plant senescence routing biomass to fine detritus",
@@ -541,7 +541,7 @@ fn closed_system_mortality_senescence_conserves_n_and_c() -> Result<(), SimError
     assert_trace_delta(
         "mortality_senescence",
         &engine,
-        "system:daily_algae",
+        "system:hourly_algae",
         "algae.suspended_g",
         |delta| delta < 0.0,
         "algae senescence reducing suspended algae biomass",
@@ -549,7 +549,7 @@ fn closed_system_mortality_senescence_conserves_n_and_c() -> Result<(), SimError
     assert_trace_delta(
         "mortality_senescence",
         &engine,
-        "system:daily_algae",
+        "system:hourly_algae",
         "detritus.fine_g",
         |delta| delta > 0.0,
         "algae senescence routing biomass to fine detritus",

@@ -488,7 +488,7 @@ fn run_mortality_senescence() -> Result<ScenarioOutcome, String> {
     ensure_trace_delta(
         label,
         &engine,
-        "system:daily_plants",
+        "system:hourly_plants",
         "plants.biomass_g",
         |delta| delta < 0.0,
         "plant senescence reducing plant biomass",
@@ -496,7 +496,7 @@ fn run_mortality_senescence() -> Result<ScenarioOutcome, String> {
     ensure_trace_delta(
         label,
         &engine,
-        "system:daily_plants",
+        "system:hourly_plants",
         "detritus.fine_g",
         |delta| delta > 0.0,
         "plant senescence routing biomass to fine detritus",
@@ -504,7 +504,7 @@ fn run_mortality_senescence() -> Result<ScenarioOutcome, String> {
     ensure_trace_delta(
         label,
         &engine,
-        "system:daily_algae",
+        "system:hourly_algae",
         "algae.suspended_g",
         |delta| delta < 0.0,
         "algae senescence reducing suspended algae biomass",
@@ -512,7 +512,7 @@ fn run_mortality_senescence() -> Result<ScenarioOutcome, String> {
     ensure_trace_delta(
         label,
         &engine,
-        "system:daily_algae",
+        "system:hourly_algae",
         "detritus.fine_g",
         |delta| delta > 0.0,
         "algae senescence routing biomass to fine detritus",

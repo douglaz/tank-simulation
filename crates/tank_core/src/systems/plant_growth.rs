@@ -18,6 +18,18 @@ use crate::types::{plant_carbon_mg, PlantGuild, TankState, PLANT_N_MG_PER_G_BIOM
 /// Phase 3 (E4) will add substrate-zone differentiation with explicit
 /// oxic/suboxic layers and root-zone redox coupling.
 pub fn step_daily_plants(state: &mut TankState) {
+    step_plants(state, 1.0, 1.0, false);
+}
+
+pub(crate) fn step_hourly_plants(state: &mut TankState, light_fraction: f64, daily: bool) {
+    if light_fraction == 0.0 && !daily {
+        return;
+    }
+    let lit_share = super::light::daily_light_share(state, light_fraction);
+    step_plants(state, lit_share, f64::from(u8::from(daily)), true);
+}
+
+fn step_plants(state: &mut TankState, lit_share: f64, day_share: f64, limit_co2: bool) {
     let dic_mg_c_per_l = state.concentrations().dic_mg_c_per_l();
 
     // Concentration-based half-saturation constants — used directly,
@@ -86,15 +98,18 @@ pub fn step_daily_plants(state: &mut TankState) {
         };
         let gross_growth_g = biomass_g
             * max_rate
+            * lit_share
             * f_light
             * f_temp
             * nutrient_limitation
             * habitat_index
             * (1.0 - crowding_index);
-        let respiration_g = biomass_g * state.process_params.plant_respiration_fraction_per_day;
+        let respiration_g =
+            biomass_g * state.process_params.plant_respiration_fraction_per_day * day_share;
         let senescence_g = biomass_g
             * state.process_params.plant_senescence_fraction_per_day
-            * (1.0 + 0.5 * (1.0 - health_index));
+            * (1.0 + 0.5 * (1.0 - health_index))
+            * day_share;
         let realized_growth_g = gross_growth_g.max(0.0);
 
         let n_demand = realized_growth_g * PLANT_N_MG_PER_G_BIOMASS;
@@ -117,7 +132,7 @@ pub fn step_daily_plants(state: &mut TankState) {
                 1.0
             };
             let c_frac = if c_demand > f64::EPSILON {
-                state.water.dissolved_inorganic_carbon_mg_c_total / c_demand
+                super::chemistry::growth_carbon_available_mg(state, limit_co2) / c_demand
             } else {
                 1.0
             };
@@ -164,9 +179,15 @@ pub fn step_daily_plants(state: &mut TankState) {
         let stress_driver = nutrient_limitation.min(f_light).min(habitat_index);
         let poor_conditions = stress_driver < 0.55;
         let new_health = if poor_conditions {
-            health_index - state.process_params.plant_health_decline_per_day * (1.0 - stress_driver)
+            health_index
+                - state.process_params.plant_health_decline_per_day
+                    * (1.0 - stress_driver)
+                    * day_share
         } else {
-            health_index + state.process_params.plant_health_recovery_per_day * (1.0 - health_index)
+            health_index
+                + state.process_params.plant_health_recovery_per_day
+                    * (1.0 - health_index)
+                    * day_share
         };
         state.plant_guilds[index].health_index = new_health.clamp(0.0, 1.0);
     }

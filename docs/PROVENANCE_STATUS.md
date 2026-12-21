@@ -58,15 +58,23 @@ Future calibration should prioritize the heuristic rows first.
 | `decomposer_vmax_per_hour` | 0.02 | per hour | heuristic | Biomass-normalized DOC-processing ceiling calibrated to aquarium DOC turnover rather than a portable literature constant |
 | `decomposer_growth_yield` | 0.3 | g biomass / g DOC | expert | Lower-half heterotroph yield anchor for refractory aquarium DOC |
 | `decomposer_decay_rate_per_hour` | 0.002 | per hour | expert | Starvation/persistence knob rather than a tightly measured aquarium constant |
-| `aob_vmax_mg_n_per_g_per_hour` | 1.5 | mg N / g biomass / h | heuristic | Chosen to reproduce fishless-cycling TAN decline with the model's coarse nitrifier biomass units |
-| `aob_growth_yield` | 0.05 | g biomass / mg N oxidized | literature | Standard autotrophic nitrifier yield envelope from ASM / biofilm texts |
-| `aob_decay_rate_per_hour` | 0.003 | per hour | expert | First-pass nitrifier persistence anchor for aquarium biofilms |
-| `nob_vmax_mg_n_per_g_per_hour` | 1.2 | mg N / g biomass / h | heuristic | Tuned so nitrite peaks remain transient instead of instantly cleared |
-| `nob_growth_yield` | 0.04 | g biomass / mg N oxidized | literature | Slightly below the AOB yield, consistent with common NOB formulations |
-| `nob_decay_rate_per_hour` | 0.003 | per hour | expert | Same order-of-magnitude persistence assumption as AOB |
-| `comammox_vmax_fraction` | 0.4 | fraction of AOB vmax | heuristic | Relative-rate proxy used because comammox rides on the shared nitrifier biomass scaffold |
-| `comammox_growth_yield` | 0.03 | g biomass / mg N oxidized | heuristic | Sparse direct measurements; held near the Nitrospira/NOB envelope |
-| `comammox_decay_rate_per_hour` | 0.004 | per hour | heuristic | Slightly faster turnover prevents a permanent simplified late-cycle takeover |
+| `aob_vmax_mg_n_per_g_per_hour` | 250 | mg N/g active dry biomass/h | heuristic | Tested 200–300. Combines with the active inoculum to give an early TAN peak. |
+| `aob_growth_yield` | 0.00018 | g active dry biomass/mg N | heuristic | Plausible working range 0.00012–0.00024. The old value implied 50 g dry biomass per g N oxidized. |
+| `aob_decay_rate_per_hour` | 0.00065 | 1/h | heuristic | Tested 0.00052–0.00078 for persistence under a low TAN load. |
+| `nob_vmax_mg_n_per_g_per_hour` | 65 | mg N/g active dry biomass/h | heuristic | Tested 52–78. The slower second stage yields a distinct nitrite peak. |
+| `nob_growth_yield` | 0.00015 | g active dry biomass/mg N | literature | Range 0.00011–0.00019. Blackburne et al. measured 0.15 ± 0.04 g VSS/g nitrite-N for enriched Nitrospira. |
+| `nob_decay_rate_per_hour` | 0.00065 | 1/h | heuristic | Tested 0.00052–0.00078 for persistence between nitrite pulses. |
+| `comammox_vmax_fraction` | 0.4 | fraction of AOB rate | heuristic | Shared biomass scaffold and a low-ammonia niche. |
+| `comammox_growth_yield` | 0.00010 | g active dry biomass/mg N | heuristic | Working range 0.00007–0.00014 by analogy to the other autotrophic guilds. |
+| `comammox_decay_rate_per_hour` | 0.001 | 1/h | heuristic | Tested 0.0008–0.0012. Faster decay balances the low-TAN niche. |
+
+These rates apply to the packaged process preset. The starting active dry biomass
+at the reference footprint is 0.001 g AOB, 0.0004 g NOB, and 0.0001 g comammox.
+Each inoculum is heuristic. The sensitivity interval is 80–120% of each value.
+The stocked presets carry 24 times this inoculum (tested 19.2–28.8).
+Both kinds of startup inventory retain the existing footprint scaling.
+
+[Blackburne et al. (2007)](https://pubmed.ncbi.nlm.nih.gov/17553540/).
 
 ### Provisional (heuristic)
 | Parameter | Value | Unit | Why provisional |
@@ -187,6 +195,20 @@ capacity. Other substrate indices and nutrient-charge fields are still pending a
 | `molt_stress_mineral_*_weight` | 0.5/0.3/0.2 | heuristic | Calibration weights, not derived from data |
 
 ---
+
+The packaged intake target is 0.006 g of periphyton-equivalent biomass per
+adult feeding unit per day, down from 0.010 g. The heuristic sensitivity range
+is 0.0048–0.0072 g. This sets the existing food routing demand relative to the
+available periphyton and fine detritus.
+
+New recruits begin at 0.0002 g wet body mass, with an observed mean of
+0.00015–0.00020 g across the two experiments. Subsequent stage transitions
+draw the remaining mass from reserves. Heat injury accumulates above the
+warm reproductive shoulder at 0.012 stress per degree cubed per day
+(heuristic range 0.0096–0.0144). The published 24, 28, and 32 °C results
+support separating acute survival from reproduction. They leave the
+magnitude of the difference between 24 and 29 °C uncertain.
+[Tropea, Stumpf and López Greco (2015)](https://doi.org/10.1371/journal.pone.0119468).
 
 ## Parameters Not Yet Annotated
 

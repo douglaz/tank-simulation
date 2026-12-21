@@ -743,3 +743,21 @@ pub(crate) fn photosynthetic_biomass_g(state: &TankState) -> f64 {
     let plant_biomass_g: f64 = state.plant_guilds.iter().map(|plant| plant.biomass_g).sum();
     plant_biomass_g + state.algae.periphyton_biomass_g + state.algae.suspended_biomass_g
 }
+
+/// The hourly growth pass can use molecular CO₂ present at the start of
+/// uptake. Carbonate re-equilibrates as DIC is replenished between hours.
+pub(crate) fn growth_carbon_available_mg(state: &TankState, limit_co2: bool) -> f64 {
+    let dic = state.water.dissolved_inorganic_carbon_mg_c_total;
+    if !limit_co2 {
+        return dic;
+    }
+    let volume_l = state.water_volume_l();
+    let temperature_c = state.water.temperature_c;
+    let eq = solve_carbonate_equilibrium(
+        dic,
+        state.water.alkalinity_meq_total,
+        temperature_c,
+        volume_l,
+    );
+    (eq.co2_aq_mmol_per_l * 12.0 * volume_l).min(dic)
+}

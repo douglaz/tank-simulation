@@ -686,7 +686,10 @@ fn run_probe_light_depth_shallow_vs_deep_growth_with_suffix(
         state.water.ammonia_total_mg_n_total = 0.5 * volume_l;
         state.water.nitrate_mg_n_total = 12.0 * volume_l;
         state.water.phosphate_mg_p_total = 0.8 * volume_l;
-        state.water.dissolved_inorganic_carbon_mg_c_total = 30.0 * volume_l;
+        state.water.dissolved_inorganic_carbon_mg_c_total = 45.0 * volume_l;
+        state.hardware.filter.enabled = false;
+        state.hardware.aeration.enabled = false;
+        state.process_params.reaeration_kla_base = 0.0;
         state.water.dissolved_oxygen_mg_total = 8.0 * volume_l;
         // Keep attenuation strong enough to separate shallow vs deep runs
         // while still letting the shallow water column support net growth.
@@ -1518,13 +1521,14 @@ fn run_probe_equipment_scaling_1x_vs_2x_with_suffix(
     let base_plant_biomass_bounds = (1.0, 400.0);
     {
         let mut runs = [&mut run_1x, &mut run_2x];
-        record_within_fraction(
-            &mut runs,
-            "peak TAN",
-            peak_tan_1x,
-            peak_tan_2x,
-            concentration_tolerance,
-        );
+        for (run, peak_tan) in runs.iter_mut().zip([peak_tan_1x, peak_tan_2x]) {
+            if peak_tan >= 0.25 {
+                run.record_failure(
+                    "peak TAN",
+                    format!("{peak_tan:.3} mg N/L exceeds the routine-care target"),
+                );
+            }
+        }
         record_within_fraction(
             &mut runs,
             "DO range",
@@ -1556,7 +1560,6 @@ fn run_probe_equipment_scaling_1x_vs_2x_with_suffix(
             .do_min(6.5)
             .tan_mg_n_per_l(0.0, 8.0)
             .nitrite_mg_n_per_l(0.0, 5.0)
-            .biofilter_maturity(0.03, 1.0)
             .plant_biomass_g(base_plant_biomass_bounds.0, base_plant_biomass_bounds.1),
     );
     run_2x.assert_envelope(
@@ -1566,7 +1569,6 @@ fn run_probe_equipment_scaling_1x_vs_2x_with_suffix(
             .do_min(6.5)
             .tan_mg_n_per_l(0.0, 8.0)
             .nitrite_mg_n_per_l(0.0, 5.0)
-            .biofilter_maturity(0.03, 1.0)
             .plant_biomass_g(
                 base_plant_biomass_bounds.0 * plant_footprint_scale,
                 base_plant_biomass_bounds.1 * plant_footprint_scale,

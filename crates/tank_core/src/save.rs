@@ -4,9 +4,8 @@ use serde_json::Value;
 use crate::{
     engine::{Engine, SimulationEngine},
     types::{
-        legacy_total_param_to_mg_per_l, legacy_total_param_to_mg_per_m2, shrimp_biomass_g,
-        PlayerAction, ShrimpRuntimeParams, SimError, TankState,
-        LIVE_BIOMASS_ORGANIC_FRACTION_G_PER_G,
+        legacy_total_param_to_mg_per_l, legacy_total_param_to_mg_per_m2, PlayerAction,
+        ShrimpRuntimeParams, SimError, TankState, LIVE_BIOMASS_ORGANIC_FRACTION_G_PER_G,
     },
 };
 
@@ -14,7 +13,9 @@ use crate::{
 ///
 /// When you bump from N to N+1, you **must** also append a migration function
 /// to [`MIGRATIONS`]. See the migration contract below.
-pub const SCHEMA_VERSION: u32 = 17;
+pub const SCHEMA_VERSION: u32 = 18;
+const HATCHLING_MASS_SCHEMA_VERSION: u32 = 18;
+const LEGACY_JUVENILE_BODY_G: f64 = 0.05;
 pub const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
 
 /// Oldest schema version that the migration chain can handle.
@@ -144,6 +145,9 @@ const MIGRATIONS: &[MigrationFn] = &[
     // placeholders are interpreted after those parameters have been read.
     migrate_v15_to_v16,
     // Cold-stress accumulation defaults to zero until the next hourly tick.
+    |_| Ok(()),
+    // Reclassify the old juvenile body mass as growth reserve after decoding
+    // the saved species composition and initializing legacy phosphorus.
     |_| Ok(()),
 ];
 
@@ -286,6 +290,13 @@ impl SaveFile {
         if file_version < 16 {
             initialize_legacy_phosphorus(&mut save.state);
         }
+        if file_version < HATCHLING_MASS_SCHEMA_VERSION {
+            let juvenile = &mut save.state.animal.juvenile;
+            let old_body_excess_g = (LEGACY_JUVENILE_BODY_G - crate::JUVENILE_SHRIMP_BIOMASS_G)
+                * f64::from(juvenile.count);
+            juvenile.reserve +=
+                crate::OrganicMass::shrimp(old_body_excess_g, &save.state.shrimp_params);
+        }
         let animal = &save.state.animal;
         let cohort_count: u64 = animal
             .egg_cohorts
@@ -420,8 +431,9 @@ fn migrate_v3_to_v4(value: &mut Value) -> Result<(), SimError> {
             })
         })?;
 
-    let reserve_g =
-        shrimp_biomass_g(adults_count, 0, juveniles_count) * LIVE_BIOMASS_ORGANIC_FRACTION_G_PER_G;
+    let reserve_g = (f64::from(adults_count) * crate::ADULT_SHRIMP_BIOMASS_G
+        + f64::from(juveniles_count) * LEGACY_JUVENILE_BODY_G)
+        * LIVE_BIOMASS_ORGANIC_FRACTION_G_PER_G;
     animal.insert("reserve_g".to_string(), serde_json::json!(reserve_g));
 
     Ok(())
@@ -557,7 +569,7 @@ fn migrate_v4_to_v5(value: &mut Value) -> Result<(), SimError> {
             // --- Compute proportional reserve distribution ---
 
             const ADULT_BIOMASS_G: f64 = 0.12; // ADULT_SHRIMP_BIOMASS_G
-            const JUVENILE_BIOMASS_G: f64 = 0.05; // JUVENILE_SHRIMP_BIOMASS_G
+            const JUVENILE_BIOMASS_G: f64 = LEGACY_JUVENILE_BODY_G;
 
             let adult_biomass = f64::from(adults_count) * ADULT_BIOMASS_G;
             let juvenile_biomass = f64::from(juveniles_count) * JUVENILE_BIOMASS_G;
