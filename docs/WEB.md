@@ -23,11 +23,43 @@ A recent browser with WebAssembly and WebGL is required. The simulation runs
 in the page and uses the same engine as the terminal interface. The static
 files are the only hosting requirement.
 
+## Phones and narrow windows
+
+On a phone or in a short window, open **Tank care** from the tab row and tap
+**Overview**, **History** or **Events** to leave it. Expand **Tank controls**
+beside the clock to step time, change speed, or manage saves. The controls
+scroll with the content, and **Dismiss** clears a message. In especially short
+windows the tabs scroll too. Roomier windows show Tank care in a sidebar.
+Overview uses two columns when at least 580 logical points are available in
+the readings area and one column below that. Charts use the available width.
+
+Use **Interface size** above the simulation to magnify text and controls up
+to 150%. The setting lasts for the browser tab session. Swipe within the
+simulation to scroll.
+
+## Browser smoke test
+
+Build the release bundle first, then run from the repository root with
+Chromium, Node.js, ImageMagick and Tesseract from nixpkgs.
+
+```sh
+nix shell --inputs-from . nixpkgs#chromium nixpkgs#nodejs nixpkgs#imagemagick nixpkgs#tesseract \
+    -c node crates/tank_web/smoke.mjs /path/to/screenshots
+```
+
+The test serves the bundle over loopback. It uses a 1280×900 desktop viewport,
+360×780, 390×844 and 412×915 portrait viewports, and 844×390 and 915×412
+landscape viewports. All five phone sizes use touch input. The test starts a
+tank, steps one day, queues Feed, swipes through History on phones, and verifies
+a save and load. It also checks resizing with Tank care selected, changing a
+care action and its numeric field, and dismissing a load error. It saves
+screenshots and fails on browser console errors.
+
 ## Keyboard and spoken controls
 
 Keyboard focus starts on **Speak tank controls** above the simulation. Turn
-it on with Space. Tab into the simulation, then use Tab or Shift+Tab to move between
-controls and Enter or Space to activate buttons. The page uses your browser's
+it on with Space. Tab to **Interface size**, then into the simulation. Use Tab
+or Shift+Tab to move between controls and Enter or Space to activate buttons. The page uses your browser's
 speech synthesis to announce the focused controls. Activate **Speech settings**
 inside the simulation to return focus to the checkbox.
 

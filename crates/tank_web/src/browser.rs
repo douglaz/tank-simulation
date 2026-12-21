@@ -8,13 +8,16 @@ use tank_scenarios::{
     StartupSubstratePreset,
 };
 use wasm_bindgen::{prelude::*, JsCast};
-use web_sys::{HtmlCanvasElement, HtmlInputElement};
+use web_sys::{HtmlCanvasElement, HtmlInputElement, HtmlSelectElement};
 
 use crate::{action::ActionKind, model::Tank};
 
 mod files;
 mod readings;
 
+const NARROW_WIDTH: f32 = 720.0;
+const SHORT_HEIGHT: f32 = 500.0;
+const TOUCH_SIZE: f32 = 44.0;
 const FRAME_BUDGET_MS: f64 = 5.0;
 const ACCENT: Color32 = Color32::from_rgb(108, 224, 188);
 const ERROR: Color32 = Color32::from_rgb(255, 153, 135);
@@ -31,6 +34,10 @@ pub async fn start() -> Result<(), JsValue> {
         .get_element_by_id("tank-speech")
         .ok_or_else(|| JsValue::from_str("Missing speech control"))?
         .dyn_into::<HtmlInputElement>()?;
+    let scale = document
+        .get_element_by_id("tank-scale")
+        .ok_or_else(|| JsValue::from_str("Missing interface size control"))?
+        .dyn_into::<HtmlSelectElement>()?;
     eframe::WebRunner::new()
         .start(
             canvas,
@@ -46,17 +53,38 @@ pub async fn start() -> Result<(), JsValue> {
                     style.spacing.button_padding = egui::vec2(8.0, 4.0);
                     style.spacing.item_spacing = egui::vec2(8.0, 6.0);
                 });
-                Ok(Box::new(BrowserApp::new(&cc.egui_ctx, speech)?))
+                let app = BrowserApp::new(&cc.egui_ctx, speech)?;
+                let change = Closure::<dyn FnMut(web_sys::Event)>::new({
+                    let ctx = cc.egui_ctx.clone();
+                    move |event: web_sys::Event| {
+                        if let Some(select) = event
+                            .target()
+                            .and_then(|target| target.dyn_into::<HtmlSelectElement>().ok())
+                        {
+                            apply_scale(&ctx, &select);
+                        }
+                    }
+                });
+                apply_scale(&cc.egui_ctx, &scale);
+                scale.set_onchange(Some(change.into_js_value().unchecked_ref()));
+                Ok(Box::new(app))
             }),
         )
         .await
 }
 
-#[derive(PartialEq, Eq)]
+fn apply_scale(ctx: &Context, select: &HtmlSelectElement) {
+    if let Ok(percent) = select.value().parse::<u32>() {
+        ctx.set_zoom_factor(percent.clamp(100, 150) as f32 / 100.0);
+    }
+}
+
+#[derive(Clone, Copy, Hash, PartialEq, Eq)]
 enum Tab {
     Readings,
     History,
     Events,
+    Care,
 }
 
 struct BrowserApp {
@@ -64,6 +92,7 @@ struct BrowserApp {
     show_setup: bool,
     tank: Option<Tank>,
     tab: Tab,
+    controls_open: bool,
     action: ActionKind,
     values: [String; ActionKind::ALL.len()],
     water_source: String,
@@ -83,6 +112,7 @@ impl BrowserApp {
             show_setup: true,
             tank: None,
             tab: Tab::Readings,
+            controls_open: false,
             action: ActionKind::Feed,
             values: ActionKind::ALL.map(|kind| kind.field().1.into()),
             water_source: String::new(),
@@ -106,6 +136,7 @@ impl BrowserApp {
         self.tank = Some(tank);
         self.show_setup = false;
         self.tab = Tab::Readings;
+        self.controls_open = false;
         self.playing = false;
         self.message = None;
     }
@@ -136,10 +167,10 @@ impl BrowserApp {
         }
     }
 
-    fn header(&mut self, ctx: &Context) {
-        egui::TopBottomPanel::top("header").show(ctx, |ui| {
-            ui.add_space(7.0);
-            ui.horizontal_wrapped(|ui| {
+    fn header(&mut self, ui: &mut Ui, compact_tank: bool) {
+        ui.add_space(7.0);
+        ui.horizontal_wrapped(|ui| {
+            if !compact_tank {
                 ui.label(
                     RichText::new("Tank Simulation")
                         .size(25.0)
@@ -147,226 +178,324 @@ impl BrowserApp {
                         .color(ACCENT),
                 );
                 ui.separator();
-                if let Some(tank) = self.tank.as_mut().filter(|_| !self.show_setup) {
+            }
+            if let Some(tank) = self.tank.as_mut().filter(|_| !self.show_setup) {
+                if !compact_tank {
                     ui.label(
                         RichText::new(clock_text(tank.snapshot()))
                             .size(19.0)
                             .strong(),
                     );
-                    ui.label(format!("Seed {}", tank.seed().0));
-                    ui.separator();
-                    if ui.button("New tank").clicked() {
-                        self.files.supersede();
-                        self.show_setup = true;
-                        self.playing = false;
-                        tank.cancel();
-                        self.message = None;
-                    }
-                    if ui.button("Download JSON").clicked() {
-                        let result = tank
-                            .save()
-                            .map_err(|e| e.to_string())
-                            .and_then(|json| files::download(&json));
-                        self.message = Some(result.map(|()| "Download started.".into()));
-                    }
                 }
-                if ui.button("Load JSON").clicked() {
-                    self.files.pick();
+                ui.add(egui::Label::new(format!("Seed {}", tank.seed().0)).extend());
+                ui.separator();
+                if ui.button("New tank").clicked() {
+                    self.files.supersede();
+                    self.show_setup = true;
+                    self.playing = false;
+                    tank.cancel();
+                    self.message = None;
                 }
-                if ui.button("Speech settings").clicked() {
-                    let _ = self.speech.focus();
+                if ui.button("Download JSON").clicked() {
+                    let result = tank
+                        .save()
+                        .map_err(|e| e.to_string())
+                        .and_then(|json| files::download(&json));
+                    self.message = Some(result.map(|()| "Download started.".into()));
                 }
-            });
-            ui.add_space(7.0);
+            }
+            if ui.button("Load JSON").clicked() {
+                self.files.pick();
+            }
+            if ui.button("Speech settings").clicked() {
+                let _ = self.speech.focus();
+            }
         });
+        ui.add_space(7.0);
     }
 
-    fn controls(&mut self, ctx: &Context) {
+    fn controls(&mut self, ui: &mut Ui, compact: bool) {
         let tank = self.tank.as_mut().unwrap();
-        egui::TopBottomPanel::top("time").show(ctx, |ui| {
-            ui.add_space(5.0);
-            ui.horizontal_wrapped(|ui| {
-                let manual = !self.playing && tank.remaining() > 0;
-                for (label, hours) in [("+1 hour", 1), ("+1 day", 24), ("+7 days", 168)] {
-                    if ui
-                        .add_enabled(!self.playing && !manual, egui::Button::new(label))
-                        .clicked()
-                    {
-                        self.files.supersede();
-                        self.message = tank
-                            .schedule(hours)
-                            .err()
-                            .map(|error| Err(error.to_string()));
-                        ctx.request_repaint();
-                    }
+        let ctx = ui.ctx().clone();
+        ui.add_space(5.0);
+        ui.horizontal_wrapped(|ui| {
+            let manual = !self.playing && tank.remaining() > 0;
+            for (label, hours) in [("+1 hour", 1), ("+1 day", 24), ("+7 days", 168)] {
+                if ui
+                    .add_enabled(!self.playing && !manual, egui::Button::new(label))
+                    .clicked()
+                {
+                    self.files.supersede();
+                    self.message = tank
+                        .schedule(hours)
+                        .err()
+                        .map(|error| Err(error.to_string()));
+                    ctx.request_repaint();
                 }
+            }
+            if compact {
+                ui.end_row();
+            } else {
                 ui.separator();
-                let label = if self.playing { "Pause" } else { "Play" };
-                if ui.add_enabled(!manual, egui::Button::new(label)).clicked() {
-                    self.files.supersede();
-                    self.playing = !self.playing;
-                    if self.playing {
-                        self.next_play = 0.0;
-                        ctx.request_repaint();
-                    } else {
-                        tank.cancel();
-                    }
-                }
-                let previous_speed = self.speed;
-                choose(
-                    ui,
-                    "speed",
-                    "Speed",
-                    &mut self.speed,
-                    &SPEEDS.map(|(hours, _)| hours),
-                    |hours| {
-                        SPEEDS
-                            .iter()
-                            .find(|(speed, _)| *speed == hours)
-                            .unwrap()
-                            .1
-                            .into()
-                    },
-                );
-                if self.speed != previous_speed {
-                    self.files.supersede();
-                }
-                if manual && ui.button("Stop step").clicked() {
-                    self.files.supersede();
+            }
+            let label = if self.playing { "Pause" } else { "Play" };
+            if ui.add_enabled(!manual, egui::Button::new(label)).clicked() {
+                self.files.supersede();
+                self.playing = !self.playing;
+                if self.playing {
+                    self.next_play = 0.0;
+                    ctx.request_repaint();
+                } else {
                     tank.cancel();
                 }
-                if tank.remaining() > 0 {
-                    ui.spinner();
-                    ui.label(format!("Running · {} h remaining", tank.remaining()));
-                } else {
-                    ui.label(if self.playing { "Playing" } else { "Paused" });
-                }
-            });
-            ui.add_space(5.0);
+            }
+            let previous_speed = self.speed;
+            if compact {
+                ui.label("Speed");
+            }
+            choose(
+                ui,
+                "speed",
+                if compact { "" } else { "Speed" },
+                &mut self.speed,
+                &SPEEDS.map(|(hours, _)| hours),
+                |hours| {
+                    SPEEDS
+                        .iter()
+                        .find(|(speed, _)| *speed == hours)
+                        .unwrap()
+                        .1
+                        .into()
+                },
+            );
+            if self.speed != previous_speed {
+                self.files.supersede();
+            }
+            if manual && ui.button("Stop step").clicked() {
+                self.files.supersede();
+                tank.cancel();
+            }
+            if tank.remaining() > 0 {
+                ui.spinner();
+                ui.label(format!("Running · {} h remaining", tank.remaining()));
+            } else {
+                ui.label(if self.playing { "Playing" } else { "Paused" });
+            }
         });
+        ui.add_space(5.0);
     }
 
-    fn care(&mut self, ctx: &Context) {
+    fn care(&mut self, ui: &mut Ui, narrow: bool) {
         let tank = self.tank.as_mut().unwrap();
-        egui::SidePanel::right("care")
-            .resizable(false)
-            .exact_width(262.0)
-            .show(ctx, |ui| {
-                ui.add_space(10.0);
-                ui.heading("Tank care");
-                ui.add_space(8.0);
-                choose(
-                    ui,
-                    "action",
-                    "",
-                    &mut self.action,
-                    &ActionKind::ALL,
-                    |kind| kind.label().into(),
-                );
-                ui.add_space(8.0);
-                if self.action == ActionKind::WaterChange {
-                    let sources: Vec<String> = tank.sources().map(str::to_owned).collect();
-                    choose(
-                        ui,
-                        "care-water",
-                        "Source water",
-                        &mut self.water_source,
-                        &sources,
-                        source_label,
-                    );
+        ui.add_space(10.0);
+        ui.heading("Tank care");
+        ui.add_space(8.0);
+        choose(
+            ui,
+            "action",
+            "",
+            &mut self.action,
+            &ActionKind::ALL,
+            |kind| kind.label().into(),
+        );
+        ui.add_space(8.0);
+        if self.action == ActionKind::WaterChange {
+            let sources: Vec<String> = tank.sources().map(str::to_owned).collect();
+            choose(
+                ui,
+                "care-water",
+                "Source water",
+                &mut self.water_source,
+                &sources,
+                source_label,
+            );
+        }
+        if self.action == ActionKind::Aeration {
+            ui.checkbox(&mut self.aeration, "Enabled");
+        }
+        let (field, _, range) = self.action.field();
+        let value = &mut self.values[self.action as usize];
+        ui.label(field);
+        ui.add(
+            egui::TextEdit::singleline(value)
+                .desired_width(150.0)
+                .min_size(egui::vec2(0.0, if narrow { TOUCH_SIZE } else { 0.0 }))
+                .char_limit(32),
+        );
+        ui.weak(range);
+        ui.add_space(7.0);
+        if ui.button("Queue action").clicked() {
+            self.files.supersede();
+            let result = self
+                .action
+                .build(value, &self.water_source, self.aeration)
+                .and_then(|action| tank.queue(action));
+            self.message =
+                Some(result.map(|()| format!("{} queued for the next hour.", self.action.label())));
+        }
+    }
+
+    fn message(&mut self, ui: &mut Ui) {
+        let Some(message) = &self.message else { return };
+        let dismissed = ui
+            .horizontal_wrapped(|ui| {
+                match message {
+                    Ok(text) => ui.colored_label(ACCENT, text),
+                    Err(error) => ui.colored_label(ERROR, error),
+                };
+                ui.button("Dismiss").clicked()
+            })
+            .inner;
+        if dismissed {
+            self.message = None;
+        }
+    }
+
+    fn tabs(&mut self, ui: &mut Ui, compact: bool, selected: Tab) {
+        ui.horizontal_wrapped(|ui| {
+            for (tab, label) in [
+                (Tab::Readings, "Overview"),
+                (Tab::History, "History"),
+                (Tab::Events, "Events"),
+                (Tab::Care, "Tank care"),
+            ] {
+                if (tab != Tab::Care || compact)
+                    && ui
+                        .add(egui::Button::selectable(selected == tab, label))
+                        .clicked()
+                {
+                    self.tab = tab;
+                    self.controls_open = false;
                 }
-                if self.action == ActionKind::Aeration {
-                    ui.checkbox(&mut self.aeration, "Enabled");
-                }
-                let (field, _, range) = self.action.field();
-                let value = &mut self.values[self.action as usize];
-                ui.label(field);
-                ui.add(
-                    egui::TextEdit::singleline(value)
-                        .desired_width(150.0)
-                        .char_limit(32),
-                );
-                ui.weak(range);
-                ui.add_space(7.0);
-                if ui.button("Queue action").clicked() {
-                    self.files.supersede();
-                    let result = self
-                        .action
-                        .build(value, &self.water_source, self.aeration)
-                        .and_then(|action| tank.queue(action));
-                    self.message =
-                        Some(result.map(|()| {
-                            format!("{} queued for the next hour.", self.action.label())
-                        }));
-                }
-                if let Some(message) = &self.message {
-                    ui.add_space(7.0);
-                    show_message(ui, message);
-                }
-            });
+            }
+        });
+        ui.separator();
     }
 }
 
 impl eframe::App for BrowserApp {
     fn update(&mut self, ctx: &Context, _frame: &mut eframe::Frame) {
+        let viewport = ctx.content_rect();
+        let compact = viewport.width() < NARROW_WIDTH || viewport.height() < SHORT_HEIGHT;
+        // Keep a scrollable viewport even when the tab row wraps at high magnification.
+        let inline_tabs = viewport.height() < 200.0;
+        let desktop_size = egui::Spacing::default().interact_size;
+        let control_size = if compact {
+            egui::Vec2::splat(TOUCH_SIZE)
+        } else {
+            desktop_size
+        };
+        if ctx.style().spacing.interact_size != control_size {
+            ctx.style_mut(|style| {
+                style.spacing.interact_size = control_size;
+                let defaults = egui::Style::default();
+                for kind in [egui::TextStyle::Body, egui::TextStyle::Button] {
+                    let mut font = defaults.text_styles[&kind].clone();
+                    if compact {
+                        font.size = 14.0;
+                    }
+                    style.text_styles.insert(kind, font);
+                }
+            });
+        }
         ctx.options_mut(|options| options.screen_reader = self.speech.checked());
         if !self.show_setup {
             self.advance(ctx);
         }
-        self.header(ctx);
+        if !compact {
+            egui::TopBottomPanel::top("header").show(ctx, |ui| self.header(ui, false));
+        }
         if self.show_setup {
             egui::CentralPanel::default().show(ctx, |ui| {
-                egui::ScrollArea::vertical().show(ui, |ui| {
-                    ui.set_max_width(560.0);
-                    ui.add_space(15.0);
-                    ui.heading("Set up your tank");
-                    ui.add_space(10.0);
-                    self.setup.show(ui, &mut self.message);
-                    ui.add_space(10.0);
-                    ui.horizontal(|ui| {
-                        let label = if self.tank.is_some() {
-                            "Replace tank"
-                        } else {
-                            "Start tank"
-                        };
-                        if ui
-                            .button(RichText::new(label).strong().color(ACCENT))
-                            .clicked()
-                        {
-                            self.files.supersede();
-                            match self.setup.start() {
-                                Ok(tank) => self.open(tank),
-                                Err(error) => self.message = Some(Err(error)),
+                egui::ScrollArea::vertical()
+                    .auto_shrink([false, true])
+                    .show(ui, |ui| {
+                        if compact {
+                            self.header(ui, false);
+                        }
+                        ui.set_max_width(560.0);
+                        ui.add_space(15.0);
+                        ui.heading("Set up your tank");
+                        ui.add_space(10.0);
+                        self.setup.show(ui, &mut self.message, compact);
+                        ui.add_space(10.0);
+                        ui.horizontal_wrapped(|ui| {
+                            let label = if self.tank.is_some() {
+                                "Replace tank"
+                            } else {
+                                "Start tank"
+                            };
+                            if ui
+                                .button(RichText::new(label).strong().color(ACCENT))
+                                .clicked()
+                            {
+                                self.files.supersede();
+                                match self.setup.start() {
+                                    Ok(tank) => self.open(tank),
+                                    Err(error) => self.message = Some(Err(error)),
+                                }
                             }
-                        }
-                        if self.tank.is_some() && ui.button("Back to tank").clicked() {
-                            self.files.supersede();
-                            self.show_setup = false;
-                            self.message = None;
-                        }
+                            if self.tank.is_some() && ui.button("Back to tank").clicked() {
+                                self.files.supersede();
+                                self.show_setup = false;
+                                self.message = None;
+                            }
+                        });
+                        self.message(ui);
                     });
-                    if let Some(message) = &self.message {
-                        show_message(ui, message);
-                    }
-                });
             });
         } else {
-            self.controls(ctx);
-            self.care(ctx);
-            let tank = self.tank.as_ref().unwrap();
+            if !compact {
+                egui::TopBottomPanel::top("time").show(ctx, |ui| self.controls(ui, false));
+                egui::SidePanel::right("care")
+                    .resizable(false)
+                    .exact_width(262.0)
+                    .show(ctx, |ui| {
+                        egui::ScrollArea::vertical().show(ui, |ui| {
+                            self.care(ui, false);
+                            self.message(ui);
+                        });
+                    });
+            }
             egui::CentralPanel::default().show(ctx, |ui| {
-                ui.horizontal(|ui| {
-                    ui.selectable_value(&mut self.tab, Tab::Readings, "Overview");
-                    ui.selectable_value(&mut self.tab, Tab::History, "History");
-                    ui.selectable_value(&mut self.tab, Tab::Events, "Events");
-                });
-                ui.separator();
+                let visible_tab = |tab| {
+                    if !compact && tab == Tab::Care {
+                        Tab::Readings
+                    } else {
+                        tab
+                    }
+                };
+                if !inline_tabs {
+                    self.tabs(ui, compact, visible_tab(self.tab));
+                }
                 egui::ScrollArea::vertical()
-                    .id_salt("tank-content")
-                    .show(ui, |ui| match self.tab {
-                        Tab::Readings => readings::overview(ui, tank.snapshot()),
-                        Tab::History => readings::history(ui, tank.history()),
-                        Tab::Events => readings::events(ui, tank.events()),
+                    .id_salt((compact, visible_tab(self.tab)))
+                    .auto_shrink([!compact, true])
+                    .show(ui, |ui| {
+                        if inline_tabs {
+                            self.tabs(ui, compact, visible_tab(self.tab));
+                        }
+                        if compact {
+                            let clock = clock_text(self.tank.as_ref().unwrap().snapshot());
+                            ui.toggle_value(
+                                &mut self.controls_open,
+                                format!("Tank controls · {clock}"),
+                            );
+                            if self.controls_open {
+                                self.header(ui, true);
+                                self.controls(ui, true);
+                            }
+                            self.message(ui);
+                        }
+                        if !self.show_setup {
+                            let tank = self.tank.as_ref().unwrap();
+                            match visible_tab(self.tab) {
+                                Tab::Readings => readings::overview(ui, tank.snapshot()),
+                                Tab::History => readings::history(ui, tank.history(), compact),
+                                Tab::Events => readings::events(ui, tank.events()),
+                                Tab::Care => self.care(ui, true),
+                            }
+                        }
                     });
             });
         }
@@ -413,9 +542,15 @@ impl Setup {
         Tank::start(self.scenario, seed, self.options.clone())
     }
 
-    fn show(&mut self, ui: &mut Ui, message: &mut Option<Result<String, String>>) {
+    fn show(&mut self, ui: &mut Ui, message: &mut Option<Result<String, String>>, narrow: bool) {
+        let column_width = if narrow {
+            ((ui.available_width() - 18.0) / 2.0).clamp(1.0, 154.0)
+        } else {
+            f32::INFINITY
+        };
         egui::Grid::new("setup-fields")
             .num_columns(2)
+            .max_col_width(column_width)
             .spacing([18.0, 8.0])
             .show(ui, |ui| {
                 let previous = self.scenario;
@@ -462,7 +597,8 @@ impl Setup {
                 ui.label("Seed");
                 ui.add(
                     egui::TextEdit::singleline(&mut self.seed)
-                        .desired_width(192.0)
+                        .desired_width(if narrow { 154.0 } else { 192.0 })
+                        .min_size(egui::vec2(0.0, if narrow { TOUCH_SIZE } else { 0.0 }))
                         .char_limit(24),
                 );
                 ui.end_row();
@@ -525,7 +661,7 @@ impl Setup {
                 );
 
                 ui.label("Equipment");
-                ui.horizontal(|ui| {
+                ui.horizontal_wrapped(|ui| {
                     ui.checkbox(options.filter_enabled.get_or_insert(true), "Filter");
                     ui.checkbox(options.aeration_enabled.get_or_insert(false), "Aeration");
                 });
@@ -582,13 +718,6 @@ fn choose<T: Clone + PartialEq>(
 
 fn source_label(id: impl AsRef<str>) -> String {
     id.as_ref().replace('_', " ")
-}
-
-fn show_message(ui: &mut Ui, message: &Result<String, String>) {
-    match message {
-        Ok(text) => ui.colored_label(ACCENT, text),
-        Err(error) => ui.colored_label(ERROR, error),
-    };
 }
 
 fn clock_text(view: &TankSnapshot) -> String {
