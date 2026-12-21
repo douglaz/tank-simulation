@@ -118,14 +118,14 @@ pub(super) struct Resolved {
     pub configurations: Vec<Configuration>,
 }
 
-#[derive(Clone, Serialize)]
+#[derive(Serialize)]
 pub(super) struct ResolvedAction {
     pub at_hour: u32,
     pub every_hours: Option<u32>,
     pub action: PlayerAction,
 }
 
-#[derive(Clone, Serialize)]
+#[derive(Serialize)]
 pub(super) struct Perturbation {
     pub parameter: String,
     pub baseline: f64,
@@ -146,16 +146,14 @@ pub(super) struct Configuration {
 impl Manifest {
     pub fn read(path: &Path) -> Result<Self, Box<dyn std::error::Error>> {
         let contents = std::fs::read_to_string(path)?;
-        Ok(
-            if path
-                .extension()
-                .is_some_and(|extension| extension == "json")
-            {
-                serde_json::from_str(&contents)?
-            } else {
-                toml::from_str(&contents)?
-            },
-        )
+        if path
+            .extension()
+            .is_some_and(|extension| extension == "json")
+        {
+            Ok(serde_json::from_str(&contents)?)
+        } else {
+            Ok(toml::from_str(&contents)?)
+        }
     }
 
     pub(super) fn resolve(self) -> Result<Resolved, ManifestError> {
@@ -342,7 +340,9 @@ impl Manifest {
         parameters: &Values,
         duration: u32,
     ) -> Result<Vec<ResolvedAction>, ManifestError> {
-        self.actions.iter().map(|schedule| {
+        let mut actions = Vec::with_capacity(self.actions.len());
+        for schedule in &self.actions {
+            let at_hour = schedule.at_hour;
             let mut every_hours = schedule.every_hours;
             let action = match &schedule.action {
                 Action::Tank(action) => action.clone(),
@@ -351,27 +351,56 @@ impl Manifest {
                 },
                 Action::Parameterized(ParameterizedAction::WaterChange) => {
                     if every_hours.is_some() {
-                        return Err(ManifestError("water_change uses water_change_interval_hours instead of every_hours".into()));
+                        return Err(ManifestError(
+                            "water_change uses water_change_interval_hours instead of every_hours"
+                                .into(),
+                        ));
                     }
-                    every_hours = Some(find("water_change_interval_hours")?.schedule_value(parameters)? as u32);
+                    let interval =
+                        find("water_change_interval_hours")?.schedule_value(parameters)?;
+                    every_hours = Some(interval as u32);
+                    let source_profile_id = match parameters
+                        .get("source_water_profile_id")
+                        .and_then(serde_json::Value::as_str)
+                    {
+                        Some(id) => id.to_owned(),
+                        None => {
+                            tank_data::load_scenario(&self.scenario)
+                                .map_err(|error| ManifestError(error.to_string()))?
+                                .source_water_id
+                        }
+                    };
                     PlayerAction::WaterChangePercent {
                         percent: find("water_change_percent")?.schedule_value(parameters)?,
-                        source_profile_id: parameters.get("source_water_profile_id").and_then(serde_json::Value::as_str).map(str::to_owned)
-                            .unwrap_or(tank_data::load_scenario(&self.scenario).map_err(|error| ManifestError(error.to_string()))?.source_water_id),
+                        source_profile_id,
                     }
                 }
             };
-            if schedule.at_hour >= duration || every_hours == Some(0) {
-                return Err(ManifestError(format!("invalid action schedule at hour {}", schedule.at_hour)));
+            if at_hour >= duration || every_hours == Some(0) {
+                return Err(ManifestError(format!(
+                    "invalid action schedule at hour {at_hour}"
+                )));
             }
-            if let PlayerAction::WaterChangePercent { source_profile_id, .. } = &action {
+            if let PlayerAction::WaterChangePercent {
+                source_profile_id, ..
+            } = &action
+            {
                 if !state.source_water_catalog.contains_key(source_profile_id) {
-                    return Err(ManifestError(format!("unknown water change source {source_profile_id:?}")));
+                    return Err(ManifestError(format!(
+                        "unknown water change source {source_profile_id:?}"
+                    )));
                 }
             }
-            action.validate().map_err(|error| ManifestError(format!("action at hour {}: {error}", schedule.at_hour)))?;
-            Ok(ResolvedAction { at_hour: schedule.at_hour, every_hours, action })
-        }).collect()
+            action
+                .validate()
+                .map_err(|error| ManifestError(format!("action at hour {at_hour}: {error}")))?;
+            actions.push(ResolvedAction {
+                at_hour,
+                every_hours,
+                action,
+            });
+        }
+        Ok(actions)
     }
 }
 
