@@ -66,7 +66,6 @@ pub struct WaterState {
     pub bicarbonate_mg_total: f64,
     pub chloride_mg_total: f64,
     pub sulfate_mg_total: f64,
-    #[serde(default = "default_ph")]
     pub ph: f64,
 }
 

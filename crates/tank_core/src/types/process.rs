@@ -48,7 +48,6 @@ pub fn legacy_total_param_to_mg_per_m2(value: f64) -> f64 {
 /// Runtime process parameters for heat-transfer coefficients and later chemistry systems.
 /// Stored in `TankState` for deterministic continuation.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
-#[serde(default)]
 pub struct ProcessParams {
     /// Reserved: not yet wired into the nitrogen cycle. The decomposer and
     /// nitrifier guild rates (`decomposer_vmax_per_hour`, `aob_vmax_*`, etc.)
@@ -84,11 +83,9 @@ pub struct ProcessParams {
     /// Decomposer DOC half-saturation constant (mg C / L).
     /// Monod-style: limitation = [DOC] / ([DOC] + K_s).
     /// Literature range: 1–10 mg C/L.
-    #[serde(alias = "decomposer_k_doc_mg")]
     pub decomposer_k_doc_mg_c_per_l: f64,
     /// Decomposer dissolved-oxygen half-saturation constant (mg O₂ / L).
     /// Literature range: 0.3–1.0 mg O₂/L.
-    #[serde(alias = "decomposer_k_do_mg")]
     pub decomposer_k_do_mg_per_l: f64,
     /// Growth yield of decomposer biomass per g DOC consumed.
     pub decomposer_growth_yield: f64,
@@ -100,11 +97,9 @@ pub struct ProcessParams {
     pub aob_vmax_mg_n_per_g_per_hour: f64,
     /// AOB total-ammonia-nitrogen half-saturation constant (mg N / L).
     /// Literature range: 0.5–2.0 mg N/L.
-    #[serde(alias = "aob_k_tan_mg")]
     pub aob_k_tan_mg_n_per_l: f64,
     /// AOB dissolved-oxygen half-saturation constant (mg O₂ / L).
     /// Literature range: 0.3–1.0 mg O₂/L.
-    #[serde(alias = "aob_k_do_mg")]
     pub aob_k_do_mg_per_l: f64,
     /// AOB growth yield (g biomass per mg N oxidized).
     pub aob_growth_yield: f64,
@@ -115,12 +110,10 @@ pub struct ProcessParams {
     pub nob_vmax_mg_n_per_g_per_hour: f64,
     /// NOB nitrite half-saturation constant (mg N / L).
     /// Literature range: 0.2–1.0 mg N/L.
-    #[serde(alias = "nob_k_nitrite_mg")]
     pub nob_k_nitrite_mg_n_per_l: f64,
     /// NOB dissolved-oxygen half-saturation constant (mg O₂ / L).
     /// NOB are more DO-sensitive than AOB; K_s(DO) >= AOB K_s(DO).
     /// Literature range: 0.5–1.5 mg O₂/L.
-    #[serde(alias = "nob_k_do_mg")]
     pub nob_k_do_mg_per_l: f64,
     /// NOB growth yield (g biomass per mg N oxidized).
     pub nob_growth_yield: f64,
@@ -132,11 +125,9 @@ pub struct ProcessParams {
     /// Comammox TAN half-saturation constant (mg N / L).
     /// Comammox has a lower K_s(TAN) than AOB (competitive advantage at low ammonia).
     /// Literature range: 0.05–0.5 mg N/L.
-    #[serde(alias = "comammox_k_tan_mg")]
     pub comammox_k_tan_mg_n_per_l: f64,
     /// Comammox dissolved-oxygen half-saturation constant (mg O₂ / L).
     /// Literature range: 0.3–1.0 mg O₂/L.
-    #[serde(alias = "comammox_k_do_mg")]
     pub comammox_k_do_mg_per_l: f64,
     /// Comammox growth yield (g biomass per mg N oxidized).
     pub comammox_growth_yield: f64,
@@ -148,33 +139,28 @@ pub struct ProcessParams {
     /// Represents the potential rate at saturating NO₃ and DOC concentrations
     /// in fully mature substrate. Literature range: 0.01–0.5 mg N/L/h for
     /// freshwater sediments.
-    #[serde(default = "crate::types::process::default_denitrification_vmax_mg_n_per_l_per_hour")]
     pub denitrification_vmax_mg_n_per_l_per_hour: f64,
 
     /// Nitrate half-saturation constant for denitrification (mg N / L).
     /// Monod-style: limitation = [NO₃] / ([NO₃] + K_s).
     /// Literature range: 0.5–5.0 mg N/L for freshwater denitrifiers.
-    #[serde(default = "crate::types::process::default_denitrification_k_no3_mg_n_per_l")]
     pub denitrification_k_no3_mg_n_per_l: f64,
 
     /// DOC half-saturation constant for denitrification (mg C / L).
     /// Monod-style: limitation = [DOC] / ([DOC] + K_s).
     /// Literature range: 1.0–10.0 mg C/L.
-    #[serde(default = "crate::types::process::default_denitrification_k_doc_mg_c_per_l")]
     pub denitrification_k_doc_mg_c_per_l: f64,
 
     /// Pore-water mixing factor: fraction of water-column concentration that
     /// reaches suboxic pore water via diffusion and advection.
     /// Range: 0.0 (no mixing) to 1.0 (perfect equilibrium).
     /// Typical: 0.3–0.7 for aquarium substrate with moderate flow.
-    #[serde(default = "crate::types::process::default_denitrification_pore_water_mixing_factor")]
     pub denitrification_pore_water_mixing_factor: f64,
 
     /// Time constant for denitrifier activity maturation (days).
     /// The denitrifier activity index ramps from near-zero to 1.0 over
     /// this many days. Reflects the establishment of an anaerobic microbial
     /// community in the suboxic zone.
-    #[serde(default = "crate::types::process::default_denitrification_activity_maturation_days")]
     pub denitrification_activity_maturation_days: f64,
 
     // -- Root-zone oxygenation (radial oxygen loss) --
@@ -189,7 +175,6 @@ pub struct ProcessParams {
     ///
     /// Literature: ROL varies widely (0.01–0.5 cm/g depending on species);
     /// 0.15 cm/g is a moderate default for mixed planted-tank rosettes.
-    #[serde(default = "crate::types::process::default_rol_rate_cm_per_g")]
     pub rol_rate_cm_per_g: f64,
 
     // -- Biofilter carrying capacity --
@@ -197,7 +182,6 @@ pub struct ProcessParams {
     /// Multiplied by habitat area, flow, and oxygen exposure to compute
     /// the biofilter carrying capacity for nitrifying bacteria.
     /// Default 2.5e-4 g/cm² ≈ 0.5 g on the default 2000 cm² filter media.
-    #[serde(default = "default_nitrifier_base_density_g_per_cm2")]
     pub nitrifier_base_density_g_per_cm2: f64,
 
     // -- Stoichiometric constants --
@@ -239,12 +223,10 @@ pub struct ProcessParams {
     /// (TAN + NO3⁻) limitation of algae growth, in mg N / L.
     /// Algae growth reaches half its nutrient-unlimited rate at this
     /// concentration.  Typical freshwater range: 0.05–0.5 mg N/L.
-    #[serde(alias = "algae_half_saturation_n_mg_total")]
     pub algae_half_saturation_n_mg_n_per_l: f64,
     /// Monod half-saturation constant for dissolved phosphorus (PO₄³⁻)
     /// limitation of algae growth, in mg P / L.
     /// Typical freshwater range: 0.005–0.05 mg P/L.
-    #[serde(alias = "algae_half_saturation_p_mg_total")]
     pub algae_half_saturation_p_mg_p_per_l: f64,
     pub algae_light_half_saturation: f64,
     pub algae_temp_optimum_c: f64,
@@ -256,16 +238,12 @@ pub struct ProcessParams {
     // -- Light attenuation (Beer-Lambert) --
     /// Base extinction coefficient for pure water (1/cm).
     /// Pure freshwater PAR: ~0.04/m = 0.0004/cm.
-    #[serde(default = "default_base_extinction_coeff_per_cm")]
     pub base_extinction_coeff_per_cm: f64,
     /// Specific extinction coefficient for suspended algae (1/cm per g/L).
-    #[serde(default = "default_algae_extinction_coeff")]
     pub algae_extinction_coeff_per_cm_per_g_l: f64,
     /// Specific extinction coefficient for dissolved organic carbon (1/cm per mg C/L).
-    #[serde(default = "default_doc_extinction_coeff")]
     pub doc_extinction_coeff_per_cm_per_mg_c_l: f64,
     /// Specific extinction coefficient for fine detritus (1/cm per g/L).
-    #[serde(default = "default_detritus_extinction_coeff")]
     pub detritus_extinction_coeff_per_cm_per_g_l: f64,
 
     // -- Shrimp dynamics --
@@ -286,28 +264,23 @@ pub struct ProcessParams {
     // See docs/MASS_FLOW.md for the full consumer routing contract.
     /// Fraction of ingested organic matter that is assimilated (remainder is feces).
     /// Literature range for detritivorous shrimp: 0.4–0.7.
-    #[serde(default = "default_shrimp_assimilation_efficiency")]
     pub shrimp_assimilation_efficiency: f64,
 
     /// Of the assimilated share, fraction routed to respiration (O2 demand + DIC).
     /// Literature range: 0.6–0.8.
-    #[serde(default = "default_shrimp_respiration_fraction")]
     pub shrimp_respiration_fraction_of_assimilated: f64,
 
     /// Of the assimilated share, fraction excreted as dissolved TAN.
     /// Literature range: 0.1–0.2.
-    #[serde(default = "default_shrimp_excretion_fraction")]
     pub shrimp_excretion_fraction_of_assimilated: f64,
 
     /// Of the assimilated share, fraction retained as body reserve/growth.
     /// Derived: 1.0 - respiration_fraction - excretion_fraction.
     /// Literature range: 0.1–0.2.
-    #[serde(default = "default_shrimp_growth_fraction")]
     pub shrimp_growth_fraction_of_assimilated: f64,
 
     /// Respiratory quotient: mg O2 consumed per mg C respired.
     /// Stoichiometric value for carbohydrate oxidation ≈ 2.67 (32/12).
-    #[serde(default = "default_shrimp_o2_per_mg_c_respired")]
     pub shrimp_o2_per_mg_c_respired: f64,
 
     // -- Death routing --
@@ -317,7 +290,6 @@ pub struct ProcessParams {
     /// delete tracked N/C from the closed-system budget. The field remains
     /// serialized so a later export-aware bead can relax the invariant without
     /// another schema change. See docs/MASS_FLOW.md under Mortality, hatch and stage transitions.
-    #[serde(default = "default_death_biomass_to_detritus_fraction")]
     pub death_biomass_to_detritus_fraction: f64,
 
     // -- Microfauna turnover --
@@ -332,20 +304,16 @@ pub struct ProcessParams {
     // Microfauna are index-based so the retained share accumulates in a
     // lightweight reserve_g pool rather than discrete biomass.
     /// Fraction of ingested organic matter that is assimilated (remainder is feces).
-    #[serde(default = "default_microfauna_assimilation_efficiency")]
     pub microfauna_assimilation_efficiency: f64,
 
     /// Of the assimilated share, fraction routed to respiration (O2 demand + DIC).
-    #[serde(default = "default_microfauna_respiration_fraction")]
     pub microfauna_respiration_fraction_of_assimilated: f64,
 
     /// Of the assimilated share, fraction excreted as dissolved TAN + DOC.
-    #[serde(default = "default_microfauna_excretion_fraction")]
     pub microfauna_excretion_fraction_of_assimilated: f64,
 
     /// Of the assimilated share, fraction retained as microfauna reserve.
     /// Derived: 1.0 - respiration_fraction - excretion_fraction.
-    #[serde(default = "default_microfauna_growth_fraction")]
     pub microfauna_growth_fraction_of_assimilated: f64,
 }
 

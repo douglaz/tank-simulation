@@ -15,7 +15,6 @@ pub struct HeaterState {
     pub max_watts: f64,
     pub efficiency: f64,
     /// Last computed heater output in watts (0.0 when off or above setpoint).
-    #[serde(default)]
     pub last_output_w: f64,
 }
 
@@ -26,7 +25,6 @@ pub struct FilterHardware {
     /// 1.0 is freshly cleaned media; lower values indicate detritus-driven fouling.
     pub cleanliness_index: f64,
     /// Configurable biological media surface area (cm²) for habitat registry.
-    #[serde(default = "default_filter_media_area_cm2")]
     pub media_area_cm2: f64,
 }
 
@@ -75,10 +73,6 @@ impl Default for HeaterState {
 }
 
 const DEFAULT_FILTER_MEDIA_AREA_CM2: f64 = 2000.0;
-
-fn default_filter_media_area_cm2() -> f64 {
-    DEFAULT_FILTER_MEDIA_AREA_CM2
-}
 
 impl Default for FilterHardware {
     fn default() -> Self {

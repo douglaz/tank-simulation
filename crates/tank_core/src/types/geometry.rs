@@ -10,10 +10,8 @@ pub struct TankGeometry {
     pub fill_height_cm: f64,
     pub glass_thickness_mm: f64,
     pub open_top: bool,
-    #[serde(default = "default_lid_exchange_factor")]
     pub lid_exchange_factor: f64,
     /// Configurable hardscape surface area (rocks, driftwood) in cm².
-    #[serde(default)]
     pub hardscape_area_cm2: f64,
 }
 
@@ -105,8 +103,4 @@ impl Default for TankGeometry {
             hardscape_area_cm2: 0.0,
         }
     }
-}
-
-fn default_lid_exchange_factor() -> f64 {
-    DEFAULT_LID_EXCHANGE_FACTOR
 }
