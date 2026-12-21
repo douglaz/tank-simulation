@@ -167,106 +167,98 @@ fn siphon_detritus_reduces_cycling_pressure() -> Result<(), tank_core::SimError>
     Ok(())
 }
 
-/// Verify that when DO is very scarce, combined AOB + comammox oxidation is
-/// capped by the shared O2 budget and never exceeds available DO.
 #[test]
-fn limiter_shared_do_budget() -> Result<(), tank_core::SimError> {
+fn ammonia_oxidizers_share_limiting_budgets_in_proportion_to_demand() {
+    use tank_core::systems::nitrogen_cycle::step_nitrogen_cycle;
+
     let mut state = TankState::new(SimSeed(9400));
-    let vol = state.geometry.water_volume_l();
+    state.water.temperature_c = 28.0;
+    state.water.ph = 7.5;
+    state.hardware.filter.enabled = true;
+    state.hardware.filter.flow_lph = state.geometry.water_volume_l();
+    state.filter_state.clogging_index = 0.0;
+    state.microbe.decomposer_biomass_g = 0.0;
+    state.microbe.nitrite_oxidizer_biomass_g = 0.0;
+    state.microbe.ammonia_oxidizer_biomass_g = 0.004;
+    state.microbe.comammox_biomass_g = 0.003;
+    state.water.nitrite_mg_n_total = 0.0;
+    state.water.nitrate_mg_n_total = 0.0;
 
-    // Plenty of TAN substrate
-    state.water.ammonia_total_mg_n_total = 10.0 * vol;
-    // Very small DO pool — only enough for ~0.5 mg N total nitrification
-    // 0.5 mg N via AOB path costs 0.5 * 3.43 = 1.715 mg O2
-    // 0.5 mg N via comammox costs 0.5 * 4.57 = 2.285 mg O2
-    state.water.dissolved_oxygen_mg_total = 2.0; // tiny budget
+    let params = &state.process_params;
+    let aob_o2_cost = 3.43;
+    let comammox_o2_cost = params.o2_per_mg_n_nitrified;
+    let alk_cost = params.alkalinity_meq_per_mg_n_nitrified;
 
-    // Large biomass to ensure kinetic potential exceeds DO budget
-    state.microbe.ammonia_oxidizer_biomass_g = 0.005;
-    state.microbe.comammox_biomass_g = 0.005;
-    state.microbe.nitrite_oxidizer_biomass_g = 0.00125;
-    state.filter_state.biofilter_maturity_index = 0.8;
+    for (limiter, tan, oxygen, alkalinity) in [
+        ("oxygen", 10.0, 2.0, 10.0),
+        ("TAN", 0.2, 20.0, 10.0),
+        ("alkalinity", 10.0, 20.0, 0.03),
+    ] {
+        let demand = |max_rate, k_tan, k_oxygen| {
+            max_rate * tan / (tan + k_tan) * oxygen / (oxygen + k_oxygen)
+        };
+        let aob_demand = demand(
+            params.aob_vmax_mg_n_per_g_per_hour * state.microbe.ammonia_oxidizer_biomass_g,
+            params.aob_k_tan_mg,
+            params.aob_k_do_mg,
+        );
+        let comammox_demand = demand(
+            params.aob_vmax_mg_n_per_g_per_hour
+                * params.comammox_vmax_fraction
+                * state.microbe.comammox_biomass_g,
+            params.comammox_k_tan_mg,
+            params.comammox_k_do_mg,
+        );
+        let total_demand = aob_demand + comammox_demand;
+        let aob_fraction = aob_demand / total_demand;
+        let oxygen_cost = aob_fraction * aob_o2_cost + (1.0 - aob_fraction) * comammox_o2_cost;
+        let (tan_capacity, oxygen_capacity, alk_capacity) =
+            (tan, oxygen / oxygen_cost, alkalinity / alk_cost);
+        let (expected_n, other_capacity) = match limiter {
+            "oxygen" => (oxygen_capacity, tan_capacity.min(alk_capacity)),
+            "TAN" => (tan_capacity, oxygen_capacity.min(alk_capacity)),
+            "alkalinity" => (alk_capacity, tan_capacity.min(oxygen_capacity)),
+            _ => unreachable!(),
+        };
+        assert!(
+            expected_n < total_demand.min(other_capacity),
+            "{limiter} fixture"
+        );
 
-    // Disable reaeration so DO is not replenished
-    state.process_params.reaeration_kla_base = 0.0;
-    state.process_params.aeration_kla_boost = 0.0;
+        let mut limited = state.clone();
+        limited.water.ammonia_total_mg_n_total = tan;
+        limited.water.dissolved_oxygen_mg_total = oxygen;
+        limited.water.alkalinity_meq_total = alkalinity;
+        step_nitrogen_cycle(&mut limited);
 
-    let do_before = state.water.dissolved_oxygen_mg_total;
-
-    let mut engine = Engine::from_parts(state, vec![]);
-    engine.step_hours(1)?;
-
-    let s = engine.full_state();
-    assert!(
-        s.water.dissolved_oxygen_mg_total >= 0.0,
-        "DO must remain non-negative, got {}",
-        s.water.dissolved_oxygen_mg_total
-    );
-
-    // Total N consumed from TAN should be limited by the small DO pool
-    let tan_consumed = 10.0 * vol - s.water.ammonia_total_mg_n_total;
-    // Maximum possible from 2 mg O2: 2.0/3.43 ≈ 0.58 mg N (if all went to AOB)
-    // or 2.0/4.57 ≈ 0.44 mg N (if all went to comammox)
-    // Either way, total O2 consumed must not exceed the starting budget
-    let o2_consumed = do_before - s.water.dissolved_oxygen_mg_total;
-    assert!(
-        o2_consumed <= do_before + 1e-9,
-        "O2 consumed ({o2_consumed:.6}) must not exceed initial budget ({do_before:.6})"
-    );
-    // Sanity: some nitrification did happen
-    assert!(
-        tan_consumed > 0.0,
-        "Some TAN should be consumed even with limited DO"
-    );
-
-    Ok(())
-}
-
-/// Verify that when alkalinity is nearly exhausted, nitrification is limited
-/// to the supported fraction and alkalinity cannot go negative.
-#[test]
-fn limiter_low_alkalinity_caps_nitrification() -> Result<(), tank_core::SimError> {
-    let mut state = TankState::new(SimSeed(9500));
-    let vol = state.geometry.water_volume_l();
-
-    // Plenty of TAN and DO
-    state.water.ammonia_total_mg_n_total = 10.0 * vol;
-    state.water.dissolved_oxygen_mg_total = 50.0 * vol;
-    // Very low alkalinity: only enough for ~1 mg N at 0.1428 meq/mg N
-    state.water.alkalinity_meq_total = 0.15; // supports ~1.05 mg N total
-
-    state.microbe.ammonia_oxidizer_biomass_g = 0.0025;
-    state.microbe.comammox_biomass_g = 0.0015;
-    state.microbe.nitrite_oxidizer_biomass_g = 0.00075;
-    state.filter_state.biofilter_maturity_index = 0.8;
-
-    let alk_before = state.water.alkalinity_meq_total;
-
-    let mut engine = Engine::from_parts(state, vec![]);
-    engine.step_hours(1)?;
-
-    let s = engine.full_state();
-    assert!(
-        s.water.alkalinity_meq_total >= 0.0,
-        "Alkalinity must remain non-negative, got {}",
-        s.water.alkalinity_meq_total
-    );
-
-    // Total alkalinity consumed should not exceed the starting budget
-    let alk_consumed = alk_before - s.water.alkalinity_meq_total;
-    assert!(
-        alk_consumed <= alk_before + 1e-9,
-        "Alkalinity consumed ({alk_consumed:.6}) must not exceed initial budget ({alk_before:.6})"
-    );
-
-    // Some nitrification should still have occurred
-    let tan_consumed = 10.0 * vol - s.water.ammonia_total_mg_n_total;
-    assert!(
-        tan_consumed > 0.0,
-        "Some TAN should be consumed even with limited alkalinity"
-    );
-
-    Ok(())
+        let water = &limited.water;
+        let nitrite = water.nitrite_mg_n_total;
+        let nitrate = water.nitrate_mg_n_total;
+        let oxidized = nitrite + nitrate;
+        let assert_balance = |quantity, actual: f64, expected: f64| {
+            assert!(
+                (actual - expected).abs() < 1e-12,
+                "{limiter}: {quantity} was {actual}, expected {expected}"
+            );
+        };
+        assert_balance("TAN oxidation", oxidized, expected_n);
+        assert_balance("AOB fraction", nitrite / oxidized, aob_fraction);
+        assert_balance(
+            "nitrogen products",
+            oxidized,
+            tan - water.ammonia_total_mg_n_total,
+        );
+        assert_balance(
+            "oxygen debit",
+            oxygen - water.dissolved_oxygen_mg_total,
+            nitrite * aob_o2_cost + nitrate * comammox_o2_cost,
+        );
+        assert_balance(
+            "alkalinity debit",
+            alkalinity - water.alkalinity_meq_total,
+            oxidized * alk_cost,
+        );
+    }
 }
 
 /// Verify that a dirty (clogged) filter reduces nitrification rate compared
