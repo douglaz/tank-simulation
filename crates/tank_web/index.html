@@ -36,6 +36,7 @@
         await start();
         document.getElementById("speech-controls").hidden = false;
         status.hidden = true;
+        document.getElementById("tank-speech").focus();
     } catch (error) {
         status.textContent = "Tank Simulation could not start. " + error;
         console.error(error);
