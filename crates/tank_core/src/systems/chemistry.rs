@@ -598,11 +598,7 @@ pub fn step_hourly_chemistry(state: &mut TankState, light_on: bool) {
 }
 
 pub(crate) fn step_hourly_chemistry_with_exposure(state: &mut TankState, light_fraction: f64) {
-    let Some(terms) = hourly_chemistry_terms(state, light_fraction) else {
-        return;
-    };
-
-    apply_hourly_chemistry_terms(state, terms);
+    apply_hourly_chemistry(state, light_fraction);
 }
 
 pub fn step_hourly_chemistry_with_budget(state: &mut TankState, light_on: bool) -> BudgetDelta {
@@ -620,10 +616,9 @@ pub(crate) fn hourly_chemistry_budget(
     state: &mut TankState,
     light_fraction: f64,
 ) -> (BudgetDelta, Option<CarbonateBoundaryResidual>) {
-    let Some(terms) = hourly_chemistry_terms(state, light_fraction) else {
+    let Some((carbon, eq)) = apply_hourly_chemistry(state, light_fraction) else {
         return (BudgetDelta::default(), None);
     };
-    let (carbon, eq) = apply_hourly_chemistry_terms(state, terms);
     let residual = (eq.ph == CARBONATE_PH_MIN || eq.ph == CARBONATE_PH_MAX).then(|| {
         let volume_l = state.water_volume_l();
         CarbonateBoundaryResidual {
@@ -644,26 +639,16 @@ pub(crate) fn hourly_chemistry_budget(
     )
 }
 
-#[derive(Debug, Clone, Copy)]
-struct HourlyChemistryTerms {
-    respiration_dic_mg: f64,
-    photosynthesis_dic_mg: f64,
-    co2_exchange_dic_mg: f64,
-}
-
-fn hourly_chemistry_terms(state: &TankState, light_fraction: f64) -> Option<HourlyChemistryTerms> {
+fn apply_hourly_chemistry(
+    state: &mut TankState,
+    light_fraction: f64,
+) -> Option<(ElementBudget, CarbonateEquilibrium)> {
     let volume_l = state.water_volume_l();
     if volume_l <= f64::EPSILON {
         return None;
     }
 
-    // These DIC terms are an intentional atmospheric-exchange simplification:
-    // respiration adds CO2 into the lumped DIC pool and light-driven uptake
-    // removes it again, even though there is no paired organic-C store inside
-    // this hourly chemistry pass. Closed-system carbon conservation therefore
-    // only holds when these rates are zeroed unless the guard subtracts this
-    // explicit chemistry-stage source/sink budget; preset packs may opt into
-    // this open-system shortcut without disabling the rest of the tick guard.
+    // The hourly DIC fluxes are explicit sources and sinks in the carbon budget.
     let respiration_dic_mg = state
         .process_params
         .respiration_dic_rate_mg_c_per_g_per_hour
@@ -679,48 +664,30 @@ fn hourly_chemistry_terms(state: &TankState, light_fraction: f64) -> Option<Hour
         0.0
     };
 
-    // CO2 gas exchange with the atmosphere via Henry's law.
-    // Uses the same K_LA infrastructure as O2 reaeration, scaled by the
-    // diffusion-coefficient ratio (CO2/O2)^0.5 ≈ 0.91.
-    // Positive = CO2 dissolving in (current CO2 below atmospheric equilibrium).
-    // Negative = CO2 off-gassing (current CO2 above atmospheric equilibrium).
+    // A capped Euler flux moves molecular CO2 toward atmospheric equilibrium
+    // before the carbonate solver redistributes DIC.
     let co2_current_mg_c_per_l = tracked_molecular_co2_mg_c(state) / volume_l;
     let co2_eq_mg_c_per_l = co2_sat_mg_c_per_l(state.water.temperature_c);
     let k_la_co2 = compute_co2_kla(state);
-    // CO2 exchange uses a capped Euler step before carbonate re-equilibration.
     let co2_exchange_dic_mg =
         k_la_co2.min(1.0) * (co2_eq_mg_c_per_l - co2_current_mg_c_per_l) * volume_l;
 
-    Some(HourlyChemistryTerms {
-        respiration_dic_mg,
-        photosynthesis_dic_mg,
-        co2_exchange_dic_mg,
-    })
-}
-
-fn apply_hourly_chemistry_terms(
-    state: &mut TankState,
-    terms: HourlyChemistryTerms,
-) -> (ElementBudget, CarbonateEquilibrium) {
     let dic_before_mg = state.water.dissolved_inorganic_carbon_mg_c_total.max(0.0);
-    let carbon_in_mg = terms.respiration_dic_mg.max(0.0) + terms.co2_exchange_dic_mg.max(0.0);
-    let carbon_out_requested_mg =
-        terms.photosynthesis_dic_mg.max(0.0) + (-terms.co2_exchange_dic_mg).max(0.0);
+    let carbon_in_mg = respiration_dic_mg.max(0.0) + co2_exchange_dic_mg.max(0.0);
+    let carbon_out_requested_mg = photosynthesis_dic_mg.max(0.0) + (-co2_exchange_dic_mg).max(0.0);
     let carbon_out_mg = carbon_out_requested_mg.min(dic_before_mg + carbon_in_mg);
 
     state.water.dissolved_inorganic_carbon_mg_c_total =
         (dic_before_mg + carbon_in_mg - carbon_out_mg).max(0.0);
 
-    let volume_l = state.water_volume_l();
     let equilibrium = resolve_and_cache(&mut state.water, volume_l);
-
-    (
+    Some((
         ElementBudget {
             in_mg: carbon_in_mg,
             out_mg: carbon_out_mg,
         },
         equilibrium,
-    )
+    ))
 }
 
 pub(crate) fn respiring_biomass_g(state: &TankState) -> f64 {

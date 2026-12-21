@@ -210,6 +210,8 @@ fn isolated_exchange_retains_the_exponential_saturation_gap() {
         let expected = sat + (start - sat) * (-rate).exp();
         let flux = step_dissolved_oxygen_with_budget(&mut state, false);
         assert!((state.do_mg_per_l() - expected).abs() < 1e-12);
-        assert!((flux.oxygen.net_mg() - (expected - start) * volume).abs() < 1e-10);
+        let exchange_mg = (expected - start) * volume;
+        assert!((flux.oxygen.in_mg - exchange_mg.max(0.0)).abs() < 1e-10);
+        assert!((flux.oxygen.out_mg - (-exchange_mg).max(0.0)).abs() < 1e-10);
     }
 }

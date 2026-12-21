@@ -13,7 +13,7 @@ Use a new or empty output directory. Add `--threads N` after the output path to
 set the maximum number of workers. The default uses the available logical CPUs,
 limited by the number of runs. A worker advances one tank at a time. The
 [shipped studies and reports](experiments/README.md) cover replay, biofilter
-cycling, husbandry and sensitivity.
+cycling, husbandry, sensitivity, reaeration and realism proxies.
 
 ## Manifest version 1
 
@@ -55,6 +55,7 @@ expected = [0.0, 10.0]
 | `seeds` | Required nonempty list of unique nonnegative integers, or `{ base, count }` for consecutive seeds starting at `base`. The inclusive final seed must fit in a `u64`. TOML integers are limited to signed 64-bit values. |
 | `duration_days` | Required whole simulation days, 1–36,500. Each has 24 hours. |
 | `sample_every_hours` | Required positive whole hours. CSVs include hour zero and the final hour even if it falls between scheduled samples. |
+| `nitrogen_substeps` | Optional experiment setting for nitrogen timestep comparisons. Use 1, 4 or 8 substeps per hour. Omission uses the engine default of 4. Actions, snapshots and other systems stay on the hourly schedule. The setting applies to resumed forks and is recorded in the resolved manifest and report. |
 | `parameters` | Optional table of baseline overrides. Omitted settings use the scenario or schedule defaults below. |
 | `actions` | Optional array of scheduled action entries in manifest order. |
 | `replay_at_hours` | Optional list of unique whole hours from zero to the hour before the end. At the first checkpoint the runner forks the tank through a JSON save/load. It resumes the fork again at later checkpoints and compares exact save bytes at each checkpoint and ensuing hourly boundary. |
@@ -179,7 +180,7 @@ the last requested day.
 |---|---|
 | `peak_tan_mg_n_per_l` | Highest total ammonia nitrogen, mg N/L |
 | `peak_nitrite_mg_n_per_l` | Highest nitrite, mg N/L |
-| `nitrite_clearance_day` | First elapsed day (fractional) below 0.1 mg N/L after reaching that threshold. Missing for runs without a downward crossing. |
+| `nitrite_clearance_day` | First hourly reading below 0.1 mg N/L after reaching that threshold, as a fractional day. Dilution can cause the crossing and later readings can rise above the threshold again. Missing if there is no downward crossing. |
 | `final_nitrate_mg_n_per_l` | Final nitrate, mg N/L |
 | `nitrate_exposure_mg_n_day_per_l`, `nitrite_exposure_mg_n_day_per_l` | Concentration integrated as the sum of end-of-hour readings divided by 24, mg N·day/L |
 | `min_do_mg_per_l` | Minimum dissolved oxygen, mg O₂/L |

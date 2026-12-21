@@ -45,6 +45,9 @@ pub(super) fn render(resolved: &Resolved, results: &[RunResult]) -> String {
         resolved.duration_hours / 24,
         resolved.seeds.len()
     );
+    if let Some(substeps) = resolved.nitrogen_substeps {
+        writeln!(report, "Nitrogen substeps per hour: {substeps}.\n").unwrap();
+    }
     let by_config: Vec<_> = results.chunks_exact(resolved.seeds.len()).collect();
     let failures = results.iter().filter(|run| !run.passed).count();
     writeln!(

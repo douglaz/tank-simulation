@@ -22,8 +22,11 @@ fn tiny_manifest_replays_and_refuses_invalid_parameter() {
     let root = experiment_directory();
     let manifest = root.join("tiny.toml");
     let out = root.join("valid");
-    let tiny = include_str!("fixtures/experiments/tiny.toml");
-    fs::write(&manifest, tiny).unwrap();
+    let tiny = format!(
+        "nitrogen_substeps = 8\n{}",
+        include_str!("fixtures/experiments/tiny.toml")
+    );
+    fs::write(&manifest, &tiny).unwrap();
 
     let run = |manifest: &std::path::Path, out: &std::path::Path, threads: &str| {
         Command::new(env!("CARGO_BIN_EXE_tank_experiment"))
@@ -49,8 +52,11 @@ fn tiny_manifest_replays_and_refuses_invalid_parameter() {
     }
 
     let json = root.join("tiny.json");
-    let toml: toml::Value = toml::from_str(tiny).unwrap();
+    let toml: toml::Value = toml::from_str(&tiny).unwrap();
     fs::write(&json, serde_json::to_vec(&toml).unwrap()).unwrap();
+    let resolved: serde_json::Value =
+        serde_json::from_slice(&fs::read(out.join("manifest.resolved.json")).unwrap()).unwrap();
+    assert_eq!(resolved["resolved"]["inputs"]["nitrogen_substeps"], 8);
     let parallel = root.join("parallel");
     let output = run(&json, &parallel, "2");
     assert!(output.status.success(), "{output:?}");

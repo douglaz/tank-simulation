@@ -49,15 +49,7 @@ pub fn compute_o2_kla(state: &TankState) -> f64 {
 }
 
 pub fn step_dissolved_oxygen(state: &mut TankState, light_on: bool) {
-    step_dissolved_oxygen_with_exposure(state, u8::from(light_on).into());
-}
-
-pub(crate) fn step_dissolved_oxygen_with_exposure(state: &mut TankState, light_fraction: f64) {
-    let Some(terms) = dissolved_oxygen_terms(state, light_fraction) else {
-        return;
-    };
-
-    apply_dissolved_oxygen_terms(state, terms);
+    step_dissolved_oxygen_with_budget(state, light_on);
 }
 
 pub fn step_dissolved_oxygen_with_budget(state: &mut TankState, light_on: bool) -> BudgetDelta {
@@ -68,27 +60,9 @@ pub(crate) fn dissolved_oxygen_budget_with_exposure(
     state: &mut TankState,
     light_fraction: f64,
 ) -> BudgetDelta {
-    let Some(terms) = dissolved_oxygen_terms(state, light_fraction) else {
-        return BudgetDelta::default();
-    };
-
-    BudgetDelta {
-        oxygen: apply_dissolved_oxygen_terms(state, terms),
-        ..BudgetDelta::default()
-    }
-}
-
-#[derive(Debug, Clone, Copy)]
-struct DissolvedOxygenTerms {
-    reaeration_mg: f64,
-    photosynthesis_mg: f64,
-    respiration_mg: f64,
-}
-
-fn dissolved_oxygen_terms(state: &TankState, light_fraction: f64) -> Option<DissolvedOxygenTerms> {
     let volume_l = state.water_volume_l();
     if volume_l <= f64::EPSILON {
-        return None;
+        return BudgetDelta::default();
     }
 
     let do_sat_mg_l = do_sat_mg_l(state.water.temperature_c);
@@ -113,28 +87,20 @@ fn dissolved_oxygen_terms(state: &TankState, light_fraction: f64) -> Option<Diss
         0.0
     };
 
-    Some(DissolvedOxygenTerms {
-        reaeration_mg: delta_do_reaeration_mg,
-        photosynthesis_mg: photosynthetic_o2_mg,
-        respiration_mg: background_bod_mg,
-    })
-}
-
-fn apply_dissolved_oxygen_terms(
-    state: &mut TankState,
-    terms: DissolvedOxygenTerms,
-) -> ElementBudget {
     let oxygen_before_mg = state.water.dissolved_oxygen_mg_total.max(0.0);
-    let oxygen_in_mg = terms.photosynthesis_mg + terms.reaeration_mg.max(0.0);
-    let oxygen_out_candidate_mg = terms.respiration_mg + (-terms.reaeration_mg).max(0.0);
-    let oxygen_out_mg = oxygen_out_candidate_mg.min(oxygen_before_mg + oxygen_in_mg);
+    let oxygen_in_mg = photosynthetic_o2_mg + delta_do_reaeration_mg.max(0.0);
+    let oxygen_out_mg = (background_bod_mg + (-delta_do_reaeration_mg).max(0.0))
+        .min(oxygen_before_mg + oxygen_in_mg);
 
     state.water.dissolved_oxygen_mg_total =
         (oxygen_before_mg + oxygen_in_mg - oxygen_out_mg).max(0.0);
 
-    ElementBudget {
-        in_mg: oxygen_in_mg,
-        out_mg: oxygen_out_mg,
+    BudgetDelta {
+        oxygen: ElementBudget {
+            in_mg: oxygen_in_mg,
+            out_mg: oxygen_out_mg,
+        },
+        ..BudgetDelta::default()
     }
 }
 

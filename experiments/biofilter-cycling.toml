@@ -36,7 +36,7 @@ metric = "peak_nitrite_mg_n_per_l"
 
 [[metrics]]
 metric = "nitrite_clearance_day"
-# The first weekly dilution must not masquerade as clearance.
+# Keep the first downward crossing in the five-to-nine-week window.
 expected = [35.0, 63.0]
 
 [[metrics]]
