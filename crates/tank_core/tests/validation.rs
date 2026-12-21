@@ -748,3 +748,45 @@ fn overflow_sized_stock_is_rejected_before_simulation() {
     let mut engine = Engine::from_parts(state, vec![]);
     assert_eq!(engine.step_hours(1), Err(SimError::ShrimpCapacityExceeded));
 }
+
+#[test]
+fn fractional_photoperiod_supplies_a_proportional_hour_of_photosynthesis() {
+    let mut state = tank_core::TankState::new(SimSeed(32));
+    state.environment.hour_of_day = 11;
+    state.hardware.light.photoperiod_hours = 0.5;
+    let mut partial = Engine::from_parts(state.clone(), vec![]);
+    state.hardware.light.photoperiod_hours = 2.0;
+    let mut full = Engine::from_parts(state.clone(), vec![]);
+    state.hardware.light.enabled = false;
+    let mut dark = Engine::from_parts(state, vec![]);
+    for engine in [&mut partial, &mut full, &mut dark] {
+        engine.step_hours(1).unwrap();
+    }
+    let oxygen = |engine: &Engine| engine.full_state().water.dissolved_oxygen_mg_total;
+    let full_gain = oxygen(&full) - oxygen(&dark);
+    let partial_gain = oxygen(&partial) - oxygen(&dark);
+    assert!(full_gain > 0.0);
+    assert!((partial_gain / full_gain - 0.25).abs() < 1e-9);
+}
+
+#[test]
+fn sustained_cold_stress_survives_a_midday_save() {
+    let mut state = tank_core::TankState::new(SimSeed(32));
+    state.animal.adult.count = 10;
+    state.water.temperature_c = 8.0;
+    state.environment.ambient_temp_c = 8.0;
+    let mut engine = Engine::from_parts(state, vec![]);
+    engine.step_hours(12).unwrap();
+    assert!(engine.full_state().animal.hourly_cold_stress_accum > 0.0);
+    let save = tank_core::SaveFile::from_engine(&engine)
+        .to_json_pretty()
+        .unwrap();
+    let mut restored = tank_core::SaveFile::from_json(&save)
+        .unwrap()
+        .into_engine()
+        .unwrap();
+    engine.step_hours(12).unwrap();
+    restored.step_hours(12).unwrap();
+    assert_eq!(engine.full_state(), restored.full_state());
+    assert_eq!(restored.full_state().animal.hourly_cold_stress_accum, 0.0);
+}

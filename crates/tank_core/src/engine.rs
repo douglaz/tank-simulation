@@ -480,11 +480,15 @@ impl Engine {
         });
 
         // Step 5: compute light state for the current hour.
-        let light_on = self.state.hardware.light.enabled
-            && systems::light::is_light_on(
+        let light_fraction = if self.state.hardware.light.enabled {
+            systems::light::hourly_light_fraction(
                 self.state.environment.hour_of_day,
                 self.state.hardware.light.photoperiod_hours,
-            );
+            )
+        } else {
+            0.0
+        };
+        let light_on = light_fraction > 0.0;
 
         // Step 6-8: nitrogen cycle phase (feed leaching, detritus breakdown,
         // mineralization, nitrification, guild growth/decay).
@@ -589,8 +593,10 @@ impl Engine {
                 let dic_before = engine.state.water.dissolved_inorganic_carbon_mg_c_total;
                 let alkalinity_before = engine.state.water.alkalinity_meq_total;
                 let delta = if tracking {
-                    let (delta, boundary) =
-                        systems::chemistry::hourly_chemistry_budget(&mut engine.state, light_on);
+                    let (delta, boundary) = systems::chemistry::hourly_chemistry_budget(
+                        &mut engine.state,
+                        light_fraction,
+                    );
                     if let Some(residual) = boundary {
                         stage_trace.metric_with_unit(
                             "carbonate:boundary_alk_residual_meq",
@@ -620,11 +626,15 @@ impl Engine {
                     }
                     Some(delta)
                 } else {
-                    systems::chemistry::step_hourly_chemistry(&mut engine.state, light_on);
+                    systems::chemistry::step_hourly_chemistry_with_exposure(
+                        &mut engine.state,
+                        light_fraction,
+                    );
                     None
                 };
                 if stage_trace.is_enabled() {
                     stage_trace.note(format!("chemistry.light_on={light_on}"));
+                    stage_trace.note(format!("chemistry.light_fraction={light_fraction:.6}"));
                     stage_trace.note(format!("chemistry.ph.before={ph_before:.6}"));
                     stage_trace.note(format!("chemistry.ph.after={:.6}", engine.state.water.ph));
                     stage_trace.note(format!("chemistry.dic_mg_c.before={dic_before:.6}"));
@@ -656,17 +666,23 @@ impl Engine {
                     .then(|| systems::dissolved_oxygen::compute_o2_kla(&engine.state));
                 let delta = if tracking {
                     Some(
-                        systems::dissolved_oxygen::step_dissolved_oxygen_with_budget(
+                        systems::dissolved_oxygen::dissolved_oxygen_budget_with_exposure(
                             &mut engine.state,
-                            light_on,
+                            light_fraction,
                         ),
                     )
                 } else {
-                    systems::dissolved_oxygen::step_dissolved_oxygen(&mut engine.state, light_on);
+                    systems::dissolved_oxygen::step_dissolved_oxygen_with_exposure(
+                        &mut engine.state,
+                        light_fraction,
+                    );
                     None
                 };
                 if let Some(oxygen_kla) = oxygen_kla {
                     stage_trace.note(format!("dissolved_oxygen.light_on={light_on}"));
+                    stage_trace.note(format!(
+                        "dissolved_oxygen.light_fraction={light_fraction:.6}"
+                    ));
                     stage_trace.note(format!("dissolved_oxygen.kla={oxygen_kla:.6}"));
                     stage_trace.note(format!("dissolved_oxygen.do_mg.before={oxygen_before:.6}"));
                     stage_trace.note(format!(

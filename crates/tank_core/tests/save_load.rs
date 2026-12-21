@@ -1870,3 +1870,18 @@ fn load_rejects_excess_eggs_before_repairing_legacy_cohorts() {
         })
     ));
 }
+
+#[test]
+fn save_rejects_shrimp_composition_that_can_overflow_inventory() {
+    let mut state = TankState::new(SimSeed(42));
+    state.animal.adult.count = 20;
+    state.shrimp_params.body_phosphorus_mg_per_g_wet_mass = 1e308;
+    let json = SaveFile::new(state, vec![]).to_json_pretty().unwrap();
+    let error = SaveFile::from_json(&json)
+        .unwrap()
+        .into_engine()
+        .unwrap_err();
+    assert!(error
+        .to_string()
+        .contains("total_body_composition_mg_per_g_wet_mass"));
+}

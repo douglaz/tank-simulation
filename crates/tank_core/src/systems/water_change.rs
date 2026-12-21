@@ -70,8 +70,10 @@ pub fn apply_water_change(state: &mut TankState, percent: f64, source: &SourceWa
     state.water.sulfate_mg_total += source.sulfate_mg_per_l * exchanged_l;
 
     // Mix temperature proportionally by exchanged volume
-    state.water.temperature_c =
-        state.water.temperature_c * retention + source.temperature_c * fraction;
+    let original = state.water.temperature_c;
+    let replacement = source.temperature_c;
+    state.water.temperature_c = (original * retention + replacement * fraction)
+        .clamp(original.min(replacement), original.max(replacement));
 
     // Resolve carbonate equilibrium so downstream systems in the same tick
     // (e.g. nitrification) use the post-change pH and bicarbonate values.

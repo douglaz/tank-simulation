@@ -437,6 +437,13 @@ fn validate_shrimp_runtime_params(params: &ShrimpRuntimeParams) -> Result<(), Si
         "shrimp_params.body_phosphorus_mg_per_g_wet_mass",
         params.body_phosphorus_mg_per_g_wet_mass,
     )?;
+    crate::bounds::check_range(
+        "shrimp_params.total_body_composition_mg_per_g_wet_mass",
+        params.body_nitrogen_mg_per_g_wet_mass
+            + params.body_carbon_mg_per_g_wet_mass
+            + params.body_phosphorus_mg_per_g_wet_mass,
+        0.0..=1000.0,
+    )?;
     check_positive(
         "shrimp_params.juvenile_to_subadult_days",
         params.juvenile_to_subadult_days,

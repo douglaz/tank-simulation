@@ -590,7 +590,11 @@ pub fn compute_nh3_mg_n_per_l(tan_mg_n_per_l: f64, ph: f64, temp_c: f64) -> f64 
 // ---------------------------------------------------------------------------
 
 pub fn step_hourly_chemistry(state: &mut TankState, light_on: bool) {
-    let Some(terms) = hourly_chemistry_terms(state, light_on) else {
+    step_hourly_chemistry_with_exposure(state, u8::from(light_on).into());
+}
+
+pub(crate) fn step_hourly_chemistry_with_exposure(state: &mut TankState, light_fraction: f64) {
+    let Some(terms) = hourly_chemistry_terms(state, light_fraction) else {
         return;
     };
 
@@ -598,7 +602,7 @@ pub fn step_hourly_chemistry(state: &mut TankState, light_on: bool) {
 }
 
 pub fn step_hourly_chemistry_with_budget(state: &mut TankState, light_on: bool) -> BudgetDelta {
-    hourly_chemistry_budget(state, light_on).0
+    hourly_chemistry_budget(state, u8::from(light_on).into()).0
 }
 
 pub(crate) struct CarbonateBoundaryResidual {
@@ -610,9 +614,9 @@ pub(crate) struct CarbonateBoundaryResidual {
 /// populated the carbonate caches.
 pub(crate) fn hourly_chemistry_budget(
     state: &mut TankState,
-    light_on: bool,
+    light_fraction: f64,
 ) -> (BudgetDelta, Option<CarbonateBoundaryResidual>) {
-    let Some(terms) = hourly_chemistry_terms(state, light_on) else {
+    let Some(terms) = hourly_chemistry_terms(state, light_fraction) else {
         return (BudgetDelta::default(), None);
     };
     let (carbon, eq) = apply_hourly_chemistry_terms(state, terms);
@@ -643,7 +647,7 @@ struct HourlyChemistryTerms {
     co2_exchange_dic_mg: f64,
 }
 
-fn hourly_chemistry_terms(state: &TankState, light_on: bool) -> Option<HourlyChemistryTerms> {
+fn hourly_chemistry_terms(state: &TankState, light_fraction: f64) -> Option<HourlyChemistryTerms> {
     let volume_l = state.water_volume_l();
     if volume_l <= f64::EPSILON {
         return None;
@@ -660,12 +664,13 @@ fn hourly_chemistry_terms(state: &TankState, light_on: bool) -> Option<HourlyChe
         .process_params
         .respiration_dic_rate_mg_c_per_g_per_hour
         * respiring_biomass_g(state);
-    let photosynthesis_dic_mg = if light_on {
+    let photosynthesis_dic_mg = if light_fraction > 0.0 {
         state
             .process_params
             .photosynthesis_dic_rate_mg_c_per_g_per_hour
             * photosynthetic_biomass_g(state)
             * state.hardware.light.intensity_index
+            * light_fraction
     } else {
         0.0
     };

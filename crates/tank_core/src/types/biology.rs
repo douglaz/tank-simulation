@@ -200,6 +200,8 @@ pub struct AnimalState {
     #[serde(default)]
     pub hourly_heat_stress_accum: f64,
     #[serde(default)]
+    pub hourly_cold_stress_accum: f64,
+    #[serde(default)]
     pub hourly_instability_stress_accum: f64,
     /// Daily consumed food on the shrimp-routing organic-matter basis.
     /// Periphyton source biomass is converted onto that basis before this
@@ -863,6 +865,7 @@ impl Default for AnimalState {
             hourly_nitrite_stress_accum: 0.0,
             hourly_low_do_stress_accum: 0.0,
             hourly_heat_stress_accum: 0.0,
+            hourly_cold_stress_accum: 0.0,
             hourly_instability_stress_accum: 0.0,
             daily_food_consumed_g: 0.0,
             spawn_progress_accum: 0.0,

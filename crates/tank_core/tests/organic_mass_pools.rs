@@ -89,7 +89,7 @@ fn w0_legacy_save_migrates() -> Result<(), SimError> {
         obj.insert(legacy.into(), g.into());
     }
     let save = SaveFile::from_json(&json.to_string())?;
-    assert_eq!(save.schema_version, 16);
+    assert_eq!(save.schema_version, tank_core::SCHEMA_VERSION);
     assert_eq!(save.queued_actions, actions);
     let s = &save.state;
     assert_eq!(s.detritus.dissolved_feed_residue_g_total, 0.678);

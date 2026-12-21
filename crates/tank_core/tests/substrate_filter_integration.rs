@@ -276,3 +276,17 @@ fn filter_flow_affects_cycling() -> Result<(), tank_core::SimError> {
 
     Ok(())
 }
+
+#[test]
+fn cleaning_an_off_filter_leaves_habitat_microbes_alone() {
+    let mut state = tank_core::TankState::new(tank_core::SimSeed(42));
+    state.hardware.filter.enabled = false;
+    let mut control = tank_core::Engine::from_parts(state, vec![]);
+    let mut cleaned = control.clone();
+    cleaned
+        .apply_action(tank_core::PlayerAction::CleanFilter { intensity: 1.0 })
+        .unwrap();
+    control.step_hours(1).unwrap();
+    cleaned.step_hours(1).unwrap();
+    assert_eq!(control.full_state(), cleaned.full_state());
+}

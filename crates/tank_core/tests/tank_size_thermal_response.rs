@@ -190,3 +190,29 @@ fn feed_pulse_tan_concentration_scales_with_volume() -> Result<(), tank_core::Si
 
     Ok(())
 }
+
+#[test]
+fn shallow_tank_converges_to_positive_ambient_without_overshoot() {
+    let mut state = TankState::new(SimSeed(42));
+    state.geometry.fill_height_cm = 0.1;
+    state.substrate_layers.clear();
+    state.environment.ambient_temp_c = f64::from_bits(1);
+    state.hardware.heater.enabled = false;
+    let mut engine = Engine::from_parts(state, vec![]);
+    engine.step_hours(2).unwrap();
+    assert_eq!(engine.full_state().water.temperature_c, f64::from_bits(1));
+}
+
+#[test]
+fn heater_does_not_round_past_the_highest_recorded_setpoint() {
+    let mut state = TankState::new(SimSeed(42));
+    let setpoint = 100.0_f64.next_down();
+    state.water.temperature_c = 1.5 * (100.0 - setpoint);
+    state.environment.ambient_temp_c = state.water.temperature_c;
+    state.hardware.heater.enabled = true;
+    state.hardware.heater.setpoint_c = setpoint;
+    state.hardware.heater.max_watts = 10_000.0;
+    let mut engine = Engine::from_parts(state, vec![]);
+    engine.step_hours(1).unwrap();
+    assert_eq!(engine.full_state().water.temperature_c, setpoint);
+}
