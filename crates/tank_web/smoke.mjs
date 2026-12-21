@@ -284,16 +284,18 @@ async function journey(width, height) {
     if (short) await click(queued, "Dismiss");
     await click(queued, "History");
     const firstChart = short ? "Nitrate" : "Nitrogen";
-    let history = await screenshot("history", [firstChart, mobile ? "Tank controls" : "Download JSON"]);
+    const history = await screenshot("history", [firstChart, mobile ? "Tank controls" : "Download JSON"]);
     assert.equal(Boolean(find(history, "Queue action")), !mobile, `${size}: misplaced care controls`);
+    let saveControls = history;
     if (mobile) {
-        await screenshot("history-scroll", ["Shrimp"], 1);
-        history = await screenshot("history-top", ["Tank controls"], -1);
-        await click(history, "Tank controls");
-        history = await screenshot("save-controls", ["Download JSON", "+1 day"]);
+        const scrolled = await screenshot("history-scroll", ["Shrimp", "Events"], 1);
+        await click(scrolled, "Events");
+        const events = await screenshot("events", ["Tank controls", "Tank events"]);
+        await click(events, "Tank controls");
+        saveControls = await screenshot("save-controls", ["Download JSON", "+1 day"]);
     }
     downloadComplete = false;
-    await click(history, "Download JSON");
+    await click(saveControls, "Download JSON");
     for (let attempt = 0; attempt < 30 && !downloadComplete; attempt++) await delay(100);
     assert(downloadComplete, `${size}: Download JSON did not complete`);
     const saved = await screenshot("saved", ["+1 day"]);
@@ -329,7 +331,8 @@ async function journey(width, height) {
         const tabs = await screenshot("dismissed", ["History"]);
         assert(!find(tabs, "Dismiss"), `${size}: message stayed visible after dismissal`);
         await click(tabs, "History");
-        await screenshot("history-after-error", [firstChart]);
+        const chart = await screenshot("history-after-error", ["Shrimp"], 1);
+        assert(!find(chart, "+1 day"), `${size}: controls stayed open after switching tabs`);
     }
     await cdp("Target.closeTarget", { targetId });
     assert.deepEqual(errors, [], `${size}: browser errors`);
