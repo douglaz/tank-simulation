@@ -2,8 +2,9 @@ use std::fs;
 use std::path::PathBuf;
 use std::process::Command;
 
-#[test]
-fn tiny_manifest_replays_and_refuses_invalid_parameter() {
+use tank_harness::experiment::{run_experiment, Manifest};
+
+fn experiment_directory() -> PathBuf {
     let root = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(format!(
         "experiment-{}-{}",
         std::process::id(),
@@ -13,6 +14,12 @@ fn tiny_manifest_replays_and_refuses_invalid_parameter() {
             .as_nanos()
     ));
     fs::create_dir_all(&root).unwrap();
+    root
+}
+
+#[test]
+fn tiny_manifest_replays_and_refuses_invalid_parameter() {
+    let root = experiment_directory();
     let manifest = root.join("tiny.toml");
     let out = root.join("valid");
     let tiny = include_str!("fixtures/experiments/tiny.toml");
@@ -95,5 +102,58 @@ fn tiny_manifest_replays_and_refuses_invalid_parameter() {
         .unwrap()
         .contains("filter_media_area_cm2"));
     assert!(!invalid.exists());
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn sensitivity_uses_exact_fill_ratio_at_stocking_boundary() {
+    let root = experiment_directory();
+    let manifest = root.join("stocking.toml");
+    fs::write(
+        &manifest,
+        r#"
+version = 1
+scenario = "nano_cycle"
+seeds = [3]
+duration_days = 1
+sample_every_hours = 24
+
+[parameters]
+auto_stock_shrimp = true
+size_scale = 1.363929566919781
+
+[[studies]]
+name = "stocking"
+kind = "sensitivity"
+parameters = ["fill_ratio"]
+percent = [-10.00000000000001]
+
+[[metrics]]
+metric = "final_adult_shrimp_count"
+"#,
+    )
+    .unwrap();
+    let out = root.join("runs");
+    assert!(run_experiment(Manifest::read(&manifest).unwrap(), &out, None).unwrap());
+
+    let read_json = |name| -> serde_json::Value {
+        serde_json::from_slice(&fs::read(out.join(name)).unwrap()).unwrap()
+    };
+    let resolved = read_json("manifest.resolved.json");
+    let variant = &resolved["resolved"]["inputs"]["configurations"][1];
+    assert_eq!(variant["initial_state"]["animal"]["adult"]["count"], 3);
+    let exact = 1.0 - 10.00000000000001 / 100.0;
+    let results = read_json("results.json");
+    for value in [
+        &variant["sensitivity"]["value"],
+        &variant["varied"]["fill_ratio"],
+        &variant["parameters"]["fill_ratio"],
+        &results[1]["parameters"]["fill_ratio"],
+    ] {
+        assert_eq!(value.as_f64(), Some(exact));
+    }
+    assert!(fs::read_to_string(out.join("report.md"))
+        .unwrap()
+        .contains("`fill_ratio=0.9`"));
     fs::remove_dir_all(root).unwrap();
 }

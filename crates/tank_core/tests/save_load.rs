@@ -134,6 +134,30 @@ fn save_load_with_source_water_catalog() -> Result<(), tank_core::SimError> {
 }
 
 #[test]
+fn save_load_resume_determinism() -> Result<(), tank_core::SimError> {
+    // Run 240 hours, save, load, run 480 more vs uninterrupted 720
+    let mut engine_continuous = Engine::new(SimSeed(77));
+    engine_continuous.step_hours(720)?;
+
+    let mut engine_split = Engine::new(SimSeed(77));
+    engine_split.step_hours(240)?;
+
+    let save = SaveFile::from_engine(&engine_split);
+    let json = save.to_json_pretty()?;
+    let restored = SaveFile::from_json(&json)?;
+    let mut engine_resumed = restored.into_engine()?;
+    engine_resumed.step_hours(480)?;
+
+    assert_eq!(
+        engine_continuous.full_state(),
+        engine_resumed.full_state(),
+        "Save/load/resume must produce identical state to uninterrupted run"
+    );
+
+    Ok(())
+}
+
+#[test]
 fn save_load_with_active_cycle_state() -> Result<(), tank_core::SimError> {
     let mut state = TankState::new(SimSeed(78));
     // Set up active nitrogen cycle state

@@ -338,14 +338,6 @@ impl Parameter {
                 self.name
             )));
         }
-        // Prefer a short decimal when it differs only by an adjacent float.
-        let short: f64 = format!("{candidate:.14e}").parse().expect("finite decimal");
-        if short != baseline
-            && candidate.to_bits().abs_diff(short.to_bits()) <= 1
-            && self.number(&Value::from(short)).is_ok()
-        {
-            return Ok(short);
-        }
         Ok(candidate)
     }
 }

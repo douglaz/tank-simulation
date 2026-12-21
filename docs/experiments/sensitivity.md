@@ -9,10 +9,10 @@ Scenario `medium_planted`, 120 days, 5 seeds per configuration.
 | Configuration | Varied parameters | Passed seeds |
 |---:|:---|---:|
 | 0 | Baseline | 5/5 |
-| 1 | `aob_vmax_mg_n_per_g_per_hour=225.0` | 5/5 |
-| 2 | `aob_vmax_mg_n_per_g_per_hour=275.0` | 5/5 |
-| 3 | `nob_vmax_mg_n_per_g_per_hour=63.0` | 5/5 |
-| 4 | `nob_vmax_mg_n_per_g_per_hour=77.0` | 5/5 |
+| 1 | `aob_vmax_mg_n_per_g_per_hour=225` | 5/5 |
+| 2 | `aob_vmax_mg_n_per_g_per_hour=275` | 5/5 |
+| 3 | `nob_vmax_mg_n_per_g_per_hour=63` | 5/5 |
+| 4 | `nob_vmax_mg_n_per_g_per_hour=77` | 5/5 |
 | 5 | `comammox_vmax_fraction=0.36` | 5/5 |
 | 6 | `comammox_vmax_fraction=0.44` | 5/5 |
 | 7 | `plant_max_growth_rate_fast_stem_per_day=0.072` | 5/5 |
