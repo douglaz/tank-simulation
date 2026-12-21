@@ -106,13 +106,6 @@ impl Session {
         }
     }
 
-    fn sources(&self) -> impl Iterator<Item = &str> {
-        match self {
-            Self::Tank(tank) => tank.sources(),
-            Self::Compare(comparison) => comparison.sides()[0].tank().sources(),
-        }
-    }
-
     fn seed(&self) -> SimSeed {
         match self {
             Self::Tank(tank) => tank.seed(),
@@ -205,12 +198,6 @@ impl BrowserApp {
         if let Session::Compare(comparison) = &tank {
             self.plans = plans::Plans::new(comparison);
         }
-        self.form.water_source = tank
-            .sources()
-            .find(|id| *id == "moderate")
-            .or_else(|| tank.sources().next())
-            .unwrap_or_default()
-            .into();
         self.tank = Some(tank);
         self.show_setup = false;
         self.tab = Tab::Readings;
@@ -685,6 +672,15 @@ impl CareForm {
         ui.add_space(8.0);
         if self.action == ActionKind::WaterChange {
             let sources: Vec<String> = sources.map(str::to_owned).collect();
+            // Each tank or comparison side has its own catalog.
+            if !sources.contains(&self.water_source) {
+                self.water_source = sources
+                    .iter()
+                    .find(|id| *id == "moderate")
+                    .or(sources.first())
+                    .cloned()
+                    .unwrap_or_default();
+            }
             choose(
                 ui,
                 "care-water",

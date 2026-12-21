@@ -287,13 +287,7 @@ pub struct Side {
 }
 
 impl Side {
-    fn new(
-        name: &str,
-        tank: Tank,
-        rules: Vec<Rule>,
-        totals: Totals,
-        stopped: Option<String>,
-    ) -> Self {
+    fn new(name: &str, tank: Tank, totals: Totals, stopped: Option<String>) -> Self {
         let last_hatch_day = tank
             .events()
             .iter()
@@ -302,7 +296,7 @@ impl Side {
             .map(|event| event.day);
         Self {
             name: name.into(),
-            rules,
+            rules: Vec::new(),
             tank,
             totals,
             markers: VecDeque::new(),
@@ -338,6 +332,35 @@ impl Side {
             return Err(format!("{} has stopped: {error}", self.name));
         }
         self.tank.queue(action)
+    }
+
+    /// Add a rule at the end of the list, as the care form or a file supplies it.
+    pub fn add_rule(&mut self, rule: Rule) -> Result<(), String> {
+        if self.rules.len() >= MAX_RULES {
+            return Err(format!("Each side holds at most {MAX_RULES} rules."));
+        }
+        self.check_source(&rule)?;
+        self.rules.push(rule);
+        Ok(())
+    }
+
+    pub fn replace_rule(&mut self, index: usize, rule: Rule) -> Result<(), String> {
+        self.check_source(&rule)?;
+        self.rules[index] = rule;
+        Ok(())
+    }
+
+    /// The engine checks a water change's source only when the action is queued,
+    /// so a rule naming a source this tank lacks would stop the side later.
+    fn check_source(&self, rule: &Rule) -> Result<(), String> {
+        match &rule.action {
+            PlayerAction::WaterChangePercent {
+                source_profile_id, ..
+            } if !self.tank.sources().any(|id| id == source_profile_id) => Err(format!(
+                "Water source `{source_profile_id}` is not in this tank."
+            )),
+            _ => Ok(()),
+        }
     }
 
     /// Events stamped at or after `hour`, oldest first.
@@ -424,7 +447,7 @@ impl Comparison {
     /// Two copies of `tank` with the same state, RNG position and queued actions.
     pub fn fork(tank: &Tank) -> Self {
         let totals = Totals::new(tank.snapshot());
-        let side = |name: &str| Side::new(name, tank.fork(), Vec::new(), totals.clone(), None);
+        let side = |name: &str| Side::new(name, tank.fork(), totals.clone(), None);
         Self {
             sides: Box::new([side(LETTERS[0]), side(LETTERS[1])]),
             start_hour: tank.hour(),
@@ -576,34 +599,20 @@ impl Comparison {
                     "names have 1 to {MAX_NAME_CHARS} characters."
                 )));
             }
-            if file.rules.len() > MAX_RULES {
-                return Err(context(format!("at most {MAX_RULES} rules are allowed.")));
-            }
-            file.rules
-                .iter()
-                .try_for_each(Rule::check)
-                .map_err(context)?;
             file.totals.check().map_err(context)?;
             let tank = Tank::load(file.save.get()).map_err(context)?;
-            for (index, rule) in file.rules.iter().enumerate() {
-                if let PlayerAction::WaterChangePercent {
-                    source_profile_id, ..
-                } = &rule.action
-                {
-                    if !tank.sources().any(|id| id == source_profile_id) {
-                        return Err(context(format!(
-                            "rule {} uses water source `{source_profile_id}`, which this tank does not have.",
-                            index + 1
-                        )));
-                    }
-                }
-            }
             if tank.hour() < start_hour {
                 return Err(context(
                     "the tank is older than the comparison start.".into(),
                 ));
             }
-            Ok(Side::new(name, tank, file.rules, file.totals, file.stopped))
+            let mut side = Side::new(name, tank, file.totals, file.stopped);
+            for (index, rule) in file.rules.into_iter().enumerate() {
+                rule.check()
+                    .and_then(|()| side.add_rule(rule))
+                    .map_err(|error| context(format!("rule {}: {error}", index + 1)))?;
+            }
+            Ok(side)
         };
         let sides = Box::new([side(LETTERS[0], a)?, side(LETTERS[1], b)?]);
         let mut comparison = Self {
