@@ -68,7 +68,7 @@ aob_decay_rate_per_hour = 0.00065
 #   Old effective Ks was 0.015 mg N/L (0.3 / 20 L). New value 0.5 sits
 #   within the literature range and produces the expected nitrite
 #   intermediate accumulation during cycling (2–5 mg N/L at day 28).
-nob_vmax_mg_n_per_g_per_hour = 65.0
+nob_vmax_mg_n_per_g_per_hour = 70.0
 nob_k_nitrite_mg_n_per_l = 0.5          # NO₂⁻ Ks (mg N/L), literature 0.2–1.0
 nob_k_do_mg_per_l = 0.8                 # DO Ks (mg O₂/L), literature 0.5–1.5
 nob_growth_yield = 0.00015
@@ -160,7 +160,7 @@ algae_nuisance_biomass_g_per_m2 = 10.0
 # Phase-1 simplification: periphyton and fine detritus share one food-quality
 # assumption (feed_n_to_c_ratio). See docs/ROUTING.md for the full contract.
 # Constraint: respiration + excretion + growth = 1.0
-shrimp_periphyton_grazing_g_per_shrimp_per_day = 0.006
+shrimp_periphyton_grazing_g_per_shrimp_per_day = 0.0055
 shrimp_assimilation_efficiency = 0.50
 shrimp_respiration_fraction_of_assimilated = 0.70
 shrimp_excretion_fraction_of_assimilated = 0.10
@@ -311,7 +311,7 @@ notes = "Maintenance loss that allows persistence once TAN reaches the low-load 
 unit = "mg N/g active dry biomass/h"
 source = "Routine-care cycling calibration"
 confidence = "heuristic"
-valid_range = [52, 78]
+valid_range = [56, 84]
 notes = "Slower nitrite oxidation gives a distinct nitrite peak and clearance with the small NOB inoculum."
 
 [param_meta.nob_growth_yield]
@@ -486,5 +486,5 @@ notes = "Percent-level total phosphorus in formulated aquatic feeds is an order-
 unit = "g periphyton biomass equivalent per adult feeding unit per day"
 source = "Routine-care grazing and recruitment calibration"
 confidence = "heuristic"
-valid_range = [0.0048, 0.0072]
+valid_range = [0.0044, 0.0066]
 notes = "The intake target scales the existing periphyton and detritus routing. The lower target reflects the available ration under light daily feeding, with food competition retained as the stock grows."

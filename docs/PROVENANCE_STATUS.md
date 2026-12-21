@@ -61,7 +61,7 @@ Future calibration should prioritize the heuristic rows first.
 | `aob_vmax_mg_n_per_g_per_hour` | 250 | mg N/g active dry biomass/h | heuristic | Tested 200–300. Combines with the active inoculum to give an early TAN peak. |
 | `aob_growth_yield` | 0.00018 | g active dry biomass/mg N | heuristic | Plausible working range 0.00012–0.00024. The old value implied 50 g dry biomass per g N oxidized. |
 | `aob_decay_rate_per_hour` | 0.00065 | 1/h | heuristic | Tested 0.00052–0.00078 for persistence under a low TAN load. |
-| `nob_vmax_mg_n_per_g_per_hour` | 65 | mg N/g active dry biomass/h | heuristic | Tested 52–78. The slower second stage yields a distinct nitrite peak. |
+| `nob_vmax_mg_n_per_g_per_hour` | 70 | mg N/g active dry biomass/h | heuristic | Tested 56–84. The slower second stage yields a distinct nitrite peak. |
 | `nob_growth_yield` | 0.00015 | g active dry biomass/mg N | literature | Range 0.00011–0.00019. Blackburne et al. measured 0.15 ± 0.04 g VSS/g nitrite-N for enriched Nitrospira. |
 | `nob_decay_rate_per_hour` | 0.00065 | 1/h | heuristic | Tested 0.00052–0.00078 for persistence between nitrite pulses. |
 | `comammox_vmax_fraction` | 0.4 | fraction of AOB rate | heuristic | Shared biomass scaffold and a low-ammonia niche. |
@@ -196,9 +196,9 @@ capacity. Other substrate indices and nutrient-charge fields are still pending a
 
 ---
 
-The packaged intake target is 0.006 g of periphyton-equivalent biomass per
+The packaged intake target is 0.0055 g of periphyton-equivalent biomass per
 adult feeding unit per day, down from 0.010 g. The heuristic sensitivity range
-is 0.0048–0.0072 g. This sets the existing food routing demand relative to the
+is 0.0044–0.0066 g. This sets the existing food routing demand relative to the
 available periphyton and fine detritus.
 
 New recruits begin at 0.0002 g wet body mass, with an observed mean of

@@ -54,7 +54,7 @@ The simulator is intentionally engine-first and deterministic. It aims to teach 
 
 **Routine care.** The 180-day regression follows three seeds with 0.02 g of
 feed per day and weekly 25% moderate-water changes. The fishless nano has a TAN
-peak before its nitrite peak. Both remain below 0.25 mg N/L from day 31 in the
+peak before its nitrite peak. Both remain below 0.25 mg N/L from day 29 in the
 calibrated run. The planted, cooled warm-room, and cycled nano tanks recruit
 offspring. Heat reduces recruitment, and early stocking, equipment loss, and
 heavy feeding remain separate stress cases. See the [validation scenarios](docs/validation_scenarios.md).
@@ -112,92 +112,12 @@ cargo run -p tank_tui -- http://127.0.0.1:3000
 
 The TUI presents a startup configuration flow, materializes the chosen scenario with overrides, pushes that state to the API server, and then drives the simulation remotely.
 
-## API overview
+## Documentation
 
-The API is intended for local control and inspection of a running simulation. Representative routes include:
-
-- `GET /snapshot`
-- `GET /snapshot/chemistry`
-- `GET /snapshot/biology`
-- `GET /snapshot/hardware`
-- `GET /events`
-- `POST /actions`
-- `POST /time/step`
-- `GET /scenarios`
-- `POST /scenarios/load`
-- `GET /source-water`
-- `GET /state`
-- `GET /save`
-- `POST /load`
-
-`GET /snapshot` and `GET /snapshot/chemistry` report phosphate as
-`phosphate_mg_p_per_l`. Legacy snapshot aliases retain the canonical
-value's unit. `GET /state` exposes potassium as `water.potassium_mg_total`,
-and source-water profiles use `potassium_mg_per_l`. Full state also includes
-each stored organic vector (`n_mg`, `c_mg`, `p_mg`) and the compatibility
-gram views. Those views count N+C and exclude P.
-
-**Input limits.** Feed actions allow up to 100 g each and admission checks
-the combined pending feed against the particulate pool's 1,000,000 g limit.
-That check respects the order of feeds and siphons. The tank supports 10,000
-shrimp across all three life stages. Temperature actions and source profiles
-accept values above 0 °C through 40 °C. Water, ambient and heater temperatures
-stored in saves must be above 0 °C and below 100 °C. Recorded settings,
-geometry, chemistry and population share bounds at load and at hourly commit.
-A negative oxygen carryover is floored with an explicit diagnostic recording
-the signed correction. The clock ends at day 36,500, hour 23. That boundary can be saved and
-loaded. It rejects further actions and advancement.
-
-`POST /time/step` accepts 1 through 8,760 hours. `GET /events` accepts an optional
-`limit` of 0 through 200. The API accepts JSON bodies up to 2 MiB and keeps
-its compact save output within the same limit. Each JSON request body must
-contain a single JSON value, with optional trailing whitespace. Malformed JSON,
-trailing content, numbers beyond the JSON decoder's range (such as `1e400`),
-and invalid save contents return HTTP 400. Other request type errors return
-HTTP 422. For `/time/step`, a count that decodes as an unsigned 32-bit integer
-but falls outside 1 through 8,760 returns HTTP 400. Counts such as `-1` and
-`4294967296` fail request type decoding and return HTTP 422. A rejected advance
-preserves the settled tank, clock and queued actions.
-
-**Save compatibility.** `GET /save` writes schema 18. Older saves transfer the difference between the former juvenile
-body mass and the measured hatch mass into the juvenile growth reserve.
-The migration preserves tracked nitrogen, carbon, and phosphorus. All schema 2 saves are refused because earlier
-builds used different units under that schema number. Schema 3 saves without a
-recognizable reference-volume layout and the original-line schema 3 and 4
-layouts are also refused. Open those files with the build that created them.
-Later saves must record parameters whose defaults changed within a schema version.
-Older queued actions are checked against current limits, including 100 g per
-`Feed` and 40 °C for temperature changes. An over-limit action causes the
-whole load to fail with the action and limit in the error. Current saves resume
-deterministically on the same build and runtime with saved RNG and queued
-actions. See the [unit contract](docs/UNITS.md).
-
-**Recovering a blocked save.** Start with a copy of `GET /save`. For a failed
-batch, set `queued_actions` to `[]` to discard it. For a save near 2 MiB that
-cannot advance, shorten or clear optional `state.meta.notes` or remove older
-entries from `state.event_log`. Keep the water, population, clock and seed
-fields intact. Send the edited compact JSON to `POST /load`, then retry the
-advance. If the pending batch was valid, leave it in the file when making room.
-
-The full router is implemented in `crates/tank_api/src/routes.rs`.
-
-## Player actions and simulation controls
-
-The current action model supports:
-
-- feeding
-- partial water changes with source-water selection
-- plant trimming
-- detritus siphoning
-- filter cleaning
-- shrimp add/remove
-- photoperiod changes
-- light intensity changes
-- heater setpoint changes
-- ambient temperature changes
-- aeration changes
-
-Snapshots expose chemistry, hardware, shrimp population, plant biomass, algae/periphyton, detritus, biofilter state, and recent events for inspection or UI rendering.
+- [Architecture and workspace map](docs/ARCHITECTURE.md)
+- [HTTP API, actions, input limits, and saves](docs/API.md)
+- [Scientific units and display policy](docs/UNITS.md)
+- [Validation scenarios](docs/validation_scenarios.md)
 
 ## Testing
 
