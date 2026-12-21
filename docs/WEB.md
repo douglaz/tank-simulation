@@ -56,8 +56,11 @@ The test serves the bundle over loopback. It uses a 1280×900 desktop viewport,
 360×780, 390×844 and 412×915 portrait viewports, and 844×390 and 915×412
 landscape viewports. All five phone sizes use touch input. It first checks the
 startup message with `WebAssembly` removed and the slow-start note while the
-server holds the bundle at 390×844. The test starts a tank, steps one day, queues
-Feed, swipes through History on phones, and verifies a save and load. It also checks resizing with Tank care selected, changing a
+server holds the bundle at 390×844. The test starts a tank, checks that Tank
+controls start collapsed on phones, steps one day, queues Feed, swipes through
+History on phones, and verifies a save and load. At 1280×900 it tabs into the
+simulation with speech on, hears **Speech settings** announced and activates it
+to return to the checkbox. It also checks resizing with Tank care selected, changing a
 care action and its numeric field, and dismissing a load error. At 1280×900,
 390×844 and 844×390 it also runs a comparison: from a running tank it gives B
 a weekly 30% water change, runs 30 days, checks that both sides reach the same

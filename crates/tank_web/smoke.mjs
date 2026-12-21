@@ -296,13 +296,38 @@ async function startup(width, height) {
     console.log(`${p.size}: startup messages passed`);
 }
 
+// Tab from the page into the simulation, hear its controls and return through Speech settings.
+async function keyboard({ size, page, key }) {
+    await page("Runtime.evaluate", { expression: `
+        window.spoken = [];
+        speechSynthesis.speak = (utterance) => spoken.push(utterance.text);
+        document.getElementById("tank-speech").focus();
+    ` });
+    await key(" ", { code: "Space", windowsVirtualKeyCode: 32, text: " " });
+    for (let index = 0; index < 2; index++) await key("Tab", { code: "Tab", windowsVirtualKeyCode: 9 });
+    const focus = 'document.getElementById("tank-speech").checked && document.activeElement.id';
+    assert.equal(await waitFor(page, focus, 1000), "tank-canvas", `${size}: Tab did not reach the simulation`);
+    let heard;
+    for (let index = 0; index < 16 && !heard; index++) {
+        await key("Tab", { code: "Tab", windowsVirtualKeyCode: 9 });
+        heard = await waitFor(page, 'spoken.some((text) => text.includes("Speech settings"))', 500);
+    }
+    assert(heard, `${size}: Speech settings was not announced: ${await waitFor(page, "spoken.join(' | ')", 0)}`);
+    await key("Enter", { code: "Enter", windowsVirtualKeyCode: 13 });
+    assert.equal(await waitFor(page, 'document.activeElement.id === "tank-speech" && "tank-speech"', 1000),
+        "tank-speech", `${size}: Speech settings did not return focus to the checkbox`);
+}
+
 async function journey(width, height) {
     const { size, mobile, short, downloads, page, resize, screenshot, click, key, load, download, close } =
         await openPage(width, height);
     const setup = await screenshot("setup", ["Start tank"], mobile ? 1 : 0);
     await click(setup, "Start tank");
     const overview = await screenshot("overview", ["Water volume", mobile ? "Tank controls" : "+1 day"]);
-    if (mobile) await click(overview, "Tank controls");
+    if (mobile) {
+        assert(!find(overview, "+1 day"), `${size}: Tank controls start open`);
+        await click(overview, "Tank controls");
+    }
     const controls = await screenshot("controls", ["+1 day", "Speed", "Paused"]);
     await click(controls, "+1 day");
     const stepped = await screenshot("stepped", ["Day 1 00:00", "Paused", "Tank care"]);
@@ -378,9 +403,12 @@ async function journey(width, height) {
         const tabs = await screenshot("dismissed", ["History"]);
         assert(!find(tabs, "Dismiss"), `${size}: message stayed visible after dismissal`);
         await click(tabs, "History");
-        const chart = await screenshot("history-after-error", ["Shrimp"], 1);
-        assert(!find(chart, "+1 day"), `${size}: controls stayed open after switching tabs`);
+        // History keeps its earlier scroll offset, so scroll up to the bar first.
+        const top = await screenshot("history-after-error", ["Tank controls"], -1);
+        assert(!find(top, "+1 day"), `${size}: controls stayed open after switching tabs`);
+        await screenshot("history-after-error-scroll", ["Shrimp"], 1);
     }
+    if (!mobile) await keyboard({ size, page, key });
     await close();
     console.log(`${size}: browser journey passed with zero console errors`);
 }
