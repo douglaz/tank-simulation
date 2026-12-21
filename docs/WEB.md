@@ -19,9 +19,12 @@ the following command and open <http://127.0.0.1:8000/>.
 python3 -m http.server 8000 --bind 127.0.0.1 --directory dist
 ```
 
-A recent browser with WebAssembly and WebGL is required. The simulation runs
-in the page and uses the same engine as the terminal interface. The static
-files are the only hosting requirement.
+A recent browser with WebAssembly and WebGL is required. Where WebAssembly is
+missing or turned off, for example with JavaScript optimizations (JIT)
+disabled, the page says so instead of loading. A start that takes more than
+10 seconds shows a note while loading continues. The simulation runs in the
+page and uses the same engine as the terminal interface. The static files are
+the only hosting requirement.
 
 ## Phones and narrow windows
 
@@ -51,9 +54,10 @@ nix shell --inputs-from . nixpkgs#chromium nixpkgs#nodejs nixpkgs#imagemagick ni
 
 The test serves the bundle over loopback. It uses a 1280×900 desktop viewport,
 360×780, 390×844 and 412×915 portrait viewports, and 844×390 and 915×412
-landscape viewports. All five phone sizes use touch input. The test starts a
-tank, steps one day, queues Feed, swipes through History on phones, and verifies
-a save and load. It also checks resizing with Tank care selected, changing a
+landscape viewports. All five phone sizes use touch input. It first checks the
+startup message with `WebAssembly` removed and the slow-start note while the
+server holds the bundle at 390×844. The test starts a tank, steps one day, queues
+Feed, swipes through History on phones, and verifies a save and load. It also checks resizing with Tank care selected, changing a
 care action and its numeric field, and dismissing a load error. At 1280×900,
 390×844 and 844×390 it also runs a comparison: from a running tank it gives B
 a weekly 30% water change, runs 30 days, checks that both sides reach the same

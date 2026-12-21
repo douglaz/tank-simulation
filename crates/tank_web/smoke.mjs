@@ -28,8 +28,11 @@ for (const [signal, status] of [["SIGINT", 130], ["SIGTERM", 143]]) {
         stop.abort(new Error(`Interrupted by ${signal}`));
     });
 }
-const server = createServer((request, response) => {
+// While set, the server holds the WebAssembly download until the promise settles.
+let holdWasm;
+const server = createServer(async (request, response) => {
     const asset = assets.get(request.url);
+    if (request.url === "/tank_web_bg.wasm") await holdWasm;
     if (!asset) {
         response.writeHead(404).end();
         return;
@@ -151,7 +154,20 @@ function find(lines, label) {
     }
 }
 
-async function openPage(width, height, prefix = "") {
+// Poll `expression` until it is truthy or `ms` pass; returns its last value.
+async function waitFor(page, expression, ms) {
+    const deadline = Date.now() + ms;
+    for (;;) {
+        const { result } = await page("Runtime.evaluate", { expression, returnByValue: true });
+        if (result.value || Date.now() > deadline) return result.value;
+        await delay(100);
+    }
+}
+
+const startupText = 'document.getElementById("startup").textContent';
+
+// `script` runs before the page's own scripts; `started: false` skips waiting for the app.
+async function openPage(width, height, prefix = "", { script, started = true } = {}) {
     const size = `${width}x${height}`;
     const mobile = width < 720 || height < 500;
     const short = height < 500;
@@ -168,24 +184,14 @@ async function openPage(width, height, prefix = "") {
     await resize(width, height);
     await page("Emulation.setTouchEmulationEnabled", { enabled: mobile });
     await page("Page.setInterceptFileChooserDialog", { enabled: true });
+    if (script) await page("Page.addScriptToEvaluateOnNewDocument", { source: script });
     await page("Page.navigate", { url: `http://127.0.0.1:${server.address().port}/` });
     await cdp("Target.activateTarget", { targetId });
-    const { result: ready } = await page("Runtime.evaluate", {
-        expression: `new Promise((resolve) => {
-            const deadline = performance.now() + 5000;
-            const timer = setInterval(() => {
-                if (document.querySelector("#tank-settings:not([hidden])")) {
-                    clearInterval(timer);
-                    resolve([innerWidth, innerHeight, devicePixelRatio, navigator.maxTouchPoints > 0]);
-                } else if (performance.now() > deadline) {
-                    clearInterval(timer);
-                    resolve(document.getElementById("startup")?.textContent);
-                }
-            }, 50);
-        })`,
-        awaitPromise: true, returnByValue: true,
-    });
-    assert.deepEqual(ready.value, [width, height, Math.fround(scale), mobile]);
+    const ready = () => waitFor(page, `document.querySelector("#tank-settings:not([hidden])")
+        ? [innerWidth, innerHeight, devicePixelRatio, navigator.maxTouchPoints > 0]
+        : document.getElementById("startup").textContent.startsWith("Tank Simulation could not")
+            && document.getElementById("startup").textContent`, 8000);
+    if (started) assert.deepEqual(await ready(), [width, height, Math.fround(scale), mobile], `${size}: no start`);
 
     async function screenshot(state, labels, swipe = 0) {
         const { result: canvasTop } = await page("Runtime.evaluate", {
@@ -263,7 +269,31 @@ async function openPage(width, height, prefix = "") {
         assert.deepEqual(errors, [], `${size}: browser errors`);
     }
 
-    return { size, mobile, short, scale, downloads, page, resize, screenshot, click, key, load, download, close };
+    return { size, mobile, short, scale, downloads, page, resize, screenshot, click, key, load, download, close, ready };
+}
+
+// The page explains itself when WebAssembly is missing and when loading is slow.
+async function startup(width, height) {
+    let p = await openPage(width, height, "startup-", { script: "delete globalThis.WebAssembly", started: false });
+    const missing = await waitFor(p.page, `${startupText}.includes("needs WebAssembly") && ${startupText}`, 5000);
+    assert(missing, `${p.size}: no message without WebAssembly`);
+    await p.screenshot("no-wasm", ["WebAssembly"]);
+    await p.close();
+
+    let release;
+    holdWasm = new Promise((resolve) => { release = resolve; });
+    p = await openPage(width, height, "startup-slow-", { started: false });
+    try {
+        const slow = await waitFor(p.page, `${startupText}.startsWith("Still loading") && ${startupText}`, 15000);
+        assert(slow, `${p.size}: no note on a slow start`);
+        await p.screenshot("note", ["Still loading"]);
+    } finally {
+        release();
+        holdWasm = undefined;
+    }
+    assert.deepEqual(await p.ready(), [width, height, Math.fround(p.scale), p.mobile]);
+    await p.close();
+    console.log(`${p.size}: startup messages passed`);
 }
 
 async function journey(width, height) {
@@ -497,6 +527,7 @@ try {
     server.listen(0, "127.0.0.1");
     await once(server, "listening", { signal: stop.signal });
     launchBrowser();
+    await startup(390, 844);
     for (const size of sizes.length ? sizes : ["1280x900", "360x780", "390x844", "412x915", "844x390", "915x412"]) {
         assert.match(size, /^\d+x\d+$/);
         await journey(...size.split("x").map(Number));
