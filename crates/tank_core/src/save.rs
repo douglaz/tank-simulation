@@ -594,16 +594,19 @@ fn migrate_v4_to_v5(value: &mut Value) -> Result<(), SimError> {
                     )
                 })?;
 
-            let maturation_accum = animal
-                .get("maturation_accum")
-                .and_then(Value::as_f64)
-                .ok_or_else(|| {
-                    schema_migration_error(
-                        4,
-                        5,
-                        "expected finite number at /state/animal/maturation_accum",
-                    )
-                })?;
+            let maturation_accum = match animal.get("maturation_accum") {
+                None => 0.0,
+                Some(value) => value
+                    .as_f64()
+                    .filter(|value| value.is_finite())
+                    .ok_or_else(|| {
+                        schema_migration_error(
+                            4,
+                            5,
+                            "expected finite number at /state/animal/maturation_accum",
+                        )
+                    })?,
+            };
 
             // --- Compute proportional reserve distribution ---
 

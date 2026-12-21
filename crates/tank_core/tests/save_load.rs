@@ -1935,6 +1935,31 @@ fn differing_historical_defaults_require_an_explicit_value() {
 }
 
 #[test]
+fn legacy_maturation_accumulator_defaults_only_when_omitted() {
+    let state = TankState::new(SimSeed(42));
+    let state = legacy_pre_stage_state_json(&state, 0, 1, Some(0.0), 0.8, 0.25);
+    for schema in [3, 4] {
+        let mut save = serde_json::json!({
+            "schema_version": schema, "app_version": APP_VERSION,
+            "state": legacy_pools(state.clone()), "queued_actions": []
+        });
+        let loaded = SaveFile::from_value(save.clone()).unwrap();
+        assert_eq!(loaded.state.animal.juvenile.maturation_accum, 0.25);
+
+        save["state"]["animal"]["maturation_accum"] = serde_json::Value::Null;
+        let error = SaveFile::from_value(save.clone()).unwrap_err();
+        assert!(error.to_string().contains("/state/animal/maturation_accum"));
+
+        save["state"]["animal"]
+            .as_object_mut()
+            .unwrap()
+            .remove("maturation_accum");
+        let loaded = SaveFile::from_value(save).unwrap();
+        assert_eq!(loaded.state.animal.juvenile.maturation_accum, 0.0);
+    }
+}
+
+#[test]
 fn omitted_legacy_maturation_uses_the_original_thirty_days() {
     let state = TankState::new(SimSeed(42));
     let state = legacy_pre_stage_state_json(&state, 0, 0, Some(0.0), 0.8, 0.0);
