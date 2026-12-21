@@ -43,7 +43,7 @@ to keep its intended modest colony size with the new aggregation. None of
 the fixture or calibration envelope bounds changed.
 
 All compared observations outside the breeding and stocking-crash scenarios
-match [W4](../W4/calibration_report.json). The daily shrimp budget records
+match [W4](../W4/changes.md). The daily shrimp budget records
 readiness target, hatch success probability and the configured clutch size at hatch resolution.
 
 ## Calibration changes

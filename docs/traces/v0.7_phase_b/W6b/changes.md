@@ -54,7 +54,7 @@ alkalinity inside the solver's range. The test continues to compare
 biofilter performance by area without an initial carbonate clamp driving
 the rates. No media-probe checks changed.
 
-No final W6b calibration status got worse. The earlier [W5 report](../W5/calibration_report.json)
+No final W6b calibration status got worse. The earlier [W5 comparison](../W5/changes.md)
 is the preceding comparison. The passive VS02 arm is unchanged from W5; the aerated
 arm reaches the new upper boundary.
 
