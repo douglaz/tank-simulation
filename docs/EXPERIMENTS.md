@@ -125,7 +125,7 @@ physical checks after scaling and substrate displacement.
 |---|---|
 | `size_scale` | Positive multiplier on tank dimensions, default 1 |
 | `fill_ratio` | Multiplier on scaled scenario fill height, 0.1–1, default 1 |
-| `source_water_profile_id` | `hard_shrimp`, `moderate`, `moderate_planted`, `ro_like`, `soft_acidic` |
+| `source_water_profile_id` | `hard_shrimp`, `moderate`, `ro_like`, `soft_acidic` |
 | `substrate_preset` | `inert_sand`, `inert_gravel`, `active_planted`, `active_planted_with_coarse_porous` |
 | `plant_selection` | `fast_stem_only`, `root_feeding_rosette_only`, `both_guilds`, `none` |
 | `filter_enabled` | Boolean |
