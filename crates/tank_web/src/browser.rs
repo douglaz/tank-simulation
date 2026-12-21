@@ -294,16 +294,6 @@ impl BrowserApp {
 
 impl eframe::App for BrowserApp {
     fn update(&mut self, ctx: &Context, _frame: &mut eframe::Frame) {
-        if let Some(result) = self.files.take() {
-            match result.and_then(|json| Tank::load(&json)) {
-                Ok(tank) => {
-                    self.open(tank);
-                    self.message = Some(Ok("Save loaded.".into()));
-                }
-                Err(error) => self.message = Some(Err(error)),
-            }
-        }
-
         if !self.show_setup {
             self.advance(ctx);
         }
@@ -361,6 +351,18 @@ impl eframe::App for BrowserApp {
                         Tab::Events => readings::events(ui, tank.events()),
                     });
             });
+        }
+
+        // Tank controls can supersede a file that became ready before this frame.
+        if let Some(result) = self.files.take() {
+            match result.and_then(|json| Tank::load(&json)) {
+                Ok(tank) => {
+                    self.open(tank);
+                    self.message = Some(Ok("Save loaded.".into()));
+                }
+                Err(error) => self.message = Some(Err(error)),
+            }
+            ctx.request_repaint();
         }
     }
 }
