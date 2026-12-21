@@ -13,6 +13,8 @@ use crate::{
     },
 };
 
+use systems::nitrogen_cycle::{step_nitrogen_cycle_with_substeps, NITROGEN_SUBSTEPS};
+
 const BUDGET_GUARD_TOLERANCE_MG: f64 = 1e-6;
 
 pub trait SimulationEngine {
@@ -405,6 +407,24 @@ impl Engine {
         hours: u32,
         check: impl FnOnce(&Self) -> Result<T, E>,
     ) -> Result<T, E> {
+        self.step_hours_with_substeps(hours, NITROGEN_SUBSTEPS, check)
+    }
+
+    /// Advance one hour with a different nitrogen resolution for convergence studies.
+    #[cfg(feature = "experiment")]
+    pub fn step_experiment_hour(
+        &mut self,
+        nitrogen_substeps: std::num::NonZeroUsize,
+    ) -> Result<(), SimError> {
+        self.step_hours_with_substeps(1, nitrogen_substeps.get(), |_| Ok(()))
+    }
+
+    fn step_hours_with_substeps<T, E: From<SimError>>(
+        &mut self,
+        hours: u32,
+        nitrogen_substeps: usize,
+        check: impl FnOnce(&Self) -> Result<T, E>,
+    ) -> Result<T, E> {
         let last = &self.state.environment;
         let days = (u64::from(last.hour_of_day) + u64::from(hours)) / 24;
         if u64::from(last.day) + days > u64::from(MAX_SIMULATION_DAY) {
@@ -428,7 +448,7 @@ impl Engine {
         let result = (|| {
             self.enforce_boundary_invariants()?;
             for _ in 0..hours {
-                if let Some(trace) = self.advance_one_hour(traces.len())? {
+                if let Some(trace) = self.advance_one_hour(traces.len(), nitrogen_substeps)? {
                     traces.push(trace);
                 }
             }
@@ -457,6 +477,7 @@ impl Engine {
     fn advance_one_hour(
         &mut self,
         pending_trace_count: usize,
+        nitrogen_substeps: usize,
     ) -> Result<Option<TickTraceBuilder>, SimError> {
         let mut ctx = TickContext {
             budget: self
@@ -502,7 +523,7 @@ impl Engine {
         // internally by the nitrogen cycle system.
         self.maybe_record_stage(&mut ctx, "system:nitrogen_cycle", |engine, stage_trace| {
             let alkalinity_before = engine.state.water.alkalinity_meq_total;
-            let output = systems::nitrogen_cycle::step_nitrogen_cycle(&mut engine.state);
+            let output = step_nitrogen_cycle_with_substeps(&mut engine.state, nitrogen_substeps);
             stage_trace.oxygen_consumed_mg = Some(output.oxygen_consumed_mg);
             stage_trace.do_floor_debt(output.do_floor_debt_mg);
             let alkalinity_after = engine.state.water.alkalinity_meq_total;

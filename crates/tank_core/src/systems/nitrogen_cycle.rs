@@ -94,6 +94,8 @@ fn clamp_post_growth_residual_mg(value_mg: f64, pool: &'static str) -> f64 {
     value_mg.max(0.0)
 }
 
+pub(crate) const NITROGEN_SUBSTEPS: usize = 4;
+
 /// Runs the full nitrogen-cycle phase for one hourly tick.
 ///
 /// Order: feed leaching -> detritus breakdown/mineralization -> nitrification + guild growth/decay.
@@ -119,6 +121,13 @@ fn clamp_post_growth_residual_mg(value_mg: f64, pool: &'static str) -> f64 {
 /// Microbe decay (decomposers + nitrifiers) bypasses fine detritus and
 /// routes directly to DOC, DON and phosphate via route_live_biomass_to_dissolved_organics.
 pub fn step_nitrogen_cycle(state: &mut TankState) -> NitrogenCycleOutput {
+    step_nitrogen_cycle_with_substeps(state, NITROGEN_SUBSTEPS)
+}
+
+pub(crate) fn step_nitrogen_cycle_with_substeps(
+    state: &mut TankState,
+    substeps: usize,
+) -> NitrogenCycleOutput {
     let volume_l = state.water_volume_l();
     if volume_l <= f64::EPSILON {
         return NitrogenCycleOutput::default();
@@ -126,13 +135,19 @@ pub fn step_nitrogen_cycle(state: &mut TankState) -> NitrogenCycleOutput {
 
     // Subdivide the cascade, keeping temperature, pH and habitat exposure
     // fixed until their next scheduled refresh. Report a single hourly flux.
-    const SUBSTEPS: usize = 4;
-    const DT_H: f64 = 1.0 / SUBSTEPS as f64;
+    let dt_h = 1.0 / substeps as f64;
 
     let mut pp = state.process_params.clone();
     // Particle parameters are hourly fractions. Compound the retained
     // fraction after trapping, including the zero and complete transfer limits.
-    let fraction = |f: f64| -((-safe_rate(f).min(1.0)).ln_1p() * DT_H).exp_m1();
+    let fraction = |f: f64| {
+        let hourly = safe_rate(f).min(1.0);
+        if substeps == 1 {
+            hourly
+        } else {
+            -((-hourly).ln_1p() * dt_h).exp_m1()
+        }
+    };
     let trapping_factor =
         1.0 - (0.5 * state.avg_substrate_index(|layer| layer.detritus_trapping_index));
     let leach = fraction(pp.feed_leach_rate_per_hour * trapping_factor);
@@ -140,17 +155,17 @@ pub fn step_nitrogen_cycle(state: &mut TankState) -> NitrogenCycleOutput {
 
     // Kinetic maxima and decay rates scale with elapsed time. Comammox
     // inherits the AOB time scale through its dimensionless multiplier.
-    pp.decomposer_vmax_per_hour *= DT_H;
-    pp.aob_vmax_mg_n_per_g_per_hour *= DT_H;
-    pp.nob_vmax_mg_n_per_g_per_hour *= DT_H;
-    pp.denitrification_vmax_mg_n_per_l_per_hour *= DT_H;
-    pp.decomposer_decay_rate_per_hour *= DT_H;
-    pp.aob_decay_rate_per_hour *= DT_H;
-    pp.nob_decay_rate_per_hour *= DT_H;
-    pp.comammox_decay_rate_per_hour *= DT_H;
+    pp.decomposer_vmax_per_hour *= dt_h;
+    pp.aob_vmax_mg_n_per_g_per_hour *= dt_h;
+    pp.nob_vmax_mg_n_per_g_per_hour *= dt_h;
+    pp.denitrification_vmax_mg_n_per_l_per_hour *= dt_h;
+    pp.decomposer_decay_rate_per_hour *= dt_h;
+    pp.aob_decay_rate_per_hour *= dt_h;
+    pp.nob_decay_rate_per_hour *= dt_h;
+    pp.comammox_decay_rate_per_hour *= dt_h;
 
     let mut output = NitrogenCycleOutput::default();
-    for _ in 0..SUBSTEPS {
+    for _ in 0..substeps {
         nitrogen_substep(state, &pp, volume_l, leach, dissolve, &mut output);
     }
     output

@@ -291,11 +291,13 @@ fn advance(
         *replay = Some(resumed);
         diagnostics.replay_checkpoints_passed += 1;
     }
-    engine.step_hours(1).map_err(|error| ("advance", error))?;
+    let step = |engine: &mut Engine| match resolved.nitrogen_substeps {
+        Some(substeps) => engine.step_experiment_hour(substeps),
+        None => engine.step_hours(1),
+    };
+    step(engine).map_err(|error| ("advance", error))?;
     if let Some(replay) = replay {
-        replay
-            .step_hours(1)
-            .map_err(|error| ("advance replay", error))?;
+        step(replay).map_err(|error| ("advance replay", error))?;
         compare(engine, replay)?;
         replay.take_budget_ledger();
     }

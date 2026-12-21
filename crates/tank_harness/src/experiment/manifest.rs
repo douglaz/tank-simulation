@@ -1,5 +1,6 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
+use std::num::NonZeroUsize;
 use std::path::Path;
 
 use serde::{Deserialize, Serialize};
@@ -28,6 +29,7 @@ pub struct Manifest {
     seeds: Seeds,
     duration_days: u32,
     sample_every_hours: u32,
+    nitrogen_substeps: Option<NonZeroUsize>,
     #[serde(default)]
     parameters: Values,
     #[serde(default)]
@@ -113,6 +115,8 @@ pub(super) struct Resolved {
     pub seeds: Vec<u64>,
     pub duration_hours: u32,
     pub sample_every_hours: u32,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub nitrogen_substeps: Option<NonZeroUsize>,
     pub replay_at_hours: BTreeSet<u32>,
     pub metrics: Vec<MetricSpec>,
     pub configurations: Vec<Configuration>,
@@ -167,6 +171,12 @@ impl Manifest {
             return Err(ManifestError(
                 "duration_days or sample_every_hours outside supported range".into(),
             ));
+        }
+        if self
+            .nitrogen_substeps
+            .is_some_and(|steps| !matches!(steps.get(), 1 | 4 | 8))
+        {
+            return Err(ManifestError("nitrogen_substeps must be 1, 4 or 8".into()));
         }
         let duration_hours = self.duration_days * 24;
         let replay_at_hours: BTreeSet<_> = self.replay_at_hours.iter().copied().collect();
@@ -328,6 +338,7 @@ impl Manifest {
             seeds,
             duration_hours,
             sample_every_hours: self.sample_every_hours,
+            nitrogen_substeps: self.nitrogen_substeps,
             replay_at_hours,
             metrics: self.metrics,
             configurations,

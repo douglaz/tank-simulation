@@ -22,17 +22,21 @@ alone cannot establish a missing mechanism.
 | 5. Carbonate activity and organic acids | 3 | 1 | 3 | 3 | 3 | Wait. The same waters span pH ranges 1.873 and 1.284. No source found quantifying the error for these ion mixtures or the titratable fraction of DOC. |
 | 6. Algae guilds | 2 | 1 | 2 | 2 | 2 | Wait. Increasing suspended growth 10% adds 0.00475 g final algae versus 0.000087 g for attached growth. Existing habitats already differ. No source found for additional guild-specific kinetics here. |
 | 7. Substrate CEC and aquasoil ammonia | 2 | 1 | 3 | 3 | 3 | Wait. Sand versus active bed gives 0.0303 versus 0.0348 mg N/L peak TAN. No source found for exchange and release curves for the modeled bed. A charged reservoir needs counterions. |
-| 8. Shrimp osmotic shock and acclimation | 1 | 2 | 3 | 3 | 3 | Wait. Increasing weekly replacement from 20% to 50% leaves mean survival at 0.943 with matching source. [3] tests salinity and temperature. No source found for freshwater step size and recovery independent of current instability stress. |
+| 8. Shrimp osmotic shock and acclimation | 1 | 2 | 3 | 3 | 3 | Wait. Increasing weekly replacement from 20% to 50% changes mean survival from 0.943 to 0.936 with matching source. [3] tests salinity and temperature. No source found for freshwater step size and recovery independent of current instability stress. |
 | 9. Fe/K co-limitation | ? | 1 | 2 | 3 | 3 | Wait. Fast-stem growth +10% reduces algae by 0.0113 g, but growth has many drivers. No source found for guild quotas paired with feed, bed and water supply. K is an ion inventory and Fe has no ledger. |
 | 10. Microfauna routing | ? | 1 | 2 | 2 | 2 | Wait. Periphyton production changes food supply but cannot identify reserve turnover. No source found for maintenance or loss rates per population index. Current elemental ledgers close. |
 | 11. More species | ? | 1 | 2 | 3 | 3 | Wait. Single-guild plant setups finish at 5.71 and 3.64 g with different starting stocks. No source found for a complete species parameter set and independent validation. |
 | 12. Spatial dynamics | 1 | 1 | 2 | 3 | 3 | Wait. Filter flow 50 versus 500 L/h shifts peak nitrite from 0.1208 to 0.1195 mg N/L. No source found demonstrating unresolved gradients for this geometry. |
 
 The 10% contrasts use the original [sensitivity manifest](../experiments/sensitivity.toml).
-Other proxies use the same runner on revision `8c78f4a`, medium_planted,
-seeds 42, 7 and 1001, ten adults, 60 days, daily 0.02 g from hour zero,
-weekly source changes from hour 168, daily samples. Vary one setting at
-a time from defaults and average over seeds. The single plant selections
+The other rows use the [proxy manifest](../experiments/realism-proxies.toml)
+with the pre-M5 runner on revision `8c78f4a`. To reproduce that ranking, run
+the manifest by absolute path from a checkout of that revision, using the
+[release runner command](EXPERIMENTS.md). The [shipped proxy report](experiments/realism-proxies.md)
+uses the current engine. The study uses medium_planted, seeds 42, 7 and
+1001, ten adults, 60 days, daily 0.02 g from hour zero, weekly source changes
+from hour 168 and daily samples. It varies one setting at a time and averages
+over seeds. The single plant selections
 are fast stems and root rosettes respectively. Matching water changes test
 the existing care response and say little about a sudden salinity mismatch.
 Increasing stress mortality 10% in the original sensitivity study changed
@@ -81,7 +85,8 @@ Use `1 − (1 − f)^(1/N)` for each hourly particle fraction after trapping,
 and `min(k/N, 1)` for gas transfer. Recompute available pools, carbonate
 and substrate each time. Apply day-end losses only on the last repetition.
 Keep the hourly thermal forcing, observations, actions and random draws
-on their original clocks. Run the release calibration and each manifest
+on their original clocks. These coupled-block runs are historical. The
+repository does not include that probe or its results files. Run the release calibration and each manifest
 with unchanged seeds. All three resolutions gave 6 pass, 2 marginal, 0 fail.
 The refined builds moved VS08 week two TAN into the marginal band.
 
@@ -164,18 +169,37 @@ actual fluxes. Temperature, pH and habitat exposures remain fixed within
 this block. No rates, save fields, RNG schedules or action times changed.
 
 In [cycling](experiments/biofilter-cycling.md) configuration 0, seed 42,
-just before the first weekly change at 168 h, nitrite was 0.101578 mg N/L
-originally and 0.101575 after the oxygen change. The 15% dilution drove
-it below 0.1 on day 7.04, before the main peak. With four nitrogen steps
-the pre-change reading is 0.098391 and first clearance moves to day 56.04.
-Eight steps give 0.097860 and the same day. The study guards a broad
-five-to-nine-week window around the refined crossings across all 48 runs.
-This is a regression window for this schedule, never a stocking rule.
+the first downward crossing of 0.1 mg N/L shifts from day 7.04 with one
+nitrogen step to day 56.04 with four or eight. The readings below bracket
+the 15% water changes at hours 168 and 1344. The post-change reading also
+includes the ensuing hour of reactions.
 
-With oxygen fixed, the mean absolute shift in clearance across those runs
-falls from 7.96 days (one versus four nitrogen steps) to 0.33 (four
-versus eight). The worst shift still reaches 5 days near a weekly change.
-Peak nitrite differences fall from at most 0.03235 to 0.00539 mg N/L.
+| Nitrogen steps | Hour 168 | Hour 169 | Hour 1344 | Hour 1345 |
+|---:|---:|---:|---:|---:|
+| 1 | 0.101575 | 0.088115 | 0.104443 | 0.090491 |
+| 4 | 0.098391 | 0.085367 | 0.110229 | 0.095275 |
+| 8 | 0.097860 | 0.084909 | 0.111177 | 0.096061 |
+
+All readings are in mg N/L. Nitrite rises above 0.1 again after day 56.04
+in both refined runs. The runner records the first downward crossing.
+The five-to-nine-week window checks that crossing under this schedule
+across all 48 runs. It is a regression check for the modeled response
+to weekly care.
+
+To reproduce the comparison, copy [the cycling manifest](../experiments/biofilter-cycling.toml)
+for each of 1, 4 and 8 substeps. Set `nitrogen_substeps` at the top level
+and `sample_every_hours = 1`. Remove only the expected range from
+`nitrite_clearance_day` so the one-step crossing is reported without
+failing the regression window. Run each copy in release mode into its
+own empty output directory. Read the hourly samples above from
+`timeseries/0000-seed-42.csv`. Pair rows in `results.json` by
+configuration and seed and take the absolute difference of each metric.
+
+With oxygen fixed, the mean absolute shift in the first crossing across
+those pairs falls from 7.96 days (one versus four nitrogen steps) to 0.33
+(four versus eight). The latter comparison still shifts by up to 5 days
+near a weekly change. Maximum peak nitrite differences fall from 0.03235
+to 0.00539 mg N/L.
 Four steps capture the early crossing correction at half the reaction
 work of eight. The full tank still uses hourly gas and producer updates.
 The final warm-tank minimum DO means at the two higher boosts are 6.6417

@@ -1,0 +1,38 @@
+version = 1
+scenario = "medium_planted"
+seeds = [42, 7, 1001]
+duration_days = 60
+sample_every_hours = 24
+
+[parameters]
+initial_adult_shrimp_count = 10
+
+[[actions]]
+at_hour = 0
+every_hours = 24
+action = "feed"
+
+[[actions]]
+at_hour = 168
+action = "water_change"
+
+[[studies]]
+kind = "grid"
+name = "proxies"
+mode = "one_at_a_time"
+variables.source_water_profile_id = ["hard_shrimp", "ro_like"]
+variables.substrate_preset = ["inert_sand", "active_planted"]
+variables.filter_flow_lph = [50.0, 500.0]
+variables.plant_selection = ["fast_stem_only", "root_feeding_rosette_only"]
+variables.water_change_percent = [50.0]
+
+[[metrics]]
+metric = "ph_range"
+[[metrics]]
+metric = "final_plant_biomass_g"
+[[metrics]]
+metric = "peak_tan_mg_n_per_l"
+[[metrics]]
+metric = "peak_nitrite_mg_n_per_l"
+[[metrics]]
+metric = "shrimp_survival_fraction"
