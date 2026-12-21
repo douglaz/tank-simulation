@@ -150,14 +150,21 @@ loaded. It rejects further actions and advancement.
 
 `POST /time/step` accepts 1 through 8,760 hours. `GET /events` accepts an optional
 `limit` of 0 through 200. The API accepts JSON bodies up to 2 MiB and keeps
-its compact save output within the same limit. A rejected advance preserves
-the settled tank, clock and queued actions.
+its compact save output within the same limit. Each JSON request body must
+contain a single JSON value, with optional trailing whitespace. Malformed JSON
+or trailing content returns HTTP 400. A JSON value that fails request type
+decoding returns HTTP 422. Invalid save contents return HTTP 400. A rejected
+advance preserves the settled tank, clock and queued actions.
 
 **Save compatibility.** `GET /save` writes schema 17, which records the current
-hourly cold-stress accumulation. Scientific-core saves from schemas 2–16
-follow the existing migration chain. The incompatible original-line schema
-4, and schema 3 saves carrying that line's plant-litter field, return an
-error. Use the original release to open those files. Current saves resume
+hourly cold-stress accumulation. Schema 2 saves with substrate displacement
+return an error because both gross- and net-volume writers used that schema
+number. At zero displacement the two volume bases coincide. Schema 3 saves
+without a recognizable reference-volume layout and the original-line schema 3
+and 4 layouts also return an error. Open those files with their original build.
+Older queued actions are checked against current limits, including 100 g per
+`Feed` and 40 °C for temperature changes. An over-limit action causes the
+whole load to fail with the action and limit in the error. Current saves resume
 deterministically on the same build and runtime with saved RNG and queued
 actions. See the [unit contract](docs/UNITS.md).
 
@@ -202,7 +209,7 @@ The repository already contains broad automated coverage across the core engine,
 - tank-size thermal response
 - API/TUI-facing scenario and startup behavior
 
-CI runs the workspace gate, verifies the Phase B calibration report and builds the Nix package. Run the same checks from the checkout.
+CI runs the workspace gate, verifies calibration against the Phase B reference and the recorded exponential heat-exchange changes and builds the Nix package. Run the same checks from the checkout.
 
 ```bash
 nix develop -c cargo fmt --all -- --check

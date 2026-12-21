@@ -4,10 +4,10 @@
    Compiling rand_core v0.6.4
    Compiling rand_chacha v0.3.1
    Compiling rand v0.8.5
-   Compiling tank_core v0.1.0 (/home/master/p/tank-simulation/crates/tank_core)
-   Compiling tank_data v0.1.0 (/home/master/p/tank-simulation/crates/tank_data)
-   Compiling tank_scenarios v0.1.0 (/home/master/p/tank-simulation/crates/tank_scenarios)
-   Compiling tank_harness v0.1.0 (/home/master/p/tank-simulation/crates/tank_harness)
+   Compiling tank_core v0.1.0 (crates/tank_core)
+   Compiling tank_data v0.1.0 (crates/tank_data)
+   Compiling tank_scenarios v0.1.0 (crates/tank_scenarios)
+   Compiling tank_harness v0.1.0 (crates/tank_harness)
     Finished `test` profile [unoptimized + debuginfo] target(s) in 6.25s
      Running tests/discover_baselines.rs (target/debug/deps/discover_baselines-af2ffb78c319a3b0)
 

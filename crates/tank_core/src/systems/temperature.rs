@@ -56,8 +56,6 @@ pub fn step_temperature(state: &mut TankState) {
     let ambient_temp_c = state.environment.ambient_temp_c;
     let water_temp_c = state.water.temperature_c;
 
-    let q_ambient_w = ua_total_w_per_k * (ambient_temp_c - water_temp_c);
-
     // Heater: only fires when enabled and water is below setpoint - deadband/2
     let q_heater_w = if state.hardware.heater.enabled
         && water_temp_c
@@ -72,13 +70,15 @@ pub fn step_temperature(state: &mut TankState) {
     // cannot push the temperature above the setpoint.  This way a hot room can
     // still warm the tank beyond the setpoint (the heater has no cooling path)
     // while the thermostat duty-cycle stops heating once the target is reached.
-    let delta_ambient_c = q_ambient_w * dt_s / heat_capacity_j_per_k;
-    // An hourly Euler step may cross ambient for very small bodies of water.
-    // Bound the passive transfer to the two endpoints.
-    state.water.temperature_c = (water_temp_c + delta_ambient_c).clamp(
-        water_temp_c.min(ambient_temp_c),
-        water_temp_c.max(ambient_temp_c),
-    );
+    let exponent = -ua_total_w_per_k * dt_s / heat_capacity_j_per_k;
+    let ambient_fraction = -exponent.exp_m1();
+    // Interpolate from the nearer endpoint to retain small positive
+    // temperatures when the exchange fraction rounds to one.
+    state.water.temperature_c = if ambient_fraction <= 0.5 {
+        water_temp_c + (ambient_temp_c - water_temp_c) * ambient_fraction
+    } else {
+        ambient_temp_c + (water_temp_c - ambient_temp_c) * exponent.exp()
+    };
 
     if q_heater_w > 0.0 {
         let delta_heater_c = q_heater_w * dt_s / heat_capacity_j_per_k;
