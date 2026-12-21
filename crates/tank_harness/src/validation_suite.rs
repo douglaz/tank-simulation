@@ -1158,7 +1158,7 @@ fn run_vs06_algae_plant_competition() -> Result<ProbeResult, tank_core::SimError
     state.algae.suspended_biomass_g = 0.5;
     state.algae.set_periphyton_total(2.0);
 
-    // No animals, no microfauna grazing to suppress algae.
+    // No animals; microfauna start at zero but may grow and graze during the run.
     state.animal.adult.count = 0;
     state.animal.sub_adult.count = 0;
     state.animal.juvenile.count = 0;
