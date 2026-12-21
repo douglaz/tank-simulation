@@ -25,8 +25,8 @@ files are the only hosting requirement.
 
 ## Keyboard and spoken controls
 
-Tab to **Speak tank controls** above the simulation and turn it on with
-Space. Tab into the simulation, then use Tab or Shift+Tab to move between
+Keyboard focus starts on **Speak tank controls** above the simulation. Turn
+it on with Space. Tab into the simulation, then use Tab or Shift+Tab to move between
 controls and Enter or Space to activate buttons. The page uses your browser's
 speech synthesis to announce the focused controls. Activate **Speech settings**
 inside the simulation to return focus to the checkbox.

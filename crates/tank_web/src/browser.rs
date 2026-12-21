@@ -570,13 +570,17 @@ fn choose<T: Clone + PartialEq>(
     options: &[T],
     name: impl Fn(T) -> String,
 ) {
-    ComboBox::new(id, label)
-        .selected_text(name(value.clone()))
+    let selected = name(value.clone());
+    let combo = ComboBox::new(id, label)
+        .selected_text(&selected)
         .show_ui(ui, |ui| {
             for option in options {
                 ui.selectable_value(value, option.clone(), name(option.clone()));
             }
         });
+    combo.response.widget_info(|| {
+        egui::WidgetInfo::labeled(egui::WidgetType::ComboBox, ui.is_enabled(), &selected)
+    });
 }
 
 fn source_label(id: impl AsRef<str>) -> String {
