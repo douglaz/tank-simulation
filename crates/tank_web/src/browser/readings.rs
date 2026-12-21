@@ -365,7 +365,7 @@ pub fn compare_history(ui: &mut Ui, comparison: &Comparison, narrow: bool) {
     ui.weak("Side B is dashed. Care actions are marked below the charts.");
     history(ui, &sources, narrow);
     ui.heading("Care actions");
-    let mut plot = Plot::new("Care actions")
+    let plot = Plot::new("Care actions")
         .width(ui.available_width())
         .height(90.0)
         .x_axis_label("Day")
@@ -374,30 +374,42 @@ pub fn compare_history(ui: &mut Ui, comparison: &Comparison, narrow: bool) {
         .include_y(-0.5)
         .include_y(1.5)
         .legend(Legend::default());
-    if narrow {
-        plot = plot.allow_drag(false).sense(egui::Sense::hover());
-    }
-    plot.show(ui, |plot| {
-        for (row, side) in [a, b].into_iter().enumerate() {
-            let points: Vec<_> = side
-                .markers()
-                .iter()
-                .map(|marker| [marker.hour as f64 / 24.0, 1.0 - row as f64])
-                .collect();
-            let color = if row == 0 {
-                ACCENT
-            } else {
-                lighter(Color32::LIGHT_RED)
-            };
-            plot.points(
-                Points::new(format!("{} care", side.name), points)
-                    .color(color)
-                    .shape(MarkerShape::Diamond)
-                    .radius(4.0),
-            );
-        }
+    show_plot(ui, narrow, |ui| {
+        plot.show(ui, |plot| {
+            for (row, side) in [a, b].into_iter().enumerate() {
+                let points: Vec<_> = side
+                    .markers()
+                    .iter()
+                    .map(|marker| [marker.hour as f64 / 24.0, 1.0 - row as f64])
+                    .collect();
+                let color = if row == 0 {
+                    ACCENT
+                } else {
+                    lighter(Color32::LIGHT_RED)
+                };
+                plot.points(
+                    Points::new(format!("{} care", side.name), points)
+                        .color(color)
+                        .shape(MarkerShape::Diamond)
+                        .radius(4.0),
+                );
+            }
+        })
     });
     ui.add_space(6.0);
+}
+
+/// Show a plot. egui_plot's axis strips always sense drags, so on touch
+/// layouts the plot is drawn disabled, at full opacity, and every swipe
+/// scrolls the page.
+fn show_plot<R>(ui: &mut Ui, narrow: bool, show: impl FnOnce(&mut Ui) -> R) {
+    ui.scope(|ui| {
+        if narrow {
+            ui.visuals_mut().disabled_alpha = 1.0;
+            ui.disable();
+        }
+        show(ui);
+    });
 }
 
 fn lighter(color: Color32) -> Color32 {
@@ -406,40 +418,39 @@ fn lighter(color: Color32) -> Color32 {
 
 fn chart(ui: &mut Ui, sources: &[Source], narrow: bool, title: &str, series: &[Series]) {
     ui.heading(title);
-    let mut chart = Plot::new(title)
+    let chart = Plot::new(title)
         .width(ui.available_width())
         .height(160.0)
         .x_axis_label("Day")
         .allow_scroll(false)
         .legend(Legend::default());
-    if narrow {
-        chart = chart.allow_drag(false).sense(egui::Sense::hover());
-    }
-    chart.show(ui, |plot| {
-        for &(prefix, history, dashed) in sources {
-            for &(name, color, value) in series {
-                let name = if prefix.is_empty() {
-                    name.to_owned()
-                } else {
-                    format!("{prefix} · {name}")
-                };
-                let color = if dashed { lighter(color) } else { color };
-                let data: Vec<_> = history
-                    .points()
-                    .map(|point| [point.hour as f64 / 24.0, value(point)])
-                    .collect();
-                if data.len() == 1 {
-                    plot.points(Points::new(name, data).color(color).radius(4.0));
-                } else {
-                    let line = Line::new(name, data).color(color).width(2.0);
-                    plot.line(if dashed {
-                        line.style(LineStyle::dashed_loose())
+    show_plot(ui, narrow, |ui| {
+        chart.show(ui, |plot| {
+            for &(prefix, history, dashed) in sources {
+                for &(name, color, value) in series {
+                    let name = if prefix.is_empty() {
+                        name.to_owned()
                     } else {
-                        line
-                    });
+                        format!("{prefix} · {name}")
+                    };
+                    let color = if dashed { lighter(color) } else { color };
+                    let data: Vec<_> = history
+                        .points()
+                        .map(|point| [point.hour as f64 / 24.0, value(point)])
+                        .collect();
+                    if data.len() == 1 {
+                        plot.points(Points::new(name, data).color(color).radius(4.0));
+                    } else {
+                        let line = Line::new(name, data).color(color).width(2.0);
+                        plot.line(if dashed {
+                            line.style(LineStyle::dashed_loose())
+                        } else {
+                            line
+                        });
+                    }
                 }
             }
-        }
+        })
     });
     ui.add_space(6.0);
 }
