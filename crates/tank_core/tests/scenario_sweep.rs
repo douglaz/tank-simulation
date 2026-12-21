@@ -141,6 +141,7 @@ fn sweep(variants: usize, days: u32) {
             let state = seeded_state_with_full_overrides(SimSeed(42), scenario, options).unwrap();
             let mut engine = Engine::from_parts(state, vec![]);
             let mut restored = None;
+            let mut nitrogen_supplied_mg = engine.full_state().total_nitrogen();
             for hour in 0..days * 24 {
                 let actions = if case == variants {
                     Vec::new()
@@ -151,6 +152,26 @@ fn sweep(variants: usize, days: u32) {
                     restored = Some(reload(&engine));
                 }
                 for action in actions {
+                    let state = engine.full_state();
+                    match &action {
+                        PlayerAction::Feed { grams } => {
+                            nitrogen_supplied_mg +=
+                                tank_core::OrganicMass::feed(*grams, &state.process_params).n_mg;
+                        }
+                        PlayerAction::WaterChangePercent {
+                            percent,
+                            source_profile_id,
+                        } => {
+                            let source = &state.source_water_catalog[source_profile_id];
+                            let exchanged_l = state.water_volume_l() * (percent / 100.0);
+                            nitrogen_supplied_mg += exchanged_l
+                                * (source.ammonia_mg_n_per_l
+                                    + source.nitrite_mg_n_per_l
+                                    + source.nitrate_mg_n_per_l
+                                    + source.don_mg_n_per_l);
+                        }
+                        _ => {}
+                    }
                     engine.apply_action(action.clone()).unwrap();
                     if let Some(copy) = &mut restored {
                         copy.apply_action(action).unwrap();
@@ -165,20 +186,32 @@ fn sweep(variants: usize, days: u32) {
                         panic!("{scenario} case {case} hour {hour} reload: {err}")
                     });
                 let view = engine.snapshot();
-                for (value, min, max) in [
-                    (view.water_temp_c, 0.0, 45.0),
-                    (view.ph, 0.0, 14.0),
-                    (view.do_mg_l, 0.0, 30.0),
-                    (view.gh_d, 0.0, 100.0),
-                    (view.kh_d, 0.0, 100.0),
-                    (view.estimated_tds_7_ion_mg_per_l, 0.0, 2_000.0),
-                    (view.tan_mg_n_per_l, 0.0, 1_000.0),
-                    (view.nitrite_mg_n_per_l, 0.0, 1_000.0),
-                    (view.nitrate_mg_n_per_l, 0.0, 1_000.0),
+                // This matrix includes sustained overfeeding. Bound N by the
+                // material that entered the tank instead of a care threshold.
+                let nitrogen_limit = nitrogen_supplied_mg / view.water_volume_l + 1e-6;
+                let inorganic_n =
+                    view.tan_mg_n_per_l + view.nitrite_mg_n_per_l + view.nitrate_mg_n_per_l;
+                assert!((0.0..=nitrogen_limit).contains(&inorganic_n),
+                    "{scenario} case {case} hour {hour}: inorganic N {inorganic_n} exceeds available N {nitrogen_limit}");
+                for (field, value, min, max) in [
+                    ("temperature", view.water_temp_c, 0.0, 45.0),
+                    ("pH", view.ph, 5.5, 9.0),
+                    ("DO", view.do_mg_l, 0.0, 30.0),
+                    ("GH", view.gh_d, 0.0, 100.0),
+                    ("KH", view.kh_d, 0.0, 100.0),
+                    (
+                        "TDS estimate",
+                        view.estimated_tds_7_ion_mg_per_l,
+                        0.0,
+                        2_000.0,
+                    ),
+                    ("TAN", view.tan_mg_n_per_l, 0.0, nitrogen_limit),
+                    ("nitrite", view.nitrite_mg_n_per_l, 0.0, nitrogen_limit),
+                    ("nitrate", view.nitrate_mg_n_per_l, 0.0, nitrogen_limit),
                 ] {
                     assert!(
                         (min..=max).contains(&value),
-                        "{scenario} case {case} hour {hour}: {value} outside {min}..={max}"
+                        "{scenario} case {case} hour {hour}: {field} {value} outside {min}..={max}"
                     );
                 }
                 let animal = &engine.full_state().animal;
