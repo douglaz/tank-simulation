@@ -53,17 +53,35 @@ impl Tank {
             .map_err(|error| error.to_string())
     }
 
-    /// Queue `actions` in order, or none of them: on a rejection the queue is
-    /// left as it was and the rejected action's index is returned with the error.
-    pub fn queue_all(&mut self, actions: &[PlayerAction]) -> Result<(), (usize, String)> {
-        let before = self.engine.clone();
-        for (index, action) in actions.iter().enumerate() {
-            if let Err(error) = self.engine.apply_action(action.clone()) {
+    /// Queue `actions` after those already queued and run one hour, returning
+    /// every action the hour applied. On any failure the tank, queue included,
+    /// is left as it was before `actions`; a rejected action's index comes back
+    /// with the error.
+    pub fn step_hour_with(
+        &mut self,
+        actions: &[PlayerAction],
+    ) -> Result<Vec<PlayerAction>, (Option<usize>, String)> {
+        let before = (!actions.is_empty()).then(|| self.engine.clone());
+        let result = actions
+            .iter()
+            .enumerate()
+            .try_for_each(|(index, action)| {
+                self.engine
+                    .apply_action(action.clone())
+                    .map_err(|error| (Some(index), error))
+            })
+            .and_then(|()| {
+                let applied = self.queued_actions();
+                self.step_hour()
+                    .map(|()| applied)
+                    .map_err(|error| (None, error))
+            });
+        if result.is_err() {
+            if let Some(before) = before {
                 self.engine = before;
-                return Err((index, error.to_string()));
             }
         }
-        Ok(())
+        result.map_err(|(index, error)| (index, error.to_string()))
     }
 
     pub fn queued_actions(&self) -> Vec<PlayerAction> {

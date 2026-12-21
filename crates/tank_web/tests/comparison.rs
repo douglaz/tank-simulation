@@ -1,5 +1,6 @@
 use tank_core::{
-    Engine, PlayerAction, SaveFile, SimSeed, SimulationEngine, MAX_SHRIMP, MAX_SIMULATION_DAY,
+    Engine, OrganicMass, PlayerAction, SaveFile, SimSeed, SimulationEngine, TankState, MAX_SHRIMP,
+    MAX_SIMULATION_DAY,
 };
 use tank_scenarios::{seeded_state_with_full_overrides, startup_defaults_for_scenario};
 use tank_web::{
@@ -167,6 +168,31 @@ fn failed_side_stops_while_the_other_continues() {
     assert_eq!(loaded.save().unwrap(), saved);
     let kept = loaded.keep(1);
     assert_eq!(kept.save().unwrap(), save(&comparison, 1));
+
+    // An hour that fails after its rules queue also keeps only the one-off actions.
+    let mut state = TankState::new(SimSeed(15));
+    state.process_params.fine_detritus_dissolution_rate_per_hour = 0.0;
+    state.plant_guilds[0].biomass_g = 800_000.0;
+    state.plant_guilds[1].biomass_g = 800_000.0;
+    state.detritus.fine_detritus = OrganicMass::from_nc(0.0, 900_000_000.0);
+    let tank = Tank::load(&SaveFile::new(state, vec![]).to_json().unwrap()).unwrap();
+    let mut comparison = Comparison::fork(&tank);
+    let trim = PlayerAction::TrimPlantsAndLeaveCuttings { fraction: 1.0 };
+    comparison.side_mut(0).rules = vec![Rule::new(trim, "1", "0", 0).unwrap()];
+    comparison.side_mut(0).queue(FEED).unwrap();
+    comparison.schedule(1).unwrap();
+    let stopped = comparison.advance_slice(|| true);
+    assert_eq!(stopped.len(), 1);
+    assert!(stopped[0].starts_with("A stopped: invariant violation"));
+    let [a, b] = comparison.sides();
+    assert_eq!(a.tank().queued_actions(), [FEED]);
+    assert!(a.markers().is_empty());
+    assert_eq!([a.tank().hour(), b.tank().hour()], [0, 1]);
+    assert_eq!(comparison.keep(0).save().unwrap(), {
+        let mut single = tank.fork();
+        single.queue(FEED).unwrap();
+        single.save().unwrap()
+    });
 }
 
 #[test]
@@ -193,7 +219,8 @@ fn comparison_save_round_trips_and_rejects_bad_files() {
         Ok(Loaded::Tank(_))
     ));
 
-    for format in [serde_json::json!("custom"), serde_json::json!(19)] {
+    // Only the comparison wrapper's own fields mark a comparison, not `format` alone.
+    for format in ["custom".into(), 19.into(), "tank-comparison".into()] {
         let mut single: serde_json::Value = serde_json::from_str(&tank.save().unwrap()).unwrap();
         single["format"] = format;
         assert!(matches!(
@@ -202,7 +229,9 @@ fn comparison_save_round_trips_and_rejects_bad_files() {
         ));
     }
 
-    let max_count = u64::from(MAX_SHRIMP) * (u64::from(MAX_SIMULATION_DAY) + 1) * 24;
+    let clock_hours = (u64::from(MAX_SIMULATION_DAY) + 1) * 24;
+    let max_count = u64::from(MAX_SHRIMP) * clock_hours;
+    let (max_water, max_food) = (1.0e9 * clock_hours as f64, 1.0e6 * clock_hours as f64);
     let mut misaligned: serde_json::Value = serde_json::from_str(&saved).unwrap();
     misaligned["sides"][1]["save"] = serde_json::from_str(&tank.save().unwrap()).unwrap();
     for (pointer, value, error) in [
@@ -241,19 +270,37 @@ fn comparison_save_round_trips_and_rejects_bad_files() {
         };
         assert!(message.contains(error), "{pointer}: {message}");
     }
-    // Counters at their limit keep the summary's arithmetic in range.
+    // Totals at their limit stay there and keep the summary's arithmetic in range.
     let mut full: serde_json::Value = serde_json::from_str(&saved).unwrap();
     for counter in ["shrimp_entrants", "shrimp_hatched", "shrimp_removed"] {
         full["sides"][0]["totals"][counter] = max_count.into();
     }
+    full["sides"][1]["totals"]["water_changed_l"] = max_water.into();
+    full["sides"][1]["totals"]["food_added_g"] = max_food.into();
     let Ok(Loaded::Comparison(mut full)) = compare::load(&full.to_string()) else {
-        panic!("counters at their limit did not load")
+        panic!("totals at their limit did not load")
     };
-    let add = PlayerAction::AddShrimp { count: 5 };
-    full.side_mut(0).queue(add).unwrap();
+    full.side_mut(0)
+        .queue(PlayerAction::AddShrimp { count: 5 })
+        .unwrap();
+    full.side_mut(0)
+        .queue(PlayerAction::RemoveShrimp { count: 5 })
+        .unwrap();
+    full.side_mut(1).queue(FEED).unwrap();
+    full.side_mut(1).queue(water_change(10.0)).unwrap();
     run(&mut full, 2);
-    assert_eq!(full.sides()[0].totals().shrimp_entrants, max_count + 5);
-    assert!(full.sides()[0].metric(Metric::Survival).unwrap() > 0.0);
+    let [a, b] = full.sides();
+    assert_eq!(a.totals().shrimp_entrants, max_count);
+    assert_eq!(a.totals().shrimp_removed, max_count);
+    assert_eq!(b.totals().water_changed_l, max_water);
+    assert_eq!(b.totals().food_added_g, max_food);
+    assert!(a.metric(Metric::Survival).unwrap() > 0.0);
+    // The app reopens every file it writes, counters at their limit included.
+    let saved_full = full.save().unwrap();
+    let Ok(Loaded::Comparison(reloaded)) = compare::load(&saved_full) else {
+        panic!("a saved comparison with full counters did not reopen")
+    };
+    assert_eq!(reloaded.save().unwrap(), saved_full);
 
     let Err(message) = compare::load(&misaligned.to_string()) else {
         panic!("misaligned sides loaded")

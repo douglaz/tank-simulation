@@ -7,7 +7,7 @@
 
 use std::collections::VecDeque;
 
-use serde::{Deserialize, Serialize};
+use serde::{de::IgnoredAny, Deserialize, Serialize};
 use serde_json::value::RawValue;
 use tank_core::{
     EventKind, PlayerAction, SimError, SimEvent, TankSnapshot, MAX_SHRIMP, MAX_SIMULATION_DAY,
@@ -136,18 +136,18 @@ impl Totals {
         self.max_ph = self.max_ph.max(view.ph);
     }
 
+    /// Counters stop at the bounds a comparison file may hold, so every save reopens.
     fn apply(&mut self, action: &PlayerAction, volume_l: f64) {
         match action {
-            PlayerAction::Feed { grams } => self.food_added_g += grams,
+            PlayerAction::Feed { grams } => {
+                self.food_added_g = (self.food_added_g + grams).min(MAX_FOOD_ADDED_G);
+            }
             PlayerAction::WaterChangePercent { percent, .. } => {
-                self.water_changed_l += percent / 100.0 * volume_l;
+                self.water_changed_l =
+                    (self.water_changed_l + percent / 100.0 * volume_l).min(MAX_WATER_CHANGED_L);
             }
-            PlayerAction::AddShrimp { count } => {
-                self.shrimp_entrants = self.shrimp_entrants.saturating_add(u64::from(*count));
-            }
-            PlayerAction::RemoveShrimp { count } => {
-                self.shrimp_removed = self.shrimp_removed.saturating_add(u64::from(*count));
-            }
+            PlayerAction::AddShrimp { count } => add_shrimp(&mut self.shrimp_entrants, *count),
+            PlayerAction::RemoveShrimp { count } => add_shrimp(&mut self.shrimp_removed, *count),
             _ => {}
         }
     }
@@ -355,19 +355,19 @@ impl Side {
             .filter(|(_, rule)| rule.due(day, hour))
             .map(|(index, rule)| (index + 1, rule.action.clone()))
             .unzip();
-        if !due.is_empty() {
-            // A rejected rule leaves the queue as it was before this hour's rules.
-            self.tank.queue_all(&due).map_err(|(index, error)| {
-                format!(
+        let start = self.tank.hour();
+        // A failed hour leaves only the one-off actions queued before it.
+        let applied = self
+            .tank
+            .step_hour_with(&due)
+            .map_err(|(index, error)| match index {
+                Some(index) => format!(
                     "rule {} ({}) failed on day {day} at {hour:02}:00: {error}",
                     numbers[index],
                     ActionKind::split(&due[index]).0.label()
-                )
+                ),
+                None => error,
             })?;
-        }
-        let applied = self.tank.queued_actions();
-        let start = self.tank.hour();
-        self.tank.step_hour().map_err(|error| error.to_string())?;
         for action in &applied {
             self.totals.apply(action, volume_l);
             if self.markers.len() == MAX_MARKERS {
@@ -390,7 +390,7 @@ impl Side {
         {
             if event.kind == EventKind::ShrimpHatched && since.is_none_or(|last| event.day > last) {
                 let count = hatched(&event.summary).unwrap_or(0);
-                self.totals.shrimp_hatched = self.totals.shrimp_hatched.saturating_add(count);
+                add_shrimp(&mut self.totals.shrimp_hatched, count);
                 self.last_hatch_day = Some(event.day);
             }
         }
@@ -398,8 +398,12 @@ impl Side {
     }
 }
 
+fn add_shrimp(total: &mut u64, count: u32) {
+    *total = total.saturating_add(count.into()).min(MAX_SHRIMP_TOTAL);
+}
+
 /// Juveniles in a hatch event's summary, which a loaded save may carry with any text.
-fn hatched(summary: &str) -> Option<u64> {
+fn hatched(summary: &str) -> Option<u32> {
     let count: u64 = summary
         .split_once(" hatched into ")?
         .1
@@ -407,7 +411,7 @@ fn hatched(summary: &str) -> Option<u64> {
         .next()?
         .parse()
         .ok()?;
-    Some(count.min(MAX_SHRIMP.into()))
+    Some(count.min(MAX_SHRIMP.into()) as u32)
 }
 
 pub struct Comparison {
@@ -676,15 +680,22 @@ pub enum Loaded {
     Comparison(Comparison),
 }
 
-/// Open a comparison file, marked by its exact `format` value, or a standard save.
+/// Open a comparison file, marked by its exact `format` value and the
+/// wrapper's own fields, or a standard save.
 pub fn load(json: &str) -> Result<Loaded, String> {
     #[derive(Deserialize)]
     struct Probe {
         format: Option<serde_json::Value>,
+        version: Option<IgnoredAny>,
+        start_hour: Option<IgnoredAny>,
+        sides: Option<IgnoredAny>,
     }
     match serde_json::from_str::<Probe>(json) {
         Ok(Probe {
             format: Some(format),
+            version: Some(_),
+            start_hour: Some(_),
+            sides: Some(_),
         }) if format == FORMAT => Comparison::load(json).map(Loaded::Comparison),
         _ => Tank::load(json).map(|tank| Loaded::Tank(Box::new(tank))),
     }
