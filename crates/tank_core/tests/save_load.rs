@@ -117,7 +117,7 @@ fn v17_accepts_exact_reserve_transfer_and_rejects_invalid_or_ambiguous_saves(
     let mut save = serde_json::to_value(SaveFile::new(state, vec![])).unwrap();
     save["schema_version"] = 17.into();
     let error = SaveFile::from_value(save.clone()).unwrap_err().to_string();
-    assert!(error.contains("legacy nitrifier kinetics") && error.contains("1c1f66b"));
+    assert!(error.contains("legacy nitrifier kinetics") && error.contains("3511c11"));
     without_nitrifiers(&mut save["state"]);
     let loaded = SaveFile::from_value(save.clone())?.into_engine()?;
     assert_eq!(loaded.full_state().animal.juvenile.reserve, expected);

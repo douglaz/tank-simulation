@@ -18,11 +18,11 @@ The test independently balances N, C, and P.
 All comparable calibration fields match the [W3b observations](../W3b/changes.md)
 exactly, including all statuses and envelopes. The shared suite did not register an
 oxygen-limited change in the reported observations. The table retains cumulative differences
-from a235332.
+from 392f446.
 
 ## Calibration changes
 
-| Scenario / checkpoint / field | a235332 | Previous | Candidate | Reason |
+| Scenario / checkpoint / field | 392f446 | Previous | Candidate | Reason |
 |---|---:|---:|---:|---|
 | summary / passed | 6 | 5 | 5 | Inherited from previous packets. |
 | summary / marginal | 2 | 3 | 3 | Inherited from previous packets. |

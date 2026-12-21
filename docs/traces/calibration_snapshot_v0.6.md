@@ -1,7 +1,7 @@
 # Post-Refactor Calibration Snapshot
 
 Date: 2026-03-30
-Commit base: 6abb4ee (post tanksim-6e5.7.5, all Phase 5 beads merged)
+Commit base: bc9dcdf (post tanksim-6e5.7.5, all Phase 5 beads merged)
 Parameter set: default (shipped TOML presets, no manual overrides)
 
 ## Context

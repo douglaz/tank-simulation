@@ -356,7 +356,7 @@ impl SaveFile {
                 || microbe.comammox_biomass_g != 0.0
             {
                 return Err(SimError::Deserialization(format!(
-                    "schema {file_version} uses legacy nitrifier kinetics with no exact conversion. Open schema 17 saves with build 1c1f66b, or earlier saves with the build that created them."
+                    "schema {file_version} uses legacy nitrifier kinetics with no exact conversion. Open schema 17 saves with build 3511c11, or earlier saves with the build that created them."
                 )));
             }
             let juvenile = &mut state.animal.juvenile;

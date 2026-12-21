@@ -60,7 +60,7 @@ arm reaches the new upper boundary.
 
 ## Calibration changes
 
-| Scenario / checkpoint / field | a235332 | Previous | Candidate | Reason |
+| Scenario / checkpoint / field | 392f446 | Previous | Candidate | Reason |
 |---|---:|---:|---:|---|
 | summary / passed | 6 | 5 | 7 | Count of scenarios by status after applying the reported envelopes. |
 | summary / marginal | 2 | 3 | 1 | Count of scenarios by status after applying the reported envelopes. |

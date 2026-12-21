@@ -48,7 +48,7 @@ readiness target, hatch success probability and the configured clutch size at ha
 
 ## Calibration changes
 
-| Scenario / checkpoint / field | a235332 | Previous | Candidate | Reason |
+| Scenario / checkpoint / field | 392f446 | Previous | Candidate | Reason |
 |---|---:|---:|---:|---|
 | summary / passed | 6 | 5 | 5 | Inherited from previous packets. |
 | summary / marginal | 2 | 3 | 3 | Inherited from previous packets. |
