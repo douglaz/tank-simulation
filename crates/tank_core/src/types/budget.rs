@@ -92,10 +92,15 @@ impl OrganicMass {
 
     /// Project N and C of a new feed input or a legacy scalar.
     pub fn from_grams(mass_g: f64, n_to_c_ratio: f64) -> Self {
-        Self::from_nc(
-            organic_nitrogen_mg(mass_g, n_to_c_ratio),
-            organic_carbon_mg(mass_g, n_to_c_ratio),
-        )
+        let nitrogen_mg = organic_nitrogen_mg(mass_g, n_to_c_ratio);
+        let carbon_mg = organic_carbon_mg(mass_g, n_to_c_ratio);
+        if mass_g.is_finite() {
+            // Saturate a finite scalar at the component's representable limit.
+            // Tank admission applies its substantially smaller inventory bounds.
+            Self::from_nc(nitrogen_mg.min(f64::MAX), carbon_mg.min(f64::MAX))
+        } else {
+            Self::from_nc(nitrogen_mg, carbon_mg)
+        }
     }
 
     pub fn feed(grams: f64, params: &super::ProcessParams) -> Self {
