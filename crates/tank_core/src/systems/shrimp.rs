@@ -69,6 +69,7 @@ pub(crate) struct DailyShrimpOutput {
 pub(crate) struct HatchOutput {
     pub probability: f64,
     pub clutch_size: u32,
+    pub juveniles_hatched: u32,
 }
 
 // ── Hourly ──────────────────────────────────────────────────────────────────
@@ -1081,6 +1082,7 @@ fn egg_development(state: &mut TankState) -> Option<HatchOutput> {
     (resolved_berried > 0).then_some(HatchOutput {
         probability: hatch_rate,
         clutch_size: effective_clutch_size,
+        juveniles_hatched: total_successful * effective_clutch_size,
     })
 }
 

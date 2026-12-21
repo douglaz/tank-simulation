@@ -1,35 +1,84 @@
+use std::collections::BTreeMap;
 use std::error::Error;
 use std::fs;
-use std::path::Path;
+use std::io;
+use std::num::NonZeroUsize;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::time::Instant;
 
 use serde::Serialize;
 use tank_core::{Engine, SaveFile, SimError, SimRng, SimSeed, SimulationEngine};
 
-use super::manifest::{Configuration, Metric, Resolved};
-use super::parameters::PARAMETERS;
+use super::manifest::{Configuration, Resolved};
+use super::metrics::{sample, Diagnostics, Metric, Observations, CSV_HEADER};
+use super::parameters::{Values, PARAMETERS};
 use super::Manifest;
 
 #[derive(Serialize)]
-struct RunResult {
+pub(super) struct RunResult<'a> {
     configuration: usize,
     seed: u64,
-    passed: bool,
-    metrics: serde_json::Map<String, serde_json::Value>,
-    failure: Option<Failure>,
+    parameters: &'a Values,
+    pub passed: bool,
+    metrics: BTreeMap<&'static str, Measurement>,
+    pub failure: Option<Failure>,
+    diagnostics: Diagnostics,
+    timeseries: PathBuf,
+}
+
+impl RunResult<'_> {
+    pub(super) fn value(&self, metric: Metric) -> Option<f64> {
+        self.metrics.get(metric.key())?.value
+    }
+}
+
+#[derive(Serialize)]
+struct Measurement {
+    value: Option<f64>,
+    expected: Option<[f64; 2]>,
+    passed: Option<bool>,
 }
 
 #[derive(Debug, Serialize)]
-struct Failure {
+pub(super) struct Failure {
     hour: u32,
     step: &'static str,
     error: String,
 }
 
-pub fn run_experiment(manifest: Manifest, output: &Path) -> Result<bool, Box<dyn Error>> {
+#[derive(Serialize)]
+struct RunInfo {
+    elapsed_seconds: f64,
+    available_threads: usize,
+    worker_threads: usize,
+    runs: usize,
+    runs_per_second: f64,
+}
+
+pub fn run_experiment(
+    manifest: Manifest,
+    output: &Path,
+    threads: Option<NonZeroUsize>,
+) -> Result<bool, Box<dyn Error>> {
+    let start = Instant::now();
     let resolved = manifest.resolve()?;
+    let runs = resolved
+        .configurations
+        .len()
+        .checked_mul(resolved.seeds.len())
+        .ok_or("experiment run count overflows usize")?;
+    let available_threads = std::thread::available_parallelism().map_or(1, NonZeroUsize::get);
+    let workers = threads
+        .map_or(available_threads, NonZeroUsize::get)
+        .min(runs);
+
     fs::create_dir_all(output)?;
-    let timeseries = output.join("timeseries");
-    fs::create_dir(&timeseries)?;
+    if output.read_dir()?.next().is_some() {
+        return Err("output directory must be empty".into());
+    }
+    // Acquiring the timeseries directory also prevents concurrent writers.
+    fs::create_dir(output.join("timeseries"))?;
     let inputs = serde_json::json!({
         "engine_version": tank_core::APP_VERSION,
         "save_schema_version": tank_core::SCHEMA_VERSION,
@@ -49,15 +98,24 @@ pub fn run_experiment(manifest: Manifest, output: &Path) -> Result<bool, Box<dyn
             "resolved": inputs,
         }),
     )?;
-    let mut results = Vec::new();
-    for (index, configuration) in resolved.configurations.iter().enumerate() {
-        for &seed in &resolved.seeds {
-            let (result, csv) = run_one(&resolved, configuration, index, seed);
-            fs::write(timeseries.join(format!("{index:04}-seed-{seed}.csv")), csv)?;
-            results.push(result);
-        }
-    }
+
+    let results = run_all(&resolved, output, runs, workers)?;
     write_json(&output.join("results.json"), &results)?;
+    fs::write(
+        output.join("report.md"),
+        super::report::render(&resolved, &results),
+    )?;
+    let elapsed_seconds = start.elapsed().as_secs_f64();
+    write_json(
+        &output.join("run-info.json"),
+        &RunInfo {
+            elapsed_seconds,
+            available_threads,
+            worker_threads: workers,
+            runs,
+            runs_per_second: runs as f64 / elapsed_seconds,
+        },
+    )?;
     Ok(results.iter().all(|result| result.passed))
 }
 
@@ -68,60 +126,113 @@ fn write_json(path: &Path, data: &impl Serialize) -> Result<(), Box<dyn Error>> 
     Ok(())
 }
 
-fn run_one(
+fn run_all<'a>(
+    resolved: &'a Resolved,
+    output: &Path,
+    runs: usize,
+    workers: usize,
+) -> io::Result<Vec<RunResult<'a>>> {
+    let next = AtomicUsize::new(0);
+    std::thread::scope(|scope| {
+        let workers = (0..workers)
+            .map(|_| {
+                std::thread::Builder::new().spawn_scoped(scope, || {
+                    let mut results = Vec::new();
+                    loop {
+                        let job = next.fetch_add(1, Ordering::Relaxed);
+                        if job >= runs {
+                            return Ok::<_, io::Error>(results);
+                        }
+                        let index = job / resolved.seeds.len();
+                        let seed = resolved.seeds[job % resolved.seeds.len()];
+                        let (result, csv) =
+                            run_one(resolved, &resolved.configurations[index], index, seed);
+                        fs::write(output.join(&result.timeseries), csv)?;
+                        results.push((job, result));
+                    }
+                })
+            })
+            .collect::<io::Result<Vec<_>>>()?;
+        let mut results = Vec::with_capacity(runs);
+        for worker in workers {
+            results.extend(
+                worker
+                    .join()
+                    .map_err(|_| io::Error::other("experiment worker panicked"))??,
+            );
+        }
+        results.sort_unstable_by_key(|(job, _)| *job);
+        Ok(results.into_iter().map(|(_, result)| result).collect())
+    })
+}
+
+fn run_one<'a>(
     resolved: &Resolved,
-    configuration: &Configuration,
+    configuration: &'a Configuration,
     index: usize,
     seed: u64,
-) -> (RunResult, String) {
+) -> (RunResult<'a>, String) {
     let mut state = configuration.initial_state.clone();
     state.rng = SimRng::new(SimSeed(seed));
     let mut engine = Engine::from_parts(state, vec![]);
+    engine.enable_budget_tracking();
     let mut replay = None;
-    let mut csv = String::from("hour,tan_mg_n_per_l,nitrite_mg_n_per_l,nitrate_mg_n_per_l\n");
-    let mut peak_tan: f64 = 0.0;
-    let mut peak_nitrite: f64 = 0.0;
+    let mut csv = String::from(CSV_HEADER);
+    let mut observations = Observations::default();
     let mut result = RunResult {
         configuration: index,
         seed,
+        parameters: &configuration.parameters,
         passed: false,
-        metrics: Default::default(),
+        metrics: BTreeMap::new(),
         failure: None,
+        diagnostics: Diagnostics {
+            shrimp_entrants: engine.full_state().animal.total_count().into(),
+            ..Diagnostics::default()
+        },
+        timeseries: PathBuf::from(format!("timeseries/{index:04}-seed-{seed}.csv")),
     };
 
     for hour in 0..=resolved.duration_hours {
         let point = engine.snapshot();
-        peak_tan = peak_tan.max(point.tan_mg_n_per_l);
-        peak_nitrite = peak_nitrite.max(point.nitrite_mg_n_per_l);
+        observations.observe(hour, &point);
         if hour.is_multiple_of(resolved.sample_every_hours) || hour == resolved.duration_hours {
-            use std::fmt::Write;
-            writeln!(
-                csv,
-                "{hour},{},{},{}",
-                point.tan_mg_n_per_l, point.nitrite_mg_n_per_l, point.nitrate_mg_n_per_l
-            )
-            .unwrap();
+            sample(&mut csv, hour, &point, engine.full_state());
         }
         if hour == resolved.duration_hours {
-            result.passed = true;
             for spec in &resolved.metrics {
-                let value = match spec.metric {
-                    Metric::PeakTanMgNPerL => peak_tan,
-                    Metric::PeakNitriteMgNPerL => peak_nitrite,
-                    Metric::FinalNitrateMgNPerL => point.nitrate_mg_n_per_l,
-                };
-                let key = serde_json::to_value(spec.metric).unwrap();
-                result
-                    .metrics
-                    .insert(key.as_str().unwrap().into(), value.into());
-                result.passed &= spec
+                let value = observations.metric(
+                    spec.metric,
+                    &point,
+                    engine.full_state(),
+                    &result.diagnostics,
+                );
+                let passed = spec
                     .expected
-                    .is_none_or(|[min, max]| (min..=max).contains(&value));
+                    .map(|[min, max]| value.is_some_and(|value| (min..=max).contains(&value)));
+                result.metrics.insert(
+                    spec.metric.key(),
+                    Measurement {
+                        value,
+                        expected: spec.expected,
+                        passed,
+                    },
+                );
             }
+            result.passed = result
+                .metrics
+                .values()
+                .all(|metric| metric.passed != Some(false));
             break;
         }
-        if let Err((step, error)) = advance(&mut engine, &mut replay, configuration, resolved, hour)
-        {
+        if let Err((step, error)) = advance(
+            &mut engine,
+            &mut replay,
+            configuration,
+            resolved,
+            hour,
+            &mut result.diagnostics,
+        ) {
             result.failure = Some(Failure {
                 hour,
                 step,
@@ -139,33 +250,36 @@ fn advance(
     configuration: &Configuration,
     resolved: &Resolved,
     hour: u32,
+    diagnostics: &mut Diagnostics,
 ) -> Result<(), (&'static str, SimError)> {
-    for action in &configuration.actions {
-        if hour == action.at_hour
+    let due = configuration.actions.iter().filter(|action| {
+        hour == action.at_hour
             || action.every_hours.is_some_and(|interval| {
                 hour > action.at_hour && (hour - action.at_hour).is_multiple_of(interval)
             })
-        {
-            engine
+    });
+    for action in due.clone() {
+        engine
+            .apply_action(action.action.clone())
+            .map_err(|error| ("queue action", error))?;
+        if let Some(replay) = replay {
+            replay
                 .apply_action(action.action.clone())
-                .map_err(|error| ("queue action", error))?;
-            if let Some(replay) = replay {
-                replay
-                    .apply_action(action.action.clone())
-                    .map_err(|error| ("queue replay action", error))?;
-            }
+                .map_err(|error| ("queue replay action", error))?;
         }
     }
     if resolved.replay_at_hours.contains(&hour) {
         let source = replay.as_ref().unwrap_or(engine);
         let save = SaveFile::from_engine(source);
-        let resumed = save
+        let mut resumed = save
             .to_json()
             .and_then(|json| SaveFile::from_json(&json))
             .and_then(SaveFile::into_engine)
             .map_err(|error| ("save and resume", error))?;
+        resumed.enable_budget_tracking();
         compare(source, &resumed)?;
         *replay = Some(resumed);
+        diagnostics.replay_checkpoints_passed += 1;
     }
     engine.step_hours(1).map_err(|error| ("advance", error))?;
     if let Some(replay) = replay {
@@ -173,6 +287,14 @@ fn advance(
             .step_hours(1)
             .map_err(|error| ("advance replay", error))?;
         compare(engine, replay)?;
+        replay.take_budget_ledger();
+    }
+    let ledger = engine
+        .take_budget_ledger()
+        .expect("budget tracking enabled");
+    diagnostics.observe_tick(ledger.ticks.last().expect("committed tick"));
+    for action in due {
+        diagnostics.observe_action(&action.action);
     }
     Ok(())
 }

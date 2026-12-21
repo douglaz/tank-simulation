@@ -6,6 +6,7 @@ use serde::{Deserialize, Serialize};
 use tank_core::{PlayerAction, SimSeed, TankState, MAX_SIMULATION_DAY};
 use tank_scenarios::StartupOverrides;
 
+use super::metrics::Metric;
 use super::parameters::{find, Values};
 
 #[derive(Debug)]
@@ -96,14 +97,6 @@ enum GridMode {
     #[default]
     Full,
     OneAtATime,
-}
-
-#[derive(Clone, Copy, Deserialize, Serialize)]
-#[serde(rename_all = "snake_case")]
-pub(super) enum Metric {
-    PeakTanMgNPerL,
-    PeakNitriteMgNPerL,
-    FinalNitrateMgNPerL,
 }
 
 #[derive(Deserialize, Serialize)]
@@ -207,7 +200,7 @@ impl Manifest {
         }
         let mut metrics = BTreeSet::new();
         for metric in &self.metrics {
-            if !metrics.insert(metric.metric as u8)
+            if !metrics.insert(metric.metric)
                 || metric
                     .expected
                     .is_some_and(|[min, max]| !min.is_finite() || !max.is_finite() || min > max)
