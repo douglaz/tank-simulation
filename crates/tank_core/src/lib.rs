@@ -1,3 +1,4 @@
+mod bounds;
 pub mod engine;
 pub mod invariants;
 pub mod rng;

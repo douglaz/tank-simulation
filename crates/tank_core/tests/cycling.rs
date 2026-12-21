@@ -333,19 +333,43 @@ fn decomposition_uses_oxygen_and_returns_oxidized_carbon() {
 }
 
 #[test]
-fn measured_nitrite_oxidizer_yield_converts_milligrams_of_nitrogen_to_grams_of_biomass() {
-    let mut state = TankState::new(SimSeed(42));
-    state.microbe.ammonia_oxidizer_biomass_g = 0.0;
-    state.microbe.comammox_biomass_g = 0.0;
-    state.microbe.nitrite_oxidizer_biomass_g = 0.05;
-    state.water.nitrite_mg_n_total = 10.0;
-    state.process_params.nob_decay_rate_per_hour = 0.0;
+fn nitrifier_yields_convert_milligrams_of_nitrogen_to_grams_of_biomass() {
+    use tank_core::systems::nitrogen_cycle::step_nitrogen_cycle;
 
-    let output = tank_core::systems::nitrogen_cycle::step_nitrogen_cycle(&mut state);
-    assert!(output.total_mg_n_nitrified > 0.0);
-    let realized_yield = (state.microbe.nitrite_oxidizer_biomass_g - 0.05)
-        / (output.total_mg_n_nitrified * (1.0 - 0.05 / 0.5));
-    assert!((realized_yield - 0.06 / 1000.0).abs() < 1e-12);
+    for (guild, expected) in [("AOB", 0.00018), ("NOB", 0.00006), ("comammox", 0.00010)] {
+        let mut state = TankState::new(SimSeed(42));
+        let initial_g = 0.05;
+        state.microbe.ammonia_oxidizer_biomass_g = if guild == "AOB" { initial_g } else { 0.0 };
+        state.microbe.nitrite_oxidizer_biomass_g = if guild == "NOB" { initial_g } else { 0.0 };
+        state.microbe.comammox_biomass_g = if guild == "comammox" { initial_g } else { 0.0 };
+        state.water.nitrite_mg_n_total = 10.0;
+        state.water.ammonia_total_mg_n_total = 10.0;
+        state.process_params.aob_decay_rate_per_hour = 0.0;
+        state.process_params.nob_decay_rate_per_hour = 0.0;
+        state.process_params.comammox_decay_rate_per_hour = 0.0;
+
+        step_nitrogen_cycle(&mut state);
+        let (biomass, nitrogen_oxidized) = match guild {
+            "AOB" => (
+                state.microbe.ammonia_oxidizer_biomass_g,
+                state.water.nitrite_mg_n_total - 10.0,
+            ),
+            "NOB" => (
+                state.microbe.nitrite_oxidizer_biomass_g,
+                state.water.nitrate_mg_n_total,
+            ),
+            _ => (
+                state.microbe.comammox_biomass_g,
+                state.water.nitrate_mg_n_total,
+            ),
+        };
+        assert!(nitrogen_oxidized > 0.0, "{guild} did not oxidize nitrogen");
+        let realized_yield = (biomass - initial_g) / (nitrogen_oxidized * (1.0 - initial_g / 0.5));
+        assert!(
+            (realized_yield - expected).abs() < 1e-12,
+            "{guild}: {realized_yield}"
+        );
+    }
 }
 
 #[test]

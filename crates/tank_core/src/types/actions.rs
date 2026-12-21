@@ -1,12 +1,12 @@
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
+use crate::bounds::{FRACTION, MAX_TEMPERATURE_C, PHOTOPERIOD};
+
 /// Maximum total stock supported by the per-animal daily update.
 pub const MAX_SHRIMP: u32 = 10_000;
 /// Maximum single feeding, in grams.
 pub const MAX_FEED_GRAMS: f64 = 100.0;
-// Upper end of the dissolved oxygen saturation reference table.
-const MAX_TEMPERATURE_C: f64 = 40.0;
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub enum PlayerAction {
@@ -126,7 +126,7 @@ impl PlayerAction {
             Self::AddShrimp { .. } | Self::RemoveShrimp { .. } => Ok(()),
             Self::ChangePhotoperiod { hours } => {
                 validate_finite("hours", *hours)?;
-                if (0.0..=24.0).contains(hours) {
+                if PHOTOPERIOD.contains(hours) {
                     Ok(())
                 } else {
                     Err(SimError::HoursOutOfRange {
@@ -169,7 +169,7 @@ fn validate_non_negative(field: &'static str, value: f64) -> Result<(), SimError
 
 fn validate_fraction(field: &'static str, value: f64) -> Result<(), SimError> {
     validate_finite(field, value)?;
-    if (0.0..=1.0).contains(&value) {
+    if FRACTION.contains(&value) {
         Ok(())
     } else {
         Err(SimError::FractionOutOfRange { field, value })

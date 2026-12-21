@@ -130,17 +130,18 @@ and process coefficients. Water temperature, ambient temperature, and heater
 setpoint may be above 40 °C in a save, up to the liquid-water model's
 exclusive 100 °C limit. The oxygen saturation lookup uses its 40 °C endpoint
 above 40 °C. Queued actions must meet current limits, including the 40 °C cap.
-Saves with invalid equipment, stock, source chemistry, or geometry that
-overflows heat or exchange calculations are rejected before replacing the
-running tank. Schema 2 restores missing egg cohorts from its saved berried
+The loader checks saved coefficients, equipment, chemistry, populations and
+other simulation inputs against the model bounds in `tank_core::bounds`.
+It validates pending actions in queue order and advances a copy by 24 hours,
+including the daily update. A rejection preserves the active tank and queue. Schema 2 restores missing egg cohorts from its saved berried
 count and defaults untracked plant litter and cold stress to zero. Current
 saves require egg cohorts to agree with the berried count.
 
 Nitrifier biomass is tracked in grams of dry biomass. Growth yields use grams
 of dry biomass per milligram of nitrogen oxidized. New tanks default to
 0.18 g/g N for AOB, 0.06 g/g N for NOB, and a provisional 0.10 g/g N for
-comammox. Older saves retain their recorded coefficients, including older
-defaults, because the save records the value alone. The default fishless nano
+comammox. Older saves retain their recorded yields within the model bounds, including
+the older defaults. The default fishless nano
 still fails to clear its nitrogen load under light feeding. Nitrite oxidation
 is too slow to sustain the NOB population with the current rates. [AOB and NOB yield measurements](https://doi.org/10.1016/j.watres.2012.08.006)
 

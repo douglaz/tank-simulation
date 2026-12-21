@@ -21,20 +21,26 @@ pub trait SimulationEngine {
 pub struct Engine {
     state: TankState,
     queued_actions: VecDeque<PlayerAction>,
+    projected_adults: Result<u32, SimError>,
 }
 
 impl Engine {
     pub fn new(seed: SimSeed) -> Self {
-        Self {
-            state: TankState::new(seed),
-            queued_actions: VecDeque::new(),
-        }
+        Self::from_parts(TankState::new(seed), Vec::new())
     }
 
     pub fn from_parts(state: TankState, queued_actions: Vec<PlayerAction>) -> Self {
+        // Resolve a prebuilt queue once, in order. Preserve any validation
+        // error for the caller's first advance through this infallible constructor.
+        let projected_adults = queued_actions
+            .iter()
+            .try_fold(state.animal.adults_count, |adults, action| {
+                validate_action(&state, action, adults)
+            });
         Self {
             state,
             queued_actions: queued_actions.into(),
+            projected_adults,
         }
     }
 
@@ -61,10 +67,7 @@ impl Engine {
     }
 
     fn step_one_hour(&mut self) -> Result<(), SimError> {
-        let mut adults = self.state.animal.adults_count;
-        for action in &self.queued_actions {
-            adults = self.validate_action(action, adults)?;
-        }
+        self.projected_adults.as_ref().map_err(Clone::clone)?;
 
         while let Some(action) = self.queued_actions.pop_front() {
             self.process_action(action);
@@ -113,7 +116,9 @@ impl Engine {
             self.run_daily_update();
         }
 
-        enforce_invariants(&mut self.state)
+        enforce_invariants(&mut self.state)?;
+        self.projected_adults = Ok(self.state.animal.adults_count);
+        Ok(())
     }
 
     fn run_daily_update(&mut self) {
@@ -261,34 +266,6 @@ impl Engine {
         }
     }
 
-    fn validate_action(&self, action: &PlayerAction, adults: u32) -> Result<u32, SimError> {
-        action.validate()?;
-        match action {
-            PlayerAction::AddShrimp { count } => {
-                let adults = adults.saturating_add(*count);
-                if adults.saturating_add(self.state.animal.juveniles_count) > MAX_SHRIMP {
-                    return Err(SimError::ShrimpCapacityExceeded);
-                }
-                Ok(adults)
-            }
-            PlayerAction::RemoveShrimp { count } => {
-                adults
-                    .checked_sub(*count)
-                    .ok_or(SimError::ShrimpRemovalExceedsAvailable {
-                        requested: *count,
-                        available: adults,
-                    })
-            }
-            PlayerAction::WaterChangePercent {
-                source_profile_id, ..
-            } => {
-                systems::water_change::validate_source_profile(&self.state, source_profile_id)?;
-                Ok(adults)
-            }
-            _ => Ok(adults),
-        }
-    }
-
     fn push_event(
         &mut self,
         severity: EventSeverity,
@@ -309,20 +286,9 @@ impl Engine {
 
 impl SimulationEngine for Engine {
     fn apply_action(&mut self, action: PlayerAction) -> Result<(), SimError> {
-        let mut adults = self.state.animal.adults_count;
-        if matches!(
-            action,
-            PlayerAction::AddShrimp { .. } | PlayerAction::RemoveShrimp { .. }
-        ) {
-            for queued in &self.queued_actions {
-                match queued {
-                    PlayerAction::AddShrimp { count } => adults = adults.saturating_add(*count),
-                    PlayerAction::RemoveShrimp { count } => adults = adults.saturating_sub(*count),
-                    _ => {}
-                }
-            }
-        }
-        self.validate_action(&action, adults)?;
+        let adults = *self.projected_adults.as_ref().map_err(Clone::clone)?;
+        let projected = validate_action(&self.state, &action, adults)?;
+        self.projected_adults = Ok(projected);
         self.queued_actions.push_back(action);
         Ok(())
     }
@@ -340,5 +306,33 @@ impl SimulationEngine for Engine {
 
     fn full_state(&self) -> &TankState {
         &self.state
+    }
+}
+
+fn validate_action(state: &TankState, action: &PlayerAction, adults: u32) -> Result<u32, SimError> {
+    action.validate()?;
+    match action {
+        PlayerAction::AddShrimp { count } => {
+            let adults = adults.saturating_add(*count);
+            if adults.saturating_add(state.animal.juveniles_count) > MAX_SHRIMP {
+                return Err(SimError::ShrimpCapacityExceeded);
+            }
+            Ok(adults)
+        }
+        PlayerAction::RemoveShrimp { count } => {
+            adults
+                .checked_sub(*count)
+                .ok_or(SimError::ShrimpRemovalExceedsAvailable {
+                    requested: *count,
+                    available: adults,
+                })
+        }
+        PlayerAction::WaterChangePercent {
+            source_profile_id, ..
+        } => {
+            systems::water_change::validate_source_profile(state, source_profile_id)?;
+            Ok(adults)
+        }
+        _ => Ok(adults),
     }
 }

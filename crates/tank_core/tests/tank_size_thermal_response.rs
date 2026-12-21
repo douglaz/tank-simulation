@@ -225,3 +225,18 @@ fn passive_heat_exchange_cannot_overshoot_in_a_shallow_tank() {
         assert!((previous - target_c).abs() <= target_c * 1e-6);
     }
 }
+
+#[test]
+fn heater_cannot_round_past_the_largest_recorded_setpoint() {
+    let mut state = TankState::new(SimSeed(42));
+    let setpoint = 100.0_f64.next_down();
+    state.water.temperature_c = 1.5 * (100.0 - setpoint);
+    state.environment.ambient_temp_c = state.water.temperature_c;
+    state.hardware.heater.enabled = true;
+    state.hardware.heater.setpoint_c = setpoint;
+    state.hardware.heater.max_watts = 10_000.0;
+
+    let mut engine = Engine::from_parts(state, vec![]);
+    engine.step_hours(1).unwrap();
+    assert_eq!(engine.full_state().water.temperature_c, setpoint);
+}

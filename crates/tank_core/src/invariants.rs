@@ -1,11 +1,8 @@
 use crate::{
+    bounds::{MAX_CONSTITUENT_PER_L, MODEL_PH, RECORDED_TEMPERATURE},
     systems::temperature,
-    types::{source_water::MAX_CONSTITUENT_PER_L, SimError, TankState, MAX_SHRIMP},
+    types::{SimError, TankState, MAX_SHRIMP},
 };
-
-// Recorded temperatures may be above the interactive limit while the water
-// remains liquid. The oxygen saturation model clamps to its table endpoints.
-const BOILING_POINT_C: f64 = 100.0;
 
 pub fn enforce_invariants(state: &mut TankState) -> Result<(), SimError> {
     if state.water.dissolved_oxygen_mg_total.is_finite() {
@@ -115,7 +112,7 @@ pub fn enforce_invariants(state: &mut TankState) -> Result<(), SimError> {
             value: state.water.ph,
         });
     }
-    state.water.ph = state.water.ph.clamp(5.5, 8.5);
+    state.water.ph = state.water.ph.clamp(*MODEL_PH.start(), *MODEL_PH.end());
 
     // Geometry: reject non-positive dimensions and impossible fill levels
     check_positive("geometry.length_cm", state.geometry.length_cm)?;
@@ -185,41 +182,7 @@ pub fn enforce_invariants(state: &mut TankState) -> Result<(), SimError> {
         layer.grazing_surface_index = layer.grazing_surface_index.clamp(0.0, 1.0);
     }
 
-    // Process parameters: reject negative coefficients that would produce
-    // nonsensical physics (negative heat transfer, negative reaeration, etc.).
-    let pp = &state.process_params;
-    check_non_negative("process.reaeration_kla_base", pp.reaeration_kla_base)?;
-    check_non_negative("process.aeration_kla_boost", pp.aeration_kla_boost)?;
-    check_non_negative("process.k_surface_w_per_m2_k", pp.k_surface_w_per_m2_k)?;
-    check_non_negative("process.k_wall_w_per_m2_k", pp.k_wall_w_per_m2_k)?;
-    check_non_negative(
-        "process.background_bod_mg_o2_per_g_biomass_per_hour",
-        pp.background_bod_mg_o2_per_g_biomass_per_hour,
-    )?;
-    check_non_negative(
-        "process.decomposer_vmax_per_hour",
-        pp.decomposer_vmax_per_hour,
-    )?;
-    check_non_negative(
-        "process.aob_vmax_mg_n_per_g_per_hour",
-        pp.aob_vmax_mg_n_per_g_per_hour,
-    )?;
-    check_non_negative(
-        "process.nob_vmax_mg_n_per_g_per_hour",
-        pp.nob_vmax_mg_n_per_g_per_hour,
-    )?;
-    check_non_negative(
-        "process.respiration_dic_rate_mg_c_per_g_per_hour",
-        pp.respiration_dic_rate_mg_c_per_g_per_hour,
-    )?;
-    check_non_negative(
-        "process.photosynthesis_dic_rate_mg_c_per_g_per_hour",
-        pp.photosynthesis_dic_rate_mg_c_per_g_per_hour,
-    )?;
-    check_non_negative(
-        "process.plant_photosynthesis_o2_mg_per_g_per_hour",
-        pp.plant_photosynthesis_o2_mg_per_g_per_hour,
-    )?;
+    state.process_params.validate()?;
 
     check_non_negative(
         "geometry.passive_heat_transfer_j_per_k",
@@ -235,8 +198,7 @@ pub fn enforce_invariants(state: &mut TankState) -> Result<(), SimError> {
 }
 
 fn validate_recorded_temperature(field: &'static str, value: f64) -> Result<(), SimError> {
-    check_positive(field, value)?;
-    if value >= BOILING_POINT_C {
+    if !RECORDED_TEMPERATURE.contains(&value) {
         return Err(SimError::InvariantViolation { field, value });
     }
     Ok(())

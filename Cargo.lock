@@ -1288,6 +1288,7 @@ name = "tank_data"
 version = "0.1.0"
 dependencies = [
  "serde",
+ "tank_core",
  "thiserror 1.0.69",
  "toml",
 ]
