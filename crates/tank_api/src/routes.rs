@@ -158,7 +158,7 @@ mod tests {
         invalid_save["queued_actions"] = json!([feed]);
         for (route, payload) in [("/actions", feed), ("/load", invalid_save)] {
             let error = request(&router, route, Some(payload), StatusCode::BAD_REQUEST).await;
-            assert!(error["error"].as_str().unwrap().contains("feed_mass_mg"));
+            assert!(error["error"].as_str().unwrap().contains("100 g"));
         }
         assert_eq!(
             request(&router, "/save", None, StatusCode::OK).await,
@@ -257,6 +257,97 @@ mod tests {
         assert_eq!(save().await.to_string(), continued.to_string());
         if cfg!(debug_assertions) {
             assert_eq!(app.lock().engine().budget_ledger().unwrap().ticks.len(), 49);
+        }
+    }
+
+    #[tokio::test]
+    async fn json_routes_check_the_entire_body() {
+        let router = build_router(AppState::new(Engine::new(SimSeed(715))).unwrap());
+        let saved = request(&router, "/save", None, StatusCode::OK).await;
+        for (path, valid) in [
+            ("/time/step", json!({"hours": 1})),
+            ("/actions", json!({"Feed": {"grams": 0.01}})),
+            ("/scenarios/load", json!({"scenario_id": "medium_planted"})),
+            ("/load", saved.clone()),
+        ] {
+            let send = |body: String| {
+                router.clone().oneshot(
+                    Request::post(path)
+                        .header("Content-Type", "application/json")
+                        .body(Body::from(body))
+                        .unwrap(),
+                )
+            };
+            for trailing in [" null", " garbage"] {
+                assert_eq!(
+                    send(format!("{valid}{trailing}")).await.unwrap().status(),
+                    StatusCode::BAD_REQUEST,
+                    "{path}"
+                );
+            }
+            if path != "/load" {
+                assert_eq!(
+                    send("null".into()).await.unwrap().status(),
+                    StatusCode::UNPROCESSABLE_ENTITY,
+                    "{path}"
+                );
+            }
+            assert_eq!(
+                request(&router, "/save", None, StatusCode::OK).await,
+                saved,
+                "{path}"
+            );
+        }
+        let response = router
+            .oneshot(
+                Request::post("/time/step")
+                    .header("Content-Type", "application/json")
+                    .body(Body::from("{\"hours\":1} \n"))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+    }
+
+    #[tokio::test]
+    async fn load_input_errors_are_client_errors_and_keep_the_tank() {
+        let router = build_router(AppState::new(Engine::new(SimSeed(715))).unwrap());
+        let saved = request(&router, "/save", None, StatusCode::OK).await;
+        for (key, value, diagnostic) in [
+            (
+                "/state/animal/egg_cohorts",
+                json!([{"count":1,"progress_days":1.0}]),
+                "egg_cohort_count_total",
+            ),
+            ("/schema_version", json!(1), "too old"),
+            ("/schema_version", json!(u64::MAX), "newer"),
+            ("/schema_version", json!(2), "ambiguous"),
+            (
+                "/state/process_params",
+                json!(null),
+                "/state/process_params",
+            ),
+            (
+                "/state/water/temperature_c",
+                json!("hot"),
+                "state.water.temperature_c",
+            ),
+            ("/state/environment/hour_of_day", json!(24), "hour_of_day"),
+            (
+                "/queued_actions",
+                json!([{"Feed":{"grams":101.0}}]),
+                "100 g",
+            ),
+        ] {
+            let mut invalid = saved.clone();
+            *invalid.pointer_mut(key).unwrap() = value;
+            let response = request(&router, "/load", Some(invalid), StatusCode::BAD_REQUEST).await;
+            assert!(
+                response["error"].as_str().unwrap().contains(diagnostic),
+                "{response}"
+            );
+            assert_eq!(request(&router, "/save", None, StatusCode::OK).await, saved);
         }
     }
 

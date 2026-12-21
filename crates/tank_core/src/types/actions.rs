@@ -67,13 +67,17 @@ pub enum SimError {
     HoursOutOfRange { field: &'static str, value: f64 },
     #[error("field `{field}` must be above 0.0 C, got {value}")]
     TemperatureTooLow { field: &'static str, value: f64 },
-    #[error("field `{field}` must be at most {MAX_INPUT_TEMP_C} C, got {value}")]
-    TemperatureTooHigh { field: &'static str, value: f64 },
-    #[error("feed must be at most {MAX_FEED_GRAMS} g, got {0}")]
+    #[error("{action}.{field} must be at most {MAX_INPUT_TEMP_C} C, got {value}")]
+    TemperatureTooHigh {
+        action: &'static str,
+        field: &'static str,
+        value: f64,
+    },
+    #[error("Feed must be at most {MAX_FEED_GRAMS} g, got {0}")]
     FeedTooLarge(f64),
-    #[error("pending feed would exceed the {max_grams} g particulate organics limit")]
+    #[error("pending Feed actions would exceed the {max_grams} g particulate organics limit")]
     QueuedFeedExceedsCapacity { max_grams: f64 },
-    #[error("total shrimp count must be at most {MAX_SHRIMP}")]
+    #[error("total shrimp count must be at most {MAX_SHRIMP}, including queued AddShrimp actions")]
     ShrimpCapacityExceeded,
     #[error("simulation clock ends at day {MAX_SIMULATION_DAY}, hour 23")]
     ClockExhausted,
@@ -132,7 +136,6 @@ impl PlayerAction {
         match self {
             Self::Feed { grams } => {
                 validate_non_negative("grams", *grams)?;
-                validate_finite("feed_mass_mg", *grams * 1000.0)?;
                 if *grams > MAX_FEED_GRAMS {
                     return Err(SimError::FeedTooLarge(*grams));
                 }
@@ -172,10 +175,10 @@ impl PlayerAction {
                 validate_fraction("intensity_index", *intensity_index)
             }
             Self::ChangeHeaterSetpoint { setpoint_c } => {
-                validate_temperature("setpoint_c", *setpoint_c)
+                validate_temperature("ChangeHeaterSetpoint", "setpoint_c", *setpoint_c)
             }
             Self::ChangeAmbientTemperature { target_c } => {
-                validate_temperature("target_c", *target_c)
+                validate_temperature("ChangeAmbientTemperature", "target_c", *target_c)
             }
             Self::ChangeAeration { intensity, .. } => validate_fraction("intensity", *intensity),
         }
@@ -220,13 +223,21 @@ fn validate_percent(field: &'static str, value: f64) -> Result<(), SimError> {
     }
 }
 
-fn validate_temperature(field: &'static str, value: f64) -> Result<(), SimError> {
+fn validate_temperature(
+    action: &'static str,
+    field: &'static str,
+    value: f64,
+) -> Result<(), SimError> {
     validate_finite(field, value)?;
     if value <= 0.0 {
         return Err(SimError::TemperatureTooLow { field, value });
     }
     if value > MAX_INPUT_TEMP_C {
-        return Err(SimError::TemperatureTooHigh { field, value });
+        return Err(SimError::TemperatureTooHigh {
+            action,
+            field,
+            value,
+        });
     }
     Ok(())
 }

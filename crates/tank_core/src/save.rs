@@ -20,6 +20,7 @@ pub const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
 /// Oldest schema version that the migration chain can handle.
 const MIN_SUPPORTED_SCHEMA: u32 = 2;
 const PER_STAGE_MOLT_TIMER_SCHEMA_VERSION: u32 = 13;
+const STRICT_EGG_COHORT_SCHEMA_VERSION: u32 = 17;
 
 // ---------------------------------------------------------------------------
 // Migration registry
@@ -81,8 +82,7 @@ type MigrationFn = fn(&mut Value) -> Result<(), SimError>;
 /// may assume its input matches the previous version's schema exactly.
 const MIGRATIONS: &[MigrationFn] = &[
     // Index 0: schema 2 → 3
-    // Rescale dissolved-chemistry totals from gross-volume basis to net-water
-    // volume (accounting for substrate displacement).
+    // Accept only when both historical volume bases give the same totals.
     migrate_v2_to_v3,
     // Index 1: schema 3 → 4
     // Add shrimp feeding pathway parameters and animal.reserve_g. Process
@@ -131,9 +131,7 @@ const MIGRATIONS: &[MigrationFn] = &[
     migrate_v10_to_v11,
     // Index 9: schema 11 → 12
     // Distinguish the canonical stacked-substrate redox boundary semantics.
-    // `o2_penetration_depth_cm` still deserializes through serde defaults for
-    // legacy payloads, so the schema bump only preserves an explicit version
-    // boundary for save/load auditing.
+    // Rebuild the derived oxygen boundary from the loaded state.
     migrate_v11_to_v12,
     // Index 10: schema 12 → 13
     // Backfill per-stage molt timers from the legacy population-wide timer so
@@ -244,6 +242,27 @@ impl SaveFile {
             )));
         }
 
+        if file_version == 3 {
+            // The early net-volume builds interpreted these same process
+            // keys as tank-wide masses. Shrimp routing fields appeared only
+            // after the switch to 20 L reference-volume constants.
+            let has_reference_volume_layout = [
+                "shrimp_assimilation_efficiency",
+                "shrimp_respiration_fraction_of_assimilated",
+                "shrimp_excretion_fraction_of_assimilated",
+                "shrimp_growth_fraction_of_assimilated",
+                "shrimp_o2_per_mg_c_respired",
+            ]
+            .iter()
+            .any(|field| value["state"]["process_params"].get(field).is_some());
+            if !has_reference_volume_layout {
+                return Err(schema_migration_error(
+                    3, 4, "ambiguous schema 3 process parameters: missing the fields that identify the reference-volume layout",
+                ));
+            }
+        }
+        preserve_historical_process_defaults(&mut value, file_version)?;
+
         // Apply migrations sequentially: file_version → file_version+1 → … → SCHEMA_VERSION
         for v in file_version..SCHEMA_VERSION {
             let idx = (v - MIN_SUPPORTED_SCHEMA) as usize;
@@ -270,8 +289,10 @@ impl SaveFile {
             .iter()
             .map(|cohort| u64::from(cohort.count))
             .sum();
+        let berried_count = u64::from(animal.berried_females_count);
         if animal.berried_females_count > animal.adult.count
-            || cohort_count > u64::from(animal.berried_females_count)
+            || cohort_count > berried_count
+            || (file_version >= STRICT_EGG_COHORT_SCHEMA_VERSION && cohort_count != berried_count)
         {
             return Err(SimError::InvariantViolation {
                 field: "animal.egg_cohort_count_total",
@@ -330,113 +351,62 @@ impl SaveFile {
 // Migration implementations
 // ---------------------------------------------------------------------------
 
-/// Schema 2 → 3: dissolved-chemistry totals were stored on a gross-volume
-/// basis.  Schema 3 uses net-water volume (after substrate displacement).
-/// This migration rescales every dissolved total by `net / gross`.
+/// These defaults changed without a change of field name. A schema can
+/// determine the earlier value except where historical builds reused it.
+fn preserve_historical_process_defaults(value: &mut Value, version: u32) -> Result<(), SimError> {
+    if version > 10 {
+        return Ok(());
+    }
+    let process = required_object_mut_at(value, version, version + 1, "/state/process_params")?;
+    for (field, old_default, ambiguous_schema) in [
+        ("aob_growth_yield", None, 2),
+        ("nob_growth_yield", None, 2),
+        ("comammox_growth_yield", None, 2),
+        ("respiration_dic_rate_mg_c_per_g_per_hour", Some(0.0), 10),
+        ("photosynthesis_dic_rate_mg_c_per_g_per_hour", Some(0.0), 10),
+        ("alkalinity_meq_per_mg_n_nitrified", Some(0.1428), 10),
+    ] {
+        if version == ambiguous_schema && !process.contains_key(field) {
+            return Err(schema_migration_error(
+                version, version + 1,
+                format!("ambiguous omitted process parameter `{field}`: historical builds used different defaults"),
+            ));
+        }
+        if let Some(old_default) = old_default {
+            process.entry(field).or_insert(Value::from(old_default));
+        }
+    }
+
+    Ok(())
+}
+
+/// Schema 2 writers serialized the same fields and app version on both
+/// volume bases. With substrate displacement the totals are ambiguous.
 fn migrate_v2_to_v3(value: &mut Value) -> Result<(), SimError> {
-    // Compute gross and net volumes from geometry + substrate layers.
-    let length = required_positive_f64_at(value, 2, 3, "/state/geometry/length_cm")?;
-    let width = required_positive_f64_at(value, 2, 3, "/state/geometry/width_cm")?;
-    let fill_height = required_positive_f64_at(value, 2, 3, "/state/geometry/fill_height_cm")?;
-    let gross_volume_l = length * width * fill_height / 1000.0;
-    if gross_volume_l <= f64::EPSILON {
-        return Err(schema_migration_error(
-            2,
-            3,
-            format!("legacy geometry yields non-positive gross water volume: {gross_volume_l} L"),
-        ));
-    }
-
     let substrate_layers = required_array_at(value, 2, 3, "/state/substrate_layers")?;
-    let substrate_depth =
-        substrate_layers
-            .iter()
-            .enumerate()
-            .try_fold(0.0, |sum, (index, layer)| {
-                let depth = layer
-                    .get("depth_cm")
-                    .and_then(Value::as_f64)
-                    .ok_or_else(|| {
-                        schema_migration_error(
-                            2,
-                            3,
-                            format!(
-                                "expected finite number at /state/substrate_layers/{index}/depth_cm"
-                            ),
-                        )
-                    })?;
-                if depth < 0.0 {
-                    return Err(schema_migration_error(
-                        2,
-                        3,
-                        format!(
-                            "expected non-negative number at /state/substrate_layers/{index}/depth_cm, got {depth}"
-                        ),
-                    ));
-                }
-                Ok::<_, SimError>(sum + depth)
+    for (index, layer) in substrate_layers.iter().enumerate() {
+        let depth = layer
+            .get("depth_cm")
+            .and_then(Value::as_f64)
+            .ok_or_else(|| {
+                schema_migration_error(
+                    2,
+                    3,
+                    format!("expected number at /state/substrate_layers/{index}/depth_cm"),
+                )
             })?;
-
-    if substrate_depth > fill_height + 1e-9 {
-        return Err(schema_migration_error(
-            2,
-            3,
-            format!(
-                "legacy substrate depth {substrate_depth} cm exceeds fill height {fill_height} cm"
-            ),
-        ));
-    }
-
-    let displacement_l = length * width * substrate_depth.min(fill_height) / 1000.0;
-    let net_volume_l = gross_volume_l - displacement_l;
-    if net_volume_l <= f64::EPSILON {
-        return Err(schema_migration_error(
-            2,
-            3,
-            format!(
-                "legacy geometry/substrate leaves non-positive net water volume: {net_volume_l} L"
-            ),
-        ));
-    }
-
-    let scale = net_volume_l / gross_volume_l;
-
-    // Rescale every canonical dissolved total field in the water object.
-    // `bicarbonate_mg_total` is solver-derived in the current carbonate
-    // contract and is reprojected by `normalize_loaded_carbonate_state()`
-    // after migrations complete, so it is intentionally excluded here.
-    let water = required_object_mut_at(value, 2, 3, "/state/water")?;
-
-    let dissolved_fields = [
-        "ammonia_total_mg_n_total",
-        "nitrite_mg_n_total",
-        "nitrate_mg_n_total",
-        "phosphate_mg_p_total",
-        "dissolved_oxygen_mg_total",
-        "dissolved_inorganic_carbon_mg_c_total",
-        "dissolved_organic_carbon_mg_c_total",
-        "dissolved_organic_nitrogen_mg_n_total",
-        "alkalinity_meq_total",
-        "calcium_mg_total",
-        "magnesium_mg_total",
-        "sodium_mg_total",
-        "potassium_mg_total",
-        "chloride_mg_total",
-        "sulfate_mg_total",
-    ];
-
-    for field in &dissolved_fields {
-        let val = water
-            .get_mut(*field)
-            .ok_or_else(|| schema_migration_error(2, 3, format!("missing /state/water/{field}")))?;
-        let num = val.as_f64().ok_or_else(|| {
-            schema_migration_error(
+        if depth < 0.0 {
+            return Err(schema_migration_error(
                 2,
                 3,
-                format!("expected finite number at /state/water/{field}"),
-            )
-        })?;
-        *val = serde_json::json!(num * scale);
+                format!("negative depth at /state/substrate_layers/{index}/depth_cm"),
+            ));
+        }
+        if depth > 0.0 {
+            return Err(schema_migration_error(
+                2, 3, "schema 2 with substrate displacement is ambiguous: the save does not record whether dissolved totals use gross or net water volume",
+            ));
+        }
     }
 
     Ok(())
@@ -505,6 +475,10 @@ fn migrate_v3_to_v4(value: &mut Value) -> Result<(), SimError> {
 ///    closed-system semantics.
 fn migrate_v4_to_v5(value: &mut Value) -> Result<(), SimError> {
     {
+        let process = required_object_mut_at(value, 4, 5, "/state/process_params")?;
+        process
+            .entry("shrimp_juvenile_maturation_days")
+            .or_insert(Value::from(30.0));
         let legacy_total_maturation_days = required_positive_f64_at(
             value,
             4,
@@ -603,16 +577,10 @@ fn migrate_v4_to_v5(value: &mut Value) -> Result<(), SimError> {
                     )
                 })?;
 
-            let maturation_accum = animal
-                .get("maturation_accum")
-                .and_then(Value::as_f64)
-                .ok_or_else(|| {
-                    schema_migration_error(
-                        4,
-                        5,
-                        "expected finite number at /state/animal/maturation_accum",
-                    )
-                })?;
+            // The earliest schema 2 writer predated this accumulator.
+            let maturation_accum =
+                take_optional_f64_from_object(animal, 4, 5, "/state/animal/maturation_accum")?
+                    .unwrap_or(0.0);
 
             // --- Compute proportional reserve distribution ---
 
@@ -659,7 +627,6 @@ fn migrate_v4_to_v5(value: &mut Value) -> Result<(), SimError> {
             animal.remove("juveniles_count");
             animal.remove("condition_index");
             animal.remove("reserve_g");
-            animal.remove("maturation_accum");
 
             // --- Insert new nested fields and molt lifecycle defaults ---
 
@@ -823,19 +790,9 @@ fn migrate_v8_to_v9(value: &mut Value) -> Result<(), SimError> {
 fn migrate_v9_to_v10(value: &mut Value) -> Result<(), SimError> {
     let process_params = required_object_mut_at(value, 9, 10, "/state/process_params")?;
 
-    let renames: &[(&str, &str)] = &[
-        ("decomposer_k_doc_mg", "decomposer_k_doc_mg_c_per_l"),
-        ("decomposer_k_do_mg", "decomposer_k_do_mg_per_l"),
-        ("aob_k_tan_mg", "aob_k_tan_mg_n_per_l"),
-        ("aob_k_do_mg", "aob_k_do_mg_per_l"),
-        ("nob_k_nitrite_mg", "nob_k_nitrite_mg_n_per_l"),
-        ("nob_k_do_mg", "nob_k_do_mg_per_l"),
-        ("comammox_k_tan_mg", "comammox_k_tan_mg_n_per_l"),
-        ("comammox_k_do_mg", "comammox_k_do_mg_per_l"),
-    ];
-    // Missing nitrifier fields in early saves used the original total-mass
-    // defaults. Preserve them on the concentration basis of this migration.
-    for (legacy, canonical, default) in [
+    for (legacy, canonical, historical_default) in [
+        ("decomposer_k_doc_mg", "decomposer_k_doc_mg_c_per_l", 5.0),
+        ("decomposer_k_do_mg", "decomposer_k_do_mg_per_l", 2.0),
         ("aob_k_tan_mg", "aob_k_tan_mg_n_per_l", 0.5),
         ("aob_k_do_mg", "aob_k_do_mg_per_l", 1.0),
         ("nob_k_nitrite_mg", "nob_k_nitrite_mg_n_per_l", 0.3),
@@ -843,24 +800,15 @@ fn migrate_v9_to_v10(value: &mut Value) -> Result<(), SimError> {
         ("comammox_k_tan_mg", "comammox_k_tan_mg_n_per_l", 0.8),
         ("comammox_k_do_mg", "comammox_k_do_mg_per_l", 1.5),
     ] {
-        if !process_params.contains_key(legacy) && !process_params.contains_key(canonical) {
-            process_params.insert(
-                canonical.to_string(),
-                Value::from(legacy_total_param_to_mg_per_l(default)),
-            );
-        }
-    }
-    for &(legacy, canonical) in renames {
-        if let Some(legacy_value) = process_params.remove(legacy) {
-            if !process_params.contains_key(canonical) {
-                let converted = legacy_value
-                    .as_f64()
-                    .map(legacy_total_param_to_mg_per_l)
-                    .map(Value::from)
-                    .unwrap_or(legacy_value);
-                process_params.insert(canonical.to_string(), converted);
-            }
-        }
+        let legacy_value = process_params.remove(legacy);
+        process_params.entry(canonical).or_insert_with(|| {
+            let value = legacy_value.unwrap_or_else(|| Value::from(historical_default));
+            value
+                .as_f64()
+                .map(legacy_total_param_to_mg_per_l)
+                .map(Value::from)
+                .unwrap_or(value)
+        });
     }
 
     Ok(())
@@ -877,11 +825,37 @@ fn migrate_v10_to_v11(_value: &mut Value) -> Result<(), SimError> {
     Ok(())
 }
 
-/// Schema 11 → 12: distinguish the stacked redox-boundary save contract.
-///
-/// `SubstrateLayerState.o2_penetration_depth_cm` already carries a serde
-/// default for legacy payloads, so this migration is intentionally a no-op.
-fn migrate_v11_to_v12(_value: &mut Value) -> Result<(), SimError> {
+/// Schema 11 stored local depths for each layer. Schema 12 stores one
+/// absolute depth through the stacked bed. Recompute this derived cache
+/// through the same path used when a save omits oxygen penetration.
+fn migrate_v11_to_v12(value: &mut Value) -> Result<(), SimError> {
+    let layers = value
+        .pointer_mut("/state/substrate_layers")
+        .and_then(Value::as_array_mut)
+        .ok_or_else(|| {
+            schema_migration_error(11, 12, "expected array at /state/substrate_layers")
+        })?;
+    for (index, layer) in layers.iter_mut().enumerate() {
+        let Some(layer) = layer.as_object_mut() else {
+            return Err(schema_migration_error(
+                11,
+                12,
+                format!("expected object at /state/substrate_layers/{index}"),
+            ));
+        };
+        if layer
+            .remove("o2_penetration_depth_cm")
+            .is_some_and(|depth| !depth.is_number())
+        {
+            return Err(schema_migration_error(
+                11,
+                12,
+                format!(
+                    "expected number at /state/substrate_layers/{index}/o2_penetration_depth_cm"
+                ),
+            ));
+        }
+    }
     Ok(())
 }
 
@@ -1077,8 +1051,9 @@ fn normalize_loaded_carbonate_state(state: &mut TankState) -> bool {
 
 fn normalize_loaded_shrimp_reproduction_state(state: &mut TankState, source_schema_version: u32) {
     state.animal.egg_cohorts.retain(|cohort| cohort.count > 0);
-    state.animal.clamp_berried_to_adults();
-    state.animal.repair_egg_cohort_counts_for_load();
+    if source_schema_version < STRICT_EGG_COHORT_SCHEMA_VERSION {
+        state.animal.repair_egg_cohort_counts_for_load();
+    }
     // An empty stage may still carry its last timer at a tick boundary.
     // Entrants reset it. Preserve the saved bits for current-schema replay.
     if source_schema_version < 14 {

@@ -3,6 +3,7 @@ use serde::Deserialize;
 use serde_json::Value;
 use tank_core::SimulationEngine;
 
+use crate::json_body::JsonBody;
 use crate::{error::ApiError, handlers::snapshot::snapshot_response_json, state::AppState};
 
 const MAX_STEP_HOURS: u32 = 24 * 365; // 1 year
@@ -15,7 +16,7 @@ pub struct StepRequest {
 
 pub async fn post_step(
     State(state): State<AppState>,
-    Json(req): Json<StepRequest>,
+    JsonBody(req): JsonBody<StepRequest>,
 ) -> Result<impl IntoResponse, ApiError> {
     if !(1..=MAX_STEP_HOURS).contains(&req.hours) {
         return Err(ApiError::bad_request(format!(

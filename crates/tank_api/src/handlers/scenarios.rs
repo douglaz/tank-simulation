@@ -6,6 +6,7 @@ use serde_json::Value;
 use tank_core::{Engine, SimSeed, SimulationEngine};
 use tank_scenarios::seeded_state_with_full_overrides;
 
+use crate::json_body::JsonBody;
 use crate::{
     error::ApiError,
     handlers::snapshot::snapshot_response_json,
@@ -52,7 +53,7 @@ pub struct LoadScenarioResponse {
 
 pub async fn load_scenario(
     State(state): State<AppState>,
-    Json(req): Json<LoadScenarioRequest>,
+    JsonBody(req): JsonBody<LoadScenarioRequest>,
 ) -> Result<impl IntoResponse, ApiError> {
     let seed = SimSeed(req.seed.unwrap_or_else(|| {
         SystemTime::now()
