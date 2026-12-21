@@ -54,9 +54,9 @@ fn base_state(seed: SimSeed, geometry: TankGeometry) -> TankState {
     state.water.bicarbonate_mg_total = 260.0 * volume_l;
 
     state.microbe.decomposer_biomass_g = 0.12;
-    state.microbe.ammonia_oxidizer_biomass_g = 0.05;
-    state.microbe.nitrite_oxidizer_biomass_g = 0.04;
-    state.microbe.comammox_biomass_g = 0.01;
+    state.microbe.ammonia_oxidizer_biomass_g = 0.00025;
+    state.microbe.nitrite_oxidizer_biomass_g = 0.0001;
+    state.microbe.comammox_biomass_g = 0.00005;
     state.filter_state.biofilter_maturity_index = 0.3;
     state.hardware.filter.enabled = true;
     state.hardware.filter.flow_lph = 200.0;
@@ -140,9 +140,9 @@ fn substrate_grazing_divergence() -> Result<(), tank_core::SimError> {
     low_grazing.hardware.aeration.intensity = 0.8;
     low_grazing.filter_state.biofilter_maturity_index = 1.0;
     low_grazing.process_params.shrimp_stress_mortality_scale = 0.0;
-    low_grazing.microbe.ammonia_oxidizer_biomass_g = 0.25;
-    low_grazing.microbe.nitrite_oxidizer_biomass_g = 0.2;
-    low_grazing.microbe.comammox_biomass_g = 0.06;
+    low_grazing.microbe.ammonia_oxidizer_biomass_g = 0.00125;
+    low_grazing.microbe.nitrite_oxidizer_biomass_g = 0.0005;
+    low_grazing.microbe.comammox_biomass_g = 0.0003;
     low_grazing.water.ammonia_total_mg_n_total = 0.0;
     low_grazing.water.nitrate_mg_n_total = 3.0 * low_grazing.geometry.water_volume_l();
     low_grazing.water.phosphate_mg_p_total = 0.6 * low_grazing.geometry.water_volume_l();
@@ -186,9 +186,9 @@ fn filter_enabled_vs_disabled() -> Result<(), tank_core::SimError> {
     filtered_state.filter_state.biofilter_maturity_index = 0.2;
     filtered_state.process_params.aob_vmax_mg_n_per_g_per_hour = 1.2;
     filtered_state.process_params.nob_vmax_mg_n_per_g_per_hour = 4.0;
-    filtered_state.microbe.ammonia_oxidizer_biomass_g = 0.02;
-    filtered_state.microbe.nitrite_oxidizer_biomass_g = 0.12;
-    filtered_state.microbe.comammox_biomass_g = 0.002;
+    filtered_state.microbe.ammonia_oxidizer_biomass_g = 0.0001;
+    filtered_state.microbe.nitrite_oxidizer_biomass_g = 0.0003;
+    filtered_state.microbe.comammox_biomass_g = 0.00001;
     filtered_state.water.ammonia_total_mg_n_total = 1.5 * filtered_state.geometry.water_volume_l();
     filtered_state.water.nitrite_mg_n_total = 1.0 * filtered_state.geometry.water_volume_l();
 
@@ -232,9 +232,9 @@ fn filter_flow_affects_cycling() -> Result<(), tank_core::SimError> {
     let mut low_flow_state = base_state(SimSeed(11_004), large_geometry());
     low_flow_state.hardware.filter.flow_lph = 50.0;
     low_flow_state.filter_state.biofilter_maturity_index = 0.25;
-    low_flow_state.microbe.ammonia_oxidizer_biomass_g = 0.04;
-    low_flow_state.microbe.nitrite_oxidizer_biomass_g = 0.03;
-    low_flow_state.microbe.comammox_biomass_g = 0.008;
+    low_flow_state.microbe.ammonia_oxidizer_biomass_g = 0.0002;
+    low_flow_state.microbe.nitrite_oxidizer_biomass_g = 0.000075;
+    low_flow_state.microbe.comammox_biomass_g = 0.00004;
 
     let mut high_flow_state = low_flow_state.clone();
     high_flow_state.hardware.filter.flow_lph = 400.0;

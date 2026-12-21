@@ -113,7 +113,6 @@ fn print_status(label: &str, s: &TankSnapshot, engine: &Engine) {
 // ===========================================================================
 
 /// A fishless medium planted tank receives maintenance for 120 days.
-/// The plant and oxygen checks are independent of the known cycling stall.
 #[test]
 fn happy_medium_planted_well_maintained() {
     let mut engine = make_engine(

@@ -22,28 +22,32 @@ decomposer_k_doc_mg = 5.0
 decomposer_growth_yield = 0.3
 decomposer_decay_rate_per_hour = 0.002
 
-# AOB kinetics. Nitrifier yields use g dry biomass per mg N oxidized.
-# AOB and NOB defaults use 0.18 and 0.06 g/g N (Liu and Wang, 2012).
-aob_vmax_mg_n_per_g_per_hour = 1.5
+# AOB/NOB yield in g dry biomass/mg N (Liu and Wang, 2012,
+# doi:10.1016/j.watres.2012.08.006). Fitted Vmax in mg N/(g dry biomass h),
+# anchored by Blackburne et al. (2007, doi:10.2175/106143007X212139)
+# and EPA Nutrient Control Design Manual (2010), section 4.5.
+# Decay in 1/h and half-saturations in mg N or mg O2 per tank are fitted.
+aob_vmax_mg_n_per_g_per_hour = 300.0
 aob_k_tan_mg = 0.5
 aob_k_do_mg = 1.0
 aob_growth_yield = 0.00018
 aob_decay_rate_per_hour = 0.003
 
 # NOB kinetics
-nob_vmax_mg_n_per_g_per_hour = 1.2
+nob_vmax_mg_n_per_g_per_hour = 480.0
 nob_k_nitrite_mg = 0.3
 nob_k_do_mg = 1.0
 nob_growth_yield = 0.00006
-nob_decay_rate_per_hour = 0.003
+nob_decay_rate_per_hour = 0.0015
 
-# Comammox kinetics
+# Fitted comammox rate is 40% of AOB. TAN affinity is anchored by
+# Kits et al. (2017, doi:10.1038/nature23679), 0.84 µM TAN in culture.
 comammox_vmax_fraction = 0.4
-comammox_k_tan_mg = 0.8
+comammox_k_tan_mg = 0.15
 comammox_k_do_mg = 1.5
 # Provisional yield of 0.10 g/g N.
 comammox_growth_yield = 0.00010
-comammox_decay_rate_per_hour = 0.004
+comammox_decay_rate_per_hour = 0.002
 
 # Stoichiometric constants
 o2_per_mg_n_nitrified = 4.57

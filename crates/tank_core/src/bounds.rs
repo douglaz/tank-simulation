@@ -2,7 +2,12 @@
 
 use std::ops::RangeInclusive;
 
-use crate::{rng::SimRng, systems::temperature, types::*};
+use crate::{
+    rng::SimRng,
+    save::{LEGACY_AOB_BIOMASS_SCALE, LEGACY_NOB_BIOMASS_SCALE},
+    systems::temperature,
+    types::*,
+};
 
 pub(crate) const FRACTION: RangeInclusive<f64> = 0.0..=1.0;
 pub(crate) const PHOTOPERIOD: RangeInclusive<f64> = 0.0..=24.0;
@@ -17,6 +22,9 @@ pub(crate) const MODEL_PH: RangeInclusive<f64> = 5.5..=8.5;
 const POOL_MG: RangeInclusive<f64> = 0.0..=1.0e15;
 // A metric tonne per organic or biomass pool accommodates large tanks.
 const POOL_G: RangeInclusive<f64> = 0.0..=1.0e6;
+// Preserve the prior admissible oxidation potential through the pool conversion.
+const AOB_POOL_G: RangeInclusive<f64> = 0.0..=1.0e6 / LEGACY_AOB_BIOMASS_SCALE;
+const NOB_POOL_G: RangeInclusive<f64> = 0.0..=1.0e6 / LEGACY_NOB_BIOMASS_SCALE;
 const POPULATION: RangeInclusive<f64> = 0.0..=MAX_SHRIMP as f64;
 
 fn check(
@@ -99,8 +107,8 @@ bounded_fields!(ProcessParams, "process_params.", {
     photosynthesis_dic_rate_mg_c_per_g_per_hour: 0.0..=10_000.0,
     k_surface_w_per_m2_k: 0.0..=10_000.0,
     k_wall_w_per_m2_k: 0.0..=10_000.0,
-    aob_vmax_mg_n_per_g_per_hour: 0.0..=10_000.0,
-    nob_vmax_mg_n_per_g_per_hour: 0.0..=10_000.0,
+    aob_vmax_mg_n_per_g_per_hour: 0.0..=10_000.0 * LEGACY_AOB_BIOMASS_SCALE,
+    nob_vmax_mg_n_per_g_per_hour: 0.0..=10_000.0 * LEGACY_NOB_BIOMASS_SCALE,
     plant_crowding_biomass_g_per_m2: 0.0..=10_000.0,
     periphyton_capacity_g_per_m2: 0.0..=10_000.0,
     algae_nuisance_biomass_g_per_m2: 0.0..=10_000.0,
@@ -224,9 +232,9 @@ bounded_fields!(AlgaeState, "algae.", {
 
 bounded_fields!(MicrobeState, "microbe.", {
     decomposer_biomass_g: POOL_G,
-    ammonia_oxidizer_biomass_g: POOL_G,
-    nitrite_oxidizer_biomass_g: POOL_G,
-    comammox_biomass_g: POOL_G,
+    ammonia_oxidizer_biomass_g: AOB_POOL_G,
+    nitrite_oxidizer_biomass_g: NOB_POOL_G,
+    comammox_biomass_g: AOB_POOL_G,
     maturity_index: FRACTION,
 } optional {  } ignore {  });
 
@@ -352,7 +360,7 @@ impl TankState {
         if environment.day > MAX_SIMULATION_DAY {
             return Err(SimError::ClockExhausted);
         }
-        if rng.draws() > SimRng::MAX_DRAWS {
+        if rng.draws() > SimRng::max_draws_at_day(environment.day) {
             return Err(SimError::InvariantViolation {
                 field: "rng.draws",
                 value: rng.draws() as f64,

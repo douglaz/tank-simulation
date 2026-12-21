@@ -182,9 +182,9 @@ fn limiter_shared_do_budget() -> Result<(), tank_core::SimError> {
     state.water.dissolved_oxygen_mg_total = 2.0; // tiny budget
 
     // Large biomass to ensure kinetic potential exceeds DO budget
-    state.microbe.ammonia_oxidizer_biomass_g = 1.0;
-    state.microbe.comammox_biomass_g = 1.0;
-    state.microbe.nitrite_oxidizer_biomass_g = 0.5;
+    state.microbe.ammonia_oxidizer_biomass_g = 0.005;
+    state.microbe.comammox_biomass_g = 0.005;
+    state.microbe.nitrite_oxidizer_biomass_g = 0.00125;
     state.filter_state.biofilter_maturity_index = 0.8;
 
     // Disable reaeration so DO is not replenished
@@ -235,9 +235,9 @@ fn limiter_low_alkalinity_caps_nitrification() -> Result<(), tank_core::SimError
     // Very low alkalinity: only enough for ~1 mg N at 0.1428 meq/mg N
     state.water.alkalinity_meq_total = 0.15; // supports ~1.05 mg N total
 
-    state.microbe.ammonia_oxidizer_biomass_g = 0.5;
-    state.microbe.comammox_biomass_g = 0.3;
-    state.microbe.nitrite_oxidizer_biomass_g = 0.3;
+    state.microbe.ammonia_oxidizer_biomass_g = 0.0025;
+    state.microbe.comammox_biomass_g = 0.0015;
+    state.microbe.nitrite_oxidizer_biomass_g = 0.00075;
     state.filter_state.biofilter_maturity_index = 0.8;
 
     let alk_before = state.water.alkalinity_meq_total;
@@ -277,9 +277,9 @@ fn dirty_filter_slows_nitrification() -> Result<(), tank_core::SimError> {
         let mut state = TankState::new(SimSeed(9600));
         let vol = state.geometry.water_volume_l();
         state.water.ammonia_total_mg_n_total = 5.0 * vol;
-        state.microbe.ammonia_oxidizer_biomass_g = 0.2;
-        state.microbe.nitrite_oxidizer_biomass_g = 0.15;
-        state.microbe.comammox_biomass_g = 0.03;
+        state.microbe.ammonia_oxidizer_biomass_g = 0.001;
+        state.microbe.nitrite_oxidizer_biomass_g = 0.000375;
+        state.microbe.comammox_biomass_g = 0.00015;
         state.filter_state.biofilter_maturity_index = 0.6;
         state
     };
@@ -334,11 +334,11 @@ fn decomposition_uses_oxygen_and_returns_oxidized_carbon() {
 
 #[test]
 fn nitrifier_yields_convert_milligrams_of_nitrogen_to_grams_of_biomass() {
-    use tank_core::systems::nitrogen_cycle::step_nitrogen_cycle;
+    use tank_core::systems::nitrogen_cycle::{step_nitrogen_cycle, NITRIFIER_CAPACITY_G};
 
     for (guild, expected) in [("AOB", 0.00018), ("NOB", 0.00006), ("comammox", 0.00010)] {
         let mut state = TankState::new(SimSeed(42));
-        let initial_g = 0.05;
+        let initial_g = 0.0005;
         state.microbe.ammonia_oxidizer_biomass_g = if guild == "AOB" { initial_g } else { 0.0 };
         state.microbe.nitrite_oxidizer_biomass_g = if guild == "NOB" { initial_g } else { 0.0 };
         state.microbe.comammox_biomass_g = if guild == "comammox" { initial_g } else { 0.0 };
@@ -364,7 +364,8 @@ fn nitrifier_yields_convert_milligrams_of_nitrogen_to_grams_of_biomass() {
             ),
         };
         assert!(nitrogen_oxidized > 0.0, "{guild} did not oxidize nitrogen");
-        let realized_yield = (biomass - initial_g) / (nitrogen_oxidized * (1.0 - initial_g / 0.5));
+        let realized_yield =
+            (biomass - initial_g) / (nitrogen_oxidized * (1.0 - initial_g / NITRIFIER_CAPACITY_G));
         assert!(
             (realized_yield - expected).abs() < 1e-12,
             "{guild}: {realized_yield}"
@@ -373,24 +374,44 @@ fn nitrifier_yields_convert_milligrams_of_nitrogen_to_grams_of_biomass() {
 }
 
 #[test]
-fn nitrite_pulse_outlasts_declining_nitrite_oxidizers() {
-    // Even at favorable pH, temperature and flow, oxidation cannot sustain
-    // NOB at the measured yield with the current maximum rate and decay.
-    let mut state = TankState::new(SimSeed(42));
-    state.water.temperature_c = 28.0;
-    state.water.ph = 7.5;
-    state.water.nitrite_mg_n_total = 50.0;
-    state.microbe.ammonia_oxidizer_biomass_g = 0.0;
-    state.microbe.comammox_biomass_g = 0.0;
-    state.microbe.nitrite_oxidizer_biomass_g = 0.05;
-    state.hardware.filter.flow_lph = state.geometry.water_volume_l();
+fn nitrifiers_grow_on_substrate_and_decline_without_it() {
+    use tank_core::systems::nitrogen_cycle::step_nitrogen_cycle;
 
-    for _ in 0..(60 * 24) {
-        state.water.dissolved_oxygen_mg_total = 8.0 * state.geometry.water_volume_l();
-        tank_core::systems::nitrogen_cycle::step_nitrogen_cycle(&mut state);
+    let mut starved = TankState::new(SimSeed(42));
+    starved.water.temperature_c = 28.0;
+    starved.water.ph = 7.5;
+    starved.hardware.filter.flow_lph = starved.geometry.water_volume_l();
+    let mut fed = starved.clone();
+    let initial = starved.microbe.clone();
+
+    for _ in 0..24 {
+        fed.water.ammonia_total_mg_n_total = 5.0;
+        fed.water.nitrite_mg_n_total = 5.0;
+        fed.water.dissolved_oxygen_mg_total = 8.0 * fed.geometry.water_volume_l();
+        step_nitrogen_cycle(&mut fed);
+        step_nitrogen_cycle(&mut starved);
     }
 
-    assert!(state.microbe.nitrite_oxidizer_biomass_g < 0.001);
-    assert!(state.water.nitrite_mg_n_total > 25.0);
-    assert!(state.water.nitrate_mg_n_total > 0.0);
+    for (unfed, start, supplied) in [
+        (
+            starved.microbe.ammonia_oxidizer_biomass_g,
+            initial.ammonia_oxidizer_biomass_g,
+            fed.microbe.ammonia_oxidizer_biomass_g,
+        ),
+        (
+            starved.microbe.nitrite_oxidizer_biomass_g,
+            initial.nitrite_oxidizer_biomass_g,
+            fed.microbe.nitrite_oxidizer_biomass_g,
+        ),
+        (
+            starved.microbe.comammox_biomass_g,
+            initial.comammox_biomass_g,
+            fed.microbe.comammox_biomass_g,
+        ),
+    ] {
+        assert!(
+            unfed < start && supplied > start,
+            "{unfed} < {start} < {supplied}"
+        );
+    }
 }

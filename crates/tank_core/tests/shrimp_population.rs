@@ -32,9 +32,9 @@ fn shrimp_test_state(seed: SimSeed) -> TankState {
     state.algae.periphyton_biomass_g = 5.0;
 
     state.microbe.decomposer_biomass_g = 0.1;
-    state.microbe.ammonia_oxidizer_biomass_g = 0.8;
-    state.microbe.nitrite_oxidizer_biomass_g = 0.5;
-    state.microbe.comammox_biomass_g = 0.15;
+    state.microbe.ammonia_oxidizer_biomass_g = 0.004;
+    state.microbe.nitrite_oxidizer_biomass_g = 0.00125;
+    state.microbe.comammox_biomass_g = 0.00075;
     state.filter_state.biofilter_maturity_index = 1.0;
 
     state.hardware.aeration.enabled = true;

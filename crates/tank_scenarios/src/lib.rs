@@ -386,6 +386,13 @@ fn materialize_scenario(
     };
 
     let mut state = TankState::new(seed);
+    if scenario.id == "nano_cycle" {
+        // Trace inoculum (g active dry biomass), fitted to fishless succession.
+        state.microbe.ammonia_oxidizer_biomass_g = 0.0000002;
+        state.microbe.nitrite_oxidizer_biomass_g = 0.000018;
+        state.microbe.comammox_biomass_g = 0.00000003;
+        state.filter_state.biofilter_maturity_index = 0.0;
+    }
     state.meta = SimMeta {
         scenario_id: Some(scenario.id),
         notes: Some(scenario.name),
@@ -632,9 +639,9 @@ pub fn cycling_fixture_pair(seed: SimSeed) -> (TankState, TankState) {
     // Seeded: same decomposer biomass but much higher nitrifier biomass + maturity
     seeded.microbe = MicrobeState {
         decomposer_biomass_g: 0.1,
-        ammonia_oxidizer_biomass_g: 0.20,
-        nitrite_oxidizer_biomass_g: 0.15,
-        comammox_biomass_g: 0.05,
+        ammonia_oxidizer_biomass_g: 0.001,
+        nitrite_oxidizer_biomass_g: 0.000375,
+        comammox_biomass_g: 0.00025,
         maturity_index: 0.6,
     };
     seeded.filter_state = FilterState {
@@ -648,9 +655,9 @@ pub fn cycling_fixture_pair(seed: SimSeed) -> (TankState, TankState) {
     // Unseeded: same decomposer biomass but minimal nitrifier biomass + maturity
     unseeded.microbe = MicrobeState {
         decomposer_biomass_g: 0.1,
-        ammonia_oxidizer_biomass_g: 0.005,
-        nitrite_oxidizer_biomass_g: 0.005,
-        comammox_biomass_g: 0.001,
+        ammonia_oxidizer_biomass_g: 0.000025,
+        nitrite_oxidizer_biomass_g: 0.0000125,
+        comammox_biomass_g: 0.000005,
         maturity_index: 0.05,
     };
     unseeded.filter_state = FilterState {

@@ -175,10 +175,12 @@ mod tests {
             "process_params" (0.0, 10_000.0) => [
                 nitrification_vmax, background_bod_mg_o2_per_g_biomass_per_hour, plant_photosynthesis_o2_mg_per_g_per_hour,
                 respiration_dic_rate_mg_c_per_g_per_hour, photosynthesis_dic_rate_mg_c_per_g_per_hour, k_surface_w_per_m2_k,
-                k_wall_w_per_m2_k, aob_vmax_mg_n_per_g_per_hour, nob_vmax_mg_n_per_g_per_hour,
+                k_wall_w_per_m2_k,
                 plant_crowding_biomass_g_per_m2, periphyton_capacity_g_per_m2, algae_nuisance_biomass_g_per_m2,
                 microfauna_shrimp_pressure_threshold,
             ];
+            "process_params" (0.0, 2.0e6) => [aob_vmax_mg_n_per_g_per_hour];
+            "process_params" (0.0, 4.0e6) => [nob_vmax_mg_n_per_g_per_hour];
             "process_params" (0.0, 1.0e9) => [
                 decomposer_k_doc_mg, aob_k_tan_mg, aob_k_do_mg,
                 nob_k_nitrite_mg, nob_k_do_mg, comammox_k_tan_mg,
@@ -238,10 +240,9 @@ mod tests {
             ];
             "algae" (0.0, 1.0e6) => [suspended_biomass_g, periphyton_biomass_g];
             "algae" (0.0, 1.0) => [nuisance_index];
-            "microbe" (0.0, 1.0e6) => [
-                decomposer_biomass_g, ammonia_oxidizer_biomass_g, nitrite_oxidizer_biomass_g,
-                comammox_biomass_g,
-            ];
+            "microbe" (0.0, 1.0e6) => [decomposer_biomass_g];
+            "microbe" (0.0, 5_000.0) => [ammonia_oxidizer_biomass_g, comammox_biomass_g];
+            "microbe" (0.0, 2_500.0) => [nitrite_oxidizer_biomass_g];
             "microbe" (0.0, 1.0) => [maturity_index];
             "microfauna" (0.0, 1.0) => [population_index, grazing_pressure_index];
             "animal" (0.0, 10_000.0) => [adults_count, juveniles_count, berried_females_count];

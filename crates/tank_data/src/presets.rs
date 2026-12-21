@@ -268,49 +268,49 @@ fn default_decomposer_decay_rate() -> f64 {
     0.002
 }
 fn default_aob_vmax() -> f64 {
-    1.5
+    ProcessParams::default().aob_vmax_mg_n_per_g_per_hour
 }
 fn default_aob_k_tan() -> f64 {
-    0.5
+    ProcessParams::default().aob_k_tan_mg
 }
 fn default_aob_k_do() -> f64 {
-    1.0
+    ProcessParams::default().aob_k_do_mg
 }
 fn default_aob_growth_yield() -> f64 {
-    0.00018
+    ProcessParams::default().aob_growth_yield
 }
 fn default_aob_decay_rate() -> f64 {
-    0.003
+    ProcessParams::default().aob_decay_rate_per_hour
 }
 fn default_nob_vmax() -> f64 {
-    1.2
+    ProcessParams::default().nob_vmax_mg_n_per_g_per_hour
 }
 fn default_nob_k_nitrite() -> f64 {
-    0.3
+    ProcessParams::default().nob_k_nitrite_mg
 }
 fn default_nob_k_do() -> f64 {
-    1.0
+    ProcessParams::default().nob_k_do_mg
 }
 fn default_nob_growth_yield() -> f64 {
-    0.00006
+    ProcessParams::default().nob_growth_yield
 }
 fn default_nob_decay_rate() -> f64 {
-    0.003
+    ProcessParams::default().nob_decay_rate_per_hour
 }
 fn default_comammox_vmax_fraction() -> f64 {
-    0.4
+    ProcessParams::default().comammox_vmax_fraction
 }
 fn default_comammox_k_tan() -> f64 {
-    0.8
+    ProcessParams::default().comammox_k_tan_mg
 }
 fn default_comammox_k_do() -> f64 {
-    1.5
+    ProcessParams::default().comammox_k_do_mg
 }
 fn default_comammox_growth_yield() -> f64 {
-    0.00010
+    ProcessParams::default().comammox_growth_yield
 }
 fn default_comammox_decay_rate() -> f64 {
-    0.004
+    ProcessParams::default().comammox_decay_rate_per_hour
 }
 fn default_o2_per_mg_n() -> f64 {
     4.57
