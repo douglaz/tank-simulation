@@ -81,6 +81,28 @@ fn sliced_steps_match_native_and_saves_keep_queued_actions() {
 }
 
 #[test]
+fn browser_bounds_the_queue_on_load_and_submission() {
+    let options = startup_defaults_for_scenario("nano_cycle").unwrap();
+    let state = seeded_state_with_full_overrides(SimSeed(15), "nano_cycle", options).unwrap();
+    let action = PlayerAction::ChangePhotoperiod { hours: 8.0 };
+    let mut save = SaveFile::new(state, vec![action.clone(); 65]);
+    assert!(Tank::load(&save.to_json_pretty().unwrap())
+        .err()
+        .unwrap()
+        .contains("65 queued actions"));
+
+    save.queued_actions.pop();
+    let mut tank = Tank::load(&save.to_json_pretty().unwrap()).unwrap();
+    assert!(tank.queue(action.clone()).is_err());
+    tank.schedule(1).unwrap();
+    tank.advance_slice(|| true).unwrap();
+    for _ in 0..64 {
+        tank.queue(action.clone()).unwrap();
+    }
+    assert!(tank.queue(action).is_err());
+}
+
+#[test]
 fn history_keeps_endpoints_and_bounded_order_through_360_days() {
     let start = Reading {
         hour: 37,

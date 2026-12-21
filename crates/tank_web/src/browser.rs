@@ -90,6 +90,7 @@ impl BrowserApp {
     }
 
     fn open(&mut self, tank: Tank) {
+        self.files.supersede();
         self.water_source = tank
             .sources()
             .find(|id| *id == "moderate")
@@ -146,6 +147,7 @@ impl BrowserApp {
                     }
                     ui.separator();
                     if ui.button("New tank").clicked() {
+                        self.files.supersede();
                         self.show_setup = true;
                         self.playing = false;
                         self.tank.as_mut().unwrap().cancel();
@@ -274,7 +276,7 @@ impl BrowserApp {
                     let result = self
                         .action
                         .build(value, &self.water_source, self.aeration)
-                        .and_then(|action| tank.queue(action).map_err(|e| e.to_string()));
+                        .and_then(|action| tank.queue(action));
                     self.message =
                         Some(result.map(|()| {
                             format!("{} queued for the next hour.", self.action.label())
@@ -291,7 +293,7 @@ impl BrowserApp {
 impl eframe::App for BrowserApp {
     fn update(&mut self, ctx: &Context, _frame: &mut eframe::Frame) {
         if let Some(result) = self.files.take() {
-            match result.and_then(|json| Tank::load(&json).map_err(|e| e.to_string())) {
+            match result.and_then(|json| Tank::load(&json)) {
                 Ok(tank) => {
                     self.open(tank);
                     self.message = Some(Ok("Save loaded.".into()));

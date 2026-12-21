@@ -4,5 +4,8 @@ pub mod action;
 pub mod history;
 pub mod model;
 
+#[cfg(any(target_arch = "wasm32", test))]
+mod file_load;
+
 #[cfg(target_arch = "wasm32")]
 mod browser;

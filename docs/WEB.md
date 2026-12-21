@@ -25,13 +25,15 @@ files are the only hosting requirement.
 
 ## Time, care and saves
 
-Step 1 hour, 1 day or 7 days, or press Play and choose a speed. Advances run
-across frames. Stop a step or pause playback to keep the hours already
-completed. Care actions are queued and take effect at the next simulated hour.
+Step 1 hour, 1 day or 7 days, or press Play and choose a speed. Each frame
+starts hours within a 5 ms slice. Each hour runs to completion and can take
+longer than the slice. Stop a step or pause playback to keep the hours already
+completed. Up to 64 care actions can be queued for the next simulated hour.
 History gets coarser as the tank ages and always includes the current reading.
 
 Download JSON to keep the tank, its seed, and any queued care actions. Load
 JSON accepts the [existing save format and migrations](API.md#save-compatibility).
+The browser accepts files up to 1 MiB with up to 64 queued actions.
 The tank lives in the current tab, so download a save before closing or
 reloading the page. Chart history starts from the loaded tank's clock.
 
