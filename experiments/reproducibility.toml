@@ -1,0 +1,41 @@
+version = 1
+scenario = "medium_planted"
+seeds = [42]
+duration_days = 35
+sample_every_hours = 6
+replay_at_hours = [0, 24, 167, 168, 409, 839]
+
+[parameters]
+initial_adult_shrimp_count = 10
+
+[[actions]]
+at_hour = 0
+every_hours = 24
+action = { Feed = { grams = 0.02 } }
+
+[[actions]]
+at_hour = 168
+every_hours = 168
+action = { WaterChangePercent = { percent = 25.0, source_profile_id = "moderate" } }
+
+[[actions]]
+at_hour = 409
+action = { AddShrimp = { count = 2 } }
+
+[[actions]]
+at_hour = 409
+action = { RemoveShrimp = { count = 1 } }
+
+[[studies]]
+kind = "grid"
+name = "continuous_and_resumed"
+
+[[metrics]]
+metric = "max_budget_residual_mg"
+expected = [0.0, 0.000001]
+
+[[metrics]]
+metric = "peak_nitrite_mg_n_per_l"
+
+[[metrics]]
+metric = "shrimp_survival_fraction"

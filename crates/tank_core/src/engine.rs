@@ -7,9 +7,9 @@ use crate::{
     tracing::{PoolSnapshot, SimTracer, SystemTraceEntry, TickTraceBuilder, Verbosity},
     types::{
         BudgetDelta, BudgetEntry, BudgetLedger, BudgetMetric, BudgetMetricUnit,
-        BudgetRecordingKind, BudgetSnapshot, ElementBudget, EventCause, EventKind, EventSeverity,
-        HabitatKind, OrganicMass, PlayerAction, SimError, SimEvent, TankSnapshot, TankState,
-        TickBudgetRecord, ADULT_SHRIMP_BIOMASS_G, MAX_SHRIMP, MAX_SIMULATION_DAY,
+        BudgetRecordingKind, BudgetSnapshot, BudgetTotals, ElementBudget, EventCause, EventKind,
+        EventSeverity, HabitatKind, OrganicMass, PlayerAction, SimError, SimEvent, TankSnapshot,
+        TankState, TickBudgetRecord, ADULT_SHRIMP_BIOMASS_G, MAX_SHRIMP, MAX_SIMULATION_DAY,
     },
 };
 
@@ -367,6 +367,11 @@ impl Engine {
 
     pub fn budget_ledger(&self) -> Option<&BudgetLedger> {
         self.budget_ledger.as_ref()
+    }
+
+    /// Retrieve accumulated ticks and start a fresh ledger if tracking is enabled.
+    pub fn take_budget_ledger(&mut self) -> Option<BudgetLedger> {
+        self.budget_ledger.as_mut().map(std::mem::take)
     }
 
     /// Enable structured tracing with the given tracer configuration.
@@ -892,6 +897,11 @@ impl Engine {
                     f64::from(hatch.clutch_size),
                     BudgetMetricUnit::Unitless,
                 );
+                stage_trace.metric_with_unit(
+                    "reproduction:juveniles_hatched",
+                    f64::from(hatch.juveniles_hatched),
+                    BudgetMetricUnit::Unitless,
+                );
             }
         });
         self.maybe_record_stage(
@@ -1341,9 +1351,20 @@ fn action_budget_label(action: &PlayerAction) -> &'static str {
     }
 }
 
+/// Unexplained change in each tracked element after known boundary fluxes.
+pub fn tracked_tick_budget_residuals(tick: &TickBudgetRecord) -> BudgetTotals {
+    BudgetTotals {
+        nitrogen_mg: nitrogen_guard_delta_mg(tick),
+        carbon_mg: carbon_guard_delta_mg(tick),
+        phosphorus_mg: phosphorus_guard_delta_mg(tick),
+        oxygen_mg: tick.net_delta.oxygen.net_mg()
+            - crate::budget_helpers::tick_explicit_oxygen_flow(tick).net_mg(),
+    }
+}
+
 /// Check a recorded tick, including known open boundaries.
 pub fn enforce_tracked_tick_budget_guard(tick: &TickBudgetRecord) -> Result<(), SimError> {
-    use crate::budget_helpers::{missing_explicit_oxygen, tick_explicit_oxygen_flow};
+    use crate::budget_helpers::missing_explicit_oxygen;
 
     let imbalance = |element, delta_mg| SimError::BudgetImbalance {
         element,
@@ -1352,12 +1373,12 @@ pub fn enforce_tracked_tick_budget_guard(tick: &TickBudgetRecord) -> Result<(), 
         day: tick.day,
         hour: tick.hour,
     };
-    let gross = tick_explicit_oxygen_flow(tick);
+    let residuals = tracked_tick_budget_residuals(tick);
     for (element, delta_mg) in [
-        ("nitrogen", nitrogen_guard_delta_mg(tick)),
-        ("carbon", carbon_guard_delta_mg(tick)),
-        ("phosphorus", phosphorus_guard_delta_mg(tick)),
-        ("oxygen", tick.net_delta.oxygen.net_mg() - gross.net_mg()),
+        ("nitrogen", residuals.nitrogen_mg),
+        ("carbon", residuals.carbon_mg),
+        ("phosphorus", residuals.phosphorus_mg),
+        ("oxygen", residuals.oxygen_mg),
     ] {
         if !delta_mg.is_finite() || delta_mg.abs() > BUDGET_GUARD_TOLERANCE_MG {
             return Err(imbalance(element, delta_mg));

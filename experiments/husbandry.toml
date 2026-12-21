@@ -1,0 +1,43 @@
+version = 1
+scenario = "medium_planted"
+seeds = [42, 7, 1001, 83, 19]
+duration_days = 120
+sample_every_hours = 24
+
+[parameters]
+initial_adult_shrimp_count = 10
+
+[[actions]]
+at_hour = 0
+every_hours = 24
+action = { Feed = { grams = 0.02 } }
+
+[[actions]]
+at_hour = 168
+action = "water_change"
+
+[[studies]]
+name = "water_change_schedule"
+kind = "grid"
+
+[studies.variables]
+water_change_interval_hours = [168, 336, 672]
+water_change_percent = [15.0, 30.0]
+
+[[metrics]]
+metric = "nitrate_exposure_mg_n_day_per_l"
+
+[[metrics]]
+metric = "nitrite_exposure_mg_n_day_per_l"
+
+[[metrics]]
+metric = "min_do_mg_per_l"
+
+[[metrics]]
+metric = "ph_range"
+
+[[metrics]]
+metric = "shrimp_survival_fraction"
+
+[[metrics]]
+metric = "final_adult_shrimp_count"

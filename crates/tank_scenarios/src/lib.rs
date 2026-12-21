@@ -91,7 +91,8 @@ pub fn recommended_auto_stock_adults_per_liter(volume_l: f64) -> f64 {
         + (AUTO_STOCK_MAX_ADULTS_PER_LITER - AUTO_STOCK_MIN_ADULTS_PER_LITER) * normalized_volume
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum StartupSubstratePreset {
     InertSand,
     InertGravel,
@@ -149,7 +150,8 @@ impl StartupSubstratePreset {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum StartupPlantSelection {
     FastStemOnly,
     RootFeedingRosetteOnly,
@@ -196,7 +198,8 @@ impl StartupPlantSelection {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum StartupLightPreset {
     Hours6,
     Hours8,
@@ -226,7 +229,8 @@ impl StartupLightPreset {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum StartupHeaterPreset {
     Off,
     Celsius24,

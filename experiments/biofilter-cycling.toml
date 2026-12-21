@@ -1,0 +1,44 @@
+version = 1
+scenario = "nano_cycle"
+seeds = [42, 7, 1001]
+duration_days = 84
+sample_every_hours = 12
+
+[parameters]
+size_scale = 1.65
+source_water_profile_id = "hard_shrimp"
+water_change_percent = 15.0
+
+[[actions]]
+at_hour = 0
+every_hours = 24
+action = "feed"
+
+[[actions]]
+at_hour = 168
+action = "water_change"
+
+[[studies]]
+name = "media_flow_stock_feed"
+kind = "grid"
+
+[studies.variables]
+filter_media_area_cm2 = [2000.0, 5000.0]
+filter_flow_lph = [200.0, 500.0]
+initial_adult_shrimp_count = [0, 8]
+feed_grams = [0.06, 0.10]
+
+[[metrics]]
+metric = "peak_tan_mg_n_per_l"
+
+[[metrics]]
+metric = "peak_nitrite_mg_n_per_l"
+
+[[metrics]]
+metric = "nitrite_clearance_day"
+
+[[metrics]]
+metric = "final_nitrate_mg_n_per_l"
+
+[[metrics]]
+metric = "final_alkalinity_meq_per_l"
