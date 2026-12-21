@@ -10,6 +10,8 @@ crate-type = ["cdylib", "rlib"]
 [dependencies]
 tank_core = { path = "../tank_core" }
 tank_scenarios = { path = "../tank_scenarios" }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["raw_value"] }
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 eframe = { version = "0.33", default-features = false, features = ["default_fonts", "glow", "web_screen_reader"] }

@@ -2,13 +2,20 @@ use tank_core::TankSnapshot;
 
 const MAX_POINTS: usize = 960;
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Default)]
 pub struct Reading {
     pub hour: u64,
+    /// TAN, nitrite and nitrate, mg N/L.
     pub nitrogen: [f64; 3],
     pub ph: f64,
     pub temperature: f64,
+    pub do_mg_l: f64,
     pub shrimp: f64,
+    /// Adults, sub-adults and juveniles.
+    pub stages: [f64; 3],
+    pub plants_g: f64,
+    /// Suspended algae plus periphyton, g.
+    pub algae_g: f64,
 }
 
 impl From<&TankSnapshot> for Reading {
@@ -22,7 +29,16 @@ impl From<&TankSnapshot> for Reading {
             ],
             ph: view.ph,
             temperature: view.water_temp_c,
+            do_mg_l: view.do_mg_l,
             shrimp: f64::from(view.total_shrimp_count),
+            stages: [
+                view.adult_shrimp_count,
+                view.sub_adult_count,
+                view.juveniles_count,
+            ]
+            .map(f64::from),
+            plants_g: view.total_plant_biomass_g,
+            algae_g: view.suspended_algae_biomass_g + view.periphyton_biomass_g,
         }
     }
 }

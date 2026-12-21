@@ -136,6 +136,7 @@ fn history_keeps_endpoints_and_bounded_order_through_360_days() {
         ph: 7.0,
         temperature: 24.0,
         shrimp: 5.0,
+        ..Reading::default()
     };
     let end = start.hour + 360 * 24 + 1;
     let mut history = History::new(start);
