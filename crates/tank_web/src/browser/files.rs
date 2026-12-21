@@ -79,8 +79,11 @@ impl Files {
         self.incoming.borrow_mut().supersede();
     }
 
-    pub fn take(&self) -> Option<Result<String, String>> {
-        self.incoming.borrow_mut().take()
+    pub fn take(&self, ctx: &Context) -> Option<Result<String, String>> {
+        let (now, primary_down) = ctx.input(|input| (input.time, input.pointer.primary_down()));
+        self.incoming
+            .borrow_mut()
+            .take(now, primary_down, |delay| ctx.request_repaint_after(delay))
     }
 }
 

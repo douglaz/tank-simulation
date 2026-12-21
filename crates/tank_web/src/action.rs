@@ -73,15 +73,14 @@ impl ActionKind {
 
     pub fn build(self, input: &str, source: &str, enabled: bool) -> Result<PlayerAction, String> {
         let label = self.field().0;
+        let input = input.trim();
         let number = || {
             input
-                .trim()
                 .parse::<f64>()
                 .map_err(|_| format!("{label} must be a number"))
         };
         let count = || {
             input
-                .trim()
                 .parse::<u32>()
                 .map_err(|_| format!("{label} must be a whole number"))
         };

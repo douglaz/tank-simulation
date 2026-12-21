@@ -8,6 +8,7 @@ use tank_scenarios::{
     StartupSubstratePreset,
 };
 use wasm_bindgen::{prelude::*, JsCast};
+use web_sys::{HtmlCanvasElement, HtmlInputElement};
 
 use crate::{action::ActionKind, model::Tank};
 
@@ -25,12 +26,16 @@ pub async fn start() -> Result<(), JsValue> {
     let canvas = document
         .get_element_by_id("tank-canvas")
         .ok_or_else(|| JsValue::from_str("Missing tank canvas"))?
-        .dyn_into::<web_sys::HtmlCanvasElement>()?;
+        .dyn_into::<HtmlCanvasElement>()?;
+    let speech = document
+        .get_element_by_id("tank-speech")
+        .ok_or_else(|| JsValue::from_str("Missing speech control"))?
+        .dyn_into::<HtmlInputElement>()?;
     eframe::WebRunner::new()
         .start(
             canvas,
             eframe::WebOptions::default(),
-            Box::new(|cc| {
+            Box::new(move |cc| {
                 let mut visuals = egui::Visuals::dark();
                 visuals.panel_fill = Color32::from_rgb(17, 26, 31);
                 visuals.window_fill = Color32::from_rgb(22, 34, 40);
@@ -41,7 +46,7 @@ pub async fn start() -> Result<(), JsValue> {
                     style.spacing.button_padding = egui::vec2(8.0, 4.0);
                     style.spacing.item_spacing = egui::vec2(8.0, 6.0);
                 });
-                Ok(Box::new(BrowserApp::new(&cc.egui_ctx)?))
+                Ok(Box::new(BrowserApp::new(&cc.egui_ctx, speech)?))
             }),
         )
         .await
@@ -68,10 +73,11 @@ struct BrowserApp {
     next_play: f64,
     message: Option<Result<String, String>>,
     files: files::Files,
+    speech: HtmlInputElement,
 }
 
 impl BrowserApp {
-    fn new(ctx: &Context) -> Result<Self, String> {
+    fn new(ctx: &Context, speech: HtmlInputElement) -> Result<Self, String> {
         Ok(Self {
             setup: Setup::new()?,
             show_setup: true,
@@ -86,11 +92,11 @@ impl BrowserApp {
             next_play: 0.0,
             message: None,
             files: files::Files::new(ctx.clone())?,
+            speech,
         })
     }
 
     fn open(&mut self, tank: Tank) {
-        self.files.supersede();
         self.water_source = tank
             .sources()
             .find(|id| *id == "moderate")
@@ -141,33 +147,34 @@ impl BrowserApp {
                         .color(ACCENT),
                 );
                 ui.separator();
-                if !self.show_setup {
-                    if let Some(tank) = &self.tank {
-                        let view = tank.snapshot();
-                        ui.label(RichText::new(clock_text(view)).size(19.0).strong());
-                        ui.label(format!("Seed {}", tank.seed().0));
-                    }
+                if let Some(tank) = self.tank.as_mut().filter(|_| !self.show_setup) {
+                    ui.label(
+                        RichText::new(clock_text(tank.snapshot()))
+                            .size(19.0)
+                            .strong(),
+                    );
+                    ui.label(format!("Seed {}", tank.seed().0));
                     ui.separator();
                     if ui.button("New tank").clicked() {
                         self.files.supersede();
                         self.show_setup = true;
                         self.playing = false;
-                        self.tank.as_mut().unwrap().cancel();
+                        tank.cancel();
                         self.message = None;
                     }
                     if ui.button("Download JSON").clicked() {
-                        let result = self
-                            .tank
-                            .as_ref()
-                            .unwrap()
+                        let result = tank
                             .save()
                             .map_err(|e| e.to_string())
                             .and_then(|json| files::download(&json));
-                        self.message = Some(result.map(|()| "Save downloaded.".into()));
+                        self.message = Some(result.map(|()| "Download started.".into()));
                     }
                 }
                 if ui.button("Load JSON").clicked() {
                     self.files.pick();
+                }
+                if ui.button("Speech settings").clicked() {
+                    let _ = self.speech.focus();
                 }
             });
             ui.add_space(7.0);
@@ -185,6 +192,7 @@ impl BrowserApp {
                         .add_enabled(!self.playing && !manual, egui::Button::new(label))
                         .clicked()
                     {
+                        self.files.supersede();
                         self.message = tank
                             .schedule(hours)
                             .err()
@@ -195,6 +203,7 @@ impl BrowserApp {
                 ui.separator();
                 let label = if self.playing { "Pause" } else { "Play" };
                 if ui.add_enabled(!manual, egui::Button::new(label)).clicked() {
+                    self.files.supersede();
                     self.playing = !self.playing;
                     if self.playing {
                         self.next_play = 0.0;
@@ -203,6 +212,7 @@ impl BrowserApp {
                         tank.cancel();
                     }
                 }
+                let previous_speed = self.speed;
                 choose(
                     ui,
                     "speed",
@@ -218,7 +228,11 @@ impl BrowserApp {
                             .into()
                     },
                 );
+                if self.speed != previous_speed {
+                    self.files.supersede();
+                }
                 if manual && ui.button("Stop step").clicked() {
+                    self.files.supersede();
                     tank.cancel();
                 }
                 if tank.remaining() > 0 {
@@ -275,6 +289,7 @@ impl BrowserApp {
                 ui.weak(range);
                 ui.add_space(7.0);
                 if ui.button("Queue action").clicked() {
+                    self.files.supersede();
                     let result = self
                         .action
                         .build(value, &self.water_source, self.aeration)
@@ -294,6 +309,7 @@ impl BrowserApp {
 
 impl eframe::App for BrowserApp {
     fn update(&mut self, ctx: &Context, _frame: &mut eframe::Frame) {
+        ctx.options_mut(|options| options.screen_reader = self.speech.checked());
         if !self.show_setup {
             self.advance(ctx);
         }
@@ -317,12 +333,14 @@ impl eframe::App for BrowserApp {
                             .button(RichText::new(label).strong().color(ACCENT))
                             .clicked()
                         {
+                            self.files.supersede();
                             match self.setup.start() {
                                 Ok(tank) => self.open(tank),
                                 Err(error) => self.message = Some(Err(error)),
                             }
                         }
                         if self.tank.is_some() && ui.button("Back to tank").clicked() {
+                            self.files.supersede();
                             self.show_setup = false;
                             self.message = None;
                         }
@@ -353,8 +371,8 @@ impl eframe::App for BrowserApp {
             });
         }
 
-        // Tank controls can supersede a file that became ready before this frame.
-        if let Some(result) = self.files.take() {
+        // Let a pointer click finish before a load can replace its tank.
+        if let Some(result) = self.files.take(ctx) {
             match result.and_then(|json| Tank::load(&json)) {
                 Ok(tank) => {
                     self.open(tank);
@@ -549,13 +567,17 @@ fn choose<T: Clone + PartialEq>(
     options: &[T],
     name: impl Fn(T) -> String,
 ) {
-    ComboBox::new(id, label)
-        .selected_text(name(value.clone()))
+    let selected = name(value.clone());
+    let combo = ComboBox::new(id, label)
+        .selected_text(&selected)
         .show_ui(ui, |ui| {
             for option in options {
                 ui.selectable_value(value, option.clone(), name(option.clone()));
             }
         });
+    combo.response.widget_info(|| {
+        egui::WidgetInfo::labeled(egui::WidgetType::ComboBox, ui.is_enabled(), &selected)
+    });
 }
 
 fn source_label(id: impl AsRef<str>) -> String {

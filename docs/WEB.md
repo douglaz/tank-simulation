@@ -23,6 +23,14 @@ A recent browser with WebAssembly and WebGL is required. The simulation runs
 in the page and uses the same engine as the terminal interface. The static
 files are the only hosting requirement.
 
+## Keyboard and spoken controls
+
+Keyboard focus starts on **Speak tank controls** above the simulation. Turn
+it on with Space. Tab into the simulation, then use Tab or Shift+Tab to move between
+controls and Enter or Space to activate buttons. The page uses your browser's
+speech synthesis to announce the focused controls. Activate **Speech settings**
+inside the simulation to return focus to the checkbox.
+
 ## Time, care and saves
 
 Step 1 hour, 1 day or 7 days, or press Play and choose a speed. Each frame
@@ -36,9 +44,13 @@ The slowest single hour in release Wasm took 5.7 ms in Chromium across
 
 Download JSON to keep the tank, its seed, and any queued care actions. Load
 JSON accepts the [existing save format and migrations](API.md#save-compatibility).
+Taking a care or time action, or using the tank setup buttons, cancels an older
+file load that is still pending.
 The browser reads saves up to 1 MiB and downloads compact JSON within the same
 limit. The largest compact save measured in the 360-day runs was 44,349 bytes.
-The browser shows an error if the tank's compact save exceeds the limit.
+The download checks the limit when you request it. A save loaded near the limit
+can grow beyond it as time advances or you queue care, in which case the browser
+shows an error and the tank remains open.
 The tank lives in the current tab, so download a save before closing or
 reloading the page. Chart history starts from the loaded tank's clock.
 
