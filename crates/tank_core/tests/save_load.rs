@@ -1807,7 +1807,9 @@ fn rng_position_past_32_bits_replays() {
     let mut save = serde_json::to_value(SaveFile::from_engine(&Engine::new(SimSeed(42)))).unwrap();
     save["state"]["rng"]["draws"] = (u64::from(u32::MAX) + 12).into();
     let mut save = SaveFile::from_value(save).unwrap();
-    save.state.rng.next_u64();
+    // ChaCha8 reference output for seed 42 at word offset 8_589_934_614.
+    // Narrowing the saved draw position could otherwise replay a wrong stream.
+    assert_eq!(save.state.rng.next_u64(), 12_859_975_634_561_946_396);
     let mut restored = SaveFile::from_json(&save.to_json_pretty().unwrap()).unwrap();
     assert_eq!(restored.state.rng.next_u64(), save.state.rng.next_u64());
 }
