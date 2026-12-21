@@ -10,9 +10,14 @@ use tank_scenarios::{
 use wasm_bindgen::{prelude::*, JsCast};
 use web_sys::{HtmlCanvasElement, HtmlInputElement, HtmlSelectElement};
 
-use crate::{action::ActionKind, model::Tank};
+use crate::{
+    action::ActionKind,
+    compare::{self, Comparison, Loaded},
+    model::Tank,
+};
 
 mod files;
+mod plans;
 mod readings;
 
 const NARROW_WIDTH: f32 = 720.0;
@@ -84,19 +89,91 @@ enum Tab {
     Readings,
     History,
     Events,
+    Summary,
     Care,
+}
+
+enum Session {
+    Tank(Box<Tank>),
+    Compare(Comparison),
+}
+
+impl Session {
+    fn snapshot(&self) -> &TankSnapshot {
+        match self {
+            Self::Tank(tank) => tank.snapshot(),
+            Self::Compare(comparison) => comparison.snapshot(),
+        }
+    }
+
+    fn sources(&self) -> impl Iterator<Item = &str> {
+        match self {
+            Self::Tank(tank) => tank.sources(),
+            Self::Compare(comparison) => comparison.sides()[0].tank().sources(),
+        }
+    }
+
+    fn seed(&self) -> SimSeed {
+        match self {
+            Self::Tank(tank) => tank.seed(),
+            Self::Compare(comparison) => comparison.sides()[0].tank().seed(),
+        }
+    }
+
+    fn remaining(&self) -> u32 {
+        match self {
+            Self::Tank(tank) => tank.remaining(),
+            Self::Compare(comparison) => comparison.remaining(),
+        }
+    }
+
+    fn available_hours(&self) -> u32 {
+        match self {
+            Self::Tank(tank) => tank.available_hours(),
+            Self::Compare(comparison) => comparison.available_hours(),
+        }
+    }
+
+    fn schedule(&mut self, hours: u32) -> Result<(), String> {
+        match self {
+            Self::Tank(tank) => tank.schedule(hours).map_err(|error| error.to_string()),
+            Self::Compare(comparison) => comparison.schedule(hours),
+        }
+    }
+
+    fn cancel(&mut self) {
+        match self {
+            Self::Tank(tank) => tank.cancel(),
+            Self::Compare(comparison) => comparison.cancel(),
+        }
+    }
+
+    /// A failed single tank stops playback; a stopped comparison side does not.
+    fn advance_slice(&mut self, has_time: impl FnMut() -> bool) -> Result<(), (String, bool)> {
+        match self {
+            Self::Tank(tank) => tank
+                .advance_slice(has_time)
+                .map_err(|error| (error.to_string(), true)),
+            Self::Compare(comparison) => {
+                let stopped = comparison.advance_slice(has_time);
+                if stopped.is_empty() {
+                    Ok(())
+                } else {
+                    Err((stopped.join(" "), false))
+                }
+            }
+        }
+    }
 }
 
 struct BrowserApp {
     setup: Setup,
     show_setup: bool,
-    tank: Option<Tank>,
+    tank: Option<Session>,
     tab: Tab,
     controls_open: bool,
-    action: ActionKind,
-    values: [String; ActionKind::ALL.len()],
-    water_source: String,
-    aeration: bool,
+    form: CareForm,
+    plans: plans::Plans,
     playing: bool,
     speed: u32,
     next_play: f64,
@@ -113,10 +190,8 @@ impl BrowserApp {
             tank: None,
             tab: Tab::Readings,
             controls_open: false,
-            action: ActionKind::Feed,
-            values: ActionKind::ALL.map(|kind| kind.field().1.into()),
-            water_source: String::new(),
-            aeration: true,
+            form: CareForm::default(),
+            plans: plans::Plans::default(),
             playing: false,
             speed: 24,
             next_play: 0.0,
@@ -126,8 +201,11 @@ impl BrowserApp {
         })
     }
 
-    fn open(&mut self, tank: Tank) {
-        self.water_source = tank
+    fn open(&mut self, tank: Session) {
+        if let Session::Compare(comparison) = &tank {
+            self.plans = plans::Plans::new(comparison);
+        }
+        self.form.water_source = tank
             .sources()
             .find(|id| *id == "moderate")
             .or_else(|| tank.sources().next())
@@ -147,15 +225,15 @@ impl BrowserApp {
         let now = clock.now();
         let result = (|| {
             if self.playing && tank.remaining() == 0 && now >= self.next_play {
-                tank.schedule(self.speed)?;
+                tank.schedule(self.speed).map_err(|error| (error, true))?;
                 self.next_play = now + 1_000.0;
             }
             let deadline = now + FRAME_BUDGET_MS;
             tank.advance_slice(|| clock.now() < deadline)
         })();
-        if let Err(error) = result {
-            self.playing = false;
-            self.message = Some(Err(error.to_string()));
+        if let Err((error, pause)) = result {
+            self.playing &= !pause;
+            self.message = Some(Err(error));
         }
         if tank.remaining() > 0 {
             ctx.request_repaint();
@@ -196,12 +274,64 @@ impl BrowserApp {
                     tank.cancel();
                     self.message = None;
                 }
-                if ui.button("Download JSON").clicked() {
-                    let result = tank
-                        .save()
-                        .map_err(|e| e.to_string())
-                        .and_then(|json| files::download(&json));
-                    self.message = Some(result.map(|()| "Download started.".into()));
+                match tank {
+                    Session::Tank(single) => {
+                        if ui.button("Download JSON").clicked() {
+                            let result =
+                                single.save().map_err(|e| e.to_string()).and_then(|json| {
+                                    files::download(&json, "tank-save.json", "application/json")
+                                });
+                            self.message = Some(result.map(|()| "Download started.".into()));
+                        }
+                        if ui.button("Compare from here").clicked() {
+                            self.files.supersede();
+                            self.playing = false;
+                            single.cancel();
+                            let comparison = Comparison::fork(single);
+                            self.message = Some(Ok(format!(
+                                "Comparison started at {}. Give each side its own care.",
+                                clock_text(single.snapshot())
+                            )));
+                            self.plans = plans::Plans::new(&comparison);
+                            *tank = Session::Compare(comparison);
+                        }
+                    }
+                    Session::Compare(comparison) => {
+                        let mut keep = None;
+                        for (index, side) in comparison.sides().iter().enumerate() {
+                            if ui.button(format!("Keep {}", side.name)).clicked() {
+                                keep = Some(index);
+                            }
+                        }
+                        if ui.button("Download comparison").clicked() {
+                            let result = comparison.save().and_then(|json| {
+                                files::download(&json, "tank-comparison.json", "application/json")
+                            });
+                            self.message = Some(result.map(|()| "Download started.".into()));
+                        }
+                        if ui.button("Download CSV").clicked() {
+                            let result = files::download(
+                                &comparison.csv(),
+                                "tank-comparison.csv",
+                                "text/csv",
+                            );
+                            self.message = Some(result.map(|()| "Download started.".into()));
+                        }
+                        if let Some(index) = keep {
+                            self.files.supersede();
+                            self.playing = false;
+                            let Some(Session::Compare(comparison)) = self.tank.take() else {
+                                unreachable!()
+                            };
+                            let name = comparison.sides()[index].name.clone();
+                            self.tank = Some(Session::Tank(Box::new(comparison.keep(index))));
+                            if self.tab == Tab::Summary {
+                                self.tab = Tab::Readings;
+                            }
+                            self.message =
+                                Some(Ok(format!("Kept {name}. Its care rules no longer run.")));
+                        }
+                    }
                 }
             }
             if ui.button("Load JSON").clicked() {
@@ -286,52 +416,20 @@ impl BrowserApp {
     }
 
     fn care(&mut self, ui: &mut Ui, narrow: bool) {
-        let tank = self.tank.as_mut().unwrap();
+        let Some(Session::Tank(tank)) = self.tank.as_mut() else {
+            return plans::show(self, ui, narrow);
+        };
         ui.add_space(10.0);
         ui.heading("Tank care");
         ui.add_space(8.0);
-        choose(
-            ui,
-            "action",
-            "",
-            &mut self.action,
-            &ActionKind::ALL,
-            |kind| kind.label().into(),
-        );
-        ui.add_space(8.0);
-        if self.action == ActionKind::WaterChange {
-            let sources: Vec<String> = tank.sources().map(str::to_owned).collect();
-            choose(
-                ui,
-                "care-water",
-                "Source water",
-                &mut self.water_source,
-                &sources,
-                source_label,
-            );
-        }
-        if self.action == ActionKind::Aeration {
-            ui.checkbox(&mut self.aeration, "Enabled");
-        }
-        let (field, _, range) = self.action.field();
-        let value = &mut self.values[self.action as usize];
-        ui.label(field);
-        ui.add(
-            egui::TextEdit::singleline(value)
-                .desired_width(150.0)
-                .min_size(egui::vec2(0.0, if narrow { TOUCH_SIZE } else { 0.0 }))
-                .char_limit(32),
-        );
-        ui.weak(range);
+        self.form.show(ui, narrow, tank.sources());
         ui.add_space(7.0);
         if ui.button("Queue action").clicked() {
             self.files.supersede();
-            let result = self
-                .action
-                .build(value, &self.water_source, self.aeration)
-                .and_then(|action| tank.queue(action));
-            self.message =
-                Some(result.map(|()| format!("{} queued for the next hour.", self.action.label())));
+            let result = self.form.build().and_then(|action| tank.queue(action));
+            self.message = Some(
+                result.map(|()| format!("{} queued for the next hour.", self.form.action.label())),
+            );
         }
     }
 
@@ -353,13 +451,19 @@ impl BrowserApp {
 
     fn tabs(&mut self, ui: &mut Ui, compact: bool, selected: Tab) {
         ui.horizontal_wrapped(|ui| {
+            let comparing = matches!(self.tank, Some(Session::Compare(_)));
             for (tab, label) in [
                 (Tab::Readings, "Overview"),
                 (Tab::History, "History"),
                 (Tab::Events, "Events"),
-                (Tab::Care, "Tank care"),
+                (Tab::Summary, "Summary"),
+                (
+                    Tab::Care,
+                    if comparing { "Care plans" } else { "Tank care" },
+                ),
             ] {
                 if (tab != Tab::Care || compact)
+                    && (tab != Tab::Summary || comparing)
                     && ui
                         .add(egui::Button::selectable(selected == tab, label))
                         .clicked()
@@ -425,13 +529,17 @@ impl eframe::App for BrowserApp {
                             } else {
                                 "Start tank"
                             };
-                            if ui
+                            let start = ui
                                 .button(RichText::new(label).strong().color(ACCENT))
-                                .clicked()
-                            {
+                                .clicked();
+                            let compare = ui.button("Start a comparison").clicked();
+                            if start || compare {
                                 self.files.supersede();
                                 match self.setup.start() {
-                                    Ok(tank) => self.open(tank),
+                                    Ok(tank) if compare => {
+                                        self.open(Session::Compare(Comparison::fork(&tank)))
+                                    }
+                                    Ok(tank) => self.open(Session::Tank(Box::new(tank))),
                                     Err(error) => self.message = Some(Err(error)),
                                 }
                             }
@@ -458,8 +566,9 @@ impl eframe::App for BrowserApp {
                     });
             }
             egui::CentralPanel::default().show(ctx, |ui| {
+                let comparing = matches!(self.tank, Some(Session::Compare(_)));
                 let visible_tab = |tab| {
-                    if !compact && tab == Tab::Care {
+                    if (!compact && tab == Tab::Care) || (!comparing && tab == Tab::Summary) {
                         Tab::Readings
                     } else {
                         tab
@@ -487,14 +596,32 @@ impl eframe::App for BrowserApp {
                             }
                             self.message(ui);
                         }
-                        if !self.show_setup {
-                            let tank = self.tank.as_ref().unwrap();
-                            match visible_tab(self.tab) {
-                                Tab::Readings => readings::overview(ui, tank.snapshot()),
-                                Tab::History => readings::history(ui, tank.history(), compact),
-                                Tab::Events => readings::events(ui, tank.events()),
-                                Tab::Care => self.care(ui, true),
+                        if self.show_setup {
+                            return;
+                        }
+                        match (visible_tab(self.tab), self.tank.as_ref().unwrap()) {
+                            (Tab::Care, _) => self.care(ui, true),
+                            (Tab::Readings, Session::Tank(tank)) => {
+                                readings::overview(ui, tank.snapshot())
                             }
+                            (Tab::History, Session::Tank(tank)) => {
+                                readings::history(ui, &[("", tank.history(), false)], compact)
+                            }
+                            (Tab::Events, Session::Tank(tank)) => readings::events(
+                                ui,
+                                tank.events().iter().rev().map(|event| ("", event)),
+                            ),
+                            (Tab::Readings, Session::Compare(comparison)) => {
+                                readings::compare_overview(ui, comparison)
+                            }
+                            (Tab::History, Session::Compare(comparison)) => {
+                                readings::compare_history(ui, comparison, compact)
+                            }
+                            (Tab::Events, Session::Compare(comparison)) => {
+                                readings::compare_events(ui, comparison)
+                            }
+                            (_, Session::Compare(comparison)) => readings::summary(ui, comparison),
+                            (Tab::Summary, Session::Tank(_)) => unreachable!(),
                         }
                     });
             });
@@ -502,14 +629,95 @@ impl eframe::App for BrowserApp {
 
         // Let a pointer click finish before a load can replace its tank.
         if let Some(result) = self.files.take(ctx) {
-            match result.and_then(|json| Tank::load(&json)) {
-                Ok(tank) => {
-                    self.open(tank);
+            match result.and_then(|json| compare::load(&json)) {
+                Ok(Loaded::Tank(tank)) => {
+                    self.open(Session::Tank(tank));
                     self.message = Some(Ok("Save loaded.".into()));
+                }
+                Ok(Loaded::Comparison(comparison)) => {
+                    self.open(Session::Compare(comparison));
+                    self.message = Some(Ok("Comparison loaded.".into()));
                 }
                 Err(error) => self.message = Some(Err(error)),
             }
             ctx.request_repaint();
+        }
+    }
+}
+
+struct CareForm {
+    action: ActionKind,
+    values: [String; ActionKind::ALL.len()],
+    water_source: String,
+    aeration: bool,
+}
+
+impl Default for CareForm {
+    fn default() -> Self {
+        Self {
+            action: ActionKind::Feed,
+            values: ActionKind::ALL.map(|kind| kind.field().1.into()),
+            water_source: String::new(),
+            aeration: true,
+        }
+    }
+}
+
+impl CareForm {
+    fn show<'a>(&mut self, ui: &mut Ui, narrow: bool, sources: impl Iterator<Item = &'a str>) {
+        choose(
+            ui,
+            "action",
+            "",
+            &mut self.action,
+            &ActionKind::ALL,
+            |kind| kind.label().into(),
+        );
+        ui.add_space(8.0);
+        if self.action == ActionKind::WaterChange {
+            let sources: Vec<String> = sources.map(str::to_owned).collect();
+            choose(
+                ui,
+                "care-water",
+                "Source water",
+                &mut self.water_source,
+                &sources,
+                source_label,
+            );
+        }
+        if self.action == ActionKind::Aeration {
+            ui.checkbox(&mut self.aeration, "Enabled");
+        }
+        let (field, _, range) = self.action.field();
+        ui.label(field);
+        ui.add(
+            egui::TextEdit::singleline(&mut self.values[self.action as usize])
+                .desired_width(150.0)
+                .min_size(egui::vec2(0.0, if narrow { TOUCH_SIZE } else { 0.0 }))
+                .char_limit(32),
+        );
+        ui.weak(range);
+    }
+
+    fn build(&self) -> Result<tank_core::PlayerAction, String> {
+        self.action.build(
+            &self.values[self.action as usize],
+            &self.water_source,
+            self.aeration,
+        )
+    }
+
+    /// Fill the form from an existing action.
+    fn fill(&mut self, action: &tank_core::PlayerAction) {
+        let (kind, value) = ActionKind::split(action);
+        self.action = kind;
+        self.values[kind as usize] = value;
+        match action {
+            tank_core::PlayerAction::WaterChangePercent {
+                source_profile_id, ..
+            } => self.water_source.clone_from(source_profile_id),
+            tank_core::PlayerAction::ChangeAeration { enabled, .. } => self.aeration = *enabled,
+            _ => {}
         }
     }
 }

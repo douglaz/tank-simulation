@@ -1,138 +1,134 @@
 use eframe::egui::{self, Color32, RichText, Ui};
-use egui_plot::{Legend, Line, Plot, Points};
+use egui_plot::{Legend, Line, LineStyle, MarkerShape, Plot, Points};
 use tank_core::{EventSeverity, SimEvent, TankSnapshot};
 
-use crate::history::{History, Reading};
+use crate::{
+    compare::{Comparison, Metric},
+    history::{History, Reading},
+};
 
 use super::{ACCENT, ERROR};
 
-pub fn overview(ui: &mut Ui, s: &TankSnapshot) {
-    ui.add_space(6.0);
-    if ui.available_width() >= 580.0 {
-        ui.columns(2, |columns| {
-            water(&mut columns[0], s);
-            columns[0].add_space(10.0);
-            equipment(&mut columns[0], s);
-            shrimp(&mut columns[1], s);
-            columns[1].add_space(10.0);
-            plants(&mut columns[1], s);
-        });
-    } else {
-        water(ui, s);
-        ui.add_space(10.0);
-        shrimp(ui, s);
-        ui.add_space(10.0);
-        equipment(ui, s);
-        ui.add_space(10.0);
-        plants(ui, s);
+/// Label, decimals, unit and value. `None` reads as "Off".
+type Row = (
+    &'static str,
+    usize,
+    &'static str,
+    fn(&TankSnapshot) -> Option<f64>,
+);
+
+const WATER: &[Row] = &[
+    ("Water volume", 1, "L", |s| Some(s.water_volume_l)),
+    ("Temperature", 1, "°C", |s| Some(s.water_temp_c)),
+    ("Ambient temperature", 1, "°C", |s| Some(s.ambient_temp_c)),
+    ("pH", 2, "", |s| Some(s.ph)),
+    ("KH (alkalinity)", 1, "°dKH", |s| Some(s.kh_d)),
+    ("GH (Ca+Mg)", 1, "°dGH", |s| Some(s.gh_d)),
+    ("Est. TDS (7-ion)", 0, "mg/L", |s| {
+        Some(s.estimated_tds_7_ion_mg_per_l)
+    }),
+    ("TAN", 3, "mg N/L", |s| Some(s.tan_mg_n_per_l)),
+    ("Free NH3-N", 4, "mg NH3-N/L", |s| Some(s.nh3_mg_n_per_l)),
+    ("Nitrite", 3, "mg N/L", |s| Some(s.nitrite_mg_n_per_l)),
+    ("Nitrate", 3, "mg N/L", |s| Some(s.nitrate_mg_n_per_l)),
+    ("Dissolved oxygen", 2, "mg/L", |s| Some(s.do_mg_l)),
+];
+
+const SHRIMP: &[Row] = &[
+    ("Total shrimp", 0, "", |s| Some(s.total_shrimp_count.into())),
+    ("Adults", 0, "", |s| Some(s.adult_shrimp_count.into())),
+    ("Sub-adults", 0, "", |s| Some(s.sub_adult_count.into())),
+    ("Juveniles", 0, "", |s| Some(s.juveniles_count.into())),
+    ("Berried females", 0, "", |s| {
+        Some(s.berried_females_count.into())
+    }),
+    ("Condition index", 2, "", |s| Some(s.shrimp_condition_index)),
+    ("Molt stress index", 2, "", |s| {
+        Some(s.shrimp_molt_stress_index)
+    }),
+];
+
+const EQUIPMENT: &[Row] = &[
+    ("Photoperiod", 1, "h", |s| Some(s.photoperiod_hours)),
+    ("Light intensity", 2, "", |s| Some(s.light_intensity_index)),
+    ("Heater", 1, "°C", |s| {
+        s.heater_enabled.then_some(s.heater_setpoint_c)
+    }),
+    ("Aeration", 2, "", |s| {
+        s.aeration_enabled.then_some(s.aeration_intensity)
+    }),
+    ("Filter cleanliness", 2, "", |s| {
+        Some(s.filter_cleanliness_index)
+    }),
+];
+
+const PLANTS: &[Row] = &[
+    ("Total plant biomass", 2, "g", |s| {
+        Some(s.total_plant_biomass_g)
+    }),
+    ("FastStem biomass", 2, "g", |s| Some(s.fast_stem_biomass_g)),
+    ("Rosette biomass", 2, "g", |s| {
+        Some(s.root_feeding_rosette_biomass_g)
+    }),
+    ("Suspended algae", 2, "g", |s| {
+        Some(s.suspended_algae_biomass_g)
+    }),
+    ("Periphyton", 2, "g", |s| Some(s.periphyton_biomass_g)),
+    ("Algae nuisance index", 2, "", |s| {
+        Some(s.algae_nuisance_index)
+    }),
+];
+
+fn number(value: Option<f64>, decimals: usize, unit: &str) -> String {
+    match value {
+        None => "Off".into(),
+        Some(value) if unit.is_empty() => format!("{value:.decimals$}"),
+        Some(value) => format!("{value:.decimals$} {unit}"),
     }
 }
 
-fn water(ui: &mut Ui, s: &TankSnapshot) {
-    table(
-        ui,
-        "Water",
-        &[
-            ("Water volume", format!("{:.1} L", s.water_volume_l)),
-            ("Temperature", format!("{:.1} °C", s.water_temp_c)),
-            ("Ambient temperature", format!("{:.1} °C", s.ambient_temp_c)),
-            ("pH", format!("{:.2}", s.ph)),
-            ("KH (alkalinity)", format!("{:.1} °dKH", s.kh_d)),
-            ("GH (Ca+Mg)", format!("{:.1} °dGH", s.gh_d)),
-            (
-                "Est. TDS (7-ion)",
-                format!("{:.0} mg/L", s.estimated_tds_7_ion_mg_per_l),
-            ),
-            ("TAN", format!("{:.3} mg N/L", s.tan_mg_n_per_l)),
-            ("Free NH3-N", format!("{:.4} mg NH3-N/L", s.nh3_mg_n_per_l)),
-            ("Nitrite", format!("{:.3} mg N/L", s.nitrite_mg_n_per_l)),
-            ("Nitrate", format!("{:.3} mg N/L", s.nitrate_mg_n_per_l)),
-            ("Dissolved oxygen", format!("{:.2} mg/L", s.do_mg_l)),
-        ],
-    );
+/// A signed difference that reads as 0 when it rounds to zero.
+fn difference(a: Option<f64>, b: Option<f64>, decimals: usize) -> String {
+    let (Some(a), Some(b)) = (a, b) else {
+        return "—".into();
+    };
+    let text = format!("{:+.decimals$}", b - a);
+    if text[1..].chars().all(|c| c == '0' || c == '.') {
+        "0".into()
+    } else {
+        text.replace('-', "−")
+    }
 }
 
-fn shrimp(ui: &mut Ui, s: &TankSnapshot) {
-    table(
-        ui,
-        "Shrimp",
-        &[
-            ("Total shrimp", s.total_shrimp_count.to_string()),
-            ("Adults", s.adult_shrimp_count.to_string()),
-            ("Sub-adults", s.sub_adult_count.to_string()),
-            ("Juveniles", s.juveniles_count.to_string()),
-            ("Berried females", s.berried_females_count.to_string()),
-            (
-                "Condition index",
-                format!("{:.2}", s.shrimp_condition_index),
-            ),
-            (
-                "Molt stress index",
-                format!("{:.2}", s.shrimp_molt_stress_index),
-            ),
-        ],
-    );
-}
-
-fn equipment(ui: &mut Ui, s: &TankSnapshot) {
-    table(
-        ui,
-        "Equipment",
-        &[
-            ("Photoperiod", format!("{:.1} h", s.photoperiod_hours)),
-            ("Light intensity", format!("{:.2}", s.light_intensity_index)),
-            (
-                "Heater",
-                if s.heater_enabled {
-                    format!("{:.1} °C", s.heater_setpoint_c)
-                } else {
-                    "Off".into()
-                },
-            ),
-            (
-                "Aeration",
-                if s.aeration_enabled {
-                    format!("{:.2}", s.aeration_intensity)
-                } else {
-                    "Off".into()
-                },
-            ),
-            (
-                "Filter cleanliness",
-                format!("{:.2}", s.filter_cleanliness_index),
-            ),
-        ],
-    );
-}
-
-fn plants(ui: &mut Ui, s: &TankSnapshot) {
-    table(
-        ui,
-        "Plants and algae",
-        &[
-            (
-                "Total plant biomass",
-                format!("{:.2} g", s.total_plant_biomass_g),
-            ),
-            (
-                "FastStem biomass",
-                format!("{:.2} g", s.fast_stem_biomass_g),
-            ),
-            (
-                "Rosette biomass",
-                format!("{:.2} g", s.root_feeding_rosette_biomass_g),
-            ),
-            (
-                "Suspended algae",
-                format!("{:.2} g", s.suspended_algae_biomass_g),
-            ),
-            ("Periphyton", format!("{:.2} g", s.periphyton_biomass_g)),
-            (
-                "Algae nuisance index",
-                format!("{:.2}", s.algae_nuisance_index),
-            ),
-        ],
-    );
+pub fn overview(ui: &mut Ui, s: &TankSnapshot) {
+    ui.add_space(6.0);
+    let table = |ui: &mut Ui, heading: &str, rows: &[Row]| {
+        let rows: Vec<_> = rows
+            .iter()
+            .map(|&(label, decimals, unit, value)| (label, number(value(s), decimals, unit)))
+            .collect();
+        table(ui, heading, &rows);
+    };
+    if ui.available_width() >= 580.0 {
+        ui.columns(2, |columns| {
+            table(&mut columns[0], "Water", WATER);
+            columns[0].add_space(10.0);
+            table(&mut columns[0], "Equipment", EQUIPMENT);
+            table(&mut columns[1], "Shrimp", SHRIMP);
+            columns[1].add_space(10.0);
+            table(&mut columns[1], "Plants and algae", PLANTS);
+        });
+    } else {
+        for (heading, rows) in [
+            ("Water", WATER),
+            ("Shrimp", SHRIMP),
+            ("Equipment", EQUIPMENT),
+            ("Plants and algae", PLANTS),
+        ] {
+            table(ui, heading, rows);
+            ui.add_space(10.0);
+        }
+    }
 }
 
 fn table(ui: &mut Ui, heading: &str, rows: &[(&str, String)]) {
@@ -151,58 +147,264 @@ fn table(ui: &mut Ui, heading: &str, rows: &[(&str, String)]) {
         });
 }
 
-pub fn events(ui: &mut Ui, events: &[SimEvent]) {
-    ui.heading("Tank events");
-    if events.is_empty() {
-        ui.label("No events yet.");
+/// Rows of A, B and B − A: a four-column grid when wide, label over values when narrow.
+fn compare_table(ui: &mut Ui, heading: &str, names: [&str; 2], rows: &[(String, [String; 3])]) {
+    ui.heading(RichText::new(heading).color(ACCENT));
+    let difference = format!("{} − {}", names[1], names[0]);
+    if ui.available_width() < 440.0 {
+        for (label, [a, b, d]) in rows {
+            ui.label(label.as_str());
+            ui.horizontal_wrapped(|ui| {
+                for (name, value) in [(names[0], a), (names[1], b), (&*difference, d)] {
+                    ui.weak(name);
+                    ui.label(RichText::new(value).strong());
+                }
+            });
+            ui.add_space(3.0);
+        }
+        return;
     }
-    for event in events.iter().rev() {
+    egui::Grid::new(heading)
+        .striped(true)
+        .num_columns(4)
+        .min_row_height(egui::Spacing::default().interact_size.y)
+        .spacing([18.0, 6.0])
+        .show(ui, |ui| {
+            ui.weak("");
+            for name in [names[0], names[1], &difference] {
+                ui.label(RichText::new(name).strong().color(ACCENT));
+            }
+            ui.end_row();
+            for (label, values) in rows {
+                ui.label(label.as_str());
+                for value in values {
+                    ui.label(RichText::new(value).strong());
+                }
+                ui.end_row();
+            }
+        });
+}
+
+fn names(comparison: &Comparison) -> [&str; 2] {
+    comparison.sides().each_ref().map(|side| side.name.as_str())
+}
+
+fn status(ui: &mut Ui, comparison: &Comparison) {
+    for side in comparison.sides() {
+        let view = side.tank().snapshot();
+        ui.horizontal_wrapped(|ui| {
+            ui.label(RichText::new(&side.name).strong().color(ACCENT));
+            ui.label(format!("Day {} · {:02}:00", view.day, view.hour));
+            if let Some(error) = side.stopped() {
+                ui.colored_label(ERROR, format!("Stopped: {error}"));
+            }
+        });
+    }
+}
+
+pub fn compare_overview(ui: &mut Ui, comparison: &Comparison) {
+    ui.add_space(6.0);
+    status(ui, comparison);
+    let [a, b] = comparison
+        .sides()
+        .each_ref()
+        .map(|side| side.tank().snapshot());
+    for (heading, rows) in [
+        ("Water", WATER),
+        ("Shrimp", SHRIMP),
+        ("Plants and algae", PLANTS),
+        ("Equipment", EQUIPMENT),
+    ] {
+        ui.add_space(10.0);
+        let rows: Vec<_> = rows
+            .iter()
+            .map(|&(label, decimals, unit, value)| {
+                let label = if unit.is_empty() {
+                    label.to_owned()
+                } else {
+                    format!("{label} ({unit})")
+                };
+                let values = [value(a), value(b)];
+                (
+                    label,
+                    [
+                        number(values[0], decimals, ""),
+                        number(values[1], decimals, ""),
+                        difference(values[0], values[1], decimals),
+                    ],
+                )
+            })
+            .collect();
+        compare_table(ui, heading, names(comparison), &rows);
+    }
+}
+
+pub fn summary(ui: &mut Ui, comparison: &Comparison) {
+    ui.add_space(6.0);
+    let start = comparison.start_hour();
+    ui.label(format!(
+        "Since day {} · {:02}:00. Final values are the latest readings.",
+        start / 24,
+        start % 24
+    ));
+    status(ui, comparison);
+    ui.add_space(8.0);
+    let rows: Vec<_> = Metric::ALL
+        .iter()
+        .map(|&metric| {
+            let (_, label, unit, decimals) = metric.info();
+            let label = if unit.is_empty() {
+                label.to_owned()
+            } else {
+                format!("{label} ({unit})")
+            };
+            let [a, b] = comparison
+                .sides()
+                .each_ref()
+                .map(|side| side.metric(metric));
+            let value =
+                |value: Option<f64>| value.map_or("—".into(), |v| number(Some(v), decimals, ""));
+            (label, [value(a), value(b), difference(a, b, decimals)])
+        })
+        .collect();
+    compare_table(ui, "Summary", names(comparison), &rows);
+    ui.add_space(8.0);
+    ui.weak("Survival counts living and removed shrimp against those present, added or hatched since the start.");
+}
+
+/// Newest first. A nonempty tag names the side.
+pub fn events<'a>(ui: &mut Ui, events: impl Iterator<Item = (&'a str, &'a SimEvent)>) {
+    ui.heading("Tank events");
+    let mut empty = true;
+    for (tag, event) in events {
+        empty = false;
         let (severity, color) = match event.severity {
             EventSeverity::Info => ("Info", Color32::LIGHT_GRAY),
             EventSeverity::Warning => ("Warning", Color32::GOLD),
             EventSeverity::Critical => ("Critical", ERROR),
         };
         ui.horizontal_wrapped(|ui| {
+            if !tag.is_empty() {
+                ui.label(RichText::new(tag).strong().color(ACCENT));
+            }
             ui.weak(format!("Day {} · {:02}:00", event.day, event.hour));
             ui.colored_label(color, severity);
         });
         ui.label(&event.summary);
         ui.separator();
     }
+    if empty {
+        ui.label("No events yet.");
+    }
 }
+
+pub fn compare_events(ui: &mut Ui, comparison: &Comparison) {
+    let start = comparison.start_hour();
+    let mut tagged: Vec<_> = comparison
+        .sides()
+        .iter()
+        .enumerate()
+        .flat_map(|(index, side)| {
+            side.events_since(start)
+                .enumerate()
+                .map(move |(order, event)| (index, order, side.name.as_str(), event))
+        })
+        .collect();
+    // Newest first; within one hour, A before B and each side in log order.
+    tagged.sort_by_key(|&(index, order, _, event)| {
+        (std::cmp::Reverse((event.day, event.hour)), index, order)
+    });
+    ui.weak(format!(
+        "Events since day {} · {:02}:00 on each side.",
+        start / 24,
+        start % 24
+    ));
+    events(
+        ui,
+        tagged.into_iter().map(|(_, _, tag, event)| (tag, event)),
+    );
+}
+
+/// Name prefix, history and whether to draw it lighter and dashed.
+pub type Source<'a> = (&'a str, &'a History, bool);
 
 type Series = (&'static str, Color32, fn(&Reading) -> f64);
 
-pub fn history(ui: &mut Ui, history: &History, narrow: bool) {
-    chart(
-        ui,
-        history,
-        narrow,
+const CHARTS: [(&str, &[Series]); 4] = [
+    (
         "Nitrogen (mg N/L)",
         &[
             ("TAN", ACCENT, |r| r.nitrogen[0]),
             ("Nitrite", Color32::LIGHT_RED, |r| r.nitrogen[1]),
             ("Nitrate", Color32::LIGHT_BLUE, |r| r.nitrogen[2]),
         ],
-    );
-    chart(ui, history, narrow, "pH", &[("pH", ACCENT, |r| r.ph)]);
-    chart(
-        ui,
-        history,
-        narrow,
+    ),
+    ("pH", &[("pH", ACCENT, |r| r.ph)]),
+    (
         "Temperature (°C)",
         &[("Temperature", Color32::GOLD, |r| r.temperature)],
-    );
-    chart(
-        ui,
-        history,
-        narrow,
+    ),
+    (
         "Shrimp count",
         &[("Shrimp", Color32::LIGHT_BLUE, |r| r.shrimp)],
-    );
+    ),
+];
+
+pub fn history(ui: &mut Ui, sources: &[Source], narrow: bool) {
+    for (title, series) in CHARTS {
+        chart(ui, sources, narrow, title, series);
+    }
 }
 
-fn chart(ui: &mut Ui, history: &History, narrow: bool, title: &str, series: &[Series]) {
+pub fn compare_history(ui: &mut Ui, comparison: &Comparison, narrow: bool) {
+    let [a, b] = comparison.sides();
+    let sources = [
+        (a.name.as_str(), a.tank().history(), false),
+        (b.name.as_str(), b.tank().history(), true),
+    ];
+    ui.weak("Side B is dashed. Care actions are marked below the charts.");
+    history(ui, &sources, narrow);
+    ui.heading("Care actions");
+    let mut plot = Plot::new("Care actions")
+        .width(ui.available_width())
+        .height(90.0)
+        .x_axis_label("Day")
+        .allow_scroll(false)
+        .show_axes([true, false])
+        .include_y(-0.5)
+        .include_y(1.5)
+        .legend(Legend::default());
+    if narrow {
+        plot = plot.allow_drag(false).sense(egui::Sense::hover());
+    }
+    plot.show(ui, |plot| {
+        for (row, side) in [a, b].into_iter().enumerate() {
+            let points: Vec<_> = side
+                .markers()
+                .iter()
+                .map(|marker| [marker.hour as f64 / 24.0, 1.0 - row as f64])
+                .collect();
+            let color = if row == 0 {
+                ACCENT
+            } else {
+                lighter(Color32::LIGHT_RED)
+            };
+            plot.points(
+                Points::new(format!("{} care", side.name), points)
+                    .color(color)
+                    .shape(MarkerShape::Diamond)
+                    .radius(4.0),
+            );
+        }
+    });
+    ui.add_space(6.0);
+}
+
+fn lighter(color: Color32) -> Color32 {
+    color.lerp_to_gamma(Color32::WHITE, 0.45)
+}
+
+fn chart(ui: &mut Ui, sources: &[Source], narrow: bool, title: &str, series: &[Series]) {
     ui.heading(title);
     let mut chart = Plot::new(title)
         .width(ui.available_width())
@@ -214,15 +416,28 @@ fn chart(ui: &mut Ui, history: &History, narrow: bool, title: &str, series: &[Se
         chart = chart.allow_drag(false).sense(egui::Sense::hover());
     }
     chart.show(ui, |plot| {
-        for &(name, color, value) in series {
-            let data: Vec<_> = history
-                .points()
-                .map(|point| [point.hour as f64 / 24.0, value(point)])
-                .collect();
-            if data.len() == 1 {
-                plot.points(Points::new(name, data).color(color).radius(4.0));
-            } else {
-                plot.line(Line::new(name, data).color(color).width(2.0));
+        for &(prefix, history, dashed) in sources {
+            for &(name, color, value) in series {
+                let name = if prefix.is_empty() {
+                    name.to_owned()
+                } else {
+                    format!("{prefix} · {name}")
+                };
+                let color = if dashed { lighter(color) } else { color };
+                let data: Vec<_> = history
+                    .points()
+                    .map(|point| [point.hour as f64 / 24.0, value(point)])
+                    .collect();
+                if data.len() == 1 {
+                    plot.points(Points::new(name, data).color(color).radius(4.0));
+                } else {
+                    let line = Line::new(name, data).color(color).width(2.0);
+                    plot.line(if dashed {
+                        line.style(LineStyle::dashed_loose())
+                    } else {
+                        line
+                    });
+                }
             }
         }
     });
