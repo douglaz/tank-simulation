@@ -1,5 +1,6 @@
-
 # Aquarium / Planted Tank Ecosystem Simulator — Implementation Spec (Rust)
+
+> Historical v0.1 specification. See the [architecture guide](docs/ARCHITECTURE.md) for current references.
 
 Version: 0.1  
 Target system: freshwater planted shrimp tank (`Neocaridina davidi`)  

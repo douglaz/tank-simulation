@@ -283,7 +283,7 @@ pub struct ProcessParams {
     //   fecal_fraction = 1.0 - assimilation_efficiency
     //   respiration_fraction + excretion_fraction + growth_fraction = 1.0
     //
-    // See docs/ROUTING.md for the full consumer routing contract.
+    // See docs/MASS_FLOW.md for the full consumer routing contract.
     /// Fraction of ingested organic matter that is assimilated (remainder is feces).
     /// Literature range for detritivorous shrimp: 0.4–0.7.
     #[serde(default = "default_shrimp_assimilation_efficiency")]
@@ -316,7 +316,7 @@ pub struct ProcessParams {
     /// export path for removed carcasses/reserve; lower values would silently
     /// delete tracked N/C from the closed-system budget. The field remains
     /// serialized so a later export-aware bead can relax the invariant without
-    /// another schema change. See docs/ROUTING.md §Death routing.
+    /// another schema change. See docs/MASS_FLOW.md under Mortality, hatch and stage transitions.
     #[serde(default = "default_death_biomass_to_detritus_fraction")]
     pub death_biomass_to_detritus_fraction: f64,
 

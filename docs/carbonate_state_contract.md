@@ -79,7 +79,9 @@ Use temperature-corrected `pKa1` (Harned & Davis, 1943) and fixed first-pass `pK
 - `Ka1 = 10^-pKa1`
 - `Ka2 = 10^-pKa2`
 
-The Harned & Davis formula is three arithmetic operations and accurate across the full 15-35°C target range without linearization error. A linear approximation `pKa1(T) ≈ 6.352 - 0.0055 * (temperature_c - 25.0)` is acceptable (~±0.03 pK units across 15-35°C) but should be replaced with the full formula if the temperature range expands.
+The solver uses the full Harned & Davis expression. The original design also
+considered the approximation `pKa1(T) ≈ 6.352 - 0.0055 * (temperature_c - 25.0)`
+for the 15–35 °C range.
 
 At the pH 9.0 ceiling, fixed `pKa2` gives a molar carbonate/bicarbonate
 ratio of 0.04677. The zero-salinity temperature expression of Plummer &
@@ -165,7 +167,7 @@ After each solve:
 - `WaterState.ph = solved_ph`
 - `WaterState.bicarbonate_mg_total = hco3_mmol_per_l * 61.0 * volume_l`
 
-`bicarbonate_mg_total` should never again be incremented independently by chemistry logic once the new solver lands. It is a projection of solved `HCO3-`, not a second carbonate budget.
+`bicarbonate_mg_total` should never again be incremented independently by chemistry logic during chemistry updates. It is a projection of solved `HCO3-`.
 
 ## Update Order And Ownership
 
@@ -208,7 +210,8 @@ relationship described by [Wolf-Gladrow et al. (2007)](https://www.soest.hawaii.
 ## Stability And Precision Expectations
 
 - Deterministic `O(1)` work per resolve. No iterative convergence tuning.
-- The implementation bead should validate `pH` to within about `+/- 0.05` against a reference carbonate calculation across the intended freshwater envelope:
+- The design target is agreement within about 0.05 pH units against a
+  reference carbonate calculation across the intended freshwater envelope.
   - `DIC 2..=40 mg C/L`
   - `alkalinity 0.25..=3.0 meq/L`
   - `temperature 15..=35 C`
