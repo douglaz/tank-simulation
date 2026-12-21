@@ -92,7 +92,13 @@ pub fn step_temperature(state: &mut TankState) {
         let delta_heater_c = heater_energy_j(q_heater_w) / heat_capacity_j_per_k;
         let headroom = (state.hardware.heater.setpoint_c - state.water.temperature_c).max(0.0);
         let realized_heater_c = delta_heater_c.min(headroom);
-        state.water.temperature_c += realized_heater_c;
+        // Adding the rounded headroom can round past the setpoint at
+        // the upper liquid-water limit. Preserve the passive result if warmer.
+        let upper = state
+            .water
+            .temperature_c
+            .max(state.hardware.heater.setpoint_c);
+        state.water.temperature_c = (state.water.temperature_c + realized_heater_c).min(upper);
         // Record the actually-used heater power, not the commanded watts.
         let realized_fraction = if delta_heater_c > f64::EPSILON {
             realized_heater_c / delta_heater_c

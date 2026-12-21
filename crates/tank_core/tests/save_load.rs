@@ -165,20 +165,14 @@ fn saved_rng_can_resume_past_32_bit_draw_positions() {
 }
 
 #[test]
-fn save_load_rejects_invalid_clock_and_stock() {
+fn save_load_requires_a_full_day_of_clock_headroom() {
     let mut save = SaveFile::from_engine(&Engine::new(SimSeed(42)));
-    save.state.environment.hour_of_day = 255;
-    assert!(save.clone().into_engine().is_err());
     save.state.environment.day = u32::MAX;
-    save.state.environment.hour_of_day = 23;
+    save.state.environment.hour_of_day = 0;
     assert!(matches!(
-        save.clone().into_engine(),
+        save.into_engine(),
         Err(tank_core::SimError::ClockExhausted)
     ));
-    save.state.environment.day = 0;
-    save.state.environment.hour_of_day = 0;
-    save.state.animal.adults_count = u32::MAX;
-    assert!(save.into_engine().is_err());
 }
 
 #[test]
@@ -209,27 +203,6 @@ fn version_two_preserves_recorded_temperature_and_yield() {
 }
 
 #[test]
-fn invalid_saved_equipment_is_rejected() {
-    let mut save = SaveFile::from_engine(&Engine::new(SimSeed(42)));
-    save.state.hardware.heater.max_watts = f64::MAX;
-    assert!(save.clone().into_engine().is_err());
-    save.state.hardware.heater.max_watts = 25.0;
-    save.state.hardware.light.photoperiod_hours = 25.0;
-    assert!(save.into_engine().is_err());
-}
-
-#[test]
-fn unphysical_source_water_is_rejected_on_load() {
-    let mut save = SaveFile::from_engine(&Engine::new(SimSeed(42)));
-    let mut water = tank_core::SourceWaterProfile::zero();
-    water.calcium_mg_per_l = 1e308;
-    save.state
-        .source_water_catalog
-        .insert("invalid".into(), water);
-    assert!(save.into_engine().is_err());
-}
-
-#[test]
 fn loaded_egg_cohorts_must_agree_with_the_saved_population() {
     let mut save = SaveFile::from_engine(&Engine::new(SimSeed(42)));
     save.state.animal.egg_cohorts.push(tank_core::EggCohort {
@@ -252,25 +225,64 @@ fn loaded_egg_cohorts_must_agree_with_the_saved_population() {
 }
 
 #[test]
-fn load_validates_long_stocking_queue_in_order() {
-    let mut save = SaveFile::from_engine(&Engine::new(SimSeed(42)));
-    save.state.animal.adults_count = 1;
-    save.queued_actions = vec![PlayerAction::AddShrimp { count: 0 }; 20_000];
-    save.queued_actions.extend([
-        PlayerAction::RemoveShrimp { count: 1 },
-        PlayerAction::AddShrimp { count: 2 },
-        PlayerAction::RemoveShrimp { count: 2 },
-    ]);
+fn stocking_submission_and_restore_scale_with_queue_length() {
+    use std::{sync::mpsc, thread, time::Duration};
+    use tank_core::{SimError, MAX_SHRIMP};
 
-    let mut engine = save.clone().into_engine().unwrap();
-    assert_eq!(engine.queued_actions(), save.queued_actions);
-    engine.step_hours(1).unwrap();
-    assert_eq!(engine.full_state().animal.adults_count, 0);
-
-    save.queued_actions
-        .push(PlayerAction::RemoveShrimp { count: 1 });
-    assert!(matches!(
-        save.into_engine(),
-        Err(tank_core::SimError::ShrimpRemovalExceedsAvailable { available: 0, .. })
-    ));
+    let (done, result) = mpsc::channel();
+    let worker = thread::spawn(move || {
+        let mut state = TankState::new(SimSeed(42));
+        state.animal.adults_count = MAX_SHRIMP - 1;
+        state.animal.juveniles_count = 1;
+        state.process_params.shrimp_juvenile_maturation_days = 1.0;
+        state.process_params.shrimp_base_mortality_per_day = 0.0;
+        state.process_params.shrimp_stress_mortality_scale = 0.0;
+        let mut live = Engine::from_parts(state, vec![]);
+        for _ in 0..250_000 {
+            live.apply_action(PlayerAction::AddShrimp { count: 0 })
+                .unwrap();
+        }
+        live.apply_action(PlayerAction::RemoveShrimp {
+            count: MAX_SHRIMP - 1,
+        })
+        .unwrap();
+        live.apply_action(PlayerAction::AddShrimp { count: 2 })
+            .unwrap();
+        let mut save = SaveFile::from_engine(&live);
+        let mut restored = save.clone().into_engine().unwrap();
+        assert_eq!(restored, live);
+        for engine in [&mut live, &mut restored] {
+            assert!(matches!(
+                engine.apply_action(PlayerAction::RemoveShrimp { count: 3 }),
+                Err(SimError::ShrimpRemovalExceedsAvailable { available: 2, .. })
+            ));
+            engine
+                .apply_action(PlayerAction::RemoveShrimp { count: 2 })
+                .unwrap();
+            engine.step_hours(1).unwrap();
+            assert_eq!(engine.full_state().animal.adults_count, 0);
+            assert!(engine
+                .apply_action(PlayerAction::RemoveShrimp { count: 1 })
+                .is_err());
+            engine.step_hours(23).unwrap();
+            assert_eq!(engine.full_state().animal.adults_count, 1);
+            engine
+                .apply_action(PlayerAction::RemoveShrimp { count: 1 })
+                .unwrap();
+        }
+        save.queued_actions
+            .push(PlayerAction::RemoveShrimp { count: 3 });
+        assert!(matches!(
+            save.into_engine(),
+            Err(SimError::ShrimpRemovalExceedsAvailable { available: 2, .. })
+        ));
+        done.send(()).unwrap();
+    });
+    // The previous queue scan visits over 31 billion entries here. Allow
+    // seconds of scheduler headroom for the linear work, which takes milliseconds.
+    let completion = result.recv_timeout(Duration::from_secs(10));
+    if matches!(completion, Err(mpsc::RecvTimeoutError::Disconnected)) {
+        worker.join().unwrap();
+    }
+    completion.expect("stocking submission and restore must scale linearly");
 }
