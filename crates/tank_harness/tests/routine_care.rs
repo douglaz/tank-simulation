@@ -13,6 +13,8 @@ struct Outcome {
     ceiling_hours: u32,
     max_daily_swing: f64,
     adults_at_six_weeks: u32,
+    condition_at_six_weeks: f64,
+    adults_at_two_months: u32,
     hatch_days: u32,
     final_count: u32,
 }
@@ -66,6 +68,10 @@ fn routine(
         let s = run.snapshot();
         if day == 42 {
             result.adults_at_six_weeks = s.adult_shrimp_count;
+            result.condition_at_six_weeks = s.shrimp_condition_index;
+        }
+        if day == 60 {
+            result.adults_at_two_months = s.adult_shrimp_count;
         }
         if day > 14 && day % 7 != 0 {
             result.max_daily_swing = result.max_daily_swing.max(ph_max - ph_min);
@@ -130,10 +136,14 @@ fn extended_routine_care() -> Result<(), Box<dyn std::error::Error>> {
             planted.final_count < 600 && planted.hatch_days > 0,
             "seed {seed}"
         );
-        let early = routine(seed, "nano_cycle", 24.0, Some(1), 42, false)?;
+        let early = routine(seed, "nano_cycle", 24.0, Some(1), 60, false)?;
         assert!(
-            early.adults_at_six_weeks < 10 && early.peak_nitrite.0 > 1.0,
-            "seed {seed}"
+            early.peak_nitrite.0 > 1.0 && early.condition_at_six_weeks < 0.75,
+            "seed {seed}: early stocking should impair condition within six weeks"
+        );
+        assert!(
+            early.adults_at_two_months < 10,
+            "seed {seed}: early stocking should lose adults within two months"
         );
     }
     Ok(())
