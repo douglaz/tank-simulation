@@ -44,68 +44,137 @@ pub fn build_router(state: AppState) -> Router {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use axum::{body::Body, http::Request};
-    use tank_core::{Engine, SimSeed};
+    use axum::{
+        body::{to_bytes, Body},
+        http::{Request, StatusCode},
+        response::Response,
+    };
+    use tank_core::{Engine, PlayerAction, SaveFile, SimSeed, SimulationEngine};
     use tower::ServiceExt;
 
+    fn post(path: &str, body: impl Into<Body>) -> Request<Body> {
+        Request::post(path)
+            .header("content-type", "application/json")
+            .body(body.into())
+            .unwrap()
+    }
+
+    async fn send(router: &Router, request: Request<Body>) -> Response {
+        router.clone().oneshot(request).await.unwrap()
+    }
+
     #[tokio::test]
-    async fn invalid_control_requests_leave_the_tank_available() {
-        let original = Engine::new(SimSeed(42));
+    async fn invalid_requests_report_the_error_and_preserve_the_tank() {
+        let mut original = Engine::new(SimSeed(42));
+        original
+            .apply_action(PlayerAction::Feed { grams: 0.02 })
+            .unwrap();
         let state = AppState::new(original.clone()).unwrap();
         let router = build_router(state.clone());
-        for (path, body) in [
-            ("/actions", r#"{"Feed":{"grams":1e308}}"#),
-            ("/actions", r#"{"ChangePhotoperiod":{"hours":25}}"#),
-            ("/actions", r#"{"AddShrimp":{"count":4294967295}}"#),
-            (
-                "/actions",
-                r#"{"WaterChangePercent":{"percent":100,"source_profile_id":"missing"}}"#,
-            ),
-            (
-                "/actions",
-                r#"{"ChangeAmbientTemperature":{"target_c":101}}"#,
-            ),
-            ("/time/step", r#"{"hours":8761}"#),
-            ("/time/step", r#"{"hours":-1}"#),
-            ("/scenarios/load", r#"{"scenario_id":"missing"}"#),
-        ] {
-            let request = Request::post(path)
-                .header("content-type", "application/json")
-                .body(Body::from(body))
-                .unwrap();
-            let response = router.clone().oneshot(request).await.unwrap();
-            assert!(
-                response.status().is_client_error(),
-                "{path} {body}: {}",
-                response.status()
-            );
+        let mut cases = vec![];
+        for path in ["/actions", "/time/step", "/scenarios/load", "/load"] {
+            cases.extend([
+                (post(path, "{?"), Some(StatusCode::BAD_REQUEST), "JSON"),
+                (post(path, "null"), None, "JSON"),
+                (
+                    post(path, vec![b' '; MAX_SAVE_BYTES + 1]),
+                    Some(StatusCode::PAYLOAD_TOO_LARGE),
+                    "limit",
+                ),
+            ]);
         }
-        let mut save = serde_json::to_value(tank_core::SaveFile::from_engine(&original)).unwrap();
-        save["state"]["water"]["temperature_c"] = "warm".into();
-        let response = router
-            .oneshot(
-                Request::post("/load")
-                    .header("content-type", "application/json")
-                    .body(Body::from(save.to_string()))
-                    .unwrap(),
+
+        for query in [
+            "limit=abc",
+            "limit=-1",
+            "limit=9999999999999999999999999",
+            "limit=1000000",
+            "limt=2",
+        ] {
+            let path = format!("/events?{query}");
+            let request = Request::get(path).body(Body::empty()).unwrap();
+            cases.push((
+                request,
+                Some(StatusCode::BAD_REQUEST),
+                query.split_once('=').unwrap().0,
+            ));
+        }
+
+        #[rustfmt::skip]
+        let actions = [
+            ("Feed", r#"{"grams":1e308}"#, "feed"),
+            ("Feed", r#"{"grams":-1}"#, "grams"),
+            ("Feed", r#"{"grams":"NaN"}"#, "grams"),
+            ("Feed", r#"{"grams":NaN}"#, "JSON"),
+            ("Feed", r#"{"grams":Infinity}"#, "JSON"),
+            ("Feed", r#"{"grams":-Infinity}"#, "JSON"),
+            ("Feed", r#"{"grams":1e400}"#, "number out of range"),
+            ("Feed", r#"{"grams":1,"extra":0}"#, "extra"),
+            ("Missing", "{}", "Missing"),
+            ("WaterChangePercent", r#"{"percent":101,"source_profile_id":"ro_like"}"#, "percent"),
+            ("WaterChangePercent", r#"{"percent":100,"source_profile_id":"missing"}"#, "missing"),
+            ("TrimPlants", r#"{"fraction":-1}"#, "fraction"),
+            ("SiphonDetritus", r#"{"fraction":2}"#, "fraction"),
+            ("CleanFilter", r#"{"intensity":2}"#, "intensity"),
+            ("AddShrimp", r#"{"count":4294967295}"#, "shrimp count"),
+            ("RemoveShrimp", r#"{"count":4294967295}"#, "available"),
+            ("ChangePhotoperiod", r#"{"hours":25}"#, "hours"),
+            ("ChangeLightIntensity", r#"{"intensity_index":2}"#, "intensity_index"),
+            ("ChangeHeaterSetpoint", r#"{"setpoint_c":0}"#, "setpoint_c"),
+            ("ChangeAmbientTemperature", r#"{"target_c":101}"#, "target_c"),
+            ("ChangeAeration", r#"{"enabled":true,"intensity":2}"#, "intensity"),
+            ("ChangeAeration", r#"{"enabled":"true","intensity":1}"#, "enabled"),
+        ];
+        cases.extend(actions.map(|(variant, fields, expected)| {
+            (
+                post("/actions", format!(r#"{{"{variant}":{fields}}}"#)),
+                None,
+                expected,
             )
-            .await
-            .unwrap();
-        assert_eq!(
-            response.status(),
-            axum::http::StatusCode::UNPROCESSABLE_ENTITY
+        }));
+        for hours in ["0", "-1", r#""1""#, "4294967295", "4294967296"] {
+            cases.push((
+                post("/time/step", format!(r#"{{"hours":{hours}}}"#)),
+                None,
+                "hours",
+            ));
+        }
+        #[rustfmt::skip]
+        let scenario_loads = [
+            (r#"{"scenario_id":"missing"}"#, "missing"),
+            (r#"{"scenario_id":2}"#, "scenario_id"),
+            (r#"{"scenario_id":"nano_cycle","seed":18446744073709551616}"#, "seed"),
+        ];
+        cases.extend(
+            scenario_loads.map(|(body, expected)| (post("/scenarios/load", body), None, expected)),
         );
-        let body = axum::body::to_bytes(response.into_body(), 4096)
-            .await
-            .unwrap();
-        assert!(String::from_utf8_lossy(&body).contains("state.water.temperature_c"));
-        assert_eq!(*state.lock().engine(), original);
+
+        let mut save = serde_json::to_value(SaveFile::from_engine(&original)).unwrap();
+        save["state"]["water"]["temperature_c"] = "warm".into();
+        cases.push((
+            post("/load", save.to_string()),
+            Some(StatusCode::UNPROCESSABLE_ENTITY),
+            "state.water.temperature_c",
+        ));
+        for (request, status, expected) in cases {
+            let path = request.uri().clone();
+            let response = send(&router, request).await;
+            let actual = response.status();
+            assert!(
+                actual.is_client_error() && status.is_none_or(|expected| expected == actual),
+                "{path}: {actual}"
+            );
+            let bytes = to_bytes(response.into_body(), 4096).await.unwrap();
+            assert!(
+                String::from_utf8_lossy(&bytes).contains(expected),
+                "{path}: {bytes:?}"
+            );
+            assert_eq!(*state.lock().engine(), original);
+        }
     }
+
     #[tokio::test]
     async fn largest_api_save_reloads_and_rejects_further_growth() {
-        use axum::{body::to_bytes, http::StatusCode};
-        use tank_core::{PlayerAction, SaveFile};
-
         let original = Engine::new(SimSeed(42));
         let state = AppState::new(original.clone()).unwrap();
         let router = build_router(state.clone());
@@ -116,61 +185,30 @@ mod tests {
         let padding = MAX_SAVE_BYTES - serde_json::to_vec(&save).unwrap().len();
         save.state.meta.notes = Some("x".repeat(padding));
         save.queued_actions.clear();
-        let post = |path, body| {
-            Request::post(path)
-                .header("content-type", "application/json")
-                .body(Body::from(body))
-                .unwrap()
-        };
-        let response = router
-            .clone()
-            .oneshot(post("/load", serde_json::to_vec(&save).unwrap()))
-            .await
-            .unwrap();
+        let response = send(&router, post("/load", serde_json::to_vec(&save).unwrap())).await;
         assert_eq!(response.status(), StatusCode::OK);
         let action_request = || post("/actions", serde_json::to_vec(&action).unwrap());
         assert_eq!(
-            router
-                .clone()
-                .oneshot(action_request())
-                .await
-                .unwrap()
-                .status(),
+            send(&router, action_request()).await.status(),
             StatusCode::OK
         );
         let before = state.lock().engine().clone();
         assert_eq!(
-            router
-                .clone()
-                .oneshot(action_request())
-                .await
-                .unwrap()
-                .status(),
+            send(&router, action_request()).await.status(),
             StatusCode::BAD_REQUEST
         );
-        let step = post("/time/step", br#"{"hours":1}"#.to_vec());
-        assert_eq!(
-            router.clone().oneshot(step).await.unwrap().status(),
-            StatusCode::BAD_REQUEST
-        );
+        let step = post("/time/step", r#"{"hours":1}"#);
+        assert_eq!(send(&router, step).await.status(), StatusCode::BAD_REQUEST);
         assert_eq!(*state.lock().engine(), before);
 
-        let response = router
-            .clone()
-            .oneshot(Request::get("/save").body(Body::empty()).unwrap())
-            .await
-            .unwrap();
+        let response = send(&router, Request::get("/save").body(Body::empty()).unwrap()).await;
         assert_eq!(response.status(), StatusCode::OK);
         let body = to_bytes(response.into_body(), MAX_SAVE_BYTES)
             .await
             .unwrap();
         assert_eq!(body.len(), MAX_SAVE_BYTES);
         assert_eq!(
-            router
-                .oneshot(post("/load", body.to_vec()))
-                .await
-                .unwrap()
-                .status(),
+            send(&router, post("/load", body)).await.status(),
             StatusCode::OK
         );
         assert_eq!(*state.lock().engine(), before);
