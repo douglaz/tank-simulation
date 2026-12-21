@@ -69,6 +69,8 @@ pub enum SimError {
     TemperatureTooHigh { field: &'static str, value: f64 },
     #[error("feed must be at most {MAX_FEED_GRAMS} g, got {0}")]
     FeedTooLarge(f64),
+    #[error("pending feed would exceed the {max_grams} g particulate organics limit")]
+    QueuedFeedExceedsCapacity { max_grams: f64 },
     #[error("total shrimp count must be at most {MAX_SHRIMP}")]
     ShrimpCapacityExceeded,
     #[error("simulation clock ends at day {MAX_SIMULATION_DAY}, hour 23")]

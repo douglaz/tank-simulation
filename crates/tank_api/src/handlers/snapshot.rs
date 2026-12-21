@@ -5,7 +5,8 @@ use tank_core::SimulationEngine;
 use crate::state::AppState;
 
 pub async fn get_snapshot(State(state): State<AppState>) -> Json<tank_core::TankSnapshot> {
-    let engine = state.engine.lock().unwrap();
+    let tank = state.lock();
+    let engine = tank.engine();
     Json(engine.snapshot())
 }
 
@@ -27,7 +28,8 @@ pub struct ChemistrySnapshot {
 }
 
 pub async fn get_chemistry(State(state): State<AppState>) -> Json<ChemistrySnapshot> {
-    let engine = state.engine.lock().unwrap();
+    let tank = state.lock();
+    let engine = tank.engine();
     let s = engine.snapshot();
     Json(ChemistrySnapshot {
         ph: s.ph,
@@ -67,7 +69,8 @@ pub struct BiologySnapshot {
 }
 
 pub async fn get_biology(State(state): State<AppState>) -> Json<BiologySnapshot> {
-    let engine = state.engine.lock().unwrap();
+    let tank = state.lock();
+    let engine = tank.engine();
     let s = engine.snapshot();
     Json(BiologySnapshot {
         adult_shrimp_count: s.adult_shrimp_count,
@@ -103,7 +106,8 @@ pub struct HardwareSnapshot {
 }
 
 pub async fn get_hardware(State(state): State<AppState>) -> Json<HardwareSnapshot> {
-    let engine = state.engine.lock().unwrap();
+    let tank = state.lock();
+    let engine = tank.engine();
     let s = engine.snapshot();
     Json(HardwareSnapshot {
         light_enabled: s.light_enabled,
@@ -128,7 +132,8 @@ pub struct BiofilterSnapshot {
 }
 
 pub async fn get_biofilter(State(state): State<AppState>) -> Json<BiofilterSnapshot> {
-    let engine = state.engine.lock().unwrap();
+    let tank = state.lock();
+    let engine = tank.engine();
     let s = engine.snapshot();
     Json(BiofilterSnapshot {
         biofilter_maturity_index: s.biofilter_maturity_index,
@@ -149,7 +154,8 @@ pub struct EnvironmentSnapshot {
 }
 
 pub async fn get_environment(State(state): State<AppState>) -> Json<EnvironmentSnapshot> {
-    let engine = state.engine.lock().unwrap();
+    let tank = state.lock();
+    let engine = tank.engine();
     let s = engine.snapshot();
     Json(EnvironmentSnapshot {
         day: s.day,
