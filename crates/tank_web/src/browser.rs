@@ -8,6 +8,7 @@ use tank_scenarios::{
     StartupSubstratePreset,
 };
 use wasm_bindgen::{prelude::*, JsCast};
+use web_sys::{HtmlCanvasElement, HtmlInputElement};
 
 use crate::{action::ActionKind, model::Tank};
 
@@ -25,12 +26,16 @@ pub async fn start() -> Result<(), JsValue> {
     let canvas = document
         .get_element_by_id("tank-canvas")
         .ok_or_else(|| JsValue::from_str("Missing tank canvas"))?
-        .dyn_into::<web_sys::HtmlCanvasElement>()?;
+        .dyn_into::<HtmlCanvasElement>()?;
+    let speech = document
+        .get_element_by_id("tank-speech")
+        .ok_or_else(|| JsValue::from_str("Missing speech control"))?
+        .dyn_into::<HtmlInputElement>()?;
     eframe::WebRunner::new()
         .start(
             canvas,
             eframe::WebOptions::default(),
-            Box::new(|cc| {
+            Box::new(move |cc| {
                 let mut visuals = egui::Visuals::dark();
                 visuals.panel_fill = Color32::from_rgb(17, 26, 31);
                 visuals.window_fill = Color32::from_rgb(22, 34, 40);
@@ -41,7 +46,7 @@ pub async fn start() -> Result<(), JsValue> {
                     style.spacing.button_padding = egui::vec2(8.0, 4.0);
                     style.spacing.item_spacing = egui::vec2(8.0, 6.0);
                 });
-                Ok(Box::new(BrowserApp::new(&cc.egui_ctx)?))
+                Ok(Box::new(BrowserApp::new(&cc.egui_ctx, speech)?))
             }),
         )
         .await
@@ -68,10 +73,11 @@ struct BrowserApp {
     next_play: f64,
     message: Option<Result<String, String>>,
     files: files::Files,
+    speech: HtmlInputElement,
 }
 
 impl BrowserApp {
-    fn new(ctx: &Context) -> Result<Self, String> {
+    fn new(ctx: &Context, speech: HtmlInputElement) -> Result<Self, String> {
         Ok(Self {
             setup: Setup::new()?,
             show_setup: true,
@@ -86,6 +92,7 @@ impl BrowserApp {
             next_play: 0.0,
             message: None,
             files: files::Files::new(ctx.clone())?,
+            speech,
         })
     }
 
@@ -167,6 +174,9 @@ impl BrowserApp {
                 }
                 if ui.button("Load JSON").clicked() {
                     self.files.pick();
+                }
+                if ui.button("Speech settings").clicked() {
+                    let _ = self.speech.focus();
                 }
             });
             ui.add_space(7.0);
@@ -301,6 +311,7 @@ impl BrowserApp {
 
 impl eframe::App for BrowserApp {
     fn update(&mut self, ctx: &Context, _frame: &mut eframe::Frame) {
+        ctx.options_mut(|options| options.screen_reader = self.speech.checked());
         if !self.show_setup {
             self.advance(ctx);
         }
