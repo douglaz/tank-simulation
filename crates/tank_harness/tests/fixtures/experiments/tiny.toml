@@ -1,0 +1,27 @@
+version = 1
+scenario = "nano_cycle"
+seeds = [3, 9]
+duration_days = 1
+sample_every_hours = 6
+replay_at_hours = [0, 11, 23]
+
+[[actions]]
+at_hour = 0
+action = { Feed = { grams = 0.02 } }
+
+[[actions]]
+at_hour = 11
+action = { AddShrimp = { count = 3 } }
+
+[[actions]]
+at_hour = 11
+action = { RemoveShrimp = { count = 3 } }
+
+[[studies]]
+name = "tiny"
+kind = "grid"
+variables.filter_media_area_cm2 = [1800.0, 2200.0]
+
+[[metrics]]
+metric = "peak_tan_mg_n_per_l"
+expected = [0.0, 1.0]

@@ -7,3 +7,4 @@ edition = "2021"
 tank_core = { path = "../tank_core" }
 tank_data = { path = "../tank_data" }
 
+serde = { version = "1", features = ["derive"] }
