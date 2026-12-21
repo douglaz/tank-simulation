@@ -471,9 +471,6 @@ impl Comparison {
                 side.stopped = Some(error);
             }
         }
-        if !stopped.is_empty() {
-            self.cancel();
-        }
         stopped
     }
 
