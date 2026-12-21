@@ -12,6 +12,8 @@ over simulated hours and days.
 - Feed, exchange water, trim plants, siphon detritus, clean the filter, and
   stock or remove shrimp. Save and resume a seeded simulation or drive it
   through the local HTTP API.
+- Compare two care plans in the browser: fork one tank, give each copy its
+  own repeating care, and read the difference on shared charts and a summary.
 
 The water column is well mixed. Microbes and organisms are represented by
 functional groups and life stages. The simulator tracks elemental budgets and

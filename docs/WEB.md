@@ -35,7 +35,8 @@ the readings area and one column below that. Charts use the available width.
 
 Use **Interface size** above the simulation to magnify text and controls up
 to 150%. The setting lasts for the browser tab session. Swipe within the
-simulation to scroll.
+simulation to scroll. Charts in this layout are display-only, so a swipe that
+starts on a chart scrolls the page and its legend cannot hide series.
 
 ## Browser smoke test
 
@@ -52,8 +53,136 @@ The test serves the bundle over loopback. It uses a 1280×900 desktop viewport,
 landscape viewports. All five phone sizes use touch input. The test starts a
 tank, steps one day, queues Feed, swipes through History on phones, and verifies
 a save and load. It also checks resizing with Tank care selected, changing a
-care action and its numeric field, and dismissing a load error. It saves
-screenshots and fails on browser console errors.
+care action and its numeric field, and dismissing a load error. At 1280×900,
+390×844 and 844×390 it also runs a comparison: from a running tank it gives B
+a weekly 30% water change, runs 30 days, checks that both sides reach the same
+hour and that the summary shows the difference, views both charts, downloads,
+reloads and keeps B. It saves screenshots and fails on browser console errors.
+Pass size arguments such as `1280x900` to run only those sizes.
+
+Add `--measure` to play a comparison to day 180 at 7 days/s in the desktop
+viewport and print the longest gap between animation frames.
+
+## Compare two care plans
+
+Ask "what if I did X instead of Y?" by running two copies of one tank side by
+side. Use **Compare from here** beside the clock, or under **Tank controls**
+on a phone, to fork the running tank into sides **A** and **B**. Both start
+from the same state, seed, random-number position and queued care. On the
+setup screen, **Start a comparison** does the same with a new tank.
+
+**Care plans** replaces Tank care, in the sidebar or as a tab on phones.
+Choose **Side A** or **Side B**, rename it (up to 12 characters), and use the
+usual care fields with the same ranges and checks:
+
+- **Queue for next hour** applies the action once, as in a single tank.
+- **Add rule** repeats it every N days (1–365) at hour H (0–23), starting on
+  the current day. A side holds up to 12 rules. **Edit** loads a rule back
+  into the fields for **Update rule**; **Remove** deletes it. Rules can change
+  at any time, including while playing.
+
+Before each simulated hour a side applies its one-off actions in the order
+they were queued, then each rule due at that hour in list order. A rule is due
+when the clock reads its hour on its start day or a whole number of intervals
+later.
+
+The time controls advance both sides to the same hour and share the frame
+slice. The side that is behind runs its next hour first, so the clocks differ
+by at most one hour mid-batch and match when the batch ends. If a side fails,
+for example because the engine rejects a rule's action, it stops at that hour
+with the error shown and the other side carries on.
+Playing a comparison to day 180 at 7 days/s in the smoke test's headless
+Chromium, with software rendering at 1280×900 and 2.6× pixel density, gave a
+slowest frame of 99.9 ms and 29 of 1,063 frames over 50 ms. A single tank under
+the same conditions gave 93.8 ms and 3 of 1,155.
+
+- **Overview** lists A, B and B − A for every reading. Below 440 points of
+  width each reading's values are stacked under its label.
+- **History** overlays both sides on the same charts. B uses a lighter shade
+  of each colour and dashed lines. **Care actions** marks every action each
+  side applied, up to the latest 960 per side.
+- **Events** lists both event logs from the comparison's start, newest first,
+  each line tagged with its side.
+- **Summary** compares the metrics below.
+- **Keep A** or **Keep B** ends the comparison and continues with that side as
+  the normal tank, with its chart history. Its rules stop running.
+
+### Summary metrics
+
+All values cover the time since the comparison started, observed at every
+hourly boundary including the start. Final values are each side's latest
+reading. IDs match the [experiment runner's metrics](EXPERIMENTS.md#metrics)
+where one exists.
+
+| Metric | ID | Meaning |
+|---|---|---|
+| Peak TAN | `peak_tan_mg_n_per_l` | Highest total ammonia nitrogen, mg N/L |
+| Peak nitrite | `peak_nitrite_mg_n_per_l` | Highest nitrite, mg N/L |
+| Final nitrate | `final_nitrate_mg_n_per_l` | Latest nitrate, mg N/L |
+| Min dissolved oxygen | `min_do_mg_per_l` | Lowest dissolved oxygen, mg O₂/L |
+| pH range | `ph_range` | Highest minus lowest pH |
+| Adults, Sub-adults, Juveniles | `final_adult_shrimp_count`, `final_sub_adult_shrimp_count`, `final_juvenile_shrimp_count` | Latest living count in each stage |
+| Shrimp survival | `shrimp_survival_fraction` | Living shrimp plus those removed alive, divided by those present at the start, added or hatched since, shown as a percentage. Hatches are counted from the engine's daily hatch events. A dash means no shrimp entered. |
+| Plant biomass | `final_plant_biomass_g` | Latest total plant biomass, g |
+| Algae biomass | `final_algae_biomass_g` | Latest suspended algae plus periphyton, g |
+| Water changed | `water_changed_l` | Sum of each water change's percentage of the water volume at the hour it was applied, L |
+| Food added | `food_added_g` | Sum of Feed amounts, modeled feed g |
+
+### Comparison files
+
+**Download comparison** saves `tank-comparison.json`, a small wrapper around
+two standard saves:
+
+```json
+{
+  "format": "tank-comparison",
+  "version": 1,
+  "start_hour": 24,
+  "sides": [
+    {
+      "name": "A",
+      "rules": [],
+      "totals": { "peak_tan_mg_n_per_l": 0.11, "...": 0.0 },
+      "stopped": null,
+      "save": { "schema_version": 19, "...": "a standard save" }
+    },
+    {
+      "name": "B",
+      "rules": [
+        {
+          "action": { "WaterChangePercent": { "percent": 30.0, "source_profile_id": "moderate" } },
+          "every_days": 7,
+          "at_hour": 0,
+          "from_day": 1
+        }
+      ],
+      "totals": { "...": 0.0 },
+      "stopped": null,
+      "save": { "...": "a standard save" }
+    }
+  ]
+}
+```
+
+`start_hour` counts hours from day 0, 00:00. `totals` holds the running
+values behind the summary: peak TAN and nitrite, minimum DO, minimum and
+maximum pH, shrimp entrants, hatched and removed counts, litres changed and
+grams fed. `stopped` holds the error that stopped a side. Each `save` is the
+same document **Download JSON** writes, with any queued one-off care.
+
+**Load JSON** accepts a comparison file or a single save. It checks each save
+as usual, the names, rules and totals, and that running sides share one hour.
+Totals continue from the file. Charts and care markers restart from the
+loaded clock. The file must stay within the 1 MiB browser limit; two 360-day
+saves fit comfortably.
+
+**Download CSV** saves `tank-comparison.csv` with one row per chart point and
+side, ordered by hour and then side. The columns are `hour` and `day` since
+day 0, `side` (`A` or `B`), `tan_mg_n_per_l`, `nitrite_mg_n_per_l`,
+`nitrate_mg_n_per_l`, `do_mg_per_l`, `ph`, `water_temperature_c`,
+`total_shrimp_count`, `adults_count`, `sub_adults_count`, `juveniles_count`,
+`plants_g` and `algae_g`. Rows follow the bounded chart history, which gets
+coarser as the comparison ages.
 
 ## Keyboard and spoken controls
 
