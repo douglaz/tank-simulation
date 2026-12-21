@@ -28,10 +28,10 @@ pub struct PlantGuildState {
     pub health_index: f64,
     pub crowding_index: f64,
     pub habitat_index: f64,
-    /// `None` in old saves → accessor falls back to guild-specific preset.
+    /// Omitted when the guild-specific uptake bias applies.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub water_column_uptake_bias: Option<f64>,
-    /// `None` in old saves → accessor falls back to guild-specific preset.
+    /// Omitted when the guild-specific uptake bias applies.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub substrate_uptake_bias: Option<f64>,
 }
@@ -47,7 +47,6 @@ pub struct AlgaeState {
     /// Habitats with meaningful periphyton: GlassHardscape, PlantSurfaces,
     /// SubstrateSurface. FilterMedia carries minimal periphyton (dark).
     /// SubstrateDeep carries none (no light).
-    #[serde(default)]
     pub periphyton_by_habitat: BTreeMap<HabitatKind, f64>,
 }
 
@@ -64,14 +63,12 @@ pub struct MicrobeState {
     /// Decomposers thrive in FilterMedia (high flow/O2), SubstrateSurface
     /// (detritus processing), SubstrateDeep (anaerobic/suboxic).
     /// GlassHardscape and PlantSurfaces carry modest decomposer biofilm.
-    #[serde(default)]
     pub decomposer_by_habitat: BTreeMap<HabitatKind, f64>,
     /// Denitrifier community activity index (0.0–1.0).
     /// Represents the maturation of the anaerobic microbial community in
     /// suboxic substrate zones. Starts near zero in fresh substrate and
     /// ramps up over weeks as the denitrifier community establishes.
     /// Updated daily alongside biofilter maturity.
-    #[serde(default)]
     pub denitrifier_activity_index: f64,
 }
 
@@ -92,21 +89,14 @@ pub struct StageCohort {
     /// Assimilated organic reserve for this stage.
     pub reserve: OrganicMass,
     /// Condition index for this stage, in [0, 1].
-    #[serde(default = "default_condition_index")]
     pub condition_index: f64,
     /// Fractional maturation accumulator for stage promotion.
-    #[serde(default)]
     pub maturation_accum: f64,
     /// Days since this stage's last molt resolution.
-    #[serde(default)]
     pub molt_timer_days: f64,
 }
 
 pub const DEFAULT_STAGE_CONDITION_INDEX: f64 = 0.8;
-
-fn default_condition_index() -> f64 {
-    DEFAULT_STAGE_CONDITION_INDEX
-}
 
 impl Default for StageCohort {
     fn default() -> Self {
@@ -177,7 +167,6 @@ pub struct AnimalState {
     /// Adult stage cohort.
     pub adult: StageCohort,
     /// Sub-adult stage cohort (intermediate between juvenile and adult).
-    #[serde(default)]
     pub sub_adult: StageCohort,
     /// Juvenile stage cohort.
     pub juvenile: StageCohort,
@@ -188,52 +177,30 @@ pub struct AnimalState {
     pub reproductive_readiness_index: f64,
     pub egg_progress_days: f64,
     /// Per-cohort egg tracking for clutch-resolution invariant.
-    #[serde(default)]
     pub egg_cohorts: Vec<EggCohort>,
     /// Hidden hourly stress accumulators, reset after daily processing.
-    #[serde(default)]
     pub hourly_nh3_stress_accum: f64,
-    #[serde(default)]
     pub hourly_nitrite_stress_accum: f64,
-    #[serde(default)]
     pub hourly_low_do_stress_accum: f64,
-    #[serde(default)]
     pub hourly_heat_stress_accum: f64,
-    #[serde(default)]
     pub hourly_cold_stress_accum: f64,
-    #[serde(default)]
     pub hourly_instability_stress_accum: f64,
     /// Daily consumed food on the shrimp-routing organic-matter basis.
     /// Periphyton source biomass is converted onto that basis before this
     /// field is recorded so satiation and reserve routing use the same units.
-    #[serde(default)]
     pub daily_food_consumed_g: f64,
     /// Signed rounding carry for deterministic adult -> berried transfers.
-    #[serde(default)]
     pub spawn_progress_accum: f64,
     /// Signed rounding carry for deterministic clutch-resolution counts.
-    #[serde(default)]
     pub hatch_success_carry: f64,
     /// Molt readiness index, in [0, 1].
-    #[serde(default)]
     pub molt_readiness: f64,
     /// Failed molt accumulator, in [0, 1].
-    #[serde(default)]
     pub failed_molt_accum: f64,
     /// Days since the last population-wide molt event.
-    #[serde(default = "default_inter_molt_timer_days")]
     pub inter_molt_timer_days: f64,
     /// Whether the most recent molt cycle succeeded.
-    #[serde(default = "default_last_molt_success")]
     pub last_molt_success: bool,
-}
-
-fn default_inter_molt_timer_days() -> f64 {
-    14.0
-}
-
-fn default_last_molt_success() -> bool {
-    true
 }
 
 pub(crate) const ADULT_FEEDING_WEIGHT: f64 = 1.0;
@@ -246,7 +213,6 @@ pub const DEFAULT_SHRIMP_BODY_CARBON_MG_PER_G_WET_MASS: f64 = 172.41379310344828
 /// Species-specific shrimp parameters materialized from ShrimpPreset.
 /// Stored in TankState for deterministic save/load.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
-#[serde(default)]
 pub struct ShrimpRuntimeParams {
     pub optimal_temp_min_c: f64,
     pub optimal_temp_max_c: f64,
@@ -260,181 +226,135 @@ pub struct ShrimpRuntimeParams {
     pub high_temp_repro_penalty_full_c: f64,
     /// Width of the cold-side reproduction ramp below `optimal_temp_min_c`
     /// before the fixed minimum temperature factor is reached.
-    #[serde(default = "default_low_temp_repro_ramp_width_c")]
     pub low_temp_repro_ramp_width_c: f64,
     /// Species/body-composition nitrogen content used for mortality routing and
     /// closed-system shrimp biomass accounting.
     ///
     /// Default preserves the phase-1 tracked wet-mass composition that earlier
     /// releases derived implicitly from the generic detrital `feed_n_to_c_ratio`.
-    #[serde(default = "default_shrimp_body_nitrogen_mg_per_g_wet_mass")]
     pub body_nitrogen_mg_per_g_wet_mass: f64,
     /// Species/body-composition carbon content used for mortality routing and
     /// closed-system shrimp biomass accounting.
     ///
     /// Default preserves the phase-1 tracked wet-mass composition that earlier
     /// releases derived implicitly from the generic detrital `feed_n_to_c_ratio`.
-    #[serde(default = "default_shrimp_body_carbon_mg_per_g_wet_mass")]
     pub body_carbon_mg_per_g_wet_mass: f64,
     /// Elemental phosphorus in mg per gram of wet shrimp tissue.
     pub body_phosphorus_mg_per_g_wet_mass: f64,
     /// Base days for juvenile -> sub-adult transition at optimal conditions.
-    #[serde(default = "default_juvenile_to_subadult_days")]
     pub juvenile_to_subadult_days: f64,
     /// Base days for sub-adult -> adult transition at optimal conditions.
-    #[serde(default = "default_subadult_to_adult_days")]
     pub subadult_to_adult_days: f64,
     /// Minimum condition for juvenile maturation to proceed.
-    #[serde(default = "default_juvenile_maturation_condition_threshold")]
     pub juvenile_maturation_condition_threshold: f64,
     /// Minimum condition for sub-adult maturation to proceed.
-    #[serde(default = "default_subadult_maturation_condition_threshold")]
     pub subadult_maturation_condition_threshold: f64,
     /// Base inter-molt period at optimal conditions (days).
-    #[serde(default = "default_base_molt_interval_days")]
     pub base_molt_interval_days: f64,
     /// Maximum immediate mortality probability for a stage after a failed molt.
-    #[serde(default = "default_failed_molt_mortality_scale")]
     pub failed_molt_mortality_scale: f64,
     /// Failed-molt accumulator increase applied for each stage that fails
     /// a molt on a resolved day.
-    #[serde(default = "default_failed_molt_accum_increase_per_failed_stage")]
     pub failed_molt_accum_increase_per_failed_stage: f64,
     /// Failed-molt accumulator recovery applied for each stage that succeeds
     /// on a fully successful resolved day.
-    #[serde(default = "default_failed_molt_accum_recovery_per_successful_stage")]
     pub failed_molt_accum_recovery_per_successful_stage: f64,
     /// Fraction of `failed_molt_accum` blended back into `molt_stress_index`
     /// after the explicit daily molt resolution pass.
-    #[serde(default = "default_failed_molt_stress_blend")]
     pub failed_molt_stress_blend: f64,
     /// Stress sensitivity multiplier for sub-adult mortality.
-    #[serde(default = "default_sub_adult_sensitivity")]
     pub sub_adult_sensitivity: f64,
     /// Juveniles per successful, fully funded clutch.
-    #[serde(default = "default_base_clutch_size")]
     pub base_clutch_size: u32,
     /// Adult condition that gives half support to today's readiness target.
     /// The stored name is retained for save and preset compatibility.
-    #[serde(default = "default_min_clutch_condition")]
     pub min_clutch_condition: f64,
     /// Minimum calcium concentration (mg/L) for full molt mineral support.
-    #[serde(default = "default_ca_min_mg_per_l")]
     pub ca_min_mg_per_l: f64,
     /// Minimum magnesium concentration (mg/L) for full molt mineral support.
-    #[serde(default = "default_mg_min_mg_per_l")]
     pub mg_min_mg_per_l: f64,
     /// Reserve target as a fraction of organic body mass required for full
     /// molt support.
-    #[serde(default = "default_molt_reserve_fraction")]
     pub molt_reserve_fraction: f64,
     /// Lower bound applied to reserve support so reserve shortfall degrades,
     /// but does not zero out, the blended molt condition score.
-    #[serde(default = "default_molt_reserve_factor_floor")]
     pub molt_reserve_factor_floor: f64,
     /// Blend weight for condition index in the molt condition modifier.
-    #[serde(default = "default_molt_condition_weight")]
     pub molt_condition_weight: f64,
     /// Blend weight for reserve support in the molt condition modifier.
-    #[serde(default = "default_molt_reserve_weight")]
     pub molt_reserve_weight: f64,
     /// Minimum blended molt-condition modifier that should emit a
     /// `PoorCondition` diagnostic on molt failure.
-    #[serde(default = "default_molt_failure_poor_condition_threshold")]
     pub molt_failure_poor_condition_threshold: f64,
     /// Minimum instability index that should emit a
     /// `ChemistryInstability` diagnostic on molt failure/stress events.
-    #[serde(default = "default_molt_failure_instability_threshold")]
     pub molt_failure_instability_threshold: f64,
     /// Degrees Celsius below `optimal_temp_min_c` required to reach the cold
     /// floor in `temp_condition_factor`.
-    #[serde(default = "default_temp_condition_low_divisor_c")]
     pub temp_condition_low_divisor_c: f64,
     /// Degrees Celsius above `optimal_temp_max_c` required to reach the hot
     /// floor in `temp_condition_factor` and the daily thermal contribution to
     /// `molt_stress_index`.
-    #[serde(default = "default_temp_condition_high_divisor_c")]
     pub temp_condition_high_divisor_c: f64,
     /// Minimum temperature-support factor allowed by `temp_condition_factor`
     /// once the cold/hot penalty ramps have fully saturated.
-    #[serde(default = "default_temp_condition_min_factor")]
     pub temp_condition_min_factor: f64,
     /// Molt-stress index threshold above which a `MoltStressWarning` event
     /// should fire.
-    #[serde(default = "default_molt_stress_warning_threshold")]
     pub molt_stress_warning_threshold: f64,
     /// Molt-stress index threshold above which molt stress contributes to the
     /// generic mortality stress total.
-    #[serde(default = "default_molt_stress_mortality_threshold")]
     pub molt_stress_mortality_threshold: f64,
     /// Relative GH contribution within the mineral-stress blend used to update
     /// `molt_stress_index`.
-    #[serde(default = "default_molt_stress_mineral_gh_weight")]
     pub molt_stress_mineral_gh_weight: f64,
     /// Relative calcium contribution within the mineral-stress blend used to
     /// update `molt_stress_index`.
-    #[serde(default = "default_molt_stress_mineral_ca_weight")]
     pub molt_stress_mineral_ca_weight: f64,
     /// Relative magnesium contribution within the mineral-stress blend used to
     /// update `molt_stress_index`.
-    #[serde(default = "default_molt_stress_mineral_mg_weight")]
     pub molt_stress_mineral_mg_weight: f64,
     /// Weight of mineral stress in the overall molt-stress pressure blend.
-    #[serde(default = "default_molt_stress_pressure_mineral_weight")]
     pub molt_stress_pressure_mineral_weight: f64,
     /// Weight of chemistry instability in the overall molt-stress pressure
     /// blend.
-    #[serde(default = "default_molt_stress_pressure_instability_weight")]
     pub molt_stress_pressure_instability_weight: f64,
     /// Weight of low condition in the overall molt-stress pressure blend.
-    #[serde(default = "default_molt_stress_pressure_condition_weight")]
     pub molt_stress_pressure_condition_weight: f64,
     /// Population condition index below which low condition contributes to the
     /// daily `molt_stress_index` pressure blend.
-    #[serde(default = "default_molt_stress_condition_midpoint")]
     pub molt_stress_condition_midpoint: f64,
     /// Weight of thermal stress in the overall molt-stress pressure blend.
-    #[serde(default = "default_molt_stress_pressure_thermal_weight")]
     pub molt_stress_pressure_thermal_weight: f64,
     /// Upper clamp applied to the thermal component before it is blended into
     /// daily `molt_stress_index` pressure.
-    #[serde(default = "default_molt_stress_thermal_cap")]
     pub molt_stress_thermal_cap: f64,
     /// Weight of short-horizon hourly stress accumulation in the overall
     /// molt-stress pressure blend.
-    #[serde(default = "default_molt_stress_pressure_hourly_weight")]
     pub molt_stress_pressure_hourly_weight: f64,
     /// EMA smoothing factor applied when `molt_stress_index` is rising toward
     /// today's pressure.
-    #[serde(default = "default_molt_stress_rise_smoothing")]
     pub molt_stress_rise_smoothing: f64,
     /// EMA smoothing factor applied when `molt_stress_index` is decaying toward
     /// today's pressure.
-    #[serde(default = "default_molt_stress_decay_smoothing")]
     pub molt_stress_decay_smoothing: f64,
     /// Degrees GH above `gh_max_d` required to apply the full high-mineral
     /// penalty in `molt_mineral_modifier` and the shared reproduction GH
     /// penalty curve.
-    #[serde(default = "default_molt_gh_excess_penalty_divisor")]
     pub molt_gh_excess_penalty_divisor: f64,
     /// Floor applied to the low-GH branch after the quadratic deficit curve,
     /// to Ca/Mg sub-factors inside `molt_mineral_modifier`, and to the shared
     /// reproduction GH penalty curve so mineral shortfalls degrade outcomes
     /// without forcing a hard zero.
-    #[serde(default = "default_molt_mineral_factor_floor")]
     pub molt_mineral_factor_floor: f64,
     /// Base inter-molt period for juveniles (days). Shorter than adults.
-    #[serde(default = "default_juvenile_molt_interval_days")]
     pub juvenile_molt_interval_days: f64,
     /// Base inter-molt period for sub-adults (days).
-    #[serde(default = "default_sub_adult_molt_interval_days")]
     pub sub_adult_molt_interval_days: f64,
     /// Minimum overall molt score required for a molt to succeed.
-    #[serde(default = "default_molt_success_threshold")]
     pub molt_success_threshold: f64,
     /// Ratio of `gh_min_d` below which molt attempts fail regardless of the
     /// blended success score.
-    #[serde(default = "default_critical_molt_gh_ratio")]
     pub critical_molt_gh_ratio: f64,
     /// Species-specific factor governing how strongly chloride inhibits nitrite
     /// uptake at the gills. Higher values mean stronger protection per unit of
@@ -444,101 +364,76 @@ pub struct ShrimpRuntimeParams {
     /// Confidence: medium. Directionally well-supported by freshwater crustacean
     /// literature (Cl- competes with NO2- at gill uptake sites); the scalar is
     /// calibrated so that Cl:NO2 > 10:1 yields < 20% of unprotected hazard.
-    #[serde(default = "default_chloride_protection_factor")]
     pub chloride_protection_factor: f64,
     /// Unionized ammonia threshold (mg N/L NH3) above which hourly NH3 stress
     /// begins accumulating.
-    #[serde(default = "default_nh3_stress_threshold_mg_n_per_l")]
     pub nh3_stress_threshold_mg_n_per_l: f64,
     /// Scaling applied to NH3 excess above
     /// `nh3_stress_threshold_mg_n_per_l` when routing hourly NH3 stress into
     /// mortality and molt-stress channels.
-    #[serde(default = "default_nh3_stress_response_scale")]
     pub nh3_stress_response_scale: f64,
     /// Dissolved-oxygen reference (mg/L) used to normalize the daily
     /// condition-support factor.
-    #[serde(default = "default_condition_do_reference_mg_l")]
     pub condition_do_reference_mg_l: f64,
     /// Linear NH3 sensitivity applied inside the daily condition-support
     /// factor: `1 - nh3_mg_l * sensitivity`.
-    #[serde(default = "default_condition_nh3_sensitivity")]
     pub condition_nh3_sensitivity: f64,
     /// Linear effective-nitrite sensitivity applied inside the daily
     /// condition-support factor: `1 - effective_hazard_mg_l * sensitivity`.
-    #[serde(default = "default_condition_nitrite_sensitivity")]
     pub condition_nitrite_sensitivity: f64,
     /// Weight applied to the accumulated hourly stress sum before it is
     /// subtracted from the daily condition-support product.
-    #[serde(default = "default_condition_hourly_stress_penalty_weight")]
     pub condition_hourly_stress_penalty_weight: f64,
 
     // ── Reproduction suppression parameters ────────────────────────────────
     /// Density (shrimp per litre) below which per-capita reproduction is
     /// unaffected. Above this, breeding rate declines monotonically.
-    #[serde(default = "default_density_repro_threshold_per_l")]
     pub density_repro_threshold_per_l: f64,
     /// Density (shrimp per litre) at which the density factor reaches 50%
     /// of its unpenalised value (half-suppression point).
-    #[serde(default = "default_density_repro_half_suppression_per_l")]
     pub density_repro_half_suppression_per_l: f64,
     /// TAN concentration (mg N/L) above which reproduction is suppressed.
-    #[serde(default = "default_tan_repro_threshold_mg_n_per_l")]
     pub tan_repro_threshold_mg_n_per_l: f64,
     /// TAN concentration (mg N/L) at which the reproduction TAN curve reaches
     /// its fixed minimum factor. The default preserves the legacy
     /// `excess / (threshold * 2.0)` decline span after suppression begins.
-    #[serde(default = "default_tan_repro_full_suppression_mg_n_per_l")]
     pub tan_repro_full_suppression_mg_n_per_l: f64,
     /// NO2 concentration (mg N/L) above which reproduction is suppressed.
-    #[serde(default = "default_no2_repro_threshold_mg_n_per_l")]
     pub no2_repro_threshold_mg_n_per_l: f64,
     /// NO2 concentration (mg N/L) at which the reproduction nitrite curve
     /// reaches its fixed minimum factor. The default preserves the legacy
     /// `excess / (threshold * 2.0)` decline span after suppression begins.
-    #[serde(default = "default_no2_repro_full_suppression_mg_n_per_l")]
     pub no2_repro_full_suppression_mg_n_per_l: f64,
     /// Temperature swing (°C per day) that begins to trigger egg dropping
     /// in berried females.
-    #[serde(default = "default_egg_drop_temp_swing_c")]
     pub egg_drop_temp_swing_c: f64,
     /// Instability index threshold above which egg dropping can occur.
-    #[serde(default = "default_egg_drop_instability_threshold")]
     pub egg_drop_instability_threshold: f64,
     /// Maximum daily egg-drop probability even under severe instability.
-    #[serde(default = "default_egg_drop_max_probability")]
     pub egg_drop_max_probability: f64,
     /// Dissolved-oxygen reference used to normalize hatch success during egg
     /// development.
-    #[serde(default = "default_egg_oxygen_reference_mg_l")]
     pub egg_oxygen_reference_mg_l: f64,
     /// EMA smoothing factor applied when reproductive readiness moves toward
     /// today's target.
-    #[serde(default = "default_reproductive_readiness_smoothing")]
     pub reproductive_readiness_smoothing: f64,
     /// Adult condition threshold for full support of today's readiness target.
     /// It tapers toward half support at `min_clutch_condition`.
     /// The stored name is retained for save and preset compatibility.
-    #[serde(default = "default_full_clutch_condition_threshold")]
     pub full_clutch_condition_threshold: f64,
     /// Temperature swing (°C per day) that contributes a full unit of
     /// instability pressure.
-    #[serde(default = "default_instability_temp_swing_c")]
     pub instability_temp_swing_c: f64,
     /// pH swing per day that contributes a full unit of instability pressure.
-    #[serde(default = "default_instability_ph_swing")]
     pub instability_ph_swing: f64,
     /// GH swing (°dGH per day) that contributes a full unit of instability pressure.
-    #[serde(default = "default_instability_gh_swing_d")]
     pub instability_gh_swing_d: f64,
     /// Dissolved oxygen swing (mg/L per day) that contributes a full unit of
     /// instability pressure.
-    #[serde(default = "default_instability_do_swing_mg_l")]
     pub instability_do_swing_mg_l: f64,
     /// Smoothing applied when instability is rising.
-    #[serde(default = "default_instability_rise_smoothing")]
     pub instability_rise_smoothing: f64,
     /// Smoothing applied when instability is decaying.
-    #[serde(default = "default_instability_decay_smoothing")]
     pub instability_decay_smoothing: f64,
 }
 
@@ -549,7 +444,6 @@ pub struct StabilityTracker {
     pub prev_ph: f64,
     pub prev_gh_d: f64,
     pub prev_do_mg_l: f64,
-    #[serde(default)]
     pub last_temp_swing_c: f64,
     pub instability_index: f64,
 }
@@ -613,7 +507,7 @@ impl AlgaeState {
 
     /// Distribute the lumped periphyton biomass into habitat pools using
     /// light-exposure-weighted fractions from the habitat registry.
-    /// Called during migration or when per-habitat pools are empty.
+    /// Called when per-habitat pools are empty.
     pub fn distribute_periphyton_to_habitats(&mut self, registry: &[super::habitat::HabitatEntry]) {
         let total = self.periphyton_biomass_g;
         self.periphyton_by_habitat =
@@ -666,7 +560,7 @@ impl MicrobeState {
 
     /// Distribute the lumped decomposer biomass into habitat pools using
     /// flow+oxygen-weighted fractions from the habitat registry.
-    /// Called during migration or when per-habitat pools are empty.
+    /// Called when per-habitat pools are empty.
     pub fn distribute_decomposer_to_habitats(&mut self, registry: &[super::habitat::HabitatEntry]) {
         let total = self.decomposer_biomass_g;
         self.decomposer_by_habitat =
@@ -1445,29 +1339,6 @@ impl AnimalState {
                 self.hatch_success_carry = 0.0;
             }
         }
-    }
-
-    /// Repairs egg cohort bookkeeping for load/migration boundaries so clutch
-    /// cohorts line up with the serialized `berried_females_count`.
-    pub fn repair_egg_cohort_counts_for_load(&mut self) {
-        let cohort_total = self.egg_cohort_count_total();
-        if cohort_total > self.berried_females_count {
-            trim_egg_cohorts(
-                &mut self.egg_cohorts,
-                cohort_total - self.berried_females_count,
-            );
-        } else if cohort_total < self.berried_females_count {
-            let progress_days = self
-                .egg_cohorts
-                .iter()
-                .map(|cohort| cohort.progress_days)
-                .fold(self.egg_progress_days.max(0.0), f64::max);
-            self.egg_cohorts.push(EggCohort {
-                count: self.berried_females_count - cohort_total,
-                progress_days,
-            });
-        }
-        self.sync_egg_progress_from_cohorts();
     }
 
     /// Derives `egg_progress_days` from the most-advanced cohort for display.

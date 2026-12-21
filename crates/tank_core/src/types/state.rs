@@ -34,7 +34,6 @@ pub struct TankState {
     pub animal: AnimalState,
     pub detritus: DetritusState,
     pub event_log: Vec<SimEvent>,
-    #[serde(default)]
     pub last_event_day: BTreeMap<String, u32>,
     pub rng: SimRng,
     /// Runtime-resolved source-water catalog keyed by preset id.
@@ -42,20 +41,16 @@ pub struct TankState {
     /// Runtime-resolved process parameters for heat transfer and chemistry systems.
     pub process_params: ProcessParams,
     /// Materialized shrimp species parameters for deterministic save/load.
-    #[serde(default)]
     pub shrimp_params: ShrimpRuntimeParams,
     /// Tracks recent chemistry swings for shrimp stress.
-    #[serde(default)]
     pub stability_tracker: StabilityTracker,
     /// Derived serialized habitat registry: colonizable areas and exposure
     /// modifiers for each ecological zone. Refresh whenever geometry,
     /// hardware, substrate, filter state, or plant state changes.
-    #[serde(default)]
     pub habitat_registry: Vec<HabitatEntry>,
     /// Cumulative nitrogen permanently removed from the system as N₂ gas
     /// via denitrification (mg N). This is an explicit export pathway in
     /// the nitrogen budget — not recycled, not unexplained loss.
-    #[serde(default)]
     pub cumulative_n2_export_mg_n: f64,
 }
 

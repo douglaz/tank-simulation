@@ -2,12 +2,6 @@ use serde::{Deserialize, Serialize};
 
 use super::TankGeometry;
 
-const UNCOMPUTED_O2_PENETRATION_DEPTH_CM: f64 = -1.0;
-
-fn default_uncomputed_o2_penetration_depth_cm() -> f64 {
-    UNCOMPUTED_O2_PENETRATION_DEPTH_CM
-}
-
 /// Canonical redox zones within the substrate bed.
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
 pub enum SubstrateZone {
@@ -90,15 +84,13 @@ pub struct SubstrateLayerState {
     pub grazing_surface_index: f64,
     /// Void fraction of the substrate bed (0–1). Controls pore water volume
     /// and O₂ diffusion tortuosity. Falls back to `kind.default_porosity()`
-    /// when deserialized as 0 from legacy saves.
-    #[serde(default)]
+    /// when the state specifies zero.
     pub porosity: f64,
     /// Dynamic O₂ penetration boundary depth (cm below the substrate
     /// surface) computed each tick from the Bouldin (1968) steady-state
     /// diffusion model. The same shared stack boundary is serialized onto
     /// each layer so save/load can round-trip the zone state without a
     /// separate top-level substrate-zone payload.
-    #[serde(default = "default_uncomputed_o2_penetration_depth_cm")]
     pub o2_penetration_depth_cm: f64,
 }
 
@@ -112,7 +104,7 @@ impl SubstrateLayerState {
     }
 
     /// Resolved porosity, falling back to the substrate kind default when the
-    /// serialized value is zero or invalid (legacy saves).
+    /// state specifies zero or an invalid value.
     pub fn resolved_porosity(&self) -> f64 {
         if self.porosity.is_finite() && self.porosity > 0.0 {
             self.porosity.min(1.0)
@@ -134,8 +126,8 @@ impl SubstrateLayerState {
     }
 
     /// O₂ penetration depth resolved against the total stacked substrate
-    /// depth. Legacy/uncomputed payloads deserialize as a negative sentinel
-    /// and resolve to full-depth penetration until the next zone update.
+    /// depth. A negative boundary resolves to full-depth penetration until
+    /// the next zone update.
     pub fn resolved_o2_penetration_depth_cm(&self, total_substrate_depth_cm: f64) -> f64 {
         let total_depth_cm = total_substrate_depth_cm.max(0.0);
         if self.has_computed_o2_penetration_depth() {
@@ -396,7 +388,7 @@ mod tests {
     #[test]
     fn negative_penetration_depth_uses_the_uncomputed_sentinel() {
         let layer = SubstrateLayerState {
-            o2_penetration_depth_cm: UNCOMPUTED_O2_PENETRATION_DEPTH_CM,
+            o2_penetration_depth_cm: -1.0,
             ..SubstrateLayerState::default()
         };
 

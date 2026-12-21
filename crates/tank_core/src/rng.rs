@@ -20,7 +20,7 @@ struct SimRngRepr {
 
 impl SimRng {
     // Mortality and egg loss may each draw once per shrimp. Reserve
-    // headroom for legacy draws regardless of the recorded simulation day.
+    // headroom for saved draw counts regardless of the recorded simulation day.
     const DRAWS_PER_DAY: u64 = crate::MAX_SHRIMP as u64 * 3;
 
     pub(crate) const fn max_draws_at_day(day: u32) -> u64 {

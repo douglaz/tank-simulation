@@ -174,60 +174,6 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn schema_15_load_exposes_phosphorus_and_preserves_gram_views() {
-        let mut state = tank_scenarios::seeded_state(SimSeed(710), "medium_planted").unwrap();
-        state.animal.adult.count = 10;
-        state.animal.adult.reserve = tank_core::OrganicMass::from_grams(0.5, 0.16);
-        state.detritus.particulate_organics = tank_core::OrganicMass::from_grams(1.0, 0.16);
-        let mut engine = Engine::from_parts(state, vec![]);
-        engine.enable_budget_tracking();
-        let router = build_router(AppState::new(engine).unwrap());
-        let mut legacy = request(&router, "/save", None, StatusCode::OK).await;
-        legacy["schema_version"] = json!(15);
-        for guild in [
-            "ammonia_oxidizer_biomass_g",
-            "nitrite_oxidizer_biomass_g",
-            "comammox_biomass_g",
-        ] {
-            legacy["state"]["microbe"][guild] = 0.0.into();
-        }
-        legacy["state"]["process_params"]
-            .as_object_mut()
-            .unwrap()
-            .remove("feed_phosphorus_mg_per_g");
-        legacy["state"]["shrimp_params"]
-            .as_object_mut()
-            .unwrap()
-            .remove("body_phosphorus_mg_per_g_wet_mass");
-        request(&router, "/load", Some(legacy), StatusCode::OK).await;
-        let state = request(&router, "/state", None, StatusCode::OK).await;
-        assert_eq!(
-            state["detritus"]["particulate_organics_g_total"],
-            json!(1.0)
-        );
-        assert_eq!(state["animal"]["adult"]["reserve_g"], json!(0.5));
-        assert_eq!(
-            state["detritus"]["particulate_organics"]["p_mg"],
-            json!(13.8)
-        );
-        assert!(
-            state["animal"]["adult"]["reserve"]["p_mg"]
-                .as_f64()
-                .unwrap()
-                > 4.99
-        );
-        let save = request(&router, "/save", None, StatusCode::OK).await;
-        assert_eq!(save["schema_version"], json!(tank_core::SCHEMA_VERSION));
-        request(
-            &router,
-            "/time/step",
-            Some(json!({"hours":1})),
-            StatusCode::OK,
-        )
-        .await;
-    }
-
-    #[tokio::test]
     async fn seeded_http_save_load_replays_across_midnight() {
         let state = tank_scenarios::seeded_state(SimSeed(707), "medium_planted").unwrap();
         let app = AppState::new(Engine::from_parts(state, vec![])).unwrap();
@@ -329,11 +275,6 @@ mod tests {
             ),
             ("/schema_version", json!(1), "too old"),
             ("/schema_version", json!(u64::MAX), "newer"),
-            (
-                "/schema_version",
-                json!(2),
-                "Open the save with the build that created it",
-            ),
             (
                 "/state/process_params",
                 json!(null),

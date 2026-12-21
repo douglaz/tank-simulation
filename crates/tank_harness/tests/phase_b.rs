@@ -1,9 +1,8 @@
-//! Compare the current calibration and the preserved Phase A save fixture.
+//! Compare the current calibration with the recorded Phase B observations.
 use serde_json::Value;
 use tank_core::{
     budget_helpers::{step_and_inspect, Element},
-    phosphorus_budget_components, Engine, PlayerAction, SaveFile, SimError, SimSeed,
-    SimulationEngine,
+    phosphorus_budget_components, Engine, PlayerAction, SimError, SimSeed, SimulationEngine,
 };
 
 fn close(a: f64, b: f64, path: &str) {
@@ -105,89 +104,4 @@ fn normalize_report_metadata(value: &mut Value) {
         Value::Array(items) => items.iter_mut().for_each(normalize_report_metadata),
         _ => {}
     }
-}
-
-fn compare_state(base: &Value, actual: &Value, path: &str) {
-    match (base, actual) {
-        (Value::Object(a), Value::Object(b)) => {
-            assert_eq!(a.len(), b.len(), "{path}");
-            for (key, v) in a {
-                compare_state(v, &b[key], &format!("{path}/{key}"));
-            }
-        }
-        (Value::Array(a), Value::Array(b)) => {
-            assert_eq!(a.len(), b.len(), "{path}");
-            for (i, (x, y)) in a.iter().zip(b).enumerate() {
-                compare_state(x, y, &format!("{path}/{i}"));
-            }
-        }
-        (Value::Number(a), Value::Number(b)) if a.is_f64() && b.is_f64() => {
-            close(a.as_f64().unwrap(), b.as_f64().unwrap(), path)
-        }
-        _ => assert_eq!(base, actual, "{path}"),
-    }
-}
-
-#[test]
-fn legacy_state_matches_phase_a_base() {
-    // Seed 7315, medium_planted after 72 h, six scalar pools and saved N:C 0.37.
-    let input = include_str!("fixtures/phase_a/legacy.json");
-    let mut expected: Value =
-        serde_json::from_str(include_str!("fixtures/phase_a/loaded.json")).unwrap();
-    let without_nitrifiers = |state: &mut Value| {
-        for guild in [
-            "ammonia_oxidizer_biomass_g",
-            "nitrite_oxidizer_biomass_g",
-            "comammox_biomass_g",
-        ] {
-            state["microbe"][guild] = 0.0.into();
-        }
-    };
-    without_nitrifiers(&mut expected);
-    for from_schema in [14, 15] {
-        let mut original: Value = serde_json::from_str(input).unwrap();
-        if from_schema == 15 {
-            original["schema_version"] = 15.into();
-            original["state"] = expected.clone();
-        }
-        without_nitrifiers(&mut original["state"]);
-        let mut engine = SaveFile::from_value(original)
-            .unwrap()
-            .into_engine()
-            .unwrap();
-        let mut actual = serde_json::to_value(engine.full_state()).unwrap();
-        assert_eq!(actual["animal"]["hourly_cold_stress_accum"], 0.0);
-        actual["animal"]
-            .as_object_mut()
-            .unwrap()
-            .remove("hourly_cold_stress_accum");
-        actual["process_params"]
-            .as_object_mut()
-            .unwrap()
-            .remove("feed_phosphorus_mg_per_g");
-        actual["shrimp_params"]
-            .as_object_mut()
-            .unwrap()
-            .remove("body_phosphorus_mg_per_g_wet_mass");
-        actual["detritus"]["particulate_organics"]["p_mg"] = 0.0.into();
-        for stage in ["adult", "sub_adult", "juvenile"] {
-            actual["animal"][stage]["reserve"]["p_mg"] = 0.0.into();
-        }
-        actual["water"]["ph"] = expected["water"]["ph"].clone();
-        actual["water"]["bicarbonate_mg_total"] = expected["water"]["bicarbonate_mg_total"].clone();
-        compare_state(&expected, &actual, "state");
-        engine.enable_budget_tracking();
-        engine.step_hours(1).unwrap();
-        assert_eq!(engine.budget_ledger().unwrap().ticks.len(), 1);
-    }
-    let mut original: Value = serde_json::from_str(input).unwrap();
-    without_nitrifiers(&mut original["state"]);
-    let engine = SaveFile::from_value(original.clone())
-        .unwrap()
-        .into_engine()
-        .unwrap();
-    assert_eq!(
-        serde_json::to_value(engine.queued_actions()).unwrap(),
-        original["queued_actions"]
-    );
 }

@@ -111,8 +111,6 @@ pub enum SimError {
          re-create this save with a newer version of the application"
     )]
     SchemaVersionTooOld { actual: u32, min_supported: u32 },
-    #[error("save migration {from} -> {to} failed: {message}")]
-    SchemaMigration { from: u32, to: u32, message: String },
     #[error("serialization error: {0}")]
     Serialization(String),
     #[error("deserialization error: {0}")]
