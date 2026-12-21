@@ -179,25 +179,16 @@ fn water_change_0_percent_is_noop() -> Result<(), tank_core::SimError> {
     let state = state_with_ro_like(SimSeed(200));
     let mut engine = Engine::from_parts(state, vec![]);
 
-    let before = engine.full_state().water.clone();
-
+    let mut control = engine.clone();
+    control.step_hours(1)?;
     engine.apply_action(PlayerAction::WaterChangePercent {
         percent: 0.0,
         source_profile_id: "ro_like".to_string(),
     })?;
     engine.step_hours(1)?;
 
-    let after = &engine.full_state().water;
-
-    // Chemistry should be unchanged (temperature may shift from ambient model)
-    assert!(
-        (after.calcium_mg_total - before.calcium_mg_total).abs() < f64::EPSILON,
-        "0% water change should not change calcium"
-    );
-    assert!(
-        (after.alkalinity_meq_total - before.alkalinity_meq_total).abs() < f64::EPSILON,
-        "0% water change should not change alkalinity"
-    );
+    // Compare to the same hour of chemistry without a water change.
+    assert_eq!(engine.full_state().water, control.full_state().water);
 
     Ok(())
 }

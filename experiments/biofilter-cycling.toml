@@ -36,9 +36,15 @@ metric = "peak_nitrite_mg_n_per_l"
 
 [[metrics]]
 metric = "nitrite_clearance_day"
+# The first weekly dilution must not masquerade as clearance.
+expected = [35.0, 63.0]
 
 [[metrics]]
 metric = "final_nitrate_mg_n_per_l"
 
 [[metrics]]
 metric = "final_alkalinity_meq_per_l"
+
+[[metrics]]
+metric = "max_budget_residual_mg"
+expected = [0.0, 0.000001]

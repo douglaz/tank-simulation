@@ -2,8 +2,9 @@ use std::collections::BTreeMap;
 
 use crate::types::{
     concentration_from_total, find_habitat, live_biomass_carbon_mg, live_biomass_nitrogen_mg,
-    HabitatKind, TankState, ADULT_SHRIMP_BIOMASS_G, DENITRIFICATION_ALK_MEQ_PER_MG_N,
-    JUVENILE_SHRIMP_BIOMASS_G, MICROBE_P_MG_PER_G_BIOMASS, SUB_ADULT_SHRIMP_BIOMASS_G,
+    HabitatKind, ProcessParams, TankState, ADULT_SHRIMP_BIOMASS_G,
+    DENITRIFICATION_ALK_MEQ_PER_MG_N, JUVENILE_SHRIMP_BIOMASS_G, MICROBE_P_MG_PER_G_BIOMASS,
+    SUB_ADULT_SHRIMP_BIOMASS_G,
 };
 
 const SMALL_NEGATIVE_ROUNDING_TOLERANCE_MG: f64 = 1e-9;
@@ -123,13 +124,49 @@ pub fn step_nitrogen_cycle(state: &mut TankState) -> NitrogenCycleOutput {
         return NitrogenCycleOutput::default();
     }
 
-    let pp = state.process_params.clone();
+    // Subdivide the cascade, keeping temperature, pH and habitat exposure
+    // fixed until their next scheduled refresh. Report a single hourly flux.
+    const SUBSTEPS: usize = 4;
+    const DT_H: f64 = 1.0 / SUBSTEPS as f64;
+
+    let mut pp = state.process_params.clone();
+    // Particle parameters are hourly fractions. Compound the retained
+    // fraction after trapping, including the zero and complete transfer limits.
+    let fraction = |f: f64| -((-safe_rate(f).min(1.0)).ln_1p() * DT_H).exp_m1();
+    let trapping_factor =
+        1.0 - (0.5 * state.avg_substrate_index(|layer| layer.detritus_trapping_index));
+    let leach = fraction(pp.feed_leach_rate_per_hour * trapping_factor);
+    let dissolve = fraction(pp.fine_detritus_dissolution_rate_per_hour);
+
+    // Kinetic maxima and decay rates scale with elapsed time. Comammox
+    // inherits the AOB time scale through its dimensionless multiplier.
+    pp.decomposer_vmax_per_hour *= DT_H;
+    pp.aob_vmax_mg_n_per_g_per_hour *= DT_H;
+    pp.nob_vmax_mg_n_per_g_per_hour *= DT_H;
+    pp.denitrification_vmax_mg_n_per_l_per_hour *= DT_H;
+    pp.decomposer_decay_rate_per_hour *= DT_H;
+    pp.aob_decay_rate_per_hour *= DT_H;
+    pp.nob_decay_rate_per_hour *= DT_H;
+    pp.comammox_decay_rate_per_hour *= DT_H;
+
+    let mut output = NitrogenCycleOutput::default();
+    for _ in 0..SUBSTEPS {
+        nitrogen_substep(state, &pp, volume_l, leach, dissolve, &mut output);
+    }
+    output
+}
+
+fn nitrogen_substep(
+    state: &mut TankState,
+    pp: &ProcessParams,
+    volume_l: f64,
+    leach_rate: f64,
+    diss_rate: f64,
+    output: &mut NitrogenCycleOutput,
+) {
     let n_to_c = crate::MICROBE_N_TO_C_RATIO;
 
     // ---- 1. Feed leaching: particulate -> fine detritus ----
-    let trapping_factor =
-        1.0 - (0.5 * state.avg_substrate_index(|layer| layer.detritus_trapping_index));
-    let leach_rate = safe_rate(pp.feed_leach_rate_per_hour * trapping_factor);
     let leached = state
         .detritus
         .particulate_organics
@@ -137,7 +174,6 @@ pub fn step_nitrogen_cycle(state: &mut TankState) -> NitrogenCycleOutput {
     state.detritus.fine_detritus += leached;
 
     // ---- 2. Fine detritus dissolution: fine detritus -> dissolved organic pools ----
-    let diss_rate = safe_rate(pp.fine_detritus_dissolution_rate_per_hour);
     let dissolved = state.detritus.fine_detritus.take_fraction(diss_rate);
     let doc_mg = dissolved.c_mg;
     let don_mg = dissolved.n_mg;
@@ -618,19 +654,17 @@ pub fn step_nitrogen_cycle(state: &mut TankState) -> NitrogenCycleOutput {
     // Nitrifier growth consumes DIC for assimilatory uptake, while the broader
     // chemistry model still omits a more detailed inorganic-carbon coupling.
 
-    NitrogenCycleOutput {
-        do_floor_debt_mg,
-        oxygen_consumed_mg: aob_o2_cost + comammox_o2_cost + nob_o2_cost,
-        nitrate_produced_mg_n,
-        tan_oxidized_mg,
-        alkalinity_consumed_meq,
-        alkalinity_produced_meq,
-        denitrification_n2_export_mg_n,
-        denitrification_doc_consumed_mg_c,
-        aob_n_oxidized_mg: aob_step.oxidized_n_mg,
-        nob_n_oxidized_mg: nob_step.oxidized_n_mg,
-        comammox_n_oxidized_mg: comammox_step.oxidized_n_mg,
-    }
+    output.do_floor_debt_mg += do_floor_debt_mg;
+    output.oxygen_consumed_mg += aob_o2_cost + comammox_o2_cost + nob_o2_cost;
+    output.nitrate_produced_mg_n += nitrate_produced_mg_n;
+    output.tan_oxidized_mg += tan_oxidized_mg;
+    output.alkalinity_consumed_meq += alkalinity_consumed_meq;
+    output.alkalinity_produced_meq += alkalinity_produced_meq;
+    output.denitrification_n2_export_mg_n += denitrification_n2_export_mg_n;
+    output.denitrification_doc_consumed_mg_c += denitrification_doc_consumed_mg_c;
+    output.aob_n_oxidized_mg += aob_step.oxidized_n_mg;
+    output.nob_n_oxidized_mg += nob_step.oxidized_n_mg;
+    output.comammox_n_oxidized_mg += comammox_step.oxidized_n_mg;
 }
 
 fn constrained_live_growth_g(

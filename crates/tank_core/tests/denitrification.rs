@@ -79,7 +79,7 @@ fn denitrifying_state(seed: SimSeed) -> TankState {
 
 /// Build a long-horizon nitrate-rich setup that contrasts an active planted
 /// bed with mature denitrification against a shallow fully oxic control while
-/// keeping the water-column chemistry and DOC supply fixed.
+/// keeping the initial water-column inventories and DOC supply fixed.
 fn long_horizon_denitrification_state(seed: SimSeed, active_denitrification: bool) -> TankState {
     let mut state = TankState::new(seed);
     let vol = state.water_volume_l();
@@ -127,7 +127,7 @@ fn long_horizon_denitrification_state(seed: SimSeed, active_denitrification: boo
     state.microbe.nitrite_oxidizer_biomass_g = 0.0;
     state.microbe.comammox_biomass_g = 0.0;
     state.microbe.denitrifier_activity_index = if active_denitrification { 1.0 } else { 0.0 };
-    state.microbe.decomposer_biomass_g = 2.0;
+    state.microbe.set_decomposer_total(2.0);
     state.filter_state.biofilter_maturity_index = 0.0;
 
     state
@@ -584,28 +584,37 @@ fn test_denitrification_reduces_nitrate_accumulation() -> Result<(), Box<dyn std
     let with_denit = long_horizon_denitrification_state(SimSeed(60), true);
     let without_denit = long_horizon_denitrification_state(SimSeed(60), false);
 
+    assert_eq!(
+        total_nitrogen_mg(&with_denit),
+        total_nitrogen_mg(&without_denit)
+    );
     let run_case = |mut state: TankState| {
+        let initial = total_nitrogen_mg(&state);
         for _ in 0..500 {
             tank_core::systems::substrate::step_substrate_zones(&mut state);
             let _ = step_nitrogen_cycle(&mut state);
         }
+        assert!((total_nitrogen_mg(&state) - initial).abs() < 1e-6);
         state
     };
 
     let final_with = run_case(with_denit);
     let final_without = run_case(without_denit);
 
+    // The beds displace different volumes. Compare mass at equal initial N.
+    assert!(final_with.water.nitrate_mg_n_total < final_without.water.nitrate_mg_n_total);
     let no3_with = final_with.nitrate_mg_n_per_l();
     let no3_without = final_without.nitrate_mg_n_per_l();
-    let total_n_with = total_nitrogen_mg(&final_with);
-    let total_n_without = total_nitrogen_mg(&final_without);
+    let retained_with = total_nitrogen_mg(&final_with) - final_with.cumulative_n2_export_mg_n;
+    let retained_without =
+        total_nitrogen_mg(&final_without) - final_without.cumulative_n2_export_mg_n;
     let export_with = final_with.cumulative_n2_export_mg_n;
     let export_without = final_without.cumulative_n2_export_mg_n;
 
     assert!(
-        total_n_with < total_n_without,
-        "Active denitrification should finish with lower total nitrogen: \
-         with_denit={total_n_with:.4} mg, without_denit={total_n_without:.4} mg"
+        retained_with < retained_without,
+        "Active denitrification should finish with lower retained nitrogen: \
+         with_denit={retained_with:.4} mg, without_denit={retained_without:.4} mg"
     );
 
     assert!(

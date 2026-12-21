@@ -155,3 +155,12 @@ recycling, imports, exports, clutch funding and stage transitions. Debug builds
 enable tracking by default. The calibration harness
 enables it for its scenarios and release builds can opt in with
 `TANK_BUDGET_GUARD=1`.
+
+## Within-hour integration
+
+The cascade in sections 2–5 runs in four quarter-hour steps. A particle
+fraction f transfers `1 − (1 − f)^(1/4)` per step. Apply trapping before
+this conversion. Each step spends the remaining oxygen and alkalinity
+budget and credits its own production. Hourly traces sum these transfers.
+The O₂ exchange in section 7 closes `1 − exp(−k × 1 h)` of the saturation
+gap after nitrification. See [timestep comparisons](REALISM_M5.md).

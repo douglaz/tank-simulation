@@ -19,6 +19,8 @@ fn chemistry_state(seed: SimSeed, hour_of_day: u8) -> TankState {
     // Zero K_LA to isolate biological DIC effects from atmospheric CO2
     // gas exchange, which would otherwise dominate the respiration rate.
     state.process_params = ProcessParams {
+        // Prevent same-hour ammonification of decayed biomass.
+        decomposer_vmax_per_hour: 0.0,
         respiration_dic_rate_mg_c_per_g_per_hour: 0.20,
         photosynthesis_dic_rate_mg_c_per_g_per_hour: 0.35,
         reaeration_kla_base: 0.0,
@@ -454,6 +456,7 @@ fn carbonate_boundary_residual_reported() -> Result<(), tank_core::SimError> {
         s.process_params.reaeration_kla_base = 0.0;
         s.process_params.aeration_kla_boost = 0.0;
         s.hardware.filter.enabled = false;
+        s.process_params.decomposer_vmax_per_hour = 0.0;
         s.process_params.respiration_dic_rate_mg_c_per_g_per_hour = 0.0;
         s.process_params.photosynthesis_dic_rate_mg_c_per_g_per_hour = 0.0;
         // Cross midnight to exercise the other carbonate solves in this tick.

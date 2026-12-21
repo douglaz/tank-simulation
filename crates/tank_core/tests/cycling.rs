@@ -503,7 +503,11 @@ fn decomposer_monod_uses_concentration_instead_of_total_mass() {
         state.geometry.fill_height_cm = fill_height_cm;
         state.substrate_layers.clear();
         let volume_l = state.water_volume_l();
-        state.microbe.set_decomposer_total(0.5);
+        // Match biomass per liter so depletion leaves the same concentration
+        // for the next substep. Isolate uptake from growth and decay.
+        state.microbe.set_decomposer_total(0.05 * volume_l);
+        state.process_params.decomposer_growth_yield = 0.0;
+        state.process_params.decomposer_decay_rate_per_hour = 0.0;
         state.microbe.ammonia_oxidizer_biomass_g = 0.0;
         state.microbe.nitrite_oxidizer_biomass_g = 0.0;
         state.microbe.comammox_biomass_g = 0.0;
@@ -520,25 +524,12 @@ fn decomposer_monod_uses_concentration_instead_of_total_mass() {
 
     let mut shallow = build_state(10.0);
     let mut deep = build_state(20.0);
-    let shallow_doc_before = shallow.water.dissolved_organic_carbon_mg_c_total;
-    let deep_doc_before = deep.water.dissolved_organic_carbon_mg_c_total;
-
     step_nitrogen_cycle(&mut shallow);
     step_nitrogen_cycle(&mut deep);
 
-    let shallow_doc_consumed =
-        shallow_doc_before - shallow.water.dissolved_organic_carbon_mg_c_total;
-    let deep_doc_consumed = deep_doc_before - deep.water.dissolved_organic_carbon_mg_c_total;
-
-    assert!(
-        (shallow_doc_consumed - deep_doc_consumed).abs() <= 1e-9,
-        "Same DOC/DO concentrations should yield the same decomposer uptake regardless of tank volume: shallow={shallow_doc_consumed}, deep={deep_doc_consumed}"
-    );
-    assert!(
-        (shallow.water.ammonia_total_mg_n_total - deep.water.ammonia_total_mg_n_total).abs()
-            <= 1e-9,
-        "Same DOC/DO concentrations should yield the same TAN production regardless of tank volume"
-    );
+    assert!(shallow.doc_mg_c_per_l() < 4.0 && shallow.tan_mg_n_per_l() > 0.0);
+    assert!((shallow.doc_mg_c_per_l() - deep.doc_mg_c_per_l()).abs() <= 1e-9);
+    assert!((shallow.tan_mg_n_per_l() - deep.tan_mg_n_per_l()).abs() <= 1e-9);
 }
 
 /// Regression test: all nitrogen kinetics must be tank-size-independent.

@@ -689,8 +689,8 @@ fn test_decomposer_decay_conserved_when_do_zero_and_habitats_uneven(
     ]);
     state.microbe.sync_decomposer_total();
 
-    let expected_decay =
-        state.microbe.decomposer_biomass_g * state.process_params.decomposer_decay_rate_per_hour;
+    let expected_decay = state.microbe.decomposer_biomass_g
+        * (1.0 - (1.0 - state.process_params.decomposer_decay_rate_per_hour / 4.0).powi(4));
     let doc_before = state.water.dissolved_organic_carbon_mg_c_total;
     let don_before = state.water.dissolved_organic_nitrogen_mg_n_total;
     let total_before = state.microbe.decomposer_biomass_g;

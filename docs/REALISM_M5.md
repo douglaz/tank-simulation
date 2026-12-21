@@ -152,3 +152,51 @@ fluxes in both gas solutions gives 8.526, also marginal. Both trials
 were rejected. A future test needs a buffered reference for gas exchange
 during speciation. The [calibration comparison](experiments/calibration-m5.md)
 lists every changed checkpoint and the pathways involved.
+
+### Nitrogen turnover
+
+Repeat leaching through denitrification four times per hour. The fraction
+rule above keeps hourly transfer from an existing particle pool unchanged.
+Fresh fines can dissolve only in the remaining steps, and newly dissolved
+material can enter the next reaction. Microbial rates now see intermediate
+substrate, biomass, buffer and oxygen levels. The hourly trace sums the
+actual fluxes. Temperature, pH and habitat exposures remain fixed within
+this block. No rates, save fields, RNG schedules or action times changed.
+
+In [cycling](experiments/biofilter-cycling.md) configuration 0, seed 42,
+just before the first weekly change at 168 h, nitrite was 0.101578 mg N/L
+originally and 0.101575 after the oxygen change. The 15% dilution drove
+it below 0.1 on day 7.04, before the main peak. With four nitrogen steps
+the pre-change reading is 0.098391 and first clearance moves to day 56.04.
+Eight steps give 0.097860 and the same day. The study guards a broad
+five-to-nine-week window around the refined crossings across all 48 runs.
+This is a regression window for this schedule, never a stocking rule.
+
+With oxygen fixed, the mean absolute shift in clearance across those runs
+falls from 7.96 days (one versus four nitrogen steps) to 0.33 (four
+versus eight). The worst shift still reaches 5 days near a weekly change.
+Peak nitrite differences fall from at most 0.03235 to 0.00539 mg N/L.
+Four steps capture the early crossing correction at half the reaction
+work of eight. The full tank still uses hourly gas and producer updates.
+The final warm-tank minimum DO means at the two higher boosts are 6.6417
+and 6.6657 mg/L.
+
+Across all 196 runs the worst absolute hourly residual falls from
+5.1883e−12 to 5.0775e−12 mg. Individual maxima move at roundoff scale.
+
+| Mass, mg | Original | Oxygen only | Both changes |
+|---|---:|---:|---:|
+| N | 9.095e−13 | 9.095e−13 | 1.137e−12 |
+| C | 5.188e−12 | 5.057e−12 | 5.077e−12 |
+| P | 8.527e−14 | 7.105e−14 | 8.527e−14 |
+| O₂ | 1.616e−13 | 1.528e−13 | 2.771e−13 |
+| O₂ floor debt | 0 | 0 | 0 |
+
+The 1e−6 mg guard and charge stoichiometry are unchanged. The alkalinity
+tests reconcile net oxidation and assimilation over the hour. Denitrification
+tests now compare retained N separately from the ledger including exported
+N₂. Comparing inclusive totals by strict inequality previously tested
+rounding. Other fixture updates compound decay and staged leaching, match
+biomass per liter as DOC depletes, compare a zero exchange against a
+simultaneous control and isolate light, carbonate and nitrite oxidation
+from same-hour ammonification. Calibration bounds and tolerances stay fixed.

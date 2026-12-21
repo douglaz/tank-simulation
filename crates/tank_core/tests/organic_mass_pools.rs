@@ -325,14 +325,26 @@ fn leaching_dissolution_and_mineralization_preserve_mixed_elements() {
     systems::nitrogen_cycle::step_nitrogen_cycle(&mut s);
     closed(&before, &s);
     check_mass(s.detritus.particulate_organics, 10.0, 240.0);
-    check_mass(s.detritus.fine_detritus, 97.5, 240.0);
-    close(s.water.dissolved_organic_nitrogen_mg_n_total, 32.5);
-    close(s.water.dissolved_organic_carbon_mg_c_total, 80.0);
+    // Original fines lose 25%. Feed leached in successive quarters has
+    // four, three, two or one dissolution opportunities respectively.
+    let coarse = 0.5_f64.powf(0.25);
+    let fine = 0.75_f64.powf(0.25);
+    let retained: f64 = (0..4)
+        .map(|i| coarse.powi(i) * (1.0 - coarse) * fine.powi(4 - i))
+        .sum();
+    let n = 90.0 + 20.0 * retained;
+    let c = 60.0 + 480.0 * retained;
+    check_mass(s.detritus.fine_detritus, n, c);
+    close(s.water.dissolved_organic_nitrogen_mg_n_total, 130.0 - n);
+    close(s.water.dissolved_organic_carbon_mg_c_total, 320.0 - c);
     close(
         s.water.phosphate_mg_p_total - before.water.phosphate_mg_p_total,
-        2.5,
+        1.5 + 8.0 * (0.5 - retained),
     );
-    close(s.detritus.dissolved_feed_residue_g_total, 0.1125);
+    close(
+        s.detritus.dissolved_feed_residue_g_total,
+        (450.0 - n - c) / 1000.0,
+    );
 
     s.process_params.feed_leach_rate_per_hour = 0.0;
     s.process_params.fine_detritus_dissolution_rate_per_hour = 0.0;
