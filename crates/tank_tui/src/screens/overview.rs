@@ -29,11 +29,11 @@ pub fn render(frame: &mut Frame<'_>, area: Rect, app: &TuiApp) {
             snapshot.ph, snapshot.do_mg_l, snapshot.do_sat_mg_l
         )),
         Line::from(format!(
-            "TAN {:.3}  NH3 {:.4} mg/L",
+            "TAN {:.3}  NH3 {:.4} mg N/L",
             snapshot.tan_mg_l, snapshot.nh3_mg_l
         )),
         Line::from(format!(
-            "NO2 {:.3}  NO3 {:.3} mg/L",
+            "NO2 {:.3}  NO3 {:.3} mg N/L",
             snapshot.nitrite_mg_l, snapshot.nitrate_mg_l
         )),
     ])
@@ -42,7 +42,7 @@ pub fn render(frame: &mut Frame<'_>, area: Rect, app: &TuiApp) {
 
     let systems = Paragraph::new(vec![
         Line::from(format!(
-            "Volume {:.1} L  DIC {:.2} mg/L",
+            "Volume {:.1} L  DIC {:.2} mg C/L",
             snapshot.water_volume_l, snapshot.dissolved_inorganic_carbon_mg_l
         )),
         Line::from(format!(

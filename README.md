@@ -117,6 +117,84 @@ The API is intended for local control and inspection of a running simulation. Re
 
 The full router is implemented in `crates/tank_api/src/routes.rs`.
 
+Chemistry snapshots report TAN, NH3, nitrite, and nitrate as mg N/L,
+phosphate as mg P/L, dissolved inorganic carbon as mg C/L, and dissolved
+oxygen as mg O₂/L. TDS and conductivity are estimates from the tracked ions.
+
+A feed action accepts up to 100 g. Temperature actions and source profiles
+accept values above 0 °C through 40 °C. The simulation supports up to 10,000
+adult and juvenile shrimp combined.
+
+The current save schema is 4. Schemas 2 and 3 can still load. Water
+temperature, ambient temperature, and heater
+setpoint may be above 40 °C in a save, up to the liquid-water model's
+exclusive 100 °C limit. The oxygen saturation lookup uses its 40 °C endpoint
+above 40 °C. Queued actions must meet current limits, including the 40 °C cap.
+Load and hourly advances check the same model bounds in `tank_core::bounds`.
+Organic and other biomass pools support up to 1,000,000 g per pool. Active
+nitrifier limits are 5,000 g each for AOB and comammox and 2,500 g for NOB,
+converted from the legacy bounds. Load validates pending actions in order.
+A failed advance preserves the state, clock and queue. Schema 2 restores
+missing egg cohorts from the saved berried count
+and defaults untracked plant litter and cold stress to zero. Load drops
+empty cohorts and requires the remaining cohorts to match the berried count,
+with at most one cohort per hour of the species' gestation period.
+
+The clock starts at day 0 and ends at day 36,500, hour 23, about 100 simulated
+years later. Loads beyond that day, advances past the final hour, and new
+actions submitted at the final hour return a clock error. The final hour
+can be saved and loaded.
+
+### Biofilter calibration
+
+Nitrifier pools and JSON snapshot fields use grams of active dry biomass.
+The TUI shows those pools in milligrams. Growth is the realized oxidation
+rate times the yield and the remaining fraction of a shared 6 mg biomass
+capacity, less hourly decay. The capacity is fitted to allow both AOB and
+NOB to grow through the feed-driven peaks. Maturity tracks the fraction of
+capacity occupied. A full filter wipe removes 90% of active nitrifiers,
+leaving residual tank biofilm to recolonize.
+
+| Guild | Fitted Vmax (mg N / g biomass / h) | Yield (g biomass / mg N) | Fitted decay (/h) | Substrate K (mg N total) | Oxygen K (mg O₂ total) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| AOB | 300 | 0.00018 measured | 0.003 | 0.50 | 1.0 |
+| NOB | 480 | 0.00006 measured | 0.0015 | 0.30 | 1.0 |
+| Comammox | 120 | 0.00010 provisional | 0.002 | 0.15 | 1.5 |
+
+The AOB and NOB yields use measured volatile suspended solids as a proxy
+for dry biomass. Measured culture growth and yield imply about 161 and
+388 mg N/(g VSS h) for AOB and NOB, respectively. The fitted rates are
+within the scale of those measurements and the EPA's two-step process
+coefficients. Aerobic NOB lysis has been measured at 0.07/day, compared
+with the fitted 0.036/day loss of active NOB in the tank model.
+[Liu and Wang, 2012](https://doi.org/10.1016/j.watres.2012.08.006)
+[Blackburne et al., 2007](https://doi.org/10.2175/106143007X212139)
+[EPA Nutrient Control Design Manual, §4.5](https://nepis.epa.gov/Exe/ZyPURL.cgi?Dockey=P1008KTD.TXT)
+[Vadivelu et al., 2006](https://pubmed.ncbi.nlm.nih.gov/16673416/)
+
+Comammox oxidizes TAN directly to nitrate. Its fitted Vmax is 40% of AOB's.
+The published culture rate of 14.8 µmol N/(mg protein h) is about 207 mg N/
+(g protein h). That rate is reported on a protein basis. The 120 model
+value and 0.10 g/g N yield are estimates for active dry biomass. The
+culture's 0.84 µM TAN half-saturation corresponds to about 0.13 mg N in
+the 10.8 L nano. The model uses 0.15 mg N. Other K values retain the
+earlier fitted totals. These constants still act on amounts in the tank.
+[Kits et al., 2017](https://doi.org/10.1038/nature23679)
+
+The default inoculum is 0.25 mg AOB, 0.125 mg NOB and 0.05 mg comammox.
+The fishless nano starts with fitted trace amounts of 0.0002, 0.018 and
+0.00003 mg respectively. Its clearance target comes from observed aquarium
+succession over three to eight weeks. [McKnight et al., 2025](https://doi.org/10.1093/ismeco/ycaf212)
+
+Loading schema 2 or 3 multiplies saved Vmax by 200 for AOB and comammox
+and 400 for NOB, and divides the corresponding biomass by the same factor.
+This preserves each guild's starting saturation rate. The earlier
+physical-scale default yields carry forward as recorded. Other legacy
+yields convert with their corresponding pools. The old default NOB and
+comammox decay values move to the calibrated values. Recorded half-saturation
+inputs are retained. The new shared capacity and simultaneous use of available
+TAN and oxygen govern subsequent growth and oxidation.
+
 ## Player actions and simulation controls
 
 The current action model supports:
@@ -155,6 +233,12 @@ Run the full suite with:
 
 ```bash
 cargo test
+```
+
+The extended startup and husbandry sweep covers 180 simulated days per case.
+
+```bash
+nix develop -c cargo test -p tank_core --test scenario_sweep long_scenario_sweep -- --ignored --nocapture
 ```
 
 ## Backlog and planning

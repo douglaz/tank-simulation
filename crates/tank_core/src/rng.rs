@@ -19,6 +19,14 @@ struct SimRngRepr {
 }
 
 impl SimRng {
+    // Daily spawning, hatching and mortality each draw at most once per shrimp.
+    const DRAWS_PER_DAY: u64 = crate::MAX_SHRIMP as u64 * 3;
+    const LEGACY_MAX_DRAWS: u64 = u32::MAX as u64 * Self::DRAWS_PER_DAY;
+
+    pub(crate) const fn max_draws_at_day(day: u32) -> u64 {
+        Self::LEGACY_MAX_DRAWS + day as u64 * Self::DRAWS_PER_DAY
+    }
+
     pub fn new(seed: SimSeed) -> Self {
         let rng = ChaCha8Rng::from_seed(seed_to_bytes(seed));
         Self {
@@ -87,7 +95,7 @@ impl<'de> Deserialize<'de> for SimRng {
         D: Deserializer<'de>,
     {
         let repr = SimRngRepr::deserialize(deserializer)?;
-        if repr.draws > u32::MAX as u64 {
+        if repr.draws > Self::max_draws_at_day(crate::MAX_SIMULATION_DAY) {
             return Err(D::Error::custom("draw count is unexpectedly large"));
         }
         Ok(Self::from_repr(repr))

@@ -54,6 +54,10 @@ fn plant_growth_improves_with_light_and_nutrients() -> Result<(), tank_core::Sim
 #[test]
 fn guild_differentiated_uptake_prefers_expected_pools() -> Result<(), tank_core::SimError> {
     let mut fast_stem_state = base_growth_state(SimSeed(8101));
+    // Supply inorganic N as nitrate so oxidation cannot move it into nitrite
+    // during this comparison of plant uptake routes.
+    fast_stem_state.water.nitrate_mg_n_total += fast_stem_state.water.ammonia_total_mg_n_total;
+    fast_stem_state.water.ammonia_total_mg_n_total = 0.0;
     fast_stem_state.plant_guilds = vec![PlantGuildState {
         guild: PlantGuild::FastStem,
         biomass_g: 5.0,
@@ -200,4 +204,20 @@ fn trim_plants_routes_mass_to_detritus() -> Result<(), tank_core::SimError> {
     assert!((state.detritus.fine_detritus_g_total - 2.5).abs() < 1e-6);
 
     Ok(())
+}
+
+#[test]
+fn trim_litter_releases_the_nutrients_charged_for_plant_growth() {
+    let mut state = TankState::new(SimSeed(42));
+    state.plant_guilds.truncate(1);
+    state.plant_guilds[0].biomass_g = 1.0;
+    state.process_params.fine_detritus_dissolution_rate_per_hour = 1.0;
+    state.process_params.decomposer_vmax_per_hour = 0.0;
+    let mut engine = Engine::from_parts(state, vec![PlayerAction::TrimPlants { fraction: 1.0 }]);
+
+    engine.step_hours(1).unwrap();
+    let water = &engine.full_state().water;
+    assert!((water.dissolved_organic_nitrogen_mg_n_total - 28.0).abs() < 1e-12);
+    assert!((water.phosphate_mg_p_total - 4.0).abs() < 1e-12);
+    assert_eq!(engine.snapshot().total_plant_biomass_g, 0.0);
 }

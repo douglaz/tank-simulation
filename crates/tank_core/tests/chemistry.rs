@@ -113,9 +113,9 @@ fn nitrification_lowers_alkalinity_and_ph() -> Result<(), tank_core::SimError> {
     let mut nitrifying_state = TankState::new(SimSeed(4100));
     let vol = nitrifying_state.geometry.water_volume_l();
     nitrifying_state.water.ammonia_total_mg_n_total = 2.0 * vol; // 2 mg/L TAN
-    nitrifying_state.microbe.ammonia_oxidizer_biomass_g = 0.2;
-    nitrifying_state.microbe.nitrite_oxidizer_biomass_g = 0.15;
-    nitrifying_state.microbe.comammox_biomass_g = 0.03;
+    nitrifying_state.microbe.ammonia_oxidizer_biomass_g = 0.001;
+    nitrifying_state.microbe.nitrite_oxidizer_biomass_g = 0.000375;
+    nitrifying_state.microbe.comammox_biomass_g = 0.00015;
     nitrifying_state.filter_state.biofilter_maturity_index = 0.6;
     nitrifying_state.process_params = ProcessParams::default();
 

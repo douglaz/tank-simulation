@@ -47,6 +47,7 @@ pub fn apply_water_change(state: &mut TankState, percent: f64, source: &SourceWa
 
     // Remove fraction of each dissolved total and suspended biomass
     state.algae.suspended_biomass_g *= retention;
+    state.detritus.dissolved_feed_residue_g_total *= retention;
     state.water.ammonia_total_mg_n_total *= retention;
     state.water.nitrite_mg_n_total *= retention;
     state.water.nitrate_mg_n_total *= retention;
@@ -82,9 +83,15 @@ pub fn apply_water_change(state: &mut TankState, percent: f64, source: &SourceWa
     state.water.chloride_mg_total += source.chloride_mg_per_l * exchanged_l;
     state.water.sulfate_mg_total += source.sulfate_mg_per_l * exchanged_l;
 
-    // Mix temperature proportionally by exchanged volume
-    state.water.temperature_c =
-        state.water.temperature_c * retention + source.temperature_c * fraction;
+    // Interpolate from the nearer endpoint so two positive subnormal
+    // temperatures cannot both round to zero during a fractional exchange.
+    let original = state.water.temperature_c;
+    let replacement = source.temperature_c;
+    state.water.temperature_c = if fraction <= 0.5 {
+        original + (replacement - original) * fraction
+    } else {
+        replacement + (original - replacement) * retention
+    };
 
     // Recompute pH from the new alkalinity/DIC so downstream systems in the
     // same tick (e.g. nitrification) use the post-change value.

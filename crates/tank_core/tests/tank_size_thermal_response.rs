@@ -147,12 +147,12 @@ fn feed_pulse_tan_concentration_scales_with_volume() -> Result<(), tank_core::Si
     // Same maturity so nitrification doesn't dominate the result
     state_10l.filter_state.biofilter_maturity_index = 0.1;
     state_100l.filter_state.biofilter_maturity_index = 0.1;
-    state_10l.microbe.ammonia_oxidizer_biomass_g = 0.01;
-    state_100l.microbe.ammonia_oxidizer_biomass_g = 0.01;
-    state_10l.microbe.nitrite_oxidizer_biomass_g = 0.01;
-    state_100l.microbe.nitrite_oxidizer_biomass_g = 0.01;
-    state_10l.microbe.comammox_biomass_g = 0.001;
-    state_100l.microbe.comammox_biomass_g = 0.001;
+    state_10l.microbe.ammonia_oxidizer_biomass_g = 0.00005;
+    state_100l.microbe.ammonia_oxidizer_biomass_g = 0.00005;
+    state_10l.microbe.nitrite_oxidizer_biomass_g = 0.000025;
+    state_100l.microbe.nitrite_oxidizer_biomass_g = 0.000025;
+    state_10l.microbe.comammox_biomass_g = 0.000005;
+    state_100l.microbe.comammox_biomass_g = 0.000005;
 
     let mut engine_10l = Engine::from_parts(state_10l, vec![]);
     let mut engine_100l = Engine::from_parts(state_100l, vec![]);
@@ -191,4 +191,52 @@ fn feed_pulse_tan_concentration_scales_with_volume() -> Result<(), tank_core::Si
     );
 
     Ok(())
+}
+
+#[test]
+fn passive_heat_exchange_cannot_overshoot_in_a_shallow_tank() {
+    for (size_scale, target_c) in [(0.1, 8.0), (0.01, 1e-20)] {
+        let state = tank_scenarios::seeded_state_with_full_overrides(
+            SimSeed(42),
+            "nano_cycle",
+            tank_scenarios::StartupOverrides {
+                geometry: tank_scenarios::ScenarioGeometryOverrides {
+                    size_scale,
+                    fill_ratio: 0.1,
+                },
+                heater_preset: Some(tank_scenarios::StartupHeaterPreset::Off),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        let mut engine = Engine::from_parts(state, vec![]);
+        engine
+            .apply_action(PlayerAction::ChangeAmbientTemperature { target_c })
+            .unwrap();
+        let initial = engine.snapshot().water_temp_c;
+        let mut previous = initial;
+        for _ in 0..4 {
+            engine.step_hours(1).unwrap();
+            let current = engine.snapshot().water_temp_c;
+            assert!((target_c..=previous).contains(&current));
+            previous = current;
+        }
+        assert!(previous < initial);
+        assert!((previous - target_c).abs() <= target_c * 1e-6);
+    }
+}
+
+#[test]
+fn heater_cannot_round_past_the_largest_recorded_setpoint() {
+    let mut state = TankState::new(SimSeed(42));
+    let setpoint = 100.0_f64.next_down();
+    state.water.temperature_c = 1.5 * (100.0 - setpoint);
+    state.environment.ambient_temp_c = state.water.temperature_c;
+    state.hardware.heater.enabled = true;
+    state.hardware.heater.setpoint_c = setpoint;
+    state.hardware.heater.max_watts = 10_000.0;
+
+    let mut engine = Engine::from_parts(state, vec![]);
+    engine.step_hours(1).unwrap();
+    assert_eq!(engine.full_state().water.temperature_c, setpoint);
 }

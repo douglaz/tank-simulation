@@ -693,6 +693,13 @@ v1 must support:
 
 The agent may simplify by allowing comammox to oxidize TAN directly into nitrate with its own slower but efficient rate curve.
 
+The shipped calibration uses grams of active dry biomass, specific
+oxidation rates in mg N per g biomass per hour, and growth yields in g
+biomass per mg N oxidized. TAN oxidizers share the available substrate,
+oxygen and alkalinity. The growth limit and maturity reference use the same
+shared capacity. See the [biofilter calibration](README.md#biofilter-calibration)
+for parameter values, sources and save migration.
+
 ## 10.3 Ammonia speciation and risk
 
 Total ammonia is not enough. The engine must estimate the unionized fraction.

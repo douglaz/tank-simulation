@@ -36,9 +36,9 @@ fn stocked_scenario(seed: SimSeed, ambient_temp_c: f64) -> TankState {
 
     // Very strong nitrification to prevent any ammonia buildup
     state.microbe.decomposer_biomass_g = 0.3;
-    state.microbe.ammonia_oxidizer_biomass_g = 2.0;
-    state.microbe.nitrite_oxidizer_biomass_g = 1.5;
-    state.microbe.comammox_biomass_g = 0.5;
+    state.microbe.ammonia_oxidizer_biomass_g = 0.01;
+    state.microbe.nitrite_oxidizer_biomass_g = 0.00375;
+    state.microbe.comammox_biomass_g = 0.0025;
     state.filter_state.biofilter_maturity_index = 1.0;
 
     // Very strong aeration to maintain DO at both temperatures

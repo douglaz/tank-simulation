@@ -57,3 +57,27 @@ fn startup_overrides_replace_source_water_profile() {
     assert!((state.water.calcium_mg_total - profile.calcium_mg_per_l * volume_l).abs() < 0.001);
     assert!((state.water.sodium_mg_total - profile.sodium_mg_per_l * volume_l).abs() < 0.001);
 }
+
+#[test]
+fn startup_rejects_unusable_geometry_and_excessive_stock() {
+    for size_scale in [1e-200, 1e200] {
+        assert!(tank_scenarios::seeded_state_with_overrides(
+            tank_core::SimSeed(42),
+            "nano_cycle",
+            tank_scenarios::ScenarioGeometryOverrides {
+                size_scale,
+                fill_ratio: 1.0
+            },
+        )
+        .is_err());
+    }
+    assert!(tank_scenarios::seeded_state_with_full_overrides(
+        tank_core::SimSeed(42),
+        "nano_cycle",
+        tank_scenarios::StartupOverrides {
+            initial_adult_shrimp_count: Some(u32::MAX),
+            ..Default::default()
+        },
+    )
+    .is_err());
+}

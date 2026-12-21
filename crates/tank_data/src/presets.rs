@@ -1,4 +1,5 @@
 use serde::{Deserialize, Serialize};
+use tank_core::{ProcessParams, ShrimpRuntimeParams, SourceWaterProfile};
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct Provenance {
@@ -32,45 +33,12 @@ pub struct SourceWaterPreset {
 }
 
 impl SourceWaterPreset {
-    /// Validates that all chemistry fields are finite and non-negative.
     pub fn validate(&self) -> Result<(), String> {
-        let fields: &[(&str, f64)] = &[
-            ("temperature_c", self.temperature_c),
-            ("ammonia_mg_n_per_l", self.ammonia_mg_n_per_l),
-            ("nitrite_mg_n_per_l", self.nitrite_mg_n_per_l),
-            ("nitrate_mg_n_per_l", self.nitrate_mg_n_per_l),
-            ("phosphate_mg_p_per_l", self.phosphate_mg_p_per_l),
-            ("dic_mg_c_per_l", self.dic_mg_c_per_l),
-            ("doc_mg_c_per_l", self.doc_mg_c_per_l),
-            ("don_mg_n_per_l", self.don_mg_n_per_l),
-            ("alkalinity_meq_per_l", self.alkalinity_meq_per_l),
-            ("calcium_mg_per_l", self.calcium_mg_per_l),
-            ("magnesium_mg_per_l", self.magnesium_mg_per_l),
-            ("sodium_mg_per_l", self.sodium_mg_per_l),
-            ("potassium_mg_per_l", self.potassium_mg_per_l),
-            ("bicarbonate_mg_per_l", self.bicarbonate_mg_per_l),
-            ("chloride_mg_per_l", self.chloride_mg_per_l),
-            ("sulfate_mg_per_l", self.sulfate_mg_per_l),
-        ];
-        for (name, value) in fields {
-            if !value.is_finite() {
-                return Err(format!("field `{name}` must be finite, got {value}"));
-            }
-            if *value < 0.0 {
-                return Err(format!("field `{name}` must be non-negative, got {value}"));
-            }
-        }
-        // Temperature must be strictly positive (0°C is rejected at runtime).
-        if self.temperature_c <= 0.0 {
-            return Err(format!(
-                "field `temperature_c` must be > 0.0, got {}",
-                self.temperature_c
-            ));
-        }
-        Ok(())
+        SourceWaterProfile::from(self)
+            .validate(&self.id)
+            .map_err(|error| error.to_string())
     }
 }
-
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct SubstratePreset {
     pub id: String,
@@ -122,71 +90,12 @@ pub struct ShrimpPreset {
 }
 
 impl ShrimpPreset {
-    /// Validates that all shrimp species parameters are finite, non-negative,
-    /// and logically consistent.
     pub fn validate(&self) -> Result<(), String> {
-        let fields: &[(&str, f64)] = &[
-            ("optimal_temp_min_c", self.optimal_temp_min_c),
-            ("optimal_temp_max_c", self.optimal_temp_max_c),
-            ("gh_min_d", self.gh_min_d),
-            ("gh_max_d", self.gh_max_d),
-            ("base_spawn_rate", self.base_spawn_rate),
-            ("hatch_success_base", self.hatch_success_base),
-            ("juvenile_sensitivity", self.juvenile_sensitivity),
-            (
-                "high_temp_repro_penalty_start_c",
-                self.high_temp_repro_penalty_start_c,
-            ),
-            (
-                "high_temp_repro_penalty_full_c",
-                self.high_temp_repro_penalty_full_c,
-            ),
-        ];
-        for (name, value) in fields {
-            if !value.is_finite() {
-                return Err(format!("field `{name}` must be finite, got {value}"));
-            }
-            if *value < 0.0 {
-                return Err(format!("field `{name}` must be non-negative, got {value}"));
-            }
-        }
-        if self.egg_duration_days == 0 {
-            return Err("egg_duration_days must be > 0".to_string());
-        }
-        if self.optimal_temp_min_c >= self.optimal_temp_max_c {
-            return Err(format!(
-                "optimal_temp_min_c ({}) must be < optimal_temp_max_c ({})",
-                self.optimal_temp_min_c, self.optimal_temp_max_c
-            ));
-        }
-        if self.gh_min_d >= self.gh_max_d {
-            return Err(format!(
-                "gh_min_d ({}) must be < gh_max_d ({})",
-                self.gh_min_d, self.gh_max_d
-            ));
-        }
-        if self.high_temp_repro_penalty_start_c >= self.high_temp_repro_penalty_full_c {
-            return Err(format!(
-                "high_temp_repro_penalty_start_c ({}) must be < high_temp_repro_penalty_full_c ({})",
-                self.high_temp_repro_penalty_start_c, self.high_temp_repro_penalty_full_c
-            ));
-        }
-        if self.base_spawn_rate > 1.0 {
-            return Err(format!(
-                "base_spawn_rate must be <= 1.0, got {}",
-                self.base_spawn_rate
-            ));
-        }
-        if self.hatch_success_base > 1.0 {
-            return Err(format!(
-                "hatch_success_base must be <= 1.0, got {}",
-                self.hatch_success_base
-            ));
-        }
-        Ok(())
+        ShrimpRuntimeParams::from(self)
+            .validate()
+            .map_err(|error| error.to_string())
     }
 }
-
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct ProcessParamsPreset {
     pub id: String,
@@ -359,49 +268,49 @@ fn default_decomposer_decay_rate() -> f64 {
     0.002
 }
 fn default_aob_vmax() -> f64 {
-    1.5
+    ProcessParams::default().aob_vmax_mg_n_per_g_per_hour
 }
 fn default_aob_k_tan() -> f64 {
-    0.5
+    ProcessParams::default().aob_k_tan_mg
 }
 fn default_aob_k_do() -> f64 {
-    1.0
+    ProcessParams::default().aob_k_do_mg
 }
 fn default_aob_growth_yield() -> f64 {
-    0.05
+    ProcessParams::default().aob_growth_yield
 }
 fn default_aob_decay_rate() -> f64 {
-    0.003
+    ProcessParams::default().aob_decay_rate_per_hour
 }
 fn default_nob_vmax() -> f64 {
-    1.2
+    ProcessParams::default().nob_vmax_mg_n_per_g_per_hour
 }
 fn default_nob_k_nitrite() -> f64 {
-    0.3
+    ProcessParams::default().nob_k_nitrite_mg
 }
 fn default_nob_k_do() -> f64 {
-    1.0
+    ProcessParams::default().nob_k_do_mg
 }
 fn default_nob_growth_yield() -> f64 {
-    0.04
+    ProcessParams::default().nob_growth_yield
 }
 fn default_nob_decay_rate() -> f64 {
-    0.003
+    ProcessParams::default().nob_decay_rate_per_hour
 }
 fn default_comammox_vmax_fraction() -> f64 {
-    0.4
+    ProcessParams::default().comammox_vmax_fraction
 }
 fn default_comammox_k_tan() -> f64 {
-    0.8
+    ProcessParams::default().comammox_k_tan_mg
 }
 fn default_comammox_k_do() -> f64 {
-    1.5
+    ProcessParams::default().comammox_k_do_mg
 }
 fn default_comammox_growth_yield() -> f64 {
-    0.03
+    ProcessParams::default().comammox_growth_yield
 }
 fn default_comammox_decay_rate() -> f64 {
-    0.004
+    ProcessParams::default().comammox_decay_rate_per_hour
 }
 fn default_o2_per_mg_n() -> f64 {
     4.57
@@ -531,228 +440,11 @@ fn default_microfauna_shrimp_pressure_threshold() -> f64 {
 
 impl ProcessParamsPreset {
     pub fn validate(&self) -> Result<(), String> {
-        let fields: &[(&str, f64)] = &[
-            (
-                "mineralization_rate_per_day",
-                self.mineralization_rate_per_day,
-            ),
-            ("nitrification_vmax", self.nitrification_vmax),
-            ("reaeration_kla_base", self.reaeration_kla_base),
-            ("aeration_kla_boost", self.aeration_kla_boost),
-            (
-                "background_bod_mg_o2_per_g_biomass_per_hour",
-                self.background_bod_mg_o2_per_g_biomass_per_hour,
-            ),
-            (
-                "plant_photosynthesis_o2_mg_per_g_per_hour",
-                self.plant_photosynthesis_o2_mg_per_g_per_hour,
-            ),
-            ("k_surface_w_per_m2_k", self.k_surface_w_per_m2_k),
-            ("k_wall_w_per_m2_k", self.k_wall_w_per_m2_k),
-            ("feed_leach_rate_per_hour", self.feed_leach_rate_per_hour),
-            (
-                "fine_detritus_dissolution_rate_per_hour",
-                self.fine_detritus_dissolution_rate_per_hour,
-            ),
-            ("feed_n_to_c_ratio", self.feed_n_to_c_ratio),
-            ("decomposer_vmax_per_hour", self.decomposer_vmax_per_hour),
-            ("decomposer_k_doc_mg", self.decomposer_k_doc_mg),
-            ("decomposer_growth_yield", self.decomposer_growth_yield),
-            (
-                "decomposer_decay_rate_per_hour",
-                self.decomposer_decay_rate_per_hour,
-            ),
-            (
-                "aob_vmax_mg_n_per_g_per_hour",
-                self.aob_vmax_mg_n_per_g_per_hour,
-            ),
-            ("aob_k_tan_mg", self.aob_k_tan_mg),
-            ("aob_k_do_mg", self.aob_k_do_mg),
-            ("aob_growth_yield", self.aob_growth_yield),
-            ("aob_decay_rate_per_hour", self.aob_decay_rate_per_hour),
-            (
-                "nob_vmax_mg_n_per_g_per_hour",
-                self.nob_vmax_mg_n_per_g_per_hour,
-            ),
-            ("nob_k_nitrite_mg", self.nob_k_nitrite_mg),
-            ("nob_k_do_mg", self.nob_k_do_mg),
-            ("nob_growth_yield", self.nob_growth_yield),
-            ("nob_decay_rate_per_hour", self.nob_decay_rate_per_hour),
-            ("comammox_vmax_fraction", self.comammox_vmax_fraction),
-            ("comammox_k_tan_mg", self.comammox_k_tan_mg),
-            ("comammox_k_do_mg", self.comammox_k_do_mg),
-            ("comammox_growth_yield", self.comammox_growth_yield),
-            (
-                "comammox_decay_rate_per_hour",
-                self.comammox_decay_rate_per_hour,
-            ),
-            ("o2_per_mg_n_nitrified", self.o2_per_mg_n_nitrified),
-            (
-                "alkalinity_meq_per_mg_n_nitrified",
-                self.alkalinity_meq_per_mg_n_nitrified,
-            ),
-            (
-                "plant_max_growth_rate_fast_stem_per_day",
-                self.plant_max_growth_rate_fast_stem_per_day,
-            ),
-            (
-                "plant_max_growth_rate_root_rosette_per_day",
-                self.plant_max_growth_rate_root_rosette_per_day,
-            ),
-            (
-                "plant_respiration_fraction_per_day",
-                self.plant_respiration_fraction_per_day,
-            ),
-            (
-                "plant_senescence_fraction_per_day",
-                self.plant_senescence_fraction_per_day,
-            ),
-            (
-                "plant_health_recovery_per_day",
-                self.plant_health_recovery_per_day,
-            ),
-            (
-                "plant_health_decline_per_day",
-                self.plant_health_decline_per_day,
-            ),
-            (
-                "plant_half_saturation_n_mg_total",
-                self.plant_half_saturation_n_mg_total,
-            ),
-            (
-                "plant_half_saturation_p_mg_total",
-                self.plant_half_saturation_p_mg_total,
-            ),
-            (
-                "plant_half_saturation_c_mg_total",
-                self.plant_half_saturation_c_mg_total,
-            ),
-            (
-                "plant_light_half_saturation",
-                self.plant_light_half_saturation,
-            ),
-            ("plant_temp_optimum_c", self.plant_temp_optimum_c),
-            ("plant_temp_sigma_c", self.plant_temp_sigma_c),
-            (
-                "plant_crowding_biomass_g_per_m2",
-                self.plant_crowding_biomass_g_per_m2,
-            ),
-            (
-                "algae_max_growth_rate_per_day",
-                self.algae_max_growth_rate_per_day,
-            ),
-            (
-                "periphyton_max_growth_rate_per_day",
-                self.periphyton_max_growth_rate_per_day,
-            ),
-            (
-                "algae_respiration_fraction_per_day",
-                self.algae_respiration_fraction_per_day,
-            ),
-            (
-                "algae_half_saturation_n_mg_total",
-                self.algae_half_saturation_n_mg_total,
-            ),
-            (
-                "algae_half_saturation_p_mg_total",
-                self.algae_half_saturation_p_mg_total,
-            ),
-            (
-                "algae_light_half_saturation",
-                self.algae_light_half_saturation,
-            ),
-            ("algae_temp_optimum_c", self.algae_temp_optimum_c),
-            ("algae_temp_sigma_c", self.algae_temp_sigma_c),
-            (
-                "periphyton_capacity_g_per_m2",
-                self.periphyton_capacity_g_per_m2,
-            ),
-            (
-                "algae_bloom_threshold_g_per_l",
-                self.algae_bloom_threshold_g_per_l,
-            ),
-            (
-                "algae_nuisance_biomass_g_per_m2",
-                self.algae_nuisance_biomass_g_per_m2,
-            ),
-        ];
-        for (name, value) in fields {
-            if !value.is_finite() {
-                return Err(format!("field `{name}` must be finite, got {value}"));
-            }
-            if *value < 0.0 {
-                return Err(format!("field `{name}` must be non-negative, got {value}"));
-            }
-        }
-        // comammox_vmax_fraction must be <= 1.0 (spec requires lower vmax than AOB)
-        if self.comammox_vmax_fraction > 1.0 {
-            return Err(format!(
-                "comammox_vmax_fraction must be <= 1.0, got {}",
-                self.comammox_vmax_fraction
-            ));
-        }
-        // Validate shrimp dynamics fields
-        let shrimp_fields: &[(&str, f64)] = &[
-            (
-                "shrimp_base_mortality_per_day",
-                self.shrimp_base_mortality_per_day,
-            ),
-            (
-                "shrimp_stress_mortality_scale",
-                self.shrimp_stress_mortality_scale,
-            ),
-            (
-                "shrimp_juvenile_maturation_days",
-                self.shrimp_juvenile_maturation_days,
-            ),
-            (
-                "shrimp_periphyton_grazing_g_per_shrimp_per_day",
-                self.shrimp_periphyton_grazing_g_per_shrimp_per_day,
-            ),
-            (
-                "shrimp_condition_smoothing",
-                self.shrimp_condition_smoothing,
-            ),
-        ];
-        for (name, value) in shrimp_fields {
-            if !value.is_finite() {
-                return Err(format!("field `{name}` must be finite, got {value}"));
-            }
-            if *value < 0.0 {
-                return Err(format!("field `{name}` must be non-negative, got {value}"));
-            }
-        }
-        // Validate microfauna turnover fields
-        let microfauna_fields: &[(&str, f64)] = &[
-            (
-                "microfauna_mineralization_boost",
-                self.microfauna_mineralization_boost,
-            ),
-            (
-                "microfauna_periphyton_consumption",
-                self.microfauna_periphyton_consumption,
-            ),
-            (
-                "microfauna_population_smoothing",
-                self.microfauna_population_smoothing,
-            ),
-            (
-                "microfauna_shrimp_pressure_threshold",
-                self.microfauna_shrimp_pressure_threshold,
-            ),
-        ];
-        for (name, value) in microfauna_fields {
-            if !value.is_finite() {
-                return Err(format!("field `{name}` must be finite, got {value}"));
-            }
-            if *value < 0.0 {
-                return Err(format!("field `{name}` must be non-negative, got {value}"));
-            }
-        }
-        Ok(())
+        ProcessParams::from(self)
+            .validate()
+            .map_err(|error| error.to_string())
     }
 }
-
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct ScenarioPreset {
     pub id: String,
@@ -768,4 +460,134 @@ pub struct ScenarioPreset {
     pub fill_height_cm: f64,
     pub ambient_temp_c: f64,
     pub provenance: Option<Provenance>,
+}
+
+impl From<&SourceWaterPreset> for SourceWaterProfile {
+    fn from(preset: &SourceWaterPreset) -> Self {
+        Self {
+            temperature_c: preset.temperature_c,
+            ammonia_mg_n_per_l: preset.ammonia_mg_n_per_l,
+            nitrite_mg_n_per_l: preset.nitrite_mg_n_per_l,
+            nitrate_mg_n_per_l: preset.nitrate_mg_n_per_l,
+            phosphate_mg_p_per_l: preset.phosphate_mg_p_per_l,
+            dic_mg_c_per_l: preset.dic_mg_c_per_l,
+            doc_mg_c_per_l: preset.doc_mg_c_per_l,
+            don_mg_n_per_l: preset.don_mg_n_per_l,
+            alkalinity_meq_per_l: preset.alkalinity_meq_per_l,
+            calcium_mg_per_l: preset.calcium_mg_per_l,
+            magnesium_mg_per_l: preset.magnesium_mg_per_l,
+            sodium_mg_per_l: preset.sodium_mg_per_l,
+            potassium_mg_per_l: preset.potassium_mg_per_l,
+            bicarbonate_mg_per_l: preset.bicarbonate_mg_per_l,
+            chloride_mg_per_l: preset.chloride_mg_per_l,
+            sulfate_mg_per_l: preset.sulfate_mg_per_l,
+        }
+    }
+}
+
+impl From<&ProcessParamsPreset> for ProcessParams {
+    fn from(preset: &ProcessParamsPreset) -> Self {
+        Self {
+            mineralization_rate_per_day: preset.mineralization_rate_per_day,
+            nitrification_vmax: preset.nitrification_vmax,
+            reaeration_kla_base: preset.reaeration_kla_base,
+            aeration_kla_boost: preset.aeration_kla_boost,
+            background_bod_mg_o2_per_g_biomass_per_hour: preset
+                .background_bod_mg_o2_per_g_biomass_per_hour,
+            plant_photosynthesis_o2_mg_per_g_per_hour: preset
+                .plant_photosynthesis_o2_mg_per_g_per_hour,
+            respiration_dic_rate_mg_c_per_g_per_hour: preset
+                .respiration_dic_rate_mg_c_per_g_per_hour,
+            photosynthesis_dic_rate_mg_c_per_g_per_hour: preset
+                .photosynthesis_dic_rate_mg_c_per_g_per_hour,
+            k_surface_w_per_m2_k: preset.k_surface_w_per_m2_k,
+            k_wall_w_per_m2_k: preset.k_wall_w_per_m2_k,
+
+            feed_leach_rate_per_hour: preset.feed_leach_rate_per_hour,
+            fine_detritus_dissolution_rate_per_hour: preset.fine_detritus_dissolution_rate_per_hour,
+            feed_n_to_c_ratio: preset.feed_n_to_c_ratio,
+
+            decomposer_vmax_per_hour: preset.decomposer_vmax_per_hour,
+            decomposer_k_doc_mg: preset.decomposer_k_doc_mg,
+            decomposer_growth_yield: preset.decomposer_growth_yield,
+            decomposer_decay_rate_per_hour: preset.decomposer_decay_rate_per_hour,
+
+            aob_vmax_mg_n_per_g_per_hour: preset.aob_vmax_mg_n_per_g_per_hour,
+            aob_k_tan_mg: preset.aob_k_tan_mg,
+            aob_k_do_mg: preset.aob_k_do_mg,
+            aob_growth_yield: preset.aob_growth_yield,
+            aob_decay_rate_per_hour: preset.aob_decay_rate_per_hour,
+
+            nob_vmax_mg_n_per_g_per_hour: preset.nob_vmax_mg_n_per_g_per_hour,
+            nob_k_nitrite_mg: preset.nob_k_nitrite_mg,
+            nob_k_do_mg: preset.nob_k_do_mg,
+            nob_growth_yield: preset.nob_growth_yield,
+            nob_decay_rate_per_hour: preset.nob_decay_rate_per_hour,
+
+            comammox_vmax_fraction: preset.comammox_vmax_fraction,
+            comammox_k_tan_mg: preset.comammox_k_tan_mg,
+            comammox_k_do_mg: preset.comammox_k_do_mg,
+            comammox_growth_yield: preset.comammox_growth_yield,
+            comammox_decay_rate_per_hour: preset.comammox_decay_rate_per_hour,
+
+            o2_per_mg_n_nitrified: preset.o2_per_mg_n_nitrified,
+            alkalinity_meq_per_mg_n_nitrified: preset.alkalinity_meq_per_mg_n_nitrified,
+
+            plant_max_growth_rate_fast_stem_per_day: preset.plant_max_growth_rate_fast_stem_per_day,
+            plant_max_growth_rate_root_rosette_per_day: preset
+                .plant_max_growth_rate_root_rosette_per_day,
+            plant_respiration_fraction_per_day: preset.plant_respiration_fraction_per_day,
+            plant_senescence_fraction_per_day: preset.plant_senescence_fraction_per_day,
+            plant_health_recovery_per_day: preset.plant_health_recovery_per_day,
+            plant_health_decline_per_day: preset.plant_health_decline_per_day,
+            plant_half_saturation_n_mg_total: preset.plant_half_saturation_n_mg_total,
+            plant_half_saturation_p_mg_total: preset.plant_half_saturation_p_mg_total,
+            plant_half_saturation_c_mg_total: preset.plant_half_saturation_c_mg_total,
+            plant_light_half_saturation: preset.plant_light_half_saturation,
+            plant_temp_optimum_c: preset.plant_temp_optimum_c,
+            plant_temp_sigma_c: preset.plant_temp_sigma_c,
+            plant_crowding_biomass_g_per_m2: preset.plant_crowding_biomass_g_per_m2,
+
+            algae_max_growth_rate_per_day: preset.algae_max_growth_rate_per_day,
+            periphyton_max_growth_rate_per_day: preset.periphyton_max_growth_rate_per_day,
+            algae_respiration_fraction_per_day: preset.algae_respiration_fraction_per_day,
+            algae_half_saturation_n_mg_total: preset.algae_half_saturation_n_mg_total,
+            algae_half_saturation_p_mg_total: preset.algae_half_saturation_p_mg_total,
+            algae_light_half_saturation: preset.algae_light_half_saturation,
+            algae_temp_optimum_c: preset.algae_temp_optimum_c,
+            algae_temp_sigma_c: preset.algae_temp_sigma_c,
+            periphyton_capacity_g_per_m2: preset.periphyton_capacity_g_per_m2,
+            algae_bloom_threshold_g_per_l: preset.algae_bloom_threshold_g_per_l,
+            algae_nuisance_biomass_g_per_m2: preset.algae_nuisance_biomass_g_per_m2,
+
+            shrimp_base_mortality_per_day: preset.shrimp_base_mortality_per_day,
+            shrimp_stress_mortality_scale: preset.shrimp_stress_mortality_scale,
+            shrimp_juvenile_maturation_days: preset.shrimp_juvenile_maturation_days,
+            shrimp_periphyton_grazing_g_per_shrimp_per_day: preset
+                .shrimp_periphyton_grazing_g_per_shrimp_per_day,
+            shrimp_condition_smoothing: preset.shrimp_condition_smoothing,
+
+            microfauna_mineralization_boost: preset.microfauna_mineralization_boost,
+            microfauna_periphyton_consumption: preset.microfauna_periphyton_consumption,
+            microfauna_population_smoothing: preset.microfauna_population_smoothing,
+            microfauna_shrimp_pressure_threshold: preset.microfauna_shrimp_pressure_threshold,
+        }
+    }
+}
+
+impl From<&ShrimpPreset> for ShrimpRuntimeParams {
+    fn from(preset: &ShrimpPreset) -> Self {
+        Self {
+            optimal_temp_min_c: preset.optimal_temp_min_c,
+            optimal_temp_max_c: preset.optimal_temp_max_c,
+            gh_min_d: preset.gh_min_d,
+            gh_max_d: preset.gh_max_d,
+            base_spawn_rate: preset.base_spawn_rate,
+            egg_duration_days: preset.egg_duration_days,
+            hatch_success_base: preset.hatch_success_base,
+            juvenile_sensitivity: preset.juvenile_sensitivity,
+            high_temp_repro_penalty_start_c: preset.high_temp_repro_penalty_start_c,
+            high_temp_repro_penalty_full_c: preset.high_temp_repro_penalty_full_c,
+        }
+    }
 }

@@ -6,7 +6,7 @@ use crate::{
     systems,
     types::{
         EventCause, EventKind, EventSeverity, PlayerAction, SimError, SimEvent, TankSnapshot,
-        TankState,
+        TankState, MAX_SHRIMP, MAX_SIMULATION_DAY,
     },
 };
 
@@ -21,65 +21,86 @@ pub trait SimulationEngine {
 pub struct Engine {
     state: TankState,
     queued_actions: VecDeque<PlayerAction>,
+    projected_adults: Result<u32, SimError>,
 }
 
 impl Engine {
     pub fn new(seed: SimSeed) -> Self {
-        Self {
-            state: TankState::new(seed),
-            queued_actions: VecDeque::new(),
-        }
+        Self::from_parts(TankState::new(seed), Vec::new())
     }
 
     pub fn from_parts(state: TankState, queued_actions: Vec<PlayerAction>) -> Self {
+        // Resolve a prebuilt queue once, in order. Preserve any validation
+        // error for the caller's first advance through this infallible constructor.
+        let projected_adults = queued_actions
+            .iter()
+            .try_fold(state.animal.adults_count, |adults, action| {
+                validate_action(&state, action, adults)
+            });
         Self {
             state,
             queued_actions: queued_actions.into(),
+            projected_adults,
         }
+    }
+
+    pub(crate) fn from_validated_state(
+        state: TankState,
+        queued_actions: Vec<PlayerAction>,
+    ) -> Result<Self, SimError> {
+        let engine = Self::from_parts(state, queued_actions);
+        engine.projected_adults.as_ref().map_err(Clone::clone)?;
+        Ok(engine)
     }
 
     pub fn queued_actions(&self) -> Vec<PlayerAction> {
         self.queued_actions.iter().cloned().collect()
     }
 
-    fn step_one_hour(&mut self) -> Result<(), SimError> {
-        let actions_slice: Vec<_> = self.queued_actions.iter().cloned().collect();
-        // Validate all queued actions (covers from_parts callers that bypass apply_action).
-        let mut available_shrimp = self.state.animal.adults_count as i64;
-        for action in &actions_slice {
-            action.validate()?;
-            // State-aware check: RemoveShrimp must not exceed available adults.
-            match action {
-                PlayerAction::RemoveShrimp { count } => {
-                    if (*count as i64) > available_shrimp {
-                        return Err(SimError::ShrimpRemovalExceedsAvailable {
-                            requested: *count,
-                            available: available_shrimp.max(0) as u32,
-                        });
-                    }
-                    available_shrimp -= *count as i64;
-                }
-                PlayerAction::AddShrimp { count } => {
-                    available_shrimp += *count as i64;
-                }
-                _ => {}
-            }
+    fn advance_hours(&mut self, hours: u32) -> Result<(), SimError> {
+        let environment = &self.state.environment;
+        if environment.hour_of_day >= 24 {
+            return Err(SimError::InvariantViolation {
+                field: "environment.hour_of_day",
+                value: f64::from(environment.hour_of_day),
+            });
         }
-        systems::water_change::validate_water_changes(&self.state, &actions_slice)?;
+        let days = (u64::from(environment.hour_of_day) + u64::from(hours)) / 24;
+        if u64::from(environment.day) + days > u64::from(MAX_SIMULATION_DAY) {
+            return Err(SimError::ClockExhausted);
+        }
+        if hours == 0 {
+            return enforce_invariants(&mut self.state);
+        }
+        for _ in 0..hours {
+            self.step_one_hour()?;
+        }
+        Ok(())
+    }
 
+    fn step_one_hour(&mut self) -> Result<(), SimError> {
+        self.projected_adults.as_ref().map_err(Clone::clone)?;
+
+        let mut lowest_adult_count = self.state.animal.adults_count;
         while let Some(action) = self.queued_actions.pop_front() {
             self.process_action(action);
+            lowest_adult_count = lowest_adult_count.min(self.state.animal.adults_count);
         }
+        // A removal can lose a clutch even if a later action restocks the tank.
+        self.state.animal.trim_berried_to(lowest_adult_count);
 
         // Step 4: update water temperature from ambient and heater
         systems::temperature::step_temperature(&mut self.state);
 
         // Step 5: compute light state for the current hour.
-        let light_on = self.state.hardware.light.enabled
-            && systems::light::is_light_on(
+        let light_fraction = if self.state.hardware.light.enabled {
+            systems::light::hourly_light_fraction(
                 self.state.environment.hour_of_day,
                 self.state.hardware.light.photoperiod_hours,
-            );
+            )
+        } else {
+            0.0
+        };
 
         // Step 6-8: nitrogen cycle phase (feed leaching, detritus breakdown,
         // mineralization, nitrification, guild growth/decay).
@@ -89,11 +110,14 @@ impl Engine {
         let _nc_output = systems::nitrogen_cycle::step_nitrogen_cycle(&mut self.state);
 
         // Step 9: update DIC, alkalinity, and pH.
-        systems::chemistry::step_hourly_chemistry(&mut self.state, light_on);
+        systems::chemistry::step_hourly_chemistry_with_exposure(&mut self.state, light_fraction);
 
         // Step 10 / 11-partial: update dissolved oxygen with background respiration and
         // light-driven photosynthetic support from existing biomass.
-        systems::dissolved_oxygen::step_dissolved_oxygen(&mut self.state, light_on);
+        systems::dissolved_oxygen::step_dissolved_oxygen_with_exposure(
+            &mut self.state,
+            light_fraction,
+        );
 
         // Step 12: hourly shrimp stress accumulation.
         systems::shrimp::step_hourly_shrimp_stress(&mut self.state);
@@ -108,7 +132,9 @@ impl Engine {
             self.run_daily_update();
         }
 
-        enforce_invariants(&mut self.state)
+        enforce_invariants(&mut self.state)?;
+        self.projected_adults = Ok(self.state.animal.adults_count);
+        Ok(())
     }
 
     fn run_daily_update(&mut self) {
@@ -155,12 +181,15 @@ impl Engine {
     fn process_action(&mut self, action: PlayerAction) {
         match action {
             PlayerAction::Feed { grams } => {
+                if grams == 0.0 {
+                    return;
+                }
                 self.state.detritus.particulate_organics_g_total += grams;
                 self.push_event(
                     EventSeverity::Info,
-                    EventKind::CycleProgressing,
-                    vec![EventCause::Overfeeding],
-                    format!("Queued feed processed: {grams:.2} g"),
+                    EventKind::Feeding,
+                    vec![EventCause::RoutineAction],
+                    format!("Feed added: {grams:.2} g"),
                 );
             }
             PlayerAction::WaterChangePercent {
@@ -180,7 +209,7 @@ impl Engine {
                     systems::water_change::apply_water_change(&mut self.state, percent, &profile);
                     self.push_event(
                         EventSeverity::Info,
-                        EventKind::StabilityImproving,
+                        EventKind::WaterChanged,
                         vec![EventCause::WaterChange],
                         format!("Water change processed: {percent:.1}% with {source_profile_id}"),
                     );
@@ -193,13 +222,17 @@ impl Engine {
                     plant.biomass_g -= trimmed;
                     trimmed_biomass_g += trimmed;
                 }
-                self.state.detritus.fine_detritus_g_total += trimmed_biomass_g;
+                self.state.detritus.add_plant_litter(trimmed_biomass_g);
             }
             PlayerAction::SiphonDetritus { fraction } => {
                 self.state.detritus.particulate_organics_g_total *= 1.0 - fraction;
-                self.state.detritus.fine_detritus_g_total *= 1.0 - fraction;
+                let fine_removed = self.state.detritus.fine_detritus_g_total * fraction;
+                self.state.detritus.remove_fine_detritus(fine_removed);
             }
             PlayerAction::CleanFilter { intensity } => {
+                if intensity == 0.0 {
+                    return;
+                }
                 let current_cleanliness =
                     self.state.hardware.filter.cleanliness_index.clamp(0.0, 1.0);
                 self.state.hardware.filter.cleanliness_index = (current_cleanliness
@@ -207,12 +240,13 @@ impl Engine {
                     .clamp(0.0, 1.0);
                 self.state.filter_state.biofilter_maturity_index *= 1.0 - (intensity * 0.5);
                 self.state.filter_state.clogging_index *= 1.0 - intensity;
-                // Proportional setback in active nitrifier and decomposer biomass
-                let setback = intensity * 0.5;
-                self.state.microbe.decomposer_biomass_g *= 1.0 - setback;
-                self.state.microbe.ammonia_oxidizer_biomass_g *= 1.0 - setback;
-                self.state.microbe.nitrite_oxidizer_biomass_g *= 1.0 - setback;
-                self.state.microbe.comammox_biomass_g *= 1.0 - setback;
+                // A full wipe removes 90% of active nitrifiers. The residual
+                // tank biofilm allows recovery under continued feeding.
+                let nitrifier_survival = 1.0 - 0.9 * intensity;
+                self.state.microbe.decomposer_biomass_g *= 1.0 - 0.5 * intensity;
+                self.state.microbe.ammonia_oxidizer_biomass_g *= nitrifier_survival;
+                self.state.microbe.nitrite_oxidizer_biomass_g *= nitrifier_survival;
+                self.state.microbe.comammox_biomass_g *= nitrifier_survival;
                 self.push_event(
                     EventSeverity::Warning,
                     EventKind::FilterCleaningSetback,
@@ -227,8 +261,6 @@ impl Engine {
             PlayerAction::RemoveShrimp { count } => {
                 self.state.animal.adults_count =
                     self.state.animal.adults_count.saturating_sub(count);
-                // Preserve berried_females_count <= adults_count (also trims egg cohorts)
-                self.state.animal.clamp_berried_to_adults();
             }
             PlayerAction::ChangePhotoperiod { hours } => {
                 self.state.hardware.light.photoperiod_hours = hours;
@@ -269,42 +301,22 @@ impl Engine {
 
 impl SimulationEngine for Engine {
     fn apply_action(&mut self, action: PlayerAction) -> Result<(), SimError> {
-        action.validate()?;
-
-        // State-aware validation for RemoveShrimp
-        if let PlayerAction::RemoveShrimp { count } = &action {
-            let mut available = self.state.animal.adults_count as i64;
-            for queued in &self.queued_actions {
-                match queued {
-                    PlayerAction::RemoveShrimp { count: c } => available -= *c as i64,
-                    PlayerAction::AddShrimp { count: c } => available += *c as i64,
-                    _ => {}
-                }
-            }
-            if (*count as i64) > available {
-                return Err(SimError::ShrimpRemovalExceedsAvailable {
-                    requested: *count,
-                    available: available.max(0) as u32,
-                });
-            }
+        let clock = &self.state.environment;
+        if clock.day == MAX_SIMULATION_DAY && clock.hour_of_day == 23 {
+            return Err(SimError::ClockExhausted);
         }
-
-        if let PlayerAction::WaterChangePercent {
-            source_profile_id, ..
-        } = &action
-        {
-            systems::water_change::validate_source_profile(&self.state, source_profile_id)?;
-        }
-
+        let adults = *self.projected_adults.as_ref().map_err(Clone::clone)?;
+        let projected = validate_action(&self.state, &action, adults)?;
+        self.projected_adults = Ok(projected);
         self.queued_actions.push_back(action);
         Ok(())
     }
 
     fn step_hours(&mut self, hours: u32) -> Result<(), SimError> {
-        for _ in 0..hours {
-            self.step_one_hour()?;
-        }
-        enforce_invariants(&mut self.state)
+        let mut next = self.clone();
+        next.advance_hours(hours)?;
+        *self = next;
+        Ok(())
     }
 
     fn snapshot(&self) -> TankSnapshot {
@@ -313,5 +325,33 @@ impl SimulationEngine for Engine {
 
     fn full_state(&self) -> &TankState {
         &self.state
+    }
+}
+
+fn validate_action(state: &TankState, action: &PlayerAction, adults: u32) -> Result<u32, SimError> {
+    action.validate()?;
+    match action {
+        PlayerAction::AddShrimp { count } => {
+            let adults = adults.saturating_add(*count);
+            if adults.saturating_add(state.animal.juveniles_count) > MAX_SHRIMP {
+                return Err(SimError::ShrimpCapacityExceeded);
+            }
+            Ok(adults)
+        }
+        PlayerAction::RemoveShrimp { count } => {
+            adults
+                .checked_sub(*count)
+                .ok_or(SimError::ShrimpRemovalExceedsAvailable {
+                    requested: *count,
+                    available: adults,
+                })
+        }
+        PlayerAction::WaterChangePercent {
+            source_profile_id, ..
+        } => {
+            systems::water_change::validate_source_profile(state, source_profile_id)?;
+            Ok(adults)
+        }
+        _ => Ok(adults),
     }
 }

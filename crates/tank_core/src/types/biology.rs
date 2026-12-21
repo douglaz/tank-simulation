@@ -41,9 +41,13 @@ pub struct AlgaeState {
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct MicrobeState {
+    /// Total dry biomass in the tank (g).
     pub decomposer_biomass_g: f64,
+    /// Active dry biomass in the tank (g).
     pub ammonia_oxidizer_biomass_g: f64,
+    /// Active dry biomass in the tank (g).
     pub nitrite_oxidizer_biomass_g: f64,
+    /// Active dry biomass in the tank (g).
     pub comammox_biomass_g: f64,
     pub maturity_index: f64,
 }
@@ -75,6 +79,8 @@ pub struct AnimalState {
     pub hourly_low_do_stress_accum: f64,
     #[serde(default)]
     pub hourly_heat_stress_accum: f64,
+    #[serde(default)]
+    pub hourly_cold_stress_accum: f64,
     #[serde(default)]
     pub hourly_instability_stress_accum: f64,
     #[serde(default)]
@@ -114,6 +120,9 @@ pub struct StabilityTracker {
 pub struct DetritusState {
     pub particulate_organics_g_total: f64,
     pub fine_detritus_g_total: f64,
+    /// Plant material included in fine detritus. Older saves did not track its origin.
+    #[serde(default)]
+    pub plant_litter_g: f64,
     pub dissolved_feed_residue_g_total: f64,
 }
 
@@ -141,13 +150,20 @@ impl Default for AlgaeState {
     }
 }
 
+impl MicrobeState {
+    pub fn total_nitrifier_biomass_g(&self) -> f64 {
+        self.ammonia_oxidizer_biomass_g + self.nitrite_oxidizer_biomass_g + self.comammox_biomass_g
+    }
+}
+
 impl Default for MicrobeState {
     fn default() -> Self {
         Self {
             decomposer_biomass_g: 0.1,
-            ammonia_oxidizer_biomass_g: 0.05,
-            nitrite_oxidizer_biomass_g: 0.05,
-            comammox_biomass_g: 0.01,
+            // Small inoculum of active biomass (g), scaled from the earlier pools.
+            ammonia_oxidizer_biomass_g: 0.00025,
+            nitrite_oxidizer_biomass_g: 0.000125,
+            comammox_biomass_g: 0.00005,
             maturity_index: 0.1,
         }
     }
@@ -177,6 +193,7 @@ impl Default for AnimalState {
             hourly_nitrite_stress_accum: 0.0,
             hourly_low_do_stress_accum: 0.0,
             hourly_heat_stress_accum: 0.0,
+            hourly_cold_stress_accum: 0.0,
             hourly_instability_stress_accum: 0.0,
             daily_food_consumed_g: 0.0,
             maturation_accum: 0.0,
@@ -228,11 +245,33 @@ impl StabilityTracker {
     }
 }
 
+impl DetritusState {
+    pub(crate) fn add_plant_litter(&mut self, grams: f64) {
+        self.fine_detritus_g_total += grams;
+        self.plant_litter_g += grams;
+    }
+
+    /// Remove a representative sample and return the plant litter it contained.
+    pub(crate) fn remove_fine_detritus(&mut self, grams: f64) -> f64 {
+        if self.fine_detritus_g_total <= 0.0 {
+            return 0.0;
+        }
+        let removed = grams.min(self.fine_detritus_g_total);
+        let fraction = removed / self.fine_detritus_g_total;
+        let plant_litter_removed = self.plant_litter_g * fraction;
+        self.fine_detritus_g_total -= removed;
+        self.plant_litter_g =
+            (self.plant_litter_g - plant_litter_removed).min(self.fine_detritus_g_total);
+        plant_litter_removed.min(removed)
+    }
+}
+
 impl Default for DetritusState {
     fn default() -> Self {
         Self {
             particulate_organics_g_total: 0.0,
             fine_detritus_g_total: 0.0,
+            plant_litter_g: 0.0,
             dissolved_feed_residue_g_total: 0.0,
         }
     }
@@ -265,10 +304,24 @@ impl AnimalState {
     /// Ensures `berried_females_count <= adults_count` by trimming
     /// excess from the newest egg cohorts first.
     pub fn clamp_berried_to_adults(&mut self) {
-        if self.berried_females_count > self.adults_count {
-            let excess = self.berried_females_count - self.adults_count;
-            self.berried_females_count = self.adults_count;
+        self.trim_berried_to(self.adults_count);
+    }
+
+    pub(crate) fn trim_berried_to(&mut self, adult_limit: u32) {
+        if self.berried_females_count > adult_limit {
+            let excess = self.berried_females_count - adult_limit;
+            self.berried_females_count = adult_limit;
             trim_egg_cohorts(&mut self.egg_cohorts, excess);
+            self.sync_egg_progress_from_cohorts();
+        }
+    }
+
+    pub(crate) fn restore_legacy_egg_cohort(&mut self) {
+        if self.egg_cohorts.is_empty() && self.berried_females_count > 0 {
+            self.egg_cohorts.push(EggCohort {
+                count: self.berried_females_count,
+                progress_days: self.egg_progress_days.max(0.0),
+            });
         }
     }
 

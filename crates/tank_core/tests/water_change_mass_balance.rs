@@ -173,29 +173,31 @@ fn water_change_100_percent_yields_source_temperature() -> Result<(), tank_core:
 
 #[test]
 fn water_change_50_percent_mixes_temperature() -> Result<(), tank_core::SimError> {
-    let mut state = state_with_ro_like(SimSeed(400));
-    let mut cold_source = SourceWaterProfile::zero();
-    cold_source.temperature_c = 10.0;
-    state
-        .source_water_catalog
-        .insert("cold".to_string(), cold_source);
-    // Tank starts at 24°C, ambient is 24°C
-    state.water.temperature_c = 24.0;
-
-    let mut engine = Engine::from_parts(state, vec![]);
-
-    engine.apply_action(PlayerAction::WaterChangePercent {
-        percent: 50.0,
-        source_profile_id: "cold".to_string(),
-    })?;
-    engine.step_hours(1)?;
-
-    // Expected mixed temp: 24*0.5 + 10*0.5 = 17°C, plus thermal system may shift slightly
-    let temp = engine.full_state().water.temperature_c;
-    assert!(
-        temp > 14.0 && temp < 20.0,
-        "50% cold water change should mix temperature proportionally: got {temp}"
-    );
+    let smallest_temperature = f64::from_bits(1);
+    for (original, replacement, expected) in [
+        (24.0, 10.0, 17.0),
+        (
+            smallest_temperature,
+            smallest_temperature,
+            smallest_temperature,
+        ),
+    ] {
+        let mut state = state_with_ro_like(SimSeed(400));
+        state.process_params.k_surface_w_per_m2_k = 0.0;
+        state.process_params.k_wall_w_per_m2_k = 0.0;
+        state.hardware.heater.enabled = false;
+        state.water.temperature_c = original;
+        let mut source = SourceWaterProfile::zero();
+        source.temperature_c = replacement;
+        state.source_water_catalog.insert("cold".into(), source);
+        let mut engine = Engine::from_parts(state, vec![]);
+        engine.apply_action(PlayerAction::WaterChangePercent {
+            percent: 50.0,
+            source_profile_id: "cold".into(),
+        })?;
+        engine.step_hours(1)?;
+        assert_eq!(engine.full_state().water.temperature_c, expected);
+    }
 
     Ok(())
 }
@@ -329,4 +331,20 @@ fn invalid_resolved_profile_negative_chemistry_returns_error() -> Result<(), Sim
     assert!(engine.queued_actions().is_empty());
 
     Ok(())
+}
+
+#[test]
+fn dissolved_residue_and_ions_follow_each_replacement_fraction() {
+    let mut state = tank_scenarios::seeded_state(SimSeed(42), "nano_cycle").unwrap();
+    let volume = state.geometry.water_volume_l();
+    state.detritus.dissolved_feed_residue_g_total = 1.0;
+    let mut remaining = 1.0;
+    for profile in state.source_water_catalog.clone().values() {
+        let old_ca = state.water.calcium_mg_total;
+        tank_core::systems::water_change::apply_water_change(&mut state, 90.0, profile);
+        remaining *= 0.1;
+        let expected_ca = old_ca * 0.1 + profile.calcium_mg_per_l * volume * 0.9;
+        assert!((state.water.calcium_mg_total - expected_ca).abs() < 1e-10);
+        assert!((state.detritus.dissolved_feed_residue_g_total - remaining).abs() < 1e-12);
+    }
 }
