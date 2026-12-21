@@ -1,4 +1,6 @@
-use tank_core::{Engine, PlayerAction, SaveFile, SimSeed, SimulationEngine};
+use tank_core::{
+    Engine, PlayerAction, SaveFile, SimSeed, SimulationEngine, MAX_SHRIMP, MAX_SIMULATION_DAY,
+};
 use tank_scenarios::{seeded_state_with_full_overrides, startup_defaults_for_scenario};
 use tank_web::{
     action::ActionKind,
@@ -58,10 +60,20 @@ fn sides_start_identical_and_step_in_lockstep() {
         .is_empty());
     let hours = comparison.sides().each_ref().map(|side| side.tank().hour());
     assert_eq!(hours, [14, 13]);
+    assert!(!comparison.synchronized());
+    let Err(message) = comparison.save() else {
+        panic!("saved sides an hour apart")
+    };
+    assert_eq!(message, "Running sides must be at the same hour.");
     comparison.cancel();
     assert_eq!(comparison.remaining(), 1);
     comparison.advance_slice(|| true);
     assert_eq!(comparison.sides()[1].tank().hour(), 14);
+    assert!(comparison.synchronized());
+    assert!(matches!(
+        compare::load(&comparison.save().unwrap()),
+        Ok(Loaded::Comparison(_))
+    ));
 
     run(&mut comparison, 30);
     native.step_hours(34).unwrap();
@@ -131,13 +143,20 @@ fn rules_follow_one_off_actions_in_list_order() {
 fn failed_side_stops_while_the_other_continues() {
     let (tank, _) = stocked(5);
     let mut comparison = Comparison::fork(&tank);
-    comparison.side_mut(0).rules =
-        vec![Rule::new(PlayerAction::RemoveShrimp { count: 500 }, "1", "3", 0).unwrap()];
-    comparison.schedule(10).unwrap();
+    comparison.side_mut(0).rules = vec![
+        Rule::new(FEED, "1", "3", 0).unwrap(),
+        Rule::new(PlayerAction::RemoveShrimp { count: 500 }, "1", "3", 0).unwrap(),
+    ];
+    run(&mut comparison, 3);
+    let one_off = PlayerAction::SiphonDetritus { fraction: 0.5 };
+    comparison.side_mut(0).queue(one_off.clone()).unwrap();
+    comparison.schedule(7).unwrap();
     let stopped = comparison.advance_slice(|| true);
     assert_eq!(stopped.len(), 1);
-    assert!(stopped[0].starts_with("A stopped: rule 1 (Remove shrimp) failed on day 0 at 03:00"));
+    assert!(stopped[0].starts_with("A stopped: rule 2 (Remove shrimp) failed on day 0 at 03:00"));
     assert!(comparison.side_mut(0).queue(FEED).is_err());
+    // The earlier rule's Feed from that hour is not left queued.
+    assert_eq!(comparison.sides()[0].tank().queued_actions(), [one_off]);
     run(&mut comparison, 10);
     let hours = comparison.sides().each_ref().map(|side| side.tank().hour());
     assert_eq!(hours, [3, 20]);
@@ -174,6 +193,16 @@ fn comparison_save_round_trips_and_rejects_bad_files() {
         Ok(Loaded::Tank(_))
     ));
 
+    for format in [serde_json::json!("custom"), serde_json::json!(19)] {
+        let mut single: serde_json::Value = serde_json::from_str(&tank.save().unwrap()).unwrap();
+        single["format"] = format;
+        assert!(matches!(
+            compare::load(&single.to_string()),
+            Ok(Loaded::Tank(_))
+        ));
+    }
+
+    let max_count = u64::from(MAX_SHRIMP) * (u64::from(MAX_SIMULATION_DAY) + 1) * 24;
     let mut misaligned: serde_json::Value = serde_json::from_str(&saved).unwrap();
     misaligned["sides"][1]["save"] = serde_json::from_str(&tank.save().unwrap()).unwrap();
     for (pointer, value, error) in [
@@ -181,6 +210,28 @@ fn comparison_save_round_trips_and_rejects_bad_files() {
         ("/sides/0/name", "".into(), "names have"),
         ("/sides/1/rules/0/every_days", 0.into(), "1 to 365"),
         ("/sides/0/totals/min_ph", (-1.0).into(), "finite"),
+        (
+            "/sides/0/totals/shrimp_entrants",
+            u64::MAX.into(),
+            "at most",
+        ),
+        (
+            "/sides/1/totals/shrimp_hatched",
+            (max_count + 1).into(),
+            "at most",
+        ),
+        (
+            "/sides/1/totals/shrimp_removed",
+            (max_count + 1).into(),
+            "at most",
+        ),
+        ("/sides/0/totals/water_changed_l", 1e300.into(), "exceed"),
+        ("/sides/1/totals/food_added_g", 1e300.into(), "exceed"),
+        (
+            "/sides/1/rules/0/action/WaterChangePercent/source_profile_id",
+            "spring".into(),
+            "Side B: rule 1 uses water source `spring`",
+        ),
         ("/start_hour", 1000.into(), "older than"),
     ] {
         let mut file: serde_json::Value = serde_json::from_str(&saved).unwrap();
@@ -190,6 +241,20 @@ fn comparison_save_round_trips_and_rejects_bad_files() {
         };
         assert!(message.contains(error), "{pointer}: {message}");
     }
+    // Counters at their limit keep the summary's arithmetic in range.
+    let mut full: serde_json::Value = serde_json::from_str(&saved).unwrap();
+    for counter in ["shrimp_entrants", "shrimp_hatched", "shrimp_removed"] {
+        full["sides"][0]["totals"][counter] = max_count.into();
+    }
+    let Ok(Loaded::Comparison(mut full)) = compare::load(&full.to_string()) else {
+        panic!("counters at their limit did not load")
+    };
+    let add = PlayerAction::AddShrimp { count: 5 };
+    full.side_mut(0).queue(add).unwrap();
+    run(&mut full, 2);
+    assert_eq!(full.sides()[0].totals().shrimp_entrants, max_count + 5);
+    assert!(full.sides()[0].metric(Metric::Survival).unwrap() > 0.0);
+
     let Err(message) = compare::load(&misaligned.to_string()) else {
         panic!("misaligned sides loaded")
     };

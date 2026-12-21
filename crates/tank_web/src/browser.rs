@@ -303,7 +303,16 @@ impl BrowserApp {
                                 keep = Some(index);
                             }
                         }
-                        if ui.button("Download comparison").clicked() {
+                        // Mid-batch one side is an hour behind; a file needs both at one hour.
+                        let download = ui
+                            .add_enabled(
+                                comparison.synchronized(),
+                                egui::Button::new("Download comparison"),
+                            )
+                            .on_disabled_hover_text(
+                                "Available once both sides reach the same hour.",
+                            );
+                        if download.clicked() {
                             let result = comparison.save().and_then(|json| {
                                 files::download(&json, "tank-comparison.json", "application/json")
                             });

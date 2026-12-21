@@ -9,7 +9,9 @@ use std::collections::VecDeque;
 
 use serde::{Deserialize, Serialize};
 use serde_json::value::RawValue;
-use tank_core::{EventKind, PlayerAction, SimError, SimEvent, TankSnapshot};
+use tank_core::{
+    EventKind, PlayerAction, SimError, SimEvent, TankSnapshot, MAX_SHRIMP, MAX_SIMULATION_DAY,
+};
 
 use crate::{action::ActionKind, history::Reading, model::Tank};
 
@@ -19,6 +21,14 @@ pub const MAX_RULES: usize = 12;
 const FORMAT: &str = "tank-comparison";
 const VERSION: u32 = 1;
 const MAX_MARKERS: usize = 960;
+/// Hours on the engine's clock.
+const CLOCK_HOURS: u64 = (MAX_SIMULATION_DAY as u64 + 1) * 24;
+/// Most shrimp that can enter, hatch or leave over the whole clock: a full tank every hour.
+const MAX_SHRIMP_TOTAL: u64 = MAX_SHRIMP as u64 * CLOCK_HOURS;
+/// The engine's largest water volume changed in full every hour.
+const MAX_WATER_CHANGED_L: f64 = 1.0e9 * CLOCK_HOURS as f64;
+/// The engine's particulate organics limit fed every hour.
+const MAX_FOOD_ADDED_G: f64 = 1.0e6 * CLOCK_HOURS as f64;
 
 /// Queue `action` before running from hour `at_hour` on day `from_day` and every `every_days` after.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -132,8 +142,12 @@ impl Totals {
             PlayerAction::WaterChangePercent { percent, .. } => {
                 self.water_changed_l += percent / 100.0 * volume_l;
             }
-            PlayerAction::AddShrimp { count } => self.shrimp_entrants += u64::from(*count),
-            PlayerAction::RemoveShrimp { count } => self.shrimp_removed += u64::from(*count),
+            PlayerAction::AddShrimp { count } => {
+                self.shrimp_entrants = self.shrimp_entrants.saturating_add(u64::from(*count));
+            }
+            PlayerAction::RemoveShrimp { count } => {
+                self.shrimp_removed = self.shrimp_removed.saturating_add(u64::from(*count));
+            }
             _ => {}
         }
     }
@@ -148,15 +162,29 @@ impl Totals {
             self.water_changed_l,
             self.food_added_g,
         ];
-        if values
+        if !values
             .iter()
             .all(|value| value.is_finite() && *value >= 0.0)
-            && self.min_ph <= self.max_ph
+            || self.min_ph > self.max_ph
         {
-            Ok(())
-        } else {
-            Err("Comparison totals must be finite, nonnegative and ordered.".into())
+            return Err("Comparison totals must be finite, nonnegative and ordered.".into());
         }
+        let counts = [
+            self.shrimp_entrants,
+            self.shrimp_hatched,
+            self.shrimp_removed,
+        ];
+        if counts.iter().any(|&count| count > MAX_SHRIMP_TOTAL) {
+            return Err(format!(
+                "Comparison shrimp counts must be at most {MAX_SHRIMP_TOTAL}."
+            ));
+        }
+        if self.water_changed_l > MAX_WATER_CHANGED_L || self.food_added_g > MAX_FOOD_ADDED_G {
+            return Err(
+                "Comparison water and food totals exceed the simulation clock's limits.".into(),
+            );
+        }
+        Ok(())
     }
 }
 
@@ -226,11 +254,12 @@ impl Metric {
             Self::SubAdults => view.sub_adult_count.into(),
             Self::Juveniles => view.juveniles_count.into(),
             Self::Survival => {
-                let entrants = totals.shrimp_entrants + totals.shrimp_hatched;
+                let entrants = totals.shrimp_entrants.saturating_add(totals.shrimp_hatched);
                 if entrants == 0 {
                     return None;
                 }
-                (u64::from(view.total_shrimp_count) + totals.shrimp_removed) as f64 * 100.0
+                u64::from(view.total_shrimp_count).saturating_add(totals.shrimp_removed) as f64
+                    * 100.0
                     / entrants as f64
             }
             Self::Plants => view.total_plant_biomass_g,
@@ -322,16 +351,19 @@ impl Side {
     fn step_hour(&mut self) -> Result<(), String> {
         let view = self.tank.snapshot();
         let (day, hour, volume_l) = (view.day, view.hour, view.water_volume_l);
-        for (index, rule) in self.rules.iter().enumerate() {
-            if rule.due(day, hour) {
-                self.tank.queue(rule.action.clone()).map_err(|error| {
-                    format!(
-                        "rule {} ({}) failed on day {day} at {hour:02}:00: {error}",
-                        index + 1,
-                        ActionKind::split(&rule.action).0.label()
-                    )
-                })?;
-            }
+        let (numbers, due): (Vec<usize>, Vec<PlayerAction>) = (self.rules.iter().enumerate())
+            .filter(|(_, rule)| rule.due(day, hour))
+            .map(|(index, rule)| (index + 1, rule.action.clone()))
+            .unzip();
+        if !due.is_empty() {
+            // A rejected rule leaves the queue as it was before this hour's rules.
+            self.tank.queue_all(&due).map_err(|(index, error)| {
+                format!(
+                    "rule {} ({}) failed on day {day} at {hour:02}:00: {error}",
+                    numbers[index],
+                    ActionKind::split(&due[index]).0.label()
+                )
+            })?;
         }
         let applied = self.tank.queued_actions();
         let start = self.tank.hour();
@@ -357,7 +389,8 @@ impl Side {
             .take_while(|event| event.day >= day)
         {
             if event.kind == EventKind::ShrimpHatched && since.is_none_or(|last| event.day > last) {
-                self.totals.shrimp_hatched += hatched(&event.summary).unwrap_or(0);
+                let count = hatched(&event.summary).unwrap_or(0);
+                self.totals.shrimp_hatched = self.totals.shrimp_hatched.saturating_add(count);
                 self.last_hatch_day = Some(event.day);
             }
         }
@@ -365,14 +398,16 @@ impl Side {
     }
 }
 
+/// Juveniles in a hatch event's summary, which a loaded save may carry with any text.
 fn hatched(summary: &str) -> Option<u64> {
-    summary
+    let count: u64 = summary
         .split_once(" hatched into ")?
         .1
         .split(' ')
         .next()?
         .parse()
-        .ok()
+        .ok()?;
+    Some(count.min(MAX_SHRIMP.into()))
 }
 
 pub struct Comparison {
@@ -479,7 +514,19 @@ impl Comparison {
         self.sides.into_iter().nth(index).unwrap().tank
     }
 
+    /// Whether the running sides share one hour, as a comparison file requires.
+    /// Mid-batch the side that is behind is one hour short.
+    pub fn synchronized(&self) -> bool {
+        let mut clocks = self.active().map(|side| side.tank.hour());
+        clocks
+            .next()
+            .is_none_or(|first| clocks.all(|hour| hour == first))
+    }
+
     pub fn save(&self) -> Result<String, String> {
+        if !self.synchronized() {
+            return Err(UNSYNCHRONIZED.into());
+        }
         let sides = self
             .sides
             .iter()
@@ -534,6 +581,19 @@ impl Comparison {
                 .map_err(context)?;
             file.totals.check().map_err(context)?;
             let tank = Tank::load(file.save.get()).map_err(context)?;
+            for (index, rule) in file.rules.iter().enumerate() {
+                if let PlayerAction::WaterChangePercent {
+                    source_profile_id, ..
+                } = &rule.action
+                {
+                    if !tank.sources().any(|id| id == source_profile_id) {
+                        return Err(context(format!(
+                            "rule {} uses water source `{source_profile_id}`, which this tank does not have.",
+                            index + 1
+                        )));
+                    }
+                }
+            }
             if tank.hour() < start_hour {
                 return Err(context(
                     "the tank is older than the comparison start.".into(),
@@ -547,9 +607,8 @@ impl Comparison {
             start_hour,
             target: 0,
         };
-        let clocks: Vec<_> = comparison.active().map(|side| side.tank.hour()).collect();
-        if clocks.windows(2).any(|pair| pair[0] != pair[1]) {
-            return Err("Running sides must be at the same hour.".into());
+        if !comparison.synchronized() {
+            return Err(UNSYNCHRONIZED.into());
         }
         comparison.cancel();
         Ok(comparison)
@@ -589,6 +648,8 @@ impl Comparison {
     }
 }
 
+const UNSYNCHRONIZED: &str = "Running sides must be at the same hour.";
+
 pub const CSV_HEADER: &str = "hour,day,side,tan_mg_n_per_l,nitrite_mg_n_per_l,nitrate_mg_n_per_l,do_mg_per_l,ph,water_temperature_c,total_shrimp_count,adults_count,sub_adults_count,juveniles_count,plants_g,algae_g\n";
 
 #[derive(Serialize, Deserialize)]
@@ -615,14 +676,16 @@ pub enum Loaded {
     Comparison(Comparison),
 }
 
-/// Open a comparison file or a standard save.
+/// Open a comparison file, marked by its exact `format` value, or a standard save.
 pub fn load(json: &str) -> Result<Loaded, String> {
     #[derive(Deserialize)]
     struct Probe {
-        format: Option<String>,
+        format: Option<serde_json::Value>,
     }
     match serde_json::from_str::<Probe>(json) {
-        Ok(Probe { format: Some(_) }) => Comparison::load(json).map(Loaded::Comparison),
+        Ok(Probe {
+            format: Some(format),
+        }) if format == FORMAT => Comparison::load(json).map(Loaded::Comparison),
         _ => Tank::load(json).map(|tank| Loaded::Tank(Box::new(tank))),
     }
 }

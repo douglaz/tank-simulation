@@ -53,6 +53,19 @@ impl Tank {
             .map_err(|error| error.to_string())
     }
 
+    /// Queue `actions` in order, or none of them: on a rejection the queue is
+    /// left as it was and the rejected action's index is returned with the error.
+    pub fn queue_all(&mut self, actions: &[PlayerAction]) -> Result<(), (usize, String)> {
+        let before = self.engine.clone();
+        for (index, action) in actions.iter().enumerate() {
+            if let Err(error) = self.engine.apply_action(action.clone()) {
+                self.engine = before;
+                return Err((index, error.to_string()));
+            }
+        }
+        Ok(())
+    }
+
     pub fn queued_actions(&self) -> Vec<PlayerAction> {
         self.engine.queued_actions()
     }
