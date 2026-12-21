@@ -7,7 +7,7 @@ use web_sys::{Blob, BlobPropertyBag, Event, HtmlAnchorElement, HtmlInputElement,
 
 use crate::file_load::FileLoad;
 
-const MAX_SAVE_BYTES: f64 = 1024.0 * 1024.0;
+const MAX_SAVE_BYTES: usize = 1024 * 1024;
 
 pub struct Files {
     input: HtmlInputElement,
@@ -34,7 +34,7 @@ impl Files {
                 };
                 input.set_value("");
                 let generation = incoming.borrow_mut().supersede();
-                if file.size() > MAX_SAVE_BYTES {
+                if file.size() > MAX_SAVE_BYTES as f64 {
                     incoming
                         .borrow_mut()
                         .complete(generation, Err("Save file is larger than 1 MiB.".into()));
@@ -93,6 +93,9 @@ impl Drop for Files {
 }
 
 pub fn download(json: &str) -> Result<(), String> {
+    if json.len() > MAX_SAVE_BYTES {
+        return Err("Save exceeds the browser's 1 MiB file limit.".into());
+    }
     let document = web_sys::window().unwrap().document().unwrap();
     let anchor = document
         .create_element("a")
