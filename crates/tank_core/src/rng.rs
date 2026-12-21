@@ -19,6 +19,10 @@ struct SimRngRepr {
 }
 
 impl SimRng {
+    // Keep the save format's previous cursor limit. It leaves headroom for
+    // a staged day of simulation, even for a save already at this limit.
+    pub(crate) const MAX_DRAWS: u64 = u32::MAX as u64 * crate::MAX_SHRIMP as u64 * 3;
+
     pub fn new(seed: SimSeed) -> Self {
         let rng = ChaCha8Rng::from_seed(seed_to_bytes(seed));
         Self {
@@ -87,10 +91,7 @@ impl<'de> Deserialize<'de> for SimRng {
         D: Deserializer<'de>,
     {
         let repr = SimRngRepr::deserialize(deserializer)?;
-        // A simulated day draws at most once per animal for mortality
-        // and once per adult each for spawning and hatching. This bound
-        // keeps the counter away from overflow even at the end of the clock.
-        if repr.draws > u64::from(u32::MAX) * u64::from(crate::MAX_SHRIMP) * 3 {
+        if repr.draws > Self::MAX_DRAWS {
             return Err(D::Error::custom("draw count is unexpectedly large"));
         }
         Ok(Self::from_repr(repr))

@@ -60,6 +60,13 @@ fn sweep(variants: usize, days: u32) {
                 engine
                     .step_hours(1)
                     .unwrap_or_else(|err| panic!("{scenario} case {case} hour {hour}: {err}"));
+                // JSON continuation is checked at the midpoint. Exercise state
+                // and queue admission directly after every simulated hour.
+                SaveFile::from_engine(&engine)
+                    .into_engine()
+                    .unwrap_or_else(|err| {
+                        panic!("{scenario} case {case} hour {hour} reload: {err}")
+                    });
                 let view = engine.snapshot();
                 for (value, min, max) in [
                     (view.water_temp_c, 0.0, 45.0),

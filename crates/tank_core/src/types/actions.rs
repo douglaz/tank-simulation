@@ -1,6 +1,7 @@
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
+use super::environment::MAX_SIMULATION_DAY;
 use crate::bounds::{FRACTION, MAX_TEMPERATURE_C, PHOTOPERIOD};
 
 /// Maximum total stock supported by the per-animal daily update.
@@ -70,7 +71,7 @@ pub enum SimError {
     FeedTooLarge(f64),
     #[error("total shrimp count must be at most {MAX_SHRIMP}")]
     ShrimpCapacityExceeded,
-    #[error("advance would exceed the simulation clock range")]
+    #[error("simulation clock ends at day {MAX_SIMULATION_DAY}, hour 23")]
     ClockExhausted,
     #[error("source profile id must not be empty")]
     EmptySourceProfileId,

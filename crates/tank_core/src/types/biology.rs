@@ -297,13 +297,15 @@ impl AnimalState {
     /// Ensures `berried_females_count <= adults_count` by trimming
     /// excess from the newest egg cohorts first.
     pub fn clamp_berried_to_adults(&mut self) {
-        if self.berried_females_count > self.adults_count {
-            let excess = self.berried_females_count - self.adults_count;
-            self.berried_females_count = self.adults_count;
-            if !self.egg_cohorts.is_empty() {
-                trim_egg_cohorts(&mut self.egg_cohorts, excess);
-                self.sync_egg_progress_from_cohorts();
-            }
+        self.trim_berried_to(self.adults_count);
+    }
+
+    pub(crate) fn trim_berried_to(&mut self, adult_limit: u32) {
+        if self.berried_females_count > adult_limit {
+            let excess = self.berried_females_count - adult_limit;
+            self.berried_females_count = adult_limit;
+            trim_egg_cohorts(&mut self.egg_cohorts, excess);
+            self.sync_egg_progress_from_cohorts();
         }
     }
 

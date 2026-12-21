@@ -201,6 +201,7 @@ mod tests {
             "geometry" (0.0, 1.0) => [lid_exchange_factor];
             "environment" (f64::from_bits(1), 100.0_f64.next_down()) => [ambient_temp_c];
             "environment" (0.0, 23.0) => [hour_of_day];
+            "environment" (0.0, f64::from(tank_core::MAX_SIMULATION_DAY)) => [day];
             "hardware/light" (0.0, 24.0) => [photoperiod_hours];
             "hardware/light" (0.0, 1.0) => [intensity_index];
             "hardware/heater" (f64::from_bits(1), 100.0_f64.next_down()) => [setpoint_c];
@@ -230,14 +231,14 @@ mod tests {
                 cation_exchange_capacity_index, detritus_trapping_index, low_oxygen_tendency_index,
                 grazing_surface_index,
             ];
-            "plant_guilds/0" (0.0, 1.0e12) => [biomass_g];
+            "plant_guilds/0" (0.0, 1.0e6) => [biomass_g];
             "plant_guilds/0" (0.0, 1.0) => [
                 health_index, crowding_index, habitat_index,
                 water_column_uptake_bias, substrate_uptake_bias,
             ];
-            "algae" (0.0, 1.0e12) => [suspended_biomass_g, periphyton_biomass_g];
+            "algae" (0.0, 1.0e6) => [suspended_biomass_g, periphyton_biomass_g];
             "algae" (0.0, 1.0) => [nuisance_index];
-            "microbe" (0.0, 1.0e12) => [
+            "microbe" (0.0, 1.0e6) => [
                 decomposer_biomass_g, ammonia_oxidizer_biomass_g, nitrite_oxidizer_biomass_g,
                 comammox_biomass_g,
             ];
@@ -249,7 +250,7 @@ mod tests {
                 maturation_accum,
             ];
             "animal" (0.0, 3660.0) => [egg_progress_days];
-            "animal" (0.0, 1.0e12) => [daily_food_consumed_g];
+            "animal" (0.0, 1.0e6) => [daily_food_consumed_g];
             "animal" (0.0, 1.0e32) => [hourly_nh3_stress_accum, hourly_nitrite_stress_accum];
             "animal" (0.0, 100.0) => [
                 hourly_low_do_stress_accum, hourly_heat_stress_accum, hourly_cold_stress_accum,
@@ -257,7 +258,7 @@ mod tests {
             ];
             "animal/egg_cohorts/0" (0.0, 10_000.0) => [count];
             "animal/egg_cohorts/0" (0.0, 3660.0) => [progress_days];
-            "detritus" (0.0, 1.0e12) => [
+            "detritus" (0.0, 1.0e6) => [
                 particulate_organics_g_total, fine_detritus_g_total, plant_litter_g,
                 dissolved_feed_residue_g_total,
             ];
