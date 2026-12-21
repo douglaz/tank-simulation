@@ -73,32 +73,29 @@ mod tests {
         let router = build_router(state.clone());
         let mut cases = vec![];
         for path in ["/actions", "/time/step", "/scenarios/load", "/load"] {
-            cases.extend([
+            #[rustfmt::skip]
+            let invalid_bodies = [
                 (post(path, "{?"), Some(StatusCode::BAD_REQUEST), "JSON"),
                 (post(path, "null"), None, "JSON"),
-                (
-                    post(path, vec![b' '; MAX_SAVE_BYTES + 1]),
-                    Some(StatusCode::PAYLOAD_TOO_LARGE),
-                    "limit",
-                ),
-            ]);
+                (post(path, vec![b' '; MAX_SAVE_BYTES + 1]), Some(StatusCode::PAYLOAD_TOO_LARGE), "limit"),
+            ];
+            cases.extend(invalid_bodies);
         }
 
-        for query in [
-            "limit=abc",
-            "limit=-1",
-            "limit=9999999999999999999999999",
-            "limit=1000000",
-            "limt=2",
-        ] {
-            let path = format!("/events?{query}");
-            let request = Request::get(path).body(Body::empty()).unwrap();
-            cases.push((
-                request,
-                Some(StatusCode::BAD_REQUEST),
-                query.split_once('=').unwrap().0,
-            ));
-        }
+        #[rustfmt::skip]
+        let queries = [
+            ("limit=abc", "limit"),
+            ("limit=-1", "limit"),
+            ("limit=9999999999999999999999999", "limit"),
+            ("limit=1000000", "limit"),
+            ("limt=2", "limt"),
+        ];
+        cases.extend(queries.map(|(query, expected)| {
+            let request = Request::get(format!("/events?{query}"))
+                .body(Body::empty())
+                .unwrap();
+            (request, Some(StatusCode::BAD_REQUEST), expected)
+        }));
 
         #[rustfmt::skip]
         let actions = [
@@ -126,18 +123,12 @@ mod tests {
             ("ChangeAeration", r#"{"enabled":"true","intensity":1}"#, "enabled"),
         ];
         cases.extend(actions.map(|(variant, fields, expected)| {
-            (
-                post("/actions", format!(r#"{{"{variant}":{fields}}}"#)),
-                None,
-                expected,
-            )
+            let request = post("/actions", format!(r#"{{"{variant}":{fields}}}"#));
+            (request, None, expected)
         }));
         for hours in ["0", "-1", r#""1""#, "4294967295", "4294967296"] {
-            cases.push((
-                post("/time/step", format!(r#"{{"hours":{hours}}}"#)),
-                None,
-                "hours",
-            ));
+            let request = post("/time/step", format!(r#"{{"hours":{hours}}}"#));
+            cases.push((request, None, "hours"));
         }
         #[rustfmt::skip]
         let scenario_loads = [
@@ -165,10 +156,8 @@ mod tests {
                 "{path}: {actual}"
             );
             let bytes = to_bytes(response.into_body(), 4096).await.unwrap();
-            assert!(
-                String::from_utf8_lossy(&bytes).contains(expected),
-                "{path}: {bytes:?}"
-            );
+            let detail = String::from_utf8_lossy(&bytes);
+            assert!(detail.contains(expected), "{path}: {detail}");
             assert_eq!(*state.lock().engine(), original);
         }
     }

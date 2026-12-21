@@ -38,12 +38,12 @@ fn seeded_extreme_actions_preserve_chemistry_and_replay() {
         let mut engine = Engine::from_parts(state, vec![]);
 
         for hour in 0..240 {
-            let pick = if hour < 12 {
-                hour
+            #[rustfmt::skip]
+            let (pick, fraction) = if hour < 12 {
+                (hour, 1.0)
             } else {
-                random.next_u64() % 12
+                (random.next_u64() % 12, random.next_f64())
             };
-            let fraction = if hour < 12 { 1.0 } else { random.next_f64() };
             let state = engine.full_state();
             let animal = &state.animal;
             #[rustfmt::skip]
@@ -101,10 +101,8 @@ fn seeded_extreme_actions_preserve_chemistry_and_replay() {
             assert!((0.0..=10_000.0 * 50.0 / 17.848 + 1e-9).contains(&view.kh_d));
             let snapshot = serde_json::to_value(&view).unwrap();
             for (key, value) in snapshot.as_object().unwrap() {
-                assert!(
-                    !value.is_null() && value.as_f64().is_none_or(|v| v >= 0.0),
-                    "{scenario} hour {hour}: {key} = {value}"
-                );
+                let valid = !value.is_null() && value.as_f64().is_none_or(|v| v >= 0.0);
+                assert!(valid, "{scenario} hour {hour}: {key} = {value}");
             }
 
             let water = &engine.full_state().water;

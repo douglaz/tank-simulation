@@ -58,9 +58,7 @@ impl Tank {
 
     pub fn step_hours(&mut self, hours: u32) -> Result<(), ApiError> {
         // Events and the other saved fields can grow during a step.
-        let mut candidate = self.engine.clone();
-        candidate.step_hours(hours)?;
-        *self = Self::new(candidate)?;
+        *self = Self::new(self.engine.advanced(hours)?)?;
         Ok(())
     }
 }

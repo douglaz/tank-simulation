@@ -117,6 +117,13 @@ The API is intended for local control and inspection of a running simulation. Re
 
 The full router is implemented in `crates/tank_api/src/routes.rs`.
 
+`POST /time/step` accepts 1 through 8,760 hours. `GET /events` accepts
+a `limit` of 0 through 200. JSON requests and compact API saves are limited
+to 2 MiB. The API rejects changes that would make the current save larger
+than that. If a queued batch prevents time from advancing, export it with
+`GET /save`, set `queued_actions` to `[]`, and send it to `POST /load` to
+resume from the saved tank and clock.
+
 Chemistry snapshots report TAN, NH3, nitrite, and nitrate as mg N/L,
 phosphate as mg P/L, dissolved inorganic carbon as mg C/L, and dissolved
 oxygen as mg O₂/L. TDS and conductivity are estimates from the tracked ions.
