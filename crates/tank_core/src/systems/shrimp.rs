@@ -1972,7 +1972,7 @@ fn molt_condition_breakdown(
     let reserve_per_shrimp_g = reserve_g / f64::from(count);
     let reserve_target_g =
         OrganicMass::shrimp(wet_biomass_g, params).dry_mass_g() * params.molt_reserve_fraction;
-    let reserve_factor = if reserve_target_g > f64::EPSILON {
+    let reserve_factor = if reserve_target_g > 0.0 {
         (reserve_per_shrimp_g / reserve_target_g).clamp(params.molt_reserve_factor_floor, 1.0)
     } else {
         1.0
@@ -2003,6 +2003,20 @@ mod tests {
             (actual - expected).abs() <= tolerance,
             "expected {expected}, got {actual} (tolerance {tolerance})"
         );
+    }
+
+    #[test]
+    fn positive_molt_reserve_target_counts_even_below_machine_epsilon() {
+        let params = crate::ShrimpRuntimeParams {
+            body_nitrogen_mg_per_g_wet_mass: 1e-17,
+            body_carbon_mg_per_g_wet_mass: 1e-17,
+            ..Default::default()
+        };
+        let empty = super::molt_condition_breakdown(1.0, 0.0, 1, 0.2, &params);
+        assert!(empty.reserve_target_g > 0.0 && empty.reserve_target_g < f64::EPSILON);
+        assert_eq!(empty.reserve_factor, params.molt_reserve_factor_floor);
+        let full = super::molt_condition_breakdown(1.0, empty.reserve_target_g, 1, 0.2, &params);
+        assert_eq!(full.reserve_factor, 1.0);
     }
 
     #[test]
