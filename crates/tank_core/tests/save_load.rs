@@ -1,6 +1,6 @@
 use tank_core::{
-    Engine, MicrobeState, PlayerAction, ProcessParams, SaveFile, SimSeed, SimulationEngine,
-    SourceWaterProfile, TankState,
+    EggCohort, Engine, MicrobeState, PlayerAction, ProcessParams, SaveFile, SimError, SimSeed,
+    SimulationEngine, SourceWaterProfile, TankState,
 };
 
 #[test]
@@ -165,17 +165,6 @@ fn saved_rng_can_resume_past_32_bit_draw_positions() {
 }
 
 #[test]
-fn save_load_requires_a_full_day_of_clock_headroom() {
-    let mut save = SaveFile::from_engine(&Engine::new(SimSeed(42)));
-    save.state.environment.day = u32::MAX;
-    save.state.environment.hour_of_day = 0;
-    assert!(matches!(
-        save.into_engine(),
-        Err(tank_core::SimError::ClockExhausted)
-    ));
-}
-
-#[test]
 fn version_two_preserves_recorded_temperature_and_yield() {
     for old_yield in [0.04, 0.05] {
         let mut old =
@@ -205,7 +194,7 @@ fn version_two_preserves_recorded_temperature_and_yield() {
 #[test]
 fn loaded_egg_cohorts_must_agree_with_the_saved_population() {
     let mut save = SaveFile::from_engine(&Engine::new(SimSeed(42)));
-    save.state.animal.egg_cohorts.push(tank_core::EggCohort {
+    save.state.animal.egg_cohorts.push(EggCohort {
         count: 1,
         progress_days: 20.0,
     });
@@ -222,6 +211,45 @@ fn loaded_egg_cohorts_must_agree_with_the_saved_population() {
         loaded.full_state().animal.egg_cohorts[0].progress_days,
         12.0
     );
+}
+
+#[test]
+fn large_saved_cohort_lists_are_normalized_bounded_and_processed() {
+    let mut save = SaveFile::from_engine(&Engine::new(SimSeed(42)));
+    save.state.environment.hour_of_day = 23;
+    let animal = &mut save.state.animal;
+    animal.adults_count = 6_000;
+    animal.berried_females_count = 6_000;
+    animal.egg_cohorts = (0..50_000)
+        .map(|index| EggCohort {
+            count: u32::from(index < 6_000),
+            progress_days: if index % 2 == 0 { 365.0 } else { 0.0 },
+        })
+        .collect();
+    save.state.shrimp_params.egg_duration_days = 1;
+    assert!(matches!(
+        save.clone().into_engine(),
+        Err(SimError::InvariantViolation {
+            field: "animal.egg_cohorts.len",
+            ..
+        })
+    ));
+    save.state.shrimp_params.egg_duration_days = 366;
+    save.state.shrimp_params.hatch_success_base = 0.0;
+    save.state.process_params.shrimp_base_mortality_per_day = 0.0;
+    save.state.process_params.shrimp_stress_mortality_scale = 0.0;
+    save.queued_actions = vec![PlayerAction::RemoveShrimp { count: 1 }; 2_000];
+    save.queued_actions
+        .push(PlayerAction::AddShrimp { count: 2_000 });
+
+    let mut loaded = save.into_engine().unwrap();
+    assert_eq!(loaded.full_state().animal.egg_cohorts.len(), 6_000);
+    loaded.step_hours(1).unwrap();
+    let animal = &loaded.full_state().animal;
+    assert_eq!(animal.adults_count, 6_000);
+    assert_eq!(animal.berried_females_count, 2_000);
+    assert_eq!(animal.egg_cohorts.len(), 2_000);
+    assert_eq!(animal.egg_progress_days, 1.0);
 }
 
 #[test]

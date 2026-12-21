@@ -59,18 +59,11 @@ impl SaveFile {
     pub fn into_engine(self) -> Result<Engine, SimError> {
         self.validate_schema()?;
         let mut state = self.state;
+        state.animal.egg_cohorts.retain(|cohort| cohort.count > 0);
         if self.schema_version == PREVIOUS_SCHEMA_VERSION {
             state.animal.restore_legacy_egg_cohort();
         }
-        state.validate_input()?;
-        // Litter defaults to zero in version 2 because its share of existing
-        // detritus is unknown. Validate original action payloads at current limits.
         crate::invariants::enforce_invariants(&mut state)?;
-
-        let engine = Engine::from_parts(state, self.queued_actions);
-        // Validate the queue in order and exercise a full day on a copy.
-        // The loaded clock, RNG, pending actions and state stay at the save point.
-        engine.clone().advance_hours(24)?;
-        Ok(engine)
+        Engine::from_validated_state(state, self.queued_actions)
     }
 }

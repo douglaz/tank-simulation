@@ -353,32 +353,24 @@ fn egg_development(state: &mut TankState) {
     let p_hatch =
         params.hatch_success_base * f_condition * f_oxygen * f_temp * f_stability * f_mineral;
 
-    let egg_duration = params.egg_duration_days as f64;
-    let mut total_successful = 0u32;
-    let mut total_failed = 0u32;
-    let mut resolved_berried = 0u32;
-
-    // Advance each cohort; resolve only those that have reached duration
-    let mut i = 0;
-    while i < state.animal.egg_cohorts.len() {
-        state.animal.egg_cohorts[i].progress_days += 1.0;
-
-        if state.animal.egg_cohorts[i].progress_days >= egg_duration {
-            let cohort = state.animal.egg_cohorts.remove(i);
+    let mut resolved_berried = 0;
+    state.animal.egg_cohorts.retain_mut(|cohort| {
+        cohort.progress_days += 1.0;
+        if cohort.progress_days >= f64::from(params.egg_duration_days) {
             resolved_berried += cohort.count;
-
-            for _ in 0..cohort.count {
-                if state.rng.next_f64() < p_hatch {
-                    total_successful += 1;
-                } else {
-                    total_failed += 1;
-                }
-            }
-            // Don't increment i; the next cohort shifted into position
+            false
         } else {
-            i += 1;
+            true
+        }
+    });
+    // Every resolved clutch uses the same hatch probability.
+    let mut total_successful = 0;
+    for _ in 0..resolved_berried {
+        if state.rng.next_f64() < p_hatch {
+            total_successful += 1;
         }
     }
+    let total_failed = resolved_berried - total_successful;
 
     // Successful hatches produce juveniles (~25 per clutch for Neocaridina)
     let juveniles_per_clutch = 25u32;

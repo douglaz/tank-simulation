@@ -1,10 +1,8 @@
-//! Bounds for external simulation inputs. Dynamic pools have generous admission
-//! limits, leaving arithmetic headroom for sums, unit conversions and growth.
-//! Tick invariants separately protect the live state as those pools evolve.
+//! Admission bounds for saved and staged simulation states.
 
 use std::ops::RangeInclusive;
 
-use crate::types::*;
+use crate::{rng::SimRng, systems::temperature, types::*};
 
 pub(crate) const FRACTION: RangeInclusive<f64> = 0.0..=1.0;
 pub(crate) const PHOTOPERIOD: RangeInclusive<f64> = 0.0..=24.0;
@@ -17,7 +15,8 @@ pub(crate) const MAX_CONSTITUENT_PER_L: f64 = 10_000.0;
 const POSITIVE_CM: RangeInclusive<f64> = ABOVE_FREEZING..=10_000.0;
 pub(crate) const MODEL_PH: RangeInclusive<f64> = 5.5..=8.5;
 const POOL_MG: RangeInclusive<f64> = 0.0..=1.0e15;
-const POOL_G: RangeInclusive<f64> = 0.0..=1.0e12;
+// A metric tonne per organic or biomass pool accommodates large tanks.
+const POOL_G: RangeInclusive<f64> = 0.0..=1.0e6;
 const POPULATION: RangeInclusive<f64> = 0.0..=MAX_SHRIMP as f64;
 
 fn check(
@@ -255,7 +254,7 @@ bounded_fields!(AnimalState, "animal.", {
 } optional {  } ignore { egg_cohorts });
 
 bounded_fields!(EggCohort, "animal.egg_cohorts.", {
-    count: POPULATION,
+    count: 1.0..=MAX_SHRIMP as f64,
     progress_days: 0.0..=3660.0,
 } optional {  } ignore {  });
 
@@ -324,10 +323,8 @@ impl ShrimpRuntimeParams {
 }
 
 impl TankState {
-    /// Validates materialized input before it becomes a running simulation.
+    /// Checks whether the state can be loaded or committed by a tick.
     pub fn validate_input(&self) -> Result<(), SimError> {
-        // Metadata is descriptive. RNG seed/cursor validation is in SimRng's
-        // deserializer. The day is a u32 and advancement checks its headroom.
         let Self {
             meta: _,
             geometry,
@@ -344,7 +341,7 @@ impl TankState {
             detritus,
             event_log,
             last_event_day,
-            rng: _,
+            rng,
             source_water_catalog,
             process_params,
             shrimp_params,
@@ -352,6 +349,15 @@ impl TankState {
         } = self;
         geometry.validate_bounds()?;
         environment.validate_bounds()?;
+        if environment.day > MAX_SIMULATION_DAY {
+            return Err(SimError::ClockExhausted);
+        }
+        if rng.draws() > SimRng::MAX_DRAWS {
+            return Err(SimError::InvariantViolation {
+                field: "rng.draws",
+                value: rng.draws() as f64,
+            });
+        }
         let HardwareState {
             light,
             heater,
@@ -387,6 +393,17 @@ impl TankState {
             geometry.fill_height_cm,
             ABOVE_FREEZING..=geometry.height_cm,
         )?;
+        let volume_l = geometry.water_volume_l();
+        check(
+            "geometry.water_volume_l",
+            volume_l,
+            f64::EPSILON.next_up()..=f64::MAX,
+        )?;
+        check(
+            "geometry.passive_heat_transfer_j_per_k",
+            temperature::passive_heat_transfer_j_per_k(self),
+            0.0..=f64::MAX,
+        )?;
         let population = f64::from(animal.adults_count) + f64::from(animal.juveniles_count);
         if !POPULATION.contains(&population) {
             return Err(SimError::ShrimpCapacityExceeded);
@@ -395,6 +412,13 @@ impl TankState {
             "animal.berried_females_count",
             f64::from(animal.berried_females_count),
             0.0..=f64::from(animal.adults_count),
+        )?;
+        // Spawning adds at most one cohort per day. Allow finer groupings
+        // in saved states, up to one cohort per hour of gestation.
+        check(
+            "animal.egg_cohorts.len",
+            animal.egg_cohorts.len() as f64,
+            0.0..=f64::from(shrimp_params.egg_duration_days * 24),
         )?;
         let mut count = 0_u64;
         for cohort in &animal.egg_cohorts {

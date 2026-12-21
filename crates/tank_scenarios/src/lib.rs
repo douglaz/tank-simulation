@@ -329,14 +329,11 @@ fn validate_scenario_state(
     state: &mut TankState,
     scenario_id: &str,
 ) -> Result<(), tank_data::PresetError> {
-    state
-        .validate_input()
-        .and_then(|()| tank_core::enforce_invariants(state))
-        .map_err(|error| tank_data::PresetError::Validation {
-            category: "scenarios",
-            id: scenario_id.to_owned(),
-            message: error.to_string(),
-        })
+    tank_core::enforce_invariants(state).map_err(|error| tank_data::PresetError::Validation {
+        category: "scenarios",
+        id: scenario_id.to_owned(),
+        message: error.to_string(),
+    })
 }
 
 fn materialize_scenario(

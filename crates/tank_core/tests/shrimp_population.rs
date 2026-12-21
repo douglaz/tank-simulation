@@ -236,6 +236,11 @@ fn shrimp_removal_validation() -> Result<(), SimError> {
     state.animal.adults_count = 5;
     state.animal.berried_females_count = 2;
 
+    state.animal.egg_cohorts.push(EggCohort {
+        count: 2,
+        progress_days: 0.0,
+    });
+
     let mut engine = Engine::from_parts(state, vec![]);
 
     // Try to remove more than available

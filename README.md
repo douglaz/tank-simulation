@@ -130,12 +130,17 @@ and process coefficients. Water temperature, ambient temperature, and heater
 setpoint may be above 40 °C in a save, up to the liquid-water model's
 exclusive 100 °C limit. The oxygen saturation lookup uses its 40 °C endpoint
 above 40 °C. Queued actions must meet current limits, including the 40 °C cap.
-The loader checks saved coefficients, equipment, chemistry, populations and
-other simulation inputs against the model bounds in `tank_core::bounds`.
-It validates pending actions in queue order and advances a copy by 24 hours,
-including the daily update. A rejection preserves the active tank and queue. Schema 2 restores missing egg cohorts from its saved berried
-count and defaults untracked plant litter and cold stress to zero. Current
-saves require egg cohorts to agree with the berried count.
+Load and hourly advances check the same model bounds in `tank_core::bounds`.
+Organic and biomass pools support up to 1,000,000 g per pool. Load validates
+pending actions in order. A failed advance preserves the state, clock and
+queue. Schema 2 restores missing egg cohorts from the saved berried count
+and defaults untracked plant litter and cold stress to zero. Load drops
+empty cohorts and requires the remaining cohorts to match the berried count,
+with at most one cohort per hour of the species' gestation period.
+
+The clock starts at day 0 and ends at day 36,500, hour 23, about 100 simulated
+years later. Loads beyond that day and advances past the final hour return a
+clock error. The final hour can be saved and loaded.
 
 Nitrifier biomass is tracked in grams of dry biomass. Growth yields use grams
 of dry biomass per milligram of nitrogen oxidized. New tanks default to

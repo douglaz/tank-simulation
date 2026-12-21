@@ -6,7 +6,7 @@ use crate::{
     systems,
     types::{
         EventCause, EventKind, EventSeverity, PlayerAction, SimError, SimEvent, TankSnapshot,
-        TankState, MAX_SHRIMP,
+        TankState, MAX_SHRIMP, MAX_SIMULATION_DAY,
     },
 };
 
@@ -44,11 +44,20 @@ impl Engine {
         }
     }
 
+    pub(crate) fn from_validated_state(
+        state: TankState,
+        queued_actions: Vec<PlayerAction>,
+    ) -> Result<Self, SimError> {
+        let engine = Self::from_parts(state, queued_actions);
+        engine.projected_adults.as_ref().map_err(Clone::clone)?;
+        Ok(engine)
+    }
+
     pub fn queued_actions(&self) -> Vec<PlayerAction> {
         self.queued_actions.iter().cloned().collect()
     }
 
-    pub(crate) fn advance_hours(&mut self, hours: u32) -> Result<(), SimError> {
+    fn advance_hours(&mut self, hours: u32) -> Result<(), SimError> {
         let environment = &self.state.environment;
         if environment.hour_of_day >= 24 {
             return Err(SimError::InvariantViolation {
@@ -57,21 +66,28 @@ impl Engine {
             });
         }
         let days = (u64::from(environment.hour_of_day) + u64::from(hours)) / 24;
-        if u64::from(environment.day) + days > u64::from(u32::MAX) {
+        if u64::from(environment.day) + days > u64::from(MAX_SIMULATION_DAY) {
             return Err(SimError::ClockExhausted);
+        }
+        if hours == 0 {
+            return enforce_invariants(&mut self.state);
         }
         for _ in 0..hours {
             self.step_one_hour()?;
         }
-        enforce_invariants(&mut self.state)
+        Ok(())
     }
 
     fn step_one_hour(&mut self) -> Result<(), SimError> {
         self.projected_adults.as_ref().map_err(Clone::clone)?;
 
+        let mut lowest_adult_count = self.state.animal.adults_count;
         while let Some(action) = self.queued_actions.pop_front() {
             self.process_action(action);
+            lowest_adult_count = lowest_adult_count.min(self.state.animal.adults_count);
         }
+        // A removal can lose a clutch even if a later action restocks the tank.
+        self.state.animal.trim_berried_to(lowest_adult_count);
 
         // Step 4: update water temperature from ambient and heater
         systems::temperature::step_temperature(&mut self.state);
@@ -244,8 +260,6 @@ impl Engine {
             PlayerAction::RemoveShrimp { count } => {
                 self.state.animal.adults_count =
                     self.state.animal.adults_count.saturating_sub(count);
-                // Preserve berried_females_count <= adults_count (also trims egg cohorts)
-                self.state.animal.clamp_berried_to_adults();
             }
             PlayerAction::ChangePhotoperiod { hours } => {
                 self.state.hardware.light.photoperiod_hours = hours;
