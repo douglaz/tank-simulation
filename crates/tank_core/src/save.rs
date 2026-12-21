@@ -189,6 +189,10 @@ impl SaveFile {
         Self::new(engine.full_state().clone(), engine.queued_actions())
     }
 
+    pub fn to_json(&self) -> Result<String, SimError> {
+        serde_json::to_string(self).map_err(|error| SimError::Serialization(error.to_string()))
+    }
+
     pub fn to_json_pretty(&self) -> Result<String, SimError> {
         serde_json::to_string_pretty(self)
             .map_err(|error| SimError::Serialization(error.to_string()))

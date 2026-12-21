@@ -39,12 +39,15 @@
           };
           rust = pkgs.rust-bin.stable.latest.default.override {
             extensions = [ "rust-src" "rust-analyzer" "clippy" ];
+            targets = [ "wasm32-unknown-unknown" ];
           };
         in
         {
           default = pkgs.mkShell {
             buildInputs = [
               rust
+              pkgs.wasm-bindgen-cli
+              pkgs.binaryen
             ];
           };
         });
