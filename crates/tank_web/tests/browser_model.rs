@@ -1,0 +1,102 @@
+use tank_core::{Engine, PlayerAction, SaveFile, SimSeed, SimulationEngine};
+use tank_scenarios::{seeded_state_with_full_overrides, startup_defaults_for_scenario};
+use tank_web::{
+    action::ActionKind,
+    history::{History, Reading},
+    model::Tank,
+};
+
+#[test]
+fn builds_and_checks_care_actions() {
+    use ActionKind::*;
+    assert_eq!(
+        WaterChange.build("25", "hard_shrimp", false).unwrap(),
+        PlayerAction::WaterChangePercent {
+            percent: 25.0,
+            source_profile_id: "hard_shrimp".into()
+        }
+    );
+    assert_eq!(
+        Aeration.build("0.4", "", false).unwrap(),
+        PlayerAction::ChangeAeration {
+            enabled: false,
+            intensity: 0.4
+        }
+    );
+    for kind in ActionKind::ALL {
+        assert!(
+            kind.build(kind.field().1, "moderate", true).is_ok(),
+            "{}",
+            kind.label()
+        );
+    }
+    for (kind, input) in [
+        (Feed, "101"),
+        (AddShrimp, "1.5"),
+        (Heater, "0"),
+        (Ambient, "41"),
+        (Photoperiod, "NaN"),
+        (WaterChange, "-1"),
+    ] {
+        assert!(
+            kind.build(input, "moderate", true).is_err(),
+            "{}",
+            kind.label()
+        );
+    }
+}
+
+#[test]
+fn sliced_steps_match_native_and_saves_keep_queued_actions() {
+    let seed = SimSeed(42);
+    let options = startup_defaults_for_scenario("nano_cycle").unwrap();
+    let state = seeded_state_with_full_overrides(seed, "nano_cycle", options.clone()).unwrap();
+    let mut native = Engine::from_parts(state, vec![]);
+    let mut tank = Tank::start("nano_cycle", seed, options).unwrap();
+    let feed = PlayerAction::Feed { grams: 0.2 };
+    native.apply_action(feed.clone()).unwrap();
+    tank.queue(feed).unwrap();
+    assert!(tank.queue(PlayerAction::RemoveShrimp { count: 1 }).is_err());
+    let mut tank = Tank::load(&tank.save().unwrap()).unwrap();
+
+    tank.schedule(25).unwrap();
+    tank.advance_slice(|| false).unwrap();
+    assert_eq!(tank.remaining(), 25);
+    let mut checks = 0;
+    tank.advance_slice(|| {
+        checks += 1;
+        checks <= 3
+    })
+    .unwrap();
+    assert_eq!(tank.snapshot().hour, 3);
+    assert_eq!(tank.remaining(), 22);
+
+    tank.advance_slice(|| true).unwrap();
+    native.step_hours(25).unwrap();
+    assert_eq!(tank.remaining(), 0);
+    assert_eq!(
+        tank.save().unwrap(),
+        SaveFile::from_engine(&native).to_json_pretty().unwrap()
+    );
+}
+
+#[test]
+fn history_keeps_endpoints_and_bounded_order_through_360_days() {
+    let start = Reading {
+        hour: 37,
+        nitrogen: [0.0; 3],
+        ph: 7.0,
+        temperature: 24.0,
+        shrimp: 5.0,
+    };
+    let end = start.hour + 360 * 24 + 1;
+    let mut history = History::new(start);
+    for hour in start.hour + 1..=end {
+        history.record(Reading { hour, ..start });
+        assert!(history.points().count() <= 960);
+    }
+    let hours: Vec<_> = history.points().map(|point| point.hour).collect();
+    assert_eq!(hours.first(), Some(&start.hour));
+    assert_eq!(hours.last(), Some(&end));
+    assert!(hours.windows(2).all(|pair| pair[0] < pair[1]));
+}
