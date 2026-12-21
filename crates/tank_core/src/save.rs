@@ -51,11 +51,18 @@ impl SaveFile {
 
     /// Load a save from pre-parsed JSON, such as an HTTP request body.
     pub fn from_value(value: Value) -> Result<Self, SimError> {
-        let raw_version = value
+        let version = value
             .get("schema_version")
-            .and_then(Value::as_u64)
-            .unwrap_or(0);
-        let version = u32::try_from(raw_version).unwrap_or(u32::MAX);
+            .ok_or_else(|| SimError::Deserialization("missing field `schema_version`".into()))?
+            .as_u64()
+            .ok_or_else(|| {
+                SimError::Deserialization("`schema_version` must be an unsigned integer".into())
+            })?;
+        let version = u32::try_from(version).map_err(|_| {
+            SimError::Deserialization(format!(
+                "`schema_version` {version} is newer than supported version {SCHEMA_VERSION}"
+            ))
+        })?;
         check_schema_version(version)?;
         if !value
             .pointer("/state/process_params")

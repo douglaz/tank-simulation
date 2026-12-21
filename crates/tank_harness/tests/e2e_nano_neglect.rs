@@ -5,7 +5,7 @@
 //! to a deterministic path.
 
 use tank_core::{PlayerAction, SimSeed};
-use tank_harness::{Envelope, HarnessRun};
+use tank_harness::{Envelope, HarnessRun, ARTIFACT_ROOT_ENV};
 use tank_scenarios::{
     ScenarioGeometryOverrides, StartupHeaterPreset, StartupLightPreset, StartupOverrides,
     StartupPlantSelection, StartupSubstratePreset,
@@ -115,9 +115,10 @@ fn nano_neglect_artifacts_on_violation() -> Result<(), Box<dyn std::error::Error
     );
 
     // Deterministic path check: same seed+scenario = same path
-    let expected_dir = std::env::temp_dir()
-        .join("tank_harness")
-        .join("nano_cycle_nano_cycle_neglect_seed77");
+    let root = std::env::var_os(ARTIFACT_ROOT_ENV)
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(|| std::env::temp_dir().join("tank_harness"));
+    let expected_dir = root.join("nano_cycle_nano_cycle_neglect_seed77");
     assert_eq!(artifact_dir, expected_dir);
 
     // Clean up artifacts

@@ -251,6 +251,23 @@ fn future_schema_is_too_new() {
 }
 
 #[test]
+fn invalid_schema_versions_have_specific_diagnostics() {
+    for (json, expected) in [
+        ("{}", "missing field `schema_version`"),
+        (r#"{"schema_version":"19"}"#, "must be an unsigned integer"),
+        (r#"{"schema_version":19.5}"#, "must be an unsigned integer"),
+        (
+            r#"{"schema_version":4294967296}"#,
+            "4294967296 is newer than supported version 19",
+        ),
+    ] {
+        let error = SaveFile::from_json(json).unwrap_err().to_string();
+        assert!(error.contains("schema_version"), "{error}");
+        assert!(error.contains(expected), "{error}");
+    }
+}
+
+#[test]
 fn malformed_current_save_with_negative_reserve_is_rejected() -> Result<(), SimError> {
     let mut state = TankState::new(SimSeed(101));
     state.animal.adult.reserve.n_mg = -0.01;
