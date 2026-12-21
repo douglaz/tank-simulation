@@ -367,8 +367,8 @@ fn auto_stock_shrimp_scales_with_volume() -> Result<(), Box<dyn std::error::Erro
         "auto-stocked count should use the documented density ramp: expected {expected_count} for {volume_l:.1}L"
     );
     assert!(
-        expected_density >= AUTO_STOCK_MIN_ADULTS_PER_LITER
-            && expected_density <= AUTO_STOCK_MAX_ADULTS_PER_LITER,
+        (AUTO_STOCK_MIN_ADULTS_PER_LITER..=AUTO_STOCK_MAX_ADULTS_PER_LITER)
+            .contains(&expected_density),
         "auto-stock density should stay in the conservative range, got {expected_density:.3}"
     );
 

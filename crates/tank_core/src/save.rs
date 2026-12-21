@@ -229,6 +229,19 @@ impl SaveFile {
             });
         }
 
+        // The earlier release line reused schema 4 for the active nitrifier
+        // pools, without the shrimp reserve that identifies this schema 4.
+        let has_flat_animal = value.pointer("/state/animal/adults_count").is_some();
+        let has_reserve = value.pointer("/state/animal/reserve_g").is_some();
+        let has_legacy_litter = value.pointer("/state/detritus/plant_litter_g").is_some();
+        if (file_version == 4 && has_flat_animal && !has_reserve)
+            || (matches!(file_version, 3 | 4) && has_legacy_litter)
+        {
+            return Err(SimError::Deserialization(format!(
+                "schema {file_version} from the original simulation is incompatible with this release"
+            )));
+        }
+
         // Apply migrations sequentially: file_version → file_version+1 → … → SCHEMA_VERSION
         for v in file_version..SCHEMA_VERSION {
             let idx = (v - MIN_SUPPORTED_SCHEMA) as usize;
@@ -243,7 +256,7 @@ impl SaveFile {
         // deserialize (it may be absent in old saves that predate the field).
         let stability_tracker_present = has_serialized_stability_tracker(&value);
 
-        let mut save: Self = serde_json::from_value(value)
+        let mut save: Self = serde_path_to_error::deserialize(value)
             .map_err(|error| SimError::Deserialization(error.to_string()))?;
 
         if file_version < 16 {

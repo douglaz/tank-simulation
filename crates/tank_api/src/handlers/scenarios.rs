@@ -33,6 +33,7 @@ pub async fn list_source_water(State(state): State<AppState>) -> Json<Vec<String
 }
 
 #[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct LoadScenarioRequest {
     pub scenario_id: String,
     pub seed: Option<u64>,

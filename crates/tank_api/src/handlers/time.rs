@@ -8,6 +8,7 @@ use crate::{error::ApiError, handlers::snapshot::snapshot_response_json, state::
 const MAX_STEP_HOURS: u32 = 24 * 365; // 1 year
 
 #[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct StepRequest {
     pub hours: u32,
 }
@@ -16,9 +17,9 @@ pub async fn post_step(
     State(state): State<AppState>,
     Json(req): Json<StepRequest>,
 ) -> Result<impl IntoResponse, ApiError> {
-    if req.hours > MAX_STEP_HOURS {
+    if !(1..=MAX_STEP_HOURS).contains(&req.hours) {
         return Err(ApiError::bad_request(format!(
-            "hours must be at most {MAX_STEP_HOURS}, got {}",
+            "hours must be in 1..={MAX_STEP_HOURS}, got {}",
             req.hours
         )));
     }
