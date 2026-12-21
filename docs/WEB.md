@@ -1,0 +1,52 @@
+# Browser interface
+
+Pick a scenario and configure its water, equipment and starting stock. The
+seed is shown on setup and beside the tank clock. Enter a previous seed and
+use the same settings and timed actions to replay a run.
+
+## Build and run locally
+
+From the repository root, build the release bundle in the Nix development shell.
+
+```sh
+nix develop -c sh crates/tank_web/build.sh
+```
+
+Serve the resulting `dist/` directory over HTTP. With Python 3 installed, run
+the following command and open <http://127.0.0.1:8000/>.
+
+```sh
+python3 -m http.server 8000 --bind 127.0.0.1 --directory dist
+```
+
+A recent browser with WebAssembly and WebGL is required. The simulation runs
+in the page and uses the same engine as the terminal interface. The static
+files are the only hosting requirement.
+
+## Time, care and saves
+
+Step 1 hour, 1 day or 7 days, or press Play and choose a speed. Advances run
+across frames. Stop a step or pause playback to keep the hours already
+completed. Care actions are queued and take effect at the next simulated hour.
+History gets coarser as the tank ages and always includes the current reading.
+
+Download JSON to keep the tank, its seed, and any queued care actions. Load
+JSON accepts the [existing save format and migrations](API.md#save-compatibility).
+The tank lives in the current tab, so download a save before closing or
+reloading the page. Chart history starts from the loaded tank's clock.
+
+The event log shows the engine's recent events, including hatches, failed
+molts and water-quality warnings. Routine deaths and successful molts have
+no individual entries in the current engine. The chemistry labels follow
+the [unit policy](UNITS.md). Replays on the same build and runtime are
+deterministic. Native and browser floating-point calculations can differ in
+the last digits.
+
+## GitHub Pages
+
+The **Browser bundle** CI job builds the release files on pull requests.
+To publish, set **Settings → Pages → Source** to **GitHub Actions** and
+manually run **Deploy browser to Pages** from the Actions tab. The workflow
+uploads the same `dist/` directory and deploys it to the repository's Pages
+site at `/tank-simulation/`. The bundle uses relative asset URLs so it also
+works at the local server's root.
