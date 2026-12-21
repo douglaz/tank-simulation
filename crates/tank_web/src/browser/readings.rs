@@ -444,7 +444,8 @@ fn chart(ui: &mut Ui, sources: &[Source], narrow: bool, title: &str, series: &[S
     ui.heading(title);
     let chart = Plot::new(title)
         .width(ui.available_width())
-        .height(160.0)
+        // Leave room beside the longer legend when both sides are drawn.
+        .height(if sources.len() > 1 { 220.0 } else { 160.0 })
         .x_axis_label("Day")
         .allow_scroll(false)
         .legend(Legend::default());
