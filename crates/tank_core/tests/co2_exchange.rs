@@ -525,7 +525,7 @@ fn test_co2_kla_proportional_to_o2_kla() {
     // not a manual multiplication, to verify the 0.91 ratio holds.
     //
     // compute_co2_kla returns the *raw* (uncapped) value — the Euler cap
-    // is applied at the usage site, matching the O2 path.
+    // is applied at the CO2 usage site.
     let mut state = co2_test_state(SimSeed(7900));
     state.hardware.aeration.enabled = true;
     state.hardware.aeration.intensity = 0.5;

@@ -5,6 +5,7 @@ the [shipped manifests](../../experiments).
 
 | Study | Manifest | Report |
 |---|---|---|
+| Warm tank aeration | [reaeration.toml](../../experiments/reaeration.toml) | [Reaeration](reaeration.md) |
 | Continuous versus save-and-resume | [reproducibility.toml](../../experiments/reproducibility.toml) | [Reproducibility](reproducibility.md) |
 | Filter area and flow, shrimp stock and feed | [biofilter-cycling.toml](../../experiments/biofilter-cycling.toml) | [Biofilter cycling](biofilter-cycling.md) |
 | Water change interval and percentage | [husbandry.toml](../../experiments/husbandry.toml) | [Husbandry](husbandry.md) |

@@ -70,9 +70,7 @@ pub fn co2_sat_mg_c_per_l(temperature_c: f64) -> f64 {
 /// coefficient ratio `(D_CO2 / D_O2)^0.5 ≈ 0.91`.
 ///
 /// No Euler stability cap is applied here — callers that feed the value
-/// into an explicit Euler step must cap it themselves (e.g., `.min(1.0)`),
-/// matching the O2 path in dissolved_oxygen.rs which also caps at the
-/// usage site.
+/// into an explicit Euler step must cap it themselves.
 pub fn compute_co2_kla(state: &TankState) -> f64 {
     let k_la_o2 = crate::systems::dissolved_oxygen::compute_o2_kla(state);
     k_la_o2 * KLA_CO2_TO_O2_RATIO
@@ -689,7 +687,7 @@ fn hourly_chemistry_terms(state: &TankState, light_fraction: f64) -> Option<Hour
     let co2_current_mg_c_per_l = tracked_molecular_co2_mg_c(state) / volume_l;
     let co2_eq_mg_c_per_l = co2_sat_mg_c_per_l(state.water.temperature_c);
     let k_la_co2 = compute_co2_kla(state);
-    // Cap for explicit Euler stability, matching the O2 path (dissolved_oxygen.rs:94).
+    // CO2 exchange uses a capped Euler step before carbonate re-equilibration.
     let co2_exchange_dic_mg =
         k_la_co2.min(1.0) * (co2_eq_mg_c_per_l - co2_current_mg_c_per_l) * volume_l;
 
