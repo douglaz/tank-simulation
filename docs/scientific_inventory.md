@@ -126,7 +126,7 @@ The inventory above records current storage. The prescriptive answer to "where s
 | Pool or action surface | Routing contract |
 | --- | --- |
 | `particulate_organics_g_total` | Feed enters here first, then follows the coarse-to-fine-to-dissolved path in [MASS_FLOW.md](MASS_FLOW.md#husbandry-actions). |
-| `fine_detritus_g_total` | Receives feces, plant cuttings left in-tank, carcasses, failed eggs, and general fine organics per [MASS_FLOW.md](MASS_FLOW.md#6-consumers-partition-ingested-food) and [MASS_FLOW.md](MASS_FLOW.md#9-mortality-hatch-and-stage-transitions). |
+| `fine_detritus_g_total` | The [original routing proposal](https://github.com/douglaz/tank-simulation/blob/bacef5608eb84a3acb120f46b2792bdc047ed778/docs/ROUTING.md#death-senescence-and-failed-reproduction-routing) listed failed eggs alongside feces, plant cuttings left in the tank, carcasses, and general fine organics. See the [current hatch routing](MASS_FLOW.md#9-mortality-hatch-and-stage-transitions) for how the simulator accounts for clutches today. |
 | `dissolved_organic_carbon_mg_c_total` / `dissolved_organic_nitrogen_mg_n_total` | Remain the dissolved-organic destination for detritus breakdown; `dissolved_organic_carbon_mg_c_total` also receives the carbon side of consumer dissolved excretion in phase 1, while DON stays detritus-derived. |
 | `ammonia_total_mg_n_total` | Consumer dissolved N waste and mineralized DON route here per [MASS_FLOW.md](MASS_FLOW.md#6-consumers-partition-ingested-food). |
 | `dissolved_inorganic_carbon_mg_c_total` / `dissolved_oxygen_mg_total` | Consumer respiration couples to these pools per [MASS_FLOW.md](MASS_FLOW.md#6-consumers-partition-ingested-food). |

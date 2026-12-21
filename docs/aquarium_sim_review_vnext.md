@@ -220,7 +220,9 @@ The prescriptive state-model contract for the stage-structured shrimp redesign n
 
 ### Strengths
 
-The direction on nitrogen is better than most hobby sims. Internally you store TAN and compute free NH3 from pH and temperature, and you model AOB/NOB/comammox separately instead of doing instant “ammonia disappears” logic. That is scientifically the right shape: ammonia risk depends strongly on speciation, and recent home-aquarium work supports variable cycling plus AOA/comammox involvement in real aquarium biofilters. ([US EPA][1])
+The direction on nitrogen is better than most hobby sims. Internally you store TAN and compute free NH3 from pH and temperature, and you model AOB/NOB/comammox separately instead of doing instant “ammonia disappears” logic. Ammonia risk depends strongly on speciation. ([US EPA][1])
+
+The review also claimed that home-aquarium studies support variable cycling and AOA/comammox involvement in aquarium biofilters. **Unsourced.**
 
 The shrimp reproduction temperature curve is also directionally good. The current code pushes reproduction into a broad mid-20s sweet spot and strongly penalizes high temperatures. That matches the literature fairly well: *Neocaridina davidi* spawned at 28 °C but not 33 °C in one study, and another found the highest proportion of ovigerous females at 28 °C while females that matured and mated at 32 °C lost their eggs. ([PubMed][2])
 
@@ -344,7 +346,7 @@ There are also a few medium-priority scientific gaps I would address in the next
 
 * aeration changes DO but not CO2 stripping or pH,
 * no denitrification in low-oxygen substrate zones,
-* nitrite stress ignores chloride protection even though chloride is one of the main modifiers of nitrite toxicity in freshwater systems and that effect is documented in crustaceans too, including crayfish, where added chloride reduces nitrite accumulation and stress. ([ResearchGate][5])
+* nitrite stress ignores chloride protection. The review attributed reduced nitrite accumulation and stress in crayfish to added chloride. **Unsourced.**
 * no depth-based light attenuation despite geometry including depth,
 * no habitat-specific biofilm pools for glass, plant surfaces, filter media, and substrate.
 
@@ -406,12 +408,12 @@ That is also where denitrification belongs: not “everywhere nitrate sometimes 
 
 ### v0.5 — shrimp realism
 
-Only after the chemistry and ecology core is stable. The prescriptive state-model contract for the stage-structured shrimp redesign now lives in [shrimp_state_contract.md](shrimp_state_contract.md).
+The review proposed this redesign after the chemistry and ecology core stabilized. See the [original shrimp cohort design](history/shrimp_cohort_design.md).
 
 Build goals:
 
-* stage / size structure (juvenile, sub-adult, adult with per-stage reserve and condition — see [shrimp_state_contract.md](shrimp_state_contract.md)),
-* mineral budget for molt success (extension point defined in the state contract),
+* stage / size structure (juvenile, sub-adult, adult with per-stage reserve and condition),
+* mineral budget for molt success (extension point defined in the original design),
 * density and sex-ratio effects,
 * osmotic stress hooks,
 * chloride-modulated nitrite hazard,
@@ -446,4 +448,3 @@ The next step should be to turn this into a **v0.2 implementation backlog** with
 [2]: https://pubmed.ncbi.nlm.nih.gov/29949439/ "https://pubmed.ncbi.nlm.nih.gov/29949439/"
 [3]: https://www.usgs.gov/publications/modeling-co2-degassing-and-ph-a-stream-aquifer-system "https://www.usgs.gov/publications/modeling-co2-degassing-and-ph-a-stream-aquifer-system"
 [4]: https://pubs.usgs.gov/tm/09/a6.3/tm9-a6_3.pdf "https://pubs.usgs.gov/tm/09/a6.3/tm9-a6_3.pdf"
-[5]: https://www.researchgate.net/publication/226844778_Chloride_uptake_in_freshwater_teleosts_and_its_relationship_to_nitrite_uptake_and_toxicity "https://www.researchgate.net/publication/226844778_Chloride_uptake_in_freshwater_teleosts_and_its_relationship_to_nitrite_uptake_and_toxicity"

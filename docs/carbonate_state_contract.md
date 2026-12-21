@@ -120,9 +120,13 @@ Substituting the first-pass alkalinity approximation yields a quadratic in `H`:
 Implementation requirements:
 
 1. Solve that quadratic analytically, not with Newton iteration.
-2. Choose the positive real root that lands inside the diagnostic guard band `4.0 <= pH <= 10.0`.
-3. Compute the species fractions from that root.
-4. Convert solved species back to `mmol/L` for the return struct and to cached totals where needed.
+2. Accept the sole positive real root when there is one. When both roots are
+   positive, prefer the one inside the diagnostic band `4.0 <= pH <= 10.0`
+   if exactly one is in range. Otherwise choose the larger `H`.
+3. Convert the chosen root to pH and clamp it to the solver range of 5.5–9.0.
+4. Compute the species at the resulting pH, using the boundary projections
+   below where applicable. Return concentrations in `mmol/L` and convert to
+   cached totals where needed.
 
 ### Edge-case handling
 
