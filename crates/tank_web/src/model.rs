@@ -96,12 +96,16 @@ impl Tank {
         self.remaining = 0;
     }
 
+    pub fn available_hours(&self) -> u32 {
+        (MAX_SIMULATION_DAY - self.view.day) * 24 + u32::from(23 - self.view.hour)
+    }
+
     pub fn schedule(&mut self, hours: u32) -> Result<(), SimError> {
-        let available = (MAX_SIMULATION_DAY - self.view.day) * 24 + u32::from(23 - self.view.hour);
-        if hours > available {
+        let available = self.available_hours();
+        if hours > 0 && available == 0 {
             return Err(SimError::ClockExhausted);
         }
-        self.remaining = hours;
+        self.remaining = hours.min(available);
         Ok(())
     }
 

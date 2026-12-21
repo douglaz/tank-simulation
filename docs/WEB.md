@@ -28,7 +28,8 @@ files are the only hosting requirement.
 Step 1 hour, 1 day or 7 days, or press Play and choose a speed. Each frame
 starts hours within a 5 ms slice. Each hour runs to completion and can take
 longer than the slice. Stop a step or pause playback to keep the hours already
-completed. Up to 64 care actions can be queued for the next simulated hour.
+completed. Batches advance through any remaining hours at the simulation's
+clock limit. Up to 64 care actions can be queued for the next simulated hour.
 History gets coarser as the tank ages and always includes the current reading.
 
 Download JSON to keep the tank, its seed, and any queued care actions. Load
