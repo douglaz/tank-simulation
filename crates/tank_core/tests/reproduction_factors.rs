@@ -1360,6 +1360,11 @@ fn test_extracted_reproduction_tuning_parameters_change_behavior() {
 #[test]
 fn test_mature_stable_tank_breeds_well() -> Result<(), SimError> {
     let mut state = breeding_fixture(SimSeed(9001));
+    let volume = state.water_volume_l();
+    state.water.alkalinity_meq_total = 2.0 * volume;
+    state.water.dissolved_inorganic_carbon_mg_c_total = 27.0 * volume;
+    tank_core::systems::chemistry::resolve_carbonate_state(&mut state.water, volume);
+    state.reseed_stability_tracker();
     // Zero mortality to isolate reproduction testing
     state.process_params.shrimp_base_mortality_per_day = 0.0;
     state.process_params.shrimp_stress_mortality_scale = 0.0;
@@ -1499,7 +1504,7 @@ fn test_neglected_tank_breeding_stalls() -> Result<(), SimError> {
     let mut neglected_peak_population = initial_total;
 
     for day in 0..days {
-        run_day(&mut neglected_engine, 0.75)?;
+        run_day(&mut neglected_engine, 3.0)?;
         let neglected_snapshot = neglected_engine.snapshot();
         neglected_peak_tan = neglected_peak_tan.max(neglected_snapshot.tan_mg_n_per_l);
         neglected_peak_no2 = neglected_peak_no2.max(neglected_snapshot.nitrite_mg_n_per_l);

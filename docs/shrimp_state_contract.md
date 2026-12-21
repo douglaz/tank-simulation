@@ -89,7 +89,7 @@ body composition of the increment in the source reserve.
 
 Daily food intake is allocated across stages proportional to biomass demand:
 
-- Juvenile weight: `0.05 g` (current constant)
+- Juvenile body mass starts at the measured hatch mass of `0.0002 g`. Accumulated growth material stays in the stage reserve until promotion.
 - Sub-adult weight: `0.08 g` (new, interpolated between juvenile and adult)
 - Adult weight: `0.12 g` (current constant)
 - Feeding allocation per stage: `stage_count * stage_weight / total_population_weight`
@@ -103,6 +103,11 @@ DO, ammonia, nitrite, temperature, GH and stability factors, reduced by
 accumulated hourly stress. Each stage applies the same target to its own
 smoothed condition. Maturation and hatching also require their elemental
 reserve funding.
+
+A failed molt holds a floor under the smoothed molt stress, and direct acute
+thermal injury contributes to the molt outcome. Sustained temperature also
+affects condition and cadence. Schema 18 transfers the former excess
+juvenile body mass to the stage reserve using the saved body composition.
 
 Condition drives:
 - mortality rate (lower condition = higher mortality)
@@ -159,7 +164,7 @@ The current model has `molt_stress_index` but no explicit molt timer. The new co
 | `inter_molt_timer_days` | days | Days elapsed since the last population-wide molt cycle |
 | `molt_readiness` | 0..1 | Derived readiness combining timer, GH, condition, and reserve |
 | `last_molt_success` | bool | Whether the previous molt succeeded |
-| `failed_molt_accum` | 0..1 | Penalty accumulator; consecutive failures increase mortality risk |
+| `failed_molt_accum` | 0..1 | Recent failed-molt history used to set a population stress floor |
 
 ### Molt cycle period
 
@@ -169,7 +174,7 @@ The current model has `molt_stress_index` but no explicit molt timer. The new co
 | --- | --- | --- |
 | `base_molt_interval_days` | 28 | Base inter-molt period at optimal conditions |
 | `molt_gh_min_d` | 5.0 | Minimum GH for successful molt (reuses existing `gh_min_d`) |
-| `failed_molt_mortality_scale` | 0.15 | Additional daily mortality fraction per unit of `failed_molt_accum` |
+| `failed_molt_mortality_scale` | 0.15 | Maximum immediate death probability for the affected stage after a failed molt (heuristic) |
 
 ### Molt readiness derivation
 
@@ -186,7 +191,13 @@ When `molt_readiness >= 0.8`, the population enters a molt event:
 
 ### Molt stress continuity
 
-The existing `molt_stress_index` is retained as the population-wide summary of molt-related stress visible to other systems (mortality, condition). It is now derived from `failed_molt_accum` and current mineral/condition factors rather than being independently integrated. This keeps the snapshot/API surface stable while grounding the index in explicit state.
+The `molt_stress_index` tracks mineral, condition, and water-quality pressure,
+with a floor from `failed_molt_accum`. Direct injury is assessed once on the
+day a juvenile, sub-adult, or adult group fails a molt. Its probability scales
+with the shortfall in the molt score and reaches the configured maximum for a
+critical hardness deficit, subject to the 0.5 per-assessment cap. The day-to-day stress calculation continues between
+molts. Schema 19 preserves saved timers, population stress, and the configured
+risk coefficient when loading older saves.
 
 ## Reproduction
 
@@ -345,7 +356,7 @@ impl AnimalState {
 | --- | --- |
 | `tanksim-6e5.6.2` (stage-structured population dynamics) | Full state layout, transition criteria, per-stage reserve, molt cycle, condition-dependent clutch size |
 | `tanksim-6e5.3.2` (shrimp ingestion loop) | Per-stage food allocation and reserve routing |
-| `tanksim-6e5.3.7` (death routing) | Per-stage mortality with reserve-to-detritus routing, `failed_molt_accum` mortality modifier |
+| `tanksim-6e5.3.7` (death routing) | Per-stage mortality with reserve-to-detritus routing, a one-time failed-molt injury for the affected stage |
 | `F-phase` beads (shrimp life history) | Extension points for mineral budget, toxicity, habitat-aware grazing |
 | `A2 / tanksim-6e5.1.2` (save schema) | Migration strategy, struct layout, versioned deserialization |
 

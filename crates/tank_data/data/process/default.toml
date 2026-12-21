@@ -54,11 +54,11 @@ decomposer_decay_rate_per_hour = 0.002
 #   New value 1.0 mg N/L sits mid-range for mixed-community AOB and
 #   produces realistic TAN accumulation during fishless cycling (~16 mg
 #   N/L at day 30 in the nano_cycle scenario).
-aob_vmax_mg_n_per_g_per_hour = 1.5
+aob_vmax_mg_n_per_g_per_hour = 250.0
 aob_k_tan_mg_n_per_l = 1.0              # TAN Ks (mg N/L), literature 0.5–2.0
 aob_k_do_mg_per_l = 0.5                 # DO Ks (mg O₂/L), literature 0.3–1.0
-aob_growth_yield = 0.05
-aob_decay_rate_per_hour = 0.003
+aob_growth_yield = 0.00018
+aob_decay_rate_per_hour = 0.00065
 
 # ── NOB kinetics ─────────────────────────────────────────────────────
 # Half-saturation constants are concentration-based (mg/L).
@@ -68,11 +68,11 @@ aob_decay_rate_per_hour = 0.003
 #   Old effective Ks was 0.015 mg N/L (0.3 / 20 L). New value 0.5 sits
 #   within the literature range and produces the expected nitrite
 #   intermediate accumulation during cycling (2–5 mg N/L at day 28).
-nob_vmax_mg_n_per_g_per_hour = 1.2
+nob_vmax_mg_n_per_g_per_hour = 70.0
 nob_k_nitrite_mg_n_per_l = 0.5          # NO₂⁻ Ks (mg N/L), literature 0.2–1.0
 nob_k_do_mg_per_l = 0.8                 # DO Ks (mg O₂/L), literature 0.5–1.5
-nob_growth_yield = 0.04
-nob_decay_rate_per_hour = 0.003
+nob_growth_yield = 0.00015
+nob_decay_rate_per_hour = 0.00065
 
 # ── Comammox kinetics ────────────────────────────────────────────────
 # Comammox has lower TAN Ks than AOB (competitive at low ammonia).
@@ -85,8 +85,8 @@ nob_decay_rate_per_hour = 0.003
 comammox_vmax_fraction = 0.4
 comammox_k_tan_mg_n_per_l = 0.2         # TAN Ks (mg N/L), literature 0.05–0.5
 comammox_k_do_mg_per_l = 0.6            # DO Ks (mg O₂/L), literature 0.3–1.0
-comammox_growth_yield = 0.03
-comammox_decay_rate_per_hour = 0.004
+comammox_growth_yield = 0.0001
+comammox_decay_rate_per_hour = 0.001
 
 # ── Denitrification kinetics ─────────────────────────────────────────
 # Simplified denitrification in suboxic substrate pore water.
@@ -160,6 +160,7 @@ algae_nuisance_biomass_g_per_m2 = 10.0
 # Phase-1 simplification: periphyton and fine detritus share one food-quality
 # assumption (feed_n_to_c_ratio). See docs/ROUTING.md for the full contract.
 # Constraint: respiration + excretion + growth = 1.0
+shrimp_periphyton_grazing_g_per_shrimp_per_day = 0.0055
 shrimp_assimilation_efficiency = 0.50
 shrimp_respiration_fraction_of_assimilated = 0.70
 shrimp_excretion_fraction_of_assimilated = 0.10
@@ -286,60 +287,46 @@ Hourly starvation/maintenance decay for decomposer biomass. This is a stability 
 and persistence knob more than a directly observed aquarium-specific constant."""
 
 [param_meta.aob_vmax_mg_n_per_g_per_hour]
-unit = "mg N / g biomass / h"
-source = "Rittmann & McCarty 2001; aquarium cycling calibration"
+unit = "mg N/g active dry biomass/h"
+source = "Routine-care cycling calibration"
 confidence = "heuristic"
-valid_range = [0.3, 3.0]
-notes = """\
-Biomass-normalized TAN oxidation ceiling for AOB. 1.5 is chosen to reproduce \
-the expected fishless-cycling TAN decline with the model's coarse biomass units \
-rather than to mirror any single pure-culture assay."""
+valid_range = [200, 300]
+notes = "Active-dry-mass oxidation rate chosen to establish TAN oxidation before nitrite oxidation in the starter inoculum."
 
 [param_meta.aob_growth_yield]
-unit = "g biomass / mg N oxidized"
-source = "Henze et al. 2008 (ASM models); Rittmann & McCarty 2001"
-confidence = "literature"
-valid_range = [0.03, 0.08]
-notes = """\
-AOB growth yield sits in the standard autotrophic nitrifier envelope used in \
-wastewater and biofilm texts. The value is relatively well anchored even though \
-the associated vmax remains model-structural."""
+unit = "g active dry biomass/mg N oxidized"
+source = "Active dry biomass unit conversion and nitrifier yield calibration"
+confidence = "heuristic"
+valid_range = [0.00012, 0.00024]
+notes = "0.18 g per g N is the working yield. The old 0.05 g per mg implied 50 g per g N."
 
 [param_meta.aob_decay_rate_per_hour]
-unit = "per hour"
-source = "ASM-style nitrifier decay envelopes"
-confidence = "expert"
-valid_range = [0.001, 0.01]
-notes = """\
-AOB decay is slower than fast heterotroph turnover but still material over long \
-starvation windows. 0.003/h is a first-pass persistence anchor for aquarium biofilms."""
+unit = "1/h"
+source = "Routine-care cycling calibration"
+confidence = "heuristic"
+valid_range = [0.00052, 0.00078]
+notes = "Maintenance loss that allows persistence once TAN reaches the low-load steady state."
 
 [param_meta.nob_vmax_mg_n_per_g_per_hour]
-unit = "mg N / g biomass / h"
-source = "Blackburne et al. 2007; aquarium nitrite-clearance calibration"
+unit = "mg N/g active dry biomass/h"
+source = "Routine-care cycling calibration"
 confidence = "heuristic"
-valid_range = [0.2, 2.5]
-notes = """\
-Biomass-normalized NOB rate ceiling. 1.2 keeps nitrite peaks transient rather \
-than instantly cleared while respecting the model's coarse nitrifier biomass scale."""
+valid_range = [56, 84]
+notes = "Slower nitrite oxidation gives a distinct nitrite peak and clearance with the small NOB inoculum."
 
 [param_meta.nob_growth_yield]
-unit = "g biomass / mg N oxidized"
-source = "Henze et al. 2008 (ASM models); Blackburne et al. 2007"
+unit = "g active dry biomass/mg N oxidized"
+source = "Blackburne et al. (2007), doi:10.1016/j.watres.2007.01.043"
 confidence = "literature"
-valid_range = [0.02, 0.06]
-notes = """\
-NOB yield is slightly below the AOB yield, consistent with common activated-sludge \
-and biofilm formulations for nitrite oxidizers."""
+valid_range = [0.00011, 0.00019]
+notes = "The reported Nitrospira yield of 0.15 ± 0.04 g VSS per g nitrite-N converts to 0.00015 g per mg."
 
 [param_meta.nob_decay_rate_per_hour]
-unit = "per hour"
-source = "ASM-style nitrifier decay envelopes; Nitrospira/Nitrobacter persistence heuristics"
-confidence = "expert"
-valid_range = [0.001, 0.01]
-notes = """\
-Decay shares the same order of magnitude as AOB because both guilds represent \
-slow-growing nitrifier biofilms rather than rapidly cycling plankton."""
+unit = "1/h"
+source = "Routine-care cycling calibration"
+confidence = "heuristic"
+valid_range = [0.00052, 0.00078]
+notes = "Maintenance loss of the active NOB inventory between nitrite pulses."
 
 [param_meta.comammox_vmax_fraction]
 unit = "fraction of AOB vmax"
@@ -352,23 +339,18 @@ the existing nitrifier biomass scaffold. 0.4 preserves slower high-load kinetics
 while allowing dominance once TAN falls below the AOB Ks."""
 
 [param_meta.comammox_growth_yield]
-unit = "g biomass / mg N oxidized"
-source = "Kits et al. 2017; heuristic transfer from Nitrospira-centered nitrifier yields"
+unit = "g active dry biomass/mg N oxidized"
+source = "Routine-care cycling calibration"
 confidence = "heuristic"
-valid_range = [0.02, 0.06]
-notes = """\
-Direct comammox biomass-yield measurements remain sparse, so 0.03 is a cautious \
-first-pass value that stays close to the NOB/autotroph envelope without implying \
-high-confidence strain-specific physiology."""
+valid_range = [7e-05, 0.00014]
+notes = "Mixed-guild calibration working range of 0.07–0.14 g biomass/g N. The model yield is heuristic."
 
 [param_meta.comammox_decay_rate_per_hour]
-unit = "per hour"
-source = "Nitrospira lineage analogy; aquarium persistence calibration"
+unit = "1/h"
+source = "Routine-care cycling calibration"
 confidence = "heuristic"
-valid_range = [0.001, 0.01]
-notes = """\
-Comammox decay is kept slightly above the AOB/NOB values to avoid a permanent \
-late-cycle takeover from the simplified shared biomass representation."""
+valid_range = [0.0008, 0.0012]
+notes = "Faster decay than the separate guilds checks the low-TAN competitor."
 
 # ── Denitrification kinetics ─────────────────────────────────────────
 [param_meta.denitrification_vmax_mg_n_per_l_per_hour]
@@ -499,3 +481,10 @@ unit = "mg P/g modeled feed"
 confidence = "heuristic"
 source = "National Research Council (2011), Nutrient Requirements of Fish and Shrimp, doi:10.17226/13039"
 notes = "Percent-level total phosphorus in formulated aquatic feeds is an order-of-magnitude anchor. 13.8 mg P per N+C routing gram preserves the prior default feed phosphorus potential (13.79 mg P/g). It is a modeled feed composition, not a digestible-P requirement."
+
+[param_meta.shrimp_periphyton_grazing_g_per_shrimp_per_day]
+unit = "g periphyton biomass equivalent per adult feeding unit per day"
+source = "Routine-care grazing and recruitment calibration"
+confidence = "heuristic"
+valid_range = [0.0044, 0.0066]
+notes = "The intake target scales the existing periphyton and detritus routing. The lower target reflects the available ration under light daily feeding, with food competition retained as the stock grows."

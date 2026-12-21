@@ -1,9 +1,9 @@
 use std::collections::BTreeMap;
 
 use tank_core::{
-    AnimalState, FilterState, MicrobeState, PlantGuild, PlantGuildState, ProcessParams,
-    ShrimpRuntimeParams, SimMeta, SimSeed, SourceWaterProfile, SubstrateLayerState, TankGeometry,
-    TankState, WaterState,
+    compute_habitat_registry, AnimalState, FilterState, HabitatKind, MicrobeState, PlantGuild,
+    PlantGuildState, ProcessParams, ShrimpRuntimeParams, SimMeta, SimSeed, SourceWaterProfile,
+    SubstrateLayerState, TankGeometry, TankState, WaterState,
 };
 use tank_data::{load_scenario, ScenarioPreset, ShrimpPreset};
 
@@ -308,10 +308,16 @@ pub fn seeded_state_with_overrides(
 pub fn seeded_state_with_full_overrides(
     seed: SimSeed,
     scenario_id: &str,
-    overrides: StartupOverrides,
+    mut overrides: StartupOverrides,
 ) -> Result<TankState, tank_data::PresetError> {
     validate_geometry_overrides(scenario_id, overrides.geometry)?;
     let mut scenario = load_named_scenario(scenario_id)?;
+    let media_area_override = overrides
+        .filter_media_area_cm2
+        .take()
+        .map(|area| validate_filter_media_area_cm2(area, "startup_overrides", scenario_id))
+        .transpose()?;
+    let startup_media_area = media_area_override.or(scenario.filter_media_area_cm2.take());
     let scenario_source_water_id = scenario.source_water_id.clone();
     scenario.tank_length_cm *= overrides.geometry.size_scale;
     scenario.tank_width_cm *= overrides.geometry.size_scale;
@@ -326,12 +332,12 @@ pub fn seeded_state_with_full_overrides(
     let area_scale = overrides.geometry.size_scale * overrides.geometry.size_scale;
 
     let mut state = materialize_scenario(seed, scenario)?;
-    apply_startup_overrides(
-        &mut state,
-        scenario_id,
-        &scenario_source_water_id,
-        overrides,
-    )?;
+    apply_startup_overrides(&mut state, &scenario_source_water_id, overrides)?;
+    if let Some(area) = startup_media_area {
+        let area = validate_filter_media_area_cm2(area, "scenarios", scenario_id)?;
+        set_startup_filter_media_area(&mut state, area);
+        state.refresh_habitat_registry();
+    }
     if (area_scale - 1.0).abs() > f64::EPSILON {
         for layer in &mut state.substrate_layers {
             layer.nutrient_store_mg_n_total *= area_scale;
@@ -722,11 +728,20 @@ fn materialize_scenario(
         notes: Some(scenario_name),
     };
     state.geometry = geometry;
-    scale_hardware_to_geometry(&mut state, &process_params);
-    if let Some(filter_media_area_cm2) = scenario.filter_media_area_cm2 {
-        state.hardware.filter.media_area_cm2 =
-            validate_filter_media_area_cm2(filter_media_area_cm2, "scenarios", &scenario_id)?;
+    // The packaged kinetics use active dry biomass. Established presets start
+    // with a larger inventory, independent of players' stocking overrides.
+    let inoculum = scenario.nitrifier_inoculum_multiplier.unwrap_or(1.0);
+    if !(0.0..=100.0).contains(&inoculum) {
+        return Err(tank_data::PresetError::Validation {
+            category: "scenarios",
+            id: scenario_id,
+            message: "nitrifier inoculum multiplier must be within 0..=100".to_string(),
+        });
     }
+    state.microbe.ammonia_oxidizer_biomass_g = 0.001 * inoculum;
+    state.microbe.nitrite_oxidizer_biomass_g = 0.0004 * inoculum;
+    state.microbe.comammox_biomass_g = 0.0001 * inoculum;
+    scale_hardware_to_geometry(&mut state, &process_params);
     state.environment = environment;
     state.water = water;
     state.substrate_layers = substrate_layers;
@@ -734,6 +749,11 @@ fn materialize_scenario(
     state.source_water_catalog = source_water_catalog;
     state.process_params = process_params;
     state.shrimp_params = shrimp_params;
+    if let Some(filter_media_area_cm2) = scenario.filter_media_area_cm2 {
+        let area =
+            validate_filter_media_area_cm2(filter_media_area_cm2, "scenarios", &scenario_id)?;
+        set_startup_filter_media_area(&mut state, area);
+    }
 
     // Seed stability tracker baselines from actual water state to prevent
     // false chemistry-swing detection on the first update.
@@ -984,7 +1004,6 @@ fn shrimp_preset_to_params(
 
 fn apply_startup_overrides(
     state: &mut TankState,
-    scenario_id: &str,
     scenario_source_water_id: &str,
     overrides: StartupOverrides,
 ) -> Result<(), tank_data::PresetError> {
@@ -994,7 +1013,7 @@ fn apply_startup_overrides(
         substrate_preset,
         plant_selection,
         filter_enabled,
-        filter_media_area_cm2,
+        filter_media_area_cm2: _,
         light_preset,
         heater_preset,
         aeration_enabled,
@@ -1064,14 +1083,6 @@ fn apply_startup_overrides(
             state.hardware.filter.flow_lph = 0.0;
         }
     }
-    if let Some(filter_media_area_cm2) = filter_media_area_cm2 {
-        state.hardware.filter.media_area_cm2 = validate_filter_media_area_cm2(
-            filter_media_area_cm2,
-            "startup_overrides",
-            scenario_id,
-        )?;
-    }
-
     if let Some(light_preset) = light_preset {
         state.hardware.light.enabled = true;
         state.hardware.light.photoperiod_hours = light_preset.hours();
@@ -1261,6 +1272,30 @@ fn validate_geometry_overrides(
     Ok(())
 }
 
+fn set_startup_filter_media_area(state: &mut TankState, area_cm2: f64) {
+    if state.hardware.filter.enabled && area_cm2 != state.hardware.filter.media_area_cm2 {
+        // Partition the inoculum by the same effective area used for nitrifier capacity.
+        let mut other_area = 0.0;
+        let mut media_weight = 0.0;
+        for habitat in compute_habitat_registry(state) {
+            let weight = habitat.flow_exposure * habitat.oxygen_exposure;
+            if habitat.kind == HabitatKind::FilterMedia {
+                media_weight = weight;
+            } else {
+                other_area += habitat.colonizable_area_cm2 * weight;
+            }
+        }
+        let prior_area = other_area + state.hardware.filter.media_area_cm2 * media_weight;
+        if prior_area > 0.0 {
+            let scale = (other_area + area_cm2 * media_weight) / prior_area;
+            state.microbe.ammonia_oxidizer_biomass_g *= scale;
+            state.microbe.nitrite_oxidizer_biomass_g *= scale;
+            state.microbe.comammox_biomass_g *= scale;
+        }
+    }
+    state.hardware.filter.media_area_cm2 = area_cm2;
+}
+
 fn validate_filter_media_area_cm2(
     area_cm2: f64,
     category: &'static str,
@@ -1293,9 +1328,9 @@ pub fn cycling_fixture_pair(seed: SimSeed) -> (TankState, TankState) {
     // Seeded: same decomposer biomass but much higher nitrifier biomass + maturity
     seeded.microbe = MicrobeState {
         decomposer_biomass_g: 0.1,
-        ammonia_oxidizer_biomass_g: 0.20,
-        nitrite_oxidizer_biomass_g: 0.15,
-        comammox_biomass_g: 0.05,
+        ammonia_oxidizer_biomass_g: 0.020,
+        nitrite_oxidizer_biomass_g: 0.015,
+        comammox_biomass_g: 0.005,
         maturity_index: 0.6,
         ..MicrobeState::default()
     };
@@ -1310,9 +1345,9 @@ pub fn cycling_fixture_pair(seed: SimSeed) -> (TankState, TankState) {
     // Unseeded: same decomposer biomass but minimal nitrifier biomass + maturity
     unseeded.microbe = MicrobeState {
         decomposer_biomass_g: 0.1,
-        ammonia_oxidizer_biomass_g: 0.005,
-        nitrite_oxidizer_biomass_g: 0.005,
-        comammox_biomass_g: 0.001,
+        ammonia_oxidizer_biomass_g: 0.001,
+        nitrite_oxidizer_biomass_g: 0.0004,
+        comammox_biomass_g: 0.0001,
         maturity_index: 0.05,
         ..MicrobeState::default()
     };
@@ -1361,7 +1396,8 @@ fn cycling_base_state(seed: SimSeed) -> TankState {
         substrate_uptake_bias: Some(0.2),
     }];
 
-    state.process_params = ProcessParams::default();
+    let process = tank_data::load_process_params("default").expect("packaged process parameters");
+    state.process_params = process_preset_to_params(&process);
 
     // Re-seed stability baseline after replacing geometry/water above.
     let volume_l = state.water_volume_l();
@@ -1375,6 +1411,15 @@ fn cycling_base_state(seed: SimSeed) -> TankState {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn process_defaults_match_packaged_values() {
+        let pack = tank_data::load_process_params("default").unwrap();
+        assert_eq!(
+            super::process_preset_to_params(&pack),
+            tank_core::ProcessParams::default()
+        );
+    }
+
     use super::{materialize_scenario, process_preset_to_params, shrimp_preset_to_params};
     use tank_core::{
         ProcessParams, SimSeed, SourceWaterProfile, WaterState, NITRIFICATION_ALK_MEQ_PER_MG_N,

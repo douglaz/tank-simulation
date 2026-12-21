@@ -169,13 +169,13 @@ pub fn step_hourly_shrimp_stress(state: &mut TankState) {
         state.animal.hourly_low_do_stress_accum += (5.0 - do_mg_l) * 0.3 / 24.0;
     }
 
-    // Heat stress (above species optimal max)
-    let opt_max = state.shrimp_params.optimal_temp_max_c;
-    if temp > opt_max {
-        state.animal.hourly_heat_stress_accum += (temp - opt_max) * 0.1 / 24.0;
-    }
-    let cold_limit = params.optimal_temp_min_c - 4.0;
-    state.animal.hourly_cold_stress_accum += (cold_limit - temp).max(0.0) * 0.1 / 24.0;
+    // A small direct heat cost at 32 °C and a steep rise above it. Reproductive
+    // suppression and condition already respond separately to warm water.
+    let heat_excess_c = (temp - 30.0).max(0.0);
+    state.animal.hourly_heat_stress_accum = (state.animal.hourly_heat_stress_accum
+        + heat_excess_c.powi(3) * 0.0015 / 24.0)
+        .min(crate::bounds::MAX_HOURLY_HEAT_STRESS);
+    state.animal.hourly_cold_stress_accum += cold_stress_per_day(temp, params) / 24.0;
 
     // Instability stress from stability tracker
     state.animal.hourly_instability_stress_accum +=
@@ -552,7 +552,10 @@ fn molt_cycle(state: &mut TankState) {
     // instead of silently advancing via a hidden epsilon floor.
     let cadence_temp_factor = raw_temp_factor.max(params.temp_condition_min_factor);
     let cadence_frozen = cadence_temp_factor <= 0.0;
-    let thermal_factor = raw_temp_factor;
+    let acute_thermal_stress =
+        state.animal.hourly_heat_stress_accum + state.animal.hourly_cold_stress_accum;
+    let acute_cold = cold_stress_per_day(state.water.temperature_c, &params);
+    let thermal_factor = 1.0 - acute_thermal_stress.max(acute_cold).clamp(0.0, 1.0);
     let instability_factor = (1.0 - state.stability_tracker.instability_index).clamp(0.0, 1.0);
 
     if !cadence_frozen && state.animal.juvenile.count > 0 {
@@ -598,6 +601,7 @@ fn molt_cycle(state: &mut TankState) {
     let mut any_resolved = false;
     let mut failed_stage_count = 0u32;
     let mut successful_stage_count = 0u32;
+    let mut molt_mortality = [0.0; 3];
     let mut max_readiness: f64 = 0.0;
     let mut failed_diagnostics = FailedMoltDiagnostics {
         min_condition_factor: 1.0,
@@ -646,6 +650,16 @@ fn molt_cycle(state: &mut TankState) {
                 successful_stage_count += 1;
             } else {
                 failed_stage_count += 1;
+                // Charge the injury once, to the cohort resolving the molt.
+                // A low score can be nonfatal, while a critical mineral
+                // deficit can prevent hardening even at full condition.
+                let score_shortfall = 1.0 - success_score / params.molt_success_threshold.max(0.01);
+                let severity = if critical_gh_deficit {
+                    1.0
+                } else {
+                    score_shortfall.clamp(0.0, 1.0)
+                };
+                molt_mortality[stage_index] = severity * params.failed_molt_mortality_scale;
                 failed_diagnostics.min_success_score =
                     failed_diagnostics.min_success_score.min(success_score);
                 failed_diagnostics.poor_condition_involved |=
@@ -703,17 +717,22 @@ fn molt_cycle(state: &mut TankState) {
             mg_mg_per_l,
             failed_diagnostics,
         );
+        let [juvenile, sub_adult, adult] = molt_mortality;
+        apply_mortality(
+            state,
+            MortalityProbabilities {
+                adult,
+                sub_adult,
+                juvenile,
+            },
+        );
     }
 
-    // Derive molt_stress_index from failed_molt_accum and current factors.
-    // This grounds the existing index in explicit state rather than independent
-    // integration. The update_molt_stress call has already set a baseline; we
-    // intentionally keep a second configurable path from failed_molt_accum into
-    // stress even though mortality also reads failed_molt_accum directly.
-    // `failed_molt_stress_blend` makes that coupling inspectable in preset data.
-    let accum_stress = state.animal.failed_molt_accum * params.failed_molt_stress_blend;
-    state.animal.molt_stress_index =
-        (state.animal.molt_stress_index + accum_stress).clamp(0.0, 1.0);
+    // Hold a stress floor while a failed molt is outstanding. The previous
+    // value already includes that floor, so adding it again each day would
+    // drive stress up without any new molt injury.
+    let failed_molt_floor = state.animal.failed_molt_accum * params.failed_molt_stress_blend;
+    state.animal.molt_stress_index = state.animal.molt_stress_index.max(failed_molt_floor);
 }
 
 fn update_reproductive_readiness(state: &mut TankState) -> f64 {
@@ -1199,28 +1218,21 @@ fn subadult_to_adult(state: &mut TankState) {
 }
 
 fn mortality(state: &mut TankState) {
-    let mortality_probabilities = compute_mortality_probabilities(state);
+    apply_mortality(state, compute_mortality_probabilities(state));
+}
 
-    let mut adult_deaths = 0u32;
-    for _ in 0..state.animal.adult.count {
-        if state.rng.next_f64() < mortality_probabilities.adult {
-            adult_deaths += 1;
+fn apply_mortality(state: &mut TankState, probabilities: MortalityProbabilities) {
+    let mut deaths = |count, probability: f64| {
+        if probability <= 0.0 {
+            return 0;
         }
-    }
-
-    let mut sub_adult_deaths = 0u32;
-    for _ in 0..state.animal.sub_adult.count {
-        if state.rng.next_f64() < mortality_probabilities.sub_adult {
-            sub_adult_deaths += 1;
-        }
-    }
-
-    let mut juv_deaths = 0u32;
-    for _ in 0..state.animal.juvenile.count {
-        if state.rng.next_f64() < mortality_probabilities.juvenile {
-            juv_deaths += 1;
-        }
-    }
+        (0..count)
+            .filter(|_| state.rng.next_f64() < probability.min(0.5))
+            .count() as u32
+    };
+    let adult_deaths = deaths(state.animal.adult.count, probabilities.adult);
+    let sub_adult_deaths = deaths(state.animal.sub_adult.count, probabilities.sub_adult);
+    let juv_deaths = deaths(state.animal.juvenile.count, probabilities.juvenile);
 
     route_dead_shrimp_to_detritus(state, adult_deaths, sub_adult_deaths, juv_deaths);
 
@@ -1260,19 +1272,12 @@ fn compute_mortality_probabilities(state: &TankState) -> MortalityProbabilities 
             .max(0.0)
         + (0.5 - pop_condition).max(0.0);
 
-    // Keep a direct lethality channel from failed molts in addition to the
-    // stress/readiness path above so repeated exoskeleton failures remain
-    // explicitly more deadly than generic background stress alone.
-    let molt_mortality =
-        state.animal.failed_molt_accum * state.shrimp_params.failed_molt_mortality_scale;
-    let adult = (base_rate + stress_total * stress_scale + molt_mortality).clamp(0.0, 0.5);
+    let adult = (base_rate + stress_total * stress_scale).clamp(0.0, 0.5);
     let sub_adult = (base_rate
-        + stress_total * stress_scale * state.shrimp_params.sub_adult_sensitivity
-        + molt_mortality)
+        + stress_total * stress_scale * state.shrimp_params.sub_adult_sensitivity)
         .clamp(0.0, 0.5);
     let juvenile = (base_rate
-        + stress_total * stress_scale * state.shrimp_params.juvenile_sensitivity
-        + molt_mortality)
+        + stress_total * stress_scale * state.shrimp_params.juvenile_sensitivity)
         .clamp(0.0, 0.5);
 
     MortalityProbabilities {
@@ -1659,6 +1664,10 @@ fn temp_repro_factor(temp: f64, params: &ShrimpRuntimeParams) -> f64 {
     }
 }
 
+fn cold_stress_per_day(temp_c: f64, params: &ShrimpRuntimeParams) -> f64 {
+    (params.optimal_temp_min_c - 4.0 - temp_c).max(0.0) * 0.1
+}
+
 /// Temperature factor for general condition (broader bell than reproduction).
 fn temp_condition_factor(temp: f64, params: &ShrimpRuntimeParams) -> f64 {
     let min_factor = params.temp_condition_min_factor;
@@ -2003,6 +2012,70 @@ mod tests {
             (actual - expected).abs() <= tolerance,
             "expected {expected}, got {actual} (tolerance {tolerance})"
         );
+    }
+
+    #[test]
+    fn direct_heat_allows_high_survival_at_32_c() {
+        let mut state = TankState::new(crate::SimSeed(42));
+        state.animal.adult.count = 10;
+        state.animal.adult.condition_index = 1.0;
+        state.water.temperature_c = 32.0;
+        state.water.dissolved_oxygen_mg_total = 8.0 * state.water_volume_l();
+        for _ in 0..24 {
+            step_hourly_shrimp_stress(&mut state);
+        }
+        let survival = (1.0 - compute_mortality_probabilities(&state).adult).powi(12);
+        assert!(
+            (0.94..=1.0).contains(&survival),
+            "12-day survival {survival}"
+        );
+
+        state.water.temperature_c = 50.0;
+        state.animal.hourly_heat_stress_accum = 99.9;
+        step_hourly_shrimp_stress(&mut state);
+        assert_eq!(
+            state.animal.hourly_heat_stress_accum,
+            crate::bounds::MAX_HOURLY_HEAT_STRESS
+        );
+    }
+
+    #[test]
+    fn past_molt_failure_does_not_reapply_each_day() {
+        let mut state = carbonate_condition_test_state();
+        state.animal.adult.count = 1;
+        state.animal.adult.molt_timer_days = 0.0;
+        state.animal.failed_molt_accum = 0.3;
+        state.animal.molt_stress_index = 0.0;
+        for _ in 0..7 {
+            super::molt_cycle(&mut state);
+        }
+        assert_eq!(
+            state.animal.molt_stress_index,
+            0.3 * state.shrimp_params.failed_molt_stress_blend
+        );
+    }
+
+    #[test]
+    fn failed_molt_mortality_is_confined_to_the_resolving_stage_and_day() {
+        let mut state = TankState::new(SimSeed(1));
+        state.water.calcium_mg_total = 0.0;
+        state.water.magnesium_mg_total = 0.0;
+        state.animal.adult.count = 100;
+        state.animal.juvenile.count = 100;
+        state.animal.adult.molt_timer_days = state.shrimp_params.base_molt_interval_days;
+        state.animal.set_population_condition_index(1.0);
+        state.process_params.shrimp_base_mortality_per_day = 0.0;
+
+        super::molt_cycle(&mut state);
+        let surviving_adults = state.animal.adult.count;
+        assert!(surviving_adults < 100);
+        assert_eq!(state.animal.juvenile.count, 100);
+        assert!(state.animal.failed_molt_accum > 0.0);
+
+        super::molt_cycle(&mut state);
+        super::mortality(&mut state);
+        assert_eq!(state.animal.adult.count, surviving_adults);
+        assert_eq!(state.animal.juvenile.count, 100);
     }
 
     #[test]

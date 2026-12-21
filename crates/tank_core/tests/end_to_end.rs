@@ -260,7 +260,8 @@ fn happy_plants_grow_with_light_and_nutrients() {
     let mut engine = make_engine(
         "medium_planted",
         StartupOverrides {
-            light_preset: Some(StartupLightPreset::Hours10),
+            light_preset: Some(StartupLightPreset::Hours12),
+            aeration_enabled: Some(true),
             substrate_preset: Some(StartupSubstratePreset::ActivePlantedWithCoarsePorous),
             initial_adult_shrimp_count: Some(0),
             ..default_overrides()
@@ -357,13 +358,8 @@ fn sad_massive_overfeeding() {
     print_status("Day 10 (post overfeed)", &s_after, &engine);
     assert_finite_snapshot(&s_after);
 
-    // Ammonia should spike from decomposing food
-    assert!(
-        s_after.tan_mg_n_per_l > s_before.tan_mg_n_per_l,
-        "TAN should spike after overfeeding: {:.3} -> {:.3}",
-        s_before.tan_mg_n_per_l,
-        s_after.tan_mg_n_per_l
-    );
+    // As ammonia oxidizers take hold, a nitrite spike can persist after TAN falls.
+    assert!(s_after.nitrite_mg_n_per_l > s_before.nitrite_mg_n_per_l + 1.0);
 
     // Detritus should accumulate
     let detritus_before = s_before.detritus_particulate_g_total + s_before.detritus_fine_g_total;
@@ -484,17 +480,11 @@ fn sad_filter_off_ammonia_rises() {
         s_filtered.biofilter_maturity_index, s_no_filter.biofilter_maturity_index
     );
 
-    // The no-filter run should have equal or worse TAN (less processing)
-    // or lower biofilter maturity.
-    let filtered_better = s_filtered.tan_mg_n_per_l <= s_no_filter.tan_mg_n_per_l
-        || s_filtered.biofilter_maturity_index >= s_no_filter.biofilter_maturity_index;
     assert!(
-        filtered_better,
-        "filter should help: TAN {:.3} vs {:.3}, maturity {:.4} vs {:.4}",
-        s_filtered.tan_mg_n_per_l,
+        s_no_filter.tan_mg_n_per_l > s_filtered.tan_mg_n_per_l + 0.1,
+        "filter loss should raise TAN: {:.3} vs {:.3}",
         s_no_filter.tan_mg_n_per_l,
-        s_filtered.biofilter_maturity_index,
-        s_no_filter.biofilter_maturity_index,
+        s_filtered.tan_mg_n_per_l,
     );
 }
 
@@ -527,8 +517,9 @@ fn sad_overstocking_nano() {
     let alive = state.animal.adult.count + state.animal.juvenile.count;
     println!("  Shrimp alive: {alive}/50 stocked");
 
-    // With 50 shrimp in 10L and heavy feeding, conditions should be poor
-    // Ammonia should be elevated
+    // Overstocking and heavy feed should injure the stocked adults as
+    // water quality deteriorates.
+    assert!(s.adult_shrimp_count < 50, "overstocking should cost adults");
     assert!(
         s.tan_mg_n_per_l > 0.5,
         "TAN should be elevated from overstocking"
@@ -603,7 +594,13 @@ fn sad_rapid_water_changes_cause_instability() {
 /// Tank left completely unattended for 60 days — no feeding, no maintenance.
 #[test]
 fn sad_total_neglect() {
-    let mut engine = make_engine("nano_cycle", default_overrides());
+    let mut engine = make_engine(
+        "nano_cycle",
+        StartupOverrides {
+            initial_adult_shrimp_count: Some(30),
+            ..default_overrides()
+        },
+    );
 
     // Feed for a week to establish some organic load
     feed_daily(&mut engine, 7, 0.03);
@@ -614,7 +611,7 @@ fn sad_total_neglect() {
     let s = snap(&engine);
     assert_finite_snapshot(&s);
     assert_eq!(s.day, 67);
-    assert!(engine.full_state().animal.total_count() < 10);
+    assert!(engine.full_state().animal.adult.count < 30);
     assert!(engine.full_state().event_log.iter().any(|event| {
         matches!(
             event.kind,

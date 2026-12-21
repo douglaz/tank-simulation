@@ -2,6 +2,10 @@ use crate::systems::chemistry::{CARBONATE_PH_MAX, CARBONATE_PH_MIN};
 use crate::types::{ShrimpRuntimeParams, SimError, TankState};
 
 pub(crate) const MAX_ORGANIC_GRAMS: f64 = 1.0e6;
+// Retain enough headroom to reclassify all of a legacy juvenile cohort's
+// excess body mass, including reserves that were already at their old cap.
+const LEGACY_JUVENILE_TRANSFER_MAX_G: f64 =
+    crate::save::LEGACY_JUVENILE_EXCESS_G * crate::types::MAX_SHRIMP as f64;
 
 pub const MAX_EVENT_LOG_ENTRIES: usize = 200;
 
@@ -184,7 +188,11 @@ fn validate_invariants_inner(state: &TankState) -> Result<(), SimError> {
         "animal.sub_adult.molt_timer_days",
         state.animal.sub_adult.molt_timer_days,
     )?;
-    check_organic("animal.juvenile.reserve", state.animal.juvenile.reserve)?;
+    check_organic_with_headroom(
+        "animal.juvenile.reserve",
+        state.animal.juvenile.reserve,
+        LEGACY_JUVENILE_TRANSFER_MAX_G,
+    )?;
     check_non_negative(
         "animal.juvenile.molt_timer_days",
         state.animal.juvenile.molt_timer_days,
@@ -746,11 +754,24 @@ fn normalized_non_negative_if_finite(value: f64) -> f64 {
     }
 }
 
-fn check_organic(field: &'static str, pool: crate::OrganicMass) -> Result<(), SimError> {
+pub(crate) fn check_organic(field: &'static str, pool: crate::OrganicMass) -> Result<(), SimError> {
+    check_organic_with_headroom(field, pool, 0.0)
+}
+
+fn check_organic_with_headroom(
+    field: &'static str,
+    pool: crate::OrganicMass,
+    headroom_g: f64,
+) -> Result<(), SimError> {
+    let max_component_mg = crate::bounds::MASS_MG.end() + headroom_g * 1000.0;
     for amount in [pool.n_mg, pool.c_mg, pool.p_mg] {
-        crate::bounds::check_range(field, amount, crate::bounds::MASS_MG)?;
+        crate::bounds::check_range(field, amount, 0.0..=max_component_mg)?;
     }
-    crate::bounds::check_range(field, pool.dry_mass_g(), 0.0..=MAX_ORGANIC_GRAMS)
+    crate::bounds::check_range(
+        field,
+        pool.dry_mass_g(),
+        0.0..=MAX_ORGANIC_GRAMS + headroom_g,
+    )
 }
 
 fn check_non_negative(field: &'static str, value: f64) -> Result<(), SimError> {

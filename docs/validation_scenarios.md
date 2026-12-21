@@ -53,8 +53,10 @@ and eventual clearing of both as the biofilter matures.
 
 ### Expected qualitative outcome
 
-In a moderately buffered tank (KH ≥ 4 dKH) at 24–26 °C with daily ammonia
-dosing (~2 mg N/L/day equivalent):
+This fixture uses a buffered 41.4 L tank with a starter inoculum and feeds
+0.10 g/day. The feed contains at most about 0.33 mg N/L/day, released through
+decomposition. This load represents fishless cycling with aquarium feed. The
+earlier 2 mg N/L/day description represented a direct ammonia dosing regime.
 
 1. TAN rises during weeks 1–2 as AOB lag.
 2. TAN peaks and begins declining by weeks 2–4 as AOB biomass grows.
@@ -88,8 +90,11 @@ pH range in U.S. EPA (1986), *Quality Criteria for Water*, EPA 440/5-86-001.
 At the upper limit the probe also checks whether tracked DIC is sufficient
 to support that pH at the tracked alkalinity and temperature.
 The cycling probe requires positive nitrate production in the nitrogen-cycle
-ledger. Nitrate supplied by the weekly water changes is measured in the
-concentration checkpoints and cannot satisfy the conversion check.
+ledger. Daily measurements must show TAN rising by at least 0.05 mg N/L
+above its starting value and nitrite later rising by the same amount above its
+own starting value. Both must end below 0.25 mg N/L and half their observed
+peaks. Nitrate supplied in water changes counts toward the concentration
+checkpoints only.
 
 ### Test cross-reference
 
@@ -424,12 +429,12 @@ volume.
 
 ---
 
-## Scenario 8: Stocking density crash (overcrowding + overfeeding)
+## Scenario 8: Stocked-tank crash under overfeeding
 
 ### Rationale
 
-Overcrowding and overfeeding without adequate water changes produces a
-predictable failure cascade: excess feed → ammonia accumulation →
+Overfeeding a stocked tank with an immature biofilter and no water changes
+produces a predictable failure cascade: excess feed → ammonia accumulation →
 nitrification can't keep pace → TAN and NO₂⁻ spike → shrimp
 toxicity → mortality → further ammonia from decomposition → crash.
 This is the canonical "new tank syndrome" or "crash" failure mode.
@@ -448,8 +453,9 @@ This is the canonical "new tank syndrome" or "crash" failure mode.
 
 ### Expected qualitative outcome
 
-A 30 L tank with 20 shrimp (overcrowded), 0.5 g/day feeding (excessive),
-no water changes, moderate initial biofilter:
+A tank with about 15 L of water and 20 shrimp receives 0.5 g/day of feed
+and no water changes. It starts with a trace nitrifier inoculum on the
+active dry biomass basis:
 
 1. TAN rises sharply within the first week.
 2. Shrimp begin dying within 1–2 weeks (TAN/NO₂⁻ toxicity).
@@ -483,6 +489,33 @@ ammonia levels (> 200 mg N/L observed in model runs).
 `e2e_shrimp_scenario_probes::probe_crash_mode`
 
 ---
+
+## Routine-care regression
+
+The maintained nano, medium planted, and warm-room presets run for 180 days
+with seeds 42, 7, and 1001. The regression observes hourly TAN, nitrite, and
+pH, the order and lasting clearance of the nitrogen peaks, hatches and
+population recovery, and the warm versus cooled outcome. Every hourly
+population sample must stay below the regression ceiling. Planted tanks
+must show a measurable day/night pH swing. The stress fixture stocks the
+nano on day 30, increases feed and uses soft-water changes. It requires
+colony loss by the fourth stocked week. An aerated planted tank is also
+checked through day 360.
+
+VS01 uses the standard medium tank volume and an unestablished inoculum.
+Zero TAN or nitrite is within the intended range. The reporting margin for
+ranges with a physical zero floor applies at the upper end. VS07 uses
+identical starting water and liquid volume after substrate displacement.
+VS08 resolves starting pH and bicarbonate from its DIC and alkalinity.
+The eight validation envelopes retain their existing limits.
+
+The 243-case guarded sweep keeps the routine 100 dKH and 2,000 mg/L
+estimated seven-ion TDS ceilings. Cases with sustained 0.8 g/day feeding
+reconcile alkalinity using the nitrogen charge balance and source-water
+exchange. They reconcile DIC with the carbon ledger, then verify
+bicarbonate, KH and TDS from that water inventory. Each equality uses an
+absolute tolerance of 1e-6 in its reported unit plus 1e-7 of the expected
+magnitude.
 
 ## Scenario confidence summary
 
@@ -590,3 +623,9 @@ SCENARIO 8: Stocking density crash
   Medium-confidence: X/2 passed
 ============================================================
 ```
+
+The guarded startup sweep applies the routine 2,000 mg/L seven-ion TDS and
+100 dKH plausibility ceilings. In the heavy-feed cases it instead reconciles
+carbonate charge with nitrogen and source-water exchange, DIC with the carbon
+ledger, and the six other TDS ions with water-change mixing. Bicarbonate, KH
+and TDS must agree with those reconciled quantities.

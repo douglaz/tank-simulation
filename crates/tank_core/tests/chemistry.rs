@@ -557,6 +557,7 @@ fn bright_tank_drawdown_reaches_alkalinity_consistent_ceiling() -> Result<(), ta
     state
         .process_params
         .photosynthesis_dic_rate_mg_c_per_g_per_hour = 1.8;
+    state.process_params.decomposer_vmax_per_hour = 0.0;
     state.process_params.aob_vmax_mg_n_per_g_per_hour = 0.0;
     resolve_carbonate_state(&mut state.water, volume);
     assert!(state.water.ph < 8.5);

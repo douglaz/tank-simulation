@@ -850,7 +850,14 @@ fn classify_f64(field: &str, value: f64, min: f64, max: f64) -> FieldCheck {
     }
 
     let margin = marginal_width(min, max);
-    let near_lower = value - min < margin;
+    // A zero lower bound on dissolved nitrogen enforces a physical floor.
+    // Clearance near zero is expected and has no low-side warning margin.
+    let nitrogen_floor = min == 0.0
+        && matches!(
+            field,
+            "tan_mg_n_per_l" | "nitrite_mg_n_per_l" | "nitrate_mg_n_per_l"
+        );
+    let near_lower = !nitrogen_floor && value - min < margin;
     let near_upper = max - value < margin;
 
     if near_lower || near_upper {

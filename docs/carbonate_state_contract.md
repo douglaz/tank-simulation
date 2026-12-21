@@ -146,8 +146,9 @@ Both tracked totals remain authoritative. The two constraints generally
 require different species totals at a forced pH. At the upper boundary,
 the caches preserve carbonate alkalinity, so the species may imply more DIC
 than is tracked. This also applies to source water with zero DIC and positive
-alkalinity. Carbon budgets use tracked DIC. Hourly gas exchange reads
-the solver's derived CO₂ at the boundary.
+alkalinity. Carbon budgets use tracked DIC. Hourly gas exchange and
+producer growth both use the molecular CO₂ fraction of tracked DIC at the
+resolved pH.
 
 The hourly chemistry stage emits `carbonate:boundary_dic_residual_mg_c`
 and `carbonate:boundary_alk_residual_meq` at either boundary. Both residuals
@@ -169,8 +170,18 @@ After each solve:
 ## Update Order And Ownership
 
 1. Water changes and scenario materialization write canonical totals (`DIC`, `alkalinity`, temperature, major ions) and then call the shared carbonate resolve helper instead of hand-setting pH or bicarbonate.
-2. The nitrogen-cycle step remains responsible for alkalinity depletion from nitrification.
-3. The hourly chemistry step remains responsible for biological DIC deltas from respiration and photosynthesis.
+2. The nitrogen-cycle step consumes two alkalinity equivalents per mole of
+ammonia-N oxidized. It adds one equivalent per mole of DON mineralized to
+TAN, matching the proton uptake in consumer excretion. Denitrification
+continues to return one equivalent per mole of nitrate-N reduced.
+3. Plants and algae incorporate inorganic carbon into biomass in lit hours.
+The engine apportions the daily growth rate by actual light exposure and
+sets one allowance for all producer guilds and habitats before any grow.
+The allowance is the molecular CO₂ fraction of tracked DIC at the resolved pH.
+The alkalinity-based species projection at pH 9 serves the derived caches.
+The separate
+hourly chemistry step budgets the respiration and light-driven exchange
+proxies. Daily biomass turnover still routes to detritus.
 4. After all same-hour DIC/alkalinity mutations are applied, one shared carbonate resolve helper computes speciation and overwrites the derived caches (`ph`, `bicarbonate_mg_total`).
 5. NH3 speciation, shrimp stress, events, snapshots, and display helpers read the derived outputs but do not mutate them directly.
 6. Atmospheric CO₂ exchange and hourly light/respiration terms adjust DIC before the hourly resolve.
@@ -179,6 +190,20 @@ Ownership boundary:
 
 - Authoritative mutators: water changes, startup materialization, nitrification, respiration/photosynthesis, and gas exchange.
 - Derived-only readers: NH3 logic, warnings/events, UI snapshots, TDS/conductivity estimates, and debugging tools.
+
+For water-column nitrogen transfers, net ammonium assimilation debits one
+equivalent per mole and nitrite or nitrate assimilation credits one.
+Ammonification, oxidation and denitrification use their respective
+stoichiometric charges. The quantity
+`alkalinity + (nitrite-N + nitrate-N − TAN-N) / 14.007` is conserved by these
+transfers, with alkalinity in meq and each N pool in mg. Producer accounting
+uses net uptake after nutrient refunds. Nitrifiers limit oxidation and associated
+ammonium assimilation together to the available charge. Producers limit
+water-column ammonium uptake to the buffer available before that uptake.
+These limits keep alkalinity nonnegative. The nitrogen trace records the
+applied debit and credit.
+The nitrogen charge terms follow the nutrient proton-compensation
+relationship described by [Wolf-Gladrow et al. (2007)](https://www.soest.hawaii.edu/oceanography/faculty/zeebe_files/Publications/WolfGladrowMarChem07.pdf).
 
 ## Stability And Precision Expectations
 

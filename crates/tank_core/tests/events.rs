@@ -12,6 +12,8 @@ fn threshold_state(seed: SimSeed) -> TankState {
     state.water.nitrite_mg_n_total = 0.7 * volume_l;
     state.water.dissolved_oxygen_mg_total = 3.0 * volume_l;
     state.process_params = ProcessParams {
+        aob_vmax_mg_n_per_g_per_hour: 0.0,
+        nob_vmax_mg_n_per_g_per_hour: 0.0,
         reaeration_kla_base: 0.0,
         aeration_kla_boost: 0.0,
         background_bod_mg_o2_per_g_biomass_per_hour: 0.0,
@@ -424,8 +426,8 @@ fn egg_failure_event_has_cause_codes() -> Result<(), tank_core::SimError> {
 #[test]
 fn molt_stress_warning_has_cause_codes() -> Result<(), tank_core::SimError> {
     let mut state = TankState::new(SimSeed(5500));
-    state.water.temperature_c = 30.0;
-    state.environment.ambient_temp_c = 30.0;
+    state.water.temperature_c = 36.0;
+    state.environment.ambient_temp_c = 36.0;
     let vol = state.water_volume_l();
     state.water.calcium_mg_total = 2.0 * vol;
     state.water.magnesium_mg_total = 0.5 * vol;

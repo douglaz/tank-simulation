@@ -44,6 +44,16 @@ pub(crate) fn hourly_light_fraction(hour_of_day: u8, photoperiod_hours: f64) -> 
     ((hour_start + 1.0).min(end) - hour_start.max(start)).clamp(0.0, 1.0)
 }
 
+/// Fraction of the daily light dose in this hour, including partial hours.
+pub(crate) fn daily_light_share(state: &crate::TankState, light_fraction: f64) -> f64 {
+    let photoperiod = state.hardware.light.photoperiod_hours;
+    if photoperiod > 0.0 {
+        light_fraction / photoperiod
+    } else {
+        0.0
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
