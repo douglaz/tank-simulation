@@ -45,13 +45,18 @@ but falls outside 1 through 8,760 returns HTTP 400. Counts such as `-1` and
 `4294967296` fail request type decoding and return HTTP 422. A rejected advance
 preserves the settled tank, clock and queued actions.
 
-**Save compatibility.** `GET /save` writes schema 18. Older saves transfer the difference between the former juvenile
-body mass and the measured hatch mass into the juvenile growth reserve.
-The migration preserves tracked nitrogen, carbon, and phosphorus. All schema 2 saves are refused because earlier
-builds used different units under that schema number. Schema 3 saves without a
-recognizable reference-volume layout and the original-line schema 3 and 4
-layouts are also refused. Open those files with the build that created them.
-Later saves must record parameters whose defaults changed within a schema version.
+**Save compatibility.** `GET /save` writes schema 19. Saves carry hourly cold-stress
+accumulation, stage molt timers, RNG state and queued actions. Schema 18 already
+uses active dry nitrifier biomass and stores the excess juvenile body mass in
+the growth reserve. Its reserve and molt state carry forward as stored.
+Earlier scientific schemas can migrate if all three nitrifier inventories are
+zero. A nonzero inventory cannot be converted exactly because both the biomass
+basis and the rate's dependence on filter maturity changed. Open schema 17
+saves with build `1c1f66b` and earlier saves with the build that created them.
+Eligible saves validate the original juvenile reserve, then transfer the
+difference between the former juvenile body mass and hatch mass to that reserve,
+preserving nitrogen, carbon and phosphorus. Schema 2 and ambiguous original
+layouts remain unsupported in this build.
 Older queued actions are checked against current limits, including 100 g per
 `Feed` and 40 °C for temperature changes. An over-limit action causes the
 whole load to fail with the action and limit in the error. Current saves resume

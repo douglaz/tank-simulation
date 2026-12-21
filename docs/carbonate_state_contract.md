@@ -175,7 +175,10 @@ TAN, matching the proton uptake in consumer excretion. Denitrification
 continues to return one equivalent per mole of nitrate-N reduced.
 3. Plants and algae incorporate inorganic carbon into biomass in lit hours.
 The engine apportions the daily growth rate by actual light exposure and
-limits each uptake to the available dissolved molecular CO₂. The separate
+sets one allowance for all producer guilds and habitats before any grow.
+The allowance is the molecular CO₂ fraction of tracked DIC at the resolved pH.
+The alkalinity-based species projection at pH 9 serves the derived caches.
+The separate
 hourly chemistry step budgets the respiration and light-driven exchange
 proxies. Daily biomass turnover still routes to detritus.
 4. After all same-hour DIC/alkalinity mutations are applied, one shared carbonate resolve helper computes speciation and overwrites the derived caches (`ph`, `bicarbonate_mg_total`).
@@ -190,11 +193,14 @@ Ownership boundary:
 For water-column nitrogen transfers, net ammonium assimilation debits one
 equivalent per mole and nitrite or nitrate assimilation credits one.
 Ammonification, oxidation and denitrification use their respective
-stoichiometric charges. With buffer remaining, the quantity
+stoichiometric charges. The quantity
 `alkalinity + (nitrite-N + nitrate-N − TAN-N) / 14.007` is conserved by these
 transfers, with alkalinity in meq and each N pool in mg. Producer accounting
-uses net uptake after nutrient refunds. At zero buffer the model saturates
-the alkalinity pool, and reports the carbonate solver's pH-floor residual.
+uses net uptake after nutrient refunds. Nitrifiers limit oxidation and associated
+ammonium assimilation together to the available charge. Producers limit
+water-column ammonium uptake to the buffer available before that uptake.
+These limits keep alkalinity nonnegative. The nitrogen trace records the
+applied debit and credit.
 The nitrogen charge terms follow the nutrient proton-compensation
 relationship described by [Wolf-Gladrow et al. (2007)](https://www.soest.hawaii.edu/oceanography/faculty/zeebe_files/Publications/WolfGladrowMarChem07.pdf).
 

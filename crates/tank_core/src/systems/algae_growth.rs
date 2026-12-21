@@ -43,25 +43,29 @@ use crate::{
 /// - The engine apportions growth to lit hours and limits inorganic carbon
 ///   uptake to dissolved molecular CO₂.
 pub fn step_daily_algae(state: &mut TankState) {
-    step_algae(state, 1.0, 1.0, false);
+    let mut carbon_mg = state.water.dissolved_inorganic_carbon_mg_c_total;
+    step_algae(state, 1.0, 1.0, &mut carbon_mg);
 }
 
-pub(crate) fn step_hourly_algae(state: &mut TankState, light_fraction: f64, daily: bool) {
+pub(crate) fn step_hourly_algae(
+    state: &mut TankState,
+    light_fraction: f64,
+    daily: bool,
+    carbon_mg: &mut f64,
+) {
     if light_fraction == 0.0 && !daily {
         return;
     }
     let lit_share = super::light::daily_light_share(state, light_fraction);
-    step_algae(state, lit_share, f64::from(u8::from(daily)), true);
+    step_algae(state, lit_share, f64::from(u8::from(daily)), carbon_mg);
 }
 
-fn step_algae(state: &mut TankState, lit_share: f64, day_share: f64, limit_co2: bool) {
+fn step_algae(state: &mut TankState, lit_share: f64, day_share: f64, carbon_mg: &mut f64) {
     let concentrations = state.concentrations();
     let volume_l = concentrations.volume_l();
     if volume_l <= f64::EPSILON {
         return;
     }
-    let tan_before = state.water.ammonia_total_mg_n_total;
-    let nitrate_before = state.water.nitrate_mg_n_total;
     let tan_mg_n_per_l = concentrations.tan_mg_n_per_l();
     let nitrate_mg_n_per_l = concentrations.nitrate_mg_n_per_l();
     let phosphate_mg_p_per_l = concentrations.phosphate_mg_p_per_l();
@@ -141,7 +145,7 @@ fn step_algae(state: &mut TankState, lit_share: f64, day_share: f64, limit_co2: 
         };
         let c_demand = algae_carbon_mg(suspended_gross_growth_g);
         let c_frac = if c_demand > f64::EPSILON {
-            super::chemistry::growth_carbon_available_mg(state, limit_co2) / c_demand
+            *carbon_mg / c_demand
         } else {
             1.0
         };
@@ -167,8 +171,12 @@ fn step_algae(state: &mut TankState, lit_share: f64, day_share: f64, limit_co2: 
         susp_no3_removed * susp_n_frac,
         susp_p_refund,
     );
-    state.water.dissolved_inorganic_carbon_mg_c_total =
-        (state.water.dissolved_inorganic_carbon_mg_c_total - algae_carbon_mg(susp_cap)).max(0.0);
+    let charge = super::chemistry::nitrogen_uptake_alkalinity_meq(
+        susp_nh3_removed * (1.0 - susp_n_frac),
+        susp_no3_removed * (1.0 - susp_n_frac),
+    );
+    state.water.alkalinity_meq_total = (state.water.alkalinity_meq_total + charge).max(0.0);
+    super::chemistry::consume_growth_carbon(state, carbon_mg, algae_carbon_mg(susp_cap));
     let suspended_available_after_growth_g = (state.algae.suspended_biomass_g + susp_cap).max(0.0);
     let suspended_realized_loss_g = (suspended_respiration_g + suspended_grazing_g)
         .max(0.0)
@@ -265,7 +273,7 @@ fn step_algae(state: &mut TankState, lit_share: f64, day_share: f64, limit_co2: 
             };
             let c_demand = algae_carbon_mg(gross_growth_g);
             let c_frac = if c_demand > f64::EPSILON {
-                super::chemistry::growth_carbon_available_mg(state, limit_co2) / c_demand
+                *carbon_mg / c_demand
             } else {
                 1.0
             };
@@ -291,12 +299,18 @@ fn step_algae(state: &mut TankState, lit_share: f64, day_share: f64, limit_co2: 
             hab_no3_removed * n_frac,
             p_refund,
         );
+        let charge = super::chemistry::nitrogen_uptake_alkalinity_meq(
+            hab_nh3_removed * (1.0 - n_frac),
+            hab_no3_removed * (1.0 - n_frac),
+        );
+        state.water.alkalinity_meq_total = (state.water.alkalinity_meq_total + charge).max(0.0);
 
         // DIC consumption.
-        state.water.dissolved_inorganic_carbon_mg_c_total =
-            (state.water.dissolved_inorganic_carbon_mg_c_total
-                - algae_carbon_mg(realized_growth_g))
-            .max(0.0);
+        super::chemistry::consume_growth_carbon(
+            state,
+            carbon_mg,
+            algae_carbon_mg(realized_growth_g),
+        );
 
         let available_after_growth = (current_g + realized_growth_g).max(0.0);
         let realized_loss_g = (respiration_g + grazing_g)
@@ -329,12 +343,6 @@ fn step_algae(state: &mut TankState, lit_share: f64, day_share: f64, limit_co2: 
         (0.55 * suspended_pressure + 0.45 * periphyton_pressure).clamp(0.0, 1.0);
 
     events::emit_daily_algae_events(state, previous_nuisance_index, periphyton_capacity_g);
-    let alkalinity_delta = super::chemistry::nitrogen_uptake_alkalinity_meq(
-        tan_before - state.water.ammonia_total_mg_n_total,
-        nitrate_before - state.water.nitrate_mg_n_total,
-    );
-    state.water.alkalinity_meq_total =
-        (state.water.alkalinity_meq_total + alkalinity_delta).max(0.0);
     resolve_carbonate_state(&mut state.water, volume_l);
 }
 
@@ -376,9 +384,7 @@ fn refund_algae_nutrients(
     if nitrate_refund_mg > f64::EPSILON {
         state.water.nitrate_mg_n_total += nitrate_refund_mg;
     }
-    if p_refund_mg > f64::EPSILON {
-        state.water.phosphate_mg_p_total += p_refund_mg;
-    }
+    state.water.phosphate_mg_p_total += p_refund_mg;
 }
 
 /// Returns (ammonia_removed, nitrate_removed, phosphate_removed) so
@@ -388,7 +394,11 @@ fn consume_algae_nutrients(
     n_demand_mg: f64,
     p_demand_mg: f64,
 ) -> (f64, f64, f64) {
-    let ammonia_removed = state.water.ammonia_total_mg_n_total.min(n_demand_mg * 0.6);
+    let ammonia_removed = state
+        .water
+        .ammonia_total_mg_n_total
+        .min(n_demand_mg * 0.6)
+        .min(state.water.alkalinity_meq_total * crate::MG_N_PER_MEQ_AMMONIA);
     state.water.ammonia_total_mg_n_total -= ammonia_removed;
 
     let remaining_n = (n_demand_mg - ammonia_removed).max(0.0);

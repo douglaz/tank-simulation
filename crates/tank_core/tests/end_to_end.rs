@@ -480,17 +480,11 @@ fn sad_filter_off_ammonia_rises() {
         s_filtered.biofilter_maturity_index, s_no_filter.biofilter_maturity_index
     );
 
-    // The no-filter run should have equal or worse TAN (less processing)
-    // or lower biofilter maturity.
-    let filtered_better = s_filtered.tan_mg_n_per_l <= s_no_filter.tan_mg_n_per_l
-        || s_filtered.biofilter_maturity_index >= s_no_filter.biofilter_maturity_index;
     assert!(
-        filtered_better,
-        "filter should help: TAN {:.3} vs {:.3}, maturity {:.4} vs {:.4}",
-        s_filtered.tan_mg_n_per_l,
+        s_no_filter.tan_mg_n_per_l > s_filtered.tan_mg_n_per_l + 0.1,
+        "filter loss should raise TAN: {:.3} vs {:.3}",
         s_no_filter.tan_mg_n_per_l,
-        s_filtered.biofilter_maturity_index,
-        s_no_filter.biofilter_maturity_index,
+        s_filtered.tan_mg_n_per_l,
     );
 }
 

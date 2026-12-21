@@ -18,20 +18,24 @@ use crate::types::{plant_carbon_mg, PlantGuild, TankState, PLANT_N_MG_PER_G_BIOM
 /// Phase 3 (E4) will add substrate-zone differentiation with explicit
 /// oxic/suboxic layers and root-zone redox coupling.
 pub fn step_daily_plants(state: &mut TankState) {
-    step_plants(state, 1.0, 1.0, false);
+    let mut carbon_mg = state.water.dissolved_inorganic_carbon_mg_c_total;
+    step_plants(state, 1.0, 1.0, &mut carbon_mg);
 }
 
-pub(crate) fn step_hourly_plants(state: &mut TankState, light_fraction: f64, daily: bool) {
+pub(crate) fn step_hourly_plants(
+    state: &mut TankState,
+    light_fraction: f64,
+    daily: bool,
+    carbon_mg: &mut f64,
+) {
     if light_fraction == 0.0 && !daily {
         return;
     }
     let lit_share = super::light::daily_light_share(state, light_fraction);
-    step_plants(state, lit_share, f64::from(u8::from(daily)), true);
+    step_plants(state, lit_share, f64::from(u8::from(daily)), carbon_mg);
 }
 
-fn step_plants(state: &mut TankState, lit_share: f64, day_share: f64, limit_co2: bool) {
-    let tan_before = state.water.ammonia_total_mg_n_total;
-    let nitrate_before = state.water.nitrate_mg_n_total;
+fn step_plants(state: &mut TankState, lit_share: f64, day_share: f64, carbon_mg: &mut f64) {
     let dic_mg_c_per_l = state.concentrations().dic_mg_c_per_l();
 
     // Concentration-based half-saturation constants — used directly,
@@ -117,9 +121,9 @@ fn step_plants(state: &mut TankState, lit_share: f64, day_share: f64, limit_co2:
         let n_demand = realized_growth_g * PLANT_N_MG_PER_G_BIOMASS;
         let p_demand = realized_growth_g * crate::PLANT_P_MG_PER_G_BIOMASS;
         let c_demand = plant_carbon_mg(realized_growth_g);
-        let (nh3_removed, no3_removed, sub_n_removed, p_removed) =
+        let (nh3_removed, no3_removed, sub_n_removals, p_removed) =
             remove_plant_nutrients(state, n_demand, p_demand, water_bias, substrate_bias);
-        let n_removed = nh3_removed + no3_removed + sub_n_removed;
+        let n_removed = nh3_removed + no3_removed + sub_n_removals.iter().sum::<f64>();
         // Cap growth by what nutrients were actually available, and refund
         // the non-limiting nutrient so mass balance is maintained.
         let cap_frac = if realized_growth_g > f64::EPSILON {
@@ -134,7 +138,7 @@ fn step_plants(state: &mut TankState, lit_share: f64, day_share: f64, limit_co2:
                 1.0
             };
             let c_frac = if c_demand > f64::EPSILON {
-                super::chemistry::growth_carbon_available_mg(state, limit_co2) / c_demand
+                *carbon_mg / c_demand
             } else {
                 1.0
             };
@@ -161,12 +165,16 @@ fn step_plants(state: &mut TankState, lit_share: f64, day_share: f64, limit_co2:
             n_refund_frac,
             nh3_removed,
             no3_removed,
-            sub_n_removed,
+            &sub_n_removals,
             p_refund,
         );
         let c_used = plant_carbon_mg(nutrient_cap_g);
-        state.water.dissolved_inorganic_carbon_mg_c_total =
-            (state.water.dissolved_inorganic_carbon_mg_c_total - c_used).max(0.0);
+        super::chemistry::consume_growth_carbon(state, carbon_mg, c_used);
+        let charge = super::chemistry::nitrogen_uptake_alkalinity_meq(
+            nh3_removed * (1.0 - n_refund_frac),
+            no3_removed * (1.0 - n_refund_frac),
+        );
+        state.water.alkalinity_meq_total = (state.water.alkalinity_meq_total + charge).max(0.0);
 
         let biomass_after_growth_g = (biomass_g + nutrient_cap_g).max(0.0);
         let (realized_respiration_g, realized_senescence_g) =
@@ -194,12 +202,6 @@ fn step_plants(state: &mut TankState, lit_share: f64, day_share: f64, limit_co2:
         state.plant_guilds[index].health_index = new_health.clamp(0.0, 1.0);
     }
 
-    let alkalinity_delta = super::chemistry::nitrogen_uptake_alkalinity_meq(
-        tan_before - state.water.ammonia_total_mg_n_total,
-        nitrate_before - state.water.nitrate_mg_n_total,
-    );
-    state.water.alkalinity_meq_total =
-        (state.water.alkalinity_meq_total + alkalinity_delta).max(0.0);
     let volume_l = state.water_volume_l();
     resolve_carbonate_state(&mut state.water, volume_l);
 }
@@ -264,27 +266,19 @@ fn habitat_factor(state: &TankState, guild: PlantGuild) -> f64 {
 }
 
 /// Return excess nutrients proportionally to the pools they were removed from.
-/// Substrate N refunds go to water-column nitrate (simplification) since
-/// tracking per-layer substrate refunds adds complexity for minimal accuracy gain.
 fn refund_plant_nutrients(
     state: &mut TankState,
     refund_frac: f64,
     ammonia_removed: f64,
     nitrate_removed: f64,
-    substrate_n_removed: f64,
+    substrate_n_removals: &[f64],
     p_refund_mg: f64,
 ) {
     if refund_frac > f64::EPSILON {
-        let nh3_refund = ammonia_removed * refund_frac;
-        let no3_refund = nitrate_removed * refund_frac;
-        let sub_n_refund = substrate_n_removed * refund_frac;
-        if nh3_refund > f64::EPSILON {
-            state.water.ammonia_total_mg_n_total += nh3_refund;
-        }
-        // Nitrate + substrate N both refunded to water-column nitrate.
-        let nitrate_total_refund = no3_refund + sub_n_refund;
-        if nitrate_total_refund > f64::EPSILON {
-            state.water.nitrate_mg_n_total += nitrate_total_refund;
+        state.water.ammonia_total_mg_n_total += ammonia_removed * refund_frac;
+        state.water.nitrate_mg_n_total += nitrate_removed * refund_frac;
+        for (layer, removed) in state.substrate_layers.iter_mut().zip(substrate_n_removals) {
+            layer.nutrient_store_mg_n_total += removed * refund_frac;
         }
     }
     if p_refund_mg > f64::EPSILON {
@@ -300,7 +294,7 @@ fn remove_plant_nutrients(
     p_demand_mg: f64,
     water_bias: f64,
     substrate_bias: f64,
-) -> (f64, f64, f64, f64) {
+) -> (f64, f64, Vec<f64>, f64) {
     // Normalize biases so they sum to 1.0, preventing over-removal when
     // preset biases sum above 1.0 (e.g. fast_stem 0.9+0.2 = 1.1).
     let bias_sum = (water_bias + substrate_bias).max(f64::MIN_POSITIVE);
@@ -335,7 +329,11 @@ fn remove_plant_nutrients(
 
 /// Returns (ammonia_removed, nitrate_removed) so callers can track pool sources.
 fn remove_water_n(state: &mut TankState, target_mg: f64) -> (f64, f64) {
-    let ammonia_removed = state.water.ammonia_total_mg_n_total.min(target_mg);
+    let ammonia_removed = state
+        .water
+        .ammonia_total_mg_n_total
+        .min(target_mg)
+        .min(state.water.alkalinity_meq_total * crate::MG_N_PER_MEQ_AMMONIA);
     state.water.ammonia_total_mg_n_total -= ammonia_removed;
 
     let remaining = (target_mg - ammonia_removed).max(0.0);
@@ -351,17 +349,17 @@ fn remove_water_p(state: &mut TankState, target_mg: f64) -> f64 {
     removed
 }
 
-fn remove_substrate_n(state: &mut TankState, target_mg: f64) -> f64 {
+fn remove_substrate_n(state: &mut TankState, target_mg: f64) -> Vec<f64> {
     remove_substrate_pool(state, target_mg, true)
 }
 
 fn remove_substrate_p(state: &mut TankState, target_mg: f64) -> f64 {
-    remove_substrate_pool(state, target_mg, false)
+    remove_substrate_pool(state, target_mg, false).iter().sum()
 }
 
-fn remove_substrate_pool(state: &mut TankState, target_mg: f64, is_nitrogen: bool) -> f64 {
+fn remove_substrate_pool(state: &mut TankState, target_mg: f64, is_nitrogen: bool) -> Vec<f64> {
     if target_mg <= f64::EPSILON || state.substrate_layers.is_empty() {
-        return 0.0;
+        return Vec::new();
     }
 
     let weights: Vec<f64> = state
@@ -378,12 +376,12 @@ fn remove_substrate_pool(state: &mut TankState, target_mg: f64, is_nitrogen: boo
         .collect();
     let total_weight: f64 = weights.iter().sum();
     if total_weight <= f64::EPSILON {
-        return 0.0;
+        return Vec::new();
     }
 
-    let mut removed_total = 0.0;
-    for (layer, weight) in state.substrate_layers.iter_mut().zip(weights.iter()) {
-        let share = target_mg * (*weight / total_weight);
+    let mut removals = Vec::with_capacity(weights.len());
+    for (layer, weight) in state.substrate_layers.iter_mut().zip(weights) {
+        let share = target_mg * (weight / total_weight);
         let pool = if is_nitrogen {
             &mut layer.nutrient_store_mg_n_total
         } else {
@@ -391,12 +389,12 @@ fn remove_substrate_pool(state: &mut TankState, target_mg: f64, is_nitrogen: boo
         };
         let removed = (*pool).min(share);
         *pool -= removed;
-        removed_total += removed;
+        removals.push(removed);
     }
 
-    let mut remainder = (target_mg - removed_total).max(0.0);
+    let mut remainder = (target_mg - removals.iter().sum::<f64>()).max(0.0);
     if remainder > f64::EPSILON {
-        for layer in &mut state.substrate_layers {
+        for (layer, removed_total) in state.substrate_layers.iter_mut().zip(&mut removals) {
             if remainder <= f64::EPSILON {
                 break;
             }
@@ -408,11 +406,11 @@ fn remove_substrate_pool(state: &mut TankState, target_mg: f64, is_nitrogen: boo
             let removed = (*pool).min(remainder);
             *pool -= removed;
             remainder -= removed;
-            removed_total += removed;
+            *removed_total += removed;
         }
     }
 
-    removed_total
+    removals
 }
 
 /// C7 death/senescence interface for plants: respiration and senescence

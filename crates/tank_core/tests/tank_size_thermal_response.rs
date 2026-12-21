@@ -99,15 +99,11 @@ fn feed_pulse_tan_concentration_scales_with_volume() -> Result<(), tank_core::Si
     // Give both tanks some decomposer biomass to mineralize feed into TAN
     state_10l.microbe.set_decomposer_total(0.1);
     state_100l.microbe.set_decomposer_total(0.1);
-    // Same maturity so nitrification doesn't dominate the result
-    state_10l.filter_state.biofilter_maturity_index = 0.1;
-    state_100l.filter_state.biofilter_maturity_index = 0.1;
-    state_10l.microbe.ammonia_oxidizer_biomass_g = 0.01;
-    state_100l.microbe.ammonia_oxidizer_biomass_g = 0.01;
-    state_10l.microbe.nitrite_oxidizer_biomass_g = 0.01;
-    state_100l.microbe.nitrite_oxidizer_biomass_g = 0.01;
-    state_10l.microbe.comammox_biomass_g = 0.001;
-    state_100l.microbe.comammox_biomass_g = 0.001;
+    // Isolate dilution and decomposition from biofilter uptake.
+    for state in [&mut state_10l, &mut state_100l] {
+        state.process_params.aob_vmax_mg_n_per_g_per_hour = 0.0;
+        state.process_params.nob_vmax_mg_n_per_g_per_hour = 0.0;
+    }
 
     let mut engine_10l = Engine::from_parts(state_10l, vec![]);
     let mut engine_100l = Engine::from_parts(state_100l, vec![]);

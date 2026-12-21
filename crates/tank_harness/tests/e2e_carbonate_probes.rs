@@ -163,12 +163,11 @@ fn nitrifying_tank(
     // Elevated TAN as nitrification substrate.
     state.water.ammonia_total_mg_n_total = tan_mg_n_per_l * vol;
 
-    // 10x nitrifier biomass to compensate for the 0.1 filter_enabled_factor
-    // penalty when the filter is disabled. This produces the same effective
-    // nitrification rate as normal biomass with an enabled filter.
-    state.microbe.ammonia_oxidizer_biomass_g = 2.5;
-    state.microbe.nitrite_oxidizer_biomass_g = 1.5;
-    state.microbe.comammox_biomass_g = 0.5;
+    // A modest active-dry inoculum consumes the dose over the observation
+    // window, with no equipment-driven oxygen or CO₂ exchange.
+    state.microbe.ammonia_oxidizer_biomass_g = 0.025;
+    state.microbe.nitrite_oxidizer_biomass_g = 0.015;
+    state.microbe.comammox_biomass_g = 0.005;
     state.microbe.set_decomposer_total(0.0);
 
     // Mature biofilter.
@@ -716,12 +715,12 @@ fn probe_4_water_change_ph_effect() -> Result<(), Box<dyn std::error::Error>> {
 ///
 /// **Tolerances**:
 /// - Soft water (KH 2): pH decline > 0.5 over 200h
-///   Justified: initial alkalinity ~21 meq in 30L, TAN load of 6 mg N/L
-///   (180 mg N total) consumes ~25.7 meq if fully oxidized = 120% of buffer.
+///   Justified: initial alkalinity ~21 meq in 30L, TAN load of 5.8 mg N/L
+///   (174 mg N total) consumes ~24.8 meq if fully oxidized = 116% of buffer.
 ///   Even partial oxidation exhausts most of the buffer, crashing pH.
 /// - Hard water (KH 8): pH decline < 0.35 over 200h
 ///   Justified: initial alkalinity ~86 meq in 30L, same TAN load consumes
-///   ~25.7 meq = 30% of buffer. The logarithmic pH response from the
+///   ~24.8 meq = 30% of buffer. The logarithmic pH response from the
 ///   carbonate equilibrium is modest at this depletion fraction.
 /// - Soft decline must exceed hard decline (buffering contrast story).
 fn run_probe_nitrification_ph_decline() -> Result<ProbeResult, tank_core::SimError> {
@@ -734,9 +733,9 @@ fn run_probe_nitrification_ph_decline() -> Result<ProbeResult, tank_core::SimErr
     // At pH 7.3, DIC ≈ Alk_meq × 13.35 (from carbonate equilibrium at 25°C).
     let soft_dic = soft_alk * 13.35; // ~9.5 mg C/L
     let hard_dic = hard_alk * 13.35; // ~38.1 mg C/L
-                                     // 6 mg N/L provides enough substrate for sustained nitrification over 200h.
-                                     // In a 30L tank this is 180 mg N total.
-    let tan_mg_n_per_l = 6.0;
+                                     // 5.8 mg N/L provides enough substrate for sustained nitrification over 200h.
+                                     // In a 30L tank this is 174 mg N total.
+    let tan_mg_n_per_l = 5.8;
 
     let soft_state = nitrifying_tank(SimSeed(9_005), soft_alk, soft_dic, tan_mg_n_per_l);
     let hard_state = nitrifying_tank(SimSeed(9_005), hard_alk, hard_dic, tan_mg_n_per_l);

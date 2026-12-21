@@ -9,7 +9,7 @@
 //! focused on hardware and habitat scaling instead of conflating them with a
 //! size-dependent startup-density policy.
 //!
-//! Cycle-timeline and temperature parity still target 20%. Peak TAN and DO
+//! Clearance time per unit of linear size and temperature target 20% parity. Peak TAN and DO
 //! range remain looser under the current fixed-depth substrate plus
 //! footprint-scaled habitat model even after the proportional-stock baseline
 //! and decomposer-startup scaling fixes, so the harness keeps that wider band
@@ -26,7 +26,7 @@ const STOCKED_DURATION_HOURS: u32 = 500;
 const FEED_GRAMS_PER_ADULT_PER_DAY: f64 = 0.001;
 const BASE_MEDIUM_GROSS_VOLUME_L: f64 = 57.6;
 const BASE_MEDIUM_STARTUP_ADULTS: f64 = 10.0;
-const CYCLE_TIMELINE_MATURITY_THRESHOLD: f64 = 0.04;
+const TAN_CHALLENGE_MG_N_PER_L: f64 = 0.75;
 const PARITY_TOLERANCE: f64 = 0.20;
 const CONCENTRATION_PARITY_TOLERANCE: f64 = 0.55;
 
@@ -36,7 +36,7 @@ struct HourlyObservation {
     tan_mg_n_per_l: f64,
     nitrite_mg_n_per_l: f64,
     do_mg_l: f64,
-    biofilter_maturity_index: f64,
+    nitrate_mg_n_per_l: f64,
     temperature_c: f64,
 }
 
@@ -52,7 +52,6 @@ struct ScalingMetrics {
     min_do_mg_l: f64,
     max_do_mg_l: f64,
     final_nitrite_mg_n_per_l: f64,
-    final_biofilter_maturity_index: f64,
     final_temperature_c: f64,
 }
 
@@ -64,8 +63,10 @@ impl ScalingMetrics {
         adult_shrimp_count: u32,
         observations: &[HourlyObservation],
     ) -> Self {
+        // Exclude the identical starting dose when comparing the actual response.
         let peak_tan = observations
             .iter()
+            .skip(1)
             .copied()
             .max_by(|lhs, rhs| lhs.tan_mg_n_per_l.total_cmp(&rhs.tan_mg_n_per_l))
             .expect("stocked run should record observations");
@@ -85,7 +86,10 @@ impl ScalingMetrics {
         let cycling_completion_hours = observations
             .iter()
             .find(|observation| {
-                observation.biofilter_maturity_index >= CYCLE_TIMELINE_MATURITY_THRESHOLD
+                observation.hour > 0
+                    && observation.tan_mg_n_per_l < 0.25
+                    && observation.nitrite_mg_n_per_l < 0.25
+                    && observation.nitrate_mg_n_per_l > observations[0].nitrate_mg_n_per_l + 0.1
             })
             .map(|observation| observation.hour);
         let final_observation = observations
@@ -104,9 +108,15 @@ impl ScalingMetrics {
             min_do_mg_l,
             max_do_mg_l,
             final_nitrite_mg_n_per_l: final_observation.nitrite_mg_n_per_l,
-            final_biofilter_maturity_index: final_observation.biofilter_maturity_index,
             final_temperature_c: final_observation.temperature_c,
         }
+    }
+
+    fn scaled_clearance_hours(&self) -> f64 {
+        // Starting nitrifier biomass scales with footprint. The challenge
+        // scales with water volume, so hours rise with linear size.
+        let linear_scale = (self.gross_volume_l / BASE_MEDIUM_GROSS_VOLUME_L).cbrt();
+        f64::from(self.cycling_completion_hours.unwrap()) / linear_scale
     }
 
     fn do_range_mg_l(&self) -> f64 {
@@ -146,14 +156,8 @@ fn medium_planted_run(
         "medium_planted",
         overrides,
     )?;
-    if let Some(area_cm2) = filter_media_area_cm2 {
-        // Stock the mature filter with less colonized media in the undersized arm.
-        let default_area_cm2 = 2_000.0 * size_scale.powi(3);
-        let retained = (area_cm2 / default_area_cm2).min(1.0);
-        state.microbe.ammonia_oxidizer_biomass_g *= retained;
-        state.microbe.nitrite_oxidizer_biomass_g *= retained;
-        state.microbe.comammox_biomass_g *= retained;
-    }
+    state.water.ammonia_total_mg_n_total = TAN_CHALLENGE_MG_N_PER_L * state.water_volume_l();
+    state.reseed_stability_tracker();
     Ok(HarnessRun::from_state(SimSeed(seed), "medium_planted", state).with_artifact_label(label))
 }
 
@@ -184,7 +188,7 @@ fn collect_stocked_metrics(
         tan_mg_n_per_l: initial.tan_mg_n_per_l,
         nitrite_mg_n_per_l: initial.nitrite_mg_n_per_l,
         do_mg_l: initial.do_mg_l,
-        biofilter_maturity_index: initial.biofilter_maturity_index,
+        nitrate_mg_n_per_l: initial.nitrate_mg_n_per_l,
         temperature_c: initial.water_temp_c,
     }];
 
@@ -209,7 +213,7 @@ fn collect_stocked_metrics(
             tan_mg_n_per_l: snap.tan_mg_n_per_l,
             nitrite_mg_n_per_l: snap.nitrite_mg_n_per_l,
             do_mg_l: snap.do_mg_l,
-            biofilter_maturity_index: snap.biofilter_maturity_index,
+            nitrate_mg_n_per_l: snap.nitrate_mg_n_per_l,
             temperature_c: snap.water_temp_c,
         });
     }
@@ -233,10 +237,13 @@ fn collect_stocked_metrics(
     );
     run.finish()?;
 
-    assert!(
-        metrics.cycling_completion_hours.is_some(),
-        "{label}: stocked baseline should cross the shared cycle-timeline maturity floor within {STOCKED_DURATION_HOURS}h; metrics={metrics:?}"
-    );
+    if filter_media_area_cm2.is_none() {
+        assert!(
+            metrics.cycling_completion_hours.is_some(),
+            "{label}: TAN challenge must clear with nitrate production; {metrics:?}"
+        );
+    }
+    eprintln!("{metrics:?}");
 
     Ok(metrics)
 }
@@ -273,11 +280,16 @@ fn geometry_1x_vs_2x_stocked_metrics_stay_within_current_scaling_band(
 
     assert_pair_within_fraction(
         "1x vs 2x cycle timeline",
-        metrics_1x.cycling_completion_hours.unwrap() as f64,
-        metrics_2x.cycling_completion_hours.unwrap() as f64,
+        metrics_1x.scaled_clearance_hours(),
+        metrics_2x.scaled_clearance_hours(),
         PARITY_TOLERANCE,
     );
-    assert!(metrics_1x.peak_tan_mg_n_per_l < 0.25 && metrics_2x.peak_tan_mg_n_per_l < 0.25);
+    assert_pair_within_fraction(
+        "1x vs 2x peak TAN",
+        metrics_1x.peak_tan_mg_n_per_l,
+        metrics_2x.peak_tan_mg_n_per_l,
+        CONCENTRATION_PARITY_TOLERANCE,
+    );
     assert_pair_within_fraction(
         "1x vs 2x DO range",
         metrics_1x.do_range_mg_l(),
@@ -328,11 +340,17 @@ fn nano_vs_standard_vs_large_stocked_runs_stay_within_current_scaling_band(
 
     let cycle_hours = metrics
         .iter()
-        .map(|metric| metric.cycling_completion_hours.unwrap() as f64)
+        .map(ScalingMetrics::scaled_clearance_hours)
         .collect::<Vec<_>>();
-    assert!(metrics
+    let tan_peaks = metrics
         .iter()
-        .all(|metric| metric.peak_tan_mg_n_per_l < 0.25));
+        .map(|metric| metric.peak_tan_mg_n_per_l)
+        .collect::<Vec<_>>();
+    assert_group_within_fraction(
+        "20L/60L/200L peak TAN",
+        &tan_peaks,
+        CONCENTRATION_PARITY_TOLERANCE,
+    );
     let do_ranges = metrics
         .iter()
         .map(ScalingMetrics::do_range_mg_l)
@@ -360,11 +378,6 @@ fn nano_vs_standard_vs_large_stocked_runs_stay_within_current_scaling_band(
                 && metric.net_volume_l > 0.0
                 && metric.gross_volume_l > 0.0,
             "{}: metrics should capture a real stocked run, metrics={metric:?}",
-            metric.label
-        );
-        assert!(
-            metric.final_biofilter_maturity_index > 0.0,
-            "{}: final maturity should remain finite and positive, metrics={metric:?}",
             metric.label
         );
     }

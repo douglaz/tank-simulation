@@ -7,6 +7,16 @@ use tank_core::{
     LIVE_BIOMASS_ORGANIC_FRACTION_G_PER_G, SCHEMA_VERSION,
 };
 
+fn without_nitrifiers(state: &mut serde_json::Value) {
+    for guild in [
+        "ammonia_oxidizer_biomass_g",
+        "nitrite_oxidizer_biomass_g",
+        "comammox_biomass_g",
+    ] {
+        state["microbe"][guild] = 0.0.into();
+    }
+}
+
 fn legacy_pre_stage_state_json(
     state: &TankState,
     adults_count: u32,
@@ -16,6 +26,7 @@ fn legacy_pre_stage_state_json(
     maturation_accum: f64,
 ) -> serde_json::Value {
     let mut state_json = serde_json::to_value(state).expect("serialize legacy state");
+    without_nitrifiers(&mut state_json);
     let state_obj = state_json.as_object_mut().expect("state json object");
     state_obj.remove("habitat_registry");
     state_obj
@@ -93,29 +104,51 @@ fn rewrite_algae_half_saturation_fields_to_legacy_totals(
 }
 
 #[test]
-fn v17_juvenile_body_mass_becomes_growth_reserve() -> Result<(), SimError> {
+fn v17_accepts_exact_reserve_transfer_and_rejects_invalid_or_ambiguous_saves(
+) -> Result<(), SimError> {
     let mut state = TankState::new(SimSeed(8400));
-    state.animal.juvenile.count = 12;
-    state.animal.juvenile.reserve = tank_core::OrganicMass::shrimp(0.75, &state.shrimp_params);
-    let original = state.animal.juvenile.reserve;
-    let expected = original
-        + tank_core::OrganicMass::shrimp(
-            12.0 * (0.05 - tank_core::JUVENILE_SHRIMP_BIOMASS_G),
-            &state.shrimp_params,
-        );
-    let mut save = SaveFile::new(state, vec![]);
-    save.schema_version = 17;
-    let loaded = SaveFile::from_json(&save.to_json_pretty()?)?;
-    assert_eq!(loaded.state.animal.juvenile.count, 12);
-    assert_eq!(loaded.state.animal.juvenile.reserve, expected);
-    assert_eq!(
-        SaveFile::from_json(&loaded.to_json_pretty()?)?
-            .state
-            .animal
-            .juvenile
-            .reserve,
-        expected
+    state.animal.juvenile.count = 1;
+    state.animal.juvenile.reserve.c_mg = 1.0e9;
+    let transfer = tank_core::OrganicMass::shrimp(
+        0.05 - tank_core::JUVENILE_SHRIMP_BIOMASS_G,
+        &state.shrimp_params,
     );
+    let expected = state.animal.juvenile.reserve + transfer;
+    let mut save = serde_json::to_value(SaveFile::new(state, vec![])).unwrap();
+    save["schema_version"] = 17.into();
+    let error = SaveFile::from_value(save.clone()).unwrap_err().to_string();
+    assert!(error.contains("legacy nitrifier kinetics") && error.contains("1c1f66b"));
+    without_nitrifiers(&mut save["state"]);
+    let loaded = SaveFile::from_value(save.clone())?.into_engine()?;
+    assert_eq!(loaded.full_state().animal.juvenile.reserve, expected);
+    let current = SaveFile::from_engine(&loaded);
+    assert_eq!(SaveFile::from_json(&current.to_json_pretty()?)?, current);
+
+    for (n, c) in [(-1.0, 0.0), (0.0, 1.0e9 + 1.0)] {
+        save["state"]["animal"]["juvenile"]["reserve"]["n_mg"] = n.into();
+        save["state"]["animal"]["juvenile"]["reserve"]["c_mg"] = c.into();
+        assert!(matches!(
+            SaveFile::from_value(save.clone()),
+            Err(SimError::InvariantViolation {
+                field: "animal.juvenile.reserve",
+                ..
+            })
+        ));
+    }
+    Ok(())
+}
+
+#[test]
+fn v18_preserves_nitrifiers_and_juvenile_reserve_and_molt_state() -> Result<(), SimError> {
+    let mut state = TankState::new(SimSeed(8400));
+    state.animal.juvenile.count = 1;
+    state.animal.juvenile.reserve = tank_core::OrganicMass::shrimp(0.75, &state.shrimp_params);
+    state.animal.juvenile.molt_timer_days = 1.25;
+    let mut save = SaveFile::new(state, vec![]);
+    save.schema_version = 18;
+    let loaded = SaveFile::from_json(&save.to_json_pretty()?)?.into_engine()?;
+    assert_eq!(loaded.full_state().animal, save.state.animal);
+    assert_eq!(loaded.full_state().microbe, save.state.microbe);
     Ok(())
 }
 
@@ -1238,6 +1271,7 @@ fn only_legacy_saves_repair_missing_shrimp_egg_cohort_bookkeeping() -> Result<()
     ));
     let mut json: serde_json::Value = serde_json::from_str(&json).unwrap();
     json["schema_version"] = 16.into();
+    without_nitrifiers(&mut json["state"]);
     let loaded = SaveFile::from_value(json)?;
 
     assert_eq!(loaded.state.animal.berried_females_count, 3);
@@ -1543,6 +1577,7 @@ fn legacy_save_without_o2_penetration_loads_with_computed_default(
 
 // Restore the scalar layout before exercising migrations from older schemas.
 fn legacy_pools(mut state: serde_json::Value) -> serde_json::Value {
+    without_nitrifiers(&mut state);
     for (pointer, pool, field) in [
         (
             "/detritus",
@@ -1580,6 +1615,7 @@ fn phase_a_saves_reproject_only_carbonate_caches_at_the_new_ceiling() -> Result<
         state.stability_tracker.prev_ph = 8.21;
         state.animal.adult.molt_timer_days = 1.25;
         let mut raw = serde_json::to_value(&state).unwrap();
+        without_nitrifiers(&mut raw);
         if schema == 14 {
             raw = legacy_pools(raw);
         }
@@ -1852,6 +1888,7 @@ fn omitted_process_fields_preserve_historical_defaults() {
     for (schema, cases) in [(7, schema_seven), (16, phase_b)] {
         let mut save = phase_b_save.clone();
         save["schema_version"] = schema.into();
+        without_nitrifiers(&mut save["state"]);
         if schema == 7 {
             save["state"] = legacy_pools(save["state"].take());
         }
@@ -1966,6 +2003,7 @@ fn schema_eleven_recomputes_the_stacked_oxygen_boundary() {
 fn excessive_queued_actions_in_phase_b_saves_name_the_action_and_limit() {
     let mut save = serde_json::to_value(SaveFile::from_engine(&Engine::new(SimSeed(42)))).unwrap();
     save["schema_version"] = 16.into();
+    without_nitrifiers(&mut save["state"]);
     for (action, name, limit) in [
         (
             serde_json::json!({"Feed": {"grams": 1e308}}),

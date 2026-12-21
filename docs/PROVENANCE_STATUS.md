@@ -65,14 +65,14 @@ Future calibration should prioritize the heuristic rows first.
 | `nob_growth_yield` | 0.00015 | g active dry biomass/mg N | literature | Range 0.00011–0.00019. Blackburne et al. measured 0.15 ± 0.04 g VSS/g nitrite-N for enriched Nitrospira. |
 | `nob_decay_rate_per_hour` | 0.00065 | 1/h | heuristic | Tested 0.00052–0.00078 for persistence between nitrite pulses. |
 | `comammox_vmax_fraction` | 0.4 | fraction of AOB rate | heuristic | Shared biomass scaffold and a low-ammonia niche. |
-| `comammox_growth_yield` | 0.00010 | g active dry biomass/mg N | heuristic | Working range 0.00007–0.00014 by analogy to the other autotrophic guilds. |
+| `comammox_growth_yield` | 0.00010 | g active dry biomass/mg N | heuristic | Calibration working range 0.00007–0.00014 (0.07–0.14 g/g N). This is a mixed-guild model tuning range. |
 | `comammox_decay_rate_per_hour` | 0.001 | 1/h | heuristic | Tested 0.0008–0.0012. Faster decay balances the low-TAN niche. |
 
-These rates apply to the packaged process preset. The starting active dry biomass
+The core defaults and packaged process preset use the same rates. The starting active dry biomass
 at the reference footprint is 0.001 g AOB, 0.0004 g NOB, and 0.0001 g comammox.
 Each inoculum is heuristic. The sensitivity interval is 80–120% of each value.
 The stocked presets carry 24 times this inoculum (tested 19.2–28.8).
-Both kinds of startup inventory retain the existing footprint scaling.
+Both kinds of startup inventory scale with footprint. An explicit media-area override further scales the startup inventory by its ratio to the default media area.
 
 [Blackburne et al. (2007)](https://pubmed.ncbi.nlm.nih.gov/17553540/).
 
@@ -204,11 +204,13 @@ available periphyton and fine detritus.
 
 New recruits begin at 0.0002 g wet body mass, with an observed mean of
 0.00015–0.00020 g across the two experiments. Subsequent stage transitions
-draw the remaining mass from reserves. Heat injury accumulates above the
-warm reproductive shoulder at 0.012 stress per degree cubed per day
-(heuristic range 0.0096–0.0144). The published 24, 28, and 32 °C results
-support separating acute survival from reproduction. They leave the
-magnitude of the difference between 24 and 29 °C uncertain.
+draw the remaining mass from reserves. Direct heat stress accumulates above
+30 °C at 0.0015 per degree cubed per day (heuristic range 0.0012–0.0018).
+With only baseline and direct heat mortality, the model predicts about 95.5%
+adult survival over 12 days at 32 °C. Tropea and colleagues reported 95.4%
+survival pooled across incubation treatments, with similar survival at each
+temperature. Their 32 °C growth arm lost second-generation broods. Warm-water
+condition and reproduction penalties are separate from the direct heat curve.
 [Tropea, Stumpf and López Greco (2015)](https://doi.org/10.1371/journal.pone.0119468).
 
 ## Parameters Not Yet Annotated
