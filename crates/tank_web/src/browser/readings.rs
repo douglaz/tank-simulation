@@ -220,12 +220,7 @@ pub fn compare_overview(ui: &mut Ui, comparison: &Comparison) {
         .sides()
         .each_ref()
         .map(|side| side.tank().snapshot());
-    for (heading, rows) in [
-        ("Water", WATER),
-        ("Shrimp", SHRIMP),
-        ("Plants and algae", PLANTS),
-        ("Equipment", EQUIPMENT),
-    ] {
+    let group = |ui: &mut Ui, (heading, rows): (&str, &[Row])| {
         ui.add_space(10.0);
         let rows: Vec<_> = rows
             .iter()
@@ -247,6 +242,24 @@ pub fn compare_overview(ui: &mut Ui, comparison: &Comparison) {
             })
             .collect();
         compare_table(ui, heading, names(comparison), &rows);
+    };
+    let [water, shrimp, plants, equipment] = [
+        ("Water", WATER),
+        ("Shrimp", SHRIMP),
+        ("Plants and algae", PLANTS),
+        ("Equipment", EQUIPMENT),
+    ];
+    if ui.available_width() >= 900.0 {
+        ui.columns(2, |columns| {
+            group(&mut columns[0], water);
+            group(&mut columns[0], equipment);
+            group(&mut columns[1], shrimp);
+            group(&mut columns[1], plants);
+        });
+    } else {
+        for rows in [water, shrimp, plants, equipment] {
+            group(ui, rows);
+        }
     }
 }
 
