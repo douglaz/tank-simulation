@@ -731,10 +731,11 @@ pub fn vs04_source_water_differentiation() -> Result<(), Box<dyn Error>> {
     require_probe_pass(run_vs04_source_water_differentiation())
 }
 
-fn equilibrium_tank(profile: &SourceWaterProfile, volume_l: f64, seed: SimSeed) -> TankState {
-    let water = WaterState::from_source_profile_for_volume_l(profile, volume_l);
+fn equilibrium_tank(profile: &SourceWaterProfile, seed: SimSeed) -> TankState {
     let mut state = TankState::new(seed);
-    state.water = water;
+    state.water = WaterState::from_source_profile_for_volume_l(profile, state.water_volume_l());
+    state.environment.ambient_temp_c = profile.temperature_c;
+    state.hardware.heater.enabled = false;
 
     for sw_id in tank_data::source_water_ids() {
         state
@@ -766,10 +767,8 @@ fn equilibrium_tank(profile: &SourceWaterProfile, volume_l: f64, seed: SimSeed) 
 fn run_vs04_source_water_differentiation() -> Result<ProbeResult, tank_core::SimError> {
     let hard = load_source_profile("hard_shrimp");
     let ro = load_source_profile("ro_like");
-    let volume_l = 30.0;
-
-    let hard_state = equilibrium_tank(&hard, volume_l, SimSeed(7304));
-    let ro_state = equilibrium_tank(&ro, volume_l, SimSeed(7304));
+    let hard_state = equilibrium_tank(&hard, SimSeed(7304));
+    let ro_state = equilibrium_tank(&ro, SimSeed(7304));
     let hard_dic = hard_state.water.dissolved_inorganic_carbon_mg_c_total;
     let ro_dic = ro_state.water.dissolved_inorganic_carbon_mg_c_total;
 
@@ -794,11 +793,20 @@ fn run_vs04_source_water_differentiation() -> Result<ProbeResult, tank_core::Sim
     );
 
     let mut failures = Vec::new();
-    for (label, engine, dic) in [
-        ("hard_shrimp", &hard_engine, hard_dic),
-        ("ro_like", &ro_engine, ro_dic),
+    for (label, engine, profile, dic) in [
+        ("hard_shrimp", &hard_engine, &hard, hard_dic),
+        ("ro_like", &ro_engine, &ro, ro_dic),
     ] {
         let state = engine.full_state();
+        let expected = WaterState::from_source_profile_for_volume_l(profile, 1.0);
+        if (state.concentrations().dic_mg_c_per_l() - profile.dic_mg_c_per_l).abs() > 1e-12
+            || state.water.temperature_c != profile.temperature_c
+            || (state.water.ph - expected.ph).abs() > 1e-12
+        {
+            failures.push(format!(
+                "{label} equilibrium differs from the source profile"
+            ));
+        }
         if state.algae.suspended_biomass_g != 0.0
             || state.algae.periphyton_biomass_g != 0.0
             || state.water.dissolved_inorganic_carbon_mg_c_total != dic
@@ -1836,10 +1844,8 @@ fn calibrate_vs04(parameter_variant: &str) -> Result<ScenarioRow, Box<dyn Error>
     let definition = scenario_definition("vs04_source_water_differentiation");
     let hard = load_source_profile("hard_shrimp");
     let ro = load_source_profile("ro_like");
-    let volume_l = 30.0;
-
-    let hard_state = equilibrium_tank(&hard, volume_l, definition.seed);
-    let ro_state = equilibrium_tank(&ro, volume_l, definition.seed);
+    let hard_state = equilibrium_tank(&hard, definition.seed);
+    let ro_state = equilibrium_tank(&ro, definition.seed);
     let mut hard_run = HarnessRun::from_state(definition.seed, "vs04_hard", hard_state)
         .with_artifact_label("vs04_hard");
     let mut ro_run =

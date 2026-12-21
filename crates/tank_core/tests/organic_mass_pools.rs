@@ -10,6 +10,8 @@ fn organic_mass_projection_avoids_intermediate_overflow() {
     assert!(near_milligram_limit.is_finite());
     assert_eq!(near_milligram_limit.n_mg, near_milligram_limit.c_mg);
     assert!(near_milligram_limit.c_mg > f64::MAX / 2.0);
+    let at_limit = OrganicMass::from_grams(1.967_632_753_184_862_3e305, 0.094_532_050_563_547_48);
+    assert!(at_limit.is_finite());
 }
 
 #[test]
