@@ -1017,3 +1017,26 @@ fn excessive_queued_actions_name_the_action_and_limit() {
         assert!(error.contains(name) && error.contains(limit), "{error}");
     }
 }
+
+// Produced at 8c78f4a from medium_planted, seed 520, after a 0.02 g feed and 37 hours.
+#[test]
+fn resume_schema_19_with_pending_aeration() -> Result<(), SimError> {
+    let save = SaveFile::from_json(include_str!("fixtures/schema19.json"))?;
+    assert_eq!(save.schema_version, 19);
+    let mut engine = save.into_engine()?;
+    assert_eq!(engine.full_state().environment.hour_of_day, 13);
+    assert_eq!(
+        engine.queued_actions(),
+        [PlayerAction::ChangeAeration {
+            enabled: true,
+            intensity: 0.75
+        }]
+    );
+    engine.step_hours(1)?;
+    let state = engine.full_state();
+    assert_eq!(state.environment.hour_of_day, 14);
+    assert!(state.hardware.aeration.enabled);
+    assert_eq!(state.hardware.aeration.intensity, 0.75);
+    assert!(engine.queued_actions().is_empty());
+    Ok(())
+}

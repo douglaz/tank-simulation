@@ -443,6 +443,8 @@ fn nob_does_not_double_charge_alkalinity() -> Result<(), tank_core::SimError> {
     state.microbe.comammox_biomass_g = 0.0;
     state.filter_state.biofilter_maturity_index = 0.8;
 
+    // Exclude ammonification of decayed cells during later substeps.
+    state.process_params.decomposer_vmax_per_hour = 0.0;
     // Set growth to zero to isolate oxidation from nitrite assimilation.
     state.process_params.nob_growth_yield = 0.0;
     let alk_before = state.water.alkalinity_meq_total;

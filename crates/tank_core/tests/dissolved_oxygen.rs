@@ -190,3 +190,26 @@ fn tracing_shows_do_system_positive_deltas_during_reaeration() -> Result<(), tan
 
     Ok(())
 }
+
+#[test]
+fn isolated_exchange_retains_the_exponential_saturation_gap() {
+    use tank_core::systems::dissolved_oxygen::{compute_o2_kla, step_dissolved_oxygen_with_budget};
+
+    for start in [2.0, 11.0] {
+        let mut state = oxygen_test_state(SimSeed(3201));
+        let volume = state.water_volume_l();
+        state.water.dissolved_oxygen_mg_total = start * volume;
+        state.hardware.aeration.enabled = true;
+        state.hardware.aeration.intensity = 1.0;
+        state
+            .process_params
+            .background_bod_mg_o2_per_g_biomass_per_hour = 0.0;
+        let rate = compute_o2_kla(&state);
+        assert!(rate > 1.0);
+        let sat = do_sat_mg_l(state.water.temperature_c);
+        let expected = sat + (start - sat) * (-rate).exp();
+        let flux = step_dissolved_oxygen_with_budget(&mut state, false);
+        assert!((state.do_mg_per_l() - expected).abs() < 1e-12);
+        assert!((flux.oxygen.net_mg() - (expected - start) * volume).abs() < 1e-10);
+    }
+}

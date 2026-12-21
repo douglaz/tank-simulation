@@ -59,6 +59,7 @@ Run reproducible seed and parameter studies with the
 - [HTTP API, controls and save compatibility](docs/API.md)
 - [Architecture, workspace map and archived design records](docs/ARCHITECTURE.md)
 - [Scientific scope and model contracts](docs/scientific_specs.md)
+- [Realism, timestep convergence and evidence](docs/REALISM_M5.md)
 - [Validation scenarios, calibration reports and extended checks](docs/validation_scenarios.md)
 
 ## License

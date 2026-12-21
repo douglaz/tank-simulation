@@ -268,3 +268,17 @@ and water-change export. Potassium is an explicit major-ion pool and
 source-water input. The N/C/P guard verifies material routing, and oxygen
 has a separate gross-flux balance. Composition and uptake estimates remain
 provisional even when those balances close.
+
+## Reaeration integration
+
+The existing base and boost rates are heuristic (h⁻¹). The one-hour
+exchange fraction is now the integrated first-order deficit law, bounded
+by 0 and 1. No rate has been fitted. See the [M5 evidence](REALISM_M5.md).
+
+## Nitrogen integration
+
+Four equal substeps per hour (fixed 0.25 h each) are a numerical choice
+based on the [cycling refinement](REALISM_M5.md#nitrogen-turnover).
+This adds no biological parameters. Trapping-adjusted leaching and
+dissolution are hourly fractions in [0, 1]. Kinetic rates retain their
+existing per-hour units.

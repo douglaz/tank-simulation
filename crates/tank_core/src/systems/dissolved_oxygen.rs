@@ -19,14 +19,9 @@ const REFERENCE_SA_V_CM2_PER_L: f64 = 1000.0 / 19.0;
 /// based on surface exchange, aeration, filter agitation, and the tank's
 /// surface-area-to-volume ratio.
 ///
-/// The hardware-derived base coefficient is normalised by the ratio of the
-/// tank's actual SA/V to the reference SA/V so that total gas flux depends on
-/// exposed surface area, not water volume.  Two tanks with the same footprint
-/// and hardware but different fill heights exchange the same mass per hour;
-/// the shallower tank simply sees a faster concentration change.
-///
-/// Callers should cap the returned value (e.g., `.min(1.0)`) before using it
-/// in an explicit Euler step to prevent overshooting equilibrium.
+/// At equal concentrations and hardware, tanks with the same footprint
+/// have the same initial mass flux. The shallower tank approaches
+/// saturation faster, so the integrated hourly mass can differ.
 pub fn compute_o2_kla(state: &TankState) -> f64 {
     let volume_l = state.water_volume_l();
     if volume_l <= f64::EPSILON {
@@ -99,10 +94,9 @@ fn dissolved_oxygen_terms(state: &TankState, light_fraction: f64) -> Option<Diss
     let do_sat_mg_l = do_sat_mg_l(state.water.temperature_c);
     let do_mg_l = state.do_mg_per_l();
     let k_la = compute_o2_kla(state);
-    // Cap k_la at 1.0 so the explicit Euler step cannot overshoot saturation.
-    // With k_la <= 1.0, gas exchange moves DO at most 100% toward the
-    // saturation target per hour, asymptotically approaching but never crossing.
-    let delta_do_reaeration_mg = k_la.min(1.0) * (do_sat_mg_l - do_mg_l) * volume_l;
+    // Integrate dC/dt = k_La (C_sat - C) over one hour. exp_m1 retains
+    // small exchanges. Respiration and photosynthesis remain separate fluxes.
+    let delta_do_reaeration_mg = -(-k_la).exp_m1() * (do_sat_mg_l - do_mg_l) * volume_l;
 
     let background_bod_mg = state
         .process_params
