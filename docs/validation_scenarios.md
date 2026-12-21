@@ -217,7 +217,9 @@ at least 1.0 unit under identical biological conditions.
 
 ### Expected qualitative outcome
 
-Two biology-free equilibrium tanks with identical geometry:
+Two biology-free equilibrium tanks with identical geometry. The lights
+stay off to prevent algal growth, and surface exchange, filtration and
+aeration are disabled. Both tanks retain their initial DIC through 100 hours:
 
 1. Hard shrimp water (KH ~8.0, DIC ~36 mg C/L): pH 7.0–8.5.
 2. RO-like water (KH ~0.1, DIC ~1.0 mg C/L): pH 5.5–7.0.
