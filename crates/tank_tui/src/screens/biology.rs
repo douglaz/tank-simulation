@@ -90,10 +90,7 @@ pub fn render(frame: &mut Frame<'_>, area: Rect, app: &TuiApp) {
             "Comammox {:.5} mg",
             snapshot.comammox_biomass_g * 1000.0
         )),
-        Line::from(format!(
-            "Decomposer {:.4} g",
-            snapshot.decomposer_biomass_g
-        )),
+        Line::from(format!("Decomposer {:.4} g", snapshot.decomposer_biomass_g)),
     ])
     .block(Block::default().title("Biofilter").borders(Borders::ALL));
     frame.render_widget(biofilter, middle[1]);
