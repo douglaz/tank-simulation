@@ -1811,3 +1811,26 @@ fn phase_a_saves_reproject_only_carbonate_caches_at_the_new_ceiling() -> Result<
     }
     Ok(())
 }
+
+#[test]
+fn original_schema_four_is_rejected_before_scientific_migration() {
+    let mut save = serde_json::to_value(SaveFile::from_engine(&Engine::new(SimSeed(42)))).unwrap();
+    save["schema_version"] = 4.into();
+    save["state"]["animal"] = serde_json::json!({"adults_count": 10});
+    save["state"]["detritus"]["plant_litter_g"] = 0.into();
+    let error = SaveFile::from_value(save).unwrap_err();
+    assert!(error
+        .to_string()
+        .contains("schema 4 from the original simulation is incompatible"));
+}
+
+#[test]
+fn malformed_save_reports_the_field_path() {
+    let mut save = serde_json::to_value(SaveFile::from_engine(&Engine::new(SimSeed(42)))).unwrap();
+    save["state"]["water"]["temperature_c"] = "hot".into();
+    let error = SaveFile::from_value(save).unwrap_err();
+    assert!(
+        error.to_string().contains("state.water.temperature_c"),
+        "{error}"
+    );
+}

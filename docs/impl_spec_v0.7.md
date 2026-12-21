@@ -1,7 +1,7 @@
 # Implementation Spec: v0.7 "Scientific Integrity"
 
 Companion to `docs/spec_v0.7_scientific_integrity.md` (rev 5). Defines *how*, at a level an
-implementer can build against. Rev 4 after a fresh-eyes + codex FP review: behavior-neutral is
+implementer can build against. Rev 4 after a floating-point review: behavior-neutral is
 an FP tolerance (not byte-for-byte), plant/algae carbon decouples via an organism-owned N:C
 *ratio* constant to stay bit-identical, W1a extends the consistency assertion to phosphorus, and
 W2 spikes the O2 balance before enabling the guard by default. The governing insight:
@@ -12,7 +12,7 @@ tracking/routing/closure — and any carbonate species reprojection — to Phase
 *exposes* the phosphorus and carbonate-boundary imbalances; Phase B *closes* them. There is
 no reconciliation term in Phase A (it would be vacuous over water+substrate P alone).
 
-Conventions: paths repo-relative; line anchors reflect branch `ralph/tank-sim` at spec time
+Conventions: paths repo-relative; line anchors reflect the source at spec time
 and may drift. "Behavior-neutral" = the eight validation scenarios keep the same
 pass/marginal/fail status and stay inside their envelopes, and the calibration report's observed
 numeric values are unchanged **within a tight floating-point tolerance** (relative ~1e-9),

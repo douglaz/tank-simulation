@@ -1393,6 +1393,7 @@ dependencies = [
  "rand_chacha 0.3.1",
  "serde",
  "serde_json",
+ "serde_path_to_error",
  "tank_data",
  "tank_scenarios",
  "thiserror 1.0.69",

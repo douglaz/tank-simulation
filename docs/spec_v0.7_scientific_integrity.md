@@ -62,8 +62,7 @@ and into sink — conservative by construction. The shadow DOC/DON feed-residue 
 
 ## 2. Findings this release resolves
 
-Verified against code on branch `ralph/tank-sim` and re-checked by three independent xhigh
-reviews. File/line references are anchors, not exact contracts.
+Verified against the implementation at the time of review. File/line references are anchors, not exact contracts.
 
 ### F1 — Phosphorus is taken up but never conserved (HIGH)
 

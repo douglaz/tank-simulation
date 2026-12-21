@@ -1,6 +1,8 @@
 use crate::systems::chemistry::{CARBONATE_PH_MAX, CARBONATE_PH_MIN};
 use crate::types::{ShrimpRuntimeParams, SimError, TankState};
 
+pub const MAX_EVENT_LOG_ENTRIES: usize = 200;
+
 const SHRIMP_ROUTE_SUM_TOLERANCE: f64 = 1e-9;
 
 pub fn validate_invariants(state: &TankState) -> Result<(), SimError> {
@@ -77,8 +79,8 @@ pub fn enforce_invariants(state: &mut TankState) -> Result<(), SimError> {
         habitat.light_exposure = habitat.light_exposure.clamp(0.0, 1.0);
     }
 
-    if state.event_log.len() > 200 {
-        let keep_from = state.event_log.len() - 200;
+    if state.event_log.len() > MAX_EVENT_LOG_ENTRIES {
+        let keep_from = state.event_log.len() - MAX_EVENT_LOG_ENTRIES;
         state.event_log.drain(0..keep_from);
     }
 

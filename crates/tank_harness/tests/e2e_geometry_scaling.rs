@@ -165,7 +165,7 @@ fn collect_stocked_metrics(
     );
     let density = initial.adult_shrimp_count as f64 / initial.water_volume_l;
     assert!(
-        density >= 0.15 && density <= 0.22,
+        (0.15..=0.22).contains(&density),
         "{label}: proportional startup density should stay conservative at ~0.19 adults/L, got {density:.3} adults/L"
     );
 
