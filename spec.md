@@ -4,7 +4,7 @@
 Version: 0.1  
 Target system: freshwater planted shrimp tank (`Neocaridina davidi`)  
 Primary UI: terminal / text UI  
-Core requirement: scientifically grounded, deterministic, agent-implementable
+Core requirement: scientifically grounded and deterministic
 
 ---
 

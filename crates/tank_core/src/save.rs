@@ -5,7 +5,7 @@ use crate::{
     engine::{Engine, SimulationEngine},
     types::{
         legacy_total_param_to_mg_per_l, legacy_total_param_to_mg_per_m2, shrimp_biomass_g,
-        PlayerAction, ShrimpRuntimeParams, SimError, StabilityTracker, TankState,
+        PlayerAction, ShrimpRuntimeParams, SimError, TankState,
         LIVE_BIOMASS_ORGANIC_FRACTION_G_PER_G,
     },
 };
@@ -18,7 +18,7 @@ pub const SCHEMA_VERSION: u32 = 17;
 pub const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
 
 /// Oldest schema version that the migration chain can handle.
-const MIN_SUPPORTED_SCHEMA: u32 = 2;
+const MIN_SUPPORTED_SCHEMA: u32 = 3;
 const PER_STAGE_MOLT_TIMER_SCHEMA_VERSION: u32 = 13;
 const STRICT_EGG_COHORT_SCHEMA_VERSION: u32 = 17;
 
@@ -78,19 +78,16 @@ type MigrationFn = fn(&mut Value) -> Result<(), SimError>;
 ///
 /// ## Ordering guarantees
 ///
-/// Migrations run in strict version order (2→3→4→…→current). Each migration
+/// Migrations run in strict version order (3→4→5→…→current). Each migration
 /// may assume its input matches the previous version's schema exactly.
 const MIGRATIONS: &[MigrationFn] = &[
-    // Index 0: schema 2 → 3
-    // Accept only when both historical volume bases give the same totals.
-    migrate_v2_to_v3,
-    // Index 1: schema 3 → 4
+    // Schema 3 → 4
     // Add shrimp feeding pathway parameters and animal.reserve_g. Process
     // parameters rely on serde defaults, while reserve_g is reconstructed
     // from the serialized shrimp population so migrated colonies keep the
     // retained biomass needed for post-load growth/reproduction transitions.
     migrate_v3_to_v4,
-    // Index 2: schema 4 → 5
+    // Schema 4 → 5
     // Transform the flat AnimalState fields (adults_count, juveniles_count,
     // condition_index, reserve_g, maturation_accum) into nested StageCohort
     // structs (juvenile, sub_adult, adult) with proportional reserve
@@ -99,46 +96,46 @@ const MIGRATIONS: &[MigrationFn] = &[
     // TrimPlantsAndLeaveCuttings so legacy queued trims preserve their
     // original in-tank cuttings behavior.
     migrate_v4_to_v5,
-    // Index 3: schema 5 → 6
+    // Schema 5 → 6
     // Add habitat registry, geometry.hardscape_area_cm2, and filter.media_area_cm2.
     // All new fields use #[serde(default)]; habitat registry is populated in the
     // post-migration fixup.
     migrate_v5_to_v6,
-    // Index 4: schema 6 → 7
+    // Schema 6 → 7
     // Persist substrate colonizable_area_factor explicitly on each layer so
     // habitat refreshes preserve preset/custom substrate area scaling.
     migrate_v6_to_v7,
-    // Index 5: schema 7 → 8
+    // Schema 7 → 8
     // Rename plant half-saturation fields from legacy total-mass names to
     // explicit concentration/areal semantics, and seed the new substrate Ks
     // from the old total-style N/P values.
     migrate_v7_to_v8,
-    // Index 6: schema 8 → 9
+    // Schema 8 → 9
     // Rename algae half-saturation fields away from legacy total-mass names
     // and preserve saved tuning by converting the old values onto the new
     // concentration basis.
     migrate_v8_to_v9,
-    // Index 7: schema 9 → 10
+    // Schema 9 → 10
     // Rename nitrogen-cycle half-saturation parameters from legacy total-mass
     // names to concentration-based names and convert saved values by dividing
     // by the 20 L reference volume.
     migrate_v9_to_v10,
-    // Index 8: schema 10 → 11
+    // Schema 10 → 11
     // Add per-habitat periphyton and decomposer biomass pools. New fields
     // use #[serde(default)] (empty BTreeMaps). The post-load
     // refresh_habitat_registry call populates them from the lumped totals
     // via ensure_habitat_pools().
     migrate_v10_to_v11,
-    // Index 9: schema 11 → 12
+    // Schema 11 → 12
     // Distinguish the canonical stacked-substrate redox boundary semantics.
     // Rebuild the derived oxygen boundary from the loaded state.
     migrate_v11_to_v12,
-    // Index 10: schema 12 → 13
+    // Schema 12 → 13
     // Backfill per-stage molt timers from the legacy population-wide timer so
     // stage-specific molting continues smoothly when loading saves created
     // before `StageCohort.molt_timer_days` was persisted.
     migrate_v12_to_v13,
-    // Index 11: schema 13 → 14
+    // Schema 13 → 14
     // Shrimp runtime parameters gained an explicit critical molt GH cutoff.
     // Serde defaults are sufficient for legacy saves, so this is a no-op
     // schema boundary for save/load auditing.
@@ -219,6 +216,13 @@ impl SaveFile {
                 actual: file_version,
                 max_supported: SCHEMA_VERSION,
             });
+        }
+
+        if file_version == 2 {
+            return Err(SimError::Deserialization(
+                "schema 2 saves are unsupported. Open the save with the build that created it."
+                    .into(),
+            ));
         }
 
         // Reject saves too old for the migration chain.
@@ -358,55 +362,18 @@ fn preserve_historical_process_defaults(value: &mut Value, version: u32) -> Resu
         return Ok(());
     }
     let process = required_object_mut_at(value, version, version + 1, "/state/process_params")?;
-    for (field, old_default, ambiguous_schema) in [
-        ("aob_growth_yield", None, 2),
-        ("nob_growth_yield", None, 2),
-        ("comammox_growth_yield", None, 2),
-        ("respiration_dic_rate_mg_c_per_g_per_hour", Some(0.0), 10),
-        ("photosynthesis_dic_rate_mg_c_per_g_per_hour", Some(0.0), 10),
-        ("alkalinity_meq_per_mg_n_nitrified", Some(0.1428), 10),
+    for (field, old_default) in [
+        ("respiration_dic_rate_mg_c_per_g_per_hour", 0.0),
+        ("photosynthesis_dic_rate_mg_c_per_g_per_hour", 0.0),
+        ("alkalinity_meq_per_mg_n_nitrified", 0.1428),
     ] {
-        if version == ambiguous_schema && !process.contains_key(field) {
+        if version == 10 && !process.contains_key(field) {
             return Err(schema_migration_error(
                 version, version + 1,
                 format!("ambiguous omitted process parameter `{field}`: historical builds used different defaults"),
             ));
         }
-        if let Some(old_default) = old_default {
-            process.entry(field).or_insert(Value::from(old_default));
-        }
-    }
-
-    Ok(())
-}
-
-/// Schema 2 writers serialized the same fields and app version on both
-/// volume bases. With substrate displacement the totals are ambiguous.
-fn migrate_v2_to_v3(value: &mut Value) -> Result<(), SimError> {
-    let substrate_layers = required_array_at(value, 2, 3, "/state/substrate_layers")?;
-    for (index, layer) in substrate_layers.iter().enumerate() {
-        let depth = layer
-            .get("depth_cm")
-            .and_then(Value::as_f64)
-            .ok_or_else(|| {
-                schema_migration_error(
-                    2,
-                    3,
-                    format!("expected number at /state/substrate_layers/{index}/depth_cm"),
-                )
-            })?;
-        if depth < 0.0 {
-            return Err(schema_migration_error(
-                2,
-                3,
-                format!("negative depth at /state/substrate_layers/{index}/depth_cm"),
-            ));
-        }
-        if depth > 0.0 {
-            return Err(schema_migration_error(
-                2, 3, "schema 2 with substrate displacement is ambiguous: the save does not record whether dissolved totals use gross or net water volume",
-            ));
-        }
+        process.entry(field).or_insert(Value::from(old_default));
     }
 
     Ok(())
@@ -577,10 +544,16 @@ fn migrate_v4_to_v5(value: &mut Value) -> Result<(), SimError> {
                     )
                 })?;
 
-            // The earliest schema 2 writer predated this accumulator.
-            let maturation_accum =
-                take_optional_f64_from_object(animal, 4, 5, "/state/animal/maturation_accum")?
-                    .unwrap_or(0.0);
+            let maturation_accum = animal
+                .get("maturation_accum")
+                .and_then(Value::as_f64)
+                .ok_or_else(|| {
+                    schema_migration_error(
+                        4,
+                        5,
+                        "expected finite number at /state/animal/maturation_accum",
+                    )
+                })?;
 
             // --- Compute proportional reserve distribution ---
 
@@ -1092,9 +1065,7 @@ fn reconcile_stability_tracker(
     stability_tracker_present: bool,
     carbonate_cache_normalized: bool,
 ) {
-    if !stability_tracker_present
-        || has_unseeded_legacy_stability_tracker(source_schema_version, state)
-    {
+    if !stability_tracker_present {
         state.reseed_stability_tracker();
     } else if carbonate_cache_normalized && !matches!(source_schema_version, 14 | 15) {
         // Repair stale-cache baselines where that was already part of loading.
@@ -1102,39 +1073,6 @@ fn reconcile_stability_tracker(
         // move under the new upper boundary.
         state.stability_tracker.prev_ph = state.water.ph;
     }
-}
-
-/// Schema-2 saves created before tracker seeding existed can serialize the
-/// `StabilityTracker::default()` sentinel even when the live water baselines
-/// were different. Reseed only that legacy/default case so valid historical
-/// trackers from later schemas keep their recorded baselines.
-fn has_unseeded_legacy_stability_tracker(source_schema_version: u32, state: &TankState) -> bool {
-    source_schema_version == 2
-        && state.stability_tracker == StabilityTracker::default()
-        && !stability_tracker_matches_water(state)
-}
-
-fn stability_tracker_matches_water(state: &TankState) -> bool {
-    let volume_l = state.water_volume_l();
-    approx_eq(
-        state.stability_tracker.prev_temp_c,
-        state.water.temperature_c,
-        1e-9,
-    ) && approx_eq(state.stability_tracker.prev_ph, state.water.ph, 1e-9)
-        && approx_eq(
-            state.stability_tracker.prev_gh_d,
-            state.water.gh_d(volume_l),
-            1e-9,
-        )
-        && approx_eq(
-            state.stability_tracker.prev_do_mg_l,
-            state.water.do_mg_per_l(volume_l),
-            1e-9,
-        )
-}
-
-fn approx_eq(lhs: f64, rhs: f64, tolerance: f64) -> bool {
-    (lhs - rhs).abs() <= tolerance
 }
 
 fn set_schema_version(value: &mut Value, version: u32) -> Result<(), SimError> {
@@ -1188,18 +1126,6 @@ fn required_positive_f64_at(
         ));
     }
     Ok(number)
-}
-
-fn required_array_at<'a>(
-    value: &'a Value,
-    from: u32,
-    to: u32,
-    pointer: &'static str,
-) -> Result<&'a Vec<Value>, SimError> {
-    value
-        .pointer(pointer)
-        .and_then(Value::as_array)
-        .ok_or_else(|| schema_migration_error(from, to, format!("expected array at {pointer}")))
 }
 
 fn required_object_mut_at<'a>(
