@@ -6,24 +6,21 @@ use tank_scenarios::{seeded_state_with_full_overrides, StartupOverrides};
 
 use crate::history::{History, Reading};
 
-const MAX_QUEUED_ACTIONS: usize = 64;
-
 pub struct Tank {
     engine: Engine,
     view: TankSnapshot,
     history: History,
     remaining: u32,
-    queued_actions: usize,
 }
 
 impl Tank {
     pub fn start(scenario: &str, seed: SimSeed, options: StartupOverrides) -> Result<Self, String> {
         let state =
             seeded_state_with_full_overrides(seed, scenario, options).map_err(|e| e.to_string())?;
-        Ok(Self::new(Engine::from_parts(state, vec![]), 0))
+        Ok(Self::new(Engine::from_parts(state, vec![])))
     }
 
-    fn new(engine: Engine, queued_actions: usize) -> Self {
+    fn new(engine: Engine) -> Self {
         let view = engine.snapshot();
         let history = History::new(Reading::from(&view));
         Self {
@@ -31,37 +28,23 @@ impl Tank {
             view,
             history,
             remaining: 0,
-            queued_actions,
         }
     }
 
     pub fn load(json: &str) -> Result<Self, String> {
         let save = SaveFile::from_json(json).map_err(|error| error.to_string())?;
-        let queued_actions = save.queued_actions.len();
-        if queued_actions > MAX_QUEUED_ACTIONS {
-            return Err(format!(
-                "Save contains {queued_actions} queued actions. The browser supports up to {MAX_QUEUED_ACTIONS}."
-            ));
-        }
         let engine = save.into_engine().map_err(|error| error.to_string())?;
-        Ok(Self::new(engine, queued_actions))
+        Ok(Self::new(engine))
     }
 
     pub fn save(&self) -> Result<String, SimError> {
-        SaveFile::from_engine(&self.engine).to_json_pretty()
+        SaveFile::from_engine(&self.engine).to_json()
     }
 
     pub fn queue(&mut self, action: PlayerAction) -> Result<(), String> {
-        if self.queued_actions == MAX_QUEUED_ACTIONS {
-            return Err(format!(
-                "The queue is full ({MAX_QUEUED_ACTIONS} actions). Advance one hour before adding more."
-            ));
-        }
         self.engine
             .apply_action(action)
-            .map_err(|error| error.to_string())?;
-        self.queued_actions += 1;
-        Ok(())
+            .map_err(|error| error.to_string())
     }
 
     pub fn snapshot(&self) -> &TankSnapshot {
@@ -117,7 +100,6 @@ impl Tank {
                 self.cancel();
                 return Err(error);
             }
-            self.queued_actions = 0;
             self.view = self.engine.snapshot();
             self.history.record(Reading::from(&self.view));
             self.remaining -= 1;

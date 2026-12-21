@@ -78,30 +78,35 @@ fn sliced_steps_match_native_and_saves_keep_queued_actions() {
     assert_eq!(tank.remaining(), 0);
     assert_eq!(
         tank.save().unwrap(),
-        SaveFile::from_engine(&native).to_json_pretty().unwrap()
+        SaveFile::from_engine(&native).to_json().unwrap()
     );
 }
 
 #[test]
-fn browser_bounds_the_queue_on_load_and_submission() {
+fn browser_keeps_more_than_64_pending_actions() {
     let options = startup_defaults_for_scenario("nano_cycle").unwrap();
     let state = seeded_state_with_full_overrides(SimSeed(15), "nano_cycle", options).unwrap();
     let action = PlayerAction::ChangePhotoperiod { hours: 8.0 };
-    let mut save = SaveFile::new(state, vec![action.clone(); 65]);
-    assert!(Tank::load(&save.to_json_pretty().unwrap())
-        .err()
-        .unwrap()
-        .contains("65 queued actions"));
-
-    save.queued_actions.pop();
+    let mut native = Engine::from_parts(state, vec![]);
+    for _ in 0..65 {
+        native.apply_action(action.clone()).unwrap();
+    }
+    let save = SaveFile::from_engine(&native);
     let mut tank = Tank::load(&save.to_json_pretty().unwrap()).unwrap();
-    assert!(tank.queue(action.clone()).is_err());
+    assert_eq!(tank.save().unwrap(), save.to_json().unwrap());
+    tank.queue(action.clone()).unwrap();
+    native.apply_action(action).unwrap();
+    assert_eq!(
+        tank.save().unwrap(),
+        SaveFile::from_engine(&native).to_json().unwrap()
+    );
     tank.schedule(1).unwrap();
     tank.advance_slice(|| true).unwrap();
-    for _ in 0..64 {
-        tank.queue(action.clone()).unwrap();
-    }
-    assert!(tank.queue(action).is_err());
+    native.step_hours(1).unwrap();
+    assert_eq!(
+        tank.save().unwrap(),
+        SaveFile::from_engine(&native).to_json().unwrap()
+    );
 }
 
 #[test]
