@@ -19,7 +19,6 @@ pub const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
 
 /// Oldest schema version that the migration chain can handle.
 const MIN_SUPPORTED_SCHEMA: u32 = 3;
-const PER_STAGE_MOLT_TIMER_SCHEMA_VERSION: u32 = 13;
 const STRICT_EGG_COHORT_SCHEMA_VERSION: u32 = 17;
 
 // ---------------------------------------------------------------------------
@@ -1038,23 +1037,6 @@ fn normalize_loaded_shrimp_reproduction_state(state: &mut TankState, source_sche
             if stage.count == 0 {
                 stage.molt_timer_days = 0.0;
             }
-        }
-    }
-    if source_schema_version < PER_STAGE_MOLT_TIMER_SCHEMA_VERSION
-        && state.animal.inter_molt_timer_days > 0.0
-        && state.animal.adult.molt_timer_days == 0.0
-        && state.animal.sub_adult.molt_timer_days == 0.0
-        && state.animal.juvenile.molt_timer_days == 0.0
-    {
-        let legacy_timer = state.animal.inter_molt_timer_days;
-        if state.animal.adult.count > 0 {
-            state.animal.adult.molt_timer_days = legacy_timer;
-        }
-        if state.animal.sub_adult.count > 0 {
-            state.animal.sub_adult.molt_timer_days = legacy_timer;
-        }
-        if state.animal.juvenile.count > 0 {
-            state.animal.juvenile.molt_timer_days = legacy_timer;
         }
     }
 }

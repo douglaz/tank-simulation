@@ -48,10 +48,10 @@ and particulate feed in queue order. A failed advance rolls back its water,
 biology, clock, queue, budget ledger and tick traces. The HTTP API also
 checks the compact save size before committing the advance.
 
-The current schema is 17. Versions through 16 on the scientific line use
-the migration chain in `tank_core::save`. It distinguishes the incompatible
-original-line version 4 before migration. See the [README](../README.md#api-overview)
-for supported inputs and recovery from a blocked advance.
+The current schema is 17. Recognized scientific-line layouts from schemas
+3 through 16 use the migration chain in `tank_core::save`. See the
+[README](../README.md#api-overview) for layout requirements and recovery from
+a blocked advance.
 
 ## Workspace layout
 
@@ -78,7 +78,7 @@ Recommended reading order depends on your goal:
 ### Understanding chemistry
 
 1. [carbonate_state_contract.md](carbonate_state_contract.md) — DIC/alkalinity solver
-2. [MASS_FLOW.md](MASS_FLOW.md) — nitrogen and carbon flow paths
+2. [MASS_FLOW.md](MASS_FLOW.md) — nitrogen, carbon, phosphorus and oxygen budgets
 3. [ROUTING.md](ROUTING.md) — material routing through consumers and maintenance
 
 ### Understanding ecology

@@ -9,7 +9,7 @@ the added C into detritus. This packet changes neither plant N per gram nor the
 composition of algae, shrimp, or microbes. No validation envelope changed.
 [Duarte (1992)](https://doi.org/10.4319/lo.1992.37.4.0882)
 
-Previous report is [W1b](../W1b/calibration_report.json).
+The preceding [W1b comparison](../W1b/changes.md) records the phosphorus changes.
 
 ## Calibration changes
 
