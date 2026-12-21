@@ -329,16 +329,15 @@ impl Parameter {
         &self,
         baseline: f64,
         percent: f64,
-    ) -> Result<Value, ManifestError> {
+    ) -> Result<f64, ManifestError> {
         let candidate = baseline * (1.0 + percent / 100.0);
-        let value = Value::from(candidate);
-        let candidate = self.number(&value)?;
+        self.number(&Value::from(candidate))?;
         if candidate == baseline {
             return Err(ManifestError(format!(
                 "{} perturbation does not change its baseline value",
                 self.name
             )));
         }
-        Ok(value)
+        Ok(candidate)
     }
 }

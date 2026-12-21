@@ -70,6 +70,8 @@ pub(super) fn render(resolved: &Resolved, results: &[RunResult]) -> String {
         for (index, config) in (start..end).zip(study) {
             let varied = if config.baseline {
                 "Baseline".into()
+            } else if let Some(change) = &config.sensitivity {
+                perturbation_label(change)
             } else {
                 config
                     .varied
@@ -125,6 +127,20 @@ pub(super) fn render(resolved: &Resolved, results: &[RunResult]) -> String {
         start = end;
     }
     report
+}
+
+fn perturbation_label(change: &Perturbation) -> String {
+    let value = change.value;
+    let short: f64 = format!("{value:.14e}").parse().expect("formatted decimal");
+    let displayed = if short.is_finite()
+        && short != change.baseline
+        && value.to_bits().abs_diff(short.to_bits()) <= 1
+    {
+        short
+    } else {
+        value
+    };
+    format!("`{}={displayed}`", change.parameter)
 }
 
 struct Effect<'a> {

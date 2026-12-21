@@ -11,7 +11,7 @@ record confidence, working ranges and sources alongside the shipped values.
 | Denitrification | `process/default.toml` | Yes | Rate, affinities, mixing and activity maturation |
 | Carbonate solver constants | `chemistry.rs` (code) | Documented here + code comments | Not TOML-backed |
 | Source water: hard_shrimp, moderate | `source_water/*.toml` | Yes (6 entries each) | Heuristic and expert |
-| Source water: soft_acidic, ro_like, moderate_planted | `source_water/*.toml` | **No** | Lower priority |
+| Source water: soft_acidic, ro_like | `source_water/*.toml` | **No** | Lower priority |
 | Substrate: active_planted, coarse_porous | `substrate/*.toml` | Partial (colonizable_area_factor only) | Other indices pending |
 | Substrate: inert_sand, inert_gravel | `substrate/*.toml` | **No** | |
 | Shrimp biology | `shrimp/neocaridina_davidi.toml` | Yes (23 entries) | Literature anchors + heuristic thresholds |

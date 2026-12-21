@@ -9,21 +9,21 @@ Scenario `medium_planted`, 120 days, 5 seeds per configuration.
 | Configuration | Varied parameters | Passed seeds |
 |---:|:---|---:|
 | 0 | Baseline | 5/5 |
-| 1 | `aob_vmax_mg_n_per_g_per_hour=225.0` | 5/5 |
-| 2 | `aob_vmax_mg_n_per_g_per_hour=275.0` | 5/5 |
-| 3 | `nob_vmax_mg_n_per_g_per_hour=63.0` | 5/5 |
-| 4 | `nob_vmax_mg_n_per_g_per_hour=77.0` | 5/5 |
-| 5 | `comammox_vmax_fraction=0.36000000000000004` | 5/5 |
-| 6 | `comammox_vmax_fraction=0.44000000000000006` | 5/5 |
-| 7 | `plant_max_growth_rate_fast_stem_per_day=0.07200000000000001` | 5/5 |
-| 8 | `plant_max_growth_rate_fast_stem_per_day=0.08800000000000001` | 5/5 |
-| 9 | `algae_max_growth_rate_per_day=0.18000000000000002` | 5/5 |
-| 10 | `algae_max_growth_rate_per_day=0.22000000000000003` | 5/5 |
+| 1 | `aob_vmax_mg_n_per_g_per_hour=225` | 5/5 |
+| 2 | `aob_vmax_mg_n_per_g_per_hour=275` | 5/5 |
+| 3 | `nob_vmax_mg_n_per_g_per_hour=63` | 5/5 |
+| 4 | `nob_vmax_mg_n_per_g_per_hour=77` | 5/5 |
+| 5 | `comammox_vmax_fraction=0.36` | 5/5 |
+| 6 | `comammox_vmax_fraction=0.44` | 5/5 |
+| 7 | `plant_max_growth_rate_fast_stem_per_day=0.072` | 5/5 |
+| 8 | `plant_max_growth_rate_fast_stem_per_day=0.088` | 5/5 |
+| 9 | `algae_max_growth_rate_per_day=0.18` | 5/5 |
+| 10 | `algae_max_growth_rate_per_day=0.22` | 5/5 |
 | 11 | `periphyton_max_growth_rate_per_day=0.135` | 5/5 |
 | 12 | `periphyton_max_growth_rate_per_day=0.165` | 5/5 |
 | 13 | `shrimp_stress_mortality_scale=0.135` | 5/5 |
 | 14 | `shrimp_stress_mortality_scale=0.165` | 5/5 |
-| 15 | `shrimp_base_mortality_per_day=0.0018000000000000002` | 5/5 |
+| 15 | `shrimp_base_mortality_per_day=0.0018` | 5/5 |
 | 16 | `shrimp_base_mortality_per_day=0.0022` | 5/5 |
 | 17 | `hatch_success_base=0.63` | 5/5 |
 | 18 | `hatch_success_base=0.77` | 5/5 |

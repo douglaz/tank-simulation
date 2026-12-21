@@ -2,8 +2,7 @@
 
 The API provides local control and inspection of a running simulation.
 Use matching TUI and server builds. At startup the TUI materializes the chosen
-scenario locally and submits a save to `POST /load`. A server rejects a save
-with a schema newer than it supports.
+scenario locally and submits a save to `POST /load`.
 
 Routes include the following.
 
@@ -67,7 +66,7 @@ budget-ledger or stage-trace endpoint.
 
 `GET /save` writes schema 19. The API, browser and TUI accept schema 19
 only. Older and newer saves are refused with an error that names the supported
-version.
+version. A missing or invalid version produces an error naming `schema_version`.
 
 Saves record hourly cold stress, stage molt timers, RNG state and queued
 actions. The loader validates queued actions in order against the same limits

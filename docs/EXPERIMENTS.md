@@ -109,6 +109,10 @@ only their corresponding action strings.
   `parameters` list of unique continuous parameter names, and a nonempty
   `percent` list of unique nonzero signed changes, for example `[-10.0, 10.0]`.
   Each variation multiplies the resolved baseline by `1 + percent / 100`.
+  The runner executes the computed value and records it in the resolved
+  manifest and results. Markdown configuration labels use a short decimal when
+  it is within one representable step of the executed value and differs from
+  the baseline.
   A percentage around a zero baseline cannot produce a distinct value.
   Preset IDs, booleans, counts and whole-hour intervals can be studied with a grid.
   Bounds and coupled scenario invariants are checked across all configurations

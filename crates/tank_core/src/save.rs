@@ -51,11 +51,18 @@ impl SaveFile {
 
     /// Load a save from pre-parsed JSON, such as an HTTP request body.
     pub fn from_value(value: Value) -> Result<Self, SimError> {
-        let raw_version = value
+        let version = value
             .get("schema_version")
-            .and_then(Value::as_u64)
-            .unwrap_or(0);
-        let version = u32::try_from(raw_version).unwrap_or(u32::MAX);
+            .ok_or_else(|| SimError::Deserialization("missing field `schema_version`".into()))?
+            .as_u64()
+            .ok_or_else(|| {
+                SimError::Deserialization("`schema_version` must be an unsigned integer".into())
+            })?;
+        let version = u32::try_from(version).map_err(|_| {
+            SimError::Deserialization(format!(
+                "`schema_version` {version} is newer than supported version {SCHEMA_VERSION}"
+            ))
+        })?;
         check_schema_version(version)?;
         if !value
             .pointer("/state/process_params")
@@ -68,7 +75,7 @@ impl SaveFile {
 
         let mut save: Self = serde_path_to_error::deserialize(value)
             .map_err(|error| SimError::Deserialization(error.to_string()))?;
-        let animal = &save.state.animal;
+        let animal = &mut save.state.animal;
         let cohort_count: u64 = animal
             .egg_cohorts
             .iter()
@@ -81,14 +88,9 @@ impl SaveFile {
                 value: cohort_count as f64,
             });
         }
-        save.state
-            .animal
-            .egg_cohorts
-            .retain(|cohort| cohort.count > 0);
+        animal.egg_cohorts.retain(|cohort| cohort.count > 0);
 
-        if normalize_loaded_carbonate_state(&mut save.state) {
-            save.state.stability_tracker.prev_ph = save.state.water.ph;
-        }
+        normalize_loaded_carbonate_state(&mut save.state);
 
         // Rebuild derived habitat areas and exposures from the loaded state.
         save.state.refresh_habitat_registry();
@@ -136,13 +138,16 @@ fn check_schema_version(version: u32) -> Result<(), SimError> {
     }
 }
 
-fn normalize_loaded_carbonate_state(state: &mut TankState) -> bool {
+fn normalize_loaded_carbonate_state(state: &mut TankState) {
     let original_ph = state.water.ph;
     let original_bicarbonate_mg_total = state.water.bicarbonate_mg_total;
     let volume_l = state.water_volume_l();
 
     crate::systems::chemistry::resolve_carbonate_state(&mut state.water, volume_l);
 
-    (state.water.ph - original_ph).abs() > 1e-9
+    if (state.water.ph - original_ph).abs() > 1e-9
         || (state.water.bicarbonate_mg_total - original_bicarbonate_mg_total).abs() > 1e-6
+    {
+        state.stability_tracker.prev_ph = state.water.ph;
+    }
 }

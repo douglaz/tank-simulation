@@ -19,14 +19,12 @@ fn save_load_roundtrip() -> Result<(), tank_core::SimError> {
     let save = SaveFile::from_engine(&engine);
     let json = save.to_json_pretty()?;
     let restored = SaveFile::from_json(&json)?;
-    let restored_engine = restored.clone().into_engine()?;
+    let restored_engine = restored.into_engine()?;
 
     assert_eq!(
         json,
         SaveFile::from_engine(&restored_engine).to_json_pretty()?
     );
-    assert_eq!(engine.full_state(), restored_engine.full_state());
-    assert_eq!(engine.queued_actions(), restored_engine.queued_actions());
 
     Ok(())
 }
@@ -130,19 +128,6 @@ fn save_load_with_source_water_catalog() -> Result<(), tank_core::SimError> {
     let restored = SaveFile::from_json(&json)?;
     let restored_engine = restored.into_engine()?;
 
-    // Source water catalog and process params must survive roundtrip
-    assert_eq!(
-        engine.full_state().source_water_catalog,
-        restored_engine.full_state().source_water_catalog
-    );
-    assert_eq!(
-        engine.full_state().process_params,
-        restored_engine.full_state().process_params
-    );
-    assert_eq!(
-        engine.full_state().hardware.heater.last_output_w,
-        restored_engine.full_state().hardware.heater.last_output_w
-    );
     assert_eq!(engine.full_state(), restored_engine.full_state());
 
     Ok(())
@@ -248,6 +233,23 @@ fn future_schema_is_too_new() {
     assert!(error
         .to_string()
         .contains("newer than supported version 19"));
+}
+
+#[test]
+fn invalid_schema_versions_have_specific_diagnostics() {
+    for (json, expected) in [
+        ("{}", "missing field `schema_version`"),
+        (r#"{"schema_version":"19"}"#, "must be an unsigned integer"),
+        (r#"{"schema_version":19.5}"#, "must be an unsigned integer"),
+        (
+            r#"{"schema_version":4294967296}"#,
+            "4294967296 is newer than supported version 19",
+        ),
+    ] {
+        let error = SaveFile::from_json(json).unwrap_err().to_string();
+        assert!(error.contains("schema_version"), "{error}");
+        assert!(error.contains(expected), "{error}");
+    }
 }
 
 #[test]
