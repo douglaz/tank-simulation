@@ -7,7 +7,7 @@ use crate::{
     history::{History, Reading},
 };
 
-use super::{ACCENT, ERROR};
+use super::{clock_text, hour_text, ACCENT, ERROR};
 
 /// Label, decimals, unit and value. `None` reads as "Off".
 type Row = (
@@ -196,6 +196,14 @@ fn compare_table(ui: &mut Ui, heading: &str, names: [&str; 2], rows: &[(String, 
         });
 }
 
+fn with_unit(label: &str, unit: &str) -> String {
+    if unit.is_empty() {
+        label.into()
+    } else {
+        format!("{label} ({unit})")
+    }
+}
+
 fn names(comparison: &Comparison) -> [&str; 2] {
     comparison.sides().each_ref().map(|side| side.name.as_str())
 }
@@ -205,7 +213,7 @@ fn status(ui: &mut Ui, comparison: &Comparison) {
         let view = side.tank().snapshot();
         ui.horizontal_wrapped(|ui| {
             ui.label(RichText::new(&side.name).strong().color(ACCENT));
-            ui.label(format!("Day {} · {:02}:00", view.day, view.hour));
+            ui.label(clock_text(view));
             if let Some(error) = side.stopped() {
                 ui.colored_label(ERROR, format!("Stopped: {error}"));
             }
@@ -225,14 +233,9 @@ pub fn compare_overview(ui: &mut Ui, comparison: &Comparison) {
         let rows: Vec<_> = rows
             .iter()
             .map(|&(label, decimals, unit, value)| {
-                let label = if unit.is_empty() {
-                    label.to_owned()
-                } else {
-                    format!("{label} ({unit})")
-                };
                 let values = [value(a), value(b)];
                 (
-                    label,
+                    with_unit(label, unit),
                     [
                         number(values[0], decimals, ""),
                         number(values[1], decimals, ""),
@@ -265,11 +268,9 @@ pub fn compare_overview(ui: &mut Ui, comparison: &Comparison) {
 
 pub fn summary(ui: &mut Ui, comparison: &Comparison) {
     ui.add_space(6.0);
-    let start = comparison.start_hour();
     ui.label(format!(
-        "Since day {} · {:02}:00. Final values are the latest readings.",
-        start / 24,
-        start % 24
+        "Since {}. Final values are the latest readings.",
+        hour_text(comparison.start_hour())
     ));
     status(ui, comparison);
     ui.add_space(8.0);
@@ -277,18 +278,16 @@ pub fn summary(ui: &mut Ui, comparison: &Comparison) {
         .iter()
         .map(|&metric| {
             let (_, label, unit, decimals) = metric.info();
-            let label = if unit.is_empty() {
-                label.to_owned()
-            } else {
-                format!("{label} ({unit})")
-            };
             let [a, b] = comparison
                 .sides()
                 .each_ref()
                 .map(|side| side.metric(metric));
             let value =
                 |value: Option<f64>| value.map_or("—".into(), |v| number(Some(v), decimals, ""));
-            (label, [value(a), value(b), difference(a, b, decimals)])
+            (
+                with_unit(label, unit),
+                [value(a), value(b), difference(a, b, decimals)],
+            )
         })
         .collect();
     compare_table(ui, "Summary", names(comparison), &rows);
@@ -338,11 +337,7 @@ pub fn compare_events(ui: &mut Ui, comparison: &Comparison) {
     tagged.sort_by_key(|&(index, order, _, event)| {
         (std::cmp::Reverse((event.day, event.hour)), index, order)
     });
-    ui.weak(format!(
-        "Events since day {} · {:02}:00 on each side.",
-        start / 24,
-        start % 24
-    ));
+    ui.weak(format!("Events since {} on each side.", hour_text(start)));
     events(
         ui,
         tagged.into_iter().map(|(_, _, tag, event)| (tag, event)),

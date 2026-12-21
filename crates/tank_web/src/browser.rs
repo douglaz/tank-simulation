@@ -947,5 +947,10 @@ fn source_label(id: impl AsRef<str>) -> String {
 }
 
 fn clock_text(view: &TankSnapshot) -> String {
-    format!("Day {} · {:02}:00", view.day, view.hour)
+    hour_text(u64::from(view.day) * 24 + u64::from(view.hour))
+}
+
+/// Hours since day 0, 00:00, as the tank clock shows them.
+fn hour_text(hour: u64) -> String {
+    format!("Day {} · {:02}:00", hour / 24, hour % 24)
 }
