@@ -764,10 +764,6 @@ fn consume_live_growth_inputs_from_pool(
     growth_g: f64,
     n_to_c_ratio: f64,
 ) {
-    if growth_g <= f64::EPSILON {
-        return;
-    }
-
     *nitrogen_pool_mg =
         (*nitrogen_pool_mg - live_biomass_nitrogen_mg(growth_g, n_to_c_ratio)).max(0.0);
     *carbon_pool_mg = (*carbon_pool_mg - live_biomass_carbon_mg(growth_g, n_to_c_ratio)).max(0.0);
@@ -1073,4 +1069,21 @@ pub fn update_daily_filter_clogging(state: &mut TankState) -> f64 {
         (state.filter_state.clogging_index + clogging_delta).clamp(0.0, 1.0);
 
     clogging_delta
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn trace_nitrifier_growth_debits_nitrogen_and_carbon() {
+        let growth_g = 1e-16;
+        let n_to_c = 0.2;
+        let initial_n = 2.0 * live_biomass_nitrogen_mg(growth_g, n_to_c);
+        let initial_c = 2.0 * live_biomass_carbon_mg(growth_g, n_to_c);
+        let (mut nitrogen, mut carbon) = (initial_n, initial_c);
+        consume_live_growth_inputs_from_pool(&mut nitrogen, &mut carbon, growth_g, n_to_c);
+        assert_eq!(nitrogen, initial_n / 2.0);
+        assert_eq!(carbon, initial_c / 2.0);
+    }
 }

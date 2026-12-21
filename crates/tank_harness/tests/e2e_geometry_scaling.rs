@@ -218,6 +218,7 @@ fn collect_stocked_metrics(
         });
     }
 
+    let final_maturity = run.snapshot().biofilter_maturity_index;
     let metrics = ScalingMetrics::from_observations(
         label,
         gross_volume_l,
@@ -238,12 +239,22 @@ fn collect_stocked_metrics(
     run.finish()?;
 
     if filter_media_area_cm2.is_none() {
+        // The pre-challenge ceiling was 0.25 mg N/L. The new dose is 0.75 mg N/L,
+        // and the stocked arms should clear it without overshooting.
+        assert!(
+            metrics.peak_tan_mg_n_per_l <= TAN_CHALLENGE_MG_N_PER_L,
+            "{label}: post-start TAN exceeded the challenge dose; {metrics:?}"
+        );
+        assert!(
+            final_maturity >= 0.03,
+            "{label}: final biofilter maturity {final_maturity:.6} is below 0.03"
+        );
         assert!(
             metrics.cycling_completion_hours.is_some(),
             "{label}: TAN challenge must clear with nitrate production; {metrics:?}"
         );
     }
-    eprintln!("{metrics:?}");
+    eprintln!("{metrics:?}, final maturity {final_maturity:.6}");
 
     Ok(metrics)
 }
@@ -313,8 +324,14 @@ fn mismatched_filter_shows_worse_cycling_than_auto_scaled() -> Result<(), Box<dy
     let tiny = collect_stocked_metrics(99, 2.0, "mismatch_tiny_filter", Some(200.0))?;
 
     assert!(
-        tiny.peak_nitrite_mg_n_per_l > auto.peak_nitrite_mg_n_per_l * 1.5,
-        "tiny filter should show a materially higher nitrite peak than the auto-scaled setup: auto={auto:?}, tiny={tiny:?}"
+        tiny.peak_nitrite_mg_n_per_l > auto.peak_nitrite_mg_n_per_l,
+        "tiny filter should reach a higher nitrite peak: auto={auto:?}, tiny={tiny:?}"
+    );
+    // The non-filter inoculum can still clear the dose, but takes much longer.
+    assert!(
+        tiny.cycling_completion_hours.unwrap_or(STOCKED_DURATION_HOURS)
+            >= 2 * auto.cycling_completion_hours.unwrap(),
+        "tiny filter should take at least twice as long to clear the dose: auto={auto:?}, tiny={tiny:?}"
     );
     assert!(
         tiny.final_nitrite_mg_n_per_l > auto.final_nitrite_mg_n_per_l * 1.5,

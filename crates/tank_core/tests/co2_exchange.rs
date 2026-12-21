@@ -1,5 +1,8 @@
 use tank_core::{
-    systems::chemistry::{co2_sat_mg_c_per_l, compute_co2_kla, solve_carbonate_equilibrium},
+    systems::chemistry::{
+        co2_sat_mg_c_per_l, compute_co2_kla, solve_carbonate_equilibrium,
+        step_hourly_chemistry_with_budget,
+    },
     systems::dissolved_oxygen::compute_o2_kla,
     Engine, SimSeed, SimulationEngine, TankGeometry, TankState,
 };
@@ -31,6 +34,23 @@ fn co2_test_state(seed: SimSeed) -> TankState {
     // Resolve carbonate state after DIC/alk changes.
     tank_core::systems::chemistry::resolve_carbonate_state(&mut state.water, volume_l);
     state
+}
+
+#[test]
+fn low_tracked_dic_absorbs_co2_at_alkaline_boundary() {
+    let mut state = co2_test_state(SimSeed(7002));
+    state.hardware.aeration.enabled = true;
+    state.hardware.aeration.intensity = 1.0;
+    let volume_l = state.water_volume_l();
+    let initial_dic = 0.01 * volume_l;
+    state.water.dissolved_inorganic_carbon_mg_c_total = initial_dic;
+    state.water.alkalinity_meq_total = 40.0 * volume_l;
+
+    let budget = step_hourly_chemistry_with_budget(&mut state, false);
+    assert_eq!(state.water.ph, 9.0);
+    assert!(budget.carbon.in_mg > 0.0, "{budget:?}");
+    assert_eq!(budget.carbon.out_mg, 0.0);
+    assert!(state.water.dissolved_inorganic_carbon_mg_c_total > initial_dic);
 }
 
 fn snapshot_co2_mg_per_l(state: &TankState) -> f64 {

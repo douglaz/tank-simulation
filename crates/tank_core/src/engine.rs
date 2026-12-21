@@ -586,7 +586,7 @@ impl Engine {
 
         let daily_producer_turnover = self.state.environment.hour_of_day == 23;
         let mut growth_carbon_mg = if light_fraction > 0.0 {
-            systems::chemistry::growth_carbon_available_mg(&self.state)
+            systems::chemistry::tracked_molecular_co2_mg_c(&self.state)
         } else {
             0.0
         };

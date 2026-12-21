@@ -213,6 +213,9 @@ fn sweep(variants: usize, days: u32) -> usize {
                 assert!((0.0..=nitrogen_limit).contains(&inorganic_n),
                     "{scenario} case {case} hour {hour}: inorganic N {inorganic_n} exceeds available N {nitrogen_limit}");
                 if extreme_load {
+                    // The 2,000 mg/L TDS and 100 dKH ceilings are husbandry plausibility
+                    // limits, as 0.8 g/day in 2 L can produce enough dissolved ammonium
+                    // bicarbonate to exceed them.
                     let context = format!("{scenario} case {case} hour {hour}");
                     let state = engine.full_state();
                     let water = &state.water;

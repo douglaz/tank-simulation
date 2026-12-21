@@ -116,8 +116,16 @@ fn routine_care_cycles_and_supports_recruitment() -> Result<(), Box<dyn std::err
             if scenario == "warm_room" {
                 let warm = routine(seed, scenario, 29.0, None, 180, false)?;
                 assert!(
-                    warm.adults_at_six_weeks > 0 && warm.hatch_days < cool.hatch_days,
-                    "seed {seed}"
+                    warm.adults_at_six_weeks > 0 && warm.final_count > 0,
+                    "warm room must retain adults through six weeks and a colony through day 180, seed {seed}"
+                );
+                assert!(
+                    warm.hatch_days > 0 && warm.hatch_days < cool.hatch_days,
+                    "warm room must have fewer hatch days than the paired cool arm, seed {seed}"
+                );
+                assert_eq!(
+                    warm.ceiling_hours, 0,
+                    "warm room must avoid the pH ceiling, seed {seed}"
                 );
                 assert!(
                     warm.final_count < cool.final_count && warm.peak_count < 600,

@@ -146,8 +146,9 @@ Both tracked totals remain authoritative. The two constraints generally
 require different species totals at a forced pH. At the upper boundary,
 the caches preserve carbonate alkalinity, so the species may imply more DIC
 than is tracked. This also applies to source water with zero DIC and positive
-alkalinity. Carbon budgets use tracked DIC. Hourly gas exchange reads
-the solver's derived CO₂ at the boundary.
+alkalinity. Carbon budgets use tracked DIC. Hourly gas exchange and
+producer growth both use the molecular CO₂ fraction of tracked DIC at the
+resolved pH.
 
 The hourly chemistry stage emits `carbonate:boundary_dic_residual_mg_c`
 and `carbonate:boundary_alk_residual_meq` at either boundary. Both residuals

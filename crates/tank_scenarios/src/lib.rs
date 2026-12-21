@@ -1,9 +1,9 @@
 use std::collections::BTreeMap;
 
 use tank_core::{
-    AnimalState, FilterState, MicrobeState, PlantGuild, PlantGuildState, ProcessParams,
-    ShrimpRuntimeParams, SimMeta, SimSeed, SourceWaterProfile, SubstrateLayerState, TankGeometry,
-    TankState, WaterState,
+    compute_habitat_registry, AnimalState, FilterState, HabitatKind, MicrobeState, PlantGuild,
+    PlantGuildState, ProcessParams, ShrimpRuntimeParams, SimMeta, SimSeed, SourceWaterProfile,
+    SubstrateLayerState, TankGeometry, TankState, WaterState,
 };
 use tank_data::{load_scenario, ScenarioPreset, ShrimpPreset};
 
@@ -312,13 +312,12 @@ pub fn seeded_state_with_full_overrides(
 ) -> Result<TankState, tank_data::PresetError> {
     validate_geometry_overrides(scenario_id, overrides.geometry)?;
     let mut scenario = load_named_scenario(scenario_id)?;
-    if let Some(area) = overrides.filter_media_area_cm2.take() {
-        scenario.filter_media_area_cm2 = Some(validate_filter_media_area_cm2(
-            area,
-            "startup_overrides",
-            scenario_id,
-        )?);
-    }
+    let media_area_override = overrides
+        .filter_media_area_cm2
+        .take()
+        .map(|area| validate_filter_media_area_cm2(area, "startup_overrides", scenario_id))
+        .transpose()?;
+    let startup_media_area = media_area_override.or(scenario.filter_media_area_cm2.take());
     let scenario_source_water_id = scenario.source_water_id.clone();
     scenario.tank_length_cm *= overrides.geometry.size_scale;
     scenario.tank_width_cm *= overrides.geometry.size_scale;
@@ -334,6 +333,11 @@ pub fn seeded_state_with_full_overrides(
 
     let mut state = materialize_scenario(seed, scenario)?;
     apply_startup_overrides(&mut state, &scenario_source_water_id, overrides)?;
+    if let Some(area) = startup_media_area {
+        let area = validate_filter_media_area_cm2(area, "scenarios", scenario_id)?;
+        set_startup_filter_media_area(&mut state, area);
+        state.refresh_habitat_registry();
+    }
     if (area_scale - 1.0).abs() > f64::EPSILON {
         for layer in &mut state.substrate_layers {
             layer.nutrient_store_mg_n_total *= area_scale;
@@ -738,11 +742,6 @@ fn materialize_scenario(
     state.microbe.nitrite_oxidizer_biomass_g = 0.0004 * inoculum;
     state.microbe.comammox_biomass_g = 0.0001 * inoculum;
     scale_hardware_to_geometry(&mut state, &process_params);
-    if let Some(filter_media_area_cm2) = scenario.filter_media_area_cm2 {
-        let area =
-            validate_filter_media_area_cm2(filter_media_area_cm2, "scenarios", &scenario_id)?;
-        set_startup_filter_media_area(&mut state, area);
-    }
     state.environment = environment;
     state.water = water;
     state.substrate_layers = substrate_layers;
@@ -750,6 +749,11 @@ fn materialize_scenario(
     state.source_water_catalog = source_water_catalog;
     state.process_params = process_params;
     state.shrimp_params = shrimp_params;
+    if let Some(filter_media_area_cm2) = scenario.filter_media_area_cm2 {
+        let area =
+            validate_filter_media_area_cm2(filter_media_area_cm2, "scenarios", &scenario_id)?;
+        set_startup_filter_media_area(&mut state, area);
+    }
 
     // Seed stability tracker baselines from actual water state to prevent
     // false chemistry-swing detection on the first update.
@@ -1269,12 +1273,25 @@ fn validate_geometry_overrides(
 }
 
 fn set_startup_filter_media_area(state: &mut TankState, area_cm2: f64) {
-    let prior_area_cm2 = state.hardware.filter.media_area_cm2;
-    if prior_area_cm2 > 0.0 {
-        let scale = area_cm2 / prior_area_cm2;
-        state.microbe.ammonia_oxidizer_biomass_g *= scale;
-        state.microbe.nitrite_oxidizer_biomass_g *= scale;
-        state.microbe.comammox_biomass_g *= scale;
+    if state.hardware.filter.enabled && area_cm2 != state.hardware.filter.media_area_cm2 {
+        // Partition the inoculum by the same effective area used for nitrifier capacity.
+        let mut other_area = 0.0;
+        let mut media_weight = 0.0;
+        for habitat in compute_habitat_registry(state) {
+            let weight = habitat.flow_exposure * habitat.oxygen_exposure;
+            if habitat.kind == HabitatKind::FilterMedia {
+                media_weight = weight;
+            } else {
+                other_area += habitat.colonizable_area_cm2 * weight;
+            }
+        }
+        let prior_area = other_area + state.hardware.filter.media_area_cm2 * media_weight;
+        if prior_area > 0.0 {
+            let scale = (other_area + area_cm2 * media_weight) / prior_area;
+            state.microbe.ammonia_oxidizer_biomass_g *= scale;
+            state.microbe.nitrite_oxidizer_biomass_g *= scale;
+            state.microbe.comammox_biomass_g *= scale;
+        }
     }
     state.hardware.filter.media_area_cm2 = area_cm2;
 }
