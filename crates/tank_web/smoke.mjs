@@ -6,8 +6,10 @@ import { createServer } from "node:http";
 import { join, resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 
-const [output, ...sizes] = process.argv.slice(2);
-assert(output, "Usage: node crates/tank_web/smoke.mjs SCREENSHOT_DIR [WIDTHxHEIGHT ...]");
+const args = process.argv.slice(2);
+const measuring = args.includes("--measure");
+const [output, ...sizes] = args.filter((arg) => arg !== "--measure");
+assert(output, "Usage: node crates/tank_web/smoke.mjs SCREENSHOT_DIR [--measure] [WIDTHxHEIGHT ...]");
 const screenshots = resolve(output);
 await mkdir(screenshots, { recursive: true });
 const assets = new Map();
@@ -149,12 +151,12 @@ function find(lines, label) {
     }
 }
 
-async function journey(width, height) {
+async function openPage(width, height, prefix = "") {
     const size = `${width}x${height}`;
     const mobile = width < 720 || height < 500;
     const short = height < 500;
     const scale = 2.6;
-    const downloads = join(workspace, size);
+    const downloads = join(workspace, prefix + size);
     await mkdir(downloads);
     await cdp("Browser.setDownloadBehavior", { behavior: "allow", downloadPath: downloads, eventsEnabled: true });
     const { targetId } = await cdp("Target.createTarget", { url: "about:blank" });
@@ -196,7 +198,7 @@ async function journey(width, height) {
             const { data } = await page("Page.captureScreenshot");
             const png = Buffer.from(data, "base64");
             lines = visibleText(png).filter(([word]) => word.y >= canvasTop.value * scale);
-            await writeFile(join(screenshots, `${size}-${state}.png`), png);
+            await writeFile(join(screenshots, `${size}-${prefix}${state}.png`), png);
             if (labels.every((label) => find(lines, label))) return lines;
             if (swipe && attempt % 3 === 2) {
                 const start = swipe > 0 ? (short ? 0.95 : 0.85) : 0.37;
@@ -248,6 +250,25 @@ async function journey(width, height) {
         await page("DOM.setFileInputFiles", { backendNodeId, files: [file] });
     }
 
+    async function download(lines, label, file) {
+        downloadComplete = false;
+        await click(lines, label);
+        for (let attempt = 0; attempt < 30 && !downloadComplete; attempt++) await delay(100);
+        assert(downloadComplete, `${size}: ${label} did not complete`);
+        return readFile(join(downloads, file), "utf8");
+    }
+
+    async function close() {
+        await cdp("Target.closeTarget", { targetId });
+        assert.deepEqual(errors, [], `${size}: browser errors`);
+    }
+
+    return { size, mobile, short, scale, downloads, page, resize, screenshot, click, key, load, download, close };
+}
+
+async function journey(width, height) {
+    const { size, mobile, short, downloads, page, resize, screenshot, click, key, load, download, close } =
+        await openPage(width, height);
     const setup = await screenshot("setup", ["Start tank"], mobile ? 1 : 0);
     await click(setup, "Start tank");
     const overview = await screenshot("overview", ["Water volume", mobile ? "Tank controls" : "+1 day"]);
@@ -294,13 +315,9 @@ async function journey(width, height) {
         await click(events, "Tank controls");
         saveControls = await screenshot("save-controls", ["Download JSON", "+1 day"]);
     }
-    downloadComplete = false;
-    await click(saveControls, "Download JSON");
-    for (let attempt = 0; attempt < 30 && !downloadComplete; attempt++) await delay(100);
-    assert(downloadComplete, `${size}: Download JSON did not complete`);
+    const save = JSON.parse(await download(saveControls, "Download JSON", "tank-save.json"));
     const saved = await screenshot("saved", ["+1 day"]);
     const file = join(downloads, "tank-save.json");
-    const save = JSON.parse(await readFile(file, "utf8"));
     assert.deepEqual(save.queued_actions, [{ Feed: { grams } }]);
     await click(saved, "+1 day");
     const advanced = await screenshot("advanced", ["Day 2 00:00", "Load JSON"]);
@@ -334,9 +351,145 @@ async function journey(width, height) {
         const chart = await screenshot("history-after-error", ["Shrimp"], 1);
         assert(!find(chart, "+1 day"), `${size}: controls stayed open after switching tabs`);
     }
-    await cdp("Target.closeTarget", { targetId });
-    assert.deepEqual(errors, [], `${size}: browser errors`);
+    await close();
     console.log(`${size}: browser journey passed with zero console errors`);
+}
+
+// Words whose centres sit in a band from half a line above `label` to `below` lines under it.
+function near(lines, label, below) {
+    const point = find(lines, label);
+    assert(point, `missing ${label}`);
+    return lines.flat().filter((word) => {
+        const y = word.y + word.height / 2;
+        return y > point.y - point.height / 2 && y < point.y + point.height * below;
+    }).map((word) => word.text).join(" ");
+}
+
+async function addWeeklyWaterChange({ size, short, screenshot, click, key, page }) {
+    await click(await screenshot("plans", ["Side B"]), "Side B");
+    await click(await screenshot("side-b", ["Feed"], short ? 1 : 0), "Feed");
+    let lines;
+    await click(await screenshot("actions", ["Water change"]), "Water change");
+    lines = await screenshot("water-change", ["Percent", "25.0"], short ? 1 : 0);
+    await click(lines, "25.0");
+    await key("a", { code: "KeyA", windowsVirtualKeyCode: 65, modifiers: 2 });
+    await page("Input.insertText", { text: "30" });
+    await click(await screenshot("percent", ["Add rule"], short ? 1 : 0), "Add rule");
+    lines = await screenshot("rule", ["Rule added to B"], -1);
+    assert(!find(lines, "No rules yet"), `${size}: rule list stayed empty`);
+}
+
+async function comparison(width, height) {
+    const p = await openPage(width, height, "compare-");
+    const { size, mobile, short, downloads, screenshot, click, load, download, close } = p;
+    // Phones fold the clock, time and file controls under one toggle.
+    async function controls(state, labels) {
+        if (!mobile) {
+            // A hovered button is too light to read, so move the pointer off it.
+            await p.page("Input.dispatchMouseEvent", { type: "mouseMoved", x: 5, y: height - 5 });
+            return screenshot(state, labels);
+        }
+        const lines = await screenshot(state + "-toggle", ["Tank controls"], -1);
+        if (labels.every((label) => find(lines, label))) return lines;
+        await click(lines, "Tank controls");
+        return screenshot(state, labels);
+    }
+
+    await click(await screenshot("setup", ["Start tank"], mobile ? 1 : 0), "Start tank");
+    await click(await controls("start", ["+1 day"]), "+1 day");
+    let lines = await controls("running", ["Day 1 00:00", "Compare from here", "Paused"]);
+    await click(lines, "Compare from here");
+    lines = await screenshot("compared", ["Comparison started", "Summary"], short ? 1 : 0);
+    if (mobile) await click(lines, "Care plans");
+    await addWeeklyWaterChange(p);
+    for (const [step, count] of [["+7 days", 4], ["+1 day", 2]]) {
+        for (let index = 0; index < count; index++) {
+            await click(await controls(`run-${index}-${step}`, [step, "Paused"]), step);
+        }
+    }
+    lines = await controls("ran", ["Day 31 00:00", "Paused"]);
+    await click(lines, "Summary");
+    lines = await screenshot("summary", ["Water changed", "Food added"], mobile ? 1 : 0);
+    const changed = near(lines, "Water changed", width < 440 ? 3.5 : 0.6);
+    assert.match(changed, /\+ ?\d/, `${size}: summary shows no water change difference: ${changed}`);
+    await click(lines, "History");
+    lines = await screenshot("history", ["Side B is dashed", "Nitrogen"]);
+    for (const type of mobile ? [] : ["mouseMoved", "mouseWheel", "mouseWheel", "mouseWheel"]) {
+        await p.page("Input.dispatchMouseEvent", { type, x: 500, y: 600, deltaX: 0, deltaY: 400 });
+        await delay(100);
+    }
+    for (const chart of mobile ? ["Temperature", "Shrimp count"] : []) {
+        await screenshot(`chart-${chart}`, [chart], 1);
+    }
+    lines = await screenshot("care-actions", ["Care actions", "B care"], mobile ? 1 : 0);
+    await click(lines, "Events");
+    await screenshot("events", ["Events since day 1", "Tank events"]);
+
+    lines = await controls("save", ["Download comparison", "Download CSV"]);
+    const file = JSON.parse(await download(lines, "Download comparison", "tank-comparison.json"));
+    const clocks = file.sides.map(({ save }) => [save.state.environment.day, save.state.environment.hour_of_day]);
+    assert.deepEqual(clocks, [[31, 0], [31, 0]], `${size}: sides stopped at different hours`);
+    assert.deepEqual(file.sides[1].rules, [{
+        action: { WaterChangePercent: { percent: 30, source_profile_id: "moderate" } },
+        every_days: 7, at_hour: 0, from_day: 1,
+    }]);
+    assert.equal(file.sides[0].totals.water_changed_l, 0);
+    assert(file.sides[1].totals.water_changed_l > 0, `${size}: B changed no water`);
+    const csv = (await download(lines, "Download CSV", "tank-comparison.csv")).trim().split("\n");
+    assert.match(csv[0], /^hour,day,side,tan_mg_n_per_l,/);
+    assert.deepEqual(csv.slice(-2).map((row) => row.split(",").slice(0, 3).join()), ["744,31,A", "744,31,B"]);
+
+    await click(lines, "+1 day");
+    await load(await controls("advanced", ["Day 32 00:00", "Load JSON"]), join(downloads, "tank-comparison.json"));
+    await screenshot("loaded", ["Comparison loaded", "Day 31 00:00"], -1);
+    await click(await controls("keep", ["Keep B"]), "Keep B");
+    lines = await controls("kept", ["Kept B", "Compare from here", "Download JSON"]);
+    const kept = JSON.parse(await download(lines, "Download JSON", "tank-save.json"));
+    assert.deepEqual(kept, file.sides[1].save, `${size}: Keep B did not keep side B`);
+    await close();
+    console.log(`${size}: comparison journey passed with zero console errors`);
+}
+
+// Play to day 180 at the fastest speed and report the longest gap between frames,
+// for a comparison and, as a baseline, a single tank.
+async function measure(compare) {
+    const p = await openPage(1280, 900, compare ? "measure-compare-" : "measure-single-");
+    const { screenshot, click, page, close } = p;
+    const start = compare ? "Start a comparison" : "Start tank";
+    await click(await screenshot("setup", [start]), start);
+    if (compare) await addWeeklyWaterChange(p);
+    await click(await screenshot("speed", ["1 day/s"]), "1 day/s");
+    await click(await screenshot("speeds", ["7 days/s"]), "7 days/s");
+    await click(await screenshot("play", ["Play"]), "Play");
+    await page("Input.dispatchMouseEvent", { type: "mouseMoved", x: 5, y: 895 });
+    const frames = { slowest: 0, long: 0, count: 0 };
+    let day = 0;
+    for (let window = 0; window < 120 && day < 180; window++) {
+        const { result } = await page("Runtime.evaluate", {
+            expression: `new Promise((resolve) => {
+                let last = performance.now(), slowest = 0, long = 0, count = 0;
+                const end = last + 4000;
+                requestAnimationFrame(function tick(now) {
+                    slowest = Math.max(slowest, now - last);
+                    long += now - last > 50;
+                    count++;
+                    last = now;
+                    if (now < end) requestAnimationFrame(tick);
+                    else resolve([slowest, long, count]);
+                });
+            })`,
+            awaitPromise: true, returnByValue: true,
+        });
+        const [slowest, long, count] = result.value;
+        Object.assign(frames, { slowest: Math.max(frames.slowest, slowest), long: frames.long + long, count: frames.count + count });
+        const lines = await screenshot("playing", ["Playing"]);
+        day = Number(lines.flat().map((word) => word.text).join(" ").match(/Day (\d+)/)?.[1] ?? 0);
+    }
+    assert(day >= 180, `comparison reached only day ${day}`);
+    await click(await screenshot("playing", ["Pause"]), "Pause");
+    await close();
+    console.log(`180-day ${compare ? "comparison" : "single tank"} at 7 days/s: slowest frame ${frames.slowest.toFixed(1)} ms, `
+        + `${frames.long} of ${frames.count} frames over 50 ms, reached day ${day}`);
 }
 
 try {
@@ -347,6 +500,13 @@ try {
     for (const size of sizes.length ? sizes : ["1280x900", "360x780", "390x844", "412x915", "844x390", "915x412"]) {
         assert.match(size, /^\d+x\d+$/);
         await journey(...size.split("x").map(Number));
+    }
+    for (const size of sizes.length ? sizes : ["1280x900", "390x844", "844x390"]) {
+        await comparison(...size.split("x").map(Number));
+    }
+    if (measuring) {
+        await measure(false);
+        await measure(true);
     }
 } catch (error) {
     if (!stop.signal.aborted) throw error;

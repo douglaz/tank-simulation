@@ -20,6 +20,12 @@ impl Tank {
         Ok(Self::new(Engine::from_parts(state, vec![])))
     }
 
+    /// An independent copy with the same state, RNG position and queued
+    /// actions. Its chart history starts at the current reading.
+    pub fn fork(&self) -> Self {
+        Self::new(self.engine.clone())
+    }
+
     fn new(engine: Engine) -> Self {
         let view = engine.snapshot();
         let history = History::new(Reading::from(&view));
@@ -45,6 +51,46 @@ impl Tank {
         self.engine
             .apply_action(action)
             .map_err(|error| error.to_string())
+    }
+
+    /// Queue `actions` after those already queued and run one hour, returning
+    /// every action the hour applied. On any failure the tank, queue included,
+    /// is left as it was before `actions`; a rejected action's index comes back
+    /// with the error.
+    pub fn step_hour_with(
+        &mut self,
+        actions: &[PlayerAction],
+    ) -> Result<Vec<PlayerAction>, (Option<usize>, String)> {
+        let before = (!actions.is_empty()).then(|| self.engine.clone());
+        let result = actions
+            .iter()
+            .enumerate()
+            .try_for_each(|(index, action)| {
+                self.engine
+                    .apply_action(action.clone())
+                    .map_err(|error| (Some(index), error))
+            })
+            .and_then(|()| {
+                let applied = self.queued_actions();
+                self.step_hour()
+                    .map(|()| applied)
+                    .map_err(|error| (None, error))
+            });
+        if result.is_err() {
+            if let Some(before) = before {
+                self.engine = before;
+            }
+        }
+        result.map_err(|(index, error)| (index, error.to_string()))
+    }
+
+    pub fn queued_actions(&self) -> Vec<PlayerAction> {
+        self.engine.queued_actions()
+    }
+
+    /// Simulation hours since day 0, 00:00.
+    pub fn hour(&self) -> u64 {
+        u64::from(self.view.day) * 24 + u64::from(self.view.hour)
     }
 
     pub fn snapshot(&self) -> &TankSnapshot {
@@ -96,14 +142,20 @@ impl Tank {
     /// hour runs to completion even if it exceeds the slice.
     pub fn advance_slice(&mut self, mut has_time: impl FnMut() -> bool) -> Result<(), SimError> {
         while self.remaining > 0 && has_time() {
-            if let Err(error) = self.engine.step_hours(1) {
+            if let Err(error) = self.step_hour() {
                 self.cancel();
                 return Err(error);
             }
-            self.view = self.engine.snapshot();
-            self.history.record(Reading::from(&self.view));
             self.remaining -= 1;
         }
+        Ok(())
+    }
+
+    /// Run one hour and record its reading. A failed hour leaves the tank unchanged.
+    pub fn step_hour(&mut self) -> Result<(), SimError> {
+        self.engine.step_hours(1)?;
+        self.view = self.engine.snapshot();
+        self.history.record(Reading::from(&self.view));
         Ok(())
     }
 }

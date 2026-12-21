@@ -1,6 +1,7 @@
 //! Browser interface for the local simulation engine.
 
 pub mod action;
+pub mod compare;
 pub mod history;
 pub mod model;
 

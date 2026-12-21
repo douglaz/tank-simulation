@@ -1,6 +1,6 @@
 use tank_core::PlayerAction;
 
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ActionKind {
     Feed,
     WaterChange,
@@ -69,6 +69,48 @@ impl ActionKind {
             Self::Ambient => ("Target (°C)", "24.0", "Above 0, up to 40 °C"),
             Self::Aeration => ("Intensity", "0.40", "0–1"),
         }
+    }
+
+    /// The kind and field text that `build` turns back into `action`.
+    pub fn split(action: &PlayerAction) -> (Self, String) {
+        use PlayerAction::*;
+        let (kind, value) = match action {
+            Feed { grams } => (Self::Feed, *grams),
+            WaterChangePercent { percent, .. } => (Self::WaterChange, *percent),
+            TrimPlantsAndRemove { fraction } => (Self::TrimAndRemove, *fraction),
+            TrimPlantsAndLeaveCuttings { fraction } => (Self::TrimAndLeave, *fraction),
+            SiphonDetritus { fraction } => (Self::Siphon, *fraction),
+            CleanFilter { intensity } => (Self::CleanFilter, *intensity),
+            AddShrimp { count } => return (Self::AddShrimp, count.to_string()),
+            RemoveShrimp { count } => return (Self::RemoveShrimp, count.to_string()),
+            ChangePhotoperiod { hours } => (Self::Photoperiod, *hours),
+            ChangeLightIntensity { intensity_index } => (Self::LightIntensity, *intensity_index),
+            ChangeHeaterSetpoint { setpoint_c } => (Self::Heater, *setpoint_c),
+            ChangeAmbientTemperature { target_c } => (Self::Ambient, *target_c),
+            ChangeAeration { intensity, .. } => (Self::Aeration, *intensity),
+        };
+        (kind, value.to_string())
+    }
+
+    /// Short text such as "Water change 30 % · moderate".
+    pub fn describe(action: &PlayerAction) -> String {
+        let (kind, value) = Self::split(action);
+        let unit = match kind {
+            Self::Feed => " g",
+            Self::WaterChange => " %",
+            Self::Photoperiod => " h",
+            Self::Heater | Self::Ambient => " °C",
+            _ => "",
+        };
+        let mut text = format!("{} {value}{unit}", kind.label());
+        match action {
+            PlayerAction::WaterChangePercent {
+                source_profile_id, ..
+            } => text += &format!(" · {}", source_profile_id.replace('_', " ")),
+            PlayerAction::ChangeAeration { enabled: false, .. } => text += " · off",
+            _ => {}
+        }
+        text
     }
 
     pub fn build(self, input: &str, source: &str, enabled: bool) -> Result<PlayerAction, String> {

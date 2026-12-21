@@ -95,9 +95,9 @@ impl Drop for Files {
     }
 }
 
-pub fn download(json: &str) -> Result<(), String> {
-    if json.len() > MAX_SAVE_BYTES {
-        return Err("Save exceeds the browser's 1 MiB file limit.".into());
+pub fn download(contents: &str, name: &str, mime: &str) -> Result<(), String> {
+    if contents.len() > MAX_SAVE_BYTES {
+        return Err("Download exceeds the browser's 1 MiB file limit.".into());
     }
     let document = web_sys::window().unwrap().document().unwrap();
     let anchor = document
@@ -105,13 +105,14 @@ pub fn download(json: &str) -> Result<(), String> {
         .map_err(browser_error)?
         .dyn_into::<HtmlAnchorElement>()
         .map_err(|_| "Could not create download link")?;
-    let contents = js_sys::Array::of1(&JsValue::from_str(json));
-    let mime = BlobPropertyBag::new();
-    mime.set_type("application/json");
-    let blob = Blob::new_with_str_sequence_and_options(&contents, &mime).map_err(browser_error)?;
+    let contents = js_sys::Array::of1(&JsValue::from_str(contents));
+    let options = BlobPropertyBag::new();
+    options.set_type(mime);
+    let blob =
+        Blob::new_with_str_sequence_and_options(&contents, &options).map_err(browser_error)?;
     let url = Url::create_object_url_with_blob(&blob).map_err(browser_error)?;
     anchor.set_href(&url);
-    anchor.set_download("tank-save.json");
+    anchor.set_download(name);
     anchor.click();
     Url::revoke_object_url(&url).map_err(browser_error)
 }

@@ -1,0 +1,369 @@
+use tank_core::{
+    Engine, OrganicMass, PlayerAction, SaveFile, SimSeed, SimulationEngine, TankState, MAX_SHRIMP,
+    MAX_SIMULATION_DAY,
+};
+use tank_scenarios::{seeded_state_with_full_overrides, startup_defaults_for_scenario};
+use tank_web::{
+    action::ActionKind,
+    compare::{self, Comparison, Loaded, Metric, Rule, CSV_HEADER},
+    model::Tank,
+};
+
+const FEED: PlayerAction = PlayerAction::Feed { grams: 0.2 };
+
+fn water_change(percent: f64) -> PlayerAction {
+    PlayerAction::WaterChangePercent {
+        percent,
+        source_profile_id: "moderate".into(),
+    }
+}
+
+fn stocked(seed: u64) -> (Tank, Engine) {
+    let mut options = startup_defaults_for_scenario("medium_planted").unwrap();
+    options.initial_adult_shrimp_count = Some(20);
+    let state = seeded_state_with_full_overrides(SimSeed(seed), "medium_planted", options.clone());
+    let tank = Tank::start("medium_planted", SimSeed(seed), options).unwrap();
+    (tank, Engine::from_parts(state.unwrap(), vec![]))
+}
+
+fn save(comparison: &Comparison, side: usize) -> String {
+    comparison.sides()[side].tank().save().unwrap()
+}
+
+fn run(comparison: &mut Comparison, hours: u32) {
+    comparison.schedule(hours).unwrap();
+    assert!(comparison.advance_slice(|| true).is_empty());
+    assert_eq!(comparison.remaining(), 0);
+}
+
+#[test]
+fn sides_start_identical_and_step_in_lockstep() {
+    let (mut tank, mut native) = stocked(7);
+    tank.queue(FEED).unwrap();
+    native.apply_action(FEED).unwrap();
+    tank.schedule(10).unwrap();
+    tank.advance_slice(|| true).unwrap();
+    native.step_hours(10).unwrap();
+    tank.queue(FEED).unwrap();
+    native.apply_action(FEED).unwrap();
+    let mut comparison = Comparison::fork(&tank);
+    for side in 0..2 {
+        assert_eq!(save(&comparison, side), tank.save().unwrap());
+    }
+
+    comparison.schedule(30).unwrap();
+    let mut checks = 0;
+    assert!(comparison
+        .advance_slice(|| {
+            checks += 1;
+            checks <= 7
+        })
+        .is_empty());
+    let hours = comparison.sides().each_ref().map(|side| side.tank().hour());
+    assert_eq!(hours, [14, 13]);
+    assert!(!comparison.synchronized());
+    let Err(message) = comparison.save() else {
+        panic!("saved sides an hour apart")
+    };
+    assert_eq!(message, "Running sides must be at the same hour.");
+    comparison.cancel();
+    assert_eq!(comparison.remaining(), 1);
+    comparison.advance_slice(|| true);
+    assert_eq!(comparison.sides()[1].tank().hour(), 14);
+    assert!(comparison.synchronized());
+    assert!(matches!(
+        compare::load(&comparison.save().unwrap()),
+        Ok(Loaded::Comparison(_))
+    ));
+
+    run(&mut comparison, 30);
+    native.step_hours(34).unwrap();
+    let native = SaveFile::from_engine(&native).to_json().unwrap();
+    assert_eq!(save(&comparison, 0), native);
+    assert_eq!(save(&comparison, 1), native);
+}
+
+#[test]
+fn rules_follow_one_off_actions_in_list_order() {
+    let rule = Rule::new(water_change(30.0), "7", "9", 1).unwrap();
+    let due: Vec<_> = (0..16).filter(|&day| rule.due(day, 9)).collect();
+    assert_eq!(due, [1, 8, 15]);
+    assert!(!rule.due(8, 10));
+    for (every, hour) in [("0", "9"), ("366", "9"), ("7", "24"), ("x", "9")] {
+        assert!(Rule::new(FEED, every, hour, 0).is_err());
+    }
+    assert_eq!(
+        rule.describe(),
+        "Water change 30 % · moderate · weekly at 09:00 from day 1"
+    );
+
+    let (tank, mut native) = stocked(3);
+    let mut comparison = Comparison::fork(&tank);
+    let b = comparison.side_mut(1);
+    b.rules = vec![
+        Rule::new(water_change(30.0), "1", "2", 0).unwrap(),
+        Rule::new(FEED, "1", "2", 0).unwrap(),
+    ];
+    run(&mut comparison, 2);
+    comparison.side_mut(1).queue(FEED).unwrap();
+    run(&mut comparison, 25);
+
+    native.step_hours(2).unwrap();
+    for action in [FEED, water_change(30.0), FEED] {
+        native.apply_action(action).unwrap();
+    }
+    native.step_hours(24).unwrap();
+    for action in [water_change(30.0), FEED] {
+        native.apply_action(action).unwrap();
+    }
+    native.step_hours(1).unwrap();
+    assert_eq!(
+        save(&comparison, 1),
+        SaveFile::from_engine(&native).to_json().unwrap()
+    );
+    let markers: Vec<_> = comparison.sides()[1]
+        .markers()
+        .iter()
+        .map(|marker| (marker.hour, marker.kind))
+        .collect();
+    use ActionKind::{Feed, WaterChange};
+    assert_eq!(
+        markers,
+        [
+            (2, Feed),
+            (2, WaterChange),
+            (2, Feed),
+            (26, WaterChange),
+            (26, Feed)
+        ]
+    );
+    assert!(comparison.sides()[0].markers().is_empty());
+}
+
+#[test]
+fn failed_side_stops_while_the_other_continues() {
+    let (tank, _) = stocked(5);
+    let mut comparison = Comparison::fork(&tank);
+    comparison.side_mut(0).rules = vec![
+        Rule::new(FEED, "1", "3", 0).unwrap(),
+        Rule::new(PlayerAction::RemoveShrimp { count: 500 }, "1", "3", 0).unwrap(),
+    ];
+    run(&mut comparison, 3);
+    let one_off = PlayerAction::SiphonDetritus { fraction: 0.5 };
+    comparison.side_mut(0).queue(one_off.clone()).unwrap();
+    comparison.schedule(7).unwrap();
+    let stopped = comparison.advance_slice(|| true);
+    assert_eq!(stopped.len(), 1);
+    assert!(stopped[0].starts_with("A stopped: rule 2 (Remove shrimp) failed on day 0 at 03:00"));
+    assert!(comparison.side_mut(0).queue(FEED).is_err());
+    // The earlier rule's Feed from that hour is not left queued.
+    assert_eq!(comparison.sides()[0].tank().queued_actions(), [one_off]);
+    run(&mut comparison, 10);
+    let hours = comparison.sides().each_ref().map(|side| side.tank().hour());
+    assert_eq!(hours, [3, 20]);
+    let saved = comparison.save().unwrap();
+    let Ok(Loaded::Comparison(loaded)) = compare::load(&saved) else {
+        panic!("comparison did not load")
+    };
+    assert_eq!(loaded.save().unwrap(), saved);
+    let kept = loaded.keep(1);
+    assert_eq!(kept.save().unwrap(), save(&comparison, 1));
+
+    // An hour that fails after its rules queue also keeps only the one-off actions.
+    let mut state = TankState::new(SimSeed(15));
+    state.process_params.fine_detritus_dissolution_rate_per_hour = 0.0;
+    state.plant_guilds[0].biomass_g = 800_000.0;
+    state.plant_guilds[1].biomass_g = 800_000.0;
+    state.detritus.fine_detritus = OrganicMass::from_nc(0.0, 900_000_000.0);
+    let tank = Tank::load(&SaveFile::new(state, vec![]).to_json().unwrap()).unwrap();
+    let mut comparison = Comparison::fork(&tank);
+    let trim = PlayerAction::TrimPlantsAndLeaveCuttings { fraction: 1.0 };
+    comparison.side_mut(0).rules = vec![Rule::new(trim, "1", "0", 0).unwrap()];
+    comparison.side_mut(0).queue(FEED).unwrap();
+    comparison.schedule(1).unwrap();
+    let stopped = comparison.advance_slice(|| true);
+    assert_eq!(stopped.len(), 1);
+    assert!(stopped[0].starts_with("A stopped: invariant violation"));
+    let [a, b] = comparison.sides();
+    assert_eq!(a.tank().queued_actions(), [FEED]);
+    assert!(a.markers().is_empty());
+    assert_eq!([a.tank().hour(), b.tank().hour()], [0, 1]);
+    assert_eq!(comparison.keep(0).save().unwrap(), {
+        let mut single = tank.fork();
+        single.queue(FEED).unwrap();
+        single.save().unwrap()
+    });
+}
+
+#[test]
+fn comparison_save_round_trips_and_rejects_bad_files() {
+    let (tank, _) = stocked(11);
+    let mut comparison = Comparison::fork(&tank);
+    comparison.side_mut(0).name = "Weekly".into();
+    comparison.side_mut(1).rules = vec![Rule::new(water_change(30.0), "7", "0", 0).unwrap()];
+    run(&mut comparison, 30);
+    comparison.side_mut(1).queue(FEED).unwrap();
+    let saved = comparison.save().unwrap();
+    let Ok(Loaded::Comparison(mut loaded)) = compare::load(&saved) else {
+        panic!("comparison did not load")
+    };
+    assert_eq!(loaded.save().unwrap(), saved);
+    assert_eq!(loaded.start_hour(), 0);
+    assert_eq!(loaded.sides()[0].name, "Weekly");
+    for side in [&mut comparison, &mut loaded] {
+        run(side, 200);
+    }
+    assert_eq!(loaded.save().unwrap(), comparison.save().unwrap());
+    assert!(matches!(
+        compare::load(&tank.save().unwrap()),
+        Ok(Loaded::Tank(_))
+    ));
+
+    // Only the comparison wrapper's own fields mark a comparison, not `format` alone.
+    for format in ["custom".into(), 19.into(), "tank-comparison".into()] {
+        let mut single: serde_json::Value = serde_json::from_str(&tank.save().unwrap()).unwrap();
+        single["format"] = format;
+        assert!(matches!(
+            compare::load(&single.to_string()),
+            Ok(Loaded::Tank(_))
+        ));
+    }
+
+    let clock_hours = (u64::from(MAX_SIMULATION_DAY) + 1) * 24;
+    let max_count = u64::from(MAX_SHRIMP) * clock_hours;
+    let (max_water, max_food) = (1.0e9 * clock_hours as f64, 1.0e6 * clock_hours as f64);
+    let mut misaligned: serde_json::Value = serde_json::from_str(&saved).unwrap();
+    misaligned["sides"][1]["save"] = serde_json::from_str(&tank.save().unwrap()).unwrap();
+    for (pointer, value, error) in [
+        ("/version", 2.into(), "version 1"),
+        ("/sides/0/name", "".into(), "names have"),
+        ("/sides/1/rules/0/every_days", 0.into(), "1 to 365"),
+        ("/sides/0/totals/min_ph", (-1.0).into(), "finite"),
+        (
+            "/sides/0/totals/shrimp_entrants",
+            u64::MAX.into(),
+            "at most",
+        ),
+        (
+            "/sides/1/totals/shrimp_hatched",
+            (max_count + 1).into(),
+            "at most",
+        ),
+        (
+            "/sides/1/totals/shrimp_removed",
+            (max_count + 1).into(),
+            "at most",
+        ),
+        ("/sides/0/totals/water_changed_l", 1e300.into(), "exceed"),
+        ("/sides/1/totals/food_added_g", 1e300.into(), "exceed"),
+        (
+            "/sides/1/rules/0/action/WaterChangePercent/source_profile_id",
+            "spring".into(),
+            "Side B: rule 1 uses water source `spring`",
+        ),
+        ("/start_hour", 1000.into(), "older than"),
+    ] {
+        let mut file: serde_json::Value = serde_json::from_str(&saved).unwrap();
+        *file.pointer_mut(pointer).unwrap() = value;
+        let Err(message) = compare::load(&file.to_string()) else {
+            panic!("{pointer} loaded")
+        };
+        assert!(message.contains(error), "{pointer}: {message}");
+    }
+    // Totals at their limit stay there and keep the summary's arithmetic in range.
+    let mut full: serde_json::Value = serde_json::from_str(&saved).unwrap();
+    for counter in ["shrimp_entrants", "shrimp_hatched", "shrimp_removed"] {
+        full["sides"][0]["totals"][counter] = max_count.into();
+    }
+    full["sides"][1]["totals"]["water_changed_l"] = max_water.into();
+    full["sides"][1]["totals"]["food_added_g"] = max_food.into();
+    let Ok(Loaded::Comparison(mut full)) = compare::load(&full.to_string()) else {
+        panic!("totals at their limit did not load")
+    };
+    full.side_mut(0)
+        .queue(PlayerAction::AddShrimp { count: 5 })
+        .unwrap();
+    full.side_mut(0)
+        .queue(PlayerAction::RemoveShrimp { count: 5 })
+        .unwrap();
+    full.side_mut(1).queue(FEED).unwrap();
+    full.side_mut(1).queue(water_change(10.0)).unwrap();
+    run(&mut full, 2);
+    let [a, b] = full.sides();
+    assert_eq!(a.totals().shrimp_entrants, max_count);
+    assert_eq!(a.totals().shrimp_removed, max_count);
+    assert_eq!(b.totals().water_changed_l, max_water);
+    assert_eq!(b.totals().food_added_g, max_food);
+    assert!(a.metric(Metric::Survival).unwrap() > 0.0);
+    // The app reopens every file it writes, counters at their limit included.
+    let saved_full = full.save().unwrap();
+    let Ok(Loaded::Comparison(reloaded)) = compare::load(&saved_full) else {
+        panic!("a saved comparison with full counters did not reopen")
+    };
+    assert_eq!(reloaded.save().unwrap(), saved_full);
+
+    let Err(message) = compare::load(&misaligned.to_string()) else {
+        panic!("misaligned sides loaded")
+    };
+    assert_eq!(message, "Running sides must be at the same hour.");
+}
+
+#[test]
+fn summary_and_csv_follow_a_known_run() {
+    let (tank, _) = stocked(42);
+    let volume = tank.snapshot().water_volume_l;
+    let mut comparison = Comparison::fork(&tank);
+    comparison.side_mut(1).rules = vec![
+        Rule::new(water_change(30.0), "7", "0", 0).unwrap(),
+        Rule::new(PlayerAction::Feed { grams: 0.05 }, "1", "8", 0).unwrap(),
+    ];
+    comparison
+        .side_mut(1)
+        .queue(PlayerAction::RemoveShrimp { count: 2 })
+        .unwrap();
+    let mut peak_nitrite = [0.0f64; 2];
+    for _ in 0..30 * 24 {
+        run(&mut comparison, 1);
+        for (peak, side) in peak_nitrite.iter_mut().zip(comparison.sides()) {
+            *peak = peak.max(side.tank().snapshot().nitrite_mg_n_per_l);
+        }
+    }
+    let [a, b] = comparison.sides();
+    let value = |side: &compare::Side, metric| side.metric(metric).unwrap();
+    assert_eq!(value(a, Metric::WaterChanged), 0.0);
+    assert!((value(b, Metric::WaterChanged) / (5.0 * 0.3 * volume) - 1.0).abs() < 0.01);
+    assert!((value(b, Metric::FoodAdded) - 30.0 * 0.05).abs() < 1e-9);
+    assert_eq!(
+        value(a, Metric::PeakNitrite),
+        peak_nitrite[0].max(tank.snapshot().nitrite_mg_n_per_l)
+    );
+    assert_ne!(
+        value(b, Metric::FinalNitrate),
+        value(a, Metric::FinalNitrate)
+    );
+    assert_eq!(b.totals().shrimp_removed, 2);
+    assert!(a.totals().shrimp_hatched > 0, "a clutch hatches on day 21");
+    for side in [a, b] {
+        let view = side.tank().snapshot();
+        let totals = side.totals();
+        assert_eq!(totals.shrimp_entrants, 20);
+        let survival = (view.total_shrimp_count as f64 + totals.shrimp_removed as f64) * 100.0
+            / (20 + totals.shrimp_hatched) as f64;
+        assert_eq!(value(side, Metric::Survival), survival);
+        assert_eq!(
+            value(side, Metric::Juveniles),
+            f64::from(view.juveniles_count)
+        );
+        assert!(value(side, Metric::PhRange) > 0.0);
+        assert!(value(side, Metric::MinDo) <= view.do_mg_l);
+    }
+
+    let csv = comparison.csv();
+    let rows: Vec<_> = csv.lines().collect();
+    assert_eq!(format!("{}\n", rows[0]), CSV_HEADER);
+    assert_eq!(rows.len(), 1 + 2 * (30 * 24 + 1));
+    assert!(rows[1].starts_with("0,0,A,") && rows[2].starts_with("0,0,B,"));
+    assert!(rows.last().unwrap().starts_with("720,30,B,"));
+    let columns = CSV_HEADER.split(',').count();
+    assert!(rows.iter().all(|row| row.split(',').count() == columns));
+}
