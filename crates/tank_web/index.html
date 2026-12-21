@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#111a1f">
+<link rel="icon" href="data:,">
+<title>Tank Simulation</title>
+<style>
+    html, body { margin: 0; height: 100%; overflow: hidden; background: #111a1f; color: #e1efe9; }
+    canvas { display: block; width: 100%; height: 100%; }
+    #startup { position: absolute; inset: 0; display: grid; place-items: center; font: 1rem system-ui; padding: 1rem; }
+    #startup[hidden] { display: none; }
+</style>
+</head>
+<body>
+<canvas id="tank-canvas" aria-label="Tank Simulation"></canvas>
+<input id="tank-file" type="file" accept=".json,application/json" hidden>
+<div id="startup" role="status">Loading Tank Simulation…</div>
+<noscript>Enable JavaScript to run Tank Simulation.</noscript>
+<script type="module">
+    const status = document.getElementById("startup");
+    try {
+        const { default: init, start } = await import("./tank_web.js");
+        await init();
+        await start();
+        status.hidden = true;
+    } catch (error) {
+        status.textContent = "Tank Simulation could not start. " + error;
+        console.error(error);
+    }
+</script>
+</body>
+</html>
