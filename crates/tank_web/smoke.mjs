@@ -28,8 +28,11 @@ for (const [signal, status] of [["SIGINT", 130], ["SIGTERM", 143]]) {
         stop.abort(new Error(`Interrupted by ${signal}`));
     });
 }
-const server = createServer((request, response) => {
+// While set, the server holds the WebAssembly download until the promise settles.
+let holdWasm;
+const server = createServer(async (request, response) => {
     const asset = assets.get(request.url);
+    if (request.url === "/tank_web_bg.wasm") await holdWasm;
     if (!asset) {
         response.writeHead(404).end();
         return;
@@ -151,7 +154,20 @@ function find(lines, label) {
     }
 }
 
-async function openPage(width, height, prefix = "") {
+// Poll `expression` until it is truthy or `ms` pass; returns its last value.
+async function waitFor(page, expression, ms) {
+    const deadline = Date.now() + ms;
+    for (;;) {
+        const { result } = await page("Runtime.evaluate", { expression, returnByValue: true });
+        if (result.value || Date.now() > deadline) return result.value;
+        await delay(100);
+    }
+}
+
+const startupText = 'document.getElementById("startup").textContent';
+
+// `script` runs before the page's own scripts; `started: false` skips waiting for the app.
+async function openPage(width, height, prefix = "", { script, started = true } = {}) {
     const size = `${width}x${height}`;
     const mobile = width < 720 || height < 500;
     const short = height < 500;
@@ -168,24 +184,14 @@ async function openPage(width, height, prefix = "") {
     await resize(width, height);
     await page("Emulation.setTouchEmulationEnabled", { enabled: mobile });
     await page("Page.setInterceptFileChooserDialog", { enabled: true });
+    if (script) await page("Page.addScriptToEvaluateOnNewDocument", { source: script });
     await page("Page.navigate", { url: `http://127.0.0.1:${server.address().port}/` });
     await cdp("Target.activateTarget", { targetId });
-    const { result: ready } = await page("Runtime.evaluate", {
-        expression: `new Promise((resolve) => {
-            const deadline = performance.now() + 5000;
-            const timer = setInterval(() => {
-                if (document.querySelector("#tank-settings:not([hidden])")) {
-                    clearInterval(timer);
-                    resolve([innerWidth, innerHeight, devicePixelRatio, navigator.maxTouchPoints > 0]);
-                } else if (performance.now() > deadline) {
-                    clearInterval(timer);
-                    resolve(document.getElementById("startup")?.textContent);
-                }
-            }, 50);
-        })`,
-        awaitPromise: true, returnByValue: true,
-    });
-    assert.deepEqual(ready.value, [width, height, Math.fround(scale), mobile]);
+    const ready = () => waitFor(page, `document.querySelector("#tank-settings:not([hidden])")
+        ? [innerWidth, innerHeight, devicePixelRatio, navigator.maxTouchPoints > 0]
+        : document.getElementById("startup").textContent.startsWith("Tank Simulation could not")
+            && document.getElementById("startup").textContent`, 8000);
+    if (started) assert.deepEqual(await ready(), [width, height, Math.fround(scale), mobile], `${size}: no start`);
 
     async function screenshot(state, labels, swipe = 0) {
         const { result: canvasTop } = await page("Runtime.evaluate", {
@@ -263,7 +269,53 @@ async function openPage(width, height, prefix = "") {
         assert.deepEqual(errors, [], `${size}: browser errors`);
     }
 
-    return { size, mobile, short, scale, downloads, page, resize, screenshot, click, key, load, download, close };
+    return { size, mobile, short, scale, downloads, page, resize, screenshot, click, key, load, download, close, ready };
+}
+
+// The page explains itself when WebAssembly is missing and when loading is slow.
+async function startup(width, height) {
+    let p = await openPage(width, height, "startup-", { script: "delete globalThis.WebAssembly", started: false });
+    const missing = await waitFor(p.page, `${startupText}.includes("needs WebAssembly") && ${startupText}`, 5000);
+    assert(missing, `${p.size}: no message without WebAssembly`);
+    await p.screenshot("no-wasm", ["WebAssembly"]);
+    await p.close();
+
+    let release;
+    holdWasm = new Promise((resolve) => { release = resolve; });
+    p = await openPage(width, height, "startup-slow-", { started: false });
+    try {
+        const slow = await waitFor(p.page, `${startupText}.startsWith("Still loading") && ${startupText}`, 15000);
+        assert(slow, `${p.size}: no note on a slow start`);
+        await p.screenshot("note", ["Still loading"]);
+    } finally {
+        release();
+        holdWasm = undefined;
+    }
+    assert.deepEqual(await p.ready(), [width, height, Math.fround(p.scale), p.mobile]);
+    await p.close();
+    console.log(`${p.size}: startup messages passed`);
+}
+
+// Tab from the page into the simulation, hear its controls and return through Speech settings.
+async function keyboard({ size, page, key }) {
+    await page("Runtime.evaluate", { expression: `
+        window.spoken = [];
+        speechSynthesis.speak = (utterance) => spoken.push(utterance.text);
+        document.getElementById("tank-speech").focus();
+    ` });
+    await key(" ", { code: "Space", windowsVirtualKeyCode: 32, text: " " });
+    for (let index = 0; index < 2; index++) await key("Tab", { code: "Tab", windowsVirtualKeyCode: 9 });
+    const focus = 'document.getElementById("tank-speech").checked && document.activeElement.id';
+    assert.equal(await waitFor(page, focus, 1000), "tank-canvas", `${size}: Tab did not reach the simulation`);
+    let heard;
+    for (let index = 0; index < 16 && !heard; index++) {
+        await key("Tab", { code: "Tab", windowsVirtualKeyCode: 9 });
+        heard = await waitFor(page, 'spoken.some((text) => text.includes("Speech settings"))', 500);
+    }
+    assert(heard, `${size}: Speech settings was not announced: ${await waitFor(page, "spoken.join(' | ')", 0)}`);
+    await key("Enter", { code: "Enter", windowsVirtualKeyCode: 13 });
+    assert.equal(await waitFor(page, 'document.activeElement.id === "tank-speech" && "tank-speech"', 1000),
+        "tank-speech", `${size}: Speech settings did not return focus to the checkbox`);
 }
 
 async function journey(width, height) {
@@ -272,7 +324,10 @@ async function journey(width, height) {
     const setup = await screenshot("setup", ["Start tank"], mobile ? 1 : 0);
     await click(setup, "Start tank");
     const overview = await screenshot("overview", ["Water volume", mobile ? "Tank controls" : "+1 day"]);
-    if (mobile) await click(overview, "Tank controls");
+    if (mobile) {
+        assert(!find(overview, "+1 day"), `${size}: Tank controls start open`);
+        await click(overview, "Tank controls");
+    }
     const controls = await screenshot("controls", ["+1 day", "Speed", "Paused"]);
     await click(controls, "+1 day");
     const stepped = await screenshot("stepped", ["Day 1 00:00", "Paused", "Tank care"]);
@@ -320,9 +375,13 @@ async function journey(width, height) {
     const file = join(downloads, "tank-save.json");
     assert.deepEqual(save.queued_actions, [{ Feed: { grams } }]);
     await click(saved, "+1 day");
-    const advanced = await screenshot("advanced", ["Day 2 00:00", "Load JSON"]);
+    let advanced = await screenshot("advanced", ["Day 2 00:00", "Load JSON"]);
+    if (!mobile) advanced = await chooseHardShrimp({ screenshot, click });
     await load(advanced, file);
     const loaded = await screenshot("loaded", ["Save loaded", "Day 1 00:00", "Water volume"], short ? 1 : 0);
+    if (!mobile) {
+        assert(find(loaded, "moderate") && !find(loaded, "hard shrimp"), `${size}: loading kept the old water`);
+    }
     if (width === 390) {
         const { result: focus } = await page("Runtime.evaluate", { expression: `
             document.querySelector("#tank-speech").focus();
@@ -348,11 +407,23 @@ async function journey(width, height) {
         const tabs = await screenshot("dismissed", ["History"]);
         assert(!find(tabs, "Dismiss"), `${size}: message stayed visible after dismissal`);
         await click(tabs, "History");
-        const chart = await screenshot("history-after-error", ["Shrimp"], 1);
-        assert(!find(chart, "+1 day"), `${size}: controls stayed open after switching tabs`);
+        // History keeps its earlier scroll offset, so scroll up to the bar first.
+        const top = await screenshot("history-after-error", ["Tank controls"], -1);
+        assert(!find(top, "+1 day"), `${size}: controls stayed open after switching tabs`);
+        await screenshot("history-after-error-scroll", ["Shrimp"], 1);
     }
+    if (!mobile) await keyboard({ size, page, key });
     await close();
     console.log(`${size}: browser journey passed with zero console errors`);
+}
+
+// Pick hard shrimp water in Tank care; opening a tank selects moderate again.
+async function chooseHardShrimp({ screenshot, click }) {
+    await click(await screenshot("care-feed", ["Feed", "Load JSON"]), "Feed");
+    await click(await screenshot("care-actions", ["Water change"]), "Water change");
+    await click(await screenshot("care-water", ["moderate", "Source water"]), "moderate");
+    await click(await screenshot("care-sources", ["hard shrimp"]), "hard shrimp");
+    return screenshot("care-hard-shrimp", ["hard shrimp", "Load JSON"]);
 }
 
 // Words whose centres sit in a band from half a line above `label` to `below` lines under it.
@@ -379,6 +450,12 @@ async function addWeeklyWaterChange({ size, short, screenshot, click, key, page 
     assert(!find(lines, "No rules yet"), `${size}: rule list stayed empty`);
 }
 
+// Hide TAN in the single tank; a comparison forked from it must show side A's TAN.
+async function hideTan({ screenshot, click }) {
+    await click(await screenshot("solo-overview", ["History"]), "History");
+    await click(await screenshot("solo-history", ["Nitrogen", "TAN"]), "TAN");
+}
+
 async function comparison(width, height) {
     const p = await openPage(width, height, "compare-");
     const { size, mobile, short, downloads, screenshot, click, load, download, close } = p;
@@ -397,6 +474,7 @@ async function comparison(width, height) {
 
     await click(await screenshot("setup", ["Start tank"], mobile ? 1 : 0), "Start tank");
     await click(await controls("start", ["+1 day"]), "+1 day");
+    if (!mobile) await hideTan(p);
     let lines = await controls("running", ["Day 1 00:00", "Compare from here", "Paused"]);
     await click(lines, "Compare from here");
     lines = await screenshot("compared", ["Comparison started", "Summary"], short ? 1 : 0);
@@ -414,6 +492,18 @@ async function comparison(width, height) {
     assert.match(changed, /\+ ?\d/, `${size}: summary shows no water change difference: ${changed}`);
     await click(lines, "History");
     lines = await screenshot("history", ["Side B is dashed", "Nitrogen"]);
+    if (!mobile) {
+        // Clicking a legend entry speaks its state before the click toggles it.
+        await p.page("Runtime.evaluate", { expression: `
+            window.spoken = [];
+            speechSynthesis.speak = (utterance) => spoken.push(utterance.text);
+            document.getElementById("tank-speech").click();
+        ` });
+        await click(lines, "A · TAN");
+        const heard = await waitFor(p.page, 'spoken.find((text) => text.startsWith("A · TAN"))', 1000);
+        assert.equal(heard, "A · TAN: checked checkbox", `${size}: the single tank's hidden TAN hid side A's`);
+        await p.page("Runtime.evaluate", { expression: 'document.getElementById("tank-speech").click()' });
+    }
     for (const type of mobile ? [] : ["mouseMoved", "mouseWheel", "mouseWheel", "mouseWheel"]) {
         await p.page("Input.dispatchMouseEvent", { type, x: 500, y: 600, deltaX: 0, deltaY: 400 });
         await delay(100);
@@ -497,6 +587,7 @@ try {
     server.listen(0, "127.0.0.1");
     await once(server, "listening", { signal: stop.signal });
     launchBrowser();
+    await startup(390, 844);
     for (const size of sizes.length ? sizes : ["1280x900", "360x780", "390x844", "412x915", "844x390", "915x412"]) {
         assert.match(size, /^\d+x\d+$/);
         await journey(...size.split("x").map(Number));

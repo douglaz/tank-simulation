@@ -106,13 +106,6 @@ impl Session {
         }
     }
 
-    fn sources(&self) -> impl Iterator<Item = &str> {
-        match self {
-            Self::Tank(tank) => tank.sources(),
-            Self::Compare(comparison) => comparison.sides()[0].tank().sources(),
-        }
-    }
-
     fn seed(&self) -> SimSeed {
         match self {
             Self::Tank(tank) => tank.seed(),
@@ -202,15 +195,14 @@ impl BrowserApp {
     }
 
     fn open(&mut self, tank: Session) {
-        if let Session::Compare(comparison) = &tank {
-            self.plans = plans::Plans::new(comparison);
+        match &tank {
+            Session::Tank(tank) => self.form.pick_source(tank.sources()),
+            Session::Compare(comparison) => {
+                self.plans = plans::Plans::new(comparison);
+                self.form
+                    .pick_source(comparison.sides()[0].tank().sources());
+            }
         }
-        self.form.water_source = tank
-            .sources()
-            .find(|id| *id == "moderate")
-            .or_else(|| tank.sources().next())
-            .unwrap_or_default()
-            .into();
         self.tank = Some(tank);
         self.show_setup = false;
         self.tab = Tab::Readings;
@@ -595,10 +587,7 @@ impl eframe::App for BrowserApp {
                         }
                         if compact {
                             let clock = clock_text(self.tank.as_ref().unwrap().snapshot());
-                            ui.toggle_value(
-                                &mut self.controls_open,
-                                format!("Tank controls · {clock}"),
-                            );
+                            controls_bar(ui, &mut self.controls_open, &clock);
                             if self.controls_open {
                                 self.header(ui, true);
                                 self.controls(ui, true);
@@ -614,7 +603,7 @@ impl eframe::App for BrowserApp {
                                 readings::overview(ui, tank.snapshot())
                             }
                             (Tab::History, Session::Tank(tank)) => {
-                                readings::history(ui, &[("", tank.history(), false)], compact)
+                                readings::history(ui, &[("", tank.history())], compact)
                             }
                             (Tab::Events, Session::Tank(tank)) => readings::events(
                                 ui,
@@ -685,6 +674,10 @@ impl CareForm {
         ui.add_space(8.0);
         if self.action == ActionKind::WaterChange {
             let sources: Vec<String> = sources.map(str::to_owned).collect();
+            // Each tank or comparison side has its own catalog.
+            if !sources.contains(&self.water_source) {
+                self.pick_source(sources.iter().map(String::as_str));
+            }
             choose(
                 ui,
                 "care-water",
@@ -706,6 +699,18 @@ impl CareForm {
                 .char_limit(32),
         );
         ui.weak(range);
+    }
+
+    /// Select `moderate` water when offered, else the first source.
+    fn pick_source<'a>(&mut self, sources: impl Iterator<Item = &'a str>) {
+        let sources: Vec<&str> = sources.collect();
+        self.water_source = sources
+            .iter()
+            .find(|id| **id == "moderate")
+            .or(sources.first())
+            .copied()
+            .unwrap_or_default()
+            .to_owned();
     }
 
     fn build(&self) -> Result<tank_core::PlayerAction, String> {
@@ -933,10 +938,31 @@ fn choose<T: Clone + PartialEq>(
     });
 }
 
+/// The compact layout's Tank controls toggle, with an arrow that points
+/// right while closed and down while open.
+fn controls_bar(ui: &mut Ui, open: &mut bool, clock: &str) {
+    let arrow = egui::Id::new("controls-arrow");
+    let size = egui::Vec2::splat(ui.text_style_height(&egui::TextStyle::Button) * 0.8);
+    let label = format!("Tank controls · {clock}");
+    let bar = egui::Button::selectable(*open, (egui::Atom::custom(arrow, size), label)).atom_ui(ui);
+    if bar.response.clicked() {
+        *open = !*open;
+    }
+    if let Some(rect) = bar.rect(arrow) {
+        let icon = bar.response.clone().with_new_rect(rect);
+        egui::collapsing_header::paint_default_icon(ui, if *open { 1.0 } else { 0.0 }, &icon);
+    }
+}
+
 fn source_label(id: impl AsRef<str>) -> String {
     id.as_ref().replace('_', " ")
 }
 
 fn clock_text(view: &TankSnapshot) -> String {
-    format!("Day {} · {:02}:00", view.day, view.hour)
+    hour_text(u64::from(view.day) * 24 + u64::from(view.hour))
+}
+
+/// Hours since day 0, 00:00, as the tank clock shows them.
+fn hour_text(hour: u64) -> String {
+    format!("Day {} · {:02}:00", hour / 24, hour % 24)
 }

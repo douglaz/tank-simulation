@@ -138,6 +138,17 @@ fn rules_follow_one_off_actions_in_list_order() {
         ]
     );
     assert!(comparison.sides()[0].markers().is_empty());
+
+    // A water change from a source the side's tank lacks would stop it when due.
+    let spring = PlayerAction::WaterChangePercent {
+        percent: 30.0,
+        source_profile_id: "spring".into(),
+    };
+    let b = comparison.side_mut(1);
+    let rule = Rule::new(spring, "7", "0", 0).unwrap();
+    assert!(b.add_rule(rule.clone()).is_err());
+    assert!(b.replace_rule(0, rule).is_err());
+    assert_eq!(b.rules.len(), 2);
 }
 
 #[test]
@@ -259,7 +270,7 @@ fn comparison_save_round_trips_and_rejects_bad_files() {
         (
             "/sides/1/rules/0/action/WaterChangePercent/source_profile_id",
             "spring".into(),
-            "Side B: rule 1 uses water source `spring`",
+            "Side B: rule 1: Water source `spring` is not in this tank.",
         ),
         ("/start_hour", 1000.into(), "older than"),
     ] {

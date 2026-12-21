@@ -1,6 +1,6 @@
 use eframe::egui::{self, RichText, Ui};
 
-use crate::compare::{Comparison, Rule, LETTERS, MAX_NAME_CHARS, MAX_RULES};
+use crate::compare::{Comparison, Rule, LETTERS, MAX_NAME_CHARS};
 
 use super::{BrowserApp, Session, ERROR, TOUCH_SIZE};
 
@@ -112,11 +112,14 @@ pub(super) fn show(app: &mut BrowserApp, ui: &mut Ui, narrow: bool) {
     ui.horizontal_wrapped(|ui| match plans.editing {
         Some(index) => {
             if ui.button("Update rule").clicked() {
-                result = Some(build(side.rules[index].from_day).map(|rule| {
-                    side.rules[index] = rule;
-                    plans.editing = None;
-                    format!("Rule {} updated on {}.", index + 1, side.name)
-                }));
+                let rule = build(side.rules[index].from_day);
+                result = Some(
+                    rule.and_then(|rule| side.replace_rule(index, rule))
+                        .map(|()| {
+                            plans.editing = None;
+                            format!("Rule {} updated on {}.", index + 1, side.name)
+                        }),
+                );
             }
             if ui.button("Cancel edit").clicked() {
                 plans.editing = None;
@@ -124,14 +127,8 @@ pub(super) fn show(app: &mut BrowserApp, ui: &mut Ui, narrow: bool) {
         }
         None => {
             if ui.button("Add rule").clicked() {
-                result = Some(if side.rules.len() >= MAX_RULES {
-                    Err(format!("Each side holds at most {MAX_RULES} rules."))
-                } else {
-                    build(day).map(|rule| {
-                        side.rules.push(rule);
-                        format!("Rule added to {}.", side.name)
-                    })
-                });
+                let rule = build(day).and_then(|rule| side.add_rule(rule));
+                result = Some(rule.map(|()| format!("Rule added to {}.", side.name)));
             }
         }
     });

@@ -19,15 +19,19 @@ the following command and open <http://127.0.0.1:8000/>.
 python3 -m http.server 8000 --bind 127.0.0.1 --directory dist
 ```
 
-A recent browser with WebAssembly and WebGL is required. The simulation runs
-in the page and uses the same engine as the terminal interface. The static
-files are the only hosting requirement.
+A recent browser with WebAssembly and WebGL is required. Where WebAssembly is
+missing or turned off, for example with JavaScript optimizations (JIT)
+disabled, the page says so instead of loading. A start that takes more than
+10 seconds shows a note while loading continues. The simulation runs in the
+page and uses the same engine as the terminal interface. The static files are
+the only hosting requirement.
 
 ## Phones and narrow windows
 
 On a phone or in a short window, open **Tank care** from the tab row and tap
-**Overview**, **History** or **Events** to leave it. Expand **Tank controls**
-beside the clock to step time, change speed, or manage saves. The controls
+**Overview**, **History** or **Events** to leave it. Tap the **Tank controls**
+bar beside the clock, whose arrow points right while closed, to step time,
+change speed, or manage saves. The controls
 scroll with the content, and **Dismiss** clears a message. In especially short
 windows the tabs scroll too. Roomier windows show Tank care in a sidebar.
 Overview uses two columns when at least 580 logical points are available in
@@ -50,12 +54,19 @@ nix shell --inputs-from . nixpkgs#chromium nixpkgs#nodejs nixpkgs#imagemagick ni
 
 The test serves the bundle over loopback. It uses a 1280×900 desktop viewport,
 360×780, 390×844 and 412×915 portrait viewports, and 844×390 and 915×412
-landscape viewports. All five phone sizes use touch input. The test starts a
-tank, steps one day, queues Feed, swipes through History on phones, and verifies
-a save and load. It also checks resizing with Tank care selected, changing a
-care action and its numeric field, and dismissing a load error. At 1280×900,
-390×844 and 844×390 it also runs a comparison: from a running tank it gives B
-a weekly 30% water change, runs 30 days, checks that both sides reach the same
+landscape viewports. All five phone sizes use touch input. It first checks the
+startup message with `WebAssembly` removed and the slow-start note while the
+server holds the bundle at 390×844. The test starts a tank, checks that Tank
+controls start collapsed on phones, steps one day, queues Feed, swipes through
+History on phones, and verifies a save and load. At 1280×900 it picks hard
+shrimp water before the load and checks that the loaded tank selects moderate
+again. It then tabs into the simulation with speech on, hears **Speech
+settings** announced and activates it to return to the checkbox. It also checks
+resizing with Tank care selected, changing a care action and its numeric field,
+and dismissing a load error. At 1280×900, 390×844 and 844×390 it also runs a
+comparison. At 1280×900 it hides TAN in the single tank first and checks, with
+speech on, that side A's TAN is still shown. From a running tank it gives B a
+weekly 30% water change, runs 30 days, checks that both sides reach the same
 hour and that the summary shows the difference, views both charts, downloads,
 reloads and keeps B. It saves screenshots and fails on browser console errors.
 Pass size arguments such as `1280x900` to run only those sizes.

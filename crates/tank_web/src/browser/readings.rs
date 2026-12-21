@@ -1,5 +1,5 @@
 use eframe::egui::{self, Color32, RichText, Ui};
-use egui_plot::{Legend, Line, LineStyle, MarkerShape, Plot, Points};
+use egui_plot::{Legend, LegendGrouping, Line, LineStyle, MarkerShape, Plot, Points};
 use tank_core::{EventSeverity, SimEvent, TankSnapshot};
 
 use crate::{
@@ -7,7 +7,7 @@ use crate::{
     history::{History, Reading},
 };
 
-use super::{ACCENT, ERROR};
+use super::{clock_text, hour_text, ACCENT, ERROR};
 
 /// Label, decimals, unit and value. `None` reads as "Off".
 type Row = (
@@ -196,6 +196,14 @@ fn compare_table(ui: &mut Ui, heading: &str, names: [&str; 2], rows: &[(String, 
         });
 }
 
+fn with_unit(label: &str, unit: &str) -> String {
+    if unit.is_empty() {
+        label.into()
+    } else {
+        format!("{label} ({unit})")
+    }
+}
+
 fn names(comparison: &Comparison) -> [&str; 2] {
     comparison.sides().each_ref().map(|side| side.name.as_str())
 }
@@ -205,7 +213,7 @@ fn status(ui: &mut Ui, comparison: &Comparison) {
         let view = side.tank().snapshot();
         ui.horizontal_wrapped(|ui| {
             ui.label(RichText::new(&side.name).strong().color(ACCENT));
-            ui.label(format!("Day {} · {:02}:00", view.day, view.hour));
+            ui.label(clock_text(view));
             if let Some(error) = side.stopped() {
                 ui.colored_label(ERROR, format!("Stopped: {error}"));
             }
@@ -225,14 +233,9 @@ pub fn compare_overview(ui: &mut Ui, comparison: &Comparison) {
         let rows: Vec<_> = rows
             .iter()
             .map(|&(label, decimals, unit, value)| {
-                let label = if unit.is_empty() {
-                    label.to_owned()
-                } else {
-                    format!("{label} ({unit})")
-                };
                 let values = [value(a), value(b)];
                 (
-                    label,
+                    with_unit(label, unit),
                     [
                         number(values[0], decimals, ""),
                         number(values[1], decimals, ""),
@@ -265,11 +268,9 @@ pub fn compare_overview(ui: &mut Ui, comparison: &Comparison) {
 
 pub fn summary(ui: &mut Ui, comparison: &Comparison) {
     ui.add_space(6.0);
-    let start = comparison.start_hour();
     ui.label(format!(
-        "Since day {} · {:02}:00. Final values are the latest readings.",
-        start / 24,
-        start % 24
+        "Since {}. Final values are the latest readings.",
+        hour_text(comparison.start_hour())
     ));
     status(ui, comparison);
     ui.add_space(8.0);
@@ -277,18 +278,16 @@ pub fn summary(ui: &mut Ui, comparison: &Comparison) {
         .iter()
         .map(|&metric| {
             let (_, label, unit, decimals) = metric.info();
-            let label = if unit.is_empty() {
-                label.to_owned()
-            } else {
-                format!("{label} ({unit})")
-            };
             let [a, b] = comparison
                 .sides()
                 .each_ref()
                 .map(|side| side.metric(metric));
             let value =
                 |value: Option<f64>| value.map_or("—".into(), |v| number(Some(v), decimals, ""));
-            (label, [value(a), value(b), difference(a, b, decimals)])
+            (
+                with_unit(label, unit),
+                [value(a), value(b), difference(a, b, decimals)],
+            )
         })
         .collect();
     compare_table(ui, "Summary", names(comparison), &rows);
@@ -338,19 +337,15 @@ pub fn compare_events(ui: &mut Ui, comparison: &Comparison) {
     tagged.sort_by_key(|&(index, order, _, event)| {
         (std::cmp::Reverse((event.day, event.hour)), index, order)
     });
-    ui.weak(format!(
-        "Events since day {} · {:02}:00 on each side.",
-        start / 24,
-        start % 24
-    ));
+    ui.weak(format!("Events since {} on each side.", hour_text(start)));
     events(
         ui,
         tagged.into_iter().map(|(_, _, tag, event)| (tag, event)),
     );
 }
 
-/// Name prefix, history and whether to draw it lighter and dashed.
-pub type Source<'a> = (&'a str, &'a History, bool);
+/// Name prefix and history. A second source is side B, drawn lighter and dashed.
+pub type Source<'a> = (&'a str, &'a History);
 
 type Series = (&'static str, Color32, fn(&Reading) -> f64);
 
@@ -383,8 +378,8 @@ pub fn history(ui: &mut Ui, sources: &[Source], narrow: bool) {
 pub fn compare_history(ui: &mut Ui, comparison: &Comparison, narrow: bool) {
     let [a, b] = comparison.sides();
     let sources = [
-        (a.name.as_str(), a.tank().history(), false),
-        (b.name.as_str(), b.tank().history(), true),
+        (a.name.as_str(), a.tank().history()),
+        (b.name.as_str(), b.tank().history()),
     ];
     ui.weak("Side B is dashed. Care actions are marked below the charts.");
     history(ui, &sources, narrow);
@@ -397,7 +392,7 @@ pub fn compare_history(ui: &mut Ui, comparison: &Comparison, narrow: bool) {
         .show_axes([true, false])
         .include_y(-0.5)
         .include_y(1.5)
-        .legend(Legend::default());
+        .legend(legend());
     show_plot(ui, narrow, |ui| {
         plot.show(ui, |plot| {
             for (row, side) in [a, b].into_iter().enumerate() {
@@ -413,6 +408,7 @@ pub fn compare_history(ui: &mut Ui, comparison: &Comparison, narrow: bool) {
                 };
                 plot.points(
                     Points::new(format!("{} care", side.name), points)
+                        .id(egui::Id::new(("care", row)))
                         .color(color)
                         .shape(MarkerShape::Diamond)
                         .radius(4.0),
@@ -436,23 +432,33 @@ fn show_plot<R>(ui: &mut Ui, narrow: bool, show: impl FnOnce(&mut Ui) -> R) {
     });
 }
 
+/// Legend entries follow item ids, which name sides by position, so two
+/// sides with the same name still get one entry each.
+fn legend() -> Legend {
+    Legend::default().grouping(LegendGrouping::ById)
+}
+
 fn lighter(color: Color32) -> Color32 {
     color.lerp_to_gamma(Color32::WHITE, 0.45)
 }
 
 fn chart(ui: &mut Ui, sources: &[Source], narrow: bool, title: &str, series: &[Series]) {
     ui.heading(title);
-    let chart = Plot::new(title)
+    // Plot memory holds hidden legend entries, so the single-tank and
+    // comparison charts each keep their own.
+    let chart = Plot::new((title, sources.len()))
         .width(ui.available_width())
         // Leave room beside the longer legend when both sides are drawn.
         .height(if sources.len() > 1 { 220.0 } else { 160.0 })
         .x_axis_label("Day")
         .allow_scroll(false)
-        .legend(Legend::default());
+        .legend(legend());
     show_plot(ui, narrow, |ui| {
         chart.show(ui, |plot| {
-            for &(prefix, history, dashed) in sources {
+            for (side, &(prefix, history)) in sources.iter().enumerate() {
+                let dashed = side == 1;
                 for &(name, color, value) in series {
+                    let id = egui::Id::new((title, name, side));
                     let name = if prefix.is_empty() {
                         name.to_owned()
                     } else {
@@ -464,9 +470,9 @@ fn chart(ui: &mut Ui, sources: &[Source], narrow: bool, title: &str, series: &[S
                         .map(|point| [point.hour as f64 / 24.0, value(point)])
                         .collect();
                     if data.len() == 1 {
-                        plot.points(Points::new(name, data).color(color).radius(4.0));
+                        plot.points(Points::new(name, data).id(id).color(color).radius(4.0));
                     } else {
-                        let line = Line::new(name, data).color(color).width(2.0);
+                        let line = Line::new(name, data).id(id).color(color).width(2.0);
                         plot.line(if dashed {
                             line.style(LineStyle::dashed_loose())
                         } else {

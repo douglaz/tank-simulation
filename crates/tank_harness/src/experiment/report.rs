@@ -67,11 +67,15 @@ pub(super) fn render(resolved: &Resolved, results: &[RunResult]) -> String {
         let end = start + study.len();
         writeln!(report, "\n## {}\n", study[0].study).unwrap();
         report.push_str("| Configuration | Varied parameters | Passed seeds |\n|---:|:---|---:|\n");
+        let changes: Vec<_> = study
+            .iter()
+            .filter_map(|config| config.sensitivity.as_ref())
+            .collect();
         for (index, config) in (start..end).zip(study) {
             let varied = if config.baseline {
                 "Baseline".into()
             } else if let Some(change) = &config.sensitivity {
-                perturbation_label(change)
+                perturbation_label(change, &changes)
             } else {
                 config
                     .varied
@@ -129,17 +133,28 @@ pub(super) fn render(resolved: &Resolved, results: &[RunResult]) -> String {
     report
 }
 
-fn perturbation_label(change: &Perturbation) -> String {
-    let value = change.value;
-    let short: f64 = format!("{value:.14e}").parse().expect("formatted decimal");
-    let displayed = if short.is_finite()
-        && short != change.baseline
-        && value.to_bits().abs_diff(short.to_bits()) <= 1
-    {
-        short
-    } else {
-        value
+/// The value, shortened when that only drops a rounding step and no other
+/// change in the study would show the same text.
+fn perturbation_label(change: &Perturbation, study: &[&Perturbation]) -> String {
+    let short = |change: &Perturbation| {
+        let value = change.value;
+        let short: f64 = format!("{value:.14e}").parse().expect("formatted decimal");
+        if short.is_finite()
+            && short != change.baseline
+            && value.to_bits().abs_diff(short.to_bits()) <= 1
+        {
+            short
+        } else {
+            value
+        }
     };
+    let displayed = short(change);
+    let ambiguous = study.iter().any(|other| {
+        other.parameter == change.parameter
+            && other.value != change.value
+            && short(other) == displayed
+    });
+    let displayed = if ambiguous { change.value } else { displayed };
     format!("`{}={displayed}`", change.parameter)
 }
 
