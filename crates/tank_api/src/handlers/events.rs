@@ -30,7 +30,8 @@ pub async fn get_events(
         )));
     }
     let tank = state.lock();
-    let log = &tank.engine().full_state().event_log;
+    let engine = tank.engine();
+    let log = &engine.full_state().event_log;
     let skip = log.len().saturating_sub(limit);
     let events: Vec<_> = log.iter().skip(skip).cloned().collect();
     Ok(Json(events))

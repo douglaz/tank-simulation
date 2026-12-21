@@ -28,8 +28,7 @@ pub struct Tank {
 impl Tank {
     pub fn new(engine: Engine) -> Result<Self, ApiError> {
         let save = SaveFile::from_engine(&engine);
-        let save_bytes = encode(&save)?.len();
-        check_save_size(save_bytes)?;
+        let save_bytes = check_save_size(encode(&save)?.len())?;
         Ok(Self {
             engine,
             save_bytes,
@@ -46,10 +45,11 @@ impl Tank {
     }
 
     pub fn apply_action(&mut self, action: PlayerAction) -> Result<(), ApiError> {
-        // The compact JSON grows by exactly this item and, for a nonempty queue, its comma.
-        let save_bytes =
-            self.save_bytes + encode(&action)?.len() + usize::from(self.has_pending_actions);
-        check_save_size(save_bytes)?;
+        action.validate()?;
+        // A compact JSON array grows by the new item and its optional comma.
+        let save_bytes = check_save_size(
+            self.save_bytes + encode(&action)?.len() + usize::from(self.has_pending_actions),
+        )?;
         self.engine.apply_action(action)?;
         self.save_bytes = save_bytes;
         self.has_pending_actions = true;
@@ -57,8 +57,10 @@ impl Tank {
     }
 
     pub fn step_hours(&mut self, hours: u32) -> Result<(), ApiError> {
-        // Events and the other saved fields can grow during a step.
-        *self = Self::new(self.engine.advanced(hours)?)?;
+        self.save_bytes = self.engine.step_hours_checked(hours, |engine| {
+            check_save_size(encode(&SaveFile::from_engine(engine))?.len())
+        })?;
+        self.has_pending_actions = false;
         Ok(())
     }
 }
@@ -67,11 +69,11 @@ fn encode(value: &impl serde::Serialize) -> Result<Vec<u8>, ApiError> {
     serde_json::to_vec(value).map_err(|error| SimError::Serialization(error.to_string()).into())
 }
 
-fn check_save_size(bytes: usize) -> Result<(), ApiError> {
+fn check_save_size(bytes: usize) -> Result<usize, ApiError> {
     if bytes > MAX_SAVE_BYTES {
         return Err(ApiError::bad_request(format!(
             "save would exceed the {MAX_SAVE_BYTES}-byte load limit"
         )));
     }
-    Ok(())
+    Ok(bytes)
 }

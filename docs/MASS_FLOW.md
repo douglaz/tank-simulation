@@ -1,0 +1,136 @@
+# Mass flow
+
+The simulator balances elemental nitrogen, carbon and phosphorus across the
+water, substrate, organisms and organic matter. Oxygen uses a separate gross
+flux balance. The [unit contract](UNITS.md) defines the names and conversions.
+
+## Inventory
+
+| Store | Quantity |
+|---|---|
+| Water | TAN, nitrite, nitrate and DON as mg N; DOC and DIC as mg C; phosphate as mg P; dissolved oxygen as mg O₂ |
+| Substrate | Layer nutrient stores in mg N and mg P |
+| Organic particles and reserves | `OrganicMass { n_mg, c_mg, p_mg }` in coarse feed, fine detritus, each shrimp-stage reserve and microfauna reserve |
+| Producers | Plant guilds, suspended algae and attached periphyton use tissue composition per biomass gram |
+| Microbes | Decomposer, AOB, NOB and comammox biomass use guild composition per modeled biomass gram. Habitat subdivisions contribute through their aggregate biomass. |
+| Shrimp | Stage count × average stage wet mass × body composition, with reserve mass counted separately |
+| Exported N₂ | Cumulative denitrification export in mg N, included once in the nitrogen ledger |
+
+The public particulate, detrital and reserve gram values report
+`(n_mg + c_mg) / 1000`. They represent the established organic routing
+basis. The dissolved-feed residue gram counter mirrors part of DOC and DON
+traffic and is excluded from all inventory totals. The carbonate species
+and bicarbonate cache describe DIC and alkalinity and carry no independent
+carbon inventory.
+
+| Tissue or input | mg N/g | mg C/g | mg P/g | Basis |
+|---|---:|---:|---:|---|
+| Default feed | 137.93 | 862.07 | 13.8 | Modeled feed gram on the N+C routing scale |
+| Macrophytes | 28 | 432.18 | 4 | Dry plant gram, 18 mol C/mol N |
+| Algae and periphyton | 35 | 218.75 | 5 | Modeled algae biomass gram |
+| Microbes | 27.59 | 172.41 | 7.4 | Modeled biomass gram, legacy N/C composition |
+| Default shrimp body | 27.59 | 172.41 | 2 | Wet shrimp gram |
+
+See [parameter provenance](PROVENANCE_STATUS.md) for composition anchors
+and uncertainty.
+
+## 1. Feed enters the particulate pool
+
+`Feed { grams }` puts the specified N, C and P into coarse organics.
+The feed N:C mass ratio splits the modeled routing mass into N and C, and
+`feed_phosphorus_mg_per_g` sets the independent P input. Admission projects
+the particulate vector in queue order, applying each siphon fraction before
+it checks the next feed against the pool limit.
+
+## 2. Leaching transfers particles
+
+Leaching transfers one fraction of coarse feed into fine detritus, using
+the same fraction for each element. Substrate trapping reduces that fraction
+by `1 − 0.5 × trapping_index`.
+
+## 3. Dissolution releases dissolved nutrients
+
+Each dissolved fraction carries its actual N, C and P. Nitrogen enters DON,
+carbon enters DOC, and phosphorus mineralizes directly to phosphate.
+Dissolved organic phosphorus has no separate intermediate pool.
+
+## 4. Decomposers process DOC and DON
+
+DOC and proportional DON support growth to the extent N, C and phosphate
+are available and habitat pools can receive the growth. The remaining N
+becomes TAN and the remaining C becomes DIC. Decay returns DOC, DON and
+phosphate directly to the water. Microfauna raise the decomposer rate via
+their population index.
+
+## 5. Nitrifiers oxidize nitrogen and build biomass
+
+AOB oxidize TAN to nitrite, NOB oxidize nitrite to nitrate, and comammox
+oxidize TAN directly to nitrate. These legs cost approximately 3.43,
+1.14 and 4.57 mg O₂ per mg N, respectively. TAN oxidation consumes
+alkalinity. Nitrifier growth assimilates N from the guild's own substrate
+(TAN or nitrite), alongside DIC and phosphate. Decay returns DOC, DON and
+phosphate. Denitrification consumes nitrate and DOC, produces DIC and
+alkalinity, and records exported N₂.
+
+## 6. Consumers partition ingested food
+
+Shrimp and microfauna ingest periphyton and fine detritus. The default
+potential assimilation is 50% of intake. The assimilated fraction has
+70% respiration, 10% excretion, and 20% retention. The oxygen budget sets
+the attainable fraction of that potential intake by comparing available O₂
+with the respiration demand. Feces carry the entire unassimilated fraction
+of N/C/P back to fine detritus.
+
+Respired carbon becomes DIC and debits O₂. Excreted carbon becomes DOC.
+Nitrogen in both streams becomes TAN with the corresponding alkalinity
+return. Retained N/C/P funds consumer reserves. The remainder of assimilated
+P becomes phosphate. Microfauna population increases also scale with
+respiratory support. The feeding budget exposes demand, actual oxygen
+debit and attainable fraction.
+
+## 7. Plant uptake, gas exchange and oxygen
+
+Plant growth draws N and P from water or substrate and takes C from DIC.
+Growth draws the tissue ratios simultaneously and refunds unsupported
+uptake. Plant loss carries the plant's composition to detritus.
+
+Hourly light and basal respiration use the live DIC rates of 0.075 and
+0.01875 mg C per relevant biomass gram per hour, respectively, before light
+scaling and pool bounds. These terms are explicit open carbon fluxes.
+Henry-law CO₂ exchange also adjusts tracked DIC. The separate O₂ system
+records photosynthesis, gas exchange and background demand. Decomposer
+activity is oxygen-modulated, with background demand as its lumped O₂ cost.
+
+## 8. Algal production and turnover
+
+Algae draw water-column N and P and DIC. Suspended algae and attached
+periphyton share one composition. Grazing routes consumed periphyton through
+consumer partitions. Other biomass loss enters fine detritus.
+
+## 9. Mortality, hatch and stage transitions
+
+Shrimp mortality returns body N/C/P plus the dead cohorts' proportional
+reserve to fine detritus. Stage promotions debit the N/C/P mass increment
+from the source reserve and carry a proportional share of excess reserve
+to the destination stage. Hatch recruits one configured clutch per successful,
+funded outcome and debits the corresponding juvenile tissue mass. Unfunded
+or failed clutches have no separate egg inventory because tissue is funded at
+hatch. Microfauna reserve has no independent decay or maintenance debit.
+
+## Exports, imports and verification
+
+Water changes exchange the dissolved inventory and export the removed
+fraction of suspended algae. Trimming can either export plant tissue or
+return its element vector to fine detritus. Siphoning exports particulate
+material and detritus. Stocking imports wet shrimp tissue, and explicit
+removal exports tissue and proportionate reserve. Cleaning an enabled filter
+returns microbial material to DOC, DON and phosphate inside the tank.
+
+Each guarded tick checks N/C/P inventory differences against known boundary
+flows using a 1e-6 mg tolerance. Oxygen reconciles its gross sources and
+sinks with the dissolved change. The signed O₂ floor and carbonate boundary
+residuals are diagnostics. The nitrogen inventory includes recorded N₂
+export, and the carbon guard subtracts the explicit hourly carbon boundary.
+Development builds enable tracking by default. The calibration harness
+enables it for its scenarios and release builds can opt in with
+`TANK_BUDGET_GUARD=1`.

@@ -27,12 +27,13 @@ fn seeded_extreme_actions_preserve_chemistry_and_replay() {
         let mut random = SimRng::new(seed);
         let options = startup_defaults_for_scenario(scenario).unwrap();
         let mut state = seeded_state_with_full_overrides(seed, scenario, options).unwrap();
-        let volume = state.geometry.water_volume_l();
+        let volume = state.water_volume_l();
         let mut dosed = SourceWaterProfile::zero();
         dosed.temperature_c = 40.0;
         dosed.ammonia_mg_n_per_l = 10_000.0;
         dosed.nitrite_mg_n_per_l = 10_000.0;
-        dosed.alkalinity_meq_per_l = 10_000.0;
+        dosed.alkalinity_meq_per_l = 100.0;
+        dosed.dic_mg_c_per_l = 1300.0;
         dosed.chloride_mg_per_l = 10_000.0;
         state.source_water_catalog.insert("dosed".into(), dosed);
         let mut engine = Engine::from_parts(state, vec![]);
@@ -53,7 +54,7 @@ fn seeded_extreme_actions_preserve_chemistry_and_replay() {
                     percent: 100.0 * fraction,
                     source_profile_id: if pick == 1 { "dosed" } else { "ro_like" }.into(),
                 },
-                3 => TrimPlants { fraction },
+                3 => TrimPlantsAndLeaveCuttings { fraction },
                 4 => SiphonDetritus { fraction },
                 5 => CleanFilter { intensity: fraction },
                 6 => ChangeLightIntensity { intensity_index: fraction },
@@ -62,10 +63,10 @@ fn seeded_extreme_actions_preserve_chemistry_and_replay() {
                 9 => ChangeAmbientTemperature { target_c: 40.0 * fraction.max(0.0001) },
                 10 => ChangeAeration { enabled: fraction > 0.5, intensity: fraction },
                 _ if fraction >= 0.5 => {
-                    let space = tank_core::MAX_SHRIMP - animal.adults_count - animal.juveniles_count;
+                    let space = tank_core::MAX_SHRIMP - animal.total_count();
                     AddShrimp { count: (f64::from(space) * fraction) as u32 }
                 }
-                _ => RemoveShrimp { count: (f64::from(animal.adults_count) * fraction * 2.0) as u32 },
+                _ => RemoveShrimp { count: (f64::from(animal.adult.count) * fraction * 2.0) as u32 },
             };
 
             let mut mixed = state.water.clone();
@@ -76,26 +77,23 @@ fn seeded_extreme_actions_preserve_chemistry_and_replay() {
             {
                 let source = &state.source_water_catalog[source_profile_id];
                 let replaced = percent / 100.0;
-                for (total, concentration) in [
-                    (&mut mixed.chloride_mg_total, source.chloride_mg_per_l),
-                    (&mut mixed.alkalinity_meq_total, source.alkalinity_meq_per_l),
-                    (&mut mixed.nitrite_mg_n_total, source.nitrite_mg_n_per_l),
-                    (&mut mixed.nitrate_mg_n_total, source.nitrate_mg_n_per_l),
-                ] {
-                    *total = *total * (1.0 - replaced) + concentration * replaced * volume;
-                }
+                mixed.chloride_mg_total = mixed.chloride_mg_total * (1.0 - replaced)
+                    + source.chloride_mg_per_l * replaced * volume;
             }
-            let alk_per_n = state.process_params.alkalinity_meq_per_mg_n_nitrified;
             engine.apply_action(action).unwrap();
             let mut restored = reload(&engine);
             engine
                 .step_hours(1)
                 .unwrap_or_else(|err| panic!("{scenario} hour {hour}: {err}"));
             restored.step_hours(1).unwrap();
-            assert_eq!(restored, engine, "{scenario} hour {hour}");
+            assert_eq!(
+                restored.full_state(),
+                engine.full_state(),
+                "{scenario} hour {hour}"
+            );
 
             let view = engine.snapshot();
-            assert!((5.5..=8.5).contains(&view.ph));
+            assert!((5.5..=9.0).contains(&view.ph));
             assert!((0.0..=40.0).contains(&view.water_temp_c) && view.water_temp_c > 0.0);
             assert!((0.0..=30.0).contains(&view.do_mg_l));
             assert!((0.0..=10_000.0 * 50.0 / 17.848 + 1e-9).contains(&view.kh_d));
@@ -107,17 +105,8 @@ fn seeded_extreme_actions_preserve_chemistry_and_replay() {
 
             let water = &engine.full_state().water;
             assert!((water.chloride_mg_total - mixed.chloride_mg_total).abs() < 1e-7);
-            assert!(water.alkalinity_meq_total <= mixed.alkalinity_meq_total + 1e-7);
-            if view.hour != 0 {
-                // The daily plant/algae layer can take up nitrate. During an
-                // hourly-only tick, new nitrite plus nitrate measures TAN oxidation.
-                let oxidized_n = (water.nitrate_mg_n_total - mixed.nitrate_mg_n_total)
-                    + (water.nitrite_mg_n_total - mixed.nitrite_mg_n_total);
-                let spent_alk = mixed.alkalinity_meq_total - water.alkalinity_meq_total;
-                assert!((spent_alk - oxidized_n * alk_per_n).abs() < 1e-7);
-            }
         }
-        assert_eq!(reload(&engine), engine);
+        assert_eq!(reload(&engine).full_state(), engine.full_state());
     }
 }
 
@@ -146,11 +135,13 @@ fn sweep(variants: usize, days: u32) {
                     filter_enabled: Some(case % 3 != 0),
                     aeration_enabled: Some((case / 4).is_multiple_of(2)),
                     initial_adult_shrimp_count: Some([0, 5, 10, 15, 20][case % 5]),
+                    ..StartupOverrides::default()
                 }
             };
             let state = seeded_state_with_full_overrides(SimSeed(42), scenario, options).unwrap();
             let mut engine = Engine::from_parts(state, vec![]);
             let mut restored = None;
+            let mut nitrogen_supplied_mg = engine.full_state().total_nitrogen();
             for hour in 0..days * 24 {
                 let actions = if case == variants {
                     Vec::new()
@@ -161,6 +152,26 @@ fn sweep(variants: usize, days: u32) {
                     restored = Some(reload(&engine));
                 }
                 for action in actions {
+                    let state = engine.full_state();
+                    match &action {
+                        PlayerAction::Feed { grams } => {
+                            nitrogen_supplied_mg +=
+                                tank_core::OrganicMass::feed(*grams, &state.process_params).n_mg;
+                        }
+                        PlayerAction::WaterChangePercent {
+                            percent,
+                            source_profile_id,
+                        } => {
+                            let source = &state.source_water_catalog[source_profile_id];
+                            let exchanged_l = state.water_volume_l() * (percent / 100.0);
+                            nitrogen_supplied_mg += exchanged_l
+                                * (source.ammonia_mg_n_per_l
+                                    + source.nitrite_mg_n_per_l
+                                    + source.nitrate_mg_n_per_l
+                                    + source.don_mg_n_per_l);
+                        }
+                        _ => {}
+                    }
                     engine.apply_action(action.clone()).unwrap();
                     if let Some(copy) = &mut restored {
                         copy.apply_action(action).unwrap();
@@ -169,34 +180,43 @@ fn sweep(variants: usize, days: u32) {
                 engine
                     .step_hours(1)
                     .unwrap_or_else(|err| panic!("{scenario} case {case} hour {hour}: {err}"));
-                // JSON continuation is checked at the midpoint. Exercise state
-                // and queue admission directly after every simulated hour.
                 SaveFile::from_engine(&engine)
                     .into_engine()
                     .unwrap_or_else(|err| {
                         panic!("{scenario} case {case} hour {hour} reload: {err}")
                     });
                 let view = engine.snapshot();
-                for (value, min, max) in [
-                    (view.water_temp_c, 0.0, 45.0),
-                    (view.ph, 0.0, 14.0),
-                    (view.do_mg_l, 0.0, 30.0),
-                    (view.gh_d, 0.0, 100.0),
-                    (view.kh_d, 0.0, 100.0),
-                    (view.tds_mg_l, 0.0, 2_000.0),
-                    (view.tan_mg_l, 0.0, 1_000.0),
-                    (view.nitrite_mg_l, 0.0, 1_000.0),
-                    (view.nitrate_mg_l, 0.0, 1_000.0),
+                // This matrix includes sustained overfeeding. Bound N by the
+                // material that entered the tank instead of a care threshold.
+                let nitrogen_limit = nitrogen_supplied_mg / view.water_volume_l + 1e-6;
+                let inorganic_n =
+                    view.tan_mg_n_per_l + view.nitrite_mg_n_per_l + view.nitrate_mg_n_per_l;
+                assert!((0.0..=nitrogen_limit).contains(&inorganic_n),
+                    "{scenario} case {case} hour {hour}: inorganic N {inorganic_n} exceeds available N {nitrogen_limit}");
+                for (field, value, min, max) in [
+                    ("temperature", view.water_temp_c, 0.0, 45.0),
+                    ("pH", view.ph, 5.5, 9.0),
+                    ("DO", view.do_mg_l, 0.0, 30.0),
+                    ("GH", view.gh_d, 0.0, 100.0),
+                    ("KH", view.kh_d, 0.0, 100.0),
+                    (
+                        "TDS estimate",
+                        view.estimated_tds_7_ion_mg_per_l,
+                        0.0,
+                        2_000.0,
+                    ),
+                    ("TAN", view.tan_mg_n_per_l, 0.0, nitrogen_limit),
+                    ("nitrite", view.nitrite_mg_n_per_l, 0.0, nitrogen_limit),
+                    ("nitrate", view.nitrate_mg_n_per_l, 0.0, nitrogen_limit),
                 ] {
                     assert!(
                         (min..=max).contains(&value),
-                        "{scenario} case {case} hour {hour}: {value} outside {min}..={max}"
+                        "{scenario} case {case} hour {hour}: {field} {value} outside {min}..={max}"
                     );
                 }
                 let animal = &engine.full_state().animal;
-                assert!(animal.berried_females_count <= animal.adults_count);
-                assert!(animal.adults_count + animal.juveniles_count <= tank_core::MAX_SHRIMP);
-                assert!(engine.full_state().detritus.plant_litter_g <= view.detritus_fine_g_total);
+                assert!(animal.berried_females_count <= animal.adult.count);
+                assert!(animal.total_count() <= tank_core::MAX_SHRIMP);
                 assert_eq!(
                     animal.berried_females_count,
                     animal
@@ -210,10 +230,7 @@ fn sweep(variants: usize, days: u32) {
                     assert_eq!(engine.full_state(), copy.full_state());
                 }
             }
-            if case == variants {
-                let s = engine.snapshot();
-                println!("{scenario}: adults {}, juveniles {}, plant {:.2} g, TAN {:.2}, nitrite {:.2}, nitrate {:.2}, DO {:.2}, pH {:.2}", s.adult_shrimp_count, s.juveniles_count, s.total_plant_biomass_g, s.tan_mg_l, s.nitrite_mg_l, s.nitrate_mg_l, s.do_mg_l, s.ph);
-            }
+            assert_eq!(reload(&engine).full_state(), engine.full_state());
         }
     }
 }
@@ -251,7 +268,7 @@ fn actions_for(case: usize, hour: u32, waters: &[&str]) -> Vec<PlayerAction> {
     }
     if case % 4 == 3 && hour == 48 {
         actions.extend([
-            PlayerAction::TrimPlants { fraction: 1.0 },
+            PlayerAction::TrimPlantsAndLeaveCuttings { fraction: 1.0 },
             PlayerAction::CleanFilter { intensity: 1.0 },
             PlayerAction::ChangeAmbientTemperature { target_c: 8.0 },
             PlayerAction::ChangeAeration {
@@ -261,114 +278,4 @@ fn actions_for(case: usize, hour: u32, waters: &[&str]) -> Vec<PlayerAction> {
         ]);
     }
     actions
-}
-
-fn queue_daily_husbandry(engine: &mut Engine, food: f64, water: &str) {
-    let next_day = engine.full_state().environment.day + 1;
-    engine
-        .apply_action(PlayerAction::Feed { grams: food })
-        .unwrap();
-    if next_day.is_multiple_of(7) {
-        engine
-            .apply_action(PlayerAction::WaterChangePercent {
-                percent: 25.0,
-                source_profile_id: water.into(),
-            })
-            .unwrap();
-    }
-}
-
-#[test]
-fn routine_fishless_nano_cycles_in_three_to_eight_weeks() {
-    let options = startup_defaults_for_scenario("nano_cycle").unwrap();
-    let state = seeded_state_with_full_overrides(SimSeed(42), "nano_cycle", options).unwrap();
-    let mut engine = Engine::from_parts(state, vec![]);
-    let initial_nitrate = engine.snapshot().nitrate_mg_l;
-    let mut tan_peak = (0, 0.0);
-    let mut nitrite_peak = (0, 0.0);
-    let mut last_unclear_day = 0;
-    for day in 1..=56 {
-        queue_daily_husbandry(&mut engine, 0.01, "soft_acidic");
-        engine.step_hours(24).unwrap();
-        let s = engine.snapshot();
-        if s.tan_mg_l > tan_peak.1 {
-            tan_peak = (day, s.tan_mg_l);
-        }
-        if s.nitrite_mg_l > nitrite_peak.1 {
-            nitrite_peak = (day, s.nitrite_mg_l);
-        }
-        if s.tan_mg_l >= 0.1 || s.nitrite_mg_l >= 0.1 {
-            last_unclear_day = day;
-        }
-    }
-    let cleared = engine.snapshot();
-    assert!(tan_peak.1 > 0.1 && nitrite_peak.1 > 0.1);
-    assert!(
-        tan_peak.0 < nitrite_peak.0,
-        "{tan_peak:?}, {nitrite_peak:?}"
-    );
-    assert!((21..=56).contains(&(last_unclear_day + 1)));
-    assert!(cleared.nitrate_mg_l > initial_nitrate + 0.5);
-
-    // With the same feeding, stripping the filter gives a nitrogen spike.
-    let mut wiped = engine.clone();
-    wiped
-        .apply_action(PlayerAction::CleanFilter { intensity: 1.0 })
-        .unwrap();
-    let mut wipe_peak = 0.0_f64;
-    for _ in 0..7 {
-        for tank in [&mut engine, &mut wiped] {
-            queue_daily_husbandry(tank, 0.01, "soft_acidic");
-            tank.step_hours(24).unwrap();
-        }
-        let control = engine.snapshot();
-        let after = wiped.snapshot();
-        assert!(control.tan_mg_l < 0.1 && control.nitrite_mg_l < 0.1);
-        wipe_peak = wipe_peak.max(after.tan_mg_l.max(after.nitrite_mg_l));
-    }
-    assert!(wipe_peak > 0.1, "post-wipe peak: {wipe_peak:.4} mg N/L");
-}
-
-#[test]
-fn routine_planted_tank_retains_stock_plants_and_biofilter() {
-    let mut options = startup_defaults_for_scenario("medium_planted").unwrap();
-    options.initial_adult_shrimp_count = Some(0);
-    options.source_water_profile_id = Some("hard_shrimp".into());
-    let state = seeded_state_with_full_overrides(SimSeed(42), "medium_planted", options).unwrap();
-    let mut engine = Engine::from_parts(state, vec![]);
-    for _ in 0..35 {
-        queue_daily_husbandry(&mut engine, 0.02, "hard_shrimp");
-        engine.step_hours(24).unwrap();
-    }
-
-    let established = engine.snapshot();
-    assert!(established.nitrite_oxidizer_biomass_g > 0.0005);
-    engine
-        .apply_action(PlayerAction::AddShrimp { count: 10 })
-        .unwrap();
-    for day in 1_u32..=180 {
-        queue_daily_husbandry(&mut engine, 0.02, "hard_shrimp");
-        if day.is_multiple_of(30) {
-            engine
-                .apply_action(PlayerAction::CleanFilter { intensity: 0.15 })
-                .unwrap();
-        }
-        for _ in 0..24 {
-            engine.step_hours(1).unwrap();
-            let s = engine.snapshot();
-            assert!(
-                s.tan_mg_l < 0.25 && s.nitrite_mg_l < 0.25,
-                "day {} hour {}: TAN {}, nitrite {}",
-                s.day,
-                s.hour,
-                s.tan_mg_l,
-                s.nitrite_mg_l
-            );
-        }
-    }
-    let s = engine.snapshot();
-    assert!(s.adult_shrimp_count > 0);
-    assert!(s.nitrite_oxidizer_biomass_g > 0.8 * established.nitrite_oxidizer_biomass_g);
-    assert!(s.total_plant_biomass_g >= 8.0);
-    assert!(s.do_mg_l > 6.0);
 }

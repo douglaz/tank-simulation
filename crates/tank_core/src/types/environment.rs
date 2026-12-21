@@ -1,7 +1,7 @@
-use serde::{Deserialize, Serialize};
-
-/// Last numbered day of a simulation, about 100 years after startup.
+/// Last simulated day supported by the clock.
 pub const MAX_SIMULATION_DAY: u32 = 36_500;
+
+use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct EnvironmentState {

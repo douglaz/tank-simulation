@@ -60,8 +60,12 @@ pub fn render(frame: &mut Frame<'_>, area: Rect, app: &TuiApp) {
 
     let shrimp = Paragraph::new(vec![
         Line::from(format!(
-            "Adults {}  Juveniles {}  Berried {}",
-            snapshot.adult_shrimp_count, snapshot.juveniles_count, snapshot.berried_females_count
+            "Total {}  Adults {}  Sub-adults {}",
+            snapshot.total_shrimp_count, snapshot.adult_shrimp_count, snapshot.sub_adult_count
+        )),
+        Line::from(format!(
+            "Juveniles {}  Berried {}",
+            snapshot.juveniles_count, snapshot.berried_females_count
         )),
         Line::from(format!(
             "Condition {:.2}  Molt stress {:.2}",
@@ -82,15 +86,13 @@ pub fn render(frame: &mut Frame<'_>, area: Rect, app: &TuiApp) {
     let biofilter = Paragraph::new(vec![
         Line::from(format!("Maturity {:.2}", snapshot.biofilter_maturity_index)),
         Line::from(format!(
-            "AOB {:.5} mg  NOB {:.5} mg",
-            snapshot.ammonia_oxidizer_biomass_g * 1000.0,
-            snapshot.nitrite_oxidizer_biomass_g * 1000.0
+            "AOB {:.4} g  NOB {:.4} g",
+            snapshot.ammonia_oxidizer_biomass_g, snapshot.nitrite_oxidizer_biomass_g
         )),
         Line::from(format!(
-            "Comammox {:.5} mg",
-            snapshot.comammox_biomass_g * 1000.0
+            "Comammox {:.4} g  Decomposer {:.4} g",
+            snapshot.comammox_biomass_g, snapshot.decomposer_biomass_g
         )),
-        Line::from(format!("Decomposer {:.4} g", snapshot.decomposer_biomass_g)),
     ])
     .block(Block::default().title("Biofilter").borders(Borders::ALL));
     frame.render_widget(biofilter, middle[1]);

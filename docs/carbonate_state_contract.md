@@ -1,0 +1,203 @@
+# Carbonate State Contract
+
+The freshwater solver derives pH and carbonate species from tracked DIC, alkalinity and temperature.
+
+## Scope
+
+- Target envelope: well-mixed freshwater aquaria, roughly 15–35 °C, with pH stored in 5.5–9.0 and carbonate-dominated buffering.
+
+## Chosen State Contract
+
+### Canonical explicit state
+
+| Quantity | Current field | Why it stays explicit |
+| --- | --- | --- |
+| Total dissolved inorganic carbon | `WaterState.dissolved_inorganic_carbon_mg_c_total` | Respiration, photosynthesis, water changes, and gas exchange all naturally add or remove total carbon. |
+| Alkalinity | `WaterState.alkalinity_meq_total` | Nitrification and source-water mixing already mutate alkalinity directly, and it is the correct carbonate charge-balance input. |
+| Temperature | `WaterState.temperature_c` | The solver needs it to choose equilibrium constants. |
+
+### Derived per chemistry resolve
+
+| Quantity | Intended representation | Ownership |
+| --- | --- | --- |
+| Dissolved `CO2(aq)` | `co2_aq_mmol_per_l` | Returned by the carbonate solver; not an independent saved pool in the first pass. |
+| `HCO3-` | `hco3_mmol_per_l` | Returned by the carbonate solver; authoritative source for any bicarbonate projection. |
+| `CO3--` | `co3_mmol_per_l` | Returned by the carbonate solver; small in the target envelope but still derived for completeness. |
+| pH | `ph` plus solver return value | Derived from the same equilibrium solve each time DIC/alkalinity are resolved. |
+
+### Cached compatibility fields
+
+- `WaterState.ph` remains a stored derived value so existing NH3, event, and snapshot readers can keep their current access pattern.
+- `WaterState.bicarbonate_mg_total` becomes a cached projection, not an authoritative chemistry store. The chemistry step overwrites it from solved `HCO3-` after every resolve.
+- `SourceWaterProfile.bicarbonate_mg_per_l` remains an input-data compatibility field for now, but `dic_mg_c_per_l` and `alkalinity_meq_per_l` stay authoritative for chemistry. After a water change or startup materialization, runtime bicarbonate is re-derived from the equilibrium solve.
+
+### Rejected alternative
+
+The contract does not promote `CO2(aq)` to canonical state. Doing so would force a migration away from the already-shipped DIC budget, complicate water-change/source-water materialization, and provide little first-pass benefit because most current producers and consumers already operate in total-carbon terms.
+
+## Solver Contract
+
+### Units inside the solver
+
+Convert the stored totals into molar units before solving:
+
+- `dic_mol_per_l = dissolved_inorganic_carbon_mg_c_total / 12_000.0 / volume_l`
+- `alk_eq_per_l = alkalinity_meq_total / 1_000.0 / volume_l`
+
+Derived concentrations returned to the rest of the engine should use `mmol/L` names:
+
+- `co2_aq_mmol_per_l`
+- `hco3_mmol_per_l`
+- `co3_mmol_per_l`
+
+### Equilibrium assumptions
+
+Use the freshwater carbonate system only:
+
+- `CO2(aq) + H2O <-> H+ + HCO3-`
+- `HCO3- <-> H+ + CO3--`
+- `DIC = [CO2(aq)] + [HCO3-] + [CO3--]`
+
+Carbonate-only alkalinity equation:
+
+- `Alk = [HCO3-] + 2[CO3--]`
+
+Deliberately omitted from the first-pass charge balance:
+
+- `OH- - H+`
+- borate, phosphate, humic, and other weak-acid systems
+- ionic-strength and activity corrections
+
+That approximation is acceptable for the aquarium envelope this simulator currently targets, where bicarbonate dominates most buffered freshwater tanks.
+
+### Equilibrium constants
+
+Use temperature-corrected `pKa1` (Harned & Davis, 1943) and fixed first-pass `pKa2`:
+
+- `pKa1(T) = 3404.71 / (temperature_c + 273.15) + 0.032786 * (temperature_c + 273.15) - 14.8435`
+- `pKa2 = 10.33`
+- `Ka1 = 10^-pKa1`
+- `Ka2 = 10^-pKa2`
+
+The Harned & Davis formula is three arithmetic operations and accurate across the full 15-35°C target range without linearization error. A linear approximation `pKa1(T) ≈ 6.352 - 0.0055 * (temperature_c - 25.0)` is acceptable (~±0.03 pK units across 15-35°C) but should be replaced with the full formula if the temperature range expands.
+
+At the pH 9.0 ceiling, fixed `pKa2` gives a molar carbonate/bicarbonate
+ratio of 0.04677. The zero-salinity temperature expression of Plummer &
+Busenberg (1982) gives the following values.
+
+| Temperature | Reference pKa2 | Model minus reference pKa2 | Reference CO₃/HCO₃ at pH 9.0 | Relative ratio error |
+|---:|---:|---:|---:|---:|
+| 15 °C | 10.4284 | −0.0984 | 0.03729 | +25.4% |
+| 25 °C | 10.3289 | +0.0011 | 0.04690 | −0.3% |
+| 35 °C | 10.2523 | +0.0777 | 0.05594 | −16.4% |
+
+Carbonate remains roughly 3.6–5.3% of the combined bicarbonate and carbonate
+concentration at the ceiling over this temperature range. The upper limit
+admits freshwater daytime excursions while the simplifications remain
+manageable. pH 9.0 also matches the upper end of the U.S. EPA's general
+freshwater aquatic-life pH range. This is a solver boundary. In very weakly
+buffered water, omitted hydroxide can matter even there, since it contributes
+about 0.01 meq/L at 25 °C and pH 9.0. Activity and other weak-acid effects are
+outside the model.
+[Plummer and Busenberg (1982)](https://doi.org/10.1016/0016-7037(82)90056-4).
+[U.S. EPA, Quality Criteria for Water (1986), EPA 440/5-86-001](https://www.epa.gov/sites/default/files/2018-10/documents/quality-criteria-water-1986.pdf).
+
+### Closed-form solve
+
+Let `H = [H+]` and define:
+
+- `denom = H^2 + Ka1 * H + Ka1 * Ka2`
+- `[CO2(aq)] = DIC * H^2 / denom`
+- `[HCO3-] = DIC * Ka1 * H / denom`
+- `[CO3--] = DIC * Ka1 * Ka2 / denom`
+
+Substituting the first-pass alkalinity approximation yields a quadratic in `H`:
+
+`Alk * H^2 + Ka1 * (Alk - DIC) * H + Ka1 * Ka2 * (Alk - 2 * DIC) = 0`
+
+Implementation requirements:
+
+1. Solve that quadratic analytically, not with Newton iteration.
+2. Choose the positive real root that lands inside the diagnostic guard band `4.0 <= pH <= 10.0`.
+3. Compute the species fractions from that root.
+4. Convert solved species back to `mmol/L` for the return struct and to cached totals where needed.
+
+### Edge-case handling
+
+- A negligible volume returns pH 7.0 with zero species. Negligible DIC and alkalinity also return that neutral solution.
+- Negligible DIC with positive buffer holds the alkaline ceiling. An invalid carbonate root routes to the high-buffer fallback when alkalinity is at least DIC, or the acid fallback otherwise.
+- Negligible alkalinity uses the carbonic-acid fallback and bounds its pH. The historical lower boundary at pH 5.5 reprojects species from tracked DIC and retains the signed alkalinity residual.
+
+### Alkaline boundary
+
+The analytical solution and projection are unchanged at interior pH, including
+the previously valid interval below 8.5. When the unbounded pH reaches 9.0,
+or a buffered fallback forces the upper limit, compute species at that pH
+and the tracked alkalinity. With `H = 10^-9`:
+
+```text
+r = Ka2 / H
+[HCO3-] = Alk / (1 + 2r)
+[CO3--] = [HCO3-] * r
+[CO2(aq)] = [HCO3-] * H / Ka1
+```
+
+Both tracked totals remain authoritative. The two constraints generally
+require different species totals at a forced pH. At the upper boundary,
+the caches preserve carbonate alkalinity, so the species may imply more DIC
+than is tracked. This also applies to source water with zero DIC and positive
+alkalinity. Carbon budgets use tracked DIC. Hourly gas exchange reads
+the solver's derived CO₂ at the boundary.
+
+The hourly chemistry stage emits `carbonate:boundary_dic_residual_mg_c`
+and `carbonate:boundary_alk_residual_meq` at either boundary. Both residuals
+are species-implied total minus tracked total and belong to diagnostics.
+The same record includes the pH and tracked DIC and alkalinity. Other
+resolve calls update caches without emitting this boundary budget record.
+A source-water profile that hits a clamp fails validation except for the
+buffered zero-DIC compatibility case.
+
+### Cached field projection
+
+After each solve:
+
+- `WaterState.ph = solved_ph`
+- `WaterState.bicarbonate_mg_total = hco3_mmol_per_l * 61.0 * volume_l`
+
+`bicarbonate_mg_total` should never again be incremented independently by chemistry logic once the new solver lands. It is a projection of solved `HCO3-`, not a second carbonate budget.
+
+## Update Order And Ownership
+
+1. Water changes and scenario materialization write canonical totals (`DIC`, `alkalinity`, temperature, major ions) and then call the shared carbonate resolve helper instead of hand-setting pH or bicarbonate.
+2. The nitrogen-cycle step remains responsible for alkalinity depletion from nitrification.
+3. The hourly chemistry step remains responsible for biological DIC deltas from respiration and photosynthesis.
+4. After all same-hour DIC/alkalinity mutations are applied, one shared carbonate resolve helper computes speciation and overwrites the derived caches (`ph`, `bicarbonate_mg_total`).
+5. NH3 speciation, shrimp stress, events, snapshots, and display helpers read the derived outputs but do not mutate them directly.
+6. Atmospheric CO₂ exchange and hourly light/respiration terms adjust DIC before the hourly resolve.
+
+Ownership boundary:
+
+- Authoritative mutators: water changes, startup materialization, nitrification, respiration/photosynthesis, and gas exchange.
+- Derived-only readers: NH3 logic, warnings/events, UI snapshots, TDS/conductivity estimates, and debugging tools.
+
+## Stability And Precision Expectations
+
+- Deterministic `O(1)` work per resolve. No iterative convergence tuning.
+- The implementation bead should validate `pH` to within about `+/- 0.05` against a reference carbonate calculation across the intended freshwater envelope:
+  - `DIC 2..=40 mg C/L`
+  - `alkalinity 0.25..=3.0 meq/L`
+  - `temperature 15..=35 C`
+- Under ordinary buffered conditions the guard clamp should not fire. If it does, the implementation should emit structured tracing so the bad input regime is inspectable.
+- Tests should cover:
+  - deterministic unit checks for the closed-form species fractions
+  - integration checks that nitrification lowers alkalinity and pH
+  - integration checks that photosynthesis lowers `CO2(aq)` and raises pH without directly changing alkalinity
+
+## Intentionally Excluded In The First Pass
+
+- CO2 injection hardware
+- borate, phosphate, humic, or other non-carbonate buffers
+- precipitation/dissolution of carbonate minerals
+- ionic-strength/activity corrections
+- spatial layering or substrate porewater carbonate chemistry
+- source-water `pH` as an independent canonical state variable

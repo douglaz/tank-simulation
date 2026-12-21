@@ -1,13 +1,11 @@
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
-use super::environment::MAX_SIMULATION_DAY;
-use crate::bounds::{FRACTION, MAX_TEMPERATURE_C, PHOTOPERIOD};
+use super::MAX_SIMULATION_DAY;
 
-/// Maximum total stock supported by the per-animal daily update.
 pub const MAX_SHRIMP: u32 = 10_000;
-/// Maximum single feeding, in grams.
 pub const MAX_FEED_GRAMS: f64 = 100.0;
+pub(crate) const MAX_INPUT_TEMP_C: f64 = 40.0;
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(deny_unknown_fields)]
@@ -19,7 +17,10 @@ pub enum PlayerAction {
         percent: f64,
         source_profile_id: String,
     },
-    TrimPlants {
+    TrimPlantsAndRemove {
+        fraction: f64,
+    },
+    TrimPlantsAndLeaveCuttings {
         fraction: f64,
     },
     SiphonDetritus {
@@ -66,13 +67,17 @@ pub enum SimError {
     HoursOutOfRange { field: &'static str, value: f64 },
     #[error("field `{field}` must be above 0.0 C, got {value}")]
     TemperatureTooLow { field: &'static str, value: f64 },
-    #[error("field `{field}` must be at most {MAX_TEMPERATURE_C} C, got {value}")]
-    TemperatureTooHigh { field: &'static str, value: f64 },
-    #[error("feed must be at most {MAX_FEED_GRAMS} g, got {0}")]
+    #[error("{action}.{field} must be at most {MAX_INPUT_TEMP_C} C, got {value}")]
+    TemperatureTooHigh {
+        action: &'static str,
+        field: &'static str,
+        value: f64,
+    },
+    #[error("Feed must be at most {MAX_FEED_GRAMS} g, got {0}")]
     FeedTooLarge(f64),
-    #[error("pending feed would exceed the {max_grams} g particulate organics limit")]
+    #[error("pending Feed actions would exceed the {max_grams} g particulate organics limit")]
     QueuedFeedExceedsCapacity { max_grams: f64 },
-    #[error("total shrimp count must be at most {MAX_SHRIMP}")]
+    #[error("total shrimp count must be at most {MAX_SHRIMP}, including queued AddShrimp actions")]
     ShrimpCapacityExceeded,
     #[error("simulation clock ends at day {MAX_SIMULATION_DAY}, hour 23")]
     ClockExhausted,
@@ -80,6 +85,13 @@ pub enum SimError {
     EmptySourceProfileId,
     #[error("invariant violation for `{field}` with value {value}")]
     InvariantViolation { field: &'static str, value: f64 },
+    #[error("`{lower_field}` ({lower_value}) must be less than `{upper_field}` ({upper_value})")]
+    OrderingViolation {
+        lower_field: &'static str,
+        lower_value: f64,
+        upper_field: &'static str,
+        upper_value: f64,
+    },
     #[error("unknown source water profile: `{id}`")]
     UnknownSourceProfile { id: String },
     #[error("invalid source water profile `{id}`: field `{field}` has invalid value {value}")]
@@ -88,14 +100,35 @@ pub enum SimError {
         field: &'static str,
         value: f64,
     },
-    #[error("schema version mismatch: expected {expected}, got {actual}")]
-    SchemaVersionMismatch { expected: u32, actual: u32 },
+    #[error(
+        "save file version {actual} is newer than supported version {max_supported}; \
+         upgrade the application to load this save"
+    )]
+    SchemaVersionTooNew { actual: u32, max_supported: u32 },
+    #[error(
+        "save file version {actual} is too old; \
+         minimum supported version is {min_supported}; \
+         re-create this save with a newer version of the application"
+    )]
+    SchemaVersionTooOld { actual: u32, min_supported: u32 },
+    #[error("save migration {from} -> {to} failed: {message}")]
+    SchemaMigration { from: u32, to: u32, message: String },
     #[error("serialization error: {0}")]
     Serialization(String),
     #[error("deserialization error: {0}")]
     Deserialization(String),
     #[error("cannot remove {requested} shrimp, only {available} available")]
     ShrimpRemovalExceedsAvailable { requested: u32, available: u32 },
+    #[error(
+        "budget tracking detected unexplained {element} drift of {delta_mg} mg at tick {tick_index} (day {day}, hour {hour})"
+    )]
+    BudgetImbalance {
+        element: &'static str,
+        delta_mg: f64,
+        tick_index: usize,
+        day: u32,
+        hour: u32,
+    },
 }
 
 impl PlayerAction {
@@ -119,9 +152,9 @@ impl PlayerAction {
                     Ok(())
                 }
             }
-            Self::TrimPlants { fraction } | Self::SiphonDetritus { fraction } => {
-                validate_fraction("fraction", *fraction)
-            }
+            Self::TrimPlantsAndRemove { fraction }
+            | Self::TrimPlantsAndLeaveCuttings { fraction }
+            | Self::SiphonDetritus { fraction } => validate_fraction("fraction", *fraction),
             Self::CleanFilter { intensity } => validate_fraction("intensity", *intensity),
             Self::AddShrimp { count } if *count > MAX_SHRIMP => {
                 Err(SimError::ShrimpCapacityExceeded)
@@ -129,7 +162,7 @@ impl PlayerAction {
             Self::AddShrimp { .. } | Self::RemoveShrimp { .. } => Ok(()),
             Self::ChangePhotoperiod { hours } => {
                 validate_finite("hours", *hours)?;
-                if PHOTOPERIOD.contains(hours) {
+                if (0.0..=24.0).contains(hours) {
                     Ok(())
                 } else {
                     Err(SimError::HoursOutOfRange {
@@ -142,13 +175,24 @@ impl PlayerAction {
                 validate_fraction("intensity_index", *intensity_index)
             }
             Self::ChangeHeaterSetpoint { setpoint_c } => {
-                validate_temperature("setpoint_c", *setpoint_c)
+                validate_temperature("ChangeHeaterSetpoint", "setpoint_c", *setpoint_c)
             }
             Self::ChangeAmbientTemperature { target_c } => {
-                validate_temperature("target_c", *target_c)
+                validate_temperature("ChangeAmbientTemperature", "target_c", *target_c)
             }
             Self::ChangeAeration { intensity, .. } => validate_fraction("intensity", *intensity),
         }
+    }
+
+    pub fn affects_habitat_registry(&self) -> bool {
+        matches!(
+            self,
+            Self::TrimPlantsAndRemove { .. }
+                | Self::TrimPlantsAndLeaveCuttings { .. }
+                | Self::CleanFilter { .. }
+                | Self::ChangeLightIntensity { .. }
+                | Self::ChangeAeration { .. }
+        )
     }
 }
 
@@ -163,7 +207,7 @@ fn validate_non_negative(field: &'static str, value: f64) -> Result<(), SimError
 
 fn validate_fraction(field: &'static str, value: f64) -> Result<(), SimError> {
     validate_finite(field, value)?;
-    if FRACTION.contains(&value) {
+    if (0.0..=1.0).contains(&value) {
         Ok(())
     } else {
         Err(SimError::FractionOutOfRange { field, value })
@@ -179,13 +223,21 @@ fn validate_percent(field: &'static str, value: f64) -> Result<(), SimError> {
     }
 }
 
-pub(crate) fn validate_temperature(field: &'static str, value: f64) -> Result<(), SimError> {
+fn validate_temperature(
+    action: &'static str,
+    field: &'static str,
+    value: f64,
+) -> Result<(), SimError> {
     validate_finite(field, value)?;
     if value <= 0.0 {
         return Err(SimError::TemperatureTooLow { field, value });
     }
-    if value > MAX_TEMPERATURE_C {
-        return Err(SimError::TemperatureTooHigh { field, value });
+    if value > MAX_INPUT_TEMP_C {
+        return Err(SimError::TemperatureTooHigh {
+            action,
+            field,
+            value,
+        });
     }
     Ok(())
 }

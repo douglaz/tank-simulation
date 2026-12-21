@@ -8,6 +8,7 @@ tank_core = { path = "../tank_core" }
 tank_data = { path = "../tank_data" }
 tank_scenarios = { path = "../tank_scenarios" }
 axum = "0.7"
+mime = "0.3"
 tokio = { version = "1", features = ["full"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["float_roundtrip"] }

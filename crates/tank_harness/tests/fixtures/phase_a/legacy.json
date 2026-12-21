@@ -1,0 +1,542 @@
+{
+  "app_version": "0.1.0",
+  "queued_actions": [
+    {
+      "Feed": {
+        "grams": 0.15
+      }
+    }
+  ],
+  "schema_version": 14,
+  "state": {
+    "algae": {
+      "nuisance_index": 0.00878470869047147,
+      "periphyton_biomass_g": 0.19725860747405924,
+      "periphyton_by_habitat": {
+        "FilterMedia": 0.009228020047521079,
+        "GlassHardscape": 0.0995927474532364,
+        "PlantSurfaces": 0.03064226987640646,
+        "SubstrateSurface": 0.05779557009689532
+      },
+      "suspended_biomass_g": 0.019599898336010974
+    },
+    "animal": {
+      "adult": {
+        "condition_index": 0.8,
+        "count": 0,
+        "maturation_accum": 0.0,
+        "molt_timer_days": 0.0,
+        "reserve_g": 0.0783
+      },
+      "berried_females_count": 0,
+      "daily_food_consumed_g": 0.0,
+      "egg_cohorts": [],
+      "egg_progress_days": 0.0,
+      "failed_molt_accum": 0.0,
+      "hatch_success_carry": 0.0,
+      "hourly_heat_stress_accum": 0.0,
+      "hourly_instability_stress_accum": 0.0,
+      "hourly_low_do_stress_accum": 0.0,
+      "hourly_nh3_stress_accum": 0.0,
+      "hourly_nitrite_stress_accum": 0.0,
+      "inter_molt_timer_days": 14.0,
+      "juvenile": {
+        "condition_index": 0.8,
+        "count": 0,
+        "maturation_accum": 0.0,
+        "molt_timer_days": 0.0,
+        "reserve_g": 0.003
+      },
+      "last_molt_success": true,
+      "molt_readiness": 0.0,
+      "molt_stress_index": 0.1,
+      "reproductive_readiness_index": 0.4,
+      "spawn_progress_accum": 0.0,
+      "sub_adult": {
+        "condition_index": 0.8,
+        "count": 0,
+        "maturation_accum": 0.0,
+        "molt_timer_days": 0.0,
+        "reserve_g": 0.0012
+      }
+    },
+    "cumulative_n2_export_mg_n": 0.0,
+    "detritus": {
+      "dissolved_feed_residue_g_total": 0.12817454830847014,
+      "fine_detritus_g_total": 1.003,
+      "particulate_organics_g_total": 0.707
+    },
+    "environment": {
+      "ambient_temp_c": 24.0,
+      "day": 3,
+      "hour_of_day": 0
+    },
+    "event_log": [
+      {
+        "cause_codes": [
+          "Overfeeding"
+        ],
+        "day": 0,
+        "hour": 0,
+        "kind": "CycleProgressing",
+        "severity": "Info",
+        "summary": "Queued feed processed: 0.25 g"
+      },
+      {
+        "cause_codes": [
+          "HighAmmonia"
+        ],
+        "day": 1,
+        "hour": 0,
+        "kind": "AmmoniaWarning",
+        "severity": "Warning",
+        "summary": "Free ammonia (NH3-N) reached 0.023 mg NH3-N/L"
+      },
+      {
+        "cause_codes": [
+          "HighAmmonia"
+        ],
+        "day": 2,
+        "hour": 0,
+        "kind": "AmmoniaWarning",
+        "severity": "Warning",
+        "summary": "Free ammonia (NH3-N) reached 0.070 mg NH3-N/L"
+      }
+    ],
+    "filter_state": {
+      "biofilter_maturity_index": 0.09993653334672688,
+      "clogging_index": 0.0002284667819630121,
+      "seeded_biomass_index": 0.0
+    },
+    "geometry": {
+      "fill_height_cm": 32.0,
+      "glass_thickness_mm": 5.0,
+      "hardscape_area_cm2": 0.0,
+      "height_cm": 36.0,
+      "length_cm": 60.0,
+      "lid_exchange_factor": 0.25,
+      "open_top": true,
+      "width_cm": 30.0
+    },
+    "habitat_registry": [
+      {
+        "colonizable_area_cm2": 5236.363636363636,
+        "flow_exposure": 0.95,
+        "kind": "FilterMedia",
+        "light_exposure": 0.034999999999999996,
+        "oxygen_exposure": 0.5999314599654111
+      },
+      {
+        "colonizable_area_cm2": 5760.0,
+        "flow_exposure": 0.6,
+        "kind": "GlassHardscape",
+        "light_exposure": 0.23891902653391003,
+        "oxygen_exposure": 0.7
+      },
+      {
+        "colonizable_area_cm2": 358.20078116417204,
+        "flow_exposure": 0.4,
+        "kind": "PlantSurfaces",
+        "light_exposure": 0.4181082964343425,
+        "oxygen_exposure": 0.75
+      },
+      {
+        "colonizable_area_cm2": 15480.0,
+        "flow_exposure": 0.25,
+        "kind": "SubstrateSurface",
+        "light_exposure": 0.12994046357140124,
+        "oxygen_exposure": 0.3833333333333333
+      },
+      {
+        "colonizable_area_cm2": 0.0,
+        "flow_exposure": 0.07,
+        "kind": "SubstrateDeep",
+        "light_exposure": 0.0,
+        "oxygen_exposure": 0.10555555555555557
+      }
+    ],
+    "hardware": {
+      "aeration": {
+        "enabled": false,
+        "intensity": 0.0
+      },
+      "filter": {
+        "cleanliness_index": 0.9997715231037176,
+        "enabled": true,
+        "flow_lph": 576.0,
+        "media_area_cm2": 5236.363636363636
+      },
+      "heater": {
+        "deadband_c": 0.5,
+        "efficiency": 1.0,
+        "enabled": false,
+        "last_output_w": 0.0,
+        "max_watts": 43.2,
+        "setpoint_c": 24.0
+      },
+      "light": {
+        "enabled": true,
+        "intensity_index": 0.7,
+        "photoperiod_hours": 8.0
+      }
+    },
+    "last_event_day": {
+      "AmmoniaWarning": 2
+    },
+    "meta": {
+      "notes": "Medium Planted",
+      "scenario_id": "medium_planted"
+    },
+    "microbe": {
+      "ammonia_oxidizer_biomass_g": 0.07937532155399037,
+      "comammox_biomass_g": 0.014154763168904435,
+      "decomposer_biomass_g": 0.2659377529994491,
+      "decomposer_by_habitat": {
+        "FilterMedia": 0.11940888258749147,
+        "GlassHardscape": 0.034921825949801547,
+        "PlantSurfaces": 0.018099127848979362,
+        "SubstrateSurface": 0.0935079166131767
+      },
+      "denitrifier_activity_index": 0.0,
+      "maturity_index": 0.1,
+      "nitrite_oxidizer_biomass_g": 0.07253703018977077
+    },
+    "microfauna": {
+      "grazing_pressure_index": 0.0075649676640610905,
+      "population_index": 0.14655805384047102,
+      "reserve_g": 0.023
+    },
+    "plant_guilds": [
+      {
+        "biomass_g": 5.552684049471759,
+        "crowding_index": 0.2443649070418628,
+        "guild": "FastStem",
+        "habitat_index": 0.95,
+        "health_index": 0.688849059343973,
+        "substrate_uptake_bias": 0.2,
+        "water_column_uptake_bias": 0.9
+      },
+      {
+        "biomass_g": 5.443736767412068,
+        "crowding_index": 0.2443649070418628,
+        "guild": "RootFeedingRosette",
+        "habitat_index": 0.89,
+        "health_index": 0.688849059343973,
+        "substrate_uptake_bias": 0.9,
+        "water_column_uptake_bias": 0.3
+      }
+    ],
+    "process_params": {
+      "aeration_kla_boost": 0.9,
+      "algae_bloom_threshold_g_per_l": 0.08,
+      "algae_extinction_coeff_per_cm_per_g_l": 2.0,
+      "algae_half_saturation_n_mg_n_per_l": 0.25,
+      "algae_half_saturation_p_mg_p_per_l": 0.04,
+      "algae_light_half_saturation": 0.35,
+      "algae_max_growth_rate_per_day": 0.2,
+      "algae_nuisance_biomass_g_per_m2": 10.0,
+      "algae_respiration_fraction_per_day": 0.03,
+      "algae_temp_optimum_c": 27.0,
+      "algae_temp_sigma_c": 8.0,
+      "alkalinity_meq_per_mg_n_nitrified": 0.1427857499821518,
+      "aob_decay_rate_per_hour": 0.003,
+      "aob_growth_yield": 0.05,
+      "aob_k_do_mg_per_l": 0.5,
+      "aob_k_tan_mg_n_per_l": 1.0,
+      "aob_vmax_mg_n_per_g_per_hour": 1.5,
+      "background_bod_mg_o2_per_g_biomass_per_hour": 0.05,
+      "base_extinction_coeff_per_cm": 0.0004,
+      "comammox_decay_rate_per_hour": 0.004,
+      "comammox_growth_yield": 0.03,
+      "comammox_k_do_mg_per_l": 0.6,
+      "comammox_k_tan_mg_n_per_l": 0.2,
+      "comammox_vmax_fraction": 0.4,
+      "death_biomass_to_detritus_fraction": 1.0,
+      "decomposer_decay_rate_per_hour": 0.002,
+      "decomposer_growth_yield": 0.3,
+      "decomposer_k_do_mg_per_l": 0.5,
+      "decomposer_k_doc_mg_c_per_l": 3.0,
+      "decomposer_vmax_per_hour": 0.02,
+      "denitrification_activity_maturation_days": 60.0,
+      "denitrification_k_doc_mg_c_per_l": 5.0,
+      "denitrification_k_no3_mg_n_per_l": 2.0,
+      "denitrification_pore_water_mixing_factor": 0.5,
+      "denitrification_vmax_mg_n_per_l_per_hour": 0.1,
+      "detritus_extinction_coeff_per_cm_per_g_l": 0.5,
+      "doc_extinction_coeff_per_cm_per_mg_c_l": 0.002,
+      "feed_leach_rate_per_hour": 0.12,
+      "feed_n_to_c_ratio": 0.37,
+      "fine_detritus_dissolution_rate_per_hour": 0.08,
+      "k_surface_w_per_m2_k": 10.0,
+      "k_wall_w_per_m2_k": 5.0,
+      "microfauna_assimilation_efficiency": 0.5,
+      "microfauna_excretion_fraction_of_assimilated": 0.1,
+      "microfauna_growth_fraction_of_assimilated": 0.2,
+      "microfauna_mineralization_boost": 0.15,
+      "microfauna_periphyton_consumption": 0.02,
+      "microfauna_population_smoothing": 0.1,
+      "microfauna_respiration_fraction_of_assimilated": 0.7,
+      "microfauna_shrimp_pressure_threshold": 3.0,
+      "mineralization_rate_per_day": 0.15,
+      "nitrification_vmax": 0.08,
+      "nitrifier_base_density_g_per_cm2": 0.00025,
+      "nob_decay_rate_per_hour": 0.003,
+      "nob_growth_yield": 0.04,
+      "nob_k_do_mg_per_l": 0.8,
+      "nob_k_nitrite_mg_n_per_l": 0.5,
+      "nob_vmax_mg_n_per_g_per_hour": 1.2,
+      "o2_per_mg_n_nitrified": 4.57,
+      "periphyton_capacity_g_per_m2": 6.0,
+      "periphyton_max_growth_rate_per_day": 0.15,
+      "photosynthesis_dic_rate_mg_c_per_g_per_hour": 0.075,
+      "plant_crowding_biomass_g_per_m2": 250.0,
+      "plant_half_saturation_c_mg_c_per_l": 1.0,
+      "plant_half_saturation_n_mg_n_per_l": 0.4,
+      "plant_half_saturation_n_substrate_mg_n_per_m2": 80.0,
+      "plant_half_saturation_p_mg_p_per_l": 0.06,
+      "plant_half_saturation_p_substrate_mg_p_per_m2": 12.0,
+      "plant_health_decline_per_day": 0.08,
+      "plant_health_recovery_per_day": 0.03,
+      "plant_light_half_saturation": 0.45,
+      "plant_max_growth_rate_fast_stem_per_day": 0.08,
+      "plant_max_growth_rate_root_rosette_per_day": 0.06,
+      "plant_photosynthesis_o2_mg_per_g_per_hour": 0.2,
+      "plant_respiration_fraction_per_day": 0.01,
+      "plant_senescence_fraction_per_day": 0.005,
+      "plant_temp_optimum_c": 25.0,
+      "plant_temp_sigma_c": 7.0,
+      "reaeration_kla_base": 0.35,
+      "respiration_dic_rate_mg_c_per_g_per_hour": 0.01875,
+      "rol_rate_cm_per_g": 0.15,
+      "shrimp_assimilation_efficiency": 0.5,
+      "shrimp_base_mortality_per_day": 0.002,
+      "shrimp_condition_smoothing": 0.15,
+      "shrimp_excretion_fraction_of_assimilated": 0.1,
+      "shrimp_growth_fraction_of_assimilated": 0.2,
+      "shrimp_juvenile_maturation_days": 30.0,
+      "shrimp_o2_per_mg_c_respired": 2.67,
+      "shrimp_periphyton_grazing_g_per_shrimp_per_day": 0.01,
+      "shrimp_respiration_fraction_of_assimilated": 0.7,
+      "shrimp_stress_mortality_scale": 0.15
+    },
+    "rng": {
+      "draws": 0,
+      "seed": 7315
+    },
+    "shrimp_params": {
+      "base_clutch_size": 25,
+      "base_molt_interval_days": 28.0,
+      "base_spawn_rate": 0.15,
+      "body_carbon_mg_per_g_wet_mass": 172.41379310344828,
+      "body_nitrogen_mg_per_g_wet_mass": 27.586206896551722,
+      "ca_min_mg_per_l": 20.0,
+      "chloride_protection_factor": 0.5,
+      "condition_do_reference_mg_l": 6.0,
+      "condition_hourly_stress_penalty_weight": 0.5,
+      "condition_nh3_sensitivity": 3.0,
+      "condition_nitrite_sensitivity": 0.5,
+      "critical_molt_gh_ratio": 0.3,
+      "density_repro_half_suppression_per_l": 20.0,
+      "density_repro_threshold_per_l": 10.0,
+      "egg_drop_instability_threshold": 0.5,
+      "egg_drop_max_probability": 0.6,
+      "egg_drop_temp_swing_c": 2.0,
+      "egg_duration_days": 21,
+      "egg_oxygen_reference_mg_l": 6.0,
+      "failed_molt_accum_increase_per_failed_stage": 0.3,
+      "failed_molt_accum_recovery_per_successful_stage": 0.35,
+      "failed_molt_mortality_scale": 0.15,
+      "failed_molt_stress_blend": 0.5,
+      "full_clutch_condition_threshold": 0.7,
+      "gh_max_d": 10.0,
+      "gh_min_d": 5.0,
+      "hatch_success_base": 0.7,
+      "high_temp_repro_penalty_full_c": 33.0,
+      "high_temp_repro_penalty_start_c": 28.0,
+      "instability_decay_smoothing": 0.1,
+      "instability_do_swing_mg_l": 3.0,
+      "instability_gh_swing_d": 3.0,
+      "instability_ph_swing": 0.5,
+      "instability_rise_smoothing": 0.3,
+      "instability_temp_swing_c": 3.0,
+      "juvenile_maturation_condition_threshold": 0.3,
+      "juvenile_molt_interval_days": 14.0,
+      "juvenile_sensitivity": 1.5,
+      "juvenile_to_subadult_days": 18.0,
+      "low_temp_repro_ramp_width_c": 4.0,
+      "mg_min_mg_per_l": 5.0,
+      "min_clutch_condition": 0.3,
+      "molt_condition_weight": 0.75,
+      "molt_failure_instability_threshold": 0.3,
+      "molt_failure_poor_condition_threshold": 0.65,
+      "molt_gh_excess_penalty_divisor": 10.0,
+      "molt_mineral_factor_floor": 0.3,
+      "molt_reserve_factor_floor": 0.4,
+      "molt_reserve_fraction": 0.1,
+      "molt_reserve_weight": 0.25,
+      "molt_stress_condition_midpoint": 0.5,
+      "molt_stress_decay_smoothing": 0.05,
+      "molt_stress_mineral_ca_weight": 0.3,
+      "molt_stress_mineral_gh_weight": 0.5,
+      "molt_stress_mineral_mg_weight": 0.2,
+      "molt_stress_mortality_threshold": 0.5,
+      "molt_stress_pressure_condition_weight": 0.2,
+      "molt_stress_pressure_hourly_weight": 0.3,
+      "molt_stress_pressure_instability_weight": 0.3,
+      "molt_stress_pressure_mineral_weight": 0.3,
+      "molt_stress_pressure_thermal_weight": 0.2,
+      "molt_stress_rise_smoothing": 0.2,
+      "molt_stress_thermal_cap": 0.5,
+      "molt_stress_warning_threshold": 0.6,
+      "molt_success_threshold": 0.55,
+      "nh3_stress_response_scale": 2.0,
+      "nh3_stress_threshold_mg_n_per_l": 0.02,
+      "no2_repro_full_suppression_mg_n_per_l": 1.5,
+      "no2_repro_threshold_mg_n_per_l": 0.5,
+      "optimal_temp_max_c": 26.0,
+      "optimal_temp_min_c": 22.0,
+      "reproductive_readiness_smoothing": 0.1,
+      "sub_adult_molt_interval_days": 21.0,
+      "sub_adult_sensitivity": 1.2,
+      "subadult_maturation_condition_threshold": 0.4,
+      "subadult_to_adult_days": 12.0,
+      "tan_repro_full_suppression_mg_n_per_l": 3.0,
+      "tan_repro_threshold_mg_n_per_l": 1.0,
+      "temp_condition_high_divisor_c": 8.0,
+      "temp_condition_low_divisor_c": 10.0,
+      "temp_condition_min_factor": 0.2
+    },
+    "source_water_catalog": {
+      "hard_shrimp": {
+        "alkalinity_meq_per_l": 2.857,
+        "ammonia_mg_n_per_l": 0.0,
+        "bicarbonate_mg_per_l": 174.3,
+        "calcium_mg_per_l": 42.0,
+        "chloride_mg_per_l": 20.0,
+        "dic_mg_c_per_l": 36.0,
+        "doc_mg_c_per_l": 0.0,
+        "don_mg_n_per_l": 0.0,
+        "magnesium_mg_per_l": 15.0,
+        "nitrate_mg_n_per_l": 8.0,
+        "nitrite_mg_n_per_l": 0.0,
+        "phosphate_mg_p_per_l": 0.15,
+        "potassium_mg_per_l": 4.0,
+        "sodium_mg_per_l": 16.0,
+        "sulfate_mg_per_l": 14.1,
+        "temperature_c": 23.0
+      },
+      "moderate": {
+        "alkalinity_meq_per_l": 1.429,
+        "ammonia_mg_n_per_l": 0.0,
+        "bicarbonate_mg_per_l": 87.2,
+        "calcium_mg_per_l": 25.0,
+        "chloride_mg_per_l": 18.0,
+        "dic_mg_c_per_l": 20.0,
+        "doc_mg_c_per_l": 0.0,
+        "don_mg_n_per_l": 0.0,
+        "magnesium_mg_per_l": 10.0,
+        "nitrate_mg_n_per_l": 5.0,
+        "nitrite_mg_n_per_l": 0.0,
+        "phosphate_mg_p_per_l": 0.1,
+        "potassium_mg_per_l": 3.0,
+        "sodium_mg_per_l": 12.0,
+        "sulfate_mg_per_l": 15.8,
+        "temperature_c": 24.0
+      },
+      "ro_like": {
+        "alkalinity_meq_per_l": 0.036,
+        "ammonia_mg_n_per_l": 0.0,
+        "bicarbonate_mg_per_l": 2.2,
+        "calcium_mg_per_l": 20.0,
+        "chloride_mg_per_l": 4.0,
+        "dic_mg_c_per_l": 1.0,
+        "doc_mg_c_per_l": 0.0,
+        "don_mg_n_per_l": 0.0,
+        "magnesium_mg_per_l": 5.0,
+        "nitrate_mg_n_per_l": 0.0,
+        "nitrite_mg_n_per_l": 0.0,
+        "phosphate_mg_p_per_l": 0.0,
+        "potassium_mg_per_l": 1.0,
+        "sodium_mg_per_l": 2.0,
+        "sulfate_mg_per_l": 8.0,
+        "temperature_c": 23.0
+      },
+      "soft_acidic": {
+        "alkalinity_meq_per_l": 0.893,
+        "ammonia_mg_n_per_l": 0.0,
+        "bicarbonate_mg_per_l": 54.5,
+        "calcium_mg_per_l": 12.0,
+        "chloride_mg_per_l": 12.0,
+        "dic_mg_c_per_l": 15.0,
+        "doc_mg_c_per_l": 0.0,
+        "don_mg_n_per_l": 0.0,
+        "magnesium_mg_per_l": 6.0,
+        "nitrate_mg_n_per_l": 0.0,
+        "nitrite_mg_n_per_l": 0.0,
+        "phosphate_mg_p_per_l": 0.0,
+        "potassium_mg_per_l": 2.0,
+        "sodium_mg_per_l": 8.0,
+        "sulfate_mg_per_l": 10.4,
+        "temperature_c": 23.0
+      }
+    },
+    "stability_tracker": {
+      "instability_index": 0.2430512284832019,
+      "last_temp_swing_c": 0.0,
+      "prev_do_mg_l": 8.456556666329293,
+      "prev_gh_d": 5.805251037823568,
+      "prev_ph": 8.5,
+      "prev_temp_c": 24.0
+    },
+    "substrate_layers": [
+      {
+        "cation_exchange_capacity_index": 0.9,
+        "colonizable_area_cm2": 7200.0,
+        "colonizable_area_factor": 0.8,
+        "depth_cm": 5.0,
+        "detritus_trapping_index": 0.6,
+        "grazing_surface_index": 0.6,
+        "kind": "ActivePlanted",
+        "low_oxygen_tendency_index": 0.4,
+        "nutrient_store_mg_n_total": 52.47598331444996,
+        "nutrient_store_mg_p_total": 16.924051028849455,
+        "o2_penetration_depth_cm": 9.0,
+        "porosity": 0.5
+      },
+      {
+        "cation_exchange_capacity_index": 0.3,
+        "colonizable_area_cm2": 6480.0,
+        "colonizable_area_factor": 0.9,
+        "depth_cm": 4.0,
+        "detritus_trapping_index": 0.7,
+        "grazing_surface_index": 0.7,
+        "kind": "CoarsePorous",
+        "low_oxygen_tendency_index": 0.5,
+        "nutrient_store_mg_n_total": 9.210624244840265,
+        "nutrient_store_mg_p_total": 2.8883214796205783,
+        "o2_penetration_depth_cm": 9.0,
+        "porosity": 0.55
+      }
+    ],
+    "water": {
+      "alkalinity_meq_total": 59.13709637194658,
+      "ammonia_total_mg_n_total": 31.609570925674518,
+      "bicarbonate_mg_total": 3353.3593768729693,
+      "calcium_mg_total": 1035.0000000000002,
+      "chloride_mg_total": 745.2,
+      "dissolved_inorganic_carbon_mg_c_total": 674.1778309844372,
+      "dissolved_organic_carbon_mg_c_total": 111.37810418624899,
+      "dissolved_organic_nitrogen_mg_n_total": 32.359481837310476,
+      "dissolved_oxygen_mg_total": 350.1014459860328,
+      "magnesium_mg_total": 414.00000000000006,
+      "nitrate_mg_n_total": 206.47411199422788,
+      "nitrite_mg_n_total": 0.161459545848022,
+      "ph": 8.5,
+      "phosphate_mg_p_total": 9.869573025284645,
+      "potassium_mg_total": 124.20000000000002,
+      "sodium_mg_total": 496.80000000000007,
+      "sulfate_mg_total": 654.1200000000001,
+      "temperature_c": 24.0
+    }
+  }
+}
