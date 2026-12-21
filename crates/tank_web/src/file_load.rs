@@ -1,6 +1,7 @@
 use std::time::Duration;
 
-const POINTER_RELEASE_GRACE: Duration = Duration::from_millis(500);
+// Longer than egui's default maximum click duration (0.8 s), so a held click still lands first.
+const POINTER_RELEASE_GRACE: Duration = Duration::from_millis(1000);
 
 #[derive(Default)]
 pub(crate) struct FileLoad {
@@ -78,7 +79,7 @@ mod tests {
     #[test]
     fn ready_load_waits_for_release_or_grace_deadline() {
         let mut load = FileLoad::default();
-        for (time, primary_down) in [(0.25, false), (0.5, true)] {
+        for (time, primary_down) in [(0.25, false), (1.0, true)] {
             let generation = load.supersede();
             assert!(load.complete(generation, Ok("save".into())));
             let mut repaint_after = None;
@@ -89,7 +90,7 @@ mod tests {
             assert!(load
                 .take(0.25, true, |delay| assert_eq!(
                     delay,
-                    Duration::from_millis(250)
+                    Duration::from_millis(750)
                 ))
                 .is_none());
             assert_eq!(
