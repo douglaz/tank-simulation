@@ -1,5 +1,6 @@
 use tank_core::{
-    Engine, PlayerAction, SaveFile, SimRng, SimSeed, SimulationEngine, SourceWaterProfile,
+    systems::chemistry::bicarbonate_mg_total_from_mmol_per_l, Engine, PlayerAction, SaveFile,
+    SimRng, SimSeed, SimulationEngine, SourceWaterProfile, WaterState, MG_N_PER_MEQ_AMMONIA,
 };
 use tank_scenarios::{
     default_scenario_ids, seeded_state_with_full_overrides, startup_defaults_for_scenario,
@@ -9,13 +10,13 @@ use tank_scenarios::{
 
 #[test]
 fn shipped_scenarios_remain_valid() {
-    sweep(4, 7);
+    assert_eq!(sweep(4, 7), 15);
 }
 
 #[test]
 #[ignore = "180-day husbandry and startup matrix"]
 fn long_scenario_sweep() {
-    sweep(80, 180);
+    assert_eq!(sweep(80, 180), 243);
 }
 
 #[test]
@@ -115,7 +116,8 @@ fn reload(engine: &Engine) -> Engine {
     SaveFile::from_json(&json).unwrap().into_engine().unwrap()
 }
 
-fn sweep(variants: usize, days: u32) {
+fn sweep(variants: usize, days: u32) -> usize {
+    let mut completed = 0;
     let waters = startup_source_water_ids();
     for scenario in default_scenario_ids() {
         for case in 0..=variants {
@@ -139,6 +141,9 @@ fn sweep(variants: usize, days: u32) {
                 }
             };
             let state = seeded_state_with_full_overrides(SimSeed(42), scenario, options).unwrap();
+            let mut source_alkalinity_meq = state.water.alkalinity_meq_total;
+            let mut conservative_ions_mg = major_ions_without_bicarbonate(&state.water);
+            let mut extreme_load = false;
             let mut engine = Engine::from_parts(state, vec![]);
             let mut restored = None;
             let mut nitrogen_supplied_mg = engine.full_state().total_nitrogen();
@@ -155,6 +160,7 @@ fn sweep(variants: usize, days: u32) {
                     let state = engine.full_state();
                     match &action {
                         PlayerAction::Feed { grams } => {
+                            extreme_load |= *grams >= EXTREME_DAILY_FEED_G;
                             nitrogen_supplied_mg +=
                                 tank_core::OrganicMass::feed(*grams, &state.process_params).n_mg;
                         }
@@ -163,7 +169,13 @@ fn sweep(variants: usize, days: u32) {
                             source_profile_id,
                         } => {
                             let source = &state.source_water_catalog[source_profile_id];
-                            let exchanged_l = state.water_volume_l() * (percent / 100.0);
+                            let fraction = percent / 100.0;
+                            let exchanged_l = state.water_volume_l() * fraction;
+                            let incoming =
+                                WaterState::from_source_profile_for_volume_l(source, exchanged_l);
+                            source_alkalinity_meq += incoming.alkalinity_meq_total;
+                            conservative_ions_mg = conservative_ions_mg * (1.0 - fraction)
+                                + major_ions_without_bicarbonate(&incoming);
                             nitrogen_supplied_mg += exchanged_l
                                 * (source.ammonia_mg_n_per_l
                                     + source.nitrite_mg_n_per_l
@@ -193,24 +205,53 @@ fn sweep(variants: usize, days: u32) {
                     view.tan_mg_n_per_l + view.nitrite_mg_n_per_l + view.nitrate_mg_n_per_l;
                 assert!((0.0..=nitrogen_limit).contains(&inorganic_n),
                     "{scenario} case {case} hour {hour}: inorganic N {inorganic_n} exceeds available N {nitrogen_limit}");
+                // In the stress schedules the ledger traces the high bicarbonate
+                // to feed N ammonified in the tank and carbon supplied to the DIC
+                // pool. At most one bicarbonate equivalent per supplied N atom
+                // can survive the nitrogen cycle, in addition to source-water
+                // alkalinity. KH reports that same charge as CaCO3 equivalents.
+                // With no heavy feed, retain the husbandry ceilings. The element
+                // budget guard still checks water, feed, and gas fluxes each tick.
+                let (kh_limit, tds_limit) = if extreme_load {
+                    let alk_limit_meq =
+                        source_alkalinity_meq + nitrogen_supplied_mg / MG_N_PER_MEQ_AMMONIA;
+                    let alk_limit_meq_l = alk_limit_meq / view.water_volume_l;
+                    // At the acidic pH floor, species are projected from DIC.
+                    // Elsewhere HCO3 <= alkalinity + [H+], including the
+                    // alkaline boundary projection.
+                    let bicarbonate_limit_mmol_l = if view.ph == 5.5 {
+                        engine
+                            .full_state()
+                            .water
+                            .dic_mg_c_per_l(view.water_volume_l)
+                            / 12.0
+                    } else {
+                        alk_limit_meq_l + 0.003_163
+                    };
+                    let tds_limit = conservative_ions_mg / view.water_volume_l
+                        + bicarbonate_mg_total_from_mmol_per_l(bicarbonate_limit_mmol_l, 1.0);
+                    (alk_limit_meq_l * 50.0 / 17.848 + 1e-6, tds_limit + 1e-6)
+                } else {
+                    (100.0, 2_000.0)
+                };
                 for (field, value, min, max) in [
                     ("temperature", view.water_temp_c, 0.0, 45.0),
                     ("pH", view.ph, 5.5, 9.0),
                     ("DO", view.do_mg_l, 0.0, 30.0),
                     ("GH", view.gh_d, 0.0, 100.0),
-                    ("KH", view.kh_d, 0.0, 100.0),
+                    ("KH", view.kh_d, 0.0, kh_limit),
                     (
                         "TDS estimate",
                         view.estimated_tds_7_ion_mg_per_l,
                         0.0,
-                        2_000.0,
+                        tds_limit,
                     ),
                     ("TAN", view.tan_mg_n_per_l, 0.0, nitrogen_limit),
                     ("nitrite", view.nitrite_mg_n_per_l, 0.0, nitrogen_limit),
                     ("nitrate", view.nitrate_mg_n_per_l, 0.0, nitrogen_limit),
                 ] {
                     assert!(
-                        (min..=max).contains(&value),
+                        value.is_finite() && max.is_finite() && (min..=max).contains(&value),
                         "{scenario} case {case} hour {hour}: {field} {value} outside {min}..={max}"
                     );
                 }
@@ -231,15 +272,32 @@ fn sweep(variants: usize, days: u32) {
                 }
             }
             assert_eq!(reload(&engine).full_state(), engine.full_state());
+            completed += 1;
         }
     }
+    completed
 }
+
+fn major_ions_without_bicarbonate(water: &WaterState) -> f64 {
+    water.calcium_mg_total
+        + water.magnesium_mg_total
+        + water.sodium_mg_total
+        + water.potassium_mg_total
+        + water.chloride_mg_total
+        + water.sulfate_mg_total
+}
+
+const EXTREME_DAILY_FEED_G: f64 = 0.8;
 
 fn actions_for(case: usize, hour: u32, waters: &[&str]) -> Vec<PlayerAction> {
     let mut actions = Vec::new();
     if (case % 4 == 1 || case % 4 == 2) && hour.is_multiple_of(24) {
         actions.push(PlayerAction::Feed {
-            grams: if case % 4 == 1 { 0.02 } else { 0.8 },
+            grams: if case % 4 == 1 {
+                0.02
+            } else {
+                EXTREME_DAILY_FEED_G
+            },
         });
     }
     if case % 4 != 3 && hour % (7 * 24) == 24 {

@@ -548,6 +548,12 @@ pub fn validate_source_water_carbonate_profile(
     }
 }
 
+/// Ammonium assimilation consumes one equivalent per mole. Oxidized N
+/// assimilation returns one. Use the net uptake after any nutrient refunds.
+pub(super) fn nitrogen_uptake_alkalinity_meq(tan_mg_n: f64, oxidized_mg_n: f64) -> f64 {
+    (oxidized_mg_n - tan_mg_n) / crate::MG_N_PER_MEQ_AMMONIA
+}
+
 /// Projects solved bicarbonate concentration (mmol/L) back to the cached
 /// `WaterState.bicarbonate_mg_total` field.
 pub fn bicarbonate_mg_total_from_mmol_per_l(hco3_mmol_per_l: f64, volume_l: f64) -> f64 {

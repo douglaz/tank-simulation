@@ -13,7 +13,7 @@ use crate::{
 ///
 /// When you bump from N to N+1, you **must** also append a migration function
 /// to [`MIGRATIONS`]. See the migration contract below.
-pub const SCHEMA_VERSION: u32 = 18;
+pub const SCHEMA_VERSION: u32 = 19;
 const HATCHLING_MASS_SCHEMA_VERSION: u32 = 18;
 const LEGACY_JUVENILE_BODY_G: f64 = 0.05;
 pub const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -148,6 +148,9 @@ const MIGRATIONS: &[MigrationFn] = &[
     |_| Ok(()),
     // Reclassify the old juvenile body mass as growth reserve after decoding
     // the saved species composition and initializing legacy phosphorus.
+    |_| Ok(()),
+    // Keep the configured failed-molt risk and historical stress. The risk
+    // now applies on the affected stage's molt day, independent of its history.
     |_| Ok(()),
 ];
 

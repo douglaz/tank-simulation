@@ -762,7 +762,7 @@ fn test_soft_vs_hard_water_shrimp_survival() -> Result<(), SimError> {
         state
             .process_params
             .shrimp_periphyton_grazing_g_per_shrimp_per_day = 0.0;
-        run_hours_with_daily_feed(state, 1000, 0.0)
+        run_hours_with_daily_feed(state, 180 * 24, 0.0)
     };
 
     let hard_profile = load_source_profile("hard_shrimp");
@@ -783,11 +783,11 @@ fn test_soft_vs_hard_water_shrimp_survival() -> Result<(), SimError> {
 
     assert!(
         hard_population > soft_population,
-        "hard_shrimp should outperform the mineral-poor soft-water profile over 1000 hours ({hard_population} > {soft_population})"
+        "hard_shrimp should outperform the mineral-poor soft-water profile over repeated molt cycles ({hard_population} > {soft_population})"
     );
     assert!(
         hard_population.saturating_sub(soft_population) >= 5,
-        "population gap should be noticeable after 1000 hours ({hard_population} vs {soft_population})"
+        "population gap should be noticeable after repeated molt cycles ({hard_population} vs {soft_population})"
     );
     assert!(
         hard_population.saturating_sub(soft_population) >= 12,

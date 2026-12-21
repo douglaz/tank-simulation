@@ -11,7 +11,7 @@
 use tank_core::{
     systems::{chemistry::resolve_carbonate_state, nitrogen_cycle::step_nitrogen_cycle},
     BudgetMetricUnit, Engine, ProcessParams, SimSeed, SimTracer, SimulationEngine, TankState,
-    Verbosity, NITRIFICATION_ALK_MEQ_PER_MG_N,
+    Verbosity, MG_N_PER_MEQ_AMMONIA, NITRIFICATION_ALK_MEQ_PER_MG_N,
 };
 
 /// Build a state primed for active nitrification: elevated TAN, mature biofilter,
@@ -97,112 +97,26 @@ fn organic_nitrogen_mineralization_restores_one_equivalent_per_mole() {
     assert!((state.water.alkalinity_meq_total - alk_before - expected).abs() < 1e-12);
 }
 
-/// Verifies that in a closed system (no water changes, no denitrification),
-/// the alkalinity consumed equals total N nitrified × NITRIFICATION_ALK_MEQ_PER_MG_N
-/// within an explicit tolerance.
+/// Mineralization, oxidation, denitrification and assimilation all change
+/// inorganic N and buffer, but leave this charge balance constant.
 #[test]
 fn closed_system_alkalinity_mass_balance() -> Result<(), tank_core::SimError> {
     let state = nitrifying_state(SimSeed(7_000), 3.0);
-    let alk_before = state.water.alkalinity_meq_total;
-    let tan_before = state.water.ammonia_total_mg_n_total;
-    let nitrite_before = state.water.nitrite_mg_n_total;
-    let nitrate_before = state.water.nitrate_mg_n_total;
-
-    let mut engine = Engine::from_parts(state, vec![]);
-    engine.enable_budget_tracking();
-
-    let hours = 72;
-    engine.step_hours(hours)?;
-
-    let s = engine.full_state();
-    let alk_after = s.water.alkalinity_meq_total;
-    let tan_after = s.water.ammonia_total_mg_n_total;
-    let nitrite_after = s.water.nitrite_mg_n_total;
-    let nitrate_after = s.water.nitrate_mg_n_total;
-
-    // Total N that entered the nitrite/nitrate pools (= total N oxidized from TAN).
-    // AOB: TAN → NO2, comammox: TAN → NO3, NOB: NO2 → NO3.
-    // Net TAN consumed = TAN_before - TAN_after (minus any TAN consumed by growth,
-    // but growth N is small compared to oxidation N).
-    // Better metric: total inorganic N is conserved in the nitrification pathway,
-    // so we track the actual TAN consumed and check against alkalinity consumed.
-    let tan_consumed = tan_before - tan_after;
-
-    // Alkalinity consumed
-    let alk_consumed = alk_before - alk_after;
-
-    // The alkalinity charge applies to the TAN-oxidation step only.
-    // TAN consumed includes both the N that was oxidized AND a small fraction
-    // that went into nitrifier biomass growth. The stoichiometric relationship
-    // is between alkalinity and the N that was *oxidized* (not growth N).
-    // We compute expected from the net NO2+NO3 gain which represents oxidized N.
-    let no2_no3_gain = (nitrite_after + nitrate_after) - (nitrite_before + nitrate_before);
-    let expected_alk = no2_no3_gain * NITRIFICATION_ALK_MEQ_PER_MG_N;
-
-    // But the stoichiometric charge is on the TAN-oxidation step, not the full
-    // pathway. The actual charge in the code is on aob_step.oxidized_n_mg and
-    // comammox_step.oxidized_n_mg. Since NOB doesn't charge again, the total
-    // alk consumed = (aob_oxidized + comammox_oxidized) * alk_per_mg_n.
-    // This equals (TAN consumed minus TAN used for biomass growth) * constant.
-    //
-    // We use a tolerance that accounts for biomass growth routing:
-    // growth yield ~0.05 g/mg N, so ~5% of TAN goes to biomass not oxidation.
-    let tolerance_meq = 0.10 * alk_consumed.max(0.01);
-
-    assert!(
-        alk_consumed > 0.0,
-        "Alkalinity should decrease from nitrification: consumed={alk_consumed}"
-    );
-
-    assert!(
-        tan_consumed > 0.0,
-        "TAN should be consumed: consumed={tan_consumed}"
-    );
-
-    // The tightest check: alk_consumed should be close to expected from
-    // the actual N oxidized (NO2+NO3 gain excludes growth-assimilated N).
-    // But NO2→NO3 (NOB) is not an alkalinity-consuming step, so we can't
-    // simply use no2+no3 gain. Instead, the code charges on TAN oxidized
-    // (AOB + comammox). We verify that alk_consumed / tan_consumed is close
-    // to the stoichiometric constant.
-    let observed_ratio = if tan_consumed > 0.01 {
-        alk_consumed / tan_consumed
-    } else {
-        0.0
+    let charge = |state: &TankState| {
+        let water = &state.water;
+        water.alkalinity_meq_total
+            + (water.nitrate_mg_n_total + water.nitrite_mg_n_total - water.ammonia_total_mg_n_total)
+                / MG_N_PER_MEQ_AMMONIA
     };
+    let starting_charge = charge(&state);
+    let starting_alkalinity = state.water.alkalinity_meq_total;
+    let mut engine = Engine::from_parts(state, vec![]);
 
-    // The ratio should be close to but slightly below the stoichiometric
-    // constant because a small fraction of TAN goes to biomass growth
-    // (not charged alkalinity) rather than oxidation.
-    assert!(
-        observed_ratio > 0.0 && observed_ratio <= NITRIFICATION_ALK_MEQ_PER_MG_N * 1.05,
-        "Alkalinity/TAN ratio ({observed_ratio:.6}) should be ≤ stoichiometric constant ({:.6})",
-        NITRIFICATION_ALK_MEQ_PER_MG_N
-    );
-    assert!(
-        observed_ratio > NITRIFICATION_ALK_MEQ_PER_MG_N * 0.80,
-        "Alkalinity/TAN ratio ({observed_ratio:.6}) is too low — expected near {:.6}",
-        NITRIFICATION_ALK_MEQ_PER_MG_N
-    );
+    engine.step_hours(72)?;
 
-    // Verify alkalinity is within the expected range from oxidized N
-    // (NO2+NO3 gain is a good proxy for total oxidized N).
-    if no2_no3_gain > 0.5 {
-        assert!(
-            (alk_consumed - expected_alk).abs() < tolerance_meq,
-            "Alk consumed ({alk_consumed:.4}) should match expected ({expected_alk:.4}) \
-             from {no2_no3_gain:.4} mg N oxidized × {NITRIFICATION_ALK_MEQ_PER_MG_N:.6} \
-             (tolerance {tolerance_meq:.4})"
-        );
-    }
-
-    // Budget ledger should show alkalinity consumption via nitrogen_cycle stage
-    let ledger = engine.budget_ledger().expect("budget tracking enabled");
-    assert!(
-        !ledger.ticks.is_empty(),
-        "Budget ledger should have recorded ticks"
-    );
-
+    let state = engine.full_state();
+    assert!(state.water.alkalinity_meq_total < starting_alkalinity);
+    assert!((charge(state) - starting_charge).abs() < 1e-9);
     Ok(())
 }
 
@@ -511,6 +425,8 @@ fn nob_does_not_double_charge_alkalinity() -> Result<(), tank_core::SimError> {
     state.microbe.comammox_biomass_g = 0.0;
     state.filter_state.biofilter_maturity_index = 0.8;
 
+    // Set growth to zero to isolate oxidation from nitrite assimilation.
+    state.process_params.nob_growth_yield = 0.0;
     let alk_before = state.water.alkalinity_meq_total;
 
     // Run one nitrogen cycle step directly

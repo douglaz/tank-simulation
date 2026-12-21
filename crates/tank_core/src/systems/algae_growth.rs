@@ -60,6 +60,8 @@ fn step_algae(state: &mut TankState, lit_share: f64, day_share: f64, limit_co2: 
     if volume_l <= f64::EPSILON {
         return;
     }
+    let tan_before = state.water.ammonia_total_mg_n_total;
+    let nitrate_before = state.water.nitrate_mg_n_total;
     let tan_mg_n_per_l = concentrations.tan_mg_n_per_l();
     let nitrate_mg_n_per_l = concentrations.nitrate_mg_n_per_l();
     let phosphate_mg_p_per_l = concentrations.phosphate_mg_p_per_l();
@@ -327,6 +329,12 @@ fn step_algae(state: &mut TankState, lit_share: f64, day_share: f64, limit_co2: 
         (0.55 * suspended_pressure + 0.45 * periphyton_pressure).clamp(0.0, 1.0);
 
     events::emit_daily_algae_events(state, previous_nuisance_index, periphyton_capacity_g);
+    let alkalinity_delta = super::chemistry::nitrogen_uptake_alkalinity_meq(
+        tan_before - state.water.ammonia_total_mg_n_total,
+        nitrate_before - state.water.nitrate_mg_n_total,
+    );
+    state.water.alkalinity_meq_total =
+        (state.water.alkalinity_meq_total + alkalinity_delta).max(0.0);
     resolve_carbonate_state(&mut state.water, volume_l);
 }
 

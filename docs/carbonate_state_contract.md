@@ -187,6 +187,17 @@ Ownership boundary:
 - Authoritative mutators: water changes, startup materialization, nitrification, respiration/photosynthesis, and gas exchange.
 - Derived-only readers: NH3 logic, warnings/events, UI snapshots, TDS/conductivity estimates, and debugging tools.
 
+For water-column nitrogen transfers, net ammonium assimilation debits one
+equivalent per mole and nitrite or nitrate assimilation credits one.
+Ammonification, oxidation and denitrification use their respective
+stoichiometric charges. With buffer remaining, the quantity
+`alkalinity + (nitrite-N + nitrate-N − TAN-N) / 14.007` is conserved by these
+transfers, with alkalinity in meq and each N pool in mg. Producer accounting
+uses net uptake after nutrient refunds. At zero buffer the model saturates
+the alkalinity pool, and reports the carbonate solver's pH-floor residual.
+The nitrogen charge terms follow the nutrient proton-compensation
+relationship described by [Wolf-Gladrow et al. (2007)](https://www.soest.hawaii.edu/oceanography/faculty/zeebe_files/Publications/WolfGladrowMarChem07.pdf).
+
 ## Stability And Precision Expectations
 
 - Deterministic `O(1)` work per resolve. No iterative convergence tuning.

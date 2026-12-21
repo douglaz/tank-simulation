@@ -605,3 +605,9 @@ SCENARIO 8: Stocking density crash
   Medium-confidence: X/2 passed
 ============================================================
 ```
+
+The guarded 243-case startup sweep retains the routine 2,000 mg/L seven-ion
+TDS and 100 dKH plausibility ceilings. Heavy-load cases use the initial and
+refill inventories plus supplied nitrogen to bound carbonate charge and TDS.
+The six other TDS ions are bounded by water-change mixing. At the acidic
+projection boundary the bicarbonate estimate is bounded by tracked DIC.
