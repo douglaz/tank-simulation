@@ -7,6 +7,10 @@ use crate::{
 };
 
 pub fn step_dissolved_oxygen(state: &mut TankState, light_on: bool) {
+    step_dissolved_oxygen_with_exposure(state, if light_on { 1.0 } else { 0.0 });
+}
+
+pub(crate) fn step_dissolved_oxygen_with_exposure(state: &mut TankState, light_fraction: f64) {
     let volume_l = state.geometry.water_volume_l();
     if volume_l <= f64::EPSILON {
         return;
@@ -24,9 +28,14 @@ pub fn step_dissolved_oxygen(state: &mut TankState, light_on: bool) {
     } else {
         0.0
     };
-    let k_la = (state.process_params.reaeration_kla_base * state.geometry.top_exchange_factor())
-        + (state.process_params.aeration_kla_boost * aeration_intensity)
-        + filter_kla_boost;
+    // The baseline coefficient describes the 22 cm reference fill. At the
+    // same volume, exposing more surface increases passive exchange.
+    let surface_factor = 22.0 / state.geometry.mean_depth_cm();
+    let passive = state.process_params.reaeration_kla_base
+        * surface_factor
+        * state.geometry.top_exchange_factor();
+    let k_la =
+        passive + (state.process_params.aeration_kla_boost * aeration_intensity) + filter_kla_boost;
     // Cap k_la at 1.0 so the explicit Euler step cannot overshoot saturation.
     // With k_la <= 1.0, gas exchange moves DO at most 100% toward the
     // saturation target per hour, asymptotically approaching but never crossing.
@@ -36,15 +45,12 @@ pub fn step_dissolved_oxygen(state: &mut TankState, light_on: bool) {
         .process_params
         .background_bod_mg_o2_per_g_biomass_per_hour
         * respiring_biomass_g(state);
-    let photosynthetic_o2_mg = if light_on {
-        state
-            .process_params
-            .plant_photosynthesis_o2_mg_per_g_per_hour
-            * photosynthetic_biomass_g(state)
-            * state.hardware.light.intensity_index
-    } else {
-        0.0
-    };
+    let photosynthetic_o2_mg = state
+        .process_params
+        .plant_photosynthesis_o2_mg_per_g_per_hour
+        * photosynthetic_biomass_g(state)
+        * state.hardware.light.intensity_index
+        * light_fraction;
 
     state.water.dissolved_oxygen_mg_total +=
         delta_do_reaeration_mg + photosynthetic_o2_mg - background_bod_mg;

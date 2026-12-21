@@ -1,4 +1,23 @@
-use crate::types::TankState;
+use crate::types::{TankGeometry, TankState};
+
+const HOUR_SECONDS: f64 = 3600.0;
+
+pub(crate) fn heat_capacity_j_per_k(geometry: &TankGeometry) -> f64 {
+    geometry.water_volume_l() * 4186.0
+}
+
+pub(crate) fn passive_heat_transfer_j_per_k(state: &TankState) -> f64 {
+    let surface_area_m2 = state.geometry.surface_area_cm2() / 10_000.0;
+    let wall_area_m2 = state.geometry.wall_area_cm2() / 10_000.0;
+    let top_factor = state.geometry.top_exchange_factor();
+    let surface = state.process_params.k_surface_w_per_m2_k * surface_area_m2 * top_factor;
+    let walls = state.process_params.k_wall_w_per_m2_k * wall_area_m2;
+    (surface + walls) * HOUR_SECONDS
+}
+
+pub(crate) fn heater_energy_j(power_w: f64) -> f64 {
+    power_w * HOUR_SECONDS
+}
 
 /// DO saturation in mg/L from linear interpolation over the reference table:
 /// 0°C → 14.6, 10°C → 11.3, 20°C → 9.1, 30°C → 7.6
@@ -36,27 +55,13 @@ pub fn do_sat_mg_l(temp_c: f64) -> f64 {
 /// Updates `state.water.temperature_c` based on ambient temperature, heater,
 /// and tank geometry. Records heater output on `state.hardware.heater.last_output_w`.
 pub fn step_temperature(state: &mut TankState) {
-    let dt_s = 3600.0_f64;
-    let volume_l = state.geometry.water_volume_l();
-    if volume_l <= f64::EPSILON {
+    let heat_capacity_j_per_k = heat_capacity_j_per_k(&state.geometry);
+    if state.geometry.water_volume_l() <= f64::EPSILON {
         return;
     }
 
-    let heat_capacity_j_per_k = volume_l * 4186.0;
-
-    let surface_area_m2 = state.geometry.surface_area_cm2() / 10_000.0;
-    let wall_area_m2 = state.geometry.wall_area_cm2() / 10_000.0;
-    let top_factor = state.geometry.top_exchange_factor();
-
-    let k_surface = state.process_params.k_surface_w_per_m2_k;
-    let k_wall = state.process_params.k_wall_w_per_m2_k;
-
-    let ua_total_w_per_k = (k_surface * surface_area_m2 * top_factor) + (k_wall * wall_area_m2);
-
     let ambient_temp_c = state.environment.ambient_temp_c;
     let water_temp_c = state.water.temperature_c;
-
-    let q_ambient_w = ua_total_w_per_k * (ambient_temp_c - water_temp_c);
 
     // Heater: only fires when enabled and water is below setpoint - deadband/2
     let q_heater_w = if state.hardware.heater.enabled
@@ -72,14 +77,28 @@ pub fn step_temperature(state: &mut TankState) {
     // cannot push the temperature above the setpoint.  This way a hot room can
     // still warm the tank beyond the setpoint (the heater has no cooling path)
     // while the thermostat duty-cycle stops heating once the target is reached.
-    let delta_ambient_c = q_ambient_w * dt_s / heat_capacity_j_per_k;
-    state.water.temperature_c += delta_ambient_c;
+    // Integrate passive exchange over the hour; shallow tanks cannot overshoot ambient.
+    let exponent = -passive_heat_transfer_j_per_k(state) / heat_capacity_j_per_k;
+    let ambient_fraction = -exponent.exp_m1();
+    // Use the nearer endpoint so an exchange fraction rounded to 1 cannot
+    // cancel a small positive ambient temperature.
+    state.water.temperature_c = if ambient_fraction <= 0.5 {
+        water_temp_c + (ambient_temp_c - water_temp_c) * ambient_fraction
+    } else {
+        ambient_temp_c + (water_temp_c - ambient_temp_c) * exponent.exp()
+    };
 
     if q_heater_w > 0.0 {
-        let delta_heater_c = q_heater_w * dt_s / heat_capacity_j_per_k;
+        let delta_heater_c = heater_energy_j(q_heater_w) / heat_capacity_j_per_k;
         let headroom = (state.hardware.heater.setpoint_c - state.water.temperature_c).max(0.0);
         let realized_heater_c = delta_heater_c.min(headroom);
-        state.water.temperature_c += realized_heater_c;
+        // Adding the rounded headroom can round past the setpoint at
+        // the upper liquid-water limit. Preserve the passive result if warmer.
+        let upper = state
+            .water
+            .temperature_c
+            .max(state.hardware.heater.setpoint_c);
+        state.water.temperature_c = (state.water.temperature_c + realized_heater_c).min(upper);
         // Record the actually-used heater power, not the commanded watts.
         let realized_fraction = if delta_heater_c > f64::EPSILON {
             realized_heater_c / delta_heater_c

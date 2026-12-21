@@ -35,3 +35,46 @@ pub fn build_router(state: AppState) -> Router {
         .layer(CorsLayer::permissive())
         .with_state(state)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use axum::{body::Body, http::Request};
+    use tank_core::{Engine, SimSeed};
+    use tower::ServiceExt;
+
+    #[tokio::test]
+    async fn invalid_control_requests_leave_the_tank_available() {
+        let original = Engine::new(SimSeed(42));
+        let state = AppState::new(original.clone(), "test".into());
+        let router = build_router(state.clone());
+        for (path, body) in [
+            ("/actions", r#"{"Feed":{"grams":1e308}}"#),
+            ("/actions", r#"{"ChangePhotoperiod":{"hours":25}}"#),
+            ("/actions", r#"{"AddShrimp":{"count":4294967295}}"#),
+            (
+                "/actions",
+                r#"{"WaterChangePercent":{"percent":100,"source_profile_id":"missing"}}"#,
+            ),
+            (
+                "/actions",
+                r#"{"ChangeAmbientTemperature":{"target_c":101}}"#,
+            ),
+            ("/time/step", r#"{"hours":8761}"#),
+            ("/time/step", r#"{"hours":-1}"#),
+            ("/scenarios/load", r#"{"scenario_id":"missing"}"#),
+        ] {
+            let request = Request::post(path)
+                .header("content-type", "application/json")
+                .body(Body::from(body))
+                .unwrap();
+            let response = router.clone().oneshot(request).await.unwrap();
+            assert!(
+                response.status().is_client_error(),
+                "{path} {body}: {}",
+                response.status()
+            );
+        }
+        assert_eq!(*state.engine.lock().unwrap(), original);
+    }
+}

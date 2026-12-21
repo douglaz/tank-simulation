@@ -1,6 +1,6 @@
 use crate::systems::chemistry::compute_nh3_mg_l;
 use crate::types::{
-    EggCohort, EventCause, EventKind, EventSeverity, ShrimpRuntimeParams, TankState,
+    EggCohort, EventCause, EventKind, EventSeverity, ShrimpRuntimeParams, TankState, MAX_SHRIMP,
 };
 
 // ── Hourly ──────────────────────────────────────────────────────────────────
@@ -45,6 +45,10 @@ pub fn step_hourly_shrimp_stress(state: &mut TankState) {
         state.animal.hourly_heat_stress_accum += (temp - opt_max) * 0.1 / 24.0;
     }
 
+    // Below the lower tolerance shoulder, prolonged cold also adds stress.
+    let cold_limit = state.shrimp_params.optimal_temp_min_c - 4.0;
+    state.animal.hourly_cold_stress_accum += (cold_limit - temp).max(0.0) * 0.1 / 24.0;
+
     // Instability stress from stability tracker
     state.animal.hourly_instability_stress_accum +=
         state.stability_tracker.instability_index * 0.05 / 24.0;
@@ -68,10 +72,11 @@ pub fn step_daily_shrimp(state: &mut TankState) {
         return;
     }
 
-    shrimp_feeding(state, volume_l);
+    shrimp_feeding(state);
     update_condition(state, volume_l);
     update_molt_stress(state, volume_l);
     update_reproductive_readiness(state);
+    state.animal.restore_legacy_egg_cohort();
     spawning(state);
     egg_development(state);
     juvenile_recruitment(state);
@@ -116,10 +121,24 @@ pub fn update_stability_tracker(state: &mut TankState) {
 
 // ── Private helpers ─────────────────────────────────────────────────────────
 
-fn shrimp_feeding(state: &mut TankState, _volume_l: f64) {
-    let adults = state.animal.adults_count as f64;
-    let juveniles = state.animal.juveniles_count as f64;
-    let total_feeding_units = adults + juveniles * 0.3;
+fn feeding_units(state: &TankState) -> f64 {
+    f64::from(state.animal.adults_count) + f64::from(state.animal.juveniles_count) * 0.3
+}
+
+fn food_satiation(state: &TankState) -> f64 {
+    let target_food_g = feeding_units(state)
+        * state
+            .process_params
+            .shrimp_periphyton_grazing_g_per_shrimp_per_day
+        * 2.0;
+    if target_food_g <= f64::EPSILON {
+        return 0.0;
+    }
+    (state.animal.daily_food_consumed_g / target_food_g).clamp(0.0, 1.0)
+}
+
+fn shrimp_feeding(state: &mut TankState) {
+    let total_feeding_units = feeding_units(state);
     if total_feeding_units <= f64::EPSILON {
         state.animal.daily_food_consumed_g = 0.0;
         return;
@@ -142,8 +161,7 @@ fn shrimp_feeding(state: &mut TankState, _volume_l: f64) {
     let detritus_demand = total_feeding_units * rate * grazing_access_factor;
     let max_detritus = state.detritus.fine_detritus_g_total * 0.2;
     let detritus_consumed = detritus_demand.min(max_detritus).max(0.0);
-    state.detritus.fine_detritus_g_total =
-        (state.detritus.fine_detritus_g_total - detritus_consumed).max(0.0);
+    state.detritus.remove_fine_detritus(detritus_consumed);
     state.animal.daily_food_consumed_g = periph_consumed + detritus_consumed;
 }
 
@@ -158,19 +176,7 @@ fn update_condition(state: &mut TankState, volume_l: f64) {
     let mg_mg_l = state.water.magnesium_mg_total / volume_l;
     let gh_d = ((2.497 * ca_mg_l) + (4.118 * mg_mg_l)) / 17.848;
 
-    let total_feeding_units =
-        state.animal.adults_count as f64 + state.animal.juveniles_count as f64 * 0.3;
-    let target_food_g = total_feeding_units
-        * state
-            .process_params
-            .shrimp_periphyton_grazing_g_per_shrimp_per_day
-        * 2.0;
-    let food_factor = if target_food_g > f64::EPSILON {
-        let satiation = (state.animal.daily_food_consumed_g / target_food_g).clamp(0.0, 1.0);
-        0.4 + (0.6 * satiation)
-    } else {
-        1.0
-    };
+    let food_factor = 0.4 + 0.6 * food_satiation(state);
     let do_factor = (do_mg_l / 6.0).clamp(0.0, 1.0);
     // NH3 risk: condition degrades steadily, reaching zero at ~0.33 mg/L NH3
     let nh3_factor = (1.0 - nh3_mg_l * 3.0).clamp(0.0, 1.0);
@@ -185,6 +191,7 @@ fn update_condition(state: &mut TankState, volume_l: f64) {
         + state.animal.hourly_nitrite_stress_accum
         + state.animal.hourly_low_do_stress_accum
         + state.animal.hourly_heat_stress_accum
+        + state.animal.hourly_cold_stress_accum
         + state.animal.hourly_instability_stress_accum;
 
     let target = (food_factor
@@ -222,8 +229,9 @@ fn update_molt_stress(state: &mut TankState, volume_l: f64) {
         0.0
     };
 
-    let hourly_pressure =
-        state.animal.hourly_heat_stress_accum + state.animal.hourly_instability_stress_accum;
+    let hourly_pressure = state.animal.hourly_heat_stress_accum
+        + state.animal.hourly_cold_stress_accum
+        + state.animal.hourly_instability_stress_accum;
 
     let stress_pressure = (gh_stress * 0.3
         + instability_stress * 0.3
@@ -250,7 +258,8 @@ fn update_reproductive_readiness(state: &mut TankState) {
     let f_stability = (1.0 - state.stability_tracker.instability_index).clamp(0.0, 1.0);
     let f_molt = (1.0 - state.animal.molt_stress_index).clamp(0.0, 1.0);
 
-    let target = (f_temp * f_condition * f_stability * f_molt).clamp(0.0, 1.0);
+    let target =
+        (f_temp * f_condition * f_stability * f_molt * food_satiation(state)).clamp(0.0, 1.0);
 
     state.animal.reproductive_readiness_index +=
         0.1 * (target - state.animal.reproductive_readiness_index);
@@ -284,7 +293,17 @@ fn spawning(state: &mut TankState) {
     let gh_d = ((2.497 * ca_mg_l) + (4.118 * mg_mg_l)) / 17.848;
     let f_mineral = gh_mineral_factor(gh_d, params);
 
-    let p_spawn = params.base_spawn_rate * f_temp * f_condition * f_stability * f_mineral;
+    // Condition includes reserves and remains positive during starvation.
+    // Starting new clutches also requires actual intake.
+    let p_spawn = params.base_spawn_rate
+        * f_temp
+        * f_condition
+        * f_stability
+        * f_mineral
+        * food_satiation(state);
+    if p_spawn <= 0.0 {
+        return;
+    }
 
     let mut new_berried = 0u32;
     for _ in 0..eligible {
@@ -313,16 +332,7 @@ fn spawning(state: &mut TankState) {
 
 fn egg_development(state: &mut TankState) {
     if state.animal.egg_cohorts.is_empty() {
-        // Legacy path: if berried females exist without cohorts (e.g. from old save),
-        // migrate them into a single cohort using the current egg_progress_days.
-        if state.animal.berried_females_count > 0 {
-            state.animal.egg_cohorts.push(EggCohort {
-                count: state.animal.berried_females_count,
-                progress_days: state.animal.egg_progress_days,
-            });
-        } else {
-            return;
-        }
+        return;
     }
 
     let volume_l = state.geometry.water_volume_l().max(f64::EPSILON);
@@ -343,37 +353,31 @@ fn egg_development(state: &mut TankState) {
     let p_hatch =
         params.hatch_success_base * f_condition * f_oxygen * f_temp * f_stability * f_mineral;
 
-    let egg_duration = params.egg_duration_days as f64;
-    let mut total_successful = 0u32;
-    let mut total_failed = 0u32;
-    let mut resolved_berried = 0u32;
-
-    // Advance each cohort; resolve only those that have reached duration
-    let mut i = 0;
-    while i < state.animal.egg_cohorts.len() {
-        state.animal.egg_cohorts[i].progress_days += 1.0;
-
-        if state.animal.egg_cohorts[i].progress_days >= egg_duration {
-            let cohort = state.animal.egg_cohorts.remove(i);
+    let mut resolved_berried = 0;
+    state.animal.egg_cohorts.retain_mut(|cohort| {
+        cohort.progress_days += 1.0;
+        if cohort.progress_days >= f64::from(params.egg_duration_days) {
             resolved_berried += cohort.count;
-
-            for _ in 0..cohort.count {
-                if state.rng.next_f64() < p_hatch {
-                    total_successful += 1;
-                } else {
-                    total_failed += 1;
-                }
-            }
-            // Don't increment i; the next cohort shifted into position
+            false
         } else {
-            i += 1;
+            true
+        }
+    });
+    // Every resolved clutch uses the same hatch probability.
+    let mut total_successful = 0;
+    for _ in 0..resolved_berried {
+        if state.rng.next_f64() < p_hatch {
+            total_successful += 1;
         }
     }
+    let total_failed = resolved_berried - total_successful;
 
     // Successful hatches produce juveniles (~25 per clutch for Neocaridina)
     let juveniles_per_clutch = 25u32;
     if total_successful > 0 {
-        state.animal.juveniles_count += total_successful * juveniles_per_clutch;
+        let space =
+            MAX_SHRIMP.saturating_sub(state.animal.adults_count + state.animal.juveniles_count);
+        state.animal.juveniles_count += (total_successful * juveniles_per_clutch).min(space);
     }
 
     // Only resolved clutches leave berried_females_count
@@ -389,7 +393,11 @@ fn egg_development(state: &mut TankState) {
             causes.push(EventCause::LowOxygen);
         }
         if f_temp < 0.5 {
-            causes.push(EventCause::HighTemperature);
+            causes.push(if temp < params.optimal_temp_min_c {
+                EventCause::LowTemperature
+            } else {
+                EventCause::HighTemperature
+            });
         }
         if f_mineral < 0.6 {
             causes.push(EventCause::LowMinerals);
@@ -445,6 +453,7 @@ fn mortality(state: &mut TankState) {
         + state.animal.hourly_nitrite_stress_accum
         + state.animal.hourly_low_do_stress_accum
         + state.animal.hourly_heat_stress_accum
+        + state.animal.hourly_cold_stress_accum
         + (state.animal.molt_stress_index - 0.5).max(0.0)
         + (0.5 - state.animal.condition_index).max(0.0);
 
@@ -498,6 +507,8 @@ fn emit_molt_stress_warning(state: &mut TankState, volume_l: f64) {
     }
     if state.water.temperature_c > state.shrimp_params.optimal_temp_max_c {
         causes.push(EventCause::HighTemperature);
+    } else if state.animal.hourly_cold_stress_accum > 0.0 {
+        causes.push(EventCause::LowTemperature);
     }
     if causes.is_empty() {
         causes.push(EventCause::PoorCondition);
@@ -520,6 +531,7 @@ fn reset_hourly_accumulators(state: &mut TankState) {
     state.animal.hourly_nitrite_stress_accum = 0.0;
     state.animal.hourly_low_do_stress_accum = 0.0;
     state.animal.hourly_heat_stress_accum = 0.0;
+    state.animal.hourly_cold_stress_accum = 0.0;
     state.animal.hourly_instability_stress_accum = 0.0;
     state.animal.daily_food_consumed_g = 0.0;
 }

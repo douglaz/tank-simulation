@@ -48,7 +48,7 @@ pub struct ProcessParams {
     pub aob_k_tan_mg: f64,
     /// AOB half-saturation for DO (mg total).
     pub aob_k_do_mg: f64,
-    /// AOB growth yield (g biomass per mg N oxidized).
+    /// AOB growth yield (g dry biomass per mg N oxidized).
     pub aob_growth_yield: f64,
     /// AOB decay rate per hour.
     pub aob_decay_rate_per_hour: f64,
@@ -59,7 +59,7 @@ pub struct ProcessParams {
     pub nob_k_nitrite_mg: f64,
     /// NOB half-saturation for DO (mg total).
     pub nob_k_do_mg: f64,
-    /// NOB growth yield (g biomass per mg N oxidized).
+    /// NOB growth yield (g dry biomass per mg N oxidized).
     pub nob_growth_yield: f64,
     /// NOB decay rate per hour.
     pub nob_decay_rate_per_hour: f64,
@@ -70,7 +70,7 @@ pub struct ProcessParams {
     pub comammox_k_tan_mg: f64,
     /// Comammox half-saturation for DO (mg total).
     pub comammox_k_do_mg: f64,
-    /// Comammox growth yield (g biomass per mg N oxidized).
+    /// Comammox growth yield (g dry biomass per mg N oxidized).
     pub comammox_growth_yield: f64,
     /// Comammox decay rate per hour.
     pub comammox_decay_rate_per_hour: f64,
@@ -146,23 +146,27 @@ impl Default for ProcessParams {
             decomposer_growth_yield: 0.3,
             decomposer_decay_rate_per_hour: 0.002,
 
-            aob_vmax_mg_n_per_g_per_hour: 1.5,
+            // Fitted Vmax in mg N/(g active dry biomass h), guided by
+            // Blackburne et al. (2007). AOB/NOB yields use Liu and Wang (2012).
+            aob_vmax_mg_n_per_g_per_hour: 300.0,
             aob_k_tan_mg: 0.5,
             aob_k_do_mg: 1.0,
-            aob_growth_yield: 0.05,
+            aob_growth_yield: 0.00018,
             aob_decay_rate_per_hour: 0.003,
 
-            nob_vmax_mg_n_per_g_per_hour: 1.2,
+            nob_vmax_mg_n_per_g_per_hour: 480.0,
             nob_k_nitrite_mg: 0.3,
             nob_k_do_mg: 1.0,
-            nob_growth_yield: 0.04,
-            nob_decay_rate_per_hour: 0.003,
+            nob_growth_yield: 0.00006,
+            nob_decay_rate_per_hour: 0.0015,
 
+            // Fitted rate ratio and provisional dry-biomass yield. The TAN
+            // half-saturation in mg total uses Kits et al. (2017) at nano volume.
             comammox_vmax_fraction: 0.4,
-            comammox_k_tan_mg: 0.8,
+            comammox_k_tan_mg: 0.15,
             comammox_k_do_mg: 1.5,
-            comammox_growth_yield: 0.03,
-            comammox_decay_rate_per_hour: 0.004,
+            comammox_growth_yield: 0.00010,
+            comammox_decay_rate_per_hour: 0.002,
 
             o2_per_mg_n_nitrified: 4.57,
             alkalinity_meq_per_mg_n_nitrified: 0.1428,

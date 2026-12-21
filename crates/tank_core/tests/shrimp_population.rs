@@ -32,9 +32,9 @@ fn shrimp_test_state(seed: SimSeed) -> TankState {
     state.algae.periphyton_biomass_g = 5.0;
 
     state.microbe.decomposer_biomass_g = 0.1;
-    state.microbe.ammonia_oxidizer_biomass_g = 0.8;
-    state.microbe.nitrite_oxidizer_biomass_g = 0.5;
-    state.microbe.comammox_biomass_g = 0.15;
+    state.microbe.ammonia_oxidizer_biomass_g = 0.004;
+    state.microbe.nitrite_oxidizer_biomass_g = 0.00125;
+    state.microbe.comammox_biomass_g = 0.00075;
     state.filter_state.biofilter_maturity_index = 1.0;
 
     state.hardware.aeration.enabled = true;
@@ -104,24 +104,20 @@ fn spawning_creates_berried_females() -> Result<(), SimError> {
 
 #[test]
 fn hatch_produces_juveniles() -> Result<(), SimError> {
-    let mut engine = Engine::from_parts(shrimp_test_state(SimSeed(7100)), vec![]);
+    let mut state = shrimp_test_state(SimSeed(7100));
+    state.animal.berried_females_count = 3;
+    state.animal.egg_progress_days = 20.0;
+    state.animal.egg_cohorts = vec![EggCohort {
+        count: 3,
+        progress_days: 20.0,
+    }];
 
-    // Run for 60 days - enough for spawning + egg development (21 days) + hatching
-    for _ in 0..60 {
-        engine.apply_action(PlayerAction::Feed { grams: 0.1 })?;
-        engine.step_hours(24)?;
-    }
+    let mut engine = Engine::from_parts(state, vec![]);
+    engine.step_hours(24)?;
 
-    let snap = engine.snapshot();
-    // In good conditions over 60 days, at least some juveniles should appear
-    // (10 adults, 21-day egg cycle, good conditions)
-    assert!(
-        snap.juveniles_count > 0 || snap.adult_shrimp_count > 10,
-        "After 60 days in good conditions, population should have grown. \
-         Adults: {}, Juveniles: {}",
-        snap.adult_shrimp_count,
-        snap.juveniles_count
-    );
+    let state = engine.full_state();
+    assert!(state.animal.juveniles_count > 0);
+    assert!(state.animal.egg_cohorts.is_empty());
 
     Ok(())
 }
@@ -240,6 +236,11 @@ fn shrimp_removal_validation() -> Result<(), SimError> {
     state.animal.adults_count = 5;
     state.animal.berried_females_count = 2;
 
+    state.animal.egg_cohorts.push(EggCohort {
+        count: 2,
+        progress_days: 0.0,
+    });
+
     let mut engine = Engine::from_parts(state, vec![]);
 
     // Try to remove more than available
@@ -322,4 +323,45 @@ fn population_fields_never_negative() -> Result<(), SimError> {
     assert!(state.animal.berried_females_count <= state.animal.adults_count);
 
     Ok(())
+}
+
+#[test]
+fn sustained_cold_reduces_survival_and_resumes_midday() {
+    let mut state = shrimp_test_state(SimSeed(42));
+    state.animal.adults_count = 100;
+    state.environment.ambient_temp_c = 8.0;
+    state.water.temperature_c = 8.0;
+    state.hardware.heater.enabled = false;
+    state.shrimp_params.base_spawn_rate = 0.0;
+    state.process_params.shrimp_base_mortality_per_day = 0.0;
+    state.process_params.shrimp_condition_smoothing = 0.0;
+    let mut cold = Engine::from_parts(state.clone(), vec![]);
+    state.environment.ambient_temp_c = 24.0;
+    state.water.temperature_c = 24.0;
+    let mut temperate = Engine::from_parts(state, vec![]);
+
+    cold.step_hours(12).unwrap();
+    let save = tank_core::SaveFile::from_engine(&cold)
+        .to_json_pretty()
+        .unwrap();
+    let mut resumed = tank_core::SaveFile::from_json(&save)
+        .unwrap()
+        .into_engine()
+        .unwrap();
+    cold.step_hours(14 * 24).unwrap();
+    resumed.step_hours(14 * 24).unwrap();
+    temperate.step_hours(14 * 24 + 12).unwrap();
+    assert_eq!(cold, resumed);
+    assert!(cold.snapshot().adult_shrimp_count + 20 < temperate.snapshot().adult_shrimp_count);
+}
+
+#[test]
+fn shrimp_need_food_to_spawn_even_with_good_initial_condition() {
+    let mut state = shrimp_test_state(SimSeed(42));
+    state.animal.adults_count = 50;
+    state.algae.periphyton_biomass_g = 0.0;
+    state.shrimp_params.base_spawn_rate = 1.0;
+    tank_core::systems::shrimp::step_daily_shrimp(&mut state);
+    assert_eq!(state.animal.berried_females_count, 0);
+    assert!(state.animal.egg_cohorts.is_empty());
 }
