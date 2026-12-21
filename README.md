@@ -49,6 +49,9 @@ tank and sends it to the server as a save when you start the simulation.
 cargo run -p tank_tui -- http://127.0.0.1:3000
 ```
 
+Run reproducible seed and parameter studies with the
+[experiment runner](docs/EXPERIMENTS.md).
+
 ## Documentation
 
 - [HTTP API, controls and save compatibility](docs/API.md)
