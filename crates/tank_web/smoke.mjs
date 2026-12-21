@@ -217,7 +217,7 @@ async function journey(width, height) {
     await click(queued, "History");
     let history = await screenshot("history", ["Nitrogen", "Download JSON"]);
     assert.equal(Boolean(find(history, "Queue action")), !mobile, `${size}: misplaced care controls`);
-    const chart = mobile ? "Shrimp count" : "Nitrogen";
+    const chart = mobile ? "Shrimp" : "Nitrogen";
     if (mobile) {
         history = await screenshot("history-scroll", [chart, "Download JSON"], true);
     }
