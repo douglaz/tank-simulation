@@ -1,6 +1,70 @@
-I reviewed the project statically and wrote up a fuller note here: [aquarium_sim_review_vnext.md](aquarium_sim_review_vnext.md)
+# Scientific scope and current contracts
 
-Top line: this is already a strong **v0.1 foundation**. The crate layout is good, the sim is clearly engine-first instead of UI-first, and you already have meaningful regression coverage around cycling, oxygen, shrimp population, substrate effects, water changes, ambient temperature, and tank-size thermal behavior. The biggest gaps are not architectural — they are in the **scientific core**.
+The simulator represents a well-mixed, freshwater planted aquarium with
+habitat-specific biomass and a seeded hourly simulation clock. Phase B
+closes the phosphorus inventory and revises tissue composition, hypoxic
+assimilation, reproduction and the carbonate boundary.
+
+## Material and oxygen accounting
+
+Nitrogen and carbon are budgeted over both inorganic and organic stores.
+Phosphate is measured as elemental phosphorus, and phosphorus also enters
+the modeled feed, producer tissue, microbes and wet shrimp biomass. It
+travels with detritus and reserves, mineralizes as phosphate, and leaves
+through documented exports. Potassium is tracked as a water and source-water
+ion and contributes to the major-ion estimates. The guard accounts for N,
+C and P independently after known boundary flows. Dissolved O₂ reconciles
+gross gas exchange, photosynthesis and consumption. These are bookkeeping
+guarantees within the tracked model.
+
+Plant biomass uses dry composition of 28 mg N, about 432 mg C and 4 mg P
+per gram. The 18:1 molar C:N converts to 0.06479 mg N per mg C. Algae,
+microbes and shrimp have their own tissue coefficients, and feed P is set
+per modeled feed gram. Oxygen availability limits the fraction of a meal
+that can be assimilated. The remaining material routes to detritus.
+Microfauna population remains an index with an explicit organic reserve.
+See the [mass-flow map](MASS_FLOW.md), [routing contract](ROUTING.md) and
+[parameter provenance](PROVENANCE_STATUS.md).
+
+## Carbonate chemistry and reproduction
+
+The hourly respiration and photosynthesis DIC rates are live in the default
+process preset, at 0.01875 and 0.075 mg C per biomass gram per hour. The
+hourly chemistry budget records the resulting carbon terms along with
+atmospheric CO₂ exchange. A quadratic solve uses DIC and carbonate
+alkalinity with temperature-corrected pKa1 and fixed pKa2. The upper pH 9.0
+boundary projects species from alkalinity and reports the signed implied
+DIC difference without rewriting either total. The contract gives the
+approximation's temperature and pH limitations.
+[Carbonate state contract](carbonate_state_contract.md).
+
+Adult condition contributes to spawning readiness. Both readiness and hatch
+use the smallest normalized factor from their applicable inputs. Existing
+eggs depend on direct incubation conditions and each successful hatch needs
+adult reserve N/C/P to fund the fixed clutch size. The comparison with a
+geometric mean and the observed effects on the cool and warm calibration
+arms are recorded in the [W5 evidence](traces/v0.7_phase_b/W5/changes.md).
+
+## Verification and limitations
+
+The default calibration suite checks eight directional scenarios. The
+reports preserve seeds, measurement bounds and changes that exceed the
+Phase A comparison rule. These tests exercise plausibility and numerical
+behavior. Field data would be needed for predictive rates or
+species-specific treatment of nutrient, oxygen and temperature limits.
+The model does not include activity corrections, noncarbonate buffers,
+explicit DOP kinetics, microfauna maintenance metabolism or potassium and
+iron colimitation.
+[Validation scenarios](validation_scenarios.md).
+[Phase B reports](traces/v0.7_phase_b).
+
+## Historical review of the v0.1 foundation
+
+The remainder records the pre-upgrade findings and recommendations. Its
+present-tense statements describe the old checkout reviewed in March 2026.
+Current behavior is defined above and in the linked contracts.
+[Aquarium simulation review](aquarium_sim_review_vnext.md).
+[Architecture](ARCHITECTURE.md).
 
 What is already solid
 
@@ -12,19 +76,13 @@ The project also correctly treats geometry and ambient temperature as real simul
 
 The main issues I found
 
-1. **Several core kinetics use total mass, not concentration.**
+1. **Legacy kinetics field names still look total-based even after the concentration refactor.**
 
 This is the biggest scientific problem right now.
 
-In `crates/tank_core/src/systems/plant_growth.rs:36-57`, `algae_growth.rs:31-38`, and `nitrogen_cycle.rs:76-93, 137-180, 214-219`, your Monod / half-saturation terms are fed with **tank totals** like `ammonia_total_mg_n_total`, `dissolved_organic_carbon_mg_c_total`, and `nitrate_mg_n_total`. The corresponding parameters are also named as totals, for example `plant_half_saturation_n_mg_total`, `algae_half_saturation_n_mg_total`, `decomposer_k_doc_mg`, `aob_k_tan_mg`, and `aob_k_do_mg`.
+`crates/tank_core/src/systems/plant_growth.rs`, `algae_growth.rs`, and `nitrogen_cycle.rs` now read canonical concentration helpers for water-column Monod and half-saturation math, so same concentration no longer gets a different limitation factor purely because the tank is larger. To preserve existing tuning near the historical default tank, those legacy preset values are normalized against a 20 L reference water volume. The remaining issue is naming: parameters such as `plant_half_saturation_n_mg_total`, `algae_half_saturation_n_mg_total`, `decomposer_k_doc_mg`, `aob_k_tan_mg`, and `aob_k_do_mg` still carry legacy suffixes that read like totals even though the runtime treats them as reference-volume-normalized concentration-scale values.
 
-That creates nonphysical tank-size behavior. Same concentration, same husbandry, different volume should not change the biological saturation term by itself. Right now it does. A concrete example from your defaults:
-
-* with **1 mg/L N** available, `plant_half_saturation_n_mg_total = 8`
-* in a **10 L** tank, the factor is `10 / (10 + 8) = 0.56`
-* in a **100 L** tank, the factor is `100 / (100 + 8) = 0.93`
-
-So a larger tank with the same nutrient concentration appears much less nutrient-limited purely because it contains more absolute milligrams. The same issue exists for DOC mineralization and some nitrifier DO/TAN terms.
+That specific tank-size artifact is now resolved for the water column, but the rename debt is still important because the current field ids invite future contributors to wire totals back in by mistake.
 
 This should be fixed before adding more species or more features.
 
@@ -148,7 +206,7 @@ Focus on getting the math model right before expanding content.
 
 Build goals:
 
-* convert Monod / half-saturation terms to **mg/L** or **mg/cm²** depending on process
+* finish renaming the remaining legacy Monod / half-saturation field ids so their names match the now-concentration-based runtime
 * add helper methods for concentration and areal density
 * introduce unit-safe newtypes or at least stricter field naming
 * add explicit shrimp ingestion -> assimilation -> excretion -> feces
@@ -164,10 +222,10 @@ After conservation is fixed, do chemistry.
 
 Build goals:
 
-* explicit CO2(aq), HCO3-, CO3-- state
-* compute pH from carbonate equilibrium instead of the current shortcut
-* link aeration and surface exchange to **both** O2 and CO2
-* add source-water pH or pCO2/equilibrium target
+* keep `dissolved_inorganic_carbon_mg_c_total` and `alkalinity_meq_total` as canonical state, and derive `CO2(aq)`, `HCO3-`, `CO3--`, and `pH` each chemistry resolve as defined in [carbonate_state_contract.md](carbonate_state_contract.md)
+* replace the current log-linear pH shortcut with the approved first-pass analytical solve: temperature-corrected `pKa1`, fixed first-pass `pKa2`, no Newton iteration in the freshwater target envelope
+* link aeration and surface exchange to **both** O2 and DIC/CO2 as a follow-on that feeds the same carbonate resolve step
+* treat source-water `pH` or atmospheric `pCO2` targets as later extensions rather than a second authoritative pH state
 * optionally add CO2 injection hardware later
 
 That will let you get real day/night pH drift, aeration-driven CO2 stripping, and more believable plant/algae dynamics. ([USGS][3])
@@ -196,12 +254,12 @@ That is also where denitrification belongs: not “everywhere nitrate sometimes 
 
 ### v0.5 — shrimp realism
 
-Only after the chemistry and ecology core is stable.
+Only after the chemistry and ecology core is stable. The prescriptive state-model contract for the stage-structured shrimp redesign now lives in [shrimp_state_contract.md](shrimp_state_contract.md).
 
 Build goals:
 
-* stage / size structure,
-* mineral budget for molt success,
+* stage / size structure (juvenile, sub-adult, adult with per-stage reserve and condition — see [shrimp_state_contract.md](shrimp_state_contract.md)),
+* mineral budget for molt success (extension point defined in the state contract),
 * density and sex-ratio effects,
 * osmotic stress hooks,
 * chloride-modulated nitrite hazard,
@@ -222,7 +280,7 @@ The first five tickets I would actually implement next
    Shrimp grazing must return mass into the system as feces, TAN, and respiration.
 
 5. **Replace the pH shortcut**
-   Add explicit carbonate state and CO2 exchange before tuning anything else.
+   Implement `tanksim-6e5.4.2` against [carbonate_state_contract.md](carbonate_state_contract.md), then layer CO2 exchange onto that same contract before tuning chemistry further.
 
 My overall recommendation
 

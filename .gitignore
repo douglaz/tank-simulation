@@ -4,3 +4,6 @@
 .bv/
 
 .ralph/
+/.ralph-burning/
+/rust_out
+/artifacts/

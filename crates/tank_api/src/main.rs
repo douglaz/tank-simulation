@@ -1,5 +1,6 @@
 mod error;
 mod handlers;
+mod json_body;
 mod routes;
 mod state;
 
@@ -26,7 +27,7 @@ async fn main() {
         .unwrap_or_else(|e| panic!("failed to load scenario `{scenario_id}`: {e}"));
 
     let engine = Engine::from_parts(tank_state, vec![]);
-    let app_state = AppState::new(engine).expect("startup tank must fit the save limit");
+    let app_state = AppState::new(engine).unwrap_or_else(|error| panic!("{}", error.error));
 
     let router = routes::build_router(app_state);
 

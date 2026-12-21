@@ -4,8 +4,7 @@ version = "0.1.0"
 edition = "2021"
 
 [dependencies]
-tank_core = { path = "../tank_core" }
 serde = { version = "1", features = ["derive"] }
+tank_core = { path = "../tank_core" }
 thiserror = "1"
 toml = "0.8"
-

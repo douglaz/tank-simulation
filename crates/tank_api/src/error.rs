@@ -24,15 +24,24 @@ impl ApiError {
 
 impl IntoResponse for ApiError {
     fn into_response(self) -> Response {
-        (self.status, Json(self)).into_response()
+        (self.status, Json(ApiErrorBody { error: self.error })).into_response()
     }
+}
+
+#[derive(Serialize)]
+struct ApiErrorBody {
+    error: String,
 }
 
 impl From<SimError> for ApiError {
     fn from(err: SimError) -> Self {
         let status = match &err {
-            SimError::InvariantViolation { .. } => StatusCode::INTERNAL_SERVER_ERROR,
-            SimError::Serialization(_) => StatusCode::INTERNAL_SERVER_ERROR,
+            SimError::InvariantViolation { .. } | SimError::OrderingViolation { .. } => {
+                StatusCode::INTERNAL_SERVER_ERROR
+            }
+            SimError::Serialization(_) | SimError::BudgetImbalance { .. } => {
+                StatusCode::INTERNAL_SERVER_ERROR
+            }
             _ => StatusCode::BAD_REQUEST,
         };
         Self {
