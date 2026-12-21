@@ -31,11 +31,14 @@ longer than the slice. Stop a step or pause playback to keep the hours already
 completed. Batches advance through any remaining hours at the simulation's
 clock limit. Care actions are queued for the next simulated hour.
 History gets coarser as the tank ages and always includes the current reading.
+The slowest single hour in release Wasm took 5.7 ms in Chromium across
+360-day runs of all three presets, each with and without daily care.
 
 Download JSON to keep the tank, its seed, and any queued care actions. Load
 JSON accepts the [existing save format and migrations](API.md#save-compatibility).
 The browser reads saves up to 1 MiB and downloads compact JSON within the same
-limit. It shows an error if the tank's compact save exceeds that limit.
+limit. The largest compact save measured in the 360-day runs was 44,349 bytes.
+The browser shows an error if the tank's compact save exceeds the limit.
 The tank lives in the current tab, so download a save before closing or
 reloading the page. Chart history starts from the loaded tank's clock.
 
