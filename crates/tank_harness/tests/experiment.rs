@@ -126,7 +126,7 @@ size_scale = 1.363929566919781
 name = "stocking"
 kind = "sensitivity"
 parameters = ["fill_ratio"]
-percent = [-10.00000000000001]
+percent = [-10.00000000000001, -10]
 
 [[metrics]]
 metric = "final_adult_shrimp_count"
@@ -152,8 +152,12 @@ metric = "final_adult_shrimp_count"
     ] {
         assert_eq!(value.as_f64(), Some(exact));
     }
-    assert!(fs::read_to_string(out.join("report.md"))
-        .unwrap()
-        .contains("`fill_ratio=0.9`"));
+    // Both variants would shorten to 0.9, so each keeps its exact value.
+    let report = fs::read_to_string(out.join("report.md")).unwrap();
+    assert!(
+        report.contains(&format!("`fill_ratio={exact}`")),
+        "{report}"
+    );
+    assert!(report.contains("`fill_ratio=0.9`"), "{report}");
     fs::remove_dir_all(root).unwrap();
 }
