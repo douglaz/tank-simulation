@@ -134,7 +134,7 @@ hatch. Microfauna reserve has no independent decay or maintenance debit.
 | `TrimPlantsAndLeaveCuttings { fraction }` | Move the removed plant tissue to fine detritus. |
 | `TrimPlantsAndRemove { fraction }` | Export the removed plant tissue. |
 | `SiphonDetritus { fraction }` | Export the selected fraction of coarse particulates and fine detritus. |
-| `CleanFilter { intensity }` | Improve cleanliness, reduce microbial biomass and recycle the removed N/C/P in tank water. |
+| `CleanFilter { intensity }` | With an enabled filter and nonzero intensity, improve cleanliness, reduce microbial biomass and return the removed N/C/P to DOC, DON and phosphate. |
 | `WaterChangePercent { percent, source_profile_id }` | Export the removed volume's proportion of dissolved pools and suspended algae; import dissolved material from the selected source profile. |
 | `AddShrimp { count }` | Import adult body composition at the adult wet mass. Any reserve displaced from an empty stage becomes fine detritus. |
 | `RemoveShrimp { count }` | Export adult bodies and their proportional reserve. |
