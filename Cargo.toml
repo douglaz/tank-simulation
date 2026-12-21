@@ -6,6 +6,7 @@ members = [
     "crates/tank_scenarios",
     "crates/tank_api",
     "crates/tank_harness",
+    "crates/tank_web",
 ]
 resolver = "2"
 
