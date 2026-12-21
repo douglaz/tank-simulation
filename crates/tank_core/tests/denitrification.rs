@@ -605,22 +605,9 @@ fn test_denitrification_reduces_nitrate_accumulation() -> Result<(), Box<dyn std
     assert!(final_with.water.nitrate_mg_n_total < final_without.water.nitrate_mg_n_total);
     let no3_with = final_with.nitrate_mg_n_per_l();
     let no3_without = final_without.nitrate_mg_n_per_l();
-    let retained_with = total_nitrogen_mg(&final_with) - final_with.cumulative_n2_export_mg_n;
-    let retained_without =
-        total_nitrogen_mg(&final_without) - final_without.cumulative_n2_export_mg_n;
     let export_with = final_with.cumulative_n2_export_mg_n;
     let export_without = final_without.cumulative_n2_export_mg_n;
 
-    assert!(
-        retained_with < retained_without,
-        "Active denitrification should finish with lower retained nitrogen: \
-         with_denit={retained_with:.4} mg, without_denit={retained_without:.4} mg"
-    );
-
-    assert!(
-        export_with > 0.01,
-        "Active denitrification should accumulate measurable N₂ export: {export_with}"
-    );
     assert!(
         export_with > export_without + 0.01,
         "Active denitrification should export more N₂ than the oxic control: \

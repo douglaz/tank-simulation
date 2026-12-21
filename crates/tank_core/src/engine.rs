@@ -713,20 +713,10 @@ impl Engine {
                 let oxygen_kla = stage_trace
                     .is_enabled()
                     .then(|| systems::dissolved_oxygen::compute_o2_kla(&engine.state));
-                let delta = if tracking {
-                    Some(
-                        systems::dissolved_oxygen::dissolved_oxygen_budget_with_exposure(
-                            &mut engine.state,
-                            light_fraction,
-                        ),
-                    )
-                } else {
-                    systems::dissolved_oxygen::step_dissolved_oxygen_with_exposure(
-                        &mut engine.state,
-                        light_fraction,
-                    );
-                    None
-                };
+                let delta = systems::dissolved_oxygen::dissolved_oxygen_budget_with_exposure(
+                    &mut engine.state,
+                    light_fraction,
+                );
                 if let Some(oxygen_kla) = oxygen_kla {
                     stage_trace.note(format!("dissolved_oxygen.light_on={light_on}"));
                     stage_trace.note(format!(
@@ -739,7 +729,7 @@ impl Engine {
                         engine.state.water.dissolved_oxygen_mg_total
                     ));
                 }
-                ((), delta)
+                ((), tracking.then_some(delta))
             },
         );
 

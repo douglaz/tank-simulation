@@ -137,7 +137,7 @@ pub(crate) fn step_nitrogen_cycle_with_substeps(
     // fixed until their next scheduled refresh. Report a single hourly flux.
     let dt_h = 1.0 / substeps as f64;
 
-    let mut pp = state.process_params.clone();
+    let pp = state.process_params.clone();
     // Particle parameters are hourly fractions. Compound the retained
     // fraction after trapping, including the zero and complete transfer limits.
     let fraction = |f: f64| {
@@ -153,20 +153,9 @@ pub(crate) fn step_nitrogen_cycle_with_substeps(
     let leach = fraction(pp.feed_leach_rate_per_hour * trapping_factor);
     let dissolve = fraction(pp.fine_detritus_dissolution_rate_per_hour);
 
-    // Kinetic maxima and decay rates scale with elapsed time. Comammox
-    // inherits the AOB time scale through its dimensionless multiplier.
-    pp.decomposer_vmax_per_hour *= dt_h;
-    pp.aob_vmax_mg_n_per_g_per_hour *= dt_h;
-    pp.nob_vmax_mg_n_per_g_per_hour *= dt_h;
-    pp.denitrification_vmax_mg_n_per_l_per_hour *= dt_h;
-    pp.decomposer_decay_rate_per_hour *= dt_h;
-    pp.aob_decay_rate_per_hour *= dt_h;
-    pp.nob_decay_rate_per_hour *= dt_h;
-    pp.comammox_decay_rate_per_hour *= dt_h;
-
     let mut output = NitrogenCycleOutput::default();
     for _ in 0..substeps {
-        nitrogen_substep(state, &pp, volume_l, leach, dissolve, &mut output);
+        nitrogen_substep(state, &pp, volume_l, dt_h, leach, dissolve, &mut output);
     }
     output
 }
@@ -175,11 +164,13 @@ fn nitrogen_substep(
     state: &mut TankState,
     pp: &ProcessParams,
     volume_l: f64,
+    dt_h: f64,
     leach_rate: f64,
     diss_rate: f64,
     output: &mut NitrogenCycleOutput,
 ) {
     let n_to_c = crate::MICROBE_N_TO_C_RATIO;
+    let substep_rate = |rate_per_hour| safe_rate(rate_per_hour * dt_h);
 
     // ---- 1. Feed leaching: particulate -> fine detritus ----
     let leached = state
@@ -227,7 +218,7 @@ fn nitrogen_substep(
     // Microfauna modestly improve mineralization efficiency.
     let microfauna_boost =
         1.0 + pp.microfauna_mineralization_boost * state.microfauna.population_index;
-    let decomp_vmax = safe_rate(pp.decomposer_vmax_per_hour) * microfauna_boost;
+    let decomp_vmax = substep_rate(pp.decomposer_vmax_per_hour) * microfauna_boost;
 
     // Compute per-habitat effective decomposer activity (biomass × local
     // oxygen modifier). Habitats with higher O2 exposure have more active
@@ -316,7 +307,7 @@ fn nitrogen_substep(
         doc_consumed_mg - live_biomass_carbon_mg(decomp_growth, n_to_c),
         "decomposer DOC remineralization",
     );
-    let decomp_decay = safe_rate(pp.decomposer_decay_rate_per_hour) * decomposer_biomass;
+    let decomp_decay = substep_rate(pp.decomposer_decay_rate_per_hour) * decomposer_biomass;
 
     // Distribute growth back to per-habitat pools proportionally to each
     // habitat's effective contribution. Decay is then removed using the same
@@ -399,7 +390,7 @@ fn nitrogen_substep(
             aob_k_do_mg_per_l,
         );
     let aob_potential = monod_rate(
-        safe_rate(pp.aob_vmax_mg_n_per_g_per_hour) * env.flow_factor,
+        substep_rate(pp.aob_vmax_mg_n_per_g_per_hour) * env.flow_factor,
         state.microbe.ammonia_oxidizer_biomass_g,
         aob_env_factor,
         state.water.tan_mg_n_per_l(volume_l),
@@ -446,7 +437,8 @@ fn nitrogen_substep(
 
     // 4b. Comammox: TAN -> nitrate directly (lower vmax)
     let comammox_vmax =
-        safe_rate(pp.aob_vmax_mg_n_per_g_per_hour * pp.comammox_vmax_fraction) * env.flow_factor;
+        safe_rate((pp.aob_vmax_mg_n_per_g_per_hour * dt_h) * pp.comammox_vmax_fraction)
+            * env.flow_factor;
     let comammox_env_factor = combined_env
         * env.f_temp
         * env.f_ph
@@ -517,7 +509,7 @@ fn nitrogen_substep(
             nob_k_do_mg_per_l,
         );
     let nob_potential = monod_rate(
-        safe_rate(pp.nob_vmax_mg_n_per_g_per_hour) * env.flow_factor,
+        substep_rate(pp.nob_vmax_mg_n_per_g_per_hour) * env.flow_factor,
         state.microbe.nitrite_oxidizer_biomass_g,
         nob_env_factor,
         state.water.nitrite_mg_n_per_l(volume_l),
@@ -561,19 +553,19 @@ fn nitrogen_substep(
     let tan_oxidized_mg = aob_step.oxidized_n_mg + comammox_step.oxidized_n_mg;
 
     let aob_decay =
-        safe_rate(pp.aob_decay_rate_per_hour) * state.microbe.ammonia_oxidizer_biomass_g;
+        substep_rate(pp.aob_decay_rate_per_hour) * state.microbe.ammonia_oxidizer_biomass_g;
     route_live_biomass_to_dissolved_organics(state, aob_decay);
     state.microbe.ammonia_oxidizer_biomass_g =
         (state.microbe.ammonia_oxidizer_biomass_g + aob_step.growth_g - aob_decay).max(0.0);
 
     let nob_decay =
-        safe_rate(pp.nob_decay_rate_per_hour) * state.microbe.nitrite_oxidizer_biomass_g;
+        substep_rate(pp.nob_decay_rate_per_hour) * state.microbe.nitrite_oxidizer_biomass_g;
     route_live_biomass_to_dissolved_organics(state, nob_decay);
     state.microbe.nitrite_oxidizer_biomass_g =
         (state.microbe.nitrite_oxidizer_biomass_g + nob_step.growth_g - nob_decay).max(0.0);
 
     let comammox_decay =
-        safe_rate(pp.comammox_decay_rate_per_hour) * state.microbe.comammox_biomass_g;
+        substep_rate(pp.comammox_decay_rate_per_hour) * state.microbe.comammox_biomass_g;
     route_live_biomass_to_dissolved_organics(state, comammox_decay);
     state.microbe.comammox_biomass_g =
         (state.microbe.comammox_biomass_g + comammox_step.growth_g - comammox_decay).max(0.0);
@@ -608,7 +600,7 @@ fn nitrogen_substep(
         let monod_doc_denit = monod_factor(doc_pore_mg_c_per_l, k_doc);
 
         let activity = state.microbe.denitrifier_activity_index.clamp(0.0, 1.0);
-        let denitrification_vmax = safe_rate(pp.denitrification_vmax_mg_n_per_l_per_hour);
+        let denitrification_vmax = substep_rate(pp.denitrification_vmax_mg_n_per_l_per_hour);
 
         // rate = vmax × activity × monod(NO₃) × monod(DOC) × volume × f_temp
         let potential_mg_n = denitrification_vmax

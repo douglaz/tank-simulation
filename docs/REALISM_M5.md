@@ -16,7 +16,7 @@ alone cannot establish a missing mechanism.
 | Rank and candidate | S | E | V | C | R | Decision and evidence |
 |---|---|---|---|---|---|---|
 | 1. Rapid O₂ transfer | 3 | 3 | 3 | 1 | 2 | Fix. A known analytical solution [1] separates aerators that the hourly cap treats identically. |
-| 2. Within-hour nitrogen cascade | 3 | 3 | 3 | 2 | 2 | Fix. Refining only nitrogen changes which week first crosses the nitrite threshold. |
+| 2. Within-hour nitrogen cascade | 3 | 3 | 3 | 2 | 2 | Fix. Refining only nitrogen shifts the first downward crossing of the nitrite threshold. |
 | 3. Rapid CO₂ transfer | 2 | 2 | 3 | 2 | 3 | Stop. A trial with the molecular deficit closed exponentially loses a passing calibration field. Buffering changes the free fraction during exchange. |
 | 4. Free CO₂ versus bicarbonate uptake | 3 | 2 | 3 | 2 | 3 | Wait. Plant carbon use varies by community [2]. Final plants span 5.81–9.40 g across RO-like and hard water. Both ionic composition and DIC vary. No source found to assign uptake rates to these two guilds. |
 | 5. Carbonate activity and organic acids | 3 | 1 | 3 | 3 | 3 | Wait. The same waters span pH ranges 1.873 and 1.284. No source found quantifying the error for these ion mixtures or the titratable fraction of DOC. |
@@ -180,7 +180,7 @@ includes the ensuing hour of reactions.
 | 4 | 0.098391 | 0.085367 | 0.110229 | 0.095275 |
 | 8 | 0.097860 | 0.084909 | 0.111177 | 0.096061 |
 
-All readings are in mg N/L. Nitrite rises above 0.1 again after day 56.04
+Concentrations are in mg N/L. Nitrite rises above 0.1 again after day 56.04
 in both refined runs. The runner records the first downward crossing.
 The five-to-nine-week window checks that crossing under this schedule
 across all 48 runs. It is a regression check for the modeled response
@@ -218,9 +218,9 @@ Across all 196 runs the worst absolute hourly residual falls from
 
 The 1e−6 mg guard and charge stoichiometry are unchanged. The alkalinity
 tests reconcile net oxidation and assimilation over the hour. Denitrification
-tests now compare retained N separately from the ledger including exported
-N₂. Comparing inclusive totals by strict inequality previously tested
-rounding. Other fixture updates compound decay and staged leaching, match
+tests check equal starting inventories, conservation including exported N₂,
+greater N₂ export from the active bed and lower final nitrate mass. These
+checks establish lower retained nitrogen without a separate comparison. Other fixture updates compound decay and staged leaching, match
 biomass per liter as DOC depletes, compare a zero exchange against a
 simultaneous control and isolate light, carbonate and nitrite oxidation
 from same-hour ammonification. Calibration bounds and tolerances stay fixed.
