@@ -23,6 +23,14 @@ A recent browser with WebAssembly and WebGL is required. The simulation runs
 in the page and uses the same engine as the terminal interface. The static
 files are the only hosting requirement.
 
+## Keyboard and spoken controls
+
+Tab to **Speak tank controls** above the simulation and turn it on with
+Space. Tab into the simulation, then use Tab or Shift+Tab to move between
+controls and Enter or Space to activate buttons. The page uses your browser's
+speech synthesis to announce the focused controls. Activate **Speech settings**
+inside the simulation to return focus to the checkbox.
+
 ## Time, care and saves
 
 Step 1 hour, 1 day or 7 days, or press Play and choose a speed. Each frame
