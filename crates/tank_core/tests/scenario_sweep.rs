@@ -46,43 +46,26 @@ fn seeded_extreme_actions_preserve_chemistry_and_replay() {
             let fraction = if hour < 12 { 1.0 } else { random.next_f64() };
             let state = engine.full_state();
             let animal = &state.animal;
+            #[rustfmt::skip]
             let action = match pick {
-                0 => Feed {
-                    grams: 100.0 * fraction,
-                },
+                0 => Feed { grams: 100.0 * fraction },
                 1 | 2 => WaterChangePercent {
                     percent: 100.0 * fraction,
                     source_profile_id: if pick == 1 { "dosed" } else { "ro_like" }.into(),
                 },
                 3 => TrimPlants { fraction },
                 4 => SiphonDetritus { fraction },
-                5 => CleanFilter {
-                    intensity: fraction,
-                },
-                6 => ChangeLightIntensity {
-                    intensity_index: fraction,
-                },
-                7 => ChangePhotoperiod {
-                    hours: 24.0 * fraction,
-                },
-                8 => ChangeHeaterSetpoint {
-                    setpoint_c: 40.0 * fraction.max(0.0001),
-                },
-                9 => ChangeAmbientTemperature {
-                    target_c: 40.0 * fraction.max(0.0001),
-                },
-                10 => ChangeAeration {
-                    enabled: fraction > 0.5,
-                    intensity: fraction,
-                },
-                _ if fraction >= 0.5 => AddShrimp {
-                    count: ((tank_core::MAX_SHRIMP - animal.adults_count - animal.juveniles_count)
-                        as f64
-                        * fraction) as u32,
-                },
-                _ => RemoveShrimp {
-                    count: (f64::from(animal.adults_count) * fraction * 2.0) as u32,
-                },
+                5 => CleanFilter { intensity: fraction },
+                6 => ChangeLightIntensity { intensity_index: fraction },
+                7 => ChangePhotoperiod { hours: 24.0 * fraction },
+                8 => ChangeHeaterSetpoint { setpoint_c: 40.0 * fraction.max(0.0001) },
+                9 => ChangeAmbientTemperature { target_c: 40.0 * fraction.max(0.0001) },
+                10 => ChangeAeration { enabled: fraction > 0.5, intensity: fraction },
+                _ if fraction >= 0.5 => {
+                    let space = tank_core::MAX_SHRIMP - animal.adults_count - animal.juveniles_count;
+                    AddShrimp { count: (f64::from(space) * fraction) as u32 }
+                }
+                _ => RemoveShrimp { count: (f64::from(animal.adults_count) * fraction * 2.0) as u32 },
             };
 
             let mut mixed = state.water.clone();
