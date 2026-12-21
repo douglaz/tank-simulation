@@ -372,10 +372,7 @@ impl eframe::App for BrowserApp {
         }
 
         // Let a pointer click finish before a load can replace its tank.
-        if ctx.input(|input| input.pointer.primary_down()) {
-            return;
-        }
-        if let Some(result) = self.files.take() {
+        if let Some(result) = self.files.take(ctx) {
             match result.and_then(|json| Tank::load(&json)) {
                 Ok(tank) => {
                     self.open(tank);
