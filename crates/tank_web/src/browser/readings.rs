@@ -444,7 +444,9 @@ fn lighter(color: Color32) -> Color32 {
 
 fn chart(ui: &mut Ui, sources: &[Source], narrow: bool, title: &str, series: &[Series]) {
     ui.heading(title);
-    let chart = Plot::new(title)
+    // Plot memory holds hidden legend entries, so the single-tank and
+    // comparison charts each keep their own.
+    let chart = Plot::new((title, sources.len()))
         .width(ui.available_width())
         // Leave room beside the longer legend when both sides are drawn.
         .height(if sources.len() > 1 { 220.0 } else { 160.0 })

@@ -437,6 +437,12 @@ async function addWeeklyWaterChange({ size, short, screenshot, click, key, page 
     assert(!find(lines, "No rules yet"), `${size}: rule list stayed empty`);
 }
 
+// Hide TAN in the single tank; a comparison forked from it must show side A's TAN.
+async function hideTan({ screenshot, click }) {
+    await click(await screenshot("solo-overview", ["History"]), "History");
+    await click(await screenshot("solo-history", ["Nitrogen", "TAN"]), "TAN");
+}
+
 async function comparison(width, height) {
     const p = await openPage(width, height, "compare-");
     const { size, mobile, short, downloads, screenshot, click, load, download, close } = p;
@@ -455,6 +461,7 @@ async function comparison(width, height) {
 
     await click(await screenshot("setup", ["Start tank"], mobile ? 1 : 0), "Start tank");
     await click(await controls("start", ["+1 day"]), "+1 day");
+    if (!mobile) await hideTan(p);
     let lines = await controls("running", ["Day 1 00:00", "Compare from here", "Paused"]);
     await click(lines, "Compare from here");
     lines = await screenshot("compared", ["Comparison started", "Summary"], short ? 1 : 0);
@@ -472,6 +479,18 @@ async function comparison(width, height) {
     assert.match(changed, /\+ ?\d/, `${size}: summary shows no water change difference: ${changed}`);
     await click(lines, "History");
     lines = await screenshot("history", ["Side B is dashed", "Nitrogen"]);
+    if (!mobile) {
+        // Clicking a legend entry speaks its state before the click toggles it.
+        await p.page("Runtime.evaluate", { expression: `
+            window.spoken = [];
+            speechSynthesis.speak = (utterance) => spoken.push(utterance.text);
+            document.getElementById("tank-speech").click();
+        ` });
+        await click(lines, "A · TAN");
+        const heard = await waitFor(p.page, 'spoken.find((text) => text.startsWith("A · TAN"))', 1000);
+        assert.equal(heard, "A · TAN: checked checkbox", `${size}: the single tank's hidden TAN hid side A's`);
+        await p.page("Runtime.evaluate", { expression: 'document.getElementById("tank-speech").click()' });
+    }
     for (const type of mobile ? [] : ["mouseMoved", "mouseWheel", "mouseWheel", "mouseWheel"]) {
         await p.page("Input.dispatchMouseEvent", { type, x: 500, y: 600, deltaX: 0, deltaY: 400 });
         await delay(100);
