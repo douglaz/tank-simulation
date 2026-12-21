@@ -40,6 +40,19 @@ Three life stages: Juvenile (0-45 days), Sub-adult (15-30 days), Adult (indefini
 
 Every tunable parameter can carry `ParamMeta` with confidence tier (`literature`, `expert`, `heuristic`, `placeholder`), source citation, valid range, and notes. Provenance lives in TOML preset files alongside the values. See [PROVENANCE_STATUS.md](PROVENANCE_STATUS.md) for current coverage.
 
+## State admission and advancement
+
+Scenario materialization and save loading check the same physical bounds the
+engine checks at each hourly commit. Action admission projects pending stock
+and particulate feed in queue order. A failed advance rolls back its water,
+biology, clock, queue, budget ledger and tick traces. The HTTP API also
+checks the compact save size before committing the advance.
+
+The current schema is 17. Versions through 16 on the scientific line use
+the migration chain in `tank_core::save`. It distinguishes the incompatible
+original-line version 4 before migration. See the [README](../README.md#api-overview)
+for supported inputs and recovery from a blocked advance.
+
 ## Workspace layout
 
 | Crate | Role |

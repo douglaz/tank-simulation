@@ -49,6 +49,11 @@ pub(crate) fn validate_state_bounds(state: &TankState) -> Result<(), SimError> {
             0.0..=1000.0,
         ),
         (
+            "geometry.lid_exchange_factor",
+            geometry.lid_exchange_factor,
+            FRACTION,
+        ),
+        (
             "geometry.hardscape_area_cm2",
             geometry.hardscape_area_cm2,
             0.0..=1.0e10,
@@ -72,6 +77,21 @@ pub(crate) fn validate_state_bounds(state: &TankState) -> Result<(), SimError> {
             "rng.draws",
             state.rng.draws() as f64,
             0.0..=SimRng::max_draws_at_day(clock.day) as f64,
+        ),
+        (
+            "hardware.light.intensity_index",
+            hardware.light.intensity_index,
+            FRACTION,
+        ),
+        (
+            "hardware.filter.cleanliness_index",
+            hardware.filter.cleanliness_index,
+            FRACTION,
+        ),
+        (
+            "hardware.aeration.intensity",
+            hardware.aeration.intensity,
+            FRACTION,
         ),
         (
             "hardware.light.photoperiod_hours",
@@ -354,7 +374,7 @@ pub(crate) fn validate_state_bounds(state: &TankState) -> Result<(), SimError> {
 macro_rules! process_bounds {
     ($($field:ident: $bounds:expr,)*) => {
         impl ProcessParams {
-            pub fn validate_bounds(&self) -> Result<(), SimError> {
+            fn validate_bounds(&self) -> Result<(), SimError> {
                 let Self { $($field,)* } = self;
                 $(check_range(concat!("process.", stringify!($field)), *$field, $bounds)?;)*
                 Ok(())

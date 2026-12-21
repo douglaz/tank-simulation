@@ -1885,3 +1885,62 @@ fn save_rejects_shrimp_composition_that_can_overflow_inventory() {
         .to_string()
         .contains("total_body_composition_mg_per_g_wet_mass"));
 }
+
+#[test]
+fn invalid_recorded_settings_and_source_chemistry_are_rejected() {
+    let save = serde_json::to_value(SaveFile::from_engine(&Engine::new(SimSeed(42)))).unwrap();
+    for (pointer, value, field) in [
+        (
+            "/state/hardware/light/intensity_index",
+            1.1,
+            "hardware.light.intensity_index",
+        ),
+        (
+            "/state/hardware/heater/max_watts",
+            -1.0,
+            "hardware.heater.max_watts",
+        ),
+    ] {
+        let mut invalid = save.clone();
+        *invalid.pointer_mut(pointer).unwrap() = value.into();
+        let error = SaveFile::from_value(invalid)
+            .unwrap()
+            .into_engine()
+            .unwrap_err();
+        assert!(error.to_string().contains(field), "{error}");
+    }
+
+    let mut state = TankState::new(SimSeed(42));
+    let mut source = SourceWaterProfile::zero();
+    source.calcium_mg_per_l = 1e308;
+    state.source_water_catalog.insert("extreme".into(), source);
+    let save = SaveFile::new(state, vec![]);
+    assert!(matches!(
+        save.into_engine(),
+        Err(SimError::InvalidSourceProfile {
+            field: "calcium_mg_per_l",
+            ..
+        })
+    ));
+}
+
+#[test]
+fn missing_legacy_nitrifier_fields_use_the_original_reference_volume() {
+    let mut save = serde_json::to_value(SaveFile::from_engine(&Engine::new(SimSeed(42)))).unwrap();
+    save["schema_version"] = 9.into();
+    save["state"] = legacy_pools(save["state"].take());
+    save["state"]["process_params"]
+        .as_object_mut()
+        .unwrap()
+        .remove("comammox_k_tan_mg_n_per_l");
+    save["state"]["process_params"]["nob_k_nitrite_mg_n_per_l"] = 0.123.into();
+    let migrated = SaveFile::from_value(save).unwrap();
+    assert_eq!(
+        migrated.state.process_params.comammox_k_tan_mg_n_per_l,
+        0.8 / 20.0
+    );
+    assert_eq!(
+        migrated.state.process_params.nob_k_nitrite_mg_n_per_l,
+        0.123
+    );
+}

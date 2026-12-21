@@ -27,11 +27,6 @@ pub fn enforce_invariants(state: &mut TankState) -> Result<(), SimError> {
     state.water.dissolved_oxygen_mg_total =
         normalized_non_negative_if_finite(state.water.dissolved_oxygen_mg_total);
     state.water.ph = state.water.ph.clamp(CARBONATE_PH_MIN, CARBONATE_PH_MAX);
-    state.geometry.lid_exchange_factor = state.geometry.lid_exchange_factor.clamp(0.0, 1.0);
-    state.hardware.light.intensity_index = state.hardware.light.intensity_index.clamp(0.0, 1.0);
-    state.hardware.filter.cleanliness_index =
-        state.hardware.filter.cleanliness_index.clamp(0.0, 1.0);
-    state.hardware.aeration.intensity = state.hardware.aeration.intensity.clamp(0.0, 1.0);
     state.filter_state.biofilter_maturity_index =
         state.filter_state.biofilter_maturity_index.clamp(0.0, 1.0);
     state.filter_state.clogging_index = state.filter_state.clogging_index.clamp(0.0, 1.0);

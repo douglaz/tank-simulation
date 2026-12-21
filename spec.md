@@ -692,7 +692,7 @@ v1 must support:
 - nitrite oxidizers
 - comammox guild
 
-The agent may simplify by allowing comammox to oxidize TAN directly into nitrate with its own slower but efficient rate curve.
+Comammox oxidizes TAN directly into nitrate with its own rate curve.
 
 ## 10.3 Ammonia speciation and risk
 

@@ -315,28 +315,26 @@ fn happy_determinism_full_journey() {
 // SAD PATH TESTS
 // ===========================================================================
 
-/// User never does water changes. Waste products accumulate,
-/// pH crashes, shrimp die.
+/// Compare repeated feeding with and without routine dilution.
 #[test]
 fn sad_no_water_changes() {
-    let mut engine = make_engine("nano_cycle", default_overrides());
-
-    // Feed daily for 60 days, never do a water change
-    feed_daily(&mut engine, 60, 0.05);
-
-    let s = snap(&engine);
-    let state = engine.full_state();
-    print_status("Day 60 (no WC)", &s, &engine);
-    assert_finite_snapshot(&s);
-
-    // TAN or nitrate should be elevated from no dilution
-    let total_dissolved_n = s.tan_mg_n_per_l + s.nitrite_mg_n_per_l + s.nitrate_mg_n_per_l;
-    println!("  Total dissolved N: {:.2} mg/L", total_dissolved_n);
-
-    // In a neglected nano, shrimp should be stressed or dead
-    let alive = state.animal.adult.count + state.animal.juvenile.count;
-    println!("  Shrimp remaining: {alive}");
-    // We don't assert all dead (some may survive), but conditions should be poor
+    let mut neglected = make_engine("nano_cycle", default_overrides());
+    let mut maintained = neglected.clone();
+    for day in 1..=60 {
+        feed_daily(&mut neglected, 1, 0.05);
+        if day % 7 == 0 {
+            maintained
+                .apply_action(PlayerAction::WaterChangePercent {
+                    percent: 25.0,
+                    source_profile_id: "moderate".into(),
+                })
+                .unwrap();
+        }
+        feed_daily(&mut maintained, 1, 0.05);
+    }
+    let dissolved_n =
+        |s: TankSnapshot| s.tan_mg_n_per_l + s.nitrite_mg_n_per_l + s.nitrate_mg_n_per_l;
+    assert!(dissolved_n(snap(&neglected)) > dissolved_n(snap(&maintained)));
 }
 
 /// Massive overfeeding leads to ammonia spike and detritus buildup.
@@ -614,13 +612,15 @@ fn sad_total_neglect() {
     step_days(&mut engine, 60);
 
     let s = snap(&engine);
-    let state = engine.full_state();
-    print_status("Day 67 (neglected)", &s, &engine);
     assert_finite_snapshot(&s);
-
-    let alive = state.animal.adult.count + state.animal.juvenile.count;
-    println!("  Shrimp alive after neglect: {alive}");
-    println!("  Events: {}", state.event_log.len());
+    assert_eq!(s.day, 67);
+    assert!(engine.full_state().animal.total_count() < 10);
+    assert!(engine.full_state().event_log.iter().any(|event| {
+        matches!(
+            event.kind,
+            tank_core::EventKind::AmmoniaWarning | tank_core::EventKind::OxygenDip
+        )
+    }));
 }
 
 /// Extreme temperature swing — ambient jumps from 24 to 38 and back.
