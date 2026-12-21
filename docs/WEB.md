@@ -25,11 +25,17 @@ files are the only hosting requirement.
 
 ## Phones and narrow windows
 
-In portrait on a phone, open **Tank care** from the tab row and tap
-**Overview**, **History** or **Events** to leave it. The header and time
-controls wrap, the readings stack vertically, and charts fill the available
-width. Swipe up to see more readings or charts. The layout switches to a care
-sidebar at widths of 720 CSS pixels and above.
+On a phone or in a short window, open **Tank care** from the tab row and tap
+**Overview**, **History** or **Events** to leave it. Expand **Tank controls**
+beside the clock to step time, change speed, or manage saves. The controls
+scroll with the content, and **Dismiss** clears a message. In especially short
+windows the tabs scroll too. Roomier windows show Tank care in a sidebar.
+Overview uses two columns when at least 580 logical points are available in
+the readings area and one column below that. Charts use the available width.
+
+Use **Interface size** above the simulation to magnify text and controls up
+to 150%. The setting lasts for the browser tab session. Swipe within the
+simulation to scroll.
 
 ## Browser smoke test
 
@@ -41,11 +47,13 @@ nix shell --inputs-from . nixpkgs#chromium nixpkgs#nodejs nixpkgs#imagemagick ni
     -c node crates/tank_web/smoke.mjs /path/to/screenshots
 ```
 
-The test serves the bundle over loopback and exercises the desktop layout
-and 390×844 and 412×915 portrait viewports with touch input. It starts a tank,
-steps one day, queues Feed, opens History, swipes through the phone charts,
-and verifies a save and load. It saves screenshots at each step and fails
-on browser console errors.
+The test serves the bundle over loopback. It uses a 1280×900 desktop viewport,
+360×780, 390×844 and 412×915 portrait viewports, and 844×390 and 915×412
+landscape viewports. All five phone sizes use touch input. The test starts a
+tank, steps one day, queues Feed, swipes through History on phones, and verifies
+a save and load. It also checks resizing with Tank care selected, changing a
+care action and its numeric field, and dismissing a load error. It saves
+screenshots and fails on browser console errors.
 
 ## Keyboard and spoken controls
 
