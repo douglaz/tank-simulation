@@ -147,29 +147,27 @@ impl BrowserApp {
                         .color(ACCENT),
                 );
                 ui.separator();
-                if !self.show_setup {
-                    if let Some(tank) = &self.tank {
-                        let view = tank.snapshot();
-                        ui.label(RichText::new(clock_text(view)).size(19.0).strong());
-                        ui.label(format!("Seed {}", tank.seed().0));
-                    }
+                if let Some(tank) = self.tank.as_mut().filter(|_| !self.show_setup) {
+                    ui.label(
+                        RichText::new(clock_text(tank.snapshot()))
+                            .size(19.0)
+                            .strong(),
+                    );
+                    ui.label(format!("Seed {}", tank.seed().0));
                     ui.separator();
                     if ui.button("New tank").clicked() {
                         self.files.supersede();
                         self.show_setup = true;
                         self.playing = false;
-                        self.tank.as_mut().unwrap().cancel();
+                        tank.cancel();
                         self.message = None;
                     }
                     if ui.button("Download JSON").clicked() {
-                        let result = self
-                            .tank
-                            .as_ref()
-                            .unwrap()
+                        let result = tank
                             .save()
                             .map_err(|e| e.to_string())
                             .and_then(|json| files::download(&json));
-                        self.message = Some(result.map(|()| "Save downloaded.".into()));
+                        self.message = Some(result.map(|()| "Download started.".into()));
                     }
                 }
                 if ui.button("Load JSON").clicked() {
