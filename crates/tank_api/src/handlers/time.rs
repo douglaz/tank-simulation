@@ -21,8 +21,8 @@ pub async fn post_step(
             req.hours
         )));
     }
-    let mut engine = state.engine.lock().unwrap();
-    engine.step_hours(req.hours).map_err(ApiError::from)?;
-    let snapshot: TankSnapshot = engine.snapshot();
+    let mut tank = state.lock();
+    tank.step_hours(req.hours)?;
+    let snapshot: TankSnapshot = tank.engine().snapshot();
     Ok(Json(snapshot))
 }

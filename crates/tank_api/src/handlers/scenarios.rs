@@ -5,7 +5,10 @@ use serde::{Deserialize, Serialize};
 use tank_core::{Engine, SimSeed, SimulationEngine, TankSnapshot};
 use tank_scenarios::seeded_state_with_full_overrides;
 
-use crate::{error::ApiError, state::AppState};
+use crate::{
+    error::ApiError,
+    state::{AppState, Tank},
+};
 
 #[derive(Serialize)]
 pub struct ScenarioInfo {
@@ -21,7 +24,8 @@ pub async fn list_scenarios() -> Json<Vec<ScenarioInfo>> {
 }
 
 pub async fn list_source_water(State(state): State<AppState>) -> Json<Vec<String>> {
-    let engine = state.engine.lock().unwrap();
+    let tank = state.lock();
+    let engine = tank.engine();
     let catalog_ids: Vec<String> = engine
         .full_state()
         .source_water_catalog
@@ -62,7 +66,7 @@ pub async fn load_scenario(
     let engine = Engine::from_parts(tank_state, vec![]);
     let snapshot = engine.snapshot();
 
-    *state.engine.lock().unwrap() = engine;
+    *state.lock() = Tank::new(engine)?;
 
     Ok((
         StatusCode::OK,

@@ -13,7 +13,8 @@ pub async fn get_events(
     State(state): State<AppState>,
     axum::extract::Query(query): axum::extract::Query<EventsQuery>,
 ) -> Json<Vec<SimEvent>> {
-    let engine = state.engine.lock().unwrap();
+    let tank = state.lock();
+    let engine = tank.engine();
     let limit = query.limit.unwrap_or(20);
     let log = &engine.full_state().event_log;
     let skip = log.len().saturating_sub(limit);

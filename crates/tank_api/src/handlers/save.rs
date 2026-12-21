@@ -1,12 +1,22 @@
-use axum::{extract::State, http::StatusCode, response::IntoResponse, Json};
+use axum::{
+    extract::State,
+    http::{header, StatusCode},
+    response::IntoResponse,
+    Json,
+};
 use serde::Serialize;
 use tank_core::{Engine, SaveFile, SimulationEngine, TankSnapshot};
 
-use crate::{error::ApiError, state::AppState};
+use crate::{
+    error::ApiError,
+    state::{AppState, Tank},
+};
 
-pub async fn get_save(State(state): State<AppState>) -> Json<SaveFile> {
-    let engine = state.engine.lock().unwrap();
-    Json(SaveFile::from_engine(&engine))
+pub async fn get_save(State(state): State<AppState>) -> Result<impl IntoResponse, ApiError> {
+    Ok((
+        [(header::CONTENT_TYPE, "application/json")],
+        state.lock().save_json()?,
+    ))
 }
 
 #[derive(Serialize)]
@@ -23,7 +33,7 @@ pub async fn post_load(
         .into_engine()
         .map_err(|error| ApiError::bad_request(error.to_string()))?;
     let snapshot: TankSnapshot = engine.snapshot();
-    *state.engine.lock().unwrap() = engine;
+    *state.lock() = Tank::new(engine)?;
 
     Ok((
         StatusCode::OK,
@@ -54,10 +64,10 @@ mod tests {
         assert!(!(geometry.water_volume_l() * 4186.0).is_finite());
         assert!(!(geometry.surface_area_cm2() / 10_000.0 * 10.0 * 3600.0).is_finite());
 
-        let app = AppState::new(original.clone(), "test".into());
+        let app = AppState::new(original.clone()).unwrap();
         let result = post_load(State(app.clone()), Json(save)).await;
         assert!(matches!(result, Err(error) if error.status == StatusCode::BAD_REQUEST));
-        assert_eq!(*app.engine.lock().unwrap(), original);
+        assert_eq!(*app.lock().engine(), original);
     }
 
     #[tokio::test]
@@ -81,7 +91,7 @@ mod tests {
             .source_water_catalog
             .insert("custom".into(), water);
 
-        let app = AppState::new(original.clone(), "test".into());
+        let app = AppState::new(original.clone()).unwrap();
         let result = post_load(State(app.clone()), Json(save.clone())).await;
         assert!(matches!(result, Err(error) if error.status == StatusCode::BAD_REQUEST));
         save.queued_actions.push(PlayerAction::WaterChangePercent {
@@ -90,7 +100,7 @@ mod tests {
         });
         let result = post_load(State(app.clone()), Json(save)).await;
         assert!(matches!(result, Err(error) if error.status == StatusCode::BAD_REQUEST));
-        assert_eq!(*app.engine.lock().unwrap(), original);
+        assert_eq!(*app.lock().engine(), original);
     }
 
     #[tokio::test]
@@ -102,7 +112,7 @@ mod tests {
         let mut save = SaveFile::from_engine(&original);
         save.state.environment.hour_of_day = 1;
         save.state.process_params.plant_senescence_fraction_per_day = f64::MAX;
-        let app = AppState::new(original.clone(), "test".into());
+        let app = AppState::new(original.clone()).unwrap();
 
         let error = post_load(State(app.clone()), Json(save))
             .await
@@ -110,7 +120,7 @@ mod tests {
             .unwrap();
         assert_eq!(error.status, StatusCode::BAD_REQUEST);
         assert!(error.error.contains("plant_senescence_fraction_per_day"));
-        assert_eq!(*app.engine.lock().unwrap(), original);
+        assert_eq!(*app.lock().engine(), original);
     }
 
     #[tokio::test]
@@ -122,7 +132,7 @@ mod tests {
         original
             .apply_action(PlayerAction::Feed { grams: 0.1 })
             .unwrap();
-        let app = AppState::new(original.clone(), "test".into());
+        let app = AppState::new(original.clone()).unwrap();
         let mut save = SaveFile::from_engine(&original);
         save.state.animal.adults_count = 1;
         save.state.animal.berried_females_count = 1;
@@ -311,6 +321,6 @@ mod tests {
                 assert!(error.error.contains(expected), "{path}: {}", error.error);
             }
         }
-        assert_eq!(*app.engine.lock().unwrap(), original);
+        assert_eq!(*app.lock().engine(), original);
     }
 }
