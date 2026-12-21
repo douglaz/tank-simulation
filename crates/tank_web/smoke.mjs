@@ -18,7 +18,14 @@ for (const [file, type] of [
     assets.set("/" + file, { body: await readFile(join("dist", file)), type });
 }
 assets.set("/", assets.get("/index.html"));
-const workspace = await mkdtemp(join(screenshots, ".browser-"));
+let workspace, browser, browserExit;
+const stop = new AbortController();
+for (const [signal, status] of [["SIGINT", 130], ["SIGTERM", 143]]) {
+    process.on(signal, () => {
+        process.exitCode = status;
+        stop.abort(new Error(`Interrupted by ${signal}`));
+    });
+}
 const server = createServer((request, response) => {
     const asset = assets.get(request.url);
     if (!asset) {
@@ -27,21 +34,34 @@ const server = createServer((request, response) => {
     }
     response.writeHead(200, { "Content-Type": asset.type }).end(asset.body);
 });
-server.listen(0, "127.0.0.1");
-await once(server, "listening");
+function launchBrowser() {
+    browser = spawn("chromium", [
+        "--headless", "--remote-debugging-pipe", "--disable-background-networking",
+        "--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader",
+        "--force-device-scale-factor=2.6", "--no-first-run", "--disable-crash-reporter",
+        "--user-data-dir=" + join(workspace, "profile"), "about:blank",
+    ], {
+        cwd: workspace,
+        detached: true,
+        // Keep Chromium's Unix socket path short while confining its files to the workspace.
+        env: { ...process.env, TMPDIR: "/proc/self/cwd", XDG_CONFIG_HOME: workspace, XDG_CACHE_HOME: workspace },
+        stdio: ["ignore", "ignore", "inherit", "pipe", "pipe"],
+    });
+    browserExit = new Promise((resolve) => browser.once("close", () => resolve(true)));
+    browser.on("error", (error) => errors.push(error.message));
+    browser.stdio[4].setEncoding("utf8").on("data", receive);
+    browser.stdio[3].on("error", () => {}); // CDP commands have their own deadline.
+}
 
-const browser = spawn("chromium", [
-    "--headless", "--remote-debugging-pipe", "--disable-background-networking",
-    "--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader",
-    "--force-device-scale-factor=2.6", "--no-first-run",
-    "--user-data-dir=" + join(workspace, "profile"), "about:blank",
-], {
-    cwd: workspace,
-    // Keep Chromium's Unix socket path short while confining its files to the workspace.
-    env: { ...process.env, TMPDIR: "/proc/self/cwd", XDG_CONFIG_HOME: workspace, XDG_CACHE_HOME: workspace },
-    stdio: ["ignore", "ignore", "inherit", "pipe", "pipe"],
-});
-const browserExit = new Promise((resolve) => browser.once("close", resolve));
+function signalBrowser(signal) {
+    if (!browser?.pid) return;
+    try {
+        process.kill(-browser.pid, signal); // Include Chromium's subprocesses.
+    } catch (error) {
+        if (error.code !== "ESRCH") throw error;
+    }
+}
+
 const commands = new Map();
 const errors = [];
 const fileChoosers = new Map();
@@ -49,8 +69,7 @@ let downloadComplete = false;
 let nextId = 0;
 let partial = "";
 
-browser.on("error", (error) => errors.push(error.message));
-browser.stdio[4].setEncoding("utf8").on("data", (chunk) => {
+function receive(chunk) {
     partial += chunk;
     const messages = partial.split("\0");
     partial = messages.pop();
@@ -68,10 +87,10 @@ browser.stdio[4].setEncoding("utf8").on("data", (chunk) => {
             errors.push(JSON.stringify(params));
         }
     }
-});
-browser.stdio[3].on("error", () => {}); // CDP commands have their own deadline.
+}
 
 async function cdp(method, params = {}, sessionId) {
+    stop.signal.throwIfAborted();
     const id = ++nextId;
     try {
         const { error, result } = await new Promise((resolve, reject) => {
@@ -119,7 +138,11 @@ function find(lines, label) {
             for (const word of line.slice(i)) {
                 text += normalize(word.text);
                 if (text === normalize(label)) {
-                    return { x: (line[i].x + word.x + word.width) / 2, y: word.y + word.height / 2 };
+                    return {
+                        x: (line[i].x + word.x + word.width) / 2,
+                        y: word.y + word.height / 2,
+                        height: word.height,
+                    };
                 }
             }
         }
@@ -128,7 +151,8 @@ function find(lines, label) {
 
 async function journey(width, height) {
     const size = `${width}x${height}`;
-    const mobile = width < 720;
+    const mobile = width < 720 || height < 500;
+    const short = height < 500;
     const scale = 2.6;
     const downloads = join(workspace, size);
     await mkdir(downloads);
@@ -137,7 +161,9 @@ async function journey(width, height) {
     const { sessionId } = await cdp("Target.attachToTarget", { targetId, flatten: true });
     const page = (method, params) => cdp(method, params, sessionId);
     for (const domain of ["Page", "Runtime", "Log"]) await page(domain + ".enable");
-    await page("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: scale, mobile });
+    const resize = (width, height) =>
+        page("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: scale, mobile });
+    await resize(width, height);
     await page("Emulation.setTouchEmulationEnabled", { enabled: mobile });
     await page("Page.setInterceptFileChooserDialog", { enabled: true });
     await page("Page.navigate", { url: `http://127.0.0.1:${server.address().port}/` });
@@ -146,7 +172,7 @@ async function journey(width, height) {
         expression: `new Promise((resolve) => {
             const deadline = performance.now() + 5000;
             const timer = setInterval(() => {
-                if (document.querySelector("#speech-controls:not([hidden])")) {
+                if (document.querySelector("#tank-settings:not([hidden])")) {
                     clearInterval(timer);
                     resolve([innerWidth, innerHeight, devicePixelRatio, navigator.maxTouchPoints > 0]);
                 } else if (performance.now() > deadline) {
@@ -159,19 +185,25 @@ async function journey(width, height) {
     });
     assert.deepEqual(ready.value, [width, height, Math.fround(scale), mobile]);
 
-    async function screenshot(state, labels, swipe = false) {
+    async function screenshot(state, labels, swipe = 0) {
+        const { result: canvasTop } = await page("Runtime.evaluate", {
+            expression: 'document.getElementById("tank-canvas").getBoundingClientRect().top',
+            returnByValue: true,
+        });
         let lines;
         for (let attempt = 0; attempt < 12; attempt++) {
             assert.deepEqual(errors, [], `${size} ${state}: browser errors`);
             const { data } = await page("Page.captureScreenshot");
             const png = Buffer.from(data, "base64");
-            lines = visibleText(png);
+            lines = visibleText(png).filter(([word]) => word.y >= canvasTop.value * scale);
             await writeFile(join(screenshots, `${size}-${state}.png`), png);
             if (labels.every((label) => find(lines, label))) return lines;
             if (swipe && attempt % 3 === 2) {
-                await touch("touchStart", width * 0.75, height * 0.82);
+                const start = swipe > 0 ? (short ? 0.95 : 0.85) : 0.37;
+                const x = Math.min(width * 0.35, 125);
+                await touch("touchStart", x, height * start);
                 for (let step = 1; step <= 6; step++) {
-                    await touch("touchMove", width * 0.75, height * (0.82 - 0.07 * step));
+                    await touch("touchMove", x, height * (start - swipe * 0.08 * step));
                     await delay(25);
                 }
                 await touch("touchEnd");
@@ -202,53 +234,136 @@ async function journey(width, height) {
         await delay(150);
     }
 
-    const setup = await screenshot("setup", ["Start tank"], mobile);
+    async function key(key, extra = {}) {
+        for (const type of ["keyDown", "keyUp"]) {
+            await page("Input.dispatchKeyEvent", { type, key, ...extra });
+        }
+    }
+
+    async function load(lines, file) {
+        fileChoosers.delete(sessionId);
+        await click(lines, "Load JSON");
+        const backendNodeId = fileChoosers.get(sessionId);
+        assert(backendNodeId, `${size}: Load JSON did not open the file picker`);
+        await page("DOM.setFileInputFiles", { backendNodeId, files: [file] });
+    }
+
+    const setup = await screenshot("setup", ["Start tank"], mobile ? 1 : 0);
     await click(setup, "Start tank");
-    const overview = await screenshot("overview", ["Water volume", "Speed", "Paused", "+1 day"]);
-    await click(overview, "+1 day");
+    const overview = await screenshot("overview", ["Water volume", mobile ? "Tank controls" : "+1 day"]);
+    if (mobile) await click(overview, "Tank controls");
+    const controls = await screenshot("controls", ["+1 day", "Speed", "Paused"]);
+    await click(controls, "+1 day");
     const stepped = await screenshot("stepped", ["Day 1 00:00", "Paused", "Tank care"]);
     if (mobile) {
         assert(!find(stepped, "Queue action"), `${size}: care takes space on Overview`);
         await click(stepped, "Tank care");
     }
-    const care = await screenshot("care", ["Feed", "Queue action"]);
+    let care = await screenshot("care", short ? ["Feed", "Grams"] : ["Feed", "Queue action"]);
+    if (short) care = await screenshot("care-scroll", ["Queue action"], 1);
+    let grams = 0.2;
+    if (width === 390) {
+        await resize(1280, 900);
+        await screenshot("resize-wide", ["Water volume", "Tank care", "Queue action"]);
+        await resize(width, height);
+        care = await screenshot("resize-back", ["Grams", "Feed", "Queue action"]);
+        await click(care, "Feed");
+        await click(await screenshot("action-list", ["Water change"]), "Water change");
+        await click(await screenshot("water-change", ["Percent", "Water change"]), "Water change");
+        // The selected action appears once on the combo before opening, then again in its option list.
+        await click(await screenshot("feed-option", ["Feed"]), "Feed");
+        care = await screenshot("feed", ["Grams", "0.20"]);
+        await click(care, "0.20");
+        await key("a", { code: "KeyA", windowsVirtualKeyCode: 65, modifiers: 2 });
+        await page("Input.insertText", { text: "0.35" });
+        care = await screenshot("feed-edited", ["Queue action"]);
+        grams = 0.35;
+    }
     await click(care, "Queue action");
-    const queued = await screenshot("queued", ["Feed queued for the next hour", "History"]);
+    const queued = await screenshot("queued", ["Feed queued for the next hour", "History"], short ? -1 : 0);
+    if (short) await click(queued, "Dismiss");
     await click(queued, "History");
-    let history = await screenshot("history", ["Nitrogen", "Download JSON"]);
+    const firstChart = short ? "Nitrate" : "Nitrogen";
+    let history = await screenshot("history", [firstChart, mobile ? "Tank controls" : "Download JSON"]);
     assert.equal(Boolean(find(history, "Queue action")), !mobile, `${size}: misplaced care controls`);
-    const chart = mobile ? "Shrimp" : "Nitrogen";
     if (mobile) {
-        history = await screenshot("history-scroll", [chart, "Download JSON"], true);
+        await screenshot("history-scroll", ["Shrimp"], 1);
+        history = await screenshot("history-top", ["Tank controls"], -1);
+        await click(history, "Tank controls");
+        history = await screenshot("save-controls", ["Download JSON", "+1 day"]);
     }
     downloadComplete = false;
     await click(history, "Download JSON");
     for (let attempt = 0; attempt < 30 && !downloadComplete; attempt++) await delay(100);
     assert(downloadComplete, `${size}: Download JSON did not complete`);
-    const saved = await screenshot("saved", [chart, "+1 day"]);
+    const saved = await screenshot("saved", ["+1 day"]);
     const file = join(downloads, "tank-save.json");
     const save = JSON.parse(await readFile(file, "utf8"));
-    assert.deepEqual(save.queued_actions, [{ Feed: { grams: 0.2 } }]);
+    assert.deepEqual(save.queued_actions, [{ Feed: { grams } }]);
     await click(saved, "+1 day");
     const advanced = await screenshot("advanced", ["Day 2 00:00", "Load JSON"]);
-    await click(advanced, "Load JSON");
-    const backendNodeId = fileChoosers.get(sessionId);
-    assert(backendNodeId, `${size}: Load JSON did not open the file picker`);
-    await page("DOM.setFileInputFiles", { backendNodeId, files: [file] });
-    await screenshot("loaded", ["Save loaded", "Day 1 00:00", "Water volume"]);
+    await load(advanced, file);
+    const loaded = await screenshot("loaded", ["Save loaded", "Day 1 00:00", "Water volume"], short ? 1 : 0);
+    if (width === 390) {
+        const { result: focus } = await page("Runtime.evaluate", { expression: `
+            document.querySelector("#tank-speech").focus();
+            document.activeElement.id
+        `, returnByValue: true });
+        assert.equal(focus.value, "tank-speech");
+        await key("Tab", { code: "Tab", windowsVirtualKeyCode: 9 });
+        await key("End", { code: "End", windowsVirtualKeyCode: 35 });
+        const { result: zoom } = await page("Runtime.evaluate", { expression: `
+            [document.activeElement.id, document.activeElement.value, sessionStorage.getItem("tank-scale")]
+        `, returnByValue: true });
+        assert.deepEqual(zoom.value, ["tank-scale", "150", "150"]);
+        const enlarged = await screenshot("enlarged", ["Water volume", "Tank care"]);
+        assert(find(enlarged, "Water volume").height > find(loaded, "Water volume").height,
+            `${size}: interface size did not magnify the canvas text`);
+    }
+    if (width === 844) {
+        const invalid = join(downloads, "invalid.json");
+        await writeFile(invalid, "{");
+        await click(loaded, "Tank controls");
+        await load(await screenshot("load-controls", ["Load JSON"]), invalid);
+        await click(await screenshot("load-error", ["Dismiss", "EOF"], 1), "Dismiss");
+        const tabs = await screenshot("dismissed", ["History"]);
+        assert(!find(tabs, "Dismiss"), `${size}: message stayed visible after dismissal`);
+        await click(tabs, "History");
+        await screenshot("history-after-error", [firstChart]);
+    }
     await cdp("Target.closeTarget", { targetId });
     assert.deepEqual(errors, [], `${size}: browser errors`);
-    console.log(`${size}: start, step, feed, charts, save and load passed with zero browser errors`);
+    console.log(`${size}: browser journey passed with zero console errors`);
 }
 
 try {
-    for (const size of sizes.length ? sizes : ["1280x900", "390x844", "412x915"]) {
+    workspace = await mkdtemp(join(screenshots, ".browser-"));
+    server.listen(0, "127.0.0.1");
+    await once(server, "listening", { signal: stop.signal });
+    launchBrowser();
+    for (const size of sizes.length ? sizes : ["1280x900", "360x780", "390x844", "412x915", "844x390", "915x412"]) {
         assert.match(size, /^\d+x\d+$/);
         await journey(...size.split("x").map(Number));
     }
+} catch (error) {
+    if (!stop.signal.aborted) throw error;
+    console.error(stop.signal.reason.message);
 } finally {
-    browser.kill();
-    await browserExit;
-    server.close();
-    await rm(workspace, { recursive: true, maxRetries: 10, retryDelay: 50 });
+    const serverClosed = new Promise((resolve) => server.close(resolve));
+    server.closeAllConnections();
+    try {
+        if (browser) {
+            const exited = () => Promise.race([browserExit, delay(2000, false, { ref: false })]);
+            browser.stdio[3].write(JSON.stringify({ id: ++nextId, method: "Browser.close" }) + "\0");
+            if (!await exited()) {
+                signalBrowser("SIGTERM");
+                await exited();
+            }
+            signalBrowser("SIGKILL");
+            assert(await exited(), "Chromium did not exit after SIGKILL");
+        }
+    } finally {
+        await serverClosed;
+        if (workspace) await rm(workspace, { recursive: true, maxRetries: 10, retryDelay: 50 });
+    }
 }

@@ -58,8 +58,8 @@ screenshots and fails on browser console errors.
 ## Keyboard and spoken controls
 
 Keyboard focus starts on **Speak tank controls** above the simulation. Turn
-it on with Space. Tab into the simulation, then use Tab or Shift+Tab to move between
-controls and Enter or Space to activate buttons. The page uses your browser's
+it on with Space. Tab to **Interface size**, then into the simulation. Use Tab
+or Shift+Tab to move between controls and Enter or Space to activate buttons. The page uses your browser's
 speech synthesis to announce the focused controls. Activate **Speech settings**
 inside the simulation to return focus to the checkbox.
 

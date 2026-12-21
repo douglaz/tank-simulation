@@ -92,6 +92,7 @@ struct BrowserApp {
     show_setup: bool,
     tank: Option<Tank>,
     tab: Tab,
+    controls_open: bool,
     action: ActionKind,
     values: [String; ActionKind::ALL.len()],
     water_source: String,
@@ -111,6 +112,7 @@ impl BrowserApp {
             show_setup: true,
             tank: None,
             tab: Tab::Readings,
+            controls_open: false,
             action: ActionKind::Feed,
             values: ActionKind::ALL.map(|kind| kind.field().1.into()),
             water_source: String::new(),
@@ -134,6 +136,7 @@ impl BrowserApp {
         self.tank = Some(tank);
         self.show_setup = false;
         self.tab = Tab::Readings;
+        self.controls_open = false;
         self.playing = false;
         self.message = None;
     }
@@ -362,6 +365,7 @@ impl BrowserApp {
                         .clicked()
                 {
                     self.tab = tab;
+                    self.controls_open = false;
                 }
             }
         });
@@ -403,40 +407,42 @@ impl eframe::App for BrowserApp {
         }
         if self.show_setup {
             egui::CentralPanel::default().show(ctx, |ui| {
-                egui::ScrollArea::vertical().show(ui, |ui| {
-                    if compact {
-                        self.header(ui, false);
-                    }
-                    ui.set_max_width(560.0);
-                    ui.add_space(15.0);
-                    ui.heading("Set up your tank");
-                    ui.add_space(10.0);
-                    self.setup.show(ui, &mut self.message, compact);
-                    ui.add_space(10.0);
-                    ui.horizontal_wrapped(|ui| {
-                        let label = if self.tank.is_some() {
-                            "Replace tank"
-                        } else {
-                            "Start tank"
-                        };
-                        if ui
-                            .button(RichText::new(label).strong().color(ACCENT))
-                            .clicked()
-                        {
-                            self.files.supersede();
-                            match self.setup.start() {
-                                Ok(tank) => self.open(tank),
-                                Err(error) => self.message = Some(Err(error)),
+                egui::ScrollArea::vertical()
+                    .auto_shrink([false, true])
+                    .show(ui, |ui| {
+                        if compact {
+                            self.header(ui, false);
+                        }
+                        ui.set_max_width(560.0);
+                        ui.add_space(15.0);
+                        ui.heading("Set up your tank");
+                        ui.add_space(10.0);
+                        self.setup.show(ui, &mut self.message, compact);
+                        ui.add_space(10.0);
+                        ui.horizontal_wrapped(|ui| {
+                            let label = if self.tank.is_some() {
+                                "Replace tank"
+                            } else {
+                                "Start tank"
+                            };
+                            if ui
+                                .button(RichText::new(label).strong().color(ACCENT))
+                                .clicked()
+                            {
+                                self.files.supersede();
+                                match self.setup.start() {
+                                    Ok(tank) => self.open(tank),
+                                    Err(error) => self.message = Some(Err(error)),
+                                }
                             }
-                        }
-                        if self.tank.is_some() && ui.button("Back to tank").clicked() {
-                            self.files.supersede();
-                            self.show_setup = false;
-                            self.message = None;
-                        }
+                            if self.tank.is_some() && ui.button("Back to tank").clicked() {
+                                self.files.supersede();
+                                self.show_setup = false;
+                                self.message = None;
+                            }
+                        });
+                        self.message(ui);
                     });
-                    self.message(ui);
-                });
             });
         } else {
             if !compact {
@@ -464,18 +470,21 @@ impl eframe::App for BrowserApp {
                 }
                 egui::ScrollArea::vertical()
                     .id_salt((compact, visible_tab(self.tab)))
+                    .auto_shrink([!compact, true])
                     .show(ui, |ui| {
                         if inline_tabs {
                             self.tabs(ui, compact, visible_tab(self.tab));
                         }
                         if compact {
                             let clock = clock_text(self.tank.as_ref().unwrap().snapshot());
-                            egui::CollapsingHeader::new(format!("Tank controls · {clock}"))
-                                .id_salt("tank-controls")
-                                .show(ui, |ui| {
-                                    self.header(ui, true);
-                                    self.controls(ui, true);
-                                });
+                            ui.toggle_value(
+                                &mut self.controls_open,
+                                format!("Tank controls · {clock}"),
+                            );
+                            if self.controls_open {
+                                self.header(ui, true);
+                                self.controls(ui, true);
+                            }
                             self.message(ui);
                         }
                         if !self.show_setup {
