@@ -58,14 +58,15 @@ landscape viewports. All five phone sizes use touch input. It first checks the
 startup message with `WebAssembly` removed and the slow-start note while the
 server holds the bundle at 390×844. The test starts a tank, checks that Tank
 controls start collapsed on phones, steps one day, queues Feed, swipes through
-History on phones, and verifies a save and load. At 1280×900 it tabs into the
-simulation with speech on, hears **Speech settings** announced and activates it
-to return to the checkbox. It also checks resizing with Tank care selected, changing a
-care action and its numeric field, and dismissing a load error. At 1280×900,
-390×844 and 844×390 it also runs a comparison. At 1280×900 it hides TAN in
-the single tank first and checks, with speech on, that side A's TAN is still
-shown. From a running tank it gives B
-a weekly 30% water change, runs 30 days, checks that both sides reach the same
+History on phones, and verifies a save and load. At 1280×900 it picks hard
+shrimp water before the load and checks that the loaded tank selects moderate
+again. It then tabs into the simulation with speech on, hears **Speech
+settings** announced and activates it to return to the checkbox. It also checks
+resizing with Tank care selected, changing a care action and its numeric field,
+and dismissing a load error. At 1280×900, 390×844 and 844×390 it also runs a
+comparison. At 1280×900 it hides TAN in the single tank first and checks, with
+speech on, that side A's TAN is still shown. From a running tank it gives B a
+weekly 30% water change, runs 30 days, checks that both sides reach the same
 hour and that the summary shows the difference, views both charts, downloads,
 reloads and keeps B. It saves screenshots and fails on browser console errors.
 Pass size arguments such as `1280x900` to run only those sizes.

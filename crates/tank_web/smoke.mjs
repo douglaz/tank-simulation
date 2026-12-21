@@ -375,9 +375,13 @@ async function journey(width, height) {
     const file = join(downloads, "tank-save.json");
     assert.deepEqual(save.queued_actions, [{ Feed: { grams } }]);
     await click(saved, "+1 day");
-    const advanced = await screenshot("advanced", ["Day 2 00:00", "Load JSON"]);
+    let advanced = await screenshot("advanced", ["Day 2 00:00", "Load JSON"]);
+    if (!mobile) advanced = await chooseHardShrimp({ screenshot, click });
     await load(advanced, file);
     const loaded = await screenshot("loaded", ["Save loaded", "Day 1 00:00", "Water volume"], short ? 1 : 0);
+    if (!mobile) {
+        assert(find(loaded, "moderate") && !find(loaded, "hard shrimp"), `${size}: loading kept the old water`);
+    }
     if (width === 390) {
         const { result: focus } = await page("Runtime.evaluate", { expression: `
             document.querySelector("#tank-speech").focus();
@@ -411,6 +415,15 @@ async function journey(width, height) {
     if (!mobile) await keyboard({ size, page, key });
     await close();
     console.log(`${size}: browser journey passed with zero console errors`);
+}
+
+// Pick hard shrimp water in Tank care; opening a tank selects moderate again.
+async function chooseHardShrimp({ screenshot, click }) {
+    await click(await screenshot("care-feed", ["Feed", "Load JSON"]), "Feed");
+    await click(await screenshot("care-actions", ["Water change"]), "Water change");
+    await click(await screenshot("care-water", ["moderate", "Source water"]), "moderate");
+    await click(await screenshot("care-sources", ["hard shrimp"]), "hard shrimp");
+    return screenshot("care-hard-shrimp", ["hard shrimp", "Load JSON"]);
 }
 
 // Words whose centres sit in a band from half a line above `label` to `below` lines under it.

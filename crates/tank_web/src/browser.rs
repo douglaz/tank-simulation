@@ -195,8 +195,13 @@ impl BrowserApp {
     }
 
     fn open(&mut self, tank: Session) {
-        if let Session::Compare(comparison) = &tank {
-            self.plans = plans::Plans::new(comparison);
+        match &tank {
+            Session::Tank(tank) => self.form.pick_source(tank.sources()),
+            Session::Compare(comparison) => {
+                self.plans = plans::Plans::new(comparison);
+                self.form
+                    .pick_source(comparison.sides()[0].tank().sources());
+            }
         }
         self.tank = Some(tank);
         self.show_setup = false;
@@ -671,12 +676,7 @@ impl CareForm {
             let sources: Vec<String> = sources.map(str::to_owned).collect();
             // Each tank or comparison side has its own catalog.
             if !sources.contains(&self.water_source) {
-                self.water_source = sources
-                    .iter()
-                    .find(|id| *id == "moderate")
-                    .or(sources.first())
-                    .cloned()
-                    .unwrap_or_default();
+                self.pick_source(sources.iter().map(String::as_str));
             }
             choose(
                 ui,
@@ -699,6 +699,18 @@ impl CareForm {
                 .char_limit(32),
         );
         ui.weak(range);
+    }
+
+    /// Select `moderate` water when offered, else the first source.
+    fn pick_source<'a>(&mut self, sources: impl Iterator<Item = &'a str>) {
+        let sources: Vec<&str> = sources.collect();
+        self.water_source = sources
+            .iter()
+            .find(|id| **id == "moderate")
+            .or(sources.first())
+            .copied()
+            .unwrap_or_default()
+            .to_owned();
     }
 
     fn build(&self) -> Result<tank_core::PlayerAction, String> {
