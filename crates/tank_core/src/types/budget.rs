@@ -942,7 +942,7 @@ fn organic_nitrogen_mg(mass_g: f64, n_to_c_ratio: f64) -> f64 {
     let numerator = grams * 1000.0 * ratio;
     if numerator.is_infinite() {
         // Form the bounded nitrogen fraction before scaling the mass.
-        (grams * (ratio / (1.0 + ratio))) * 1000.0
+        grams * (1000.0 * (ratio / (1.0 + ratio)))
     } else {
         numerator / (1.0 + ratio)
     }
@@ -953,7 +953,7 @@ fn organic_carbon_mg(mass_g: f64, n_to_c_ratio: f64) -> f64 {
     let grams = mass_g.max(0.0);
     let milligrams = grams * 1000.0;
     if milligrams.is_infinite() {
-        (grams / (1.0 + ratio)) * 1000.0
+        grams * (1000.0 / (1.0 + ratio))
     } else {
         milligrams / (1.0 + ratio)
     }
