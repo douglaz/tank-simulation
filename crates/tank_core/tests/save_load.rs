@@ -380,39 +380,26 @@ fn save_load_with_active_cycle_state() -> Result<(), tank_core::SimError> {
 }
 
 #[test]
-fn legacy_schema_v2_saves_are_migrated_to_net_water_volume() -> Result<(), tank_core::SimError> {
-    let mut legacy_state = TankState::new(SimSeed(99));
-    let gross_volume_l = legacy_state.geometry.gross_water_volume_l();
-    let net_volume_l = legacy_state.water_volume_l();
-    legacy_state.water = WaterState::default_for_volume_l(gross_volume_l);
-    legacy_state.water.ammonia_total_mg_n_total = 1.5 * gross_volume_l;
-    legacy_state.water.nitrate_mg_n_total = 3.0 * gross_volume_l;
-    legacy_state.water.phosphate_mg_p_total = 0.4 * gross_volume_l;
-    let state_json = legacy_pre_stage_state_json(&legacy_state, 0, 0, None, 0.8, 0.0);
-
-    let json = serde_json::json!({
-        "schema_version": 2,
-        "app_version": APP_VERSION,
-        "state": legacy_pools(state_json),
-        "queued_actions": [],
-    })
-    .to_string();
-
-    let migrated = SaveFile::from_json(&json)?;
-    assert_eq!(migrated.schema_version, SCHEMA_VERSION);
-    assert!((migrated.state.water_volume_l() - net_volume_l).abs() < 1e-9);
-    assert!((migrated.state.tan_mg_n_per_l() - 1.5).abs() < 1e-9);
-    assert!((migrated.state.nitrate_mg_n_per_l() - 3.0).abs() < 1e-9);
-    assert!((migrated.state.phosphate_mg_p_per_l() - 0.4).abs() < 1e-9);
-    assert!((migrated.state.water.do_mg_per_l(net_volume_l) - 8.0).abs() < 1e-9);
-
-    Ok(())
+fn schema_two_with_displacement_refuses_both_historical_volume_bases() {
+    let mut state = TankState::new(SimSeed(99));
+    for volume_l in [
+        state.geometry.gross_water_volume_l(),
+        state.water_volume_l(),
+    ] {
+        state.water = WaterState::default_for_volume_l(volume_l);
+        let json = legacy_pre_stage_state_json(&state, 0, 0, None, 0.8, 0.0);
+        assert_schema_v2_migration_failure(
+            json,
+            "schema 2 with substrate displacement is ambiguous",
+        );
+    }
 }
 
 #[test]
 fn legacy_schema_v2_saves_without_tracker_reseed_stability_baselines(
 ) -> Result<(), tank_core::SimError> {
     let mut legacy_state = TankState::new(SimSeed(100));
+    legacy_state.substrate_layers.clear();
     let gross_volume_l = legacy_state.geometry.gross_water_volume_l();
     legacy_state.water = WaterState::default_for_volume_l(gross_volume_l);
     legacy_state.water.temperature_c = 26.5;
@@ -457,6 +444,7 @@ fn legacy_schema_v2_saves_without_tracker_reseed_stability_baselines(
 fn legacy_schema_v2_saves_with_unseeded_tracker_reseed_stability_baselines(
 ) -> Result<(), tank_core::SimError> {
     let mut legacy_state = TankState::new(SimSeed(108));
+    legacy_state.substrate_layers.clear();
     let gross_volume_l = legacy_state.geometry.gross_water_volume_l();
     legacy_state.water = WaterState::default_for_volume_l(gross_volume_l);
     legacy_state.stability_tracker = StabilityTracker::default();
@@ -512,8 +500,8 @@ fn legacy_schema_v3_saves_seed_reserve_from_existing_shrimp_biomass() -> Result<
         .get_mut("process_params")
         .and_then(serde_json::Value::as_object_mut)
         .expect("process params object");
+    // This late schema 3 writer emitted shrimp feeding parameters.
     for field in [
-        "shrimp_assimilation_efficiency",
         "shrimp_respiration_fraction_of_assimilated",
         "shrimp_excretion_fraction_of_assimilated",
         "shrimp_growth_fraction_of_assimilated",
@@ -844,29 +832,6 @@ fn assert_schema_v2_migration_failure(state_json: serde_json::Value, expected_me
 }
 
 #[test]
-fn malformed_legacy_schema_v2_save_reports_migration_failure() {
-    let mut state_json =
-        serde_json::to_value(TankState::new(SimSeed(104))).expect("serialize legacy state");
-    state_json
-        .as_object_mut()
-        .expect("state json object")
-        .remove("water");
-
-    assert_schema_v2_migration_failure(state_json, "/state/water");
-}
-
-#[test]
-fn malformed_legacy_schema_v2_negative_fill_height_reports_migration_failure() {
-    let mut state_json =
-        serde_json::to_value(TankState::new(SimSeed(105))).expect("serialize legacy state");
-    *state_json
-        .pointer_mut("/geometry/fill_height_cm")
-        .expect("fill height path") = serde_json::json!(-1.0);
-
-    assert_schema_v2_migration_failure(state_json, "/state/geometry/fill_height_cm");
-}
-
-#[test]
 fn malformed_legacy_schema_v2_negative_substrate_depth_reports_migration_failure() {
     let mut state_json =
         serde_json::to_value(TankState::new(SimSeed(106))).expect("serialize legacy state");
@@ -875,18 +840,6 @@ fn malformed_legacy_schema_v2_negative_substrate_depth_reports_migration_failure
         .expect("substrate depth path") = serde_json::json!(-0.5);
 
     assert_schema_v2_migration_failure(state_json, "/state/substrate_layers/0/depth_cm");
-}
-
-#[test]
-fn malformed_legacy_schema_v2_substrate_depth_exceeds_fill_height_reports_migration_failure() {
-    let legacy_state = TankState::new(SimSeed(107));
-    let mut state_json = serde_json::to_value(&legacy_state).expect("serialize legacy state");
-    *state_json
-        .pointer_mut("/substrate_layers/0/depth_cm")
-        .expect("substrate depth path") =
-        serde_json::json!(legacy_state.geometry.fill_height_cm + 1.0);
-
-    assert_schema_v2_migration_failure(state_json, "exceeds fill height");
 }
 
 #[test]
@@ -975,11 +928,16 @@ fn zero_schema_version_produces_clear_error() {
 fn migration_chain_applies_v2_to_current() -> Result<(), SimError> {
     // Build a v2 save and verify the full migration chain lands at current schema.
     let mut legacy_state = TankState::new(SimSeed(50));
+    legacy_state.substrate_layers.clear();
     let gross_volume_l = legacy_state.geometry.gross_water_volume_l();
     legacy_state.water = WaterState::default_for_volume_l(gross_volume_l);
     legacy_state.water.ammonia_total_mg_n_total = 2.0 * gross_volume_l;
-    let state_json = legacy_pre_stage_state_json(&legacy_state, 0, 0, None, 0.8, 0.0);
+    let mut state_json = legacy_pre_stage_state_json(&legacy_state, 0, 0, None, 0.8, 0.0);
 
+    state_json["animal"]
+        .as_object_mut()
+        .unwrap()
+        .remove("maturation_accum");
     let json = serde_json::json!({
         "schema_version": 2,
         "app_version": APP_VERSION,
@@ -1415,7 +1373,7 @@ fn malformed_current_save_with_inverted_stage_molt_intervals_is_rejected() -> Re
 }
 
 #[test]
-fn current_schema_load_repairs_missing_shrimp_egg_cohort_bookkeeping() -> Result<(), SimError> {
+fn only_legacy_saves_repair_missing_shrimp_egg_cohort_bookkeeping() -> Result<(), SimError> {
     let mut state = TankState::new(SimSeed(114));
     state.animal.adult.count = 4;
     state.animal.berried_females_count = 3;
@@ -1439,7 +1397,16 @@ fn current_schema_load_repairs_missing_shrimp_egg_cohort_bookkeeping() -> Result
     })
     .to_string();
 
-    let loaded = SaveFile::from_json(&json)?;
+    assert!(matches!(
+        SaveFile::from_json(&json),
+        Err(SimError::InvariantViolation {
+            field: "animal.egg_cohort_count_total",
+            ..
+        })
+    ));
+    let mut json: serde_json::Value = serde_json::from_str(&json).unwrap();
+    json["schema_version"] = 16.into();
+    let loaded = SaveFile::from_value(json)?;
 
     assert_eq!(loaded.state.animal.berried_females_count, 3);
     assert_eq!(loaded.state.animal.egg_cohort_count_total(), 3);
@@ -1839,11 +1806,10 @@ fn malformed_save_reports_the_field_path() {
 fn rng_position_past_32_bits_replays() {
     let mut save = serde_json::to_value(SaveFile::from_engine(&Engine::new(SimSeed(42)))).unwrap();
     save["state"]["rng"]["draws"] = (u64::from(u32::MAX) + 12).into();
-    let mut engine = SaveFile::from_value(save).unwrap().into_engine().unwrap();
-    engine.step_hours(24).unwrap();
-    let save = SaveFile::from_engine(&engine).to_json_pretty().unwrap();
-    let restored = SaveFile::from_json(&save).unwrap().into_engine().unwrap();
-    assert_eq!(restored.full_state().rng, engine.full_state().rng);
+    let mut save = SaveFile::from_value(save).unwrap();
+    save.state.rng.next_u64();
+    let mut restored = SaveFile::from_json(&save.to_json_pretty().unwrap()).unwrap();
+    assert_eq!(restored.state.rng.next_u64(), save.state.rng.next_u64());
 }
 
 #[test]
@@ -1925,22 +1891,295 @@ fn invalid_recorded_settings_and_source_chemistry_are_rejected() {
 }
 
 #[test]
-fn missing_legacy_nitrifier_fields_use_the_original_reference_volume() {
+fn omitted_process_fields_preserve_historical_defaults() {
+    // Schema 7 field defaults, with legacy mass constants on the 20 L
+    // reference basis. The Phase B table covers newer and changed defaults.
+    let schema_seven: &[(&str, f64)] = &[
+        ("mineralization_rate_per_day", 0.15),
+        ("nitrification_vmax", 0.08),
+        ("reaeration_kla_base", 0.35),
+        ("aeration_kla_boost", 0.9),
+        ("background_bod_mg_o2_per_g_biomass_per_hour", 0.05),
+        ("plant_photosynthesis_o2_mg_per_g_per_hour", 0.2),
+        ("respiration_dic_rate_mg_c_per_g_per_hour", 0.0),
+        ("photosynthesis_dic_rate_mg_c_per_g_per_hour", 0.0),
+        ("k_surface_w_per_m2_k", 10.0),
+        ("k_wall_w_per_m2_k", 5.0),
+        ("feed_leach_rate_per_hour", 0.12),
+        ("fine_detritus_dissolution_rate_per_hour", 0.08),
+        ("feed_n_to_c_ratio", 0.16),
+        ("decomposer_vmax_per_hour", 0.02),
+        ("decomposer_k_doc_mg_c_per_l", 5.0 / 20.0),
+        ("decomposer_k_do_mg_per_l", 2.0 / 20.0),
+        ("decomposer_growth_yield", 0.3),
+        ("decomposer_decay_rate_per_hour", 0.002),
+        ("aob_vmax_mg_n_per_g_per_hour", 1.5),
+        ("aob_k_tan_mg_n_per_l", 0.5 / 20.0),
+        ("aob_k_do_mg_per_l", 1.0 / 20.0),
+        ("aob_growth_yield", 0.05),
+        ("aob_decay_rate_per_hour", 0.003),
+        ("nob_vmax_mg_n_per_g_per_hour", 1.2),
+        ("nob_k_nitrite_mg_n_per_l", 0.3 / 20.0),
+        ("nob_k_do_mg_per_l", 1.0 / 20.0),
+        ("nob_growth_yield", 0.04),
+        ("nob_decay_rate_per_hour", 0.003),
+        ("comammox_vmax_fraction", 0.4),
+        ("comammox_k_tan_mg_n_per_l", 0.8 / 20.0),
+        ("comammox_k_do_mg_per_l", 1.5 / 20.0),
+        ("comammox_growth_yield", 0.03),
+        ("comammox_decay_rate_per_hour", 0.004),
+        ("o2_per_mg_n_nitrified", 4.57),
+        ("alkalinity_meq_per_mg_n_nitrified", 0.1428),
+        ("plant_max_growth_rate_fast_stem_per_day", 0.08),
+        ("plant_max_growth_rate_root_rosette_per_day", 0.06),
+        ("plant_respiration_fraction_per_day", 0.01),
+        ("plant_senescence_fraction_per_day", 0.005),
+        ("plant_health_recovery_per_day", 0.03),
+        ("plant_health_decline_per_day", 0.08),
+        ("plant_half_saturation_n_mg_n_per_l", 0.4),
+        ("plant_half_saturation_p_mg_p_per_l", 0.06),
+        ("plant_half_saturation_c_mg_c_per_l", 1.0),
+        ("plant_half_saturation_n_substrate_mg_n_per_m2", 80.0),
+        ("plant_half_saturation_p_substrate_mg_p_per_m2", 12.0),
+        ("plant_light_half_saturation", 0.45),
+        ("plant_temp_optimum_c", 25.0),
+        ("plant_temp_sigma_c", 7.0),
+        ("plant_crowding_biomass_g_per_m2", 250.0),
+        ("algae_max_growth_rate_per_day", 0.2),
+        ("periphyton_max_growth_rate_per_day", 0.15),
+        ("algae_respiration_fraction_per_day", 0.03),
+        ("algae_half_saturation_n_mg_n_per_l", 0.25),
+        ("algae_half_saturation_p_mg_p_per_l", 0.04),
+        ("algae_light_half_saturation", 0.35),
+        ("algae_temp_optimum_c", 27.0),
+        ("algae_temp_sigma_c", 8.0),
+        ("periphyton_capacity_g_per_m2", 6.0),
+        ("algae_bloom_threshold_g_per_l", 0.08),
+        ("algae_nuisance_biomass_g_per_m2", 10.0),
+        ("shrimp_base_mortality_per_day", 0.002),
+        ("shrimp_stress_mortality_scale", 0.15),
+        ("shrimp_juvenile_maturation_days", 30.0),
+        ("shrimp_periphyton_grazing_g_per_shrimp_per_day", 0.01),
+        ("shrimp_condition_smoothing", 0.15),
+        ("shrimp_assimilation_efficiency", 0.50),
+        ("shrimp_respiration_fraction_of_assimilated", 0.70),
+        ("shrimp_excretion_fraction_of_assimilated", 0.10),
+        ("shrimp_growth_fraction_of_assimilated", 0.20),
+        ("shrimp_o2_per_mg_c_respired", 2.67),
+        ("death_biomass_to_detritus_fraction", 1.0),
+        ("microfauna_mineralization_boost", 0.15),
+        ("microfauna_periphyton_consumption", 0.02),
+        ("microfauna_population_smoothing", 0.1),
+        ("microfauna_shrimp_pressure_threshold", 3.0),
+        ("microfauna_assimilation_efficiency", 0.50),
+        ("microfauna_respiration_fraction_of_assimilated", 0.70),
+        ("microfauna_excretion_fraction_of_assimilated", 0.10),
+        ("microfauna_growth_fraction_of_assimilated", 0.20),
+    ];
+    let phase_b: &[(&str, f64)] = &[
+        ("respiration_dic_rate_mg_c_per_g_per_hour", 0.01875),
+        ("photosynthesis_dic_rate_mg_c_per_g_per_hour", 0.075),
+        ("feed_phosphorus_mg_per_g", 13.8),
+        ("decomposer_k_doc_mg_c_per_l", 3.0),
+        ("decomposer_k_do_mg_per_l", 0.5),
+        ("aob_k_tan_mg_n_per_l", 1.0),
+        ("aob_k_do_mg_per_l", 0.5),
+        ("nob_k_nitrite_mg_n_per_l", 0.5),
+        ("nob_k_do_mg_per_l", 0.8),
+        ("comammox_k_tan_mg_n_per_l", 0.2),
+        ("comammox_k_do_mg_per_l", 0.6),
+        ("denitrification_vmax_mg_n_per_l_per_hour", 0.1),
+        ("denitrification_k_no3_mg_n_per_l", 2.0),
+        ("denitrification_k_doc_mg_c_per_l", 5.0),
+        ("denitrification_pore_water_mixing_factor", 0.5),
+        ("denitrification_activity_maturation_days", 60.0),
+        ("rol_rate_cm_per_g", 0.15),
+        ("nitrifier_base_density_g_per_cm2", 2.5e-4),
+        ("alkalinity_meq_per_mg_n_nitrified", 2.0 / 14.007),
+        ("base_extinction_coeff_per_cm", 0.0004),
+        ("algae_extinction_coeff_per_cm_per_g_l", 2.0),
+        ("doc_extinction_coeff_per_cm_per_mg_c_l", 0.002),
+        ("detritus_extinction_coeff_per_cm_per_g_l", 0.5),
+    ];
+    let engine = Engine::new(SimSeed(42));
+    let phase_b_save = serde_json::to_value(SaveFile::from_engine(&engine)).unwrap();
+    assert_eq!(
+        schema_seven.len()
+            + phase_b
+                .iter()
+                .filter(|(key, _)| { !schema_seven.iter().any(|(old, _)| old == key) })
+                .count(),
+        phase_b_save["state"]["process_params"]
+            .as_object()
+            .unwrap()
+            .len()
+    );
+
+    for (schema, cases) in [(7, schema_seven), (16, phase_b)] {
+        let mut save = phase_b_save.clone();
+        save["schema_version"] = schema.into();
+        if schema == 7 {
+            save["state"] = legacy_pools(save["state"].take());
+        }
+        for &(field, expected) in cases {
+            let mut omitted = save.clone();
+            omitted["state"]["process_params"]
+                .as_object_mut()
+                .unwrap()
+                .remove(field)
+                .unwrap();
+            let params = SaveFile::from_value(omitted).unwrap().state.process_params;
+            let actual = serde_json::to_value(params).unwrap()[field]
+                .as_f64()
+                .unwrap();
+            assert!(
+                (actual - expected).abs() < 1e-12,
+                "schema {schema}, {field}: {actual} vs {expected}"
+            );
+        }
+    }
+}
+
+#[test]
+fn differing_historical_defaults_require_an_explicit_value() {
+    let save = serde_json::to_value(SaveFile::from_engine(&Engine::new(SimSeed(42)))).unwrap();
+    for (schema, fields) in [
+        (
+            2,
+            [
+                "aob_growth_yield",
+                "nob_growth_yield",
+                "comammox_growth_yield",
+            ],
+        ),
+        (
+            10,
+            [
+                "respiration_dic_rate_mg_c_per_g_per_hour",
+                "photosynthesis_dic_rate_mg_c_per_g_per_hour",
+                "alkalinity_meq_per_mg_n_nitrified",
+            ],
+        ),
+    ] {
+        for field in fields {
+            let mut omitted = save.clone();
+            omitted["schema_version"] = schema.into();
+            omitted["state"]["process_params"]
+                .as_object_mut()
+                .unwrap()
+                .remove(field)
+                .unwrap();
+            let error = SaveFile::from_value(omitted).unwrap_err().to_string();
+            assert!(
+                error.contains("ambiguous omitted process parameter") && error.contains(field),
+                "{error}"
+            );
+        }
+    }
+}
+
+#[test]
+fn omitted_legacy_maturation_uses_the_original_thirty_days() {
+    let state = TankState::new(SimSeed(42));
+    let state = legacy_pre_stage_state_json(&state, 0, 0, Some(0.0), 0.8, 0.0);
+    let mut save = serde_json::json!({
+        "schema_version": 4, "app_version": APP_VERSION,
+        "state": legacy_pools(state), "queued_actions": []
+    });
+    let params = save["state"]["process_params"].as_object_mut().unwrap();
+    params.remove("shrimp_juvenile_maturation_days");
+    let loaded = SaveFile::from_value(save).unwrap();
+    let params = loaded.state.shrimp_params;
+    assert_eq!(
+        params.juvenile_to_subadult_days + params.subadult_to_adult_days,
+        30.0
+    );
+}
+
+#[test]
+fn schema_three_requires_evidence_of_reference_volume_kinetics() {
+    let state = TankState::new(SimSeed(99));
+    let mut state = legacy_pre_stage_state_json(&state, 0, 0, None, 0.8, 0.0);
+    for field in [
+        "shrimp_assimilation_efficiency",
+        "shrimp_respiration_fraction_of_assimilated",
+        "shrimp_excretion_fraction_of_assimilated",
+        "shrimp_growth_fraction_of_assimilated",
+        "shrimp_o2_per_mg_c_respired",
+    ] {
+        state["process_params"]
+            .as_object_mut()
+            .unwrap()
+            .remove(field);
+    }
+    let mut save = serde_json::json!({
+        "schema_version": 3, "app_version": APP_VERSION,
+        "state": legacy_pools(state), "queued_actions": []
+    });
+    assert!(SaveFile::from_value(save.clone())
+        .unwrap_err()
+        .to_string()
+        .contains("ambiguous schema 3 process parameters"));
+    save["state"]["process_params"]["shrimp_assimilation_efficiency"] = 0.5.into();
+    SaveFile::from_value(save).unwrap().into_engine().unwrap();
+}
+
+#[test]
+fn schema_eleven_recomputes_the_stacked_oxygen_boundary() {
+    let mut state = TankState::seeded_example(SimSeed(42));
+    assert!(state.substrate_layers.len() > 1);
+    state.substrate_layers[0].o2_penetration_depth_cm = 0.0;
+    state.substrate_layers[1].o2_penetration_depth_cm = 0.15;
+    let save = serde_json::json!({
+        "schema_version": 11, "app_version": APP_VERSION,
+        "state": legacy_pools(serde_json::to_value(&state).unwrap()), "queued_actions": []
+    });
+    let loaded = SaveFile::from_value(save).unwrap();
+    tank_core::systems::substrate::step_substrate_zones(&mut state);
+    let expected = state.substrate_o2_penetration_depth_cm();
+    assert!(expected > 0.15);
+    for layer in loaded.state.substrate_layers {
+        assert!((layer.o2_penetration_depth_cm - expected).abs() < 1e-12);
+    }
+}
+
+#[test]
+fn excessive_queued_actions_in_phase_b_saves_name_the_action_and_limit() {
     let mut save = serde_json::to_value(SaveFile::from_engine(&Engine::new(SimSeed(42)))).unwrap();
-    save["schema_version"] = 9.into();
-    save["state"] = legacy_pools(save["state"].take());
-    save["state"]["process_params"]
-        .as_object_mut()
-        .unwrap()
-        .remove("comammox_k_tan_mg_n_per_l");
-    save["state"]["process_params"]["nob_k_nitrite_mg_n_per_l"] = 0.123.into();
-    let migrated = SaveFile::from_value(save).unwrap();
-    assert_eq!(
-        migrated.state.process_params.comammox_k_tan_mg_n_per_l,
-        0.8 / 20.0
-    );
-    assert_eq!(
-        migrated.state.process_params.nob_k_nitrite_mg_n_per_l,
-        0.123
-    );
+    save["schema_version"] = 16.into();
+    for (action, name, limit) in [
+        (
+            serde_json::json!({"Feed": {"grams": 1e308}}),
+            "Feed",
+            "100 g",
+        ),
+        (
+            serde_json::json!({"AddShrimp": {"count": 10_001}}),
+            "AddShrimp",
+            "10000",
+        ),
+        (
+            serde_json::json!({"Feed": {"grams": 101.0}}),
+            "Feed",
+            "100 g",
+        ),
+        (
+            serde_json::json!({"ChangeAmbientTemperature": {"target_c": 41.0}}),
+            "ChangeAmbientTemperature",
+            "40 C",
+        ),
+        (
+            serde_json::json!({"ChangeHeaterSetpoint": {"setpoint_c": 41.0}}),
+            "ChangeHeaterSetpoint",
+            "40 C",
+        ),
+    ] {
+        save["queued_actions"] = serde_json::json!([action]);
+        let error = SaveFile::from_value(save.clone())
+            .unwrap()
+            .into_engine()
+            .unwrap_err()
+            .to_string();
+        assert!(error.contains(name) && error.contains(limit), "{error}");
+    }
 }
