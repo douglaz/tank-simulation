@@ -1,5 +1,5 @@
 use eframe::egui::{self, Color32, RichText, Ui};
-use egui_plot::{Legend, Line, LineStyle, MarkerShape, Plot, Points};
+use egui_plot::{Legend, LegendGrouping, Line, LineStyle, MarkerShape, Plot, Points};
 use tank_core::{EventSeverity, SimEvent, TankSnapshot};
 
 use crate::{
@@ -349,8 +349,8 @@ pub fn compare_events(ui: &mut Ui, comparison: &Comparison) {
     );
 }
 
-/// Name prefix, history and whether to draw it lighter and dashed.
-pub type Source<'a> = (&'a str, &'a History, bool);
+/// Name prefix and history. A second source is side B, drawn lighter and dashed.
+pub type Source<'a> = (&'a str, &'a History);
 
 type Series = (&'static str, Color32, fn(&Reading) -> f64);
 
@@ -383,8 +383,8 @@ pub fn history(ui: &mut Ui, sources: &[Source], narrow: bool) {
 pub fn compare_history(ui: &mut Ui, comparison: &Comparison, narrow: bool) {
     let [a, b] = comparison.sides();
     let sources = [
-        (a.name.as_str(), a.tank().history(), false),
-        (b.name.as_str(), b.tank().history(), true),
+        (a.name.as_str(), a.tank().history()),
+        (b.name.as_str(), b.tank().history()),
     ];
     ui.weak("Side B is dashed. Care actions are marked below the charts.");
     history(ui, &sources, narrow);
@@ -397,7 +397,7 @@ pub fn compare_history(ui: &mut Ui, comparison: &Comparison, narrow: bool) {
         .show_axes([true, false])
         .include_y(-0.5)
         .include_y(1.5)
-        .legend(Legend::default());
+        .legend(legend());
     show_plot(ui, narrow, |ui| {
         plot.show(ui, |plot| {
             for (row, side) in [a, b].into_iter().enumerate() {
@@ -413,6 +413,7 @@ pub fn compare_history(ui: &mut Ui, comparison: &Comparison, narrow: bool) {
                 };
                 plot.points(
                     Points::new(format!("{} care", side.name), points)
+                        .id(egui::Id::new(("care", row)))
                         .color(color)
                         .shape(MarkerShape::Diamond)
                         .radius(4.0),
@@ -436,6 +437,12 @@ fn show_plot<R>(ui: &mut Ui, narrow: bool, show: impl FnOnce(&mut Ui) -> R) {
     });
 }
 
+/// Legend entries follow item ids, which name sides by position, so two
+/// sides with the same name still get one entry each.
+fn legend() -> Legend {
+    Legend::default().grouping(LegendGrouping::ById)
+}
+
 fn lighter(color: Color32) -> Color32 {
     color.lerp_to_gamma(Color32::WHITE, 0.45)
 }
@@ -448,11 +455,13 @@ fn chart(ui: &mut Ui, sources: &[Source], narrow: bool, title: &str, series: &[S
         .height(if sources.len() > 1 { 220.0 } else { 160.0 })
         .x_axis_label("Day")
         .allow_scroll(false)
-        .legend(Legend::default());
+        .legend(legend());
     show_plot(ui, narrow, |ui| {
         chart.show(ui, |plot| {
-            for &(prefix, history, dashed) in sources {
+            for (side, &(prefix, history)) in sources.iter().enumerate() {
+                let dashed = side == 1;
                 for &(name, color, value) in series {
+                    let id = egui::Id::new((title, name, side));
                     let name = if prefix.is_empty() {
                         name.to_owned()
                     } else {
@@ -464,9 +473,9 @@ fn chart(ui: &mut Ui, sources: &[Source], narrow: bool, title: &str, series: &[S
                         .map(|point| [point.hour as f64 / 24.0, value(point)])
                         .collect();
                     if data.len() == 1 {
-                        plot.points(Points::new(name, data).color(color).radius(4.0));
+                        plot.points(Points::new(name, data).id(id).color(color).radius(4.0));
                     } else {
-                        let line = Line::new(name, data).color(color).width(2.0);
+                        let line = Line::new(name, data).id(id).color(color).width(2.0);
                         plot.line(if dashed {
                             line.style(LineStyle::dashed_loose())
                         } else {

@@ -601,7 +601,7 @@ impl eframe::App for BrowserApp {
                                 readings::overview(ui, tank.snapshot())
                             }
                             (Tab::History, Session::Tank(tank)) => {
-                                readings::history(ui, &[("", tank.history(), false)], compact)
+                                readings::history(ui, &[("", tank.history())], compact)
                             }
                             (Tab::Events, Session::Tank(tank)) => readings::events(
                                 ui,
