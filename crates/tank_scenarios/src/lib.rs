@@ -722,6 +722,19 @@ fn materialize_scenario(
         notes: Some(scenario_name),
     };
     state.geometry = geometry;
+    // The packaged kinetics use active dry biomass. Established presets start
+    // with a larger inventory, independent of players' stocking overrides.
+    let inoculum = scenario.nitrifier_inoculum_multiplier.unwrap_or(1.0);
+    if !(0.0..=100.0).contains(&inoculum) {
+        return Err(tank_data::PresetError::Validation {
+            category: "scenarios",
+            id: scenario_id,
+            message: "nitrifier inoculum multiplier must be within 0..=100".to_string(),
+        });
+    }
+    state.microbe.ammonia_oxidizer_biomass_g = 0.001 * inoculum;
+    state.microbe.nitrite_oxidizer_biomass_g = 0.0004 * inoculum;
+    state.microbe.comammox_biomass_g = 0.0001 * inoculum;
     scale_hardware_to_geometry(&mut state, &process_params);
     if let Some(filter_media_area_cm2) = scenario.filter_media_area_cm2 {
         state.hardware.filter.media_area_cm2 =
@@ -1293,9 +1306,9 @@ pub fn cycling_fixture_pair(seed: SimSeed) -> (TankState, TankState) {
     // Seeded: same decomposer biomass but much higher nitrifier biomass + maturity
     seeded.microbe = MicrobeState {
         decomposer_biomass_g: 0.1,
-        ammonia_oxidizer_biomass_g: 0.20,
-        nitrite_oxidizer_biomass_g: 0.15,
-        comammox_biomass_g: 0.05,
+        ammonia_oxidizer_biomass_g: 0.020,
+        nitrite_oxidizer_biomass_g: 0.015,
+        comammox_biomass_g: 0.005,
         maturity_index: 0.6,
         ..MicrobeState::default()
     };
@@ -1310,9 +1323,9 @@ pub fn cycling_fixture_pair(seed: SimSeed) -> (TankState, TankState) {
     // Unseeded: same decomposer biomass but minimal nitrifier biomass + maturity
     unseeded.microbe = MicrobeState {
         decomposer_biomass_g: 0.1,
-        ammonia_oxidizer_biomass_g: 0.005,
-        nitrite_oxidizer_biomass_g: 0.005,
-        comammox_biomass_g: 0.001,
+        ammonia_oxidizer_biomass_g: 0.001,
+        nitrite_oxidizer_biomass_g: 0.0004,
+        comammox_biomass_g: 0.0001,
         maturity_index: 0.05,
         ..MicrobeState::default()
     };
@@ -1361,7 +1374,8 @@ fn cycling_base_state(seed: SimSeed) -> TankState {
         substrate_uptake_bias: Some(0.2),
     }];
 
-    state.process_params = ProcessParams::default();
+    let process = tank_data::load_process_params("default").expect("packaged process parameters");
+    state.process_params = process_preset_to_params(&process);
 
     // Re-seed stability baseline after replacing geometry/water above.
     let volume_l = state.water_volume_l();

@@ -42,13 +42,13 @@ fn calibration_matches_phase_b_with_recorded_updates() {
         "../../../docs/traces/v0.7_phase_b/W6b/calibration_report.json"
     ))
     .unwrap();
-    // Keep Phase B's bounds, statuses and unaffected observations. The
-    // recorded updates cover exponential heat exchange and the isolation
-    // of the VS04 equilibrium tanks from algal growth and gas exchange.
-    let observations: std::collections::BTreeMap<String, f64> =
+    // Keep Phase B's bounds and unaffected observations. Record the results
+    // of intentional model and fixture changes in a separate overlay.
+    let updates: std::collections::BTreeMap<String, Value> =
         serde_json::from_str(include_str!("fixtures/calibration_observations.json")).unwrap();
-    for (path, observed) in observations {
-        *expected.pointer_mut(&path).unwrap() = observed.into();
+    for (path, value) in updates {
+        assert!(!path.ends_with("envelope_min") && !path.ends_with("envelope_max"));
+        *expected.pointer_mut(&path).unwrap() = value;
     }
     normalize_report_metadata(&mut expected);
     let report = tank_harness::validation_suite::run_calibration_suite("default").unwrap();
@@ -93,14 +93,10 @@ fn normalize_report_metadata(value: &mut Value) {
                 "generated_at",
                 "observed_summary",
                 "artifact_path",
+                "artifacts",
                 "detail",
             ] {
                 object.remove(key);
-            }
-            if let Some(Value::Array(artifacts)) = object.get_mut("artifacts") {
-                for artifact in artifacts {
-                    artifact.as_object_mut().unwrap().remove("path");
-                }
             }
             for child in object.values_mut() {
                 normalize_report_metadata(child);

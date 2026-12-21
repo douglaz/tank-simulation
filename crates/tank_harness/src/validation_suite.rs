@@ -339,10 +339,6 @@ pub fn vs01_cycling_timeline() -> Result<(), Box<dyn Error>> {
 fn cycling_fixture() -> Result<HarnessRun, crate::HarnessError> {
     let definition = scenario_definition("vs01_cycling_timeline");
     let overrides = StartupOverrides {
-        geometry: ScenarioGeometryOverrides {
-            size_scale: 2.0,
-            fill_ratio: 1.0,
-        },
         source_water_profile_id: Some("hard_shrimp".to_string()),
         substrate_preset: Some(StartupSubstratePreset::ActivePlantedWithCoarsePorous),
         plant_selection: Some(StartupPlantSelection::BothGuilds),
@@ -353,8 +349,17 @@ fn cycling_fixture() -> Result<HarnessRun, crate::HarnessError> {
         initial_adult_shrimp_count: Some(0),
         ..StartupOverrides::default()
     };
+    let mut state = tank_scenarios::seeded_state_with_full_overrides(
+        definition.seed,
+        "medium_planted",
+        overrides,
+    )?;
+    // VS01 starts with an unestablished filter, unlike the stocked preset.
+    state.microbe.ammonia_oxidizer_biomass_g = 0.0018;
+    state.microbe.nitrite_oxidizer_biomass_g = 0.00072;
+    state.microbe.comammox_biomass_g = 0.00018;
     Ok(
-        HarnessRun::with_overrides(definition.seed, "medium_planted", overrides)?
+        HarnessRun::from_state(definition.seed, "medium_planted", state)
             .with_artifact_label(definition.id),
     )
 }
@@ -1271,6 +1276,7 @@ fn run_vs07_nitrate_removal() -> Result<ProbeResult, Box<dyn std::error::Error>>
     planted_state.water.dissolved_organic_carbon_mg_c_total = 12.0 * vol;
     planted_state.water.nitrate_mg_n_total = 12.0 * vol;
     planted_state.refresh_habitat_registry();
+    let water_depth_cm = planted_state.water_depth_above_substrate_cm();
 
     let mut planted_run = HarnessRun::from_state(SimSeed(7307), "vs07_planted", planted_state)
         .with_artifact_label("vs07_planted");
@@ -1307,6 +1313,7 @@ fn run_vs07_nitrate_removal() -> Result<ProbeResult, Box<dyn std::error::Error>>
 
     // Remove substrate entirely to eliminate any denitrification pathway.
     bare_state.substrate_layers.clear();
+    bare_state.geometry.fill_height_cm = water_depth_cm;
     bare_state
         .process_params
         .denitrification_vmax_mg_n_per_l_per_hour = 0.2;
@@ -1453,7 +1460,7 @@ fn run_vs08_stocking_density_crash() -> Result<ProbeResult, Box<dyn std::error::
     state.water.calcium_mg_total = 30.0 * vol;
     state.water.magnesium_mg_total = 8.0 * vol;
     state.water.alkalinity_meq_total = 4.0 * vol;
-    state.water.dissolved_inorganic_carbon_mg_c_total = 10.0 * vol;
+    state.water.dissolved_inorganic_carbon_mg_c_total = 52.0 * vol;
     state.water.dissolved_oxygen_mg_total = 7.0 * vol;
     state.water.bicarbonate_mg_total = 200.0 * vol;
 
@@ -2135,6 +2142,7 @@ fn calibrate_vs07(parameter_variant: &str) -> Result<ScenarioRow, Box<dyn Error>
     planted_state.water.dissolved_organic_carbon_mg_c_total = 12.0 * vol;
     planted_state.water.nitrate_mg_n_total = 12.0 * vol;
     planted_state.refresh_habitat_registry();
+    let water_depth_cm = planted_state.water_depth_above_substrate_cm();
 
     let mut planted_run = HarnessRun::from_state(definition.seed, "vs07_planted", planted_state)
         .with_artifact_label("vs07_planted");
@@ -2165,6 +2173,7 @@ fn calibrate_vs07(parameter_variant: &str) -> Result<ScenarioRow, Box<dyn Error>
         .insert(VS07_WATER_CHANGE_SOURCE.to_string(), buffered_source);
     prepare_vs07_biology(&mut bare_state);
     bare_state.substrate_layers.clear();
+    bare_state.geometry.fill_height_cm = water_depth_cm;
     bare_state
         .process_params
         .denitrification_vmax_mg_n_per_l_per_hour = 0.2;
@@ -2273,7 +2282,7 @@ fn calibrate_vs08(parameter_variant: &str) -> Result<ScenarioRow, Box<dyn Error>
     state.water.calcium_mg_total = 30.0 * vol;
     state.water.magnesium_mg_total = 8.0 * vol;
     state.water.alkalinity_meq_total = 4.0 * vol;
-    state.water.dissolved_inorganic_carbon_mg_c_total = 10.0 * vol;
+    state.water.dissolved_inorganic_carbon_mg_c_total = 52.0 * vol;
     state.water.dissolved_oxygen_mg_total = 7.0 * vol;
     state.water.bicarbonate_mg_total = 200.0 * vol;
     state.algae.set_periphyton_total(2.0);
@@ -2487,6 +2496,16 @@ mod tests {
     fn cycling_rejects_an_inactive_biofilter_despite_source_water_nitrate() {
         let fixture = cycling_fixture().unwrap();
         let mut state = fixture.engine().full_state().clone();
+        // Dilute the unchanged feed dose so only the process check can fail.
+        let original_volume = state.water_volume_l();
+        state.geometry.length_cm *= 2.0;
+        state.geometry.width_cm *= 2.0;
+        state.geometry.height_cm *= 2.0;
+        state.geometry.fill_height_cm *= 2.0;
+        let volume = state.water_volume_l();
+        state
+            .water
+            .rescale_totals_for_volume(original_volume, volume);
         state.process_params.aob_vmax_mg_n_per_g_per_hour = 0.0;
         state.process_params.nob_vmax_mg_n_per_g_per_hour = 0.0;
         state.process_params.comammox_vmax_fraction = 0.0;

@@ -52,12 +52,12 @@ The simulator is intentionally engine-first and deterministic. It aims to teach 
 
 **Where parameters are provisional** — the [parameter provenance status](docs/PROVENANCE_STATUS.md) documents which values are literature-anchored, which are expert-curated, and which are heuristic calibration fits. Heuristic-tier parameters (some decomposer rates, plant growth ceilings, shrimp thermal thresholds) are calibrated to literature envelopes but not field-validated. Placeholder-tier parameters must be resolved before any scientific claim depends on them.
 
-**Routine-care limits.** The validation envelopes cover controlled scenarios.
-In 180-day checks with 0.02 g daily feed and weekly 25% moderate-water changes,
-all stocked presets lost their stock across three seeds. The fishless nano
-did not clear TAN and nitrite, and daily checkpoints regularly reached the
-pH 9.0 solver ceiling. Follow the calibration work in
-`tanksim-f7q`, `tanksim-z64` and `tanksim-ss14`.
+**Routine care.** The 180-day regression follows three seeds with 0.02 g of
+feed per day and weekly 25% moderate-water changes. The fishless nano has a TAN
+peak before its nitrite peak. Both remain below 0.25 mg N/L from day 31 in the
+calibrated run. The planted, cooled warm-room, and cycled nano tanks recruit
+offspring. Heat reduces recruitment, and early stocking, equipment loss, and
+heavy feeding remain separate stress cases. See the [validation scenarios](docs/validation_scenarios.md).
 
 Active planning lives in `.beads/issues.jsonl` (use `br list --pretty` or `bv` to browse). For background on the review that motivated the scientific-core upgrade, see [docs/aquarium_sim_review_vnext.md](docs/aquarium_sim_review_vnext.md).
 
@@ -159,8 +159,9 @@ but falls outside 1 through 8,760 returns HTTP 400. Counts such as `-1` and
 `4294967296` fail request type decoding and return HTTP 422. A rejected advance
 preserves the settled tank, clock and queued actions.
 
-**Save compatibility.** `GET /save` writes schema 17, which records the current
-hourly cold-stress accumulation. All schema 2 saves are refused because earlier
+**Save compatibility.** `GET /save` writes schema 18. Older saves transfer the difference between the former juvenile
+body mass and the measured hatch mass into the juvenile growth reserve.
+The migration preserves tracked nitrogen, carbon, and phosphorus. All schema 2 saves are refused because earlier
 builds used different units under that schema number. Schema 3 saves without a
 recognizable reference-volume layout and the original-line schema 3 and 4
 layouts are also refused. Open those files with the build that created them.
@@ -212,7 +213,8 @@ The repository already contains broad automated coverage across the core engine,
 - tank-size thermal response
 - API/TUI-facing scenario and startup behavior
 
-CI runs the workspace gate, verifies calibration against the Phase B reference and the recorded exponential heat-exchange changes and builds the Nix package. Run the same checks from the checkout.
+CI runs the workspace gate, checks the Phase B validation bounds and recorded
+calibration observations, and builds the Nix package. Run the same checks from the checkout.
 
 ```bash
 nix develop -c cargo fmt --all -- --check

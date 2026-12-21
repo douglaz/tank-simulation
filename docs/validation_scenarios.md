@@ -484,6 +484,21 @@ ammonia levels (> 200 mg N/L observed in model runs).
 
 ---
 
+## Routine-care regression
+
+The maintained nano, medium planted, and warm-room presets run for 180 days
+with seeds 42, 7, and 1001. The regression observes hourly TAN, nitrite, and
+pH, the order and lasting clearance of the nitrogen peaks, hatches and
+population recovery, and the warm versus cooled outcome. The longer check
+covers early stocking and an aerated tank through 360 days.
+
+VS01 uses the standard medium tank volume and an unestablished inoculum.
+Zero TAN or nitrite is within the intended range. The reporting margin for
+ranges with a physical zero floor applies at the upper end. VS07 matches
+liquid volume after substrate displacement. VS08 starts with DIC and
+alkalinity in carbonate equilibrium. The eight validation envelopes retain
+their existing limits.
+
 ## Scenario confidence summary
 
 | # | Scenario | Domain | Confidence | Status |

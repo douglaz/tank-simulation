@@ -2850,6 +2850,9 @@ pub struct ScenarioPreset {
     pub tank_height_cm: f64,
     pub fill_height_cm: f64,
     pub ambient_temp_c: f64,
+    /// Multiplier on the starter inventory of active nitrifiers.
+    #[serde(default)]
+    pub nitrifier_inoculum_multiplier: Option<f64>,
     /// Optional scenario-authored biomedia area (cm²). When absent, startup
     /// materialization scales the default hardware media area with footprint.
     #[serde(default)]
@@ -4004,11 +4007,11 @@ valid_range = [20.0, 40.0]
             ("decomposer_growth_yield", ConfidenceLevel::Expert),
             ("decomposer_decay_rate_per_hour", ConfidenceLevel::Expert),
             ("aob_vmax_mg_n_per_g_per_hour", ConfidenceLevel::Heuristic),
-            ("aob_growth_yield", ConfidenceLevel::Literature),
-            ("aob_decay_rate_per_hour", ConfidenceLevel::Expert),
+            ("aob_growth_yield", ConfidenceLevel::Heuristic),
+            ("aob_decay_rate_per_hour", ConfidenceLevel::Heuristic),
             ("nob_vmax_mg_n_per_g_per_hour", ConfidenceLevel::Heuristic),
             ("nob_growth_yield", ConfidenceLevel::Literature),
-            ("nob_decay_rate_per_hour", ConfidenceLevel::Expert),
+            ("nob_decay_rate_per_hour", ConfidenceLevel::Heuristic),
             ("comammox_vmax_fraction", ConfidenceLevel::Heuristic),
             ("comammox_growth_yield", ConfidenceLevel::Heuristic),
             ("comammox_decay_rate_per_hour", ConfidenceLevel::Heuristic),

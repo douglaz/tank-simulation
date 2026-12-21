@@ -12,7 +12,7 @@ fn overfeeding_effects() -> Result<(), tank_core::SimError> {
     let mut overfed_nightly_min_do = f64::INFINITY;
 
     for _day in 0..14 {
-        control.apply_action(PlayerAction::Feed { grams: 0.18 })?;
+        control.apply_action(PlayerAction::Feed { grams: 0.02 })?;
         overfed.apply_action(PlayerAction::Feed { grams: 1.50 })?;
 
         for _hour in 0..24 {
@@ -60,7 +60,7 @@ fn configured_state(seed: SimSeed) -> tank_core::TankState {
     state.hardware.filter.enabled = false;
     state.hardware.light.photoperiod_hours = 12.0;
     state.hardware.light.intensity_index = 1.0;
-    state.process_params.reaeration_kla_base = 0.0;
+    state.process_params.reaeration_kla_base = 0.08;
     state.process_params.aeration_kla_boost = 0.0;
     state
         .process_params

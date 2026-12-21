@@ -76,6 +76,27 @@ fn nitrifying_state(seed: SimSeed, alkalinity_meq_per_l: f64) -> TankState {
 // Acceptance criterion: closed-system alkalinity mass-balance
 // ---------------------------------------------------------------------------
 
+#[test]
+fn organic_nitrogen_mineralization_restores_one_equivalent_per_mole() {
+    let mut state = nitrifying_state(SimSeed(8310), 1.0);
+    state.process_params.aob_vmax_mg_n_per_g_per_hour = 0.0;
+    state.process_params.comammox_vmax_fraction = 0.0;
+    state
+        .process_params
+        .denitrification_vmax_mg_n_per_l_per_hour = 0.0;
+    state.process_params.decomposer_vmax_per_hour = 0.02;
+    state.water.dissolved_organic_nitrogen_mg_n_total = 14.0;
+    state.water.dissolved_organic_carbon_mg_c_total = 60.0;
+    let tan_before = state.water.ammonia_total_mg_n_total;
+    let alk_before = state.water.alkalinity_meq_total;
+    let flow = tank_core::systems::nitrogen_cycle::step_nitrogen_cycle(&mut state);
+    let released = state.water.ammonia_total_mg_n_total - tan_before;
+    assert!(released > 0.0);
+    let expected = released / tank_core::MG_N_PER_MEQ_AMMONIA;
+    assert!((flow.alkalinity_produced_meq - expected).abs() < 1e-12);
+    assert!((state.water.alkalinity_meq_total - alk_before - expected).abs() < 1e-12);
+}
+
 /// Verifies that in a closed system (no water changes, no denitrification),
 /// the alkalinity consumed equals total N nitrified × NITRIFICATION_ALK_MEQ_PER_MG_N
 /// within an explicit tolerance.

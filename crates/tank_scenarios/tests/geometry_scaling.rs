@@ -529,23 +529,23 @@ fn microbe_biomass_scales_with_geometry_for_large_tanks() -> Result<(), Box<dyn 
 }
 
 #[test]
-fn small_tank_microbes_use_defaults() -> Result<(), Box<dyn std::error::Error>> {
+fn small_tank_uses_unscaled_active_nitrifier_inoculum() -> Result<(), Box<dyn std::error::Error>> {
     // nano_cycle footprint: 600 cm² < reference 1000 cm², so scale = 1.0 (no reduction)
     let state = nano_at_scale(1.0);
 
-    // Default MicrobeState values
+    // Active dry biomass of the fishless startup inoculum.
     assert!(
-        (state.microbe.ammonia_oxidizer_biomass_g - 0.05).abs() < f64::EPSILON,
+        (state.microbe.ammonia_oxidizer_biomass_g - 0.001).abs() < f64::EPSILON,
         "small tank AOB should use default: {:.4}",
         state.microbe.ammonia_oxidizer_biomass_g
     );
     assert!(
-        (state.microbe.nitrite_oxidizer_biomass_g - 0.05).abs() < f64::EPSILON,
+        (state.microbe.nitrite_oxidizer_biomass_g - 0.0004).abs() < f64::EPSILON,
         "small tank NOB should use default: {:.4}",
         state.microbe.nitrite_oxidizer_biomass_g
     );
     assert!(
-        (state.microbe.comammox_biomass_g - 0.01).abs() < f64::EPSILON,
+        (state.microbe.comammox_biomass_g - 0.0001).abs() < f64::EPSILON,
         "small tank comammox should use default: {:.4}",
         state.microbe.comammox_biomass_g
     );

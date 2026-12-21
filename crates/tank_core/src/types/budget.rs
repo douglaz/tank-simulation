@@ -10,7 +10,7 @@ pub const ADULT_SHRIMP_BIOMASS_G: f64 = 0.12;
 /// Average wet mass of one sub-adult shrimp (grams).
 pub const SUB_ADULT_SHRIMP_BIOMASS_G: f64 = 0.08;
 /// Average wet mass of one juvenile shrimp (grams).
-pub const JUVENILE_SHRIMP_BIOMASS_G: f64 = 0.05;
+pub const JUVENILE_SHRIMP_BIOMASS_G: f64 = 0.0002;
 
 /// Plant nitrogen content: mg N per modeled gram of dry plant biomass.
 pub const PLANT_N_MG_PER_G_BIOMASS: f64 = 28.0;

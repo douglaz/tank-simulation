@@ -12,9 +12,13 @@ fn base_growth_state(seed: SimSeed) -> TankState {
     state.water.ammonia_total_mg_n_total = 8.0;
     state.water.nitrate_mg_n_total = 40.0;
     state.water.phosphate_mg_p_total = 6.0;
-    state.water.dissolved_inorganic_carbon_mg_c_total = 260.0;
+    state.water.dissolved_inorganic_carbon_mg_c_total = 800.0;
     state.hardware.light.intensity_index = 0.9;
     state.hardware.light.photoperiod_hours = 10.0;
+    // Keep carbon available so the fixtures exercise nutrient and light inputs.
+    state.hardware.filter.enabled = false;
+    state.hardware.aeration.enabled = false;
+    state.process_params.reaeration_kla_base = 0.0;
     state.microfauna.population_index = 0.1;
     state.microfauna.grazing_pressure_index = 0.1;
     state
@@ -35,7 +39,7 @@ fn plant_growth_improves_with_light_and_nutrients() -> Result<(), tank_core::Sim
     favorable.water.ammonia_total_mg_n_total = 2.0 * favorable_volume_l;
     favorable.water.nitrate_mg_n_total = 10.0 * favorable_volume_l;
     favorable.water.phosphate_mg_p_total = 1.2 * favorable_volume_l;
-    favorable.water.dissolved_inorganic_carbon_mg_c_total = 24.0 * favorable_volume_l;
+    favorable.water.dissolved_inorganic_carbon_mg_c_total = 45.0 * favorable_volume_l;
 
     let mut poor = favorable.clone();
     poor.hardware.light.intensity_index = 0.15;

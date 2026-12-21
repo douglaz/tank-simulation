@@ -169,8 +169,15 @@ After each solve:
 ## Update Order And Ownership
 
 1. Water changes and scenario materialization write canonical totals (`DIC`, `alkalinity`, temperature, major ions) and then call the shared carbonate resolve helper instead of hand-setting pH or bicarbonate.
-2. The nitrogen-cycle step remains responsible for alkalinity depletion from nitrification.
-3. The hourly chemistry step remains responsible for biological DIC deltas from respiration and photosynthesis.
+2. The nitrogen-cycle step consumes two alkalinity equivalents per mole of
+ammonia-N oxidized. It adds one equivalent per mole of DON mineralized to
+TAN, matching the proton uptake in consumer excretion. Denitrification
+continues to return one equivalent per mole of nitrate-N reduced.
+3. Plants and algae incorporate inorganic carbon into biomass in lit hours.
+The engine apportions the daily growth rate by actual light exposure and
+limits each uptake to the available dissolved molecular CO₂. The separate
+hourly chemistry step budgets the respiration and light-driven exchange
+proxies. Daily biomass turnover still routes to detritus.
 4. After all same-hour DIC/alkalinity mutations are applied, one shared carbonate resolve helper computes speciation and overwrites the derived caches (`ph`, `bicarbonate_mg_total`).
 5. NH3 speciation, shrimp stress, events, snapshots, and display helpers read the derived outputs but do not mutate them directly.
 6. Atmospheric CO₂ exchange and hourly light/respiration terms adjust DIC before the hourly resolve.

@@ -235,6 +235,10 @@ fn shallow_vs_deep_200h_plant_growth() -> Result<(), tank_core::SimError> {
         let mut state = growth_state(SimSeed(9600), fill_height_cm);
         // Boost base extinction so depth has a measurable light effect.
         state.process_params.base_extinction_coeff_per_cm = 0.03;
+        state.water.dissolved_inorganic_carbon_mg_c_total = 45.0 * state.water_volume_l();
+        state.hardware.filter.enabled = false;
+        state.hardware.aeration.enabled = false;
+        state.process_params.reaeration_kla_base = 0.0;
         state.plant_guilds = vec![PlantGuildState {
             guild: PlantGuild::FastStem,
             biomass_g: 4.0,
