@@ -7,7 +7,7 @@ import { join, resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 
 const args = process.argv.slice(2);
-const measure = args.includes("--measure");
+const measuring = args.includes("--measure");
 const [output, ...sizes] = args.filter((arg) => arg !== "--measure");
 assert(output, "Usage: node crates/tank_web/smoke.mjs SCREENSHOT_DIR [--measure] [WIDTHxHEIGHT ...]");
 const screenshots = resolve(output);
@@ -448,15 +448,18 @@ async function comparison(width, height) {
     console.log(`${size}: comparison journey passed with zero console errors`);
 }
 
-// Play a comparison at the fastest speed to day 180 and report the longest gap between frames.
-async function measureComparison() {
-    const p = await openPage(1280, 900, "measure-");
+// Play to day 180 at the fastest speed and report the longest gap between frames,
+// for a comparison and, as a baseline, a single tank.
+async function measure(compare) {
+    const p = await openPage(1280, 900, compare ? "measure-compare-" : "measure-single-");
     const { screenshot, click, page, close } = p;
-    await click(await screenshot("setup", ["Start a comparison"]), "Start a comparison");
-    await addWeeklyWaterChange(p);
+    const start = compare ? "Start a comparison" : "Start tank";
+    await click(await screenshot("setup", [start]), start);
+    if (compare) await addWeeklyWaterChange(p);
     await click(await screenshot("speed", ["1 day/s"]), "1 day/s");
     await click(await screenshot("speeds", ["7 days/s"]), "7 days/s");
     await click(await screenshot("play", ["Play"]), "Play");
+    await page("Input.dispatchMouseEvent", { type: "mouseMoved", x: 5, y: 895 });
     const frames = { slowest: 0, long: 0, count: 0 };
     let day = 0;
     for (let window = 0; window < 120 && day < 180; window++) {
@@ -477,13 +480,13 @@ async function measureComparison() {
         });
         const [slowest, long, count] = result.value;
         Object.assign(frames, { slowest: Math.max(frames.slowest, slowest), long: frames.long + long, count: frames.count + count });
-        const lines = await screenshot("playing", ["Pause"]);
+        const lines = await screenshot("playing", ["Playing"]);
         day = Number(lines.flat().map((word) => word.text).join(" ").match(/Day (\d+)/)?.[1] ?? 0);
     }
     assert(day >= 180, `comparison reached only day ${day}`);
     await click(await screenshot("playing", ["Pause"]), "Pause");
     await close();
-    console.log(`180-day comparison at 7 days/s: slowest frame ${frames.slowest.toFixed(1)} ms, `
+    console.log(`180-day ${compare ? "comparison" : "single tank"} at 7 days/s: slowest frame ${frames.slowest.toFixed(1)} ms, `
         + `${frames.long} of ${frames.count} frames over 50 ms, reached day ${day}`);
 }
 
@@ -499,7 +502,10 @@ try {
     for (const size of sizes.length ? sizes : ["1280x900", "390x844", "844x390"]) {
         await comparison(...size.split("x").map(Number));
     }
-    if (measure) await measureComparison();
+    if (measuring) {
+        await measure(false);
+        await measure(true);
+    }
 } catch (error) {
     if (!stop.signal.aborted) throw error;
     console.error(stop.signal.reason.message);
