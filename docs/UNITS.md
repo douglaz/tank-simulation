@@ -1,6 +1,8 @@
 # Unit Policy
 
-This document is the prescriptive unit and naming policy for the chemistry-facing parts of the simulator. It turns the descriptive findings in [scientific_inventory.md](scientific_inventory.md) into rules that future refactors must follow across engine state, snapshots, API responses, TUI labels, save files, presets, and tests. The companion routing policy for how those quantities move between pools lives in [ROUTING.md](ROUTING.md).
+The same naming and unit rules apply to state, snapshots, the HTTP API, the
+terminal interface, saves, presets and tests. The [mass-flow contract](MASS_FLOW.md)
+describes how material moves between pools.
 
 ## Goals
 
@@ -74,7 +76,7 @@ Save files serialize `TankState`, so the canonical persisted chemistry remains t
 
 Policy for save/schema work:
 
-- `SaveFile.state.water.*` remains total-based and basis-explicit. Schema 16 adds `feed_phosphorus_mg_per_g` and `body_phosphorus_mg_per_g_wet_mass`. The schema 14→15 migration expands old grams using the saved N:C. Schema 16 initializes legacy feed and shrimp reserve P as described in the [migration notes](traces/v0.7_phase_b/W1b/changes.md#save-compatibility). Schema 17 records the unitless hourly cold-stress accumulator.
+- `SaveFile.state.water.*` remains total-based and basis-explicit. Schema 16 adds `feed_phosphorus_mg_per_g` and `body_phosphorus_mg_per_g_wet_mass`. The schema 14→15 migration expands old grams using the saved N:C. Schema 16 initializes legacy feed and shrimp reserve P as described in the [migration notes](traces/v0.7_phase_b/W1b/changes.md#save-compatibility). Schema 17 records the unitless hourly cold-stress accumulator. Schema 18 moves legacy juvenile body mass above the hatchling allowance into the juvenile reserve where migration is eligible. See the [API compatibility rules](API.md#save-compatibility).
 - Concentrations are re-derived from saved totals and saved geometry on load or snapshot projection.
 - Snapshot/API renames that affect serialized structs require a deliberate migration step, not silent semantic reuse.
 

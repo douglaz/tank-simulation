@@ -160,14 +160,14 @@ fn do_dips_at_night_in_planted_tank() -> Result<(), Box<dyn std::error::Error>> 
         }
     }
 
-    if lit_peak.is_finite() && late_dark_trough.is_finite() {
-        assert!(
-            late_dark_trough < lit_peak,
-            "late-dark DO trough ({:.3}) should stay below the lit peak ({:.3})",
-            late_dark_trough,
-            lit_peak
-        );
-    }
+    assert!(
+        lit_peak.is_finite() && late_dark_trough.is_finite(),
+        "expected both light and late-dark oxygen samples"
+    );
+    assert!(
+        late_dark_trough < lit_peak,
+        "late-dark DO trough ({late_dark_trough:.3}) should stay below the lit peak ({lit_peak:.3})"
+    );
 
     run.finish().map_err(|e| e.into())
 }
@@ -316,7 +316,3 @@ fn controlled_ideal_reproduction_path_still_hatches() -> Result<(), Box<dyn std:
 
     run.finish().map_err(|e| e.into())
 }
-
-// ---------------------------------------------------------------------------
-// Biofilter maturation timeline
-// ---------------------------------------------------------------------------

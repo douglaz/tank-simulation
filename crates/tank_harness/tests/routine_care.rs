@@ -16,6 +16,8 @@ struct Outcome {
     adults_at_six_weeks: u32,
     peak_count: u32,
     hatch_days: u32,
+    hatch_days_before_last_day: u32,
+    terminal_hatch_logged: bool,
     final_count: u32,
 }
 
@@ -80,11 +82,20 @@ fn routine(
         }
         previous_nitrate = s.nitrate_mg_n_per_l;
         let state = run.engine().full_state();
+        if day == days {
+            result.hatch_days_before_last_day = result.hatch_days;
+        }
         result.hatch_days += u32::from(state.event_log.iter().any(|event| {
-            event.day == state.environment.day - 1 && event.kind == EventKind::ShrimpHatched
+            event.day == state.environment.day && event.kind == EventKind::ShrimpHatched
         }));
         result.final_count = s.total_shrimp_count;
     }
+    result.terminal_hatch_logged = run
+        .engine()
+        .full_state()
+        .event_log
+        .iter()
+        .any(|event| event.kind == EventKind::ShrimpHatched && event.day == days);
     run.finish()?;
     Ok(result)
 }
@@ -152,6 +163,11 @@ fn extended_routine_care() -> Result<(), Box<dyn std::error::Error>> {
             planted.peak_count < 600 && planted.hatch_days > 0,
             "seed {seed}"
         );
+        assert_eq!(
+            planted.hatch_days - planted.hatch_days_before_last_day,
+            u32::from(planted.terminal_hatch_logged),
+            "seed {seed}: count the hatch logged on the final daily update"
+        );
     }
     Ok(())
 }
@@ -179,10 +195,6 @@ fn nano_stocked_early_with_heavier_feed_and_soft_water_loses_shrimp(
         run.step_hours(1)?;
     }
     let end = run.snapshot();
-    eprintln!(
-        "Week four after stocking: {} adults and {} shrimp total",
-        end.adult_shrimp_count, end.total_shrimp_count
-    );
     assert!(
         end.total_shrimp_count == 0,
         "expected the early-stock colony to be lost by week four, got {end:?}"

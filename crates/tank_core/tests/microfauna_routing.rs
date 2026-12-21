@@ -1,6 +1,6 @@
 /// Tests for the microfauna ingestion → assimilation → excretion → feces → respiration loop.
 ///
-/// These tests verify the consumer routing contract from docs/ROUTING.md:
+/// These tests verify the consumer routing contract from docs/MASS_FLOW.md:
 ///   ingested = feces + assimilated
 ///   assimilated = respired + excreted + retained
 ///   fecal_fraction = 1.0 - assimilation_efficiency

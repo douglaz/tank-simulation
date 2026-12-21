@@ -6,13 +6,13 @@ This document gives a new contributor a conceptual map of the simulator and a re
 
 `tank-simulation` is a deterministic, mechanistic freshwater aquarium simulator. It models a planted *Neocaridina davidi* shrimp tank as an ecosystem: chemistry, biology, and hardware interact each hour through mass-balance rules and guild-based ecology.
 
-The model is **guild-based, not molecule-level**. It tracks conserved pools (nitrogen, carbon, phosphorus, oxygen, major ions) as whole-tank totals and derives concentrations for kinetics and display. Biology is represented as functional guilds (nitrifiers, decomposers, plants, algae, microfauna, shrimp stages) rather than individual organisms or species-level taxonomy.
+The engine tracks whole-tank amounts and derives concentrations for kinetics and display. Nitrifiers, decomposers, plants, algae and microfauna are functional groups. Shrimp are grouped by life stage. See the [scientific scope](scientific_specs.md) for assumptions and limitations.
 
 ## Key abstractions
 
 ### Units system
 
-All conserved chemistry is stored as whole-tank element-basis totals (e.g., `ammonia_total_mg_n_total`, `dissolved_inorganic_carbon_mg_c_total`). Source-water inputs are per-liter. Snapshot/API display projects totals to scientific concentrations (mg N/L, mg P/L, mg C/L). Ion-style display (mg NO3/L) is opt-in. See [UNITS.md](UNITS.md) for the full policy.
+All conserved chemistry is stored as whole-tank element-basis totals (e.g., `ammonia_total_mg_n_total`, `dissolved_inorganic_carbon_mg_c_total`). Source-water inputs are per-liter. Snapshot/API display projects totals to scientific concentrations (mg N/L, mg P/L, mg C/L). The unit contract describes how an alternate ion-style display would convert these values. See [UNITS.md](UNITS.md) for the full policy.
 
 ### Carbonate equilibrium
 
@@ -34,7 +34,7 @@ Areas are derived from geometry, hardware, and plant biomass. Exposure modifiers
 
 ### Stage-structured shrimp
 
-Three life stages: Juvenile (0-45 days), Sub-adult (15-30 days), Adult (indefinite). Each stage carries its own count, reserve, and condition index. Population-wide state includes molt cycle, reproduction readiness, egg cohorts, and stress accumulators. See [shrimp_state_contract.md](shrimp_state_contract.md) for the design contract.
+Each stage carries its own count, reserve, condition and molt timer. Population-wide state includes reproductive readiness, egg cohorts and stress accumulators. Development depends on food, temperature and condition. See the [shrimp state contract](shrimp_state_contract.md).
 
 ### Parameter provenance
 
@@ -48,10 +48,8 @@ and particulate feed in queue order. A failed advance rolls back its water,
 biology, clock, queue, budget ledger and tick traces. The HTTP API also
 checks the compact save size before committing the advance.
 
-The current schema is 17. Recognized scientific-line layouts from schemas
-3 through 16 use the migration chain in `tank_core::save`. See the
-[README](../README.md#api-overview) for layout requirements and recovery from
-a blocked advance.
+The [API reference](API.md#save-compatibility) records the current save format,
+migration eligibility and recovery from a blocked advance.
 
 ## Workspace layout
 
@@ -79,7 +77,6 @@ Recommended reading order depends on your goal:
 
 1. [carbonate_state_contract.md](carbonate_state_contract.md) — DIC/alkalinity solver
 2. [MASS_FLOW.md](MASS_FLOW.md) — nitrogen, carbon, phosphorus and oxygen budgets
-3. [ROUTING.md](ROUTING.md) — material routing through consumers and maintenance
 
 ### Understanding ecology
 
@@ -90,15 +87,23 @@ Recommended reading order depends on your goal:
 ### Extending the model
 
 1. [UNITS.md](UNITS.md) — naming rules for new parameters and fields
-2. [ROUTING.md](ROUTING.md) — how to close mass loops for new consumers
+2. [Mass flow](MASS_FLOW.md) — material routing for consumers and maintenance
 3. [PROVENANCE_STATUS.md](PROVENANCE_STATUS.md) — how to annotate new parameters
 
 ### Historical context
 
-- [scientific_inventory.md](scientific_inventory.md) — forensic catalog of the v0.1 state
-- [aquarium_sim_review_vnext.md](aquarium_sim_review_vnext.md) — original gap analysis that motivated the scientific-core upgrade
-- [scientific_specs.md](scientific_specs.md) — condensed review gateway
-- `spec.md` (root) — original v0.1 implementation specification
+The archive preserves original designs, proposed tests and recorded
+observations from earlier versions.
+
+| Record | Contents |
+|---|---|
+| [Original v0.1 specification](../spec.md) | Initial scope and implementation plan |
+| [Scientific inventory](scientific_inventory.md) | Survey of the v0.1 runtime and unit conventions |
+| [vNext review](aquarium_sim_review_vnext.md) | Original gap analysis and follow-up review notes |
+| [v0.6 release narrative](RELEASE_NARRATIVE_v0.6.md) | Scientific-core changes through v0.6 |
+| [Shrimp cohort design](history/shrimp_cohort_design.md) | Original state-model proposal and migration sketch |
+| [v0.7 design](spec_v0.7_scientific_integrity.md) and [implementation plan](impl_spec_v0.7.md) | Scientific-integrity proposals |
+| [Calibration records](traces/) and [original report template](history/validation-report-template.md) | Recorded observations, comparisons and historical fixtures |
 
 ## Extension points
 
@@ -106,7 +111,7 @@ Recommended reading order depends on your goal:
 
 1. Define the guild's state struct in `crates/tank_core/src/types/biology.rs`
 2. Add a system update function in `crates/tank_core/src/systems/`
-3. Close the mass loop per [ROUTING.md](ROUTING.md): ingested mass must return as assimilated reserve, feces, excreted N (TAN), and respired C (DIC/O2)
+3. Close the mass loop per the [mass-flow contract](MASS_FLOW.md#6-consumers-partition-ingested-food)
 4. Add snapshot fields and TUI/API display
 5. Add provenance annotations for all new parameters
 
