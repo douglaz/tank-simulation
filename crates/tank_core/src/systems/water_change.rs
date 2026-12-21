@@ -12,24 +12,6 @@ pub fn validate_source_profile(state: &TankState, source_profile_id: &str) -> Re
     }
 }
 
-/// Validates that all water change actions in the queue reference known and valid source profiles.
-/// Returns the first error found, or Ok(()) if all are valid.
-/// Checks both catalog membership and runtime validity (finite, non-negative chemistry).
-pub fn validate_water_changes(
-    state: &TankState,
-    actions: &[crate::types::PlayerAction],
-) -> Result<(), SimError> {
-    for action in actions {
-        if let crate::types::PlayerAction::WaterChangePercent {
-            source_profile_id, ..
-        } = action
-        {
-            validate_source_profile(state, source_profile_id)?;
-        }
-    }
-    Ok(())
-}
-
 /// Applies a water change: removes `percent/100` of each dissolved total,
 /// then adds replacement mass from the source-water profile using exchanged liters.
 /// Also mixes water temperature proportionally by exchanged volume.

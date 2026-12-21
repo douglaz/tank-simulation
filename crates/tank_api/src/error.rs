@@ -24,13 +24,8 @@ impl ApiError {
 
 impl IntoResponse for ApiError {
     fn into_response(self) -> Response {
-        (self.status, Json(ApiErrorBody { error: self.error })).into_response()
+        (self.status, Json(self)).into_response()
     }
-}
-
-#[derive(Serialize)]
-struct ApiErrorBody {
-    error: String,
 }
 
 impl From<SimError> for ApiError {

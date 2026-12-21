@@ -1,5 +1,3 @@
-use std::collections::VecDeque;
-
 use crate::{
     bounds::POOL_G,
     invariants::enforce_invariants,
@@ -32,24 +30,40 @@ impl ActionProjection {
         }
     }
 
-    fn after(self, state: &TankState, action: &PlayerAction) -> Result<Self, SimError> {
-        let adults = validate_action(state, action, self.adults)?;
-        let particulate_g = match action {
-            PlayerAction::Feed { grams } => self.particulate_g + grams,
-            PlayerAction::SiphonDetritus { fraction } => self.particulate_g * (1.0 - fraction),
-            _ => self.particulate_g,
-        };
-        Ok(Self {
-            adults,
-            particulate_g,
-        })
+    fn after(mut self, state: &TankState, action: &PlayerAction) -> Result<Self, SimError> {
+        action.validate()?;
+        match action {
+            PlayerAction::AddShrimp { count } => {
+                self.adults = self.adults.saturating_add(*count);
+                if self.adults.saturating_add(state.animal.juveniles_count) > MAX_SHRIMP {
+                    return Err(SimError::ShrimpCapacityExceeded);
+                }
+            }
+            PlayerAction::RemoveShrimp { count } => {
+                self.adults = self.adults.checked_sub(*count).ok_or(
+                    SimError::ShrimpRemovalExceedsAvailable {
+                        requested: *count,
+                        available: self.adults,
+                    },
+                )?;
+            }
+            PlayerAction::Feed { grams } => self.particulate_g += grams,
+            PlayerAction::SiphonDetritus { fraction } => self.particulate_g *= 1.0 - fraction,
+            PlayerAction::WaterChangePercent {
+                source_profile_id, ..
+            } => {
+                systems::water_change::validate_source_profile(state, source_profile_id)?;
+            }
+            _ => {}
+        }
+        Ok(self)
     }
 }
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Engine {
     state: TankState,
-    queued_actions: VecDeque<PlayerAction>,
+    queued_actions: Vec<PlayerAction>,
     pending: Result<ActionProjection, SimError>,
 }
 
@@ -68,7 +82,7 @@ impl Engine {
             });
         Self {
             state,
-            queued_actions: queued_actions.into(),
+            queued_actions,
             pending,
         }
     }
@@ -83,7 +97,14 @@ impl Engine {
     }
 
     pub fn queued_actions(&self) -> Vec<PlayerAction> {
-        self.queued_actions.iter().cloned().collect()
+        self.queued_actions.clone()
+    }
+
+    /// Compute an advance on a copy so a caller can validate it before replacing the tank.
+    pub fn advanced(&self, hours: u32) -> Result<Self, SimError> {
+        let mut candidate = self.clone();
+        candidate.advance_hours(hours)?;
+        Ok(candidate)
     }
 
     fn advance_hours(&mut self, hours: u32) -> Result<(), SimError> {
@@ -111,7 +132,7 @@ impl Engine {
         self.pending.as_ref().map_err(Clone::clone)?;
 
         let mut lowest_adult_count = self.state.animal.adults_count;
-        while let Some(action) = self.queued_actions.pop_front() {
+        for action in std::mem::take(&mut self.queued_actions) {
             self.process_action(action);
             lowest_adult_count = lowest_adult_count.min(self.state.animal.adults_count);
         }
@@ -136,7 +157,7 @@ impl Engine {
         // This runs between light-state resolution and chemistry/DO/event phases.
         // Nitrification O2 consumption and alkalinity depletion are handled
         // internally by the nitrogen cycle system.
-        let _nc_output = systems::nitrogen_cycle::step_nitrogen_cycle(&mut self.state);
+        systems::nitrogen_cycle::step_nitrogen_cycle(&mut self.state);
 
         // Step 9: update DIC, alkalinity, and pH.
         systems::chemistry::step_hourly_chemistry_with_exposure(&mut self.state, light_fraction);
@@ -344,14 +365,12 @@ impl SimulationEngine for Engine {
             });
         }
         self.pending = Ok(projected);
-        self.queued_actions.push_back(action);
+        self.queued_actions.push(action);
         Ok(())
     }
 
     fn step_hours(&mut self, hours: u32) -> Result<(), SimError> {
-        let mut next = self.clone();
-        next.advance_hours(hours)?;
-        *self = next;
+        *self = self.advanced(hours)?;
         Ok(())
     }
 
@@ -361,33 +380,5 @@ impl SimulationEngine for Engine {
 
     fn full_state(&self) -> &TankState {
         &self.state
-    }
-}
-
-fn validate_action(state: &TankState, action: &PlayerAction, adults: u32) -> Result<u32, SimError> {
-    action.validate()?;
-    match action {
-        PlayerAction::AddShrimp { count } => {
-            let adults = adults.saturating_add(*count);
-            if adults.saturating_add(state.animal.juveniles_count) > MAX_SHRIMP {
-                return Err(SimError::ShrimpCapacityExceeded);
-            }
-            Ok(adults)
-        }
-        PlayerAction::RemoveShrimp { count } => {
-            adults
-                .checked_sub(*count)
-                .ok_or(SimError::ShrimpRemovalExceedsAvailable {
-                    requested: *count,
-                    available: adults,
-                })
-        }
-        PlayerAction::WaterChangePercent {
-            source_profile_id, ..
-        } => {
-            systems::water_change::validate_source_profile(state, source_profile_id)?;
-            Ok(adults)
-        }
-        _ => Ok(adults),
     }
 }

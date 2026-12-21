@@ -119,11 +119,10 @@ impl PlayerAction {
                     Ok(())
                 }
             }
-            Self::TrimPlants { fraction }
-            | Self::SiphonDetritus { fraction }
-            | Self::CleanFilter {
-                intensity: fraction,
-            } => validate_fraction(field_name(self), *fraction),
+            Self::TrimPlants { fraction } | Self::SiphonDetritus { fraction } => {
+                validate_fraction("fraction", *fraction)
+            }
+            Self::CleanFilter { intensity } => validate_fraction("intensity", *intensity),
             Self::AddShrimp { count } if *count > MAX_SHRIMP => {
                 Err(SimError::ShrimpCapacityExceeded)
             }
@@ -150,15 +149,6 @@ impl PlayerAction {
             }
             Self::ChangeAeration { intensity, .. } => validate_fraction("intensity", *intensity),
         }
-    }
-}
-
-fn field_name(action: &PlayerAction) -> &'static str {
-    match action {
-        PlayerAction::TrimPlants { .. } => "fraction",
-        PlayerAction::SiphonDetritus { .. } => "fraction",
-        PlayerAction::CleanFilter { .. } => "intensity",
-        _ => "value",
     }
 }
 
