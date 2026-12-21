@@ -54,13 +54,15 @@ pub(super) fn show(app: &mut BrowserApp, ui: &mut Ui, narrow: bool) {
     let day = comparison.snapshot().day;
     let side = comparison.side_mut(plans.side);
     ui.horizontal(|ui| {
-        ui.label("Name");
-        let name = ui.add(
-            egui::TextEdit::singleline(&mut side.name)
-                .desired_width(120.0)
-                .min_size(egui::vec2(0.0, field_height))
-                .char_limit(MAX_NAME_CHARS),
-        );
+        let label = ui.label("Name");
+        let name = ui
+            .add(
+                egui::TextEdit::singleline(&mut side.name)
+                    .desired_width(120.0)
+                    .min_size(egui::vec2(0.0, field_height))
+                    .char_limit(MAX_NAME_CHARS),
+            )
+            .labelled_by(label.id);
         if name.lost_focus() && side.name.trim().is_empty() {
             side.name = LETTERS[plans.side].into();
         }
@@ -85,20 +87,22 @@ pub(super) fn show(app: &mut BrowserApp, ui: &mut Ui, narrow: bool) {
     ui.add_space(8.0);
     ui.label(RichText::new("Repeat as a rule").strong());
     ui.horizontal_wrapped(|ui| {
-        ui.label("Every");
+        let every = ui.label("Every");
         ui.add(
             egui::TextEdit::singleline(&mut plans.every)
                 .desired_width(40.0)
                 .min_size(egui::vec2(0.0, field_height))
                 .char_limit(3),
-        );
-        ui.label("days at hour");
+        )
+        .labelled_by(every.id);
+        let at = ui.label("days at hour");
         ui.add(
             egui::TextEdit::singleline(&mut plans.at)
                 .desired_width(32.0)
                 .min_size(egui::vec2(0.0, field_height))
                 .char_limit(2),
-        );
+        )
+        .labelled_by(at.id);
     });
     let build = |from_day| {
         form.build()
