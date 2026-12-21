@@ -10,6 +10,7 @@ pub const MAX_SHRIMP: u32 = 10_000;
 pub const MAX_FEED_GRAMS: f64 = 100.0;
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(deny_unknown_fields)]
 pub enum PlayerAction {
     Feed {
         grams: f64,
@@ -69,6 +70,8 @@ pub enum SimError {
     TemperatureTooHigh { field: &'static str, value: f64 },
     #[error("feed must be at most {MAX_FEED_GRAMS} g, got {0}")]
     FeedTooLarge(f64),
+    #[error("pending feed would exceed the {max_grams} g particulate organics limit")]
+    QueuedFeedExceedsCapacity { max_grams: f64 },
     #[error("total shrimp count must be at most {MAX_SHRIMP}")]
     ShrimpCapacityExceeded,
     #[error("simulation clock ends at day {MAX_SIMULATION_DAY}, hour 23")]
@@ -116,11 +119,10 @@ impl PlayerAction {
                     Ok(())
                 }
             }
-            Self::TrimPlants { fraction }
-            | Self::SiphonDetritus { fraction }
-            | Self::CleanFilter {
-                intensity: fraction,
-            } => validate_fraction(field_name(self), *fraction),
+            Self::TrimPlants { fraction } | Self::SiphonDetritus { fraction } => {
+                validate_fraction("fraction", *fraction)
+            }
+            Self::CleanFilter { intensity } => validate_fraction("intensity", *intensity),
             Self::AddShrimp { count } if *count > MAX_SHRIMP => {
                 Err(SimError::ShrimpCapacityExceeded)
             }
@@ -147,15 +149,6 @@ impl PlayerAction {
             }
             Self::ChangeAeration { intensity, .. } => validate_fraction("intensity", *intensity),
         }
-    }
-}
-
-fn field_name(action: &PlayerAction) -> &'static str {
-    match action {
-        PlayerAction::TrimPlants { .. } => "fraction",
-        PlayerAction::SiphonDetritus { .. } => "fraction",
-        PlayerAction::CleanFilter { .. } => "intensity",
-        _ => "value",
     }
 }
 

@@ -1,11 +1,11 @@
 use std::collections::BTreeMap;
 
-use serde::{de::IgnoredAny, Deserialize, Serialize};
+use serde::{Deserialize, Serialize};
 use serde_json::value::RawValue;
 
 use crate::{
     engine::{Engine, SimulationEngine},
-    types::{PlayerAction, SimError, TankState},
+    types::{PlayerAction, ProcessParams, SimError, TankState},
 };
 
 const COHORT_LEGACY_SCHEMA_VERSION: u32 = 2;
@@ -16,9 +16,6 @@ pub const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
 // the old NOB value. Convert the reciprocal pool units on older saves.
 pub(crate) const LEGACY_AOB_BIOMASS_SCALE: f64 = 200.0;
 pub(crate) const LEGACY_NOB_BIOMASS_SCALE: f64 = 400.0;
-const SCHEMA_3_YIELDS: [f64; 3] = [0.00018, 0.00006, 0.00010];
-const LEGACY_NOB_DECAY: f64 = 0.003;
-const LEGACY_COMAMMOX_DECAY: f64 = 0.004;
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(try_from = "SavedJson")]
@@ -33,21 +30,24 @@ pub struct SaveFile {
 struct SavedJson {
     schema_version: u32,
     app_version: String,
-    // Preserve field presence alongside the typed state decoder's validation.
+    // Keep the recorded fields available for schema-specific defaults.
     state: Box<RawValue>,
     queued_actions: Vec<PlayerAction>,
 }
 
 impl TryFrom<SavedJson> for SaveFile {
-    type Error = serde_json::Error;
+    type Error = String;
 
     fn try_from(saved: SavedJson) -> Result<Self, Self::Error> {
-        let mut state: TankState = serde_json::from_str(saved.state.get())?;
+        let mut decoder = serde_json::Deserializer::from_str(saved.state.get());
+        let mut state: TankState = serde_path_to_error::deserialize(&mut decoder)
+            .map_err(|error| format!("state.{error}"))?;
         if matches!(
             saved.schema_version,
             COHORT_LEGACY_SCHEMA_VERSION | PRE_CALIBRATION_SCHEMA_VERSION
         ) {
-            resolve_legacy_process_defaults(saved.schema_version, saved.state.get(), &mut state)?;
+            state.process_params = legacy_process_params(saved.schema_version, saved.state.get())
+                .map_err(|error| error.to_string())?;
         }
         Ok(Self {
             schema_version: saved.schema_version,
@@ -109,63 +109,33 @@ impl SaveFile {
     }
 }
 
-fn resolve_legacy_process_defaults(
-    version: u32,
-    state_json: &str,
-    state: &mut TankState,
-) -> Result<(), serde_json::Error> {
+fn legacy_process_params(version: u32, state_json: &str) -> serde_json::Result<ProcessParams> {
     #[derive(Deserialize)]
-    struct SavedFields {
-        process_params: BTreeMap<String, IgnoredAny>,
+    struct SavedParams {
+        process_params: BTreeMap<String, serde_json::Value>,
     }
 
-    let fields: SavedFields = serde_json::from_str(state_json)?;
-    let [aob_yield, nob_yield, comammox_yield] = if version == COHORT_LEGACY_SCHEMA_VERSION {
-        [0.05, 0.04, 0.03]
-    } else {
-        SCHEMA_3_YIELDS
-    };
-    let params = &mut state.process_params;
-    for (field, value, legacy_default) in [
-        (
-            "aob_vmax_mg_n_per_g_per_hour",
-            &mut params.aob_vmax_mg_n_per_g_per_hour,
-            1.5,
-        ),
-        (
-            "nob_vmax_mg_n_per_g_per_hour",
-            &mut params.nob_vmax_mg_n_per_g_per_hour,
-            1.2,
-        ),
-        ("aob_growth_yield", &mut params.aob_growth_yield, aob_yield),
-        ("nob_growth_yield", &mut params.nob_growth_yield, nob_yield),
-        (
-            "comammox_growth_yield",
-            &mut params.comammox_growth_yield,
-            comammox_yield,
-        ),
-        (
-            "nob_decay_rate_per_hour",
-            &mut params.nob_decay_rate_per_hour,
-            LEGACY_NOB_DECAY,
-        ),
-        (
-            "comammox_decay_rate_per_hour",
-            &mut params.comammox_decay_rate_per_hour,
-            LEGACY_COMAMMOX_DECAY,
-        ),
-    ] {
-        if !fields.process_params.contains_key(field) {
-            *value = legacy_default;
-        }
+    // The typed state decoder has already checked the recorded fields.
+    // Overlay them on the defaults from the schema that wrote the save.
+    let mut defaults = ProcessParams::schema_three_defaults();
+    if version == COHORT_LEGACY_SCHEMA_VERSION {
+        defaults.aob_growth_yield = 0.05;
+        defaults.nob_growth_yield = 0.04;
+        defaults.comammox_growth_yield = 0.03;
     }
-    Ok(())
+    let mut params = serde_json::to_value(defaults)?;
+    params
+        .as_object_mut()
+        .expect("process parameters serialize as an object")
+        .extend(serde_json::from_str::<SavedParams>(state_json)?.process_params);
+    serde_json::from_value(params)
 }
 
 fn migrate_nitrifiers(state: &mut TankState) {
     let microbes = &mut state.microbe;
     let params = &mut state.process_params;
-    let defaults = crate::ProcessParams::default();
+    let defaults = ProcessParams::default();
+    let legacy = ProcessParams::schema_three_defaults();
     microbes.ammonia_oxidizer_biomass_g /= LEGACY_AOB_BIOMASS_SCALE;
     microbes.nitrite_oxidizer_biomass_g /= LEGACY_NOB_BIOMASS_SCALE;
     microbes.comammox_biomass_g /= LEGACY_AOB_BIOMASS_SCALE;
@@ -174,21 +144,20 @@ fn migrate_nitrifiers(state: &mut TankState) {
 
     // The earlier physical yield defaults are already in the new units.
     // Other admitted yields were expressed in the saved pool's units.
-    let [aob_yield, nob_yield, comammox_yield] = SCHEMA_3_YIELDS;
     for (yield_g, physical_default, scale) in [
         (
             &mut params.aob_growth_yield,
-            aob_yield,
+            legacy.aob_growth_yield,
             LEGACY_AOB_BIOMASS_SCALE,
         ),
         (
             &mut params.nob_growth_yield,
-            nob_yield,
+            legacy.nob_growth_yield,
             LEGACY_NOB_BIOMASS_SCALE,
         ),
         (
             &mut params.comammox_growth_yield,
-            comammox_yield,
+            legacy.comammox_growth_yield,
             LEGACY_AOB_BIOMASS_SCALE,
         ),
     ] {
@@ -197,10 +166,10 @@ fn migrate_nitrifiers(state: &mut TankState) {
         }
     }
 
-    if params.nob_decay_rate_per_hour == LEGACY_NOB_DECAY {
+    if params.nob_decay_rate_per_hour == legacy.nob_decay_rate_per_hour {
         params.nob_decay_rate_per_hour = defaults.nob_decay_rate_per_hour;
     }
-    if params.comammox_decay_rate_per_hour == LEGACY_COMAMMOX_DECAY {
+    if params.comammox_decay_rate_per_hour == legacy.comammox_decay_rate_per_hour {
         params.comammox_decay_rate_per_hour = defaults.comammox_decay_rate_per_hour;
     }
 }

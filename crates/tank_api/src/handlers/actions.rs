@@ -1,6 +1,6 @@
 use axum::{extract::State, http::StatusCode, response::IntoResponse, Json};
 use serde::Serialize;
-use tank_core::{PlayerAction, SimulationEngine};
+use tank_core::PlayerAction;
 
 use crate::{error::ApiError, state::AppState};
 
@@ -13,7 +13,6 @@ pub async fn post_action(
     State(state): State<AppState>,
     Json(action): Json<PlayerAction>,
 ) -> Result<impl IntoResponse, ApiError> {
-    let mut engine = state.engine.lock().unwrap();
-    engine.apply_action(action).map_err(ApiError::from)?;
+    state.lock().apply_action(action)?;
     Ok((StatusCode::OK, Json(ActionResponse { status: "queued" })))
 }
