@@ -80,11 +80,22 @@ const PLANTS: &[Row] = &[
 ];
 
 fn number(value: Option<f64>, decimals: usize, unit: &str) -> String {
-    match value {
-        None => "Off".into(),
-        Some(value) if unit.is_empty() => format!("{value:.decimals$}"),
-        Some(value) => format!("{value:.decimals$} {unit}"),
+    let Some(value) = value else {
+        return "Off".into();
+    };
+    let mut text = format!("{value:.decimals$}");
+    if let Some(digits) = text.strip_prefix('-').filter(|digits| is_zero(digits)) {
+        text = digits.into();
     }
+    if unit.is_empty() {
+        text
+    } else {
+        format!("{text} {unit}")
+    }
+}
+
+fn is_zero(digits: &str) -> bool {
+    digits.chars().all(|c| c == '0' || c == '.')
 }
 
 /// A signed difference that reads as 0 when it rounds to zero.
@@ -93,7 +104,7 @@ fn difference(a: Option<f64>, b: Option<f64>, decimals: usize) -> String {
         return "—".into();
     };
     let text = format!("{:+.decimals$}", b - a);
-    if text[1..].chars().all(|c| c == '0' || c == '.') {
+    if is_zero(&text[1..]) {
         "0".into()
     } else {
         text.replace('-', "−")
