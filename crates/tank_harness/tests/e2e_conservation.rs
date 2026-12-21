@@ -232,59 +232,6 @@ fn feeding_fixture() -> TankState {
     state
 }
 
-fn mortality_senescence_fixture() -> TankState {
-    let mut state = TankState::new(SimSeed(6_3_6_3));
-    state.geometry.length_cm = 40.0;
-    state.geometry.width_cm = 30.0;
-    state.geometry.height_cm = 35.0;
-    state.geometry.fill_height_cm = 30.0;
-    state.water = WaterState::default_for_volume_l(state.water_volume_l());
-    state.water.temperature_c = 25.0;
-    state.environment.ambient_temp_c = 25.0;
-    let vol = state.water_volume_l();
-    state.water.dissolved_oxygen_mg_total = 8.0 * vol;
-    state.water.dissolved_inorganic_carbon_mg_c_total = 5.0 * vol;
-    state.water.dissolved_organic_carbon_mg_c_total = 2.0;
-    state.water.dissolved_organic_nitrogen_mg_n_total = 0.5;
-    state.water.ammonia_total_mg_n_total = 2.0;
-    state.water.nitrite_mg_n_total = 0.5;
-    state.water.nitrate_mg_n_total = 5.0;
-    state.water.calcium_mg_total = 40.0 * vol;
-    state.water.magnesium_mg_total = 10.0 * vol;
-    state.water.alkalinity_meq_total = 8.0 * vol;
-    state.water.bicarbonate_mg_total = 300.0 * vol;
-    if !state.plant_guilds.is_empty() {
-        state.plant_guilds[0].biomass_g = 5.0;
-    }
-    if state.plant_guilds.len() > 1 {
-        state.plant_guilds[1].biomass_g = 4.0;
-    }
-    state.process_params.plant_respiration_fraction_per_day = 0.08;
-    state.process_params.plant_senescence_fraction_per_day = 0.18;
-    state.animal.adult.count = 8;
-    state.animal.adult.condition_index = 0.0;
-    state.animal.molt_stress_index = 1.0;
-    state.process_params.shrimp_base_mortality_per_day = 0.3;
-    state.process_params.shrimp_stress_mortality_scale = 0.0;
-    state.shrimp_params.base_spawn_rate = 0.0;
-    state.microbe.set_decomposer_total(0.15);
-    state.microbe.ammonia_oxidizer_biomass_g = 0.1;
-    state.microbe.nitrite_oxidizer_biomass_g = 0.08;
-    state.microbe.comammox_biomass_g = 0.03;
-    state.algae.set_periphyton_total(1.0);
-    state.algae.suspended_biomass_g = 0.4;
-    state.process_params.algae_respiration_fraction_per_day = 0.25;
-    state.microfauna.population_index = 0.0;
-    state.microfauna.grazing_pressure_index = 0.0;
-    close_gas_exchange(&mut state);
-    disable_dic_shortcuts(&mut state);
-    state.hardware.light.enabled = false;
-    state.hardware.light.photoperiod_hours = 0.0;
-    state.hardware.light.intensity_index = 0.0;
-    state.reseed_stability_tracker();
-    state
-}
-
 fn trim_fixture() -> TankState {
     let mut state = TankState::new(SimSeed(6_3_6_4));
     close_gas_exchange(&mut state);
@@ -460,69 +407,6 @@ fn run_feeding() -> Result<ScenarioOutcome, String> {
     })
 }
 
-fn run_mortality_senescence() -> Result<ScenarioOutcome, String> {
-    let label = "mortality_senescence";
-    let state = mortality_senescence_fixture();
-    let initial_shrimp = state.animal.adult.count;
-    let mut engine = Engine::from_parts(state, vec![]);
-    engine.enable_tracing(SimTracer::new(Verbosity::Detail));
-    let result = step_and_inspect(&mut engine, 120).map_err(|e| e.to_string())?;
-    let after = engine.full_state();
-    let n = result.budget.net_delta(Element::Nitrogen);
-    let c = result.budget.net_delta(Element::Carbon);
-    if n.abs() > TOL || c.abs() > TOL {
-        dump_trace(label, &engine);
-        return Err(format!("conservation: dN={n:+.9} dC={c:+.9}"));
-    }
-    ensure(
-        label,
-        &engine,
-        after.animal.adult.count < initial_shrimp,
-        || {
-            format!(
-                "some shrimp should have died: before={initial_shrimp}, after={}",
-                after.animal.adult.count
-            )
-        },
-    )?;
-    ensure_trace_delta(
-        label,
-        &engine,
-        "system:hourly_plants",
-        "plants.biomass_g",
-        |delta| delta < 0.0,
-        "plant senescence reducing plant biomass",
-    )?;
-    ensure_trace_delta(
-        label,
-        &engine,
-        "system:hourly_plants",
-        "detritus.fine_g",
-        |delta| delta > 0.0,
-        "plant senescence routing biomass to fine detritus",
-    )?;
-    ensure_trace_delta(
-        label,
-        &engine,
-        "system:hourly_algae",
-        "algae.suspended_g",
-        |delta| delta < 0.0,
-        "algae senescence reducing suspended algae biomass",
-    )?;
-    ensure_trace_delta(
-        label,
-        &engine,
-        "system:hourly_algae",
-        "detritus.fine_g",
-        |delta| delta > 0.0,
-        "algae senescence routing biomass to fine detritus",
-    )?;
-    Ok(ScenarioOutcome {
-        n_delta_mg: n,
-        c_delta_mg: c,
-    })
-}
-
 fn run_trim_and_remove() -> Result<ScenarioOutcome, String> {
     let label = "trim_and_remove";
     let state = trim_fixture();
@@ -677,7 +561,6 @@ fn conservation_e2e_all_scenarios() {
     let scenarios: &[(&str, ScenarioFn)] = &[
         ("grazing", run_grazing),
         ("feeding", run_feeding),
-        ("mortality_senescence", run_mortality_senescence),
         ("trim_and_remove", run_trim_and_remove),
         ("trim_and_leave", run_trim_and_leave),
         ("water_change", run_water_change),

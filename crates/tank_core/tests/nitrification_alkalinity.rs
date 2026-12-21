@@ -97,6 +97,24 @@ fn organic_nitrogen_mineralization_restores_one_equivalent_per_mole() {
     assert!((state.water.alkalinity_meq_total - alk_before - expected).abs() < 1e-12);
 }
 
+#[test]
+fn tan_oxidation_and_assimilation_share_the_last_buffer() {
+    let mut state = nitrifying_state(SimSeed(8311), 0.001);
+    state.water.alkalinity_meq_total = 0.001;
+    state.process_params.decomposer_vmax_per_hour = 0.0;
+    state.process_params.nob_vmax_mg_n_per_g_per_hour = 0.0;
+    state.water.phosphate_mg_p_total = 5.0;
+    let starting_tan = state.water.ammonia_total_mg_n_total;
+    let starting_alk = state.water.alkalinity_meq_total;
+    let flow = step_nitrogen_cycle(&mut state);
+    let assimilated = starting_tan - state.water.ammonia_total_mg_n_total - flow.tan_oxidized_mg;
+    assert!(flow.tan_oxidized_mg > 0.0 && assimilated > 0.0);
+    let applied = starting_alk - state.water.alkalinity_meq_total;
+    let expected = (2.0 * flow.tan_oxidized_mg + assimilated) / MG_N_PER_MEQ_AMMONIA;
+    assert!((expected - applied).abs() < 1e-12);
+    assert!((flow.net_alkalinity_delta_meq() + applied).abs() < 1e-12);
+}
+
 /// Mineralization, oxidation, denitrification and assimilation all change
 /// inorganic N and buffer, but leave this charge balance constant.
 #[test]

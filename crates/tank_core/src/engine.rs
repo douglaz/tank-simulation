@@ -585,11 +585,17 @@ impl Engine {
         });
 
         let daily_producer_turnover = self.state.environment.hour_of_day == 23;
+        let mut growth_carbon_mg = if light_fraction > 0.0 {
+            systems::chemistry::growth_carbon_available_mg(&self.state)
+        } else {
+            0.0
+        };
         self.maybe_record_stage(&mut ctx, "system:hourly_plants", |engine, _stage_trace| {
             systems::plant_growth::step_hourly_plants(
                 &mut engine.state,
                 light_fraction,
                 daily_producer_turnover,
+                &mut growth_carbon_mg,
             );
         });
         self.maybe_record_stage(&mut ctx, "system:hourly_algae", |engine, _stage_trace| {
@@ -597,6 +603,7 @@ impl Engine {
                 &mut engine.state,
                 light_fraction,
                 daily_producer_turnover,
+                &mut growth_carbon_mg,
             );
         });
 

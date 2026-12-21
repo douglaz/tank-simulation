@@ -169,10 +169,12 @@ pub fn step_hourly_shrimp_stress(state: &mut TankState) {
         state.animal.hourly_low_do_stress_accum += (5.0 - do_mg_l) * 0.3 / 24.0;
     }
 
-    // The reproductive shoulder also marks the onset of direct heat stress.
-    // Scale acute heat injury nonlinearly above that shoulder.
-    let heat_excess_c = (temp - params.high_temp_repro_penalty_start_c).max(0.0);
-    state.animal.hourly_heat_stress_accum += heat_excess_c.powi(3) * 0.012 / 24.0;
+    // A small direct heat cost at 32 °C and a steep rise above it. Reproductive
+    // suppression and condition already respond separately to warm water.
+    let heat_excess_c = (temp - 30.0).max(0.0);
+    state.animal.hourly_heat_stress_accum = (state.animal.hourly_heat_stress_accum
+        + heat_excess_c.powi(3) * 0.0015 / 24.0)
+        .min(crate::bounds::MAX_HOURLY_HEAT_STRESS);
     state.animal.hourly_cold_stress_accum += cold_stress_per_day(temp, params) / 24.0;
 
     // Instability stress from stability tracker
@@ -2009,6 +2011,31 @@ mod tests {
         assert!(
             (actual - expected).abs() <= tolerance,
             "expected {expected}, got {actual} (tolerance {tolerance})"
+        );
+    }
+
+    #[test]
+    fn direct_heat_allows_high_survival_at_32_c() {
+        let mut state = TankState::new(crate::SimSeed(42));
+        state.animal.adult.count = 10;
+        state.animal.adult.condition_index = 1.0;
+        state.water.temperature_c = 32.0;
+        state.water.dissolved_oxygen_mg_total = 8.0 * state.water_volume_l();
+        for _ in 0..24 {
+            step_hourly_shrimp_stress(&mut state);
+        }
+        let survival = (1.0 - compute_mortality_probabilities(&state).adult).powi(12);
+        assert!(
+            (0.94..=1.0).contains(&survival),
+            "12-day survival {survival}"
+        );
+
+        state.water.temperature_c = 50.0;
+        state.animal.hourly_heat_stress_accum = 99.9;
+        step_hourly_shrimp_stress(&mut state);
+        assert_eq!(
+            state.animal.hourly_heat_stress_accum,
+            crate::bounds::MAX_HOURLY_HEAT_STRESS
         );
     }
 

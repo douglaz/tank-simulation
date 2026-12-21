@@ -383,6 +383,66 @@ fn cycling_envelope(week: u32) -> Option<Envelope> {
     )
 }
 
+const CYCLING_DAILY_FEED_G: f64 = 0.1;
+
+fn cycling_timeline(samples: &[(f64, f64)]) -> Option<(usize, usize)> {
+    let peak_day = |value: fn(&(f64, f64)) -> f64| {
+        samples
+            .iter()
+            .map(value)
+            .enumerate()
+            .max_by(|a, b| a.1.total_cmp(&b.1))
+    };
+    let (tan_day, tan_peak) = peak_day(|sample| sample.0)?;
+    let (nitrite_day, nitrite_peak) = peak_day(|sample| sample.1)?;
+    let &(initial_tan, initial_nitrite) = samples.first()?;
+    let &(final_tan, final_nitrite) = samples.last()?;
+    (tan_day > 0
+        && tan_day < nitrite_day
+        && tan_peak - initial_tan >= 0.05
+        && nitrite_peak - initial_nitrite >= 0.05
+        && final_tan < 0.25_f64.min(tan_peak * 0.5)
+        && final_nitrite < 0.25_f64.min(nitrite_peak * 0.5))
+    .then_some((tan_day, nitrite_day))
+}
+
+fn record_cycling_timeline(run: &mut HarnessRun, samples: &[(f64, f64)]) -> String {
+    match cycling_timeline(samples) {
+        Some((tan_day, nitrite_day)) => {
+            format!("TAN peak day {tan_day}, nitrite peak day {nitrite_day}")
+        }
+        None => {
+            run.record_failure(
+                "week_8",
+                "expected a TAN peak, a later nitrite peak, and clearance of both",
+            );
+            "cycling timeline failed".to_string()
+        }
+    }
+}
+
+fn cycling_sample(run: &HarnessRun) -> (f64, f64) {
+    let snap = run.snapshot();
+    (snap.tan_mg_n_per_l, snap.nitrite_mg_n_per_l)
+}
+
+#[test]
+fn cycling_timeline_requires_succession_and_clearance() {
+    assert_eq!(cycling_timeline(&[(0.2, 0.0); 57]), None);
+    assert_eq!(
+        cycling_timeline(&[(0.0, 0.0), (0.6, 0.1), (0.1, 0.5), (0.1, 0.1)]),
+        Some((1, 2))
+    );
+    assert_eq!(
+        cycling_timeline(&[(0.0, 0.0), (0.1, 0.5), (0.6, 0.1), (0.1, 0.1)]),
+        None
+    );
+    assert_eq!(
+        cycling_timeline(&[(0.0, 0.0), (0.6, 0.1), (0.1, 0.5), (0.5, 0.4)]),
+        None
+    );
+}
+
 fn require_cycling_nitrate_production(run: &mut HarnessRun) {
     let ledger = run
         .engine()
@@ -411,9 +471,13 @@ fn run_cycling_probe(mut run: HarnessRun) -> Result<ProbeResult, Box<dyn Error>>
     enable_instrumentation(&mut run);
 
     // 8 weeks of fishless cycling with daily feed as ammonia source.
+    let mut samples = vec![cycling_sample(&run)];
     for day in 1..=56 {
-        run.apply_action(PlayerAction::Feed { grams: 0.1 })?;
+        run.apply_action(PlayerAction::Feed {
+            grams: CYCLING_DAILY_FEED_G,
+        })?;
         run.step_hours(24)?;
+        samples.push(cycling_sample(&run));
 
         // Weekly water changes to replenish alkalinity (hard shrimp water).
         if day % 7 == 0 {
@@ -432,9 +496,10 @@ fn run_cycling_probe(mut run: HarnessRun) -> Result<ProbeResult, Box<dyn Error>>
         }
     }
 
+    let timeline = record_cycling_timeline(&mut run, &samples);
     let snap = run.snapshot();
     let observed = format!(
-        "week8: TAN={:.3} NO2={:.3} NO3={:.3} pH={:.3} maturity={:.3}",
+        "week8: TAN={:.3} NO2={:.3} NO3={:.3} pH={:.3} maturity={:.3}; {timeline}",
         snap.tan_mg_n_per_l,
         snap.nitrite_mg_n_per_l,
         snap.nitrate_mg_n_per_l,
@@ -1198,9 +1263,9 @@ pub fn vs07_nitrate_removal_denitrification() -> Result<(), Box<dyn Error>> {
     require_probe_pass(run_vs07_nitrate_removal())
 }
 
-fn run_vs07_nitrate_removal() -> Result<ProbeResult, Box<dyn std::error::Error>> {
-    const VS07_WATER_CHANGE_SOURCE: &str = "vs07_buffered_low_nitrate";
+const VS07_WATER_CHANGE_SOURCE: &str = "vs07_buffered_low_nitrate";
 
+fn vs07_arms(seed: SimSeed) -> Result<(HarnessRun, HarnessRun), Box<dyn Error>> {
     let mut buffered_source = load_source_profile("hard_shrimp");
     buffered_source.nitrate_mg_n_per_l = 0.0;
 
@@ -1243,15 +1308,14 @@ fn run_vs07_nitrate_removal() -> Result<ProbeResult, Box<dyn std::error::Error>>
         ..StartupOverrides::default()
     };
     let mut planted_state = tank_scenarios::seeded_state_with_full_overrides(
-        SimSeed(7307),
+        seed,
         "medium_planted",
         planted_overrides,
     )?;
 
-    planted_state.source_water_catalog.insert(
-        VS07_WATER_CHANGE_SOURCE.to_string(),
-        buffered_source.clone(),
-    );
+    planted_state
+        .source_water_catalog
+        .insert(VS07_WATER_CHANGE_SOURCE.to_string(), buffered_source);
     prepare_vs07_biology(&mut planted_state);
 
     // Mature denitrifiers plus a deep, low-porosity bed create the suboxic
@@ -1270,67 +1334,34 @@ fn run_vs07_nitrate_removal() -> Result<ProbeResult, Box<dyn std::error::Error>>
         layer.nutrient_store_mg_p_total = 0.0;
     }
 
-    // Start both arms from the same nitrate and DOC inventory so the only
-    // enduring difference is the denitrifying substrate pathway.
     let vol = planted_state.water_volume_l();
+    let water_depth_cm = planted_state.water_depth_above_substrate_cm();
+    let source = &planted_state.source_water_catalog["hard_shrimp"];
+    planted_state.water = WaterState::from_source_profile_for_volume_l(source, vol);
     planted_state.water.dissolved_organic_carbon_mg_c_total = 12.0 * vol;
     planted_state.water.nitrate_mg_n_total = 12.0 * vol;
+    resolve_carbonate_state(&mut planted_state.water, vol);
+    planted_state.reseed_stability_tracker();
     planted_state.refresh_habitat_registry();
-    let water_depth_cm = planted_state.water_depth_above_substrate_cm();
 
-    let mut planted_run = HarnessRun::from_state(SimSeed(7307), "vs07_planted", planted_state)
-        .with_artifact_label("vs07_planted");
-    enable_instrumentation(&mut planted_run);
-
-    // Bare-bottom arm: no substrate, so no suboxic zone, no denitrification.
-    let bare_overrides = StartupOverrides {
-        geometry: ScenarioGeometryOverrides {
-            size_scale: 2.0,
-            fill_ratio: 1.0,
-        },
-        source_water_profile_id: Some("hard_shrimp".to_string()),
-        substrate_preset: Some(StartupSubstratePreset::InertSand),
-        plant_selection: Some(StartupPlantSelection::FastStemOnly),
-        filter_enabled: Some(true),
-        light_preset: Some(StartupLightPreset::Hours12),
-        heater_preset: Some(StartupHeaterPreset::Celsius25),
-        aeration_enabled: Some(true),
-        initial_adult_shrimp_count: Some(0),
-        ..StartupOverrides::default()
-    };
-    // Reuse the same planted template so both arms inherit matching geometry,
-    // hardware, and fast-stem planting; the control becomes "bare-bottom"
-    // when we clear substrate below, leaving denitrification as the key delta.
-    let mut bare_state = tank_scenarios::seeded_state_with_full_overrides(
-        SimSeed(7307),
-        "medium_planted",
-        bare_overrides,
-    )?;
-    bare_state
-        .source_water_catalog
-        .insert(VS07_WATER_CHANGE_SOURCE.to_string(), buffered_source);
-    prepare_vs07_biology(&mut bare_state);
-
-    // Remove substrate entirely to eliminate any denitrification pathway.
+    let mut bare_state = planted_state.clone();
     bare_state.substrate_layers.clear();
     bare_state.geometry.fill_height_cm = water_depth_cm;
-    bare_state
-        .process_params
-        .denitrification_vmax_mg_n_per_l_per_hour = 0.2;
-    bare_state
-        .process_params
-        .denitrification_pore_water_mixing_factor = 1.0;
-
-    // Match initial nitrate and DOC with planted arm.
-    let bare_vol = bare_state.water_volume_l();
-    bare_state.water.nitrate_mg_n_total = 12.0 * bare_vol;
-    bare_state.water.dissolved_organic_carbon_mg_c_total = 12.0 * bare_vol;
+    bare_state.microbe.denitrifier_activity_index = 0.0;
     bare_state.refresh_habitat_registry();
+    debug_assert!((bare_state.water_volume_l() - vol).abs() < 1e-9);
 
-    let mut bare_run = HarnessRun::from_state(SimSeed(7307), "vs07_bare", bare_state)
-        .with_artifact_label("vs07_bare");
-    enable_instrumentation(&mut bare_run);
+    let mut planted = HarnessRun::from_state(seed, "vs07_planted", planted_state)
+        .with_artifact_label("vs07_planted");
+    let mut bare =
+        HarnessRun::from_state(seed, "vs07_bare", bare_state).with_artifact_label("vs07_bare");
+    enable_instrumentation(&mut planted);
+    enable_instrumentation(&mut bare);
+    Ok((planted, bare))
+}
 
+fn run_vs07_nitrate_removal() -> Result<ProbeResult, Box<dyn Error>> {
+    let (mut planted_run, mut bare_run) = vs07_arms(SimSeed(7307))?;
     // 120 days of identical feeding with low-nitrate buffered water changes.
     // The longer horizon gives the deep substrate enough time to establish a
     // meaningful steady-state nitrate gap relative to the bare control.
@@ -1433,13 +1464,13 @@ fn run_vs07_nitrate_removal() -> Result<ProbeResult, Box<dyn std::error::Error>>
 ///
 /// **Literature**: Timmons & Ebeling 2010; Colt & Armstrong 1981.
 ///
-/// A 30L tank with 20 shrimp (heavily overcrowded), 0.5 g/day feeding,
+/// A 15 L tank with 20 shrimp, 0.5 g/day feeding,
 /// no water changes. TAN and NO₂ spike; shrimp die from toxicity.
 pub fn vs08_stocking_density_crash() -> Result<(), Box<dyn Error>> {
     require_probe_pass(run_vs08_stocking_density_crash())
 }
 
-fn run_vs08_stocking_density_crash() -> Result<ProbeResult, Box<dyn std::error::Error>> {
+fn vs08_fixture(seed: SimSeed) -> TankState {
     let geometry = TankGeometry {
         length_cm: 30.0,
         width_cm: 20.0,
@@ -1450,7 +1481,7 @@ fn run_vs08_stocking_density_crash() -> Result<ProbeResult, Box<dyn std::error::
         lid_exchange_factor: 0.25,
         hardscape_area_cm2: 0.0,
     };
-    let mut state = TankState::new(SimSeed(7308));
+    let mut state = TankState::new(seed);
     state.geometry = geometry;
     state.water = WaterState::default_for_volume_l(state.water_volume_l());
     state.water.temperature_c = 25.0;
@@ -1462,23 +1493,23 @@ fn run_vs08_stocking_density_crash() -> Result<ProbeResult, Box<dyn std::error::
     state.water.alkalinity_meq_total = 4.0 * vol;
     state.water.dissolved_inorganic_carbon_mg_c_total = 52.0 * vol;
     state.water.dissolved_oxygen_mg_total = 7.0 * vol;
-    state.water.bicarbonate_mg_total = 200.0 * vol;
+    resolve_carbonate_state(&mut state.water, vol);
 
     state.algae.set_periphyton_total(2.0);
 
-    // Partially cycled — can handle some load but will be overwhelmed.
+    // A trace inoculum can start cycling during the overload.
     state.microbe.set_decomposer_total(0.15);
-    state.microbe.ammonia_oxidizer_biomass_g = 0.3;
-    state.microbe.nitrite_oxidizer_biomass_g = 0.2;
-    state.microbe.comammox_biomass_g = 0.1;
-    state.filter_state.biofilter_maturity_index = 0.5;
+    state.microbe.ammonia_oxidizer_biomass_g = 0.0000018;
+    state.microbe.nitrite_oxidizer_biomass_g = 0.000034;
+    state.microbe.comammox_biomass_g = 0.0000006;
+    state.filter_state.biofilter_maturity_index = 0.01;
 
     state.hardware.aeration.enabled = false;
     state.hardware.light.enabled = true;
     state.hardware.light.intensity_index = 0.4;
     state.hardware.light.photoperiod_hours = 8.0;
 
-    // Overcrowded: 20 in ~15 L.
+    // Stock 20 shrimp in approximately 15 L.
     state.animal.adult.count = 20;
     state.animal.set_population_condition_index(0.6);
     state.animal.molt_stress_index = 0.2;
@@ -1489,6 +1520,11 @@ fn run_vs08_stocking_density_crash() -> Result<ProbeResult, Box<dyn std::error::
 
     state.reseed_stability_tracker();
 
+    state
+}
+
+fn run_vs08_stocking_density_crash() -> Result<ProbeResult, Box<dyn Error>> {
+    let state = vs08_fixture(SimSeed(7308));
     let mut run = HarnessRun::from_state(SimSeed(7308), "vs08_crash", state)
         .with_artifact_label("vs08_crash");
     enable_instrumentation(&mut run);
@@ -1620,9 +1656,13 @@ fn calibrate_cycling_fixture(
     let mut calibration = CalibrationRun::new(run, parameter_variant);
     calibration.enable_instrumentation();
 
+    let mut samples = vec![cycling_sample(calibration.inner())];
     for day in 1..=56 {
-        calibration.apply_action(PlayerAction::Feed { grams: 0.1 })?;
+        calibration.apply_action(PlayerAction::Feed {
+            grams: CYCLING_DAILY_FEED_G,
+        })?;
         calibration.step_hours(24)?;
+        samples.push(cycling_sample(calibration.inner()));
 
         if day % 7 == 0 {
             calibration.apply_action(PlayerAction::WaterChangePercent {
@@ -1638,9 +1678,10 @@ fn calibrate_cycling_fixture(
         }
     }
 
+    let timeline = record_cycling_timeline(calibration.inner_mut(), &samples);
     let snap = calibration.inner().snapshot();
     let observed = format!(
-        "week8: TAN={:.3} NO2={:.3} NO3={:.3} pH={:.3} maturity={:.3}",
+        "week8: TAN={:.3} NO2={:.3} NO3={:.3} pH={:.3} maturity={:.3}; {timeline}",
         snap.tan_mg_n_per_l,
         snap.nitrite_mg_n_per_l,
         snap.nitrate_mg_n_per_l,
@@ -2072,122 +2113,7 @@ fn calibrate_vs06(parameter_variant: &str) -> Result<ScenarioRow, Box<dyn Error>
 
 fn calibrate_vs07(parameter_variant: &str) -> Result<ScenarioRow, Box<dyn Error>> {
     let definition = scenario_definition("vs07_nitrate_removal_denitrification");
-    const VS07_WATER_CHANGE_SOURCE: &str = "vs07_buffered_low_nitrate";
-
-    let mut buffered_source = load_source_profile("hard_shrimp");
-    buffered_source.nitrate_mg_n_per_l = 0.0;
-
-    let normalize_fast_stems = |state: &mut TankState, biomass_g: f64| {
-        for plant in &mut state.plant_guilds {
-            match plant.guild {
-                PlantGuild::FastStem => {
-                    plant.biomass_g = biomass_g;
-                    plant.health_index = 0.95;
-                }
-                _ => {
-                    plant.biomass_g = 0.0;
-                }
-            }
-        }
-    };
-
-    let prepare_vs07_biology = |state: &mut TankState| {
-        normalize_fast_stems(state, 18.0);
-        state.microbe.decomposer_biomass_g = 8.0;
-        state.detritus.fine_detritus = tank_core::OrganicMass::feed(2.0, &state.process_params);
-        state.microfauna.population_index = 0.8;
-        state.algae.set_periphyton_total(4.0);
-        state.algae.suspended_biomass_g = 0.4;
-    };
-
-    let planted_overrides = StartupOverrides {
-        geometry: ScenarioGeometryOverrides {
-            size_scale: 2.0,
-            fill_ratio: 1.0,
-        },
-        source_water_profile_id: Some("hard_shrimp".to_string()),
-        substrate_preset: Some(StartupSubstratePreset::ActivePlanted),
-        plant_selection: Some(StartupPlantSelection::FastStemOnly),
-        filter_enabled: Some(true),
-        light_preset: Some(StartupLightPreset::Hours12),
-        heater_preset: Some(StartupHeaterPreset::Celsius25),
-        aeration_enabled: Some(true),
-        initial_adult_shrimp_count: Some(0),
-        ..StartupOverrides::default()
-    };
-    let mut planted_state = tank_scenarios::seeded_state_with_full_overrides(
-        definition.seed,
-        "medium_planted",
-        planted_overrides,
-    )?;
-    planted_state.source_water_catalog.insert(
-        VS07_WATER_CHANGE_SOURCE.to_string(),
-        buffered_source.clone(),
-    );
-    prepare_vs07_biology(&mut planted_state);
-    planted_state.microbe.denitrifier_activity_index = 1.0;
-    planted_state
-        .process_params
-        .denitrification_vmax_mg_n_per_l_per_hour = 0.2;
-    planted_state
-        .process_params
-        .denitrification_pore_water_mixing_factor = 1.0;
-    for layer in &mut planted_state.substrate_layers {
-        layer.depth_cm = 10.0;
-        layer.porosity = 0.32;
-        layer.nutrient_store_mg_n_total = 0.0;
-        layer.nutrient_store_mg_p_total = 0.0;
-    }
-    let vol = planted_state.water_volume_l();
-    planted_state.water.dissolved_organic_carbon_mg_c_total = 12.0 * vol;
-    planted_state.water.nitrate_mg_n_total = 12.0 * vol;
-    planted_state.refresh_habitat_registry();
-    let water_depth_cm = planted_state.water_depth_above_substrate_cm();
-
-    let mut planted_run = HarnessRun::from_state(definition.seed, "vs07_planted", planted_state)
-        .with_artifact_label("vs07_planted");
-    enable_instrumentation(&mut planted_run);
-
-    let bare_overrides = StartupOverrides {
-        geometry: ScenarioGeometryOverrides {
-            size_scale: 2.0,
-            fill_ratio: 1.0,
-        },
-        source_water_profile_id: Some("hard_shrimp".to_string()),
-        substrate_preset: Some(StartupSubstratePreset::InertSand),
-        plant_selection: Some(StartupPlantSelection::FastStemOnly),
-        filter_enabled: Some(true),
-        light_preset: Some(StartupLightPreset::Hours12),
-        heater_preset: Some(StartupHeaterPreset::Celsius25),
-        aeration_enabled: Some(true),
-        initial_adult_shrimp_count: Some(0),
-        ..StartupOverrides::default()
-    };
-    let mut bare_state = tank_scenarios::seeded_state_with_full_overrides(
-        definition.seed,
-        "medium_planted",
-        bare_overrides,
-    )?;
-    bare_state
-        .source_water_catalog
-        .insert(VS07_WATER_CHANGE_SOURCE.to_string(), buffered_source);
-    prepare_vs07_biology(&mut bare_state);
-    bare_state.substrate_layers.clear();
-    bare_state.geometry.fill_height_cm = water_depth_cm;
-    bare_state
-        .process_params
-        .denitrification_vmax_mg_n_per_l_per_hour = 0.2;
-    bare_state
-        .process_params
-        .denitrification_pore_water_mixing_factor = 1.0;
-    let bare_vol = bare_state.water_volume_l();
-    bare_state.water.nitrate_mg_n_total = 12.0 * bare_vol;
-    bare_state.water.dissolved_organic_carbon_mg_c_total = 12.0 * bare_vol;
-    bare_state.refresh_habitat_registry();
-
-    let mut bare_run = HarnessRun::from_state(definition.seed, "vs07_bare", bare_state)
-        .with_artifact_label("vs07_bare");
-    enable_instrumentation(&mut bare_run);
+    let (mut planted_run, mut bare_run) = vs07_arms(definition.seed)?;
 
     for day in 1..=120 {
         planted_run.apply_action(PlayerAction::Feed { grams: 0.1 })?;
@@ -2262,47 +2188,7 @@ fn calibrate_vs07(parameter_variant: &str) -> Result<ScenarioRow, Box<dyn Error>
 
 fn calibrate_vs08(parameter_variant: &str) -> Result<ScenarioRow, Box<dyn Error>> {
     let definition = scenario_definition("vs08_stocking_density_crash");
-    let geometry = TankGeometry {
-        length_cm: 30.0,
-        width_cm: 20.0,
-        height_cm: 30.0,
-        fill_height_cm: 25.0,
-        glass_thickness_mm: 5.0,
-        open_top: true,
-        lid_exchange_factor: 0.25,
-        hardscape_area_cm2: 0.0,
-    };
-    let mut state = TankState::new(definition.seed);
-    state.geometry = geometry;
-    state.water = WaterState::default_for_volume_l(state.water_volume_l());
-    state.water.temperature_c = 25.0;
-    state.environment.ambient_temp_c = 25.0;
-
-    let vol = state.water_volume_l();
-    state.water.calcium_mg_total = 30.0 * vol;
-    state.water.magnesium_mg_total = 8.0 * vol;
-    state.water.alkalinity_meq_total = 4.0 * vol;
-    state.water.dissolved_inorganic_carbon_mg_c_total = 52.0 * vol;
-    state.water.dissolved_oxygen_mg_total = 7.0 * vol;
-    state.water.bicarbonate_mg_total = 200.0 * vol;
-    state.algae.set_periphyton_total(2.0);
-    state.microbe.set_decomposer_total(0.15);
-    state.microbe.ammonia_oxidizer_biomass_g = 0.3;
-    state.microbe.nitrite_oxidizer_biomass_g = 0.2;
-    state.microbe.comammox_biomass_g = 0.1;
-    state.filter_state.biofilter_maturity_index = 0.5;
-    state.hardware.aeration.enabled = false;
-    state.hardware.light.enabled = true;
-    state.hardware.light.intensity_index = 0.4;
-    state.hardware.light.photoperiod_hours = 8.0;
-    state.animal.adult.count = 20;
-    state.animal.set_population_condition_index(0.6);
-    state.animal.molt_stress_index = 0.2;
-    state.animal.reproductive_readiness_index = 0.1;
-    state.process_params = ProcessParams::default();
-    state.shrimp_params.base_spawn_rate = 0.0;
-    state.reseed_stability_tracker();
-
+    let state = vs08_fixture(definition.seed);
     let run = HarnessRun::from_state(definition.seed, definition.id, state)
         .with_artifact_label(definition.id);
     let mut calibration = CalibrationRun::new(run, parameter_variant);

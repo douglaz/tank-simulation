@@ -7,6 +7,7 @@ use crate::{
 };
 
 const FRACTION: RangeInclusive<f64> = 0.0..=1.0;
+pub(crate) const MAX_HOURLY_HEAT_STRESS: f64 = 100.0;
 pub(crate) const MASS_MG: RangeInclusive<f64> = 0.0..=1.0e15;
 const BIOMASS_G: RangeInclusive<f64> = 0.0..=MAX_ORGANIC_GRAMS;
 const DIMENSION_CM: RangeInclusive<f64> = f64::from_bits(1)..=10_000.0;
@@ -256,7 +257,7 @@ pub(crate) fn validate_state_bounds(state: &TankState) -> Result<(), SimError> {
         (
             "animal.hourly_heat_stress_accum",
             animal.hourly_heat_stress_accum,
-            0.0..=100.0,
+            0.0..=MAX_HOURLY_HEAT_STRESS,
         ),
         (
             "animal.hourly_cold_stress_accum",

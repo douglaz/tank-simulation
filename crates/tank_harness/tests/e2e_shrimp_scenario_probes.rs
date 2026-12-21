@@ -1218,18 +1218,17 @@ fn crash_mode_state(seed: SimSeed) -> TankState {
     state.water.calcium_mg_total = 30.0 * vol;
     state.water.magnesium_mg_total = 8.0 * vol;
     state.water.alkalinity_meq_total = 4.0 * vol;
-    state.water.dissolved_inorganic_carbon_mg_c_total = 10.0 * vol;
+    state.water.dissolved_inorganic_carbon_mg_c_total = 52.0 * vol;
     state.water.dissolved_oxygen_mg_total = 7.0 * vol;
-    state.water.bicarbonate_mg_total = 200.0 * vol;
     resolve_carbonate_state(&mut state.water, vol);
 
     state.algae.set_periphyton_total(2.0);
 
     // Partially cycled — can handle some load but will be overwhelmed
     state.microbe.set_decomposer_total(0.15);
-    state.microbe.ammonia_oxidizer_biomass_g = 0.3;
-    state.microbe.nitrite_oxidizer_biomass_g = 0.2;
-    state.microbe.comammox_biomass_g = 0.1;
+    state.microbe.ammonia_oxidizer_biomass_g = 0.0018;
+    state.microbe.nitrite_oxidizer_biomass_g = 0.0034;
+    state.microbe.comammox_biomass_g = 0.0006;
     state.filter_state.biofilter_maturity_index = 0.5;
 
     state.hardware.aeration.enabled = false;

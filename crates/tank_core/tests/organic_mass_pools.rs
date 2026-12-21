@@ -84,6 +84,13 @@ fn w0_legacy_save_migrates() -> Result<(), SimError> {
     let actions = vec![PlayerAction::Feed { grams: 0.2 }];
     let mut json = serde_json::to_value(SaveFile::new(state, actions.clone())).unwrap();
     json["schema_version"] = 14.into();
+    for guild in [
+        "ammonia_oxidizer_biomass_g",
+        "nitrite_oxidizer_biomass_g",
+        "comammox_biomass_g",
+    ] {
+        json["state"]["microbe"][guild] = 0.0.into();
+    }
     for (path, pool, legacy, g) in [
         (
             "/state/detritus",
@@ -791,6 +798,9 @@ fn growing_tissue_draws_the_same_carbon_under_different_feeds() {
 fn migrated_colony_funds_hatch_and_promotion_under_the_guard() -> Result<(), SimError> {
     for schema in [14, 15] {
         let mut s = breeder();
+        s.microbe.ammonia_oxidizer_biomass_g = 0.0;
+        s.microbe.nitrite_oxidizer_biomass_g = 0.0;
+        s.microbe.comammox_biomass_g = 0.0;
         s.animal.adult.reserve = OrganicMass::shrimp(1.2, &s.shrimp_params);
         s.animal.juvenile.count = 1;
         s.animal.juvenile.maturation_accum = 1.0;

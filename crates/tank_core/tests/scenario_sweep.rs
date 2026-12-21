@@ -1,6 +1,7 @@
 use tank_core::{
-    systems::chemistry::bicarbonate_mg_total_from_mmol_per_l, Engine, PlayerAction, SaveFile,
-    SimRng, SimSeed, SimulationEngine, SourceWaterProfile, WaterState, MG_N_PER_MEQ_AMMONIA,
+    systems::chemistry::{bicarbonate_mg_total_from_mmol_per_l, solve_carbonate_equilibrium},
+    Engine, PlayerAction, SaveFile, SimRng, SimSeed, SimulationEngine, SourceWaterProfile,
+    WaterState, MG_N_PER_MEQ_AMMONIA,
 };
 use tank_scenarios::{
     default_scenario_ids, seeded_state_with_full_overrides, startup_defaults_for_scenario,
@@ -141,10 +142,15 @@ fn sweep(variants: usize, days: u32) -> usize {
                 }
             };
             let state = seeded_state_with_full_overrides(SimSeed(42), scenario, options).unwrap();
-            let mut source_alkalinity_meq = state.water.alkalinity_meq_total;
+            let mut charge_meq =
+                state.water.alkalinity_meq_total + inorganic_n_charge_meq(&state.water);
+            let mut carbon_mg = state.total_carbon();
+            let extreme_load = case < variants && case % 4 == 2;
             let mut conservative_ions_mg = major_ions_without_bicarbonate(&state.water);
-            let mut extreme_load = false;
             let mut engine = Engine::from_parts(state, vec![]);
+            if extreme_load {
+                engine.enable_budget_tracking();
+            }
             let mut restored = None;
             let mut nitrogen_supplied_mg = engine.full_state().total_nitrogen();
             for hour in 0..days * 24 {
@@ -160,7 +166,6 @@ fn sweep(variants: usize, days: u32) -> usize {
                     let state = engine.full_state();
                     match &action {
                         PlayerAction::Feed { grams } => {
-                            extreme_load |= *grams >= EXTREME_DAILY_FEED_G;
                             nitrogen_supplied_mg +=
                                 tank_core::OrganicMass::feed(*grams, &state.process_params).n_mg;
                         }
@@ -173,7 +178,9 @@ fn sweep(variants: usize, days: u32) -> usize {
                             let exchanged_l = state.water_volume_l() * fraction;
                             let incoming =
                                 WaterState::from_source_profile_for_volume_l(source, exchanged_l);
-                            source_alkalinity_meq += incoming.alkalinity_meq_total;
+                            charge_meq = charge_meq * (1.0 - fraction)
+                                + incoming.alkalinity_meq_total
+                                + inorganic_n_charge_meq(&incoming);
                             conservative_ions_mg = conservative_ions_mg * (1.0 - fraction)
                                 + major_ions_without_bicarbonate(&incoming);
                             nitrogen_supplied_mg += exchanged_l
@@ -205,47 +212,73 @@ fn sweep(variants: usize, days: u32) -> usize {
                     view.tan_mg_n_per_l + view.nitrite_mg_n_per_l + view.nitrate_mg_n_per_l;
                 assert!((0.0..=nitrogen_limit).contains(&inorganic_n),
                     "{scenario} case {case} hour {hour}: inorganic N {inorganic_n} exceeds available N {nitrogen_limit}");
-                // In the stress schedules the ledger traces the high bicarbonate
-                // to feed N ammonified in the tank and carbon supplied to the DIC
-                // pool. At most one bicarbonate equivalent per supplied N atom
-                // can survive the nitrogen cycle, in addition to source-water
-                // alkalinity. KH reports that same charge as CaCO3 equivalents.
-                // With no heavy feed, retain the husbandry ceilings. The element
-                // budget guard still checks water, feed, and gas fluxes each tick.
-                let (kh_limit, tds_limit) = if extreme_load {
-                    let alk_limit_meq =
-                        source_alkalinity_meq + nitrogen_supplied_mg / MG_N_PER_MEQ_AMMONIA;
-                    let alk_limit_meq_l = alk_limit_meq / view.water_volume_l;
-                    // At the acidic pH floor, species are projected from DIC.
-                    // Elsewhere HCO3 <= alkalinity + [H+], including the
-                    // alkaline boundary projection.
-                    let bicarbonate_limit_mmol_l = if view.ph == 5.5 {
-                        engine
-                            .full_state()
-                            .water
-                            .dic_mg_c_per_l(view.water_volume_l)
-                            / 12.0
-                    } else {
-                        alk_limit_meq_l + 0.003_163
-                    };
-                    let tds_limit = conservative_ions_mg / view.water_volume_l
-                        + bicarbonate_mg_total_from_mmol_per_l(bicarbonate_limit_mmol_l, 1.0);
-                    (alk_limit_meq_l * 50.0 / 17.848 + 1e-6, tds_limit + 1e-6)
+                if extreme_load {
+                    let context = format!("{scenario} case {case} hour {hour}");
+                    let state = engine.full_state();
+                    let water = &state.water;
+                    let expected_alk_meq = charge_meq - inorganic_n_charge_meq(water);
+                    assert_close(
+                        water.alkalinity_meq_total,
+                        expected_alk_meq,
+                        "alkalinity (meq)",
+                        &context,
+                    );
+
+                    let tick = engine.budget_ledger().unwrap().ticks.last().unwrap();
+                    carbon_mg += tick
+                        .entries
+                        .iter()
+                        .map(|entry| entry.delta.carbon.net_mg())
+                        .sum::<f64>();
+                    let dic_mg = water.dissolved_inorganic_carbon_mg_c_total;
+                    let other_carbon_mg = state.total_carbon() - dic_mg;
+                    let expected_dic_mg = carbon_mg - other_carbon_mg;
+                    assert_close(dic_mg, expected_dic_mg, "DIC (mg C)", &context);
+                    let eq = solve_carbonate_equilibrium(
+                        expected_dic_mg.max(0.0),
+                        expected_alk_meq.max(0.0),
+                        water.temperature_c,
+                        view.water_volume_l,
+                    );
+                    let bicarbonate_mg = bicarbonate_mg_total_from_mmol_per_l(
+                        eq.hco3_mmol_per_l,
+                        view.water_volume_l,
+                    );
+                    assert_close(
+                        water.bicarbonate_mg_total,
+                        bicarbonate_mg,
+                        "bicarbonate (mg)",
+                        &context,
+                    );
+                    assert_close(
+                        view.kh_d,
+                        expected_alk_meq * 50.0 / (17.848 * view.water_volume_l),
+                        "KH (dKH)",
+                        &context,
+                    );
+                    assert_close(
+                        view.estimated_tds_7_ion_mg_per_l,
+                        (conservative_ions_mg + bicarbonate_mg) / view.water_volume_l,
+                        "TDS (mg/L)",
+                        &context,
+                    );
                 } else {
-                    (100.0, 2_000.0)
-                };
+                    assert!(
+                        (0.0..=100.0).contains(&view.kh_d),
+                        "{scenario} case {case} hour {hour}: KH {}",
+                        view.kh_d
+                    );
+                    assert!(
+                        (0.0..=2_000.0).contains(&view.estimated_tds_7_ion_mg_per_l),
+                        "{scenario} case {case} hour {hour}: TDS {}",
+                        view.estimated_tds_7_ion_mg_per_l
+                    );
+                }
                 for (field, value, min, max) in [
                     ("temperature", view.water_temp_c, 0.0, 45.0),
                     ("pH", view.ph, 5.5, 9.0),
                     ("DO", view.do_mg_l, 0.0, 30.0),
                     ("GH", view.gh_d, 0.0, 100.0),
-                    ("KH", view.kh_d, 0.0, kh_limit),
-                    (
-                        "TDS estimate",
-                        view.estimated_tds_7_ion_mg_per_l,
-                        0.0,
-                        tds_limit,
-                    ),
                     ("TAN", view.tan_mg_n_per_l, 0.0, nitrogen_limit),
                     ("nitrite", view.nitrite_mg_n_per_l, 0.0, nitrogen_limit),
                     ("nitrate", view.nitrate_mg_n_per_l, 0.0, nitrogen_limit),
@@ -276,6 +309,21 @@ fn sweep(variants: usize, days: u32) -> usize {
         }
     }
     completed
+}
+
+// Acid/base transfers conserve alkalinity plus oxidized N minus TAN, in
+// equivalents. Water changes are the sole boundary flux of this sum.
+fn inorganic_n_charge_meq(water: &WaterState) -> f64 {
+    (water.nitrite_mg_n_total + water.nitrate_mg_n_total - water.ammonia_total_mg_n_total)
+        / MG_N_PER_MEQ_AMMONIA
+}
+
+fn assert_close(actual: f64, expected: f64, field: &str, context: &str) {
+    let tolerance = 1e-6 + 1e-7 * expected.abs();
+    assert!(
+        (actual - expected).abs() <= tolerance,
+        "{context}: {field} observed {actual}, ledger {expected}, tolerance {tolerance}"
+    );
 }
 
 fn major_ions_without_bicarbonate(water: &WaterState) -> f64 {

@@ -73,8 +73,11 @@ phosphate. Ammonification of DON adds one alkalinity equivalent per mole of
 net TAN released. Oxidation to nitrate consumes two equivalents per mole of
 TAN-N. Assimilation consumes one equivalent per mole of ammonium-N or
 returns one per mole of nitrite- or nitrate-N. Plants and algae account for
-net water-column uptake after refunds. The carbonate buffer has a zero floor. The maturity display follows the proportion of occupied nitrifier
-capacity. Oxidation uses guild biomass directly.
+net water-column uptake after refunds, returning unused substrate nitrogen
+to its layer. TAN oxidation and associated nitrifier growth share the buffer
+available for both charges. Producer ammonium uptake also stops when the
+available charge is spent. The maturity display follows the proportion of
+occupied nitrifier capacity. Oxidation uses guild biomass directly.
 Denitrification consumes nitrate and DOC, produces DIC and
 alkalinity, and records exported N₂.
 

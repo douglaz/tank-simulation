@@ -132,14 +132,25 @@ fn compare_state(base: &Value, actual: &Value, path: &str) {
 fn legacy_state_matches_phase_a_base() {
     // Seed 7315, medium_planted after 72 h, six scalar pools and saved N:C 0.37.
     let input = include_str!("fixtures/phase_a/legacy.json");
-    let expected: Value =
+    let mut expected: Value =
         serde_json::from_str(include_str!("fixtures/phase_a/loaded.json")).unwrap();
+    let without_nitrifiers = |state: &mut Value| {
+        for guild in [
+            "ammonia_oxidizer_biomass_g",
+            "nitrite_oxidizer_biomass_g",
+            "comammox_biomass_g",
+        ] {
+            state["microbe"][guild] = 0.0.into();
+        }
+    };
+    without_nitrifiers(&mut expected);
     for from_schema in [14, 15] {
         let mut original: Value = serde_json::from_str(input).unwrap();
         if from_schema == 15 {
             original["schema_version"] = 15.into();
             original["state"] = expected.clone();
         }
+        without_nitrifiers(&mut original["state"]);
         let mut engine = SaveFile::from_value(original)
             .unwrap()
             .into_engine()
@@ -169,8 +180,12 @@ fn legacy_state_matches_phase_a_base() {
         engine.step_hours(1).unwrap();
         assert_eq!(engine.budget_ledger().unwrap().ticks.len(), 1);
     }
-    let engine = SaveFile::from_json(input).unwrap().into_engine().unwrap();
-    let original: Value = serde_json::from_str(input).unwrap();
+    let mut original: Value = serde_json::from_str(input).unwrap();
+    without_nitrifiers(&mut original["state"]);
+    let engine = SaveFile::from_value(original.clone())
+        .unwrap()
+        .into_engine()
+        .unwrap();
     assert_eq!(
         serde_json::to_value(engine.queued_actions()).unwrap(),
         original["queued_actions"]

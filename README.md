@@ -54,12 +54,12 @@ The simulator is intentionally engine-first and deterministic. It aims to teach 
 
 **Routine care.** The 180-day regression follows three seeds with 0.02 g of
 feed per day and weekly 25% moderate-water changes. The fishless nano has a TAN
-peak before its nitrite peak. Both remain below 0.25 mg N/L from day 28 in the
-calibrated run. The planted, cooled warm-room, and cycled nano tanks recruit
+peak before its nitrite peak. Both remain below 0.25 mg N/L after cycling. The planted, cooled warm-room, and cycled nano tanks recruit
 offspring. Low hardness still impairs molting and recruitment. A failed molt
 adds immediate risk to the affected stage, while poor water quality continues
-to affect the whole tank. Heat, early stocking, equipment loss, and heavy
-feeding remain separate stress cases. See the [validation scenarios](docs/validation_scenarios.md).
+to affect the whole tank. Moderate heat mainly suppresses condition and
+breeding. Early stocking, equipment loss and heavy feeding produce measurable
+harm. See the [validation scenarios](docs/validation_scenarios.md).
 
 Active planning lives in `.beads/issues.jsonl` (use `br list --pretty` or `bv` to browse). For background on the review that motivated the scientific-core upgrade, see [docs/aquarium_sim_review_vnext.md](docs/aquarium_sim_review_vnext.md).
 
@@ -147,6 +147,8 @@ nix develop -c cargo run --locked -p tank_harness --bin calibration_report -- --
 ```
 
 The extended startup and husbandry matrix exercises 180 days per case.
+Routine cases use fixed KH and TDS ceilings. Sustained heavy-feed cases
+reconcile alkalinity, bicarbonate, KH and TDS with the water and element budgets.
 
 ```bash
 TANK_BUDGET_GUARD=1 nix develop -c cargo test -p tank_core --test scenario_sweep long_scenario_sweep -- --ignored

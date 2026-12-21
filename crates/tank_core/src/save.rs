@@ -16,6 +16,8 @@ use crate::{
 pub const SCHEMA_VERSION: u32 = 19;
 const HATCHLING_MASS_SCHEMA_VERSION: u32 = 18;
 const LEGACY_JUVENILE_BODY_G: f64 = 0.05;
+pub(crate) const LEGACY_JUVENILE_EXCESS_G: f64 =
+    LEGACY_JUVENILE_BODY_G - crate::JUVENILE_SHRIMP_BIOMASS_G;
 pub const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
 
 /// Oldest schema version that the migration chain can handle.
@@ -293,13 +295,6 @@ impl SaveFile {
         if file_version < 16 {
             initialize_legacy_phosphorus(&mut save.state);
         }
-        if file_version < HATCHLING_MASS_SCHEMA_VERSION {
-            let juvenile = &mut save.state.animal.juvenile;
-            let old_body_excess_g = (LEGACY_JUVENILE_BODY_G - crate::JUVENILE_SHRIMP_BIOMASS_G)
-                * f64::from(juvenile.count);
-            juvenile.reserve +=
-                crate::OrganicMass::shrimp(old_body_excess_g, &save.state.shrimp_params);
-        }
         let animal = &save.state.animal;
         let cohort_count: u64 = animal
             .egg_cohorts
@@ -340,6 +335,31 @@ impl SaveFile {
             save.state.refresh_habitat_registry();
         }
 
+        if file_version <= HATCHLING_MASS_SCHEMA_VERSION {
+            crate::invariants::check_organic(
+                "animal.juvenile.reserve",
+                save.state.animal.juvenile.reserve,
+            )?;
+        }
+        if file_version < HATCHLING_MASS_SCHEMA_VERSION {
+            let state = &mut save.state;
+            crate::invariants::validate_invariants(state)?;
+            // Guilds have no spontaneous seeding. Exactly zero inventory
+            // is unchanged by the biomass basis and maturity multiplier.
+            let microbe = &state.microbe;
+            if microbe.ammonia_oxidizer_biomass_g != 0.0
+                || microbe.nitrite_oxidizer_biomass_g != 0.0
+                || microbe.comammox_biomass_g != 0.0
+            {
+                return Err(SimError::Deserialization(format!(
+                    "schema {file_version} uses legacy nitrifier kinetics with no exact conversion. Open schema 17 saves with build 1c1f66b, or earlier saves with the build that created them."
+                )));
+            }
+            let juvenile = &mut state.animal.juvenile;
+            let excess_g = LEGACY_JUVENILE_EXCESS_G * f64::from(juvenile.count);
+            juvenile.reserve += crate::OrganicMass::shrimp(excess_g, &state.shrimp_params);
+        }
+
         Ok(save)
     }
 
@@ -371,6 +391,22 @@ impl SaveFile {
 /// These defaults changed without a change of field name. A schema can
 /// determine the earlier value except where historical builds reused it.
 fn preserve_historical_process_defaults(value: &mut Value, version: u32) -> Result<(), SimError> {
+    if version < HATCHLING_MASS_SCHEMA_VERSION {
+        let process = required_object_mut_at(value, version, version + 1, "/state/process_params")?;
+        for (field, default) in [
+            ("aob_vmax_mg_n_per_g_per_hour", 1.5),
+            ("aob_growth_yield", 0.05),
+            ("aob_decay_rate_per_hour", 0.003),
+            ("nob_vmax_mg_n_per_g_per_hour", 1.2),
+            ("nob_growth_yield", 0.04),
+            ("nob_decay_rate_per_hour", 0.003),
+            ("comammox_growth_yield", 0.03),
+            ("comammox_decay_rate_per_hour", 0.004),
+            ("shrimp_periphyton_grazing_g_per_shrimp_per_day", 0.01),
+        ] {
+            process.entry(field).or_insert(Value::from(default));
+        }
+    }
     if version > 10 {
         return Ok(());
     }

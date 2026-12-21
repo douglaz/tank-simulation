@@ -752,11 +752,8 @@ pub(crate) fn photosynthetic_biomass_g(state: &TankState) -> f64 {
 
 /// The hourly growth pass can use molecular CO₂ present at the start of
 /// uptake. Carbonate re-equilibrates as DIC is replenished between hours.
-pub(crate) fn growth_carbon_available_mg(state: &TankState, limit_co2: bool) -> f64 {
+pub(crate) fn growth_carbon_available_mg(state: &TankState) -> f64 {
     let dic = state.water.dissolved_inorganic_carbon_mg_c_total;
-    if !limit_co2 {
-        return dic;
-    }
     let volume_l = state.water_volume_l();
     let temperature_c = state.water.temperature_c;
     let eq = solve_carbonate_equilibrium(
@@ -765,5 +762,21 @@ pub(crate) fn growth_carbon_available_mg(state: &TankState, limit_co2: bool) -> 
         temperature_c,
         volume_l,
     );
-    (eq.co2_aq_mmol_per_l * 12.0 * volume_l).min(dic)
+    // At the pH ceiling the display species are projected from alkalinity.
+    // Use only the CO₂ fraction of the carbon actually tracked in the water.
+    let ka1 = 10.0_f64.powf(-pka1(temperature_c));
+    let ka2 = 10.0_f64.powf(-PKA2);
+    let (co2_mmol_per_l, _, _) =
+        carbonate_species_for_ph(dic / (12_000.0 * volume_l), eq.ph, ka1, ka2);
+    co2_mmol_per_l * 12.0 * volume_l
+}
+
+pub(super) fn consume_growth_carbon(
+    state: &mut TankState,
+    remaining_carbon_mg: &mut f64,
+    used_mg: f64,
+) {
+    *remaining_carbon_mg = (*remaining_carbon_mg - used_mg).max(0.0);
+    state.water.dissolved_inorganic_carbon_mg_c_total =
+        (state.water.dissolved_inorganic_carbon_mg_c_total - used_mg).max(0.0);
 }
