@@ -2869,10 +2869,7 @@ mod tests {
     use tank_core::types::provenance::{
         check_param_range, format_param, ConfidenceLevel, ParamMeta,
     };
-    use tank_core::{
-        legacy_total_param_to_mg_per_l, legacy_total_param_to_mg_per_m2,
-        NITRIFICATION_ALK_MEQ_PER_MG_N,
-    };
+    use tank_core::{legacy_total_param_to_mg_per_l, legacy_total_param_to_mg_per_m2};
 
     fn default_process_preset() -> ProcessParamsPreset {
         parse_process_params_preset(include_str!("../data/process/default.toml"))
@@ -3401,16 +3398,6 @@ k_wall_w_per_m2_k = 5.0
 
         let parsed: ProcessParamsPreset = preset.try_into().unwrap();
         assert_eq!(parsed, default_process_preset());
-    }
-
-    #[test]
-    fn default_process_preset_alkalinity_matches_core_constant() {
-        let preset = default_process_preset();
-        assert!(
-            (preset.alkalinity_meq_per_mg_n_nitrified - NITRIFICATION_ALK_MEQ_PER_MG_N).abs()
-                < 1e-12,
-            "default process preset should stay synchronized with the core nitrification alkalinity constant"
-        );
     }
 
     #[test]

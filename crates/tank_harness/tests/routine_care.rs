@@ -179,10 +179,6 @@ fn nano_stocked_early_with_heavier_feed_and_soft_water_loses_shrimp(
         run.step_hours(1)?;
     }
     let end = run.snapshot();
-    eprintln!(
-        "Week four after stocking: {} adults and {} shrimp total",
-        end.adult_shrimp_count, end.total_shrimp_count
-    );
     assert!(
         end.total_shrimp_count == 0,
         "expected the early-stock colony to be lost by week four, got {end:?}"
