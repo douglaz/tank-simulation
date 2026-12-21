@@ -1,15 +1,12 @@
 use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
-use tank_core::systems::chemistry::{
-    validate_source_water_carbonate_profile, SourceWaterCarbonateValidationError, CARBONATE_PH_MAX,
-    CARBONATE_PH_MIN,
-};
 use tank_core::types::{
     check_all_ranges, format_param, legacy_total_param_to_mg_per_l,
     legacy_total_param_to_mg_per_m2, ParamMeta, RangeWarning, ShrimpRuntimeParams,
     NITRIFICATION_ALK_MEQ_PER_MG_N,
 };
+use tank_core::{SimError, SourceWaterProfile};
 
 const SHRIMP_ROUTE_SUM_TOLERANCE: f64 = 1e-9;
 const CLOSED_LOOP_DEATH_FRACTION_TOLERANCE: f64 = 1e-9;
@@ -226,7 +223,7 @@ impl SourceWaterPreset {
         ParamMetaPreset::check_ranges(self)
     }
 
-    /// Validates that all chemistry fields are finite and non-negative.
+    /// Validates metadata and the runtime source-water limits.
     pub fn validate(&self) -> Result<(), String> {
         let unknown_param_meta_keys = self.unknown_param_meta_keys();
         if !unknown_param_meta_keys.is_empty() {
@@ -236,64 +233,36 @@ impl SourceWaterPreset {
             ));
         }
 
-        let fields: &[(&str, f64)] = &[
-            ("temperature_c", self.temperature_c),
-            ("ammonia_mg_n_per_l", self.ammonia_mg_n_per_l),
-            ("nitrite_mg_n_per_l", self.nitrite_mg_n_per_l),
-            ("nitrate_mg_n_per_l", self.nitrate_mg_n_per_l),
-            ("phosphate_mg_p_per_l", self.phosphate_mg_p_per_l),
-            ("dic_mg_c_per_l", self.dic_mg_c_per_l),
-            ("doc_mg_c_per_l", self.doc_mg_c_per_l),
-            ("don_mg_n_per_l", self.don_mg_n_per_l),
-            ("alkalinity_meq_per_l", self.alkalinity_meq_per_l),
-            ("calcium_mg_per_l", self.calcium_mg_per_l),
-            ("magnesium_mg_per_l", self.magnesium_mg_per_l),
-            ("sodium_mg_per_l", self.sodium_mg_per_l),
-            ("potassium_mg_per_l", self.potassium_mg_per_l),
-            ("bicarbonate_mg_per_l", self.bicarbonate_mg_per_l),
-            ("chloride_mg_per_l", self.chloride_mg_per_l),
-            ("sulfate_mg_per_l", self.sulfate_mg_per_l),
-        ];
-        for (name, value) in fields {
-            if !value.is_finite() {
-                return Err(format!("field `{name}` must be finite, got {value}"));
+        SourceWaterProfile::from(self).validate(&self.id).map_err(|err| {
+            if let SimError::InvalidSourceProfile { field: "carbonate_derived_ph", value, .. } = err {
+                format!("carbonate-derived pH {value} falls outside the calibrated source-water envelope")
+            } else {
+                err.to_string()
             }
-            if *value < 0.0 {
-                return Err(format!("field `{name}` must be non-negative, got {value}"));
-            }
+        })
+    }
+}
+
+impl From<&SourceWaterPreset> for SourceWaterProfile {
+    fn from(preset: &SourceWaterPreset) -> Self {
+        Self {
+            temperature_c: preset.temperature_c,
+            ammonia_mg_n_per_l: preset.ammonia_mg_n_per_l,
+            nitrite_mg_n_per_l: preset.nitrite_mg_n_per_l,
+            nitrate_mg_n_per_l: preset.nitrate_mg_n_per_l,
+            phosphate_mg_p_per_l: preset.phosphate_mg_p_per_l,
+            dic_mg_c_per_l: preset.dic_mg_c_per_l,
+            doc_mg_c_per_l: preset.doc_mg_c_per_l,
+            don_mg_n_per_l: preset.don_mg_n_per_l,
+            alkalinity_meq_per_l: preset.alkalinity_meq_per_l,
+            calcium_mg_per_l: preset.calcium_mg_per_l,
+            magnesium_mg_per_l: preset.magnesium_mg_per_l,
+            sodium_mg_per_l: preset.sodium_mg_per_l,
+            potassium_mg_per_l: preset.potassium_mg_per_l,
+            bicarbonate_mg_per_l: preset.bicarbonate_mg_per_l,
+            chloride_mg_per_l: preset.chloride_mg_per_l,
+            sulfate_mg_per_l: preset.sulfate_mg_per_l,
         }
-        // Temperature must be strictly positive (0°C is rejected at runtime).
-        if self.temperature_c <= 0.0 {
-            return Err(format!(
-                "field `temperature_c` must be > 0.0, got {}",
-                self.temperature_c
-            ));
-        }
-        validate_source_water_carbonate_profile(
-            self.dic_mg_c_per_l,
-            self.alkalinity_meq_per_l,
-            self.temperature_c,
-        )
-        .map_err(|err| match err {
-            SourceWaterCarbonateValidationError::OutOfRangePh(ph) => {
-                format!(
-                    "carbonate-derived pH {:.3} falls outside the calibrated source-water envelope or lands on an unsupported clamp boundary ({}, {}) for dic_mg_c_per_l={} and alkalinity_meq_per_l={}",
-                    ph,
-                    CARBONATE_PH_MIN,
-                    CARBONATE_PH_MAX,
-                    self.dic_mg_c_per_l,
-                    self.alkalinity_meq_per_l
-                )
-            }
-            SourceWaterCarbonateValidationError::NonFiniteNeutralFallback => {
-                format!(
-                    "carbonate-derived pH used the non-finite neutral fallback for dic_mg_c_per_l={} and alkalinity_meq_per_l={}",
-                    self.dic_mg_c_per_l,
-                    self.alkalinity_meq_per_l
-                )
-            }
-        })?;
-        Ok(())
     }
 }
 
@@ -3825,13 +3794,15 @@ valid_range = [20.0, 40.0]
     }
 
     #[test]
-    fn source_water_preset_rejects_nonfinite_carbonate_fallback() {
+    fn source_water_preset_uses_runtime_limits() {
         let mut preset = source_preset(include_str!("../data/source_water/moderate.toml"));
-        preset.dic_mg_c_per_l = 1.0e308;
-        preset.alkalinity_meq_per_l = 1.0;
-
-        let err = preset.validate().expect_err("preset should be rejected");
-        assert!(err.contains("non-finite neutral fallback"));
+        preset.calcium_mg_per_l = 10_001.0;
+        assert!(preset.validate().unwrap_err().contains("calcium_mg_per_l"));
+        preset.calcium_mg_per_l = 10_000.0;
+        preset.temperature_c = 41.0;
+        assert!(preset.validate().unwrap_err().contains("temperature_c"));
+        preset.temperature_c = 40.0;
+        preset.validate().unwrap();
     }
 
     #[test]

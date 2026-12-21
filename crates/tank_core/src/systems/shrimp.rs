@@ -935,6 +935,7 @@ fn egg_development(state: &mut TankState) -> Option<HatchOutput> {
     let mut total_successful = 0u32;
     let mut total_failed = 0u32;
     let mut total_resource_limited = 0u32;
+    let mut total_capacity_limited = 0u32;
     let mut resolved_berried = 0u32;
 
     // Resolve in cohort order, leaving space for every funded clutch.
@@ -958,16 +959,15 @@ fn egg_development(state: &mut TankState) -> Option<HatchOutput> {
                 )
             };
             let failed_clutches = cohort.count.saturating_sub(successful_clutches);
-            let funded_successful = fund_hatched_clutches(
-                state,
-                successful_clutches.min(remaining_clutches),
-                effective_clutch_size,
-            );
+            let clutches_with_room = successful_clutches.min(remaining_clutches);
+            let funded_successful =
+                fund_hatched_clutches(state, clutches_with_room, effective_clutch_size);
             remaining_clutches -= funded_successful;
 
             total_successful += funded_successful;
             total_failed += failed_clutches;
-            total_resource_limited += successful_clutches.saturating_sub(funded_successful);
+            total_capacity_limited += successful_clutches - clutches_with_room;
+            total_resource_limited += clutches_with_room - funded_successful;
             false
         } else {
             true
@@ -1022,8 +1022,12 @@ fn egg_development(state: &mut TankState) -> Option<HatchOutput> {
         .berried_females_count
         .saturating_sub(resolved_berried);
 
-    if total_failed > 0 || total_resource_limited > 0 {
+    let total_unhatched = total_failed + total_resource_limited + total_capacity_limited;
+    if total_unhatched > 0 {
         let mut causes = hatch_causes;
+        if total_capacity_limited > 0 {
+            push_unique_cause(&mut causes, EventCause::HighDensity);
+        }
         if causes.is_empty() {
             causes.push(EventCause::MarginalFailure);
         }
@@ -1033,10 +1037,7 @@ fn egg_development(state: &mut TankState) -> Option<HatchOutput> {
             EventSeverity::Warning,
             EventKind::EggFailure,
             causes,
-            format!(
-                "{} clutch(es) failed to hatch",
-                total_failed + total_resource_limited
-            ),
+            format!("{total_unhatched} clutch(es) failed to hatch"),
         );
     }
 
@@ -1514,6 +1515,9 @@ fn emit_molt_stress_warning(state: &mut TankState) {
         temperature_penalty_detail(state.water.temperature_c, &state.shrimp_params)
     {
         causes.push(cause);
+    }
+    if state.animal.hourly_cold_stress_accum > 0.0 {
+        push_unique_cause(&mut causes, EventCause::LowTemperature);
     }
     if causes.is_empty() {
         causes.push(EventCause::PoorCondition);

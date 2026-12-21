@@ -1,7 +1,7 @@
 use tank_core::systems::chemistry::compute_nh3_mg_n_per_l;
 use tank_core::{
-    systems::shrimp::step_daily_shrimp, EggCohort, Engine, EventKind, PlayerAction, ProcessParams,
-    SimError, SimSeed, SimulationEngine, TankState, ADULT_SHRIMP_BIOMASS_G,
+    systems::shrimp::step_daily_shrimp, EggCohort, Engine, EventCause, EventKind, PlayerAction,
+    ProcessParams, SimError, SimSeed, SimulationEngine, TankState, ADULT_SHRIMP_BIOMASS_G,
     JUVENILE_SHRIMP_BIOMASS_G, LIVE_BIOMASS_ORGANIC_FRACTION_G_PER_G, SUB_ADULT_SHRIMP_BIOMASS_G,
 };
 
@@ -982,5 +982,36 @@ fn a_hatch_needs_room_for_the_whole_clutch() {
         assert_eq!(tank.animal.juvenile.count, hatched);
         assert!(tank.animal.total_count() <= tank_core::MAX_SHRIMP);
         assert!(tank.animal.egg_cohorts.is_empty());
+        if room == 1 {
+            let failure = tank
+                .event_log
+                .iter()
+                .find(|event| event.kind == EventKind::EggFailure)
+                .unwrap();
+            assert!(failure.cause_codes.contains(&EventCause::HighDensity));
+            assert!(!failure.cause_codes.contains(&EventCause::Starvation));
+        }
+    }
+}
+
+#[test]
+fn molt_warning_includes_cold_exposure_after_the_tank_warms() {
+    let mut state = shrimp_test_state(SimSeed(42));
+    state.animal.molt_stress_index = 1.0;
+    state.shrimp_params.molt_stress_decay_smoothing = 0.0;
+
+    for (cold, expect_cold_warning) in [(0.0, false), (0.4, true)] {
+        let mut tank = state.clone();
+        tank.animal.hourly_cold_stress_accum = cold;
+        step_daily_shrimp(&mut tank);
+        let warning = tank
+            .event_log
+            .iter()
+            .find(|event| event.kind == EventKind::MoltStressWarning)
+            .unwrap();
+        assert_eq!(
+            warning.cause_codes.contains(&EventCause::LowTemperature),
+            expect_cold_warning
+        );
     }
 }

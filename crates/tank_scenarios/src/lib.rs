@@ -406,28 +406,6 @@ pub fn startup_defaults_for_scenario(
     })
 }
 
-/// Converts a `tank_data::SourceWaterPreset` into a `tank_core::SourceWaterProfile`.
-fn source_water_to_profile(preset: &tank_data::SourceWaterPreset) -> SourceWaterProfile {
-    SourceWaterProfile {
-        temperature_c: preset.temperature_c,
-        ammonia_mg_n_per_l: preset.ammonia_mg_n_per_l,
-        nitrite_mg_n_per_l: preset.nitrite_mg_n_per_l,
-        nitrate_mg_n_per_l: preset.nitrate_mg_n_per_l,
-        phosphate_mg_p_per_l: preset.phosphate_mg_p_per_l,
-        dic_mg_c_per_l: preset.dic_mg_c_per_l,
-        doc_mg_c_per_l: preset.doc_mg_c_per_l,
-        don_mg_n_per_l: preset.don_mg_n_per_l,
-        alkalinity_meq_per_l: preset.alkalinity_meq_per_l,
-        calcium_mg_per_l: preset.calcium_mg_per_l,
-        magnesium_mg_per_l: preset.magnesium_mg_per_l,
-        sodium_mg_per_l: preset.sodium_mg_per_l,
-        potassium_mg_per_l: preset.potassium_mg_per_l,
-        bicarbonate_mg_per_l: preset.bicarbonate_mg_per_l,
-        chloride_mg_per_l: preset.chloride_mg_per_l,
-        sulfate_mg_per_l: preset.sulfate_mg_per_l,
-    }
-}
-
 /// Converts a `tank_data::ProcessParamsPreset` into `tank_core::ProcessParams`.
 fn process_preset_to_params(preset: &tank_data::ProcessParamsPreset) -> ProcessParams {
     let defaults = ProcessParams::default();
@@ -693,7 +671,7 @@ fn materialize_scenario(
 
     // Source water profile for initial fill
     let source_water_preset = tank_data::load_source_water(&scenario.source_water_id)?;
-    let source_profile = source_water_to_profile(&source_water_preset);
+    let source_profile = SourceWaterProfile::from(&source_water_preset);
 
     // Initial water state from source-water profile
     let water = WaterState::from_source_profile_for_volume_l(
@@ -710,7 +688,7 @@ fn materialize_scenario(
     let mut source_water_catalog = BTreeMap::new();
     for sw_id in tank_data::source_water_ids() {
         let sw_preset = tank_data::load_source_water(sw_id)?;
-        source_water_catalog.insert(sw_id.to_string(), source_water_to_profile(&sw_preset));
+        source_water_catalog.insert(sw_id.to_string(), SourceWaterProfile::from(&sw_preset));
     }
 
     // Process parameters
@@ -1145,7 +1123,7 @@ fn resolve_source_profile(
         Ok(existing.clone())
     } else {
         let preset = tank_data::load_source_water(source_water_id)?;
-        let profile = source_water_to_profile(&preset);
+        let profile = SourceWaterProfile::from(&preset);
         state
             .source_water_catalog
             .insert(source_water_id.to_string(), profile.clone());
@@ -1397,11 +1375,10 @@ fn cycling_base_state(seed: SimSeed) -> TankState {
 
 #[cfg(test)]
 mod tests {
-    use super::{
-        materialize_scenario, process_preset_to_params, shrimp_preset_to_params,
-        source_water_to_profile,
+    use super::{materialize_scenario, process_preset_to_params, shrimp_preset_to_params};
+    use tank_core::{
+        ProcessParams, SimSeed, SourceWaterProfile, WaterState, NITRIFICATION_ALK_MEQ_PER_MG_N,
     };
-    use tank_core::{ProcessParams, SimSeed, WaterState, NITRIFICATION_ALK_MEQ_PER_MG_N};
 
     #[test]
     fn process_preset_mapping_carries_shrimp_routing_fields() {
@@ -1607,16 +1584,16 @@ mod tests {
     #[test]
     fn shipped_source_water_profiles_materialize_distinct_initial_ph() {
         let volume_l = 20.0;
-        let soft = source_water_to_profile(
+        let soft = SourceWaterProfile::from(
             &tank_data::load_source_water("soft_acidic").expect("soft preset should load"),
         );
-        let moderate = source_water_to_profile(
+        let moderate = SourceWaterProfile::from(
             &tank_data::load_source_water("moderate").expect("moderate preset should load"),
         );
-        let hard = source_water_to_profile(
+        let hard = SourceWaterProfile::from(
             &tank_data::load_source_water("hard_shrimp").expect("hard preset should load"),
         );
-        let ro = source_water_to_profile(
+        let ro = SourceWaterProfile::from(
             &tank_data::load_source_water("ro_like").expect("ro preset should load"),
         );
 

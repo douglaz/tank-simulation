@@ -28,7 +28,7 @@ The simulator must let a player:
   - detritus accumulation
   - instability in small tanks compared with larger tanks
 
-The design must be specific enough that an implementation agent can build the system incrementally without re-architecting the codebase.
+The design must be specific enough to support incremental implementation without re-architecting the codebase.
 
 ---
 
@@ -1399,7 +1399,7 @@ The following concepts were added after the original v0.1 spec was written. Each
 
 ---
 
-## 21. Milestone plan for an implementation agent
+## 21. Implementation milestones
 
 ## Milestone 0 — repository skeleton
 Deliver:
