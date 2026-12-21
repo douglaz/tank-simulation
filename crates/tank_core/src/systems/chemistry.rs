@@ -686,13 +686,7 @@ fn hourly_chemistry_terms(state: &TankState, light_fraction: f64) -> Option<Hour
     // diffusion-coefficient ratio (CO2/O2)^0.5 ≈ 0.91.
     // Positive = CO2 dissolving in (current CO2 below atmospheric equilibrium).
     // Negative = CO2 off-gassing (current CO2 above atmospheric equilibrium).
-    let eq = solve_carbonate_equilibrium(
-        state.water.dissolved_inorganic_carbon_mg_c_total,
-        state.water.alkalinity_meq_total,
-        state.water.temperature_c,
-        volume_l,
-    );
-    let co2_current_mg_c_per_l = eq.co2_aq_mmol_per_l * 12.0;
+    let co2_current_mg_c_per_l = tracked_molecular_co2_mg_c(state) / volume_l;
     let co2_eq_mg_c_per_l = co2_sat_mg_c_per_l(state.water.temperature_c);
     let k_la_co2 = compute_co2_kla(state);
     // Cap for explicit Euler stability, matching the O2 path (dissolved_oxygen.rs:94).
@@ -750,9 +744,8 @@ pub(crate) fn photosynthetic_biomass_g(state: &TankState) -> f64 {
     plant_biomass_g + state.algae.periphyton_biomass_g + state.algae.suspended_biomass_g
 }
 
-/// The hourly growth pass can use molecular CO₂ present at the start of
-/// uptake. Carbonate re-equilibrates as DIC is replenished between hours.
-pub(crate) fn growth_carbon_available_mg(state: &TankState) -> f64 {
+/// Molecular CO₂ in the tracked DIC pool, expressed as whole-tank mg C.
+pub(crate) fn tracked_molecular_co2_mg_c(state: &TankState) -> f64 {
     let dic = state.water.dissolved_inorganic_carbon_mg_c_total;
     let volume_l = state.water_volume_l();
     let temperature_c = state.water.temperature_c;
