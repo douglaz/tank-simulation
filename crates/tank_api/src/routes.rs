@@ -75,6 +75,25 @@ mod tests {
                 response.status()
             );
         }
+        let mut save = serde_json::to_value(tank_core::SaveFile::from_engine(&original)).unwrap();
+        save["state"]["water"]["temperature_c"] = "warm".into();
+        let response = router
+            .oneshot(
+                Request::post("/load")
+                    .header("content-type", "application/json")
+                    .body(Body::from(save.to_string()))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(
+            response.status(),
+            axum::http::StatusCode::UNPROCESSABLE_ENTITY
+        );
+        let body = axum::body::to_bytes(response.into_body(), 4096)
+            .await
+            .unwrap();
+        assert!(String::from_utf8_lossy(&body).contains("state.water.temperature_c"));
         assert_eq!(*state.engine.lock().unwrap(), original);
     }
 }

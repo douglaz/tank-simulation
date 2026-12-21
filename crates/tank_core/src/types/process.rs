@@ -126,6 +126,20 @@ pub struct ProcessParams {
 impl Default for ProcessParams {
     fn default() -> Self {
         Self {
+            // Fitted rates use mg N/(g active dry biomass h).
+            aob_vmax_mg_n_per_g_per_hour: 300.0,
+            nob_vmax_mg_n_per_g_per_hour: 480.0,
+            nob_decay_rate_per_hour: 0.0015,
+            comammox_k_tan_mg: 0.15,
+            comammox_decay_rate_per_hour: 0.002,
+            ..Self::schema_three_defaults()
+        }
+    }
+}
+
+impl ProcessParams {
+    pub(crate) fn schema_three_defaults() -> Self {
+        Self {
             mineralization_rate_per_day: 0.15,
             nitrification_vmax: 0.08,
             reaeration_kla_base: 0.35,
@@ -146,27 +160,23 @@ impl Default for ProcessParams {
             decomposer_growth_yield: 0.3,
             decomposer_decay_rate_per_hour: 0.002,
 
-            // Fitted Vmax in mg N/(g active dry biomass h), guided by
-            // Blackburne et al. (2007). AOB/NOB yields use Liu and Wang (2012).
-            aob_vmax_mg_n_per_g_per_hour: 300.0,
+            aob_vmax_mg_n_per_g_per_hour: 1.5,
             aob_k_tan_mg: 0.5,
             aob_k_do_mg: 1.0,
             aob_growth_yield: 0.00018,
             aob_decay_rate_per_hour: 0.003,
 
-            nob_vmax_mg_n_per_g_per_hour: 480.0,
+            nob_vmax_mg_n_per_g_per_hour: 1.2,
             nob_k_nitrite_mg: 0.3,
             nob_k_do_mg: 1.0,
             nob_growth_yield: 0.00006,
-            nob_decay_rate_per_hour: 0.0015,
+            nob_decay_rate_per_hour: 0.003,
 
-            // Fitted rate ratio and provisional dry-biomass yield. The TAN
-            // half-saturation in mg total uses Kits et al. (2017) at nano volume.
             comammox_vmax_fraction: 0.4,
-            comammox_k_tan_mg: 0.15,
+            comammox_k_tan_mg: 0.8,
             comammox_k_do_mg: 1.5,
             comammox_growth_yield: 0.00010,
-            comammox_decay_rate_per_hour: 0.002,
+            comammox_decay_rate_per_hour: 0.004,
 
             o2_per_mg_n_nitrified: 4.57,
             alkalinity_meq_per_mg_n_nitrified: 0.1428,

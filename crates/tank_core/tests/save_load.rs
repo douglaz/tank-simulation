@@ -235,6 +235,7 @@ fn legacy_biofilter_keeps_its_guild_oxidation_potential() {
             "aob_growth_yield",
             "nob_growth_yield",
             "comammox_growth_yield",
+            "comammox_k_tan_mg",
             "nob_decay_rate_per_hour",
             "comammox_decay_rate_per_hour",
         ] {
@@ -270,6 +271,7 @@ fn legacy_biofilter_keeps_its_guild_oxidation_potential() {
         );
         assert_eq!(params.nob_decay_rate_per_hour, 0.0015);
         assert_eq!(params.comammox_decay_rate_per_hour, 0.002);
+        assert_eq!(params.comammox_k_tan_mg, 0.8);
         assert_eq!(params.comammox_vmax_fraction, 0.3);
     }
 }
