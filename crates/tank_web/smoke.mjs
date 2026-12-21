@@ -418,7 +418,9 @@ async function comparison(width, height) {
         await p.page("Input.dispatchMouseEvent", { type, x: 500, y: 600, deltaX: 0, deltaY: 400 });
         await delay(100);
     }
-    if (mobile) await screenshot("shrimp-chart", ["Shrimp count"], 1);
+    for (const chart of mobile ? ["Temperature", "Shrimp count"] : []) {
+        await screenshot(`chart-${chart}`, [chart], 1);
+    }
     lines = await screenshot("care-actions", ["Care actions", "B care"], mobile ? 1 : 0);
     await click(lines, "Events");
     await screenshot("events", ["Events since day 1", "Tank events"]);
