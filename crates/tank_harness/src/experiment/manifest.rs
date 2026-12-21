@@ -301,25 +301,24 @@ impl Manifest {
                     add(Values::new(), true, None)?;
                     for name in parameters {
                         let parameter = find(name)?;
+                        let default = parameter.baseline(&startup, &baseline_state)?;
                         let baseline = self
                             .parameters
                             .get(name)
                             .and_then(serde_json::Value::as_f64)
-                            .map_or_else(
-                                || parameter.baseline(&startup, &baseline_state),
-                                |value| {
-                                    // Reject discrete parameters even when explicitly supplied.
-                                    parameter.baseline(&startup, &baseline_state).map(|_| value)
-                                },
-                            )?;
+                            .unwrap_or(default);
                         for &percent in percent {
                             let value = parameter.sensitivity_value(baseline, percent)?;
                             let effect = Perturbation {
                                 parameter: name.clone(),
                                 baseline,
-                                value: value.as_f64().unwrap(),
+                                value,
                             };
-                            add(Values::from([(name.clone(), value)]), false, Some(effect))?;
+                            add(
+                                Values::from([(name.clone(), value.into())]),
+                                false,
+                                Some(effect),
+                            )?;
                         }
                     }
                 }

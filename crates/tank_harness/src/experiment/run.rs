@@ -56,6 +56,20 @@ struct RunInfo {
     runs_per_second: f64,
 }
 
+impl Failure {
+    fn at_hour(hour: u32, step: &'static str, mut error: SimError) -> Self {
+        // The engine counts ticks in its ledger, which this runner drains hourly.
+        if let SimError::BudgetImbalance { tick_index, .. } = &mut error {
+            *tick_index = hour as usize;
+        }
+        Self {
+            hour,
+            step,
+            error: error.to_string(),
+        }
+    }
+}
+
 pub fn run_experiment(
     manifest: Manifest,
     output: &Path,
@@ -233,11 +247,7 @@ fn run_one<'a>(
             hour,
             &mut result.diagnostics,
         ) {
-            result.failure = Some(Failure {
-                hour,
-                step,
-                error: error.to_string(),
-            });
+            result.failure = Some(Failure::at_hour(hour, step, error));
             break;
         }
     }
@@ -312,4 +322,23 @@ fn compare(continuous: &Engine, resumed: &Engine) -> Result<(), (&'static str, S
         ));
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn budget_failure_uses_the_experiment_hour() {
+        let error = SimError::BudgetImbalance {
+            element: "nitrogen",
+            delta_mg: 1.0,
+            tick_index: 0,
+            day: 1,
+            hour: 3,
+        };
+        let failure = Failure::at_hour(27, "advance replay", error);
+        assert_eq!(failure.hour, 27);
+        assert!(failure.error.contains("tick 27 (day 1, hour 3)"));
+    }
 }

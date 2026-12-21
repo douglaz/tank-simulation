@@ -329,16 +329,23 @@ impl Parameter {
         &self,
         baseline: f64,
         percent: f64,
-    ) -> Result<Value, ManifestError> {
+    ) -> Result<f64, ManifestError> {
         let candidate = baseline * (1.0 + percent / 100.0);
-        let value = Value::from(candidate);
-        let candidate = self.number(&value)?;
+        self.number(&Value::from(candidate))?;
         if candidate == baseline {
             return Err(ManifestError(format!(
                 "{} perturbation does not change its baseline value",
                 self.name
             )));
         }
-        Ok(value)
+        // Prefer a short decimal when it differs only by an adjacent float.
+        let short: f64 = format!("{candidate:.14e}").parse().expect("finite decimal");
+        if short != baseline
+            && candidate.to_bits().abs_diff(short.to_bits()) <= 1
+            && self.number(&Value::from(short)).is_ok()
+        {
+            return Ok(short);
+        }
+        Ok(candidate)
     }
 }
