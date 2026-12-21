@@ -1,5 +1,7 @@
 # Spec: v0.7 "Scientific Integrity" Release
 
+> Historical record. See the [architecture guide](ARCHITECTURE.md) for current references.
+
 Status: DRAFT rev 5 (rev 4 + fresh-eyes review: FP-tolerance behavior-neutral bar, association-preserving stoichiometry, O2-guard spike)
 Author: scientific-core review, 2026-07-03
 Scope owner: `tank_core`

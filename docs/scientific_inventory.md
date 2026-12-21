@@ -1,6 +1,8 @@
 # Scientific Inventory
 
-This note inventories what the simulator means today, as inspected on 2026-03-27. It is intentionally descriptive, not prescriptive: it records current storage semantics, units, invariants, shortcuts, and test locks so later beads can cite one repo-local reference instead of rediscovering them in code. The prescriptive naming and display policy that future refactors should follow lives in [UNITS.md](UNITS.md), and the prescriptive closed-loop material-routing policy for consumers and maintenance actions lives in [ROUTING.md](ROUTING.md).
+> Historical record. See the [architecture guide](ARCHITECTURE.md) for current references.
+
+This note inventories what the simulator means today, as inspected on 2026-03-27. It is intentionally descriptive, not prescriptive: it records current storage semantics, units, invariants, shortcuts, and test locks so later beads can cite one repo-local reference instead of rediscovering them in code. The prescriptive naming and display policy that future refactors should follow lives in [UNITS.md](UNITS.md), and the prescriptive closed-loop material-routing policy for consumers and maintenance actions lives in [MASS_FLOW.md](MASS_FLOW.md).
 
 Quick orientation:
 
@@ -119,16 +121,16 @@ Quick orientation:
 
 ### 1.7 Routing convention cross-reference
 
-The inventory above records current storage. The prescriptive answer to "where should this mass go next?" now lives in [ROUTING.md](ROUTING.md).
+The inventory above records current storage. The prescriptive answer to "where should this mass go next?" now lives in [MASS_FLOW.md](MASS_FLOW.md).
 
 | Pool or action surface | Routing contract |
 | --- | --- |
-| `particulate_organics_g_total` | Feed enters here first, then follows the coarse-to-fine-to-dissolved path in [ROUTING.md](ROUTING.md#maintenance-and-husbandry-actions). |
-| `fine_detritus_g_total` | Receives feces, plant cuttings left in-tank, carcasses, failed eggs, and general fine organics per [ROUTING.md](ROUTING.md#consumer-routing-contract) and [ROUTING.md](ROUTING.md#death-senescence-and-failed-reproduction-routing). |
+| `particulate_organics_g_total` | Feed enters here first, then follows the coarse-to-fine-to-dissolved path in [MASS_FLOW.md](MASS_FLOW.md#husbandry-actions). |
+| `fine_detritus_g_total` | Receives feces, plant cuttings left in-tank, carcasses, failed eggs, and general fine organics per [MASS_FLOW.md](MASS_FLOW.md#6-consumers-partition-ingested-food) and [MASS_FLOW.md](MASS_FLOW.md#9-mortality-hatch-and-stage-transitions). |
 | `dissolved_organic_carbon_mg_c_total` / `dissolved_organic_nitrogen_mg_n_total` | Remain the dissolved-organic destination for detritus breakdown; `dissolved_organic_carbon_mg_c_total` also receives the carbon side of consumer dissolved excretion in phase 1, while DON stays detritus-derived. |
-| `ammonia_total_mg_n_total` | Consumer dissolved N waste and mineralized DON route here per [ROUTING.md](ROUTING.md#consumer-routing-contract). |
-| `dissolved_inorganic_carbon_mg_c_total` / `dissolved_oxygen_mg_total` | Consumer respiration couples to these pools per [ROUTING.md](ROUTING.md#consumer-routing-contract). |
-| `TrimPlants`, `SiphonDetritus`, `CleanFilter`, `WaterChangePercent`, `RemoveShrimp` | Maintenance/export semantics are defined in [ROUTING.md](ROUTING.md#maintenance-and-husbandry-actions). |
+| `ammonia_total_mg_n_total` | Consumer dissolved N waste and mineralized DON route here per [MASS_FLOW.md](MASS_FLOW.md#6-consumers-partition-ingested-food). |
+| `dissolved_inorganic_carbon_mg_c_total` / `dissolved_oxygen_mg_total` | Consumer respiration couples to these pools per [MASS_FLOW.md](MASS_FLOW.md#6-consumers-partition-ingested-food). |
+| `TrimPlants`, `SiphonDetritus`, `CleanFilter`, `WaterChangePercent`, `RemoveShrimp` | Maintenance/export semantics are defined in [MASS_FLOW.md](MASS_FLOW.md#husbandry-actions). |
 
 ## 2. Rate / Parameter Catalog
 
@@ -223,7 +225,7 @@ File-level `provenance.confidence` intentionally stays coarse and free-form (`"h
 
 ## 4. Known Nonphysical Behaviors / Shortcuts
 
-For the `C1 / tanksim-6e5.3.1` mass-routing cluster, [ROUTING.md](ROUTING.md) now defines the intended future behavior. The rows below still describe the current runtime shortcuts and gaps.
+For the `C1 / tanksim-6e5.3.1` mass-routing cluster, [MASS_FLOW.md](MASS_FLOW.md) now defines the intended future behavior. The rows below still describe the current runtime shortcuts and gaps.
 
 | Behavior / shortcut | Severity | Evidence | Expected owner |
 | --- | --- | --- | --- |

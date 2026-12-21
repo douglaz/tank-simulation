@@ -158,7 +158,7 @@ algae_nuisance_biomass_g_per_m2 = 10.0
 
 # Shrimp feeding pathway fractions (consumer routing contract)
 # Phase-1 simplification: periphyton and fine detritus share one food-quality
-# assumption (feed_n_to_c_ratio). See docs/ROUTING.md for the full contract.
+# assumption (feed_n_to_c_ratio). See docs/MASS_FLOW.md for the full contract.
 # Constraint: respiration + excretion + growth = 1.0
 shrimp_periphyton_grazing_g_per_shrimp_per_day = 0.0055
 shrimp_assimilation_efficiency = 0.50

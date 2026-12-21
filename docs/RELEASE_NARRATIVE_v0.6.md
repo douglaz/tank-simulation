@@ -1,5 +1,7 @@
 # Release Narrative: Scientific-Core Upgrade (v0.2 - v0.6)
 
+> Historical record. See the [architecture guide](ARCHITECTURE.md) for current references.
+
 ## What this release is
 
 This release completes the scientific-core overhaul that began after the v0.1

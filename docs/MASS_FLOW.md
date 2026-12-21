@@ -126,20 +126,32 @@ funded outcome and debits the corresponding juvenile tissue mass. Unfunded
 or failed clutches have no separate egg inventory because tissue is funded at
 hatch. Microfauna reserve has no independent decay or maintenance debit.
 
-## Exports, imports and verification
+## Husbandry actions
 
-Water changes exchange the dissolved inventory and export the removed
-fraction of suspended algae. Trimming can either export plant tissue or
-return its element vector to fine detritus. Siphoning exports particulate
-material and detritus. Stocking imports wet shrimp tissue, and explicit
-removal exports tissue and proportionate reserve. Cleaning an enabled filter
-returns microbial material to DOC, DON and phosphate inside the tank.
+| Action | Material routing |
+|---|---|
+| `Feed { grams }` | Import the feed N/C/P composition into coarse particulates. |
+| `TrimPlantsAndLeaveCuttings { fraction }` | Move the removed plant tissue to fine detritus. |
+| `TrimPlantsAndRemove { fraction }` | Export the removed plant tissue. |
+| `SiphonDetritus { fraction }` | Export the selected fraction of coarse particulates and fine detritus. |
+| `CleanFilter { intensity }` | Improve cleanliness, reduce microbial biomass and recycle the removed N/C/P in tank water. |
+| `WaterChangePercent { percent, source_profile_id }` | Export the removed volume's proportion of dissolved pools and suspended algae; import dissolved material from the selected source profile. |
+| `AddShrimp { count }` | Import adult body composition at the adult wet mass. Any reserve displaced from an empty stage becomes fine detritus. |
+| `RemoveShrimp { count }` | Export adult bodies and their proportional reserve. |
+
+The dissolved residue gram counter tracks detrital DOC/DON traffic.
+A water change scales it with the dissolved pools and only DOC/DON enter
+the carbon and nitrogen export.
+
+## Verification
 
 Each guarded tick checks N/C/P inventory differences against known boundary
 flows using a 1e-6 mg tolerance. Oxygen reconciles its gross sources and
 sinks with the dissolved change. The signed O₂ floor and carbonate boundary
 residuals are diagnostics. The nitrogen inventory includes recorded N₂
 export, and the carbon guard subtracts the explicit hourly carbon boundary.
-Development builds enable tracking by default. The calibration harness
+Route tests verify the source debits and destination credits for internal
+recycling, imports, exports, clutch funding and stage transitions. Debug builds
+enable tracking by default. The calibration harness
 enables it for its scenarios and release builds can opt in with
 `TANK_BUDGET_GUARD=1`.
