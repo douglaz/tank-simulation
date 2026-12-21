@@ -523,8 +523,9 @@ fn sad_overstocking_nano() {
     let alive = state.animal.adult.count + state.animal.juvenile.count;
     println!("  Shrimp alive: {alive}/50 stocked");
 
-    // With 50 shrimp in 10L and heavy feeding, conditions should be poor
-    // Ammonia should be elevated
+    // Overstocking and heavy feed should injure the stocked adults as
+    // water quality deteriorates.
+    assert!(s.adult_shrimp_count < 50, "overstocking should cost adults");
     assert!(
         s.tan_mg_n_per_l > 0.5,
         "TAN should be elevated from overstocking"

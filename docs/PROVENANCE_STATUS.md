@@ -186,6 +186,7 @@ capacity. Other substrate indices and nutrient-charge fields are still pending a
 | `low_temp_repro_ramp_width_c` | 4.0 | **placeholder** | Pure tuning parameter; no literature support |
 | `temp_condition_low_divisor_c` / `temp_condition_high_divisor_c` | 10.0 / 8.0 | heuristic | Broad condition-envelope shape controls; calibrated for gradual cold/hot taper rather than measured physiology slopes |
 | `temp_condition_min_factor` | 0.2 | heuristic | Floor that keeps temperature stress from forcing condition fully to zero by itself |
+| `failed_molt_mortality_scale` | 0.15 | heuristic | Maximum one-time mortality probability on a failed molt for the affected stage. The score shortfall scales the probability. No species-specific survival curve is available at the modeled hardness. |
 | `molt_stress_condition_midpoint` | 0.5 | heuristic | Model threshold that turns low condition into daily molt-stress pressure |
 | `molt_stress_thermal_cap` | 0.5 | heuristic | Blend cap preventing heat alone from saturating daily molt stress |
 | `tan_repro_full_suppression_mg_n_per_l` | 3.0 | heuristic | Derived from the corrected TAN onset threshold plus the legacy decline-span formula |

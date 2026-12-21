@@ -293,7 +293,7 @@ pub struct ShrimpRuntimeParams {
     /// Base inter-molt period at optimal conditions (days).
     #[serde(default = "default_base_molt_interval_days")]
     pub base_molt_interval_days: f64,
-    /// Additional daily mortality fraction per unit of failed_molt_accum.
+    /// Maximum immediate mortality probability for a stage after a failed molt.
     #[serde(default = "default_failed_molt_mortality_scale")]
     pub failed_molt_mortality_scale: f64,
     /// Failed-molt accumulator increase applied for each stage that fails

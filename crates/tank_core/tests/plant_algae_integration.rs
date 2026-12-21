@@ -2,7 +2,7 @@ use tank_core::{
     plant_carbon_mg, plant_nitrogen_mg,
     systems::{algae_growth::step_daily_algae, plant_growth::step_daily_plants},
     Engine, EventKind, PlantGuild, PlantGuildState, PlayerAction, SimSeed, SimulationEngine,
-    SubstrateKind, SubstrateLayerState, TankState,
+    SubstrateKind, SubstrateLayerState, TankState, MG_N_PER_MEQ_AMMONIA,
 };
 
 fn base_growth_state(seed: SimSeed) -> TankState {
@@ -22,6 +22,34 @@ fn base_growth_state(seed: SimSeed) -> TankState {
     state.microfauna.population_index = 0.1;
     state.microfauna.grazing_pressure_index = 0.1;
     state
+}
+
+#[test]
+fn producer_uptake_balances_ammonium_and_nitrate_charge() {
+    for (name, step) in [
+        ("plants", step_daily_plants as fn(&mut TankState)),
+        ("algae", step_daily_algae),
+    ] {
+        for (tan, nitrate) in [(40.0, 0.0), (0.0, 40.0)] {
+            let mut state = base_growth_state(SimSeed(8099));
+            state.plant_guilds[0].biomass_g = 4.0;
+            state.algae.suspended_biomass_g = 0.5;
+            state.water.ammonia_total_mg_n_total = tan;
+            state.water.nitrate_mg_n_total = nitrate;
+            let before = state.water.alkalinity_meq_total;
+
+            step(&mut state);
+
+            let tan_used = tan - state.water.ammonia_total_mg_n_total;
+            let nitrate_used = nitrate - state.water.nitrate_mg_n_total;
+            assert!(tan_used + nitrate_used > 0.0, "{name} did not assimilate N");
+            let expected = (nitrate_used - tan_used) / MG_N_PER_MEQ_AMMONIA;
+            assert!(
+                (state.water.alkalinity_meq_total - before - expected).abs() < 1e-12,
+                "{name} with TAN {tan} and nitrate {nitrate} mg N"
+            );
+        }
+    }
 }
 
 #[test]

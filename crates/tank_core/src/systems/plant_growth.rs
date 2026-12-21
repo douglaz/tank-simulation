@@ -30,6 +30,8 @@ pub(crate) fn step_hourly_plants(state: &mut TankState, light_fraction: f64, dai
 }
 
 fn step_plants(state: &mut TankState, lit_share: f64, day_share: f64, limit_co2: bool) {
+    let tan_before = state.water.ammonia_total_mg_n_total;
+    let nitrate_before = state.water.nitrate_mg_n_total;
     let dic_mg_c_per_l = state.concentrations().dic_mg_c_per_l();
 
     // Concentration-based half-saturation constants — used directly,
@@ -192,6 +194,12 @@ fn step_plants(state: &mut TankState, lit_share: f64, day_share: f64, limit_co2:
         state.plant_guilds[index].health_index = new_health.clamp(0.0, 1.0);
     }
 
+    let alkalinity_delta = super::chemistry::nitrogen_uptake_alkalinity_meq(
+        tan_before - state.water.ammonia_total_mg_n_total,
+        nitrate_before - state.water.nitrate_mg_n_total,
+    );
+    state.water.alkalinity_meq_total =
+        (state.water.alkalinity_meq_total + alkalinity_delta).max(0.0);
     let volume_l = state.water_volume_l();
     resolve_carbonate_state(&mut state.water, volume_l);
 }

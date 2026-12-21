@@ -603,9 +603,16 @@ pub fn step_nitrogen_cycle(state: &mut TankState) -> NitrogenCycleOutput {
     // ---- 6. Alkalinity accounting ----
     // Commit the remaining alkalinity after ammonification and nitrification.
     // Denitrification contributes the final credit.
-    let alkalinity_consumed_meq = aob_alk_cost + comammox_alk_cost;
-    let alkalinity_produced_meq = denitrification_alk_meq + ammonification_alk_meq;
-    state.water.alkalinity_meq_total = (alk_budget + denitrification_alk_meq).max(0.0);
+    let assimilation_alk_meq = super::chemistry::nitrogen_uptake_alkalinity_meq(
+        live_biomass_nitrogen_mg(aob_step.growth_g + comammox_step.growth_g, n_to_c),
+        live_biomass_nitrogen_mg(nob_step.growth_g, n_to_c),
+    );
+    let alkalinity_consumed_meq =
+        aob_alk_cost + comammox_alk_cost + (-assimilation_alk_meq).max(0.0);
+    let alkalinity_produced_meq =
+        denitrification_alk_meq + ammonification_alk_meq + assimilation_alk_meq.max(0.0);
+    state.water.alkalinity_meq_total =
+        (alk_budget + denitrification_alk_meq + assimilation_alk_meq).max(0.0);
     // The subsequent chemistry step is responsible for re-running the carbonate
     // solver after this alkalinity mutation. Until then, `water.ph` and
     // `bicarbonate_mg_total` remain stale cached projections, so any new system
