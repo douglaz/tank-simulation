@@ -1,18 +1,17 @@
-use std::{
-    cell::{Cell, RefCell},
-    rc::Rc,
-};
+use std::{cell::RefCell, rc::Rc};
 
 use eframe::egui::Context;
 use wasm_bindgen::{closure::Closure, JsCast, JsValue};
 use wasm_bindgen_futures::{spawn_local, JsFuture};
 use web_sys::{Blob, BlobPropertyBag, Event, HtmlAnchorElement, HtmlInputElement, Url};
 
-type FileResult = Result<String, String>;
+use crate::file_load::FileLoad;
+
+const MAX_SAVE_BYTES: f64 = 1024.0 * 1024.0;
 
 pub struct Files {
     input: HtmlInputElement,
-    incoming: Rc<RefCell<Option<FileResult>>>,
+    incoming: Rc<RefCell<FileLoad>>,
     change: Closure<dyn FnMut(Event)>,
 }
 
@@ -25,8 +24,7 @@ impl Files {
             .get_element_by_id("tank-file")
             .and_then(|element| element.dyn_into::<HtmlInputElement>().ok())
             .ok_or("Missing save file input")?;
-        let incoming = Rc::new(RefCell::new(None));
-        let read_number = Rc::new(Cell::new(0u64));
+        let incoming = Rc::new(RefCell::new(FileLoad::default()));
         let change = Closure::new({
             let input = input.clone();
             let incoming = incoming.clone();
@@ -35,21 +33,29 @@ impl Files {
                     return;
                 };
                 input.set_value("");
-                let current = read_number.get() + 1;
-                read_number.set(current);
-                let read_number = read_number.clone();
+                let generation = incoming.borrow_mut().supersede();
+                if file.size() > MAX_SAVE_BYTES {
+                    incoming
+                        .borrow_mut()
+                        .complete(generation, Err("Save file is larger than 1 MiB.".into()));
+                    ctx.request_repaint();
+                    return;
+                }
                 let incoming = incoming.clone();
                 let ctx = ctx.clone();
                 spawn_local(async move {
-                    let result = JsFuture::from(file.array_buffer())
-                        .await
-                        .map_err(browser_error)
-                        .and_then(|buffer| {
-                            String::from_utf8(js_sys::Uint8Array::new(&buffer).to_vec())
-                                .map_err(|_| "Save file must contain UTF-8 JSON.".into())
-                        });
-                    if read_number.get() == current {
-                        *incoming.borrow_mut() = Some(result);
+                    if !incoming.borrow().is_current(generation) {
+                        return;
+                    }
+                    let buffer = JsFuture::from(file.array_buffer()).await;
+                    if !incoming.borrow().is_current(generation) {
+                        return;
+                    }
+                    let result = buffer.map_err(browser_error).and_then(|buffer| {
+                        String::from_utf8(js_sys::Uint8Array::new(&buffer).to_vec())
+                            .map_err(|_| "Save file must contain UTF-8 JSON.".into())
+                    });
+                    if incoming.borrow_mut().complete(generation, result) {
                         ctx.request_repaint();
                     }
                 });
@@ -69,7 +75,11 @@ impl Files {
         self.input.click();
     }
 
-    pub fn take(&self) -> Option<FileResult> {
+    pub fn supersede(&self) {
+        self.incoming.borrow_mut().supersede();
+    }
+
+    pub fn take(&self) -> Option<Result<String, String>> {
         self.incoming.borrow_mut().take()
     }
 }
