@@ -90,7 +90,9 @@ The time controls advance both sides to the same hour and share the frame
 slice. The side that is behind runs its next hour first, so the clocks differ
 by at most one hour mid-batch and match when the batch ends. If a side fails,
 for example because the engine rejects a rule's action, it stops at that hour
-with the error shown and the other side carries on.
+with the error shown and the other side carries on. A rejected rule queues
+none of that hour's rules, so the side keeps only the one-off actions queued
+before it; **Keep** on a stopped side runs those first.
 Playing a comparison to day 180 at 7 days/s in the smoke test's headless
 Chromium, with software rendering at 1280×900 and 2.6× pixel density, gave a
 slowest frame of 99.9 ms and 29 of 1,063 frames over 50 ms. A single tank under
@@ -103,7 +105,7 @@ the same conditions gave 93.8 ms and 3 of 1,155.
   side applied, up to the latest 960 per side.
 - **Events** lists both event logs from the comparison's start, newest first,
   each line tagged with its side.
-- **Summary** compares the metrics below.
+- **Summary** compares the 13 metrics below.
 - **Keep A** or **Keep B** ends the comparison and continues with that side as
   the normal tank, with its chart history. Its rules stop running.
 
@@ -131,7 +133,8 @@ where one exists.
 ### Comparison files
 
 **Download comparison** saves `tank-comparison.json`, a small wrapper around
-two standard saves:
+two standard saves. It is available once both running sides reach the same
+hour, so not while one side is an hour behind mid-batch:
 
 ```json
 {
@@ -170,8 +173,11 @@ maximum pH, shrimp entrants, hatched and removed counts, litres changed and
 grams fed. `stopped` holds the error that stopped a side. Each `save` is the
 same document **Download JSON** writes, with any queued one-off care.
 
-**Load JSON** accepts a comparison file or a single save. It checks each save
-as usual, the names, rules and totals, and that running sides share one hour.
+**Load JSON** opens a file whose `format` is exactly `tank-comparison` as a
+comparison and anything else as a single save. It checks each save as usual,
+the names, the rules (each water change must use a source in that side's
+catalog), the totals (finite, nonnegative and within what the clock allows),
+and that running sides share one hour.
 Totals continue from the file. Charts and care markers restart from the
 loaded clock. The file must stay within the 1 MiB browser limit; two 360-day
 saves fit comfortably.
