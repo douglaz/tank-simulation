@@ -44,9 +44,13 @@ The slowest single hour in release Wasm took 5.7 ms in Chromium across
 
 Download JSON to keep the tank, its seed, and any queued care actions. Load
 JSON accepts the [existing save format and migrations](API.md#save-compatibility).
+Taking a care or time action, or using the tank setup buttons, cancels an older
+file load that is still pending.
 The browser reads saves up to 1 MiB and downloads compact JSON within the same
 limit. The largest compact save measured in the 360-day runs was 44,349 bytes.
-The browser shows an error if the tank's compact save exceeds the limit.
+The download checks the limit when you request it. A save loaded near the limit
+can grow beyond it as time advances or you queue care, in which case the browser
+shows an error and the tank remains open.
 The tank lives in the current tab, so download a save before closing or
 reloading the page. Chart history starts from the loaded tank's clock.
 
