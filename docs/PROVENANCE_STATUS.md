@@ -1,22 +1,20 @@
 # Parameter Provenance Status
 
-Developer-facing summary of parameter provenance annotations. Originally written for
-tanksim-6e5.7.2, verified current as of tanksim-6e5.7.5. This document distinguishes
-strong anchors from provisional approximations so future tuning and validation work
-can focus on the weakest assumptions first.
+This reference describes the evidence behind selected parameters. Preset annotations
+record confidence, working ranges and sources alongside the shipped values.
 
 ## Coverage Summary
 
 | Parameter family | File(s) | Annotated? | Notes |
 |---|---|---|---|
-| Nitrogen kinetics (Ks, Vmax, yields, decay) | `process/default.toml` | Yes (32 entries) | Mix of literature, expert, and heuristic |
-| Denitrification | `process/default.toml` | Yes | 5 parameters |
+| Nitrogen kinetics (Ks, Vmax, yields, decay) | `process/default.toml` | Yes | Mix of literature, expert, and heuristic |
+| Denitrification | `process/default.toml` | Yes | Rate, affinities, mixing and activity maturation |
 | Carbonate solver constants | `chemistry.rs` (code) | Documented here + code comments | Not TOML-backed |
 | Source water: hard_shrimp, moderate | `source_water/*.toml` | Yes (6 entries each) | Heuristic and expert |
-| Source water: soft_acidic, ro_like | `source_water/*.toml` | **No** | Lower priority |
+| Source water: soft_acidic, ro_like, moderate_planted | `source_water/*.toml` | **No** | Lower priority |
 | Substrate: active_planted, coarse_porous | `substrate/*.toml` | Partial (colonizable_area_factor only) | Other indices pending |
 | Substrate: inert_sand, inert_gravel | `substrate/*.toml` | **No** | |
-| Shrimp biology | `shrimp/neocaridina_davidi.toml` | Yes (22 entries) | Literature anchors + heuristic thresholds |
+| Shrimp biology | `shrimp/neocaridina_davidi.toml` | Yes (23 entries) | Literature anchors + heuristic thresholds |
 | Plant presets | `plants/*.toml` | **No** | Growth rates, uptake biases |
 | Feed and tissue P | `process/default.toml`, shrimp preset and `types/budget.rs` | Yes | Explicit composition in mg P per modeled, dry or wet gram |
 | Process routing fractions | `process/default.toml` | **No** | Assimilation, respiration, excretion splits |
@@ -72,7 +70,11 @@ The core defaults and packaged process preset use the same rates. The starting a
 at the reference footprint is 0.001 g AOB, 0.0004 g NOB, and 0.0001 g comammox.
 Each inoculum is heuristic. The sensitivity interval is 80–120% of each value.
 The stocked presets carry 24 times this inoculum (tested 19.2–28.8).
-Both kinds of startup inventory scale with footprint. An explicit media-area override further scales the startup inventory by its ratio to the default media area.
+Both kinds of startup inventory scale with footprint. An explicit media-area
+override on an enabled filter scales only the filter-media share by the ratio to the default media
+area. Glass, plant and substrate shares keep their footprint-scaled inoculum.
+The startup calculation partitions the shares by effective carrying area,
+weighted by flow and oxygen exposure.
 
 [Blackburne et al. (2007)](https://pubmed.ncbi.nlm.nih.gov/17553540/).
 

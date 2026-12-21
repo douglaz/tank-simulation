@@ -6,7 +6,7 @@ use tank_core::types::{
     legacy_total_param_to_mg_per_m2, ParamMeta, RangeWarning, ShrimpRuntimeParams,
     NITRIFICATION_ALK_MEQ_PER_MG_N,
 };
-use tank_core::{SimError, SourceWaterProfile};
+use tank_core::{ProcessParams, SimError, SourceWaterProfile};
 
 const SHRIMP_ROUTE_SUM_TOLERANCE: f64 = 1e-9;
 const CLOSED_LOOP_DEATH_FRACTION_TOLERANCE: f64 = 1e-9;
@@ -1822,49 +1822,49 @@ fn default_decomposer_decay_rate() -> f64 {
     0.002
 }
 fn default_aob_vmax() -> f64 {
-    1.5
+    ProcessParams::default().aob_vmax_mg_n_per_g_per_hour
 }
 fn default_aob_k_tan() -> f64 {
-    1.0
+    ProcessParams::default().aob_k_tan_mg_n_per_l
 }
 fn default_aob_k_do() -> f64 {
-    0.5
+    ProcessParams::default().aob_k_do_mg_per_l
 }
 fn default_aob_growth_yield() -> f64 {
-    0.05
+    ProcessParams::default().aob_growth_yield
 }
 fn default_aob_decay_rate() -> f64 {
-    0.003
+    ProcessParams::default().aob_decay_rate_per_hour
 }
 fn default_nob_vmax() -> f64 {
-    1.2
+    ProcessParams::default().nob_vmax_mg_n_per_g_per_hour
 }
 fn default_nob_k_nitrite() -> f64 {
-    0.5
+    ProcessParams::default().nob_k_nitrite_mg_n_per_l
 }
 fn default_nob_k_do() -> f64 {
-    0.8
+    ProcessParams::default().nob_k_do_mg_per_l
 }
 fn default_nob_growth_yield() -> f64 {
-    0.04
+    ProcessParams::default().nob_growth_yield
 }
 fn default_nob_decay_rate() -> f64 {
-    0.003
+    ProcessParams::default().nob_decay_rate_per_hour
 }
 fn default_comammox_vmax_fraction() -> f64 {
-    0.4
+    ProcessParams::default().comammox_vmax_fraction
 }
 fn default_comammox_k_tan() -> f64 {
-    0.2
+    ProcessParams::default().comammox_k_tan_mg_n_per_l
 }
 fn default_comammox_k_do() -> f64 {
-    0.6
+    ProcessParams::default().comammox_k_do_mg_per_l
 }
 fn default_comammox_growth_yield() -> f64 {
-    0.03
+    ProcessParams::default().comammox_growth_yield
 }
 fn default_comammox_decay_rate() -> f64 {
-    0.004
+    ProcessParams::default().comammox_decay_rate_per_hour
 }
 fn default_denitrification_vmax() -> f64 {
     0.1
@@ -1998,7 +1998,7 @@ fn default_shrimp_juvenile_maturation_days() -> f64 {
     30.0
 }
 fn default_shrimp_periphyton_grazing() -> f64 {
-    0.01
+    ProcessParams::default().shrimp_periphyton_grazing_g_per_shrimp_per_day
 }
 fn default_shrimp_condition_smoothing() -> f64 {
     0.15
@@ -2869,10 +2869,7 @@ mod tests {
     use tank_core::types::provenance::{
         check_param_range, format_param, ConfidenceLevel, ParamMeta,
     };
-    use tank_core::{
-        legacy_total_param_to_mg_per_l, legacy_total_param_to_mg_per_m2,
-        NITRIFICATION_ALK_MEQ_PER_MG_N,
-    };
+    use tank_core::{legacy_total_param_to_mg_per_l, legacy_total_param_to_mg_per_m2};
 
     fn default_process_preset() -> ProcessParamsPreset {
         parse_process_params_preset(include_str!("../data/process/default.toml"))
@@ -3382,13 +3379,25 @@ k_wall_w_per_m2_k = 5.0
     }
 
     #[test]
-    fn default_process_preset_alkalinity_matches_core_constant() {
-        let preset = default_process_preset();
-        assert!(
-            (preset.alkalinity_meq_per_mg_n_nitrified - NITRIFICATION_ALK_MEQ_PER_MG_N).abs()
-                < 1e-12,
-            "default process preset should stay synchronized with the core nitrification alkalinity constant"
-        );
+    fn omitted_nitrifier_and_grazing_fields_match_packaged_defaults() {
+        let mut preset = toml::Value::try_from(default_process_preset()).unwrap();
+        let table = preset.as_table_mut().unwrap();
+        let omitted: Vec<_> = table
+            .keys()
+            .filter(|name| {
+                name.starts_with("aob_")
+                    || name.starts_with("nob_")
+                    || name.starts_with("comammox_")
+                    || name.as_str() == "shrimp_periphyton_grazing_g_per_shrimp_per_day"
+            })
+            .cloned()
+            .collect();
+        for name in omitted {
+            table.remove(&name);
+        }
+
+        let parsed: ProcessParamsPreset = preset.try_into().unwrap();
+        assert_eq!(parsed, default_process_preset());
     }
 
     #[test]

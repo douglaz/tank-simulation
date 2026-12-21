@@ -9,14 +9,25 @@ confidence rating.
 reproduce. Success is *directional plausibility*, not numerical prediction
 of every real aquarium.
 
-**Usage**: Run the validation suite with
-`cargo test --test e2e_validation_suite -- --nocapture` to get a pass/fail
-summary for each scenario. Run
-`cargo run -p tank_harness --bin calibration_report -- --output-dir artifacts/calibration/latest`
-to generate `calibration_report.json` and `calibration_summary.txt` for the
-same eight shipped scenarios, including confidence/provenance markers and
-artifact paths for marginal or failed rows. The calibration workflow (G4)
-can auto-populate the report template at the end of this document.
+Run the eight scenario probes and generate a calibration bundle from the
+checkout.
+
+```sh
+nix develop -c cargo test --locked -p tank_harness --test e2e_validation_suite -- --nocapture
+nix develop -c cargo run --locked -p tank_harness --bin calibration_report -- --output-dir artifacts/calibration/latest
+```
+
+The bundle contains `calibration_report.json`, `calibration_summary.txt`
+and traces. Report paths are relative to the bundle. The JSON is reproducible
+apart from the generation timestamp on the same build and runtime. Add
+`--compare-to <previous_report.json>` after the program argument separator
+to write comparison files with changes in status and observations.
+
+Report bounds are inclusive. An in-range value is marginal when its
+distance from a bound is less than 10% of the interval width. For a one-sided
+bound, the margin is 10% of the absolute bound with a minimum of 0.1 in the
+field's units. A zero lower bound for TAN, nitrite or nitrate has no lower
+warning margin.
 
 ---
 
@@ -53,10 +64,12 @@ and eventual clearing of both as the biofilter matures.
 
 ### Expected qualitative outcome
 
-This fixture uses a buffered 41.4 L tank with a starter inoculum and feeds
-0.10 g/day. The feed contains at most about 0.33 mg N/L/day, released through
-decomposition. This load represents fishless cycling with aquarium feed. The
-earlier 2 mg N/L/day description represented a direct ammonia dosing regime.
+The probe and report run 56 daily feeding intervals in a buffered 41.4 L
+tank with an unestablished nitrifier inoculum. Each 0.10 g feed adds about
+0.33 mg N/L as organic nitrogen that can be released through decomposition.
+The fixture replaces 15% of its water with hard shrimp water every seven
+feeding intervals and advances one extra hour to apply the change before
+sampling the weekly concentration checkpoints.
 
 1. TAN rises during weeks 1–2 as AOB lag.
 2. TAN peaks and begins declining by weeks 2–4 as AOB biomass grows.
@@ -73,28 +86,25 @@ studies and aquaculture texts.
 
 ### Envelope bounds
 
-Note: The model's biofilter maturity index tracks a slow ramp (60-day
-denitrifier-like scale) that does not directly correspond to nitrification
-capacity. Cycling completion is validated by nitrification output (low TAN,
-rising NO₃⁻) rather than the maturity index.
+Biofilter maturity reflects the fraction of nitrifier capacity occupied.
+The cycling checks use the observed nitrogen trajectory and nitrate production.
 
-| Checkpoint | TAN (mg N/L) | NO₂⁻ (mg N/L) | NO₃⁻ (mg N/L) | pH |
-|------------|-------------|---------------|---------------|-----|
-| Week 2 | 0.0 – 15.0 | 0.0 – 5.0 | 0.0 – 15.0 | 6.5 – 9.0 |
-| Week 4 | 0.0 – 10.0 | 0.0 – 10.0 | 0.5 – 25.0 | 6.5 – 9.0 |
-| Week 6 | 0.0 – 3.0 | 0.0 – 3.0 | 2.0 – 40.0 | 6.5 – 9.0 |
-| Week 8 | 0.0 – 2.0 | 0.0 – 2.0 | 5.0 – 60.0 | 6.5 – 9.0 |
+| Checkpoint | TAN (mg N/L) | NO₂⁻ (mg N/L) | NO₃⁻ (mg N/L) | pH | Minimum DO (mg/L) |
+|------------|-------------|---------------|---------------|-----|-------------------|
+| Week 2 | 0.0 – 15.0 | 0.0 – 5.0 | 0.0 – 15.0 | 6.5 – 9.0 | 6.0 |
+| Week 4 | 0.0 – 10.0 | 0.0 – 10.0 | 0.5 – 25.0 | 6.5 – 9.0 | 5.5 |
+| Week 6 | 0.0 – 3.0 | 0.0 – 3.0 | 2.0 – 40.0 | 6.5 – 9.0 | 5.5 |
+| Week 8 | 0.0 – 2.0 | 0.0 – 2.0 | 5.0 – 60.0 | 6.5 – 9.0 | 5.5 |
 
 The same pH envelope applies at all four checkpoints and uses the general freshwater
 pH range in U.S. EPA (1986), *Quality Criteria for Water*, EPA 440/5-86-001.
-At the upper limit the probe also checks whether tracked DIC is sufficient
+At the upper limit both the probe and the calibration report also check whether tracked DIC is sufficient
 to support that pH at the tracked alkalinity and temperature.
-The cycling probe requires positive nitrate production in the nitrogen-cycle
-ledger. Daily measurements must show TAN rising by at least 0.05 mg N/L
-above its starting value and nitrite later rising by the same amount above its
-own starting value. Both must end below 0.25 mg N/L and half their observed
-peaks. Nitrate supplied in water changes counts toward the concentration
-checkpoints only.
+Both paths require positive nitrate production in the nitrogen-cycle ledger.
+Daily samples taken before the weekly water change must show TAN peaking before
+nitrite, with each peak at least 0.05 mg N/L above its own starting value. At
+the last daily sample, each must be below 0.25 mg N/L and below half its peak.
+The nitrate concentration checkpoints include nitrate supplied by water changes.
 
 ### Test cross-reference
 
@@ -123,13 +133,14 @@ equilibrium toward bicarbonate.
 
 ### Expected qualitative outcome
 
-Two identical tanks with biological oxygen demand (moderate bioload, active
-nitrification). One receives strong aeration; the other is passive (surface
-exchange only). After 24 hours:
+Two tanks start at 25 °C with active nitrification and 4 mg N/L TAN. One
+receives aeration at intensity 1.0 and the other relies on passive surface
+exchange. After 24 hours:
 
 1. Aerated tank has higher DO than passive tank.
 2. Aerated tank has higher pH than passive tank (CO₂ stripping).
-3. DO difference ≥ 0.5 mg/L; pH difference ≥ 0.2 units.
+3. The calibration report checks a DO gap of at least 0.5 mg/L and a pH gap
+   of at least 0.2 units. The direct probe checks the direction of both gaps.
 
 ### Confidence: **high**
 
@@ -178,8 +189,10 @@ is a well-documented phenomenon in planted aquaria.
 
 ### Expected qualitative outcome
 
-A high-productivity planted tank with 30 g total plant biomass, 12h/12h
-photoperiod, moderate buffering, and no mechanical aeration:
+A high-productivity planted tank with 30 g total plant biomass, a 12-hour
+light and 12-hour dark cycle, moderate buffering, and suppressed gas exchange
+runs for 72 hours. Both paths sample the light and dark transitions from
+day 2 onward and require at least two samples of each.
 
 1. End-of-light pH exceeds end-of-dark pH every cycle.
 2. pH swing amplitude (max light pH − min dark pH) is 0.2–2.0 units.
@@ -193,10 +206,12 @@ buffering.
 
 ### Envelope bounds
 
-| Metric | Bound | Justification |
-|--------|-------|---------------|
-| Light pH > dark pH | every sampled cycle from day 2 onward | photosynthetic CO₂ draw is obligate |
-| Swing amplitude | 0.2 – 2.0 units | SRAC 464 describes pronounced daily pH variation in productive freshwater; the lower bound still requires a detectable signal |
+| Metric | Direct probe | Calibration report |
+|--------|--------------|--------------------|
+| End-of-light minus end-of-dark pH in each sampled cycle | > 0 | ≥ 0.001 pH units |
+| Swing amplitude | 0.2–2.0 pH units | 0.2–2.0 pH units |
+
+SRAC 464 describes pronounced daily pH variation in productive freshwater.
 
 ### Test cross-reference
 
@@ -224,7 +239,10 @@ at least 1.0 unit under identical biological conditions.
 
 Two biology-free equilibrium tanks with identical geometry. The lights
 stay off to prevent algal growth, and surface exchange, filtration and
-aeration are disabled. Both tanks retain their initial DIC through 100 hours:
+aeration are disabled. After 100 hours the probe checks source temperature
+and equilibrium pH and DIC, with an absolute tolerance of 1e-12 for pH and
+DIC (mg C/L). It also checks that total DIC is unchanged and algae are
+absent.
 
 1. Hard shrimp water (KH ~8.0, DIC ~36 mg C/L): pH 7.0–8.5.
 2. RO-like water (KH ~0.1, DIC ~1.0 mg C/L): pH 5.5–7.0.
@@ -241,7 +259,7 @@ direction and approximate magnitude are analytically derivable.
 |------------|----------|---------------|
 | Hard shrimp (KH 8) | 7.0 – 8.5 | Analytical carbonate equilibrium at KH 8 / DIC 36 |
 | RO-like (KH 0.1) | 5.5 – 7.0 | Near solver floor with minimal buffering |
-| Gap | ≥ 1.0 | 80× KH difference drives ≥ 1 pH unit separation |
+| Hard shrimp minus RO-like pH | ≥ 1.0 | Paired alkalinity and DIC values yield distinct equilibria |
 
 ### Test cross-reference
 
@@ -274,12 +292,15 @@ reproduction is sluggish.
 
 ### Expected qualitative outcome
 
-Two identical colonies of 10 adult *Neocaridina* in well-maintained tanks:
+The two arms start with 10 adult *Neocaridina* each. Both paths schedule 60
+daily feeds of 0.05 g and a 20% change with temperature-matched hard shrimp
+water every fifth feeding interval. Each change adds one hour of advancement.
 
-1. **Cool arm (25 °C)**: population grows over 60 days; at least 2 complete
-   berried → hatch cycles; juveniles and sub-adults present.
-2. **Warm arm (31 °C)**: reproductive readiness index depressed; fewer
-   juveniles than cool arm; egg-dropping events observed after heat shock.
+1. The cool arm at 25 °C grows over 60 days, completes at least two
+   berried-to-hatch cycles and ends with juveniles or sub-adults.
+2. The warm arm at 31 °C produces fewer surviving offspring and has lower
+   final reproductive readiness. Egg loss at high temperature motivates the
+   thermal response.
 
 ### Confidence: **high**
 
@@ -289,13 +310,15 @@ multiple studies.
 
 ### Envelope bounds
 
-| Metric | Cool (25 °C) | Warm (31 °C) | Directional |
-|--------|-------------|-------------|-------------|
-| Final population | > initial (10) | any | cool > warm offspring |
-| Complete repro cycles | ≥ 2 | any | — |
-| Juveniles present | yes | — | cool > warm juvenile count |
-| Egg-dropping events | low | elevated | warm ≥ cool |
-| Reproductive readiness | 0.3 – 1.0 | < cool | warm < cool |
+| Metric | Direct probe | Calibration report |
+|--------|--------------|--------------------|
+| Final cool-arm population | ≥ 11 | ≥ 11 |
+| Cool-arm reproduction cycles (smaller of berried and hatch event counts) | ≥ 2 | ≥ 2 |
+| Final cool-arm offspring (juveniles plus sub-adults) | ≥ 1 | ≥ 1 |
+| Cool minus warm offspring count | > 0 | ≥ 0.001 |
+| Cool minus warm final reproductive readiness | observed | ≥ 0.001 |
+
+The warm arm's final population is recorded in both paths.
 
 ### Test cross-reference
 
@@ -329,14 +352,12 @@ faster nutrient uptake kinetics per unit biomass.
 
 ### Expected qualitative outcome
 
-A 30 L tank with moderate initial plant biomass (10 g fast stem), high light
-(intensity 1.0, 14 h photoperiod), very low dissolved N and P (near
-detection limits), no fertilization, and no shrimp:
-
-1. Algae nuisance index rises over 60 days.
-2. Plant biomass declines or stagnates (nutrient-limited).
-3. Final algae nuisance > initial algae nuisance.
-4. Final plant health index < initial plant health index.
+The fixture starts with 8 g of rosettes, 0.5 g of suspended algae and 2.0 g
+of periphyton. Initial TAN and nitrate are 0.5 and 2.0 mg N/L, respectively,
+and phosphate is 0.1 mg P/L. The 14-hour photoperiod runs at intensity 1.0
+with no shrimp. Microfauna start at zero, but the daily update can grow them
+from available food and let them graze periphyton. Both paths run for 90 days with
+0.02 g of feed per day.
 
 ### Confidence: **medium**
 
@@ -346,15 +367,11 @@ kinetics, which carry `heuristic` confidence for specific Ks values.
 
 ### Envelope bounds
 
-The scenario uses rosette plants only (slower growth), a trickle feed
-(0.02 g/day), and no microfauna grazing pressure. Moderate initial algae
-biomass (2.5 g periphyton + suspended) provides a realistic colonization seed.
-
-| Metric | Direction | Justification |
-|--------|-----------|---------------|
-| Algae total biomass | does not collapse (>50% of initial) | sufficient light and trickle nutrients sustain algae |
-| Plant biomass (final vs initial) | decreases or stagnates (<120% of initial) | nutrient limitation caps growth |
-| Plant health index | declines | sustained N/P deprivation under algae competition |
+| Metric | Direct probe | Calibration report |
+|--------|--------------|--------------------|
+| Final algae biomass (suspended plus periphyton) | ≥ 50% of initial | ≥ 50% of initial |
+| Final plant biomass | ≤ 120% of initial | ≤ 120% of initial |
+| Initial minus final rosette health index | > 0 when initial health is positive | ≥ 0.001 |
 
 ### Test cross-reference
 
@@ -386,9 +403,10 @@ denitrification cannot occur.
 
 ### Expected qualitative outcome
 
-Two planted 60 L tanks with identical fast-stem biomass, feeding
-(0.1 g/day, 120 days), and weekly 15% water changes from a buffered
-low-nitrate source:
+Two tanks with plants each hold 388.8 L of liquid, start with 18 g of fast
+stems and 12 mg N/L nitrate, and receive 0.10 g of feed per day for 120 days.
+Both paths apply weekly 15% changes from a buffered source with zero nitrate,
+advancing one extra hour per change.
 
 1. **Planted + deep substrate**: a deep active bed plus mature benthic
    decomposer load supports denitrification and measurable cumulative N₂
@@ -410,18 +428,17 @@ still carry `heuristic` confidence.
 
 ### Envelope bounds
 
-The executable scenario keeps the fast-stem plant load identical between
-arms and uses a refill source with zero nitrate so the remaining nitrate
-gap can be attributed to substrate denitrification rather than incoming
-water chemistry. The planted arm starts with a pre-seeded denitrifier
-activity index of 1.0 and a deep low-porosity bed to create suboxic pore
-volume.
+Both arms start with identical water after substrate displacement. The
+planted arm uses a 10 cm bed with porosity 0.32 and starts at a denitrifier
+activity index of 1.0. The bare arm starts at 0.0. Cumulative N₂ export checks
+whether denitrification accompanies the nitrate gap.
 
-| Metric | Planted+substrate | Bare-bottom | Validation |
-|--------|-------------------|-------------|------------|
-| Final NO₃⁻ (mg N/L) | lower than bare-bottom | higher than planted | steady-state nitrate direction |
-| Cumulative N₂ export (mg N) | > 1.0 | ≤ 0.1 | planted has active denitrification |
-| Denitrifier activity index | > 0.1 | 0.0 | community is established |
+| Metric | Direct probe | Calibration report |
+|--------|--------------|--------------------|
+| Final bare minus planted nitrate (mg N/L) | > 0 | ≥ 0.001 |
+| Planted cumulative N₂ export (mg N) | > 1.0 | ≥ 1.0 |
+| Bare cumulative N₂ export (mg N) | ≤ 0.1 | ≤ 0.1 |
+| Final planted denitrifier activity index | > 0.1 | ≥ 0.1 |
 
 ### Test cross-reference
 
@@ -453,9 +470,11 @@ This is the canonical "new tank syndrome" or "crash" failure mode.
 
 ### Expected qualitative outcome
 
-A tank with about 15 L of water and 20 shrimp receives 0.5 g/day of feed
-and no water changes. It starts with a trace nitrifier inoculum on the
-active dry biomass basis:
+A tank with 13.2 L of water and 20 adult shrimp receives 0.5 g/day of feed
+for 56 days and no water changes. The filled prism holds 15 L before substrate
+displacement. Starting pH and bicarbonate are solved from DIC and alkalinity.
+The fixture starts with a trace nitrifier inoculum on the active dry biomass
+basis.
 
 1. TAN rises sharply within the first week.
 2. Shrimp begin dying within 1–2 weeks (TAN/NO₂⁻ toxicity).
@@ -479,9 +498,9 @@ husbandry.
 | Week 4 | 5.0 – 100.0 | 0 – 5 | 4.5 – 8.5 |
 | Week 8 | 10.0 – 400.0 | 0 – 0 | 4.5 – 8.5 |
 
-Note: The week-8 TAN ceiling is wide because 8 weeks of 0.5 g/day overfeeding
-with dead shrimp decomposing and no water changes can produce extreme
-ammonia levels (> 200 mg N/L observed in model runs).
+Both paths also require at least half of the initial shrimp population to
+be lost by the end of the run. The week-8 TAN ceiling allows for continued
+overfeeding and decomposition without water changes.
 
 ### Test cross-reference
 
@@ -493,21 +512,19 @@ ammonia levels (> 200 mg N/L observed in model runs).
 ## Routine-care regression
 
 The maintained nano, medium planted, and warm-room presets run for 180 days
-with seeds 42, 7, and 1001. The regression observes hourly TAN, nitrite, and
-pH, the order and lasting clearance of the nitrogen peaks, hatches and
-population recovery, and the warm versus cooled outcome. Every hourly
-population sample must stay below the regression ceiling. Planted tanks
-must show a measurable day/night pH swing. The stress fixture stocks the
-nano on day 30, increases feed and uses soft-water changes. It requires
-colony loss by the fourth stocked week. An aerated planted tank is also
-checked through day 360.
-
-VS01 uses the standard medium tank volume and an unestablished inoculum.
-Zero TAN or nitrite is within the intended range. The reporting margin for
-ranges with a physical zero floor applies at the upper end. VS07 uses
-identical starting water and liquid volume after substrate displacement.
-VS08 resolves starting pH and bicarbonate from its DIC and alkalinity.
-The eight validation envelopes retain their existing limits.
+with seeds 42, 7, and 1001, 0.02 g of daily feed and weekly 25% changes
+with moderate source water. The fishless nano tests cycling. A separate nano
+arm stocks 10 shrimp on day 60. The warm-room comparison holds care constant
+at ambient temperatures of 24 °C and 29 °C. The fishless nano's TAN peak
+precedes its nitrite peak, and both stay below 0.25 mg N/L in every hourly
+sample after cycling. The last day with either reading at or above that
+threshold must fall from day 20 through day 55. The regression also observes
+hourly pH, hatches, population recovery, and the warm versus cooled outcome.
+Every hourly population sample in the stocked comparisons must stay below
+600 shrimp. Planted tanks must show a measurable day/night pH swing. The
+stress fixture stocks the nano on day 30, increases feed and uses soft-water
+changes. It requires colony loss by the fourth stocked week. An aerated
+planted tank is also checked through day 360.
 
 The 243-case guarded sweep keeps the routine 100 dKH and 2,000 mg/L
 estimated seven-ion TDS ceilings. Cases with sustained 0.8 g/day feeding
@@ -539,93 +556,26 @@ but key parameters (growth kinetics Ks values, denitrification mixing
 factors) carry `heuristic` or `expert` confidence. Envelope bounds may shift
 as better calibration data becomes available.
 
----
+## Workspace and extended checks
 
-## Validation report template
+CI checks formatting, Clippy and the workspace tests, generates a calibration
+bundle, and builds the Nix package. Workspace tests include deterministic
+stepping and saves, scenario startup and geometry, chemistry and mass
+budgets, husbandry outcomes and historical calibration fixtures.
 
-The calibration workflow (G4) can auto-populate this template by running
-each scenario and recording observed values against the envelope bounds.
-Use `--compare-to <previous_report.json>` to emit a machine-readable diff of
-status changes between parameter sets.
-
-```
-============================================================
-  VALIDATION REPORT — Tank Simulator vX.Y
-  Generated: YYYY-MM-DD HH:MM:SS UTC
-  Seed: <seed>
-============================================================
-
-SCENARIO 1: Fishless cycling timeline
-  Status: PASS / FAIL
-  Note: biofilter maturity may be recorded as an observability field, but it is
-        not scored for pass/fail.
-  Checkpoints:
-    Week 2: TAN=X.XX NO2=X.XX NO3=X.XX pH=X.XX  [PASS/FAIL]
-    Week 4: TAN=X.XX NO2=X.XX NO3=X.XX pH=X.XX  [PASS/FAIL]
-    Week 6: TAN=X.XX NO2=X.XX NO3=X.XX pH=X.XX  [PASS/FAIL]
-    Week 8: TAN=X.XX NO2=X.XX NO3=X.XX pH=X.XX  [PASS/FAIL]
-  Violations: <list or "none">
-
-SCENARIO 2: Aeration effects
-  Status: PASS / FAIL
-  Observed:
-    Aerated: DO=X.XX pH=X.XXX
-    Passive: DO=X.XX pH=X.XXX
-    DO gap=X.XX  pH gap=X.XXX
-  Violations: <list or "none">
-
-SCENARIO 3: Day/night pH swing
-  Status: PASS / FAIL
-  Observed:
-    Light max pH=X.XXX  Dark min pH=X.XXX  Swing=X.XXX
-  Violations: <list or "none">
-
-SCENARIO 4: Source-water differentiation
-  Status: PASS / FAIL
-  Observed:
-    Hard shrimp: pH=X.XXX  RO-like: pH=X.XXX  Gap=X.XXX
-  Violations: <list or "none">
-
-SCENARIO 5: Shrimp breeding thermal window
-  Status: PASS / FAIL
-  Observed:
-    Cool (25C): final_pop=XX cycles=X juveniles=XX
-    Warm (31C): final_pop=XX cycles=X juveniles=XX
-  Violations: <list or "none">
-
-SCENARIO 6: Algae–plant competition
-  Status: PASS / FAIL
-  Observed:
-    Algae nuisance: initial=X.XXX final=X.XXX
-    Plant biomass: initial=X.XXX final=X.XXX
-    Plant health:  initial=X.XXX final=X.XXX
-  Violations: <list or "none">
-
-SCENARIO 7: Nitrate removal (denitrification)
-  Status: PASS / FAIL
-  Observed:
-    Planted: NO3=X.XX  N2_export=X.XX mg N
-    Bare:    NO3=X.XX  N2_export=X.XX mg N
-  Violations: <list or "none">
-
-SCENARIO 8: Stocking density crash
-  Status: PASS / FAIL
-  Checkpoints:
-    Week 1: TAN=X.XX shrimp=XX pH=X.XX  [PASS/FAIL]
-    Week 2: TAN=X.XX shrimp=XX pH=X.XX  [PASS/FAIL]
-    Week 4: TAN=X.XX shrimp=XX pH=X.XX  [PASS/FAIL]
-    Week 8: TAN=X.XX shrimp=XX pH=X.XX  [PASS/FAIL]
-  Violations: <list or "none">
-
-============================================================
-  SUMMARY: X/8 scenarios passed
-  High-confidence:  X/6 passed
-  Medium-confidence: X/2 passed
-============================================================
+```sh
+nix develop -c cargo fmt --all -- --check
+nix develop -c cargo clippy --workspace --all-targets -- -D warnings
+nix develop -c cargo test --workspace
+nix build
 ```
 
-The guarded startup sweep applies the routine 2,000 mg/L seven-ion TDS and
-100 dKH plausibility ceilings. In the heavy-feed cases it instead reconciles
-carbonate charge with nitrogen and source-water exchange, DIC with the carbon
-ledger, and the six other TDS ions with water-change mixing. Bicarbonate, KH
-and TDS must agree with those reconciled quantities.
+The extended startup matrix covers 243 cases of 180 days each. The
+heavy-feed reconciliation checks the six non-bicarbonate TDS ions against
+water-change mixing. The extended routine-care run checks aerated planted
+tanks through day 360.
+
+```sh
+TANK_BUDGET_GUARD=1 nix develop -c cargo test -p tank_core --test scenario_sweep long_scenario_sweep -- --ignored
+TANK_BUDGET_GUARD=1 nix develop -c cargo test -p tank_harness --test routine_care extended_routine_care -- --ignored
+```

@@ -1,5 +1,7 @@
 # Implementation Spec: v0.7 "Scientific Integrity"
 
+> Historical record. See the [architecture guide](ARCHITECTURE.md) for current references.
+
 Companion to `docs/spec_v0.7_scientific_integrity.md` (rev 5). Defines *how*, at a level an
 implementer can build against. Rev 4 after a floating-point review: behavior-neutral is
 an FP tolerance (not byte-for-byte), plant/algae carbon decouples via an organism-owned N:C

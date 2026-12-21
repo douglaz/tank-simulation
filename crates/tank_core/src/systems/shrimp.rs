@@ -653,11 +653,11 @@ fn molt_cycle(state: &mut TankState) {
                 // Charge the injury once, to the cohort resolving the molt.
                 // A low score can be nonfatal, while a critical mineral
                 // deficit can prevent hardening even at full condition.
-                let score_shortfall = 1.0 - success_score / params.molt_success_threshold.max(0.01);
                 let severity = if critical_gh_deficit {
                     1.0
                 } else {
-                    score_shortfall.clamp(0.0, 1.0)
+                    // A noncritical failure requires a positive threshold above the score.
+                    1.0 - success_score / params.molt_success_threshold
                 };
                 molt_mortality[stage_index] = severity * params.failed_molt_mortality_scale;
                 failed_diagnostics.min_success_score =
@@ -963,6 +963,16 @@ fn egg_development(state: &mut TankState) -> Option<HatchOutput> {
         .saturating_sub(state.animal.total_count())
         .checked_div(effective_clutch_size)
         .unwrap_or(0);
+    let clutch_biomass_g = f64::from(effective_clutch_size) * JUVENILE_SHRIMP_BIOMASS_G;
+    // Price all ready cohorts against the same reserve and round the debit
+    // once, so a subnormal cost cannot round away between cohorts.
+    let mut available_reserve = state.animal.adult.reserve;
+    let mut affordable_clutches = fund_biomass(
+        &mut available_reserve,
+        clutch_biomass_g,
+        &params,
+        remaining_clutches,
+    );
     cohorts.retain_mut(|cohort| {
         cohort.progress_days += 1.0;
         if cohort.progress_days >= egg_duration {
@@ -979,8 +989,8 @@ fn egg_development(state: &mut TankState) -> Option<HatchOutput> {
             };
             let failed_clutches = cohort.count.saturating_sub(successful_clutches);
             let clutches_with_room = successful_clutches.min(remaining_clutches);
-            let funded_successful =
-                fund_hatched_clutches(state, clutches_with_room, effective_clutch_size);
+            let funded_successful = affordable_clutches.min(clutches_with_room);
+            affordable_clutches -= funded_successful;
             remaining_clutches -= funded_successful;
 
             total_successful += funded_successful;
@@ -999,6 +1009,12 @@ fn egg_development(state: &mut TankState) -> Option<HatchOutput> {
 
     // Successful hatches produce juveniles
     if total_successful > 0 {
+        fund_biomass(
+            &mut state.animal.adult.reserve,
+            clutch_biomass_g,
+            &params,
+            total_successful,
+        );
         state.detritus.fine_detritus += state.animal.juvenile.receive_entrants(
             total_successful * effective_clutch_size,
             OrganicMass::default(),
@@ -1331,24 +1347,6 @@ fn deterministic_transfer_count(available: u32, rate: f64, carry: &mut f64) -> u
     transferred
 }
 
-/// Fund multiple hatched clutches from the adult reserve in one deterministic transfer.
-fn fund_hatched_clutches(
-    state: &mut TankState,
-    requested_clutches: u32,
-    effective_clutch_size: u32,
-) -> u32 {
-    if requested_clutches == 0 || effective_clutch_size == 0 {
-        return 0;
-    }
-
-    fund_biomass(
-        &mut state.animal.adult.reserve,
-        f64::from(effective_clutch_size) * JUVENILE_SHRIMP_BIOMASS_G,
-        &state.shrimp_params,
-        requested_clutches,
-    )
-}
-
 /// Buy whole clutches or stage promotions. Excess of one element cannot
 /// substitute for a shortage of the other. Allow roundoff at an exact multiple.
 fn fund_biomass(
@@ -1357,6 +1355,10 @@ fn fund_biomass(
     params: &ShrimpRuntimeParams,
     requested: u32,
 ) -> u32 {
+    if requested == 0 {
+        return 0;
+    }
+
     fn scaled_cost(wet_biomass_g: f64, mg_per_g: f64) -> (f64, f64) {
         let cost_mg = wet_biomass_g * mg_per_g;
         if cost_mg < f64::MIN_POSITIVE {
@@ -2079,6 +2081,27 @@ mod tests {
     }
 
     #[test]
+    fn failed_molt_injury_uses_relative_shortfall_below_one_percent() {
+        let mut adults_after_molt = Vec::new();
+        for threshold in [1.0 / 128.0, 1.0 / 64.0] {
+            let mut state = carbonate_condition_test_state();
+            state.animal.adult.count = 100;
+            state.animal.adult.condition_index = 1.0;
+            state.animal.adult.molt_timer_days = state.shrimp_params.base_molt_interval_days;
+            state.shrimp_params.molt_reserve_fraction = 0.0;
+            state.shrimp_params.molt_success_threshold = threshold;
+            state.shrimp_params.failed_molt_mortality_scale = 1.0;
+            state.stability_tracker.instability_index = 1.0 - 0.75 * threshold;
+
+            super::molt_cycle(&mut state);
+            assert!(!state.animal.last_molt_success);
+            assert!(state.animal.adult.count < 100);
+            adults_after_molt.push(state.animal.adult.count);
+        }
+        assert_eq!(adults_after_molt[0], adults_after_molt[1]);
+    }
+
+    #[test]
     fn positive_molt_reserve_target_counts_even_below_machine_epsilon() {
         let params = crate::ShrimpRuntimeParams {
             body_nitrogen_mg_per_g_wet_mass: 1e-17,
@@ -2090,6 +2113,35 @@ mod tests {
         assert_eq!(empty.reserve_factor, params.molt_reserve_factor_floor);
         let full = super::molt_condition_breakdown(1.0, empty.reserve_target_g, 1, 0.2, &params);
         assert_eq!(full.reserve_factor, 1.0);
+    }
+
+    #[test]
+    fn ready_egg_cohorts_share_a_subnormal_reserve() {
+        let mut state = carbonate_condition_test_state();
+        state.water.ammonia_total_mg_n_total = 0.0;
+        state.shrimp_params.base_clutch_size = 5;
+        state.shrimp_params.hatch_success_base = 1.0;
+        let smallest = f64::from_bits(1);
+        state.shrimp_params.body_nitrogen_mg_per_g_wet_mass = 250.0 * smallest;
+        state.shrimp_params.body_carbon_mg_per_g_wet_mass = 250.0 * smallest;
+        state.animal.adult.reserve = crate::OrganicMass {
+            n_mg: smallest,
+            c_mg: smallest,
+            p_mg: 1.0,
+        };
+        state.animal.berried_females_count = 5;
+        state.animal.egg_cohorts = [1, 4]
+            .map(|count| crate::EggCohort {
+                count,
+                progress_days: f64::from(state.shrimp_params.egg_duration_days) - 1.0,
+            })
+            .into();
+
+        let hatch = super::egg_development(&mut state).unwrap();
+        assert_eq!(hatch.probability, 1.0);
+        assert_eq!(state.animal.juvenile.count, 20);
+        assert_eq!(state.animal.adult.reserve.n_mg, 0.0);
+        assert_eq!(state.animal.adult.reserve.c_mg, 0.0);
     }
 
     #[test]

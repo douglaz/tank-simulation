@@ -22,8 +22,9 @@ scenario the week 4 count was zero, the lower limit of the 0–5 envelope.
 
 ## Reproduce the comparison
 
-Run from the checkout with the locked Nix environment. The original runs used
-Rust 1.94.0 on x86_64 Linux.
+These commands reproduce the historical check from checkout `3590710` with
+its locked Nix environment. The original runs used Rust 1.94.0 on x86_64
+Linux. For the maintained checks, see the [validation guide](../validation_scenarios.md).
 
 ```sh
 nix develop -c cargo test --locked -p tank_harness --test phase_a
@@ -32,7 +33,7 @@ nix develop -c cargo test --locked -p tank_core --test conservation_guard
 nix develop -c cargo test --locked -p tank_api
 ```
 
-The [gate](../../crates/tank_harness/tests/phase_a.rs) compares the
+The Phase A gate in `crates/tank_harness/tests/phase_a.rs` at `3590710` compares the
 [observations and envelopes](../../crates/tank_harness/tests/fixtures/phase_a/calibration_report.json)
 and the entire loaded state of a schema 14 save with a saved feed N:C of 0.37.
 The tolerance is the larger of 1e-9 times the larger absolute value and 1e-12
@@ -56,3 +57,6 @@ appears as signed mg in `clamp:do_floor_debt`. At the pH limits only the
 hourly chemistry entry reports `carbonate:boundary_alk_residual_meq`,
 the implied alkalinity of the resolved species minus tracked alkalinity.
 Neither diagnostic contributes a physical transfer.
+
+The [pre-change W0 observations](phase_a_w0_observations.json) preserve an
+earlier set of values and classifications.
