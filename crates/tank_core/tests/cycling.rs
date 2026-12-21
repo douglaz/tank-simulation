@@ -38,9 +38,9 @@ fn cycling_seeded_vs_unseeded() -> Result<(), tank_core::SimError> {
     let mut seeded = Engine::from_parts(seeded_state, vec![]);
     let mut unseeded = Engine::from_parts(unseeded_state, vec![]);
 
-    // Feed both tanks identically: 0.3g/day for 30 days
+    // Light loading preserves the buffer while the small inoculum establishes.
     let days = 30;
-    let feed_g = 0.3;
+    let feed_g = 0.03;
 
     // Track peak TAN and nitrite for each
     let mut unseeded_peak_tan = 0.0_f64;

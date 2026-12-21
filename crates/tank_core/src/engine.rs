@@ -584,6 +584,29 @@ impl Engine {
             );
         });
 
+        let daily_producer_turnover = self.state.environment.hour_of_day == 23;
+        let mut growth_carbon_mg = if light_fraction > 0.0 {
+            systems::chemistry::tracked_molecular_co2_mg_c(&self.state)
+        } else {
+            0.0
+        };
+        self.maybe_record_stage(&mut ctx, "system:hourly_plants", |engine, _stage_trace| {
+            systems::plant_growth::step_hourly_plants(
+                &mut engine.state,
+                light_fraction,
+                daily_producer_turnover,
+                &mut growth_carbon_mg,
+            );
+        });
+        self.maybe_record_stage(&mut ctx, "system:hourly_algae", |engine, _stage_trace| {
+            systems::algae_growth::step_hourly_algae(
+                &mut engine.state,
+                light_fraction,
+                daily_producer_turnover,
+                &mut growth_carbon_mg,
+            );
+        });
+
         // Step 9: update DIC, alkalinity, and pH.
         self.maybe_record_stage_with_explicit_budget(
             &mut ctx,
@@ -816,13 +839,7 @@ impl Engine {
     }
 
     fn run_daily_update(&mut self, ctx: &mut TickContext) {
-        // Daily pipeline: plants → algae → microfauna → stability → shrimp → biofilter
-        self.maybe_record_stage(ctx, "system:daily_plants", |engine, _stage_trace| {
-            systems::plant_growth::step_daily_plants(&mut engine.state);
-        });
-        self.maybe_record_stage(ctx, "system:daily_algae", |engine, _stage_trace| {
-            systems::algae_growth::step_daily_algae(&mut engine.state);
-        });
+        // After producer turnover: microfauna → stability → shrimp → biofilter
         self.maybe_record_stage(ctx, "system:daily_microfauna", |engine, stage_trace| {
             stage_trace.record_feeding(
                 systems::microfauna::step_daily_microfauna_with_feeding_budget(&mut engine.state),
@@ -1540,7 +1557,7 @@ mod tests {
                     },
                 ),
                 synthetic_entry(
-                    "system:daily_plants",
+                    "system:hourly_plants",
                     BudgetDelta {
                         carbon: ElementBudget {
                             in_mg: 0.0,
@@ -1589,7 +1606,7 @@ mod tests {
                     },
                 ),
                 synthetic_entry(
-                    "system:daily_plants",
+                    "system:hourly_plants",
                     BudgetDelta {
                         nitrogen: ElementBudget {
                             in_mg: 0.0,
@@ -1638,7 +1655,7 @@ mod tests {
                     },
                 ),
                 synthetic_entry(
-                    "system:daily_algae",
+                    "system:hourly_algae",
                     BudgetDelta {
                         carbon: ElementBudget {
                             in_mg: 0.0,

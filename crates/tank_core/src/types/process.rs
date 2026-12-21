@@ -377,23 +377,23 @@ impl Default for ProcessParams {
             decomposer_growth_yield: 0.3,
             decomposer_decay_rate_per_hour: 0.002,
 
-            aob_vmax_mg_n_per_g_per_hour: 1.5,
+            aob_vmax_mg_n_per_g_per_hour: 250.0,
             aob_k_tan_mg_n_per_l: 1.0,
             aob_k_do_mg_per_l: 0.5,
-            aob_growth_yield: 0.05,
-            aob_decay_rate_per_hour: 0.003,
+            aob_growth_yield: 0.00018,
+            aob_decay_rate_per_hour: 0.00065,
 
-            nob_vmax_mg_n_per_g_per_hour: 1.2,
+            nob_vmax_mg_n_per_g_per_hour: 70.0,
             nob_k_nitrite_mg_n_per_l: 0.5,
             nob_k_do_mg_per_l: 0.8,
-            nob_growth_yield: 0.04,
-            nob_decay_rate_per_hour: 0.003,
+            nob_growth_yield: 0.00015,
+            nob_decay_rate_per_hour: 0.00065,
 
             comammox_vmax_fraction: 0.4,
             comammox_k_tan_mg_n_per_l: 0.2,
             comammox_k_do_mg_per_l: 0.6,
-            comammox_growth_yield: 0.03,
-            comammox_decay_rate_per_hour: 0.004,
+            comammox_growth_yield: 0.0001,
+            comammox_decay_rate_per_hour: 0.001,
 
             denitrification_vmax_mg_n_per_l_per_hour:
                 crate::types::process::default_denitrification_vmax_mg_n_per_l_per_hour(),
@@ -449,7 +449,7 @@ impl Default for ProcessParams {
             shrimp_base_mortality_per_day: 0.002,
             shrimp_stress_mortality_scale: 0.15,
             shrimp_juvenile_maturation_days: 30.0,
-            shrimp_periphyton_grazing_g_per_shrimp_per_day: 0.01,
+            shrimp_periphyton_grazing_g_per_shrimp_per_day: 0.0055,
             shrimp_condition_smoothing: 0.15,
 
             shrimp_assimilation_efficiency: default_shrimp_assimilation_efficiency(),

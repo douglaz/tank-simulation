@@ -184,6 +184,13 @@ mod tests {
         let router = build_router(AppState::new(engine).unwrap());
         let mut legacy = request(&router, "/save", None, StatusCode::OK).await;
         legacy["schema_version"] = json!(15);
+        for guild in [
+            "ammonia_oxidizer_biomass_g",
+            "nitrite_oxidizer_biomass_g",
+            "comammox_biomass_g",
+        ] {
+            legacy["state"]["microbe"][guild] = 0.0.into();
+        }
         legacy["state"]["process_params"]
             .as_object_mut()
             .unwrap()

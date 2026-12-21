@@ -372,14 +372,8 @@ fn daily_systems_appear_on_day_boundary_ticks() -> Result<(), tank_core::SimErro
         .map(|s| s.system.as_str())
         .collect();
 
-    assert!(
-        daily_systems.contains(&"system:daily_plants"),
-        "daily_plants should run on day boundary"
-    );
-    assert!(
-        daily_systems.contains(&"system:daily_algae"),
-        "daily_algae should run on day boundary"
-    );
+    assert!(tick.system("system:hourly_plants").is_some());
+    assert!(tick.system("system:hourly_algae").is_some());
     assert!(
         daily_systems.contains(&"system:daily_shrimp"),
         "daily_shrimp should run on day boundary"

@@ -52,12 +52,14 @@ The simulator is intentionally engine-first and deterministic. It aims to teach 
 
 **Where parameters are provisional** — the [parameter provenance status](docs/PROVENANCE_STATUS.md) documents which values are literature-anchored, which are expert-curated, and which are heuristic calibration fits. Heuristic-tier parameters (some decomposer rates, plant growth ceilings, shrimp thermal thresholds) are calibrated to literature envelopes but not field-validated. Placeholder-tier parameters must be resolved before any scientific claim depends on them.
 
-**Routine-care limits.** The validation envelopes cover controlled scenarios.
-In 180-day checks with 0.02 g daily feed and weekly 25% moderate-water changes,
-all stocked presets lost their stock across three seeds. The fishless nano
-did not clear TAN and nitrite, and daily checkpoints regularly reached the
-pH 9.0 solver ceiling. Follow the calibration work in
-`tanksim-f7q`, `tanksim-z64` and `tanksim-ss14`.
+**Routine care.** The 180-day regression follows three seeds with 0.02 g of
+feed per day and weekly 25% moderate-water changes. The fishless nano has a TAN
+peak before its nitrite peak. Both remain below 0.25 mg N/L after cycling. The planted, cooled warm-room, and cycled nano tanks recruit
+offspring. Low hardness still impairs molting and recruitment. A failed molt
+adds immediate risk to the affected stage, while poor water quality continues
+to affect the whole tank. Moderate heat mainly suppresses condition and
+breeding. Early stocking, equipment loss and heavy feeding produce measurable
+harm. See the [validation scenarios](docs/validation_scenarios.md).
 
 Active planning lives in `.beads/issues.jsonl` (use `br list --pretty` or `bv` to browse). For background on the review that motivated the scientific-core upgrade, see [docs/aquarium_sim_review_vnext.md](docs/aquarium_sim_review_vnext.md).
 
@@ -112,91 +114,12 @@ cargo run -p tank_tui -- http://127.0.0.1:3000
 
 The TUI presents a startup configuration flow, materializes the chosen scenario with overrides, pushes that state to the API server, and then drives the simulation remotely.
 
-## API overview
+## Documentation
 
-The API is intended for local control and inspection of a running simulation. Representative routes include:
-
-- `GET /snapshot`
-- `GET /snapshot/chemistry`
-- `GET /snapshot/biology`
-- `GET /snapshot/hardware`
-- `GET /events`
-- `POST /actions`
-- `POST /time/step`
-- `GET /scenarios`
-- `POST /scenarios/load`
-- `GET /source-water`
-- `GET /state`
-- `GET /save`
-- `POST /load`
-
-`GET /snapshot` and `GET /snapshot/chemistry` report phosphate as
-`phosphate_mg_p_per_l`. Legacy snapshot aliases retain the canonical
-value's unit. `GET /state` exposes potassium as `water.potassium_mg_total`,
-and source-water profiles use `potassium_mg_per_l`. Full state also includes
-each stored organic vector (`n_mg`, `c_mg`, `p_mg`) and the compatibility
-gram views. Those views count N+C and exclude P.
-
-**Input limits.** Feed actions allow up to 100 g each and admission checks
-the combined pending feed against the particulate pool's 1,000,000 g limit.
-That check respects the order of feeds and siphons. The tank supports 10,000
-shrimp across all three life stages. Temperature actions and source profiles
-accept values above 0 °C through 40 °C. Water, ambient and heater temperatures
-stored in saves must be above 0 °C and below 100 °C. Recorded settings,
-geometry, chemistry and population share bounds at load and at hourly commit.
-A negative oxygen carryover is floored with an explicit diagnostic recording
-the signed correction. The clock ends at day 36,500, hour 23. That boundary can be saved and
-loaded. It rejects further actions and advancement.
-
-`POST /time/step` accepts 1 through 8,760 hours. `GET /events` accepts an optional
-`limit` of 0 through 200. The API accepts JSON bodies up to 2 MiB and keeps
-its compact save output within the same limit. Each JSON request body must
-contain a single JSON value, with optional trailing whitespace. Malformed JSON,
-trailing content, numbers beyond the JSON decoder's range (such as `1e400`),
-and invalid save contents return HTTP 400. Other request type errors return
-HTTP 422. For `/time/step`, a count that decodes as an unsigned 32-bit integer
-but falls outside 1 through 8,760 returns HTTP 400. Counts such as `-1` and
-`4294967296` fail request type decoding and return HTTP 422. A rejected advance
-preserves the settled tank, clock and queued actions.
-
-**Save compatibility.** `GET /save` writes schema 17, which records the current
-hourly cold-stress accumulation. All schema 2 saves are refused because earlier
-builds used different units under that schema number. Schema 3 saves without a
-recognizable reference-volume layout and the original-line schema 3 and 4
-layouts are also refused. Open those files with the build that created them.
-Later saves must record parameters whose defaults changed within a schema version.
-Older queued actions are checked against current limits, including 100 g per
-`Feed` and 40 °C for temperature changes. An over-limit action causes the
-whole load to fail with the action and limit in the error. Current saves resume
-deterministically on the same build and runtime with saved RNG and queued
-actions. See the [unit contract](docs/UNITS.md).
-
-**Recovering a blocked save.** Start with a copy of `GET /save`. For a failed
-batch, set `queued_actions` to `[]` to discard it. For a save near 2 MiB that
-cannot advance, shorten or clear optional `state.meta.notes` or remove older
-entries from `state.event_log`. Keep the water, population, clock and seed
-fields intact. Send the edited compact JSON to `POST /load`, then retry the
-advance. If the pending batch was valid, leave it in the file when making room.
-
-The full router is implemented in `crates/tank_api/src/routes.rs`.
-
-## Player actions and simulation controls
-
-The current action model supports:
-
-- feeding
-- partial water changes with source-water selection
-- plant trimming
-- detritus siphoning
-- filter cleaning
-- shrimp add/remove
-- photoperiod changes
-- light intensity changes
-- heater setpoint changes
-- ambient temperature changes
-- aeration changes
-
-Snapshots expose chemistry, hardware, shrimp population, plant biomass, algae/periphyton, detritus, biofilter state, and recent events for inspection or UI rendering.
+- [Architecture and workspace map](docs/ARCHITECTURE.md)
+- [HTTP API, actions, input limits, and saves](docs/API.md)
+- [Scientific units and display policy](docs/UNITS.md)
+- [Validation scenarios](docs/validation_scenarios.md)
 
 ## Testing
 
@@ -212,7 +135,8 @@ The repository already contains broad automated coverage across the core engine,
 - tank-size thermal response
 - API/TUI-facing scenario and startup behavior
 
-CI runs the workspace gate, verifies calibration against the Phase B reference and the recorded exponential heat-exchange changes and builds the Nix package. Run the same checks from the checkout.
+CI runs the workspace gate, checks the Phase B validation bounds and recorded
+calibration observations, and builds the Nix package. Run the same checks from the checkout.
 
 ```bash
 nix develop -c cargo fmt --all -- --check
@@ -223,9 +147,11 @@ nix develop -c cargo run --locked -p tank_harness --bin calibration_report -- --
 ```
 
 The extended startup and husbandry matrix exercises 180 days per case.
+Routine cases use fixed KH and TDS ceilings. Sustained heavy-feed cases
+reconcile alkalinity, bicarbonate, KH and TDS with the water and element budgets.
 
 ```bash
-nix develop -c cargo test -p tank_core --test scenario_sweep long_scenario_sweep -- --ignored
+TANK_BUDGET_GUARD=1 nix develop -c cargo test -p tank_core --test scenario_sweep long_scenario_sweep -- --ignored
 ```
 
 The JSON report uses trace paths relative to its bundle and is reproducible

@@ -4,9 +4,8 @@ use serde_json::Value;
 use crate::{
     engine::{Engine, SimulationEngine},
     types::{
-        legacy_total_param_to_mg_per_l, legacy_total_param_to_mg_per_m2, shrimp_biomass_g,
-        PlayerAction, ShrimpRuntimeParams, SimError, TankState,
-        LIVE_BIOMASS_ORGANIC_FRACTION_G_PER_G,
+        legacy_total_param_to_mg_per_l, legacy_total_param_to_mg_per_m2, PlayerAction,
+        ShrimpRuntimeParams, SimError, TankState, LIVE_BIOMASS_ORGANIC_FRACTION_G_PER_G,
     },
 };
 
@@ -14,7 +13,11 @@ use crate::{
 ///
 /// When you bump from N to N+1, you **must** also append a migration function
 /// to [`MIGRATIONS`]. See the migration contract below.
-pub const SCHEMA_VERSION: u32 = 17;
+pub const SCHEMA_VERSION: u32 = 19;
+const HATCHLING_MASS_SCHEMA_VERSION: u32 = 18;
+const LEGACY_JUVENILE_BODY_G: f64 = 0.05;
+pub(crate) const LEGACY_JUVENILE_EXCESS_G: f64 =
+    LEGACY_JUVENILE_BODY_G - crate::JUVENILE_SHRIMP_BIOMASS_G;
 pub const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
 
 /// Oldest schema version that the migration chain can handle.
@@ -144,6 +147,12 @@ const MIGRATIONS: &[MigrationFn] = &[
     // placeholders are interpreted after those parameters have been read.
     migrate_v15_to_v16,
     // Cold-stress accumulation defaults to zero until the next hourly tick.
+    |_| Ok(()),
+    // Reclassify the old juvenile body mass as growth reserve after decoding
+    // the saved species composition and initializing legacy phosphorus.
+    |_| Ok(()),
+    // Keep the configured failed-molt risk and historical stress. The risk
+    // now applies on the affected stage's molt day, independent of its history.
     |_| Ok(()),
 ];
 
@@ -326,6 +335,31 @@ impl SaveFile {
             save.state.refresh_habitat_registry();
         }
 
+        if file_version <= HATCHLING_MASS_SCHEMA_VERSION {
+            crate::invariants::check_organic(
+                "animal.juvenile.reserve",
+                save.state.animal.juvenile.reserve,
+            )?;
+        }
+        if file_version < HATCHLING_MASS_SCHEMA_VERSION {
+            let state = &mut save.state;
+            crate::invariants::validate_invariants(state)?;
+            // Guilds have no spontaneous seeding. Exactly zero inventory
+            // is unchanged by the biomass basis and maturity multiplier.
+            let microbe = &state.microbe;
+            if microbe.ammonia_oxidizer_biomass_g != 0.0
+                || microbe.nitrite_oxidizer_biomass_g != 0.0
+                || microbe.comammox_biomass_g != 0.0
+            {
+                return Err(SimError::Deserialization(format!(
+                    "schema {file_version} uses legacy nitrifier kinetics with no exact conversion. Open schema 17 saves with build 1c1f66b, or earlier saves with the build that created them."
+                )));
+            }
+            let juvenile = &mut state.animal.juvenile;
+            let excess_g = LEGACY_JUVENILE_EXCESS_G * f64::from(juvenile.count);
+            juvenile.reserve += crate::OrganicMass::shrimp(excess_g, &state.shrimp_params);
+        }
+
         Ok(save)
     }
 
@@ -357,6 +391,22 @@ impl SaveFile {
 /// These defaults changed without a change of field name. A schema can
 /// determine the earlier value except where historical builds reused it.
 fn preserve_historical_process_defaults(value: &mut Value, version: u32) -> Result<(), SimError> {
+    if version < HATCHLING_MASS_SCHEMA_VERSION {
+        let process = required_object_mut_at(value, version, version + 1, "/state/process_params")?;
+        for (field, default) in [
+            ("aob_vmax_mg_n_per_g_per_hour", 1.5),
+            ("aob_growth_yield", 0.05),
+            ("aob_decay_rate_per_hour", 0.003),
+            ("nob_vmax_mg_n_per_g_per_hour", 1.2),
+            ("nob_growth_yield", 0.04),
+            ("nob_decay_rate_per_hour", 0.003),
+            ("comammox_growth_yield", 0.03),
+            ("comammox_decay_rate_per_hour", 0.004),
+            ("shrimp_periphyton_grazing_g_per_shrimp_per_day", 0.01),
+        ] {
+            process.entry(field).or_insert(Value::from(default));
+        }
+    }
     if version > 10 {
         return Ok(());
     }
@@ -420,8 +470,9 @@ fn migrate_v3_to_v4(value: &mut Value) -> Result<(), SimError> {
             })
         })?;
 
-    let reserve_g =
-        shrimp_biomass_g(adults_count, 0, juveniles_count) * LIVE_BIOMASS_ORGANIC_FRACTION_G_PER_G;
+    let reserve_g = (f64::from(adults_count) * crate::ADULT_SHRIMP_BIOMASS_G
+        + f64::from(juveniles_count) * LEGACY_JUVENILE_BODY_G)
+        * LIVE_BIOMASS_ORGANIC_FRACTION_G_PER_G;
     animal.insert("reserve_g".to_string(), serde_json::json!(reserve_g));
 
     Ok(())
@@ -557,7 +608,7 @@ fn migrate_v4_to_v5(value: &mut Value) -> Result<(), SimError> {
             // --- Compute proportional reserve distribution ---
 
             const ADULT_BIOMASS_G: f64 = 0.12; // ADULT_SHRIMP_BIOMASS_G
-            const JUVENILE_BIOMASS_G: f64 = 0.05; // JUVENILE_SHRIMP_BIOMASS_G
+            const JUVENILE_BIOMASS_G: f64 = LEGACY_JUVENILE_BODY_G;
 
             let adult_biomass = f64::from(adults_count) * ADULT_BIOMASS_G;
             let juvenile_biomass = f64::from(juveniles_count) * JUVENILE_BIOMASS_G;

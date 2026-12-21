@@ -548,6 +548,12 @@ pub fn validate_source_water_carbonate_profile(
     }
 }
 
+/// Ammonium assimilation consumes one equivalent per mole. Oxidized N
+/// assimilation returns one. Use the net uptake after any nutrient refunds.
+pub(super) fn nitrogen_uptake_alkalinity_meq(tan_mg_n: f64, oxidized_mg_n: f64) -> f64 {
+    (oxidized_mg_n - tan_mg_n) / crate::MG_N_PER_MEQ_AMMONIA
+}
+
 /// Projects solved bicarbonate concentration (mmol/L) back to the cached
 /// `WaterState.bicarbonate_mg_total` field.
 pub fn bicarbonate_mg_total_from_mmol_per_l(hco3_mmol_per_l: f64, volume_l: f64) -> f64 {
@@ -680,13 +686,7 @@ fn hourly_chemistry_terms(state: &TankState, light_fraction: f64) -> Option<Hour
     // diffusion-coefficient ratio (CO2/O2)^0.5 ≈ 0.91.
     // Positive = CO2 dissolving in (current CO2 below atmospheric equilibrium).
     // Negative = CO2 off-gassing (current CO2 above atmospheric equilibrium).
-    let eq = solve_carbonate_equilibrium(
-        state.water.dissolved_inorganic_carbon_mg_c_total,
-        state.water.alkalinity_meq_total,
-        state.water.temperature_c,
-        volume_l,
-    );
-    let co2_current_mg_c_per_l = eq.co2_aq_mmol_per_l * 12.0;
+    let co2_current_mg_c_per_l = tracked_molecular_co2_mg_c(state) / volume_l;
     let co2_eq_mg_c_per_l = co2_sat_mg_c_per_l(state.water.temperature_c);
     let k_la_co2 = compute_co2_kla(state);
     // Cap for explicit Euler stability, matching the O2 path (dissolved_oxygen.rs:94).
@@ -742,4 +742,34 @@ pub(crate) fn respiring_biomass_g(state: &TankState) -> f64 {
 pub(crate) fn photosynthetic_biomass_g(state: &TankState) -> f64 {
     let plant_biomass_g: f64 = state.plant_guilds.iter().map(|plant| plant.biomass_g).sum();
     plant_biomass_g + state.algae.periphyton_biomass_g + state.algae.suspended_biomass_g
+}
+
+/// Molecular CO₂ in the tracked DIC pool, expressed as whole-tank mg C.
+pub(crate) fn tracked_molecular_co2_mg_c(state: &TankState) -> f64 {
+    let dic = state.water.dissolved_inorganic_carbon_mg_c_total;
+    let volume_l = state.water_volume_l();
+    let temperature_c = state.water.temperature_c;
+    let eq = solve_carbonate_equilibrium(
+        dic,
+        state.water.alkalinity_meq_total,
+        temperature_c,
+        volume_l,
+    );
+    // At the pH ceiling the display species are projected from alkalinity.
+    // Use only the CO₂ fraction of the carbon actually tracked in the water.
+    let ka1 = 10.0_f64.powf(-pka1(temperature_c));
+    let ka2 = 10.0_f64.powf(-PKA2);
+    let (co2_mmol_per_l, _, _) =
+        carbonate_species_for_ph(dic / (12_000.0 * volume_l), eq.ph, ka1, ka2);
+    co2_mmol_per_l * 12.0 * volume_l
+}
+
+pub(super) fn consume_growth_carbon(
+    state: &mut TankState,
+    remaining_carbon_mg: &mut f64,
+    used_mg: f64,
+) {
+    *remaining_carbon_mg = (*remaining_carbon_mg - used_mg).max(0.0);
+    state.water.dissolved_inorganic_carbon_mg_c_total =
+        (state.water.dissolved_inorganic_carbon_mg_c_total - used_mg).max(0.0);
 }

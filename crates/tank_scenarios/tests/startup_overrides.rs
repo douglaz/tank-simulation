@@ -138,6 +138,44 @@ fn startup_overrides_can_override_filter_media_area() {
 }
 
 #[test]
+fn zero_filter_media_keeps_nitrifiers_on_other_habitats() {
+    let startup = |area| {
+        seeded_state_with_full_overrides(
+            SimSeed(506),
+            "medium_planted",
+            StartupOverrides {
+                filter_enabled: Some(true),
+                filter_media_area_cm2: area,
+                ..StartupOverrides::default()
+            },
+        )
+        .expect("startup overrides should materialize")
+    };
+    let default = startup(None);
+    let zero = startup(Some(0.0));
+    assert_eq!(zero.hardware.filter.media_area_cm2, 0.0);
+    for (remaining, original) in [
+        (
+            zero.microbe.ammonia_oxidizer_biomass_g,
+            default.microbe.ammonia_oxidizer_biomass_g,
+        ),
+        (
+            zero.microbe.nitrite_oxidizer_biomass_g,
+            default.microbe.nitrite_oxidizer_biomass_g,
+        ),
+        (
+            zero.microbe.comammox_biomass_g,
+            default.microbe.comammox_biomass_g,
+        ),
+    ] {
+        assert!(
+            remaining > 0.0 && remaining < original,
+            "remaining {remaining}, original {original}"
+        );
+    }
+}
+
+#[test]
 fn extreme_geometry_overrides_fail_during_materialization() {
     for size_scale in [1.0e-200, 1.0e200] {
         let overrides = tank_scenarios::ScenarioGeometryOverrides {

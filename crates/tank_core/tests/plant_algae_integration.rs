@@ -2,7 +2,7 @@ use tank_core::{
     plant_carbon_mg, plant_nitrogen_mg,
     systems::{algae_growth::step_daily_algae, plant_growth::step_daily_plants},
     Engine, EventKind, PlantGuild, PlantGuildState, PlayerAction, SimSeed, SimulationEngine,
-    SubstrateKind, SubstrateLayerState, TankState,
+    SubstrateKind, SubstrateLayerState, TankState, MG_N_PER_MEQ_AMMONIA,
 };
 
 fn base_growth_state(seed: SimSeed) -> TankState {
@@ -12,12 +12,44 @@ fn base_growth_state(seed: SimSeed) -> TankState {
     state.water.ammonia_total_mg_n_total = 8.0;
     state.water.nitrate_mg_n_total = 40.0;
     state.water.phosphate_mg_p_total = 6.0;
-    state.water.dissolved_inorganic_carbon_mg_c_total = 260.0;
+    state.water.dissolved_inorganic_carbon_mg_c_total = 800.0;
     state.hardware.light.intensity_index = 0.9;
     state.hardware.light.photoperiod_hours = 10.0;
+    // Keep carbon available so the fixtures exercise nutrient and light inputs.
+    state.hardware.filter.enabled = false;
+    state.hardware.aeration.enabled = false;
+    state.process_params.reaeration_kla_base = 0.0;
     state.microfauna.population_index = 0.1;
     state.microfauna.grazing_pressure_index = 0.1;
     state
+}
+
+#[test]
+fn producer_uptake_balances_ammonium_and_nitrate_charge() {
+    for (name, step) in [
+        ("plants", step_daily_plants as fn(&mut TankState)),
+        ("algae", step_daily_algae),
+    ] {
+        for (tan, nitrate) in [(40.0, 0.0), (0.0, 40.0)] {
+            let mut state = base_growth_state(SimSeed(8099));
+            state.plant_guilds[0].biomass_g = 4.0;
+            state.algae.suspended_biomass_g = 0.5;
+            state.water.ammonia_total_mg_n_total = tan;
+            state.water.nitrate_mg_n_total = nitrate;
+            let before = state.water.alkalinity_meq_total;
+
+            step(&mut state);
+
+            let tan_used = tan - state.water.ammonia_total_mg_n_total;
+            let nitrate_used = nitrate - state.water.nitrate_mg_n_total;
+            assert!(tan_used + nitrate_used > 0.0, "{name} did not assimilate N");
+            let expected = (nitrate_used - tan_used) / MG_N_PER_MEQ_AMMONIA;
+            assert!(
+                (state.water.alkalinity_meq_total - before - expected).abs() < 1e-12,
+                "{name} with TAN {tan} and nitrate {nitrate} mg N"
+            );
+        }
+    }
 }
 
 #[test]
@@ -35,7 +67,7 @@ fn plant_growth_improves_with_light_and_nutrients() -> Result<(), tank_core::Sim
     favorable.water.ammonia_total_mg_n_total = 2.0 * favorable_volume_l;
     favorable.water.nitrate_mg_n_total = 10.0 * favorable_volume_l;
     favorable.water.phosphate_mg_p_total = 1.2 * favorable_volume_l;
-    favorable.water.dissolved_inorganic_carbon_mg_c_total = 24.0 * favorable_volume_l;
+    favorable.water.dissolved_inorganic_carbon_mg_c_total = 45.0 * favorable_volume_l;
 
     let mut poor = favorable.clone();
     poor.hardware.light.intensity_index = 0.15;
@@ -101,13 +133,11 @@ fn guild_differentiated_uptake_prefers_expected_pools() -> Result<(), tank_core:
     let rosette_initial_substrate = rosette_state.substrate_layers[0].nutrient_store_mg_n_total
         + rosette_state.substrate_layers[0].nutrient_store_mg_p_total;
 
-    let mut fast_engine = Engine::from_parts(fast_stem_state, vec![]);
-    let mut rosette_engine = Engine::from_parts(rosette_state, vec![]);
-    fast_engine.step_hours(24)?;
-    rosette_engine.step_hours(24)?;
+    step_daily_plants(&mut fast_stem_state);
+    step_daily_plants(&mut rosette_state);
 
-    let fast = fast_engine.full_state();
-    let rosette = rosette_engine.full_state();
+    let fast = &fast_stem_state;
+    let rosette = &rosette_state;
     let fast_water_loss = fast_initial_water
         - (fast.water.ammonia_total_mg_n_total
             + fast.water.nitrate_mg_n_total
@@ -664,4 +694,87 @@ fn algae_phosphorus_limits_growth_below_nitrogen_potential() {
         "P-rich growth ({growth_rich:.6}) should be substantially greater \
          than P-depleted growth ({growth_poor:.6})"
     );
+}
+
+#[test]
+fn low_buffer_uptake_and_mineralization_restore_starting_charge() {
+    let mut state = base_growth_state(SimSeed(8099));
+    state.plant_guilds.truncate(1);
+    state.substrate_layers.clear();
+    state.detritus = Default::default();
+    state.plant_guilds[0].biomass_g = 4.0;
+    state.water.ammonia_total_mg_n_total = 40.0;
+    state.water.nitrate_mg_n_total = 0.0;
+    state.water.alkalinity_meq_total = 0.001;
+    let start_alk = state.water.alkalinity_meq_total;
+    let start_tan = state.water.ammonia_total_mg_n_total;
+    let start_biomass = state.plant_guilds[0].biomass_g;
+    state.process_params.plant_respiration_fraction_per_day = 0.0;
+    state.process_params.plant_senescence_fraction_per_day = 0.0;
+
+    step_daily_plants(&mut state);
+    let growth_g = state.plant_guilds[0].biomass_g - start_biomass;
+    assert!(growth_g > 0.0);
+    state.plant_guilds[0].biomass_g = start_biomass;
+    state.water.dissolved_oxygen_mg_total = 1e6;
+    state.microbe.ammonia_oxidizer_biomass_g = 0.0;
+    state.microbe.nitrite_oxidizer_biomass_g = 0.0;
+    state.microbe.comammox_biomass_g = 0.0;
+    state.process_params.decomposer_growth_yield = 0.0;
+    state.process_params.decomposer_decay_rate_per_hour = 0.0;
+    state.process_params.decomposer_vmax_per_hour = 1e6;
+    state.process_params.decomposer_k_doc_mg_c_per_l = 0.0;
+    state.water.dissolved_organic_carbon_mg_c_total = plant_carbon_mg(growth_g);
+    state.water.dissolved_organic_nitrogen_mg_n_total = plant_nitrogen_mg(growth_g);
+    tank_core::systems::nitrogen_cycle::step_nitrogen_cycle(&mut state);
+
+    assert!(
+        (state.water.ammonia_total_mg_n_total - start_tan).abs() < 1e-8,
+        "TAN {}",
+        state.water.ammonia_total_mg_n_total
+    );
+    assert!(
+        (state.water.alkalinity_meq_total - start_alk).abs() < 1e-8,
+        "alkalinity {}",
+        state.water.alkalinity_meq_total
+    );
+}
+
+#[test]
+fn hourly_producers_share_tracked_molecular_co2_at_the_ph_ceiling(
+) -> Result<(), tank_core::SimError> {
+    let mut state = base_growth_state(SimSeed(8100));
+    let volume = state.water_volume_l();
+    let dic = 0.01 * volume;
+    state.water.alkalinity_meq_total = 4.0 * volume;
+    state.water.dissolved_inorganic_carbon_mg_c_total = dic;
+    state.water.ammonia_total_mg_n_total = 0.0;
+    state.water.dissolved_organic_carbon_mg_c_total = 0.0;
+    state.process_params.decomposer_vmax_per_hour = 0.0;
+    state
+        .process_params
+        .photosynthesis_dic_rate_mg_c_per_g_per_hour = 0.0;
+    state
+        .process_params
+        .respiration_dic_rate_mg_c_per_g_per_hour = 0.0;
+    state.hardware.light.photoperiod_hours = 24.0;
+    state.algae.suspended_biomass_g = 2.0;
+    state.algae.set_periphyton_total(2.0);
+    for plant in &mut state.plant_guilds {
+        plant.biomass_g = 4.0;
+    }
+    let mut engine = Engine::from_parts(state, vec![]);
+    engine.step_hours(1)?;
+    let used = dic
+        - engine
+            .full_state()
+            .water
+            .dissolved_inorganic_carbon_mg_c_total;
+    // At pH 9 and 25 °C, about 0.21% of tracked DIC is molecular CO₂.
+    // Each guild has ample nutrient demand to exhaust this tiny supply.
+    assert!(
+        (0.0019..=0.0023).contains(&(used / dic)),
+        "used {used} of {dic} mg C"
+    );
+    Ok(())
 }

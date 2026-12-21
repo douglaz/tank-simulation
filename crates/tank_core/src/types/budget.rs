@@ -10,7 +10,7 @@ pub const ADULT_SHRIMP_BIOMASS_G: f64 = 0.12;
 /// Average wet mass of one sub-adult shrimp (grams).
 pub const SUB_ADULT_SHRIMP_BIOMASS_G: f64 = 0.08;
 /// Average wet mass of one juvenile shrimp (grams).
-pub const JUVENILE_SHRIMP_BIOMASS_G: f64 = 0.05;
+pub const JUVENILE_SHRIMP_BIOMASS_G: f64 = 0.0002;
 
 /// Plant nitrogen content: mg N per modeled gram of dry plant biomass.
 pub const PLANT_N_MG_PER_G_BIOMASS: f64 = 28.0;
@@ -92,10 +92,15 @@ impl OrganicMass {
 
     /// Project N and C of a new feed input or a legacy scalar.
     pub fn from_grams(mass_g: f64, n_to_c_ratio: f64) -> Self {
-        Self::from_nc(
-            organic_nitrogen_mg(mass_g, n_to_c_ratio),
-            organic_carbon_mg(mass_g, n_to_c_ratio),
-        )
+        let nitrogen_mg = organic_nitrogen_mg(mass_g, n_to_c_ratio);
+        let carbon_mg = organic_carbon_mg(mass_g, n_to_c_ratio);
+        if mass_g.is_finite() {
+            // Saturate a finite scalar at the component's representable limit.
+            // Tank admission applies its substantially smaller inventory bounds.
+            Self::from_nc(nitrogen_mg.min(f64::MAX), carbon_mg.min(f64::MAX))
+        } else {
+            Self::from_nc(nitrogen_mg, carbon_mg)
+        }
     }
 
     pub fn feed(grams: f64, params: &super::ProcessParams) -> Self {
@@ -942,7 +947,7 @@ fn organic_nitrogen_mg(mass_g: f64, n_to_c_ratio: f64) -> f64 {
     let numerator = grams * 1000.0 * ratio;
     if numerator.is_infinite() {
         // Form the bounded nitrogen fraction before scaling the mass.
-        (grams * (ratio / (1.0 + ratio))) * 1000.0
+        grams * (1000.0 * (ratio / (1.0 + ratio)))
     } else {
         numerator / (1.0 + ratio)
     }
@@ -953,7 +958,7 @@ fn organic_carbon_mg(mass_g: f64, n_to_c_ratio: f64) -> f64 {
     let grams = mass_g.max(0.0);
     let milligrams = grams * 1000.0;
     if milligrams.is_infinite() {
-        (grams / (1.0 + ratio)) * 1000.0
+        grams * (1000.0 / (1.0 + ratio))
     } else {
         milligrams / (1.0 + ratio)
     }

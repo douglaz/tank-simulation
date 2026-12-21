@@ -35,12 +35,12 @@ pub struct NitrogenCycleOutput {
     /// This is the stoichiometric nitrogen basis for nitrification alkalinity
     /// depletion and stays correct even when nitrite accumulates transiently.
     pub tan_oxidized_mg: f64,
-    /// Total alkalinity consumed this tick by nitrification (meq).
+    /// Total alkalinity consumed by TAN oxidation and assimilation this tick (meq).
     ///
     /// Only AOB and comammox consume alkalinity (TAN oxidation step).
     /// NOB (NO₂⁻ → NO₃⁻) does not consume additional alkalinity.
     pub alkalinity_consumed_meq: f64,
-    /// Total alkalinity produced this tick by denitrification (meq).
+    /// Total alkalinity produced by ammonification, nitrite assimilation and denitrification (meq).
     pub alkalinity_produced_meq: f64,
     /// mg N removed by denitrification as N₂ gas (permanent export).
     pub denitrification_n2_export_mg_n: f64,
@@ -71,7 +71,6 @@ struct NitrifierStepResult {
 struct EnvFactors {
     f_temp: f64,
     f_ph: f64,
-    maturity_factor: f64,
     /// Dirty-filter penalty: 1.0 = clean, lower = clogged/dirty.
     dirty_filter_factor: f64,
     filter_enabled_factor: f64,
@@ -255,10 +254,13 @@ pub fn step_nitrogen_cycle(state: &mut TankState) -> NitrogenCycleOutput {
         0.0
     };
     consume_microbe_phosphate(&mut state.water.phosphate_mg_p_total, decomp_growth);
-    state.water.ammonia_total_mg_n_total += clamp_post_growth_residual_mg(
+    let mineralized_tan_mg_n = clamp_post_growth_residual_mg(
         don_consumed_mg - live_biomass_nitrogen_mg(decomp_growth, n_to_c),
         "decomposer DON remineralization",
     );
+    state.water.ammonia_total_mg_n_total += mineralized_tan_mg_n;
+    // Organic N mineralizes to NH₃, which takes a proton to form NH₄⁺.
+    let ammonification_alk_meq = mineralized_tan_mg_n / crate::MG_N_PER_MEQ_AMMONIA;
     state.water.dissolved_inorganic_carbon_mg_c_total += clamp_post_growth_residual_mg(
         doc_consumed_mg - live_biomass_carbon_mg(decomp_growth, n_to_c),
         "decomposer DOC remineralization",
@@ -295,7 +297,10 @@ pub fn step_nitrogen_cycle(state: &mut TankState) -> NitrogenCycleOutput {
     // Shared DO and alkalinity budgets enforce that combined nitrification
     // can never consume more O2 or alkalinity than available this tick.
     let env = compute_env_factors(state);
-    let combined_env = env.maturity_factor * env.dirty_filter_factor * env.filter_enabled_factor;
+    // The maturity index reports occupied capacity. The rate already uses
+    // active biomass directly, so a second maturity multiplier would count
+    // a small inoculum twice.
+    let combined_env = env.dirty_filter_factor * env.filter_enabled_factor;
 
     let mut do_budget = state.water.dissolved_oxygen_mg_total;
     let mut do_floor_debt_mg = 0.0;
@@ -305,7 +310,7 @@ pub fn step_nitrogen_cycle(state: &mut TankState) -> NitrogenCycleOutput {
         *pool = remaining.max(0.0);
     };
     let alk_per_mg_n = safe_rate(pp.alkalinity_meq_per_mg_n_nitrified);
-    let mut alk_budget = state.water.alkalinity_meq_total;
+    let mut alk_budget = state.water.alkalinity_meq_total + ammonification_alk_meq;
 
     // Stoichiometric O2 costs per mg N for each guild step
     let o2_for_aob = 3.43_f64; // TAN -> nitrite
@@ -361,7 +366,7 @@ pub fn step_nitrogen_cycle(state: &mut TankState) -> NitrogenCycleOutput {
         } else {
             f64::MAX
         });
-    let aob_step = resolve_nitrifier_step(
+    let mut aob_step = resolve_nitrifier_step(
         aob_rate_ceiling,
         state.water.ammonia_total_mg_n_total,
         state.water.dissolved_inorganic_carbon_mg_c_total,
@@ -370,6 +375,7 @@ pub fn step_nitrogen_cycle(state: &mut TankState) -> NitrogenCycleOutput {
         logistic_factor,
         n_to_c,
     );
+    let aob_alk_cost = aob_step.limit_tan_charge(alk_budget, alk_per_mg_n, n_to_c);
     consume_live_growth_inputs_from_pool(
         &mut state.water.ammonia_total_mg_n_total,
         &mut state.water.dissolved_inorganic_carbon_mg_c_total,
@@ -383,7 +389,6 @@ pub fn step_nitrogen_cycle(state: &mut TankState) -> NitrogenCycleOutput {
 
     // Debit shared budgets for AOB.
     let aob_o2_cost = aob_step.oxidized_n_mg * o2_for_aob;
-    let aob_alk_cost = aob_step.oxidized_n_mg * alk_per_mg_n;
     do_budget = (do_budget - aob_o2_cost).max(0.0);
     alk_budget = (alk_budget - aob_alk_cost).max(0.0);
     debit_oxygen(&mut state.water.dissolved_oxygen_mg_total, aob_o2_cost);
@@ -417,7 +422,7 @@ pub fn step_nitrogen_cycle(state: &mut TankState) -> NitrogenCycleOutput {
         } else {
             f64::MAX
         });
-    let comammox_step = resolve_nitrifier_step(
+    let mut comammox_step = resolve_nitrifier_step(
         comammox_rate_ceiling,
         state.water.ammonia_total_mg_n_total,
         state.water.dissolved_inorganic_carbon_mg_c_total,
@@ -426,6 +431,7 @@ pub fn step_nitrogen_cycle(state: &mut TankState) -> NitrogenCycleOutput {
         logistic_factor,
         n_to_c,
     );
+    let comammox_alk_cost = comammox_step.limit_tan_charge(alk_budget, alk_per_mg_n, n_to_c);
     consume_live_growth_inputs_from_pool(
         &mut state.water.ammonia_total_mg_n_total,
         &mut state.water.dissolved_inorganic_carbon_mg_c_total,
@@ -442,7 +448,6 @@ pub fn step_nitrogen_cycle(state: &mut TankState) -> NitrogenCycleOutput {
 
     // Debit shared budgets for comammox.
     let comammox_o2_cost = comammox_step.oxidized_n_mg * o2_for_comammox;
-    let comammox_alk_cost = comammox_step.oxidized_n_mg * alk_per_mg_n;
     do_budget = (do_budget - comammox_o2_cost).max(0.0);
     let remaining_alk_budget = alk_budget - comammox_alk_cost;
     debug_assert!(
@@ -596,11 +601,15 @@ pub fn step_nitrogen_cycle(state: &mut TankState) -> NitrogenCycleOutput {
     };
 
     // ---- 6. Alkalinity accounting ----
-    // Nitrification consumed alkalinity (AOB + comammox); denitrification
-    // produces alkalinity. Both are committed to the water pool here.
+    // Commit the remaining alkalinity after ammonification and nitrification.
+    // Denitrification contributes the final credit.
+    let nitrite_assimilation_alk_meq =
+        live_biomass_nitrogen_mg(nob_step.growth_g, n_to_c) / crate::MG_N_PER_MEQ_AMMONIA;
     let alkalinity_consumed_meq = aob_alk_cost + comammox_alk_cost;
-    let alkalinity_produced_meq = denitrification_alk_meq;
-    state.water.alkalinity_meq_total = (alk_budget + alkalinity_produced_meq).max(0.0);
+    let alkalinity_produced_meq =
+        denitrification_alk_meq + ammonification_alk_meq + nitrite_assimilation_alk_meq;
+    state.water.alkalinity_meq_total =
+        alk_budget + denitrification_alk_meq + nitrite_assimilation_alk_meq;
     // The subsequent chemistry step is responsible for re-running the carbonate
     // solver after this alkalinity mutation. Until then, `water.ph` and
     // `bicarbonate_mg_total` remain stale cached projections, so any new system
@@ -669,6 +678,27 @@ fn carbon_limited_live_growth_g(
     potential_growth_g * c_scale.clamp(0.0, 1.0)
 }
 
+impl NitrifierStepResult {
+    /// Scale TAN oxidation and its coupled biomass growth to the same charge budget.
+    fn limit_tan_charge(
+        &mut self,
+        available_meq: f64,
+        oxidation_meq_per_mg: f64,
+        n_to_c: f64,
+    ) -> f64 {
+        let cost = self.oxidized_n_mg * oxidation_meq_per_mg
+            + live_biomass_nitrogen_mg(self.growth_g, n_to_c) / crate::MG_N_PER_MEQ_AMMONIA;
+        if cost > available_meq {
+            let fraction = available_meq / cost;
+            self.oxidized_n_mg *= fraction;
+            self.growth_g *= fraction;
+            available_meq
+        } else {
+            cost
+        }
+    }
+}
+
 fn resolve_nitrifier_step(
     oxidation_ceiling_mg_n: f64,
     source_n_mg: f64,
@@ -701,7 +731,7 @@ fn resolve_nitrifier_step(
     };
     let is_feasible = |oxidized_n_mg: f64| {
         let growth_g = nutrient_limited_growth(oxidized_n_mg);
-        oxidized_n_mg + live_biomass_nitrogen_mg(growth_g, n_to_c_ratio) <= source_n_mg + 1e-9
+        oxidized_n_mg + live_biomass_nitrogen_mg(growth_g, n_to_c_ratio) <= source_n_mg
     };
 
     if is_feasible(oxidation_ceiling_mg_n) {
@@ -734,10 +764,6 @@ fn consume_live_growth_inputs_from_pool(
     growth_g: f64,
     n_to_c_ratio: f64,
 ) {
-    if growth_g <= f64::EPSILON {
-        return;
-    }
-
     *nitrogen_pool_mg =
         (*nitrogen_pool_mg - live_biomass_nitrogen_mg(growth_g, n_to_c_ratio)).max(0.0);
     *carbon_pool_mg = (*carbon_pool_mg - live_biomass_carbon_mg(growth_g, n_to_c_ratio)).max(0.0);
@@ -888,9 +914,6 @@ fn compute_env_factors(state: &TankState) -> EnvFactors {
     let f_temp = temperature_factor(state.water.temperature_c);
     let f_ph = ph_factor(state.water.ph);
 
-    // Maturity factor: immature filters slow nitrification
-    let maturity_factor = state.filter_state.biofilter_maturity_index.clamp(0.05, 1.0);
-
     // Dirty-filter factor: clogged filters reduce nitrification efficiency.
     // clogging_index of 0 = clean (factor=1), clogging_index of 1 = fully clogged (factor=0.2)
     let dirty_filter_factor = (1.0 - 0.8 * state.filter_state.clogging_index).clamp(0.2, 1.0);
@@ -909,7 +932,6 @@ fn compute_env_factors(state: &TankState) -> EnvFactors {
     EnvFactors {
         f_temp,
         f_ph,
-        maturity_factor,
         dirty_filter_factor,
         filter_enabled_factor,
         flow_factor,
@@ -1047,4 +1069,21 @@ pub fn update_daily_filter_clogging(state: &mut TankState) -> f64 {
         (state.filter_state.clogging_index + clogging_delta).clamp(0.0, 1.0);
 
     clogging_delta
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn trace_nitrifier_growth_debits_nitrogen_and_carbon() {
+        let growth_g = 1e-16;
+        let n_to_c = 0.2;
+        let initial_n = 2.0 * live_biomass_nitrogen_mg(growth_g, n_to_c);
+        let initial_c = 2.0 * live_biomass_carbon_mg(growth_g, n_to_c);
+        let (mut nitrogen, mut carbon) = (initial_n, initial_c);
+        consume_live_growth_inputs_from_pool(&mut nitrogen, &mut carbon, growth_g, n_to_c);
+        assert_eq!(nitrogen, initial_n / 2.0);
+        assert_eq!(carbon, initial_c / 2.0);
+    }
 }

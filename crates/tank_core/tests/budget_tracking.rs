@@ -260,7 +260,8 @@ fn manual_live_biomass_carbon_mg(biomass_g: f64, n_to_c_ratio: f64) -> f64 {
 }
 
 fn manual_shrimp_biomass_g(adults_count: u32, juveniles_count: u32) -> f64 {
-    f64::from(adults_count) * 0.12 + f64::from(juveniles_count) * 0.05
+    f64::from(adults_count) * 0.12
+        + f64::from(juveniles_count) * tank_core::JUVENILE_SHRIMP_BIOMASS_G
 }
 
 fn manual_shrimp_nitrogen_mg(state: &TankState, adults_count: u32, juveniles_count: u32) -> f64 {
@@ -527,7 +528,7 @@ fn test_closed_system_n_conservation() -> Result<(), SimError> {
     assert!(ledger.ticks.iter().any(|tick| tick
         .entries
         .iter()
-        .any(|entry| entry.label == "system:daily_plants")));
+        .any(|entry| entry.label == "system:hourly_plants")));
 
     Ok(())
 }
@@ -558,7 +559,7 @@ fn test_closed_system_c_conservation() -> Result<(), SimError> {
     assert!(ledger.ticks.iter().any(|tick| tick
         .entries
         .iter()
-        .any(|entry| entry.label == "system:daily_algae")));
+        .any(|entry| entry.label == "system:hourly_algae")));
     assert!(ledger.ticks.iter().any(|tick| tick
         .entries
         .iter()

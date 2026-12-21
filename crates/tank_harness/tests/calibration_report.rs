@@ -473,6 +473,10 @@ fn calibration_compares_to_the_previous_bundle_in_the_output_directory() {
     ))
     .unwrap();
     previous.parameter_set = "previous".into();
+    let current = tank_harness::validation_suite::run_calibration_suite("default").unwrap();
+    for (old, new) in previous.scenarios.iter_mut().zip(&current.scenarios) {
+        old.status = new.status;
+    }
     previous.scenarios[0].status = CheckStatus::Fail;
     std::fs::write(&previous_path, serde_json::to_vec(&previous).unwrap()).unwrap();
     let run = std::process::Command::new(env!("CARGO_BIN_EXE_calibration_report"))
@@ -495,7 +499,7 @@ fn calibration_compares_to_the_previous_bundle_in_the_output_directory() {
     assert_eq!(comparison.before_parameter_set, "previous");
     assert_eq!(comparison.changes.len(), 1);
     assert_eq!(comparison.changes[0].before, CheckStatus::Fail);
-    assert_eq!(comparison.changes[0].after, CheckStatus::Marginal);
+    assert_eq!(comparison.changes[0].after, CheckStatus::Pass);
 }
 
 #[test]

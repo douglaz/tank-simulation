@@ -10,6 +10,12 @@ fn organic_mass_projection_avoids_intermediate_overflow() {
     assert!(near_milligram_limit.is_finite());
     assert_eq!(near_milligram_limit.n_mg, near_milligram_limit.c_mg);
     assert!(near_milligram_limit.c_mg > f64::MAX / 2.0);
+    let at_limit = OrganicMass::from_grams(1.967_632_753_184_862_3e305, 0.094_532_050_563_547_48);
+    assert!(at_limit.is_finite());
+    let nitrogen_at_limit =
+        OrganicMass::from_grams(2.191_433_073_629_917_6e305, 4.565_686_530_274_421);
+    assert_eq!(nitrogen_at_limit.n_mg, f64::MAX);
+    assert!(!OrganicMass::from_grams(f64::INFINITY, 1.0).is_finite());
 }
 
 #[test]
@@ -78,6 +84,13 @@ fn w0_legacy_save_migrates() -> Result<(), SimError> {
     let actions = vec![PlayerAction::Feed { grams: 0.2 }];
     let mut json = serde_json::to_value(SaveFile::new(state, actions.clone())).unwrap();
     json["schema_version"] = 14.into();
+    for guild in [
+        "ammonia_oxidizer_biomass_g",
+        "nitrite_oxidizer_biomass_g",
+        "comammox_biomass_g",
+    ] {
+        json["state"]["microbe"][guild] = 0.0.into();
+    }
     for (path, pool, legacy, g) in [
         (
             "/state/detritus",
@@ -572,7 +585,7 @@ fn prepare_hatch(s: &mut TankState, count: u32) {
 #[test]
 fn hatch_uses_tiny_body_composition() {
     let smallest = f64::from_bits(1);
-    for (mg_per_g, available, funded_clutches) in [(1e-17, 4e-17, 5), (smallest, smallest, 4)] {
+    for (mg_per_g, available, funded_clutches) in [(1e-17, 4e-20, 4), (smallest, smallest, 5)] {
         let mut s = breeder();
         s.shrimp_params.base_clutch_size = 5;
         s.shrimp_params.body_nitrogen_mg_per_g_wet_mass = mg_per_g;
@@ -588,7 +601,8 @@ fn hatch_uses_tiny_body_composition() {
         systems::shrimp::step_daily_shrimp(&mut s);
 
         let juveniles = funded_clutches * 5;
-        let remaining = available - f64::from(juveniles) * JUVENILE_SHRIMP_BIOMASS_G * mg_per_g;
+        let remaining =
+            (available - f64::from(juveniles) * JUVENILE_SHRIMP_BIOMASS_G * mg_per_g).max(0.0);
         assert_eq!(s.animal.juvenile.count, juveniles);
         assert_eq!(
             s.animal.adult.reserve,
@@ -615,8 +629,10 @@ fn w0_nondefault_shrimp_composition_conserves_n_and_c() -> Result<(), SimError> 
     engine.step_hours(1)?;
     let born = engine.full_state();
     assert_eq!(born.animal.juvenile.count, 20);
-    check_mass(born.animal.adult.reserve, 20.0, 3.0);
-    close(born.animal.adult.reserve.p_mg, 1.0);
+    let recruit_mass = 20.0 * JUVENILE_SHRIMP_BIOMASS_G;
+    let remaining = s.animal.adult.reserve - OrganicMass::shrimp(recruit_mass, &s.shrimp_params);
+    check_mass(born.animal.adult.reserve, remaining.n_mg, remaining.c_mg);
+    close(born.animal.adult.reserve.p_mg, remaining.p_mg);
     closed(&s, born);
 
     let mut next = born.clone();
@@ -629,11 +645,11 @@ fn w0_nondefault_shrimp_composition_conserves_n_and_c() -> Result<(), SimError> 
     let adults = f64::from(10 - after.animal.adult.count);
     let juveniles = f64::from(20 - after.animal.juvenile.count);
     assert!(adults > 0.0 && juveniles > 0.0);
-    let wet_g = adults * 0.12 + juveniles * 0.05;
+    let wet_g = adults * 0.12 + juveniles * JUVENILE_SHRIMP_BIOMASS_G;
     check_mass(
         after.detritus.fine_detritus,
-        wet_g * 40.0 + adults * 2.0,
-        wet_g * 190.0 + adults * 0.3,
+        wet_g * 40.0 + adults * remaining.n_mg / 10.0,
+        wet_g * 190.0 + adults * remaining.c_mg / 10.0,
     );
     closed(&s, after);
     Ok(())
@@ -650,18 +666,22 @@ fn limiting_element_caps_whole_clutches_and_both_promotions() {
         };
         let mut s = breeder();
         prepare_hatch(&mut s, 3);
-        s.animal.adult.reserve = reserve(1.0);
+        let clutch_g = 20.0 * JUVENILE_SHRIMP_BIOMASS_G;
+        s.animal.adult.reserve = reserve(clutch_g);
         let before = s.clone();
         systems::shrimp::step_daily_shrimp(&mut s);
         assert_eq!(s.animal.juvenile.count, 20);
-        let excess = reserve(1.0) - OrganicMass::shrimp(1.0, &s.shrimp_params);
+        let excess = reserve(clutch_g) - OrganicMass::shrimp(clutch_g, &s.shrimp_params);
         check_mass(s.animal.adult.reserve, excess.n_mg, excess.c_mg);
         closed(&before, &s);
 
         for juvenile in [true, false] {
             let mut s = breeder();
             let (stage, growth) = if juvenile {
-                (&mut s.animal.juvenile, 0.03)
+                (
+                    &mut s.animal.juvenile,
+                    tank_core::SUB_ADULT_SHRIMP_BIOMASS_G - JUVENILE_SHRIMP_BIOMASS_G,
+                )
             } else {
                 (&mut s.animal.sub_adult, 0.04)
             };
@@ -677,7 +697,8 @@ fn limiting_element_caps_whole_clutches_and_both_promotions() {
             };
             assert_eq!(source.count, 2);
             assert_eq!(target.count, if juvenile { 1 } else { 11 });
-            let share = excess.scale(growth / 3.0);
+            let share =
+                (reserve(growth) - OrganicMass::shrimp(growth, &s.shrimp_params)).scale(1.0 / 3.0);
             check_mass(target.reserve, share.n_mg, share.c_mg);
             check_mass(source.reserve, 2.0 * share.n_mg, 2.0 * share.c_mg);
             closed(&before, &s);
@@ -777,6 +798,9 @@ fn growing_tissue_draws_the_same_carbon_under_different_feeds() {
 fn migrated_colony_funds_hatch_and_promotion_under_the_guard() -> Result<(), SimError> {
     for schema in [14, 15] {
         let mut s = breeder();
+        s.microbe.ammonia_oxidizer_biomass_g = 0.0;
+        s.microbe.nitrite_oxidizer_biomass_g = 0.0;
+        s.microbe.comammox_biomass_g = 0.0;
         s.animal.adult.reserve = OrganicMass::shrimp(1.2, &s.shrimp_params);
         s.animal.juvenile.count = 1;
         s.animal.juvenile.maturation_accum = 1.0;
