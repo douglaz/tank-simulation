@@ -136,3 +136,19 @@ fn startup_overrides_can_override_filter_media_area() {
         "explicit filter media area should override geometry-scaled default"
     );
 }
+
+#[test]
+fn extreme_geometry_overrides_fail_during_materialization() {
+    for size_scale in [1.0e-200, 1.0e200] {
+        let overrides = tank_scenarios::ScenarioGeometryOverrides {
+            size_scale,
+            ..Default::default()
+        };
+        assert!(tank_scenarios::seeded_state_with_overrides(
+            tank_core::SimSeed(12),
+            "nano_cycle",
+            overrides
+        )
+        .is_err());
+    }
+}

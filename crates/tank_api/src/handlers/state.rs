@@ -5,7 +5,7 @@ use tank_core::SimulationEngine;
 use crate::state::AppState;
 
 pub async fn get_full_state(State(state): State<AppState>) -> Json<Value> {
-    let tank = state.engine.lock().unwrap().full_state().clone();
+    let tank = state.lock().engine().full_state().clone();
     let mut response = serde_json::to_value(&tank).expect("TankState should serialize");
     response["detritus"]["fine_detritus_g_total"] = json!(tank.detritus.fine_detritus_g_total());
     response["detritus"]["particulate_organics_g_total"] =
@@ -36,7 +36,7 @@ mod tests {
         ] {
             *pool = OrganicMass::from_nc(100.0, carbon);
         }
-        let state = AppState::new(Engine::from_parts(tank, vec![]), String::new());
+        let state = AppState::new(Engine::from_parts(tank, vec![])).unwrap();
         let Json(response) = get_full_state(State(state)).await;
         for (pool, grams) in [
             ("/detritus/fine_detritus", 1.0),

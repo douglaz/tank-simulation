@@ -1,6 +1,9 @@
 use crate::systems::chemistry::{CARBONATE_PH_MAX, CARBONATE_PH_MIN};
 use crate::types::{ShrimpRuntimeParams, SimError, TankState};
 
+pub(crate) const MAX_ORGANIC_GRAMS: f64 = 1.0e6;
+const MAX_ELEMENT_MG: f64 = 1.0e15;
+
 pub const MAX_EVENT_LOG_ENTRIES: usize = 200;
 
 const SHRIMP_ROUTE_SUM_TOLERANCE: f64 = 1e-9;
@@ -361,6 +364,7 @@ fn validate_invariants_inner(state: &TankState) -> Result<(), SimError> {
             + pp.microfauna_growth_fraction_of_assimilated,
     )?;
     validate_shrimp_runtime_params(&state.shrimp_params)?;
+    crate::bounds::validate_state_bounds(state)?;
 
     Ok(())
 }
@@ -762,8 +766,9 @@ fn normalized_non_negative_if_finite(value: f64) -> f64 {
 fn check_organic(field: &'static str, pool: crate::OrganicMass) -> Result<(), SimError> {
     for amount in [pool.n_mg, pool.c_mg, pool.p_mg] {
         check_non_negative(field, amount)?;
+        crate::bounds::check_range(field, amount, 0.0..=MAX_ELEMENT_MG)?;
     }
-    Ok(())
+    crate::bounds::check_range(field, pool.dry_mass_g(), 0.0..=MAX_ORGANIC_GRAMS)
 }
 
 fn check_non_negative(field: &'static str, value: f64) -> Result<(), SimError> {

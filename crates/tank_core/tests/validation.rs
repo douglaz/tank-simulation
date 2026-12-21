@@ -662,3 +662,89 @@ fn step_hours_rejects_inverted_stage_molt_intervals_before_simulation() {
     );
     assert_eq!(engine.full_state(), &expected);
 }
+
+#[test]
+fn queued_additions_and_feed_respect_stage_and_pool_limits() {
+    let mut state = tank_core::TankState::new(SimSeed(15));
+    state.animal.sub_adult.count = tank_core::MAX_SHRIMP - 2;
+    state.detritus.particulate_organics = tank_core::OrganicMass::from_nc(0.0, 999_950_000.0);
+    let mut engine = Engine::from_parts(state, vec![]);
+    engine
+        .apply_action(PlayerAction::AddShrimp { count: 2 })
+        .unwrap();
+    assert_eq!(
+        engine.apply_action(PlayerAction::AddShrimp { count: 1 }),
+        Err(SimError::ShrimpCapacityExceeded)
+    );
+    assert!(matches!(
+        engine.apply_action(PlayerAction::Feed { grams: 60.0 }),
+        Err(SimError::QueuedFeedExceedsCapacity { .. })
+    ));
+    engine
+        .apply_action(PlayerAction::SiphonDetritus { fraction: 0.5 })
+        .unwrap();
+    engine
+        .apply_action(PlayerAction::Feed { grams: 60.0 })
+        .unwrap();
+    let save = tank_core::SaveFile::from_engine(&engine);
+    assert_eq!(
+        save.into_engine().unwrap().queued_actions(),
+        engine.queued_actions()
+    );
+}
+
+#[test]
+fn clock_limit_preserves_state_and_final_hour_reloads() {
+    let mut state = tank_core::TankState::new(SimSeed(15));
+    state.environment.day = tank_core::MAX_SIMULATION_DAY;
+    state.environment.hour_of_day = 22;
+    let mut engine = Engine::from_parts(state, vec![]);
+    let before = engine.clone();
+    assert_eq!(engine.step_hours(2), Err(SimError::ClockExhausted));
+    assert_eq!(engine, before);
+    engine.step_hours(1).unwrap();
+    assert_eq!(
+        engine.apply_action(PlayerAction::Feed { grams: 1.0 }),
+        Err(SimError::ClockExhausted)
+    );
+    let save = tank_core::SaveFile::from_engine(&engine)
+        .to_json_pretty()
+        .unwrap();
+    let restored = tank_core::SaveFile::from_json(&save)
+        .unwrap()
+        .into_engine()
+        .unwrap();
+    assert_eq!(restored.full_state(), engine.full_state());
+}
+
+#[test]
+fn advance_rejects_unreloadable_organic_growth_without_consuming_actions() {
+    let mut state = tank_core::TankState::new(SimSeed(15));
+    state.process_params.fine_detritus_dissolution_rate_per_hour = 0.0;
+    state.plant_guilds[0].biomass_g = 800_000.0;
+    state.plant_guilds[1].biomass_g = 800_000.0;
+    state.detritus.fine_detritus = tank_core::OrganicMass::from_nc(0.0, 900_000_000.0);
+    let mut engine = Engine::from_parts(state, vec![]);
+    engine.disable_budget_tracking();
+    engine
+        .apply_action(PlayerAction::TrimPlantsAndLeaveCuttings { fraction: 1.0 })
+        .unwrap();
+    let before = engine.clone();
+    assert!(matches!(
+        engine.step_hours(2),
+        Err(SimError::InvariantViolation {
+            field: "detritus.fine_detritus",
+            ..
+        })
+    ));
+    assert_eq!(engine, before);
+}
+
+#[test]
+fn overflow_sized_stock_is_rejected_before_simulation() {
+    let mut state = tank_core::TankState::new(SimSeed(15));
+    state.animal.adult.count = u32::MAX;
+    state.animal.juvenile.count = 1;
+    let mut engine = Engine::from_parts(state, vec![]);
+    assert_eq!(engine.step_hours(1), Err(SimError::ShrimpCapacityExceeded));
+}

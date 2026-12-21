@@ -1,3 +1,4 @@
+mod bounds;
 pub mod budget_helpers;
 pub mod conversions;
 pub mod engine;

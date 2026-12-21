@@ -423,7 +423,7 @@ fn invalid_resolved_profile_out_of_calibrated_carbonate_range_returns_error() ->
 }
 
 #[test]
-fn invalid_resolved_profile_nonfinite_carbonate_fallback_returns_error() -> Result<(), SimError> {
+fn oversized_source_constituent_is_rejected_before_carbonate_calculation() -> Result<(), SimError> {
     let mut state = TankState::new(SimSeed(851));
     let mut bad_profile = SourceWaterProfile::zero();
     bad_profile.dic_mg_c_per_l = 1.0e308;
@@ -439,15 +439,12 @@ fn invalid_resolved_profile_nonfinite_carbonate_fallback_returns_error() -> Resu
         source_profile_id: "overflowed".to_string(),
     }) {
         Err(SimError::InvalidSourceProfile {
-            field: "carbonate_derived_ph",
+            field: "dic_mg_c_per_l",
             value,
             ..
-        }) => assert!(
-            value.is_nan(),
-            "non-finite carbonate fallback should surface as NaN, got {value}"
-        ),
+        }) => assert_eq!(value, 1.0e308),
         other => {
-            panic!("Expected InvalidSourceProfile for non-finite carbonate fallback, got {other:?}")
+            panic!("Expected InvalidSourceProfile for excessive DIC, got {other:?}")
         }
     }
     assert!(engine.queued_actions().is_empty());

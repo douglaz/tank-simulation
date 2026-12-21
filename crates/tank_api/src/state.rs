@@ -1,19 +1,79 @@
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, MutexGuard};
 
-use tank_core::Engine;
+use tank_core::{Engine, PlayerAction, SaveFile, SimError, SimulationEngine};
+
+use crate::error::ApiError;
+
+pub const MAX_SAVE_BYTES: usize = 2 * 1024 * 1024;
 
 #[derive(Clone)]
-pub struct AppState {
-    pub engine: Arc<Mutex<Engine>>,
-    #[allow(dead_code)]
-    pub scenario_label: String,
-}
+pub struct AppState(Arc<Mutex<Tank>>);
 
 impl AppState {
-    pub fn new(engine: Engine, scenario_label: String) -> Self {
-        Self {
-            engine: Arc::new(Mutex::new(engine)),
-            scenario_label,
-        }
+    pub fn new(engine: Engine) -> Result<Self, ApiError> {
+        Ok(Self(Arc::new(Mutex::new(Tank::new(engine)?))))
     }
+
+    pub fn lock(&self) -> MutexGuard<'_, Tank> {
+        self.0.lock().unwrap()
+    }
+}
+
+pub struct Tank {
+    engine: Engine,
+    save_bytes: usize,
+    has_pending_actions: bool,
+}
+
+impl Tank {
+    pub fn new(engine: Engine) -> Result<Self, ApiError> {
+        let save = SaveFile::from_engine(&engine);
+        let save_bytes = check_save_size(encode(&save)?.len())?;
+        Ok(Self {
+            engine,
+            save_bytes,
+            has_pending_actions: !save.queued_actions.is_empty(),
+        })
+    }
+
+    pub fn engine(&self) -> &Engine {
+        &self.engine
+    }
+
+    pub fn save_json(&self) -> Result<Vec<u8>, ApiError> {
+        encode(&SaveFile::from_engine(&self.engine))
+    }
+
+    pub fn apply_action(&mut self, action: PlayerAction) -> Result<(), ApiError> {
+        action.validate()?;
+        // A compact JSON array grows by the new item and its optional comma.
+        let save_bytes = check_save_size(
+            self.save_bytes + encode(&action)?.len() + usize::from(self.has_pending_actions),
+        )?;
+        self.engine.apply_action(action)?;
+        self.save_bytes = save_bytes;
+        self.has_pending_actions = true;
+        Ok(())
+    }
+
+    pub fn step_hours(&mut self, hours: u32) -> Result<(), ApiError> {
+        self.save_bytes = self.engine.step_hours_checked(hours, |engine| {
+            check_save_size(encode(&SaveFile::from_engine(engine))?.len())
+        })?;
+        self.has_pending_actions = false;
+        Ok(())
+    }
+}
+
+fn encode(value: &impl serde::Serialize) -> Result<Vec<u8>, ApiError> {
+    serde_json::to_vec(value).map_err(|error| SimError::Serialization(error.to_string()).into())
+}
+
+fn check_save_size(bytes: usize) -> Result<usize, ApiError> {
+    if bytes > MAX_SAVE_BYTES {
+        return Err(ApiError::bad_request(format!(
+            "save would exceed the {MAX_SAVE_BYTES}-byte load limit"
+        )));
+    }
+    Ok(bytes)
 }

@@ -1,7 +1,7 @@
 use std::collections::VecDeque;
 
 use crate::{
-    invariants::{enforce_invariants, validate_invariants},
+    invariants::{enforce_invariants, validate_invariants, MAX_ORGANIC_GRAMS},
     rng::SimSeed,
     systems,
     tracing::{PoolSnapshot, SimTracer, SystemTraceEntry, TickTraceBuilder, Verbosity},
@@ -9,7 +9,7 @@ use crate::{
         BudgetDelta, BudgetEntry, BudgetLedger, BudgetMetric, BudgetMetricUnit,
         BudgetRecordingKind, BudgetSnapshot, ElementBudget, EventCause, EventKind, EventSeverity,
         HabitatKind, OrganicMass, PlayerAction, SimError, SimEvent, TankSnapshot, TankState,
-        TickBudgetRecord, ADULT_SHRIMP_BIOMASS_G,
+        TickBudgetRecord, ADULT_SHRIMP_BIOMASS_G, MAX_SHRIMP, MAX_SIMULATION_DAY,
     },
 };
 
@@ -22,9 +22,67 @@ pub trait SimulationEngine {
     fn full_state(&self) -> &TankState;
 }
 
+#[derive(Clone, Copy)]
+struct QueuedProjection {
+    adults: u32,
+    particulate: OrganicMass,
+}
+
+impl QueuedProjection {
+    fn from_state(state: &TankState) -> Self {
+        Self {
+            adults: state.animal.adult.count,
+            particulate: state.detritus.particulate_organics,
+        }
+    }
+
+    fn after(mut self, state: &TankState, action: &PlayerAction) -> Result<Self, SimError> {
+        action.validate()?;
+        match action {
+            PlayerAction::AddShrimp { count } => {
+                self.adults = self.adults.saturating_add(*count);
+                let total = self
+                    .adults
+                    .saturating_add(state.animal.juvenile.count)
+                    .saturating_add(state.animal.sub_adult.count);
+                if total > MAX_SHRIMP {
+                    return Err(SimError::ShrimpCapacityExceeded);
+                }
+            }
+            PlayerAction::RemoveShrimp { count } => {
+                self.adults = self.adults.checked_sub(*count).ok_or(
+                    SimError::ShrimpRemovalExceedsAvailable {
+                        requested: *count,
+                        available: self.adults,
+                    },
+                )?;
+            }
+            PlayerAction::Feed { grams } => {
+                self.particulate += OrganicMass::feed(*grams, &state.process_params);
+                if self.particulate.dry_mass_g() > MAX_ORGANIC_GRAMS {
+                    return Err(SimError::QueuedFeedExceedsCapacity {
+                        max_grams: MAX_ORGANIC_GRAMS,
+                    });
+                }
+            }
+            PlayerAction::SiphonDetritus { fraction } => {
+                self.particulate.take_fraction(*fraction);
+            }
+            PlayerAction::WaterChangePercent {
+                source_profile_id, ..
+            } => {
+                systems::water_change::validate_source_profile(state, source_profile_id)?;
+            }
+            _ => {}
+        }
+        Ok(self)
+    }
+}
+
 pub struct Engine {
     state: TankState,
     queued_actions: VecDeque<PlayerAction>,
+    pending: Result<QueuedProjection, SimError>,
     budget_ledger: Option<BudgetLedger>,
     // Input normalization can precede the first recorded tick (load or step_hours(0)).
     pending_do_floor_debt_mg: f64,
@@ -53,6 +111,7 @@ impl Clone for Engine {
         Self {
             state: self.state.clone(),
             queued_actions: self.queued_actions.clone(),
+            pending: self.pending.clone(),
             budget_ledger: self.budget_ledger.clone(),
             pending_do_floor_debt_mg: self.pending_do_floor_debt_mg,
             tracer: None,
@@ -267,9 +326,14 @@ impl Engine {
         state: TankState,
         queued_actions: Vec<PlayerAction>,
     ) -> Self {
+        let pending = queued_actions.iter().try_fold(
+            QueuedProjection::from_state(&state),
+            |projection, action| projection.after(&state, action),
+        );
         Self {
             state,
             queued_actions: queued_actions.into(),
+            pending,
             budget_ledger: (cfg!(debug_assertions)
                 || std::env::var_os("TANK_BUDGET_GUARD").is_some_and(|v| v == "1"))
             .then(BudgetLedger::default),
@@ -329,30 +393,66 @@ impl Engine {
         self.tracer.as_mut()
     }
 
-    fn step_one_hour(&mut self) -> Result<(), SimError> {
-        if self.budget_ledger.is_none() {
-            return self.advance_one_hour();
+    /// Stage an advance and check the resulting engine before committing it.
+    /// State, queued actions and diagnostics roll back together on error.
+    pub fn step_hours_checked<T, E: From<SimError>>(
+        &mut self,
+        hours: u32,
+        check: impl FnOnce(&Self) -> Result<T, E>,
+    ) -> Result<T, E> {
+        let last = &self.state.environment;
+        let days = (u64::from(last.hour_of_day) + u64::from(hours)) / 24;
+        if u64::from(last.day) + days > u64::from(MAX_SIMULATION_DAY) {
+            return Err(SimError::ClockExhausted.into());
+        }
+        if hours > 0 {
+            self.pending.as_ref().map_err(Clone::clone)?;
         }
 
-        // The guard checks the tentative hour before its ledger and trace
-        // are appended. Keep the same boundary for state and queued actions.
-        let before = (
+        let initial = (
             self.state.clone(),
             self.queued_actions.clone(),
+            self.pending.clone(),
             self.pending_do_floor_debt_mg,
         );
-        let result = self.advance_one_hour();
-        if result.is_err() {
+        let ledger_len = self
+            .budget_ledger
+            .as_ref()
+            .map_or(0, |ledger| ledger.ticks.len());
+        let mut traces = Vec::new();
+        let result = (|| {
+            self.enforce_boundary_invariants()?;
+            for _ in 0..hours {
+                if let Some(trace) = self.advance_one_hour(traces.len())? {
+                    traces.push(trace);
+                }
+            }
+            check(self)
+        })();
+        if result.is_ok() {
+            if let Some(tracer) = &mut self.tracer {
+                for trace in traces {
+                    tracer.finish_tick(trace);
+                }
+            }
+        } else {
             (
                 self.state,
                 self.queued_actions,
+                self.pending,
                 self.pending_do_floor_debt_mg,
-            ) = before;
+            ) = initial;
+            if let Some(ledger) = &mut self.budget_ledger {
+                ledger.ticks.truncate(ledger_len);
+            }
         }
         result
     }
 
-    fn advance_one_hour(&mut self) -> Result<(), SimError> {
+    fn advance_one_hour(
+        &mut self,
+        pending_trace_count: usize,
+    ) -> Result<Option<TickTraceBuilder>, SimError> {
         let mut ctx = TickContext {
             budget: self
                 .budget_ledger
@@ -362,32 +462,8 @@ impl Engine {
                 .tracer
                 .as_ref()
                 .filter(|tracer| tracer.verbosity() > Verbosity::Off)
-                .map(|tracer| tracer.begin_tick(&self.state)),
+                .map(|tracer| tracer.begin_tick(&self.state, pending_trace_count)),
         };
-
-        let actions_slice: Vec<_> = self.queued_actions.iter().cloned().collect();
-        // Validate all queued actions (covers from_parts callers that bypass apply_action).
-        let mut available_shrimp = self.state.animal.adult.count as i64;
-        for action in &actions_slice {
-            action.validate()?;
-            // State-aware check: RemoveShrimp must not exceed available adults.
-            match action {
-                PlayerAction::RemoveShrimp { count } => {
-                    if (*count as i64) > available_shrimp {
-                        return Err(SimError::ShrimpRemovalExceedsAvailable {
-                            requested: *count,
-                            available: available_shrimp.max(0) as u32,
-                        });
-                    }
-                    available_shrimp -= *count as i64;
-                }
-                PlayerAction::AddShrimp { count } => {
-                    available_shrimp += *count as i64;
-                }
-                _ => {}
-            }
-        }
-        systems::water_change::validate_water_changes(&self.state, &actions_slice)?;
 
         while let Some(action) = self.queued_actions.pop_front() {
             let label = action_budget_label(&action);
@@ -719,11 +795,8 @@ impl Engine {
             ledger.push_tick(tick);
         }
 
-        if let (Some(tracer), Some(builder)) = (self.tracer.as_mut(), ctx.trace) {
-            tracer.finish_tick(builder);
-        }
-
-        Ok(())
+        self.pending = Ok(QueuedProjection::from_state(&self.state));
+        Ok(ctx.trace)
     }
 
     fn run_daily_update(&mut self, ctx: &mut TickContext) {
@@ -961,13 +1034,16 @@ impl Engine {
         let refresh_habitat_registry = action.affects_habitat_registry();
         let delta = match action {
             PlayerAction::Feed { grams } => {
+                if grams == 0.0 {
+                    return None;
+                }
                 let feed = OrganicMass::feed(grams, &self.state.process_params);
                 self.state.detritus.particulate_organics += feed;
                 self.push_event(
                     EventSeverity::Info,
-                    EventKind::CycleProgressing,
-                    vec![EventCause::Overfeeding],
-                    format!("Queued feed processed: {grams:.2} g"),
+                    EventKind::Feeding,
+                    vec![EventCause::RoutineAction],
+                    format!("Feed added: {grams:.2} g"),
                 );
                 tracking_budget.then(|| BudgetDelta::organic_transfer(feed, 1.0))
             }
@@ -1001,7 +1077,7 @@ impl Engine {
                     };
                     self.push_event(
                         EventSeverity::Info,
-                        EventKind::StabilityImproving,
+                        EventKind::WaterChanged,
                         vec![EventCause::WaterChange],
                         format!("Water change processed: {percent:.1}% with {source_profile_id}"),
                     );
@@ -1059,6 +1135,9 @@ impl Engine {
                 tracking_budget.then(|| BudgetDelta::organic_transfer(coarse + fine, -1.0))
             }
             PlayerAction::CleanFilter { intensity } => {
+                if intensity == 0.0 || !self.state.hardware.filter.enabled {
+                    return None;
+                }
                 let current_cleanliness =
                     self.state.hardware.filter.cleanliness_index.clamp(0.0, 1.0);
                 self.state.hardware.filter.cleanliness_index = (current_cleanliness
@@ -1184,43 +1263,22 @@ impl Engine {
 
 impl SimulationEngine for Engine {
     fn apply_action(&mut self, action: PlayerAction) -> Result<(), SimError> {
-        action.validate()?;
-
-        // State-aware validation for RemoveShrimp
-        if let PlayerAction::RemoveShrimp { count } = &action {
-            let mut available = self.state.animal.adult.count as i64;
-            for queued in &self.queued_actions {
-                match queued {
-                    PlayerAction::RemoveShrimp { count: c } => available -= *c as i64,
-                    PlayerAction::AddShrimp { count: c } => available += *c as i64,
-                    _ => {}
-                }
-            }
-            if (*count as i64) > available {
-                return Err(SimError::ShrimpRemovalExceedsAvailable {
-                    requested: *count,
-                    available: available.max(0) as u32,
-                });
-            }
+        let clock = &self.state.environment;
+        if clock.day == MAX_SIMULATION_DAY && clock.hour_of_day == 23 {
+            return Err(SimError::ClockExhausted);
         }
-
-        if let PlayerAction::WaterChangePercent {
-            source_profile_id, ..
-        } = &action
-        {
-            systems::water_change::validate_source_profile(&self.state, source_profile_id)?;
-        }
-
+        let projected = self
+            .pending
+            .as_ref()
+            .map_err(Clone::clone)?
+            .after(&self.state, &action)?;
         self.queued_actions.push_back(action);
+        self.pending = Ok(projected);
         Ok(())
     }
 
     fn step_hours(&mut self, hours: u32) -> Result<(), SimError> {
-        self.enforce_boundary_invariants()?;
-        for _ in 0..hours {
-            self.step_one_hour()?;
-        }
-        enforce_invariants(&mut self.state)
+        self.step_hours_checked(hours, |_| Ok(()))
     }
 
     fn snapshot(&self) -> TankSnapshot {

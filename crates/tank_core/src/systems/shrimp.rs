@@ -928,13 +928,15 @@ fn egg_development(state: &mut TankState) -> Option<HatchOutput> {
     let mut total_resource_limited = 0u32;
     let mut resolved_berried = 0u32;
 
-    // Advance each cohort; resolve only those that have reached duration
-    let mut i = 0;
-    while i < state.animal.egg_cohorts.len() {
-        state.animal.egg_cohorts[i].progress_days += 1.0;
-
-        if state.animal.egg_cohorts[i].progress_days >= egg_duration {
-            let cohort = state.animal.egg_cohorts.remove(i);
+    // Resolve in cohort order, leaving space for every funded clutch.
+    let mut cohorts = std::mem::take(&mut state.animal.egg_cohorts);
+    let mut remaining_clutches = crate::MAX_SHRIMP
+        .saturating_sub(state.animal.total_count())
+        .checked_div(effective_clutch_size)
+        .unwrap_or(0);
+    cohorts.retain_mut(|cohort| {
+        cohort.progress_days += 1.0;
+        if cohort.progress_days >= egg_duration {
             resolved_berried += cohort.count;
 
             let successful_clutches = if effective_clutch_size == 0 {
@@ -947,17 +949,22 @@ fn egg_development(state: &mut TankState) -> Option<HatchOutput> {
                 )
             };
             let failed_clutches = cohort.count.saturating_sub(successful_clutches);
-            let funded_successful =
-                fund_hatched_clutches(state, successful_clutches, effective_clutch_size);
+            let funded_successful = fund_hatched_clutches(
+                state,
+                successful_clutches.min(remaining_clutches),
+                effective_clutch_size,
+            );
+            remaining_clutches -= funded_successful;
 
             total_successful += funded_successful;
             total_failed += failed_clutches;
             total_resource_limited += successful_clutches.saturating_sub(funded_successful);
-            // Don't increment i; the next cohort shifted into position
+            false
         } else {
-            i += 1;
+            true
         }
-    }
+    });
+    state.animal.egg_cohorts = cohorts;
 
     let hatch_causes =
         hatch_outcome_causes(hatch_factors, temp, total_resource_limited > 0, &params);

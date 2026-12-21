@@ -14,7 +14,7 @@ pub mod state;
 pub mod substrate;
 pub mod water;
 
-pub use actions::{PlayerAction, SimError};
+pub use actions::{PlayerAction, SimError, MAX_FEED_GRAMS, MAX_SHRIMP};
 pub use biology::{
     total_colonizable_area_cm2, AlgaeState, AnimalState, DetritusState, EggCohort, MicrobeState,
     MicrofaunaState, PlantGuild, PlantGuildState, ShrimpRuntimeParams, StabilityTracker,
@@ -36,7 +36,7 @@ pub use budget::{
     PLANT_P_MG_PER_G_BIOMASS, SHRIMP_C_MG_PER_G_WET_MASS, SHRIMP_N_MG_PER_G_WET_MASS,
     SUB_ADULT_SHRIMP_BIOMASS_G,
 };
-pub use environment::EnvironmentState;
+pub use environment::{EnvironmentState, MAX_SIMULATION_DAY};
 pub use events::{EventCause, EventKind, EventSeverity, SimEvent};
 pub use geometry::TankGeometry;
 pub use habitat::{compute_habitat_registry, find_habitat, HabitatEntry, HabitatKind};

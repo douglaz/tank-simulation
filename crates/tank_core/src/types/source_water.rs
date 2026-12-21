@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 
-use super::SimError;
+use super::{actions::MAX_INPUT_TEMP_C, SimError};
 use crate::systems::chemistry::{
     validate_source_water_carbonate_profile, SourceWaterCarbonateValidationError,
 };
@@ -31,8 +31,8 @@ pub struct SourceWaterProfile {
 }
 
 impl SourceWaterProfile {
-    /// Validates that all chemistry fields are finite and non-negative,
-    /// and temperature is finite and above 0.0 C.
+    /// Validates chemistry within 0–10,000 per liter, liquid-water
+    /// temperature through 40 °C, and carbonate consistency.
     /// Returns `Ok(())` if the profile is valid for use in water changes.
     pub fn validate(&self, profile_id: &str) -> Result<(), SimError> {
         let fields: &[(&str, f64)] = &[
@@ -53,7 +53,7 @@ impl SourceWaterProfile {
             ("sulfate_mg_per_l", self.sulfate_mg_per_l),
         ];
         for &(field, value) in fields {
-            if !value.is_finite() || value < 0.0 {
+            if !(0.0..=10_000.0).contains(&value) {
                 return Err(SimError::InvalidSourceProfile {
                     id: profile_id.to_string(),
                     field,
@@ -61,7 +61,7 @@ impl SourceWaterProfile {
                 });
             }
         }
-        if !self.temperature_c.is_finite() || self.temperature_c <= 0.0 {
+        if !(f64::from_bits(1)..=MAX_INPUT_TEMP_C).contains(&self.temperature_c) {
             return Err(SimError::InvalidSourceProfile {
                 id: profile_id.to_string(),
                 field: "temperature_c",

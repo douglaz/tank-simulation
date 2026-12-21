@@ -260,7 +260,7 @@ fn save_load_with_source_water_catalog() -> Result<(), tank_core::SimError> {
             nitrite_mg_n_per_l: 0.0,
             nitrate_mg_n_per_l: 10.0,
             phosphate_mg_p_per_l: 0.5,
-            dic_mg_c_per_l: 15.0,
+            dic_mg_c_per_l: 26.0,
             doc_mg_c_per_l: 0.0,
             don_mg_n_per_l: 0.0,
             alkalinity_meq_per_l: 2.0,
@@ -1833,4 +1833,40 @@ fn malformed_save_reports_the_field_path() {
         error.to_string().contains("state.water.temperature_c"),
         "{error}"
     );
+}
+
+#[test]
+fn rng_position_past_32_bits_replays() {
+    let mut save = serde_json::to_value(SaveFile::from_engine(&Engine::new(SimSeed(42)))).unwrap();
+    save["state"]["rng"]["draws"] = (u64::from(u32::MAX) + 12).into();
+    let mut engine = SaveFile::from_value(save).unwrap().into_engine().unwrap();
+    engine.step_hours(24).unwrap();
+    let save = SaveFile::from_engine(&engine).to_json_pretty().unwrap();
+    let restored = SaveFile::from_json(&save).unwrap().into_engine().unwrap();
+    assert_eq!(restored.full_state().rng, engine.full_state().rng);
+}
+
+#[test]
+fn load_rejects_excess_eggs_before_repairing_legacy_cohorts() {
+    let mut state = TankState::new(SimSeed(42));
+    state.animal.adult.count = 2;
+    state.animal.berried_females_count = 2;
+    state.animal.egg_cohorts = vec![
+        tank_core::EggCohort {
+            count: u32::MAX,
+            progress_days: 1.0,
+        },
+        tank_core::EggCohort {
+            count: 4,
+            progress_days: 2.0,
+        },
+    ];
+    let json = SaveFile::new(state, vec![]).to_json_pretty().unwrap();
+    assert!(matches!(
+        SaveFile::from_json(&json),
+        Err(SimError::InvariantViolation {
+            field: "animal.egg_cohort_count_total",
+            ..
+        })
+    ));
 }
