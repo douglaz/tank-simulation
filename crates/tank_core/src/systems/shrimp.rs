@@ -653,11 +653,11 @@ fn molt_cycle(state: &mut TankState) {
                 // Charge the injury once, to the cohort resolving the molt.
                 // A low score can be nonfatal, while a critical mineral
                 // deficit can prevent hardening even at full condition.
-                let score_shortfall = 1.0 - success_score / params.molt_success_threshold.max(0.01);
                 let severity = if critical_gh_deficit {
                     1.0
                 } else {
-                    score_shortfall.clamp(0.0, 1.0)
+                    // A noncritical failure requires a positive threshold above the score.
+                    1.0 - success_score / params.molt_success_threshold
                 };
                 molt_mortality[stage_index] = severity * params.failed_molt_mortality_scale;
                 failed_diagnostics.min_success_score =
@@ -2076,6 +2076,27 @@ mod tests {
         super::mortality(&mut state);
         assert_eq!(state.animal.adult.count, surviving_adults);
         assert_eq!(state.animal.juvenile.count, 100);
+    }
+
+    #[test]
+    fn failed_molt_injury_uses_relative_shortfall_below_one_percent() {
+        let mut adults_after_molt = Vec::new();
+        for threshold in [1.0 / 128.0, 1.0 / 64.0] {
+            let mut state = carbonate_condition_test_state();
+            state.animal.adult.count = 100;
+            state.animal.adult.condition_index = 1.0;
+            state.animal.adult.molt_timer_days = state.shrimp_params.base_molt_interval_days;
+            state.shrimp_params.molt_reserve_fraction = 0.0;
+            state.shrimp_params.molt_success_threshold = threshold;
+            state.shrimp_params.failed_molt_mortality_scale = 1.0;
+            state.stability_tracker.instability_index = 1.0 - 0.75 * threshold;
+
+            super::molt_cycle(&mut state);
+            assert!(!state.animal.last_molt_success);
+            assert!(state.animal.adult.count < 100);
+            adults_after_molt.push(state.animal.adult.count);
+        }
+        assert_eq!(adults_after_molt[0], adults_after_molt[1]);
     }
 
     #[test]

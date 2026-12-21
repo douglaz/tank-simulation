@@ -81,7 +81,7 @@ fn routine(
         previous_nitrate = s.nitrate_mg_n_per_l;
         let state = run.engine().full_state();
         result.hatch_days += u32::from(state.event_log.iter().any(|event| {
-            event.day == state.environment.day - 1 && event.kind == EventKind::ShrimpHatched
+            event.day == state.environment.day && event.kind == EventKind::ShrimpHatched
         }));
         result.final_count = s.total_shrimp_count;
     }
