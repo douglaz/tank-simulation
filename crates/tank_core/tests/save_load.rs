@@ -204,6 +204,7 @@ fn legacy_biofilter_keeps_its_guild_oxidation_potential() {
         ]
     };
     let previous = potential(&legacy.state);
+    let legacy_json = serde_json::to_value(&legacy).unwrap();
     let engine = legacy.into_engine().unwrap();
     let s = engine.snapshot();
     assert_eq!(s.ammonia_oxidizer_biomass_g, 0.001);
@@ -216,6 +217,61 @@ fn legacy_biofilter_keeps_its_guild_oxidation_potential() {
         SaveFile::from_engine(&engine).into_engine().unwrap(),
         engine
     );
+
+    for (version, legacy_yields, migrated_yields) in [
+        (
+            2,
+            [0.05, 0.04, 0.03],
+            [0.05 / 200.0, 0.04 / 400.0, 0.03 / 200.0],
+        ),
+        (3, [0.00018, 0.00006, 0.00010], [0.00018, 0.00006, 0.00010]),
+    ] {
+        let mut omitted = legacy_json.clone();
+        omitted["schema_version"] = version.into();
+        let params = omitted["state"]["process_params"].as_object_mut().unwrap();
+        for field in [
+            "aob_vmax_mg_n_per_g_per_hour",
+            "nob_vmax_mg_n_per_g_per_hour",
+            "aob_growth_yield",
+            "nob_growth_yield",
+            "comammox_growth_yield",
+            "nob_decay_rate_per_hour",
+            "comammox_decay_rate_per_hour",
+        ] {
+            params.remove(field).unwrap();
+        }
+        let save = SaveFile::from_json(&omitted.to_string()).unwrap();
+        let params = &save.state.process_params;
+        assert_eq!(params.aob_vmax_mg_n_per_g_per_hour, 1.5, "schema {version}");
+        assert_eq!(params.nob_vmax_mg_n_per_g_per_hour, 1.2, "schema {version}");
+        assert_eq!(
+            [
+                params.aob_growth_yield,
+                params.nob_growth_yield,
+                params.comammox_growth_yield
+            ],
+            legacy_yields,
+            "schema {version}"
+        );
+        assert_eq!(params.nob_decay_rate_per_hour, 0.003);
+        assert_eq!(params.comammox_decay_rate_per_hour, 0.004);
+
+        let engine = save.into_engine().unwrap();
+        let params = &engine.full_state().process_params;
+        assert_eq!(params.aob_vmax_mg_n_per_g_per_hour, 300.0);
+        assert_eq!(params.nob_vmax_mg_n_per_g_per_hour, 480.0);
+        assert_eq!(
+            [
+                params.aob_growth_yield,
+                params.nob_growth_yield,
+                params.comammox_growth_yield
+            ],
+            migrated_yields
+        );
+        assert_eq!(params.nob_decay_rate_per_hour, 0.0015);
+        assert_eq!(params.comammox_decay_rate_per_hour, 0.002);
+        assert_eq!(params.comammox_vmax_fraction, 0.3);
+    }
 }
 
 #[test]
