@@ -20,7 +20,8 @@ impl Spread {
             return None;
         }
         let count = values.len();
-        let mean = values.iter().sum::<f64>() / count as f64;
+        let origin = values[0];
+        let mean = origin + values.iter().map(|value| value - origin).sum::<f64>() / count as f64;
         let sd = (values
             .iter()
             .map(|value| (value - mean).powi(2))

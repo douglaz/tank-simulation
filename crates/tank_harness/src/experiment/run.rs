@@ -300,9 +300,12 @@ fn advance(
 }
 
 fn compare(continuous: &Engine, resumed: &Engine) -> Result<(), (&'static str, SimError)> {
-    if continuous.full_state() != resumed.full_state()
-        || continuous.queued_actions() != resumed.queued_actions()
-    {
+    let save_bytes = |engine| {
+        SaveFile::from_engine(engine)
+            .to_json()
+            .map_err(|error| ("serialize replay state", error))
+    };
+    if save_bytes(continuous)? != save_bytes(resumed)? {
         return Err((
             "compare replay",
             SimError::Serialization("continuous and resumed states differ".into()),

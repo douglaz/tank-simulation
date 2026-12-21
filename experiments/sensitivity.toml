@@ -1,0 +1,44 @@
+version = 1
+scenario = "medium_planted"
+seeds = [42, 7, 1001, 83, 19]
+duration_days = 120
+sample_every_hours = 24
+
+[parameters]
+initial_adult_shrimp_count = 10
+
+[[actions]]
+at_hour = 0
+every_hours = 24
+action = { Feed = { grams = 0.02 } }
+
+[[actions]]
+at_hour = 168
+every_hours = 168
+action = { WaterChangePercent = { percent = 25.0, source_profile_id = "moderate" } }
+
+[[studies]]
+name = "process_heuristics"
+kind = "sensitivity"
+percent = [-10.0, 10.0]
+parameters = [
+  "aob_vmax_mg_n_per_g_per_hour",
+  "nob_vmax_mg_n_per_g_per_hour",
+  "comammox_vmax_fraction",
+  "plant_max_growth_rate_fast_stem_per_day",
+  "algae_max_growth_rate_per_day",
+  "periphyton_max_growth_rate_per_day",
+  "shrimp_stress_mortality_scale",
+  "shrimp_base_mortality_per_day",
+  "hatch_success_base",
+  "reaeration_kla_base",
+]
+
+[[metrics]]
+metric = "shrimp_survival_fraction"
+
+[[metrics]]
+metric = "peak_nitrite_mg_n_per_l"
+
+[[metrics]]
+metric = "final_algae_biomass_g"
