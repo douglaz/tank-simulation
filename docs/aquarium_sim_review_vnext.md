@@ -152,7 +152,7 @@ In real maintenance, trimming usually exports most biomass from the system.
 
 ### v0.5 — Better shrimp ecology — DONE (tanksim-6e5.6.x)
 
-The prescriptive state-model contract for the stage-structured shrimp redesign now lives in [shrimp_state_contract.md](shrimp_state_contract.md).
+The stage-structured shrimp redesign was first written as the [original shrimp cohort design](history/shrimp_cohort_design.md); the current model is described in [shrimp_state_contract.md](shrimp_state_contract.md).
 
 - explicit ingestion -> assimilation -> excretion -> feces
 - age/stage and size structure (juvenile / sub-adult / adult per the state contract)

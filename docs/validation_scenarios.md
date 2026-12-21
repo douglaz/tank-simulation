@@ -98,7 +98,7 @@ The cycling checks use the observed nitrogen trajectory and nitrate production.
 
 The same pH envelope applies at all four checkpoints and uses the general freshwater
 pH range in U.S. EPA (1986), *Quality Criteria for Water*, EPA 440/5-86-001.
-At the upper limit the probe also checks whether tracked DIC is sufficient
+At the upper limit both the probe and the calibration report also check whether tracked DIC is sufficient
 to support that pH at the tracked alkalinity and temperature.
 Both paths require positive nitrate production in the nitrogen-cycle ledger.
 Daily samples taken before the weekly water change must show TAN peaking before
@@ -355,7 +355,8 @@ faster nutrient uptake kinetics per unit biomass.
 The fixture starts with 8 g of rosettes, 0.5 g of suspended algae and 2.0 g
 of periphyton. Initial TAN and nitrate are 0.5 and 2.0 mg N/L, respectively,
 and phosphate is 0.1 mg P/L. The 14-hour photoperiod runs at intensity 1.0
-with no shrimp or microfauna grazing. Both paths run for 90 days with
+with no shrimp. Microfauna start at zero, but the daily update can grow them
+from available food and let them graze periphyton. Both paths run for 90 days with
 0.02 g of feed per day.
 
 ### Confidence: **medium**
