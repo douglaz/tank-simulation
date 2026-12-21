@@ -1,10 +1,14 @@
 use axum::{
+    extract::DefaultBodyLimit,
     routing::{get, post},
     Router,
 };
 use tower_http::cors::CorsLayer;
 
-use crate::{handlers, state::AppState};
+use crate::{
+    handlers,
+    state::{AppState, MAX_SAVE_BYTES},
+};
 
 pub fn build_router(state: AppState) -> Router {
     Router::new()
@@ -32,6 +36,7 @@ pub fn build_router(state: AppState) -> Router {
         .route("/source-water", get(handlers::scenarios::list_source_water))
         .route("/save", get(handlers::save::get_save))
         .route("/load", post(handlers::save::post_load))
+        .layer(DefaultBodyLimit::max(MAX_SAVE_BYTES))
         .layer(CorsLayer::permissive())
         .with_state(state)
 }
@@ -76,7 +81,7 @@ mod tests {
         }];
         state.animal.sync_egg_progress_from_cohorts();
         let engine = Engine::from_parts(state, vec![]);
-        let router = build_router(AppState::new(engine, "medium_planted".into()));
+        let router = build_router(AppState::new(engine).unwrap());
         request(
             &router,
             "/actions",
@@ -108,7 +113,7 @@ mod tests {
 
     #[tokio::test]
     async fn rejected_load_preserves_state_and_queued_actions() {
-        let router = build_router(AppState::new(Engine::new(SimSeed(705)), String::new()));
+        let router = build_router(AppState::new(Engine::new(SimSeed(705))).unwrap());
         request(
             &router,
             "/actions",
@@ -146,7 +151,7 @@ mod tests {
 
     #[tokio::test]
     async fn feed_with_unrepresentable_mass_is_rejected_before_queueing() {
-        let router = build_router(AppState::new(Engine::new(SimSeed(709)), String::new()));
+        let router = build_router(AppState::new(Engine::new(SimSeed(709))).unwrap());
         let checkpoint = request(&router, "/save", None, StatusCode::OK).await;
         let feed = json!({"Feed":{"grams":f64::MAX}});
         let mut invalid_save = checkpoint.clone();
@@ -176,7 +181,7 @@ mod tests {
         state.detritus.particulate_organics = tank_core::OrganicMass::from_grams(1.0, 0.16);
         let mut engine = Engine::from_parts(state, vec![]);
         engine.enable_budget_tracking();
-        let router = build_router(AppState::new(engine, "medium_planted".into()));
+        let router = build_router(AppState::new(engine).unwrap());
         let mut legacy = request(&router, "/save", None, StatusCode::OK).await;
         legacy["schema_version"] = json!(15);
         legacy["state"]["process_params"]
@@ -218,7 +223,7 @@ mod tests {
     #[tokio::test]
     async fn seeded_http_save_load_replays_across_midnight() {
         let state = tank_scenarios::seeded_state(SimSeed(707), "medium_planted").unwrap();
-        let app = AppState::new(Engine::from_parts(state, vec![]), "medium_planted".into());
+        let app = AppState::new(Engine::from_parts(state, vec![])).unwrap();
         let router = build_router(app.clone());
         let step = |hours| {
             request(
@@ -251,16 +256,92 @@ mod tests {
         assert_eq!(step(49).await.to_string(), expected.to_string());
         assert_eq!(save().await.to_string(), continued.to_string());
         if cfg!(debug_assertions) {
-            assert_eq!(
-                app.engine
-                    .lock()
-                    .unwrap()
-                    .budget_ledger()
-                    .unwrap()
-                    .ticks
-                    .len(),
-                49
-            );
+            assert_eq!(app.lock().engine().budget_ledger().unwrap().ticks.len(), 49);
         }
+    }
+
+    #[tokio::test]
+    async fn invalid_http_inputs_preserve_the_save() {
+        let router = build_router(AppState::new(Engine::new(SimSeed(715))).unwrap());
+        let saved = request(&router, "/save", None, StatusCode::OK).await;
+        for payload in [json!({"hours":0}), json!({"hours":8761})] {
+            assert!(request(
+                &router,
+                "/time/step",
+                Some(payload),
+                StatusCode::BAD_REQUEST
+            )
+            .await["error"]
+                .as_str()
+                .unwrap()
+                .contains("hours"));
+        }
+        for query in ["limit=-1", "limit=201", "limit=all", "other=1"] {
+            assert!(request(
+                &router,
+                &format!("/events?{query}"),
+                None,
+                StatusCode::BAD_REQUEST
+            )
+            .await["error"]
+                .as_str()
+                .unwrap()
+                .contains("limit"));
+        }
+        let mut invalid = saved.clone();
+        invalid["state"]["hardware"]["light"]["photoperiod_hours"] = json!(25.0);
+        let result = request(&router, "/load", Some(invalid), StatusCode::BAD_REQUEST).await;
+        assert!(result["error"]
+            .as_str()
+            .unwrap()
+            .contains("photoperiod_hours"));
+        assert_eq!(request(&router, "/save", None, StatusCode::OK).await, saved);
+    }
+
+    #[tokio::test]
+    async fn near_limit_save_remains_reloadable_after_rejected_growth() {
+        let router = build_router(AppState::new(Engine::new(SimSeed(716))).unwrap());
+        let mut save = request(&router, "/save", None, StatusCode::OK).await;
+        save["state"]["meta"]["notes"] = json!("");
+        save["queued_actions"] = json!([{"Feed":{"grams":1.0}}]);
+        let padding = MAX_SAVE_BYTES - save.to_string().len();
+        save["state"]["meta"]["notes"] = json!("x".repeat(padding));
+        assert_eq!(save.to_string().len(), MAX_SAVE_BYTES);
+        request(&router, "/load", Some(save), StatusCode::OK).await;
+
+        let read = || request(&router, "/save", None, StatusCode::OK);
+        let saved = read().await;
+        assert_eq!(saved.to_string().len(), MAX_SAVE_BYTES);
+        request(
+            &router,
+            "/actions",
+            Some(json!({"Feed":{"grams":1.0}})),
+            StatusCode::BAD_REQUEST,
+        )
+        .await;
+        let result = request(
+            &router,
+            "/time/step",
+            Some(json!({"hours":1})),
+            StatusCode::BAD_REQUEST,
+        )
+        .await;
+        assert!(result["error"].as_str().unwrap().contains("load limit"));
+        assert_eq!(read().await, saved);
+        request(&router, "/load", Some(saved.clone()), StatusCode::OK).await;
+
+        let mut recovered = saved;
+        recovered["state"]["meta"]["notes"] = Value::Null;
+        request(&router, "/load", Some(recovered), StatusCode::OK).await;
+        request(
+            &router,
+            "/time/step",
+            Some(json!({"hours":1})),
+            StatusCode::OK,
+        )
+        .await;
+        let continued = read().await;
+        assert_eq!(continued["state"]["environment"]["hour_of_day"], 1);
+        request(&router, "/load", Some(continued), StatusCode::OK).await;
     }
 }

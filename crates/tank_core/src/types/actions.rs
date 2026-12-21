@@ -1,7 +1,14 @@
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
+use super::MAX_SIMULATION_DAY;
+
+pub const MAX_SHRIMP: u32 = 10_000;
+pub const MAX_FEED_GRAMS: f64 = 100.0;
+pub(crate) const MAX_INPUT_TEMP_C: f64 = 40.0;
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(deny_unknown_fields)]
 pub enum PlayerAction {
     Feed {
         grams: f64,
@@ -60,6 +67,16 @@ pub enum SimError {
     HoursOutOfRange { field: &'static str, value: f64 },
     #[error("field `{field}` must be above 0.0 C, got {value}")]
     TemperatureTooLow { field: &'static str, value: f64 },
+    #[error("field `{field}` must be at most {MAX_INPUT_TEMP_C} C, got {value}")]
+    TemperatureTooHigh { field: &'static str, value: f64 },
+    #[error("feed must be at most {MAX_FEED_GRAMS} g, got {0}")]
+    FeedTooLarge(f64),
+    #[error("pending feed would exceed the {max_grams} g particulate organics limit")]
+    QueuedFeedExceedsCapacity { max_grams: f64 },
+    #[error("total shrimp count must be at most {MAX_SHRIMP}")]
+    ShrimpCapacityExceeded,
+    #[error("simulation clock ends at day {MAX_SIMULATION_DAY}, hour 23")]
+    ClockExhausted,
     #[error("source profile id must not be empty")]
     EmptySourceProfileId,
     #[error("invariant violation for `{field}` with value {value}")]
@@ -115,8 +132,11 @@ impl PlayerAction {
         match self {
             Self::Feed { grams } => {
                 validate_non_negative("grams", *grams)?;
-                // Feed enters the organic inventory as milligrams.
-                validate_finite("feed_mass_mg", *grams * 1000.0)
+                validate_finite("feed_mass_mg", *grams * 1000.0)?;
+                if *grams > MAX_FEED_GRAMS {
+                    return Err(SimError::FeedTooLarge(*grams));
+                }
+                Ok(())
             }
             Self::WaterChangePercent {
                 percent,
@@ -131,10 +151,11 @@ impl PlayerAction {
             }
             Self::TrimPlantsAndRemove { fraction }
             | Self::TrimPlantsAndLeaveCuttings { fraction }
-            | Self::SiphonDetritus { fraction }
-            | Self::CleanFilter {
-                intensity: fraction,
-            } => validate_fraction(field_name(self), *fraction),
+            | Self::SiphonDetritus { fraction } => validate_fraction("fraction", *fraction),
+            Self::CleanFilter { intensity } => validate_fraction("intensity", *intensity),
+            Self::AddShrimp { count } if *count > MAX_SHRIMP => {
+                Err(SimError::ShrimpCapacityExceeded)
+            }
             Self::AddShrimp { .. } | Self::RemoveShrimp { .. } => Ok(()),
             Self::ChangePhotoperiod { hours } => {
                 validate_finite("hours", *hours)?;
@@ -172,16 +193,6 @@ impl PlayerAction {
     }
 }
 
-fn field_name(action: &PlayerAction) -> &'static str {
-    match action {
-        PlayerAction::TrimPlantsAndRemove { .. }
-        | PlayerAction::TrimPlantsAndLeaveCuttings { .. } => "fraction",
-        PlayerAction::SiphonDetritus { .. } => "fraction",
-        PlayerAction::CleanFilter { .. } => "intensity",
-        _ => "value",
-    }
-}
-
 fn validate_non_negative(field: &'static str, value: f64) -> Result<(), SimError> {
     validate_finite(field, value)?;
     if value < 0.0 {
@@ -211,11 +222,13 @@ fn validate_percent(field: &'static str, value: f64) -> Result<(), SimError> {
 
 fn validate_temperature(field: &'static str, value: f64) -> Result<(), SimError> {
     validate_finite(field, value)?;
-    if value > 0.0 {
-        Ok(())
-    } else {
-        Err(SimError::TemperatureTooLow { field, value })
+    if value <= 0.0 {
+        return Err(SimError::TemperatureTooLow { field, value });
     }
+    if value > MAX_INPUT_TEMP_C {
+        return Err(SimError::TemperatureTooHigh { field, value });
+    }
+    Ok(())
 }
 
 fn validate_finite(field: &'static str, value: f64) -> Result<(), SimError> {

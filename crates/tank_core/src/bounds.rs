@@ -1,0 +1,454 @@
+use std::ops::RangeInclusive;
+
+use crate::{
+    invariants::MAX_ORGANIC_GRAMS,
+    rng::SimRng,
+    types::{ProcessParams, SimError, TankState, MAX_SHRIMP, MAX_SIMULATION_DAY},
+};
+
+const FRACTION: RangeInclusive<f64> = 0.0..=1.0;
+const MASS_MG: RangeInclusive<f64> = 0.0..=1.0e15;
+const BIOMASS_G: RangeInclusive<f64> = 0.0..=MAX_ORGANIC_GRAMS;
+const DIMENSION_CM: RangeInclusive<f64> = f64::from_bits(1)..=10_000.0;
+const TEMPERATURE_C: RangeInclusive<f64> = f64::from_bits(1)..=100.0_f64.next_down();
+
+pub(crate) fn check_range(
+    field: &'static str,
+    value: f64,
+    bounds: RangeInclusive<f64>,
+) -> Result<(), SimError> {
+    if bounds.contains(&value) {
+        Ok(())
+    } else {
+        Err(SimError::InvariantViolation { field, value })
+    }
+}
+
+pub(crate) fn validate_state_bounds(state: &TankState) -> Result<(), SimError> {
+    let geometry = &state.geometry;
+    let clock = &state.environment;
+    let hardware = &state.hardware;
+    let water = &state.water;
+    let animal = &state.animal;
+    if clock.day > MAX_SIMULATION_DAY {
+        return Err(SimError::ClockExhausted);
+    }
+
+    for (field, value, bounds) in [
+        ("geometry.length_cm", geometry.length_cm, DIMENSION_CM),
+        ("geometry.width_cm", geometry.width_cm, DIMENSION_CM),
+        ("geometry.height_cm", geometry.height_cm, DIMENSION_CM),
+        (
+            "geometry.fill_height_cm",
+            geometry.fill_height_cm,
+            DIMENSION_CM,
+        ),
+        (
+            "geometry.glass_thickness_mm",
+            geometry.glass_thickness_mm,
+            0.0..=1000.0,
+        ),
+        (
+            "geometry.hardscape_area_cm2",
+            geometry.hardscape_area_cm2,
+            0.0..=1.0e10,
+        ),
+        (
+            "geometry.water_volume_l",
+            state.water_volume_l(),
+            f64::EPSILON.next_up()..=1.0e9,
+        ),
+        (
+            "environment.hour_of_day",
+            f64::from(clock.hour_of_day),
+            0.0..=23.0,
+        ),
+        (
+            "environment.ambient_temp_c",
+            clock.ambient_temp_c,
+            TEMPERATURE_C,
+        ),
+        (
+            "rng.draws",
+            state.rng.draws() as f64,
+            0.0..=SimRng::max_draws_at_day(clock.day) as f64,
+        ),
+        (
+            "hardware.light.photoperiod_hours",
+            hardware.light.photoperiod_hours,
+            0.0..=24.0,
+        ),
+        (
+            "hardware.heater.setpoint_c",
+            hardware.heater.setpoint_c,
+            TEMPERATURE_C,
+        ),
+        (
+            "hardware.heater.deadband_c",
+            hardware.heater.deadband_c,
+            0.0..=100.0,
+        ),
+        (
+            "hardware.heater.max_watts",
+            hardware.heater.max_watts,
+            0.0..=100_000.0,
+        ),
+        (
+            "hardware.heater.last_output_w",
+            hardware.heater.last_output_w,
+            0.0..=100_000.0,
+        ),
+        (
+            "hardware.heater.efficiency",
+            hardware.heater.efficiency,
+            FRACTION,
+        ),
+        (
+            "hardware.filter.flow_lph",
+            hardware.filter.flow_lph,
+            0.0..=1.0e7,
+        ),
+        (
+            "hardware.filter.media_area_cm2",
+            hardware.filter.media_area_cm2,
+            0.0..=1.0e10,
+        ),
+        ("water.temperature_c", water.temperature_c, TEMPERATURE_C),
+        (
+            "water.ammonia_total_mg_n_total",
+            water.ammonia_total_mg_n_total,
+            MASS_MG,
+        ),
+        (
+            "water.nitrite_mg_n_total",
+            water.nitrite_mg_n_total,
+            MASS_MG,
+        ),
+        (
+            "water.nitrate_mg_n_total",
+            water.nitrate_mg_n_total,
+            MASS_MG,
+        ),
+        (
+            "water.phosphate_mg_p_total",
+            water.phosphate_mg_p_total,
+            MASS_MG,
+        ),
+        (
+            "water.dissolved_inorganic_carbon_mg_c_total",
+            water.dissolved_inorganic_carbon_mg_c_total,
+            MASS_MG,
+        ),
+        (
+            "water.dissolved_organic_carbon_mg_c_total",
+            water.dissolved_organic_carbon_mg_c_total,
+            MASS_MG,
+        ),
+        (
+            "water.dissolved_organic_nitrogen_mg_n_total",
+            water.dissolved_organic_nitrogen_mg_n_total,
+            MASS_MG,
+        ),
+        (
+            "water.alkalinity_meq_total",
+            water.alkalinity_meq_total,
+            MASS_MG,
+        ),
+        ("water.calcium_mg_total", water.calcium_mg_total, MASS_MG),
+        (
+            "water.magnesium_mg_total",
+            water.magnesium_mg_total,
+            MASS_MG,
+        ),
+        ("water.sodium_mg_total", water.sodium_mg_total, MASS_MG),
+        (
+            "water.potassium_mg_total",
+            water.potassium_mg_total,
+            MASS_MG,
+        ),
+        (
+            "water.bicarbonate_mg_total",
+            water.bicarbonate_mg_total,
+            MASS_MG,
+        ),
+        ("water.chloride_mg_total", water.chloride_mg_total, MASS_MG),
+        ("water.sulfate_mg_total", water.sulfate_mg_total, MASS_MG),
+        (
+            "water.dissolved_oxygen_mg_total",
+            water.dissolved_oxygen_mg_total.abs(),
+            MASS_MG,
+        ),
+        (
+            "detritus.dissolved_feed_residue_g_total",
+            state.detritus.dissolved_feed_residue_g_total,
+            BIOMASS_G,
+        ),
+        (
+            "algae.suspended_biomass_g",
+            state.algae.suspended_biomass_g,
+            BIOMASS_G,
+        ),
+        (
+            "algae.periphyton_biomass_g",
+            state.algae.periphyton_biomass_g,
+            BIOMASS_G,
+        ),
+        (
+            "microbe.decomposer_biomass_g",
+            state.microbe.decomposer_biomass_g,
+            BIOMASS_G,
+        ),
+        (
+            "microbe.ammonia_oxidizer_biomass_g",
+            state.microbe.ammonia_oxidizer_biomass_g,
+            BIOMASS_G,
+        ),
+        (
+            "microbe.nitrite_oxidizer_biomass_g",
+            state.microbe.nitrite_oxidizer_biomass_g,
+            BIOMASS_G,
+        ),
+        (
+            "microbe.comammox_biomass_g",
+            state.microbe.comammox_biomass_g,
+            BIOMASS_G,
+        ),
+        (
+            "animal.daily_food_consumed_g",
+            animal.daily_food_consumed_g,
+            BIOMASS_G,
+        ),
+        (
+            "animal.hourly_nh3_stress_accum",
+            animal.hourly_nh3_stress_accum,
+            0.0..=1.0e40,
+        ),
+        (
+            "animal.hourly_nitrite_stress_accum",
+            animal.hourly_nitrite_stress_accum,
+            0.0..=1.0e40,
+        ),
+        (
+            "animal.hourly_low_do_stress_accum",
+            animal.hourly_low_do_stress_accum,
+            0.0..=100.0,
+        ),
+        (
+            "animal.hourly_heat_stress_accum",
+            animal.hourly_heat_stress_accum,
+            0.0..=100.0,
+        ),
+        (
+            "animal.hourly_instability_stress_accum",
+            animal.hourly_instability_stress_accum,
+            0.0..=100.0,
+        ),
+        (
+            "stability_tracker.prev_temp_c",
+            state.stability_tracker.prev_temp_c,
+            TEMPERATURE_C,
+        ),
+        (
+            "stability_tracker.prev_ph",
+            state.stability_tracker.prev_ph,
+            0.0..=14.0,
+        ),
+        (
+            "stability_tracker.prev_gh_d",
+            state.stability_tracker.prev_gh_d,
+            0.0..=1.0e32,
+        ),
+        (
+            "stability_tracker.prev_do_mg_l",
+            state.stability_tracker.prev_do_mg_l,
+            0.0..=1.0e32,
+        ),
+        (
+            "stability_tracker.last_temp_swing_c",
+            state.stability_tracker.last_temp_swing_c,
+            0.0..=100.0,
+        ),
+        (
+            "shrimp_params.egg_duration_days",
+            f64::from(state.shrimp_params.egg_duration_days),
+            1.0..=3660.0,
+        ),
+        (
+            "shrimp_params.base_clutch_size",
+            f64::from(state.shrimp_params.base_clutch_size),
+            1.0..=f64::from(MAX_SHRIMP),
+        ),
+    ] {
+        check_range(field, value, bounds)?;
+    }
+    if animal.total_count() > MAX_SHRIMP {
+        return Err(SimError::ShrimpCapacityExceeded);
+    }
+    for cohort in &animal.egg_cohorts {
+        check_range(
+            "animal.egg_cohorts.progress_days",
+            cohort.progress_days,
+            0.0..=3660.0,
+        )?;
+    }
+    for plant in &state.plant_guilds {
+        check_range("plant.biomass_g", plant.biomass_g, BIOMASS_G)?;
+        for (field, bias) in [
+            (
+                "plant.water_column_uptake_bias",
+                plant.water_column_uptake_bias,
+            ),
+            ("plant.substrate_uptake_bias", plant.substrate_uptake_bias),
+        ] {
+            if let Some(bias) = bias {
+                check_range(field, bias, FRACTION)?;
+            }
+        }
+    }
+    for layer in &state.substrate_layers {
+        check_range("substrate.depth_cm", layer.depth_cm, 0.0..=10_000.0)?;
+        check_range(
+            "substrate.nutrient_store_mg_n_total",
+            layer.nutrient_store_mg_n_total,
+            MASS_MG,
+        )?;
+        check_range(
+            "substrate.nutrient_store_mg_p_total",
+            layer.nutrient_store_mg_p_total,
+            MASS_MG,
+        )?;
+        check_range(
+            "substrate.colonizable_area_factor",
+            layer.colonizable_area_factor,
+            0.0..=10_000.0,
+        )?;
+        check_range("substrate.porosity", layer.porosity, FRACTION)?;
+    }
+    for (id, profile) in &state.source_water_catalog {
+        profile.validate(id)?;
+    }
+    for event in &state.event_log {
+        check_range(
+            "event_log.day",
+            f64::from(event.day),
+            0.0..=f64::from(clock.day),
+        )?;
+        check_range("event_log.hour", f64::from(event.hour), 0.0..=23.0)?;
+    }
+    for day in state.last_event_day.values() {
+        check_range(
+            "last_event_day",
+            f64::from(*day),
+            0.0..=f64::from(clock.day),
+        )?;
+    }
+    state.process_params.validate_bounds()
+}
+
+// Keep this list exhaustive so new parameters must get an admission rule.
+macro_rules! process_bounds {
+    ($($field:ident: $bounds:expr,)*) => {
+        impl ProcessParams {
+            pub fn validate_bounds(&self) -> Result<(), SimError> {
+                let Self { $($field,)* } = self;
+                $(check_range(concat!("process.", stringify!($field)), *$field, $bounds)?;)*
+                Ok(())
+            }
+        }
+    };
+}
+
+process_bounds! {
+    mineralization_rate_per_day: FRACTION,
+    nitrification_vmax: 0.0..=10_000.0,
+    reaeration_kla_base: 0.0..=10.0,
+    aeration_kla_boost: 0.0..=10.0,
+    background_bod_mg_o2_per_g_biomass_per_hour: 0.0..=10_000.0,
+    plant_photosynthesis_o2_mg_per_g_per_hour: 0.0..=10_000.0,
+    respiration_dic_rate_mg_c_per_g_per_hour: 0.0..=10_000.0,
+    photosynthesis_dic_rate_mg_c_per_g_per_hour: 0.0..=10_000.0,
+    k_surface_w_per_m2_k: 0.0..=10_000.0,
+    k_wall_w_per_m2_k: 0.0..=10_000.0,
+    feed_leach_rate_per_hour: FRACTION,
+    fine_detritus_dissolution_rate_per_hour: FRACTION,
+    feed_n_to_c_ratio: FRACTION,
+    feed_phosphorus_mg_per_g: 0.0..=1000.0,
+    decomposer_vmax_per_hour: FRACTION,
+    decomposer_k_doc_mg_c_per_l: 0.0..=1.0e9,
+    decomposer_k_do_mg_per_l: 0.0..=1.0e9,
+    decomposer_growth_yield: FRACTION,
+    decomposer_decay_rate_per_hour: FRACTION,
+    aob_vmax_mg_n_per_g_per_hour: 0.0..=10_000.0,
+    aob_k_tan_mg_n_per_l: 0.0..=1.0e9,
+    aob_k_do_mg_per_l: 0.0..=1.0e9,
+    aob_growth_yield: 0.0..=0.1,
+    aob_decay_rate_per_hour: FRACTION,
+    nob_vmax_mg_n_per_g_per_hour: 0.0..=10_000.0,
+    nob_k_nitrite_mg_n_per_l: 0.0..=1.0e9,
+    nob_k_do_mg_per_l: 0.0..=1.0e9,
+    nob_growth_yield: 0.0..=0.1,
+    nob_decay_rate_per_hour: FRACTION,
+    comammox_vmax_fraction: FRACTION,
+    comammox_k_tan_mg_n_per_l: 0.0..=1.0e9,
+    comammox_k_do_mg_per_l: 0.0..=1.0e9,
+    comammox_growth_yield: 0.0..=0.1,
+    comammox_decay_rate_per_hour: FRACTION,
+    denitrification_vmax_mg_n_per_l_per_hour: 0.0..=10_000.0,
+    denitrification_k_no3_mg_n_per_l: 0.0..=1.0e9,
+    denitrification_k_doc_mg_c_per_l: 0.0..=1.0e9,
+    denitrification_pore_water_mixing_factor: FRACTION,
+    denitrification_activity_maturation_days: 0.0..=3660.0,
+    rol_rate_cm_per_g: 0.0..=10_000.0,
+    nitrifier_base_density_g_per_cm2: 0.0..=1.0,
+    o2_per_mg_n_nitrified: 0.0..=10.0,
+    alkalinity_meq_per_mg_n_nitrified: 0.0..=10.0,
+    plant_max_growth_rate_fast_stem_per_day: FRACTION,
+    plant_max_growth_rate_root_rosette_per_day: FRACTION,
+    plant_respiration_fraction_per_day: FRACTION,
+    plant_senescence_fraction_per_day: FRACTION,
+    plant_health_recovery_per_day: FRACTION,
+    plant_health_decline_per_day: FRACTION,
+    plant_half_saturation_n_mg_n_per_l: 0.0..=1.0e9,
+    plant_half_saturation_p_mg_p_per_l: 0.0..=1.0e9,
+    plant_half_saturation_c_mg_c_per_l: 0.0..=1.0e9,
+    plant_half_saturation_n_substrate_mg_n_per_m2: 0.0..=1.0e9,
+    plant_half_saturation_p_substrate_mg_p_per_m2: 0.0..=1.0e9,
+    plant_light_half_saturation: FRACTION,
+    plant_temp_optimum_c: TEMPERATURE_C,
+    plant_temp_sigma_c: 0.0..=100.0,
+    plant_crowding_biomass_g_per_m2: 0.0..=10_000.0,
+    algae_max_growth_rate_per_day: 0.0..=100.0,
+    periphyton_max_growth_rate_per_day: 0.0..=100.0,
+    algae_respiration_fraction_per_day: FRACTION,
+    algae_half_saturation_n_mg_n_per_l: 0.0..=1.0e9,
+    algae_half_saturation_p_mg_p_per_l: 0.0..=1.0e9,
+    algae_light_half_saturation: FRACTION,
+    algae_temp_optimum_c: TEMPERATURE_C,
+    algae_temp_sigma_c: 0.0..=100.0,
+    periphyton_capacity_g_per_m2: 0.0..=10_000.0,
+    algae_bloom_threshold_g_per_l: 0.0..=10.0,
+    algae_nuisance_biomass_g_per_m2: 0.0..=10_000.0,
+    base_extinction_coeff_per_cm: 0.0..=10_000.0,
+    algae_extinction_coeff_per_cm_per_g_l: 0.0..=10_000.0,
+    doc_extinction_coeff_per_cm_per_mg_c_l: 0.0..=10_000.0,
+    detritus_extinction_coeff_per_cm_per_g_l: 0.0..=10_000.0,
+    shrimp_base_mortality_per_day: FRACTION,
+    shrimp_stress_mortality_scale: FRACTION,
+    shrimp_juvenile_maturation_days: 1.0..=3660.0,
+    shrimp_periphyton_grazing_g_per_shrimp_per_day: 0.0..=100.0,
+    shrimp_condition_smoothing: FRACTION,
+    shrimp_assimilation_efficiency: FRACTION,
+    shrimp_respiration_fraction_of_assimilated: FRACTION,
+    shrimp_excretion_fraction_of_assimilated: FRACTION,
+    shrimp_growth_fraction_of_assimilated: FRACTION,
+    shrimp_o2_per_mg_c_respired: 0.0..=10_000.0,
+    death_biomass_to_detritus_fraction: FRACTION,
+    microfauna_mineralization_boost: FRACTION,
+    microfauna_periphyton_consumption: FRACTION,
+    microfauna_population_smoothing: FRACTION,
+    microfauna_shrimp_pressure_threshold: 0.0..=10_000.0,
+    microfauna_assimilation_efficiency: FRACTION,
+    microfauna_respiration_fraction_of_assimilated: FRACTION,
+    microfauna_excretion_fraction_of_assimilated: FRACTION,
+    microfauna_growth_fraction_of_assimilated: FRACTION,
+}

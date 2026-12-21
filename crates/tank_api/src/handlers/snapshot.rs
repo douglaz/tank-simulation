@@ -121,12 +121,14 @@ fn legacy_chemistry_aliases_json() -> Value {
 }
 
 pub async fn get_snapshot(State(state): State<AppState>) -> Json<Value> {
-    let engine = state.engine.lock().unwrap();
+    let tank = state.lock();
+    let engine = tank.engine();
     Json(snapshot_response_json(&engine.snapshot()))
 }
 
 pub async fn get_chemistry(State(state): State<AppState>) -> Json<Value> {
-    let engine = state.engine.lock().unwrap();
+    let tank = state.lock();
+    let engine = tank.engine();
     Json(chemistry_response_json(&engine.snapshot()))
 }
 
@@ -176,7 +178,8 @@ fn biology_snapshot_from_snapshot(s: &TankSnapshot) -> BiologySnapshot {
 }
 
 pub async fn get_biology(State(state): State<AppState>) -> Json<BiologySnapshot> {
-    let engine = state.engine.lock().unwrap();
+    let tank = state.lock();
+    let engine = tank.engine();
     let s = engine.snapshot();
     Json(biology_snapshot_from_snapshot(&s))
 }
@@ -195,7 +198,8 @@ pub struct HardwareSnapshot {
 }
 
 pub async fn get_hardware(State(state): State<AppState>) -> Json<HardwareSnapshot> {
-    let engine = state.engine.lock().unwrap();
+    let tank = state.lock();
+    let engine = tank.engine();
     let s = engine.snapshot();
     Json(HardwareSnapshot {
         light_enabled: s.light_enabled,
@@ -220,7 +224,8 @@ pub struct BiofilterSnapshot {
 }
 
 pub async fn get_biofilter(State(state): State<AppState>) -> Json<BiofilterSnapshot> {
-    let engine = state.engine.lock().unwrap();
+    let tank = state.lock();
+    let engine = tank.engine();
     let s = engine.snapshot();
     Json(BiofilterSnapshot {
         biofilter_maturity_index: s.biofilter_maturity_index,
@@ -241,7 +246,8 @@ pub struct EnvironmentSnapshot {
 }
 
 pub async fn get_environment(State(state): State<AppState>) -> Json<EnvironmentSnapshot> {
-    let engine = state.engine.lock().unwrap();
+    let tank = state.lock();
+    let engine = tank.engine();
     let s = engine.snapshot();
     Json(EnvironmentSnapshot {
         day: s.day,

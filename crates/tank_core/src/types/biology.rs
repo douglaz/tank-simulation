@@ -1340,7 +1340,10 @@ impl AnimalState {
 
     /// Total shrimp across all stages.
     pub fn total_count(&self) -> u32 {
-        self.adult.count + self.sub_adult.count + self.juvenile.count
+        self.adult
+            .count
+            .saturating_add(self.sub_adult.count)
+            .saturating_add(self.juvenile.count)
     }
 
     /// Feeding demand units used by shrimp grazing and reserve routing.

@@ -262,6 +262,20 @@ impl SaveFile {
         if file_version < 16 {
             initialize_legacy_phosphorus(&mut save.state);
         }
+        let animal = &save.state.animal;
+        let cohort_count: u64 = animal
+            .egg_cohorts
+            .iter()
+            .map(|cohort| u64::from(cohort.count))
+            .sum();
+        if animal.berried_females_count > animal.adult.count
+            || cohort_count > u64::from(animal.berried_females_count)
+        {
+            return Err(SimError::InvariantViolation {
+                field: "animal.egg_cohort_count_total",
+                value: cohort_count as f64,
+            });
+        }
         normalize_loaded_shrimp_reproduction_state(&mut save.state, file_version);
         let carbonate_cache_normalized = normalize_loaded_carbonate_state(&mut save.state);
         reconcile_stability_tracker(
@@ -290,6 +304,12 @@ impl SaveFile {
     }
 
     pub fn into_engine(self) -> Result<Engine, SimError> {
+        if self.schema_version != SCHEMA_VERSION {
+            return Err(SimError::Deserialization(format!(
+                "schema {} must be read through the save migration path",
+                self.schema_version
+            )));
+        }
         // Validate state invariants before exposing the engine.
         let mut engine = Engine::from_initialized_state(self.state, vec![]);
         engine.enforce_boundary_invariants()?;
@@ -811,6 +831,23 @@ fn migrate_v9_to_v10(value: &mut Value) -> Result<(), SimError> {
         ("comammox_k_tan_mg", "comammox_k_tan_mg_n_per_l"),
         ("comammox_k_do_mg", "comammox_k_do_mg_per_l"),
     ];
+    // Missing nitrifier fields in early saves used the original total-mass
+    // defaults. Preserve them on the concentration basis of this migration.
+    for (legacy, canonical, default) in [
+        ("aob_k_tan_mg", "aob_k_tan_mg_n_per_l", 0.5),
+        ("aob_k_do_mg", "aob_k_do_mg_per_l", 1.0),
+        ("nob_k_nitrite_mg", "nob_k_nitrite_mg_n_per_l", 0.3),
+        ("nob_k_do_mg", "nob_k_do_mg_per_l", 1.0),
+        ("comammox_k_tan_mg", "comammox_k_tan_mg_n_per_l", 0.8),
+        ("comammox_k_do_mg", "comammox_k_do_mg_per_l", 1.5),
+    ] {
+        if !process_params.contains_key(legacy) && !process_params.contains_key(canonical) {
+            process_params.insert(
+                canonical.to_string(),
+                Value::from(legacy_total_param_to_mg_per_l(default)),
+            );
+        }
+    }
     for &(legacy, canonical) in renames {
         if let Some(legacy_value) = process_params.remove(legacy) {
             if !process_params.contains_key(canonical) {

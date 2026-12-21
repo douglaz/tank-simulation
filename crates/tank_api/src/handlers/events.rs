@@ -29,7 +29,8 @@ pub async fn get_events(
             "limit must be at most {MAX_EVENT_LOG_ENTRIES}, got {limit}"
         )));
     }
-    let engine = state.engine.lock().unwrap();
+    let tank = state.lock();
+    let engine = tank.engine();
     let log = &engine.full_state().event_log;
     let skip = log.len().saturating_sub(limit);
     let events: Vec<_> = log.iter().skip(skip).cloned().collect();

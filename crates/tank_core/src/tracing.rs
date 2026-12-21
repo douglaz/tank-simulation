@@ -609,10 +609,14 @@ impl SimTracer {
     }
 
     /// Start building a trace for a new tick.
-    pub(crate) fn begin_tick(&self, state: &TankState) -> TickTraceBuilder {
+    pub(crate) fn begin_tick(
+        &self,
+        state: &TankState,
+        pending_trace_count: usize,
+    ) -> TickTraceBuilder {
         TickTraceBuilder {
             verbosity: self.verbosity,
-            tick_index: self.next_tick_index,
+            tick_index: self.next_tick_index + pending_trace_count,
             day: state.environment.day,
             hour: state.environment.hour_of_day,
             entries: Vec::new(),

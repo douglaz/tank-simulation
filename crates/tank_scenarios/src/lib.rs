@@ -339,7 +339,7 @@ pub fn seeded_state_with_full_overrides(
         }
     }
 
-    Ok(state)
+    validate_scenario_state(state, scenario_id)
 }
 
 pub fn startup_defaults_for_scenario(
@@ -652,7 +652,21 @@ fn scale_hardware_to_geometry(state: &mut TankState, process_params: &ProcessPar
 /// - Process parameters come from the scenario's process params preset.
 pub fn seeded_state(seed: SimSeed, scenario_id: &str) -> Result<TankState, tank_data::PresetError> {
     let scenario = load_named_scenario(scenario_id)?;
-    materialize_scenario(seed, scenario)
+    validate_scenario_state(materialize_scenario(seed, scenario)?, scenario_id)
+}
+
+fn validate_scenario_state(
+    state: TankState,
+    id: &str,
+) -> Result<TankState, tank_data::PresetError> {
+    tank_core::invariants::validate_invariants(&state).map_err(|error| {
+        tank_data::PresetError::Validation {
+            category: "scenarios",
+            id: id.to_string(),
+            message: error.to_string(),
+        }
+    })?;
+    Ok(state)
 }
 
 fn materialize_scenario(
