@@ -46,6 +46,8 @@
           default = pkgs.mkShell {
             buildInputs = [
               rust
+              pkgs.wasm-bindgen-cli
+              pkgs.binaryen
             ];
           };
         });
