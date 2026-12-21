@@ -22,6 +22,9 @@ predicting the behavior of a particular aquarium.
 
 ## Quick start
 
+Run a tank directly in a browser with WebAssembly. See the
+[browser interface guide](docs/WEB.md) for local and GitHub Pages builds.
+
 Use a recent Rust toolchain with Cargo, or enter the provided Nix development
 shell with `nix develop`. From the checkout, build and test the workspace.
 

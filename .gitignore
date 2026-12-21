@@ -7,3 +7,5 @@
 /.ralph-burning/
 /rust_out
 /artifacts/
+
+/dist/
