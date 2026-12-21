@@ -2,9 +2,9 @@ use std::collections::BTreeMap;
 use tank_core::systems::chemistry::solve_carbonate_equilibrium;
 use tank_core::{
     compute_habitat_registry, legacy_total_param_to_mg_per_l, legacy_total_param_to_mg_per_m2,
-    shrimp_biomass_g, Engine, MicrobeState, PlayerAction, ProcessParams, SaveFile,
-    ShrimpRuntimeParams, SimError, SimSeed, SimulationEngine, SourceWaterProfile, TankState,
-    WaterState, APP_VERSION, LIVE_BIOMASS_ORGANIC_FRACTION_G_PER_G, SCHEMA_VERSION,
+    shrimp_biomass_g, Engine, MicrobeState, PlayerAction, ProcessParams, SaveFile, SimError,
+    SimSeed, SimulationEngine, SourceWaterProfile, TankState, WaterState, APP_VERSION,
+    LIVE_BIOMASS_ORGANIC_FRACTION_G_PER_G, SCHEMA_VERSION,
 };
 
 fn legacy_pre_stage_state_json(
@@ -464,37 +464,7 @@ fn legacy_schema_v4_saves_preserve_trim_plants_as_leave_cuttings() -> Result<(),
     legacy_state.animal.reproductive_readiness_index = 0.6;
     legacy_state.animal.egg_progress_days = 4.0;
 
-    let mut state_json = serde_json::to_value(&legacy_state).expect("serialize legacy state");
-    let state_obj = state_json.as_object_mut().expect("state json object");
-    state_obj.remove("habitat_registry");
-    state_obj
-        .get_mut("geometry")
-        .and_then(serde_json::Value::as_object_mut)
-        .expect("geometry object")
-        .remove("hardscape_area_cm2");
-    state_obj
-        .get_mut("hardware")
-        .and_then(serde_json::Value::as_object_mut)
-        .expect("hardware object")
-        .get_mut("filter")
-        .and_then(serde_json::Value::as_object_mut)
-        .expect("filter object")
-        .remove("media_area_cm2");
-    state_obj.remove("shrimp_params");
-    state_obj.insert(
-        "animal".to_string(),
-        serde_json::json!({
-            "adults_count": 4,
-            "juveniles_count": 7,
-            "condition_index": 0.65,
-            "reserve_g": 1.2,
-            "maturation_accum": 0.35,
-            "berried_females_count": legacy_state.animal.berried_females_count,
-            "molt_stress_index": legacy_state.animal.molt_stress_index,
-            "reproductive_readiness_index": legacy_state.animal.reproductive_readiness_index,
-            "egg_progress_days": legacy_state.animal.egg_progress_days,
-        }),
-    );
+    let state_json = legacy_pre_stage_state_json(&legacy_state, 4, 7, Some(1.2), 0.65, 0.35);
 
     let json = serde_json::json!({
         "schema_version": 4,
@@ -516,25 +486,12 @@ fn legacy_schema_v4_saves_preserve_trim_plants_as_leave_cuttings() -> Result<(),
     assert_eq!(migrated.state.animal.berried_females_count, 1);
     assert!(!migrated.state.habitat_registry.is_empty());
     assert_eq!(
-        migrated.queued_actions,
-        vec![
+        migrated.into_engine()?.queued_actions(),
+        [
             PlayerAction::TrimPlantsAndLeaveCuttings { fraction: 0.3 },
             PlayerAction::Feed { grams: 1.0 },
             PlayerAction::TrimPlantsAndLeaveCuttings { fraction: 0.5 },
         ]
-    );
-
-    let engine = migrated.into_engine()?;
-    let actions = engine.queued_actions();
-    assert_eq!(actions.len(), 3);
-    assert_eq!(
-        actions[0],
-        PlayerAction::TrimPlantsAndLeaveCuttings { fraction: 0.3 }
-    );
-    assert_eq!(actions[1], PlayerAction::Feed { grams: 1.0 });
-    assert_eq!(
-        actions[2],
-        PlayerAction::TrimPlantsAndLeaveCuttings { fraction: 0.5 }
     );
 
     Ok(())
@@ -692,13 +649,8 @@ fn legacy_schema_v4_saves_split_legacy_maturation_days_into_stage_params() -> Re
     .to_string();
 
     let migrated = SaveFile::from_json(&json)?;
-    let (expected_juvenile, expected_subadult) =
-        ShrimpRuntimeParams::split_legacy_total_maturation_days(75.0);
-
-    assert!(
-        (migrated.state.shrimp_params.juvenile_to_subadult_days - expected_juvenile).abs() < 1e-9
-    );
-    assert!((migrated.state.shrimp_params.subadult_to_adult_days - expected_subadult).abs() < 1e-9);
+    assert_eq!(migrated.state.shrimp_params.juvenile_to_subadult_days, 45.0);
+    assert_eq!(migrated.state.shrimp_params.subadult_to_adult_days, 30.0);
 
     let _engine = migrated.into_engine()?;
     Ok(())
@@ -1487,22 +1439,22 @@ fn legacy_schema_v12_migration_preserves_explicit_stage_molt_timers(
     state.animal.sub_adult.count = 2;
     state.animal.juvenile.count = 5;
     state.animal.inter_molt_timer_days = 14.0;
-    state.animal.adult.molt_timer_days = 21.0;
-    state.animal.sub_adult.molt_timer_days = 9.0;
-    state.animal.juvenile.molt_timer_days = 4.0;
+    for [adult, sub_adult, juvenile] in [[0.0; 3], [21.0, 9.0, 4.0]] {
+        state.animal.adult.molt_timer_days = adult;
+        state.animal.sub_adult.molt_timer_days = sub_adult;
+        state.animal.juvenile.molt_timer_days = juvenile;
 
-    let save_json = serde_json::json!({
-        "schema_version": 12,
-        "app_version": APP_VERSION,
-        "state": legacy_pools(serde_json::to_value(&state)?),
-        "queued_actions": [],
-    });
-
-    let loaded = SaveFile::from_json(&serde_json::to_string(&save_json)?)?;
-    assert_eq!(loaded.schema_version, SCHEMA_VERSION);
-    assert!((loaded.state.animal.adult.molt_timer_days - 21.0).abs() < 1e-9);
-    assert!((loaded.state.animal.sub_adult.molt_timer_days - 9.0).abs() < 1e-9);
-    assert!((loaded.state.animal.juvenile.molt_timer_days - 4.0).abs() < 1e-9);
+        let loaded = SaveFile::from_value(serde_json::json!({
+            "schema_version": 12,
+            "app_version": APP_VERSION,
+            "state": legacy_pools(serde_json::to_value(&state)?),
+            "queued_actions": [],
+        }))?;
+        assert_eq!(loaded.schema_version, SCHEMA_VERSION);
+        assert_eq!(loaded.state.animal.adult.molt_timer_days, adult);
+        assert_eq!(loaded.state.animal.sub_adult.molt_timer_days, sub_adult);
+        assert_eq!(loaded.state.animal.juvenile.molt_timer_days, juvenile);
+    }
 
     Ok(())
 }

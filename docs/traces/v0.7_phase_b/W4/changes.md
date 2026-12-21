@@ -15,7 +15,7 @@ cohort cannot fund a promotion and returns more P to detritus. Microfauna gain l
 population under the same low O₂, and neither reserve nor population grows at zero O₂.
 The test independently balances N, C, and P.
 
-All comparable calibration fields match the [W3b report](../W3b/calibration_report.json)
+All comparable calibration fields match the [W3b observations](../W3b/changes.md)
 exactly, including all statuses and envelopes. The shared suite did not register an
 oxygen-limited change in the reported observations. The table retains cumulative differences
 from a235332.

@@ -742,7 +742,8 @@ fn equilibrium_tank(profile: &SourceWaterProfile, volume_l: f64, seed: SimSeed) 
             .insert(sw_id.to_string(), load_source_profile(sw_id));
     }
 
-    // Suppress all biology.
+    // Keep algae from reseeding after clearing the initial biomass.
+    state.hardware.light.enabled = false;
     state.plant_guilds.clear();
     state.algae.set_periphyton_total(0.0);
     state.algae.suspended_biomass_g = 0.0;
@@ -756,9 +757,8 @@ fn equilibrium_tank(profile: &SourceWaterProfile, volume_l: f64, seed: SimSeed) 
 
     // Suppress gas exchange.
     state.process_params.reaeration_kla_base = 0.0;
-    state.process_params.aeration_kla_boost = 0.0;
+    state.hardware.filter.enabled = false;
     state.hardware.aeration.enabled = false;
-    state.hardware.aeration.intensity = 0.0;
 
     state
 }
@@ -770,6 +770,8 @@ fn run_vs04_source_water_differentiation() -> Result<ProbeResult, tank_core::Sim
 
     let hard_state = equilibrium_tank(&hard, volume_l, SimSeed(7304));
     let ro_state = equilibrium_tank(&ro, volume_l, SimSeed(7304));
+    let hard_dic = hard_state.water.dissolved_inorganic_carbon_mg_c_total;
+    let ro_dic = ro_state.water.dissolved_inorganic_carbon_mg_c_total;
 
     let mut hard_engine = validation_engine(hard_state);
     let mut ro_engine = validation_engine(ro_state);
@@ -792,6 +794,20 @@ fn run_vs04_source_water_differentiation() -> Result<ProbeResult, tank_core::Sim
     );
 
     let mut failures = Vec::new();
+    for (label, engine, dic) in [
+        ("hard_shrimp", &hard_engine, hard_dic),
+        ("ro_like", &ro_engine, ro_dic),
+    ] {
+        let state = engine.full_state();
+        if state.algae.suspended_biomass_g != 0.0
+            || state.algae.periphyton_biomass_g != 0.0
+            || state.water.dissolved_inorganic_carbon_mg_c_total != dic
+        {
+            failures.push(format!(
+                "{label} developed algae or changed DIC during equilibrium"
+            ));
+        }
+    }
     if hard_snap.ph < 7.0 || hard_snap.ph > 8.5 {
         failures.push(format!(
             "hard_shrimp pH {:.3} outside [7.0, 8.5]",

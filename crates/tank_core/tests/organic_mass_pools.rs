@@ -1,6 +1,18 @@
 use tank_core::*;
 
 #[test]
+fn organic_mass_projection_avoids_intermediate_overflow() {
+    let high_nitrogen = OrganicMass::from_grams(0.25, f64::MAX);
+    assert_eq!(high_nitrogen.n_mg, 250.0);
+    assert_eq!(high_nitrogen.c_mg, 250.0 / f64::MAX);
+
+    let near_milligram_limit = OrganicMass::from_grams(f64::MAX / 750.0, 1.0);
+    assert!(near_milligram_limit.is_finite());
+    assert_eq!(near_milligram_limit.n_mg, near_milligram_limit.c_mg);
+    assert!(near_milligram_limit.c_mg > f64::MAX / 2.0);
+}
+
+#[test]
 fn organic_mass_split_conserves() {
     let pool = OrganicMass {
         n_mg: 23.0,
