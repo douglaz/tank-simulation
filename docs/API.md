@@ -72,7 +72,7 @@ the growth reserve. Its reserve and molt state carry forward as stored.
 Earlier scientific schemas can migrate if all three nitrifier inventories are
 zero. A nonzero inventory cannot be converted exactly because both the biomass
 basis and the rate's dependence on filter maturity changed. Open schema 17
-saves with build `1c1f66b` and earlier saves with the build that created them.
+saves with build `3511c11` and earlier saves with the build that created them.
 Eligible saves validate the original juvenile reserve, then transfer the
 difference between the former juvenile body mass and hatch mass to that reserve,
 preserving nitrogen, carbon and phosphorus. Schema 2 and ambiguous original

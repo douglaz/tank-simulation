@@ -15,7 +15,7 @@ still isolate media area and nitrogen kinetics. No validation envelope changed.
 
 ## Calibration changes
 
-| Scenario / checkpoint / field | a235332 | Previous | Candidate | Reason |
+| Scenario / checkpoint / field | 392f446 | Previous | Candidate | Reason |
 |---|---:|---:|---:|---|
 | vs01_cycling_timeline / week_2 / tan_mg_n_per_l | 0.3062669141918901 | 0.3062669141918901 | 0.29549841167018 | Microbial growth competes for phosphate and real feed/decay P shifts algal uptake, altering nitrogen partition and its oxygen demand. |
 | vs01_cycling_timeline / week_2 / nitrite_mg_n_per_l | 0.0012433247500394917 | 0.0012433247500394917 | 0.0012164401591824195 | Microbial growth competes for phosphate and real feed/decay P shifts algal uptake, altering nitrogen partition and its oxygen demand. |

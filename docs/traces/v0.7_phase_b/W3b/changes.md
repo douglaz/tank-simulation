@@ -13,7 +13,7 @@ The preceding [W1b comparison](../W1b/changes.md) records the phosphorus changes
 
 ## Calibration changes
 
-| Scenario / checkpoint / field | a235332 | Previous | Candidate | Reason |
+| Scenario / checkpoint / field | 392f446 | Previous | Candidate | Reason |
 |---|---:|---:|---:|---|
 | summary / passed | 6 | 6 | 5 | Count of scenarios by status after applying the reported envelopes. |
 | summary / marginal | 2 | 2 | 3 | Count of scenarios by status after applying the reported envelopes. |

@@ -3,7 +3,7 @@
 This bundle records seven passing scenarios, one marginal fishless cycling
 scenario, and zero failures. The preceding [W6b comparison](../W6b/changes.md)
 lists the observed changes and the revised validation envelopes with reasons.
-The [Phase A fixture](../../../../crates/tank_harness/tests/fixtures/phase_a/calibration_report.json) preserves the a235332 observations.
+The [Phase A fixture](../../../../crates/tank_harness/tests/fixtures/phase_a/calibration_report.json) preserves the 392f446 observations.
 
 To regenerate a bundle with the maintained simulator, use the command below
 from the checkout. To reproduce this archive, use the revision recorded by

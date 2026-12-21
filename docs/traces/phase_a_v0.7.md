@@ -1,7 +1,7 @@
 # v0.7 Phase A regression report
 
-The default calibration suite at `3590710` reproduced all 59 observations from
-`24ecd5b` exactly on this build. Six scenarios passed and two remained marginal.
+The default calibration suite at `255f6fe` reproduced all 59 observations from
+`3fb5a98` exactly on this build. Six scenarios passed and two remained marginal.
 No field crossed an envelope. The preset data tree stayed at
 `1362cc66adfb24f4413173fe3624477ce23df98c`.
 
@@ -22,7 +22,7 @@ scenario the week 4 count was zero, the lower limit of the 0–5 envelope.
 
 ## Reproduce the comparison
 
-These commands reproduce the historical check from checkout `3590710` with
+These commands reproduce the historical check from checkout `255f6fe` with
 its locked Nix environment. The original runs used Rust 1.94.0 on x86_64
 Linux. For the maintained checks, see the [validation guide](../validation_scenarios.md).
 
@@ -33,7 +33,7 @@ nix develop -c cargo test --locked -p tank_core --test conservation_guard
 nix develop -c cargo test --locked -p tank_api
 ```
 
-The Phase A gate in `crates/tank_harness/tests/phase_a.rs` at `3590710` compares the
+The Phase A gate in `crates/tank_harness/tests/phase_a.rs` at `255f6fe` compares the
 [observations and envelopes](../../crates/tank_harness/tests/fixtures/phase_a/calibration_report.json)
 and the entire loaded state of a schema 14 save with a saved feed N:C of 0.37.
 The tolerance is the larger of 1e-9 times the larger absolute value and 1e-12
