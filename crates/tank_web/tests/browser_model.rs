@@ -1,4 +1,6 @@
-use tank_core::{Engine, PlayerAction, SaveFile, SimSeed, SimulationEngine};
+use tank_core::{
+    Engine, PlayerAction, SaveFile, SimError, SimSeed, SimulationEngine, MAX_SIMULATION_DAY,
+};
 use tank_scenarios::{seeded_state_with_full_overrides, startup_defaults_for_scenario};
 use tank_web::{
     action::ActionKind,
@@ -103,6 +105,25 @@ fn browser_bounds_the_queue_on_load_and_submission() {
 }
 
 #[test]
+fn batches_use_the_final_hours_before_the_clock_stops() {
+    let options = startup_defaults_for_scenario("nano_cycle").unwrap();
+    let mut state = seeded_state_with_full_overrides(SimSeed(42), "nano_cycle", options).unwrap();
+    state.environment.day = MAX_SIMULATION_DAY;
+    state.environment.hour_of_day = 13;
+    let json = SaveFile::new(state, vec![]).to_json_pretty().unwrap();
+    for hours in [24, 168] {
+        let mut tank = Tank::load(&json).unwrap();
+        tank.schedule(hours).unwrap();
+        assert_eq!(tank.remaining(), 10);
+        tank.advance_slice(|| true).unwrap();
+        assert_eq!(tank.snapshot().day, MAX_SIMULATION_DAY);
+        assert_eq!(tank.snapshot().hour, 23);
+        assert_eq!(tank.remaining(), 0);
+        assert_eq!(tank.schedule(1), Err(SimError::ClockExhausted));
+    }
+}
+
+#[test]
 fn history_keeps_endpoints_and_bounded_order_through_360_days() {
     let start = Reading {
         hour: 37,
@@ -120,5 +141,8 @@ fn history_keeps_endpoints_and_bounded_order_through_360_days() {
     let hours: Vec<_> = history.points().map(|point| point.hour).collect();
     assert_eq!(hours.first(), Some(&start.hour));
     assert_eq!(hours.last(), Some(&end));
-    assert!(hours.windows(2).all(|pair| pair[0] < pair[1]));
+    assert!(hours.len() >= 480);
+    assert!(hours
+        .windows(2)
+        .all(|pair| pair[0] < pair[1] && pair[1] - pair[0] <= (end - start.hour) / 100));
 }

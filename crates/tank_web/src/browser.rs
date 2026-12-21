@@ -122,6 +122,8 @@ impl BrowserApp {
         }
         if tank.remaining() > 0 {
             ctx.request_repaint();
+        } else if tank.available_hours() == 0 {
+            self.playing = false;
         } else if self.playing {
             let remaining_ms = (self.next_play - clock.now()).max(0.0);
             ctx.request_repaint_after(Duration::from_secs_f64(remaining_ms / 1_000.0));
