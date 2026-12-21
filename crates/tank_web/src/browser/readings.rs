@@ -140,6 +140,7 @@ fn table(ui: &mut Ui, heading: &str, rows: &[(&str, String)]) {
     egui::Grid::new(heading)
         .striped(true)
         .num_columns(2)
+        .min_row_height(egui::Spacing::default().interact_size.y)
         .spacing([18.0, 6.0])
         .show(ui, |ui| {
             for (label, value) in rows {

@@ -23,6 +23,30 @@ A recent browser with WebAssembly and WebGL is required. The simulation runs
 in the page and uses the same engine as the terminal interface. The static
 files are the only hosting requirement.
 
+## Phones and narrow windows
+
+In portrait on a phone, open **Tank care** from the tab row and tap
+**Overview**, **History** or **Events** to leave it. The header and time
+controls wrap, the readings stack vertically, and charts fill the available
+width. Swipe up to see more readings or charts. The layout switches to a care
+sidebar at widths of 720 CSS pixels and above.
+
+## Browser smoke test
+
+Build the release bundle first, then run from the repository root with
+Chromium, Node.js, ImageMagick and Tesseract from nixpkgs.
+
+```sh
+nix shell --inputs-from . nixpkgs#chromium nixpkgs#nodejs nixpkgs#imagemagick nixpkgs#tesseract \
+    -c node crates/tank_web/smoke.mjs /path/to/screenshots
+```
+
+The test serves the bundle over loopback and exercises the desktop layout
+and 390×844 and 412×915 portrait viewports with touch input. It starts a tank,
+steps one day, queues Feed, opens History, swipes through the phone charts,
+and verifies a save and load. It saves screenshots at each step and fails
+on browser console errors.
+
 ## Keyboard and spoken controls
 
 Keyboard focus starts on **Speak tank controls** above the simulation. Turn

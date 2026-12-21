@@ -16,7 +16,7 @@ mod files;
 mod readings;
 
 const NARROW_WIDTH: f32 = 720.0;
-const TOUCH_HEIGHT: f32 = 44.0;
+const TOUCH_SIZE: f32 = 44.0;
 const FRAME_BUDGET_MS: f64 = 5.0;
 const ACCENT: Color32 = Color32::from_rgb(108, 224, 188);
 const ERROR: Color32 = Color32::from_rgb(255, 153, 135);
@@ -156,7 +156,7 @@ impl BrowserApp {
                             .size(19.0)
                             .strong(),
                     );
-                    ui.label(format!("Seed {}", tank.seed().0));
+                    ui.add(egui::Label::new(format!("Seed {}", tank.seed().0)).extend());
                     ui.separator();
                     if ui.button("New tank").clicked() {
                         self.files.supersede();
@@ -245,9 +245,6 @@ impl BrowserApp {
                     self.files.supersede();
                     tank.cancel();
                 }
-                if narrow {
-                    ui.end_row();
-                }
                 if tank.remaining() > 0 {
                     ui.spinner();
                     ui.label(format!("Running · {} h remaining", tank.remaining()));
@@ -259,7 +256,7 @@ impl BrowserApp {
         });
     }
 
-    fn care(&mut self, ui: &mut Ui) {
+    fn care(&mut self, ui: &mut Ui, narrow: bool) {
         let tank = self.tank.as_mut().unwrap();
         ui.add_space(10.0);
         ui.heading("Tank care");
@@ -293,6 +290,7 @@ impl BrowserApp {
         ui.add(
             egui::TextEdit::singleline(value)
                 .desired_width(150.0)
+                .min_size(egui::vec2(0.0, if narrow { TOUCH_SIZE } else { 0.0 }))
                 .char_limit(32),
         );
         ui.weak(range);
@@ -312,10 +310,24 @@ impl BrowserApp {
 impl eframe::App for BrowserApp {
     fn update(&mut self, ctx: &Context, _frame: &mut eframe::Frame) {
         let narrow = ctx.content_rect().width() < NARROW_WIDTH;
-        let desktop_height = egui::Spacing::default().interact_size.y;
-        let control_height = if narrow { TOUCH_HEIGHT } else { desktop_height };
-        if ctx.style().spacing.interact_size.y != control_height {
-            ctx.style_mut(|style| style.spacing.interact_size.y = control_height);
+        let desktop_size = egui::Spacing::default().interact_size;
+        let control_size = if narrow {
+            egui::Vec2::splat(TOUCH_SIZE)
+        } else {
+            desktop_size
+        };
+        if ctx.style().spacing.interact_size != control_size {
+            ctx.style_mut(|style| {
+                style.spacing.interact_size = control_size;
+                let defaults = egui::Style::default();
+                for kind in [egui::TextStyle::Body, egui::TextStyle::Button] {
+                    let mut font = defaults.text_styles[&kind].clone();
+                    if narrow {
+                        font.size = 14.0;
+                    }
+                    style.text_styles.insert(kind, font);
+                }
+            });
         }
         ctx.options_mut(|options| options.screen_reader = self.speech.checked());
         if !self.show_setup {
@@ -369,7 +381,7 @@ impl eframe::App for BrowserApp {
                     .exact_width(262.0)
                     .show(ctx, |ui| {
                         egui::ScrollArea::vertical().show(ui, |ui| {
-                            self.care(ui);
+                            self.care(ui, false);
                             if let Some(message) = &self.message {
                                 ui.add_space(7.0);
                                 show_message(ui, message);
@@ -408,7 +420,7 @@ impl eframe::App for BrowserApp {
                             Tab::Readings => readings::overview(ui, tank.snapshot()),
                             Tab::History => readings::history(ui, tank.history(), narrow),
                             Tab::Events => readings::events(ui, tank.events()),
-                            Tab::Care => self.care(ui),
+                            Tab::Care => self.care(ui, true),
                         }
                     });
             });
@@ -457,135 +469,136 @@ impl Setup {
     }
 
     fn show(&mut self, ui: &mut Ui, message: &mut Option<Result<String, String>>, narrow: bool) {
-        let mut grid = egui::Grid::new("setup-fields").num_columns(2);
-        if narrow {
-            grid = grid.max_col_width(154.0);
-        }
-        grid.spacing([18.0, 8.0]).show(ui, |ui| {
-            let previous = self.scenario;
-            ui.label("Scenario");
-            choose(
-                ui,
-                "scenario",
-                "",
-                &mut self.scenario,
-                default_scenario_ids(),
-                source_label,
-            );
-            if previous != self.scenario {
-                match startup_defaults_for_scenario(self.scenario) {
-                    Ok(options) => self.options = options,
-                    Err(error) => {
-                        self.scenario = previous;
-                        *message = Some(Err(error.to_string()));
+        egui::Grid::new("setup-fields")
+            .num_columns(2)
+            .max_col_width(if narrow { 154.0 } else { f32::INFINITY })
+            .spacing([18.0, 8.0])
+            .show(ui, |ui| {
+                let previous = self.scenario;
+                ui.label("Scenario");
+                choose(
+                    ui,
+                    "scenario",
+                    "",
+                    &mut self.scenario,
+                    default_scenario_ids(),
+                    source_label,
+                );
+                if previous != self.scenario {
+                    match startup_defaults_for_scenario(self.scenario) {
+                        Ok(options) => self.options = options,
+                        Err(error) => {
+                            self.scenario = previous;
+                            *message = Some(Err(error.to_string()));
+                        }
                     }
                 }
-            }
-            ui.end_row();
+                ui.end_row();
 
-            let options = &mut self.options;
-            ui.label("Source water");
-            let source = options
-                .source_water_profile_id
-                .as_deref()
-                .unwrap_or_default();
-            let mut selected = source;
-            choose(
-                ui,
-                "startup-water",
-                "",
-                &mut selected,
-                startup_source_water_ids(),
-                source_label,
-            );
-            if source != selected {
-                options.source_water_profile_id = Some(selected.into());
-            }
-            ui.end_row();
+                let options = &mut self.options;
+                ui.label("Source water");
+                let source = options
+                    .source_water_profile_id
+                    .as_deref()
+                    .unwrap_or_default();
+                let mut selected = source;
+                choose(
+                    ui,
+                    "startup-water",
+                    "",
+                    &mut selected,
+                    startup_source_water_ids(),
+                    source_label,
+                );
+                if source != selected {
+                    options.source_water_profile_id = Some(selected.into());
+                }
+                ui.end_row();
 
-            ui.label("Seed");
-            ui.add(
-                egui::TextEdit::singleline(&mut self.seed)
-                    .desired_width(if narrow { 154.0 } else { 192.0 })
-                    .char_limit(24),
-            );
-            ui.end_row();
+                ui.label("Seed");
+                ui.add(
+                    egui::TextEdit::singleline(&mut self.seed)
+                        .desired_width(if narrow { 154.0 } else { 192.0 })
+                        .min_size(egui::vec2(0.0, if narrow { TOUCH_SIZE } else { 0.0 }))
+                        .char_limit(24),
+                );
+                ui.end_row();
 
-            ui.label("Tank size");
-            choose(
-                ui,
-                "size",
-                "",
-                &mut options.geometry.size_scale,
-                &[0.8, 1.0, 1.25],
-                |scale| {
-                    match scale {
-                        0.8 => "Compact",
-                        1.25 => "Large",
-                        _ => "Baseline",
-                    }
-                    .into()
-                },
-            );
-            ui.end_row();
-            ui.label("Fill");
-            choose(
-                ui,
-                "fill",
-                "",
-                &mut options.geometry.fill_ratio,
-                &[0.75, 0.9, 1.0],
-                |ratio| format!("{:.0}%", ratio * 100.0),
-            );
-            ui.end_row();
+                ui.label("Tank size");
+                choose(
+                    ui,
+                    "size",
+                    "",
+                    &mut options.geometry.size_scale,
+                    &[0.8, 1.0, 1.25],
+                    |scale| {
+                        match scale {
+                            0.8 => "Compact",
+                            1.25 => "Large",
+                            _ => "Baseline",
+                        }
+                        .into()
+                    },
+                );
+                ui.end_row();
+                ui.label("Fill");
+                choose(
+                    ui,
+                    "fill",
+                    "",
+                    &mut options.geometry.fill_ratio,
+                    &[0.75, 0.9, 1.0],
+                    |ratio| format!("{:.0}%", ratio * 100.0),
+                );
+                ui.end_row();
 
-            option_row(
-                ui,
-                "Substrate",
-                &mut options.substrate_preset,
-                StartupSubstratePreset::ALL,
-                StartupSubstratePreset::label,
-            );
-            option_row(
-                ui,
-                "Plants",
-                &mut options.plant_selection,
-                StartupPlantSelection::ALL,
-                StartupPlantSelection::label,
-            );
-            option_row(
-                ui,
-                "Photoperiod",
-                &mut options.light_preset,
-                StartupLightPreset::ALL,
-                StartupLightPreset::label,
-            );
-            option_row(
-                ui,
-                "Heater",
-                &mut options.heater_preset,
-                StartupHeaterPreset::ALL,
-                StartupHeaterPreset::label,
-            );
+                option_row(
+                    ui,
+                    "Substrate",
+                    &mut options.substrate_preset,
+                    StartupSubstratePreset::ALL,
+                    StartupSubstratePreset::label,
+                );
+                option_row(
+                    ui,
+                    "Plants",
+                    &mut options.plant_selection,
+                    StartupPlantSelection::ALL,
+                    StartupPlantSelection::label,
+                );
+                option_row(
+                    ui,
+                    "Photoperiod",
+                    &mut options.light_preset,
+                    StartupLightPreset::ALL,
+                    StartupLightPreset::label,
+                );
+                option_row(
+                    ui,
+                    "Heater",
+                    &mut options.heater_preset,
+                    StartupHeaterPreset::ALL,
+                    StartupHeaterPreset::label,
+                );
 
-            ui.label("Equipment");
-            ui.horizontal(|ui| {
-                ui.checkbox(options.filter_enabled.get_or_insert(true), "Filter");
-                ui.checkbox(options.aeration_enabled.get_or_insert(false), "Aeration");
+                ui.label("Equipment");
+                ui.horizontal(|ui| {
+                    ui.checkbox(options.filter_enabled.get_or_insert(true), "Filter");
+                    ui.checkbox(options.aeration_enabled.get_or_insert(false), "Aeration");
+                });
+                ui.end_row();
+
+                ui.label("Starting adult shrimp");
+                choose(
+                    ui,
+                    "stock",
+                    "",
+                    options.initial_adult_shrimp_count.get_or_insert(0),
+                    &[0, 5, 10, 15, 20],
+                    |count| count.to_string(),
+                );
+                ui.end_row();
             });
-            ui.end_row();
-
-            ui.label("Starting adult shrimp");
-            choose(
-                ui,
-                "stock",
-                "",
-                options.initial_adult_shrimp_count.get_or_insert(0),
-                &[0, 5, 10, 15, 20],
-                |count| count.to_string(),
-            );
-            ui.end_row();
-        });
     }
 }
 
