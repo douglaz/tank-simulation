@@ -37,16 +37,16 @@ fn phosphate_series_closes_after_feed() -> Result<(), SimError> {
 }
 
 #[test]
-fn calibration_matches_phase_b_with_exponential_heat_exchange() {
+fn calibration_matches_phase_b_with_recorded_updates() {
     let mut expected: Value = serde_json::from_str(include_str!(
         "../../../docs/traces/v0.7_phase_b/W6b/calibration_report.json"
     ))
     .unwrap();
-    // Keep Phase B's bounds, statuses and unaffected observations. These
-    // observations changed when passive temperature switched from a one-hour
-    // Euler step to the integrated exponential solution.
+    // Keep Phase B's bounds, statuses and unaffected observations. The
+    // recorded updates cover exponential heat exchange and the isolation
+    // of the VS04 equilibrium tanks from algal growth and gas exchange.
     let observations: std::collections::BTreeMap<String, f64> =
-        serde_json::from_str(include_str!("fixtures/thermal_exchange_observations.json")).unwrap();
+        serde_json::from_str(include_str!("fixtures/calibration_observations.json")).unwrap();
     for (path, observed) in observations {
         *expected.pointer_mut(&path).unwrap() = observed.into();
     }
