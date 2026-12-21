@@ -955,3 +955,32 @@ fn prior_molt_failure_does_not_block_subadult_maturation() {
     assert_eq!(state.animal.sub_adult.count, 0);
     assert_eq!(state.animal.adult.count, 1);
 }
+
+#[test]
+fn a_hatch_needs_room_for_the_whole_clutch() {
+    let mut state = shrimp_test_state(SimSeed(42));
+    state
+        .process_params
+        .shrimp_periphyton_grazing_g_per_shrimp_per_day = 0.0;
+    state.shrimp_params.failed_molt_mortality_scale = 0.0;
+    state.shrimp_params.base_clutch_size = 2;
+    state.shrimp_params.hatch_success_base = 1.0;
+    state.shrimp_params.egg_drop_max_probability = 0.0;
+    state.shrimp_params.base_spawn_rate = 0.0;
+    state.process_params.shrimp_base_mortality_per_day = 0.0;
+    state.process_params.shrimp_stress_mortality_scale = 0.0;
+    state.animal.adult.reserve = tank_core::OrganicMass::feed(1.0, &state.process_params);
+    state.animal.berried_females_count = 1;
+    state.animal.egg_cohorts = vec![EggCohort {
+        count: 1,
+        progress_days: f64::from(state.shrimp_params.egg_duration_days),
+    }];
+    for (room, hatched) in [(1, 0), (2, 2)] {
+        let mut tank = state.clone();
+        tank.animal.adult.count = tank_core::MAX_SHRIMP - room;
+        step_daily_shrimp(&mut tank);
+        assert_eq!(tank.animal.juvenile.count, hatched);
+        assert!(tank.animal.total_count() <= tank_core::MAX_SHRIMP);
+        assert!(tank.animal.egg_cohorts.is_empty());
+    }
+}

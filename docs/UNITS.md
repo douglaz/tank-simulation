@@ -74,7 +74,7 @@ Save files serialize `TankState`, so the canonical persisted chemistry remains t
 
 Policy for save/schema work:
 
-- `SaveFile.state.water.*` remains total-based and basis-explicit. Schema 16 adds `feed_phosphorus_mg_per_g` and `body_phosphorus_mg_per_g_wet_mass`. The schema 14→15 migration expands old grams using the saved N:C. Schema 16 initializes legacy feed and shrimp reserve P as described in the [migration notes](traces/v0.7_phase_b/W1b/changes.md#save-compatibility).
+- `SaveFile.state.water.*` remains total-based and basis-explicit. Schema 16 adds `feed_phosphorus_mg_per_g` and `body_phosphorus_mg_per_g_wet_mass`. The schema 14→15 migration expands old grams using the saved N:C. Schema 16 initializes legacy feed and shrimp reserve P as described in the [migration notes](traces/v0.7_phase_b/W1b/changes.md#save-compatibility). Schema 17 records the unitless hourly cold-stress accumulator.
 - Concentrations are re-derived from saved totals and saved geometry on load or snapshot projection.
 - Snapshot/API renames that affect serialized structs require a deliberate migration step, not silent semantic reuse.
 

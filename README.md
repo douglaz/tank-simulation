@@ -52,6 +52,13 @@ The simulator is intentionally engine-first and deterministic. It aims to teach 
 
 **Where parameters are provisional** — the [parameter provenance status](docs/PROVENANCE_STATUS.md) documents which values are literature-anchored, which are expert-curated, and which are heuristic calibration fits. Heuristic-tier parameters (some decomposer rates, plant growth ceilings, shrimp thermal thresholds) are calibrated to literature envelopes but not field-validated. Placeholder-tier parameters must be resolved before any scientific claim depends on them.
 
+**Routine-care limits.** The validation envelopes cover controlled scenarios.
+In 180-day checks with 0.02 g daily feed and weekly 25% moderate-water changes,
+all stocked presets lost their stock across three seeds. The fishless nano
+did not clear TAN and nitrite, and daily checkpoints regularly reached the
+pH 9.0 solver ceiling. Follow the calibration work in
+`tanksim-f7q`, `tanksim-z64` and `tanksim-ss14`.
+
 Active planning lives in `.beads/issues.jsonl` (use `br list --pretty` or `bv` to browse). For background on the review that motivated the scientific-core upgrade, see [docs/aquarium_sim_review_vnext.md](docs/aquarium_sim_review_vnext.md).
 
 ## Quick start
@@ -130,13 +137,36 @@ and source-water profiles use `potassium_mg_per_l`. Full state also includes
 each stored organic vector (`n_mg`, `c_mg`, `p_mg`) and the compatibility
 gram views. Those views count N+C and exclude P.
 
-`GET /save` returns schema 16 with the canonical state, the two added
-composition parameters, and queued actions. `POST /load` accepts schema 14
-and 15 through migration and returns the current snapshot. Invalid payloads
-leave the running engine intact. Saves at an hourly boundary resume
+**Input limits.** Feed actions allow up to 100 g each and admission checks
+the combined pending feed against the particulate pool's 1,000,000 g limit.
+That check respects the order of feeds and siphons. The tank supports 10,000
+shrimp across all three life stages. Temperature actions and source profiles
+accept values above 0 °C through 40 °C. Water, ambient and heater temperatures
+stored in saves must be above 0 °C and below 100 °C. Recorded settings,
+geometry, chemistry and population share bounds at load and at hourly commit.
+A negative oxygen carryover is floored with an explicit diagnostic recording
+the signed correction. The clock ends at day 36,500, hour 23. That boundary can be saved and
+loaded. It rejects further actions and advancement.
+
+`POST /time/step` accepts 1 through 8,760 hours. `GET /events` accepts an optional
+`limit` of 0 through 200. The API accepts JSON bodies up to 2 MiB and keeps
+its compact save output within the same limit. A rejected advance preserves
+the settled tank, clock and queued actions.
+
+**Save compatibility.** `GET /save` writes schema 17, which records the current
+hourly cold-stress accumulation. Scientific-core saves from schemas 2–16
+follow the existing migration chain. The incompatible original-line schema
+4, and schema 3 saves carrying that line's plant-litter field, return an
+error. Use the original release to open those files. Current saves resume
 deterministically on the same build and runtime with saved RNG and queued
-actions. See the [save migration notes](docs/traces/v0.7_phase_b/W1b/changes.md#save-compatibility)
-and [unit contract](docs/UNITS.md).
+actions. See the [unit contract](docs/UNITS.md).
+
+**Recovering a blocked save.** Start with a copy of `GET /save`. For a failed
+batch, set `queued_actions` to `[]` to discard it. For a save near 2 MiB that
+cannot advance, shorten or clear optional `state.meta.notes` or remove older
+entries from `state.event_log`. Keep the water, population, clock and seed
+fields intact. Send the edited compact JSON to `POST /load`, then retry the
+advance. If the pending batch was valid, leave it in the file when making room.
 
 The full router is implemented in `crates/tank_api/src/routes.rs`.
 
@@ -172,14 +202,20 @@ The repository already contains broad automated coverage across the core engine,
 - tank-size thermal response
 - API/TUI-facing scenario and startup behavior
 
-Run the workspace gates and generate the default calibration bundle from the checkout.
+CI runs the workspace gate, verifies the Phase B calibration report and builds the Nix package. Run the same checks from the checkout.
 
 ```bash
-nix develop -c cargo test --locked --workspace
-nix develop -c cargo clippy --locked --workspace -- -D warnings
-nix develop -c cargo fmt --check
+nix develop -c cargo fmt --all -- --check
+nix develop -c cargo clippy --workspace --all-targets -- -D warnings
+nix develop -c cargo test --workspace
 nix build
 nix develop -c cargo run --locked -p tank_harness --bin calibration_report -- --output-dir artifacts/calibration/latest
+```
+
+The extended startup and husbandry matrix exercises 180 days per case.
+
+```bash
+nix develop -c cargo test -p tank_core --test scenario_sweep long_scenario_sweep -- --ignored
 ```
 
 The JSON report uses trace paths relative to its bundle and is reproducible

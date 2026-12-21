@@ -38,7 +38,9 @@ and uncertainty.
 
 `Feed { grams }` puts the specified N, C and P into coarse organics.
 The feed N:C mass ratio splits the modeled routing mass into N and C, and
-`feed_phosphorus_mg_per_g` sets the independent P input.
+`feed_phosphorus_mg_per_g` sets the independent P input. Admission projects
+the particulate vector in queue order, applying each siphon fraction before
+it checks the next feed against the pool limit.
 
 ## 2. Leaching transfers particles
 
@@ -121,8 +123,8 @@ Water changes exchange the dissolved inventory and export the removed
 fraction of suspended algae. Trimming can either export plant tissue or
 return its element vector to fine detritus. Siphoning exports particulate
 material and detritus. Stocking imports wet shrimp tissue, and explicit
-removal exports tissue and proportionate reserve. Filter cleaning returns
-microbial material to DOC, DON and phosphate inside the tank.
+removal exports tissue and proportionate reserve. Cleaning an enabled filter
+returns microbial material to DOC, DON and phosphate inside the tank.
 
 Each guarded tick checks N/C/P inventory differences against known boundary
 flows using a 1e-6 mg tolerance. Oxygen reconciles its gross sources and
