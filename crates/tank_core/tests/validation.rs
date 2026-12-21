@@ -201,3 +201,22 @@ fn double_guild_trim_cannot_commit_an_unloadable_state() {
         before
     );
 }
+
+#[test]
+fn queued_feed_respects_pool_capacity_and_siphon_order() {
+    let mut state = tank_core::TankState::new(SimSeed(42));
+    let feed = PlayerAction::Feed { grams: 100.0 };
+    state.detritus.particulate_organics_g_total = 999_900.0;
+    let mut engine = Engine::from_parts(state, vec![feed.clone()]);
+    let before = engine.clone();
+    assert!(matches!(
+        engine.apply_action(feed.clone()),
+        Err(SimError::QueuedFeedExceedsCapacity { .. })
+    ));
+    assert_eq!(engine, before);
+    engine
+        .apply_action(PlayerAction::SiphonDetritus { fraction: 1.0 })
+        .unwrap();
+    engine.apply_action(feed).unwrap();
+    engine.step_hours(1).unwrap();
+}

@@ -1,4 +1,6 @@
-use tank_core::{Engine, PlayerAction, SaveFile, SimSeed, SimulationEngine};
+use tank_core::{
+    Engine, PlayerAction, SaveFile, SimRng, SimSeed, SimulationEngine, SourceWaterProfile,
+};
 use tank_scenarios::{
     default_scenario_ids, seeded_state_with_full_overrides, startup_defaults_for_scenario,
     startup_source_water_ids, ScenarioGeometryOverrides, StartupHeaterPreset, StartupLightPreset,
@@ -14,6 +16,114 @@ fn shipped_scenarios_remain_valid() {
 #[ignore = "180-day husbandry and startup matrix"]
 fn long_scenario_sweep() {
     sweep(80, 180);
+}
+
+#[test]
+fn seeded_extreme_actions_preserve_chemistry_and_replay() {
+    use PlayerAction::*;
+
+    for (index, scenario) in default_scenario_ids().iter().enumerate() {
+        let seed = SimSeed(42 + index as u64);
+        let mut random = SimRng::new(seed);
+        let options = startup_defaults_for_scenario(scenario).unwrap();
+        let mut state = seeded_state_with_full_overrides(seed, scenario, options).unwrap();
+        let volume = state.geometry.water_volume_l();
+        let mut dosed = SourceWaterProfile::zero();
+        dosed.temperature_c = 40.0;
+        dosed.ammonia_mg_n_per_l = 10_000.0;
+        dosed.nitrite_mg_n_per_l = 10_000.0;
+        dosed.alkalinity_meq_per_l = 10_000.0;
+        dosed.chloride_mg_per_l = 10_000.0;
+        state.source_water_catalog.insert("dosed".into(), dosed);
+        let mut engine = Engine::from_parts(state, vec![]);
+
+        for hour in 0..240 {
+            #[rustfmt::skip]
+            let (pick, fraction) = if hour < 12 {
+                (hour, 1.0)
+            } else {
+                (random.next_u64() % 12, random.next_f64())
+            };
+            let state = engine.full_state();
+            let animal = &state.animal;
+            #[rustfmt::skip]
+            let action = match pick {
+                0 => Feed { grams: 100.0 * fraction },
+                1 | 2 => WaterChangePercent {
+                    percent: 100.0 * fraction,
+                    source_profile_id: if pick == 1 { "dosed" } else { "ro_like" }.into(),
+                },
+                3 => TrimPlants { fraction },
+                4 => SiphonDetritus { fraction },
+                5 => CleanFilter { intensity: fraction },
+                6 => ChangeLightIntensity { intensity_index: fraction },
+                7 => ChangePhotoperiod { hours: 24.0 * fraction },
+                8 => ChangeHeaterSetpoint { setpoint_c: 40.0 * fraction.max(0.0001) },
+                9 => ChangeAmbientTemperature { target_c: 40.0 * fraction.max(0.0001) },
+                10 => ChangeAeration { enabled: fraction > 0.5, intensity: fraction },
+                _ if fraction >= 0.5 => {
+                    let space = tank_core::MAX_SHRIMP - animal.adults_count - animal.juveniles_count;
+                    AddShrimp { count: (f64::from(space) * fraction) as u32 }
+                }
+                _ => RemoveShrimp { count: (f64::from(animal.adults_count) * fraction * 2.0) as u32 },
+            };
+
+            let mut mixed = state.water.clone();
+            if let WaterChangePercent {
+                percent,
+                source_profile_id,
+            } = &action
+            {
+                let source = &state.source_water_catalog[source_profile_id];
+                let replaced = percent / 100.0;
+                for (total, concentration) in [
+                    (&mut mixed.chloride_mg_total, source.chloride_mg_per_l),
+                    (&mut mixed.alkalinity_meq_total, source.alkalinity_meq_per_l),
+                    (&mut mixed.nitrite_mg_n_total, source.nitrite_mg_n_per_l),
+                    (&mut mixed.nitrate_mg_n_total, source.nitrate_mg_n_per_l),
+                ] {
+                    *total = *total * (1.0 - replaced) + concentration * replaced * volume;
+                }
+            }
+            let alk_per_n = state.process_params.alkalinity_meq_per_mg_n_nitrified;
+            engine.apply_action(action).unwrap();
+            let mut restored = reload(&engine);
+            engine
+                .step_hours(1)
+                .unwrap_or_else(|err| panic!("{scenario} hour {hour}: {err}"));
+            restored.step_hours(1).unwrap();
+            assert_eq!(restored, engine, "{scenario} hour {hour}");
+
+            let view = engine.snapshot();
+            assert!((5.5..=8.5).contains(&view.ph));
+            assert!((0.0..=40.0).contains(&view.water_temp_c) && view.water_temp_c > 0.0);
+            assert!((0.0..=30.0).contains(&view.do_mg_l));
+            assert!((0.0..=10_000.0 * 50.0 / 17.848 + 1e-9).contains(&view.kh_d));
+            let snapshot = serde_json::to_value(&view).unwrap();
+            for (key, value) in snapshot.as_object().unwrap() {
+                let valid = !value.is_null() && value.as_f64().is_none_or(|v| v >= 0.0);
+                assert!(valid, "{scenario} hour {hour}: {key} = {value}");
+            }
+
+            let water = &engine.full_state().water;
+            assert!((water.chloride_mg_total - mixed.chloride_mg_total).abs() < 1e-7);
+            assert!(water.alkalinity_meq_total <= mixed.alkalinity_meq_total + 1e-7);
+            if view.hour != 0 {
+                // The daily plant/algae layer can take up nitrate. During an
+                // hourly-only tick, new nitrite plus nitrate measures TAN oxidation.
+                let oxidized_n = (water.nitrate_mg_n_total - mixed.nitrate_mg_n_total)
+                    + (water.nitrite_mg_n_total - mixed.nitrite_mg_n_total);
+                let spent_alk = mixed.alkalinity_meq_total - water.alkalinity_meq_total;
+                assert!((spent_alk - oxidized_n * alk_per_n).abs() < 1e-7);
+            }
+        }
+        assert_eq!(reload(&engine), engine);
+    }
+}
+
+fn reload(engine: &Engine) -> Engine {
+    let json = SaveFile::from_engine(engine).to_json_pretty().unwrap();
+    SaveFile::from_json(&json).unwrap().into_engine().unwrap()
 }
 
 fn sweep(variants: usize, days: u32) {
@@ -48,8 +158,7 @@ fn sweep(variants: usize, days: u32) {
                     actions_for(case, hour, waters)
                 };
                 if hour == days * 12 {
-                    let save = SaveFile::from_engine(&engine).to_json_pretty().unwrap();
-                    restored = Some(SaveFile::from_json(&save).unwrap().into_engine().unwrap());
+                    restored = Some(reload(&engine));
                 }
                 for action in actions {
                     engine.apply_action(action.clone()).unwrap();

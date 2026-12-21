@@ -21,7 +21,7 @@ const POSITIVE_CM: RangeInclusive<f64> = ABOVE_FREEZING..=10_000.0;
 pub(crate) const MODEL_PH: RangeInclusive<f64> = 5.5..=8.5;
 const POOL_MG: RangeInclusive<f64> = 0.0..=1.0e15;
 // A metric tonne per organic or biomass pool accommodates large tanks.
-const POOL_G: RangeInclusive<f64> = 0.0..=1.0e6;
+pub(crate) const POOL_G: RangeInclusive<f64> = 0.0..=1.0e6;
 // Preserve the prior admissible oxidation potential through the pool conversion.
 const AOB_POOL_G: RangeInclusive<f64> = 0.0..=1.0e6 / LEGACY_AOB_BIOMASS_SCALE;
 const NOB_POOL_G: RangeInclusive<f64> = 0.0..=1.0e6 / LEGACY_NOB_BIOMASS_SCALE;
