@@ -26,8 +26,9 @@ files are the only hosting requirement.
 ## Phones and narrow windows
 
 On a phone or in a short window, open **Tank care** from the tab row and tap
-**Overview**, **History** or **Events** to leave it. Expand **Tank controls**
-beside the clock to step time, change speed, or manage saves. The controls
+**Overview**, **History** or **Events** to leave it. Tap the **Tank controls**
+bar beside the clock, whose arrow points right while closed, to step time,
+change speed, or manage saves. The controls
 scroll with the content, and **Dismiss** clears a message. In especially short
 windows the tabs scroll too. Roomier windows show Tank care in a sidebar.
 Overview uses two columns when at least 580 logical points are available in

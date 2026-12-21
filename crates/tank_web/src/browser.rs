@@ -582,10 +582,7 @@ impl eframe::App for BrowserApp {
                         }
                         if compact {
                             let clock = clock_text(self.tank.as_ref().unwrap().snapshot());
-                            ui.toggle_value(
-                                &mut self.controls_open,
-                                format!("Tank controls · {clock}"),
-                            );
+                            controls_bar(ui, &mut self.controls_open, &clock);
                             if self.controls_open {
                                 self.header(ui, true);
                                 self.controls(ui, true);
@@ -927,6 +924,22 @@ fn choose<T: Clone + PartialEq>(
     combo.response.widget_info(|| {
         egui::WidgetInfo::labeled(egui::WidgetType::ComboBox, ui.is_enabled(), &selected)
     });
+}
+
+/// The compact layout's Tank controls toggle, with an arrow that points
+/// right while closed and down while open.
+fn controls_bar(ui: &mut Ui, open: &mut bool, clock: &str) {
+    let arrow = egui::Id::new("controls-arrow");
+    let size = egui::Vec2::splat(ui.text_style_height(&egui::TextStyle::Button) * 0.8);
+    let label = format!("Tank controls · {clock}");
+    let bar = egui::Button::selectable(*open, (egui::Atom::custom(arrow, size), label)).atom_ui(ui);
+    if bar.response.clicked() {
+        *open = !*open;
+    }
+    if let Some(rect) = bar.rect(arrow) {
+        let icon = bar.response.clone().with_new_rect(rect);
+        egui::collapsing_header::paint_default_icon(ui, if *open { 1.0 } else { 0.0 }, &icon);
+    }
 }
 
 fn source_label(id: impl AsRef<str>) -> String {
