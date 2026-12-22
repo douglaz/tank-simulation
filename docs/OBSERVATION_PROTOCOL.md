@@ -54,6 +54,11 @@ as “n.d.” and exclude them from numeric scoring. The loader rejects
 unknown fields, incompatible units, missing unit declarations, nonfinite
 readings and invalid ranges.
 
+Version 1 permits both numeric readings and nondetect tables. Current
+readers accept the original numeric-only version 1 files. Readers from
+before nondetect support reject files containing nondetect tables,
+including the bundled McKnight series.
+
 ```toml
 version = 1
 

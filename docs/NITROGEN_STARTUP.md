@@ -2,8 +2,8 @@
 
 ## Why the M6 aquarium peaks early
 
-At the [M6 revision](../crates/tank_core/src/systems/nitrogen_cycle.rs)
-(`d004592d996a3c277d631bc86aa4dc93f36ccf09`), aquarium 3 starts with
+In the M6 mapping (`d004592d996a3c277d631bc86aa4dc93f36ccf09`),
+the simulation of aquarium 3 starts with
 active ammonia oxidation. McKnight et al. [1] first detected comammox
 and bacterial ammonia oxidizer genes on the sampled filter media at
 week 6 in that tank. Their other tanks had comammox signals by week 1
@@ -15,7 +15,8 @@ show TAN already declining between days 8 and 15 in the simulation,
 while measured TAN rises from 0.11 to 0.83 mg N/L. By day 36 the
 simulation has accumulated 3.359 mg N/L nitrite. By day 50 it has
 converted most of that pool to nitrate, just when the first numeric
-nitrite observation appears. Three effects explain the order.
+nitrite observation appears. The initial biomass and the growth and
+resource limits below shape the simulated sequence.
 
 1. **The initial oxidation capacity is asymmetric.** In grams of modeled
    active biomass, `tank_scenarios::cycling_fixture_pair` starts unseeded
@@ -30,8 +31,9 @@ nitrite observation appears. Three effects explain the order.
    comammox take remaining TAN directly to nitrate and NOB take nitrite,
    followed by denitrification. For each guild the rate contains
    Vmax × biomass × S/(K+S), with S in mg N/L. The
-   [M6 process pack](../crates/tank_data/data/process/default.toml)
-   and `nitrogen_cycle.rs` give the following engineering assumptions.
+   [process pack](../crates/tank_data/data/process/default.toml)
+   and [nitrogen cycle](../crates/tank_core/src/systems/nitrogen_cycle.rs)
+   give the following engineering assumptions.
 
    | Guild | Vmax (mg N/g/h) | K (mg N/L) | Initial ceiling (mg N/h) | Yield (g/mg N) | Decay (/h) | Vmax × yield − decay (/h) |
    |---|---:|---:|---:|---:|---:|---:|
@@ -51,7 +53,7 @@ nitrite observation appears. Three effects explain the order.
    saturates the NOB response without inhibiting it. Inhibition would
    further retard removal. There is no explicit immigration or lag timer.
 3. **Under the fixed proxy settings, oxidation starts within days.** Growth
-   scales with free capacity. The capacity uses 0.00025 g/cm² times
+   of nitrifiers scales with free capacity. The capacity uses 0.00025 g/cm² times
    area weighted by oxygen and flow exposure across habitats, including
    2,000 cm² of filter media and the 2,304 cm² gravel layer before
    exposure adjustments. Maturity reports occupancy. The direct flow
@@ -84,17 +86,17 @@ inputs with the biology.
 
 ## Evidence for a bounded test
 
-Nowka et al. [3] measured nitrite half-saturation of 9–27 µM for
+Nowka et al. [3] reported mean nitrite half-saturation values of 9–27 µM for
 *Nitrospira*, equivalent to 0.126–0.378 mg N/L using 14.007 mg/mmol N.
 Other genera in the same study had lower affinities. Testing 0.2 and
 0.35 alongside the mixed-guild 0.5 asks whether faster low-concentration
 removal helps. Culture kinetics are an extrapolation to mixed biofilms.
 For ammonia oxidation, bracket the existing routine-care Vmax within
-its preset range. That 200–300 mg N/g/h range is the process pack's
-heuristic routine-care calibration range
-(`crates/tank_data/data/process/default.toml`, `aob_vmax_mg_n_per_g_per_hour`),
-not a primary measurement. Only the nitrite half-saturation bounds have
-primary support. This changes TAN timing and the supply to NOB together.
+the process pack's heuristic routine-care calibration range of
+200–300 mg N/g/h (`aob_vmax_mg_n_per_g_per_hour`). The culture measurements
+motivate the two lower nitrite K values. The 0.5 mg N/L point is the
+engine reference. Changing AOB maximum also changes the linked comammox
+maximum and the supply to NOB.
 All other numbers above describe the cited implementation. There is no
 direct primary measurement of its effective rates, inoculum grams,
 temperature curve or feed proxy in these tanks. Keep the mass flows
@@ -116,10 +118,11 @@ and schema intact and test transfer before replacing a default.
 
 ## Transfer result
 
-In the [frozen comparison](experiments/nitrogen-startup.md), the fastest
-AOB and lowest NOB K on the grid fit the two early tanks best on average.
-Both estimates are at search boundaries. Three weeks of data with only
-one numeric TAN follow-up per tank give little leverage on either.
+In the [frozen comparison](experiments/nitrogen-startup.md), the highest
+tested AOB maximum and lowest tested NOB K gave the lowest mean
+calibration score. Both choices are at grid boundaries. Each early tank
+contributes only one numeric TAN follow-up, and the fit uses a shared
+feed proxy with unknown error.
 The fit lowers the early nitrite maximum in aquarium 3, but moves
 nitrogen to nitrate sooner. At day 36 nitrate rises from 3.126 to
 5.425 mg N/L against 1.500 observed. At day 50 nitrite falls from

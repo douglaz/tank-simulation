@@ -12,7 +12,7 @@ nitrite accumulation. The [frozen split](experiments/nitrogen-startup-evaluation
 and [generated comparison](experiments/nitrogen-startup.md) add McKnight
 aquaria 1 and 2 for calibration through week 3. Aquarium 3 was held out
 of fitting. Its previous results were known. All three use the same
-0.1 g/d feed proxy and unseeded filter in 75.7 L.
+0.1 g/d feed proxy and low-biomass cycling fixture in 75.7 L.
 
 | Aquarium and temperature | Stock MAE | Fitted MAE | Persistence MAE |
 |---|---|---|---|
@@ -24,8 +24,9 @@ Each cell gives TAN / nitrite / nitrate in mg N/L. Stock equals M6.
 Tanks 1 and 2 each have only one numeric follow-up for TAN and two
 for nitrite. The fitted pair lowered the mean scaled calibration score
 from 0.43275 to 0.34916. In aquarium 3 it reduced the maximum predicted
-nitrite during weeks 1–6 from 3.359 to 1.856 mg N/L, still at odds with
-the reported nondetects. The TAN peak stayed 336 hours early and all
+nitrite during weeks 1–6 from 3.359 to 1.856 mg N/L. The published
+nondetects at those times have unknown limits and contribute no concentration
+errors. The sampled TAN peak stayed 336 hours early and all
 three numeric MAEs increased. The held-out score rose from 1.32199 to
 1.43392. **The stock rates remain unchanged.**
 
@@ -42,8 +43,8 @@ Under the specified feed proxy, the engine put the sampled TAN peak two
 weeks early. It predicted 0.088 mg N/L nitrite at week 7, the only scored
 nitrite observation (0.390 mg N/L). Sampled nitrite peak timing is undefined.
 Across weeks 1–6, the engine predicted 0.175 to 3.359 mg N/L nitrite while
-the source reported nondetects. The source provides no numeric detection
-limit, so the frozen metrics exclude those readings. The week 7 MAE
+the source reported nondetects. The frozen metrics exclude nondetects.
+The source provides no numeric detection limit. The week 7 MAE
 compares the models at one sample only.
 The engine followed the long-term rise in nitrate and overshot the final
 observation by 8.352 mg N/L. The RAS proxy settled
