@@ -122,10 +122,16 @@ proptest! {
             phosphate_mg_p_total: 0.0, ..WaterState::default()
         };
         let excretion = (1.0-respiration)*split;
-        let growth = (1.0-respiration-excretion+offset).clamp(0.0, 1.0);
-        let error = respiration + excretion + growth - 1.0;
-        // Match validation order, including rounding at the tolerance boundary.
-        prop_assume!(error.abs() <= 1e-9);
+        let released = respiration + excretion;
+        let mut growth = (1.0 - released + offset).clamp(0.0, 1.0);
+        // Rounding the sum can put a boundary sample just outside validation.
+        // Move it inward by one ulp at 1.0 without discarding the case.
+        let deviation = released + growth - 1.0;
+        if deviation.abs() > 1e-9 {
+            growth = (growth - deviation.signum() * f64::EPSILON).clamp(0.0, 1.0);
+        }
+        let error = released + growth - 1.0;
+        prop_assert!(error.abs() <= 1e-9);
         let r = route_food(&mut w,&mut fine,food,FoodPartition {
             assimilation, respiration, excretion, growth, o2_per_mg_c: 2.67,
         });
