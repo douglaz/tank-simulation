@@ -42,6 +42,41 @@ to 150%. The setting lasts for the browser tab session. Swipe within the
 simulation to scroll. Charts in this layout are display-only, so a swipe that
 starts on a chart scrolls the page and its legend cannot hide series.
 
+## Tank drawing
+
+The Overview opens with a side view of the tank drawn from the simulation
+state. It follows every simulated hour and every care action. A comparison
+shows one drawing per side under the side's name.
+
+| Cue | What it shows |
+|---|---|
+| Tank | Length and height from the tank geometry, water up to the fill height, a wooden hood and stand. |
+| Substrate | Depth of the substrate layers. Sand, gravel, active planted soil and coarse porous rock each have their own colour and grain. |
+| Plants | Stem plants stand on the left and rosettes on the right. Their height or spread is the guild's biomass as a share of the biomass at which the model's plant crowding index reaches 1. They turn from green to brown as the guild's health index falls. A guild without biomass is not drawn. |
+| Water | Haze seen through the tank's width, from the model's light extinction above clear water. Suspended algae tint it green, dissolved organics amber and fine detritus grey-brown. |
+| Glass algae | A green film and patches on the glass, from the share of the glass periphyton capacity in use. |
+| Day and night | The hood glows and light shafts fall while the light is on and the hour is within the photoperiod, which is centred on noon. Otherwise the tank is dark. |
+| Filter | A filter on the right with outflow streaks that speed up with turnover and slow as the filter clogs. It is absent when the filter is off. |
+| Air | An air stone with rising bubbles while aeration is on, more of them at higher intensity. |
+| Shrimp | Up to 24 shrimp split across the stages in proportion, with the rest shown as **+N** at the top left. Adults, sub-adults and juveniles differ in size, berried females carry yellow eggs and some shrimp climb stem plants. |
+| Stress | Shrimp turn pale and move slowly while the model accumulates any shrimp stress, and a line under the drawing names the causes: free ammonia above the species' NH3 threshold, effective nitrite hazard above 0.5 mg N/L, dissolved oxygen below 5 mg/L, water above 30 °C, or water more than 4 °C below the species' optimal minimum. Without shrimp the line reads **Would stress shrimp**. |
+| Dead shrimp | The engine logs no routine deaths, so the page counts them from the fall in living shrimp, allowing for shrimp added, hatched and removed. Up to six dead shrimp lie on their backs on the substrate and fade over 48 simulated hours. Deaths before a load or a fork are not shown. |
+| Care | Food sinks for 6 simulated hours after a feed, and fresh water swirls in for 6 hours after a water change. |
+
+Plants, grains and shrimp are placed from the tank's seed, so the same tank
+looks the same after a reload. The drawing has its own generator and never
+uses the simulation's random numbers.
+
+**Reduce motion** beside the drawing stops the animation. It starts ticked
+when the browser asks for reduced motion (`prefers-reduced-motion`). With
+motion stopped and time paused the page does not redraw. Otherwise the
+drawing animates at up to 30 frames per second while it is on screen.
+**Describe tank** speaks what the drawing shows when **Speak tank controls**
+is on, and toggles the same description as text under the drawing on narrow
+screens. Wider windows always show it beside the drawing. The drawing keeps
+the tank's proportions and takes at most 30% of the window's height, between
+90 and 300 points.
+
 ## Browser smoke test
 
 Build the release bundle first, then run from the repository root with
@@ -58,7 +93,12 @@ landscape viewports. All five phone sizes use touch input. It first checks the
 startup message with `WebAssembly` removed and the slow-start note while the
 server holds the bundle at 390×844. The test starts a tank, checks that Tank
 controls start collapsed on phones, steps one day, queues Feed, swipes through
-History on phones, and verifies a save and load. At 1280×900 it picks hard
+History on phones, and verifies a save and load. On every size it also opens a
+tank with the browser asking for reduced motion and checks that the drawing is
+present and still, that **Describe tank** speaks its description, that the
+drawing changes after one day and after a water change, and that it moves
+once **Reduce motion** is unticked. The drawing is located by its hood and
+stand colour and compared pixel by pixel. At 1280×900 it picks hard
 shrimp water before the load and checks that the loaded tank selects moderate
 again. It then tabs into the simulation with speech on, hears **Speech
 settings** announced and activates it to return to the checkbox. It also checks
@@ -68,7 +108,10 @@ comparison. At 1280×900 it hides TAN in the single tank first and checks, with
 speech on, that side A's TAN is still shown. From a running tank it gives B a
 weekly 30% water change, runs 30 days, checks that both sides reach the same
 hour and that the summary shows the difference, views both charts, downloads,
-reloads and keeps B. It saves screenshots and fails on browser console errors.
+reloads and keeps B. Except in short windows it checks that each side has its
+drawing. Swipes hold still before lifting the finger, so the page does not
+keep scrolling after release. It saves screenshots and fails on browser
+console errors.
 Pass size arguments such as `1280x900` to run only those sizes.
 
 Add `--measure` to play a comparison to day 180 at 7 days/s in the desktop
