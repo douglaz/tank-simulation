@@ -426,7 +426,7 @@ fn add_shrimp(total: &mut u64, count: u32) {
 }
 
 /// Juveniles in a hatch event's summary, which a loaded save may carry with any text.
-fn hatched(summary: &str) -> Option<u32> {
+pub(crate) fn hatched(summary: &str) -> Option<u32> {
     let count: u64 = summary
         .split_once(" hatched into ")?
         .1
