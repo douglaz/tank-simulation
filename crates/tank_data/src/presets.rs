@@ -214,6 +214,8 @@ pub struct SubstratePreset {
     pub grazing_surface_index: f64,
     pub nutrient_charge_mg_n_total: f64,
     pub nutrient_charge_mg_p_total: f64,
+    #[serde(default)]
+    pub exchangeable_ammonia_mg_n_total: f64,
     pub provenance: Option<Provenance>,
 
     /// Per-parameter provenance metadata keyed by parameter name.
@@ -271,6 +273,10 @@ impl SubstratePreset {
                 "nutrient_charge_mg_p_total",
                 self.nutrient_charge_mg_p_total,
             ),
+            (
+                "exchangeable_ammonia_mg_n_total",
+                self.exchangeable_ammonia_mg_n_total,
+            ),
         ];
         for (name, value) in fields {
             if !value.is_finite() {
@@ -299,6 +305,7 @@ impl ParamMetaPreset for SubstratePreset {
             "grazing_surface_index" => Some(self.grazing_surface_index),
             "nutrient_charge_mg_n_total" => Some(self.nutrient_charge_mg_n_total),
             "nutrient_charge_mg_p_total" => Some(self.nutrient_charge_mg_p_total),
+            "exchangeable_ammonia_mg_n_total" => Some(self.exchangeable_ammonia_mg_n_total),
             _ => None,
         }
     }
@@ -695,6 +702,14 @@ process_preset! {
     #[serde(default = "default_rol_rate_cm_per_g")]
     rol_rate_cm_per_g,
 
+    // Substrate CEC / ammonium exchange
+    #[serde(default = "default_substrate_cec_exchange_rate_per_hour")]
+    substrate_cec_exchange_rate_per_hour,
+    #[serde(default = "default_substrate_cec_nh4_partition_l_per_l")]
+    substrate_cec_nh4_partition_l_per_l,
+    #[serde(default = "default_substrate_cec_max_mg_n_per_l")]
+    substrate_cec_max_mg_n_per_l,
+
     // Stoichiometric constants
     #[serde(default = "default_o2_per_mg_n")]
     o2_per_mg_n_nitrified,
@@ -956,6 +971,15 @@ fn default_plant_bicarbonate_efficiency_fast_stem() -> f64 {
 }
 fn default_plant_bicarbonate_efficiency_root_rosette() -> f64 {
     ProcessParams::default().plant_bicarbonate_efficiency_root_rosette
+}
+fn default_substrate_cec_exchange_rate_per_hour() -> f64 {
+    ProcessParams::default().substrate_cec_exchange_rate_per_hour
+}
+fn default_substrate_cec_nh4_partition_l_per_l() -> f64 {
+    ProcessParams::default().substrate_cec_nh4_partition_l_per_l
+}
+fn default_substrate_cec_max_mg_n_per_l() -> f64 {
+    ProcessParams::default().substrate_cec_max_mg_n_per_l
 }
 fn default_plant_half_sat_n_substrate() -> f64 {
     80.0

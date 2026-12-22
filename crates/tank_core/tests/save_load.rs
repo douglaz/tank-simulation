@@ -1069,6 +1069,21 @@ fn resume_schema_19_with_pending_aeration() -> Result<(), SimError> {
         "schema 19 migration must seed acclimated_tds_mg_per_l from loaded water"
     );
     assert_eq!(migrated.state.animal.osmotic_stress_index, 0.0);
+    assert_eq!(
+        migrated
+            .state
+            .process_params
+            .substrate_cec_exchange_rate_per_hour,
+        defaults.substrate_cec_exchange_rate_per_hour
+    );
+    assert!(
+        migrated
+            .state
+            .substrate_layers
+            .iter()
+            .all(|layer| layer.exchangeable_ammonia_mg_n_total == 0.0),
+        "migrated schema 19 substrate layers must default to zero exchangeable NH4+"
+    );
 
     let mut engine = SaveFile::load_engine_json(include_str!("fixtures/schema19.json"))?;
     assert_eq!(engine.full_state().environment.hour_of_day, 13);
@@ -1104,6 +1119,14 @@ fn rejects_out_of_range_schema_20_osmotic_fields() {
         (
             "/state/process_params/plant_bicarbonate_efficiency_fast_stem",
             1.5,
+        ),
+        (
+            "/state/process_params/substrate_cec_exchange_rate_per_hour",
+            1.0,
+        ),
+        (
+            "/state/substrate_layers/0/exchangeable_ammonia_mg_n_total",
+            -1.0,
         ),
     ] {
         let mut invalid = save.clone();

@@ -180,6 +180,27 @@ pub(super) static PARAMETERS: &[Parameter] = &[
         "Default process preset: heuristic, Iversen et al. 2019 and Maberly & Madsen 2002"
     ),
     state!(
+        process_params.substrate_cec_exchange_rate_per_hour,
+        "1/h",
+        0.0,
+        0.5,
+        "Default process preset: heuristic, aquasoil CEC ammonium exchange timescale"
+    ),
+    state!(
+        process_params.substrate_cec_nh4_partition_l_per_l,
+        "L/L",
+        0.0,
+        50.0,
+        "Default process preset: heuristic, Rosenfeld 1979 and Okamura & Wada 1984"
+    ),
+    state!(
+        process_params.substrate_cec_max_mg_n_per_l,
+        "mg N/L",
+        0.0,
+        5000.0,
+        "Default process preset: heuristic, Okamura & Wada 1984"
+    ),
+    state!(
         process_params.algae_max_growth_rate_per_day,
         "1/day",
         0.1,

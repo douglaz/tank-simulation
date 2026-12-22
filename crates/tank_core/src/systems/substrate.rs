@@ -78,6 +78,110 @@ pub fn step_substrate_zones(state: &mut TankState) -> SubstrateOxygenationBreakd
     breakdown
 }
 
+/// Net hourly ammonium exchange between substrate CEC sites and water.
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub struct SubstrateCecExchangeOutput {
+    /// Positive when substrate desorbs / leaches NH₄⁺ into the water column,
+    /// negative when substrate adsorbs NH₄⁺ from the water column.
+    pub net_desorbed_mg_n: f64,
+    /// Matching alkalinity delta (meq) from proton-ammonium / ammonification
+    /// exchange (`+net_desorbed_mg_n / MG_N_PER_MEQ_AMMONIA`).
+    pub alkalinity_delta_meq: f64,
+}
+
+/// Hourly reversible ammonium cation-exchange and finite initial aquasoil
+/// leaching across substrate layers.
+///
+/// Grounded in linear sediment ammonium sorption (Rosenfeld 1979) and
+/// volcanic-ash soil ammonium exchange (Okamura & Wada 1984). Desorption
+/// releases NH₄⁺ from `layer.exchangeable_ammonia_mg_n_total` into
+/// `water.ammonia_total_mg_n_total` with `+ΔN / 14.007` meq alkalinity;
+/// adsorption onto vacant CEC sites removes water TAN with `-ΔN / 14.007` meq
+/// alkalinity (proton release, capped by available alkalinity). Both
+/// directions strictly conserve total tank nitrogen and the closed-system
+/// alkalinity-inorganic-nitrogen charge balance.
+pub fn step_substrate_cec_exchange(state: &mut TankState) -> SubstrateCecExchangeOutput {
+    let volume_l = state.water_volume_l();
+    let footprint_cm2 = state.geometry.footprint_area_cm2();
+    let rate = state
+        .process_params
+        .substrate_cec_exchange_rate_per_hour
+        .max(0.0);
+    if volume_l <= f64::EPSILON || footprint_cm2 <= f64::EPSILON || rate <= f64::EPSILON {
+        return SubstrateCecExchangeOutput::default();
+    }
+
+    let k_cec = state
+        .process_params
+        .substrate_cec_nh4_partition_l_per_l
+        .max(0.0);
+    let max_mg_n_per_l = state.process_params.substrate_cec_max_mg_n_per_l.max(0.0);
+    let alpha = (-(-rate).exp_m1()).clamp(0.0, 1.0);
+    let max_mass_mg = *crate::bounds::MASS_MG.end();
+
+    let mut net_desorbed_mg_n = 0.0;
+    let mut alkalinity_delta_meq = 0.0;
+
+    for layer in &mut state.substrate_layers {
+        let cec = layer.cation_exchange_capacity_index.clamp(0.0, 1.0);
+        let layer_vol_l = (footprint_cm2 * layer.depth_cm.max(0.0)) / 1000.0;
+        let q = layer.exchangeable_ammonia_mg_n_total.max(0.0);
+        if layer_vol_l <= f64::EPSILON || (cec <= f64::EPSILON && q <= f64::EPSILON) {
+            continue;
+        }
+
+        let w = state.water.ammonia_total_mg_n_total.max(0.0);
+        let r = (k_cec * cec * layer_vol_l) / volume_l;
+        let q_cap = (max_mg_n_per_l * cec * layer_vol_l).min(max_mass_mg);
+        let q_star = if r > 0.0 {
+            ((r / (1.0 + r)) * (w + q)).min(q_cap)
+        } else {
+            0.0
+        };
+
+        if q > q_star {
+            // Desorption / initial aquasoil leaching into water column.
+            let max_water_room = (max_mass_mg - w).max(0.0);
+            let max_alk_room_n = ((max_mass_mg - state.water.alkalinity_meq_total).max(0.0))
+                * crate::MG_N_PER_MEQ_AMMONIA;
+            let delta = (alpha * (q - q_star))
+                .min(q)
+                .min(max_water_room)
+                .min(max_alk_room_n);
+            if delta > 0.0 {
+                let d_alk = delta / crate::MG_N_PER_MEQ_AMMONIA;
+                layer.exchangeable_ammonia_mg_n_total = (q - delta).max(0.0);
+                state.water.ammonia_total_mg_n_total = w + delta;
+                state.water.alkalinity_meq_total += d_alk;
+                net_desorbed_mg_n += delta;
+                alkalinity_delta_meq += d_alk;
+            }
+        } else if q < q_star && cec > f64::EPSILON {
+            // Adsorption onto CEC sites (NH4+ <-> H+ exchange).
+            let max_alk_n = state.water.alkalinity_meq_total.max(0.0) * crate::MG_N_PER_MEQ_AMMONIA;
+            let max_layer_room = (q_cap - q).max(0.0);
+            let delta = (alpha * (q_star - q))
+                .min(w)
+                .min(max_alk_n)
+                .min(max_layer_room);
+            if delta > 0.0 {
+                let d_alk = delta / crate::MG_N_PER_MEQ_AMMONIA;
+                state.water.ammonia_total_mg_n_total = (w - delta).max(0.0);
+                layer.exchangeable_ammonia_mg_n_total = q + delta;
+                state.water.alkalinity_meq_total =
+                    (state.water.alkalinity_meq_total - d_alk).max(0.0);
+                net_desorbed_mg_n -= delta;
+                alkalinity_delta_meq -= d_alk;
+            }
+        }
+    }
+
+    SubstrateCecExchangeOutput {
+        net_desorbed_mg_n,
+        alkalinity_delta_meq,
+    }
+}
+
 /// Return the base diffusive depth, active rooted biomass, and saturated ROL bonus.
 ///
 /// This read-only accessor recomputes habitat geometry from the raw state

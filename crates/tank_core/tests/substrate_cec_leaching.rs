@@ -1,0 +1,235 @@
+use tank_core::{
+    Engine, PlayerAction, SimError, SimSeed, SimulationEngine, SourceWaterProfile, SubstrateKind,
+    SubstrateLayerState, TankState, MG_N_PER_MEQ_AMMONIA,
+};
+
+fn charge_balance_meq(state: &TankState) -> f64 {
+    state.water.alkalinity_meq_total
+        + (state.water.nitrate_mg_n_total + state.water.nitrite_mg_n_total
+            - state.water.ammonia_total_mg_n_total)
+            / MG_N_PER_MEQ_AMMONIA
+}
+
+fn abiotic_substrate_tank(
+    seed: SimSeed,
+    kind: SubstrateKind,
+    cec: f64,
+    exchangeable_nh4_mg_n: f64,
+) -> TankState {
+    let mut state = TankState::new(seed);
+    let footprint = state.geometry.footprint_area_cm2();
+    state.substrate_layers = vec![SubstrateLayerState {
+        kind,
+        depth_cm: 5.0,
+        nutrient_store_mg_n_total: 0.0,
+        nutrient_store_mg_p_total: 0.0,
+        exchangeable_ammonia_mg_n_total: exchangeable_nh4_mg_n,
+        cation_exchange_capacity_index: cec,
+        colonizable_area_factor: kind.default_colonizable_area_factor(),
+        colonizable_area_cm2: footprint * 5.0 * kind.default_colonizable_area_factor(),
+        porosity: kind.default_porosity(),
+        o2_penetration_depth_cm: 5.0,
+        ..SubstrateLayerState::default()
+    }];
+    state.water.ammonia_total_mg_n_total = 0.0;
+    state.water.nitrite_mg_n_total = 0.0;
+    state.water.nitrate_mg_n_total = 0.0;
+    state.water.dissolved_organic_nitrogen_mg_n_total = 0.0;
+    state.water.dissolved_organic_carbon_mg_c_total = 0.0;
+    state.detritus.particulate_organics = Default::default();
+    state.detritus.fine_detritus = Default::default();
+    state.detritus.dissolved_feed_residue_g_total = 0.0;
+
+    // Zero biology to isolate substrate CEC physics and verify exact N + charge conservation.
+    state.plant_guilds.clear();
+    state.algae.suspended_biomass_g = 0.0;
+    state.algae.set_periphyton_total(0.0);
+    state.microbe.set_decomposer_total(0.0);
+    state.microbe.ammonia_oxidizer_biomass_g = 0.0;
+    state.microbe.nitrite_oxidizer_biomass_g = 0.0;
+    state.microbe.comammox_biomass_g = 0.0;
+    state.animal.adult.count = 0;
+    state.animal.sub_adult.count = 0;
+    state.animal.juvenile.count = 0;
+    state.hardware.light.enabled = false;
+    state.hardware.aeration.enabled = false;
+    state.process_params.reaeration_kla_base = 0.0;
+    state.process_params.aeration_kla_boost = 0.0;
+    state.reseed_stability_tracker();
+    state.refresh_habitat_registry();
+    state
+}
+
+#[test]
+fn fresh_active_planted_leaches_finite_ammonia_with_exact_mass_and_charge_conservation(
+) -> Result<(), SimError> {
+    let active_state =
+        abiotic_substrate_tank(SimSeed(9201), SubstrateKind::ActivePlanted, 0.9, 30.0);
+    let inert_state = abiotic_substrate_tank(SimSeed(9201), SubstrateKind::InertSand, 0.1, 0.0);
+
+    let initial_n = active_state.total_nitrogen();
+    let initial_charge = charge_balance_meq(&active_state);
+
+    let mut active = Engine::from_parts(active_state, vec![]);
+    let mut inert = Engine::from_parts(inert_state, vec![]);
+    active.enable_budget_tracking();
+
+    active.step_hours(24 * 14)?;
+    inert.step_hours(24 * 14)?;
+
+    let active_14d = active.full_state();
+    let inert_14d = inert.full_state();
+    assert!(
+        active_14d.tan_mg_n_per_l() > 0.35,
+        "fresh aquasoil should leach substantial TAN in 14 days, got {:.4} mg N/L",
+        active_14d.tan_mg_n_per_l()
+    );
+    assert!(
+        inert_14d.tan_mg_n_per_l() < 1e-9,
+        "inert sand must leach zero TAN, got {:.6}",
+        inert_14d.tan_mg_n_per_l()
+    );
+    assert!(
+        active_14d.substrate_layers[0].exchangeable_ammonia_mg_n_total < 20.0,
+        "finite exchangeable NH4+ pool must deplete as it leaches"
+    );
+    assert!(
+        (active_14d.total_nitrogen() - initial_n).abs() < 1e-9,
+        "total nitrogen must be conserved exactly during leaching"
+    );
+    assert!(
+        (charge_balance_meq(active_14d) - initial_charge).abs() < 1e-9,
+        "closed-system alkalinity charge balance must be conserved exactly during leaching"
+    );
+
+    // Run another 30 days: leaching rate must taper toward two-pool equilibrium.
+    let tan_14d = active_14d.water.ammonia_total_mg_n_total;
+    active.step_hours(24 * 30)?;
+    let tan_44d = active.full_state().water.ammonia_total_mg_n_total;
+    let first_14d_gain = tan_14d;
+    let next_30d_gain = tan_44d - tan_14d;
+    assert!(
+        next_30d_gain < first_14d_gain,
+        "finite aquasoil leaching must taper over time: first_14d={first_14d_gain:.3}, next_30d={next_30d_gain:.3}"
+    );
+    assert!(
+        (active.full_state().total_nitrogen() - initial_n).abs() < 1e-9,
+        "total nitrogen must stay conserved at day 44"
+    );
+    assert!(
+        (charge_balance_meq(active.full_state()) - initial_charge).abs() < 1e-9,
+        "charge balance must stay conserved at day 44"
+    );
+    Ok(())
+}
+
+#[test]
+fn active_substrate_cec_buffers_ammonia_spike_and_desorbs_after_water_change(
+) -> Result<(), SimError> {
+    let mut active_state =
+        abiotic_substrate_tank(SimSeed(9202), SubstrateKind::ActivePlanted, 0.9, 0.0);
+    let mut inert_state = abiotic_substrate_tank(SimSeed(9202), SubstrateKind::InertSand, 0.1, 0.0);
+
+    let vol = active_state.water_volume_l();
+    active_state.water.ammonia_total_mg_n_total = 5.0 * vol;
+    inert_state.water.ammonia_total_mg_n_total = 5.0 * vol;
+
+    let mut clean = SourceWaterProfile::zero();
+    clean.temperature_c = 24.0;
+    clean.alkalinity_meq_per_l = 1.5;
+    clean.dic_mg_c_per_l = 20.0;
+    active_state
+        .source_water_catalog
+        .insert("clean".into(), clean.clone());
+    inert_state
+        .source_water_catalog
+        .insert("clean".into(), clean);
+
+    let initial_n = active_state.total_nitrogen();
+    let initial_charge = charge_balance_meq(&active_state);
+
+    let mut active = Engine::from_parts(active_state, vec![]);
+    let mut inert = Engine::from_parts(inert_state, vec![]);
+
+    active.step_hours(24 * 10)?;
+    inert.step_hours(24 * 10)?;
+
+    let active_sorbed = active.full_state().substrate_layers[0].exchangeable_ammonia_mg_n_total;
+    let inert_sorbed = inert.full_state().substrate_layers[0].exchangeable_ammonia_mg_n_total;
+    assert!(
+        active_sorbed > inert_sorbed * 4.0,
+        "high-CEC active substrate must adsorb far more NH4+ than inert sand: active={active_sorbed:.3}, inert={inert_sorbed:.3}"
+    );
+    assert!(
+        active.full_state().tan_mg_n_per_l() < inert.full_state().tan_mg_n_per_l(),
+        "CEC adsorption must buffer peak water TAN"
+    );
+    assert!(
+        (active.full_state().total_nitrogen() - initial_n).abs() < 1e-9,
+        "adsorption must conserve total N"
+    );
+    assert!(
+        (charge_balance_meq(active.full_state()) - initial_charge).abs() < 1e-9,
+        "NH4+ <-> H+ adsorption must conserve alkalinity charge balance"
+    );
+
+    // Flush water TAN via 90% clean water change; sorbed NH4+ must now desorb back.
+    active.apply_action(PlayerAction::WaterChangePercent {
+        percent: 90.0,
+        source_profile_id: "clean".into(),
+    })?;
+    active.step_hours(1)?;
+    let tan_right_after_wc = active.full_state().water.ammonia_total_mg_n_total;
+    let sorbed_right_after_wc =
+        active.full_state().substrate_layers[0].exchangeable_ammonia_mg_n_total;
+
+    active.step_hours(24 * 7)?;
+    assert!(
+        active.full_state().water.ammonia_total_mg_n_total > tan_right_after_wc,
+        "buffered NH4+ must desorb back into low-TAN water after water change"
+    );
+    assert!(
+        active.full_state().substrate_layers[0].exchangeable_ammonia_mg_n_total
+            < sorbed_right_after_wc,
+        "sorbed pool must decrease during post-change desorption"
+    );
+    Ok(())
+}
+
+#[test]
+fn aquasoil_leaching_followed_by_nitrification_causes_net_alkalinity_acidification(
+) -> Result<(), SimError> {
+    let mut active_state =
+        abiotic_substrate_tank(SimSeed(9203), SubstrateKind::ActivePlanted, 0.9, 30.0);
+    let mut inert_state = abiotic_substrate_tank(SimSeed(9203), SubstrateKind::InertSand, 0.1, 0.0);
+
+    for state in [&mut active_state, &mut inert_state] {
+        state.microbe.ammonia_oxidizer_biomass_g = 0.25;
+        state.microbe.nitrite_oxidizer_biomass_g = 0.25;
+        state.filter_state.biofilter_maturity_index = 1.0;
+        state.hardware.aeration.enabled = true;
+        state.hardware.aeration.intensity = 0.8;
+        state.process_params.reaeration_kla_base = 0.5;
+        state.process_params.aeration_kla_boost = 1.0;
+    }
+
+    let mut active = Engine::from_parts(active_state, vec![]);
+    let mut inert = Engine::from_parts(inert_state, vec![]);
+
+    active.step_hours(24 * 14)?;
+    inert.step_hours(24 * 14)?;
+
+    assert!(
+        active.full_state().water.nitrate_mg_n_total
+            > inert.full_state().water.nitrate_mg_n_total + 10.0,
+        "leached aquasoil NH4+ must nitrify to nitrate"
+    );
+    assert!(
+        active.full_state().water.alkalinity_meq_total
+            < inert.full_state().water.alkalinity_meq_total - 0.5,
+        "net leaching (+1 meq/mmol) + nitrification (-2 meq/mmol) must consume alkalinity: active={:.3}, inert={:.3}",
+        active.full_state().water.alkalinity_meq_total,
+        inert.full_state().water.alkalinity_meq_total
+    );
+    Ok(())
+}

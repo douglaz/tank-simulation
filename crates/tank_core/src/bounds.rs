@@ -366,6 +366,11 @@ pub(crate) fn validate_state_bounds(state: &TankState) -> Result<(), SimError> {
             MASS_MG,
         )?;
         check_range(
+            "substrate.exchangeable_ammonia_mg_n_total",
+            layer.exchangeable_ammonia_mg_n_total,
+            MASS_MG,
+        )?;
+        check_range(
             "substrate.colonizable_area_factor",
             layer.colonizable_area_factor,
             0.0..=10_000.0,
@@ -444,6 +449,9 @@ process_bounds! {
     denitrification_pore_water_mixing_factor: FRACTION,
     denitrification_activity_maturation_days: 0.0..=3660.0,
     rol_rate_cm_per_g: 0.0..=10_000.0,
+    substrate_cec_exchange_rate_per_hour: 0.0..=0.5,
+    substrate_cec_nh4_partition_l_per_l: 0.0..=50.0,
+    substrate_cec_max_mg_n_per_l: 0.0..=5_000.0,
     nitrifier_base_density_g_per_cm2: 0.0..=1.0,
     o2_per_mg_n_nitrified: 0.0..=10.0,
     alkalinity_meq_per_mg_n_nitrified: 0.0..=10.0,

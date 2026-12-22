@@ -191,6 +191,29 @@ fn migrate_schema_19_to_20(value: &mut Value) -> Result<(), SimError> {
     process_params
         .entry("plant_bicarbonate_efficiency_root_rosette")
         .or_insert_with(|| Value::from(default_process.plant_bicarbonate_efficiency_root_rosette));
+    process_params
+        .entry("substrate_cec_exchange_rate_per_hour")
+        .or_insert_with(|| Value::from(default_process.substrate_cec_exchange_rate_per_hour));
+    process_params
+        .entry("substrate_cec_nh4_partition_l_per_l")
+        .or_insert_with(|| Value::from(default_process.substrate_cec_nh4_partition_l_per_l));
+    process_params
+        .entry("substrate_cec_max_mg_n_per_l")
+        .or_insert_with(|| Value::from(default_process.substrate_cec_max_mg_n_per_l));
+
+    // Migrated schema 19 substrate layers default to zero exchangeable NH4+
+    // so existing established tanks do not incur a surprise fresh-soil spike.
+    if let Some(layers) = value
+        .pointer_mut("/state/substrate_layers")
+        .and_then(Value::as_array_mut)
+    {
+        for layer in layers {
+            if let Some(obj) = layer.as_object_mut() {
+                obj.entry("exchangeable_ammonia_mg_n_total")
+                    .or_insert_with(|| Value::from(0.0));
+            }
+        }
+    }
 
     let default_shrimp = crate::ShrimpRuntimeParams::default();
     if let Some(shrimp_params) = value

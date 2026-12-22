@@ -809,6 +809,7 @@ fn build_substrate_layers(
             depth_cm: sub_preset.depth_cm,
             nutrient_store_mg_n_total: sub_preset.nutrient_charge_mg_n_total,
             nutrient_store_mg_p_total: sub_preset.nutrient_charge_mg_p_total,
+            exchangeable_ammonia_mg_n_total: sub_preset.exchangeable_ammonia_mg_n_total,
             cation_exchange_capacity_index: sub_preset.cation_exchange_capacity_index,
             detritus_trapping_index: sub_preset.detritus_trapping_index,
             colonizable_area_factor: sub_preset.colonizable_area_factor,

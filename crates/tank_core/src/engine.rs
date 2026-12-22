@@ -571,6 +571,26 @@ impl Engine {
         };
         let light_on = light_fraction > 0.0;
 
+        // Step 5b: reversible substrate CEC ammonium exchange and finite
+        // initial aquasoil leaching (strictly N- and charge-conserving).
+        self.maybe_record_stage(
+            &mut ctx,
+            "system:substrate_cec_exchange",
+            |engine, stage_trace| {
+                let output = systems::substrate::step_substrate_cec_exchange(&mut engine.state);
+                stage_trace.metric_with_unit(
+                    "substrate.cec_net_desorbed_mg_n",
+                    output.net_desorbed_mg_n,
+                    BudgetMetricUnit::Milligrams,
+                );
+                stage_trace.metric_with_unit(
+                    "water.alkalinity_meq.delta",
+                    output.alkalinity_delta_meq,
+                    BudgetMetricUnit::MilliEquivalents,
+                );
+            },
+        );
+
         // Step 6-8: nitrogen cycle phase (feed leaching, detritus breakdown,
         // mineralization, nitrification, guild growth/decay).
         // This runs between light-state resolution and chemistry/DO/event phases.

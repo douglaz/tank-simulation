@@ -177,6 +177,19 @@ pub struct ProcessParams {
     /// 0.15 cm/g is a moderate default for mixed planted-tank rosettes.
     pub rol_rate_cm_per_g: f64,
 
+    // -- Substrate CEC / ammonium exchange --
+    /// First-order hourly rate constant (h⁻¹) for ammonium exchange between
+    /// substrate CEC sites and the overlying water column.
+    /// Default 0.004 h⁻¹ corresponds to an ~10.4-day e-folding timescale.
+    pub substrate_cec_exchange_rate_per_hour: f64,
+    /// Dimensionless linear ammonium partition coefficient (`L water / L substrate`
+    /// at `cation_exchange_capacity_index = 1.0`) relating equilibrium sorbed
+    /// NH₄⁺ to water-column TAN (Rosenfeld 1979; Okamura & Wada 1984).
+    pub substrate_cec_nh4_partition_l_per_l: f64,
+    /// Maximum exchangeable ammonium sorption capacity (`mg N / L substrate`
+    /// at `cation_exchange_capacity_index = 1.0`).
+    pub substrate_cec_max_mg_n_per_l: f64,
+
     // -- Biofilter carrying capacity --
     /// Base nitrifier density (g biomass / cm² colonizable area).
     /// Multiplied by habitat area, flow, and oxygen exposure to compute
@@ -383,6 +396,10 @@ impl Default for ProcessParams {
                 crate::types::process::default_denitrification_activity_maturation_days(),
 
             rol_rate_cm_per_g: crate::types::process::default_rol_rate_cm_per_g(),
+
+            substrate_cec_exchange_rate_per_hour: 0.004,
+            substrate_cec_nh4_partition_l_per_l: 2.5,
+            substrate_cec_max_mg_n_per_l: 200.0,
 
             nitrifier_base_density_g_per_cm2: default_nitrifier_base_density_g_per_cm2(),
 

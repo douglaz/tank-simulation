@@ -8,6 +8,7 @@ low_oxygen_tendency_index = 0.4
 grazing_surface_index = 0.6
 nutrient_charge_mg_n_total = 60.0
 nutrient_charge_mg_p_total = 18.0
+exchangeable_ammonia_mg_n_total = 30.0
 
 [provenance]
 source_title = "Starter preset pack"
@@ -31,3 +32,13 @@ Scales footprint into colonizable area for biofilm/periphyton carrying \
 capacity. 0.8 places active planted soil above inert gravel but below coarse \
 porous media: rooted granules offer substantial attachment area without the \
 extreme void space of dedicated biomedia."""
+
+[param_meta.exchangeable_ammonia_mg_n_total]
+unit = "mg N"
+source = "Okamura & Wada (1984), Journal of Soil Science 35(3):387–396, doi:10.1111/j.1365-2389.1984.tb00295.x; aquasoil startup leaching heuristic"
+confidence = "heuristic"
+valid_range = [0.0, 120.0]
+notes = """\
+Initial finite exchangeable NH4+ pool held on fresh active planted aquasoil \
+CEC sites. Desorbs into low-TAN water over the first 2–4 weeks with \
+mass- and charge-conserving stoichiometry and tapers to zero once depleted."""

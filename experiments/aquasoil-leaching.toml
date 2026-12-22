@@ -1,0 +1,46 @@
+version = 1
+scenario = "nano_cycle"
+seeds = [42, 7, 1001]
+duration_days = 45
+sample_every_hours = 24
+
+[parameters]
+substrate_preset = "active_planted"
+source_water_profile_id = "soft_acidic"
+initial_adult_shrimp_count = 0
+aeration_enabled = true
+
+[[studies]]
+name = "substrate_leaching_and_buffering"
+kind = "grid"
+mode = "full"
+variables.substrate_preset = ["inert_sand", "inert_gravel", "active_planted", "active_planted_with_coarse_porous"]
+variables.source_water_profile_id = ["soft_acidic", "hard_shrimp"]
+
+[[studies]]
+name = "cec_sensitivity"
+kind = "sensitivity"
+parameters = [
+  "substrate_cec_exchange_rate_per_hour",
+  "substrate_cec_nh4_partition_l_per_l",
+]
+percent = [-50.0, 50.0]
+
+[[metrics]]
+metric = "peak_tan_mg_n_per_l"
+
+[[metrics]]
+metric = "peak_nitrite_mg_n_per_l"
+
+[[metrics]]
+metric = "final_nitrate_mg_n_per_l"
+
+[[metrics]]
+metric = "final_alkalinity_meq_per_l"
+
+[[metrics]]
+metric = "ph_range"
+
+[[metrics]]
+metric = "max_budget_residual_mg"
+expected = [0.0, 0.000001]

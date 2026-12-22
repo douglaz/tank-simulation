@@ -321,7 +321,7 @@ pub struct BudgetComponent {
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct BudgetSnapshot {
     pub totals: BudgetTotals,
-    pub nitrogen_components: [BudgetComponent; 20],
+    pub nitrogen_components: [BudgetComponent; 21],
     pub phosphorus_components: [BudgetComponent; 16],
     pub carbon_components: [BudgetComponent; 16],
 }
@@ -586,12 +586,17 @@ pub fn total_phosphorus_mg(state: &TankState) -> f64 {
 /// When adding a new explicit nitrogen-bearing field, update this function in
 /// the same change. If the field uses a non-standard name, also extend the
 /// budget-path discovery rules used by the coverage test.
-pub fn nitrogen_budget_components(state: &TankState) -> [BudgetComponent; 20] {
+pub fn nitrogen_budget_components(state: &TankState) -> [BudgetComponent; 21] {
     let n_to_c_ratio = MICROBE_N_TO_C_RATIO;
     let substrate_n_mg: f64 = state
         .substrate_layers
         .iter()
         .map(|layer| layer.nutrient_store_mg_n_total)
+        .sum();
+    let substrate_exchangeable_nh4_mg: f64 = state
+        .substrate_layers
+        .iter()
+        .map(|layer| layer.exchangeable_ammonia_mg_n_total)
         .sum();
     let plant_n_mg: f64 = state
         .plant_guilds
@@ -619,6 +624,10 @@ pub fn nitrogen_budget_components(state: &TankState) -> [BudgetComponent; 20] {
         BudgetComponent {
             label: "substrate_layers[*].nutrient_store_mg_n_total",
             amount_mg: substrate_n_mg,
+        },
+        BudgetComponent {
+            label: "substrate_layers[*].exchangeable_ammonia_mg_n_total",
+            amount_mg: substrate_exchangeable_nh4_mg,
         },
         BudgetComponent {
             label: "plant_guilds[*].biomass_g",

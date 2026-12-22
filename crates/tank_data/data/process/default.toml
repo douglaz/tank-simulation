@@ -104,6 +104,11 @@ denitrification_activity_maturation_days = 60.0     # days for denitrifier commu
 #   bonus = depth × (1 - exp(-(active_root_biomass × rol_rate) / depth))
 rol_rate_cm_per_g = 0.15
 
+# Substrate CEC / ammonium exchange
+substrate_cec_exchange_rate_per_hour = 0.004
+substrate_cec_nh4_partition_l_per_l = 2.5
+substrate_cec_max_mg_n_per_l = 200.0
+
 # Stoichiometric constants
 o2_per_mg_n_nitrified = 4.57
 alkalinity_meq_per_mg_n_nitrified = 0.1427857499821518 # 2 / 14.007
@@ -479,6 +484,36 @@ notes = """\
 Relative efficiency of HCO3- access versus free CO2(aq) for root-feeding rosette \
 macrophytes. Basal rosettes rely predominantly on free CO2(aq) with minimal \
 foliar bicarbonate uptake. 0.04 is a guild-level heuristic."""
+
+[param_meta.substrate_cec_exchange_rate_per_hour]
+unit = "per hour"
+source = "Aquasoil leaching and sediment ammonium equilibration kinetic heuristic"
+confidence = "heuristic"
+valid_range = [0.001, 0.02]
+notes = """\
+First-order hourly exchange rate between substrate CEC sites and overlying water \
+TAN. 0.004 h^-1 gives an ~10.4-day e-folding timescale (~7.2-day half-life), \
+reproducing multi-week initial aquasoil NH4+ release and multi-day buffering."""
+
+[param_meta.substrate_cec_nh4_partition_l_per_l]
+unit = "L water / L substrate"
+source = "Rosenfeld (1979), Limnology and Oceanography 24(2):356–364, doi:10.4319/lo.1979.24.2.0356; Okamura & Wada (1984), Journal of Soil Science 35(3):387–396, doi:10.1111/j.1365-2389.1984.tb00295.x; scalar heuristic"
+confidence = "heuristic"
+valid_range = [0.5, 10.0]
+notes = """\
+Linear equilibrium partition coefficient relating sorbed exchangeable NH4+ \
+(mg N / L bulk substrate) to water-column TAN (mg N / L) at CEC index 1.0. \
+Rosenfeld (1979) reports dimensionless linear sorption K ~ 1–3 for organic \
+sediments; 2.5 is a mid-range heuristic for active volcanic aquasoils."""
+
+[param_meta.substrate_cec_max_mg_n_per_l]
+unit = "mg N / L substrate"
+source = "Okamura & Wada (1984), Journal of Soil Science 35(3):387–396, doi:10.1111/j.1365-2389.1984.tb00295.x; site capacity heuristic"
+confidence = "heuristic"
+valid_range = [50.0, 1000.0]
+notes = """\
+Maximum exchangeable ammonium capacity per liter of bulk substrate at CEC \
+index 1.0 (~14 meq NH4+/L substrate). Caps sorption under extreme TAN spikes."""
 
 # ── Algae/periphyton growth rate maxima ──────────────────────────────
 [param_meta.algae_max_growth_rate_per_day]

@@ -73,6 +73,11 @@ pub struct SubstrateLayerState {
     pub depth_cm: f64,
     pub nutrient_store_mg_n_total: f64,
     pub nutrient_store_mg_p_total: f64,
+    /// Finite exchangeable ammonium reservoir (mg N) held on substrate cation
+    /// exchange sites. Active volcanic aquasoils start with an initial charge
+    /// that leaches into low-TAN water and reversibly buffers TAN spikes via
+    /// proton-ammonium exchange (Okamura & Wada 1984; Rosenfeld 1979).
+    pub exchangeable_ammonia_mg_n_total: f64,
     pub cation_exchange_capacity_index: f64,
     pub detritus_trapping_index: f64,
     /// Serialized source-of-truth multiplier for interstitial colonizable
@@ -355,6 +360,7 @@ impl Default for SubstrateLayerState {
             depth_cm,
             nutrient_store_mg_n_total: 0.0,
             nutrient_store_mg_p_total: 0.0,
+            exchangeable_ammonia_mg_n_total: 0.0,
             cation_exchange_capacity_index: 0.1,
             detritus_trapping_index: 0.3,
             colonizable_area_factor: 0.0,
