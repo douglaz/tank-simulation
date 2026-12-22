@@ -70,6 +70,7 @@ fn dump_trace_artifact(label: &str, engine: &Engine) -> Option<std::path::PathBu
         sink.emit_tick(tick).ok()?;
     }
     let (_, path) = file.keep().ok()?;
+    eprintln!("trace for '{label}': {}", path.display());
     Some(path)
 }
 
