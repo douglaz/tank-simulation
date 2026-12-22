@@ -50,7 +50,7 @@ nitrite observation appears. Three effects explain the order.
    substrate and then grow more slowly than saturated AOB. Nitrite
    saturates the NOB response without inhibiting it. Inhibition would
    further retard removal. There is no explicit immigration or lag timer.
-3. **Area and temperature in this proxy do not create a six-week delay.** Growth
+3. **Under the fixed proxy settings, oxidation starts within days.** Growth
    scales with free capacity. The capacity uses 0.00025 g/cm² times
    area weighted by oxygen and flow exposure across habitats, including
    2,000 cm² of filter media and the 2,304 cm² gravel layer before
