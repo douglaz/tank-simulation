@@ -79,7 +79,7 @@ fn sides_start_identical_and_step_in_lockstep() {
 
     run(&mut comparison, 30);
     native.step_hours(34).unwrap();
-    let native = SaveFile::from_engine(&native).to_json().unwrap();
+    let native = SaveFile::from_engine(&native).unwrap().to_json().unwrap();
     assert_eq!(save(&comparison, 0), native);
     assert_eq!(save(&comparison, 1), native);
 }
@@ -126,7 +126,7 @@ fn rules_follow_one_off_actions_in_list_order() {
     native.step_hours(1).unwrap();
     assert_eq!(
         save(&comparison, 1),
-        SaveFile::from_engine(&native).to_json().unwrap()
+        SaveFile::from_engine(&native).unwrap().to_json().unwrap()
     );
     let markers: Vec<_> = comparison.sides()[1]
         .markers()

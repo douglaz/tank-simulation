@@ -686,7 +686,7 @@ fn queued_additions_and_feed_respect_stage_and_pool_limits() {
     engine
         .apply_action(PlayerAction::Feed { grams: 60.0 })
         .unwrap();
-    let save = tank_core::SaveFile::from_engine(&engine);
+    let save = tank_core::SaveFile::from_engine(&engine).unwrap();
     assert_eq!(
         save.into_engine().unwrap().queued_actions(),
         engine.queued_actions()
@@ -708,6 +708,7 @@ fn clock_limit_preserves_state_and_final_hour_reloads() {
         Err(SimError::ClockExhausted)
     );
     let save = tank_core::SaveFile::from_engine(&engine)
+        .unwrap()
         .to_json_pretty()
         .unwrap();
     let restored = tank_core::SaveFile::from_json(&save)
@@ -781,6 +782,7 @@ fn sustained_cold_stress_survives_a_midday_save() {
     engine.step_hours(12).unwrap();
     assert!(engine.full_state().animal.hourly_cold_stress_accum > 0.0);
     let save = tank_core::SaveFile::from_engine(&engine)
+        .unwrap()
         .to_json_pretty()
         .unwrap();
     let mut restored = tank_core::SaveFile::from_json(&save)

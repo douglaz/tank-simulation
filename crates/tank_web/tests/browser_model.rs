@@ -85,7 +85,7 @@ fn sliced_steps_match_native_after_reloading_queued_care() {
     assert_eq!(tank.remaining(), 0);
     assert_eq!(
         tank.save().unwrap(),
-        SaveFile::from_engine(&native).to_json().unwrap()
+        SaveFile::from_engine(&native).unwrap().to_json().unwrap()
     );
 }
 
@@ -98,7 +98,7 @@ fn browser_keeps_more_than_64_pending_actions() {
     for _ in 0..65 {
         native.apply_action(action.clone()).unwrap();
     }
-    let save = SaveFile::from_engine(&native);
+    let save = SaveFile::from_engine(&native).unwrap();
     let mut tank = Tank::load(&save.to_json_pretty().unwrap()).unwrap();
     assert_eq!(tank.save().unwrap(), save.to_json().unwrap());
     let extra = PlayerAction::ChangePhotoperiod { hours: 9.0 };
@@ -106,14 +106,14 @@ fn browser_keeps_more_than_64_pending_actions() {
     native.apply_action(extra).unwrap();
     assert_eq!(
         tank.save().unwrap(),
-        SaveFile::from_engine(&native).to_json().unwrap()
+        SaveFile::from_engine(&native).unwrap().to_json().unwrap()
     );
     tank.schedule(1).unwrap();
     tank.advance_slice(|| true).unwrap();
     native.step_hours(1).unwrap();
     assert_eq!(
         tank.save().unwrap(),
-        SaveFile::from_engine(&native).to_json().unwrap()
+        SaveFile::from_engine(&native).unwrap().to_json().unwrap()
     );
 }
 

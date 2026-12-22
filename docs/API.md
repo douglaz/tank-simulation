@@ -74,6 +74,10 @@ exposures, negative bicarbonate, and negative per-habitat algae or decomposer
 biomass. Errors name the offending field. Stale derived values within their
 storage ranges are still rebuilt.
 
+New engines apply the hourly state bounds before the first save. Rust callers
+of `SaveFile::from_engine` receive an error if state or queued actions supplied
+to the engine would prevent the resulting save from loading.
+
 Saves record hourly cold stress, stage molt timers, RNG state and queued
 actions. The loader validates queued actions in order against the same limits
 as live submission. An invalid action causes the whole load to fail with the

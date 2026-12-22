@@ -1,10 +1,7 @@
 use std::collections::VecDeque;
 
 use crate::{
-    invariants::{
-        enforce_mutable_invariants, validate_configuration, validate_mutable_state,
-        MAX_ORGANIC_GRAMS,
-    },
+    invariants::{enforce_mutable_invariants, validate_configuration, MAX_ORGANIC_GRAMS},
     rng::SimSeed,
     systems,
     tracing::{PoolSnapshot, SimTracer, SystemTraceEntry, TickTraceBuilder, Verbosity},
@@ -321,7 +318,7 @@ impl Engine {
     pub fn from_parts(state: TankState, queued_actions: Vec<PlayerAction>) -> Self {
         let mut engine = Self::from_initialized_state(state, queued_actions);
         // Preserve invalid input for the boundary check on advance.
-        if engine.configuration.is_ok() && validate_mutable_state(&engine.state).is_ok() {
+        if engine.enforce_boundary_invariants().is_ok() {
             engine.state.refresh_habitat_registry();
             systems::substrate::step_substrate_zones(&mut engine.state);
             engine.state.refresh_habitat_registry();
@@ -377,6 +374,23 @@ impl Engine {
 
     pub fn queued_actions(&self) -> Vec<PlayerAction> {
         self.queued_actions.iter().cloned().collect()
+    }
+
+    pub(crate) fn validate_save_inputs(&self) -> Result<(), SimError> {
+        self.configuration.as_ref().map_err(Clone::clone)?;
+        if !self.queued_actions.is_empty() {
+            self.check_action_clock()?;
+            self.pending.as_ref().map_err(Clone::clone)?;
+        }
+        Ok(())
+    }
+
+    fn check_action_clock(&self) -> Result<(), SimError> {
+        let clock = &self.state.environment;
+        if clock.day == MAX_SIMULATION_DAY && clock.hour_of_day == 23 {
+            return Err(SimError::ClockExhausted);
+        }
+        Ok(())
     }
 
     pub fn enable_budget_tracking(&mut self) {
@@ -1359,10 +1373,7 @@ impl Engine {
 
 impl SimulationEngine for Engine {
     fn apply_action(&mut self, action: PlayerAction) -> Result<(), SimError> {
-        let clock = &self.state.environment;
-        if clock.day == MAX_SIMULATION_DAY && clock.hour_of_day == 23 {
-            return Err(SimError::ClockExhausted);
-        }
+        self.check_action_clock()?;
         let projected = self
             .pending
             .as_ref()

@@ -91,7 +91,7 @@ impl Tank {
     }
 
     pub fn save(&self) -> Result<String, SimError> {
-        SaveFile::from_engine(&self.engine).to_json()
+        SaveFile::from_engine(&self.engine)?.to_json()
     }
 
     pub fn queue(&mut self, action: PlayerAction) -> Result<(), String> {

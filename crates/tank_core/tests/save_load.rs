@@ -7,6 +7,60 @@ use tank_core::{
 };
 
 #[test]
+fn new_engine_save_loads_before_first_hour() -> Result<(), SimError> {
+    let mut state = TankState::new(SimSeed(42));
+    state.substrate_layers[0].depth_cm = 0.0;
+    state.substrate_layers[0].detritus_trapping_index = 1.01;
+    state.filter_state.clogging_index = -0.01;
+    state.animal.spawn_progress_accum = -1.01;
+    state.animal.adult.maturation_accum = f64::from(state.animal.adult.count) + 1.0;
+    let queued = vec![PlayerAction::Feed { grams: 0.2 }];
+    let engine = Engine::from_parts(state, queued.clone());
+
+    let json = SaveFile::from_engine(&engine)?.to_json()?;
+    let restored = SaveFile::load_engine_json(&json)?;
+
+    let state = restored.full_state();
+    assert_eq!(state.environment.hour_of_day, 0);
+    assert_eq!(state.substrate_layers[0].detritus_trapping_index, 1.0);
+    assert_eq!(state.substrate_layers[0].o2_penetration_depth_cm, 0.0);
+    assert_eq!(state.filter_state.clogging_index, 0.0);
+    assert_eq!(state.animal.spawn_progress_accum, -1.0);
+    assert_eq!(
+        state.animal.adult.maturation_accum,
+        f64::from(state.animal.adult.count)
+    );
+    assert_eq!(restored.queued_actions(), queued);
+    Ok(())
+}
+
+#[test]
+fn engine_save_rejects_inputs_that_cannot_resume() {
+    let state = TankState::new(SimSeed(42));
+    let actions = vec![
+        PlayerAction::RemoveShrimp { count: 25 },
+        PlayerAction::AddShrimp { count: 25 },
+    ];
+    let engine = Engine::from_parts(state.clone(), actions);
+    assert!(matches!(
+        SaveFile::from_engine(&engine),
+        Err(SimError::ShrimpRemovalExceedsAvailable { .. })
+    ));
+
+    let mut state = state;
+    state.water.dissolved_inorganic_carbon_mg_c_total = 5.0e14;
+    state.water.alkalinity_meq_total = 4.0e13;
+    let engine = Engine::from_parts(state, vec![]);
+    assert!(matches!(
+        SaveFile::from_engine(&engine),
+        Err(SimError::InvariantViolation {
+            field: "water.bicarbonate_mg_total",
+            ..
+        })
+    ));
+}
+
+#[test]
 fn save_load_roundtrip() -> Result<(), tank_core::SimError> {
     let mut engine = Engine::new(SimSeed(42));
     engine.apply_action(PlayerAction::Feed { grams: 1.25 })?;
@@ -16,14 +70,14 @@ fn save_load_roundtrip() -> Result<(), tank_core::SimError> {
         intensity_index: 0.6,
     })?;
 
-    let save = SaveFile::from_engine(&engine);
+    let save = SaveFile::from_engine(&engine)?;
     let json = save.to_json_pretty()?;
     let restored = SaveFile::from_json(&json)?;
     let restored_engine = restored.into_engine()?;
 
     assert_eq!(
         json,
-        SaveFile::from_engine(&restored_engine).to_json_pretty()?
+        SaveFile::from_engine(&restored_engine)?.to_json_pretty()?
     );
 
     Ok(())
@@ -123,7 +177,7 @@ fn save_load_with_source_water_catalog() -> Result<(), tank_core::SimError> {
     let mut engine = Engine::from_parts(state, vec![]);
     engine.step_hours(1)?;
 
-    let save = SaveFile::from_engine(&engine);
+    let save = SaveFile::from_engine(&engine)?;
     let json = save.to_json_pretty()?;
     let restored = SaveFile::from_json(&json)?;
     let restored_engine = restored.into_engine()?;
@@ -142,7 +196,7 @@ fn save_load_resume_determinism() -> Result<(), tank_core::SimError> {
     let mut engine_split = Engine::new(SimSeed(77));
     engine_split.step_hours(240)?;
 
-    let save = SaveFile::from_engine(&engine_split);
+    let save = SaveFile::from_engine(&engine_split)?;
     let json = save.to_json_pretty()?;
     let restored = SaveFile::from_json(&json)?;
     let mut engine_resumed = restored.into_engine()?;
@@ -181,7 +235,7 @@ fn save_load_with_active_cycle_state() -> Result<(), tank_core::SimError> {
     engine.step_hours(48)?;
 
     // Save, load, continue — compare with uninterrupted
-    let save = SaveFile::from_engine(&engine);
+    let save = SaveFile::from_engine(&engine)?;
     let json = save.to_json_pretty()?;
     let restored = SaveFile::from_json(&json)?;
     let mut resumed = restored.into_engine()?;
@@ -201,7 +255,7 @@ fn save_load_with_active_cycle_state() -> Result<(), tank_core::SimError> {
 
 #[test]
 fn schema_18_is_too_old() {
-    let mut save = SaveFile::from_engine(&Engine::new(SimSeed(42)));
+    let mut save = SaveFile::from_engine(&Engine::new(SimSeed(42))).unwrap();
     save.schema_version = 18;
     let error = SaveFile::from_json(&save.to_json().unwrap()).unwrap_err();
 
@@ -219,7 +273,7 @@ fn schema_18_is_too_old() {
 
 #[test]
 fn future_schema_is_too_new() {
-    let mut save = SaveFile::from_engine(&Engine::new(SimSeed(42)));
+    let mut save = SaveFile::from_engine(&Engine::new(SimSeed(42))).unwrap();
     save.schema_version = SCHEMA_VERSION + 1;
     let error = SaveFile::from_json(&save.to_json().unwrap()).unwrap_err();
 
@@ -724,7 +778,8 @@ fn malformed_current_save_with_out_of_range_death_biomass_fraction_is_rejected(
 
 #[test]
 fn load_rejects_out_of_range_caches_before_rebuilding_them() {
-    let save = serde_json::to_value(SaveFile::from_engine(&Engine::new(SimSeed(42)))).unwrap();
+    let save =
+        serde_json::to_value(SaveFile::from_engine(&Engine::new(SimSeed(42))).unwrap()).unwrap();
     for (pointer, value, field) in [
         ("/state/water/ph", 20.0, "water.ph"),
         ("/state/water/ph", 5.49, "water.ph"),
@@ -877,7 +932,7 @@ fn current_schema_roundtrip_preserves_zero_stage_timer_for_newly_added_adults(
     assert!(engine.full_state().animal.adult.molt_timer_days.abs() < 1e-9);
     assert!(engine.full_state().animal.inter_molt_timer_days.abs() < 1e-9);
 
-    let json = SaveFile::from_engine(&engine).to_json_pretty()?;
+    let json = SaveFile::from_engine(&engine)?.to_json_pretty()?;
     let loaded = SaveFile::from_json(&json)?;
 
     assert!(loaded.state.animal.adult.molt_timer_days.abs() < 1e-9);
@@ -888,7 +943,8 @@ fn current_schema_roundtrip_preserves_zero_stage_timer_for_newly_added_adults(
 
 #[test]
 fn malformed_save_reports_the_field_path() {
-    let mut save = serde_json::to_value(SaveFile::from_engine(&Engine::new(SimSeed(42)))).unwrap();
+    let mut save =
+        serde_json::to_value(SaveFile::from_engine(&Engine::new(SimSeed(42))).unwrap()).unwrap();
     save["state"]["water"]["temperature_c"] = "hot".into();
     let error = SaveFile::from_value(save).unwrap_err();
     assert!(
@@ -896,7 +952,8 @@ fn malformed_save_reports_the_field_path() {
         "{error}"
     );
 
-    let mut save = serde_json::to_value(SaveFile::from_engine(&Engine::new(SimSeed(42)))).unwrap();
+    let mut save =
+        serde_json::to_value(SaveFile::from_engine(&Engine::new(SimSeed(42))).unwrap()).unwrap();
     save["state"]["animal"]
         .as_object_mut()
         .unwrap()
@@ -910,7 +967,8 @@ fn malformed_save_reports_the_field_path() {
 
 #[test]
 fn rng_position_past_32_bits_replays() {
-    let mut save = serde_json::to_value(SaveFile::from_engine(&Engine::new(SimSeed(42)))).unwrap();
+    let mut save =
+        serde_json::to_value(SaveFile::from_engine(&Engine::new(SimSeed(42))).unwrap()).unwrap();
     save["state"]["rng"]["draws"] = (u64::from(u32::MAX) + 12).into();
     let mut save = SaveFile::from_value(save).unwrap();
     // ChaCha8 reference output for seed 42 at word offset 8_589_934_614.
@@ -959,7 +1017,8 @@ fn save_rejects_shrimp_composition_that_can_overflow_inventory() {
 
 #[test]
 fn invalid_recorded_settings_and_source_chemistry_are_rejected() {
-    let save = serde_json::to_value(SaveFile::from_engine(&Engine::new(SimSeed(42)))).unwrap();
+    let save =
+        serde_json::to_value(SaveFile::from_engine(&Engine::new(SimSeed(42))).unwrap()).unwrap();
     for (pointer, value, field) in [
         (
             "/state/hardware/light/intensity_index",
@@ -994,7 +1053,8 @@ fn invalid_recorded_settings_and_source_chemistry_are_rejected() {
 
 #[test]
 fn excessive_queued_actions_name_the_action_and_limit() {
-    let mut save = serde_json::to_value(SaveFile::from_engine(&Engine::new(SimSeed(42)))).unwrap();
+    let mut save =
+        serde_json::to_value(SaveFile::from_engine(&Engine::new(SimSeed(42))).unwrap()).unwrap();
     for (action, name, limit) in [
         (
             serde_json::json!({"Feed": {"grams": 1e308}}),
@@ -1065,7 +1125,8 @@ fn resume_schema_19_with_pending_aeration() -> Result<(), SimError> {
 
 #[test]
 fn rejects_corrupt_pools_before_rebuilding_derived_state() {
-    let save = serde_json::to_value(SaveFile::from_engine(&Engine::new(SimSeed(42)))).unwrap();
+    let save =
+        serde_json::to_value(SaveFile::from_engine(&Engine::new(SimSeed(42))).unwrap()).unwrap();
     for (pointer, field) in [
         ("/state/water/bicarbonate_mg_total", "bicarbonate_mg_total"),
         (

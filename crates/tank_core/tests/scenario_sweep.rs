@@ -113,7 +113,10 @@ fn seeded_extreme_actions_preserve_chemistry_and_replay() {
 }
 
 fn reload(engine: &Engine) -> Engine {
-    let json = SaveFile::from_engine(engine).to_json_pretty().unwrap();
+    let json = SaveFile::from_engine(engine)
+        .unwrap()
+        .to_json_pretty()
+        .unwrap();
     SaveFile::load_engine_json(&json).unwrap()
 }
 
@@ -201,6 +204,7 @@ fn sweep(variants: usize, days: u32) -> usize {
                     .step_hours(1)
                     .unwrap_or_else(|err| panic!("{scenario} case {case} hour {hour}: {err}"));
                 SaveFile::from_engine(&engine)
+                    .unwrap()
                     .into_engine()
                     .unwrap_or_else(|err| {
                         panic!("{scenario} case {case} hour {hour} reload: {err}")

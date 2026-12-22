@@ -27,7 +27,7 @@ pub struct Tank {
 
 impl Tank {
     pub fn new(engine: Engine) -> Result<Self, ApiError> {
-        let save = SaveFile::from_engine(&engine);
+        let save = SaveFile::from_engine(&engine)?;
         let save_bytes = check_save_size(encode(&save)?.len())?;
         Ok(Self {
             engine,
@@ -41,7 +41,7 @@ impl Tank {
     }
 
     pub fn save_json(&self) -> Result<Vec<u8>, ApiError> {
-        encode(&SaveFile::from_engine(&self.engine))
+        encode(&SaveFile::from_engine(&self.engine)?)
     }
 
     pub fn apply_action(&mut self, action: PlayerAction) -> Result<(), ApiError> {
@@ -58,7 +58,7 @@ impl Tank {
 
     pub fn step_hours(&mut self, hours: u32) -> Result<(), ApiError> {
         self.save_bytes = self.engine.step_hours_checked(hours, |engine| {
-            check_save_size(encode(&SaveFile::from_engine(engine))?.len())
+            check_save_size(encode(&SaveFile::from_engine(engine)?)?.len())
         })?;
         self.has_pending_actions = false;
         Ok(())

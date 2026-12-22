@@ -1,3 +1,4 @@
+use crate::bounds::check_range;
 use crate::systems::chemistry::{CARBONATE_PH_MAX, CARBONATE_PH_MIN};
 use crate::types::{ShrimpRuntimeParams, SimError, TankState, MAX_SHRIMP};
 
@@ -72,11 +73,15 @@ pub(crate) fn enforce_mutable_invariants(state: &mut TankState) -> Result<(), Si
         plant.crowding_index = plant.crowding_index.clamp(0.0, 1.0);
         plant.habitat_index = plant.habitat_index.clamp(0.0, 1.0);
     }
+    let substrate_depth_cm = state.substrate_depth_cm();
     for layer in &mut state.substrate_layers {
         layer.cation_exchange_capacity_index = layer.cation_exchange_capacity_index.clamp(0.0, 1.0);
         layer.detritus_trapping_index = layer.detritus_trapping_index.clamp(0.0, 1.0);
         layer.low_oxygen_tendency_index = layer.low_oxygen_tendency_index.clamp(0.0, 1.0);
         layer.grazing_surface_index = layer.grazing_surface_index.clamp(0.0, 1.0);
+        if layer.has_computed_o2_penetration_depth() {
+            layer.o2_penetration_depth_cm = layer.o2_penetration_depth_cm.min(substrate_depth_cm);
+        }
     }
     for habitat in &mut state.habitat_registry {
         habitat.colonizable_area_cm2 = habitat.colonizable_area_cm2.max(0.0);
@@ -90,7 +95,7 @@ pub(crate) fn enforce_mutable_invariants(state: &mut TankState) -> Result<(), Si
         state.event_log.drain(0..keep_from);
     }
 
-    Ok(())
+    validate_storage_ranges(state)
 }
 
 pub(crate) fn validate_mutable_state(state: &TankState) -> Result<(), SimError> {
@@ -209,13 +214,23 @@ pub(crate) fn validate_mutable_state(state: &TankState) -> Result<(), SimError> 
             value: f64::from(state.animal.berried_females_count),
         });
     }
-    let egg_cohort_total = state.animal.egg_cohort_count_total();
-    if egg_cohort_total != state.animal.berried_females_count {
+    let egg_cohort_total: u64 = state
+        .animal
+        .egg_cohorts
+        .iter()
+        .map(|cohort| u64::from(cohort.count))
+        .sum();
+    if egg_cohort_total != u64::from(state.animal.berried_females_count) {
         return Err(SimError::InvariantViolation {
             field: "animal.egg_cohort_count_total",
-            value: f64::from(egg_cohort_total),
+            value: egg_cohort_total as f64,
         });
     }
+    check_range(
+        "animal.inter_molt_timer_days",
+        state.animal.inter_molt_timer_days,
+        f64::MIN..=f64::MAX,
+    )?;
 
     crate::bounds::validate_state_bounds(state)
 }
@@ -223,8 +238,6 @@ pub(crate) fn validate_mutable_state(state: &TankState) -> Result<(), SimError> 
 // Check stored projections before load can rebuild them, and before boundary
 // enforcement can clamp an out-of-range index.
 pub(crate) fn validate_storage_ranges(state: &TankState) -> Result<(), SimError> {
-    use crate::bounds::check_range;
-
     check_range(
         "water.ph",
         state.water.ph,

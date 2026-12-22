@@ -3,6 +3,10 @@ use serde_json::Value;
 
 use crate::{
     engine::{Engine, SimulationEngine},
+    invariants::{
+        enforce_mutable_invariants, validate_invariants, validate_mutable_state,
+        validate_storage_ranges,
+    },
     types::{PlayerAction, SimError, TankState},
 };
 
@@ -30,8 +34,19 @@ impl SaveFile {
         }
     }
 
-    pub fn from_engine(engine: &Engine) -> Self {
-        Self::new(engine.full_state().clone(), engine.queued_actions())
+    /// Capture a save that can be loaded, including engines assembled from caller-supplied parts.
+    pub fn from_engine(engine: &Engine) -> Result<Self, SimError> {
+        engine.validate_save_inputs()?;
+        validate_mutable_state(engine.full_state())?;
+        let save = Self::new(engine.full_state().clone(), engine.queued_actions());
+        validate_mutable_state(&save.state)?;
+        validate_storage_ranges(&save.state)?;
+
+        // In-range inputs can still produce an out-of-range derived pool on load.
+        let mut restored = save.state.clone();
+        rebuild_loaded_state(&mut restored);
+        enforce_mutable_invariants(&mut restored)?;
+        Ok(save)
     }
 
     pub fn to_json(&self) -> Result<String, SimError> {
@@ -85,41 +100,9 @@ impl SaveFile {
 
         let mut save: Self = serde_path_to_error::deserialize(value)
             .map_err(|error| SimError::Deserialization(error.to_string()))?;
-        let animal = &save.state.animal;
-        let cohort_count: u64 = animal
-            .egg_cohorts
-            .iter()
-            .map(|cohort| u64::from(cohort.count))
-            .sum();
-        let berried_count = u64::from(animal.berried_females_count);
-        if animal.berried_females_count > animal.adult.count || cohort_count != berried_count {
-            return Err(SimError::InvariantViolation {
-                field: "animal.egg_cohort_count_total",
-                value: cohort_count as f64,
-            });
-        }
-        crate::invariants::validate_invariants(&save.state)?;
-        crate::invariants::validate_storage_ranges(&save.state)?;
-        save.state
-            .animal
-            .egg_cohorts
-            .retain(|cohort| cohort.count > 0);
-
-        normalize_loaded_carbonate_state(&mut save.state);
-
-        // Rebuild derived habitat areas and exposures from the loaded state.
-        save.state.refresh_habitat_registry();
-
-        if save
-            .state
-            .substrate_layers
-            .iter()
-            .any(|layer| !layer.has_computed_o2_penetration_depth())
-        {
-            crate::systems::substrate::step_substrate_zones(&mut save.state);
-            save.state.refresh_habitat_registry();
-        }
-
+        validate_invariants(&save.state)?;
+        validate_storage_ranges(&save.state)?;
+        rebuild_loaded_state(&mut save.state);
         Ok(save)
     }
 
@@ -133,6 +116,20 @@ impl SaveFile {
 
 fn parse_json(json: &str) -> Result<Value, SimError> {
     serde_json::from_str(json).map_err(|error| SimError::Deserialization(error.to_string()))
+}
+
+fn rebuild_loaded_state(state: &mut TankState) {
+    state.animal.egg_cohorts.retain(|cohort| cohort.count > 0);
+    normalize_loaded_carbonate_state(state);
+    state.refresh_habitat_registry();
+    if state
+        .substrate_layers
+        .iter()
+        .any(|layer| !layer.has_computed_o2_penetration_depth())
+    {
+        crate::systems::substrate::step_substrate_zones(state);
+        state.refresh_habitat_registry();
+    }
 }
 
 fn resume_engine(
