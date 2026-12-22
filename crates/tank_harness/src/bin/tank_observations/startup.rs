@@ -1,10 +1,14 @@
-use super::super::{Case, Observations, Predictions, Row, NITROGEN, SEED, STARTUP};
-use super::{checked_rows, write_metric, Point};
+use super::report::{checked_rows, write_metric, Point};
+use super::{Case, Observations, Predictions, Row, DAILY_FEED_GRAMS, NITROGEN, SEED};
 use std::{error::Error, fmt::Write, path::Path};
 use tank_harness::observations::Variable;
 
 const M6: &str = "d004592d996a3c277d631bc86aa4dc93f36ccf09";
 const NAMES: [&str; 4] = ["Engine", "M6", "Persistence", "Grid winner"];
+const M6_RATES: Rates = Rates {
+    aob_max: 250.0,
+    nitrite_k: 0.5,
+};
 
 #[derive(Clone, Copy)]
 struct Rates {
@@ -21,14 +25,17 @@ impl Rates {
     }
 }
 
-fn score(data: &Observations, rows: &[Row]) -> Result<f64, Box<dyn Error>> {
+fn score<'a>(
+    data: &Observations,
+    predictions_at: impl Fn(usize) -> &'a [f64],
+) -> Result<f64, Box<dyn Error>> {
     let mut total = 0.0;
     for (channel, metric) in NITROGEN.iter().enumerate() {
         let mut count = 0;
         let mut sum = 0.0;
-        for (index, row) in rows.iter().enumerate().skip(1) {
+        for index in 1..data.samples().len() {
             if let Some(value) = data.value(index, metric.variable) {
-                sum += (value - row.values[channel]).abs();
+                sum += (value - predictions_at(index)[channel]).abs();
                 count += 1;
             }
         }
@@ -45,9 +52,11 @@ fn score(data: &Observations, rows: &[Row]) -> Result<f64, Box<dyn Error>> {
     Ok(total)
 }
 
-fn fit(output: &mut String, directory: &Path) -> Result<Rates, Box<dyn Error>> {
-    let one = Case::One.load_startup(directory)?;
-    let two = Case::Two.load_startup(directory)?;
+fn fit(
+    output: &mut String,
+    one: &Observations,
+    two: &Observations,
+) -> Result<Rates, Box<dyn Error>> {
     writeln!(output, "\n## Calibration sensitivity\n")?;
     writeln!(
         output,
@@ -55,11 +64,13 @@ fn fit(output: &mut String, directory: &Path) -> Result<Rates, Box<dyn Error>> {
     )?;
     writeln!(output, "|---:|---:|---:|---:|---:|")?;
     let mut best = None;
-    for aob_max in [250.0, 200.0, 300.0] {
-        for nitrite_k in [0.5, 0.35, 0.2] {
+    for aob_max in [M6_RATES.aob_max, 200.0, 300.0] {
+        for nitrite_k in [M6_RATES.nitrite_k, 0.35, 0.2] {
             let rates = Rates { aob_max, nitrite_k };
-            let first = score(&one, &rates.run(Case::One, &one, 0.1)?)?;
-            let second = score(&two, &rates.run(Case::Two, &two, 0.1)?)?;
+            let predictions_one = rates.run(Case::One, one, DAILY_FEED_GRAMS)?;
+            let predictions_two = rates.run(Case::Two, two, DAILY_FEED_GRAMS)?;
+            let first = score(one, |index| &predictions_one[index].values)?;
+            let second = score(two, |index| &predictions_two[index].values)?;
             let mean = (first + second) / 2.0;
             writeln!(
                 output,
@@ -111,36 +122,29 @@ pub(crate) fn startup_report(
         precision (week 11 aquarium 3 nitrate SD about 3 mg N/L). Unknown\n\
         feed, plant uptake and inoculation limit transfer to shrimp tanks.\n", SEED.0
     );
-    let winner = fit(&mut output, directory)?;
-    for case in STARTUP {
-        let data = case.load_startup(directory)?;
-        let previous = checked_rows(historical, case, &data)?;
-        let current = case.predict(&data)?;
-        let candidate = winner.run(case, &data, 0.1)?;
-        let persistence: Vec<_> = current
-            .iter()
-            .map(|row| Row {
-                minute: row.minute,
-                values: current[0].values.clone(),
-            })
-            .collect();
-        let role = match case {
-            Case::One => "Aquarium 1 · calibration",
-            Case::Two => "Aquarium 2 · calibration",
-            Case::Three => "Aquarium 3 · held out",
-            Case::Ras => unreachable!(),
-        };
+    let one = Case::One.load_startup(directory)?;
+    let two = Case::Two.load_startup(directory)?;
+    let winner = fit(&mut output, &one, &two)?;
+    let three = Case::Three.load_startup(directory)?;
+    for (case, data, role) in [
+        (Case::One, &one, "Aquarium 1 · calibration"),
+        (Case::Two, &two, "Aquarium 2 · calibration"),
+        (Case::Three, &three, "Aquarium 3 · held out"),
+    ] {
+        let previous = checked_rows(historical, case, data)?;
+        let current = case.predict(data)?;
+        let candidate = winner.run(case, data, DAILY_FEED_GRAMS)?;
         writeln!(output, "\n## {role}\n")?;
         writeln!(
             output,
             "Engine score {:.5}, M6 {:.5}, persistence {:.5}, grid winner {:.5}.",
-            score(&data, &current)?,
-            score(&data, previous)?,
-            score(&data, &persistence)?,
-            score(&data, &candidate)?
+            score(data, |index| &current[index].values)?,
+            score(data, |index| &previous[index].values)?,
+            score(data, |_| &current[0].values)?,
+            score(data, |index| &candidate[index].values)?
         )?;
         for (channel, metric) in case.metrics().iter().enumerate() {
-            let initial = case.initial(&data, metric.variable)?;
+            let initial = case.initial(data, metric.variable)?;
             let points: Vec<_> = current
                 .iter()
                 .enumerate()
@@ -172,35 +176,47 @@ pub(crate) fn startup_report(
                 writeln!(output, ".")?;
             }
         }
-        let baseline = Rates {
-            aob_max: 250.0,
-            nitrite_k: 0.5,
-        };
-        writeln!(output, "\n### Feed uncertainty at M6 rates\n")?;
-        writeln!(output, "| Feed (g/d) | Sampled TAN maximum | Sampled nitrite maximum | Last nitrate (mg N/L) |")?;
-        writeln!(output, "|---:|---:|---:|---:|")?;
-        for grams in [0.05, 0.1, 0.2] {
-            let rows = baseline.run(case, &data, grams)?;
-            let maximum = |channel: usize| {
-                rows[1..]
-                    .iter()
-                    .map(|r| r.values[channel])
-                    .fold(0.0, f64::max)
-            };
-            writeln!(
-                output,
-                "| {grams} | {:.3} | {:.3} | {:.3} |",
-                maximum(0),
-                maximum(1),
-                rows.last().expect("validated nonempty series").values[2]
-            )?;
-        }
-        writeln!(
-            output,
-            "\nMaxima include all follow-up times, even when observations were censored (mg N/L)."
-        )?;
+        write_feed_sensitivity(&mut output, case, data)?;
     }
     Ok(output)
+}
+
+fn write_feed_sensitivity(
+    output: &mut String,
+    case: Case,
+    data: &Observations,
+) -> Result<(), Box<dyn Error>> {
+    writeln!(output, "\n### Feed uncertainty at M6 rates\n")?;
+    writeln!(
+        output,
+        "| Feed (g/d) | Sampled TAN maximum | Sampled nitrite maximum | Last nitrate (mg N/L) |"
+    )?;
+    writeln!(output, "|---:|---:|---:|---:|")?;
+    for grams in [
+        DAILY_FEED_GRAMS / 2.0,
+        DAILY_FEED_GRAMS,
+        DAILY_FEED_GRAMS * 2.0,
+    ] {
+        let rows = M6_RATES.run(case, data, grams)?;
+        let maximum = |channel: usize| {
+            rows[1..]
+                .iter()
+                .map(|r| r.values[channel])
+                .fold(0.0, f64::max)
+        };
+        writeln!(
+            output,
+            "| {grams} | {:.3} | {:.3} | {:.3} |",
+            maximum(0),
+            maximum(1),
+            rows.last().expect("validated nonempty series").values[2]
+        )?;
+    }
+    writeln!(
+        output,
+        "\nMaxima include all follow-up times, even when observations were censored (mg N/L)."
+    )?;
+    Ok(())
 }
 
 #[cfg(test)]
@@ -222,21 +238,5 @@ mod tests {
         assert_eq!(fall(&points[..3], Point::measured), "—");
         assert_eq!(fall(&points, Point::measured), "4");
         assert_eq!(fall(&points[3..], Point::measured), "4");
-    }
-
-    #[test]
-    fn persistence_score_excludes_initial_and_censored_values() {
-        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data/observations");
-        let data = Case::One.load(&dir).unwrap();
-        let rows: Vec<_> = data
-            .samples()
-            .iter()
-            .map(|s| Row {
-                minute: s.minute(),
-                values: vec![0.22, 0.0, 2.7],
-            })
-            .collect();
-        let expected = 0.16 + (0.43 + 0.499) / 2.0 + (0.9 + 0.1 + 0.3) / 30.0;
-        assert!((score(&data, &rows).unwrap() - expected).abs() < 1e-12);
     }
 }

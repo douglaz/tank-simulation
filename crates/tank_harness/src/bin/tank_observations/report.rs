@@ -69,11 +69,7 @@ pub(crate) fn report(directory: &Path, historical: &Predictions) -> Result<Strin
     Ok(output)
 }
 
-#[path = "startup.rs"]
-mod startup;
-pub(crate) use startup::startup_report;
-
-fn checked_rows<'a>(
+pub(super) fn checked_rows<'a>(
     historical: &'a Predictions,
     case: Case,
     data: &super::Observations,
@@ -101,19 +97,19 @@ fn checked_rows<'a>(
     Ok(previous)
 }
 
-struct Point<const N: usize> {
-    minute: u32,
-    observed: Option<Reading>,
-    predictions: [f64; N],
+pub(super) struct Point<const N: usize> {
+    pub(super) minute: u32,
+    pub(super) observed: Option<Reading>,
+    pub(super) predictions: [f64; N],
 }
 
 impl<const N: usize> Point<N> {
-    fn measured(&self) -> Option<f64> {
+    pub(super) fn measured(&self) -> Option<f64> {
         self.observed.and_then(Reading::measured)
     }
 }
 
-fn write_metric<const N: usize>(
+pub(super) fn write_metric<const N: usize>(
     output: &mut String,
     metric: Metric,
     points: &[Point<N>],

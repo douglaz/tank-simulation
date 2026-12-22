@@ -11,12 +11,16 @@ use tank_harness::{
 
 #[path = "report.rs"]
 mod report;
+#[path = "startup.rs"]
+mod startup;
 
-pub(super) use report::{report, startup_report};
+pub(super) use report::report;
+pub(super) use startup::startup_report;
 
 const SEED: SimSeed = SimSeed(6001);
 const PRE_M5: &str = "8c78f4a5da5b31d9c06201b6f0e698280012e001";
 const INITIAL_AQUARIUM_NITRITE_MG_N_L: f64 = 0.0;
+const DAILY_FEED_GRAMS: f64 = 0.1;
 const STARTUP: [Case; 3] = [Case::One, Case::Two, Case::Three];
 const CASES: [Case; 2] = [Case::Three, Case::Ras];
 
@@ -132,8 +136,7 @@ impl Case {
         let data = self.read(directory)?;
         let limit = match self {
             // Aquarium 3 spans 85 calendar days in McKnight thesis Table 3.2.
-            Self::One => 25 * 24 * 60,
-            Self::Two => 21 * 24 * 60,
+            Self::One | Self::Two => unreachable!("early aquaria use the start-up evaluation"),
             Self::Three => 85 * 24 * 60,
             Self::Ras => 48 * 60,
         };
@@ -220,7 +223,7 @@ impl Case {
     }
 
     fn predict(self, data: &Observations) -> Result<Vec<Row>, Box<dyn Error>> {
-        self.simulate(data, self.initial_state(data)?, 0.1)
+        self.simulate(data, self.initial_state(data)?, DAILY_FEED_GRAMS)
     }
 
     fn simulate(
