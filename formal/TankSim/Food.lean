@@ -56,6 +56,7 @@ theorem food_conserves (mass carbon assimilation growth excretion respiration o�
     r.fine + r.retained + r.excreted + r.respired + r.phosphate = mass := by
   intro f r
   apply sub_eq_zero.mp
-  simp [food_error mass carbon assimilation growth excretion respiration o₂ rate isP, partition]
+  rw [food_error mass carbon assimilation growth excretion respiration o₂ rate isP]
+  simp [partition]
 
 end TankSim
