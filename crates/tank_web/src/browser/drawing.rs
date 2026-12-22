@@ -22,8 +22,8 @@ const STRESS: Color32 = Color32::GOLD;
 pub struct Drawing {
     reduce_motion: bool,
     show_text: bool,
-    /// Each played hour redraws the tank, so it holds still while playing
-    /// rather than repainting between hours as well.
+    /// Whether the simulation is playing; ambient animation runs only while
+    /// playing and `reduce_motion` is off.
     playing: bool,
     visible: bool,
     motion: Motion,
@@ -49,14 +49,21 @@ impl Drawing {
         self.visible = false;
     }
 
+    /// Update the playback state after controls run in the current frame.
+    pub fn set_playing(&mut self, playing: bool) {
+        self.playing = playing;
+    }
+
     pub fn end_frame(&mut self, ctx: &egui::Context) {
         if !self.visible {
             self.motion.advance(ctx.input(|input| input.time), false);
         }
     }
 
+    /// Whether the drawing animates on this frame: only while the simulation
+    /// is playing and reduced motion is off.
     fn moving(&self) -> bool {
-        !self.reduce_motion && !self.playing
+        Motion::is_moving(self.reduce_motion, self.playing)
     }
 
     /// The tank's drawing with its controls and, where there is room, its description.
