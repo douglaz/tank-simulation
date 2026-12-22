@@ -24,6 +24,14 @@ while IFS= read -r file; do
         [ "$?" -eq 1 ] || exit 1
     fi
 done < .lake/sources
+# The proof guide marks the required theorems in bold code in the first column.
+awk -F '|' '/^\|/ {
+    declarations = $2
+    while (match(declarations, /\*\*`[A-Za-z_][A-Za-z_0-9]*`\*\*/)) {
+        print substr(declarations, RSTART + 3, RLENGTH - 6)
+        declarations = substr(declarations, RSTART + RLENGTH)
+    }
+}' ../docs/FORMAL.md > .lake/required-theorems
 # Isolate this import closure so unrelated local cache entries cannot affect the digest.
 export MATHLIB_CACHE_DIR="$PWD/.lake/mathlib-cache"
 lake exe cache get- Mathlib.Analysis.Real.Sqrt Mathlib.Tactic.FieldSimp \
@@ -66,6 +74,14 @@ run_cmd do
       checked := checked.insert thm.name
   if checked.isEmpty || checked.toArray != expected.toArray then
     throwError "incomplete theorem audit"
-  IO.println s!"Audited {checked.size} theorems"
+  let mut required : NameSet := {}
+  for name in (← IO.FS.lines ".lake/required-theorems") do
+    let fullName := ("TankSim." ++ name).toName
+    unless checked.contains fullName do
+      throwError "missing required theorem {fullName}"
+    required := required.insert fullName
+  unless required.size == 15 do
+    throwError "expected 15 distinct required theorems in docs/FORMAL.md"
+  IO.println s!"Audited {checked.size} theorems ({required.size} required)"
 LEAN
 lake env lean .lake/Audit.lean

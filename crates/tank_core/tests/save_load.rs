@@ -1124,6 +1124,7 @@ fn trace_decomposers_survive_habitat_rebuilds() -> Result<(), SimError> {
     };
     state.microbe.set_decomposer_total(0.0);
     state.microbe.set_decomposer_total(1e-16);
+    check(&state.microbe);
     tank_core::systems::nitrogen_cycle::step_nitrogen_cycle(&mut state);
     check(&state.microbe);
     let engine = Engine::from_parts(state, vec![]);
