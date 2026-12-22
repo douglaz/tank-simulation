@@ -30,33 +30,15 @@ pub(crate) fn report(directory: &Path, historical: &Predictions) -> Result<Strin
     );
     for case in CASES {
         let data = case.load(directory)?;
-        let previous = historical
-            .cases
-            .get(case.id())
-            .ok_or_else(|| format!("historical predictions missing {}", case.id()))?;
-        if previous.len() != data.samples().len()
-            || previous.iter().zip(data.samples()).any(|(old, sample)| {
-                old.minute != sample.minute()
-                    || old.values.len() != case.metrics().len()
-                    || old
-                        .values
-                        .iter()
-                        .any(|value| !value.is_finite() || *value < 0.0)
-            })
-        {
-            return Err(format!(
-                "historical predictions do not match the sampling grid and channels for {}",
-                case.id()
-            )
-            .into());
-        }
+        let previous = checked_rows(historical, case, &data)?;
         let current = case.predict(&data)?;
         let title = match case {
-            Case::Aquarium => "McKnight et al. (2025), freshwater aquarium 3",
+            Case::One | Case::Two => unreachable!(),
+            Case::Three => "McKnight et al. (2025), freshwater aquarium 3",
             Case::Ras => "Ortega Fernández et al. (2026), goldfish RAS",
         };
         writeln!(output, "\n## {title}")?;
-        if matches!(case, Case::Aquarium) && data.value(0, Variable::Nitrite).is_none() {
+        if matches!(case, Case::Three) && data.value(0, Variable::Nitrite).is_none() {
             writeln!(
                 output,
                 "\nThe models use an assumed initial nitrite of \
@@ -76,36 +58,74 @@ pub(crate) fn report(directory: &Path, historical: &Predictions) -> Result<Strin
                     predictions: [new.values[channel], old.values[channel], initial],
                 })
                 .collect();
-            write_metric(&mut output, *metric, &points)?;
+            write_metric(
+                &mut output,
+                *metric,
+                &points,
+                ["Engine", "Pre-M5", "Persistence"],
+            )?;
         }
     }
     Ok(output)
 }
 
-struct Point {
-    minute: u32,
-    observed: Option<Reading>,
-    predictions: [f64; 3],
+#[path = "startup.rs"]
+mod startup;
+pub(crate) use startup::startup_report;
+
+fn checked_rows<'a>(
+    historical: &'a Predictions,
+    case: Case,
+    data: &super::Observations,
+) -> Result<&'a [super::Row], Box<dyn Error>> {
+    let previous = historical
+        .cases
+        .get(case.id())
+        .ok_or_else(|| format!("historical predictions missing {}", case.id()))?;
+    if previous.len() != data.samples().len()
+        || previous.iter().zip(data.samples()).any(|(old, sample)| {
+            old.minute != sample.minute()
+                || old.values.len() != case.metrics().len()
+                || old
+                    .values
+                    .iter()
+                    .any(|value| !value.is_finite() || *value < 0.0)
+        })
+    {
+        return Err(format!(
+            "historical predictions do not match the sampling grid and channels for {}",
+            case.id()
+        )
+        .into());
+    }
+    Ok(previous)
 }
 
-impl Point {
+struct Point<const N: usize> {
+    minute: u32,
+    observed: Option<Reading>,
+    predictions: [f64; N],
+}
+
+impl<const N: usize> Point<N> {
     fn measured(&self) -> Option<f64> {
         self.observed.and_then(Reading::measured)
     }
 }
 
-fn write_metric(
+fn write_metric<const N: usize>(
     output: &mut String,
     metric: Metric,
-    points: &[Point],
+    points: &[Point<N>],
+    names: [&str; N],
 ) -> Result<(), Box<dyn Error>> {
-    let held_out = &points[1..];
-    let scored: Vec<_> = held_out
+    let follow_up = &points[1..];
+    let scored: Vec<_> = follow_up
         .iter()
         .filter_map(|row| row.measured().map(|value| (row, value)))
         .collect();
     if scored.is_empty() {
-        return Err(format!("no held-out observations for {}", metric.label).into());
+        return Err(format!("no numeric follow-up observations for {}", metric.label).into());
     }
     writeln!(output, "\n### {}\n", metric.label)?;
     writeln!(
@@ -114,7 +134,7 @@ fn write_metric(
     )?;
     writeln!(output, "|---|---:|---:|---:|---:|---:|")?;
     let observed_peak = peak(scored.iter().map(|(row, value)| (row.minute, *value)));
-    for (index, name) in ["Engine", "Pre-M5", "Persistence"].into_iter().enumerate() {
+    for (index, name) in names.into_iter().enumerate() {
         let residuals = scored
             .iter()
             .map(|(row, value)| row.predictions[index] - value);
@@ -133,7 +153,7 @@ fn write_metric(
             ),
             _ => "—".into(),
         };
-        let (agree, pairs) = directions(held_out, index, metric.flat_tolerance);
+        let (agree, pairs) = directions(follow_up, index, metric.flat_tolerance);
         writeln!(
             output,
             "| {name} | {n} | {mae:.3} | {bias:+.3} | {timing} | {agree}/{pairs} |"
@@ -141,11 +161,11 @@ fn write_metric(
     }
     writeln!(
         output,
-        "\n| Elapsed minutes | Engine hour | Observed | Engine | Pre-M5 | Persistence |"
+        "\n| Elapsed minutes | Engine hour | Observed | {} |",
+        names.join(" | ")
     )?;
-    writeln!(output, "|---:|---:|---:|---:|---:|---:|")?;
+    writeln!(output, "|{}", "---:|".repeat(3 + N))?;
     for row in points {
-        let [engine, previous, persistence] = row.predictions;
         let observed = match row.observed {
             Some(Reading::Measured(value)) => format!("{value:.3}"),
             Some(Reading::Nondetect { nondetect }) => nondetect
@@ -153,12 +173,16 @@ fn write_metric(
                 .map_or_else(|| "n.d.".into(), |limit| format!("n.d. (<{limit})")),
             None => "—".into(),
         };
-        writeln!(
+        write!(
             output,
-            "| {} | {} | {observed} | {engine:.3} | {previous:.3} | {persistence:.3} |",
+            "| {} | {} | {observed} |",
             row.minute,
             aligned_hour(row.minute)
         )?;
+        for value in row.predictions {
+            write!(output, " {value:.3} |")?;
+        }
+        writeln!(output)?;
     }
     Ok(())
 }
@@ -177,7 +201,7 @@ fn peak(mut values: impl Iterator<Item = (u32, f64)>) -> Option<u32> {
     varied.then_some(best_time)
 }
 
-fn directions(rows: &[Point], channel: usize, tolerance: f64) -> (usize, usize) {
+fn directions<const N: usize>(rows: &[Point<N>], channel: usize, tolerance: f64) -> (usize, usize) {
     let direction = |before: f64, after: f64| {
         // Compare at the documented resolution, accounting for binary rounding.
         let delta = after - before;
