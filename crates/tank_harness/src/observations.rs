@@ -84,7 +84,7 @@ pub struct Sample {
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq)]
-#[serde(untagged, deny_unknown_fields)]
+#[serde(try_from = "toml::Value")]
 pub enum Reading {
     Measured(f64),
     Nondetect { nondetect: Nondetect },
@@ -94,6 +94,28 @@ pub enum Reading {
 #[serde(deny_unknown_fields)]
 pub struct Nondetect {
     pub limit: Option<f64>,
+}
+
+impl TryFrom<toml::Value> for Reading {
+    type Error = String;
+
+    fn try_from(value: toml::Value) -> Result<Self, Self::Error> {
+        use toml::Value;
+        match value {
+            Value::Integer(value) => Ok(Self::Measured(value as f64)),
+            Value::Float(value) => Ok(Self::Measured(value)),
+            Value::Table(mut fields) if fields.len() == 1 => {
+                let Some(marker @ Value::Table(_)) = fields.remove("nondetect") else {
+                    return Err("expected a nondetect table with an optional numeric limit".into());
+                };
+                let nondetect = marker
+                    .try_into()
+                    .map_err(|err| format!("invalid nondetect table: {err}"))?;
+                Ok(Self::Nondetect { nondetect })
+            }
+            _ => Err("expected a number or a nondetect table".into()),
+        }
+    }
 }
 
 impl Reading {
@@ -255,7 +277,17 @@ mod tests {
             ("ph = 7.0", "ph = nan", "outside the supported range"),
             ("limit = 10", "limit = -1", "detection limit"),
             ("limit = 10", "limit = inf", "detection limit"),
-            ("limit = 10", "unknown = 10", "did not match any variant"),
+            ("limit = 10", "unknown = 10", "unknown field"),
+            (
+                "{ nondetect = { limit = 10 } }",
+                "{ nondetect = [10] }",
+                "expected a nondetect table",
+            ),
+            (
+                "{ nondetect = { limit = 10 } }",
+                "[{ nondetect = { limit = 10 } }]",
+                "expected a number or a nondetect table",
+            ),
             (
                 "nitrate = 1500",
                 "nitrate = -1",

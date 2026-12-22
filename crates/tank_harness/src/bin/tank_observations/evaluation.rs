@@ -244,6 +244,23 @@ mod tests {
     }
 
     #[test]
+    fn shipped_cases_seed_observed_values_and_advance() {
+        let directory = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data/observations");
+        for case in CASES {
+            let data = case.load(&directory).unwrap();
+            let predictions = case.predict(&data).unwrap();
+            for (index, metric) in case.metrics().iter().enumerate() {
+                let initial = case.initial(&data, metric.variable).unwrap();
+                assert!((predictions[0].values[index] - initial).abs() < 1e-12);
+                assert!(predictions
+                    .iter()
+                    .skip(1)
+                    .any(|row| (row.values[index] - initial).abs() > 1e-6));
+            }
+        }
+    }
+
+    #[test]
     fn aquarium_uses_gravel_colonization_area() {
         let directory = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data/observations");
         let data = Case::Aquarium.load(&directory).unwrap();
