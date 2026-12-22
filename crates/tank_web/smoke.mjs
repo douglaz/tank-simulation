@@ -142,17 +142,6 @@ const WOOD = "#4a3426";
 // wide as it is high.
 const DRAWING_RATIO = (30 / 20) / (1 + 0.08 + 0.1);
 
-// The bounding box of the wood-coloured pixels in `png`, if any.
-function woodBox(png) {
-    const { status, stdout, stderr } = spawnSync("magick", [
-        "png:-", "-fuzz", "2%", "-fill", "black", "+opaque", WOOD, "-fill", "white", "-opaque", WOOD,
-        "-format", "%@", "info:",
-    ], { input: png, encoding: "utf8", timeout: 5000 });
-    assert.equal(status, 0, stderr);
-    const [, width, height, x, y] = (stdout.match(/^(\d+)x(\d+)\+(\d+)\+(\d+)/) ?? []).map(Number);
-    return width > 60 && height > 40 ? { width, height, x, y } : undefined;
-}
-
 // The wood-coloured regions of `png` that are separated by columns without
 // wood, as boxes, keeping those big enough to be a drawing.
 function woodRegions(png) {
@@ -186,8 +175,9 @@ function woodRegions(png) {
 
 // The drawing's pixels on a screenshot, which must show it whole.
 function drawingPixels(lines, label) {
-    const box = woodBox(lines.png);
-    assert(box, `${label}: no tank drawing`);
+    const boxes = woodRegions(lines.png);
+    assert.equal(boxes.length, 1, `${label}: expected one tank drawing`);
+    const [box] = boxes;
     const { status, stdout } = spawnSync("magick", [
         "png:-", "-crop", `${box.width}x${box.height}+${box.x}+${box.y}`, "+repage", "-depth", "8", "rgb:-",
     ], { input: lines.png, timeout: 5000, maxBuffer: 1 << 26 });
@@ -205,10 +195,10 @@ function difference(a, b, label) {
 
 // The share of pixels where some colour channel moved by at least 24 of 255
 // between two drawings of the same size, and where those pixels sit on
-// average as shares of the drawing's width and height.
+// average across the drawing's width.
 function strongChange(a, b, label) {
     assert.deepEqual([a.box.width, a.box.height], [b.box.width, b.box.height], `${label}: the drawing changed size`);
-    let count = 0, x = 0, y = 0;
+    let count = 0, x = 0;
     for (let index = 0; index < a.pixels.length; index += 3) {
         let most = 0;
         for (let channel = 0; channel < 3; channel++) {
@@ -217,10 +207,9 @@ function strongChange(a, b, label) {
         if (most < 24) continue;
         count++;
         x += (index / 3) % a.box.width;
-        y += Math.floor(index / 3 / a.box.width);
     }
     const pixels = a.pixels.length / 3;
-    return { share: count / pixels, x: count && x / count / a.box.width, y: count && y / count / a.box.height };
+    return { share: count / pixels, x: count && x / count / a.box.width };
 }
 
 // Locate rendered canvas controls without adding test hooks to the application.
@@ -795,12 +784,12 @@ try {
     await once(server, "listening", { signal: stop.signal });
     launchBrowser();
     await startup(390, 844);
-    for (const size of sizes.length ? sizes : ["1280x900", "360x780", "390x844", "412x915", "844x390", "915x412"]) {
-        assert.match(size, /^\d+x\d+$/);
-        await journey(...size.split("x").map(Number));
-    }
-    for (const size of sizes.length ? sizes : ["1280x900", "360x780", "390x844", "412x915", "844x390", "915x412"]) {
-        await drawing(...size.split("x").map(Number));
+    const viewports = sizes.length ? sizes : ["1280x900", "360x780", "390x844", "412x915", "844x390", "915x412"];
+    for (const visit of [journey, drawing]) {
+        for (const size of viewports) {
+            assert.match(size, /^\d+x\d+$/);
+            await visit(...size.split("x").map(Number));
+        }
     }
     for (const size of sizes.length ? sizes : ["1280x900", "390x844", "844x390"]) {
         await comparison(...size.split("x").map(Number));

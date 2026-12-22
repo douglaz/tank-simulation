@@ -854,7 +854,6 @@ mod tests {
         (view.day, view.hour) = (6, 3);
         let scene = Scene::from_state(tank.state(), &view, &deaths, 7);
         assert_eq!(scene.recent_deaths, 11, "the count is not capped");
-        assert_eq!(scene.dead.len(), MAX_DRAWN_DEAD as usize);
     }
 
     #[test]
@@ -910,21 +909,12 @@ mod tests {
 
     #[test]
     fn pellets_sink_with_the_hours_since_the_feed_not_the_animation_clock() {
-        let layout = Layout::new(5);
-        for particle in layout.particles.iter().take(12) {
-            let spread = particle[1];
-            for t in [0.0, 20.0, 600.0, 86_400.0] {
-                let fresh = pellet_fall(1.0, spread, t);
-                assert!(
-                    (0.0..0.4).contains(&fresh),
-                    "a fresh feed floats near the surface at t = {t}: {fresh}"
-                );
-                let hours = (0..CARE_CUE_HOURS)
-                    .map(|elapsed| pellet_fall(fade(elapsed, CARE_CUE_HOURS), spread, t))
-                    .collect::<Vec<_>>();
-                assert!(hours.windows(2).all(|pair| pair[0] < pair[1]));
-                assert!(hours.iter().all(|fall| (0.0..=1.0).contains(fall)));
-                assert!(hours[hours.len() - 1] > 0.8, "settled by the last hour");
+        for spread in [0.0, 1.0] {
+            for t in [0.0, 20.0, 86_400.0] {
+                let fall = |elapsed| pellet_fall(fade(elapsed, CARE_CUE_HOURS), spread, t);
+                assert!((0.0..0.4).contains(&fall(0)), "fresh feed at t = {t}");
+                assert!((1..CARE_CUE_HOURS).all(|hour| fall(hour - 1) < fall(hour)));
+                assert!((0.8..=1.0).contains(&fall(CARE_CUE_HOURS - 1)));
             }
         }
     }

@@ -224,28 +224,29 @@ impl Tank {
                 _ => {}
             }
         }
-        let earlier = self.hatched_since(hour);
         self.engine.step_hours(1)?;
         self.care_cues = care_cues;
         self.view = self.engine.snapshot();
         self.history.record(Reading::from(&self.view));
-        let hatched = self.hatched_since(hour).saturating_sub(earlier);
+        let hatched = self.hatched_today();
         self.record_deaths(hour, before, added, removed, hatched);
         Ok(())
     }
 
-    /// Juveniles in the newest hatch events stamped at or after `hour`. Events
-    /// the hour adds are stamped with its end and appended, so subtracting the
-    /// count from before the hour leaves only the hour's own hatches, even when
-    /// a loaded save holds events stamped later than its clock.
-    fn hatched_since(&self, hour: u64) -> u32 {
+    /// The engine hatches at midnight, after incrementing the day. A save
+    /// cannot contain events from a later day, so any hatch stamped today
+    /// at this boundary came from the hour just run.
+    fn hatched_today(&self) -> u32 {
+        if self.view.hour != 0 {
+            return 0;
+        }
         self.events()
             .iter()
             .rev()
-            .take_while(|event| u64::from(event.day) * 24 + u64::from(event.hour) >= hour)
-            .filter(|event| event.kind == EventKind::ShrimpHatched)
-            .map(|event| hatched(&event.summary).unwrap_or(0))
-            .fold(0u32, u32::saturating_add)
+            .take_while(|event| event.day == self.view.day && event.hour == 0)
+            .find(|event| event.kind == EventKind::ShrimpHatched)
+            .and_then(|event| hatched(&event.summary))
+            .unwrap_or(0)
     }
 
     /// The engine logs no routine deaths, so infer them from the living count:
