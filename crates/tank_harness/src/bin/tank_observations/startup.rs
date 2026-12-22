@@ -46,8 +46,8 @@ fn score(data: &Observations, rows: &[Row]) -> Result<f64, Box<dyn Error>> {
 }
 
 fn fit(output: &mut String, directory: &Path) -> Result<Rates, Box<dyn Error>> {
-    let one = Case::One.load(directory)?;
-    let two = Case::Two.load(directory)?;
+    let one = Case::One.load_startup(directory)?;
+    let two = Case::Two.load_startup(directory)?;
     writeln!(output, "\n## Calibration sensitivity\n")?;
     writeln!(
         output,
@@ -113,7 +113,7 @@ pub(crate) fn startup_report(
     );
     let winner = fit(&mut output, directory)?;
     for case in STARTUP {
-        let data = case.load(directory)?;
+        let data = case.load_startup(directory)?;
         let previous = checked_rows(historical, case, &data)?;
         let current = case.predict(&data)?;
         let candidate = winner.run(case, &data, 0.1)?;

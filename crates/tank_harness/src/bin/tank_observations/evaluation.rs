@@ -101,8 +101,35 @@ impl Case {
         }
     }
 
+    fn read(self, directory: &Path) -> std::io::Result<Observations> {
+        Observations::load(&directory.join(format!("{}.toml", self.id())))
+    }
+
+    fn load_startup(self, directory: &Path) -> Result<Observations, Box<dyn Error>> {
+        let days: &[u32] = match self {
+            Self::One => &[0, 9, 16, 25],
+            Self::Two => &[0, 7, 14, 21],
+            Self::Three => &[0, 8, 15, 22, 29, 36, 43, 50, 57, 64, 71, 78, 85],
+            Self::Ras => unreachable!("start-up uses only McKnight aquaria"),
+        };
+        let data = self.read(directory)?;
+        if !data
+            .samples()
+            .iter()
+            .map(|sample| sample.minute())
+            .eq(days.iter().map(|day| day * 1440))
+        {
+            return Err(format!(
+                "{} does not match its frozen start-up sample offsets",
+                self.id()
+            )
+            .into());
+        }
+        Ok(data)
+    }
+
     fn load(self, directory: &Path) -> Result<Observations, Box<dyn Error>> {
-        let data = Observations::load(&directory.join(format!("{}.toml", self.id())))?;
+        let data = self.read(directory)?;
         let limit = match self {
             // Aquarium 3 spans 85 calendar days in McKnight thesis Table 3.2.
             Self::One => 25 * 24 * 60,
@@ -247,7 +274,14 @@ pub(super) fn predict(
     let cases: &[Case] = if startup { &STARTUP } else { &CASES };
     let cases = cases
         .iter()
-        .map(|case| Ok((case.id().into(), case.predict(&case.load(directory)?)?)))
+        .map(|case| {
+            let data = if startup {
+                case.load_startup(directory)
+            } else {
+                case.load(directory)
+            }?;
+            Ok((case.id().into(), case.predict(&data)?))
+        })
         .collect::<Result<_, Box<dyn Error>>>()?;
     Ok(Predictions {
         engine_revision: engine_revision.into(),
@@ -271,7 +305,12 @@ mod tests {
     fn shipped_cases_seed_observed_values_and_advance() {
         let directory = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data/observations");
         for case in STARTUP.into_iter().chain([Case::Ras]) {
-            let data = case.load(&directory).unwrap();
+            let data = if matches!(case, Case::Ras) {
+                case.load(&directory)
+            } else {
+                case.load_startup(&directory)
+            }
+            .unwrap();
             let predictions = case.predict(&data).unwrap();
             for (index, metric) in case.metrics().iter().enumerate() {
                 let initial = case.initial(&data, metric.variable).unwrap();
@@ -282,6 +321,22 @@ mod tests {
                     .any(|row| (row.values[index] - initial).abs() > 1e-6));
             }
         }
+    }
+
+    #[test]
+    fn startup_predictions_reject_a_dropped_in_window_sample() {
+        let directory = tempfile::tempdir().unwrap();
+        let source = include_str!("../../../../../data/observations/mcknight-aquarium-1.toml");
+        let (before, remainder) = source.split_once("# Week 2").unwrap();
+        let (_, after) = remainder.split_once("# Week 3").unwrap();
+        std::fs::write(
+            directory.path().join("mcknight-aquarium-1.toml"),
+            format!("{before}# Week 3{after}"),
+        )
+        .unwrap();
+
+        let error = predict(directory.path(), PRE_M5, true).err().unwrap();
+        assert!(error.to_string().contains("frozen start-up sample offsets"));
     }
 
     #[test]
