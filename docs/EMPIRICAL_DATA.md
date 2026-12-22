@@ -17,6 +17,11 @@ and [generated results](experiments/empirical-comparison.md).
 Under the specified feed proxy, the engine put the sampled TAN peak two
 weeks early. It predicted 0.088 mg N/L nitrite at week 7, the only scored
 nitrite observation (0.390 mg N/L). Sampled nitrite peak timing is undefined.
+The nitrite scores rest on that single reading and do not show the larger
+miss: at weeks 1–6, when the source reports nitrite as undetectable, the
+engine predicted 0.18 to 3.36 mg N/L. These censored readings are excluded
+from the frozen metrics, so the nitrite MAE row should not be read as the
+engine doing better than persistence.
 The engine followed the long-term rise in nitrate and overshot the final
 observation by 8.352 mg N/L. The RAS proxy settled
 near 8 mg/L while measurements ranged from 4.3 to 13.1 mg/L. Neither engine
