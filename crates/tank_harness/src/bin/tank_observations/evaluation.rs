@@ -5,7 +5,7 @@ use tank_core::{
     TankSnapshot, TankState, WaterState,
 };
 use tank_harness::{
-    observations::{Observations, Variable},
+    observations::{Observations, Reading, Variable},
     HarnessRun,
 };
 
@@ -132,6 +132,7 @@ impl Case {
                 gravel.depth_cm = 2.0;
                 gravel.o2_penetration_depth_cm = gravel.depth_cm;
                 gravel.porosity = gravel.kind.default_porosity();
+                gravel.colonizable_area_factor = gravel.kind.default_colonizable_area_factor();
                 gravel.colonizable_area_cm2 =
                     gravel.derived_colonizable_area_cm2(state.geometry.footprint_area_cm2());
                 state.hardware.filter.flow_lph = 568.0;
@@ -243,8 +244,9 @@ pub(super) fn report(directory: &Path, historical: &Predictions) -> Result<Strin
          by the authors (about ±3 mg N/L for nitrate at week 11). Weekly sampling limits\n\
          peak timing. RAS DO is colorimetric with unreported concentration accuracy, ±2 min\n\
          sample timing and up to 30 min engine alignment. Error statistics describe these\n\
-         individual tanks under the documented proxies. A dash marks a missing numeric observation\n\
-         or undefined peak timing.\n",
+         individual tanks under the documented proxies. \"n.d.\" marks a nondetect, with\n\
+         its detection limit when available. A dash marks a missing observation or\n\
+         undefined peak timing.\n",
         SEED.0,
     );
     for case in CASES {
@@ -291,7 +293,7 @@ pub(super) fn report(directory: &Path, historical: &Predictions) -> Result<Strin
                 .enumerate()
                 .map(|(index, (new, old))| Point {
                     minute: new.minute,
-                    observed: data.value(index, metric.variable),
+                    observed: data.reading(index, metric.variable),
                     predictions: [new.values[channel], old.values[channel], initial],
                 })
                 .collect();
@@ -303,8 +305,14 @@ pub(super) fn report(directory: &Path, historical: &Predictions) -> Result<Strin
 
 struct Point {
     minute: u32,
-    observed: Option<f64>,
+    observed: Option<Reading>,
     predictions: [f64; 3],
+}
+
+impl Point {
+    fn measured(&self) -> Option<f64> {
+        self.observed.and_then(Reading::measured)
+    }
 }
 
 fn write_metric(
@@ -315,7 +323,7 @@ fn write_metric(
     let held_out = &points[1..];
     let scored: Vec<_> = held_out
         .iter()
-        .filter_map(|row| row.observed.map(|value| (row, value)))
+        .filter_map(|row| row.measured().map(|value| (row, value)))
         .collect();
     if scored.is_empty() {
         return Err(format!("no held-out observations for {}", metric.label).into());
@@ -359,9 +367,13 @@ fn write_metric(
     writeln!(output, "|---:|---:|---:|---:|---:|---:|")?;
     for row in points {
         let [engine, previous, persistence] = row.predictions;
-        let observed = row
-            .observed
-            .map_or_else(|| "—".into(), |value| format!("{value:.3}"));
+        let observed = match row.observed {
+            Some(Reading::Measured(value)) => format!("{value:.3}"),
+            Some(Reading::Nondetect { nondetect }) => nondetect
+                .limit
+                .map_or_else(|| "n.d.".into(), |limit| format!("n.d. (<{limit})")),
+            None => "—".into(),
+        };
         writeln!(
             output,
             "| {} | {} | {observed} | {engine:.3} | {previous:.3} | {persistence:.3} |",
@@ -399,7 +411,7 @@ fn directions(rows: &[Point], channel: usize, tolerance: f64) -> (usize, usize) 
     let mut agree = 0;
     let mut pairs = 0;
     for pair in rows.windows(2) {
-        if let (Some(before), Some(after)) = (pair[0].observed, pair[1].observed) {
+        if let (Some(before), Some(after)) = (pair[0].measured(), pair[1].measured()) {
             let observed = direction(before, after);
             if observed != 0.0 {
                 pairs += 1;
@@ -463,7 +475,7 @@ mod tests {
         .into_iter()
         .map(|(observed, prediction)| Point {
             minute: 0,
-            observed,
+            observed: observed.map(Reading::Measured),
             predictions: [prediction; 3],
         })
         .collect();
@@ -485,5 +497,14 @@ mod tests {
                     .any(|row| (row.values[index] - initial).abs() > 1e-6));
             }
         }
+    }
+
+    #[test]
+    fn aquarium_uses_gravel_colonization_area() {
+        let directory = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data/observations");
+        let data = Case::Aquarium.load(&directory).unwrap();
+        let state = Case::Aquarium.initial_state(&data).unwrap();
+        let gravel = &state.substrate_layers[0];
+        assert!((gravel.colonizable_area_cm2 - 2304.0).abs() < 1e-9);
     }
 }

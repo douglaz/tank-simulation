@@ -21,9 +21,9 @@ crashes and toxicity.
    phosphate, KH and GH. Record the kit or instrument, calibration,
    expiration, detection limit, unit basis and resolution. Where feasible,
    repeat one aliquot to estimate measurement repeatability. Retain both
-   readings and describe any averaging used in the import. Leave a field
-   absent if it was missed or below detection. Record the reason and any
-   upper limit in the notes.
+   readings and describe any averaging used in the import. Leave missed
+   observations absent. Use the nondetect marker for results reported
+   below detection, with the detection limit when available.
 4. Log feeding and maintenance at the time they occur. Record feed type
    and dry mass in grams, water change liters or percent and source-water
    measurements, dose identity and quantity, top-offs, light or pump
@@ -45,9 +45,14 @@ Use one version 1 TOML file per tank series. `minute` is a nonnegative
 32-bit integer counting elapsed whole minutes from the first sample, with
 zero first and subsequent timestamps strictly increasing. Merge separate
 measurements from the same sampling minute into one row. At least one
-measurement is required in each row. Omit missing individual fields and
-zero-fill only true zeros. The loader rejects unknown fields, incompatible
-units, missing unit declarations, nonfinite readings and invalid ranges.
+reading is required in each row. Omit missing individual fields and
+use numeric zero for a measured zero. Use `{ nondetect = {} }` for a
+nondetect with an unknown limit or `{ nondetect = { limit = 0.01 } }`
+for a known limit in the variable's declared unit. Limits must be finite
+and within the variable's supported range. Reports display nondetects
+as “n.d.” and exclude them from numeric scoring. The loader rejects
+unknown fields, incompatible units, missing unit declarations, nonfinite
+readings and invalid ranges.
 
 ```toml
 version = 1
@@ -70,12 +75,13 @@ values = { temperature = 24.2, ph = 7.4, do = 7.8, tan = 0.07, nitrite = 0.03, n
 
 [[samples]]
 minute = 1440
-values = { temperature = 24.3, ph = 7.4, do = 7.9 }
+values = { temperature = 24.3, ph = 7.4, do = 7.9, tan = { nondetect = {} }, nitrite = { nondetect = { limit = 0.01 } } }
 ```
 
 Nitrogen species accept `mg N/L` or `ug N/L` per variable. The loader
-divides µg N/L by 1000 for comparison. Use the manufacturer's stated basis
-before converting kit values. If a documented ion-mass reading needs
+divides µg N/L readings and detection limits by 1000 for comparison. Use
+the manufacturer's stated basis before converting kit values. If a
+documented ion-mass reading needs
 conversion, multiply by the ratio of elemental to ion molar masses and
 retain the original result and factor in the log. TAN includes both
 ionized and unionized ammonia. Phosphate uses elemental P. Degrees of KH

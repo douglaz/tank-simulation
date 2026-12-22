@@ -95,3 +95,14 @@ nondetect exclusion to those marks. Use the assumed post-fish zero for
 initialization only. The single numeric held-out nitrite reading yields
 a concentration error and leaves sampled peak timing and direction
 agreement undefined. No parameter or timing offset was fitted.
+
+### 2026-12-22 scenario-mapping correction
+
+After the results, maintenance review found that Aquarium 3 inherited the
+sand colonizable-area factor when the proxy substrate was changed to
+gravel. Both engines now use the gravel default of 0.6 per cm instead of
+the inherited 0.5 per cm. At 2 cm depth and a 60 × 32 cm footprint, the
+proxy layer area changes from 1,920 to 2,304 cm². This implements the
+specified gravel mapping. No parameter was fitted and the frozen scoring
+rules still apply. The report displays the source-classified nondetects
+as “n.d.” and continues to exclude them from the numeric metrics.

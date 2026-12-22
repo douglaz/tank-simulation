@@ -1,4 +1,4 @@
-//! Import measured aquarium time series without imputing missing measurements.
+//! Import measured aquarium time series, preserving censored and missing readings.
 
 use serde::Deserialize;
 use std::{collections::BTreeMap, fs, io, path::Path};
@@ -80,7 +80,29 @@ pub struct Observations {
 #[serde(deny_unknown_fields)]
 pub struct Sample {
     minute: u32,
-    values: BTreeMap<Variable, f64>,
+    values: BTreeMap<Variable, Reading>,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq)]
+#[serde(untagged, deny_unknown_fields)]
+pub enum Reading {
+    Measured(f64),
+    Nondetect { nondetect: Nondetect },
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct Nondetect {
+    pub limit: Option<f64>,
+}
+
+impl Reading {
+    pub fn measured(self) -> Option<f64> {
+        match self {
+            Self::Measured(value) => Some(value),
+            Self::Nondetect { .. } => None,
+        }
+    }
 }
 
 impl Sample {
@@ -130,13 +152,17 @@ impl Observations {
                     "sample {row}: at least one measurement is required"
                 ));
             }
-            for (&variable, &value) in &sample.values {
+            for (&variable, &reading) in &sample.values {
                 let unit = self.units.get(&variable).ok_or_else(|| {
                     format!("sample {row}: missing unit declaration for {variable:?}")
                 })?;
-                if !unit.contains(value) {
+                let (field, value) = match reading {
+                    Reading::Measured(value) => ("value", Some(value)),
+                    Reading::Nondetect { nondetect } => ("detection limit", nondetect.limit),
+                };
+                if let Some(value) = value.filter(|&value| !unit.contains(value)) {
                     return Err(format!(
-                        "sample {row}: {variable:?} value {value} is outside the supported range"
+                        "sample {row}: {variable:?} {field} {value} is outside the supported range"
                     ));
                 }
             }
@@ -148,14 +174,27 @@ impl Observations {
         &self.samples
     }
 
-    /// Return a measurement in the engine basis. All nitrogen species use
-    /// mg N/L. Other variables retain the unit declared in the file.
+    /// Return the numeric measurement in the engine basis, if available.
     pub fn value(&self, index: usize, variable: Variable) -> Option<f64> {
-        let value = *self.samples.get(index)?.values.get(&variable)?;
-        match self.units.get(&variable)? {
-            Unit::UgNitrogen => Some(value / 1000.0),
-            _ => Some(value),
-        }
+        self.reading(index, variable)?.measured()
+    }
+
+    /// Return the reading in the engine basis, including any detection limit.
+    /// Nitrogen species use mg N/L. Other variables retain their declared units.
+    pub fn reading(&self, index: usize, variable: Variable) -> Option<Reading> {
+        let reading = *self.samples.get(index)?.values.get(&variable)?;
+        let convert = |value| match self.units[&variable] {
+            Unit::UgNitrogen => value / 1000.0,
+            _ => value,
+        };
+        Some(match reading {
+            Reading::Measured(value) => Reading::Measured(convert(value)),
+            Reading::Nondetect { nondetect } => Reading::Nondetect {
+                nondetect: Nondetect {
+                    limit: nondetect.limit.map(convert),
+                },
+            },
+        })
     }
 }
 
@@ -174,14 +213,24 @@ mod tests {
         [[samples]]
         minute = 30
         values = { ph = 7.0 }
+        [[samples]]
+        minute = 60
+        values = { nitrate = { nondetect = { limit = 10 } } }
     "#;
 
     #[test]
-    fn loads_nitrogen_basis_and_preserves_missing_values() {
+    fn converts_nitrogen_basis_and_preserves_censoring() {
         let data: Observations = toml::from_str(VALID).unwrap();
         data.validate().unwrap();
         assert_eq!(data.value(0, Variable::Nitrate), Some(1.5));
-        assert_eq!(data.value(1, Variable::Nitrate), None);
+        assert_eq!(data.reading(1, Variable::Nitrate), None);
+        assert_eq!(data.value(2, Variable::Nitrate), None);
+        assert_eq!(
+            data.reading(2, Variable::Nitrate),
+            Some(Reading::Nondetect {
+                nondetect: Nondetect { limit: Some(0.01) },
+            })
+        );
     }
 
     #[test]
@@ -203,6 +252,9 @@ mod tests {
             ("ph = 7.0", "do = 8", "missing unit declaration"),
             ("ph = 7.0", "ph = 15.0", "outside the supported range"),
             ("ph = 7.0", "ph = nan", "outside the supported range"),
+            ("limit = 10", "limit = -1", "detection limit"),
+            ("limit = 10", "limit = inf", "detection limit"),
+            ("limit = 10", "unknown = 10", "did not match any variant"),
             (
                 "nitrate = 1500",
                 "nitrate = -1",
