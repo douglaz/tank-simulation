@@ -370,22 +370,21 @@ impl TankState {
             .seed_from_water(&self.water, volume_l);
     }
 
-    pub(crate) fn refresh_plant_crowding(&mut self) {
+    pub(crate) fn refresh_habitat_caches(&mut self) {
         let crowding_index = self.derived_plant_crowding_index();
         for plant in &mut self.plant_guilds {
             plant.crowding_index = crowding_index;
         }
-    }
-
-    pub fn refresh_habitat_registry(&mut self) {
-        self.refresh_plant_crowding();
         let footprint_area_cm2 = self.geometry.footprint_area_cm2();
         for layer in &mut self.substrate_layers {
             layer.colonizable_area_factor = layer.resolved_colonizable_area_factor();
             layer.colonizable_area_cm2 = layer.derived_colonizable_area_cm2(footprint_area_cm2);
         }
-        let registry = super::habitat::compute_habitat_registry(self);
-        self.habitat_registry = registry;
+        self.habitat_registry = super::habitat::compute_habitat_registry(self);
+    }
+
+    pub fn refresh_habitat_registry(&mut self) {
+        self.refresh_habitat_caches();
 
         // Reconcile per-habitat pools against the refreshed registry.
         self.ensure_habitat_pools();

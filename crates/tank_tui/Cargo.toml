@@ -6,7 +6,7 @@ edition = "2021"
 [dependencies]
 anyhow = "1"
 crossterm = "0.27"
-ratatui = "0.26"
+ratatui = { version = "0.26", features = ["unstable-rendered-line-info"] }
 reqwest = { version = "0.12", default-features = false, features = ["blocking", "json", "rustls-tls"] }
 tank_core = { path = "../tank_core" }
 tank_scenarios = { path = "../tank_scenarios" }

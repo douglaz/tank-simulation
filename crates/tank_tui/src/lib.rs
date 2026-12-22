@@ -12,7 +12,7 @@ use std::{
 use anyhow::Context;
 use ratatui::{
     prelude::*,
-    widgets::{Block, Borders, Paragraph, Tabs},
+    widgets::{Block, Borders, Paragraph, Tabs, Wrap},
 };
 use screens::actions::ActionFormState;
 use tank_core::{PlayerAction, TankSnapshot};
@@ -293,12 +293,20 @@ impl TuiApp {
     }
 
     pub fn render(&self, frame: &mut Frame<'_>) {
+        let area = frame.size();
+        let footer = Paragraph::new(self.footer_lines())
+            .block(Block::default().borders(Borders::ALL))
+            .wrap(Wrap { trim: true });
+        // Measure the wrapped text inside the border. Keep room for the tabs
+        // and the main screen when a status message is unusually long.
+        let footer_height = (footer.line_count(area.width.saturating_sub(2)) + 2)
+            .min(usize::from(area.height.saturating_sub(11))) as u16;
         let chunks = Layout::vertical([
             Constraint::Length(3),
             Constraint::Min(8),
-            Constraint::Length(if self.status_message.is_some() { 5 } else { 3 }),
+            Constraint::Length(footer_height),
         ])
-        .split(frame.size());
+        .split(area);
 
         let titles = Screen::ALL
             .iter()
@@ -320,9 +328,6 @@ impl TuiApp {
 
         screens::render_screen(self.active_screen, frame, chunks[1], self);
 
-        let footer = Paragraph::new(self.footer_lines())
-            .block(Block::default().borders(Borders::ALL))
-            .wrap(ratatui::widgets::Wrap { trim: true });
         frame.render_widget(footer, chunks[2]);
     }
 
@@ -358,7 +363,7 @@ impl TuiApp {
             Span::styled("q", Style::default().fg(Color::Cyan)),
             Span::raw(" quit"),
         ]);
-        let mut lines = Vec::with_capacity(2);
+        let mut lines = vec![shortcuts];
         if let Some(message) = &self.status_message {
             let color = match message.level {
                 StatusLevel::Info => Color::Green,
@@ -370,7 +375,6 @@ impl TuiApp {
                 Style::default().fg(color),
             ));
         }
-        lines.push(shortcuts);
         lines
     }
 }
@@ -389,16 +393,39 @@ mod tests {
             "test",
             vec![],
         );
-        let message = "Load failed: save schema version 20 is newer than supported version 19";
-        app.show_status(StatusLevel::Error, message);
+        let rejection = tank_core::SaveFile::load_engine_value(serde_json::json!({
+            "schema_version": tank_core::SCHEMA_VERSION + 1
+        }))
+        .unwrap_err()
+        .to_string();
+        app.show_status(
+            StatusLevel::Error,
+            format!("Load failed: failed to load save to API: HTTP 400 Bad Request: {rejection}"),
+        );
 
-        let mut terminal = Terminal::new(ratatui::backend::TestBackend::new(80, 24))?;
-        terminal.draw(|frame| app.render(frame))?;
-        let buffer = terminal.backend().buffer();
-        let footer: String = (19..24)
-            .flat_map(|y| (0..80).map(move |x| buffer.get(x, y).symbol()))
-            .collect();
-        assert!(footer.contains(message), "{footer}");
+        let mut clipped = Vec::new();
+        for width in [80, 32] {
+            let mut terminal = Terminal::new(ratatui::backend::TestBackend::new(width, 24))?;
+            terminal.draw(|frame| app.render(frame))?;
+            let buffer = terminal.backend().buffer();
+            let footer_top = (0..23)
+                .rfind(|&y| buffer.get(0, y).symbol() == "┌")
+                .unwrap();
+            let footer: String = (footer_top + 1..23)
+                .map(|y| {
+                    (1..width - 1)
+                        .map(|x| buffer.get(x, y).symbol())
+                        .collect::<String>()
+                })
+                .collect::<Vec<_>>()
+                .join(" ");
+            let footer = footer.split_whitespace().collect::<Vec<_>>().join(" ");
+            let shortcuts = "Tab/1-5 switch h hour d day w week space auto s/l save/load q quit";
+            if !footer.contains(&rejection) || !footer.contains(shortcuts) {
+                clipped.push((width, footer));
+            }
+        }
+        assert!(clipped.is_empty(), "{clipped:?}");
         Ok(())
     }
 }

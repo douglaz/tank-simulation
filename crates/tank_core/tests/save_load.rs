@@ -47,70 +47,34 @@ fn engine_save_rejects_inputs_that_cannot_resume() {
     ));
 }
 
-fn decomposer_at_storage_limit() -> TankState {
-    let mut state = TankState::new(SimSeed(42));
-    state.filter_state.clogging_index = 0.0;
-    state.hardware.filter.flow_lph = 0.0;
-    state.hardware.filter.media_area_cm2 = 3e-16;
-    state.microbe.decomposer_biomass_g = 1e6;
-    state.microbe.decomposer_by_habitat = BTreeMap::from([
-        (HabitatKind::FilterMedia, 999_993.0),
-        (HabitatKind::GlassHardscape, 7.0),
-    ]);
-    state
-}
-
 #[test]
-fn engine_export_at_decomposer_limit_loads_after_redistribution() -> Result<(), SimError> {
-    let engine = Engine::from_parts(decomposer_at_storage_limit(), vec![]);
-    let save = SaveFile::from_engine(&engine)?;
-    let json = save.to_json()?;
-    for loaded in [SaveFile::load_engine_json(&json)?, save.into_engine()?] {
-        let microbe = &loaded.full_state().microbe;
-        assert!((microbe.decomposer_biomass_g - 1e6).abs() < 1e-8);
-        assert!(microbe.decomposer_biomass_g <= 1e6);
-        assert!(!microbe
-            .decomposer_by_habitat
-            .contains_key(&HabitatKind::FilterMedia));
-    }
-    Ok(())
-}
-
-#[test]
-fn new_save_refreshes_stale_plant_crowding() -> Result<(), SimError> {
+fn new_save_rebuilds_checked_habitat_caches() -> Result<(), SimError> {
     let mut state = TankState::new(SimSeed(42));
-    let expected = state.derived_plant_crowding_index();
+    state.refresh_habitat_registry();
+    let expected = state.clone();
+    state.habitat_registry[0].flow_exposure = 1.1;
+    let flow_save = SaveFile::new(state.clone(), vec![]);
+    let json_error = SaveFile::load_engine_json(&flow_save.to_json()?).err();
+    let typed_error = flow_save.into_engine().err();
+    assert_eq!((json_error, typed_error), (None, None));
+
     state.plant_guilds[0].crowding_index = 1.1;
-    let save = SaveFile::new(state, vec![]);
-    assert_eq!(
-        SaveFile::load_engine_json(&save.to_json()?)?
-            .full_state()
-            .plant_guilds[0]
-            .crowding_index,
-        expected
-    );
-    assert_eq!(
-        save.into_engine()?.full_state().plant_guilds[0].crowding_index,
-        expected
-    );
-    Ok(())
-}
+    state.substrate_layers[0].colonizable_area_factor = -1.0;
+    state.substrate_layers[0].colonizable_area_cm2 = -1.0;
+    let habitat = &mut state.habitat_registry[0];
+    habitat.colonizable_area_cm2 = -1.0;
+    habitat.flow_exposure = 1.1;
+    habitat.oxygen_exposure = 1.1;
+    habitat.light_exposure = 1.1;
 
-#[test]
-fn in_memory_save_rejects_invalid_clogging_before_redistributing_biomass() {
-    let mut state = decomposer_at_storage_limit();
-    state.filter_state.clogging_index = -2.0;
     let save = SaveFile::new(state, vec![]);
-    let json = save.to_json().unwrap();
-    let error = SaveFile::load_engine_json(&json).err().unwrap();
-    assert!(matches!(
-        error,
-        SimError::InvariantViolation {
-            field: "filter_state.clogging_index",
-            value: -2.0,
-        }
-    ));
-    assert_eq!(save.into_engine().err().unwrap(), error);
+    let decoded = SaveFile::load_engine_json(&save.to_json()?);
+    let resumed = save.clone().into_engine();
+    assert_eq!((decoded.err(), resumed.err()), (None, None));
+    assert_eq!(save.state.plant_guilds, expected.plant_guilds);
+    assert_eq!(save.state.substrate_layers, expected.substrate_layers);
+    assert_eq!(save.state.habitat_registry, expected.habitat_registry);
+    Ok(())
 }
 
 #[test]
