@@ -1,0 +1,54 @@
+version = 1
+
+[units]
+do = "mg/L"
+ph = "pH"
+temperature = "deg C"
+
+[[samples]]
+minute = 0
+values = { do = 9.2, ph = 7.5, temperature = 27.2 }
+
+[[samples]]
+minute = 345
+values = { do = 7.3, ph = 7.5, temperature = 29.1 }
+
+[[samples]]
+minute = 510
+values = { do = 11.2, ph = 7.5, temperature = 29.5 }
+
+[[samples]]
+minute = 630
+values = { do = 6.7, ph = 7.5, temperature = 29.9 }
+
+[[samples]]
+minute = 675
+values = { do = 4.4, ph = 7.5, temperature = 28.4 }
+
+[[samples]]
+minute = 765
+values = { do = 7.1, ph = 7.5, temperature = 29.0 }
+
+[[samples]]
+minute = 1759
+values = { do = 13.1, ph = 7.5, temperature = 27.8 }
+
+[[samples]]
+minute = 1930
+values = { do = 10.2, ph = 7.5, temperature = 28.0 }
+
+[[samples]]
+minute = 2120
+values = { do = 10.2, ph = 8.0, temperature = 28.8 }
+
+[[samples]]
+minute = 2160
+values = { do = 10.1, ph = 7.5, temperature = 27.2 }
+
+[[samples]]
+minute = 2235
+values = { do = 4.3, ph = 7.5, temperature = 28.0 }
+
+[[samples]]
+minute = 2310
+values = { do = 10.4, ph = 7.5, temperature = 27.7 }

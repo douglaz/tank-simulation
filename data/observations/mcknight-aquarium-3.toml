@@ -1,0 +1,58 @@
+version = 1
+
+[units]
+tan = "ug N/L"
+nitrite = "ug N/L"
+nitrate = "ug N/L"
+
+[[samples]]
+minute = 0
+values = { tan = 170, nitrite = 0, nitrate = 1500 }
+
+[[samples]]
+minute = 10080
+values = { tan = 110, nitrate = 1000 }
+
+[[samples]]
+minute = 20160
+values = { tan = 830, nitrite = 20, nitrate = 2200 }
+
+[[samples]]
+minute = 30240
+values = { tan = 980, nitrite = 40, nitrate = 1700 }
+
+[[samples]]
+minute = 40320
+values = { tan = 870, nitrite = 80, nitrate = 2400 }
+
+[[samples]]
+minute = 50400
+values = { tan = 900, nitrite = 50, nitrate = 1500 }
+
+[[samples]]
+minute = 60480
+values = { tan = 870, nitrate = 2100 }
+
+[[samples]]
+minute = 70560
+values = { tan = 890, nitrite = 390, nitrate = 3500 }
+
+[[samples]]
+minute = 80640
+values = { nitrate = 8300 }
+
+[[samples]]
+minute = 90720
+values = { nitrate = 9600 }
+
+[[samples]]
+minute = 100800
+values = { nitrate = 8800 }
+
+[[samples]]
+minute = 110880
+values = { nitrate = 11500 }
+
+[[samples]]
+minute = 120960
+values = { nitrate = 8200 }

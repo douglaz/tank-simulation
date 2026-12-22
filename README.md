@@ -19,8 +19,7 @@ The water column is well mixed. Microbes and organisms are represented by
 functional groups and life stages. The simulator tracks elemental budgets and
 uses simplified chemistry and provisional biological rates. Total dissolved
 solids and conductivity are estimated from seven tracked ions. The validation
-scenarios exercise qualitative trends and provide limited evidence for
-predicting the behavior of a particular aquarium.
+scenarios check qualitative trends under synthetic conditions.
 
 ## Quick start
 
@@ -60,6 +59,7 @@ Run reproducible seed and parameter studies with the
 - [Architecture, workspace map and archived design records](docs/ARCHITECTURE.md)
 - [Scientific scope and model contracts](docs/scientific_specs.md)
 - [Realism, timestep convergence and evidence](docs/REALISM_M5.md)
+- [Empirical data and measured comparison errors](docs/EMPIRICAL_DATA.md)
 - [Validation scenarios, calibration reports and extended checks](docs/validation_scenarios.md)
 
 ## License
