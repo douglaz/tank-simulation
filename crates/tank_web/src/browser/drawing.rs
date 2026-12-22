@@ -573,9 +573,10 @@ impl View<'_> {
     fn food(&self) {
         let fed = self.scene.fed;
         if fed > 0.0 {
-            // Pellets sink, then settle on the substrate as the cue fades.
+            // Pellets sink with the hours since the feed, then settle on the
+            // substrate as the cue fades.
             for (index, particle) in self.layout.particles.iter().take(12).enumerate() {
-                let fall = ((1.0 - fed) + 0.3 * particle[1] + self.t * 0.05).min(1.0);
+                let fall = scene::pellet_fall(fed, particle[1], self.t);
                 let x = self.x(0.3 + 0.4 * particle[0]);
                 let y = self.water.top() + (self.depth() - 2.0) * fall;
                 let color = Color32::from_rgb(150, 92, 50);

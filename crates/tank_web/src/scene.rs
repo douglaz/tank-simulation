@@ -641,6 +641,15 @@ pub fn shrimp_pose(spot: &ShrimpSpot, t: f32, pace: f32) -> (f32, bool) {
     (x, angle.cos() < 0.0)
 }
 
+/// How far a food pellet has sunk, from 0 at the surface to 1 on the
+/// substrate. It follows the feed cue `fed` (1 in the hour of the feed,
+/// falling as simulated hours pass), spread by the pellet's `spread` (0 to 1),
+/// with a small bounded drift at animation time `t` seconds.
+pub fn pellet_fall(fed: f32, spread: f32, t: f32) -> f32 {
+    let drift = 0.02 * (t * 0.7 + spread * std::f32::consts::TAU).sin();
+    ((1.0 - fed) + 0.3 * spread + drift).clamp(0.0, 1.0)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -910,6 +919,27 @@ mod tests {
             tank.deaths().iter().all(|deaths| deaths.hour <= hour),
             "a shrimp removed alive is not a death"
         );
+    }
+
+    #[test]
+    fn pellets_sink_with_the_hours_since_the_feed_not_the_animation_clock() {
+        let layout = Layout::new(5);
+        for particle in layout.particles.iter().take(12) {
+            let spread = particle[1];
+            for t in [0.0, 20.0, 600.0, 86_400.0] {
+                let fresh = pellet_fall(1.0, spread, t);
+                assert!(
+                    (0.0..0.4).contains(&fresh),
+                    "a fresh feed floats near the surface at t = {t}: {fresh}"
+                );
+                let hours = (0..CARE_CUE_HOURS)
+                    .map(|elapsed| pellet_fall(fade(elapsed, CARE_CUE_HOURS), spread, t))
+                    .collect::<Vec<_>>();
+                assert!(hours.windows(2).all(|pair| pair[0] < pair[1]));
+                assert!(hours.iter().all(|fall| (0.0..=1.0).contains(fall)));
+                assert!(hours[hours.len() - 1] > 0.8, "settled by the last hour");
+            }
+        }
     }
 
     #[test]

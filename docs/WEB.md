@@ -45,8 +45,8 @@ starts on a chart scrolls the page and its legend cannot hide series.
 ## Tank drawing
 
 The Overview opens with a side view of the tank drawn from the simulation
-state. It follows every simulated hour and every care action. A comparison
-shows one drawing per side under the side's name.
+state. It shows the latest simulated hour and every care action; while time
+plays, one frame may move several hours on (see below). A comparison shows one drawing per side under the side's name.
 
 | Cue | What it shows |
 |---|---|
