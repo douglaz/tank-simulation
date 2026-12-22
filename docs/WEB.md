@@ -69,12 +69,13 @@ looks the same after a reload. The drawing has its own generator and never
 uses the simulation's random numbers.
 
 **Reduce motion** beside the drawing stops the animation. It starts ticked
-when the browser asks for reduced motion (`prefers-reduced-motion`). While
-time plays the drawing holds still between frames and shows the latest hour
-on each frame, which may run several hours, so playing redraws the page no
-more often than before. With motion stopped and
-time paused the page does not redraw. Otherwise the drawing animates at up to
-30 frames per second while it is on screen, and resumes where it stopped.
+when the browser asks for reduced motion (`prefers-reduced-motion`). The
+drawing animates at up to 30 frames per second while time is playing,
+**Reduce motion** is unticked, and the drawing is on screen, resuming where
+it stopped. When time is paused, the drawing pauses with it—shrimp, bubbles,
+and plants hold still and the page stops idle background repaints. When time
+is playing with **Reduce motion** ticked, ambient motion stays frozen while
+the drawing still updates to show each simulated hour as it advances.
 **Describe tank** speaks what the drawing shows when **Speak tank controls**
 is on. It toggles the same description as text under the drawing when space
 is limited. A single tank in a wide enough window always shows its
@@ -105,8 +106,11 @@ History on phones, and verifies a save and load. On every size it also opens a
 tank with the browser asking for reduced motion and checks that the drawing is
 present and still, that **Describe tank** speaks its description, that the
 drawing changes after one day, that a water change paints its swirl of fresh
-water where it pours in left of centre and the description mentions it, and
-that the drawing moves once **Reduce motion** is unticked. The drawing is
+water where it pours in left of centre and the description mentions it, that
+ambient motion stays still while playing with **Reduce motion** ticked, that
+unticking **Reduce motion** while paused keeps the drawing still, that
+clicking **Play** animates the drawing, and that clicking **Pause** freezes it
+again. The drawing is
 located by its hood and stand colour and compared pixel by pixel; the swirl
 is the only strong colour change between the two dark hours it compares. At 1280×900 it picks hard
 shrimp water before the load and checks that the loaded tank selects moderate
