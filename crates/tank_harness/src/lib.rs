@@ -28,9 +28,11 @@
 //!
 //! On assertion failure, [`HarnessRun::finish`] writes a structured artifact
 //! directory under a private per-process temporary root. Set
-//! `TANK_HARNESS_ARTIFACT_ROOT` to choose a stable root in a trusted directory
-//! tree. On Unix, the root and bundle directories must be owned by the current
-//! user and writable only by that user. The bundle contains:
+//! `TANK_HARNESS_ARTIFACT_ROOT` to choose a stable root. On Unix, the root and
+//! bundle directories must be owned by the effective user and deny group and
+//! other write access. Ancestors must be directories with no symlinks, and
+//! must have the sticky bit set if group or other users can write to them.
+//! The bundle contains:
 //! - `metadata.json` — seed, scenario_id, simulated time, failure list
 //! - `checkpoints.json` — all recorded checkpoint snapshots
 //! - `assertion_summary.txt` — human-readable failure summary

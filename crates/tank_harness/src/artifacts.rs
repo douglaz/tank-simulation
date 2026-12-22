@@ -73,16 +73,12 @@ fn check_directory(path: &Path, require_owner: bool) -> io::Result<()> {
     #[cfg(unix)]
     let safe = {
         use std::os::unix::fs::MetadataExt;
-        let uid = rustix::process::geteuid().as_raw();
-        let owned = metadata.uid() == uid;
         let mode = metadata.mode();
         let writable_by_others = mode & 0o022 != 0;
         safe && if require_owner {
-            owned && !writable_by_others
+            metadata.uid() == rustix::process::geteuid().as_raw() && !writable_by_others
         } else {
-            // A sticky directory owned by us or root protects entries owned
-            // by either trusted user even when others can create entries.
-            (owned || metadata.uid() == 0) && (!writable_by_others || mode & 0o1000 != 0)
+            !writable_by_others || mode & 0o1000 != 0
         }
     };
     #[cfg(not(unix))]
@@ -107,6 +103,23 @@ pub(super) fn write(path: &Path, bytes: impl AsRef<[u8]>) -> io::Result<()> {
 
 #[cfg(all(test, unix))]
 #[test]
+fn protected_ancestor_can_have_a_different_owner() {
+    use std::os::unix::fs::MetadataExt;
+
+    // In the Nix build sandbox, the filesystem root has a different UID
+    // from both the build user and UID 0.
+    let ancestor = Path::new("/");
+    check_directory(ancestor, false).unwrap();
+    if fs::symlink_metadata(ancestor).unwrap().uid() != rustix::process::geteuid().as_raw() {
+        assert_eq!(
+            check_directory(ancestor, true).unwrap_err().kind(),
+            io::ErrorKind::PermissionDenied
+        );
+    }
+}
+
+#[cfg(all(test, unix))]
+#[test]
 fn bundle_rejects_unsafe_root_and_run_directories() {
     use std::os::unix::fs::{symlink, PermissionsExt};
 
@@ -117,6 +130,10 @@ fn bundle_rejects_unsafe_root_and_run_directories() {
     fs::set_permissions(&root, fs::Permissions::from_mode(0o777)).unwrap();
     assert_eq!(
         prepare_bundle(&bundle).unwrap_err().kind(),
+        io::ErrorKind::PermissionDenied
+    );
+    assert_eq!(
+        prepare_bundle(&bundle.join("run")).unwrap_err().kind(),
         io::ErrorKind::PermissionDenied
     );
     assert!(!bundle.exists());
