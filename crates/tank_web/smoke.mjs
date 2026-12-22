@@ -467,8 +467,8 @@ async function journey(width, height) {
 }
 
 // With the browser asking for reduced motion the drawing holds still. It is
-// described for speech and changes after a day and after a water change, and
-// unticking Reduce motion animates it.
+// described for speech, changes after a day and after a water change, whose
+// cue the description names, and unticking Reduce motion animates it.
 async function drawing(width, height) {
     const p = await openPage(width, height, "drawing-", { reduceMotion: true });
     const { size, mobile, short, page, screenshot, click, close } = p;
@@ -515,6 +515,12 @@ async function drawing(width, height) {
     }
     const changed = await step("+1 hour", "Day 1 01:00");
     assert(difference(day, changed, size) > 0, `${size}: the drawing did not change after a water change`);
+    // The drawing changes every hour anyway; the description names the cue.
+    await page("Runtime.evaluate", { expression: 'spoken.length = 0; document.getElementById("tank-speech").click()' });
+    await click(lines, "Describe tank");
+    const fresh = await waitFor(page, 'spoken.find((text) => text.includes("Fresh water swirling in."))', 1000);
+    assert(fresh, `${size}: the description does not show the water change`);
+    await page("Runtime.evaluate", { expression: 'document.getElementById("tank-speech").click()' });
 
     await click(lines, "Reduce motion");
     const moving = drawingPixels(await screenshot("moving", ["Reduce motion"]), `${size} moving`);

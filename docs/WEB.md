@@ -98,8 +98,9 @@ controls start collapsed on phones, steps one day, queues Feed, swipes through
 History on phones, and verifies a save and load. On every size it also opens a
 tank with the browser asking for reduced motion and checks that the drawing is
 present and still, that **Describe tank** speaks its description, that the
-drawing changes after one day and after a water change, and that it moves
-once **Reduce motion** is unticked. The drawing is located by its hood and
+drawing changes after one day and after a water change, that the description
+then mentions the fresh water, and that it moves once **Reduce motion** is
+unticked. The drawing is located by its hood and
 stand colour and compared pixel by pixel. At 1280×900 it picks hard
 shrimp water before the load and checks that the loaded tank selects moderate
 again. It then tabs into the simulation with speech on, hears **Speech
