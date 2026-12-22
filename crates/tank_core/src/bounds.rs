@@ -436,6 +436,8 @@ process_bounds! {
     plant_half_saturation_n_mg_n_per_l: 0.0..=1.0e9,
     plant_half_saturation_p_mg_p_per_l: 0.0..=1.0e9,
     plant_half_saturation_c_mg_c_per_l: 0.0..=1.0e9,
+    plant_bicarbonate_efficiency_fast_stem: FRACTION,
+    plant_bicarbonate_efficiency_root_rosette: FRACTION,
     plant_half_saturation_n_substrate_mg_n_per_m2: 0.0..=1.0e9,
     plant_half_saturation_p_substrate_mg_p_per_m2: 0.0..=1.0e9,
     plant_light_half_saturation: FRACTION,

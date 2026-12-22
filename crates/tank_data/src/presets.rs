@@ -712,6 +712,10 @@ process_preset! {
     plant_half_saturation_p_mg_p_per_l,
     #[serde(default = "default_plant_half_sat_c")]
     plant_half_saturation_c_mg_c_per_l,
+    #[serde(default = "default_plant_bicarbonate_efficiency_fast_stem")]
+    plant_bicarbonate_efficiency_fast_stem,
+    #[serde(default = "default_plant_bicarbonate_efficiency_root_rosette")]
+    plant_bicarbonate_efficiency_root_rosette,
     #[serde(default = "default_plant_half_sat_n_substrate")]
     plant_half_saturation_n_substrate_mg_n_per_m2,
     #[serde(default = "default_plant_half_sat_p_substrate")]
@@ -939,6 +943,12 @@ fn default_plant_half_sat_p() -> f64 {
 }
 fn default_plant_half_sat_c() -> f64 {
     1.0
+}
+fn default_plant_bicarbonate_efficiency_fast_stem() -> f64 {
+    ProcessParams::default().plant_bicarbonate_efficiency_fast_stem
+}
+fn default_plant_bicarbonate_efficiency_root_rosette() -> f64 {
+    ProcessParams::default().plant_bicarbonate_efficiency_root_rosette
 }
 fn default_plant_half_sat_n_substrate() -> f64 {
     80.0

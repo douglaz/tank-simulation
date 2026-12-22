@@ -728,10 +728,43 @@ pub(crate) fn photosynthetic_biomass_g(state: &TankState) -> f64 {
     plant_biomass_g + state.algae.periphyton_biomass_g + state.algae.suspended_biomass_g
 }
 
-/// Molecular CO₂ in the tracked DIC pool, expressed as whole-tank mg C.
-pub(crate) fn tracked_molecular_co2_mg_c(state: &TankState) -> f64 {
+/// Whole-tank molecular CO₂(aq) and bicarbonate (HCO₃⁻) carbon pools derived
+/// from the tracked DIC inventory, expressed in mg C, together with the
+/// solved equilibrium pH.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct ProducerCarbonBudget {
+    pub co2_aq_mg_c: f64,
+    pub hco3_mg_c: f64,
+    pub equilibrium_ph: f64,
+}
+
+impl Default for ProducerCarbonBudget {
+    fn default() -> Self {
+        Self {
+            co2_aq_mg_c: 0.0,
+            hco3_mg_c: 0.0,
+            equilibrium_ph: 7.0,
+        }
+    }
+}
+
+impl ProducerCarbonBudget {
+    /// Carbon available to a plant guild with the given effective bicarbonate
+    /// utilization efficiency (0 = strict CO₂(aq) user, 1 = full HCO₃⁻ access).
+    pub(crate) fn accessible_mg_c(self, effective_bicarbonate_efficiency: f64) -> f64 {
+        let eff = effective_bicarbonate_efficiency.clamp(0.0, 1.0);
+        (self.co2_aq_mg_c.max(0.0) + eff * self.hco3_mg_c.max(0.0)).max(0.0)
+    }
+}
+
+/// Molecular CO₂(aq) and bicarbonate (HCO₃⁻) in the tracked DIC pool,
+/// expressed as whole-tank mg C, along with the resolved equilibrium pH.
+pub(crate) fn tracked_carbon_pools_mg_c(state: &TankState) -> ProducerCarbonBudget {
     let dic = state.water.dissolved_inorganic_carbon_mg_c_total;
     let volume_l = state.water_volume_l();
+    if volume_l <= f64::EPSILON || dic <= 0.0 {
+        return ProducerCarbonBudget::default();
+    }
     let temperature_c = state.water.temperature_c;
     let eq = solve_carbonate_equilibrium(
         dic,
@@ -740,12 +773,44 @@ pub(crate) fn tracked_molecular_co2_mg_c(state: &TankState) -> f64 {
         volume_l,
     );
     // At the pH ceiling the display species are projected from alkalinity.
-    // Use only the CO₂ fraction of the carbon actually tracked in the water.
+    // Use only the CO₂ and HCO₃⁻ fractions of the carbon actually tracked in
+    // the water so producer draws can never exceed tracked DIC.
     let ka1 = 10.0_f64.powf(-pka1(temperature_c));
     let ka2 = 10.0_f64.powf(-PKA2);
-    let (co2_mmol_per_l, _, _) =
+    let (co2_mmol_per_l, hco3_mmol_per_l, _) =
         carbonate_species_for_ph(dic / (12_000.0 * volume_l), eq.ph, ka1, ka2);
-    co2_mmol_per_l * 12.0 * volume_l
+    ProducerCarbonBudget {
+        co2_aq_mg_c: (co2_mmol_per_l * 12.0 * volume_l).max(0.0),
+        hco3_mg_c: (hco3_mmol_per_l * 12.0 * volume_l).max(0.0),
+        equilibrium_ph: eq.ph,
+    }
+}
+
+/// Molecular CO₂ in the tracked DIC pool, expressed as whole-tank mg C.
+pub(crate) fn tracked_molecular_co2_mg_c(state: &TankState) -> f64 {
+    tracked_carbon_pools_mg_c(state).co2_aq_mg_c
+}
+
+/// Debits inorganic carbon assimilated by plant growth from free CO₂(aq)
+/// first, then from bicarbonate (HCO₃⁻) when the guild's bicarbonate access
+/// covers the remainder.
+///
+/// Both CO₂ fixation (`CO₂ + H₂O → CH₂O + O₂`) and electroneutral HCO₃⁻
+/// fixation (`HCO₃⁻ + H₂O → CH₂O + O₂ + OH⁻`, Brewer & Goldman 1976) reduce
+/// DIC by 1 mol C per mol fixed while conserving total alkalinity (`ΔAlk = 0`).
+pub(super) fn consume_plant_growth_carbon(
+    state: &mut TankState,
+    budget: &mut ProducerCarbonBudget,
+    used_mg: f64,
+) -> (f64, f64) {
+    let used_mg = used_mg.max(0.0);
+    let co2_used = used_mg.min(budget.co2_aq_mg_c.max(0.0));
+    let hco3_used = (used_mg - co2_used).min(budget.hco3_mg_c.max(0.0));
+    budget.co2_aq_mg_c = (budget.co2_aq_mg_c - co2_used).max(0.0);
+    budget.hco3_mg_c = (budget.hco3_mg_c - hco3_used).max(0.0);
+    state.water.dissolved_inorganic_carbon_mg_c_total =
+        (state.water.dissolved_inorganic_carbon_mg_c_total - used_mg).max(0.0);
+    (co2_used, hco3_used)
 }
 
 pub(super) fn consume_growth_carbon(

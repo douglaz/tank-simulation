@@ -204,6 +204,14 @@ pub struct ProcessParams {
     pub plant_half_saturation_p_mg_p_per_l: f64,
     /// DIC half-saturation constant (mg C / L).
     pub plant_half_saturation_c_mg_c_per_l: f64,
+    /// Relative efficiency of bicarbonate (HCO₃⁻) carbon utilization compared
+    /// to dissolved molecular CO₂(aq) for `FastStem` macrophytes (0–1).
+    /// Effective inorganic carbon availability is `[CO₂(aq)] + eff × [HCO₃⁻]`.
+    pub plant_bicarbonate_efficiency_fast_stem: f64,
+    /// Relative efficiency of bicarbonate (HCO₃⁻) carbon utilization compared
+    /// to dissolved molecular CO₂(aq) for `RootFeedingRosette` macrophytes (0–1).
+    /// Effective inorganic carbon availability is `[CO₂(aq)] + eff × [HCO₃⁻]`.
+    pub plant_bicarbonate_efficiency_root_rosette: f64,
     /// Substrate nitrogen half-saturation constant (mg N / m²).
     /// Rooted plants access substrate N via root uptake; this Ks applies
     /// to the areal nutrient density rather than volumetric concentration.
@@ -390,6 +398,8 @@ impl Default for ProcessParams {
             plant_half_saturation_n_mg_n_per_l: 0.4,
             plant_half_saturation_p_mg_p_per_l: 0.06,
             plant_half_saturation_c_mg_c_per_l: 1.0,
+            plant_bicarbonate_efficiency_fast_stem: 0.25,
+            plant_bicarbonate_efficiency_root_rosette: 0.04,
             plant_half_saturation_n_substrate_mg_n_per_m2: 80.0,
             plant_half_saturation_p_substrate_mg_p_per_m2: 12.0,
             plant_light_half_saturation: 0.45,

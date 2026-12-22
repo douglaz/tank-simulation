@@ -11,7 +11,9 @@ use crate::{
 
 /// Current save schema. When adding support for a previous schema after a
 /// version bump, transform its JSON to the current shape before deserializing.
-pub const SCHEMA_VERSION: u32 = 19;
+pub const SCHEMA_VERSION: u32 = 20;
+/// Oldest save schema accepted and migrated to [`SCHEMA_VERSION`] on load.
+pub const MIN_SUPPORTED_SCHEMA_VERSION: u32 = 19;
 pub const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -83,7 +85,7 @@ impl SaveFile {
         Ok(save)
     }
 
-    fn decode(value: Value) -> Result<Self, SimError> {
+    fn decode(mut value: Value) -> Result<Self, SimError> {
         let version = value
             .get("schema_version")
             .ok_or_else(|| SimError::Deserialization("missing field `schema_version`".into()))?
@@ -104,6 +106,10 @@ impl SaveFile {
             return Err(SimError::Deserialization(
                 "expected object at /state/process_params".into(),
             ));
+        }
+
+        if version == 19 {
+            migrate_schema_19_to_20(&mut value)?;
         }
 
         serde_path_to_error::deserialize(value)
@@ -171,17 +177,40 @@ fn correct_biomass_rounding(total: &mut f64, pools: &mut BTreeMap<HabitatKind, f
     }
 }
 
+fn migrate_schema_19_to_20(value: &mut Value) -> Result<(), SimError> {
+    let default_process = crate::ProcessParams::default();
+    let process_params = value
+        .pointer_mut("/state/process_params")
+        .and_then(Value::as_object_mut)
+        .ok_or_else(|| {
+            SimError::Deserialization("expected object at /state/process_params".into())
+        })?;
+    process_params
+        .entry("plant_bicarbonate_efficiency_fast_stem")
+        .or_insert_with(|| Value::from(default_process.plant_bicarbonate_efficiency_fast_stem));
+    process_params
+        .entry("plant_bicarbonate_efficiency_root_rosette")
+        .or_insert_with(|| Value::from(default_process.plant_bicarbonate_efficiency_root_rosette));
+
+    if let Some(root) = value.as_object_mut() {
+        root.insert("schema_version".into(), Value::from(SCHEMA_VERSION));
+    }
+    Ok(())
+}
+
 fn check_schema_version(version: u32) -> Result<(), SimError> {
-    match version.cmp(&SCHEMA_VERSION) {
-        std::cmp::Ordering::Less => Err(SimError::SchemaVersionTooOld {
+    if version < MIN_SUPPORTED_SCHEMA_VERSION {
+        Err(SimError::SchemaVersionTooOld {
             actual: version,
-            min_supported: SCHEMA_VERSION,
-        }),
-        std::cmp::Ordering::Equal => Ok(()),
-        std::cmp::Ordering::Greater => Err(SimError::SchemaVersionTooNew {
+            min_supported: MIN_SUPPORTED_SCHEMA_VERSION,
+        })
+    } else if version > SCHEMA_VERSION {
+        Err(SimError::SchemaVersionTooNew {
             actual: version,
             max_supported: SCHEMA_VERSION,
-        }),
+        })
+    } else {
+        Ok(())
     }
 }
 

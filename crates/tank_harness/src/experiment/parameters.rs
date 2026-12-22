@@ -165,6 +165,20 @@ pub(super) static PARAMETERS: &[Parameter] = &[
         "Default process preset: heuristic, Kasselmann 2003"
     ),
     state!(
+        process_params.plant_bicarbonate_efficiency_fast_stem,
+        "fraction",
+        0.0,
+        1.0,
+        "Default process preset: heuristic, Iversen et al. 2019 and Maberly & Madsen 2002"
+    ),
+    state!(
+        process_params.plant_bicarbonate_efficiency_root_rosette,
+        "fraction",
+        0.0,
+        1.0,
+        "Default process preset: heuristic, Iversen et al. 2019 and Maberly & Madsen 2002"
+    ),
+    state!(
         process_params.algae_max_growth_rate_per_day,
         "1/day",
         0.1,

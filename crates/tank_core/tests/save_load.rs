@@ -311,7 +311,7 @@ fn schema_18_is_too_old() {
         error,
         SimError::SchemaVersionTooOld {
             actual: 18,
-            min_supported: SCHEMA_VERSION,
+            min_supported: tank_core::save::MIN_SUPPORTED_SCHEMA_VERSION,
         }
     );
     assert!(error
@@ -334,18 +334,18 @@ fn future_schema_is_too_new() {
     );
     assert!(error
         .to_string()
-        .contains("newer than supported version 19"));
+        .contains("newer than supported version 20"));
 }
 
 #[test]
 fn invalid_schema_versions_have_specific_diagnostics() {
     for (json, expected) in [
         ("{}", "missing field `schema_version`"),
-        (r#"{"schema_version":"19"}"#, "must be an unsigned integer"),
-        (r#"{"schema_version":19.5}"#, "must be an unsigned integer"),
+        (r#"{"schema_version":"20"}"#, "must be an unsigned integer"),
+        (r#"{"schema_version":20.5}"#, "must be an unsigned integer"),
         (
             r#"{"schema_version":4294967296}"#,
-            "4294967296 is newer than supported version 19",
+            "4294967296 is newer than supported version 20",
         ),
     ] {
         let error = SaveFile::from_json(json).unwrap_err().to_string();
@@ -1028,6 +1028,24 @@ fn cycling_fixture_pair_loads() -> Result<(), SimError> {
 // Produced at 8c78f4a from medium_planted, seed 520, after a 0.02 g feed and 37 hours.
 #[test]
 fn resume_schema_19_with_pending_aeration() -> Result<(), SimError> {
+    let migrated = SaveFile::from_json(include_str!("fixtures/schema19.json"))?;
+    assert_eq!(migrated.schema_version, SCHEMA_VERSION);
+    let defaults = ProcessParams::default();
+    assert_eq!(
+        migrated
+            .state
+            .process_params
+            .plant_bicarbonate_efficiency_fast_stem,
+        defaults.plant_bicarbonate_efficiency_fast_stem
+    );
+    assert_eq!(
+        migrated
+            .state
+            .process_params
+            .plant_bicarbonate_efficiency_root_rosette,
+        defaults.plant_bicarbonate_efficiency_root_rosette
+    );
+
     let mut engine = SaveFile::load_engine_json(include_str!("fixtures/schema19.json"))?;
     assert_eq!(engine.full_state().environment.hour_of_day, 13);
     assert_eq!(

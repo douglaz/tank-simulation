@@ -22,6 +22,7 @@ fn growth_state(seed: SimSeed, fill_height_cm: f64) -> TankState {
     state.water.nitrate_mg_n_total = 3.0 * volume_l;
     state.water.phosphate_mg_p_total = 0.4 * volume_l;
     state.water.dissolved_inorganic_carbon_mg_c_total = 20.0 * volume_l;
+    state.water.alkalinity_meq_total = 1.5 * volume_l;
     state.refresh_habitat_registry();
     state
 }
