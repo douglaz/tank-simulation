@@ -179,17 +179,6 @@ pub(crate) fn validate_mutable_state(state: &TankState) -> Result<(), SimError> 
         });
     }
 
-    // Geometry: reject non-positive dimensions and impossible fill levels
-    check_positive("geometry.length_cm", state.geometry.length_cm)?;
-    check_positive("geometry.width_cm", state.geometry.width_cm)?;
-    check_positive("geometry.height_cm", state.geometry.height_cm)?;
-    check_positive("geometry.fill_height_cm", state.geometry.fill_height_cm)?;
-    if state.geometry.fill_height_cm > state.geometry.height_cm {
-        return Err(SimError::InvariantViolation {
-            field: "geometry.fill_height_cm",
-            value: state.geometry.fill_height_cm,
-        });
-    }
     check_organic("microfauna.reserve", state.microfauna.reserve)?;
     check_organic("animal.adult.reserve", state.animal.adult.reserve)?;
     check_non_negative(

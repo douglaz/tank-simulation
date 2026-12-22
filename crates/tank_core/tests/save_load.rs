@@ -436,8 +436,7 @@ fn malformed_current_save_with_invalid_shrimp_stage_duration_is_rejected() -> Re
 }
 
 #[test]
-fn malformed_current_save_with_invalid_molt_mineral_parameters_is_rejected() -> Result<(), SimError>
-{
+fn malformed_current_save_with_invalid_molt_mineral_parameters_is_rejected() {
     let invalid_cases = [
         ("shrimp_params.ca_min_mg_per_l", -1.0),
         ("shrimp_params.mg_min_mg_per_l", 0.0),
@@ -490,154 +489,15 @@ fn malformed_current_save_with_invalid_molt_mineral_parameters_is_rejected() -> 
         ("shrimp_params.full_clutch_condition_threshold", 1.2),
     ];
 
-    for (index, (field, value)) in invalid_cases.into_iter().enumerate() {
-        let mut state = TankState::new(SimSeed(120 + index as u64));
-        match field {
-            "shrimp_params.ca_min_mg_per_l" => state.shrimp_params.ca_min_mg_per_l = value,
-            "shrimp_params.mg_min_mg_per_l" => state.shrimp_params.mg_min_mg_per_l = value,
-            "shrimp_params.molt_reserve_fraction" => {
-                state.shrimp_params.molt_reserve_fraction = value;
-            }
-            "shrimp_params.molt_condition_weight" => {
-                state.shrimp_params.molt_condition_weight = value;
-            }
-            "shrimp_params.molt_reserve_weight" => {
-                state.shrimp_params.molt_reserve_weight = value;
-            }
-            "shrimp_params.failed_molt_accum_increase_per_failed_stage" => {
-                state
-                    .shrimp_params
-                    .failed_molt_accum_increase_per_failed_stage = value;
-            }
-            "shrimp_params.failed_molt_accum_recovery_per_successful_stage" => {
-                state
-                    .shrimp_params
-                    .failed_molt_accum_recovery_per_successful_stage = value;
-            }
-            "shrimp_params.failed_molt_stress_blend" => {
-                state.shrimp_params.failed_molt_stress_blend = value;
-            }
-            "shrimp_params.molt_failure_poor_condition_threshold" => {
-                state.shrimp_params.molt_failure_poor_condition_threshold = value;
-            }
-            "shrimp_params.molt_failure_instability_threshold" => {
-                state.shrimp_params.molt_failure_instability_threshold = value;
-            }
-            "shrimp_params.temp_condition_low_divisor_c" => {
-                state.shrimp_params.temp_condition_low_divisor_c = value;
-            }
-            "shrimp_params.temp_condition_high_divisor_c" => {
-                state.shrimp_params.temp_condition_high_divisor_c = value;
-            }
-            "shrimp_params.temp_condition_min_factor" => {
-                state.shrimp_params.temp_condition_min_factor = value;
-            }
-            "shrimp_params.molt_stress_warning_threshold" => {
-                state.shrimp_params.molt_stress_warning_threshold = value;
-            }
-            "shrimp_params.molt_stress_mortality_threshold" => {
-                state.shrimp_params.molt_stress_mortality_threshold = value;
-            }
-            "shrimp_params.molt_stress_mineral_gh_weight" => {
-                state.shrimp_params.molt_stress_mineral_gh_weight = value;
-            }
-            "shrimp_params.molt_stress_mineral_ca_weight" => {
-                state.shrimp_params.molt_stress_mineral_ca_weight = value;
-            }
-            "shrimp_params.molt_stress_mineral_mg_weight" => {
-                state.shrimp_params.molt_stress_mineral_mg_weight = value;
-            }
-            "shrimp_params.molt_stress_pressure_hourly_weight" => {
-                state.shrimp_params.molt_stress_pressure_hourly_weight = value;
-            }
-            "shrimp_params.molt_stress_condition_midpoint" => {
-                state.shrimp_params.molt_stress_condition_midpoint = value;
-            }
-            "shrimp_params.molt_stress_thermal_cap" => {
-                state.shrimp_params.molt_stress_thermal_cap = value;
-            }
-            "shrimp_params.molt_stress_rise_smoothing" => {
-                state.shrimp_params.molt_stress_rise_smoothing = value;
-            }
-            "shrimp_params.molt_stress_decay_smoothing" => {
-                state.shrimp_params.molt_stress_decay_smoothing = value;
-            }
-            "shrimp_params.molt_gh_excess_penalty_divisor" => {
-                state.shrimp_params.molt_gh_excess_penalty_divisor = value;
-            }
-            "shrimp_params.molt_mineral_factor_floor" => {
-                state.shrimp_params.molt_mineral_factor_floor = value;
-            }
-            "shrimp_params.juvenile_molt_interval_days" => {
-                state.shrimp_params.juvenile_molt_interval_days = value;
-            }
-            "shrimp_params.sub_adult_molt_interval_days" => {
-                state.shrimp_params.sub_adult_molt_interval_days = value;
-            }
-            "shrimp_params.molt_success_threshold" => {
-                state.shrimp_params.molt_success_threshold = value;
-            }
-            "shrimp_params.critical_molt_gh_ratio" => {
-                state.shrimp_params.critical_molt_gh_ratio = value;
-            }
-            "shrimp_params.chloride_protection_factor" => {
-                state.shrimp_params.chloride_protection_factor = value;
-            }
-            "shrimp_params.nh3_stress_threshold_mg_n_per_l" => {
-                state.shrimp_params.nh3_stress_threshold_mg_n_per_l = value;
-            }
-            "shrimp_params.nh3_stress_response_scale" => {
-                state.shrimp_params.nh3_stress_response_scale = value;
-            }
-            "shrimp_params.condition_do_reference_mg_l" => {
-                state.shrimp_params.condition_do_reference_mg_l = value;
-            }
-            "shrimp_params.condition_nh3_sensitivity" => {
-                state.shrimp_params.condition_nh3_sensitivity = value;
-            }
-            "shrimp_params.condition_nitrite_sensitivity" => {
-                state.shrimp_params.condition_nitrite_sensitivity = value;
-            }
-            "shrimp_params.condition_hourly_stress_penalty_weight" => {
-                state.shrimp_params.condition_hourly_stress_penalty_weight = value;
-            }
-            "shrimp_params.low_temp_repro_ramp_width_c" => {
-                state.shrimp_params.low_temp_repro_ramp_width_c = value;
-            }
-            "shrimp_params.tan_repro_full_suppression_mg_n_per_l" => {
-                state.shrimp_params.tan_repro_full_suppression_mg_n_per_l = value;
-            }
-            "shrimp_params.no2_repro_full_suppression_mg_n_per_l" => {
-                state.shrimp_params.no2_repro_full_suppression_mg_n_per_l = value;
-            }
-            "shrimp_params.egg_drop_max_probability" => {
-                state.shrimp_params.egg_drop_max_probability = value;
-            }
-            "shrimp_params.egg_oxygen_reference_mg_l" => {
-                state.shrimp_params.egg_oxygen_reference_mg_l = value;
-            }
-            "shrimp_params.reproductive_readiness_smoothing" => {
-                state.shrimp_params.reproductive_readiness_smoothing = value;
-            }
-            "shrimp_params.full_clutch_condition_threshold" => {
-                state.shrimp_params.full_clutch_condition_threshold = value;
-            }
-            _ => unreachable!(),
-        }
-
-        let json = serde_json::json!({
-            "schema_version": SCHEMA_VERSION,
-            "app_version": APP_VERSION,
-            "state": state,
-            "queued_actions": [],
-        })
-        .to_string();
-
-        let err = SaveFile::from_json(&json).unwrap_err();
+    let save = serde_json::to_value(SaveFile::new(TankState::new(SimSeed(120)), vec![])).unwrap();
+    for (field, value) in invalid_cases {
+        let mut invalid = save.clone();
+        let key = field.strip_prefix("shrimp_params.").unwrap();
+        let params = invalid["state"]["shrimp_params"].as_object_mut().unwrap();
+        *params.get_mut(key).unwrap() = value.into();
+        let err = SaveFile::from_value(invalid).unwrap_err();
         assert_eq!(err, SimError::InvariantViolation { field, value });
     }
-
-    Ok(())
 }
 
 #[test]
