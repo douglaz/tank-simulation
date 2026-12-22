@@ -510,6 +510,7 @@ impl eframe::App for BrowserApp {
         if !self.show_setup {
             self.advance(ctx);
         }
+        self.drawing.begin_frame(ctx, self.playing);
         if !compact {
             egui::TopBottomPanel::top("header").show(ctx, |ui| self.header(ui, false));
         }

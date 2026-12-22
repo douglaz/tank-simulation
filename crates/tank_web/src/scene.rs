@@ -113,6 +113,8 @@ pub struct Scene {
     pub aeration: Option<f32>,
     pub shrimp: Shrimp,
     pub dead: Vec<Dead>,
+    /// Deaths within the last [`DEATH_CUE_HOURS`], drawn or not.
+    pub recent_deaths: u32,
     pub stress: Vec<Stress>,
     /// Remaining visibility of food sinking after a feed, 0 to 1.
     pub fed: f32,
@@ -152,6 +154,10 @@ impl Scene {
                 .then(|| unit(state.hardware.aeration.intensity)),
             shrimp: shrimp(view),
             dead: dead(deaths, hour),
+            recent_deaths: deaths
+                .iter()
+                .filter(|deaths| hour >= deaths.hour && hour - deaths.hour < DEATH_CUE_HOURS)
+                .fold(0, |total, deaths| total.saturating_add(deaths.count)),
             stress: stress(state, view),
             fed: cue(state, hour, EventKind::Feeding),
             water_changed: cue(state, hour, EventKind::WaterChanged),
@@ -446,10 +452,10 @@ pub fn describe(scene: &Scene, view: &TankSnapshot) -> String {
             format!("Water would stress shrimp: {}.", causes.join(", "))
         });
     }
-    if !scene.dead.is_empty() {
+    if scene.recent_deaths > 0 {
         parts.push(format!(
-            "{} dead shrimp on the substrate.",
-            scene.dead.len()
+            "{} shrimp died in the last two days.",
+            scene.recent_deaths
         ));
     }
     if scene.fed > 0.0 {
@@ -584,6 +590,39 @@ impl Layout {
             grains,
             particles,
         }
+    }
+}
+
+/// The drawing's animation time. It runs only while the drawing moves, so
+/// motion resumes where it stopped instead of jumping, and it wraps so the
+/// `f32` seconds keep millisecond steps in long sessions.
+#[derive(Debug, Default, Clone, Copy, PartialEq)]
+pub struct Motion {
+    seconds: f32,
+    last: Option<f64>,
+}
+
+impl Motion {
+    /// The longest step taken at once, so a hidden tab or a slow frame does
+    /// not make the tank jump.
+    const MAX_STEP: f64 = 0.25;
+    const WRAP: f32 = 10_000.0;
+
+    /// Advance to input time `now` (seconds) if `moving`, else hold still.
+    pub fn advance(&mut self, now: f64, moving: bool) {
+        if !moving {
+            self.last = None;
+            return;
+        }
+        if let Some(last) = self.last {
+            let step = (now - last).clamp(0.0, Self::MAX_STEP) as f32;
+            self.seconds = (self.seconds + step) % Self::WRAP;
+        }
+        self.last = Some(now);
+    }
+
+    pub fn seconds(&self) -> f32 {
+        self.seconds
     }
 }
 
@@ -789,8 +828,13 @@ mod tests {
         let dead = super::dead(&deaths[..1], 147);
         assert!((dead[0].opacity - 1.0 / 48.0).abs() < 1e-6);
         assert!(super::dead(&deaths[..1], 148).is_empty());
-
         let tank = tank();
+        let mut view = tank.snapshot().clone();
+        (view.day, view.hour) = (6, 3);
+        let scene = Scene::new(tank.state(), &view, &deaths, 7);
+        assert_eq!(scene.recent_deaths, 11, "the count is not capped");
+        assert_eq!(scene.dead.len(), MAX_DRAWN_DEAD as usize);
+
         let mut state = tank.state().clone();
         state.event_log.clear();
         let fed = |state: &TankState, hour| cue(state, hour, EventKind::Feeding);
@@ -860,6 +904,43 @@ mod tests {
     }
 
     #[test]
+    fn motion_runs_only_while_moving_and_never_jumps() {
+        let mut motion = Motion::default();
+        motion.advance(100.0, true);
+        assert_eq!(
+            motion.seconds(),
+            0.0,
+            "the first frame only starts the clock"
+        );
+        motion.advance(100.5, true);
+        assert_eq!(
+            motion.seconds(),
+            0.25,
+            "a long frame moves at most a quarter second"
+        );
+        motion.advance(100.6, true);
+        assert!((motion.seconds() - 0.35).abs() < 1e-4);
+        motion.advance(500.0, false);
+        motion.advance(900.0, false);
+        assert!((motion.seconds() - 0.35).abs() < 1e-4, "held while still");
+        motion.advance(900.1, true);
+        assert!(
+            (motion.seconds() - 0.35).abs() < 1e-4,
+            "resumes without a jump"
+        );
+        let mut long = Motion {
+            seconds: 9_999.9,
+            last: Some(0.0),
+        };
+        long.advance(0.2, true);
+        assert!(
+            (long.seconds() - 0.1).abs() < 1e-2,
+            "wraps: {}",
+            long.seconds()
+        );
+    }
+
+    #[test]
     fn description_reads_the_scene() {
         let mut tank = tank();
         let text = describe(&scene_of(tank.state()), tank.snapshot());
@@ -880,12 +961,16 @@ mod tests {
         view.total_shrimp_count = 0;
         let mut quiet = scene.clone();
         quiet.stress = vec![Stress::LowOxygen];
-        quiet.dead = vec![Dead { opacity: 1.0 }];
+        quiet.dead = vec![Dead { opacity: 1.0 }; MAX_DRAWN_DEAD as usize];
+        quiet.recent_deaths = 11;
         let text = describe(&quiet, &view);
         assert!(
             text.contains("No shrimp. Water would stress shrimp: low oxygen."),
             "{text}"
         );
-        assert!(text.contains("1 dead shrimp on the substrate."), "{text}");
+        assert!(
+            text.contains("11 shrimp died in the last two days."),
+            "{text}"
+        );
     }
 }

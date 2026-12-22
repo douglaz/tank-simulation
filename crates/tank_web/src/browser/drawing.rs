@@ -11,7 +11,7 @@ use tank_core::{PlantGuild, SubstrateKind};
 use crate::{
     compare::Comparison,
     model::Tank,
-    scene::{self, Layout, PlantSpot, Scene},
+    scene::{self, Layout, Motion, PlantSpot, Scene},
 };
 
 /// The hood and stand share this colour and nothing else uses it, so a test
@@ -27,6 +27,10 @@ const STRESS: Color32 = Color32::GOLD;
 pub struct Drawing {
     reduce_motion: bool,
     show_text: bool,
+    /// Each played hour redraws the tank, so it holds still while playing
+    /// rather than repainting between hours as well.
+    playing: bool,
+    motion: Motion,
 }
 
 impl Drawing {
@@ -38,7 +42,20 @@ impl Drawing {
         Self {
             reduce_motion,
             show_text: false,
+            playing: false,
+            motion: Motion::default(),
         }
+    }
+
+    /// Move the animation on for this frame.
+    pub fn begin_frame(&mut self, ctx: &egui::Context, playing: bool) {
+        self.playing = playing;
+        self.motion
+            .advance(ctx.input(|input| input.time), self.moving());
+    }
+
+    fn moving(&self) -> bool {
+        !self.reduce_motion && !self.playing
     }
 
     /// The tank's drawing with its controls and, where there is room, its description.
@@ -128,25 +145,22 @@ impl Drawing {
         if !ui.is_rect_visible(rect) {
             return;
         }
-        let t = if self.reduce_motion {
-            0.0
-        } else {
+        if self.moving() {
             ui.ctx().request_repaint_after(FRAME_INTERVAL);
-            ui.input(|input| input.time) as f32
-        };
+        }
         paint(
             &ui.painter_at(rect.expand(1.0)),
             rect,
             scene,
             &Layout::new(scene.seed),
-            t,
+            self.motion.seconds(),
         );
     }
 }
 
 /// Stress and deaths under the drawing, for a glance without reading it.
 fn caption(ui: &mut Ui, scene: &Scene) {
-    if scene.stress.is_empty() && scene.dead.is_empty() {
+    if scene.stress.is_empty() && scene.recent_deaths == 0 {
         return;
     }
     let causes: Vec<_> = scene.stress.iter().map(|stress| stress.label()).collect();
@@ -157,8 +171,8 @@ fn caption(ui: &mut Ui, scene: &Scene) {
     } else {
         format!("Would stress shrimp: {}.", causes.join(", "))
     };
-    if !scene.dead.is_empty() {
-        text += &format!(" {} dead.", scene.dead.len());
+    if scene.recent_deaths > 0 {
+        text += &format!(" {} shrimp died in the last two days.", scene.recent_deaths);
     }
     ui.colored_label(STRESS, text.trim_start());
 }
