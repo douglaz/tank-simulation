@@ -9,7 +9,7 @@
 //!
 //! Run all probes:   `cargo test --test e2e_validation_suite`
 //! Verbose traces:   `TANK_E2E_VERBOSE=1 cargo test --test e2e_validation_suite -- --nocapture`
-//! Summary only:     `cargo test --test e2e_validation_suite validation_suite_summary -- --nocapture`
+//! Summary only:     `cargo test --test e2e_validation_suite validation_suite_summary -- --ignored --nocapture`
 //!
 //! Exit codes: 0 = all pass, non-zero = envelope violation.
 

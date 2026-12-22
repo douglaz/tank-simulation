@@ -23,7 +23,7 @@
 //!
 //! Run all probes:  `cargo test --test e2e_shrimp_scenario_probes`
 //! Verbose traces:  `TANK_E2E_VERBOSE=1 cargo test --test e2e_shrimp_scenario_probes -- --nocapture`
-//! Summary only:    `cargo test --test e2e_shrimp_scenario_probes all_shrimp_probes_summary -- --nocapture`
+//! Summary only:    `cargo test --test e2e_shrimp_scenario_probes all_shrimp_probes_summary -- --ignored --nocapture`
 //!
 //! Exit codes: 0 = all pass, non-zero = envelope violation.
 
@@ -1356,6 +1356,7 @@ fn run_probe_crash_mode_with_suffix(
 /// Use `--nocapture` to see the report on stdout. Exits non-zero if any
 /// probe violates its envelope.
 #[test]
+#[ignore = "manual report; individual probes run by default"]
 fn all_shrimp_probes_summary() -> Result<(), Box<dyn std::error::Error>> {
     type ProbeFn = fn() -> Result<ProbeResult, Box<dyn std::error::Error>>;
     let probes: [(&str, ProbeFn); 5] = [

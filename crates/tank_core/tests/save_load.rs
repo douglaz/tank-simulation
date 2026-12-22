@@ -265,8 +265,7 @@ fn malformed_current_save_with_negative_reserve_is_rejected() -> Result<(), SimE
     })
     .to_string();
 
-    let loaded = SaveFile::from_json(&json)?;
-    let err = loaded.into_engine().unwrap_err();
+    let err = SaveFile::from_json(&json).unwrap_err();
 
     assert_eq!(
         err,
@@ -298,8 +297,7 @@ fn malformed_current_save_with_invalid_shrimp_partition_sum_is_rejected() -> Res
     })
     .to_string();
 
-    let loaded = SaveFile::from_json(&json)?;
-    let err = loaded.into_engine().unwrap_err();
+    let err = SaveFile::from_json(&json).unwrap_err();
 
     match err {
         SimError::InvariantViolation { field, value } => {
@@ -328,8 +326,7 @@ fn malformed_current_save_with_invalid_shrimp_stage_duration_is_rejected() -> Re
     })
     .to_string();
 
-    let loaded = SaveFile::from_json(&json)?;
-    let err = loaded.into_engine().unwrap_err();
+    let err = SaveFile::from_json(&json).unwrap_err();
 
     assert_eq!(
         err,
@@ -540,8 +537,7 @@ fn malformed_current_save_with_invalid_molt_mineral_parameters_is_rejected() -> 
         })
         .to_string();
 
-        let loaded = SaveFile::from_json(&json)?;
-        let err = loaded.into_engine().unwrap_err();
+        let err = SaveFile::from_json(&json).unwrap_err();
         assert_eq!(err, SimError::InvariantViolation { field, value });
     }
 
@@ -563,8 +559,7 @@ fn malformed_current_save_with_invalid_molt_condition_weight_sum_is_rejected(
     })
     .to_string();
 
-    let loaded = SaveFile::from_json(&json)?;
-    let err = loaded.into_engine().unwrap_err();
+    let err = SaveFile::from_json(&json).unwrap_err();
 
     assert_eq!(
         err,
@@ -593,8 +588,7 @@ fn malformed_current_save_with_invalid_molt_stress_mineral_weight_sum_is_rejecte
     })
     .to_string();
 
-    let loaded = SaveFile::from_json(&json)?;
-    let err = loaded.into_engine().unwrap_err();
+    let err = SaveFile::from_json(&json).unwrap_err();
 
     assert_eq!(
         err,
@@ -622,8 +616,7 @@ fn malformed_current_save_with_inverted_shrimp_thermal_penalty_range_is_rejected
     })
     .to_string();
 
-    let loaded = SaveFile::from_json(&json)?;
-    let err = loaded.into_engine().unwrap_err();
+    let err = SaveFile::from_json(&json).unwrap_err();
 
     assert_eq!(
         err,
@@ -652,8 +645,7 @@ fn malformed_current_save_with_inverted_stage_molt_intervals_is_rejected() -> Re
     })
     .to_string();
 
-    let loaded = SaveFile::from_json(&json)?;
-    let err = loaded.into_engine().unwrap_err();
+    let err = SaveFile::from_json(&json).unwrap_err();
 
     assert_eq!(
         err,
@@ -717,8 +709,7 @@ fn malformed_current_save_with_out_of_range_death_biomass_fraction_is_rejected(
     })
     .to_string();
 
-    let loaded = SaveFile::from_json(&json)?;
-    let err = loaded.into_engine().unwrap_err();
+    let err = SaveFile::from_json(&json).unwrap_err();
 
     assert_eq!(
         err,
@@ -931,10 +922,7 @@ fn save_rejects_shrimp_composition_that_can_overflow_inventory() {
     state.animal.adult.count = 20;
     state.shrimp_params.body_phosphorus_mg_per_g_wet_mass = 1e308;
     let json = SaveFile::new(state, vec![]).to_json_pretty().unwrap();
-    let error = SaveFile::from_json(&json)
-        .unwrap()
-        .into_engine()
-        .unwrap_err();
+    let error = SaveFile::from_json(&json).unwrap_err();
     assert!(error
         .to_string()
         .contains("total_body_composition_mg_per_g_wet_mass"));
@@ -957,10 +945,7 @@ fn invalid_recorded_settings_and_source_chemistry_are_rejected() {
     ] {
         let mut invalid = save.clone();
         *invalid.pointer_mut(pointer).unwrap() = value.into();
-        let error = SaveFile::from_value(invalid)
-            .unwrap()
-            .into_engine()
-            .unwrap_err();
+        let error = SaveFile::from_value(invalid).unwrap_err();
         assert!(error.to_string().contains(field), "{error}");
     }
 
@@ -1039,4 +1024,35 @@ fn resume_schema_19_with_pending_aeration() -> Result<(), SimError> {
     assert_eq!(state.hardware.aeration.intensity, 0.75);
     assert!(engine.queued_actions().is_empty());
     Ok(())
+}
+
+#[test]
+fn rejects_corrupt_pools_before_rebuilding_derived_state() {
+    let save = serde_json::to_value(SaveFile::from_engine(&Engine::new(SimSeed(42)))).unwrap();
+    for (pointer, field) in [
+        ("/state/water/bicarbonate_mg_total", "bicarbonate_mg_total"),
+        (
+            "/state/algae/periphyton_by_habitat",
+            "algae.periphyton_by_habitat[*]",
+        ),
+        (
+            "/state/microbe/decomposer_by_habitat",
+            "microbe.decomposer_by_habitat[*]",
+        ),
+    ] {
+        let mut invalid = save.clone();
+        let value = invalid.pointer_mut(pointer).unwrap();
+        if let Some(map) = value.as_object_mut() {
+            *map.values_mut().next().expect("habitat biomass fixture") = (-1.0).into();
+        } else {
+            *value = (-1.0).into();
+        }
+        assert!(
+            matches!(
+                SaveFile::from_value(invalid),
+                Err(SimError::InvariantViolation { field: found, value: -1.0 }) if found == field
+            ),
+            "{pointer}"
+        );
+    }
 }

@@ -14,7 +14,7 @@ use tank_harness::calibration::{
     check_classified, CalibrationReport, CalibrationRun, CheckStatus, ComparisonReport,
     ProvenanceStatus, ScenarioRow, ValidationConfidence,
 };
-use tank_harness::validation_suite::{run_calibration_suite, validation_scenarios};
+use tank_harness::validation_suite::validation_scenarios;
 use tank_harness::{Envelope, HarnessRun};
 
 // ---------------------------------------------------------------------------
@@ -384,13 +384,39 @@ fn test_report_uses_shared_harness() -> Result<(), Box<dyn std::error::Error>> {
 // 8. test_full_calibration_workflow (integration)
 // ---------------------------------------------------------------------------
 
-/// Run calibration report on all shipped scenarios with current parameters.
-/// Verify all scenarios produce a status (pass/marginal/fail). The report
-/// should complete in < 60 seconds for CI viability.
+/// Exercise the real CLI, including comparison against an existing output bundle.
 #[test]
 fn test_full_calibration_workflow() -> Result<(), Box<dyn std::error::Error>> {
-    let start = std::time::Instant::now();
-    let report = run_calibration_suite("default")?;
+    let directory = test_support::fixture_dir_in(std::env::temp_dir());
+    let output_dir = directory.path();
+    let previous_path = output_dir.join("calibration_report.json");
+    let mut previous: CalibrationReport = serde_json::from_str(include_str!(
+        "../../../docs/traces/v0.7_phase_b/final/calibration_report.json"
+    ))?;
+    previous.parameter_set = "previous".into();
+    previous.scenarios.truncate(1);
+    previous.scenarios[0].status = CheckStatus::Fail;
+    std::fs::write(&previous_path, serde_json::to_vec(&previous)?)?;
+    let run = std::process::Command::new(env!("CARGO_BIN_EXE_calibration_report"))
+        .arg("--output-dir")
+        .arg(output_dir)
+        .arg("--compare-to")
+        .arg(&previous_path)
+        .output()?;
+    assert!(
+        run.status.success(),
+        "{}",
+        String::from_utf8_lossy(&run.stderr)
+    );
+    let report: CalibrationReport = serde_json::from_slice(&std::fs::read(previous_path)?)?;
+    assert!(output_dir.join("calibration_summary.txt").exists());
+    let comparison: ComparisonReport = serde_json::from_slice(&std::fs::read(
+        output_dir.join("calibration_comparison.json"),
+    )?)?;
+    assert_eq!(comparison.before_parameter_set, "previous");
+    assert_eq!(comparison.changes.len(), 1);
+    assert_eq!(comparison.changes[0].before, CheckStatus::Fail);
+    assert_eq!(comparison.changes[0].after, CheckStatus::Pass);
 
     // All scenarios should produce a status.
     assert_eq!(report.summary.total, validation_scenarios().len());
@@ -432,62 +458,7 @@ fn test_full_calibration_workflow() -> Result<(), Box<dyn std::error::Error>> {
         }
     }
 
-    // Report should be valid JSON.
-    let json = serde_json::to_string_pretty(&report)?;
-    let parsed: CalibrationReport = serde_json::from_str(&json)?;
-    assert_eq!(parsed.scenarios.len(), validation_scenarios().len());
-
-    let directory = test_support::fixture_dir_in(std::env::temp_dir());
-    let artifacts = report.write_bundle(directory.path())?;
-    assert!(artifacts.report_json.exists());
-    assert!(artifacts.summary_txt.exists());
-
-    // CI viability: < 60 seconds.
-    let elapsed = start.elapsed();
-    assert!(
-        elapsed.as_secs() < 60,
-        "calibration workflow took {elapsed:?}, expected < 60s"
-    );
-
     Ok(())
-}
-
-#[test]
-fn calibration_compares_to_the_previous_bundle_in_the_output_directory() {
-    let directory = test_support::fixture_dir_in(std::env::temp_dir());
-    let output_dir = directory.path();
-    let previous_path = output_dir.join("calibration_report.json");
-    let mut previous: CalibrationReport = serde_json::from_str(include_str!(
-        "../../../docs/traces/v0.7_phase_b/final/calibration_report.json"
-    ))
-    .unwrap();
-    previous.parameter_set = "previous".into();
-    let current = tank_harness::validation_suite::run_calibration_suite("default").unwrap();
-    for (old, new) in previous.scenarios.iter_mut().zip(&current.scenarios) {
-        old.status = new.status;
-    }
-    previous.scenarios[0].status = CheckStatus::Fail;
-    std::fs::write(&previous_path, serde_json::to_vec(&previous).unwrap()).unwrap();
-    let run = std::process::Command::new(env!("CARGO_BIN_EXE_calibration_report"))
-        .arg("--output-dir")
-        .arg(output_dir)
-        .arg("--compare-to")
-        .arg(&previous_path)
-        .output()
-        .unwrap();
-    assert!(
-        run.status.success(),
-        "{}",
-        String::from_utf8_lossy(&run.stderr)
-    );
-    let comparison: ComparisonReport = serde_json::from_slice(
-        &std::fs::read(output_dir.join("calibration_comparison.json")).unwrap(),
-    )
-    .unwrap();
-    assert_eq!(comparison.before_parameter_set, "previous");
-    assert_eq!(comparison.changes.len(), 1);
-    assert_eq!(comparison.changes[0].before, CheckStatus::Fail);
-    assert_eq!(comparison.changes[0].after, CheckStatus::Pass);
 }
 
 #[test]

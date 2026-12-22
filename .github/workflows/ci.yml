@@ -28,7 +28,7 @@ jobs:
       - run: cargo clippy --workspace --all-targets -- -D warnings
       - run: cargo test --workspace
       - name: Generate calibration report
-        run: cargo run --locked -p tank_harness --bin calibration_report -- --output-dir artifacts/calibration/ci
+        run: cargo run --release --locked -p tank_harness --bin calibration_report -- --output-dir artifacts/calibration/ci
 
   nix-build:
     runs-on: ubuntu-latest

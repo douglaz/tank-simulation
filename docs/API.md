@@ -67,6 +67,10 @@ budget-ledger or stage-trace endpoint.
 `GET /save` writes schema 19. The API, browser and TUI accept schema 19
 only. Older and newer saves are refused with an error that names the supported
 version. A missing or invalid version produces an error naming `schema_version`.
+The loader checks state before rebuilding carbonate and habitat caches.
+Negative bicarbonate or negative per-habitat algae or decomposer biomass is
+rejected with the offending field named. Stale derived values that pass the
+state checks are still rebuilt.
 
 Saves record hourly cold stress, stage molt timers, RNG state and queued
 actions. The loader validates queued actions in order against the same limits

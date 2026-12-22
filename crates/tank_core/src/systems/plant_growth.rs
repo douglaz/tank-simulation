@@ -121,8 +121,9 @@ fn step_plants(state: &mut TankState, lit_share: f64, day_share: f64, carbon_mg:
         let n_demand = realized_growth_g * PLANT_N_MG_PER_G_BIOMASS;
         let p_demand = realized_growth_g * crate::PLANT_P_MG_PER_G_BIOMASS;
         let c_demand = plant_carbon_mg(realized_growth_g);
-        let (nh3_removed, no3_removed, sub_n_removals, p_removed) =
+        let (nh3_removed, no3_removed, sub_n_removals, water_p_removed, sub_p_removals) =
             remove_plant_nutrients(state, n_demand, p_demand, water_bias, substrate_bias);
+        let p_removed = water_p_removed + sub_p_removals.iter().sum::<f64>();
         let n_removed = nh3_removed + no3_removed + sub_n_removals.iter().sum::<f64>();
         // Cap growth by what nutrients were actually available, and refund
         // the non-limiting nutrient so mass balance is maintained.
@@ -166,8 +167,14 @@ fn step_plants(state: &mut TankState, lit_share: f64, day_share: f64, carbon_mg:
             nh3_removed,
             no3_removed,
             &sub_n_removals,
-            p_refund,
         );
+        if p_refund > 0.0 {
+            let refund_frac = p_refund / p_removed;
+            state.water.phosphate_mg_p_total += water_p_removed * refund_frac;
+            for (layer, removed) in state.substrate_layers.iter_mut().zip(sub_p_removals) {
+                layer.nutrient_store_mg_p_total += removed * refund_frac;
+            }
+        }
         let c_used = plant_carbon_mg(nutrient_cap_g);
         super::chemistry::consume_growth_carbon(state, carbon_mg, c_used);
         let charge = super::chemistry::nitrogen_uptake_alkalinity_meq(
@@ -272,7 +279,6 @@ fn refund_plant_nutrients(
     ammonia_removed: f64,
     nitrate_removed: f64,
     substrate_n_removals: &[f64],
-    p_refund_mg: f64,
 ) {
     if refund_frac > f64::EPSILON {
         state.water.ammonia_total_mg_n_total += ammonia_removed * refund_frac;
@@ -281,20 +287,16 @@ fn refund_plant_nutrients(
             layer.nutrient_store_mg_n_total += removed * refund_frac;
         }
     }
-    if p_refund_mg > f64::EPSILON {
-        state.water.phosphate_mg_p_total += p_refund_mg;
-    }
 }
 
-/// Returns (ammonia_removed, nitrate_removed, substrate_n_removed, total_p_removed)
-/// so refunds can go back to the correct pools.
+/// Track the nitrogen and phosphorus withdrawals by pool for refunds.
 fn remove_plant_nutrients(
     state: &mut TankState,
     n_demand_mg: f64,
     p_demand_mg: f64,
     water_bias: f64,
     substrate_bias: f64,
-) -> (f64, f64, Vec<f64>, f64) {
+) -> (f64, f64, Vec<f64>, f64, Vec<f64>) {
     // Normalize biases so they sum to 1.0, preventing over-removal when
     // preset biases sum above 1.0 (e.g. fast_stem 0.9+0.2 = 1.1).
     let bias_sum = (water_bias + substrate_bias).max(f64::MIN_POSITIVE);
@@ -323,7 +325,8 @@ fn remove_plant_nutrients(
         ammonia_removed,
         nitrate_removed,
         substrate_n_removed,
-        water_p_removed + substrate_p_removed,
+        water_p_removed,
+        substrate_p_removed,
     )
 }
 
@@ -353,8 +356,8 @@ fn remove_substrate_n(state: &mut TankState, target_mg: f64) -> Vec<f64> {
     remove_substrate_pool(state, target_mg, true)
 }
 
-fn remove_substrate_p(state: &mut TankState, target_mg: f64) -> f64 {
-    remove_substrate_pool(state, target_mg, false).iter().sum()
+fn remove_substrate_p(state: &mut TankState, target_mg: f64) -> Vec<f64> {
+    remove_substrate_pool(state, target_mg, false)
 }
 
 fn remove_substrate_pool(state: &mut TankState, target_mg: f64, is_nitrogen: bool) -> Vec<f64> {
@@ -451,4 +454,39 @@ fn gaussian_response(value: f64, optimum: f64, sigma: f64) -> f64 {
     (-(diff * diff) / (2.0 * sigma * sigma))
         .exp()
         .clamp(0.0, 1.0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{SimSeed, SubstrateLayerState};
+
+    #[test]
+    fn carbon_limited_rosette_returns_phosphorus_to_each_source() {
+        let mut state = TankState::new(SimSeed(42));
+        state.plant_guilds.truncate(1);
+        state.plant_guilds[0].guild = PlantGuild::RootFeedingRosette;
+        state.water.nitrate_mg_n_total = 2.0;
+        state.water.phosphate_mg_p_total = 0.5;
+        state.plant_guilds[0].water_column_uptake_bias = Some(0.25);
+        state.plant_guilds[0].substrate_uptake_bias = Some(0.75);
+        state.substrate_layers[0].nutrient_store_mg_p_total = 3.0;
+        state.substrate_layers.push(SubstrateLayerState {
+            nutrient_store_mg_p_total: 1.0,
+            ..Default::default()
+        });
+        let before_water = state.water.phosphate_mg_p_total;
+        let before_layers = state.substrate_layers.clone();
+
+        // DIC gives positive potential growth, but the shared hourly carbon
+        // supply has already been spent on other producers.
+        step_plants(&mut state, 1.0, 0.0, &mut 0.0);
+
+        assert!((state.water.phosphate_mg_p_total - before_water).abs() < 1e-12);
+        for (after, before) in state.substrate_layers.iter().zip(before_layers) {
+            assert!(
+                (after.nutrient_store_mg_p_total - before.nutrient_store_mg_p_total).abs() < 1e-12
+            );
+        }
+    }
 }

@@ -85,6 +85,7 @@ pub struct Engine {
     state: TankState,
     queued_actions: VecDeque<PlayerAction>,
     pending: Result<QueuedProjection, SimError>,
+    budget_guard: bool,
     budget_ledger: Option<BudgetLedger>,
     // Input normalization can precede the first recorded tick (load or step_hours(0)).
     pending_do_floor_debt_mg: f64,
@@ -96,6 +97,7 @@ impl std::fmt::Debug for Engine {
         f.debug_struct("Engine")
             .field("state", &self.state)
             .field("queued_actions", &self.queued_actions)
+            .field("budget_guard", &self.budget_guard)
             .field("budget_ledger", &self.budget_ledger)
             .field("pending_do_floor_debt_mg", &self.pending_do_floor_debt_mg)
             .field("tracer", &self.tracer)
@@ -114,6 +116,7 @@ impl Clone for Engine {
             state: self.state.clone(),
             queued_actions: self.queued_actions.clone(),
             pending: self.pending.clone(),
+            budget_guard: self.budget_guard,
             budget_ledger: self.budget_ledger.clone(),
             pending_do_floor_debt_mg: self.pending_do_floor_debt_mg,
             tracer: None,
@@ -125,6 +128,7 @@ impl PartialEq for Engine {
     fn eq(&self, other: &Self) -> bool {
         self.state == other.state
             && self.queued_actions == other.queued_actions
+            && self.budget_guard == other.budget_guard
             && self.budget_ledger == other.budget_ledger
             && self.pending_do_floor_debt_mg == other.pending_do_floor_debt_mg
     }
@@ -336,9 +340,9 @@ impl Engine {
             state,
             queued_actions: queued_actions.into(),
             pending,
-            budget_ledger: (cfg!(debug_assertions)
-                || std::env::var_os("TANK_BUDGET_GUARD").is_some_and(|v| v == "1"))
-            .then(BudgetLedger::default),
+            budget_guard: cfg!(debug_assertions)
+                || std::env::var_os("TANK_BUDGET_GUARD").is_some_and(|v| v == "1"),
+            budget_ledger: None,
             pending_do_floor_debt_mg: 0.0,
             tracer: None,
         }
@@ -363,6 +367,7 @@ impl Engine {
         }
     }
 
+    /// Stop retaining ticks. The default conservation guard remains active.
     pub fn disable_budget_tracking(&mut self) {
         self.budget_ledger = None;
     }
@@ -447,8 +452,10 @@ impl Engine {
         let mut traces = Vec::new();
         let result = (|| {
             self.enforce_boundary_invariants()?;
-            for _ in 0..hours {
-                if let Some(trace) = self.advance_one_hour(traces.len(), nitrogen_substeps)? {
+            for elapsed in 0..hours {
+                if let Some(trace) =
+                    self.advance_one_hour(traces.len(), nitrogen_substeps, elapsed as usize)?
+                {
                     traces.push(trace);
                 }
             }
@@ -478,12 +485,16 @@ impl Engine {
         &mut self,
         pending_trace_count: usize,
         nitrogen_substeps: usize,
+        elapsed: usize,
     ) -> Result<Option<TickTraceBuilder>, SimError> {
         let mut ctx = TickContext {
-            budget: self
-                .budget_ledger
-                .as_ref()
-                .map(|ledger| TickBudgetRecord::start(&self.state, ledger.ticks.len())),
+            budget: (self.budget_guard || self.budget_ledger.is_some()).then(|| {
+                let index = self
+                    .budget_ledger
+                    .as_ref()
+                    .map_or(elapsed, |ledger| ledger.ticks.len());
+                TickBudgetRecord::start(&self.state, index)
+            }),
             trace: self
                 .tracer
                 .as_ref()

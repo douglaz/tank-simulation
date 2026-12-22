@@ -75,7 +75,7 @@ impl SaveFile {
 
         let mut save: Self = serde_path_to_error::deserialize(value)
             .map_err(|error| SimError::Deserialization(error.to_string()))?;
-        let animal = &mut save.state.animal;
+        let animal = &save.state.animal;
         let cohort_count: u64 = animal
             .egg_cohorts
             .iter()
@@ -88,7 +88,11 @@ impl SaveFile {
                 value: cohort_count as f64,
             });
         }
-        animal.egg_cohorts.retain(|cohort| cohort.count > 0);
+        crate::invariants::validate_invariants(&save.state)?;
+        save.state
+            .animal
+            .egg_cohorts
+            .retain(|cohort| cohort.count > 0);
 
         normalize_loaded_carbonate_state(&mut save.state);
 
