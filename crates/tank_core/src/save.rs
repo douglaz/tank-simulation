@@ -3,10 +3,7 @@ use serde_json::Value;
 
 use crate::{
     engine::{Engine, SimulationEngine},
-    invariants::{
-        enforce_mutable_invariants, validate_invariants, validate_mutable_state,
-        validate_storage_ranges,
-    },
+    invariants::{validate_invariants, validate_mutable_state, validate_storage_ranges},
     types::{PlayerAction, SimError, TankState},
 };
 
@@ -37,16 +34,15 @@ impl SaveFile {
     /// Capture a save that can be loaded, including engines assembled from caller-supplied parts.
     pub fn from_engine(engine: &Engine) -> Result<Self, SimError> {
         engine.validate_save_inputs()?;
-        validate_mutable_state(engine.full_state())?;
-        let save = Self::new(engine.full_state().clone(), engine.queued_actions());
-        validate_mutable_state(&save.state)?;
-        validate_storage_ranges(&save.state)?;
-
-        // In-range inputs can still produce an out-of-range derived pool on load.
-        let mut restored = save.state.clone();
-        rebuild_loaded_state(&mut restored);
-        enforce_mutable_invariants(&mut restored)?;
-        Ok(save)
+        let state = engine.full_state();
+        validate_mutable_state(state)?;
+        validate_storage_ranges(state)?;
+        Ok(Self {
+            schema_version: SCHEMA_VERSION,
+            app_version: APP_VERSION.to_string(),
+            state: state.clone(),
+            queued_actions: engine.queued_actions(),
+        })
     }
 
     pub fn to_json(&self) -> Result<String, SimError> {
@@ -109,8 +105,10 @@ impl SaveFile {
     pub fn into_engine(self) -> Result<Engine, SimError> {
         check_schema_version(self.schema_version)?;
         // In-memory saves can be constructed or edited by callers.
-        let engine = Engine::from_initialized_state(self.state, vec![]);
-        resume_engine(engine, self.queued_actions)
+        let mut state = self.state;
+        validate_invariants(&state)?;
+        rebuild_loaded_habitat(&mut state);
+        resume_engine(Engine::from_validated_save(state), self.queued_actions)
     }
 }
 
@@ -121,6 +119,10 @@ fn parse_json(json: &str) -> Result<Value, SimError> {
 fn rebuild_loaded_state(state: &mut TankState) {
     state.animal.egg_cohorts.retain(|cohort| cohort.count > 0);
     normalize_loaded_carbonate_state(state);
+    rebuild_loaded_habitat(state);
+}
+
+fn rebuild_loaded_habitat(state: &mut TankState) {
     state.refresh_habitat_registry();
     if state
         .substrate_layers

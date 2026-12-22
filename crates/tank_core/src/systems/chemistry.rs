@@ -118,6 +118,13 @@ const NEGLIGIBLE_ALK_EQ_PER_L: f64 = 1e-9;
 /// back to the cached `bicarbonate_mg_total` field.
 const HCO3_MG_PER_MMOL: f64 = 61.0;
 
+/// Bicarbonate is limited by DIC in the inventory projection and by
+/// alkalinity at the pH ceiling.
+pub(crate) fn bicarbonate_mass_upper_bound_mg(water: &WaterState) -> f64 {
+    let dic_mmol_total = water.dissolved_inorganic_carbon_mg_c_total / 12.0;
+    dic_mmol_total.max(water.alkalinity_meq_total) * HCO3_MG_PER_MMOL
+}
+
 // ---------------------------------------------------------------------------
 // Solver output
 // ---------------------------------------------------------------------------

@@ -3,6 +3,7 @@ use std::ops::RangeInclusive;
 use crate::{
     invariants::MAX_ORGANIC_GRAMS,
     rng::SimRng,
+    systems::chemistry::{bicarbonate_mass_upper_bound_mg, resolve_carbonate_state},
     types::{ProcessParams, SimError, TankState, MAX_SHRIMP, MAX_SIMULATION_DAY},
 };
 
@@ -299,6 +300,17 @@ pub(crate) fn validate_state_bounds(state: &TankState) -> Result<(), SimError> {
     }
     if animal.total_count() > MAX_SHRIMP {
         return Err(SimError::ShrimpCapacityExceeded);
+    }
+    // Leave room for rounding in the bound. Only near the ceiling do we
+    // need the exact projection the save loader will reconstruct.
+    if bicarbonate_mass_upper_bound_mg(water) >= *MASS_MG.end() * 0.5 {
+        let mut projected = water.clone();
+        resolve_carbonate_state(&mut projected, state.water_volume_l());
+        check_range(
+            "water.bicarbonate_mg_total",
+            projected.bicarbonate_mg_total,
+            MASS_MG,
+        )?;
     }
     for cohort in &animal.egg_cohorts {
         check_range(

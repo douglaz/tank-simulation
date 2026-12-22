@@ -475,9 +475,7 @@ impl Engine {
         if u64::from(last.day) + days > u64::from(MAX_SIMULATION_DAY) {
             return Err(SimError::ClockExhausted.into());
         }
-        if hours > 0 {
-            self.pending.as_ref().map_err(Clone::clone)?;
-        }
+        self.validate_save_inputs()?;
 
         let initial = (
             self.state.clone(),

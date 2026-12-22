@@ -72,11 +72,14 @@ The loader checks state before rebuilding carbonate and habitat caches.
 The loader rejects pH outside 5.5–9.0, out-of-range indices and habitat
 exposures, negative bicarbonate, and negative per-habitat algae or decomposer
 biomass. Errors name the offending field. Stale derived values within their
-storage ranges are still rebuilt.
+storage ranges are still rebuilt. Save admission and hourly engine boundaries
+also reject water totals whose carbonate equilibrium would put bicarbonate
+above the storage ceiling.
 
 New engines apply the hourly state bounds before the first save. Rust callers
 of `SaveFile::from_engine` receive an error if state or queued actions supplied
-to the engine would prevent the resulting save from loading.
+to the engine would prevent the resulting save from loading. Export captures
+the engine snapshot directly.
 
 Saves record hourly cold stress, stage molt timers, RNG state and queued
 actions. The loader validates queued actions in order against the same limits

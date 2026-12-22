@@ -46,18 +46,37 @@ fn engine_save_rejects_inputs_that_cannot_resume() {
         SaveFile::from_engine(&engine),
         Err(SimError::ShrimpRemovalExceedsAvailable { .. })
     ));
+}
 
-    let mut state = state;
+#[test]
+fn engine_and_save_admission_share_the_projected_carbonate_limit() -> Result<(), SimError> {
+    let mut state = TankState::new(SimSeed(42));
     state.water.dissolved_inorganic_carbon_mg_c_total = 5.0e14;
     state.water.alkalinity_meq_total = 4.0e13;
-    let engine = Engine::from_parts(state, vec![]);
+    let json = SaveFile::new(state.clone(), vec![]).to_json()?;
+    let mut engine = Engine::from_parts(state.clone(), vec![]);
+    let boundary_error = engine.step_hours(0).unwrap_err();
     assert!(matches!(
-        SaveFile::from_engine(&engine),
-        Err(SimError::InvariantViolation {
+        boundary_error,
+        SimError::InvariantViolation {
             field: "water.bicarbonate_mg_total",
             ..
-        })
+        }
     ));
+    assert_eq!(engine.full_state(), &state);
+    assert_eq!(SaveFile::from_engine(&engine).unwrap_err(), boundary_error);
+    assert_eq!(
+        SaveFile::load_engine_json(&json).unwrap_err(),
+        boundary_error
+    );
+
+    // Large inputs need the exact projection: this DIC total can still be
+    // loaded when low alkalinity leaves most of it in dissolved CO2.
+    state.water.alkalinity_meq_total = 0.0;
+    let mut engine = Engine::from_parts(state, vec![]);
+    engine.step_hours(0)?;
+    SaveFile::load_engine_json(&SaveFile::from_engine(&engine)?.to_json()?)?;
+    Ok(())
 }
 
 #[test]
