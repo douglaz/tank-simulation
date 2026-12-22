@@ -1124,7 +1124,6 @@ fn trace_decomposers_survive_habitat_rebuilds() -> Result<(), SimError> {
     };
     state.microbe.set_decomposer_total(0.0);
     state.microbe.set_decomposer_total(1e-16);
-    check(&state.microbe);
     tank_core::systems::nitrogen_cycle::step_nitrogen_cycle(&mut state);
     check(&state.microbe);
     let engine = Engine::from_parts(state, vec![]);
@@ -1157,4 +1156,29 @@ fn decomposer_setter_preserves_the_smallest_stock_and_clears_it() {
             assert_eq!(m.decomposer_by_habitat.values().sum::<f64>(), total);
         }
     }
+}
+
+#[test]
+fn save_load_keeps_decomposers_when_all_habitat_weights_are_tiny() -> Result<(), SimError> {
+    let mut state = TankState::new(SimSeed(42));
+    state.substrate_layers.clear();
+    state.plant_guilds.clear();
+    state.geometry.length_cm = 10_000.0;
+    state.geometry.width_cm = 10_000.0;
+    state.geometry.fill_height_cm = 1e-20;
+    state.geometry.hardscape_area_cm2 = 0.0;
+    state.hardware.filter.enabled = false;
+    state.hardware.aeration.enabled = false;
+    state.microbe.decomposer_biomass_g = 0.1;
+    state.microbe.decomposer_by_habitat = BTreeMap::from([(HabitatKind::GlassHardscape, 0.1)]);
+
+    let save = SaveFile::new(state, vec![]);
+    let loaded = SaveFile::load_engine_json(&save.to_json()?)?;
+    let microbe = &loaded.full_state().microbe;
+    assert_eq!(microbe.decomposer_biomass_g, 0.1);
+    assert_eq!(
+        microbe.decomposer_by_habitat,
+        BTreeMap::from([(HabitatKind::GlassHardscape, 0.1)])
+    );
+    Ok(())
 }

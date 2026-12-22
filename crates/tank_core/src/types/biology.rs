@@ -546,9 +546,8 @@ impl MicrobeState {
         self.decomposer_biomass_g = self.decomposer_by_habitat.values().sum();
     }
 
-    /// Set the total decomposer biomass and redistribute to habitat pools
-    /// proportionally. Use this instead of writing `decomposer_biomass_g`
-    /// directly when habitat pools are already populated.
+    /// Set the total decomposer biomass and rescale active habitat pools.
+    /// Use this instead of writing `decomposer_biomass_g` directly.
     pub fn set_decomposer_total(&mut self, total_g: f64) {
         let old_sum: f64 = self.decomposer_by_habitat.values().sum();
         if old_sum > f64::EPSILON && total_g >= 0.0 {
@@ -564,15 +563,17 @@ impl MicrobeState {
         }
         // Keep the caller's total for ordinary stocks. Registry refresh uses
         // it as the target when rescaling the rounded habitat shares.
-        self.decomposer_biomass_g = total_g;
         if total_g > 0.0 && (total_g <= f64::EPSILON || self.decomposer_by_habitat.is_empty()) {
             self.finish_decomposer_allocation(total_g);
+        } else {
+            self.decomposer_biomass_g = total_g;
         }
     }
 
     fn finish_decomposer_allocation(&mut self, total_g: f64) {
         self.sync_decomposer_total();
-        // An empty map or underflow of every share must not erase a positive stock.
+        // If no habitat clears the affinity cutoff, keep the stock on glass.
+        // If every rounded share underflows, keep it in the first eligible pool.
         if total_g > 0.0 && self.decomposer_biomass_g == 0.0 {
             let kind = self
                 .decomposer_by_habitat
@@ -598,8 +599,8 @@ impl MicrobeState {
     /// Reconcile persisted per-habitat pools with the current habitat registry.
     ///
     /// This removes biomass from habitats that no longer exist and
-    /// redistributes it across the remaining valid habitats while preserving
-    /// the aggregate decomposer total.
+    /// redistributes it across eligible habitats. Glass holds the stock if
+    /// no habitat clears the affinity cutoff.
     pub fn normalize_decomposer_habitats(&mut self, registry: &[super::habitat::HabitatEntry]) {
         self.decomposer_by_habitat = normalize_biomass_by_weight(
             self.decomposer_biomass_g,
@@ -658,10 +659,6 @@ fn distribute_biomass_by_weight(
     }
 
     let total_weight: f64 = weights.iter().map(|(_, w)| w).sum();
-    if total_weight <= f64::EPSILON {
-        return weights.into_iter().map(|(kind, _)| (kind, 0.0)).collect();
-    }
-
     weights
         .into_iter()
         .map(|(kind, w)| (kind, total_g * w / total_weight))
@@ -707,13 +704,6 @@ fn normalize_biomass_by_weight(
     }
 
     let total_weight: f64 = available.iter().map(|(_, weight, _)| *weight).sum();
-    if total_weight <= f64::EPSILON {
-        return available
-            .into_iter()
-            .map(|(kind, _, _)| (kind, 0.0))
-            .collect();
-    }
-
     available
         .into_iter()
         .map(|(kind, weight, _)| (kind, total_g * weight / total_weight))

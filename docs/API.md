@@ -79,6 +79,11 @@ stability pH baseline if carbonate values change. Rust's direct
 Save admission and hourly engine boundaries also reject water totals whose
 carbonate equilibrium would put bicarbonate above the storage ceiling.
 
+Older schema 19 readers can load these saves and reset decomposer stock to
+zero if the saved total is at most machine epsilon in grams or no habitat
+weight clears the allocation cutoff. Current readers preserve positive
+stock at trace scale and use a glass pool if no habitat clears the cutoff.
+
 New engines apply the hourly state bounds before the first save. Rust callers
 of `SaveFile::from_engine` receive an error if state or queued actions supplied
 to the engine would prevent the resulting save from loading. Export captures
