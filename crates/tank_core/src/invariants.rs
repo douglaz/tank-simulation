@@ -11,11 +11,17 @@ pub const MAX_EVENT_LOG_ENTRIES: usize = 200;
 const SHRIMP_ROUTE_SUM_TOLERANCE: f64 = 1e-9;
 
 pub fn validate_invariants(state: &TankState) -> Result<(), SimError> {
-    validate_invariants_inner(state)
+    validate_mutable_state(state)?;
+    validate_configuration(state)
 }
 
 pub fn enforce_invariants(state: &mut TankState) -> Result<(), SimError> {
-    validate_invariants_inner(state)?;
+    validate_configuration(state)?;
+    enforce_mutable_invariants(state)
+}
+
+pub(crate) fn enforce_mutable_invariants(state: &mut TankState) -> Result<(), SimError> {
+    validate_mutable_state(state)?;
 
     if state.water.dissolved_oxygen_mg_total < 0.0 {
         tracing::warn!(
@@ -87,7 +93,7 @@ pub fn enforce_invariants(state: &mut TankState) -> Result<(), SimError> {
     Ok(())
 }
 
-fn validate_invariants_inner(state: &TankState) -> Result<(), SimError> {
+pub(crate) fn validate_mutable_state(state: &TankState) -> Result<(), SimError> {
     check_non_negative(
         "ammonia_total_mg_n_total",
         state.water.ammonia_total_mg_n_total,
@@ -211,9 +217,21 @@ fn validate_invariants_inner(state: &TankState) -> Result<(), SimError> {
         });
     }
 
+    crate::bounds::validate_state_bounds(state)
+}
+
+pub(crate) fn validate_configuration(state: &TankState) -> Result<(), SimError> {
+    validate_process_params(&state.process_params)?;
+    validate_shrimp_runtime_params(&state.shrimp_params)?;
+    for (id, profile) in &state.source_water_catalog {
+        profile.validate(id)?;
+    }
+    Ok(())
+}
+
+pub fn validate_process_params(pp: &crate::ProcessParams) -> Result<(), SimError> {
     // Process parameters: reject negative coefficients that would produce
     // nonsensical physics (negative heat transfer, negative reaeration, etc.).
-    let pp = &state.process_params;
     check_positive("process.feed_n_to_c_ratio", pp.feed_n_to_c_ratio)?;
     if !(0.0..=1000.0).contains(&pp.feed_phosphorus_mg_per_g) {
         return Err(SimError::InvariantViolation {
@@ -347,13 +365,10 @@ fn validate_invariants_inner(state: &TankState) -> Result<(), SimError> {
             + pp.microfauna_excretion_fraction_of_assimilated
             + pp.microfauna_growth_fraction_of_assimilated,
     )?;
-    validate_shrimp_runtime_params(&state.shrimp_params)?;
-    crate::bounds::validate_state_bounds(state)?;
-
-    Ok(())
+    pp.validate_bounds()
 }
 
-fn validate_shrimp_runtime_params(params: &ShrimpRuntimeParams) -> Result<(), SimError> {
+pub fn validate_shrimp_runtime_params(params: &ShrimpRuntimeParams) -> Result<(), SimError> {
     check_positive(
         "shrimp_params.optimal_temp_min_c",
         params.optimal_temp_min_c,

@@ -1,7 +1,10 @@
 use std::collections::VecDeque;
 
 use crate::{
-    invariants::{enforce_invariants, validate_invariants, MAX_ORGANIC_GRAMS},
+    invariants::{
+        enforce_mutable_invariants, validate_configuration, validate_mutable_state,
+        MAX_ORGANIC_GRAMS,
+    },
     rng::SimSeed,
     systems,
     tracing::{PoolSnapshot, SimTracer, SystemTraceEntry, TickTraceBuilder, Verbosity},
@@ -85,6 +88,7 @@ pub struct Engine {
     state: TankState,
     queued_actions: VecDeque<PlayerAction>,
     pending: Result<QueuedProjection, SimError>,
+    configuration: Result<(), SimError>,
     budget_guard: bool,
     budget_ledger: Option<BudgetLedger>,
     // Input normalization can precede the first recorded tick (load or step_hours(0)).
@@ -116,6 +120,7 @@ impl Clone for Engine {
             state: self.state.clone(),
             queued_actions: self.queued_actions.clone(),
             pending: self.pending.clone(),
+            configuration: self.configuration.clone(),
             budget_guard: self.budget_guard,
             budget_ledger: self.budget_ledger.clone(),
             pending_do_floor_debt_mg: self.pending_do_floor_debt_mg,
@@ -313,17 +318,15 @@ impl Engine {
         Self::from_initialized_state(TankState::new(seed), vec![])
     }
 
-    pub fn from_parts(mut state: TankState, queued_actions: Vec<PlayerAction>) -> Self {
-        // Only normalize derived substrate zones for states that already pass
-        // read-only invariant validation. Invalid states are preserved as-is
-        // so callers still get the expected pre-simulation validation error
-        // without incidental mutation from engine construction.
-        if validate_invariants(&state).is_ok() {
-            state.refresh_habitat_registry();
-            systems::substrate::step_substrate_zones(&mut state);
-            state.refresh_habitat_registry();
+    pub fn from_parts(state: TankState, queued_actions: Vec<PlayerAction>) -> Self {
+        let mut engine = Self::from_initialized_state(state, queued_actions);
+        // Preserve invalid input for the boundary check on advance.
+        if engine.configuration.is_ok() && validate_mutable_state(&engine.state).is_ok() {
+            engine.state.refresh_habitat_registry();
+            systems::substrate::step_substrate_zones(&mut engine.state);
+            engine.state.refresh_habitat_registry();
         }
-        Self::from_initialized_state(state, queued_actions)
+        engine
     }
 
     /// Resume at a tick boundary without running the substrate stage again.
@@ -332,6 +335,7 @@ impl Engine {
         state: TankState,
         queued_actions: Vec<PlayerAction>,
     ) -> Self {
+        let configuration = validate_configuration(&state);
         let pending = queued_actions.iter().try_fold(
             QueuedProjection::from_state(&state),
             |projection, action| projection.after(&state, action),
@@ -340,6 +344,7 @@ impl Engine {
             state,
             queued_actions: queued_actions.into(),
             pending,
+            configuration,
             budget_guard: cfg!(debug_assertions)
                 || std::env::var_os("TANK_BUDGET_GUARD").is_some_and(|v| v == "1"),
             budget_ledger: None,
@@ -350,7 +355,8 @@ impl Engine {
 
     pub(crate) fn enforce_boundary_invariants(&mut self) -> Result<(), SimError> {
         let raw_do = self.state.water.dissolved_oxygen_mg_total;
-        enforce_invariants(&mut self.state)?;
+        self.configuration.as_ref().map_err(Clone::clone)?;
+        enforce_mutable_invariants(&mut self.state)?;
         if raw_do < 0.0 {
             self.pending_do_floor_debt_mg += raw_do;
         }

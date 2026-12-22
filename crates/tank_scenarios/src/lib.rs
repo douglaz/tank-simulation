@@ -2,10 +2,10 @@ use std::collections::BTreeMap;
 
 use tank_core::{
     compute_habitat_registry, AnimalState, FilterState, HabitatKind, MicrobeState, PlantGuild,
-    PlantGuildState, ProcessParams, ShrimpRuntimeParams, SimMeta, SimSeed, SourceWaterProfile,
-    SubstrateLayerState, TankGeometry, TankState, WaterState,
+    PlantGuildState, ProcessParams, SimMeta, SimSeed, SourceWaterProfile, SubstrateLayerState,
+    TankGeometry, TankState, WaterState,
 };
-use tank_data::{load_scenario, ScenarioPreset, ShrimpPreset};
+use tank_data::{load_scenario, ScenarioPreset};
 
 // ---------------------------------------------------------------------------
 // Geometry-aware scaling constants
@@ -416,128 +416,6 @@ pub fn startup_defaults_for_scenario(
     })
 }
 
-/// Converts a `tank_data::ProcessParamsPreset` into `tank_core::ProcessParams`.
-fn process_preset_to_params(preset: &tank_data::ProcessParamsPreset) -> ProcessParams {
-    let defaults = ProcessParams::default();
-    ProcessParams {
-        mineralization_rate_per_day: preset.mineralization_rate_per_day,
-        nitrification_vmax: preset.nitrification_vmax,
-        reaeration_kla_base: preset.reaeration_kla_base,
-        aeration_kla_boost: preset.aeration_kla_boost,
-        background_bod_mg_o2_per_g_biomass_per_hour: preset
-            .background_bod_mg_o2_per_g_biomass_per_hour,
-        plant_photosynthesis_o2_mg_per_g_per_hour: preset.plant_photosynthesis_o2_mg_per_g_per_hour,
-        respiration_dic_rate_mg_c_per_g_per_hour: preset.respiration_dic_rate_mg_c_per_g_per_hour,
-        photosynthesis_dic_rate_mg_c_per_g_per_hour: preset
-            .photosynthesis_dic_rate_mg_c_per_g_per_hour,
-        k_surface_w_per_m2_k: preset.k_surface_w_per_m2_k,
-        k_wall_w_per_m2_k: preset.k_wall_w_per_m2_k,
-
-        feed_leach_rate_per_hour: preset.feed_leach_rate_per_hour,
-        fine_detritus_dissolution_rate_per_hour: preset.fine_detritus_dissolution_rate_per_hour,
-        feed_n_to_c_ratio: preset.feed_n_to_c_ratio,
-        feed_phosphorus_mg_per_g: preset.feed_phosphorus_mg_per_g,
-
-        decomposer_vmax_per_hour: preset.decomposer_vmax_per_hour,
-        decomposer_k_doc_mg_c_per_l: preset.decomposer_k_doc_mg_c_per_l,
-        decomposer_k_do_mg_per_l: preset.decomposer_k_do_mg_per_l,
-        decomposer_growth_yield: preset.decomposer_growth_yield,
-        decomposer_decay_rate_per_hour: preset.decomposer_decay_rate_per_hour,
-
-        aob_vmax_mg_n_per_g_per_hour: preset.aob_vmax_mg_n_per_g_per_hour,
-        aob_k_tan_mg_n_per_l: preset.aob_k_tan_mg_n_per_l,
-        aob_k_do_mg_per_l: preset.aob_k_do_mg_per_l,
-        aob_growth_yield: preset.aob_growth_yield,
-        aob_decay_rate_per_hour: preset.aob_decay_rate_per_hour,
-
-        nob_vmax_mg_n_per_g_per_hour: preset.nob_vmax_mg_n_per_g_per_hour,
-        nob_k_nitrite_mg_n_per_l: preset.nob_k_nitrite_mg_n_per_l,
-        nob_k_do_mg_per_l: preset.nob_k_do_mg_per_l,
-        nob_growth_yield: preset.nob_growth_yield,
-        nob_decay_rate_per_hour: preset.nob_decay_rate_per_hour,
-
-        comammox_vmax_fraction: preset.comammox_vmax_fraction,
-        comammox_k_tan_mg_n_per_l: preset.comammox_k_tan_mg_n_per_l,
-        comammox_k_do_mg_per_l: preset.comammox_k_do_mg_per_l,
-        comammox_growth_yield: preset.comammox_growth_yield,
-        comammox_decay_rate_per_hour: preset.comammox_decay_rate_per_hour,
-
-        denitrification_vmax_mg_n_per_l_per_hour: preset.denitrification_vmax_mg_n_per_l_per_hour,
-        denitrification_k_no3_mg_n_per_l: preset.denitrification_k_no3_mg_n_per_l,
-        denitrification_k_doc_mg_c_per_l: preset.denitrification_k_doc_mg_c_per_l,
-        denitrification_pore_water_mixing_factor: preset.denitrification_pore_water_mixing_factor,
-        denitrification_activity_maturation_days: preset.denitrification_activity_maturation_days,
-
-        nitrifier_base_density_g_per_cm2: defaults.nitrifier_base_density_g_per_cm2,
-
-        o2_per_mg_n_nitrified: preset.o2_per_mg_n_nitrified,
-        alkalinity_meq_per_mg_n_nitrified: preset.alkalinity_meq_per_mg_n_nitrified,
-
-        plant_max_growth_rate_fast_stem_per_day: preset.plant_max_growth_rate_fast_stem_per_day,
-        plant_max_growth_rate_root_rosette_per_day: preset
-            .plant_max_growth_rate_root_rosette_per_day,
-        plant_respiration_fraction_per_day: preset.plant_respiration_fraction_per_day,
-        plant_senescence_fraction_per_day: preset.plant_senescence_fraction_per_day,
-        plant_health_recovery_per_day: preset.plant_health_recovery_per_day,
-        plant_health_decline_per_day: preset.plant_health_decline_per_day,
-        plant_half_saturation_n_mg_n_per_l: preset.plant_half_saturation_n_mg_n_per_l,
-        plant_half_saturation_p_mg_p_per_l: preset.plant_half_saturation_p_mg_p_per_l,
-        plant_half_saturation_c_mg_c_per_l: preset.plant_half_saturation_c_mg_c_per_l,
-        plant_half_saturation_n_substrate_mg_n_per_m2: preset
-            .plant_half_saturation_n_substrate_mg_n_per_m2,
-        plant_half_saturation_p_substrate_mg_p_per_m2: preset
-            .plant_half_saturation_p_substrate_mg_p_per_m2,
-        plant_light_half_saturation: preset.plant_light_half_saturation,
-        plant_temp_optimum_c: preset.plant_temp_optimum_c,
-        plant_temp_sigma_c: preset.plant_temp_sigma_c,
-        plant_crowding_biomass_g_per_m2: preset.plant_crowding_biomass_g_per_m2,
-        rol_rate_cm_per_g: defaults.rol_rate_cm_per_g,
-
-        algae_max_growth_rate_per_day: preset.algae_max_growth_rate_per_day,
-        periphyton_max_growth_rate_per_day: preset.periphyton_max_growth_rate_per_day,
-        algae_respiration_fraction_per_day: preset.algae_respiration_fraction_per_day,
-        algae_half_saturation_n_mg_n_per_l: preset.algae_half_saturation_n_mg_n_per_l,
-        algae_half_saturation_p_mg_p_per_l: preset.algae_half_saturation_p_mg_p_per_l,
-        algae_light_half_saturation: preset.algae_light_half_saturation,
-        algae_temp_optimum_c: preset.algae_temp_optimum_c,
-        algae_temp_sigma_c: preset.algae_temp_sigma_c,
-        periphyton_capacity_g_per_m2: preset.periphyton_capacity_g_per_m2,
-        algae_bloom_threshold_g_per_l: preset.algae_bloom_threshold_g_per_l,
-        algae_nuisance_biomass_g_per_m2: preset.algae_nuisance_biomass_g_per_m2,
-        base_extinction_coeff_per_cm: defaults.base_extinction_coeff_per_cm,
-        algae_extinction_coeff_per_cm_per_g_l: defaults.algae_extinction_coeff_per_cm_per_g_l,
-        doc_extinction_coeff_per_cm_per_mg_c_l: defaults.doc_extinction_coeff_per_cm_per_mg_c_l,
-        detritus_extinction_coeff_per_cm_per_g_l: defaults.detritus_extinction_coeff_per_cm_per_g_l,
-
-        shrimp_base_mortality_per_day: preset.shrimp_base_mortality_per_day,
-        shrimp_stress_mortality_scale: preset.shrimp_stress_mortality_scale,
-        shrimp_juvenile_maturation_days: preset.shrimp_juvenile_maturation_days,
-        shrimp_periphyton_grazing_g_per_shrimp_per_day: preset
-            .shrimp_periphyton_grazing_g_per_shrimp_per_day,
-        shrimp_condition_smoothing: preset.shrimp_condition_smoothing,
-        shrimp_assimilation_efficiency: preset.shrimp_assimilation_efficiency,
-        shrimp_respiration_fraction_of_assimilated: preset
-            .shrimp_respiration_fraction_of_assimilated,
-        shrimp_excretion_fraction_of_assimilated: preset.shrimp_excretion_fraction_of_assimilated,
-        shrimp_growth_fraction_of_assimilated: preset.shrimp_growth_fraction_of_assimilated,
-        shrimp_o2_per_mg_c_respired: preset.shrimp_o2_per_mg_c_respired,
-
-        death_biomass_to_detritus_fraction: preset.death_biomass_to_detritus_fraction,
-
-        microfauna_mineralization_boost: preset.microfauna_mineralization_boost,
-        microfauna_periphyton_consumption: preset.microfauna_periphyton_consumption,
-        microfauna_population_smoothing: preset.microfauna_population_smoothing,
-        microfauna_shrimp_pressure_threshold: preset.microfauna_shrimp_pressure_threshold,
-
-        microfauna_assimilation_efficiency: preset.microfauna_assimilation_efficiency,
-        microfauna_respiration_fraction_of_assimilated: preset
-            .microfauna_respiration_fraction_of_assimilated,
-        microfauna_excretion_fraction_of_assimilated: preset
-            .microfauna_excretion_fraction_of_assimilated,
-        microfauna_growth_fraction_of_assimilated: preset.microfauna_growth_fraction_of_assimilated,
-    }
-}
-
 pub fn recommended_heater_max_watts(
     geometry: &TankGeometry,
     process_params: &ProcessParams,
@@ -703,7 +581,7 @@ fn materialize_scenario(
 
     // Process parameters
     let process_preset = tank_data::load_process_params(&scenario.process_params_id)?;
-    let process_params = process_preset_to_params(&process_preset);
+    let process_params = ProcessParams::from(&process_preset);
 
     // Plant guilds — biomass scales with substrate footprint
     let plant_guilds = build_plant_guilds(
@@ -715,10 +593,8 @@ fn materialize_scenario(
 
     // Shrimp species parameters
     let shrimp_preset = tank_data::load_shrimp(&scenario.shrimp_profile_id)?;
-    let shrimp_params = shrimp_preset_to_params(
-        &shrimp_preset,
-        process_params.shrimp_juvenile_maturation_days,
-    );
+    let shrimp_params =
+        shrimp_preset.runtime_params(process_params.shrimp_juvenile_maturation_days);
 
     // Environment
     let environment = tank_core::EnvironmentState {
@@ -765,245 +641,6 @@ fn materialize_scenario(
     state.refresh_habitat_registry();
 
     Ok(state)
-}
-
-fn shrimp_preset_to_params(
-    shrimp_preset: &ShrimpPreset,
-    legacy_total_maturation_days: f64,
-) -> ShrimpRuntimeParams {
-    let mut params = ShrimpRuntimeParams {
-        optimal_temp_min_c: shrimp_preset.optimal_temp_min_c,
-        optimal_temp_max_c: shrimp_preset.optimal_temp_max_c,
-        gh_min_d: shrimp_preset.gh_min_d,
-        gh_max_d: shrimp_preset.gh_max_d,
-        base_spawn_rate: shrimp_preset.base_spawn_rate,
-        egg_duration_days: shrimp_preset.egg_duration_days,
-        hatch_success_base: shrimp_preset.hatch_success_base,
-        juvenile_sensitivity: shrimp_preset.juvenile_sensitivity,
-        high_temp_repro_penalty_start_c: shrimp_preset.high_temp_repro_penalty_start_c,
-        high_temp_repro_penalty_full_c: shrimp_preset.high_temp_repro_penalty_full_c,
-        ..ShrimpRuntimeParams::default()
-    };
-    params.apply_legacy_total_maturation_days(legacy_total_maturation_days);
-
-    if let Some(value) = shrimp_preset.body_nitrogen_mg_per_g_wet_mass {
-        params.body_nitrogen_mg_per_g_wet_mass = value;
-    }
-    if let Some(value) = shrimp_preset.body_carbon_mg_per_g_wet_mass {
-        params.body_carbon_mg_per_g_wet_mass = value;
-    }
-    if let Some(value) = shrimp_preset.body_phosphorus_mg_per_g_wet_mass {
-        params.body_phosphorus_mg_per_g_wet_mass = value;
-    }
-    if let Some(value) = shrimp_preset.juvenile_to_subadult_days {
-        params.juvenile_to_subadult_days = value;
-    }
-    if let Some(value) = shrimp_preset.subadult_to_adult_days {
-        params.subadult_to_adult_days = value;
-    }
-    if let Some(value) = shrimp_preset.juvenile_maturation_condition_threshold {
-        params.juvenile_maturation_condition_threshold = value;
-    }
-    if let Some(value) = shrimp_preset.subadult_maturation_condition_threshold {
-        params.subadult_maturation_condition_threshold = value;
-    }
-    if let Some(value) = shrimp_preset.base_molt_interval_days {
-        params.base_molt_interval_days = value;
-    }
-    if let Some(value) = shrimp_preset.failed_molt_mortality_scale {
-        params.failed_molt_mortality_scale = value;
-    }
-    if let Some(value) = shrimp_preset.failed_molt_accum_increase_per_failed_stage {
-        params.failed_molt_accum_increase_per_failed_stage = value;
-    }
-    if let Some(value) = shrimp_preset.failed_molt_accum_recovery_per_successful_stage {
-        params.failed_molt_accum_recovery_per_successful_stage = value;
-    }
-    if let Some(value) = shrimp_preset.failed_molt_stress_blend {
-        params.failed_molt_stress_blend = value;
-    }
-    if let Some(value) = shrimp_preset.sub_adult_sensitivity {
-        params.sub_adult_sensitivity = value;
-    }
-    if let Some(value) = shrimp_preset.low_temp_repro_ramp_width_c {
-        params.low_temp_repro_ramp_width_c = value;
-    }
-    if let Some(value) = shrimp_preset.base_clutch_size {
-        params.base_clutch_size = value;
-    }
-    if let Some(value) = shrimp_preset.min_clutch_condition {
-        params.min_clutch_condition = value;
-    }
-    if let Some(value) = shrimp_preset.ca_min_mg_per_l {
-        params.ca_min_mg_per_l = value;
-    }
-    if let Some(value) = shrimp_preset.mg_min_mg_per_l {
-        params.mg_min_mg_per_l = value;
-    }
-    if let Some(value) = shrimp_preset.molt_reserve_fraction {
-        params.molt_reserve_fraction = value;
-    }
-    if let Some(value) = shrimp_preset.molt_reserve_factor_floor {
-        params.molt_reserve_factor_floor = value;
-    }
-    if let Some(value) = shrimp_preset.molt_condition_weight {
-        params.molt_condition_weight = value;
-    }
-    if let Some(value) = shrimp_preset.molt_reserve_weight {
-        params.molt_reserve_weight = value;
-    }
-    if let Some(value) = shrimp_preset.molt_failure_poor_condition_threshold {
-        params.molt_failure_poor_condition_threshold = value;
-    }
-    if let Some(value) = shrimp_preset.molt_failure_instability_threshold {
-        params.molt_failure_instability_threshold = value;
-    }
-    if let Some(value) = shrimp_preset.temp_condition_low_divisor_c {
-        params.temp_condition_low_divisor_c = value;
-    }
-    if let Some(value) = shrimp_preset.temp_condition_high_divisor_c {
-        params.temp_condition_high_divisor_c = value;
-    }
-    if let Some(value) = shrimp_preset.temp_condition_min_factor {
-        params.temp_condition_min_factor = value;
-    }
-    if let Some(value) = shrimp_preset.molt_stress_warning_threshold {
-        params.molt_stress_warning_threshold = value;
-    }
-    if let Some(value) = shrimp_preset.molt_stress_mortality_threshold {
-        params.molt_stress_mortality_threshold = value;
-    }
-    if let Some(value) = shrimp_preset.molt_stress_mineral_gh_weight {
-        params.molt_stress_mineral_gh_weight = value;
-    }
-    if let Some(value) = shrimp_preset.molt_stress_mineral_ca_weight {
-        params.molt_stress_mineral_ca_weight = value;
-    }
-    if let Some(value) = shrimp_preset.molt_stress_mineral_mg_weight {
-        params.molt_stress_mineral_mg_weight = value;
-    }
-    if let Some(value) = shrimp_preset.molt_stress_pressure_mineral_weight {
-        params.molt_stress_pressure_mineral_weight = value;
-    }
-    if let Some(value) = shrimp_preset.molt_stress_pressure_instability_weight {
-        params.molt_stress_pressure_instability_weight = value;
-    }
-    if let Some(value) = shrimp_preset.molt_stress_pressure_condition_weight {
-        params.molt_stress_pressure_condition_weight = value;
-    }
-    if let Some(value) = shrimp_preset.molt_stress_condition_midpoint {
-        params.molt_stress_condition_midpoint = value;
-    }
-    if let Some(value) = shrimp_preset.molt_stress_pressure_thermal_weight {
-        params.molt_stress_pressure_thermal_weight = value;
-    }
-    if let Some(value) = shrimp_preset.molt_stress_thermal_cap {
-        params.molt_stress_thermal_cap = value;
-    }
-    if let Some(value) = shrimp_preset.molt_stress_pressure_hourly_weight {
-        params.molt_stress_pressure_hourly_weight = value;
-    }
-    if let Some(value) = shrimp_preset.molt_stress_rise_smoothing {
-        params.molt_stress_rise_smoothing = value;
-    }
-    if let Some(value) = shrimp_preset.molt_stress_decay_smoothing {
-        params.molt_stress_decay_smoothing = value;
-    }
-    if let Some(value) = shrimp_preset.molt_gh_excess_penalty_divisor {
-        params.molt_gh_excess_penalty_divisor = value;
-    }
-    if let Some(value) = shrimp_preset.molt_mineral_factor_floor {
-        params.molt_mineral_factor_floor = value;
-    }
-    if let Some(value) = shrimp_preset.juvenile_molt_interval_days {
-        params.juvenile_molt_interval_days = value;
-    }
-    if let Some(value) = shrimp_preset.sub_adult_molt_interval_days {
-        params.sub_adult_molt_interval_days = value;
-    }
-    if let Some(value) = shrimp_preset.molt_success_threshold {
-        params.molt_success_threshold = value;
-    }
-    if let Some(value) = shrimp_preset.critical_molt_gh_ratio {
-        params.critical_molt_gh_ratio = value;
-    }
-    if let Some(value) = shrimp_preset.chloride_protection_factor {
-        params.chloride_protection_factor = value;
-    }
-    if let Some(value) = shrimp_preset.nh3_stress_threshold_mg_n_per_l {
-        params.nh3_stress_threshold_mg_n_per_l = value;
-    }
-    if let Some(value) = shrimp_preset.nh3_stress_response_scale {
-        params.nh3_stress_response_scale = value;
-    }
-    if let Some(value) = shrimp_preset.condition_do_reference_mg_l {
-        params.condition_do_reference_mg_l = value;
-    }
-    if let Some(value) = shrimp_preset.condition_nh3_sensitivity {
-        params.condition_nh3_sensitivity = value;
-    }
-    if let Some(value) = shrimp_preset.condition_nitrite_sensitivity {
-        params.condition_nitrite_sensitivity = value;
-    }
-    if let Some(value) = shrimp_preset.condition_hourly_stress_penalty_weight {
-        params.condition_hourly_stress_penalty_weight = value;
-    }
-    if let Some(value) = shrimp_preset.density_repro_threshold_per_l {
-        params.density_repro_threshold_per_l = value;
-    }
-    if let Some(value) = shrimp_preset.density_repro_half_suppression_per_l {
-        params.density_repro_half_suppression_per_l = value;
-    }
-    if let Some(value) = shrimp_preset.tan_repro_threshold_mg_n_per_l {
-        params.tan_repro_threshold_mg_n_per_l = value;
-    }
-    if let Some(value) = shrimp_preset.tan_repro_full_suppression_mg_n_per_l {
-        params.tan_repro_full_suppression_mg_n_per_l = value;
-    }
-    if let Some(value) = shrimp_preset.no2_repro_threshold_mg_n_per_l {
-        params.no2_repro_threshold_mg_n_per_l = value;
-    }
-    if let Some(value) = shrimp_preset.no2_repro_full_suppression_mg_n_per_l {
-        params.no2_repro_full_suppression_mg_n_per_l = value;
-    }
-    if let Some(value) = shrimp_preset.egg_drop_temp_swing_c {
-        params.egg_drop_temp_swing_c = value;
-    }
-    if let Some(value) = shrimp_preset.egg_drop_instability_threshold {
-        params.egg_drop_instability_threshold = value;
-    }
-    if let Some(value) = shrimp_preset.egg_drop_max_probability {
-        params.egg_drop_max_probability = value;
-    }
-    if let Some(value) = shrimp_preset.egg_oxygen_reference_mg_l {
-        params.egg_oxygen_reference_mg_l = value;
-    }
-    if let Some(value) = shrimp_preset.reproductive_readiness_smoothing {
-        params.reproductive_readiness_smoothing = value;
-    }
-    if let Some(value) = shrimp_preset.full_clutch_condition_threshold {
-        params.full_clutch_condition_threshold = value;
-    }
-    if let Some(value) = shrimp_preset.instability_temp_swing_c {
-        params.instability_temp_swing_c = value;
-    }
-    if let Some(value) = shrimp_preset.instability_ph_swing {
-        params.instability_ph_swing = value;
-    }
-    if let Some(value) = shrimp_preset.instability_gh_swing_d {
-        params.instability_gh_swing_d = value;
-    }
-    if let Some(value) = shrimp_preset.instability_do_swing_mg_l {
-        params.instability_do_swing_mg_l = value;
-    }
-    if let Some(value) = shrimp_preset.instability_rise_smoothing {
-        params.instability_rise_smoothing = value;
-    }
-    if let Some(value) = shrimp_preset.instability_decay_smoothing {
-        params.instability_decay_smoothing = value;
-    }
-
-    params
 }
 
 fn apply_startup_overrides(
@@ -1401,7 +1038,7 @@ fn cycling_base_state(seed: SimSeed) -> TankState {
     }];
 
     let process = tank_data::load_process_params("default").expect("packaged process parameters");
-    state.process_params = process_preset_to_params(&process);
+    state.process_params = ProcessParams::from(&process);
 
     // Re-seed stability baseline after replacing geometry/water above.
     let volume_l = state.water_volume_l();
@@ -1419,12 +1056,12 @@ mod tests {
     fn process_defaults_match_packaged_values() {
         let pack = tank_data::load_process_params("default").unwrap();
         assert_eq!(
-            super::process_preset_to_params(&pack),
+            ProcessParams::from(&pack),
             tank_core::ProcessParams::default()
         );
     }
 
-    use super::{materialize_scenario, process_preset_to_params, shrimp_preset_to_params};
+    use super::{materialize_scenario, ProcessParams};
     use tank_core::{SimSeed, SourceWaterProfile, WaterState};
 
     #[test]
@@ -1437,7 +1074,7 @@ mod tests {
         preset.shrimp_growth_fraction_of_assimilated = 0.25;
         preset.shrimp_o2_per_mg_c_respired = 2.91;
 
-        let params = process_preset_to_params(&preset);
+        let params = ProcessParams::from(&preset);
 
         assert_eq!(params.shrimp_assimilation_efficiency, 0.61);
         assert_eq!(params.shrimp_respiration_fraction_of_assimilated, 0.62);
@@ -1456,7 +1093,7 @@ mod tests {
         preset.microfauna_excretion_fraction_of_assimilated = 0.11;
         preset.microfauna_growth_fraction_of_assimilated = 0.25;
 
-        let params = process_preset_to_params(&preset);
+        let params = ProcessParams::from(&preset);
 
         assert_eq!(params.death_biomass_to_detritus_fraction, 1.0);
         assert_eq!(params.microfauna_assimilation_efficiency, 0.57);
@@ -1475,7 +1112,7 @@ mod tests {
         preset.denitrification_pore_water_mixing_factor = 0.61;
         preset.denitrification_activity_maturation_days = 47.0;
 
-        let params = process_preset_to_params(&preset);
+        let params = ProcessParams::from(&preset);
 
         assert_eq!(params.denitrification_vmax_mg_n_per_l_per_hour, 0.23);
         assert_eq!(params.denitrification_k_no3_mg_n_per_l, 1.7);
@@ -1541,7 +1178,7 @@ mod tests {
         preset.no2_repro_threshold_mg_n_per_l = Some(0.3);
         preset.no2_repro_full_suppression_mg_n_per_l = Some(0.9);
 
-        let params = shrimp_preset_to_params(&preset, 40.0);
+        let params = preset.runtime_params(40.0);
         assert_eq!(params.body_nitrogen_mg_per_g_wet_mass, 31.0);
         assert_eq!(params.body_carbon_mg_per_g_wet_mass, 165.0);
         assert!((params.juvenile_to_subadult_days - 24.0).abs() < 1e-9);
@@ -1597,7 +1234,7 @@ mod tests {
 
         preset.juvenile_to_subadult_days = Some(15.0);
         preset.subadult_to_adult_days = Some(9.0);
-        let overridden = shrimp_preset_to_params(&preset, 40.0);
+        let overridden = preset.runtime_params(40.0);
         assert_eq!(overridden.juvenile_to_subadult_days, 15.0);
         assert_eq!(overridden.subadult_to_adult_days, 9.0);
     }

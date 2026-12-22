@@ -8,9 +8,6 @@ use tank_core::types::{
 };
 use tank_core::{ProcessParams, SimError, SourceWaterProfile};
 
-const SHRIMP_ROUTE_SUM_TOLERANCE: f64 = 1e-9;
-const CLOSED_LOOP_DEATH_FRACTION_TOLERANCE: f64 = 1e-9;
-
 /// Preset-level provenance metadata (describes the preset file as a whole).
 ///
 /// `confidence` intentionally remains free-form so whole-file summaries can
@@ -73,104 +70,15 @@ trait ParamMetaPreset {
     }
 }
 
-fn shrimp_runtime_default_param_value(name: &str) -> Option<f64> {
-    let defaults = ShrimpRuntimeParams::default();
-    match name {
-        "body_nitrogen_mg_per_g_wet_mass" => Some(defaults.body_nitrogen_mg_per_g_wet_mass),
-        "body_carbon_mg_per_g_wet_mass" => Some(defaults.body_carbon_mg_per_g_wet_mass),
-        "body_phosphorus_mg_per_g_wet_mass" => Some(defaults.body_phosphorus_mg_per_g_wet_mass),
-        "juvenile_to_subadult_days" => Some(defaults.juvenile_to_subadult_days),
-        "subadult_to_adult_days" => Some(defaults.subadult_to_adult_days),
-        "juvenile_maturation_condition_threshold" => {
-            Some(defaults.juvenile_maturation_condition_threshold)
-        }
-        "subadult_maturation_condition_threshold" => {
-            Some(defaults.subadult_maturation_condition_threshold)
-        }
-        "base_molt_interval_days" => Some(defaults.base_molt_interval_days),
-        "failed_molt_mortality_scale" => Some(defaults.failed_molt_mortality_scale),
-        "failed_molt_accum_increase_per_failed_stage" => {
-            Some(defaults.failed_molt_accum_increase_per_failed_stage)
-        }
-        "failed_molt_accum_recovery_per_successful_stage" => {
-            Some(defaults.failed_molt_accum_recovery_per_successful_stage)
-        }
-        "failed_molt_stress_blend" => Some(defaults.failed_molt_stress_blend),
-        "sub_adult_sensitivity" => Some(defaults.sub_adult_sensitivity),
-        "low_temp_repro_ramp_width_c" => Some(defaults.low_temp_repro_ramp_width_c),
-        "base_clutch_size" => Some(f64::from(defaults.base_clutch_size)),
-        "min_clutch_condition" => Some(defaults.min_clutch_condition),
-        "ca_min_mg_per_l" => Some(defaults.ca_min_mg_per_l),
-        "mg_min_mg_per_l" => Some(defaults.mg_min_mg_per_l),
-        "molt_reserve_fraction" => Some(defaults.molt_reserve_fraction),
-        "molt_reserve_factor_floor" => Some(defaults.molt_reserve_factor_floor),
-        "molt_condition_weight" => Some(defaults.molt_condition_weight),
-        "molt_reserve_weight" => Some(defaults.molt_reserve_weight),
-        "molt_failure_poor_condition_threshold" => {
-            Some(defaults.molt_failure_poor_condition_threshold)
-        }
-        "molt_failure_instability_threshold" => Some(defaults.molt_failure_instability_threshold),
-        "temp_condition_low_divisor_c" => Some(defaults.temp_condition_low_divisor_c),
-        "temp_condition_high_divisor_c" => Some(defaults.temp_condition_high_divisor_c),
-        "temp_condition_min_factor" => Some(defaults.temp_condition_min_factor),
-        "molt_stress_warning_threshold" => Some(defaults.molt_stress_warning_threshold),
-        "molt_stress_mortality_threshold" => Some(defaults.molt_stress_mortality_threshold),
-        "molt_stress_mineral_gh_weight" => Some(defaults.molt_stress_mineral_gh_weight),
-        "molt_stress_mineral_ca_weight" => Some(defaults.molt_stress_mineral_ca_weight),
-        "molt_stress_mineral_mg_weight" => Some(defaults.molt_stress_mineral_mg_weight),
-        "molt_stress_pressure_mineral_weight" => Some(defaults.molt_stress_pressure_mineral_weight),
-        "molt_stress_pressure_instability_weight" => {
-            Some(defaults.molt_stress_pressure_instability_weight)
-        }
-        "molt_stress_pressure_condition_weight" => {
-            Some(defaults.molt_stress_pressure_condition_weight)
-        }
-        "molt_stress_condition_midpoint" => Some(defaults.molt_stress_condition_midpoint),
-        "molt_stress_pressure_thermal_weight" => Some(defaults.molt_stress_pressure_thermal_weight),
-        "molt_stress_thermal_cap" => Some(defaults.molt_stress_thermal_cap),
-        "molt_stress_pressure_hourly_weight" => Some(defaults.molt_stress_pressure_hourly_weight),
-        "molt_stress_rise_smoothing" => Some(defaults.molt_stress_rise_smoothing),
-        "molt_stress_decay_smoothing" => Some(defaults.molt_stress_decay_smoothing),
-        "molt_gh_excess_penalty_divisor" => Some(defaults.molt_gh_excess_penalty_divisor),
-        "molt_mineral_factor_floor" => Some(defaults.molt_mineral_factor_floor),
-        "juvenile_molt_interval_days" => Some(defaults.juvenile_molt_interval_days),
-        "sub_adult_molt_interval_days" => Some(defaults.sub_adult_molt_interval_days),
-        "molt_success_threshold" => Some(defaults.molt_success_threshold),
-        "critical_molt_gh_ratio" => Some(defaults.critical_molt_gh_ratio),
-        "chloride_protection_factor" => Some(defaults.chloride_protection_factor),
-        "nh3_stress_threshold_mg_n_per_l" => Some(defaults.nh3_stress_threshold_mg_n_per_l),
-        "nh3_stress_response_scale" => Some(defaults.nh3_stress_response_scale),
-        "condition_do_reference_mg_l" => Some(defaults.condition_do_reference_mg_l),
-        "condition_nh3_sensitivity" => Some(defaults.condition_nh3_sensitivity),
-        "condition_nitrite_sensitivity" => Some(defaults.condition_nitrite_sensitivity),
-        "condition_hourly_stress_penalty_weight" => {
-            Some(defaults.condition_hourly_stress_penalty_weight)
-        }
-        "density_repro_threshold_per_l" => Some(defaults.density_repro_threshold_per_l),
-        "density_repro_half_suppression_per_l" => {
-            Some(defaults.density_repro_half_suppression_per_l)
-        }
-        "tan_repro_threshold_mg_n_per_l" => Some(defaults.tan_repro_threshold_mg_n_per_l),
-        "tan_repro_full_suppression_mg_n_per_l" => {
-            Some(defaults.tan_repro_full_suppression_mg_n_per_l)
-        }
-        "no2_repro_threshold_mg_n_per_l" => Some(defaults.no2_repro_threshold_mg_n_per_l),
-        "no2_repro_full_suppression_mg_n_per_l" => {
-            Some(defaults.no2_repro_full_suppression_mg_n_per_l)
-        }
-        "egg_drop_temp_swing_c" => Some(defaults.egg_drop_temp_swing_c),
-        "egg_drop_instability_threshold" => Some(defaults.egg_drop_instability_threshold),
-        "egg_drop_max_probability" => Some(defaults.egg_drop_max_probability),
-        "egg_oxygen_reference_mg_l" => Some(defaults.egg_oxygen_reference_mg_l),
-        "reproductive_readiness_smoothing" => Some(defaults.reproductive_readiness_smoothing),
-        "full_clutch_condition_threshold" => Some(defaults.full_clutch_condition_threshold),
-        "instability_temp_swing_c" => Some(defaults.instability_temp_swing_c),
-        "instability_ph_swing" => Some(defaults.instability_ph_swing),
-        "instability_gh_swing_d" => Some(defaults.instability_gh_swing_d),
-        "instability_do_swing_mg_l" => Some(defaults.instability_do_swing_mg_l),
-        "instability_rise_smoothing" => Some(defaults.instability_rise_smoothing),
-        "instability_decay_smoothing" => Some(defaults.instability_decay_smoothing),
-        _ => None,
+fn validate_metadata(preset: &impl ParamMetaPreset) -> Result<(), String> {
+    let unknown = preset.unknown_param_meta_keys();
+    if unknown.is_empty() {
+        Ok(())
+    } else {
+        Err(format!(
+            "unknown param_meta entries: {}",
+            unknown.join(", ")
+        ))
     }
 }
 
@@ -475,183 +383,159 @@ impl ParamMetaPreset for PlantPreset {
     }
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
-pub struct ShrimpPreset {
-    pub id: String,
-    pub name: String,
-    pub species: String,
-    pub optimal_temp_min_c: f64,
-    pub optimal_temp_max_c: f64,
-    pub gh_min_d: f64,
-    pub gh_max_d: f64,
-    #[serde(default = "default_shrimp_base_spawn_rate")]
-    pub base_spawn_rate: f64,
-    #[serde(default = "default_shrimp_egg_duration_days")]
-    pub egg_duration_days: u32,
-    #[serde(default = "default_shrimp_hatch_success_base")]
-    pub hatch_success_base: f64,
-    #[serde(default = "default_shrimp_juvenile_sensitivity")]
-    pub juvenile_sensitivity: f64,
-    #[serde(default = "default_shrimp_high_temp_repro_penalty_start")]
-    pub high_temp_repro_penalty_start_c: f64,
-    #[serde(default = "default_shrimp_high_temp_repro_penalty_full")]
-    pub high_temp_repro_penalty_full_c: f64,
-    #[serde(default)]
-    pub low_temp_repro_ramp_width_c: Option<f64>,
-    #[serde(default)]
-    pub body_nitrogen_mg_per_g_wet_mass: Option<f64>,
-    #[serde(default)]
-    pub body_carbon_mg_per_g_wet_mass: Option<f64>,
-    pub body_phosphorus_mg_per_g_wet_mass: Option<f64>,
-    #[serde(default)]
-    pub juvenile_to_subadult_days: Option<f64>,
-    #[serde(default)]
-    pub subadult_to_adult_days: Option<f64>,
-    #[serde(default)]
-    pub juvenile_maturation_condition_threshold: Option<f64>,
-    #[serde(default)]
-    pub subadult_maturation_condition_threshold: Option<f64>,
-    #[serde(default)]
-    pub base_molt_interval_days: Option<f64>,
-    #[serde(default)]
-    pub failed_molt_mortality_scale: Option<f64>,
-    #[serde(default)]
-    pub failed_molt_accum_increase_per_failed_stage: Option<f64>,
-    #[serde(default)]
-    pub failed_molt_accum_recovery_per_successful_stage: Option<f64>,
-    #[serde(default)]
-    pub failed_molt_stress_blend: Option<f64>,
-    #[serde(default)]
-    pub sub_adult_sensitivity: Option<f64>,
-    #[serde(default)]
-    pub base_clutch_size: Option<u32>,
-    #[serde(default)]
-    pub min_clutch_condition: Option<f64>,
-    #[serde(default)]
-    pub ca_min_mg_per_l: Option<f64>,
-    #[serde(default)]
-    pub mg_min_mg_per_l: Option<f64>,
-    #[serde(default)]
-    pub molt_reserve_fraction: Option<f64>,
-    #[serde(default)]
-    pub molt_reserve_factor_floor: Option<f64>,
-    #[serde(default)]
-    pub molt_condition_weight: Option<f64>,
-    #[serde(default)]
-    pub molt_reserve_weight: Option<f64>,
-    #[serde(default)]
-    pub molt_failure_poor_condition_threshold: Option<f64>,
-    #[serde(default)]
-    pub molt_failure_instability_threshold: Option<f64>,
-    #[serde(default)]
-    pub temp_condition_low_divisor_c: Option<f64>,
-    #[serde(default)]
-    pub temp_condition_high_divisor_c: Option<f64>,
-    #[serde(default)]
-    pub temp_condition_min_factor: Option<f64>,
-    #[serde(default)]
-    pub molt_stress_warning_threshold: Option<f64>,
-    #[serde(default)]
-    pub molt_stress_mortality_threshold: Option<f64>,
-    #[serde(default)]
-    pub molt_stress_mineral_gh_weight: Option<f64>,
-    #[serde(default)]
-    pub molt_stress_mineral_ca_weight: Option<f64>,
-    #[serde(default)]
-    pub molt_stress_mineral_mg_weight: Option<f64>,
-    #[serde(default)]
-    pub molt_stress_pressure_mineral_weight: Option<f64>,
-    #[serde(default)]
-    pub molt_stress_pressure_instability_weight: Option<f64>,
-    #[serde(default)]
-    pub molt_stress_pressure_condition_weight: Option<f64>,
-    #[serde(default)]
-    pub molt_stress_condition_midpoint: Option<f64>,
-    #[serde(default)]
-    pub molt_stress_pressure_thermal_weight: Option<f64>,
-    #[serde(default)]
-    pub molt_stress_thermal_cap: Option<f64>,
-    #[serde(default)]
-    pub molt_stress_pressure_hourly_weight: Option<f64>,
-    #[serde(default)]
-    pub molt_stress_rise_smoothing: Option<f64>,
-    #[serde(default)]
-    pub molt_stress_decay_smoothing: Option<f64>,
-    #[serde(default)]
-    pub molt_gh_excess_penalty_divisor: Option<f64>,
-    #[serde(default)]
-    pub molt_mineral_factor_floor: Option<f64>,
-    #[serde(default)]
-    pub juvenile_molt_interval_days: Option<f64>,
-    #[serde(default)]
-    pub sub_adult_molt_interval_days: Option<f64>,
-    #[serde(default)]
-    pub molt_success_threshold: Option<f64>,
-    #[serde(default)]
-    pub critical_molt_gh_ratio: Option<f64>,
-    #[serde(default)]
-    pub chloride_protection_factor: Option<f64>,
-    #[serde(default)]
-    pub nh3_stress_threshold_mg_n_per_l: Option<f64>,
-    #[serde(default)]
-    pub nh3_stress_response_scale: Option<f64>,
-    #[serde(default)]
-    pub condition_do_reference_mg_l: Option<f64>,
-    #[serde(default)]
-    pub condition_nh3_sensitivity: Option<f64>,
-    #[serde(default)]
-    pub condition_nitrite_sensitivity: Option<f64>,
-    #[serde(default)]
-    pub condition_hourly_stress_penalty_weight: Option<f64>,
-    #[serde(default)]
-    pub density_repro_threshold_per_l: Option<f64>,
-    #[serde(default)]
-    pub density_repro_half_suppression_per_l: Option<f64>,
-    #[serde(default)]
-    pub tan_repro_threshold_mg_n_per_l: Option<f64>,
-    #[serde(default)]
-    pub tan_repro_full_suppression_mg_n_per_l: Option<f64>,
-    #[serde(default)]
-    pub no2_repro_threshold_mg_n_per_l: Option<f64>,
-    #[serde(default)]
-    pub no2_repro_full_suppression_mg_n_per_l: Option<f64>,
-    #[serde(default)]
-    pub egg_drop_temp_swing_c: Option<f64>,
-    #[serde(default)]
-    pub egg_drop_instability_threshold: Option<f64>,
-    #[serde(default)]
-    pub egg_drop_max_probability: Option<f64>,
-    #[serde(default)]
-    pub egg_oxygen_reference_mg_l: Option<f64>,
-    #[serde(default)]
-    pub reproductive_readiness_smoothing: Option<f64>,
-    #[serde(default)]
-    pub full_clutch_condition_threshold: Option<f64>,
-    #[serde(default)]
-    pub instability_temp_swing_c: Option<f64>,
-    #[serde(default)]
-    pub instability_ph_swing: Option<f64>,
-    #[serde(default)]
-    pub instability_gh_swing_d: Option<f64>,
-    #[serde(default)]
-    pub instability_do_swing_mg_l: Option<f64>,
-    #[serde(default)]
-    pub instability_rise_smoothing: Option<f64>,
-    #[serde(default)]
-    pub instability_decay_smoothing: Option<f64>,
-    pub provenance: Option<Provenance>,
+// The preset schema, overrides and metadata lookup use the same field list.
+macro_rules! shrimp_preset {
+    (
+        required { $( $(#[$required_attr:meta])* $required:ident: $required_type:ty, )* }
+        optional { $( $optional:ident: $optional_type:ty, )* }
+    ) => {
+        #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+        pub struct ShrimpPreset {
+            pub id: String,
+            pub name: String,
+            pub species: String,
+            $( $(#[$required_attr])* pub $required: $required_type, )*
+            $( #[serde(default)] pub $optional: Option<$optional_type>, )*
+            pub provenance: Option<Provenance>,
+            #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+            pub param_meta: BTreeMap<String, ParamMeta>,
+        }
 
-    /// Per-parameter provenance metadata keyed by parameter name.
-    /// Missing entries mean no provenance has been attached yet.
-    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
-    pub param_meta: BTreeMap<String, ParamMeta>,
+        impl ShrimpPreset {
+            pub fn runtime_params(&self, legacy_total_maturation_days: f64) -> ShrimpRuntimeParams {
+                self.resolve_params(Some(legacy_total_maturation_days))
+            }
+
+            fn resolve_params(&self, legacy_total: Option<f64>) -> ShrimpRuntimeParams {
+                let mut params = ShrimpRuntimeParams {
+                    $( $required: self.$required, )*
+                    ..ShrimpRuntimeParams::default()
+                };
+                if let Some(days) = legacy_total {
+                    params.apply_legacy_total_maturation_days(days);
+                }
+                $(
+                    if let Some(value) = self.$optional {
+                        params.$optional = value;
+                    }
+                )*
+                params
+            }
+        }
+
+        impl ParamMetaPreset for ShrimpPreset {
+            fn param_meta_map(&self) -> &BTreeMap<String, ParamMeta> {
+                &self.param_meta
+            }
+
+            fn lookup_param_value(&self, name: &str) -> Option<f64> {
+                match name {
+                    $( stringify!($required) => Some(f64::from(self.$required)), )*
+                    $( stringify!($optional) => Some(f64::from(self.$optional
+                        .unwrap_or_else(|| ShrimpRuntimeParams::default().$optional))), )*
+                    _ => None,
+                }
+            }
+        }
+    };
+}
+
+shrimp_preset! {
+    required {
+        optimal_temp_min_c: f64,
+        optimal_temp_max_c: f64,
+        gh_min_d: f64,
+        gh_max_d: f64,
+    #[serde(default = "default_shrimp_base_spawn_rate")]
+        base_spawn_rate: f64,
+    #[serde(default = "default_shrimp_egg_duration_days")]
+        egg_duration_days: u32,
+    #[serde(default = "default_shrimp_hatch_success_base")]
+        hatch_success_base: f64,
+    #[serde(default = "default_shrimp_juvenile_sensitivity")]
+        juvenile_sensitivity: f64,
+    #[serde(default = "default_shrimp_high_temp_repro_penalty_start")]
+        high_temp_repro_penalty_start_c: f64,
+    #[serde(default = "default_shrimp_high_temp_repro_penalty_full")]
+        high_temp_repro_penalty_full_c: f64,
+    }
+    optional {
+        low_temp_repro_ramp_width_c: f64,
+        body_nitrogen_mg_per_g_wet_mass: f64,
+        body_carbon_mg_per_g_wet_mass: f64,
+        body_phosphorus_mg_per_g_wet_mass: f64,
+        juvenile_to_subadult_days: f64,
+        subadult_to_adult_days: f64,
+        juvenile_maturation_condition_threshold: f64,
+        subadult_maturation_condition_threshold: f64,
+        base_molt_interval_days: f64,
+        failed_molt_mortality_scale: f64,
+        failed_molt_accum_increase_per_failed_stage: f64,
+        failed_molt_accum_recovery_per_successful_stage: f64,
+        failed_molt_stress_blend: f64,
+        sub_adult_sensitivity: f64,
+        base_clutch_size: u32,
+        min_clutch_condition: f64,
+        ca_min_mg_per_l: f64,
+        mg_min_mg_per_l: f64,
+        molt_reserve_fraction: f64,
+        molt_reserve_factor_floor: f64,
+        molt_condition_weight: f64,
+        molt_reserve_weight: f64,
+        molt_failure_poor_condition_threshold: f64,
+        molt_failure_instability_threshold: f64,
+        temp_condition_low_divisor_c: f64,
+        temp_condition_high_divisor_c: f64,
+        temp_condition_min_factor: f64,
+        molt_stress_warning_threshold: f64,
+        molt_stress_mortality_threshold: f64,
+        molt_stress_mineral_gh_weight: f64,
+        molt_stress_mineral_ca_weight: f64,
+        molt_stress_mineral_mg_weight: f64,
+        molt_stress_pressure_mineral_weight: f64,
+        molt_stress_pressure_instability_weight: f64,
+        molt_stress_pressure_condition_weight: f64,
+        molt_stress_condition_midpoint: f64,
+        molt_stress_pressure_thermal_weight: f64,
+        molt_stress_thermal_cap: f64,
+        molt_stress_pressure_hourly_weight: f64,
+        molt_stress_rise_smoothing: f64,
+        molt_stress_decay_smoothing: f64,
+        molt_gh_excess_penalty_divisor: f64,
+        molt_mineral_factor_floor: f64,
+        juvenile_molt_interval_days: f64,
+        sub_adult_molt_interval_days: f64,
+        molt_success_threshold: f64,
+        critical_molt_gh_ratio: f64,
+        chloride_protection_factor: f64,
+        nh3_stress_threshold_mg_n_per_l: f64,
+        nh3_stress_response_scale: f64,
+        condition_do_reference_mg_l: f64,
+        condition_nh3_sensitivity: f64,
+        condition_nitrite_sensitivity: f64,
+        condition_hourly_stress_penalty_weight: f64,
+        density_repro_threshold_per_l: f64,
+        density_repro_half_suppression_per_l: f64,
+        tan_repro_threshold_mg_n_per_l: f64,
+        tan_repro_full_suppression_mg_n_per_l: f64,
+        no2_repro_threshold_mg_n_per_l: f64,
+        no2_repro_full_suppression_mg_n_per_l: f64,
+        egg_drop_temp_swing_c: f64,
+        egg_drop_instability_threshold: f64,
+        egg_drop_max_probability: f64,
+        egg_oxygen_reference_mg_l: f64,
+        reproductive_readiness_smoothing: f64,
+        full_clutch_condition_threshold: f64,
+        instability_temp_swing_c: f64,
+        instability_ph_swing: f64,
+        instability_gh_swing_d: f64,
+        instability_do_swing_mg_l: f64,
+        instability_rise_smoothing: f64,
+        instability_decay_smoothing: f64,
+    }
 }
 
 impl ShrimpPreset {
-    fn unknown_param_meta_keys(&self) -> Vec<&str> {
-        ParamMetaPreset::unknown_param_meta_keys(self)
-    }
-
     /// Look up a shrimp parameter value by name. Returns `None` for unknown
     /// names. Optional preset fields fall back to the runtime defaults used by
     /// `ShrimpRuntimeParams` so provenance on those defaults stays visible.
@@ -669,1114 +553,248 @@ impl ShrimpPreset {
         ParamMetaPreset::check_ranges(self)
     }
 
-    /// Validates that all shrimp species parameters are finite, non-negative,
-    /// and logically consistent.
+    /// Validate metadata and the runtime shrimp parameters.
     pub fn validate(&self) -> Result<(), String> {
-        let unknown_param_meta_keys = self.unknown_param_meta_keys();
-        if !unknown_param_meta_keys.is_empty() {
-            return Err(format!(
-                "unknown param_meta entries: {}",
-                unknown_param_meta_keys.join(", ")
-            ));
-        }
-
-        let fields: &[(&str, f64)] = &[
-            ("optimal_temp_min_c", self.optimal_temp_min_c),
-            ("optimal_temp_max_c", self.optimal_temp_max_c),
-            ("gh_min_d", self.gh_min_d),
-            ("gh_max_d", self.gh_max_d),
-            ("base_spawn_rate", self.base_spawn_rate),
-            ("hatch_success_base", self.hatch_success_base),
-            ("juvenile_sensitivity", self.juvenile_sensitivity),
-            (
-                "high_temp_repro_penalty_start_c",
-                self.high_temp_repro_penalty_start_c,
-            ),
-            (
-                "high_temp_repro_penalty_full_c",
-                self.high_temp_repro_penalty_full_c,
-            ),
-        ];
-        for (name, value) in fields {
-            if !value.is_finite() {
-                return Err(format!("field `{name}` must be finite, got {value}"));
-            }
-            if *value < 0.0 {
-                return Err(format!("field `{name}` must be non-negative, got {value}"));
-            }
-        }
-        if self.egg_duration_days == 0 {
-            return Err("egg_duration_days must be > 0".to_string());
-        }
-        if self.optimal_temp_min_c >= self.optimal_temp_max_c {
-            return Err(format!(
-                "optimal_temp_min_c ({}) must be < optimal_temp_max_c ({})",
-                self.optimal_temp_min_c, self.optimal_temp_max_c
-            ));
-        }
-        if self.gh_min_d >= self.gh_max_d {
-            return Err(format!(
-                "gh_min_d ({}) must be < gh_max_d ({})",
-                self.gh_min_d, self.gh_max_d
-            ));
-        }
-        if self.high_temp_repro_penalty_start_c >= self.high_temp_repro_penalty_full_c {
-            return Err(format!(
-                "high_temp_repro_penalty_start_c ({}) must be < high_temp_repro_penalty_full_c ({})",
-                self.high_temp_repro_penalty_start_c, self.high_temp_repro_penalty_full_c
-            ));
-        }
-        if self.base_spawn_rate > 1.0 {
-            return Err(format!(
-                "base_spawn_rate must be <= 1.0, got {}",
-                self.base_spawn_rate
-            ));
-        }
-        if self.hatch_success_base > 1.0 {
-            return Err(format!(
-                "hatch_success_base must be <= 1.0, got {}",
-                self.hatch_success_base
-            ));
-        }
-        for (name, value) in [
-            (
-                "body_nitrogen_mg_per_g_wet_mass",
-                self.body_nitrogen_mg_per_g_wet_mass,
-            ),
-            (
-                "body_carbon_mg_per_g_wet_mass",
-                self.body_carbon_mg_per_g_wet_mass,
-            ),
-            (
-                "body_phosphorus_mg_per_g_wet_mass",
-                self.body_phosphorus_mg_per_g_wet_mass,
-            ),
-            ("juvenile_to_subadult_days", self.juvenile_to_subadult_days),
-            ("subadult_to_adult_days", self.subadult_to_adult_days),
-            (
-                "juvenile_maturation_condition_threshold",
-                self.juvenile_maturation_condition_threshold,
-            ),
-            (
-                "subadult_maturation_condition_threshold",
-                self.subadult_maturation_condition_threshold,
-            ),
-            ("base_molt_interval_days", self.base_molt_interval_days),
-            (
-                "failed_molt_mortality_scale",
-                self.failed_molt_mortality_scale,
-            ),
-            (
-                "failed_molt_accum_increase_per_failed_stage",
-                self.failed_molt_accum_increase_per_failed_stage,
-            ),
-            (
-                "failed_molt_accum_recovery_per_successful_stage",
-                self.failed_molt_accum_recovery_per_successful_stage,
-            ),
-            ("failed_molt_stress_blend", self.failed_molt_stress_blend),
-            ("sub_adult_sensitivity", self.sub_adult_sensitivity),
-            (
-                "low_temp_repro_ramp_width_c",
-                self.low_temp_repro_ramp_width_c,
-            ),
-            ("min_clutch_condition", self.min_clutch_condition),
-            ("ca_min_mg_per_l", self.ca_min_mg_per_l),
-            ("mg_min_mg_per_l", self.mg_min_mg_per_l),
-            ("molt_reserve_fraction", self.molt_reserve_fraction),
-            ("molt_reserve_factor_floor", self.molt_reserve_factor_floor),
-            ("molt_condition_weight", self.molt_condition_weight),
-            ("molt_reserve_weight", self.molt_reserve_weight),
-            (
-                "molt_failure_poor_condition_threshold",
-                self.molt_failure_poor_condition_threshold,
-            ),
-            (
-                "molt_failure_instability_threshold",
-                self.molt_failure_instability_threshold,
-            ),
-            (
-                "molt_stress_warning_threshold",
-                self.molt_stress_warning_threshold,
-            ),
-            (
-                "molt_stress_mortality_threshold",
-                self.molt_stress_mortality_threshold,
-            ),
-            (
-                "molt_stress_mineral_gh_weight",
-                self.molt_stress_mineral_gh_weight,
-            ),
-            (
-                "molt_stress_mineral_ca_weight",
-                self.molt_stress_mineral_ca_weight,
-            ),
-            (
-                "molt_stress_mineral_mg_weight",
-                self.molt_stress_mineral_mg_weight,
-            ),
-            (
-                "molt_stress_pressure_mineral_weight",
-                self.molt_stress_pressure_mineral_weight,
-            ),
-            (
-                "molt_stress_pressure_instability_weight",
-                self.molt_stress_pressure_instability_weight,
-            ),
-            (
-                "molt_stress_pressure_condition_weight",
-                self.molt_stress_pressure_condition_weight,
-            ),
-            (
-                "molt_stress_condition_midpoint",
-                self.molt_stress_condition_midpoint,
-            ),
-            (
-                "molt_stress_pressure_thermal_weight",
-                self.molt_stress_pressure_thermal_weight,
-            ),
-            ("molt_stress_thermal_cap", self.molt_stress_thermal_cap),
-            (
-                "molt_stress_pressure_hourly_weight",
-                self.molt_stress_pressure_hourly_weight,
-            ),
-            (
-                "molt_stress_rise_smoothing",
-                self.molt_stress_rise_smoothing,
-            ),
-            (
-                "molt_stress_decay_smoothing",
-                self.molt_stress_decay_smoothing,
-            ),
-            (
-                "molt_gh_excess_penalty_divisor",
-                self.molt_gh_excess_penalty_divisor,
-            ),
-            ("molt_mineral_factor_floor", self.molt_mineral_factor_floor),
-            (
-                "juvenile_molt_interval_days",
-                self.juvenile_molt_interval_days,
-            ),
-            (
-                "sub_adult_molt_interval_days",
-                self.sub_adult_molt_interval_days,
-            ),
-            ("molt_success_threshold", self.molt_success_threshold),
-            ("critical_molt_gh_ratio", self.critical_molt_gh_ratio),
-            (
-                "chloride_protection_factor",
-                self.chloride_protection_factor,
-            ),
-            (
-                "nh3_stress_threshold_mg_n_per_l",
-                self.nh3_stress_threshold_mg_n_per_l,
-            ),
-            ("nh3_stress_response_scale", self.nh3_stress_response_scale),
-            (
-                "condition_do_reference_mg_l",
-                self.condition_do_reference_mg_l,
-            ),
-            ("condition_nh3_sensitivity", self.condition_nh3_sensitivity),
-            (
-                "condition_nitrite_sensitivity",
-                self.condition_nitrite_sensitivity,
-            ),
-            (
-                "condition_hourly_stress_penalty_weight",
-                self.condition_hourly_stress_penalty_weight,
-            ),
-            ("temp_condition_min_factor", self.temp_condition_min_factor),
-            (
-                "density_repro_threshold_per_l",
-                self.density_repro_threshold_per_l,
-            ),
-            (
-                "density_repro_half_suppression_per_l",
-                self.density_repro_half_suppression_per_l,
-            ),
-            (
-                "tan_repro_threshold_mg_n_per_l",
-                self.tan_repro_threshold_mg_n_per_l,
-            ),
-            (
-                "tan_repro_full_suppression_mg_n_per_l",
-                self.tan_repro_full_suppression_mg_n_per_l,
-            ),
-            (
-                "no2_repro_threshold_mg_n_per_l",
-                self.no2_repro_threshold_mg_n_per_l,
-            ),
-            (
-                "no2_repro_full_suppression_mg_n_per_l",
-                self.no2_repro_full_suppression_mg_n_per_l,
-            ),
-            ("egg_drop_temp_swing_c", self.egg_drop_temp_swing_c),
-            (
-                "egg_drop_instability_threshold",
-                self.egg_drop_instability_threshold,
-            ),
-            ("egg_drop_max_probability", self.egg_drop_max_probability),
-            ("egg_oxygen_reference_mg_l", self.egg_oxygen_reference_mg_l),
-            (
-                "reproductive_readiness_smoothing",
-                self.reproductive_readiness_smoothing,
-            ),
-            (
-                "full_clutch_condition_threshold",
-                self.full_clutch_condition_threshold,
-            ),
-            (
-                "nh3_stress_threshold_mg_n_per_l",
-                self.nh3_stress_threshold_mg_n_per_l,
-            ),
-            ("nh3_stress_response_scale", self.nh3_stress_response_scale),
-            ("instability_temp_swing_c", self.instability_temp_swing_c),
-            ("instability_ph_swing", self.instability_ph_swing),
-            ("instability_gh_swing_d", self.instability_gh_swing_d),
-            ("instability_do_swing_mg_l", self.instability_do_swing_mg_l),
-            (
-                "instability_rise_smoothing",
-                self.instability_rise_smoothing,
-            ),
-            (
-                "instability_decay_smoothing",
-                self.instability_decay_smoothing,
-            ),
-        ] {
-            let Some(value) = value else {
-                continue;
-            };
-            if !value.is_finite() {
-                return Err(format!("field `{name}` must be finite, got {value}"));
-            }
-            if value < 0.0 {
-                return Err(format!("field `{name}` must be non-negative, got {value}"));
-            }
-        }
-        for (name, value) in [
-            (
-                "body_nitrogen_mg_per_g_wet_mass",
-                self.body_nitrogen_mg_per_g_wet_mass,
-            ),
-            (
-                "body_carbon_mg_per_g_wet_mass",
-                self.body_carbon_mg_per_g_wet_mass,
-            ),
-            (
-                "body_phosphorus_mg_per_g_wet_mass",
-                self.body_phosphorus_mg_per_g_wet_mass,
-            ),
-            ("juvenile_to_subadult_days", self.juvenile_to_subadult_days),
-            ("subadult_to_adult_days", self.subadult_to_adult_days),
-            ("base_molt_interval_days", self.base_molt_interval_days),
-            (
-                "low_temp_repro_ramp_width_c",
-                self.low_temp_repro_ramp_width_c,
-            ),
-            (
-                "temp_condition_low_divisor_c",
-                self.temp_condition_low_divisor_c,
-            ),
-            (
-                "temp_condition_high_divisor_c",
-                self.temp_condition_high_divisor_c,
-            ),
-            ("ca_min_mg_per_l", self.ca_min_mg_per_l),
-            ("mg_min_mg_per_l", self.mg_min_mg_per_l),
-            ("molt_reserve_fraction", self.molt_reserve_fraction),
-            (
-                "condition_do_reference_mg_l",
-                self.condition_do_reference_mg_l,
-            ),
-            (
-                "molt_gh_excess_penalty_divisor",
-                self.molt_gh_excess_penalty_divisor,
-            ),
-            (
-                "juvenile_molt_interval_days",
-                self.juvenile_molt_interval_days,
-            ),
-            (
-                "sub_adult_molt_interval_days",
-                self.sub_adult_molt_interval_days,
-            ),
-            (
-                "density_repro_half_suppression_per_l",
-                self.density_repro_half_suppression_per_l,
-            ),
-            (
-                "tan_repro_full_suppression_mg_n_per_l",
-                self.tan_repro_full_suppression_mg_n_per_l,
-            ),
-            (
-                "no2_repro_full_suppression_mg_n_per_l",
-                self.no2_repro_full_suppression_mg_n_per_l,
-            ),
-            ("egg_drop_temp_swing_c", self.egg_drop_temp_swing_c),
-            ("egg_oxygen_reference_mg_l", self.egg_oxygen_reference_mg_l),
-            ("instability_temp_swing_c", self.instability_temp_swing_c),
-            ("instability_ph_swing", self.instability_ph_swing),
-            ("instability_gh_swing_d", self.instability_gh_swing_d),
-            ("instability_do_swing_mg_l", self.instability_do_swing_mg_l),
-        ] {
-            if let Some(value) = value {
-                if value <= 0.0 {
-                    return Err(format!("field `{name}` must be > 0.0, got {value}"));
-                }
-            }
-        }
-        for (name, value) in [
-            (
-                "juvenile_maturation_condition_threshold",
-                self.juvenile_maturation_condition_threshold,
-            ),
-            (
-                "subadult_maturation_condition_threshold",
-                self.subadult_maturation_condition_threshold,
-            ),
-            ("min_clutch_condition", self.min_clutch_condition),
-            ("molt_reserve_factor_floor", self.molt_reserve_factor_floor),
-            ("molt_condition_weight", self.molt_condition_weight),
-            ("molt_reserve_weight", self.molt_reserve_weight),
-            ("failed_molt_stress_blend", self.failed_molt_stress_blend),
-            (
-                "molt_failure_poor_condition_threshold",
-                self.molt_failure_poor_condition_threshold,
-            ),
-            (
-                "molt_failure_instability_threshold",
-                self.molt_failure_instability_threshold,
-            ),
-            (
-                "molt_stress_warning_threshold",
-                self.molt_stress_warning_threshold,
-            ),
-            (
-                "molt_stress_mortality_threshold",
-                self.molt_stress_mortality_threshold,
-            ),
-            (
-                "molt_stress_mineral_gh_weight",
-                self.molt_stress_mineral_gh_weight,
-            ),
-            (
-                "molt_stress_mineral_ca_weight",
-                self.molt_stress_mineral_ca_weight,
-            ),
-            (
-                "molt_stress_mineral_mg_weight",
-                self.molt_stress_mineral_mg_weight,
-            ),
-            (
-                "molt_stress_pressure_mineral_weight",
-                self.molt_stress_pressure_mineral_weight,
-            ),
-            (
-                "molt_stress_pressure_instability_weight",
-                self.molt_stress_pressure_instability_weight,
-            ),
-            (
-                "molt_stress_pressure_condition_weight",
-                self.molt_stress_pressure_condition_weight,
-            ),
-            (
-                "molt_stress_condition_midpoint",
-                self.molt_stress_condition_midpoint,
-            ),
-            (
-                "molt_stress_pressure_thermal_weight",
-                self.molt_stress_pressure_thermal_weight,
-            ),
-            ("molt_stress_thermal_cap", self.molt_stress_thermal_cap),
-            (
-                "molt_stress_pressure_hourly_weight",
-                self.molt_stress_pressure_hourly_weight,
-            ),
-            (
-                "molt_stress_rise_smoothing",
-                self.molt_stress_rise_smoothing,
-            ),
-            (
-                "molt_stress_decay_smoothing",
-                self.molt_stress_decay_smoothing,
-            ),
-            ("molt_mineral_factor_floor", self.molt_mineral_factor_floor),
-            ("molt_success_threshold", self.molt_success_threshold),
-            ("critical_molt_gh_ratio", self.critical_molt_gh_ratio),
-            (
-                "egg_drop_instability_threshold",
-                self.egg_drop_instability_threshold,
-            ),
-            ("egg_drop_max_probability", self.egg_drop_max_probability),
-            (
-                "reproductive_readiness_smoothing",
-                self.reproductive_readiness_smoothing,
-            ),
-            (
-                "full_clutch_condition_threshold",
-                self.full_clutch_condition_threshold,
-            ),
-            (
-                "condition_hourly_stress_penalty_weight",
-                self.condition_hourly_stress_penalty_weight,
-            ),
-            (
-                "instability_rise_smoothing",
-                self.instability_rise_smoothing,
-            ),
-            (
-                "instability_decay_smoothing",
-                self.instability_decay_smoothing,
-            ),
-        ] {
-            if let Some(value) = value {
-                if value > 1.0 {
-                    return Err(format!("field `{name}` must be <= 1.0, got {value}"));
-                }
-            }
-        }
-        let juvenile_molt_interval_days = self
-            .juvenile_molt_interval_days
-            .unwrap_or(ShrimpRuntimeParams::default().juvenile_molt_interval_days);
-        let sub_adult_molt_interval_days = self
-            .sub_adult_molt_interval_days
-            .unwrap_or(ShrimpRuntimeParams::default().sub_adult_molt_interval_days);
-        let base_molt_interval_days = self
-            .base_molt_interval_days
-            .unwrap_or(ShrimpRuntimeParams::default().base_molt_interval_days);
-        if juvenile_molt_interval_days >= sub_adult_molt_interval_days {
-            return Err(format!(
-                "juvenile_molt_interval_days ({juvenile_molt_interval_days}) must be < sub_adult_molt_interval_days ({sub_adult_molt_interval_days})"
-            ));
-        }
-        if sub_adult_molt_interval_days >= base_molt_interval_days {
-            return Err(format!(
-                "sub_adult_molt_interval_days ({sub_adult_molt_interval_days}) must be < base_molt_interval_days ({base_molt_interval_days})"
-            ));
-        }
-        let molt_condition_weight = self
-            .molt_condition_weight
-            .unwrap_or(ShrimpRuntimeParams::default().molt_condition_weight);
-        let molt_reserve_weight = self
-            .molt_reserve_weight
-            .unwrap_or(ShrimpRuntimeParams::default().molt_reserve_weight);
-        if (molt_condition_weight + molt_reserve_weight - 1.0).abs() > 1.0e-9 {
-            return Err(format!(
-                "molt_condition_weight ({molt_condition_weight}) + molt_reserve_weight ({molt_reserve_weight}) must sum to 1.0"
-            ));
-        }
-        let molt_stress_mineral_gh_weight = self
-            .molt_stress_mineral_gh_weight
-            .unwrap_or(ShrimpRuntimeParams::default().molt_stress_mineral_gh_weight);
-        let molt_stress_mineral_ca_weight = self
-            .molt_stress_mineral_ca_weight
-            .unwrap_or(ShrimpRuntimeParams::default().molt_stress_mineral_ca_weight);
-        let molt_stress_mineral_mg_weight = self
-            .molt_stress_mineral_mg_weight
-            .unwrap_or(ShrimpRuntimeParams::default().molt_stress_mineral_mg_weight);
-        if (molt_stress_mineral_gh_weight
-            + molt_stress_mineral_ca_weight
-            + molt_stress_mineral_mg_weight
-            - 1.0)
-            .abs()
-            > 1.0e-9
-        {
-            return Err(format!(
-                "molt_stress_mineral_gh_weight ({molt_stress_mineral_gh_weight}) + molt_stress_mineral_ca_weight ({molt_stress_mineral_ca_weight}) + molt_stress_mineral_mg_weight ({molt_stress_mineral_mg_weight}) must sum to 1.0"
-            ));
-        }
-        if let Some(base_clutch_size) = self.base_clutch_size {
-            if base_clutch_size == 0 {
-                return Err("base_clutch_size must be > 0".to_string());
-            }
-        }
-        let density_repro_threshold_per_l = self
-            .density_repro_threshold_per_l
-            .unwrap_or(ShrimpRuntimeParams::default().density_repro_threshold_per_l);
-        let density_repro_half_suppression_per_l = self
-            .density_repro_half_suppression_per_l
-            .unwrap_or(ShrimpRuntimeParams::default().density_repro_half_suppression_per_l);
-        if density_repro_threshold_per_l >= density_repro_half_suppression_per_l {
-            return Err(format!(
-                "density_repro_threshold_per_l ({density_repro_threshold_per_l}) must be < density_repro_half_suppression_per_l ({density_repro_half_suppression_per_l})"
-            ));
-        }
-        let tan_repro_threshold_mg_n_per_l = self
-            .tan_repro_threshold_mg_n_per_l
-            .unwrap_or(ShrimpRuntimeParams::default().tan_repro_threshold_mg_n_per_l);
-        let tan_repro_full_suppression_mg_n_per_l = self
-            .tan_repro_full_suppression_mg_n_per_l
-            .unwrap_or(ShrimpRuntimeParams::default().tan_repro_full_suppression_mg_n_per_l);
-        if tan_repro_threshold_mg_n_per_l >= tan_repro_full_suppression_mg_n_per_l {
-            return Err(format!(
-                "tan_repro_threshold_mg_n_per_l ({tan_repro_threshold_mg_n_per_l}) must be < tan_repro_full_suppression_mg_n_per_l ({tan_repro_full_suppression_mg_n_per_l})"
-            ));
-        }
-        let no2_repro_threshold_mg_n_per_l = self
-            .no2_repro_threshold_mg_n_per_l
-            .unwrap_or(ShrimpRuntimeParams::default().no2_repro_threshold_mg_n_per_l);
-        let no2_repro_full_suppression_mg_n_per_l = self
-            .no2_repro_full_suppression_mg_n_per_l
-            .unwrap_or(ShrimpRuntimeParams::default().no2_repro_full_suppression_mg_n_per_l);
-        if no2_repro_threshold_mg_n_per_l >= no2_repro_full_suppression_mg_n_per_l {
-            return Err(format!(
-                "no2_repro_threshold_mg_n_per_l ({no2_repro_threshold_mg_n_per_l}) must be < no2_repro_full_suppression_mg_n_per_l ({no2_repro_full_suppression_mg_n_per_l})"
-            ));
-        }
-        let min_clutch_condition = self
-            .min_clutch_condition
-            .unwrap_or(ShrimpRuntimeParams::default().min_clutch_condition);
-        let full_clutch_condition_threshold = self
-            .full_clutch_condition_threshold
-            .unwrap_or(ShrimpRuntimeParams::default().full_clutch_condition_threshold);
-        if min_clutch_condition >= full_clutch_condition_threshold {
-            return Err(format!(
-                "min_clutch_condition ({min_clutch_condition}) must be < full_clutch_condition_threshold ({full_clutch_condition_threshold})"
-            ));
-        }
-        Ok(())
+        validate_metadata(self)?;
+        tank_core::invariants::validate_shrimp_runtime_params(&self.resolve_params(None))
+            .map_err(|error| error.to_string())
     }
 }
 
-impl ParamMetaPreset for ShrimpPreset {
-    fn param_meta_map(&self) -> &BTreeMap<String, ParamMeta> {
-        &self.param_meta
-    }
-
-    fn lookup_param_value(&self, name: &str) -> Option<f64> {
-        match name {
-            "optimal_temp_min_c" => Some(self.optimal_temp_min_c),
-            "optimal_temp_max_c" => Some(self.optimal_temp_max_c),
-            "gh_min_d" => Some(self.gh_min_d),
-            "gh_max_d" => Some(self.gh_max_d),
-            "base_spawn_rate" => Some(self.base_spawn_rate),
-            "egg_duration_days" => Some(f64::from(self.egg_duration_days)),
-            "hatch_success_base" => Some(self.hatch_success_base),
-            "juvenile_sensitivity" => Some(self.juvenile_sensitivity),
-            "high_temp_repro_penalty_start_c" => Some(self.high_temp_repro_penalty_start_c),
-            "high_temp_repro_penalty_full_c" => Some(self.high_temp_repro_penalty_full_c),
-            "low_temp_repro_ramp_width_c" => self
-                .low_temp_repro_ramp_width_c
-                .or_else(|| shrimp_runtime_default_param_value(name)),
-            "body_nitrogen_mg_per_g_wet_mass" => self
-                .body_nitrogen_mg_per_g_wet_mass
-                .or_else(|| shrimp_runtime_default_param_value(name)),
-            "body_phosphorus_mg_per_g_wet_mass" => self
-                .body_phosphorus_mg_per_g_wet_mass
-                .or_else(|| shrimp_runtime_default_param_value(name)),
-            "body_carbon_mg_per_g_wet_mass" => self
-                .body_carbon_mg_per_g_wet_mass
-                .or_else(|| shrimp_runtime_default_param_value(name)),
-            "juvenile_to_subadult_days" => self
-                .juvenile_to_subadult_days
-                .or_else(|| shrimp_runtime_default_param_value(name)),
-            "subadult_to_adult_days" => self
-                .subadult_to_adult_days
-                .or_else(|| shrimp_runtime_default_param_value(name)),
-            "juvenile_maturation_condition_threshold" => self
-                .juvenile_maturation_condition_threshold
-                .or_else(|| shrimp_runtime_default_param_value(name)),
-            "subadult_maturation_condition_threshold" => self
-                .subadult_maturation_condition_threshold
-                .or_else(|| shrimp_runtime_default_param_value(name)),
-            "base_molt_interval_days" => self
-                .base_molt_interval_days
-                .or_else(|| shrimp_runtime_default_param_value(name)),
-            "failed_molt_mortality_scale" => self
-                .failed_molt_mortality_scale
-                .or_else(|| shrimp_runtime_default_param_value(name)),
-            "failed_molt_accum_increase_per_failed_stage" => self
-                .failed_molt_accum_increase_per_failed_stage
-                .or_else(|| shrimp_runtime_default_param_value(name)),
-            "failed_molt_accum_recovery_per_successful_stage" => self
-                .failed_molt_accum_recovery_per_successful_stage
-                .or_else(|| shrimp_runtime_default_param_value(name)),
-            "failed_molt_stress_blend" => self
-                .failed_molt_stress_blend
-                .or_else(|| shrimp_runtime_default_param_value(name)),
-            "sub_adult_sensitivity" => self
-                .sub_adult_sensitivity
-                .or_else(|| shrimp_runtime_default_param_value(name)),
-            "base_clutch_size" => self
-                .base_clutch_size
-                .map(f64::from)
-                .or_else(|| shrimp_runtime_default_param_value(name)),
-            "min_clutch_condition" => self
-                .min_clutch_condition
-                .or_else(|| shrimp_runtime_default_param_value(name)),
-            "ca_min_mg_per_l" => self
-                .ca_min_mg_per_l
-                .or_else(|| shrimp_runtime_default_param_value(name)),
-            "mg_min_mg_per_l" => self
-                .mg_min_mg_per_l
-                .or_else(|| shrimp_runtime_default_param_value(name)),
-            "molt_reserve_fraction" => self
-                .molt_reserve_fraction
-                .or_else(|| shrimp_runtime_default_param_value(name)),
-            "molt_reserve_factor_floor" => self
-                .molt_reserve_factor_floor
-                .or_else(|| shrimp_runtime_default_param_value(name)),
-            "molt_condition_weight" => self
-                .molt_condition_weight
-                .or_else(|| shrimp_runtime_default_param_value(name)),
-            "molt_reserve_weight" => self
-                .molt_reserve_weight
-                .or_else(|| shrimp_runtime_default_param_value(name)),
-            "molt_failure_poor_condition_threshold" => self
-                .molt_failure_poor_condition_threshold
-                .or_else(|| shrimp_runtime_default_param_value(name)),
-            "molt_failure_instability_threshold" => self
-                .molt_failure_instability_threshold
-                .or_else(|| shrimp_runtime_default_param_value(name)),
-            "temp_condition_low_divisor_c" => self
-                .temp_condition_low_divisor_c
-                .or_else(|| shrimp_runtime_default_param_value(name)),
-            "temp_condition_high_divisor_c" => self
-                .temp_condition_high_divisor_c
-                .or_else(|| shrimp_runtime_default_param_value(name)),
-            "temp_condition_min_factor" => self
-                .temp_condition_min_factor
-                .or_else(|| shrimp_runtime_default_param_value(name)),
-            "molt_stress_warning_threshold" => self
-                .molt_stress_warning_threshold
-                .or_else(|| shrimp_runtime_default_param_value(name)),
-            "molt_stress_mortality_threshold" => self
-                .molt_stress_mortality_threshold
-                .or_else(|| shrimp_runtime_default_param_value(name)),
-            "molt_stress_mineral_gh_weight" => self
-                .molt_stress_mineral_gh_weight
-                .or_else(|| shrimp_runtime_default_param_value(name)),
-            "molt_stress_mineral_ca_weight" => self
-                .molt_stress_mineral_ca_weight
-                .or_else(|| shrimp_runtime_default_param_value(name)),
-            "molt_stress_mineral_mg_weight" => self
-                .molt_stress_mineral_mg_weight
-                .or_else(|| shrimp_runtime_default_param_value(name)),
-            "molt_stress_pressure_mineral_weight" => self
-                .molt_stress_pressure_mineral_weight
-                .or_else(|| shrimp_runtime_default_param_value(name)),
-            "molt_stress_pressure_instability_weight" => self
-                .molt_stress_pressure_instability_weight
-                .or_else(|| shrimp_runtime_default_param_value(name)),
-            "molt_stress_pressure_condition_weight" => self
-                .molt_stress_pressure_condition_weight
-                .or_else(|| shrimp_runtime_default_param_value(name)),
-            "molt_stress_condition_midpoint" => self
-                .molt_stress_condition_midpoint
-                .or_else(|| shrimp_runtime_default_param_value(name)),
-            "molt_stress_pressure_thermal_weight" => self
-                .molt_stress_pressure_thermal_weight
-                .or_else(|| shrimp_runtime_default_param_value(name)),
-            "molt_stress_thermal_cap" => self
-                .molt_stress_thermal_cap
-                .or_else(|| shrimp_runtime_default_param_value(name)),
-            "molt_stress_pressure_hourly_weight" => self
-                .molt_stress_pressure_hourly_weight
-                .or_else(|| shrimp_runtime_default_param_value(name)),
-            "molt_stress_rise_smoothing" => self
-                .molt_stress_rise_smoothing
-                .or_else(|| shrimp_runtime_default_param_value(name)),
-            "molt_stress_decay_smoothing" => self
-                .molt_stress_decay_smoothing
-                .or_else(|| shrimp_runtime_default_param_value(name)),
-            "molt_gh_excess_penalty_divisor" => self
-                .molt_gh_excess_penalty_divisor
-                .or_else(|| shrimp_runtime_default_param_value(name)),
-            "molt_mineral_factor_floor" => self
-                .molt_mineral_factor_floor
-                .or_else(|| shrimp_runtime_default_param_value(name)),
-            "juvenile_molt_interval_days" => self
-                .juvenile_molt_interval_days
-                .or_else(|| shrimp_runtime_default_param_value(name)),
-            "sub_adult_molt_interval_days" => self
-                .sub_adult_molt_interval_days
-                .or_else(|| shrimp_runtime_default_param_value(name)),
-            "molt_success_threshold" => self
-                .molt_success_threshold
-                .or_else(|| shrimp_runtime_default_param_value(name)),
-            "critical_molt_gh_ratio" => self
-                .critical_molt_gh_ratio
-                .or_else(|| shrimp_runtime_default_param_value(name)),
-            "chloride_protection_factor" => self
-                .chloride_protection_factor
-                .or_else(|| shrimp_runtime_default_param_value(name)),
-            "nh3_stress_threshold_mg_n_per_l" => self
-                .nh3_stress_threshold_mg_n_per_l
-                .or_else(|| shrimp_runtime_default_param_value(name)),
-            "nh3_stress_response_scale" => self
-                .nh3_stress_response_scale
-                .or_else(|| shrimp_runtime_default_param_value(name)),
-            "condition_do_reference_mg_l" => self
-                .condition_do_reference_mg_l
-                .or_else(|| shrimp_runtime_default_param_value(name)),
-            "condition_nh3_sensitivity" => self
-                .condition_nh3_sensitivity
-                .or_else(|| shrimp_runtime_default_param_value(name)),
-            "condition_nitrite_sensitivity" => self
-                .condition_nitrite_sensitivity
-                .or_else(|| shrimp_runtime_default_param_value(name)),
-            "condition_hourly_stress_penalty_weight" => self
-                .condition_hourly_stress_penalty_weight
-                .or_else(|| shrimp_runtime_default_param_value(name)),
-            "density_repro_threshold_per_l" => self
-                .density_repro_threshold_per_l
-                .or_else(|| shrimp_runtime_default_param_value(name)),
-            "density_repro_half_suppression_per_l" => self
-                .density_repro_half_suppression_per_l
-                .or_else(|| shrimp_runtime_default_param_value(name)),
-            "tan_repro_threshold_mg_n_per_l" => self
-                .tan_repro_threshold_mg_n_per_l
-                .or_else(|| shrimp_runtime_default_param_value(name)),
-            "tan_repro_full_suppression_mg_n_per_l" => self
-                .tan_repro_full_suppression_mg_n_per_l
-                .or_else(|| shrimp_runtime_default_param_value(name)),
-            "no2_repro_threshold_mg_n_per_l" => self
-                .no2_repro_threshold_mg_n_per_l
-                .or_else(|| shrimp_runtime_default_param_value(name)),
-            "no2_repro_full_suppression_mg_n_per_l" => self
-                .no2_repro_full_suppression_mg_n_per_l
-                .or_else(|| shrimp_runtime_default_param_value(name)),
-            "egg_drop_temp_swing_c" => self
-                .egg_drop_temp_swing_c
-                .or_else(|| shrimp_runtime_default_param_value(name)),
-            "egg_drop_instability_threshold" => self
-                .egg_drop_instability_threshold
-                .or_else(|| shrimp_runtime_default_param_value(name)),
-            "egg_drop_max_probability" => self
-                .egg_drop_max_probability
-                .or_else(|| shrimp_runtime_default_param_value(name)),
-            "egg_oxygen_reference_mg_l" => self
-                .egg_oxygen_reference_mg_l
-                .or_else(|| shrimp_runtime_default_param_value(name)),
-            "reproductive_readiness_smoothing" => self
-                .reproductive_readiness_smoothing
-                .or_else(|| shrimp_runtime_default_param_value(name)),
-            "full_clutch_condition_threshold" => self
-                .full_clutch_condition_threshold
-                .or_else(|| shrimp_runtime_default_param_value(name)),
-            "instability_temp_swing_c" => self
-                .instability_temp_swing_c
-                .or_else(|| shrimp_runtime_default_param_value(name)),
-            "instability_ph_swing" => self
-                .instability_ph_swing
-                .or_else(|| shrimp_runtime_default_param_value(name)),
-            "instability_gh_swing_d" => self
-                .instability_gh_swing_d
-                .or_else(|| shrimp_runtime_default_param_value(name)),
-            "instability_do_swing_mg_l" => self
-                .instability_do_swing_mg_l
-                .or_else(|| shrimp_runtime_default_param_value(name)),
-            "instability_rise_smoothing" => self
-                .instability_rise_smoothing
-                .or_else(|| shrimp_runtime_default_param_value(name)),
-            "instability_decay_smoothing" => self
-                .instability_decay_smoothing
-                .or_else(|| shrimp_runtime_default_param_value(name)),
-            _ => None,
+macro_rules! process_preset {
+    ($( $(#[$attr:meta])* $field:ident, )*) => {
+        #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+        pub struct ProcessParamsPreset {
+            pub id: String,
+            pub name: String,
+            $( $(#[$attr])* pub $field: f64, )*
+            pub provenance: Option<Provenance>,
+            #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+            pub param_meta: BTreeMap<String, ParamMeta>,
         }
-    }
 
-    fn has_param_named(&self, name: &str) -> bool {
-        matches!(
-            name,
-            "optimal_temp_min_c"
-                | "optimal_temp_max_c"
-                | "gh_min_d"
-                | "gh_max_d"
-                | "base_spawn_rate"
-                | "egg_duration_days"
-                | "hatch_success_base"
-                | "juvenile_sensitivity"
-                | "high_temp_repro_penalty_start_c"
-                | "high_temp_repro_penalty_full_c"
-                | "low_temp_repro_ramp_width_c"
-                | "body_nitrogen_mg_per_g_wet_mass"
-                | "body_carbon_mg_per_g_wet_mass"
-                | "body_phosphorus_mg_per_g_wet_mass"
-                | "juvenile_to_subadult_days"
-                | "subadult_to_adult_days"
-                | "juvenile_maturation_condition_threshold"
-                | "subadult_maturation_condition_threshold"
-                | "base_molt_interval_days"
-                | "failed_molt_mortality_scale"
-                | "failed_molt_accum_increase_per_failed_stage"
-                | "failed_molt_accum_recovery_per_successful_stage"
-                | "failed_molt_stress_blend"
-                | "sub_adult_sensitivity"
-                | "base_clutch_size"
-                | "min_clutch_condition"
-                | "ca_min_mg_per_l"
-                | "mg_min_mg_per_l"
-                | "molt_reserve_fraction"
-                | "molt_reserve_factor_floor"
-                | "molt_condition_weight"
-                | "molt_reserve_weight"
-                | "molt_failure_poor_condition_threshold"
-                | "molt_failure_instability_threshold"
-                | "temp_condition_low_divisor_c"
-                | "temp_condition_high_divisor_c"
-                | "temp_condition_min_factor"
-                | "molt_stress_warning_threshold"
-                | "molt_stress_mortality_threshold"
-                | "molt_stress_mineral_gh_weight"
-                | "molt_stress_mineral_ca_weight"
-                | "molt_stress_mineral_mg_weight"
-                | "molt_stress_pressure_mineral_weight"
-                | "molt_stress_pressure_instability_weight"
-                | "molt_stress_pressure_condition_weight"
-                | "molt_stress_condition_midpoint"
-                | "molt_stress_pressure_thermal_weight"
-                | "molt_stress_thermal_cap"
-                | "molt_stress_pressure_hourly_weight"
-                | "molt_stress_rise_smoothing"
-                | "molt_stress_decay_smoothing"
-                | "molt_gh_excess_penalty_divisor"
-                | "molt_mineral_factor_floor"
-                | "juvenile_molt_interval_days"
-                | "sub_adult_molt_interval_days"
-                | "molt_success_threshold"
-                | "critical_molt_gh_ratio"
-                | "chloride_protection_factor"
-                | "nh3_stress_threshold_mg_n_per_l"
-                | "nh3_stress_response_scale"
-                | "condition_do_reference_mg_l"
-                | "condition_nh3_sensitivity"
-                | "condition_nitrite_sensitivity"
-                | "condition_hourly_stress_penalty_weight"
-                | "density_repro_threshold_per_l"
-                | "density_repro_half_suppression_per_l"
-                | "tan_repro_threshold_mg_n_per_l"
-                | "tan_repro_full_suppression_mg_n_per_l"
-                | "no2_repro_threshold_mg_n_per_l"
-                | "no2_repro_full_suppression_mg_n_per_l"
-                | "egg_drop_temp_swing_c"
-                | "egg_drop_instability_threshold"
-                | "egg_drop_max_probability"
-                | "egg_oxygen_reference_mg_l"
-                | "reproductive_readiness_smoothing"
-                | "full_clutch_condition_threshold"
-                | "instability_temp_swing_c"
-                | "instability_ph_swing"
-                | "instability_gh_swing_d"
-                | "instability_do_swing_mg_l"
-                | "instability_rise_smoothing"
-                | "instability_decay_smoothing"
-        )
-    }
+        impl From<&ProcessParamsPreset> for ProcessParams {
+            fn from(preset: &ProcessParamsPreset) -> Self {
+                Self {
+                    $( $field: preset.$field, )*
+                    ..Self::default()
+                }
+            }
+        }
+
+        impl ParamMetaPreset for ProcessParamsPreset {
+            fn param_meta_map(&self) -> &BTreeMap<String, ParamMeta> {
+                &self.param_meta
+            }
+
+            fn lookup_param_value(&self, name: &str) -> Option<f64> {
+                match name {
+                    $( stringify!($field) => Some(self.$field), )*
+                    _ => None,
+                }
+            }
+        }
+    };
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
-pub struct ProcessParamsPreset {
-    pub id: String,
-    pub name: String,
-    pub mineralization_rate_per_day: f64,
-    pub nitrification_vmax: f64,
-    pub reaeration_kla_base: f64,
-    pub aeration_kla_boost: f64,
-    pub background_bod_mg_o2_per_g_biomass_per_hour: f64,
-    pub plant_photosynthesis_o2_mg_per_g_per_hour: f64,
-    pub respiration_dic_rate_mg_c_per_g_per_hour: f64,
-    pub photosynthesis_dic_rate_mg_c_per_g_per_hour: f64,
-    pub k_surface_w_per_m2_k: f64,
-    pub k_wall_w_per_m2_k: f64,
+process_preset! {
+    mineralization_rate_per_day,
+    nitrification_vmax,
+    reaeration_kla_base,
+    aeration_kla_boost,
+    background_bod_mg_o2_per_g_biomass_per_hour,
+    plant_photosynthesis_o2_mg_per_g_per_hour,
+    respiration_dic_rate_mg_c_per_g_per_hour,
+    photosynthesis_dic_rate_mg_c_per_g_per_hour,
+    k_surface_w_per_m2_k,
+    k_wall_w_per_m2_k,
 
     // Nitrogen cycle: feed leaching
     #[serde(default = "default_feed_leach_rate")]
-    pub feed_leach_rate_per_hour: f64,
+    feed_leach_rate_per_hour,
     #[serde(default = "default_fine_detritus_dissolution_rate")]
-    pub fine_detritus_dissolution_rate_per_hour: f64,
+    fine_detritus_dissolution_rate_per_hour,
     #[serde(default = "default_feed_n_to_c_ratio")]
-    pub feed_n_to_c_ratio: f64,
+    feed_n_to_c_ratio,
     #[serde(default = "default_feed_phosphorus_mg_per_g")]
-    pub feed_phosphorus_mg_per_g: f64,
+    feed_phosphorus_mg_per_g,
 
     // Decomposer mineralization
     #[serde(default = "default_decomposer_vmax")]
-    pub decomposer_vmax_per_hour: f64,
+    decomposer_vmax_per_hour,
     #[serde(default = "default_decomposer_k_doc", alias = "decomposer_k_doc_mg")]
-    pub decomposer_k_doc_mg_c_per_l: f64,
+    decomposer_k_doc_mg_c_per_l,
     #[serde(default = "default_decomposer_k_do", alias = "decomposer_k_do_mg")]
-    pub decomposer_k_do_mg_per_l: f64,
+    decomposer_k_do_mg_per_l,
     #[serde(default = "default_decomposer_growth_yield")]
-    pub decomposer_growth_yield: f64,
+    decomposer_growth_yield,
     #[serde(default = "default_decomposer_decay_rate")]
-    pub decomposer_decay_rate_per_hour: f64,
+    decomposer_decay_rate_per_hour,
 
     // AOB kinetics
     #[serde(default = "default_aob_vmax")]
-    pub aob_vmax_mg_n_per_g_per_hour: f64,
+    aob_vmax_mg_n_per_g_per_hour,
     #[serde(default = "default_aob_k_tan", alias = "aob_k_tan_mg_n_per_l")]
-    pub aob_k_tan_mg_n_per_l: f64,
+    aob_k_tan_mg_n_per_l,
     #[serde(default = "default_aob_k_do", alias = "aob_k_do_mg")]
-    pub aob_k_do_mg_per_l: f64,
+    aob_k_do_mg_per_l,
     #[serde(default = "default_aob_growth_yield")]
-    pub aob_growth_yield: f64,
+    aob_growth_yield,
     #[serde(default = "default_aob_decay_rate")]
-    pub aob_decay_rate_per_hour: f64,
+    aob_decay_rate_per_hour,
 
     // NOB kinetics
     #[serde(default = "default_nob_vmax")]
-    pub nob_vmax_mg_n_per_g_per_hour: f64,
+    nob_vmax_mg_n_per_g_per_hour,
     #[serde(default = "default_nob_k_nitrite", alias = "nob_k_nitrite_mg")]
-    pub nob_k_nitrite_mg_n_per_l: f64,
+    nob_k_nitrite_mg_n_per_l,
     #[serde(default = "default_nob_k_do", alias = "nob_k_do_mg")]
-    pub nob_k_do_mg_per_l: f64,
+    nob_k_do_mg_per_l,
     #[serde(default = "default_nob_growth_yield")]
-    pub nob_growth_yield: f64,
+    nob_growth_yield,
     #[serde(default = "default_nob_decay_rate")]
-    pub nob_decay_rate_per_hour: f64,
+    nob_decay_rate_per_hour,
 
     // Comammox kinetics
     #[serde(default = "default_comammox_vmax_fraction")]
-    pub comammox_vmax_fraction: f64,
+    comammox_vmax_fraction,
     #[serde(default = "default_comammox_k_tan", alias = "comammox_k_tan_mg")]
-    pub comammox_k_tan_mg_n_per_l: f64,
+    comammox_k_tan_mg_n_per_l,
     #[serde(default = "default_comammox_k_do", alias = "comammox_k_do_mg")]
-    pub comammox_k_do_mg_per_l: f64,
+    comammox_k_do_mg_per_l,
     #[serde(default = "default_comammox_growth_yield")]
-    pub comammox_growth_yield: f64,
+    comammox_growth_yield,
     #[serde(default = "default_comammox_decay_rate")]
-    pub comammox_decay_rate_per_hour: f64,
+    comammox_decay_rate_per_hour,
 
     // Denitrification kinetics
     #[serde(default = "default_denitrification_vmax")]
-    pub denitrification_vmax_mg_n_per_l_per_hour: f64,
+    denitrification_vmax_mg_n_per_l_per_hour,
     #[serde(default = "default_denitrification_k_no3")]
-    pub denitrification_k_no3_mg_n_per_l: f64,
+    denitrification_k_no3_mg_n_per_l,
     #[serde(default = "default_denitrification_k_doc")]
-    pub denitrification_k_doc_mg_c_per_l: f64,
+    denitrification_k_doc_mg_c_per_l,
     #[serde(default = "default_denitrification_pore_water_mixing_factor")]
-    pub denitrification_pore_water_mixing_factor: f64,
+    denitrification_pore_water_mixing_factor,
     #[serde(default = "default_denitrification_activity_maturation_days")]
-    pub denitrification_activity_maturation_days: f64,
+    denitrification_activity_maturation_days,
 
     // Root-zone oxygenation (radial oxygen loss)
     #[serde(default = "default_rol_rate_cm_per_g")]
-    pub rol_rate_cm_per_g: f64,
+    rol_rate_cm_per_g,
 
     // Stoichiometric constants
     #[serde(default = "default_o2_per_mg_n")]
-    pub o2_per_mg_n_nitrified: f64,
+    o2_per_mg_n_nitrified,
     #[serde(default = "default_alk_per_mg_n")]
-    pub alkalinity_meq_per_mg_n_nitrified: f64,
+    alkalinity_meq_per_mg_n_nitrified,
 
     #[serde(default = "default_plant_max_growth_fast_stem")]
-    pub plant_max_growth_rate_fast_stem_per_day: f64,
+    plant_max_growth_rate_fast_stem_per_day,
     #[serde(default = "default_plant_max_growth_root_rosette")]
-    pub plant_max_growth_rate_root_rosette_per_day: f64,
+    plant_max_growth_rate_root_rosette_per_day,
     #[serde(default = "default_plant_respiration_fraction")]
-    pub plant_respiration_fraction_per_day: f64,
+    plant_respiration_fraction_per_day,
     #[serde(default = "default_plant_senescence_fraction")]
-    pub plant_senescence_fraction_per_day: f64,
+    plant_senescence_fraction_per_day,
     #[serde(default = "default_plant_health_recovery")]
-    pub plant_health_recovery_per_day: f64,
+    plant_health_recovery_per_day,
     #[serde(default = "default_plant_health_decline")]
-    pub plant_health_decline_per_day: f64,
+    plant_health_decline_per_day,
     #[serde(default = "default_plant_half_sat_n")]
-    pub plant_half_saturation_n_mg_n_per_l: f64,
+    plant_half_saturation_n_mg_n_per_l,
     #[serde(default = "default_plant_half_sat_p")]
-    pub plant_half_saturation_p_mg_p_per_l: f64,
+    plant_half_saturation_p_mg_p_per_l,
     #[serde(default = "default_plant_half_sat_c")]
-    pub plant_half_saturation_c_mg_c_per_l: f64,
+    plant_half_saturation_c_mg_c_per_l,
     #[serde(default = "default_plant_half_sat_n_substrate")]
-    pub plant_half_saturation_n_substrate_mg_n_per_m2: f64,
+    plant_half_saturation_n_substrate_mg_n_per_m2,
     #[serde(default = "default_plant_half_sat_p_substrate")]
-    pub plant_half_saturation_p_substrate_mg_p_per_m2: f64,
+    plant_half_saturation_p_substrate_mg_p_per_m2,
     #[serde(default = "default_plant_light_half_sat")]
-    pub plant_light_half_saturation: f64,
+    plant_light_half_saturation,
     #[serde(default = "default_plant_temp_optimum")]
-    pub plant_temp_optimum_c: f64,
+    plant_temp_optimum_c,
     #[serde(default = "default_plant_temp_sigma")]
-    pub plant_temp_sigma_c: f64,
+    plant_temp_sigma_c,
     #[serde(default = "default_plant_crowding_biomass")]
-    pub plant_crowding_biomass_g_per_m2: f64,
+    plant_crowding_biomass_g_per_m2,
 
     #[serde(default = "default_algae_max_growth")]
-    pub algae_max_growth_rate_per_day: f64,
+    algae_max_growth_rate_per_day,
     #[serde(default = "default_periphyton_max_growth")]
-    pub periphyton_max_growth_rate_per_day: f64,
+    periphyton_max_growth_rate_per_day,
     #[serde(default = "default_algae_respiration_fraction")]
-    pub algae_respiration_fraction_per_day: f64,
+    algae_respiration_fraction_per_day,
     #[serde(
         default = "default_algae_half_sat_n",
         alias = "algae_half_saturation_n_mg_total"
     )]
-    pub algae_half_saturation_n_mg_n_per_l: f64,
+    algae_half_saturation_n_mg_n_per_l,
     #[serde(
         default = "default_algae_half_sat_p",
         alias = "algae_half_saturation_p_mg_total"
     )]
-    pub algae_half_saturation_p_mg_p_per_l: f64,
+    algae_half_saturation_p_mg_p_per_l,
     #[serde(default = "default_algae_light_half_sat")]
-    pub algae_light_half_saturation: f64,
+    algae_light_half_saturation,
     #[serde(default = "default_algae_temp_optimum")]
-    pub algae_temp_optimum_c: f64,
+    algae_temp_optimum_c,
     #[serde(default = "default_algae_temp_sigma")]
-    pub algae_temp_sigma_c: f64,
+    algae_temp_sigma_c,
     #[serde(default = "default_periphyton_capacity")]
-    pub periphyton_capacity_g_per_m2: f64,
+    periphyton_capacity_g_per_m2,
     #[serde(default = "default_algae_bloom_threshold")]
-    pub algae_bloom_threshold_g_per_l: f64,
+    algae_bloom_threshold_g_per_l,
     #[serde(default = "default_algae_nuisance_biomass")]
-    pub algae_nuisance_biomass_g_per_m2: f64,
+    algae_nuisance_biomass_g_per_m2,
 
     // -- Shrimp dynamics --
     #[serde(default = "default_shrimp_base_mortality")]
-    pub shrimp_base_mortality_per_day: f64,
+    shrimp_base_mortality_per_day,
     #[serde(default = "default_shrimp_stress_mortality_scale")]
-    pub shrimp_stress_mortality_scale: f64,
+    shrimp_stress_mortality_scale,
     #[serde(default = "default_shrimp_juvenile_maturation_days")]
-    pub shrimp_juvenile_maturation_days: f64,
+    shrimp_juvenile_maturation_days,
     #[serde(default = "default_shrimp_periphyton_grazing")]
-    pub shrimp_periphyton_grazing_g_per_shrimp_per_day: f64,
+    shrimp_periphyton_grazing_g_per_shrimp_per_day,
     #[serde(default = "default_shrimp_condition_smoothing")]
-    pub shrimp_condition_smoothing: f64,
+    shrimp_condition_smoothing,
     #[serde(default = "default_shrimp_assimilation_efficiency")]
-    pub shrimp_assimilation_efficiency: f64,
+    shrimp_assimilation_efficiency,
     #[serde(default = "default_shrimp_respiration_fraction")]
-    pub shrimp_respiration_fraction_of_assimilated: f64,
+    shrimp_respiration_fraction_of_assimilated,
     #[serde(default = "default_shrimp_excretion_fraction")]
-    pub shrimp_excretion_fraction_of_assimilated: f64,
+    shrimp_excretion_fraction_of_assimilated,
     #[serde(default = "default_shrimp_growth_fraction")]
-    pub shrimp_growth_fraction_of_assimilated: f64,
+    shrimp_growth_fraction_of_assimilated,
     #[serde(default = "default_shrimp_o2_per_mg_c_respired")]
-    pub shrimp_o2_per_mg_c_respired: f64,
+    shrimp_o2_per_mg_c_respired,
 
     #[serde(default = "default_death_biomass_to_detritus_fraction")]
-    pub death_biomass_to_detritus_fraction: f64,
+    death_biomass_to_detritus_fraction,
 
     // -- Microfauna turnover --
     #[serde(default = "default_microfauna_mineralization_boost")]
-    pub microfauna_mineralization_boost: f64,
+    microfauna_mineralization_boost,
     #[serde(default = "default_microfauna_periphyton_consumption")]
-    pub microfauna_periphyton_consumption: f64,
+    microfauna_periphyton_consumption,
     #[serde(default = "default_microfauna_population_smoothing")]
-    pub microfauna_population_smoothing: f64,
+    microfauna_population_smoothing,
     #[serde(default = "default_microfauna_shrimp_pressure_threshold")]
-    pub microfauna_shrimp_pressure_threshold: f64,
+    microfauna_shrimp_pressure_threshold,
 
     #[serde(default = "default_microfauna_assimilation_efficiency")]
-    pub microfauna_assimilation_efficiency: f64,
+    microfauna_assimilation_efficiency,
     #[serde(default = "default_microfauna_respiration_fraction")]
-    pub microfauna_respiration_fraction_of_assimilated: f64,
+    microfauna_respiration_fraction_of_assimilated,
     #[serde(default = "default_microfauna_excretion_fraction")]
-    pub microfauna_excretion_fraction_of_assimilated: f64,
+    microfauna_excretion_fraction_of_assimilated,
     #[serde(default = "default_microfauna_growth_fraction")]
-    pub microfauna_growth_fraction_of_assimilated: f64,
-
-    pub provenance: Option<Provenance>,
-
-    /// Per-parameter provenance metadata keyed by parameter name.
-    /// Missing entries mean no provenance has been attached yet.
-    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
-    pub param_meta: BTreeMap<String, ParamMeta>,
+    microfauna_growth_fraction_of_assimilated,
 }
 
 impl ProcessParamsPreset {
-    fn unknown_param_meta_keys(&self) -> Vec<&str> {
-        ParamMetaPreset::unknown_param_meta_keys(self)
-    }
-
     /// Look up a parameter value by name. Returns `None` for unknown names.
     pub fn param_value(&self, name: &str) -> Option<f64> {
         ParamMetaPreset::lookup_param_value(self, name)
@@ -2296,543 +1314,11 @@ fn normalize_legacy_process_param_meta(
 /// Legacy process `_mg` / `_mg_total` keys are normalized onto canonical
 /// concentration fields during preset parsing, so provenance display only
 /// needs to surface the already-normalized canonical values.
-fn normalize_process_param_for_provenance(_name: &str, value: f64, _unit: Option<&str>) -> f64 {
-    value
-}
-
-impl ParamMetaPreset for ProcessParamsPreset {
-    fn param_meta_map(&self) -> &BTreeMap<String, ParamMeta> {
-        &self.param_meta
-    }
-
-    fn lookup_param_value(&self, name: &str) -> Option<f64> {
-        match name {
-            "mineralization_rate_per_day" => Some(self.mineralization_rate_per_day),
-            "nitrification_vmax" => Some(self.nitrification_vmax),
-            "reaeration_kla_base" => Some(self.reaeration_kla_base),
-            "aeration_kla_boost" => Some(self.aeration_kla_boost),
-            "background_bod_mg_o2_per_g_biomass_per_hour" => {
-                Some(self.background_bod_mg_o2_per_g_biomass_per_hour)
-            }
-            "plant_photosynthesis_o2_mg_per_g_per_hour" => {
-                Some(self.plant_photosynthesis_o2_mg_per_g_per_hour)
-            }
-            "respiration_dic_rate_mg_c_per_g_per_hour" => {
-                Some(self.respiration_dic_rate_mg_c_per_g_per_hour)
-            }
-            "photosynthesis_dic_rate_mg_c_per_g_per_hour" => {
-                Some(self.photosynthesis_dic_rate_mg_c_per_g_per_hour)
-            }
-            "k_surface_w_per_m2_k" => Some(self.k_surface_w_per_m2_k),
-            "k_wall_w_per_m2_k" => Some(self.k_wall_w_per_m2_k),
-            "feed_leach_rate_per_hour" => Some(self.feed_leach_rate_per_hour),
-            "fine_detritus_dissolution_rate_per_hour" => {
-                Some(self.fine_detritus_dissolution_rate_per_hour)
-            }
-            "feed_n_to_c_ratio" => Some(self.feed_n_to_c_ratio),
-            "feed_phosphorus_mg_per_g" => Some(self.feed_phosphorus_mg_per_g),
-            "decomposer_vmax_per_hour" => Some(self.decomposer_vmax_per_hour),
-            "decomposer_k_doc_mg_c_per_l" => Some(self.decomposer_k_doc_mg_c_per_l),
-            "decomposer_k_do_mg_per_l" => Some(self.decomposer_k_do_mg_per_l),
-            "decomposer_growth_yield" => Some(self.decomposer_growth_yield),
-            "decomposer_decay_rate_per_hour" => Some(self.decomposer_decay_rate_per_hour),
-            "aob_vmax_mg_n_per_g_per_hour" => Some(self.aob_vmax_mg_n_per_g_per_hour),
-            "aob_k_tan_mg_n_per_l" => Some(self.aob_k_tan_mg_n_per_l),
-            "aob_k_do_mg_per_l" => Some(self.aob_k_do_mg_per_l),
-            "aob_growth_yield" => Some(self.aob_growth_yield),
-            "aob_decay_rate_per_hour" => Some(self.aob_decay_rate_per_hour),
-            "nob_vmax_mg_n_per_g_per_hour" => Some(self.nob_vmax_mg_n_per_g_per_hour),
-            "nob_k_nitrite_mg_n_per_l" => Some(self.nob_k_nitrite_mg_n_per_l),
-            "nob_k_do_mg_per_l" => Some(self.nob_k_do_mg_per_l),
-            "nob_growth_yield" => Some(self.nob_growth_yield),
-            "nob_decay_rate_per_hour" => Some(self.nob_decay_rate_per_hour),
-            "comammox_vmax_fraction" => Some(self.comammox_vmax_fraction),
-            "comammox_k_tan_mg_n_per_l" => Some(self.comammox_k_tan_mg_n_per_l),
-            "comammox_k_do_mg_per_l" => Some(self.comammox_k_do_mg_per_l),
-            "comammox_growth_yield" => Some(self.comammox_growth_yield),
-            "comammox_decay_rate_per_hour" => Some(self.comammox_decay_rate_per_hour),
-            "denitrification_vmax_mg_n_per_l_per_hour" => {
-                Some(self.denitrification_vmax_mg_n_per_l_per_hour)
-            }
-            "denitrification_k_no3_mg_n_per_l" => Some(self.denitrification_k_no3_mg_n_per_l),
-            "denitrification_k_doc_mg_c_per_l" => Some(self.denitrification_k_doc_mg_c_per_l),
-            "denitrification_pore_water_mixing_factor" => {
-                Some(self.denitrification_pore_water_mixing_factor)
-            }
-            "denitrification_activity_maturation_days" => {
-                Some(self.denitrification_activity_maturation_days)
-            }
-            "rol_rate_cm_per_g" => Some(self.rol_rate_cm_per_g),
-            "o2_per_mg_n_nitrified" => Some(self.o2_per_mg_n_nitrified),
-            "alkalinity_meq_per_mg_n_nitrified" => Some(self.alkalinity_meq_per_mg_n_nitrified),
-            "plant_max_growth_rate_fast_stem_per_day" => {
-                Some(self.plant_max_growth_rate_fast_stem_per_day)
-            }
-            "plant_max_growth_rate_root_rosette_per_day" => {
-                Some(self.plant_max_growth_rate_root_rosette_per_day)
-            }
-            "plant_respiration_fraction_per_day" => Some(self.plant_respiration_fraction_per_day),
-            "plant_senescence_fraction_per_day" => Some(self.plant_senescence_fraction_per_day),
-            "plant_health_recovery_per_day" => Some(self.plant_health_recovery_per_day),
-            "plant_health_decline_per_day" => Some(self.plant_health_decline_per_day),
-            "plant_half_saturation_n_mg_n_per_l" => Some(self.plant_half_saturation_n_mg_n_per_l),
-            "plant_half_saturation_p_mg_p_per_l" => Some(self.plant_half_saturation_p_mg_p_per_l),
-            "plant_half_saturation_c_mg_c_per_l" => Some(self.plant_half_saturation_c_mg_c_per_l),
-            "plant_half_saturation_n_substrate_mg_n_per_m2" => {
-                Some(self.plant_half_saturation_n_substrate_mg_n_per_m2)
-            }
-            "plant_half_saturation_p_substrate_mg_p_per_m2" => {
-                Some(self.plant_half_saturation_p_substrate_mg_p_per_m2)
-            }
-            "plant_light_half_saturation" => Some(self.plant_light_half_saturation),
-            "plant_temp_optimum_c" => Some(self.plant_temp_optimum_c),
-            "plant_temp_sigma_c" => Some(self.plant_temp_sigma_c),
-            "plant_crowding_biomass_g_per_m2" => Some(self.plant_crowding_biomass_g_per_m2),
-            "algae_max_growth_rate_per_day" => Some(self.algae_max_growth_rate_per_day),
-            "periphyton_max_growth_rate_per_day" => Some(self.periphyton_max_growth_rate_per_day),
-            "algae_respiration_fraction_per_day" => Some(self.algae_respiration_fraction_per_day),
-            "algae_half_saturation_n_mg_n_per_l" => Some(self.algae_half_saturation_n_mg_n_per_l),
-            "algae_half_saturation_p_mg_p_per_l" => Some(self.algae_half_saturation_p_mg_p_per_l),
-            "algae_light_half_saturation" => Some(self.algae_light_half_saturation),
-            "algae_temp_optimum_c" => Some(self.algae_temp_optimum_c),
-            "algae_temp_sigma_c" => Some(self.algae_temp_sigma_c),
-            "periphyton_capacity_g_per_m2" => Some(self.periphyton_capacity_g_per_m2),
-            "algae_bloom_threshold_g_per_l" => Some(self.algae_bloom_threshold_g_per_l),
-            "algae_nuisance_biomass_g_per_m2" => Some(self.algae_nuisance_biomass_g_per_m2),
-            "shrimp_base_mortality_per_day" => Some(self.shrimp_base_mortality_per_day),
-            "shrimp_stress_mortality_scale" => Some(self.shrimp_stress_mortality_scale),
-            "shrimp_juvenile_maturation_days" => Some(self.shrimp_juvenile_maturation_days),
-            "shrimp_periphyton_grazing_g_per_shrimp_per_day" => {
-                Some(self.shrimp_periphyton_grazing_g_per_shrimp_per_day)
-            }
-            "shrimp_condition_smoothing" => Some(self.shrimp_condition_smoothing),
-            "shrimp_assimilation_efficiency" => Some(self.shrimp_assimilation_efficiency),
-            "shrimp_respiration_fraction_of_assimilated" => {
-                Some(self.shrimp_respiration_fraction_of_assimilated)
-            }
-            "shrimp_excretion_fraction_of_assimilated" => {
-                Some(self.shrimp_excretion_fraction_of_assimilated)
-            }
-            "shrimp_growth_fraction_of_assimilated" => {
-                Some(self.shrimp_growth_fraction_of_assimilated)
-            }
-            "shrimp_o2_per_mg_c_respired" => Some(self.shrimp_o2_per_mg_c_respired),
-            "death_biomass_to_detritus_fraction" => Some(self.death_biomass_to_detritus_fraction),
-            "microfauna_mineralization_boost" => Some(self.microfauna_mineralization_boost),
-            "microfauna_periphyton_consumption" => Some(self.microfauna_periphyton_consumption),
-            "microfauna_population_smoothing" => Some(self.microfauna_population_smoothing),
-            "microfauna_shrimp_pressure_threshold" => {
-                Some(self.microfauna_shrimp_pressure_threshold)
-            }
-            "microfauna_assimilation_efficiency" => Some(self.microfauna_assimilation_efficiency),
-            "microfauna_respiration_fraction_of_assimilated" => {
-                Some(self.microfauna_respiration_fraction_of_assimilated)
-            }
-            "microfauna_excretion_fraction_of_assimilated" => {
-                Some(self.microfauna_excretion_fraction_of_assimilated)
-            }
-            "microfauna_growth_fraction_of_assimilated" => {
-                Some(self.microfauna_growth_fraction_of_assimilated)
-            }
-            _ => None,
-        }
-    }
-
-    fn provenance_param_value(&self, name: &str) -> Option<f64> {
-        let value = self.lookup_param_value(name)?;
-        let unit = self
-            .param_meta_map()
-            .get(name)
-            .and_then(|meta| meta.unit.as_deref());
-        Some(normalize_process_param_for_provenance(name, value, unit))
-    }
-}
-
 impl ProcessParamsPreset {
     pub fn validate(&self) -> Result<(), String> {
-        if !(0.0..=1000.0).contains(&self.feed_phosphorus_mg_per_g) {
-            return Err("feed_phosphorus_mg_per_g must be between 0 and 1000".into());
-        }
-        let unknown_param_meta_keys = self.unknown_param_meta_keys();
-        if !unknown_param_meta_keys.is_empty() {
-            return Err(format!(
-                "unknown param_meta entries: {}",
-                unknown_param_meta_keys.join(", ")
-            ));
-        }
-
-        let fields: &[(&str, f64)] = &[
-            (
-                "mineralization_rate_per_day",
-                self.mineralization_rate_per_day,
-            ),
-            ("nitrification_vmax", self.nitrification_vmax),
-            ("reaeration_kla_base", self.reaeration_kla_base),
-            ("aeration_kla_boost", self.aeration_kla_boost),
-            (
-                "background_bod_mg_o2_per_g_biomass_per_hour",
-                self.background_bod_mg_o2_per_g_biomass_per_hour,
-            ),
-            (
-                "plant_photosynthesis_o2_mg_per_g_per_hour",
-                self.plant_photosynthesis_o2_mg_per_g_per_hour,
-            ),
-            (
-                "respiration_dic_rate_mg_c_per_g_per_hour",
-                self.respiration_dic_rate_mg_c_per_g_per_hour,
-            ),
-            (
-                "photosynthesis_dic_rate_mg_c_per_g_per_hour",
-                self.photosynthesis_dic_rate_mg_c_per_g_per_hour,
-            ),
-            ("k_surface_w_per_m2_k", self.k_surface_w_per_m2_k),
-            ("k_wall_w_per_m2_k", self.k_wall_w_per_m2_k),
-            ("feed_leach_rate_per_hour", self.feed_leach_rate_per_hour),
-            (
-                "fine_detritus_dissolution_rate_per_hour",
-                self.fine_detritus_dissolution_rate_per_hour,
-            ),
-            ("feed_n_to_c_ratio", self.feed_n_to_c_ratio),
-            ("feed_phosphorus_mg_per_g", self.feed_phosphorus_mg_per_g),
-            ("decomposer_vmax_per_hour", self.decomposer_vmax_per_hour),
-            (
-                "decomposer_k_doc_mg_c_per_l",
-                self.decomposer_k_doc_mg_c_per_l,
-            ),
-            ("decomposer_k_do_mg_per_l", self.decomposer_k_do_mg_per_l),
-            ("decomposer_growth_yield", self.decomposer_growth_yield),
-            (
-                "decomposer_decay_rate_per_hour",
-                self.decomposer_decay_rate_per_hour,
-            ),
-            (
-                "aob_vmax_mg_n_per_g_per_hour",
-                self.aob_vmax_mg_n_per_g_per_hour,
-            ),
-            ("aob_k_tan_mg_n_per_l", self.aob_k_tan_mg_n_per_l),
-            ("aob_k_do_mg_per_l", self.aob_k_do_mg_per_l),
-            ("aob_growth_yield", self.aob_growth_yield),
-            ("aob_decay_rate_per_hour", self.aob_decay_rate_per_hour),
-            (
-                "nob_vmax_mg_n_per_g_per_hour",
-                self.nob_vmax_mg_n_per_g_per_hour,
-            ),
-            ("nob_k_nitrite_mg_n_per_l", self.nob_k_nitrite_mg_n_per_l),
-            ("nob_k_do_mg_per_l", self.nob_k_do_mg_per_l),
-            ("nob_growth_yield", self.nob_growth_yield),
-            ("nob_decay_rate_per_hour", self.nob_decay_rate_per_hour),
-            ("comammox_vmax_fraction", self.comammox_vmax_fraction),
-            ("comammox_k_tan_mg_n_per_l", self.comammox_k_tan_mg_n_per_l),
-            ("comammox_k_do_mg_per_l", self.comammox_k_do_mg_per_l),
-            ("comammox_growth_yield", self.comammox_growth_yield),
-            (
-                "comammox_decay_rate_per_hour",
-                self.comammox_decay_rate_per_hour,
-            ),
-            (
-                "denitrification_vmax_mg_n_per_l_per_hour",
-                self.denitrification_vmax_mg_n_per_l_per_hour,
-            ),
-            (
-                "denitrification_k_no3_mg_n_per_l",
-                self.denitrification_k_no3_mg_n_per_l,
-            ),
-            (
-                "denitrification_k_doc_mg_c_per_l",
-                self.denitrification_k_doc_mg_c_per_l,
-            ),
-            (
-                "denitrification_pore_water_mixing_factor",
-                self.denitrification_pore_water_mixing_factor,
-            ),
-            (
-                "denitrification_activity_maturation_days",
-                self.denitrification_activity_maturation_days,
-            ),
-            ("rol_rate_cm_per_g", self.rol_rate_cm_per_g),
-            ("o2_per_mg_n_nitrified", self.o2_per_mg_n_nitrified),
-            (
-                "alkalinity_meq_per_mg_n_nitrified",
-                self.alkalinity_meq_per_mg_n_nitrified,
-            ),
-            (
-                "plant_max_growth_rate_fast_stem_per_day",
-                self.plant_max_growth_rate_fast_stem_per_day,
-            ),
-            (
-                "plant_max_growth_rate_root_rosette_per_day",
-                self.plant_max_growth_rate_root_rosette_per_day,
-            ),
-            (
-                "plant_respiration_fraction_per_day",
-                self.plant_respiration_fraction_per_day,
-            ),
-            (
-                "plant_senescence_fraction_per_day",
-                self.plant_senescence_fraction_per_day,
-            ),
-            (
-                "plant_health_recovery_per_day",
-                self.plant_health_recovery_per_day,
-            ),
-            (
-                "plant_health_decline_per_day",
-                self.plant_health_decline_per_day,
-            ),
-            (
-                "plant_half_saturation_n_mg_n_per_l",
-                self.plant_half_saturation_n_mg_n_per_l,
-            ),
-            (
-                "plant_half_saturation_p_mg_p_per_l",
-                self.plant_half_saturation_p_mg_p_per_l,
-            ),
-            (
-                "plant_half_saturation_c_mg_c_per_l",
-                self.plant_half_saturation_c_mg_c_per_l,
-            ),
-            (
-                "plant_half_saturation_n_substrate_mg_n_per_m2",
-                self.plant_half_saturation_n_substrate_mg_n_per_m2,
-            ),
-            (
-                "plant_half_saturation_p_substrate_mg_p_per_m2",
-                self.plant_half_saturation_p_substrate_mg_p_per_m2,
-            ),
-            (
-                "plant_light_half_saturation",
-                self.plant_light_half_saturation,
-            ),
-            ("plant_temp_optimum_c", self.plant_temp_optimum_c),
-            ("plant_temp_sigma_c", self.plant_temp_sigma_c),
-            (
-                "plant_crowding_biomass_g_per_m2",
-                self.plant_crowding_biomass_g_per_m2,
-            ),
-            (
-                "algae_max_growth_rate_per_day",
-                self.algae_max_growth_rate_per_day,
-            ),
-            (
-                "periphyton_max_growth_rate_per_day",
-                self.periphyton_max_growth_rate_per_day,
-            ),
-            (
-                "algae_respiration_fraction_per_day",
-                self.algae_respiration_fraction_per_day,
-            ),
-            (
-                "algae_half_saturation_n_mg_n_per_l",
-                self.algae_half_saturation_n_mg_n_per_l,
-            ),
-            (
-                "algae_half_saturation_p_mg_p_per_l",
-                self.algae_half_saturation_p_mg_p_per_l,
-            ),
-            (
-                "algae_light_half_saturation",
-                self.algae_light_half_saturation,
-            ),
-            ("algae_temp_optimum_c", self.algae_temp_optimum_c),
-            ("algae_temp_sigma_c", self.algae_temp_sigma_c),
-            (
-                "periphyton_capacity_g_per_m2",
-                self.periphyton_capacity_g_per_m2,
-            ),
-            (
-                "algae_bloom_threshold_g_per_l",
-                self.algae_bloom_threshold_g_per_l,
-            ),
-            (
-                "algae_nuisance_biomass_g_per_m2",
-                self.algae_nuisance_biomass_g_per_m2,
-            ),
-        ];
-        for (name, value) in fields {
-            if !value.is_finite() {
-                return Err(format!("field `{name}` must be finite, got {value}"));
-            }
-            if *value < 0.0 {
-                return Err(format!("field `{name}` must be non-negative, got {value}"));
-            }
-        }
-        // comammox_vmax_fraction must be <= 1.0 (spec requires lower vmax than AOB)
-        if self.comammox_vmax_fraction > 1.0 {
-            return Err(format!(
-                "comammox_vmax_fraction must be <= 1.0, got {}",
-                self.comammox_vmax_fraction
-            ));
-        }
-        // Validate shrimp dynamics fields
-        let shrimp_fields: &[(&str, f64)] = &[
-            (
-                "shrimp_base_mortality_per_day",
-                self.shrimp_base_mortality_per_day,
-            ),
-            (
-                "shrimp_stress_mortality_scale",
-                self.shrimp_stress_mortality_scale,
-            ),
-            (
-                "shrimp_juvenile_maturation_days",
-                self.shrimp_juvenile_maturation_days,
-            ),
-            (
-                "shrimp_periphyton_grazing_g_per_shrimp_per_day",
-                self.shrimp_periphyton_grazing_g_per_shrimp_per_day,
-            ),
-            (
-                "shrimp_condition_smoothing",
-                self.shrimp_condition_smoothing,
-            ),
-            (
-                "shrimp_assimilation_efficiency",
-                self.shrimp_assimilation_efficiency,
-            ),
-            (
-                "shrimp_respiration_fraction_of_assimilated",
-                self.shrimp_respiration_fraction_of_assimilated,
-            ),
-            (
-                "shrimp_excretion_fraction_of_assimilated",
-                self.shrimp_excretion_fraction_of_assimilated,
-            ),
-            (
-                "shrimp_growth_fraction_of_assimilated",
-                self.shrimp_growth_fraction_of_assimilated,
-            ),
-            (
-                "shrimp_o2_per_mg_c_respired",
-                self.shrimp_o2_per_mg_c_respired,
-            ),
-            (
-                "death_biomass_to_detritus_fraction",
-                self.death_biomass_to_detritus_fraction,
-            ),
-        ];
-        for (name, value) in shrimp_fields {
-            if !value.is_finite() {
-                return Err(format!("field `{name}` must be finite, got {value}"));
-            }
-            if *value < 0.0 {
-                return Err(format!("field `{name}` must be non-negative, got {value}"));
-            }
-        }
-        if self.shrimp_juvenile_maturation_days <= 0.0 {
-            return Err(format!(
-                "shrimp_juvenile_maturation_days must be > 0.0, got {}",
-                self.shrimp_juvenile_maturation_days
-            ));
-        }
-        if self.shrimp_assimilation_efficiency <= 0.0 || self.shrimp_assimilation_efficiency >= 1.0
-        {
-            return Err(format!(
-                "shrimp_assimilation_efficiency must be in (0, 1), got {}",
-                self.shrimp_assimilation_efficiency
-            ));
-        }
-        if self.shrimp_respiration_fraction_of_assimilated > 1.0 {
-            return Err(format!(
-                "shrimp_respiration_fraction_of_assimilated must be <= 1.0, got {}",
-                self.shrimp_respiration_fraction_of_assimilated
-            ));
-        }
-        if self.shrimp_excretion_fraction_of_assimilated > 1.0 {
-            return Err(format!(
-                "shrimp_excretion_fraction_of_assimilated must be <= 1.0, got {}",
-                self.shrimp_excretion_fraction_of_assimilated
-            ));
-        }
-        if self.shrimp_growth_fraction_of_assimilated > 1.0 {
-            return Err(format!(
-                "shrimp_growth_fraction_of_assimilated must be <= 1.0, got {}",
-                self.shrimp_growth_fraction_of_assimilated
-            ));
-        }
-        if self.shrimp_o2_per_mg_c_respired <= 0.0 {
-            return Err(format!(
-                "shrimp_o2_per_mg_c_respired must be > 0.0, got {}",
-                self.shrimp_o2_per_mg_c_respired
-            ));
-        }
-        if (self.death_biomass_to_detritus_fraction - 1.0).abs()
-            > CLOSED_LOOP_DEATH_FRACTION_TOLERANCE
-        {
-            return Err(format!(
-                "death_biomass_to_detritus_fraction must remain 1.0 until explicit export accounting exists, got {}",
-                self.death_biomass_to_detritus_fraction
-            ));
-        }
-        let shrimp_partition_sum = self.shrimp_respiration_fraction_of_assimilated
-            + self.shrimp_excretion_fraction_of_assimilated
-            + self.shrimp_growth_fraction_of_assimilated;
-        if (shrimp_partition_sum - 1.0).abs() > SHRIMP_ROUTE_SUM_TOLERANCE {
-            return Err(format!(
-                "shrimp assimilated partition sum must equal 1.0, got {}",
-                shrimp_partition_sum
-            ));
-        }
-        // Validate microfauna turnover fields
-        let microfauna_fields: &[(&str, f64)] = &[
-            (
-                "microfauna_mineralization_boost",
-                self.microfauna_mineralization_boost,
-            ),
-            (
-                "microfauna_periphyton_consumption",
-                self.microfauna_periphyton_consumption,
-            ),
-            (
-                "microfauna_population_smoothing",
-                self.microfauna_population_smoothing,
-            ),
-            (
-                "microfauna_shrimp_pressure_threshold",
-                self.microfauna_shrimp_pressure_threshold,
-            ),
-            (
-                "microfauna_assimilation_efficiency",
-                self.microfauna_assimilation_efficiency,
-            ),
-            (
-                "microfauna_respiration_fraction_of_assimilated",
-                self.microfauna_respiration_fraction_of_assimilated,
-            ),
-            (
-                "microfauna_excretion_fraction_of_assimilated",
-                self.microfauna_excretion_fraction_of_assimilated,
-            ),
-            (
-                "microfauna_growth_fraction_of_assimilated",
-                self.microfauna_growth_fraction_of_assimilated,
-            ),
-        ];
-        for (name, value) in microfauna_fields {
-            if !value.is_finite() {
-                return Err(format!("field `{name}` must be finite, got {value}"));
-            }
-            if *value < 0.0 {
-                return Err(format!("field `{name}` must be non-negative, got {value}"));
-            }
-        }
-        if self.microfauna_assimilation_efficiency <= 0.0
-            || self.microfauna_assimilation_efficiency >= 1.0
-        {
-            return Err(format!(
-                "microfauna_assimilation_efficiency must be in (0, 1), got {}",
-                self.microfauna_assimilation_efficiency
-            ));
-        }
-        let microfauna_partition_sum = self.microfauna_respiration_fraction_of_assimilated
-            + self.microfauna_excretion_fraction_of_assimilated
-            + self.microfauna_growth_fraction_of_assimilated;
-        if (microfauna_partition_sum - 1.0).abs() > SHRIMP_ROUTE_SUM_TOLERANCE {
-            return Err(format!(
-                "microfauna assimilated partition sum must equal 1.0, got {}",
-                microfauna_partition_sum
-            ));
-        }
-        Ok(())
+        validate_metadata(self)?;
+        tank_core::invariants::validate_process_params(&ProcessParams::from(self))
+            .map_err(|error| error.to_string())
     }
 }
 
@@ -3751,6 +2237,37 @@ valid_range = [20.0, 40.0]
         Ok(())
     }
 
+    #[test]
+    fn preset_validation_enforces_runtime_process_rate_bounds() {
+        let mut preset = default_process_preset();
+        preset.decomposer_vmax_per_hour = 1.01;
+        assert!(preset
+            .validate()
+            .unwrap_err()
+            .contains("decomposer_vmax_per_hour"));
+    }
+
+    #[test]
+    fn preset_validation_checks_total_shrimp_body_composition() {
+        let mut preset = shrimp_preset(include_str!("../data/shrimp/neocaridina_davidi.toml"));
+        preset.body_carbon_mg_per_g_wet_mass = Some(900.0);
+        preset.body_phosphorus_mg_per_g_wet_mass = Some(150.0);
+        assert!(preset
+            .validate()
+            .unwrap_err()
+            .contains("total_body_composition_mg_per_g_wet_mass"));
+    }
+
+    #[test]
+    fn root_oxygenation_uses_the_preset_rate() {
+        let mut preset = default_process_preset();
+        preset.rol_rate_cm_per_g = 0.25;
+        assert_eq!(
+            tank_core::ProcessParams::from(&preset).rol_rate_cm_per_g,
+            0.25
+        );
+    }
+
     // ---- Original tests ----
 
     #[test]
@@ -3768,7 +2285,7 @@ valid_range = [20.0, 40.0]
         preset.shrimp_growth_fraction_of_assimilated = 0.25;
 
         let err = preset.validate().expect_err("preset should be rejected");
-        assert!(err.contains("partition sum"));
+        assert!(err.contains("shrimp_assimilated_partition_sum"));
     }
 
     #[test]
@@ -3793,7 +2310,6 @@ valid_range = [20.0, 40.0]
 
         let err = preset.validate().expect_err("preset should be rejected");
         assert!(err.contains("shrimp_juvenile_maturation_days"));
-        assert!(err.contains("> 0.0"));
     }
 
     #[test]

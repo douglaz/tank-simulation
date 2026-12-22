@@ -350,9 +350,6 @@ pub(crate) fn validate_state_bounds(state: &TankState) -> Result<(), SimError> {
         )?;
         check_range("substrate.porosity", layer.porosity, FRACTION)?;
     }
-    for (id, profile) in &state.source_water_catalog {
-        profile.validate(id)?;
-    }
     for event in &state.event_log {
         check_range(
             "event_log.day",
@@ -368,14 +365,14 @@ pub(crate) fn validate_state_bounds(state: &TankState) -> Result<(), SimError> {
             0.0..=f64::from(clock.day),
         )?;
     }
-    state.process_params.validate_bounds()
+    Ok(())
 }
 
 // Keep this list exhaustive so new parameters must get an admission rule.
 macro_rules! process_bounds {
     ($($field:ident: $bounds:expr,)*) => {
         impl ProcessParams {
-            fn validate_bounds(&self) -> Result<(), SimError> {
+            pub(crate) fn validate_bounds(&self) -> Result<(), SimError> {
                 let Self { $($field,)* } = self;
                 $(check_range(concat!("process.", stringify!($field)), *$field, $bounds)?;)*
                 Ok(())

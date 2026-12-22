@@ -235,9 +235,21 @@ fn carbonate_species_at_resolved_ph(
     }
 }
 
+fn larger_quadratic_root(a: f64, b: f64, c: f64, sqrt_discriminant: f64) -> f64 {
+    let numerator = sqrt_discriminant - b;
+    // Rationalize the nearly cancelling subtraction. Keep the established
+    // evaluation order where cancellation does not dominate the result.
+    if b > 0.0 && numerator.abs() <= b * f64::EPSILON.sqrt() {
+        -2.0 * c / (sqrt_discriminant + b)
+    } else {
+        numerator / (2.0 * a)
+    }
+}
+
 fn acid_only_fallback_ph(dic_mol_per_l: f64, ka1: f64) -> (f64, bool) {
-    let discriminant = ka1 * ka1 + 4.0 * ka1 * dic_mol_per_l.max(0.0);
-    let h = (-ka1 + discriminant.sqrt()) / 2.0;
+    let c = -ka1 * dic_mol_per_l.max(0.0);
+    let discriminant = ka1 * ka1 - 4.0 * c;
+    let h = larger_quadratic_root(1.0, ka1, c, discriminant.sqrt());
 
     if h.is_finite() && h > 0.0 {
         clamp_carbonate_ph(-h.log10())
@@ -439,7 +451,7 @@ fn solve_carbonate_equilibrium_outcome(
     }
 
     let sqrt_d = discriminant.sqrt();
-    let h1 = (-b + sqrt_d) / (2.0 * a);
+    let h1 = larger_quadratic_root(a, b, c, sqrt_d);
     let h2 = (-b - sqrt_d) / (2.0 * a);
 
     // Pick the positive root. In the common DIC > Alk regime exactly one
@@ -737,4 +749,17 @@ pub(super) fn consume_growth_carbon(
     *remaining_carbon_mg = (*remaining_carbon_mg - used_mg).max(0.0);
     state.water.dissolved_inorganic_carbon_mg_c_total =
         (state.water.dissolved_inorganic_carbon_mg_c_total - used_mg).max(0.0);
+}
+
+#[cfg(test)]
+mod cancellation_tests {
+    use super::*;
+
+    #[test]
+    fn carbonate_quadratic_preserves_a_small_positive_root() {
+        let (a, b, c) = (1.0, 1.0, -1.0e-20);
+        let discriminant: f64 = b * b - 4.0 * a * c;
+        assert_eq!(larger_quadratic_root(a, b, c, discriminant.sqrt()), -c);
+        assert_eq!(acid_only_fallback_ph(-c, b), (CARBONATE_PH_MAX, false));
+    }
 }

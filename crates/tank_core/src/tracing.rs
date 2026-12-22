@@ -676,6 +676,7 @@ const TRACKED_POOL_NAMES: &[&str] = &[
     "microbe.comammox_g",
     "microbe.maturity_index",
     "animal.adults",
+    "animal.sub_adults",
     "animal.juveniles",
     "animal.berried_females",
     "animal.condition",
