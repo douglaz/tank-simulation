@@ -120,9 +120,12 @@ function visibleText(png) {
         input: png, timeout: 5000,
     });
     assert.equal(mask.status, 0, mask.stderr?.toString());
-    const { status, stdout, stderr } = spawnSync("tesseract", ["stdin", "stdout", "--psm", "11", "tsv"], {
+    const { error, status, stdout, stderr } = spawnSync("tesseract", ["stdin", "stdout", "--psm", "11", "tsv"], {
         input: mask.stdout, encoding: "utf8", timeout: 5000,
+        // One OCR worker avoids contention with Chromium's software renderer.
+        env: { ...process.env, OMP_THREAD_LIMIT: "1" },
     });
+    assert.ifError(error);
     assert.equal(status, 0, stderr);
     const lines = new Map();
     for (const row of stdout.trim().split("\n").slice(1)) {
