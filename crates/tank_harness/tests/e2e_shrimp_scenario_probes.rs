@@ -74,7 +74,10 @@ fn finish_probe(
     let mut trace_paths = Vec::new();
     for run in runs {
         if persist_success_artifacts {
-            let trace_path = run.persist_artifacts().join("trace.jsonl");
+            let trace_path = run
+                .persist_artifacts()
+                .expect("save probe artifacts")
+                .join("trace.jsonl");
             trace_paths.push(format!("{}={}", run.scenario_id(), trace_path.display()));
         }
         if let Err(err) = run.finish() {

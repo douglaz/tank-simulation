@@ -16,6 +16,11 @@ pub fn validate_invariants(state: &TankState) -> Result<(), SimError> {
     validate_configuration(state)
 }
 
+pub(crate) fn validate_stored_state(state: &TankState) -> Result<(), SimError> {
+    validate_mutable_state(state)?;
+    validate_storage_ranges(state)
+}
+
 pub fn enforce_invariants(state: &mut TankState) -> Result<(), SimError> {
     validate_configuration(state)?;
     enforce_mutable_invariants(state)
@@ -54,10 +59,8 @@ pub(crate) fn enforce_mutable_invariants(state: &mut TankState) -> Result<(), Si
         state.animal.reproductive_readiness_index.clamp(0.0, 1.0);
     state.animal.molt_readiness = state.animal.molt_readiness.clamp(0.0, 1.0);
     state.animal.failed_molt_accum = state.animal.failed_molt_accum.clamp(0.0, 1.0);
-    state.animal.daily_food_consumed_g = state.animal.daily_food_consumed_g.max(0.0);
     state.animal.spawn_progress_accum = state.animal.spawn_progress_accum.clamp(-1.0, 1.0);
     state.animal.hatch_success_carry = state.animal.hatch_success_carry.clamp(-1.0, 1.0);
-    state.animal.clamp_berried_to_adults();
     state.animal.egg_progress_days = state.animal.egg_progress_days.max(0.0);
     state.animal.egg_cohorts.retain(|c| c.count > 0);
     state.animal.adult.clamp_maturation_accum_to_count();
@@ -154,10 +157,18 @@ pub(crate) fn validate_mutable_state(state: &TankState) -> Result<(), SimError> 
         check_non_negative("plant.biomass_g", plant.biomass_g)?;
     }
     for biomass in state.algae.periphyton_by_habitat.values() {
-        check_non_negative("algae.periphyton_by_habitat[*]", *biomass)?;
+        check_range(
+            "algae.periphyton_by_habitat[*]",
+            *biomass,
+            0.0..=MAX_ORGANIC_GRAMS,
+        )?;
     }
     for biomass in state.microbe.decomposer_by_habitat.values() {
-        check_non_negative("microbe.decomposer_by_habitat[*]", *biomass)?;
+        check_range(
+            "microbe.decomposer_by_habitat[*]",
+            *biomass,
+            0.0..=MAX_ORGANIC_GRAMS,
+        )?;
     }
     for layer in &state.substrate_layers {
         check_non_negative("substrate.colonizable_area_cm2", layer.colonizable_area_cm2)?;
@@ -176,17 +187,6 @@ pub(crate) fn validate_mutable_state(state: &TankState) -> Result<(), SimError> 
         });
     }
 
-    // Geometry: reject non-positive dimensions and impossible fill levels
-    check_positive("geometry.length_cm", state.geometry.length_cm)?;
-    check_positive("geometry.width_cm", state.geometry.width_cm)?;
-    check_positive("geometry.height_cm", state.geometry.height_cm)?;
-    check_positive("geometry.fill_height_cm", state.geometry.fill_height_cm)?;
-    if state.geometry.fill_height_cm > state.geometry.height_cm {
-        return Err(SimError::InvariantViolation {
-            field: "geometry.fill_height_cm",
-            value: state.geometry.fill_height_cm,
-        });
-    }
     check_organic("microfauna.reserve", state.microfauna.reserve)?;
     check_organic("animal.adult.reserve", state.animal.adult.reserve)?;
     check_non_negative(
@@ -237,7 +237,7 @@ pub(crate) fn validate_mutable_state(state: &TankState) -> Result<(), SimError> 
 
 // Check stored projections before load can rebuild them, and before boundary
 // enforcement can clamp an out-of-range index.
-pub(crate) fn validate_storage_ranges(state: &TankState) -> Result<(), SimError> {
+fn validate_storage_ranges(state: &TankState) -> Result<(), SimError> {
     check_range(
         "water.ph",
         state.water.ph,

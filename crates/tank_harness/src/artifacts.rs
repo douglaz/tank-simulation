@@ -3,25 +3,25 @@ use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
-use crate::ARTIFACT_ROOT_ENV;
+use crate::{directory_check::check_directory, ARTIFACT_ROOT_ENV};
 
-pub(super) fn root() -> PathBuf {
-    static DEFAULT_ROOT: OnceLock<PathBuf> = OnceLock::new();
-    std::env::var_os(ARTIFACT_ROOT_ENV).map_or_else(
-        || {
-            DEFAULT_ROOT
-                .get_or_init(|| {
-                    private_temp_root().unwrap_or_else(|err| {
-                        panic!("cannot create private harness artifact root: {err}")
-                    })
-                })
-                .clone()
-        },
-        PathBuf::from,
-    )
+pub(super) fn root() -> io::Result<PathBuf> {
+    if let Some(path) = std::env::var_os(ARTIFACT_ROOT_ENV) {
+        return Ok(path.into());
+    }
+
+    static DEFAULT_ROOT: OnceLock<tempfile::TempDir> = OnceLock::new();
+    if DEFAULT_ROOT.get().is_none() {
+        let _ = DEFAULT_ROOT.set(private_temp_root()?);
+    }
+    Ok(DEFAULT_ROOT
+        .get()
+        .expect("initialized root")
+        .path()
+        .to_owned())
 }
 
-fn private_temp_root() -> io::Result<PathBuf> {
+fn private_temp_root() -> io::Result<tempfile::TempDir> {
     let parent = std::env::temp_dir().canonicalize()?;
     prepare_directory(&parent, false)?;
     let mut builder = tempfile::Builder::new();
@@ -33,7 +33,7 @@ fn private_temp_root() -> io::Result<PathBuf> {
     }
     let directory = builder.tempdir_in(parent)?;
     check_directory(directory.path(), true)?;
-    Ok(directory.keep())
+    Ok(directory)
 }
 
 pub(super) fn prepare_bundle(path: &Path) -> io::Result<()> {
@@ -65,32 +65,6 @@ fn create_directory(path: &Path, owned: bool) -> io::Result<()> {
         Err(err) => return Err(err),
     }
     check_directory(path, owned)
-}
-
-fn check_directory(path: &Path, require_owner: bool) -> io::Result<()> {
-    let metadata = fs::symlink_metadata(path)?;
-    let safe = metadata.is_dir();
-    #[cfg(unix)]
-    let safe = {
-        use std::os::unix::fs::MetadataExt;
-        let mode = metadata.mode();
-        let writable_by_others = mode & 0o022 != 0;
-        safe && if require_owner {
-            metadata.uid() == rustix::process::geteuid().as_raw() && !writable_by_others
-        } else {
-            !writable_by_others || mode & 0o1000 != 0
-        }
-    };
-    #[cfg(not(unix))]
-    let _ = require_owner;
-    if safe {
-        Ok(())
-    } else {
-        Err(io::Error::new(
-            io::ErrorKind::PermissionDenied,
-            format!("unsafe artifact directory '{}': expected a trusted directory without symlinks or unprotected write access", path.display()),
-        ))
-    }
 }
 
 pub(super) fn write(path: &Path, bytes: impl AsRef<[u8]>) -> io::Result<()> {

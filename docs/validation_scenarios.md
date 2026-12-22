@@ -18,8 +18,10 @@ nix develop -c cargo run --locked -p tank_harness --bin calibration_report -- --
 ```
 
 The bundle contains `calibration_report.json`, `calibration_summary.txt`
-and traces. Report paths are relative to the bundle. The JSON is reproducible
-apart from the generation timestamp on the same build and runtime. Add
+and traces. Report paths are relative to the bundle. On the same build and
+runtime, runs into fresh directories produce identical JSON apart from the
+generation timestamp. A rerun in the same directory uses a new trace
+directory to preserve the diagnostics linked by earlier reports. Add
 `--compare-to <previous_report.json>` after the program argument separator
 to write comparison files with changes in status and observations.
 
@@ -31,8 +33,9 @@ Bundle names under that root are derived from the scenario, label and seed.
 On Unix, new directories use mode `0700`. Existing roots and bundle
 directories must be owned by the effective user and deny group and other
 write access. Use symlink-free ancestors. An ancestor with group or other
-write access must have the sticky bit set. The `calibration_report` command
-uses the `traces/` directory in its output bundle.
+write access must have the sticky bit set. The first `calibration_report`
+run in a directory uses `traces/`. If diagnostics cannot be written, the
+command reports the I/O error and keeps the scenario verdict.
 Standalone failure traces from the probe and conservation suites use private
 temporary files and report their paths when saved.
 

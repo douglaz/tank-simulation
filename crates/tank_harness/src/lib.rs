@@ -44,6 +44,7 @@ pub const ARTIFACT_ROOT_ENV: &str = "TANK_HARNESS_ARTIFACT_ROOT";
 
 mod artifacts;
 pub mod calibration;
+mod directory_check;
 pub mod experiment;
 pub mod observations;
 #[cfg(test)]
@@ -655,6 +656,11 @@ impl HarnessRun {
     /// Creates the private per-process root on its first use when no override
     /// is configured.
     pub fn artifact_dir(&self) -> PathBuf {
+        self.try_artifact_dir()
+            .expect("resolve harness artifact directory")
+    }
+
+    fn try_artifact_dir(&self) -> std::io::Result<PathBuf> {
         let scenario_component = sanitize_artifact_component(&self.scenario_id);
         let dir_name = if self.artifact_label() == self.scenario_id {
             format!("{}_seed{}", scenario_component, self.seed.0)
@@ -666,14 +672,14 @@ impl HarnessRun {
                 self.seed.0
             )
         };
-        artifacts::root().join(dir_name)
+        Ok(artifacts::root()?.join(dir_name))
     }
 
     /// Persist the current artifact bundle even when the run has not failed.
     ///
     /// Summary runners can use this to archive checkpoints, budget ledgers,
     /// and `trace.jsonl` for successful executions before calling [`finish`].
-    pub fn persist_artifacts(&self) -> PathBuf {
+    pub fn persist_artifacts(&self) -> std::io::Result<PathBuf> {
         self.write_artifacts()
     }
 
@@ -684,15 +690,37 @@ impl HarnessRun {
     ///   returns `Err` with a summary including the artifact path.
     /// - Returns `Ok(())` if all assertions passed.
     pub fn finish(self) -> Result<(), String> {
+        self.finish_with_artifacts(false).0
+    }
+
+    pub(crate) fn finish_with_artifacts(
+        self,
+        persist: bool,
+    ) -> (Result<(), String>, Option<PathBuf>) {
         if self.verbose {
             self.dump_verbose_trace();
         }
 
+        let artifact_path = if persist || !self.failures.is_empty() {
+            match self.persist_artifacts() {
+                Ok(path) => Some(path),
+                Err(error) => {
+                    eprintln!(
+                        "cannot save diagnostics for '{}' [{}] seed={}: {error}",
+                        self.scenario_id,
+                        self.artifact_label(),
+                        self.seed.0
+                    );
+                    None
+                }
+            }
+        } else {
+            None
+        };
         if self.failures.is_empty() {
-            return Ok(());
+            return (Ok(()), artifact_path);
         }
 
-        let artifact_path = self.write_artifacts();
         let mut msg = if self.artifact_label() == self.scenario_id {
             format!(
                 "scenario '{}' seed={}: {} assertion failure(s)\n",
@@ -715,19 +743,19 @@ impl HarnessRun {
                 f.checkpoint_label, f.day, f.hour, f.message
             ));
         }
-        msg.push_str(&format!("artifacts: {}\n", artifact_path.display()));
-        Err(msg)
+        if let Some(path) = &artifact_path {
+            msg.push_str(&format!("artifacts: {}\n", path.display()));
+        }
+        (Err(msg), artifact_path)
     }
 
     // -----------------------------------------------------------------------
     // Artifact writing
     // -----------------------------------------------------------------------
 
-    fn write_artifacts(&self) -> PathBuf {
-        let dir = self.artifact_dir();
-        artifacts::prepare_bundle(&dir).unwrap_or_else(|err| {
-            panic!("cannot prepare harness bundle '{}': {err}", dir.display())
-        });
+    fn write_artifacts(&self) -> std::io::Result<PathBuf> {
+        let dir = self.try_artifact_dir()?;
+        artifacts::prepare_bundle(&dir)?;
 
         let state = self.engine.full_state();
         let meta = ArtifactMetadata {
@@ -739,8 +767,8 @@ impl HarnessRun {
             checkpoint_count: self.checkpoints.len(),
             assertion_failures: self.failures.clone(),
         };
-        write_json(&dir.join("metadata.json"), &meta);
-        write_json(&dir.join("checkpoints.json"), &self.checkpoints);
+        write_json(&dir.join("metadata.json"), &meta)?;
+        write_json(&dir.join("checkpoints.json"), &self.checkpoints)?;
 
         let mut summary = String::new();
         for f in &self.failures {
@@ -749,12 +777,11 @@ impl HarnessRun {
                 f.checkpoint_label, f.day, f.hour, f.message
             ));
         }
-        artifacts::write(&dir.join("assertion_summary.txt"), &summary)
-            .expect("failed to write assertion summary");
+        artifacts::write(&dir.join("assertion_summary.txt"), &summary)?;
 
         // Budget ledger reuses tank_core's BudgetLedger (Serialize)
         if let Some(ledger) = self.engine.budget_ledger() {
-            write_json(&dir.join("budget_ledger.json"), ledger);
+            write_json(&dir.join("budget_ledger.json"), ledger)?;
         }
 
         // Trace reuses tank_core's TickTrace + JsonLinesSink
@@ -766,10 +793,10 @@ impl HarnessRun {
                     let _ = sink.emit_tick(tick);
                 }
             }
-            artifacts::write(&dir.join("trace.jsonl"), &buf).expect("failed to write trace");
+            artifacts::write(&dir.join("trace.jsonl"), &buf)?;
         }
 
-        dir
+        Ok(dir)
     }
 
     fn dump_verbose_trace(&self) {
@@ -884,9 +911,9 @@ fn check_f64_bounds(
     }
 }
 
-fn write_json(path: &std::path::Path, value: &impl serde::Serialize) {
-    let json = serde_json::to_string_pretty(value).expect("failed to serialize artifact");
-    artifacts::write(path, json).expect("failed to write JSON artifact");
+fn write_json(path: &std::path::Path, value: &impl serde::Serialize) -> std::io::Result<()> {
+    let json = serde_json::to_string_pretty(value)?;
+    artifacts::write(path, json)
 }
 
 // ---------------------------------------------------------------------------
@@ -995,7 +1022,7 @@ mod tests {
         run.step_hours(1).expect("summary capture run should step");
         run.checkpoint("final");
 
-        let persisted_dir = run.persist_artifacts();
+        let persisted_dir = run.persist_artifacts().unwrap();
         assert_eq!(persisted_dir, artifact_dir);
         assert!(artifact_dir.join("metadata.json").exists());
         assert!(artifact_dir.join("checkpoints.json").exists());

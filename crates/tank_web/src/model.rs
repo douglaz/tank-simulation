@@ -126,16 +126,7 @@ impl Tank {
                     .apply_action(action.clone())
                     .map_err(|error| (Some(index), error))
             })
-            .and_then(|()| {
-                let applied = self.queued_actions();
-                self.advance_hour()
-                    .map(|(reading, hatched)| AdvancedHour {
-                        applied,
-                        reading,
-                        hatched,
-                    })
-                    .map_err(|error| (None, error))
-            });
+            .and_then(|()| self.advance_hour().map_err(|error| (None, error)));
         if result.is_err() {
             if let Some(before) = before {
                 self.engine = before;
@@ -243,17 +234,18 @@ impl Tank {
         self.view = self.engine.snapshot();
     }
 
-    fn advance_hour(&mut self) -> Result<(Reading, u32), SimError> {
+    fn advance_hour(&mut self) -> Result<AdvancedHour, SimError> {
         let before = self.state().animal.total_count();
         let hour = self.hour() + 1;
         let (mut added, mut removed) = (0u32, 0u32);
         let mut care_cues = self.care_cues;
-        for action in self.engine.queued_actions() {
+        let applied = self.queued_actions();
+        for action in &applied {
             match action {
-                PlayerAction::AddShrimp { count } => added = added.saturating_add(count),
-                PlayerAction::RemoveShrimp { count } => removed = removed.saturating_add(count),
-                PlayerAction::Feed { grams } if grams > 0.0 => care_cues.fed = Some(hour),
-                PlayerAction::WaterChangePercent { percent, .. } if percent > 0.0 => {
+                PlayerAction::AddShrimp { count } => added = added.saturating_add(*count),
+                PlayerAction::RemoveShrimp { count } => removed = removed.saturating_add(*count),
+                PlayerAction::Feed { grams } if *grams > 0.0 => care_cues.fed = Some(hour),
+                PlayerAction::WaterChangePercent { percent, .. } if *percent > 0.0 => {
                     care_cues.water_changed = Some(hour);
                 }
                 _ => {}
@@ -264,7 +256,11 @@ impl Tank {
         let reading = Reading::from(self.state());
         self.history.record(reading);
         self.record_deaths(reading.hour, before, added, removed, hatched);
-        Ok((reading, hatched))
+        Ok(AdvancedHour {
+            applied,
+            reading,
+            hatched,
+        })
     }
 
     /// The engine logs no routine deaths, so infer them from the living count:

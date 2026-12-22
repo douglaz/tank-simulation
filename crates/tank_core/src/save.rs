@@ -1,10 +1,12 @@
+use std::collections::BTreeMap;
+
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::{
     engine::{Engine, SimulationEngine},
-    invariants::{validate_invariants, validate_mutable_state, validate_storage_ranges},
-    types::{PlayerAction, SimError, TankState},
+    invariants::{validate_configuration, validate_stored_state, MAX_ORGANIC_GRAMS},
+    types::{HabitatKind, PlayerAction, SimError, TankState},
 };
 
 /// Current save schema. When adding support for a previous schema after a
@@ -21,8 +23,14 @@ pub struct SaveFile {
 }
 
 impl SaveFile {
+    /// Capture a supplied state after refreshing its derived habitat caches.
     pub fn new(mut state: TankState, queued_actions: Vec<PlayerAction>) -> Self {
-        state.refresh_habitat_registry();
+        // Keep the supplied biomass totals and distribution for load admission.
+        state.refresh_habitat_caches();
+        Self::capture(state, queued_actions)
+    }
+
+    fn capture(state: TankState, queued_actions: Vec<PlayerAction>) -> Self {
         Self {
             schema_version: SCHEMA_VERSION,
             app_version: APP_VERSION.to_string(),
@@ -35,14 +43,8 @@ impl SaveFile {
     pub fn from_engine(engine: &Engine) -> Result<Self, SimError> {
         engine.validate_save_inputs()?;
         let state = engine.full_state();
-        validate_mutable_state(state)?;
-        validate_storage_ranges(state)?;
-        Ok(Self {
-            schema_version: SCHEMA_VERSION,
-            app_version: APP_VERSION.to_string(),
-            state: state.clone(),
-            queued_actions: engine.queued_actions(),
-        })
+        validate_stored_state(state)?;
+        Ok(Self::capture(state.clone(), engine.queued_actions()))
     }
 
     pub fn to_json(&self) -> Result<String, SimError> {
@@ -65,13 +67,23 @@ impl SaveFile {
 
     /// Load pre-parsed save JSON directly into an engine.
     pub fn load_engine_value(value: Value) -> Result<Engine, SimError> {
-        let save = Self::from_value(value)?;
-        let engine = Engine::from_validated_save(save.state);
-        resume_engine(engine, save.queued_actions)
+        Self::from_value(value)?.resume()
     }
 
     /// Load a save from pre-parsed JSON, such as an HTTP request body.
     pub fn from_value(value: Value) -> Result<Self, SimError> {
+        let mut save = Self::decode(value)?;
+        validate_loaded_state(&save.state)?;
+        save.state
+            .animal
+            .egg_cohorts
+            .retain(|cohort| cohort.count > 0);
+        normalize_loaded_carbonate_state(&mut save.state);
+        rebuild_loaded_habitats(&mut save.state);
+        Ok(save)
+    }
+
+    fn decode(value: Value) -> Result<Self, SimError> {
         let version = value
             .get("schema_version")
             .ok_or_else(|| SimError::Deserialization("missing field `schema_version`".into()))?
@@ -94,21 +106,25 @@ impl SaveFile {
             ));
         }
 
-        let mut save: Self = serde_path_to_error::deserialize(value)
-            .map_err(|error| SimError::Deserialization(error.to_string()))?;
-        validate_invariants(&save.state)?;
-        validate_storage_ranges(&save.state)?;
-        rebuild_loaded_state(&mut save.state);
-        Ok(save)
+        serde_path_to_error::deserialize(value)
+            .map_err(|error| SimError::Deserialization(error.to_string()))
     }
 
-    pub fn into_engine(self) -> Result<Engine, SimError> {
+    /// Resume an in-memory save, retaining its admitted carbonate state and stability baseline.
+    pub fn into_engine(mut self) -> Result<Engine, SimError> {
         check_schema_version(self.schema_version)?;
-        // In-memory saves can be constructed or edited by callers.
-        let mut state = self.state;
-        validate_invariants(&state)?;
-        rebuild_loaded_habitat(&mut state);
-        resume_engine(Engine::from_validated_save(state), self.queued_actions)
+        validate_loaded_state(&self.state)?;
+        rebuild_loaded_habitats(&mut self.state);
+        self.resume()
+    }
+
+    fn resume(self) -> Result<Engine, SimError> {
+        let mut engine = Engine::from_validated_save(self.state);
+        engine.enforce_boundary_invariants()?;
+        for action in self.queued_actions {
+            engine.apply_action(action)?;
+        }
+        Ok(engine)
     }
 }
 
@@ -116,13 +132,12 @@ fn parse_json(json: &str) -> Result<Value, SimError> {
     serde_json::from_str(json).map_err(|error| SimError::Deserialization(error.to_string()))
 }
 
-fn rebuild_loaded_state(state: &mut TankState) {
-    state.animal.egg_cohorts.retain(|cohort| cohort.count > 0);
-    normalize_loaded_carbonate_state(state);
-    rebuild_loaded_habitat(state);
+fn validate_loaded_state(state: &TankState) -> Result<(), SimError> {
+    validate_stored_state(state)?;
+    validate_configuration(state)
 }
 
-fn rebuild_loaded_habitat(state: &mut TankState) {
+fn rebuild_loaded_habitats(state: &mut TankState) {
     state.refresh_habitat_registry();
     if state
         .substrate_layers
@@ -132,17 +147,28 @@ fn rebuild_loaded_habitat(state: &mut TankState) {
         crate::systems::substrate::step_substrate_zones(state);
         state.refresh_habitat_registry();
     }
+    // The stored totals passed admission. Redistribution can round them above
+    // the storage ceiling, so correct the reconstructed pools before resuming.
+    correct_biomass_rounding(
+        &mut state.algae.periphyton_biomass_g,
+        &mut state.algae.periphyton_by_habitat,
+    );
+    correct_biomass_rounding(
+        &mut state.microbe.decomposer_biomass_g,
+        &mut state.microbe.decomposer_by_habitat,
+    );
 }
 
-fn resume_engine(
-    mut engine: Engine,
-    queued_actions: Vec<PlayerAction>,
-) -> Result<Engine, SimError> {
-    engine.enforce_boundary_invariants()?;
-    for action in queued_actions {
-        engine.apply_action(action)?;
+fn correct_biomass_rounding(total: &mut f64, pools: &mut BTreeMap<HabitatKind, f64>) {
+    while *total > MAX_ORGANIC_GRAMS {
+        let largest = pools
+            .values_mut()
+            .max_by(|a, b| a.total_cmp(b))
+            .expect("a positive biomass sum requires a pool");
+        let excess = *total - MAX_ORGANIC_GRAMS;
+        *largest = (*largest - excess).min(largest.next_down());
+        *total = pools.values().sum();
     }
-    Ok(engine)
 }
 
 fn check_schema_version(version: u32) -> Result<(), SimError> {
@@ -170,5 +196,72 @@ fn normalize_loaded_carbonate_state(state: &mut TankState) {
         || (state.water.bicarbonate_mg_total - original_bicarbonate_mg_total).abs() > 1e-6
     {
         state.stability_tracker.prev_ph = state.water.ph;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::SimSeed;
+
+    fn decomposer_at_storage_limit() -> TankState {
+        let mut state = TankState::new(SimSeed(42));
+        state.filter_state.clogging_index = 0.0;
+        state.hardware.filter.flow_lph = 0.0;
+        state.hardware.filter.media_area_cm2 = 3e-16;
+        state.microbe.decomposer_biomass_g = 1e6;
+        state.microbe.decomposer_by_habitat = BTreeMap::from([
+            (HabitatKind::FilterMedia, 999_993.0),
+            (HabitatKind::GlassHardscape, 7.0),
+        ]);
+        state
+    }
+
+    #[test]
+    fn engine_construction_preserves_decomposer_redistribution_rounding() {
+        let engine = Engine::from_parts(decomposer_at_storage_limit(), vec![]);
+        assert_eq!(
+            engine.full_state().microbe.decomposer_biomass_g,
+            1e6_f64.next_up()
+        );
+    }
+
+    #[test]
+    fn in_memory_save_rejects_invalid_clogging_before_redistributing_biomass() {
+        let mut state = decomposer_at_storage_limit();
+        state.filter_state.clogging_index = -2.0;
+        let save = SaveFile::new(state, vec![]);
+        let json = save.to_json().unwrap();
+        let error = SaveFile::load_engine_json(&json).err().unwrap();
+        assert!(matches!(
+            error,
+            SimError::InvariantViolation {
+                field: "filter_state.clogging_index",
+                value: -2.0,
+            }
+        ));
+        assert_eq!(save.into_engine().err().unwrap(), error);
+    }
+
+    #[test]
+    fn engine_export_at_decomposer_limit_loads_after_redistribution() -> Result<(), SimError> {
+        // Capture the stored distribution before either loader rebuilds it.
+        let engine = Engine::from_initialized_state(decomposer_at_storage_limit(), vec![]);
+        let save = SaveFile::from_engine(&engine)?;
+        assert_eq!(
+            save.state.microbe.decomposer_by_habitat[&HabitatKind::FilterMedia],
+            999_993.0
+        );
+
+        let json = save.to_json()?;
+        for loaded in [SaveFile::load_engine_json(&json)?, save.into_engine()?] {
+            let microbe = &loaded.full_state().microbe;
+            assert_eq!(microbe.decomposer_biomass_g, MAX_ORGANIC_GRAMS);
+            assert!(!microbe
+                .decomposer_by_habitat
+                .contains_key(&HabitatKind::FilterMedia));
+            SaveFile::from_engine(&loaded)?;
+        }
+        Ok(())
     }
 }

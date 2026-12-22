@@ -293,6 +293,10 @@ pub(super) fn predict(
 }
 
 #[cfg(test)]
+#[path = "../../directory_check.rs"]
+mod directory_check;
+
+#[cfg(test)]
 #[path = "../../test_support.rs"]
 mod test_support;
 
