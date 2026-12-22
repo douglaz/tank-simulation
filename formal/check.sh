@@ -2,9 +2,19 @@
 set -eu
 cd "$(dirname "$0")"
 
-if grep -nE '\b(sorry|admit|axiom)\b' TankSim.lean TankSim/*.lean; then
+if [ "${1-}" = --clean ] && [ -e .lake ]; then
+    echo "Verified extraction requires a fresh checkout without formal/.lake" >&2
     exit 1
 fi
+mkdir -p .lake
+find . -path ./.lake -prune -o -name '*.lean' -printf '%P\n' > .lake/sources
+while IFS= read -r file; do
+    if grep -nE '\b(sorry|admit|axiom)\b' "$file"; then
+        exit 1
+    else
+        [ "$?" -eq 1 ] || exit 1
+    fi
+done < .lake/sources
 # Isolate this import closure so unrelated local cache entries cannot affect the digest.
 export MATHLIB_CACHE_DIR="$PWD/.lake/mathlib-cache"
 lake exe cache get- Mathlib.Analysis.Real.Sqrt Mathlib.Tactic.FieldSimp \
@@ -18,21 +28,35 @@ lake exe cache get- Mathlib.Analysis.Real.Sqrt Mathlib.Tactic.FieldSimp \
 lake exe cache unpack
 lake build
 
-# Check transitive dependencies even for helper theorems.
-awk 'BEGIN { print "import TankSim" }
-     /^theorem / { print "#print axioms TankSim." $2 }' TankSim/*.lean > .lake/Audit.lean
-lake env lean .lake/Audit.lean > .lake/axioms
-cat .lake/axioms
-awk '
-  /depends on axioms:/ {
-    sub(/^.*depends on axioms: /, "")
-    gsub(/[][]|,/, "")
-    for (i=1; i<=NF; i++)
-      if ($i != "propext" && $i != "Classical.choice" && $i != "Quot.sound") exit 1
-    count++
-    next
-  }
-  /does not depend on any axioms/ { count++; next }
-  { exit 1 }
-  END { if (count != expected || count == 0) exit 1 }
-' expected="$(grep -c '^#print' .lake/Audit.lean)" .lake/axioms
+# A non-module import exposes private declarations too. Require every source
+# module to be present, even if someone forgot to import it in TankSim.lean.
+cat > .lake/Audit.lean <<'LEAN'
+import Lean
+import TankSim
+
+open Lean in
+run_cmd do
+  let env ← getEnv
+  let mut expected : NameSet := {}
+  let mut checked : NameSet := {}
+  for file in (← IO.FS.lines ".lake/sources") do
+    let mod := ((file.dropEnd 5).toString.replace "/" ".").toName
+    let some idx := env.getModuleIdx? mod | throwError "missing module {mod}"
+    let data := env.header.moduleData[idx.toNat]!
+    for name in data.constNames do
+      let some info := env.find? name | throwError "missing declaration {name}"
+      if info.isTheorem then expected := expected.insert name
+    for info in data.constants do
+      if info.isAxiom then throwError "unexpected axiom {info.name}"
+      let .thmInfo thm := info | continue
+      let deps ← collectAxioms thm.name
+      for dep in deps do
+        unless #[``propext, ``Classical.choice, ``Quot.sound].contains dep do
+          throwError "{thm.name} depends on {dep}"
+      IO.println s!"{thm.name}: {deps}"
+      checked := checked.insert thm.name
+  if checked.isEmpty || checked.toArray != expected.toArray then
+    throwError "incomplete theorem audit"
+  IO.println s!"Audited {checked.size} theorems"
+LEAN
+lake env lean .lake/Audit.lean

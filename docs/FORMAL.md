@@ -7,11 +7,11 @@ establishes that the biological rates are accurate.
 
 ## Run
 
-On x86-64 Linux, from the repository root, run the same command as the
+On x86-64 Linux, from a fresh checkout, run the same command as the
 **Lean proofs** job. No global Lean installation is needed.
 
 ```sh
-nix develop .#formal -c sh formal/check.sh
+nix develop .#formal -c sh formal/check.sh --clean
 nix develop -c cargo test --locked -p tank_core --lib properties
 PROPTEST_CASES=16384 nix develop -c cargo test --locked -p tank_core --lib properties
 ```
@@ -20,9 +20,16 @@ The formal shell uses the SHA-256 pinned Lean and Lake 4.35.0 release.
 The Lake manifest pins Mathlib and its dependencies. The first run needs
 network access. The script hashes the sorted archive checksums for the
 requested Mathlib imports before extraction. A changed import closure needs a
-reviewed digest update. After setup, run `lake build` inside `formal/` in this
-shell for local iterations. The full script also rejects proof holes and
-explicit axioms and runs `#print axioms` on the named theorems. Only
+reviewed digest update. CI uses `--clean`, which refuses an existing
+`formal/.lake`. Only a clean run verifies the archives used for extraction.
+For a warm run omit `--clean`. This rechecks the archives but trusts previously
+extracted files. For proof development run `lake build` inside `formal/`.
+
+The script rejects proof holes and explicit axioms. Every Lean source file
+must be imported through `TankSim`. The audit compares the theorems in each
+compiled module with its names in the environment, including private lemmas
+and generated proofs. It checks transitive dependencies with
+`Lean.collectAxioms`, the operation behind `#print axioms`. Only
 `propext`, `Classical.choice` and `Quot.sound` are allowed.
 
 ## What is proved
