@@ -101,10 +101,11 @@ controls start collapsed on phones, steps one day, queues Feed, swipes through
 History on phones, and verifies a save and load. On every size it also opens a
 tank with the browser asking for reduced motion and checks that the drawing is
 present and still, that **Describe tank** speaks its description, that the
-drawing changes after one day and after a water change, that the description
-then mentions the fresh water, and that it moves once **Reduce motion** is
-unticked. The drawing is located by its hood and
-stand colour and compared pixel by pixel. At 1280×900 it picks hard
+drawing changes after one day, that a water change paints its swirl of fresh
+water where it pours in left of centre and the description mentions it, and
+that the drawing moves once **Reduce motion** is unticked. The drawing is
+located by its hood and stand colour and compared pixel by pixel; the swirl
+is the only strong colour change between the two dark hours it compares. At 1280×900 it picks hard
 shrimp water before the load and checks that the loaded tank selects moderate
 again. It then tabs into the simulation with speech on, hears **Speech
 settings** announced and activates it to return to the checkbox. It also checks
@@ -114,8 +115,8 @@ comparison. At 1280×900 it hides TAN in the single tank first and checks, with
 speech on, that side A's TAN is still shown. From a running tank it gives B a
 weekly 30% water change, runs 30 days, checks that both sides reach the same
 hour and that the summary shows the difference, views both charts, downloads,
-reloads and keeps B. Except in short windows it checks that each side has its
-drawing. Swipes hold still before lifting the finger, so the page does not
+reloads and keeps B. It checks that the sides have two separate drawings of
+the same size, scrolling to them in short windows. Swipes hold still before lifting the finger, so the page does not
 keep scrolling after release. It saves screenshots and fails on browser
 console errors.
 Pass size arguments such as `1280x900` to run only those sizes.

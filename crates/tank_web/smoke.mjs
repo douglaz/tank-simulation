@@ -149,6 +149,37 @@ function woodBox(png) {
     return width > 60 && height > 40 ? { width, height, x, y } : undefined;
 }
 
+// The wood-coloured regions of `png` that are separated by columns without
+// wood, as boxes, keeping those big enough to be a drawing.
+function woodRegions(png) {
+    const width = png.readUInt32BE(16);
+    const { status, stdout, stderr } = spawnSync("magick", [
+        "png:-", "-fuzz", "2%", "-fill", "black", "+opaque", WOOD, "-fill", "white", "-opaque", WOOD,
+        "-depth", "8", "gray:-",
+    ], { input: png, timeout: 5000, maxBuffer: 1 << 26 });
+    assert.equal(status, 0, stderr?.toString());
+    const height = stdout.length / width;
+    const regions = [];
+    let region;
+    for (let x = 0; x < width; x++) {
+        let top = height, bottom = -1;
+        for (let y = 0; y < height; y++) {
+            if (stdout[y * width + x]) {
+                top = Math.min(top, y);
+                bottom = y;
+            }
+        }
+        if (bottom < 0) {
+            region = undefined;
+            continue;
+        }
+        if (!region) regions.push(region = { x, right: x, top, bottom });
+        Object.assign(region, { right: x, top: Math.min(region.top, top), bottom: Math.max(region.bottom, bottom) });
+    }
+    return regions.map(({ x, right, top, bottom }) => ({ x, y: top, width: right - x + 1, height: bottom - top + 1 }))
+        .filter(({ width, height }) => width > 60 && height > 40);
+}
+
 // The drawing's pixels on a screenshot, which must show it whole.
 function drawingPixels(lines, label) {
     const box = woodBox(lines.png);
@@ -166,6 +197,26 @@ function difference(a, b, label) {
     let count = 0;
     for (let index = 0; index < a.pixels.length; index++) count += a.pixels[index] !== b.pixels[index];
     return count;
+}
+
+// The share of pixels where some colour channel moved by at least 24 of 255
+// between two drawings of the same size, and where those pixels sit on
+// average as shares of the drawing's width and height.
+function strongChange(a, b, label) {
+    assert.deepEqual([a.box.width, a.box.height], [b.box.width, b.box.height], `${label}: the drawing changed size`);
+    let count = 0, x = 0, y = 0;
+    for (let index = 0; index < a.pixels.length; index += 3) {
+        let most = 0;
+        for (let channel = 0; channel < 3; channel++) {
+            most = Math.max(most, Math.abs(a.pixels[index + channel] - b.pixels[index + channel]));
+        }
+        if (most < 24) continue;
+        count++;
+        x += (index / 3) % a.box.width;
+        y += Math.floor(index / 3 / a.box.width);
+    }
+    const pixels = a.pixels.length / 3;
+    return { share: count / pixels, x: count && x / count / a.box.width, y: count && y / count / a.box.height };
 }
 
 // Locate rendered canvas controls without adding test hooks to the application.
@@ -243,29 +294,32 @@ async function openPage(width, height, prefix = "", { script, started = true, re
             lines.png = png;
             await writeFile(join(screenshots, `${size}-${prefix}${state}.png`), png);
             if (labels.every((label) => find(lines, label))) return lines;
-            if (swipe && attempt % 3 === 2) {
-                const start = swipe > 0 ? (short ? 0.95 : 0.85) : 0.37;
-                const x = Math.min(width * 0.35, 125);
-                const end = height * (start - swipe * 0.48);
-                await touch("touchStart", x, height * start);
-                for (let step = 1; step <= 6; step++) {
-                    await touch("touchMove", x, height * (start - swipe * 0.08 * step));
-                    await delay(25);
-                }
-                // Scroll areas keep moving at the pointer's speed over its last 0.1 s
-                // after release, by an amount that depends on frame timing. Hold the
-                // finger still first so each swipe scrolls exactly its own length.
-                for (let hold = 0; hold < 3; hold++) {
-                    await delay(80);
-                    await touch("touchMove", x, end);
-                }
-                await touch("touchEnd");
-            }
+            if (swipe && attempt % 3 === 2) await scroll(swipe);
             await delay(180);
         }
         assert.fail(`${size} ${state}: expected ${labels.join(", ")}; saw ${lines.map(
             (line) => line.map((word) => word.text).join(" "),
         ).join(" | ")}`);
+    }
+
+    // Swipe up by `swipe` times about half the window, or down when negative.
+    async function scroll(swipe) {
+        const start = swipe > 0 ? (short ? 0.95 : 0.85) : 0.37;
+        const x = Math.min(width * 0.35, 125);
+        const end = height * (start - swipe * 0.48);
+        await touch("touchStart", x, height * start);
+        for (let step = 1; step <= 6; step++) {
+            await touch("touchMove", x, height * (start - swipe * 0.08 * step));
+            await delay(25);
+        }
+        // Scroll areas keep moving at the pointer's speed over its last 0.1 s
+        // after release, by an amount that depends on frame timing. Hold the
+        // finger still first so each swipe scrolls exactly its own length.
+        for (let hold = 0; hold < 3; hold++) {
+            await delay(80);
+            await touch("touchMove", x, end);
+        }
+        await touch("touchEnd");
     }
 
     const touch = (type, x, y) => page("Input.dispatchTouchEvent", {
@@ -318,7 +372,7 @@ async function openPage(width, height, prefix = "", { script, started = true, re
         assert.deepEqual(errors, [], `${size}: browser errors`);
     }
 
-    return { size, mobile, short, scale, downloads, page, resize, screenshot, click, key, load, download, close, ready };
+    return { size, mobile, short, scale, downloads, page, resize, screenshot, scroll, click, key, load, download, close, ready };
 }
 
 // The page explains itself when WebAssembly is missing and when loading is slow.
@@ -514,8 +568,12 @@ async function drawing(width, height) {
         await click([[{ ...overview, text: "Overview" }]], "Overview");
     }
     const changed = await step("+1 hour", "Day 1 01:00");
-    assert(difference(day, changed, size) > 0, `${size}: the drawing did not change after a water change`);
-    // The drawing changes every hour anyway; the description names the cue.
+    // Both hours are dark and nothing moves, so only the swirl painted left
+    // of centre, where fresh water pours in, changes the drawing this much.
+    const swirl = strongChange(day, changed, size);
+    assert(swirl.share > 0.002 && swirl.x > 0.25 && swirl.x < 0.5,
+        `${size}: no fresh water swirl after a water change: ${JSON.stringify(swirl)}`);
+    // The description names the cue too.
     await page("Runtime.evaluate", { expression: 'spoken.length = 0; document.getElementById("tank-speech").click()' });
     await click(lines, "Describe tank");
     const fresh = await waitFor(page, 'spoken.find((text) => text.includes("Fresh water swirling in."))', 1000);
@@ -592,20 +650,24 @@ async function comparison(width, height) {
     let lines = await controls("running", ["Day 1 00:00", "Compare from here", "Paused"]);
     await click(lines, "Compare from here");
     lines = await screenshot("compared", ["Comparison started", "Summary"], short ? 1 : 0);
-    if (!short) {
-        // One drawing per side, each in its half of the window.
-        // Desktop left Overview to hide TAN; phones still show Tank controls.
-        await click(lines, mobile ? "Tank controls" : "Overview");
-        lines = await screenshot("compared-overview", ["Describe tank", "Reduce motion"]);
-        const box = woodBox(lines.png);
-        assert(box && box.width > width * p.scale * 0.6, `${size}: the comparison shows no drawings`);
-        for (const half of [0, 1]) {
-            const { stdout } = spawnSync("magick", ["png:-", "-crop", "50%x100%", "+repage", "-delete", `${1 - half}`, "png:-"], {
-                input: lines.png, timeout: 5000, maxBuffer: 1 << 26,
-            });
-            assert(woodBox(stdout), `${size}: side ${"AB"[half]} has no drawing`);
-        }
+    // Desktop left Overview to hide TAN; phones still show Tank controls.
+    if (short) lines = await screenshot("compared-top", ["Tank controls"], -1);
+    await click(lines, mobile ? "Tank controls" : "Overview");
+    // One drawing per side: two separate drawings of the same size, so one
+    // drawing as wide as both cannot pass. Short windows scroll to them.
+    lines = await screenshot("compared-overview", ["Describe tank"]);
+    let sides = woodRegions(lines.png);
+    for (let attempt = 1; short && sides.length !== 2 && attempt <= 4; attempt++) {
+        await p.scroll(0.5);
+        await delay(300);
+        lines = await screenshot(`compared-overview-${attempt}`, []);
+        sides = woodRegions(lines.png);
     }
+    assert.equal(sides.length, 2, `${size}: expected two separate drawings: ${JSON.stringify(sides)}`);
+    const [a, b] = sides;
+    assert(Math.abs(a.width - b.width) <= 2 && Math.abs(a.height - b.height) <= 2,
+        `${size}: the sides' drawings differ in size: ${JSON.stringify(sides)}`);
+    if (short) lines = await screenshot("compared-tabs", ["Care plans"], -1);
     if (mobile) await click(lines, "Care plans");
     await addWeeklyWaterChange(p);
     for (const [step, count] of [["+7 days", 4], ["+1 day", 2]]) {
