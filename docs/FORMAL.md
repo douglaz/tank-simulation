@@ -1,0 +1,100 @@
+# Conservation and carbonate proofs
+
+The [Lean project](../formal/TankSim.lean) checks an exact-real transcription of
+the transfers in one nitrogen substep, food routing and the carbonate quadratic.
+The Rust tests exercise the floating-point functions directly. Neither tier
+establishes that the biological rates are accurate.
+
+## Run
+
+On x86-64 Linux, from the repository root, run the same command as the
+**Lean proofs** job. No global Lean installation is needed.
+
+```sh
+nix develop .#formal -c sh formal/check.sh
+nix develop -c cargo test --locked -p tank_core --lib properties
+PROPTEST_CASES=16384 nix develop -c cargo test --locked -p tank_core --lib properties
+```
+
+The formal shell uses the SHA-256 pinned Lean and Lake 4.35.0 release.
+The Lake manifest pins Mathlib and its dependencies. The first run needs
+network access. The script hashes the sorted archive checksums for the
+requested Mathlib imports before extraction. A changed import closure needs a
+reviewed digest update. After setup, run `lake build` inside `formal/` in this
+shell for local iterations. The full script also rejects proof holes and
+explicit axioms and runs `#print axioms` on the named theorems. Only
+`propext`, `Classical.choice` and `Quot.sound` are allowed.
+
+## What is proved
+
+All declarations below are in `TankSim`. Rust line ranges refer to
+`crates/tank_core/src/systems/` unless a path starts with `types/`.
+The proof covers the branch conditions in the table. The correspondence to
+the Rust source is maintained by review.
+
+| Lean declarations | Rust function and lines | Meaning and hypotheses |
+|---|---|---|
+| [Carbonate](../formal/TankSim/Carbonate.lean) · `largerRoot`, `quadratic` | `chemistry.rs:245–254` · `larger_quadratic_root` | For a positive leading coefficient and negative constant, the discriminant is positive, the second root is negative and the selected root is the unique positive zero. The rationalized expression equals the textbook expression even outside the switch region. |
+| `carbonate` | `chemistry.rs:419–480` · `solve_carbonate_equilibrium_outcome` | Substitute molar DIC and alkalinity with 0 < Alk < 2 DIC and both dissociation constants positive. The solver returns the textbook positive root before pH conversion. |
+| [Food](../formal/TankSim/Food.lean) · `support`, `Routing`, `routeFood`, `food_conserves` | `consumer.rs:31–75` · `route_food` | Per element, fine detritus, retention and water credits sum to ingestion when growth + excretion + respiration = 1. Both N releases go to TAN, C goes to DOC and DIC, and all unretained assimilated P goes to phosphate. |
+| [Nitrifier](../formal/TankSim/Nitrifier.lean) · `nG`, `cG`, `pG` | `types/budget.rs:24–31,216,852–865,944–965` · `live_biomass_nitrogen_mg`, `live_biomass_carbon_mg` | Fixed mg/g from 20% organic fraction, 0.16 N:C and 7.4 mg P/g. |
+| `eps`, `Step`, `nutrientGrowth`, `resolve`, `Fits`, `resolve_fits` | `nitrogen_cycle.rs:689–707,729–792` · `carbon_limited_live_growth_g`, `resolve_nitrifier_step` | Given nonnegative C and P and a ceiling between zero and source N, both outputs are nonnegative. Oxidation stays below the ceiling and leaves enough N for growth. Growth fits C and P. Includes the direct maximum of yield, nutrient and negligible-growth limits and the final N clamp. |
+| `limit`, `limit_bounds` | `nitrogen_cycle.rs:385–397,442–454,506–512` · `nitrogen_substep` | A nonnegative rate ceiling and budget give a nonnegative capped rate whose debit fits. Zero cost leaves the ceiling unchanged. |
+| `charge`, `limitCharge`, `scaled_fits` | `nitrogen_cycle.rs:710–727` · `limit_tan_charge` | With nonnegative alkalinity, scaling oxidation and growth by the same fraction preserves feasibility and fits the combined charge. |
+| `nitrify`, `five_budgets` | `nitrogen_cycle.rs:371–533` · `nitrogen_substep` | Nonnegative potential, stocks and oxygen cost imply feasibility for N, DIC, phosphate, oxygen and alkalinity together. |
+| [Substep](../formal/TankSim/Substep.lean) · `Mass`, `Mass.ok`, `transfer`, `transfer_ok`, `particles` | `types/budget.rs:153–173` · `OrganicMass::take_fraction` and `nitrogen_cycle.rs:179–194` | Leach before dissolution. Fractions in [0,1] preserve nonnegative source and destination N/C/P. |
+| `Pools`, `Pools.Ok`, `total` | `types/budget.rs:494–818` · phosphorus, nitrogen and carbon budget components | Count each changed pool once, including cumulative N₂ export. Oxygen and alkalinity have separate nonnegativity checks. |
+| `Decomposition`, `Decomposition.Valid`, `mineralize`, `mineralize_ok` | `nitrogen_cycle.rs:258–321,663–687,813–901` · `nitrogen_substep`, `constrained_live_growth_g`, `remove_weighted_biomass` | Consumption fits dissolved stocks, nonnegative growth fits consumed DON/DOC and available P, and actual decay lies between zero and post-growth stock. Residuals, biomass and credits stay nonnegative. |
+| `Rates`, `Rates.ok`, `guild`, `spend`, `spend_ok` | `nitrogen_cycle.rs:327–533,794–811` · `nitrogen_substep`, `consume_live_growth_inputs_from_pool`, `consume_microbe_phosphate` | Apply the five budgets to the current nonnegative pools and source, with nonnegative potential and oxygen cost. |
+| `aobStep`, `comStep`, `nobStep`, `guilds_ok` | `nitrogen_cycle.rs:371–533,541–557,635–641` · `nitrogen_substep` | AOB, comammox then NOB preserve nonnegativity in sequence. |
+| `Decay`, `Decay.valid`, `recycle`, `ratio`, `exportN`, `denitrify`, `finish_ok` | `nitrogen_cycle.rs:541–641,813–824` · `nitrogen_substep`, `route_live_biomass_to_dissolved_organics` | Each decay is nonnegative and bounded by its guild stock. Nitrate and DOC cap export. N₂ leaves the water, DOC becomes DIC, and remaining stocks stay nonnegative. |
+| `cascade`, `nitrogenSubstep`, `nitrogen_substep` | `nitrogen_cycle.rs:166–661` · `nitrogen_substep` | Under the above substep premises and nonnegative starting pools, all three totals are unchanged and every represented pool remains nonnegative. |
+
+## Boundaries of the transcription
+
+- Operations use exact reals. The epsilon threshold is 2⁻⁵². No proof covers
+  rounding, input decoding, nonfinite inputs, underflow, overflow or drift
+  accumulated across hours. Floors on proved nonnegative residuals are omitted.
+- The particle fractions are supplied after hourly compounding and trapping.
+  Dissolved feed residue is a redundant gram counter. Unchanged tank pools,
+  cached chemistry, output diagnostics and hourly scheduling are omitted.
+- Decomposer activity, proportional DON uptake, growth constraints and
+  habitat allocation supply **realized** transfers. Their bounds are premises,
+  not results about Monod kinetics, habitat weights or the removal loop.
+  The synchronized aggregate represents all decomposer habitats together.
+- Each guild receives its effective potential and yield after environmental
+  factors, safe-rate filtering and logistic scaling. Positive biomass
+  coefficients make the proportional carbon clamp equivalent to a minimum
+  above epsilon. The proof checks feasibility, without claiming maximal growth.
+  Use oxygen costs 3.43, the comammox parameter and 1.14 respectively.
+  The TAN guilds use the configured oxidation charge and uptake cost 1/14.007.
+  NOB uses zero for both charges and receives the nitrite assimilation credit.
+  The exact scaled cost equals the budget in the charge-limited branch.
+- Growth is booked at each guild step using the same precomputed yields.
+  Decay amounts come from pre-growth biomass and are applied together after
+  growth. Denitrification potential includes pore volume and activity, with
+  zero for inactive substrate. The final two alkalinity credits commute.
+- Food uses the same oxygen support for each element. Supply the ingested
+  carbon as the demand basis and valid fractions in [0,1] so the Rust
+  fraction clamps are identities. Only destination increments are summed.
+  This identity excludes subsequent consumer growth and oxygen/charge balance.
+- Carbonate inputs are already converted concentrations. Rust enters this
+  quadratic after the volume, negligible-DIC and negligible-alkalinity guards.
+  The identity explains why the near-cancellation branch can divide by
+  √Δ + b. It gives no floating-point error bound. Temperature conversion,
+  fallbacks, pH limits, species projections and gas exchange are outside it.
+
+## Floating-point checks
+
+Fixed-seed proptests sample empty, trace, ordinary and extreme inputs, including
+10¹⁵ mg water pools and 10⁶ g biomass. They check finite nonnegative results,
+element balances, oxygen and charge, and the carbonate polynomial and clamped
+pH. Panics fail the tests. The comparison allowance is 10⁻⁶ in the reported
+unit plus 32 machine epsilons times the initial amount. Individual budget
+limits allow 16 epsilons relative plus the smallest positive normal number.
+The root residual allowance is 3 × 10⁻⁸ times the sum of absolute polynomial
+terms. At the upper pH clamp the species projection follows alkalinity, so
+the DIC reconstruction check excludes that boundary.
+
+These are sampled checks. The pinned nixpkgs provides neither Kani nor
+cargo-kani, so no bounded checker is run.
