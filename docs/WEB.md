@@ -50,9 +50,9 @@ shows one drawing per side under the side's name.
 
 | Cue | What it shows |
 |---|---|
-| Tank | Length and height from the tank geometry, water up to the fill height, a wooden hood and stand. |
+| Tank | Length and height from the tank geometry, water up to the fill height, a wooden hood and stand. A tank more than four times as long as it is high is drawn four times as long, and one more than twice as high as it is long is drawn twice as high. |
 | Substrate | Depth of the substrate layers. Sand, gravel, active planted soil and coarse porous rock each have their own colour and grain. |
-| Plants | Stem plants stand on the left and rosettes on the right. Their height or spread is the guild's biomass as a share of the biomass at which the model's plant crowding index reaches 1. They turn from green to brown as the guild's health index falls. A guild without biomass is not drawn. |
+| Plants | Stem plants stand on the left and rosettes on the right. Their height or spread is the guild's biomass as a share of the biomass at which the model's plant crowding index reaches 1, up to the full water column. **Describe tank** gives that share as the biomass's percentage of the crowding level. They turn from green to brown as the guild's health index falls. A guild without biomass is not drawn. |
 | Water | Haze seen through the tank's width, from the model's light extinction above clear water. Suspended algae tint it green, dissolved organics amber and fine detritus grey-brown. |
 | Glass algae | A green film on the glass, thicker towards the side panes, from the share of the glass periphyton capacity in use. |
 | Day and night | The hood glows and light shafts fall while the light is on and the hour is within the photoperiod, which is centred on noon. Otherwise the tank is dark. |
@@ -69,13 +69,16 @@ uses the simulation's random numbers.
 
 **Reduce motion** beside the drawing stops the animation. It starts ticked
 when the browser asks for reduced motion (`prefers-reduced-motion`). While
-time plays the drawing holds still and changes with each simulated hour, so
-playing redraws the page no more often than before. With motion stopped and
+time plays the drawing holds still between frames and shows the latest hour
+on each frame, which may run several hours, so playing redraws the page no
+more often than before. With motion stopped and
 time paused the page does not redraw. Otherwise the drawing animates at up to
 30 frames per second while it is on screen, and resumes where it stopped.
 **Describe tank** speaks what the drawing shows when **Speak tank controls**
-is on, and toggles the same description as text under the drawing on narrow
-screens. Wider windows always show it beside the drawing. The drawing keeps
+is on, and toggles the same description as text under the drawing. A single
+tank in a wide enough window always shows its description beside the drawing.
+A comparison shows both sides' descriptions under the drawings only once
+**Describe tank** turns the text on, at any width. The drawing keeps
 the tank's proportions and takes at most 30% of the window's height, between
 90 and 300 points.
 

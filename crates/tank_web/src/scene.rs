@@ -57,7 +57,9 @@ impl Stress {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Plant {
     pub guild: PlantGuild,
-    /// Share of the tank's crowding biomass, 0 to 1; 1 fills the water column.
+    /// Biomass as a share of the biomass at which the model's crowding index
+    /// reaches 1, capped at 1. The drawing scales the plant by it, so 1 fills
+    /// the water column.
     pub size: f32,
     /// The guild's health index, 0 to 1.
     pub health: f32,
@@ -403,10 +405,14 @@ pub fn describe(scene: &Scene, view: &TankSnapshot) -> String {
             h if h >= 0.4 => "yellowing",
             _ => "dying",
         };
-        parts.push(format!(
-            "{name} {health}, filling {:.0}% of the water column.",
-            plant.size * 100.0
-        ));
+        parts.push(if plant.size >= 1.0 {
+            format!("{name} {health}, biomass at or above the crowding level.")
+        } else {
+            format!(
+                "{name} {health}, biomass at {:.0}% of the crowding level.",
+                plant.size * 100.0
+            )
+        });
     }
     if scene.glass_algae >= 0.05 {
         parts.push(format!(
@@ -977,6 +983,23 @@ mod tests {
         let mut view = tank.snapshot().clone();
         view.total_shrimp_count = 0;
         let mut quiet = scene.clone();
+        let plant = |size| Plant {
+            guild: PlantGuild::FastStem,
+            size,
+            health: 0.9,
+        };
+        quiet.plants = vec![plant(0.42)];
+        let text = describe(&quiet, &view);
+        assert!(
+            text.contains("Stem plants healthy, biomass at 42% of the crowding level."),
+            "{text}"
+        );
+        quiet.plants = vec![plant(1.0)];
+        let text = describe(&quiet, &view);
+        assert!(
+            text.contains("Stem plants healthy, biomass at or above the crowding level."),
+            "{text}"
+        );
         quiet.stress = vec![Stress::LowOxygen];
         quiet.dead = vec![Dead { opacity: 1.0 }; MAX_DRAWN_DEAD as usize];
         quiet.recent_deaths = 11;
