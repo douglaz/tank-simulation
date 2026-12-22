@@ -225,6 +225,18 @@ mod tests {
     use tank_harness::observations::Reading;
 
     #[test]
+    fn persistence_score_excludes_initial_and_nondetects() {
+        let directory = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data/observations");
+        let data = Case::One.load_startup(&directory).unwrap();
+        let initial = [0.22, 0.0, 2.7];
+
+        // The numeric follow-ups contribute one TAN, two nitrite and three nitrate errors.
+        let expected = 0.16 + (0.43 + 0.499) / 2.0 + (0.9 + 0.1 + 0.3) / 30.0;
+        let actual = score(&data, |_| &initial).unwrap();
+        assert!((actual - expected).abs() < 1e-12, "{actual} != {expected}");
+    }
+
+    #[test]
     fn falls_require_adjacent_numbers_and_include_initialization() {
         let points: Vec<_> = [Some(0.2), None, Some(0.1), Some(0.2), Some(0.19)]
             .into_iter()
