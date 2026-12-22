@@ -186,7 +186,13 @@ mod tests {
 
     #[test]
     fn rejects_bad_measurements_and_time_order() {
-        let dir = tempfile::tempdir().unwrap();
+        let mut builder = tempfile::Builder::new();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            builder.permissions(fs::Permissions::from_mode(0o700));
+        }
+        let dir = builder.tempdir().unwrap();
         let path = dir.path().join("observations.toml");
         for (old, new, error) in [
             ("ug N/L", "mg/L", "incompatible unit"),
