@@ -115,8 +115,8 @@ pub fn run_experiment(
 
     let results = run_all(&resolved, output, runs, workers)?;
     write_json(&output.join("results.json"), &results)?;
-    fs::write(
-        output.join("report.md"),
+    write_new(
+        &output.join("report.md"),
         super::report::render(&resolved, &results),
     )?;
     let elapsed_seconds = start.elapsed().as_secs_f64();
@@ -136,8 +136,13 @@ pub fn run_experiment(
 fn write_json(path: &Path, data: &impl Serialize) -> Result<(), Box<dyn Error>> {
     let mut bytes = serde_json::to_vec_pretty(data)?;
     bytes.push(b'\n');
-    fs::write(path, bytes)?;
+    write_new(path, bytes)?;
     Ok(())
+}
+
+fn write_new(path: &Path, bytes: impl AsRef<[u8]>) -> io::Result<()> {
+    use std::io::Write;
+    fs::File::create_new(path)?.write_all(bytes.as_ref())
 }
 
 fn run_all<'a>(
@@ -161,7 +166,7 @@ fn run_all<'a>(
                         let seed = resolved.seeds[job % resolved.seeds.len()];
                         let (result, csv) =
                             run_one(resolved, &resolved.configurations[index], index, seed);
-                        fs::write(output.join(&result.timeseries), csv)?;
+                        write_new(&output.join(&result.timeseries), csv)?;
                         results.push((job, result));
                     }
                 })

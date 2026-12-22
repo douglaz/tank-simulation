@@ -43,7 +43,7 @@ pub(crate) fn validate_state_bounds(state: &TankState) -> Result<(), SimError> {
         (
             "geometry.fill_height_cm",
             geometry.fill_height_cm,
-            DIMENSION_CM,
+            *DIMENSION_CM.start()..=geometry.height_cm,
         ),
         (
             "geometry.glass_thickness_mm",

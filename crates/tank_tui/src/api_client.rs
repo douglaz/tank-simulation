@@ -14,6 +14,11 @@ struct StepRequest {
     hours: u32,
 }
 
+#[derive(serde::Deserialize)]
+struct ApiErrorBody {
+    error: String,
+}
+
 impl ApiClient {
     pub fn new(base_url: &str) -> anyhow::Result<Self> {
         let client = Client::builder()
@@ -32,7 +37,7 @@ impl ApiClient {
             .get(format!("{}/snapshot", self.base_url))
             .send()
             .context("GET /snapshot failed")?;
-        check_status(&resp)?;
+        let resp = check_status(resp)?;
         let body: Value = resp.json().context("failed to parse snapshot JSON")?;
         parse_snapshot_value(body)
     }
@@ -44,7 +49,7 @@ impl ApiClient {
             .json(&StepRequest { hours })
             .send()
             .context("POST /time/step failed")?;
-        check_status(&resp)?;
+        let resp = check_status(resp)?;
         let body: Value = resp.json().context("failed to parse step response JSON")?;
         parse_snapshot_value(body)
     }
@@ -56,7 +61,7 @@ impl ApiClient {
             .json(action)
             .send()
             .context("POST /actions failed")?;
-        check_status(&resp)?;
+        check_status(resp)?;
         Ok(())
     }
 
@@ -66,7 +71,7 @@ impl ApiClient {
             .get(format!("{}/save", self.base_url))
             .send()
             .context("GET /save failed")?;
-        check_status(&resp)?;
+        let resp = check_status(resp)?;
         resp.json().context("failed to parse save file")
     }
 
@@ -77,7 +82,7 @@ impl ApiClient {
             .json(save)
             .send()
             .context("POST /load failed")?;
-        check_status(&resp)?;
+        let resp = check_status(resp)?;
         let body: Value = resp.json().context("failed to parse load response JSON")?;
         parse_load_response(body)
     }
@@ -88,16 +93,19 @@ impl ApiClient {
             .get(format!("{}/source-water", self.base_url))
             .send()
             .context("GET /source-water failed")?;
-        check_status(&resp)?;
+        let resp = check_status(resp)?;
         resp.json().context("failed to parse source water IDs")
     }
 }
 
-fn check_status(resp: &reqwest::blocking::Response) -> anyhow::Result<()> {
-    if resp.status().is_success() {
-        return Ok(());
-    }
+fn check_status(resp: reqwest::blocking::Response) -> anyhow::Result<reqwest::blocking::Response> {
     let status = resp.status();
+    if status.is_success() {
+        return Ok(resp);
+    }
+    if let Ok(body) = resp.json::<ApiErrorBody>() {
+        bail!("HTTP {status}: {}", body.error);
+    }
     bail!("HTTP {status}")
 }
 
@@ -121,7 +129,40 @@ mod tests {
         ESTIMATED_TDS_TRACKED_MAJOR_IONS, LEGACY_SNAPSHOT_CHEMISTRY_FIELD_ALIASES,
     };
 
-    use super::{parse_load_response, parse_snapshot_value};
+    use super::{parse_load_response, parse_snapshot_value, ApiClient};
+
+    #[test]
+    fn load_surfaces_the_server_rejection_reason() {
+        use std::io::{BufRead, BufReader, Read, Write};
+        use std::net::TcpListener;
+
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let client = ApiClient::new(&format!("http://{}", listener.local_addr().unwrap())).unwrap();
+        std::thread::scope(|scope| {
+            scope.spawn(|| {
+                let (mut stream, _) = listener.accept().unwrap();
+                let mut request = BufReader::new(&mut stream);
+                let mut line = String::new();
+                while request.read_line(&mut line).unwrap() > 0 && line != "\r\n" {
+                    line.clear();
+                }
+                request
+                    .read_exact(&mut [0; br#"{"schema_version":20}"#.len()])
+                    .unwrap();
+                let response = r#"{"error":"save schema 20 is newer than supported version 19"}"#;
+                write!(
+                    stream,
+                    "HTTP/1.1 400 Bad Request\r\nContent-Length: {}\r\n\r\n{response}",
+                    response.len()
+                )
+                .unwrap();
+            });
+            let error = client
+                .post_load(&json!({"schema_version": 20}))
+                .unwrap_err();
+            assert!(error.to_string().contains("save schema 20 is newer"));
+        });
+    }
 
     fn canonical_snapshot_value(seed: SimSeed) -> serde_json::Value {
         let snapshot = tank_core::TankSnapshot::from_state(&TankState::new(seed));

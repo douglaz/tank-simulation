@@ -575,9 +575,14 @@ macro_rules! process_preset {
 
         impl From<&ProcessParamsPreset> for ProcessParams {
             fn from(preset: &ProcessParamsPreset) -> Self {
+                let defaults = Self::default();
                 Self {
                     $( $field: preset.$field, )*
-                    ..Self::default()
+                    base_extinction_coeff_per_cm: defaults.base_extinction_coeff_per_cm,
+                    algae_extinction_coeff_per_cm_per_g_l: defaults.algae_extinction_coeff_per_cm_per_g_l,
+                    doc_extinction_coeff_per_cm_per_mg_c_l: defaults.doc_extinction_coeff_per_cm_per_mg_c_l,
+                    detritus_extinction_coeff_per_cm_per_g_l: defaults.detritus_extinction_coeff_per_cm_per_g_l,
+                    nitrifier_base_density_g_per_cm2: defaults.nitrifier_base_density_g_per_cm2,
                 }
             }
         }

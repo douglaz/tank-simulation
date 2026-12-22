@@ -1,8 +1,8 @@
 use std::collections::BTreeMap;
 use tank_core::systems::chemistry::solve_carbonate_equilibrium;
 use tank_core::{
-    compute_habitat_registry, Engine, MicrobeState, PlayerAction, ProcessParams, SaveFile,
-    SimError, SimSeed, SimulationEngine, SourceWaterProfile, TankState, APP_VERSION,
+    compute_habitat_registry, Engine, HabitatKind, MicrobeState, PlayerAction, ProcessParams,
+    SaveFile, SimError, SimSeed, SimulationEngine, SourceWaterProfile, TankState, APP_VERSION,
     SCHEMA_VERSION,
 };
 
@@ -36,16 +36,45 @@ fn new_engine_save_loads_before_first_hour() -> Result<(), SimError> {
 
 #[test]
 fn engine_save_rejects_inputs_that_cannot_resume() {
-    let state = TankState::new(SimSeed(42));
     let actions = vec![
         PlayerAction::RemoveShrimp { count: 25 },
         PlayerAction::AddShrimp { count: 25 },
     ];
-    let engine = Engine::from_parts(state.clone(), actions);
+    let engine = Engine::from_parts(TankState::new(SimSeed(42)), actions);
     assert!(matches!(
         SaveFile::from_engine(&engine),
         Err(SimError::ShrimpRemovalExceedsAvailable { .. })
     ));
+}
+
+#[test]
+fn new_save_rebuilds_checked_habitat_caches() -> Result<(), SimError> {
+    let mut state = TankState::new(SimSeed(42));
+    state.refresh_habitat_registry();
+    let expected = state.clone();
+    state.habitat_registry[0].flow_exposure = 1.1;
+    let flow_save = SaveFile::new(state.clone(), vec![]);
+    let json_error = SaveFile::load_engine_json(&flow_save.to_json()?).err();
+    let typed_error = flow_save.into_engine().err();
+    assert_eq!((json_error, typed_error), (None, None));
+
+    state.plant_guilds[0].crowding_index = 1.1;
+    state.substrate_layers[0].colonizable_area_factor = -1.0;
+    state.substrate_layers[0].colonizable_area_cm2 = -1.0;
+    let habitat = &mut state.habitat_registry[0];
+    habitat.colonizable_area_cm2 = -1.0;
+    habitat.flow_exposure = 1.1;
+    habitat.oxygen_exposure = 1.1;
+    habitat.light_exposure = 1.1;
+
+    let save = SaveFile::new(state, vec![]);
+    let decoded = SaveFile::load_engine_json(&save.to_json()?);
+    let resumed = save.clone().into_engine();
+    assert_eq!((decoded.err(), resumed.err()), (None, None));
+    assert_eq!(save.state.plant_guilds, expected.plant_guilds);
+    assert_eq!(save.state.substrate_layers, expected.substrate_layers);
+    assert_eq!(save.state.habitat_registry, expected.habitat_registry);
+    Ok(())
 }
 
 #[test]
@@ -413,8 +442,7 @@ fn malformed_current_save_with_invalid_shrimp_stage_duration_is_rejected() -> Re
 }
 
 #[test]
-fn malformed_current_save_with_invalid_molt_mineral_parameters_is_rejected() -> Result<(), SimError>
-{
+fn malformed_current_save_with_invalid_molt_mineral_parameters_is_rejected() {
     let invalid_cases = [
         ("shrimp_params.ca_min_mg_per_l", -1.0),
         ("shrimp_params.mg_min_mg_per_l", 0.0),
@@ -467,154 +495,15 @@ fn malformed_current_save_with_invalid_molt_mineral_parameters_is_rejected() -> 
         ("shrimp_params.full_clutch_condition_threshold", 1.2),
     ];
 
-    for (index, (field, value)) in invalid_cases.into_iter().enumerate() {
-        let mut state = TankState::new(SimSeed(120 + index as u64));
-        match field {
-            "shrimp_params.ca_min_mg_per_l" => state.shrimp_params.ca_min_mg_per_l = value,
-            "shrimp_params.mg_min_mg_per_l" => state.shrimp_params.mg_min_mg_per_l = value,
-            "shrimp_params.molt_reserve_fraction" => {
-                state.shrimp_params.molt_reserve_fraction = value;
-            }
-            "shrimp_params.molt_condition_weight" => {
-                state.shrimp_params.molt_condition_weight = value;
-            }
-            "shrimp_params.molt_reserve_weight" => {
-                state.shrimp_params.molt_reserve_weight = value;
-            }
-            "shrimp_params.failed_molt_accum_increase_per_failed_stage" => {
-                state
-                    .shrimp_params
-                    .failed_molt_accum_increase_per_failed_stage = value;
-            }
-            "shrimp_params.failed_molt_accum_recovery_per_successful_stage" => {
-                state
-                    .shrimp_params
-                    .failed_molt_accum_recovery_per_successful_stage = value;
-            }
-            "shrimp_params.failed_molt_stress_blend" => {
-                state.shrimp_params.failed_molt_stress_blend = value;
-            }
-            "shrimp_params.molt_failure_poor_condition_threshold" => {
-                state.shrimp_params.molt_failure_poor_condition_threshold = value;
-            }
-            "shrimp_params.molt_failure_instability_threshold" => {
-                state.shrimp_params.molt_failure_instability_threshold = value;
-            }
-            "shrimp_params.temp_condition_low_divisor_c" => {
-                state.shrimp_params.temp_condition_low_divisor_c = value;
-            }
-            "shrimp_params.temp_condition_high_divisor_c" => {
-                state.shrimp_params.temp_condition_high_divisor_c = value;
-            }
-            "shrimp_params.temp_condition_min_factor" => {
-                state.shrimp_params.temp_condition_min_factor = value;
-            }
-            "shrimp_params.molt_stress_warning_threshold" => {
-                state.shrimp_params.molt_stress_warning_threshold = value;
-            }
-            "shrimp_params.molt_stress_mortality_threshold" => {
-                state.shrimp_params.molt_stress_mortality_threshold = value;
-            }
-            "shrimp_params.molt_stress_mineral_gh_weight" => {
-                state.shrimp_params.molt_stress_mineral_gh_weight = value;
-            }
-            "shrimp_params.molt_stress_mineral_ca_weight" => {
-                state.shrimp_params.molt_stress_mineral_ca_weight = value;
-            }
-            "shrimp_params.molt_stress_mineral_mg_weight" => {
-                state.shrimp_params.molt_stress_mineral_mg_weight = value;
-            }
-            "shrimp_params.molt_stress_pressure_hourly_weight" => {
-                state.shrimp_params.molt_stress_pressure_hourly_weight = value;
-            }
-            "shrimp_params.molt_stress_condition_midpoint" => {
-                state.shrimp_params.molt_stress_condition_midpoint = value;
-            }
-            "shrimp_params.molt_stress_thermal_cap" => {
-                state.shrimp_params.molt_stress_thermal_cap = value;
-            }
-            "shrimp_params.molt_stress_rise_smoothing" => {
-                state.shrimp_params.molt_stress_rise_smoothing = value;
-            }
-            "shrimp_params.molt_stress_decay_smoothing" => {
-                state.shrimp_params.molt_stress_decay_smoothing = value;
-            }
-            "shrimp_params.molt_gh_excess_penalty_divisor" => {
-                state.shrimp_params.molt_gh_excess_penalty_divisor = value;
-            }
-            "shrimp_params.molt_mineral_factor_floor" => {
-                state.shrimp_params.molt_mineral_factor_floor = value;
-            }
-            "shrimp_params.juvenile_molt_interval_days" => {
-                state.shrimp_params.juvenile_molt_interval_days = value;
-            }
-            "shrimp_params.sub_adult_molt_interval_days" => {
-                state.shrimp_params.sub_adult_molt_interval_days = value;
-            }
-            "shrimp_params.molt_success_threshold" => {
-                state.shrimp_params.molt_success_threshold = value;
-            }
-            "shrimp_params.critical_molt_gh_ratio" => {
-                state.shrimp_params.critical_molt_gh_ratio = value;
-            }
-            "shrimp_params.chloride_protection_factor" => {
-                state.shrimp_params.chloride_protection_factor = value;
-            }
-            "shrimp_params.nh3_stress_threshold_mg_n_per_l" => {
-                state.shrimp_params.nh3_stress_threshold_mg_n_per_l = value;
-            }
-            "shrimp_params.nh3_stress_response_scale" => {
-                state.shrimp_params.nh3_stress_response_scale = value;
-            }
-            "shrimp_params.condition_do_reference_mg_l" => {
-                state.shrimp_params.condition_do_reference_mg_l = value;
-            }
-            "shrimp_params.condition_nh3_sensitivity" => {
-                state.shrimp_params.condition_nh3_sensitivity = value;
-            }
-            "shrimp_params.condition_nitrite_sensitivity" => {
-                state.shrimp_params.condition_nitrite_sensitivity = value;
-            }
-            "shrimp_params.condition_hourly_stress_penalty_weight" => {
-                state.shrimp_params.condition_hourly_stress_penalty_weight = value;
-            }
-            "shrimp_params.low_temp_repro_ramp_width_c" => {
-                state.shrimp_params.low_temp_repro_ramp_width_c = value;
-            }
-            "shrimp_params.tan_repro_full_suppression_mg_n_per_l" => {
-                state.shrimp_params.tan_repro_full_suppression_mg_n_per_l = value;
-            }
-            "shrimp_params.no2_repro_full_suppression_mg_n_per_l" => {
-                state.shrimp_params.no2_repro_full_suppression_mg_n_per_l = value;
-            }
-            "shrimp_params.egg_drop_max_probability" => {
-                state.shrimp_params.egg_drop_max_probability = value;
-            }
-            "shrimp_params.egg_oxygen_reference_mg_l" => {
-                state.shrimp_params.egg_oxygen_reference_mg_l = value;
-            }
-            "shrimp_params.reproductive_readiness_smoothing" => {
-                state.shrimp_params.reproductive_readiness_smoothing = value;
-            }
-            "shrimp_params.full_clutch_condition_threshold" => {
-                state.shrimp_params.full_clutch_condition_threshold = value;
-            }
-            _ => unreachable!(),
-        }
-
-        let json = serde_json::json!({
-            "schema_version": SCHEMA_VERSION,
-            "app_version": APP_VERSION,
-            "state": state,
-            "queued_actions": [],
-        })
-        .to_string();
-
-        let err = SaveFile::from_json(&json).unwrap_err();
+    let save = serde_json::to_value(SaveFile::new(TankState::new(SimSeed(120)), vec![])).unwrap();
+    for (field, value) in invalid_cases {
+        let mut invalid = save.clone();
+        let key = field.strip_prefix("shrimp_params.").unwrap();
+        let params = invalid["state"]["shrimp_params"].as_object_mut().unwrap();
+        *params.get_mut(key).unwrap() = value.into();
+        let err = SaveFile::from_value(invalid).unwrap_err();
         assert_eq!(err, SimError::InvariantViolation { field, value });
     }
-
-    Ok(())
 }
 
 #[test]
@@ -823,6 +712,21 @@ fn load_rejects_out_of_range_caches_before_rebuilding_them() {
         let error = SaveFile::from_value(invalid).unwrap_err();
         assert!(error.to_string().contains(field), "{error}");
     }
+}
+
+#[test]
+fn typed_resume_preserves_in_range_carbonate_and_stability() -> Result<(), SimError> {
+    let mut save = SaveFile::from_engine(&Engine::new(SimSeed(42)))?;
+    save.state.water.ph = 6.5;
+    save.state.water.bicarbonate_mg_total = 1.0;
+    save.state.stability_tracker.prev_ph = 6.3;
+
+    let loaded = save.into_engine()?;
+    let state = loaded.full_state();
+    assert_eq!(state.water.ph, 6.5);
+    assert_eq!(state.water.bicarbonate_mg_total, 1.0);
+    assert_eq!(state.stability_tracker.prev_ph, 6.3);
+    Ok(())
 }
 
 #[test]
@@ -1172,4 +1076,37 @@ fn rejects_corrupt_pools_before_rebuilding_derived_state() {
             "{pointer}"
         );
     }
+}
+
+#[test]
+fn loaders_reject_oversized_habitat_biomass_before_reconstruction() -> Result<(), SimError> {
+    let mut state = TankState::new(SimSeed(42));
+    state.microbe.decomposer_biomass_g = 0.1;
+    state.microbe.decomposer_by_habitat = BTreeMap::from([(HabitatKind::GlassHardscape, 2e6)]);
+    state.algae.periphyton_biomass_g = 0.1;
+    let mut save = SaveFile::new(state, vec![]);
+    for field in [
+        "microbe.decomposer_by_habitat[*]",
+        "algae.periphyton_by_habitat[*]",
+    ] {
+        let expected = SimError::InvariantViolation { field, value: 2e6 };
+        assert_eq!(
+            SaveFile::load_engine_json(&save.to_json()?).unwrap_err(),
+            expected
+        );
+        assert_eq!(save.clone().into_engine().unwrap_err(), expected);
+        save.state.microbe.decomposer_by_habitat =
+            BTreeMap::from([(HabitatKind::GlassHardscape, 0.05)]);
+        save.state.algae.periphyton_by_habitat =
+            BTreeMap::from([(HabitatKind::GlassHardscape, 2e6)]);
+    }
+    save.state.algae.periphyton_by_habitat = BTreeMap::from([(HabitatKind::GlassHardscape, 0.2)]);
+    for loaded in [
+        SaveFile::load_engine_json(&save.to_json()?)?,
+        save.into_engine()?,
+    ] {
+        assert_eq!(loaded.full_state().microbe.decomposer_biomass_g, 0.1);
+        assert_eq!(loaded.full_state().algae.periphyton_biomass_g, 0.1);
+    }
+    Ok(())
 }
