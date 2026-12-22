@@ -1,4 +1,4 @@
-use tank_core::TankSnapshot;
+use tank_core::{TankSnapshot, TankState};
 
 const MAX_POINTS: usize = 960;
 
@@ -39,6 +39,32 @@ impl From<&TankSnapshot> for Reading {
             .map(f64::from),
             plants_g: view.total_plant_biomass_g,
             algae_g: view.suspended_algae_biomass_g + view.periphyton_biomass_g,
+        }
+    }
+}
+
+impl From<&TankState> for Reading {
+    fn from(state: &TankState) -> Self {
+        let water = state.concentrations();
+        Self {
+            hour: u64::from(state.environment.day) * 24 + u64::from(state.environment.hour_of_day),
+            nitrogen: [
+                water.tan_mg_n_per_l(),
+                water.nitrite_mg_n_per_l(),
+                water.nitrate_mg_n_per_l(),
+            ],
+            ph: state.water.ph,
+            temperature: state.water.temperature_c,
+            do_mg_l: water.do_mg_per_l(),
+            shrimp: f64::from(state.animal.total_count()),
+            stages: [
+                state.animal.adult.count,
+                state.animal.sub_adult.count,
+                state.animal.juvenile.count,
+            ]
+            .map(f64::from),
+            plants_g: state.plant_guilds.iter().map(|plant| plant.biomass_g).sum(),
+            algae_g: state.algae.suspended_biomass_g + state.algae.periphyton_biomass_g,
         }
     }
 }

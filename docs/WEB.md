@@ -190,7 +190,7 @@ where one exists.
 | Min dissolved oxygen | `min_do_mg_per_l` | Lowest dissolved oxygen, mg O₂/L |
 | pH range | `ph_range` | Highest minus lowest pH |
 | Adults, Sub-adults, Juveniles | `final_adult_shrimp_count`, `final_sub_adult_shrimp_count`, `final_juvenile_shrimp_count` | Latest living count in each stage |
-| Shrimp survival | `shrimp_survival_fraction` | Living shrimp plus those removed alive, divided by those present at the start, added or hatched since, shown as a percentage. Hatches are counted from the engine's daily hatch events. A dash means no shrimp entered. |
+| Shrimp survival | `shrimp_survival_fraction` | Living shrimp plus those removed alive, divided by those present at the start, added or hatched since, shown as a percentage. The engine provides the hatch count for each completed hour. A dash means no shrimp entered. |
 | Plant biomass | `final_plant_biomass_g` | Latest total plant biomass, g |
 | Algae biomass | `final_algae_biomass_g` | Latest suspended algae plus periphyton, g |
 | Water changed | `water_changed_l` | Sum of each water change's percentage of the water volume at the hour it was applied, L |

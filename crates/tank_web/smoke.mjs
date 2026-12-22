@@ -69,7 +69,7 @@ function signalBrowser(signal) {
 
 const commands = new Map();
 const errors = [];
-const fileChoosers = new Map();
+const fileChooserListeners = new Map();
 let downloadComplete = false;
 let nextId = 0;
 let partial = "";
@@ -83,7 +83,7 @@ function receive(chunk) {
         if (id) {
             commands.get(id)?.({ error, result });
         } else if (method === "Page.fileChooserOpened") {
-            fileChoosers.set(sessionId, params.backendNodeId);
+            fileChooserListeners.get(sessionId)?.(params.backendNodeId);
         } else if (method === "Browser.downloadProgress" && params.state === "completed") {
             downloadComplete = true;
         } else if (method === "Runtime.exceptionThrown"
@@ -356,11 +356,18 @@ async function openPage(width, height, prefix = "", { script, started = true, re
     }
 
     async function load(lines, file) {
-        fileChoosers.delete(sessionId);
-        await click(lines, "Load JSON");
-        const backendNodeId = fileChoosers.get(sessionId);
-        assert(backendNodeId, `${size}: Load JSON did not open the file picker`);
-        await page("DOM.setFileInputFiles", { backendNodeId, files: [file] });
+        const opened = new Promise((resolve) => fileChooserListeners.set(sessionId, resolve));
+        try {
+            await click(lines, "Load JSON");
+            const backendNodeId = await Promise.race([
+                opened,
+                delay(5000, undefined, { ref: false, signal: stop.signal }),
+            ]);
+            assert(backendNodeId, `${size}: Load JSON did not open the file picker`);
+            await page("DOM.setFileInputFiles", { backendNodeId, files: [file] });
+        } finally {
+            fileChooserListeners.delete(sessionId);
+        }
     }
 
     async function download(lines, label, file) {

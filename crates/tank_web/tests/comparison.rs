@@ -321,7 +321,7 @@ fn comparison_save_round_trips_and_rejects_bad_files() {
 
 #[test]
 fn summary_and_csv_follow_a_known_run() {
-    let (tank, _) = stocked(42);
+    let (tank, mut native) = stocked(42);
     let volume = tank.snapshot().water_volume_l;
     let mut comparison = Comparison::fork(&tank);
     comparison.side_mut(1).rules = vec![
@@ -333,7 +333,9 @@ fn summary_and_csv_follow_a_known_run() {
         .queue(PlayerAction::RemoveShrimp { count: 2 })
         .unwrap();
     let mut peak_nitrite = [0.0f64; 2];
+    let mut expected_hatches = 0u64;
     for _ in 0..30 * 24 {
+        expected_hatches += u64::from(native.step_hour_with_hatches().unwrap());
         run(&mut comparison, 1);
         for (peak, side) in peak_nitrite.iter_mut().zip(comparison.sides()) {
             *peak = peak.max(side.tank().snapshot().nitrite_mg_n_per_l);
@@ -353,7 +355,8 @@ fn summary_and_csv_follow_a_known_run() {
         value(a, Metric::FinalNitrate)
     );
     assert_eq!(b.totals().shrimp_removed, 2);
-    assert!(a.totals().shrimp_hatched > 0, "a clutch hatches on day 21");
+    assert!(expected_hatches > 0, "a clutch hatches on day 21");
+    assert_eq!(a.totals().shrimp_hatched, expected_hatches);
     for side in [a, b] {
         let view = side.tank().snapshot();
         let totals = side.totals();

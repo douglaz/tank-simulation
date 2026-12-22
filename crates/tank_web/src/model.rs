@@ -1,11 +1,10 @@
 use tank_core::{
-    Engine, EventKind, PlayerAction, SaveFile, SimError, SimEvent, SimSeed, SimulationEngine,
-    TankSnapshot, TankState, MAX_SIMULATION_DAY,
+    Engine, PlayerAction, SaveFile, SimError, SimEvent, SimSeed, SimulationEngine, TankSnapshot,
+    TankState, MAX_SIMULATION_DAY,
 };
 use tank_scenarios::{seeded_state_with_full_overrides, StartupOverrides};
 
 use crate::{
-    compare::hatched,
     history::{History, Reading},
     scene::DEATH_CUE_HOURS,
 };
@@ -15,6 +14,12 @@ use crate::{
 pub struct Deaths {
     pub hour: u64,
     pub count: u32,
+}
+
+pub(crate) struct AdvancedHour {
+    pub applied: Vec<PlayerAction>,
+    pub reading: Reading,
+    pub hatched: u32,
 }
 
 pub struct Tank {
@@ -74,6 +79,15 @@ impl Tank {
         &mut self,
         actions: &[PlayerAction],
     ) -> Result<Vec<PlayerAction>, (Option<usize>, String)> {
+        let AdvancedHour { applied, .. } = self.advance_hour_with(actions)?;
+        self.refresh_view();
+        Ok(applied)
+    }
+
+    pub(crate) fn advance_hour_with(
+        &mut self,
+        actions: &[PlayerAction],
+    ) -> Result<AdvancedHour, (Option<usize>, String)> {
         let before = (!actions.is_empty()).then(|| self.engine.clone());
         let result = actions
             .iter()
@@ -85,8 +99,12 @@ impl Tank {
             })
             .and_then(|()| {
                 let applied = self.queued_actions();
-                self.step_hour()
-                    .map(|()| applied)
+                self.advance_hour()
+                    .map(|(reading, hatched)| AdvancedHour {
+                        applied,
+                        reading,
+                        hatched,
+                    })
                     .map_err(|error| (None, error))
             });
         if result.is_err() {
@@ -103,7 +121,8 @@ impl Tank {
 
     /// Simulation hours since day 0, 00:00.
     pub fn hour(&self) -> u64 {
-        u64::from(self.view.day) * 24 + u64::from(self.view.hour)
+        let clock = &self.state().environment;
+        u64::from(clock.day) * 24 + u64::from(clock.hour_of_day)
     }
 
     pub fn snapshot(&self) -> &TankSnapshot {
@@ -163,19 +182,36 @@ impl Tank {
     /// Check the frame deadline before starting each hour. Once started, an
     /// hour runs to completion even if it exceeds the slice.
     pub fn advance_slice(&mut self, mut has_time: impl FnMut() -> bool) -> Result<(), SimError> {
-        while self.remaining > 0 && has_time() {
-            if let Err(error) = self.step_hour() {
-                self.cancel();
-                return Err(error);
+        let before = self.hour();
+        let result = (|| {
+            while self.remaining > 0 && has_time() {
+                if let Err(error) = self.advance_hour() {
+                    self.cancel();
+                    return Err(error);
+                }
+                self.remaining -= 1;
             }
-            self.remaining -= 1;
+            Ok(())
+        })();
+        if self.hour() != before {
+            self.refresh_view();
         }
-        Ok(())
+        result
     }
 
     /// Run one hour and record its reading. A failed hour leaves the tank unchanged.
     pub fn step_hour(&mut self) -> Result<(), SimError> {
-        let before = self.view.total_shrimp_count;
+        self.advance_hour()?;
+        self.refresh_view();
+        Ok(())
+    }
+
+    pub(crate) fn refresh_view(&mut self) {
+        self.view = self.engine.snapshot();
+    }
+
+    fn advance_hour(&mut self) -> Result<(Reading, u32), SimError> {
+        let before = self.state().animal.total_count();
         let (added, removed) =
             self.engine
                 .queued_actions()
@@ -185,28 +221,11 @@ impl Tank {
                     PlayerAction::RemoveShrimp { count } => (added, removed.saturating_add(*count)),
                     _ => (added, removed),
                 });
-        let hour = self.hour() + 1;
-        let earlier = self.hatched_since(hour);
-        self.engine.step_hours(1)?;
-        self.view = self.engine.snapshot();
-        self.history.record(Reading::from(&self.view));
-        let hatched = self.hatched_since(hour).saturating_sub(earlier);
-        self.record_deaths(hour, before, added, removed, hatched);
-        Ok(())
-    }
-
-    /// Juveniles in the newest hatch events stamped at or after `hour`. Events
-    /// the hour adds are stamped with its end and appended, so subtracting the
-    /// count from before the hour leaves only the hour's own hatches, even when
-    /// a loaded save holds events stamped later than its clock.
-    fn hatched_since(&self, hour: u64) -> u32 {
-        self.events()
-            .iter()
-            .rev()
-            .take_while(|event| u64::from(event.day) * 24 + u64::from(event.hour) >= hour)
-            .filter(|event| event.kind == EventKind::ShrimpHatched)
-            .map(|event| hatched(&event.summary).unwrap_or(0))
-            .fold(0u32, u32::saturating_add)
+        let hatched = self.engine.step_hour_with_hatches()?;
+        let reading = Reading::from(self.state());
+        self.history.record(reading);
+        self.record_deaths(reading.hour, before, added, removed, hatched);
+        Ok((reading, hatched))
     }
 
     /// The engine logs no routine deaths, so infer them from the living count:
@@ -216,7 +235,7 @@ impl Tank {
             .saturating_add(added)
             .saturating_add(hatched)
             .saturating_sub(removed)
-            .saturating_sub(self.view.total_shrimp_count);
+            .saturating_sub(self.state().animal.total_count());
         self.deaths
             .retain(|deaths| hour - deaths.hour < DEATH_CUE_HOURS);
         if count > 0 {

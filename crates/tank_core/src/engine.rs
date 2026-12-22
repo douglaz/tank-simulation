@@ -419,6 +419,7 @@ impl Engine {
         check: impl FnOnce(&Self) -> Result<T, E>,
     ) -> Result<T, E> {
         self.step_hours_with_substeps(hours, NITROGEN_SUBSTEPS, check)
+            .map(|(value, _)| value)
     }
 
     /// Advance one hour with a different nitrogen resolution for convergence studies.
@@ -428,6 +429,13 @@ impl Engine {
         nitrogen_substeps: std::num::NonZeroUsize,
     ) -> Result<(), SimError> {
         self.step_hours_with_substeps(1, nitrogen_substeps.get(), |_| Ok(()))
+            .map(|((), _)| ())
+    }
+
+    /// Advance one hour and return the number of juveniles hatched in that hour.
+    pub fn step_hour_with_hatches(&mut self) -> Result<u32, SimError> {
+        self.step_hours_with_substeps(1, NITROGEN_SUBSTEPS, |_| Ok(()))
+            .map(|((), hatches)| hatches)
     }
 
     fn step_hours_with_substeps<T, E: From<SimError>>(
@@ -435,7 +443,7 @@ impl Engine {
         hours: u32,
         nitrogen_substeps: usize,
         check: impl FnOnce(&Self) -> Result<T, E>,
-    ) -> Result<T, E> {
+    ) -> Result<(T, u32), E> {
         let last = &self.state.environment;
         let days = (u64::from(last.hour_of_day) + u64::from(hours)) / 24;
         if u64::from(last.day) + days > u64::from(MAX_SIMULATION_DAY) {
@@ -458,14 +466,16 @@ impl Engine {
         let mut traces = Vec::new();
         let result = (|| {
             self.enforce_boundary_invariants()?;
+            let mut hatches = 0u32;
             for elapsed in 0..hours {
-                if let Some(trace) =
-                    self.advance_one_hour(traces.len(), nitrogen_substeps, elapsed as usize)?
-                {
+                let (trace, hatched) =
+                    self.advance_one_hour(traces.len(), nitrogen_substeps, elapsed as usize)?;
+                hatches = hatches.saturating_add(hatched);
+                if let Some(trace) = trace {
                     traces.push(trace);
                 }
             }
-            check(self)
+            check(self).map(|value| (value, hatches))
         })();
         if result.is_ok() {
             if let Some(tracer) = &mut self.tracer {
@@ -492,7 +502,7 @@ impl Engine {
         pending_trace_count: usize,
         nitrogen_substeps: usize,
         elapsed: usize,
-    ) -> Result<Option<TickTraceBuilder>, SimError> {
+    ) -> Result<(Option<TickTraceBuilder>, u32), SimError> {
         let mut ctx = TickContext {
             budget: (self.budget_guard || self.budget_ledger.is_some()).then(|| {
                 let index = self
@@ -837,11 +847,12 @@ impl Engine {
         });
 
         self.state.environment.hour_of_day = (self.state.environment.hour_of_day + 1) % 24;
-        if self.state.environment.hour_of_day == 0 {
+        let hatches = if self.state.environment.hour_of_day == 0 {
             self.state.environment.day += 1;
-            // Daily pipeline
-            self.run_daily_update(&mut ctx);
-        }
+            self.run_daily_update(&mut ctx)
+        } else {
+            0
+        };
 
         // Refresh habitat registry so light_exposure stays current with
         // any DOC/detritus/algae changes from the hourly pipeline.
@@ -868,10 +879,10 @@ impl Engine {
         }
 
         self.pending = Ok(QueuedProjection::from_state(&self.state));
-        Ok(ctx.trace)
+        Ok((ctx.trace, hatches))
     }
 
-    fn run_daily_update(&mut self, ctx: &mut TickContext) {
+    fn run_daily_update(&mut self, ctx: &mut TickContext) -> u32 {
         // After producer turnover: microfauna → stability → shrimp → biofilter
         self.maybe_record_stage(ctx, "system:daily_microfauna", |engine, stage_trace| {
             stage_trace.record_feeding(
@@ -904,7 +915,7 @@ impl Engine {
             systems::shrimp::update_stability_tracker(&mut engine.state);
         });
 
-        self.maybe_record_stage(ctx, "system:daily_shrimp", |engine, stage_trace| {
+        let hatches = self.maybe_record_stage(ctx, "system:daily_shrimp", |engine, stage_trace| {
             let daily = systems::shrimp::step_daily_shrimp_with_budget(&mut engine.state);
             stage_trace.record_feeding(daily.feeding);
             if let Some(target) = daily.readiness_target {
@@ -914,7 +925,7 @@ impl Engine {
                     BudgetMetricUnit::Unitless,
                 );
             }
-            if let Some(hatch) = daily.hatch {
+            daily.hatch.map_or(0, |hatch| {
                 stage_trace.metric_with_unit(
                     "reproduction:hatch_probability",
                     hatch.probability,
@@ -930,7 +941,8 @@ impl Engine {
                     f64::from(hatch.juveniles_hatched),
                     BudgetMetricUnit::Unitless,
                 );
-            }
+                hatch.juveniles_hatched
+            })
         });
         self.maybe_record_stage(
             ctx,
@@ -1005,6 +1017,7 @@ impl Engine {
                 }
                 maturity_delta
             });
+        hatches
     }
 
     fn maybe_record_stage<F, R>(
