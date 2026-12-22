@@ -60,19 +60,16 @@ fn carbonate_diag(snap: &TankSnapshot) -> String {
 /// Returns the artifact path if a trace was available.
 fn dump_trace_artifact(label: &str, engine: &Engine) -> Option<std::path::PathBuf> {
     let tracer = engine.tracer()?;
-    let dir = std::env::temp_dir()
-        .join("tank_harness")
-        .join("carbonate_probes");
-    let _ = std::fs::create_dir_all(&dir);
-    let path = dir.join(format!("{label}.jsonl"));
-    let mut buf = Vec::new();
-    {
-        let mut sink = JsonLinesSink::new(&mut buf);
-        for tick in tracer.ticks() {
-            let _ = sink.emit_tick(tick);
-        }
+    let mut file = tempfile::Builder::new()
+        .prefix(&format!("tank-carbonate-{label}-"))
+        .suffix(".jsonl")
+        .tempfile()
+        .ok()?;
+    let mut sink = JsonLinesSink::new(file.as_file_mut());
+    for tick in tracer.ticks() {
+        sink.emit_tick(tick).ok()?;
     }
-    let _ = std::fs::write(&path, &buf);
+    let (_, path) = file.keep().ok()?;
     Some(path)
 }
 

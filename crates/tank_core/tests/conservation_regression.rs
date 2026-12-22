@@ -8,7 +8,7 @@
 //! not as unexplained mass loss.
 //!
 //! Tracing is enabled at Detail verbosity. On assertion failure, the full
-//! simulation trace is dumped to `/tmp/tank_conservation_traces/<scenario>.jsonl`.
+//! simulation trace is dumped to a private temporary file, whose path is printed.
 //! Run with `TANK_BUDGET_DEBUG=1` for per-tick budget summaries on stderr.
 
 use tank_core::{
@@ -130,22 +130,20 @@ fn enable_tracing(engine: &mut Engine) {
 }
 
 /// Dump trace to temp file for post-mortem debugging.
-fn dump_trace(label: &str, engine: &Engine) {
-    let Some(tracer) = engine.tracer() else {
-        return;
-    };
-    let dir = std::env::temp_dir().join("tank_conservation_traces");
-    let _ = std::fs::create_dir_all(&dir);
-    let path = dir.join(format!("{label}.jsonl"));
-    let mut buf = Vec::new();
-    {
-        let mut sink = JsonLinesSink::new(&mut buf);
-        for tick in tracer.ticks() {
-            let _ = sink.emit_tick(tick);
-        }
+fn dump_trace(label: &str, engine: &Engine) -> Option<std::path::PathBuf> {
+    let tracer = engine.tracer()?;
+    let mut file = tempfile::Builder::new()
+        .prefix(&format!("tank-conservation-{label}-"))
+        .suffix(".jsonl")
+        .tempfile()
+        .ok()?;
+    let mut sink = JsonLinesSink::new(file.as_file_mut());
+    for tick in tracer.ticks() {
+        sink.emit_tick(tick).ok()?;
     }
-    let _ = std::fs::write(&path, &buf);
-    eprintln!("[conservation] trace for '{label}': {}", path.display());
+    let (_, path) = file.keep().ok()?;
+    eprintln!("trace for '{label}': {}", path.display());
+    Some(path)
 }
 
 /// Assert N and C conservation, dumping trace before panic on failure.

@@ -124,7 +124,6 @@ fn test_report_includes_artifact_paths() -> Result<(), Box<dyn std::error::Error
     let run = HarnessRun::from_state(SimSeed(9003), "medium_planted", state)
         .with_artifact_label("artifact_paths");
     let artifact_dir = run.artifact_dir();
-    let _ = std::fs::remove_dir_all(&artifact_dir);
 
     let mut cal = CalibrationRun::new(run, "test_params");
     cal.enable_instrumentation();
@@ -169,7 +168,6 @@ fn test_finish_propagates_shared_harness_failures() -> Result<(), Box<dyn std::e
     let run = HarnessRun::new(SimSeed(9004), "medium_planted")?
         .with_artifact_label("shared_harness_failures");
     let artifact_dir = run.artifact_dir();
-    let _ = std::fs::remove_dir_all(&artifact_dir);
 
     let mut cal = CalibrationRun::new(run, "test_params");
     cal.step_hours(24)?;
