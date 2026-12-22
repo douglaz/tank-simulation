@@ -209,10 +209,18 @@ async function openPage(width, height, prefix = "", { script, started = true } =
             if (swipe && attempt % 3 === 2) {
                 const start = swipe > 0 ? (short ? 0.95 : 0.85) : 0.37;
                 const x = Math.min(width * 0.35, 125);
+                const end = height * (start - swipe * 0.48);
                 await touch("touchStart", x, height * start);
                 for (let step = 1; step <= 6; step++) {
                     await touch("touchMove", x, height * (start - swipe * 0.08 * step));
                     await delay(25);
+                }
+                // Scroll areas keep moving at the pointer's speed over its last 0.1 s
+                // after release, by an amount that depends on frame timing. Hold the
+                // finger still first so each swipe scrolls exactly its own length.
+                for (let hold = 0; hold < 3; hold++) {
+                    await delay(80);
+                    await touch("touchMove", x, end);
                 }
                 await touch("touchEnd");
             }
@@ -235,6 +243,10 @@ async function openPage(width, height, prefix = "", { script, started = true } =
             await touch("touchStart", x, y);
             await touch("touchEnd");
         } else {
+            // Arrive first, as a real pointer does; a press far from the last
+            // position can read as a drag that scrolls the page.
+            await page("Input.dispatchMouseEvent", { type: "mouseMoved", x, y });
+            await delay(50);
             for (const type of ["mousePressed", "mouseReleased"]) {
                 await page("Input.dispatchMouseEvent", { type, x, y, button: "left", clickCount: 1 });
             }
