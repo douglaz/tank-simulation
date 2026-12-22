@@ -1,11 +1,35 @@
 # Empirical data and comparison
 
-The comparison covers nitrogen in one newly established freshwater fish
+The original comparison covers nitrogen in one newly established freshwater fish
 aquarium and dissolved oxygen in one instrumented goldfish recirculating
 aquaculture system (RAS). [Frozen evaluation and scenario assumptions](experiments/empirical-evaluation.md)
 and [generated results](experiments/empirical-comparison.md).
 
-## What the comparison found
+## Nitrogen start-up across three aquaria
+
+The [diagnosis](NITROGEN_STARTUP.md) traces the early TAN decline and
+nitrite accumulation. The [frozen split](experiments/nitrogen-startup-evaluation.md)
+and [generated comparison](experiments/nitrogen-startup.md) add McKnight
+aquaria 1 and 2 for calibration through week 3. Aquarium 3 was held out
+of fitting. Its previous results were known. All three use the same
+0.1 g/d feed proxy and unseeded filter in 75.7 L.
+
+| Aquarium and temperature | Stock MAE | Fitted MAE | Persistence MAE |
+|---|---|---|---|
+| 1, 27 °C | 0.234 / 0.349 / 0.377 | 0.156 / 0.287 / 0.608 | 0.160 / 0.465 / 0.433 |
+| 2, 23 °C | 0.074 / 0.079 / 0.913 | 0.036 / 0.076 / 0.826 | 0.030 / 0.439 / 1.000 |
+| 3, 24 °C | 0.709 / 0.302 / 3.104 | 0.721 / 0.357 / 3.555 | 0.626 / 0.390 / 3.650 |
+
+Each cell gives TAN / nitrite / nitrate in mg N/L. Stock equals M6.
+Tanks 1 and 2 each have only one numeric follow-up for TAN and two
+for nitrite. The fitted pair lowered the mean scaled calibration score
+from 0.43275 to 0.34916. In aquarium 3 it reduced the maximum predicted
+nitrite during weeks 1–6 from 3.359 to 1.856 mg N/L, still at odds with
+the reported nondetects. The TAN peak stayed 336 hours early and all
+three numeric MAEs increased. The held-out score rose from 1.32199 to
+1.43392. **The stock rates remain unchanged.**
+
+## Original empirical comparison
 
 | Condition and series | Variable | Engine MAE | Pre-M5 MAE | Persistence MAE |
 |---|---|---:|---:|---:|
@@ -29,7 +53,7 @@ resolution. Differences between engine versions were small compared with
 errors against observations. The unexplained input loads, operating
 conditions and measurement uncertainty limit interpretation. These two
 fish systems provide no direct estimate of error for shrimp survival,
-planted-tank oxygen swings or carbonate dynamics. No parameter was fitted.
+planted-tank oxygen swings or carbonate dynamics. No parameter was fitted in that comparison.
 
 ## Survey
 
@@ -150,6 +174,8 @@ technical report, February 2026. [Public PDF](https://www.waterquality.gov.au/si
 
 ## Reproduce
 
+### Reproduce the original empirical comparison
+
 From the repository root, extract the pre-M5 revision into a scratch
 directory and add the current evaluation harness there. This compiles
 the same mapping and measurements against the historical engine and
@@ -181,6 +207,33 @@ cmp docs/experiments/empirical-comparison.md "$scratch/empirical-comparison.md"
 `predict` records the supplied full engine commit ID in its JSON. Use the
 commit from which the engine was built. `report` checks that ID against the
 frozen pre-M5 revision and verifies the sampling grid and channels.
+
+### Reproduce the nitrogen start-up comparison
+
+Use the M6 archive and its own engine, presets and lockfile. Copy the
+current observation executable sources into the archive. M6 already
+contains the same version 1 loader. Separate target directories keep
+the builds independent. The current report command repeats the frozen
+grid, selected-pair evaluation and feed sensitivity.
+
+```sh
+set -eu
+repo=$(pwd)
+scratch=$(mktemp -d)
+revision=d004592d996a3c277d631bc86aa4dc93f36ccf09
+mkdir "$scratch/m6"
+git archive "$revision" | tar -x -C "$scratch/m6"
+cp -R crates/tank_harness/src/bin/tank_observations \
+  crates/tank_harness/src/bin/tank_observations.rs "$scratch/m6/crates/tank_harness/src/bin/"
+(
+  cd "$scratch/m6"
+  CARGO_TARGET_DIR="$scratch/m6-target" nix develop -c cargo run --release --locked \
+    -p tank_harness --bin tank_observations -- startup-predict "$repo/data/observations" "$revision"
+) > "$scratch/m6.json"
+nix develop -c cargo run --release --locked -p tank_harness --bin tank_observations -- \
+  startup-report data/observations "$scratch/m6.json" > "$scratch/nitrogen-startup.md"
+cmp docs/experiments/nitrogen-startup.md "$scratch/nitrogen-startup.md"
+```
 
 For new, passively collected evidence, follow the
 [observation protocol](OBSERVATION_PROTOCOL.md).

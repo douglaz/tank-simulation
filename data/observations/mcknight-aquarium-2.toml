@@ -1,0 +1,26 @@
+version = 1
+
+[units]
+tan = "ug N/L"
+nitrite = "ug N/L"
+nitrate = "ug N/L"
+
+# Post-fish
+[[samples]]
+minute = 0
+values = { tan = 190, nitrite = 70, nitrate = 2100 }
+
+# Week 1
+[[samples]]
+minute = 10080
+values = { tan = 220, nitrite = 330, nitrate = 1500 }
+
+# Week 2
+[[samples]]
+minute = 20160
+values = { tan = { nondetect = {} }, nitrite = 687, nitrate = 3400 }
+
+# Week 3
+[[samples]]
+minute = 30240
+values = { tan = { nondetect = {} }, nitrite = { nondetect = {} }, nitrate = 3200 }
