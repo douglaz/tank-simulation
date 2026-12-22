@@ -12,6 +12,7 @@ over simulated hours and days.
 - Feed, exchange water, trim plants, siphon detritus, clean the filter, and
   stock or remove shrimp. Save and resume a seeded simulation or drive it
   through the local HTTP API.
+- Watch a live drawing of the tank in the browser follow the simulation.
 - Compare two care plans in the browser: fork one tank, give each copy its
   own repeating care, and read the difference on shared charts and a summary.
 

@@ -14,6 +14,15 @@ const HATCH_TEMPERATURE_CAUSE_FACTOR_THRESHOLD: f64 = 0.5;
 const HATCH_LIMITING_FACTOR_REPORT_THRESHOLD: f64 = 0.95;
 const HATCH_LIMITING_FACTOR_GROUP_EPSILON: f64 = 0.05;
 
+/// Effective nitrite hazard (mg N/L) above which hourly nitrite stress accumulates.
+pub const NITRITE_STRESS_HAZARD_MG_N_PER_L: f64 = 0.5;
+/// Dissolved oxygen (mg/L) below which hourly low-oxygen stress accumulates.
+pub const LOW_DO_STRESS_MG_PER_L: f64 = 5.0;
+/// Water temperature (°C) above which hourly heat stress accumulates.
+pub const HEAT_STRESS_ONSET_C: f64 = 30.0;
+/// Degrees Celsius below the species' optimal minimum at which cold stress begins.
+pub const COLD_STRESS_MARGIN_C: f64 = 4.0;
+
 #[derive(Debug, Clone, Copy)]
 struct MoltConditionBreakdown {
     modifier: f64,
@@ -104,8 +113,8 @@ pub fn compute_effective_nitrite_hazard(
 }
 
 fn compute_hourly_nitrite_stress_increment(effective_nitrite_mg_l: f64) -> f64 {
-    if effective_nitrite_mg_l > 0.5 {
-        (effective_nitrite_mg_l - 0.5) * 0.5 / 24.0
+    if effective_nitrite_mg_l > NITRITE_STRESS_HAZARD_MG_N_PER_L {
+        (effective_nitrite_mg_l - NITRITE_STRESS_HAZARD_MG_N_PER_L) * 0.5 / 24.0
     } else {
         0.0
     }
@@ -155,7 +164,7 @@ pub fn step_hourly_shrimp_stress(state: &mut TankState) {
             / 24.0;
     }
 
-    // Nitrite stress with chloride protection (threshold 0.5 mg/L effective hazard)
+    // Nitrite stress with chloride protection
     let nitrite_diagnostics = compute_nitrite_stress_diagnostics(
         nitrite_mg_l,
         chloride_mg_l,
@@ -165,14 +174,14 @@ pub fn step_hourly_shrimp_stress(state: &mut TankState) {
         state.animal.hourly_nitrite_stress_accum += nitrite_diagnostics.hourly_stress_increment;
     }
 
-    // Low DO stress (threshold 5.0 mg/L)
-    if do_mg_l < 5.0 {
-        state.animal.hourly_low_do_stress_accum += (5.0 - do_mg_l) * 0.3 / 24.0;
+    // Low DO stress
+    if do_mg_l < LOW_DO_STRESS_MG_PER_L {
+        state.animal.hourly_low_do_stress_accum += (LOW_DO_STRESS_MG_PER_L - do_mg_l) * 0.3 / 24.0;
     }
 
     // A small direct heat cost at 32 °C and a steep rise above it. Reproductive
     // suppression and condition already respond separately to warm water.
-    let heat_excess_c = (temp - 30.0).max(0.0);
+    let heat_excess_c = (temp - HEAT_STRESS_ONSET_C).max(0.0);
     state.animal.hourly_heat_stress_accum = (state.animal.hourly_heat_stress_accum
         + heat_excess_c.powi(3) * 0.0015 / 24.0)
         .min(crate::bounds::MAX_HOURLY_HEAT_STRESS);
@@ -1669,7 +1678,7 @@ fn temp_repro_factor(temp: f64, params: &ShrimpRuntimeParams) -> f64 {
 }
 
 fn cold_stress_per_day(temp_c: f64, params: &ShrimpRuntimeParams) -> f64 {
-    (params.optimal_temp_min_c - 4.0 - temp_c).max(0.0) * 0.1
+    (params.optimal_temp_min_c - COLD_STRESS_MARGIN_C - temp_c).max(0.0) * 0.1
 }
 
 /// Temperature factor for general condition (broader bell than reproduction).

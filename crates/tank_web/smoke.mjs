@@ -135,6 +135,94 @@ function visibleText(png) {
     return [...lines.values()];
 }
 
+// The drawing's hood and stand are the only pixels of this colour.
+const WOOD = "#4a3426";
+// A whole drawing of the default tank, 30 cm long and 20 cm high, with a hood
+// and a stand adding 0.08 and 0.1 of the tank's height, is this many times as
+// wide as it is high; a clipped one is not.
+const DRAWING_RATIO = (30 / 20) / (1 + 0.08 + 0.1);
+
+// The bounding box of the wood-coloured pixels in `png`, if any.
+function woodBox(png) {
+    const { status, stdout, stderr } = spawnSync("magick", [
+        "png:-", "-fuzz", "2%", "-fill", "black", "+opaque", WOOD, "-fill", "white", "-opaque", WOOD,
+        "-format", "%@", "info:",
+    ], { input: png, encoding: "utf8", timeout: 5000 });
+    assert.equal(status, 0, stderr);
+    const [, width, height, x, y] = (stdout.match(/^(\d+)x(\d+)\+(\d+)\+(\d+)/) ?? []).map(Number);
+    return width > 60 && height > 40 ? { width, height, x, y } : undefined;
+}
+
+// The wood-coloured regions of `png` that are separated by columns without
+// wood, as boxes, keeping those big enough to be a drawing.
+function woodRegions(png) {
+    const width = png.readUInt32BE(16);
+    const { status, stdout, stderr } = spawnSync("magick", [
+        "png:-", "-fuzz", "2%", "-fill", "black", "+opaque", WOOD, "-fill", "white", "-opaque", WOOD,
+        "-depth", "8", "gray:-",
+    ], { input: png, timeout: 5000, maxBuffer: 1 << 26 });
+    assert.equal(status, 0, stderr?.toString());
+    const height = stdout.length / width;
+    const regions = [];
+    let region;
+    for (let x = 0; x < width; x++) {
+        let top = height, bottom = -1;
+        for (let y = 0; y < height; y++) {
+            if (stdout[y * width + x]) {
+                top = Math.min(top, y);
+                bottom = y;
+            }
+        }
+        if (bottom < 0) {
+            region = undefined;
+            continue;
+        }
+        if (!region) regions.push(region = { x, right: x, top, bottom });
+        Object.assign(region, { right: x, top: Math.min(region.top, top), bottom: Math.max(region.bottom, bottom) });
+    }
+    return regions.map(({ x, right, top, bottom }) => ({ x, y: top, width: right - x + 1, height: bottom - top + 1 }))
+        .filter(({ width, height }) => width > 60 && height > 40);
+}
+
+// The drawing's pixels on a screenshot, which must show it whole.
+function drawingPixels(lines, label) {
+    const box = woodBox(lines.png);
+    assert(box, `${label}: no tank drawing`);
+    const { status, stdout } = spawnSync("magick", [
+        "png:-", "-crop", `${box.width}x${box.height}+${box.x}+${box.y}`, "+repage", "-depth", "8", "rgb:-",
+    ], { input: lines.png, timeout: 5000, maxBuffer: 1 << 26 });
+    assert.equal(status, 0);
+    return { box, pixels: stdout };
+}
+
+// How many bytes differ between two drawings of the same size.
+function difference(a, b, label) {
+    assert.deepEqual([a.box.width, a.box.height], [b.box.width, b.box.height], `${label}: the drawing changed size`);
+    let count = 0;
+    for (let index = 0; index < a.pixels.length; index++) count += a.pixels[index] !== b.pixels[index];
+    return count;
+}
+
+// The share of pixels where some colour channel moved by at least 24 of 255
+// between two drawings of the same size, and where those pixels sit on
+// average as shares of the drawing's width and height.
+function strongChange(a, b, label) {
+    assert.deepEqual([a.box.width, a.box.height], [b.box.width, b.box.height], `${label}: the drawing changed size`);
+    let count = 0, x = 0, y = 0;
+    for (let index = 0; index < a.pixels.length; index += 3) {
+        let most = 0;
+        for (let channel = 0; channel < 3; channel++) {
+            most = Math.max(most, Math.abs(a.pixels[index + channel] - b.pixels[index + channel]));
+        }
+        if (most < 24) continue;
+        count++;
+        x += (index / 3) % a.box.width;
+        y += Math.floor(index / 3 / a.box.width);
+    }
+    const pixels = a.pixels.length / 3;
+    return { share: count / pixels, x: count && x / count / a.box.width, y: count && y / count / a.box.height };
+}
+
 // Locate rendered canvas controls without adding test hooks to the application.
 function find(lines, label) {
     for (const line of lines) {
@@ -167,7 +255,7 @@ async function waitFor(page, expression, ms) {
 const startupText = 'document.getElementById("startup").textContent';
 
 // `script` runs before the page's own scripts; `started: false` skips waiting for the app.
-async function openPage(width, height, prefix = "", { script, started = true } = {}) {
+async function openPage(width, height, prefix = "", { script, started = true, reduceMotion = false } = {}) {
     const size = `${width}x${height}`;
     const mobile = width < 720 || height < 500;
     const short = height < 500;
@@ -184,6 +272,9 @@ async function openPage(width, height, prefix = "", { script, started = true } =
     await resize(width, height);
     await page("Emulation.setTouchEmulationEnabled", { enabled: mobile });
     await page("Page.setInterceptFileChooserDialog", { enabled: true });
+    if (reduceMotion) {
+        await page("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
+    }
     if (script) await page("Page.addScriptToEvaluateOnNewDocument", { source: script });
     await page("Page.navigate", { url: `http://127.0.0.1:${server.address().port}/` });
     await cdp("Target.activateTarget", { targetId });
@@ -204,23 +295,35 @@ async function openPage(width, height, prefix = "", { script, started = true } =
             const { data } = await page("Page.captureScreenshot");
             const png = Buffer.from(data, "base64");
             lines = visibleText(png).filter(([word]) => word.y >= canvasTop.value * scale);
+            lines.png = png;
             await writeFile(join(screenshots, `${size}-${prefix}${state}.png`), png);
             if (labels.every((label) => find(lines, label))) return lines;
-            if (swipe && attempt % 3 === 2) {
-                const start = swipe > 0 ? (short ? 0.95 : 0.85) : 0.37;
-                const x = Math.min(width * 0.35, 125);
-                await touch("touchStart", x, height * start);
-                for (let step = 1; step <= 6; step++) {
-                    await touch("touchMove", x, height * (start - swipe * 0.08 * step));
-                    await delay(25);
-                }
-                await touch("touchEnd");
-            }
+            if (swipe && attempt % 3 === 2) await scroll(swipe);
             await delay(180);
         }
         assert.fail(`${size} ${state}: expected ${labels.join(", ")}; saw ${lines.map(
             (line) => line.map((word) => word.text).join(" "),
         ).join(" | ")}`);
+    }
+
+    // Swipe up by `swipe` times about half the window, or down when negative.
+    async function scroll(swipe) {
+        const start = swipe > 0 ? (short ? 0.95 : 0.85) : 0.37;
+        const x = Math.min(width * 0.35, 125);
+        const end = height * (start - swipe * 0.48);
+        await touch("touchStart", x, height * start);
+        for (let step = 1; step <= 6; step++) {
+            await touch("touchMove", x, height * (start - swipe * 0.08 * step));
+            await delay(25);
+        }
+        // Scroll areas keep moving at the pointer's speed over its last 0.1 s
+        // after release, by an amount that depends on frame timing. Hold the
+        // finger still first so each swipe scrolls exactly its own length.
+        for (let hold = 0; hold < 3; hold++) {
+            await delay(80);
+            await touch("touchMove", x, end);
+        }
+        await touch("touchEnd");
     }
 
     const touch = (type, x, y) => page("Input.dispatchTouchEvent", {
@@ -235,6 +338,10 @@ async function openPage(width, height, prefix = "", { script, started = true } =
             await touch("touchStart", x, y);
             await touch("touchEnd");
         } else {
+            // Arrive first, as a real pointer does; a press far from the last
+            // position can read as a drag that scrolls the page.
+            await page("Input.dispatchMouseEvent", { type: "mouseMoved", x, y });
+            await delay(50);
             for (const type of ["mousePressed", "mouseReleased"]) {
                 await page("Input.dispatchMouseEvent", { type, x, y, button: "left", clickCount: 1 });
             }
@@ -269,7 +376,7 @@ async function openPage(width, height, prefix = "", { script, started = true } =
         assert.deepEqual(errors, [], `${size}: browser errors`);
     }
 
-    return { size, mobile, short, scale, downloads, page, resize, screenshot, click, key, load, download, close, ready };
+    return { size, mobile, short, scale, downloads, page, resize, screenshot, scroll, click, key, load, download, close, ready };
 }
 
 // The page explains itself when WebAssembly is missing and when loading is slow.
@@ -417,6 +524,75 @@ async function journey(width, height) {
     console.log(`${size}: browser journey passed with zero console errors`);
 }
 
+// With the browser asking for reduced motion the drawing holds still. It is
+// described for speech, changes after a day and after a water change, whose
+// cue the description names, and unticking Reduce motion animates it.
+async function drawing(width, height) {
+    const p = await openPage(width, height, "drawing-", { reduceMotion: true });
+    const { size, mobile, short, page, screenshot, click, close } = p;
+    await click(await screenshot("setup", ["Start tank"], mobile ? 1 : 0), "Start tank");
+    let lines = await screenshot("start", ["Describe tank", "Reduce motion"]);
+    const start = drawingPixels(lines, `${size} start`);
+    await delay(400);
+    const still = drawingPixels(await screenshot("still", ["Describe tank"]), `${size} still`);
+    assert.equal(difference(start, still, size), 0, `${size}: the drawing moved with reduced motion`);
+
+    await page("Runtime.evaluate", { expression: `
+        window.spoken = [];
+        speechSynthesis.speak = (utterance) => spoken.push(utterance.text);
+        document.getElementById("tank-speech").click();
+    ` });
+    await click(lines, "Describe tank");
+    const heard = await waitFor(page, 'spoken.find((text) => text.startsWith("Day 0"))', 1000);
+    assert.match(heard ?? "", /^Day 0, 00:00, lights off\. Water .*Stem plants .*No shrimp\./,
+        `${size}: Describe tank did not speak the description`);
+    await page("Runtime.evaluate", { expression: 'document.getElementById("tank-speech").click()' });
+
+    async function step(label, clock) {
+        if (mobile) await click(await screenshot(`open-${label}`, ["Tank controls"]), "Tank controls");
+        lines = await screenshot(`controls-${label}`, [label, "Paused"]);
+        await click(lines, label);
+        lines = await screenshot(`stepped-${label}`, [clock, "Paused"]);
+        if (mobile) await click(lines, "Tank controls");
+        lines = await screenshot(`after-${label}`, ["Describe tank", "Reduce motion"]);
+        return drawingPixels(lines, `${size} after ${label}`);
+    }
+    const day = await step("+1 day", "Day 1 00:00");
+    assert(difference(still, day, size) > 0, `${size}: the drawing did not change after a day`);
+
+    if (mobile) await click(lines, "Tank care");
+    await click(await screenshot("care", ["Feed"]), "Feed");
+    await click(await screenshot("actions", ["Water change"]), "Water change");
+    await click(await screenshot("water-change", ["Percent", "Queue action"], short ? 1 : 0), "Queue action");
+    lines = await screenshot("queued", ["Water change queued", "History"], short ? -1 : 0);
+    if (mobile) {
+        // OCR sometimes misreads the tab's first letter.
+        const overview = lines.flat().find((word) => normalize(word.text).endsWith("verview"));
+        assert(overview, `${size}: no Overview tab`);
+        await click([[{ ...overview, text: "Overview" }]], "Overview");
+    }
+    const changed = await step("+1 hour", "Day 1 01:00");
+    // Both hours are dark and nothing moves, so only the swirl painted left
+    // of centre, where fresh water pours in, changes the drawing this much.
+    const swirl = strongChange(day, changed, size);
+    assert(swirl.share > 0.002 && swirl.x > 0.25 && swirl.x < 0.5,
+        `${size}: no fresh water swirl after a water change: ${JSON.stringify(swirl)}`);
+    // The description names the cue too.
+    await page("Runtime.evaluate", { expression: 'spoken.length = 0; document.getElementById("tank-speech").click()' });
+    await click(lines, "Describe tank");
+    const fresh = await waitFor(page, 'spoken.find((text) => text.includes("Fresh water swirling in."))', 1000);
+    assert(fresh, `${size}: the description does not show the water change`);
+    await page("Runtime.evaluate", { expression: 'document.getElementById("tank-speech").click()' });
+
+    await click(lines, "Reduce motion");
+    const moving = drawingPixels(await screenshot("moving", ["Reduce motion"]), `${size} moving`);
+    await delay(300);
+    const moved = drawingPixels(await screenshot("moved", ["Reduce motion"]), `${size} moved`);
+    assert(difference(moving, moved, size) > 0, `${size}: the drawing did not animate`);
+    await close();
+    console.log(`${size}: tank drawing passed`);
+}
+
 // Pick hard shrimp water in Tank care; opening a tank selects moderate again.
 async function chooseHardShrimp({ screenshot, click }) {
     await click(await screenshot("care-feed", ["Feed", "Load JSON"]), "Feed");
@@ -478,6 +654,29 @@ async function comparison(width, height) {
     let lines = await controls("running", ["Day 1 00:00", "Compare from here", "Paused"]);
     await click(lines, "Compare from here");
     lines = await screenshot("compared", ["Comparison started", "Summary"], short ? 1 : 0);
+    // Desktop left Overview to hide TAN; phones still show Tank controls.
+    if (short) lines = await screenshot("compared-top", ["Tank controls"], -1);
+    await click(lines, mobile ? "Tank controls" : "Overview");
+    // One drawing per side: two separate whole drawings of the same size, so
+    // one drawing as wide as both, or two equally clipped, cannot pass. Short
+    // windows scroll to them.
+    lines = await screenshot("compared-overview", ["Describe tank"]);
+    let sides = woodRegions(lines.png);
+    for (let attempt = 1; short && sides.length !== 2 && attempt <= 4; attempt++) {
+        await p.scroll(0.5);
+        await delay(300);
+        lines = await screenshot(`compared-overview-${attempt}`, []);
+        sides = woodRegions(lines.png);
+    }
+    assert.equal(sides.length, 2, `${size}: expected two separate drawings: ${JSON.stringify(sides)}`);
+    const [a, b] = sides;
+    assert(Math.abs(a.width - b.width) <= 2 && Math.abs(a.height - b.height) <= 2,
+        `${size}: the sides' drawings differ in size: ${JSON.stringify(sides)}`);
+    for (const side of sides) {
+        assert(Math.abs(side.width - side.height * DRAWING_RATIO) <= 4,
+            `${size}: a side's drawing is clipped: ${JSON.stringify(sides)}`);
+    }
+    if (short) lines = await screenshot("compared-tabs", ["Care plans"], -1);
     if (mobile) await click(lines, "Care plans");
     await addWeeklyWaterChange(p);
     for (const [step, count] of [["+7 days", 4], ["+1 day", 2]]) {
@@ -591,6 +790,9 @@ try {
     for (const size of sizes.length ? sizes : ["1280x900", "360x780", "390x844", "412x915", "844x390", "915x412"]) {
         assert.match(size, /^\d+x\d+$/);
         await journey(...size.split("x").map(Number));
+    }
+    for (const size of sizes.length ? sizes : ["1280x900", "360x780", "390x844", "412x915", "844x390", "915x412"]) {
+        await drawing(...size.split("x").map(Number));
     }
     for (const size of sizes.length ? sizes : ["1280x900", "390x844", "844x390"]) {
         await comparison(...size.split("x").map(Number));

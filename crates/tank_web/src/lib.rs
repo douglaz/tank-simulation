@@ -4,6 +4,7 @@ pub mod action;
 pub mod compare;
 pub mod history;
 pub mod model;
+pub mod scene;
 
 #[cfg(any(target_arch = "wasm32", test))]
 mod file_load;

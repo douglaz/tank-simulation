@@ -42,6 +42,46 @@ to 150%. The setting lasts for the browser tab session. Swipe within the
 simulation to scroll. Charts in this layout are display-only, so a swipe that
 starts on a chart scrolls the page and its legend cannot hide series.
 
+## Tank drawing
+
+The Overview opens with a side view of the tank drawn from the simulation
+state. It shows the latest simulated hour and every care action; while time
+plays, one frame may move several hours on (see below). A comparison shows one drawing per side under the side's name.
+
+| Cue | What it shows |
+|---|---|
+| Tank | Length and height from the tank geometry, water up to the fill height, a wooden hood and stand. A tank more than four times as long as it is high is drawn four times as long, and one more than twice as high as it is long is drawn twice as high. |
+| Substrate | Depth of the substrate layers. Sand, gravel, active planted soil and coarse porous rock each have their own colour and grain. |
+| Plants | Stem plants stand on the left and rosettes on the right. Their height or spread is the guild's biomass as a share of the biomass at which the model's plant crowding index reaches 1, up to the full water column. **Describe tank** gives that share as the biomass's percentage of the crowding level. They turn from green to brown as the guild's health index falls. A guild without biomass is not drawn. |
+| Water | Haze seen through the tank's width, from the model's light extinction above clear water. Suspended algae tint it green, dissolved organics amber and fine detritus grey-brown. |
+| Glass algae | A green film on the glass, thicker towards the side panes, from the share of the glass periphyton capacity in use. |
+| Day and night | The hood glows and light shafts fall while the light is on and the hour is within the photoperiod, which is centred on noon. Otherwise the tank is dark. |
+| Filter | A filter on the right with outflow streaks that speed up with turnover and slow as the filter clogs. It is absent when the filter is off. |
+| Air | An air stone with rising bubbles while aeration is on, more of them at higher intensity. |
+| Shrimp | Up to 24 shrimp split across the stages in proportion, with the rest shown as **+N** at the top left. Adults, sub-adults and juveniles differ in size, berried females carry yellow eggs and some shrimp climb stem plants. |
+| Stress | Shrimp turn pale and move slowly while the model accumulates any shrimp stress, and a line under the drawing names the causes: free ammonia above the species' NH3 threshold, effective nitrite hazard above 0.5 mg N/L, dissolved oxygen below 5 mg/L, water above 30 °C, or water more than 4 °C below the species' optimal minimum. Without shrimp the line reads **Would stress shrimp**. |
+| Dead shrimp | The engine logs no routine deaths, so the page counts them from the fall in living shrimp, allowing for shrimp added, hatched and removed. Up to six dead shrimp lie on their backs on the substrate and fade over 48 simulated hours, and the line under the drawing counts every death in that time. Deaths before a load or a fork are not shown. |
+| Care | Food sinks for 6 simulated hours after a feed, and fresh water swirls in for 6 hours after a water change. |
+
+Plants, grains and shrimp are placed from the tank's seed, so the same tank
+looks the same after a reload. The drawing has its own generator and never
+uses the simulation's random numbers.
+
+**Reduce motion** beside the drawing stops the animation. It starts ticked
+when the browser asks for reduced motion (`prefers-reduced-motion`). While
+time plays the drawing holds still between frames and shows the latest hour
+on each frame, which may run several hours, so playing redraws the page no
+more often than before. With motion stopped and
+time paused the page does not redraw. Otherwise the drawing animates at up to
+30 frames per second while it is on screen, and resumes where it stopped.
+**Describe tank** speaks what the drawing shows when **Speak tank controls**
+is on, and toggles the same description as text under the drawing. A single
+tank in a wide enough window always shows its description beside the drawing.
+A comparison shows both sides' descriptions under the drawings only once
+**Describe tank** turns the text on, at any width. The drawing keeps
+the tank's proportions and takes at most 30% of the window's height, between
+90 and 300 points.
+
 ## Browser smoke test
 
 Build the release bundle first, then run from the repository root with
@@ -58,7 +98,14 @@ landscape viewports. All five phone sizes use touch input. It first checks the
 startup message with `WebAssembly` removed and the slow-start note while the
 server holds the bundle at 390×844. The test starts a tank, checks that Tank
 controls start collapsed on phones, steps one day, queues Feed, swipes through
-History on phones, and verifies a save and load. At 1280×900 it picks hard
+History on phones, and verifies a save and load. On every size it also opens a
+tank with the browser asking for reduced motion and checks that the drawing is
+present and still, that **Describe tank** speaks its description, that the
+drawing changes after one day, that a water change paints its swirl of fresh
+water where it pours in left of centre and the description mentions it, and
+that the drawing moves once **Reduce motion** is unticked. The drawing is
+located by its hood and stand colour and compared pixel by pixel; the swirl
+is the only strong colour change between the two dark hours it compares. At 1280×900 it picks hard
 shrimp water before the load and checks that the loaded tank selects moderate
 again. It then tabs into the simulation with speech on, hears **Speech
 settings** announced and activates it to return to the checkbox. It also checks
@@ -68,7 +115,10 @@ comparison. At 1280×900 it hides TAN in the single tank first and checks, with
 speech on, that side A's TAN is still shown. From a running tank it gives B a
 weekly 30% water change, runs 30 days, checks that both sides reach the same
 hour and that the summary shows the difference, views both charts, downloads,
-reloads and keeps B. It saves screenshots and fails on browser console errors.
+reloads and keeps B. It checks that the sides have two separate drawings of
+the same size, scrolling to them in short windows. Swipes hold still before lifting the finger, so the page does not
+keep scrolling after release. It saves screenshots and fails on browser
+console errors.
 Pass size arguments such as `1280x900` to run only those sizes.
 
 Add `--measure` to play a comparison to day 180 at 7 days/s in the desktop
@@ -105,10 +155,14 @@ with the error shown and the other side carries on. A failed hour, whether a
 rule is rejected or the hour itself fails, queues none of that hour's rules,
 so the side keeps only the one-off actions queued before it; **Keep** on a
 stopped side runs those first.
-Playing a comparison to day 180 at 7 days/s in the smoke test's headless
-Chromium, with software rendering at 1280×900 and 2.6× pixel density, gave a
-slowest frame of 99.9 ms and 29 of 1,063 frames over 50 ms. A single tank under
-the same conditions gave 93.8 ms and 3 of 1,155.
+Playing to day 180 at 7 days/s in the smoke test's headless Chromium, with
+software rendering at 1280×900 and 2.6× pixel density, keeps the median frame
+at 16.7 ms. Over 22 runs on one machine the slowest frame of a comparison
+ranged from 66.6 to 216.7 ms, with 0.1–6.7% of frames over 50 ms. Over 14 runs
+a single tank ranged from 50.1 to 100.0 ms, with at most 1.4% over 50 ms. In
+this software renderer, painting both tank drawings makes slow frames in a
+comparison more common: 0.86% of frames over 50 ms, against 0.48% for the same
+page without the drawings in alternating runs.
 
 - **Overview** lists A, B and B − A for every reading. Below 440 points of
   width each reading's values are stacked under its label.

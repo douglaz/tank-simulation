@@ -16,6 +16,7 @@ use crate::{
     model::Tank,
 };
 
+mod drawing;
 mod files;
 mod plans;
 mod readings;
@@ -173,6 +174,7 @@ struct BrowserApp {
     message: Option<Result<String, String>>,
     files: files::Files,
     speech: HtmlInputElement,
+    drawing: drawing::Drawing,
 }
 
 impl BrowserApp {
@@ -191,6 +193,7 @@ impl BrowserApp {
             message: None,
             files: files::Files::new(ctx.clone())?,
             speech,
+            drawing: drawing::Drawing::new(),
         })
     }
 
@@ -507,6 +510,7 @@ impl eframe::App for BrowserApp {
         if !self.show_setup {
             self.advance(ctx);
         }
+        self.drawing.begin_frame(ctx, self.playing);
         if !compact {
             egui::TopBottomPanel::top("header").show(ctx, |ui| self.header(ui, false));
         }
@@ -600,6 +604,7 @@ impl eframe::App for BrowserApp {
                         match (visible_tab(self.tab), self.tank.as_ref().unwrap()) {
                             (Tab::Care, _) => self.care(ui, true),
                             (Tab::Readings, Session::Tank(tank)) => {
+                                self.drawing.single(ui, tank);
                                 readings::overview(ui, tank.snapshot())
                             }
                             (Tab::History, Session::Tank(tank)) => {
@@ -610,7 +615,7 @@ impl eframe::App for BrowserApp {
                                 tank.events().iter().rev().map(|event| ("", event)),
                             ),
                             (Tab::Readings, Session::Compare(comparison)) => {
-                                readings::compare_overview(ui, comparison)
+                                readings::compare_overview(ui, comparison, &mut self.drawing)
                             }
                             (Tab::History, Session::Compare(comparison)) => {
                                 readings::compare_history(ui, comparison, compact)

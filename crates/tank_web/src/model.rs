@@ -1,16 +1,28 @@
 use tank_core::{
-    Engine, PlayerAction, SaveFile, SimError, SimEvent, SimSeed, SimulationEngine, TankSnapshot,
-    MAX_SIMULATION_DAY,
+    Engine, EventKind, PlayerAction, SaveFile, SimError, SimEvent, SimSeed, SimulationEngine,
+    TankSnapshot, TankState, MAX_SIMULATION_DAY,
 };
 use tank_scenarios::{seeded_state_with_full_overrides, StartupOverrides};
 
-use crate::history::{History, Reading};
+use crate::{
+    compare::hatched,
+    history::{History, Reading},
+    scene::DEATH_CUE_HOURS,
+};
+
+/// Shrimp that died during the hour ending at `hour`, hours since day 0, 00:00.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Deaths {
+    pub hour: u64,
+    pub count: u32,
+}
 
 pub struct Tank {
     engine: Engine,
     view: TankSnapshot,
     history: History,
     remaining: u32,
+    deaths: Vec<Deaths>,
 }
 
 impl Tank {
@@ -34,6 +46,7 @@ impl Tank {
             view,
             history,
             remaining: 0,
+            deaths: Vec::new(),
         }
     }
 
@@ -97,6 +110,15 @@ impl Tank {
         &self.view
     }
 
+    pub fn state(&self) -> &TankState {
+        self.engine.full_state()
+    }
+
+    /// Deaths seen in this session within the last [`DEATH_CUE_HOURS`], oldest first.
+    pub fn deaths(&self) -> &[Deaths] {
+        &self.deaths
+    }
+
     pub fn history(&self) -> &History {
         &self.history
     }
@@ -153,9 +175,52 @@ impl Tank {
 
     /// Run one hour and record its reading. A failed hour leaves the tank unchanged.
     pub fn step_hour(&mut self) -> Result<(), SimError> {
+        let before = self.view.total_shrimp_count;
+        let (added, removed) =
+            self.engine
+                .queued_actions()
+                .iter()
+                .fold((0u32, 0u32), |(added, removed), action| match action {
+                    PlayerAction::AddShrimp { count } => (added.saturating_add(*count), removed),
+                    PlayerAction::RemoveShrimp { count } => (added, removed.saturating_add(*count)),
+                    _ => (added, removed),
+                });
+        let hour = self.hour() + 1;
+        let earlier = self.hatched_since(hour);
         self.engine.step_hours(1)?;
         self.view = self.engine.snapshot();
         self.history.record(Reading::from(&self.view));
+        let hatched = self.hatched_since(hour).saturating_sub(earlier);
+        self.record_deaths(hour, before, added, removed, hatched);
         Ok(())
+    }
+
+    /// Juveniles in the newest hatch events stamped at or after `hour`. Events
+    /// the hour adds are stamped with its end and appended, so subtracting the
+    /// count from before the hour leaves only the hour's own hatches, even when
+    /// a loaded save holds events stamped later than its clock.
+    fn hatched_since(&self, hour: u64) -> u32 {
+        self.events()
+            .iter()
+            .rev()
+            .take_while(|event| u64::from(event.day) * 24 + u64::from(event.hour) >= hour)
+            .filter(|event| event.kind == EventKind::ShrimpHatched)
+            .map(|event| hatched(&event.summary).unwrap_or(0))
+            .fold(0u32, u32::saturating_add)
+    }
+
+    /// The engine logs no routine deaths, so infer them from the living count:
+    /// what was there, plus shrimp added and hatched, minus those removed alive.
+    fn record_deaths(&mut self, hour: u64, before: u32, added: u32, removed: u32, hatched: u32) {
+        let count = before
+            .saturating_add(added)
+            .saturating_add(hatched)
+            .saturating_sub(removed)
+            .saturating_sub(self.view.total_shrimp_count);
+        self.deaths
+            .retain(|deaths| hour - deaths.hour < DEATH_CUE_HOURS);
+        if count > 0 {
+            self.deaths.push(Deaths { hour, count });
+        }
     }
 }
