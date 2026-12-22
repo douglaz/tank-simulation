@@ -36,7 +36,7 @@ the Rust source is maintained by review.
 |---|---|---|
 | [Carbonate](../formal/TankSim/Carbonate.lean) · `largerRoot`, `quadratic` | `chemistry.rs:245–254` · `larger_quadratic_root` | For a positive leading coefficient and negative constant, the discriminant is positive, the second root is negative and the selected root is the unique positive zero. The rationalized expression equals the textbook expression even outside the switch region. |
 | `carbonate` | `chemistry.rs:419–480` · `solve_carbonate_equilibrium_outcome` | Substitute molar DIC and alkalinity with 0 < Alk < 2 DIC and both dissociation constants positive. The solver returns the textbook positive root before pH conversion. |
-| [Food](../formal/TankSim/Food.lean) · `support`, `Routing`, `routeFood`, `food_conserves` | `consumer.rs:31–75` · `route_food` | Per element, fine detritus, retention and water credits sum to ingestion when growth + excretion + respiration = 1. Both N releases go to TAN, C goes to DOC and DIC, and all unretained assimilated P goes to phosphate. |
+| [Food](../formal/TankSim/Food.lean) · `support`, `Routing`, `routeFood`, `food_error`, `food_error_bound`, `food_conserves` | `consumer.rs:31–75` · `route_food` | P balances exactly. For N and C the signed excess of fine detritus, retention and water credits over ingestion is the oxygen-supported assimilated amount times (growth + excretion + respiration − 1). Exact balance follows for unit sums. Both N releases go to TAN, C goes to DOC and DIC, and all unretained assimilated P goes to phosphate. |
 | [Nitrifier](../formal/TankSim/Nitrifier.lean) · `nG`, `cG`, `pG` | `types/budget.rs:24–31,216,852–865,944–965` · `live_biomass_nitrogen_mg`, `live_biomass_carbon_mg` | Fixed mg/g from 20% organic fraction, 0.16 N:C and 7.4 mg P/g. |
 | `eps`, `Step`, `nutrientGrowth`, `resolve`, `Fits`, `resolve_fits` | `nitrogen_cycle.rs:689–707,729–792` · `carbon_limited_live_growth_g`, `resolve_nitrifier_step` | Given nonnegative C and P and a ceiling between zero and source N, both outputs are nonnegative. Oxidation stays below the ceiling and leaves enough N for growth. Growth fits C and P. Includes the direct maximum of yield, nutrient and negligible-growth limits and the final N clamp. |
 | `limit`, `limit_bounds` | `nitrogen_cycle.rs:385–397,442–454,506–512` · `nitrogen_substep` | A nonnegative rate ceiling and budget give a nonnegative capped rate whose debit fits. Zero cost leaves the ceiling unchanged. |
@@ -77,10 +77,16 @@ the Rust source is maintained by review.
 - Food uses the same oxygen support for each element. Supply the ingested
   carbon as the demand basis and valid fractions in [0,1] so the Rust
   fraction clamps are identities. Only destination increments are summed.
-  This identity excludes subsequent consumer growth and oxygen/charge balance.
+  Rust accepts a computed share sum within 10⁻⁹ of one without normalization
+  (`invariants.rs:476–481,498–503,959–965`). For nonnegative assimilated
+  mass A and exact share sum S, the absolute discrepancy is at most
+  A × |S − 1|, hence at most A × 10⁻⁹ if the same tolerance holds over
+  the reals. The theorem excludes subsequent growth and oxygen/charge balance.
 - Carbonate inputs are already converted concentrations. Rust enters this
   quadratic after the volume, negligible-DIC and negligible-alkalinity guards.
-  The identity explains why the near-cancellation branch can divide by
+  Passing those guards alone does not imply the strict regime. At Alk = 2 DIC,
+  c = 0 and the roots are zero and negative. Rust takes the no-positive-root
+  fallback (`chemistry.rs:481–482`). The identity explains why the near-cancellation branch can divide by
   √Δ + b. It gives no floating-point error bound. Temperature conversion,
   fallbacks, pH limits, species projections and gas exchange are outside it.
 
@@ -90,7 +96,11 @@ Fixed-seed proptests sample empty, trace, ordinary and extreme inputs, including
 10¹⁵ mg water pools and 10⁶ g biomass. They check finite nonnegative results,
 element balances, oxygen and charge, and the carbonate polynomial and clamped
 pH. Panics fail the tests. The comparison allowance is 10⁻⁶ in the reported
-unit plus 32 machine epsilons times the initial amount. Individual budget
+unit plus 32 machine epsilons times the initial amount. For food N and C,
+the property samples share sums on both sides of one within the validation
+tolerance. It checks the signed discrepancy against the computed share error
+with 32 epsilons times ingestion plus the smallest positive normal number
+for rounding, including rounding of the share sum. Individual budget
 limits allow 16 epsilons relative plus the smallest positive normal number.
 The root residual allowance is 3 × 10⁻⁸ times the sum of absolute polynomial
 terms. At the upper pH clamp the species projection follows alkalinity, so

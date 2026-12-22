@@ -110,7 +110,8 @@ proptest! {
     #[test]
     fn food_destinations(
         [n_mg,c_mg,p_mg] in proptest::array::uniform3(stock(1e9)),
-        oxygen in stock(1e15), assimilation in fraction(), respiration in fraction(), split in fraction()
+        oxygen in stock(1e15), assimilation in fraction(), respiration in fraction(), split in fraction(),
+        offset in prop_oneof![Just(0.0), Just(-1e-9), Just(1e-9), -1e-9..=1e-9]
     ) {
         let food = OrganicMass { n_mg,c_mg,p_mg };
         let mut fine = OrganicMass::default();
@@ -120,8 +121,12 @@ proptest! {
             phosphate_mg_p_total: 0.0, ..WaterState::default()
         };
         let excretion = (1.0-respiration)*split;
+        let growth = (1.0-respiration-excretion+offset).clamp(0.0, 1.0);
+        let error = respiration + excretion + growth - 1.0;
+        // Match validation order, including rounding at the tolerance boundary.
+        prop_assume!(error.abs() <= 1e-9);
         let r = route_food(&mut w,&mut fine,food,FoodPartition {
-            assimilation, respiration, excretion, growth: 1.0-respiration-excretion, o2_per_mg_c: 2.67,
+            assimilation, respiration, excretion, growth, o2_per_mg_c: 2.67,
         });
         check(&[w.ammonia_total_mg_n_total, w.dissolved_organic_carbon_mg_c_total,
             w.dissolved_inorganic_carbon_mg_c_total,w.phosphate_mg_p_total,w.alkalinity_meq_total,
@@ -129,8 +134,14 @@ proptest! {
         prop_assert!(r.oxygen_support <= 1.0);
         for m in [fine,r.retained] { prop_assert!(m.is_finite() && !m.has_negative()); }
         balance(oxygen, w.dissolved_oxygen_mg_total+r.oxygen_consumed_mg);
-        balance(n_mg, fine.n_mg+r.retained.n_mg+w.ammonia_total_mg_n_total);
-        balance(c_mg, fine.c_mg+r.retained.c_mg+w.dissolved_organic_carbon_mg_c_total+w.dissolved_inorganic_carbon_mg_c_total);
+        for (mass, routed) in [
+            (n_mg, fine.n_mg+r.retained.n_mg+w.ammonia_total_mg_n_total),
+            (c_mg, fine.c_mg+r.retained.c_mg+w.dissolved_organic_carbon_mg_c_total+w.dissolved_inorganic_carbon_mg_c_total),
+        ] {
+            let used = mass * assimilation * r.oxygen_support;
+            let rounding = 32.0 * f64::EPSILON * mass + f64::MIN_POSITIVE;
+            prop_assert!((routed - mass - used * error).abs() <= rounding);
+        }
         balance(p_mg, fine.p_mg+r.retained.p_mg+w.phosphate_mg_p_total);
     }
 }
