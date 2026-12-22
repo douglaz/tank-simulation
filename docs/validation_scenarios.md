@@ -23,6 +23,19 @@ apart from the generation timestamp on the same build and runtime. Add
 `--compare-to <previous_report.json>` after the program argument separator
 to write comparison files with changes in status and observations.
 
+`HarnessRun` writes diagnostic bundles beneath a private `tank-harness-*`
+directory in the system temporary directory, shared by runs in one process.
+The path appears in the failure message and remains available after the
+process exits. Set `TANK_HARNESS_ARTIFACT_ROOT` to choose a stable location.
+Bundle names under that root are derived from the scenario, label and seed.
+On Unix, new directories use mode `0700`. Existing roots and bundle
+directories must be owned by the effective user and deny group and other
+write access. Use symlink-free ancestors. An ancestor with group or other
+write access must have the sticky bit set. The `calibration_report` command
+uses the `traces/` directory in its output bundle.
+Standalone failure traces from the probe and conservation suites use private
+temporary files and report their paths when saved.
+
 Report bounds are inclusive. An in-range value is marginal when its
 distance from a bound is less than 10% of the interval width. For a one-sided
 bound, the margin is 10% of the absolute bound with a minimum of 0.1 in the

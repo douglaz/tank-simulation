@@ -27,19 +27,27 @@
 //! # Failure artifacts
 //!
 //! On assertion failure, [`HarnessRun::finish`] writes a structured artifact
-//! directory to a deterministic temp path containing:
+//! directory under a private per-process temporary root. Set
+//! `TANK_HARNESS_ARTIFACT_ROOT` to choose a stable root. On Unix, the root and
+//! bundle directories must be owned by the effective user and deny group and
+//! other write access. Ancestors must be directories with no symlinks, and
+//! must have the sticky bit set if group or other users can write to them.
+//! The bundle contains:
 //! - `metadata.json` — seed, scenario_id, simulated time, failure list
 //! - `checkpoints.json` — all recorded checkpoint snapshots
 //! - `assertion_summary.txt` — human-readable failure summary
 //! - `budget_ledger.json` — budget ledger (if tracking was enabled)
 //! - `trace.jsonl` — JSON-lines trace output (if tracing was enabled)
 
-/// Location for harness artifacts written by a calibration bundle.
+/// Override the root for harness artifacts.
 pub const ARTIFACT_ROOT_ENV: &str = "TANK_HARNESS_ARTIFACT_ROOT";
 
+mod artifacts;
 pub mod calibration;
 pub mod experiment;
 pub mod observations;
+#[cfg(test)]
+mod test_support;
 pub mod validation_suite;
 
 use std::fmt;
@@ -644,6 +652,8 @@ impl HarnessRun {
     /// Deterministic artifact directory path for this run.
     ///
     /// Scenario, label and seed determine the name beneath the artifact root.
+    /// Creates the private per-process root on its first use when no override
+    /// is configured.
     pub fn artifact_dir(&self) -> PathBuf {
         let scenario_component = sanitize_artifact_component(&self.scenario_id);
         let dir_name = if self.artifact_label() == self.scenario_id {
@@ -656,10 +666,7 @@ impl HarnessRun {
                 self.seed.0
             )
         };
-        let root = std::env::var_os(ARTIFACT_ROOT_ENV)
-            .map(PathBuf::from)
-            .unwrap_or_else(|| std::env::temp_dir().join("tank_harness"));
-        root.join(dir_name)
+        artifacts::root().join(dir_name)
     }
 
     /// Persist the current artifact bundle even when the run has not failed.
@@ -718,7 +725,9 @@ impl HarnessRun {
 
     fn write_artifacts(&self) -> PathBuf {
         let dir = self.artifact_dir();
-        std::fs::create_dir_all(&dir).expect("failed to create artifact dir");
+        artifacts::prepare_bundle(&dir).unwrap_or_else(|err| {
+            panic!("cannot prepare harness bundle '{}': {err}", dir.display())
+        });
 
         let state = self.engine.full_state();
         let meta = ArtifactMetadata {
@@ -740,7 +749,8 @@ impl HarnessRun {
                 f.checkpoint_label, f.day, f.hour, f.message
             ));
         }
-        let _ = std::fs::write(dir.join("assertion_summary.txt"), &summary);
+        artifacts::write(&dir.join("assertion_summary.txt"), &summary)
+            .expect("failed to write assertion summary");
 
         // Budget ledger reuses tank_core's BudgetLedger (Serialize)
         if let Some(ledger) = self.engine.budget_ledger() {
@@ -756,7 +766,7 @@ impl HarnessRun {
                     let _ = sink.emit_tick(tick);
                 }
             }
-            let _ = std::fs::write(dir.join("trace.jsonl"), &buf);
+            artifacts::write(&dir.join("trace.jsonl"), &buf).expect("failed to write trace");
         }
 
         dir
@@ -876,7 +886,7 @@ fn check_f64_bounds(
 
 fn write_json(path: &std::path::Path, value: &impl serde::Serialize) {
     let json = serde_json::to_string_pretty(value).expect("failed to serialize artifact");
-    std::fs::write(path, json).expect("failed to write artifact");
+    artifacts::write(path, json).expect("failed to write JSON artifact");
 }
 
 // ---------------------------------------------------------------------------
@@ -959,7 +969,6 @@ mod tests {
         let mut run = HarnessRun::from_state(SimSeed(8_005), "medium_planted", state)
             .with_artifact_label("recorded_failure");
         let artifact_dir = run.artifact_dir();
-        let _ = std::fs::remove_dir_all(&artifact_dir);
 
         run.record_failure("capacity_check", "expected higher nitrifier capacity");
 
@@ -980,7 +989,6 @@ mod tests {
         let mut run = HarnessRun::from_state(SimSeed(8_006), "medium_planted", state)
             .with_artifact_label("summary_capture");
         let artifact_dir = run.artifact_dir();
-        let _ = std::fs::remove_dir_all(&artifact_dir);
 
         run.enable_instrumentation();
         run.checkpoint("initial");

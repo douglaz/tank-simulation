@@ -61,3 +61,11 @@ proxy ignores those differences, particularly plant uptake and inoculation.
   predicted weeks 1–6 nitrite, and the existing validation and calibration
   guards. Otherwise retain M6. No second selection using tank 3.
   These dependent samples from one study support descriptive errors only.
+
+## 2026-12-22 sampling validation amendment
+
+The start-up prediction and report commands now require every elapsed
+sampling offset in the table above, including minute zero. The original
+window check could accept a missing or shifted sample. This enforces the
+existing split and timing. The observations, grid and acceptance rule
+are unchanged. No new selection or fitting was performed.

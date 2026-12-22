@@ -7,8 +7,8 @@
 //! Run all:    `cargo test --test calibration_report`
 //! Verbose:    `TANK_E2E_VERBOSE=1 cargo test --test calibration_report -- --nocapture`
 
-use std::time::{SystemTime, UNIX_EPOCH};
-
+#[path = "../src/test_support.rs"]
+mod test_support;
 use tank_core::{SimSeed, TankSnapshot, TankState};
 use tank_harness::calibration::{
     check_classified, CalibrationReport, CalibrationRun, CheckStatus, ComparisonReport,
@@ -100,16 +100,12 @@ fn test_report_machine_readable() -> Result<(), Box<dyn std::error::Error>> {
         "generated_at should be ISO-8601 format"
     );
 
-    let bundle_dir = std::env::temp_dir().join(format!(
-        "tank_harness_report_bundle_{}",
-        SystemTime::now().duration_since(UNIX_EPOCH)?.as_nanos()
-    ));
-    let artifacts = report.write_bundle(&bundle_dir)?;
+    let directory = test_support::fixture_dir_in(std::env::temp_dir());
+    let artifacts = report.write_bundle(directory.path())?;
     assert!(artifacts.report_json.exists());
     assert!(artifacts.summary_txt.exists());
     let summary = std::fs::read_to_string(&artifacts.summary_txt)?;
     assert!(summary.contains("CALIBRATION REPORT"));
-    let _ = std::fs::remove_dir_all(bundle_dir);
 
     Ok(())
 }
@@ -128,7 +124,6 @@ fn test_report_includes_artifact_paths() -> Result<(), Box<dyn std::error::Error
     let run = HarnessRun::from_state(SimSeed(9003), "medium_planted", state)
         .with_artifact_label("artifact_paths");
     let artifact_dir = run.artifact_dir();
-    let _ = std::fs::remove_dir_all(&artifact_dir);
 
     let mut cal = CalibrationRun::new(run, "test_params");
     cal.enable_instrumentation();
@@ -173,7 +168,6 @@ fn test_finish_propagates_shared_harness_failures() -> Result<(), Box<dyn std::e
     let run = HarnessRun::new(SimSeed(9004), "medium_planted")?
         .with_artifact_label("shared_harness_failures");
     let artifact_dir = run.artifact_dir();
-    let _ = std::fs::remove_dir_all(&artifact_dir);
 
     let mut cal = CalibrationRun::new(run, "test_params");
     cal.step_hours(24)?;
@@ -443,14 +437,10 @@ fn test_full_calibration_workflow() -> Result<(), Box<dyn std::error::Error>> {
     let parsed: CalibrationReport = serde_json::from_str(&json)?;
     assert_eq!(parsed.scenarios.len(), validation_scenarios().len());
 
-    let bundle_dir = std::env::temp_dir().join(format!(
-        "tank_harness_calibration_workflow_{}",
-        SystemTime::now().duration_since(UNIX_EPOCH)?.as_nanos()
-    ));
-    let artifacts = report.write_bundle(&bundle_dir)?;
+    let directory = test_support::fixture_dir_in(std::env::temp_dir());
+    let artifacts = report.write_bundle(directory.path())?;
     assert!(artifacts.report_json.exists());
     assert!(artifacts.summary_txt.exists());
-    let _ = std::fs::remove_dir_all(bundle_dir);
 
     // CI viability: < 60 seconds.
     let elapsed = start.elapsed();
@@ -464,9 +454,8 @@ fn test_full_calibration_workflow() -> Result<(), Box<dyn std::error::Error>> {
 
 #[test]
 fn calibration_compares_to_the_previous_bundle_in_the_output_directory() {
-    let output_dir =
-        std::env::temp_dir().join(format!("tank-calibration-overwrite-{}", std::process::id()));
-    std::fs::create_dir_all(&output_dir).unwrap();
+    let directory = test_support::fixture_dir_in(std::env::temp_dir());
+    let output_dir = directory.path();
     let previous_path = output_dir.join("calibration_report.json");
     let mut previous: CalibrationReport = serde_json::from_str(include_str!(
         "../../../docs/traces/v0.7_phase_b/final/calibration_report.json"
@@ -481,7 +470,7 @@ fn calibration_compares_to_the_previous_bundle_in_the_output_directory() {
     std::fs::write(&previous_path, serde_json::to_vec(&previous).unwrap()).unwrap();
     let run = std::process::Command::new(env!("CARGO_BIN_EXE_calibration_report"))
         .arg("--output-dir")
-        .arg(&output_dir)
+        .arg(output_dir)
         .arg("--compare-to")
         .arg(&previous_path)
         .output()
@@ -495,7 +484,6 @@ fn calibration_compares_to_the_previous_bundle_in_the_output_directory() {
         &std::fs::read(output_dir.join("calibration_comparison.json")).unwrap(),
     )
     .unwrap();
-    std::fs::remove_dir_all(output_dir).unwrap();
     assert_eq!(comparison.before_parameter_set, "previous");
     assert_eq!(comparison.changes.len(), 1);
     assert_eq!(comparison.changes[0].before, CheckStatus::Fail);

@@ -52,6 +52,25 @@ fn nano_neglect_artifacts_on_violation() -> Result<(), Box<dyn std::error::Error
     run.assert_envelope("post_neglect", &strict_envelope);
 
     let artifact_dir = run.artifact_dir();
+    // The bundle name is stable within the selected root.
+    assert!(artifact_dir.ends_with("nano_cycle_nano_cycle_neglect_seed77"));
+    let root = artifact_dir.parent().unwrap();
+    if let Some(configured_root) = std::env::var_os(ARTIFACT_ROOT_ENV) {
+        assert_eq!(root, std::path::Path::new(&configured_root));
+    } else {
+        assert!(root
+            .file_name()
+            .unwrap()
+            .to_string_lossy()
+            .starts_with("tank-harness-"));
+        let metadata = root.symlink_metadata()?;
+        assert!(metadata.is_dir());
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            assert_eq!(metadata.permissions().mode() & 0o777, 0o700);
+        }
+    }
     let result = run.finish();
 
     // We expect failures from the strict envelope
@@ -113,13 +132,6 @@ fn nano_neglect_artifacts_on_violation() -> Result<(), Box<dyn std::error::Error
         tick["tick_index"].is_number(),
         "trace line should have tick_index"
     );
-
-    // Deterministic path check: same seed+scenario = same path
-    let root = std::env::var_os(ARTIFACT_ROOT_ENV)
-        .map(std::path::PathBuf::from)
-        .unwrap_or_else(|| std::env::temp_dir().join("tank_harness"));
-    let expected_dir = root.join("nano_cycle_nano_cycle_neglect_seed77");
-    assert_eq!(artifact_dir, expected_dir);
 
     // Clean up artifacts
     let _ = std::fs::remove_dir_all(&artifact_dir);
