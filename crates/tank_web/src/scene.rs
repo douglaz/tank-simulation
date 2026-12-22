@@ -518,7 +518,8 @@ pub struct ShrimpSpot {
     pub range: f32,
     pub speed: f32,
     pub phase: f32,
-    /// Height above the substrate as a fraction of the water depth.
+    /// How far up a stem plant it perches, as a share of the stem's
+    /// height; 0 walks the substrate.
     pub lift: f32,
 }
 

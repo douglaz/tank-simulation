@@ -263,11 +263,22 @@ impl View<'_> {
         } else {
             ([34, 70, 104], [16, 40, 66])
         };
-        let shade = |color: [u8; 3]| rgb(color.map(|c| (f32::from(c) * brightness) as u8));
+        // Algae film on the glass tints the whole water body. Each layer
+        // over the full drawing costs a fill on every repaint, so the tint
+        // goes into the water's own colours.
+        let algae = self.scene.glass_algae;
+        let green = Color32::from_rgb(70, 130, 40);
+        let shade = |color: [u8; 3]| {
+            rgb(color.map(|c| (f32::from(c) * brightness) as u8)).lerp_to_gamma(green, 0.3 * algae)
+        };
+        let air = Rect::from_min_max(
+            self.glass.left_top(),
+            pos2(self.glass.right(), self.water.top()),
+        );
         self.painter
-            .rect_filled(self.glass, 0.0, Color32::from_rgb(24, 36, 42));
+            .rect_filled(air, 0.0, Color32::from_rgb(24, 36, 42));
         let mut mesh = Mesh::default();
-        for (y, color) in [(self.water.top(), top), (self.water.bottom(), bottom)] {
+        for (y, color) in [(self.water.top(), top), (self.floor, bottom)] {
             mesh.colored_vertex(pos2(self.water.left(), y), shade(color));
             mesh.colored_vertex(pos2(self.water.right(), y), shade(color));
         }
@@ -292,12 +303,7 @@ impl View<'_> {
                 ));
             }
         }
-        // Algae film on the glass.
-        let algae = self.scene.glass_algae;
         if algae > 0.0 {
-            let green = Color32::from_rgb(70, 130, 40);
-            self.painter
-                .rect_filled(self.water, 0.0, green.gamma_multiply(0.3 * algae));
             // Thicker towards the side panes, fading into the water.
             let edge = green.gamma_multiply(0.2 + 0.5 * algae);
             let reach = self.glass.width() * (0.04 + 0.1 * algae);
@@ -313,7 +319,7 @@ impl View<'_> {
                         Color32::TRANSPARENT
                     };
                     mesh.colored_vertex(pos2(x, self.water.top()), color);
-                    mesh.colored_vertex(pos2(x, self.water.bottom()), color);
+                    mesh.colored_vertex(pos2(x, self.floor), color);
                 }
                 mesh.add_triangle(0, 1, 2);
                 mesh.add_triangle(1, 2, 3);
@@ -408,10 +414,19 @@ impl View<'_> {
             let at = point(i);
             let side = if i % 2 == 0 { 1.0 } else { -1.0 };
             let center = pos2(at.x + side * leaf * 0.7, at.y + leaf * 0.15);
-            self.painter.add(Shape::ellipse_filled(
-                center,
-                vec2(leaf * 0.75, leaf * 0.3),
+            // A six-sided leaf tessellates to a fraction of an ellipse's vertices.
+            let (long, wide) = (leaf * 0.75, leaf * 0.3);
+            self.painter.add(Shape::convex_polygon(
+                vec![
+                    center + vec2(-long, 0.0),
+                    center + vec2(-long * 0.3, -wide),
+                    center + vec2(long * 0.3, -wide),
+                    center + vec2(long, 0.0),
+                    center + vec2(long * 0.3, wide),
+                    center + vec2(-long * 0.3, wide),
+                ],
                 color,
+                Stroke::NONE,
             ));
         }
     }
@@ -648,12 +663,13 @@ impl View<'_> {
 
     fn haze(&self) {
         let murk = self.scene.murk;
-        if murk <= 0.0 {
+        let color = rgb(self.scene.murk_rgb);
+        let veil = color.gamma_multiply(0.75 * murk);
+        // Skip a veil too faint to change a pixel: it would still cost a fill.
+        if veil.a() == 0 {
             return;
         }
-        let color = rgb(self.scene.murk_rgb);
-        self.painter
-            .rect_filled(self.column(), 0.0, color.gamma_multiply(0.75 * murk));
+        self.painter.rect_filled(self.column(), 0.0, veil);
         let count = (murk * scene::MAX_PARTICLES as f32).round() as usize;
         for particle in self.layout.particles.iter().take(count) {
             let drift = (self.t * 0.02 + particle[2]).fract();
