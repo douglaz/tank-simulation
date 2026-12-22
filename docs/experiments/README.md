@@ -13,6 +13,9 @@ the [shipped manifests](../../experiments).
 | Filter area and flow, shrimp stock and feed | [biofilter-cycling.toml](../../experiments/biofilter-cycling.toml) | [Biofilter cycling](biofilter-cycling.md) |
 | Water change interval and percentage | [husbandry.toml](../../experiments/husbandry.toml) | [Husbandry](husbandry.md) |
 | One-at-a-time process parameter changes | [sensitivity.toml](../../experiments/sensitivity.toml) | [Sensitivity](sensitivity.md) |
+| Guild-differentiated free CO₂ vs bicarbonate plant carbon use (M9) | [plant-carbon-guilds.toml](../../experiments/plant-carbon-guilds.toml) | [Plant carbon guilds](plant-carbon-guilds.md) |
+| Shrimp acute osmotic shock and ionic acclimation (M9) | [osmotic-acclimation.toml](../../experiments/osmotic-acclimation.toml) | [Osmotic acclimation](osmotic-acclimation.md) |
+| Active substrate CEC ammonium exchange and aquasoil leaching (M9) | [aquasoil-leaching.toml](../../experiments/aquasoil-leaching.toml) | [Aquasoil leaching](aquasoil-leaching.md) |
 
 ## Reading the shipped sensitivity study
 

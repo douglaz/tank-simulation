@@ -9,7 +9,7 @@ flux balance. The [unit contract](UNITS.md) defines the names and conversions.
 | Store | Quantity |
 |---|---|
 | Water | TAN, nitrite, nitrate and DON as mg N; DOC and DIC as mg C; phosphate as mg P; dissolved oxygen as mg O₂ |
-| Substrate | Layer nutrient stores in mg N and mg P |
+| Substrate | Layer nutrient stores in mg N and mg P, plus finite exchangeable NH₄⁺ (`exchangeable_ammonia_mg_n_total`) in mg N |
 | Organic particles and reserves | `OrganicMass { n_mg, c_mg, p_mg }` in coarse feed, fine detritus, each shrimp-stage reserve and microfauna reserve |
 | Producers | Plant guilds, suspended algae and attached periphyton use tissue composition per biomass gram |
 | Microbes | Decomposer, AOB, NOB and comammox biomass use guild composition per modeled biomass gram. Habitat subdivisions contribute through their aggregate biomass. |
@@ -62,6 +62,19 @@ becomes TAN and the remaining C becomes DIC. Decay returns DOC, DON and
 phosphate directly to the water. Microfauna raise the decomposer rate via
 their population index.
 
+## 4b. Reversible substrate CEC ammonium exchange and aquasoil leaching
+
+Before each hourly nitrogen substep, reactive substrates (`ActivePlanted` and
+`CoarsePorous`) exchange NH₄⁺ reversibly between `exchangeable_ammonia_mg_n_total`
+and `water.ammonia_total_mg_n_total` toward a linear sorption equilibrium
+capped by finite site capacity (inert sand and gravel do not adsorb NH₄⁺).
+Desorption of `ΔN` mg N adds `+ΔN / 14.007` meq alkalinity and adsorption
+removes `ΔN / 14.007` meq alkalinity (proton exchange, capped by available
+alkalinity), conserving both total tank nitrogen and the closed-system
+alkalinity-inorganic-nitrogen charge balance. Fresh `active_planted` presets
+start with a finite `30 mg N` exchangeable charge that leaches and tapers to
+zero as it depletes.
+
 ## 5. Nitrifiers oxidize nitrogen and build biomass
 
 AOB oxidize TAN to nitrite, NOB oxidize nitrite to nitrate, and comammox
@@ -100,6 +113,11 @@ debit and attainable fraction.
 ## 7. Plant uptake, gas exchange and oxygen
 
 Plant growth draws N and P from water or substrate and takes C from DIC.
+Guilds differentiate inorganic carbon access (`[CO₂(aq)] + eff_guild × taper(pH) × [HCO₃⁻]`):
+`FastStem` utilizes bicarbonate much more efficiently than `RootFeedingRosette`,
+with both tapering smoothly to zero between pH 8.30 and 8.75. Hourly carbon
+uptake draws first from molecular CO₂(aq) and then from the guild's accessible
+HCO₃⁻ pool, debiting tracked DIC while conserving alkalinity (`ΔAlk = 0`).
 Growth draws the tissue ratios simultaneously and refunds unsupported
 uptake. Unused nitrogen and phosphorus return to the water or the substrate
 layer they came from. Plant loss carries the plant's composition to detritus.
