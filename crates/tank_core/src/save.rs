@@ -3,7 +3,7 @@ use serde_json::Value;
 
 use crate::{
     engine::{Engine, SimulationEngine},
-    invariants::{validate_invariants, validate_mutable_state, validate_storage_ranges},
+    invariants::{validate_configuration, validate_stored_state},
     types::{PlayerAction, SimError, TankState},
 };
 
@@ -21,8 +21,7 @@ pub struct SaveFile {
 }
 
 impl SaveFile {
-    pub fn new(mut state: TankState, queued_actions: Vec<PlayerAction>) -> Self {
-        state.refresh_habitat_registry();
+    pub fn new(state: TankState, queued_actions: Vec<PlayerAction>) -> Self {
         Self {
             schema_version: SCHEMA_VERSION,
             app_version: APP_VERSION.to_string(),
@@ -35,14 +34,8 @@ impl SaveFile {
     pub fn from_engine(engine: &Engine) -> Result<Self, SimError> {
         engine.validate_save_inputs()?;
         let state = engine.full_state();
-        validate_mutable_state(state)?;
-        validate_storage_ranges(state)?;
-        Ok(Self {
-            schema_version: SCHEMA_VERSION,
-            app_version: APP_VERSION.to_string(),
-            state: state.clone(),
-            queued_actions: engine.queued_actions(),
-        })
+        validate_stored_state(state)?;
+        Ok(Self::new(state.clone(), engine.queued_actions()))
     }
 
     pub fn to_json(&self) -> Result<String, SimError> {
@@ -65,13 +58,17 @@ impl SaveFile {
 
     /// Load pre-parsed save JSON directly into an engine.
     pub fn load_engine_value(value: Value) -> Result<Engine, SimError> {
-        let save = Self::from_value(value)?;
-        let engine = Engine::from_validated_save(save.state);
-        resume_engine(engine, save.queued_actions)
+        Self::decode(value)?.resume()
     }
 
     /// Load a save from pre-parsed JSON, such as an HTTP request body.
     pub fn from_value(value: Value) -> Result<Self, SimError> {
+        let mut save = Self::decode(value)?;
+        prepare_loaded_state(&mut save.state)?;
+        Ok(save)
+    }
+
+    fn decode(value: Value) -> Result<Self, SimError> {
         let version = value
             .get("schema_version")
             .ok_or_else(|| SimError::Deserialization("missing field `schema_version`".into()))?
@@ -94,21 +91,23 @@ impl SaveFile {
             ));
         }
 
-        let mut save: Self = serde_path_to_error::deserialize(value)
-            .map_err(|error| SimError::Deserialization(error.to_string()))?;
-        validate_invariants(&save.state)?;
-        validate_storage_ranges(&save.state)?;
-        rebuild_loaded_state(&mut save.state);
-        Ok(save)
+        serde_path_to_error::deserialize(value)
+            .map_err(|error| SimError::Deserialization(error.to_string()))
     }
 
     pub fn into_engine(self) -> Result<Engine, SimError> {
         check_schema_version(self.schema_version)?;
-        // In-memory saves can be constructed or edited by callers.
-        let mut state = self.state;
-        validate_invariants(&state)?;
-        rebuild_loaded_habitat(&mut state);
-        resume_engine(Engine::from_validated_save(state), self.queued_actions)
+        self.resume()
+    }
+
+    fn resume(mut self) -> Result<Engine, SimError> {
+        prepare_loaded_state(&mut self.state)?;
+        let mut engine = Engine::from_validated_save(self.state);
+        engine.enforce_boundary_invariants()?;
+        for action in self.queued_actions {
+            engine.apply_action(action)?;
+        }
+        Ok(engine)
     }
 }
 
@@ -116,13 +115,11 @@ fn parse_json(json: &str) -> Result<Value, SimError> {
     serde_json::from_str(json).map_err(|error| SimError::Deserialization(error.to_string()))
 }
 
-fn rebuild_loaded_state(state: &mut TankState) {
+fn prepare_loaded_state(state: &mut TankState) -> Result<(), SimError> {
+    validate_stored_state(state)?;
+    validate_configuration(state)?;
     state.animal.egg_cohorts.retain(|cohort| cohort.count > 0);
     normalize_loaded_carbonate_state(state);
-    rebuild_loaded_habitat(state);
-}
-
-fn rebuild_loaded_habitat(state: &mut TankState) {
     state.refresh_habitat_registry();
     if state
         .substrate_layers
@@ -132,17 +129,7 @@ fn rebuild_loaded_habitat(state: &mut TankState) {
         crate::systems::substrate::step_substrate_zones(state);
         state.refresh_habitat_registry();
     }
-}
-
-fn resume_engine(
-    mut engine: Engine,
-    queued_actions: Vec<PlayerAction>,
-) -> Result<Engine, SimError> {
-    engine.enforce_boundary_invariants()?;
-    for action in queued_actions {
-        engine.apply_action(action)?;
-    }
-    Ok(engine)
+    Ok(())
 }
 
 fn check_schema_version(version: u32) -> Result<(), SimError> {

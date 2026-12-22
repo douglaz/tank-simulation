@@ -1,8 +1,8 @@
 use std::collections::BTreeMap;
 use tank_core::systems::chemistry::solve_carbonate_equilibrium;
 use tank_core::{
-    compute_habitat_registry, Engine, MicrobeState, PlayerAction, ProcessParams, SaveFile,
-    SimError, SimSeed, SimulationEngine, SourceWaterProfile, TankState, APP_VERSION,
+    compute_habitat_registry, Engine, HabitatKind, MicrobeState, PlayerAction, ProcessParams,
+    SaveFile, SimError, SimSeed, SimulationEngine, SourceWaterProfile, TankState, APP_VERSION,
     SCHEMA_VERSION,
 };
 
@@ -36,16 +36,39 @@ fn new_engine_save_loads_before_first_hour() -> Result<(), SimError> {
 
 #[test]
 fn engine_save_rejects_inputs_that_cannot_resume() {
-    let state = TankState::new(SimSeed(42));
     let actions = vec![
         PlayerAction::RemoveShrimp { count: 25 },
         PlayerAction::AddShrimp { count: 25 },
     ];
-    let engine = Engine::from_parts(state.clone(), actions);
+    let engine = Engine::from_parts(TankState::new(SimSeed(42)), actions);
     assert!(matches!(
         SaveFile::from_engine(&engine),
         Err(SimError::ShrimpRemovalExceedsAvailable { .. })
     ));
+}
+
+#[test]
+fn in_memory_save_rejects_invalid_clogging_before_redistributing_biomass() {
+    let mut state = TankState::new(SimSeed(42));
+    state.filter_state.clogging_index = -2.0;
+    state.hardware.filter.flow_lph = 0.0;
+    state.hardware.filter.media_area_cm2 = 3e-16;
+    state.microbe.decomposer_biomass_g = 1e6;
+    state.microbe.decomposer_by_habitat = BTreeMap::from([
+        (HabitatKind::FilterMedia, 999_993.0),
+        (HabitatKind::GlassHardscape, 7.0),
+    ]);
+    let save = SaveFile::new(state, vec![]);
+    let json = save.to_json().unwrap();
+    let error = SaveFile::load_engine_json(&json).err().unwrap();
+    assert!(matches!(
+        error,
+        SimError::InvariantViolation {
+            field: "filter_state.clogging_index",
+            value: -2.0,
+        }
+    ));
+    assert_eq!(save.into_engine().err().unwrap(), error);
 }
 
 #[test]
