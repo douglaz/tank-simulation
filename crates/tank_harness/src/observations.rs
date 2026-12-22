@@ -183,7 +183,8 @@ impl Observations {
     /// Nitrogen species use mg N/L. Other variables retain their declared units.
     pub fn reading(&self, index: usize, variable: Variable) -> Option<Reading> {
         let reading = *self.samples.get(index)?.values.get(&variable)?;
-        let convert = |value| match self.units[&variable] {
+        let unit = self.units.get(&variable)?;
+        let convert = |value| match unit {
             Unit::UgNitrogen => value / 1000.0,
             _ => value,
         };
