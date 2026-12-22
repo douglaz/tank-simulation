@@ -17,8 +17,9 @@ fn run() -> Result<(), Box<dyn Error>> {
             let data = tank_harness::observations::Observations::load(Path::new(path))?;
             format!("{} samples\n", data.samples().len())
         }
-        [command, directory] if command == "predict" => {
-            let predictions = evaluation::predict(Path::new(directory))?;
+        [command, directory, revision] if command == "predict" => {
+            let revision = revision.to_str().ok_or("engine revision must be UTF-8")?;
+            let predictions = evaluation::predict(Path::new(directory), revision)?;
             serde_json::to_string_pretty(&predictions)? + "\n"
         }
         [command, directory, historical] if command == "report" => {
@@ -26,7 +27,7 @@ fn run() -> Result<(), Box<dyn Error>> {
             evaluation::report(Path::new(directory), &historical)?
         }
         _ => return Err(
-            "usage: tank_observations check FILE | predict OBS_DIR | report OBS_DIR PRE_M5_JSON"
+            "usage: tank_observations check FILE | predict OBS_DIR ENGINE_REVISION | report OBS_DIR PRE_M5_JSON"
                 .into(),
         ),
     };

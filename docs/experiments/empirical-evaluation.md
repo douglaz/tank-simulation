@@ -18,6 +18,9 @@ and pH provide context. DO is absent from the automatic series.
 
 ## Alignment and metrics
 
+The rules below record the original freeze. The dated amendment supersedes
+the aquarium timing and clarifies how the source's nondetects are applied.
+
 - Advance from the first sample. The aquarium's first weekly sample is
   nominally seven days after the post-fish sample, followed by seven-day
   intervals. Convert reported nitrogen concentrations from µg N/L to mg N/L.
@@ -73,3 +76,22 @@ composition are unavailable and the engine has no acid-dosing action.
 The comparison covers a passive well-mixed proxy with surface exchange.
 It cannot represent the adult goldfish's gas demand, separate recirculation
 compartments, or changes in oxygen transfer through the plumbing.
+
+## 2026-12-22 amendment
+
+After the first results, review identified a factual correction to the
+aquarium timeline. Use the Aquarium 3 sampling dates in Michelle Marie
+McKnight (2025), *Microbial ecology of nitrification in engineered water
+treatment systems*, University of Waterloo, [Table 3.2, p. 85](https://dspacemainprd01.lib.uwaterloo.ca/server/api/core/bitstreams/cc4b164d-1df0-4496-abba-81c28a9109b6/content#page=105).
+The post-fish sample was on September 9 and week 1 was on September 17,
+eight days later. The remaining dates are seven days apart through
+December 3 (day 85). Sampling hours are unavailable. Assume a common
+hour of day and count each calendar day as 24 hours, ignoring clock changes.
+
+The [article's Results](https://academic.oup.com/ismecommun/article/5/1/ycaf212/8323200)
+classify earlier Aquarium 3 nitrite readings as undetectable until week 7
+despite small above-zero marks in Figure 1 at weeks 2–5. Apply the original
+nondetect exclusion to those marks. Use the assumed post-fish zero for
+initialization only. The single numeric held-out nitrite reading yields
+a concentration error and leaves sampled peak timing and direction
+agreement undefined. No parameter or timing offset was fitted.

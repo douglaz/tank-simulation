@@ -186,6 +186,10 @@ mod tests {
 
     #[test]
     fn rejects_bad_measurements_and_time_order() {
+        let path = std::env::temp_dir().join(format!(
+            "tank-observations-invalid-{}.toml",
+            std::process::id()
+        ));
         for (old, new, error) in [
             ("ug N/L", "mg/L", "incompatible unit"),
             ("minute = 0", "minute = 1", "sample 1"),
@@ -204,18 +208,18 @@ mod tests {
                 "version = 2",
                 "unsupported observation version",
             ),
+            ("ug N/L", "ppm", "unknown variant"),
+            ("minute = 30", "minute = -1", "u32"),
+            ("minute = 30", "hour = 1", "unknown field"),
         ] {
-            let data: Observations = toml::from_str(&VALID.replace(old, new)).unwrap();
-            assert!(data.validate().unwrap_err().contains(error), "{new}");
-        }
-        for (old, new) in [
-            ("ug N/L", "ppm"),
-            ("minute = 30", "minute = -1"),
-            ("minute = 30", "hour = 1"),
-        ] {
+            fs::write(&path, VALID.replace(old, new)).unwrap();
+            let result = Observations::load(&path);
+            fs::remove_file(&path).unwrap();
+            let err = result.unwrap_err();
+            assert_eq!(err.kind(), io::ErrorKind::InvalidData);
             assert!(
-                toml::from_str::<Observations>(&VALID.replace(old, new)).is_err(),
-                "{new}"
+                err.to_string().contains(error),
+                "{new}: expected {error}, got {err}"
             );
         }
     }

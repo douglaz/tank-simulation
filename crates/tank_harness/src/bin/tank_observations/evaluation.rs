@@ -11,6 +11,7 @@ use tank_harness::{
 
 const SEED: SimSeed = SimSeed(6001);
 const PRE_M5: &str = "8c78f4a5da5b31d9c06201b6f0e698280012e001";
+const INITIAL_AQUARIUM_NITRITE_MG_N_L: f64 = 0.0;
 const CASES: [Case; 2] = [Case::Aquarium, Case::Ras];
 
 #[derive(Clone, Copy)]
@@ -40,12 +41,17 @@ impl Metric {
 
 #[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
-pub(super) struct Row {
+struct Row {
     minute: u32,
     values: Vec<f64>,
 }
 
-type Predictions = BTreeMap<String, Vec<Row>>;
+#[derive(Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct Predictions {
+    engine_revision: String,
+    cases: BTreeMap<String, Vec<Row>>,
+}
 
 impl Case {
     fn id(self) -> &'static str {
@@ -87,7 +93,8 @@ impl Case {
     fn load(self, directory: &Path) -> Result<Observations, Box<dyn Error>> {
         let data = Observations::load(&directory.join(format!("{}.toml", self.id())))?;
         let limit = match self {
-            Self::Aquarium => 12 * 7 * 24 * 60,
+            // Aquarium 3 spans 85 calendar days in McKnight thesis Table 3.2.
+            Self::Aquarium => 85 * 24 * 60,
             Self::Ras => 48 * 60,
         };
         if data
@@ -101,6 +108,11 @@ impl Case {
     }
 
     fn initial(self, data: &Observations, variable: Variable) -> Result<f64, Box<dyn Error>> {
+        if matches!(self, Self::Aquarium) && variable == Variable::Nitrite {
+            return Ok(data
+                .value(0, variable)
+                .unwrap_or(INITIAL_AQUARIUM_NITRITE_MG_N_L));
+        }
         data.value(0, variable)
             .ok_or_else(|| format!("{} minute zero requires {variable:?}", self.id()).into())
     }
@@ -192,30 +204,54 @@ fn aligned_hour(minute: u32) -> u32 {
     minute / 60 + u32::from(minute % 60 >= 30)
 }
 
-pub(super) fn predict(directory: &Path) -> Result<Predictions, Box<dyn Error>> {
-    CASES
+pub(super) fn predict(
+    directory: &Path,
+    engine_revision: &str,
+) -> Result<Predictions, Box<dyn Error>> {
+    if engine_revision.len() != 40
+        || !engine_revision
+            .bytes()
+            .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
+    {
+        return Err("engine revision must be a full lowercase Git commit ID".into());
+    }
+    let cases = CASES
         .into_iter()
         .map(|case| Ok((case.id().into(), case.predict(&case.load(directory)?)?)))
-        .collect()
+        .collect::<Result<_, Box<dyn Error>>>()?;
+    Ok(Predictions {
+        engine_revision: engine_revision.into(),
+        cases,
+    })
 }
 
 pub(super) fn report(directory: &Path, historical: &Predictions) -> Result<String, Box<dyn Error>> {
+    if historical.engine_revision != PRE_M5 {
+        return Err(format!(
+            "expected pre-M5 engine revision {PRE_M5}, got {}",
+            historical.engine_revision
+        )
+        .into());
+    }
     let mut output = format!(
         "# Empirical comparison\n\n\
          [Frozen evaluation](empirical-evaluation.md) · [Sources and licenses](../../data/observations/README.md)\n\n\
-         The stock engine, pre-M5 revision `{PRE_M5}` and persistence start from the same\n\
-         scored measurements. Seed {}. Persistence repeats the initial value.\n\n\
+         The stock engine, pre-M5 revision `{PRE_M5}` and persistence share the initial\n\
+         conditions. The first sample is used for initialization and excluded from scoring.\n\
+         Seed {}. Persistence repeats the initial value.\n\n\
          Aquarium concentrations are digitized estimates. Technical triplicate SD was plotted\n\
          by the authors (about ±3 mg N/L for nitrate at week 11). Weekly sampling limits\n\
          peak timing. RAS DO is colorimetric with unreported concentration accuracy, ±2 min\n\
          sample timing and up to 30 min engine alignment. Error statistics describe these\n\
-         individual tanks under the documented proxies.\n",
+         individual tanks under the documented proxies. A dash marks a missing numeric observation\n\
+         or undefined peak timing.\n",
         SEED.0,
     );
     for case in CASES {
         let data = case.load(directory)?;
         let current = case.predict(&data)?;
         let previous = historical
+            .cases
             .get(case.id())
             .ok_or_else(|| format!("historical predictions missing {}", case.id()))?;
         if previous.len() != current.len()
@@ -239,6 +275,14 @@ pub(super) fn report(directory: &Path, historical: &Predictions) -> Result<Strin
             Case::Ras => "Ortega Fernández et al. (2026), goldfish RAS",
         };
         writeln!(output, "\n## {title}")?;
+        if matches!(case, Case::Aquarium) && data.value(0, Variable::Nitrite).is_none() {
+            writeln!(
+                output,
+                "\nThe models use an assumed initial nitrite of \
+                 {INITIAL_AQUARIUM_NITRITE_MG_N_L:.0} mg N/L because the post-fish reading \
+                 has no numeric measurement."
+            )?;
+        }
         for (channel, metric) in case.metrics().iter().enumerate() {
             let initial = case.initial(&data, metric.variable)?;
             let points: Vec<_> = current
@@ -387,6 +431,23 @@ mod tests {
             Some(60)
         );
         assert_eq!(peak([(0, 4.0), (60, 4.0)].into_iter()), None);
+        assert_eq!(peak([(60, 0.39)].into_iter()), None);
+    }
+
+    #[test]
+    fn report_rejects_predictions_from_a_different_engine_revision() {
+        let historical = Predictions {
+            engine_revision: "0000000000000000000000000000000000000001".into(),
+            cases: BTreeMap::new(),
+        };
+        let error = report(Path::new("."), &historical).unwrap_err().to_string();
+        assert_eq!(
+            error,
+            format!(
+                "expected pre-M5 engine revision {PRE_M5}, got {}",
+                historical.engine_revision
+            )
+        );
     }
 
     #[test]

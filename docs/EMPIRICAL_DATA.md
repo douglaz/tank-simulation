@@ -9,15 +9,16 @@ and [generated results](experiments/empirical-comparison.md).
 
 | Condition and series | Variable | Engine MAE | Pre-M5 MAE | Persistence MAE |
 |---|---|---:|---:|---:|
-| McKnight aquarium 3, 24 °C, weeks 1–12 | TAN, mg N/L | 0.701 | 0.707 | 0.626 |
-| Same aquarium and window | Nitrite, mg N/L | 1.597 | 1.610 | 0.116 |
-| Same aquarium and window | Nitrate, mg N/L | 2.946 | 2.957 | 3.650 |
+| McKnight aquarium 3, 24 °C, weeks 1–12 | TAN, mg N/L | 0.709 | 0.715 | 0.626 |
+| Same aquarium, week 7 only | Nitrite, mg N/L | 0.302 | 0.309 | 0.390 |
+| Same aquarium, weeks 1–12 | Nitrate, mg N/L | 3.104 | 3.114 | 3.650 |
 | Ortega Fernández goldfish RAS, first 38.5 h of manual experiment observations | DO, mg/L | 2.517 | 2.509 | 2.382 |
 
-Under the specified feed proxy, the engine put the sampled TAN and nitrite
-peaks two weeks early. It overestimated nitrite by 1.493 mg N/L on average
-across the five scored readings. It followed the long-term rise in nitrate
-and overshot the final observation by 8.170 mg N/L. The RAS proxy settled
+Under the specified feed proxy, the engine put the sampled TAN peak two
+weeks early. It predicted 0.088 mg N/L nitrite at week 7, the only scored
+nitrite observation (0.390 mg N/L). Sampled nitrite peak timing is undefined.
+The engine followed the long-term rise in nitrate and overshot the final
+observation by 8.352 mg N/L. The RAS proxy settled
 near 8 mg/L while measurements ranged from 4.3 to 13.1 mg/L. Neither engine
 matched any of the eight scored DO changes in direction at 0.1 mg/L
 resolution. Differences between engine versions were small compared with
@@ -30,7 +31,7 @@ planted-tank oxygen swings or carbonate dynamics. No parameter was fitted.
 
 ### Freshwater aquarium start-up and nitrification
 
-Michelle M. McKnight, Natasha Szabolcs, Alyssa K. Graham, and Josh D.
+Michelle M. McKnight, Natasha Szabolcs, Alyssa Graham, and Josh D.
 Neufeld (2025). *Microbial community succession of home aquarium biofilters
 associated with early establishment of comammox Nitrospira*. ISME
 Communications 5(1), ycaf212. [DOI 10.1093/ismeco/ycaf212](https://doi.org/10.1093/ismeco/ycaf212).
@@ -40,7 +41,8 @@ Communications 5(1), ycaf212. [DOI 10.1093/ismeco/ycaf212](https://doi.org/10.10
   TAN used a modified ortho-phthalaldehyde assay, and nitrite and nitrate
   used Griess-based methods. Figure 1 shows technical triplicate means and
   standard deviations. The chemistry series was available as a figure.
-  Near-floor and obscured points and digitization resolution are listed in
+  Sampling dates come from McKnight's thesis, Table 3.2. Nondetects,
+  sample timing assumptions and digitization resolution are listed in
   the [dataset notes](../data/observations/README.md#mcknight-aquarium-3toml).
 - Three nominal 20 US gal tanks used municipal freshwater with AquaClear 30
   filters and LED lids. Exact geometry, operating volume and salinity were
@@ -156,7 +158,8 @@ repo=$(pwd)
 scratch=$(mktemp -d)
 old="$scratch/pre-m5"
 mkdir "$old"
-git archive 8c78f4a5da5b31d9c06201b6f0e698280012e001 | tar -x -C "$old"
+revision=$(git rev-parse 8c78f4a5da5b31d9c06201b6f0e698280012e001^{commit})
+git archive "$revision" | tar -x -C "$old"
 cp crates/tank_harness/src/observations.rs "$old/crates/tank_harness/src/"
 cp -R crates/tank_harness/src/bin/tank_observations \
   crates/tank_harness/src/bin/tank_observations.rs "$old/crates/tank_harness/src/bin/"
@@ -164,12 +167,16 @@ printf '\npub mod observations;\n' >> "$old/crates/tank_harness/src/lib.rs"
 (
   cd "$old"
   nix develop -c cargo run --release --locked -p tank_harness --bin tank_observations -- \
-    predict "$repo/data/observations"
+    predict "$repo/data/observations" "$revision"
 ) > "$scratch/pre-m5.json"
 nix develop -c cargo run --release --locked -p tank_harness --bin tank_observations -- \
   report data/observations "$scratch/pre-m5.json" > "$scratch/empirical-comparison.md"
 cmp docs/experiments/empirical-comparison.md "$scratch/empirical-comparison.md"
 ```
+
+`predict` records the supplied full engine commit ID in its JSON. Use the
+commit from which the engine was built. `report` checks that ID against the
+frozen pre-M5 revision and verifies the sampling grid and channels.
 
 For new, passively collected evidence, follow the
 [observation protocol](OBSERVATION_PROTOCOL.md).
