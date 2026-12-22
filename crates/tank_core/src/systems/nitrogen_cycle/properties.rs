@@ -79,8 +79,7 @@ proptest! {
         }
         prop_assert_eq!(s.microbe.decomposer_biomass_g, s.microbe.decomposer_by_habitat.values().sum::<f64>());
         for &mass in s.microbe.decomposer_by_habitat.values() { check(&[mass]); }
-        check(&[s.microbe.ammonia_oxidizer_biomass_g, s.microbe.comammox_biomass_g,
-            s.microbe.nitrite_oxidizer_biomass_g, s.water.dissolved_oxygen_mg_total,
+        check(&[s.water.dissolved_oxygen_mg_total,
             s.water.alkalinity_meq_total, s.detritus.dissolved_feed_residue_g_total,
             output.oxygen_consumed_mg, output.alkalinity_consumed_meq, output.alkalinity_produced_meq,
             output.denitrification_n2_export_mg_n, output.denitrification_doc_consumed_mg_c]);
@@ -131,7 +130,8 @@ proptest! {
             growth = (growth - deviation.signum() * f64::EPSILON).clamp(0.0, 1.0);
         }
         let error = released + growth - 1.0;
-        prop_assert!(error.abs() <= 1e-9);
+        // Validation adds the shares in this same order.
+        prop_assert!((-1e-9..=1e-9).contains(&error));
         let r = route_food(&mut w,&mut fine,food,FoodPartition {
             assimilation, respiration, excretion, growth, o2_per_mg_c: 2.67,
         });

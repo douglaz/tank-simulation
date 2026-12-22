@@ -2,10 +2,19 @@
 set -eu
 cd "$(dirname "$0")"
 
-if [ "${1-}" = --clean ] && [ -e .lake ]; then
-    echo "Verified extraction requires a fresh checkout without formal/.lake" >&2
-    exit 1
-fi
+case "$#:${1-}" in
+    0:) ;;
+    1:--clean)
+        if [ -e .lake ] || [ -L .lake ]; then
+            echo "Verified extraction requires a fresh checkout without formal/.lake" >&2
+            exit 1
+        fi
+        ;;
+    *)
+        echo "Usage: $0 [--clean]" >&2
+        exit 2
+        ;;
+esac
 mkdir -p .lake
 find . -path ./.lake -prune -o -name '*.lean' -printf '%P\n' > .lake/sources
 while IFS= read -r file; do

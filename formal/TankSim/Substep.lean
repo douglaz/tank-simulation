@@ -98,13 +98,15 @@ def mineralize (s : Pools) (d : Decomposition) : Pools :=
 
 theorem mineralize_ok (s : Pools) (d : Decomposition) (hs : s.Ok) (hd : d.Valid s) :
     (mineralize s d).Ok := by
-  have hn := sub_nonneg.mpr hd.n
-  have h := hd.decay
-  refine ⟨hs.feed, hs.fine, ⟨add_nonneg (sub_nonneg.mpr hd.don) ?_,
-    add_nonneg (sub_nonneg.mpr hd.doc) ?_, add_nonneg (sub_nonneg.mpr hd.p) ?_⟩,
-    add_nonneg hs.tan hn, hs.nitrite, hs.nitrate, add_nonneg hs.dic (sub_nonneg.mpr hd.c),
-    hs.gas, sub_nonneg.mpr hd.stock, hs.aob, hs.com, hs.nob, hs.oxygen,
-    add_nonneg hs.alk (div_nonneg hn (by norm_num))⟩
+  have released := sub_nonneg.mpr hd.n
+  have decay := hd.decay
+  refine { hs with
+    water := ⟨add_nonneg (sub_nonneg.mpr hd.don) ?_,
+      add_nonneg (sub_nonneg.mpr hd.doc) ?_, add_nonneg (sub_nonneg.mpr hd.p) ?_⟩
+    tan := add_nonneg hs.tan released
+    dic := add_nonneg hs.dic (sub_nonneg.mpr hd.c)
+    decomp := sub_nonneg.mpr hd.stock
+    alk := add_nonneg hs.alk (div_nonneg released (by norm_num)) }
   all_goals simp only [nG, cG, pG]; positivity
 
 structure Rates where
@@ -134,10 +136,12 @@ theorem spend_ok (s : Pools) (source : ℝ) (r : Rates) (hs : s.Ok) (hn : 0 ≤ 
     (spend s v r).Ok ∧ 0 ≤ source - v.grow*nG - v.ox ∧ 0 ≤ v.ox ∧ 0 ≤ v.grow := by
   obtain ⟨⟨hx,hg,_,hN,hC,hP⟩,hO,hA⟩ := five_budgets _ _ _ _ _ _ r.yieldG _
     r.oxidation r.uptake hr.1 hn hs.dic hs.water.2.2 hs.oxygen hs.alk hr.2
-  exact ⟨⟨hs.feed,hs.fine,⟨hs.water.1,hs.water.2.1,sub_nonneg.mpr hP⟩,hs.tan,hs.nitrite,
-    hs.nitrate,sub_nonneg.mpr hC,hs.gas,hs.decomp,hs.aob,hs.com,hs.nob,
-    sub_nonneg.mpr hO,sub_nonneg.mpr hA⟩,
-    sub_nonneg.mpr (le_sub_iff_add_le.mpr hN),hx,hg⟩
+  exact ⟨{ hs with
+      water := ⟨hs.water.1, hs.water.2.1, sub_nonneg.mpr hP⟩
+      dic := sub_nonneg.mpr hC
+      oxygen := sub_nonneg.mpr hO
+      alk := sub_nonneg.mpr hA },
+    sub_nonneg.mpr (le_sub_iff_add_le.mpr hN), hx, hg⟩
 
 def aobStep (s : Pools) (r : Rates) : Pools :=
   let v := guild s s.tan r
