@@ -271,6 +271,26 @@ pub(crate) fn validate_state_bounds(state: &TankState) -> Result<(), SimError> {
             0.0..=100.0,
         ),
         (
+            "animal.hourly_osmotic_stress_accum",
+            animal.hourly_osmotic_stress_accum,
+            0.0..=100.0,
+        ),
+        (
+            "animal.acclimated_gh_d",
+            animal.acclimated_gh_d,
+            0.0..=1.0e32,
+        ),
+        (
+            "animal.acclimated_kh_d",
+            animal.acclimated_kh_d,
+            0.0..=1.0e32,
+        ),
+        (
+            "animal.acclimated_tds_mg_per_l",
+            animal.acclimated_tds_mg_per_l,
+            0.0..=1.0e32,
+        ),
+        (
             "stability_tracker.prev_temp_c",
             state.stability_tracker.prev_temp_c,
             TEMPERATURE_C,

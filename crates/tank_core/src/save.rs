@@ -192,10 +192,106 @@ fn migrate_schema_19_to_20(value: &mut Value) -> Result<(), SimError> {
         .entry("plant_bicarbonate_efficiency_root_rosette")
         .or_insert_with(|| Value::from(default_process.plant_bicarbonate_efficiency_root_rosette));
 
+    let default_shrimp = crate::ShrimpRuntimeParams::default();
+    if let Some(shrimp_params) = value
+        .pointer_mut("/state/shrimp_params")
+        .and_then(Value::as_object_mut)
+    {
+        for (key, val) in [
+            (
+                "osmotic_acclimation_tau_days",
+                default_shrimp.osmotic_acclimation_tau_days,
+            ),
+            (
+                "osmotic_shock_gh_scale_d",
+                default_shrimp.osmotic_shock_gh_scale_d,
+            ),
+            (
+                "osmotic_shock_kh_scale_d",
+                default_shrimp.osmotic_shock_kh_scale_d,
+            ),
+            (
+                "osmotic_shock_tds_scale_mg_per_l",
+                default_shrimp.osmotic_shock_tds_scale_mg_per_l,
+            ),
+            (
+                "osmotic_shock_deadband",
+                default_shrimp.osmotic_shock_deadband,
+            ),
+            (
+                "osmotic_stress_response_scale",
+                default_shrimp.osmotic_stress_response_scale,
+            ),
+            (
+                "osmotic_molt_risk_weight",
+                default_shrimp.osmotic_molt_risk_weight,
+            ),
+        ] {
+            shrimp_params.entry(key).or_insert_with(|| Value::from(val));
+        }
+    }
+
+    // Initialize shrimp ionic acclimation baselines from the loaded tank's
+    // current water so migrated schema 19 saves suffer no spurious osmotic
+    // shock on load.
+    let (acclimated_gh_d, acclimated_kh_d, acclimated_tds_mg_per_l) =
+        compute_water_ionic_baselines_from_json(value);
+    if let Some(animal) = value
+        .pointer_mut("/state/animal")
+        .and_then(Value::as_object_mut)
+    {
+        animal
+            .entry("hourly_osmotic_stress_accum")
+            .or_insert_with(|| Value::from(0.0));
+        animal
+            .entry("osmotic_stress_index")
+            .or_insert_with(|| Value::from(0.0));
+        animal
+            .entry("acclimated_gh_d")
+            .or_insert_with(|| Value::from(acclimated_gh_d));
+        animal
+            .entry("acclimated_kh_d")
+            .or_insert_with(|| Value::from(acclimated_kh_d));
+        animal
+            .entry("acclimated_tds_mg_per_l")
+            .or_insert_with(|| Value::from(acclimated_tds_mg_per_l));
+    }
+
     if let Some(root) = value.as_object_mut() {
         root.insert("schema_version".into(), Value::from(SCHEMA_VERSION));
     }
     Ok(())
+}
+
+fn compute_water_ionic_baselines_from_json(value: &Value) -> (f64, f64, f64) {
+    let Some(geometry) = value
+        .pointer("/state/geometry")
+        .and_then(|v| serde_json::from_value::<crate::TankGeometry>(v.clone()).ok())
+    else {
+        return (0.0, 0.0, 0.0);
+    };
+    let Some(water) = value
+        .pointer("/state/water")
+        .and_then(|v| serde_json::from_value::<crate::WaterState>(v.clone()).ok())
+    else {
+        return (0.0, 0.0, 0.0);
+    };
+    let substrate_depth_cm: f64 = value
+        .pointer("/state/substrate_layers")
+        .and_then(|v| serde_json::from_value::<Vec<crate::SubstrateLayerState>>(v.clone()).ok())
+        .map(|layers| layers.iter().map(|layer| layer.depth_cm.max(0.0)).sum())
+        .unwrap_or(0.0);
+    let volume_l = geometry
+        .water_volume_l_with_substrate_depth(substrate_depth_cm)
+        .max(0.0);
+    if !volume_l.is_finite() || volume_l <= f64::EPSILON {
+        return (0.0, 0.0, 0.0);
+    }
+    let gh = water.gh_d(volume_l);
+    let kh = water.kh_d(volume_l);
+    let tds = water.osmotic_tds_mg_per_l(volume_l);
+    let sanitize = |x: f64| if x.is_finite() && x >= 0.0 { x } else { 0.0 };
+    (sanitize(gh), sanitize(kh), sanitize(tds))
 }
 
 fn check_schema_version(version: u32) -> Result<(), SimError> {

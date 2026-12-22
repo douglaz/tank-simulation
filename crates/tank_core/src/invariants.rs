@@ -55,6 +55,7 @@ pub(crate) fn enforce_mutable_invariants(state: &mut TankState) -> Result<(), Si
     state.animal.sub_adult.condition_index = state.animal.sub_adult.condition_index.clamp(0.0, 1.0);
     state.animal.juvenile.condition_index = state.animal.juvenile.condition_index.clamp(0.0, 1.0);
     state.animal.molt_stress_index = state.animal.molt_stress_index.clamp(0.0, 1.0);
+    state.animal.osmotic_stress_index = state.animal.osmotic_stress_index.clamp(0.0, 1.0);
     state.animal.reproductive_readiness_index =
         state.animal.reproductive_readiness_index.clamp(0.0, 1.0);
     state.animal.molt_readiness = state.animal.molt_readiness.clamp(0.0, 1.0);
@@ -271,6 +272,10 @@ fn validate_storage_ranges(state: &TankState) -> Result<(), SimError> {
             state.microfauna.grazing_pressure_index,
         ),
         ("animal.molt_stress_index", state.animal.molt_stress_index),
+        (
+            "animal.osmotic_stress_index",
+            state.animal.osmotic_stress_index,
+        ),
         (
             "animal.reproductive_readiness_index",
             state.animal.reproductive_readiness_index,
@@ -878,6 +883,40 @@ pub fn validate_shrimp_runtime_params(params: &ShrimpRuntimeParams) -> Result<()
     check_unit_interval(
         "shrimp_params.instability_decay_smoothing",
         params.instability_decay_smoothing,
+    )?;
+    check_range(
+        "shrimp_params.osmotic_acclimation_tau_days",
+        params.osmotic_acclimation_tau_days,
+        0.1..=365.0,
+    )?;
+    check_range(
+        "shrimp_params.osmotic_shock_gh_scale_d",
+        params.osmotic_shock_gh_scale_d,
+        0.01..=100.0,
+    )?;
+    check_range(
+        "shrimp_params.osmotic_shock_kh_scale_d",
+        params.osmotic_shock_kh_scale_d,
+        0.01..=100.0,
+    )?;
+    check_range(
+        "shrimp_params.osmotic_shock_tds_scale_mg_per_l",
+        params.osmotic_shock_tds_scale_mg_per_l,
+        1.0..=10_000.0,
+    )?;
+    check_range(
+        "shrimp_params.osmotic_shock_deadband",
+        params.osmotic_shock_deadband,
+        0.0..=0.95,
+    )?;
+    check_range(
+        "shrimp_params.osmotic_stress_response_scale",
+        params.osmotic_stress_response_scale,
+        0.0..=10.0,
+    )?;
+    check_unit_interval(
+        "shrimp_params.osmotic_molt_risk_weight",
+        params.osmotic_molt_risk_weight,
     )?;
     check_strictly_increasing(
         "shrimp_params.juvenile_molt_interval_days",

@@ -135,10 +135,59 @@ pub(crate) fn compute_nitrite_stress_diagnostics(
     }
 }
 
-/// Accumulates NH3, nitrite, low-DO, heat, and instability stress each hour.
+/// Relative baseline floor for osmotic mismatch denominators. At low ionic
+/// strength the absolute scales (`osmotic_shock_*_scale_*`) prevent tiny
+/// fluctuations from blowing up; at high ionic strength a relative 40% shift
+/// sets the full-shock scale so moderate percentage dilution from very hard
+/// water does not score like a total remineralization shock.
+const OSMOTIC_RELATIVE_SCALE_FLOOR: f64 = 0.40;
+
+/// Normalized ionic mismatch and acute osmotic stress index for freshwater
+/// shrimp acclimated to `(acclimated_gh_d, acclimated_kh_d, acclimated_tds_mg_per_l)`.
+///
+/// Returns `(raw_mismatch, excess_above_deadband, osmotic_stress_index)`.
+/// Distinct from steady-state GH/KH suitability (Prati et al. 2026) and from
+/// daily `stability_tracker`: a sudden ionic shift into or out of the optimal
+/// GH band produces acute osmotic shock until internal acclimation catches up
+/// (Freire et al. 2008; Augusto et al. 2007).
+pub fn compute_osmotic_shock(
+    gh_d: f64,
+    kh_d: f64,
+    tds_mg_per_l: f64,
+    acclimated_gh_d: f64,
+    acclimated_kh_d: f64,
+    acclimated_tds_mg_per_l: f64,
+    params: &ShrimpRuntimeParams,
+) -> (f64, f64, f64) {
+    let gh_denom = params
+        .osmotic_shock_gh_scale_d
+        .max(OSMOTIC_RELATIVE_SCALE_FLOOR * acclimated_gh_d)
+        .max(0.01);
+    let kh_denom = params
+        .osmotic_shock_kh_scale_d
+        .max(OSMOTIC_RELATIVE_SCALE_FLOOR * acclimated_kh_d)
+        .max(0.01);
+    let tds_denom = params
+        .osmotic_shock_tds_scale_mg_per_l
+        .max(OSMOTIC_RELATIVE_SCALE_FLOOR * acclimated_tds_mg_per_l)
+        .max(1.0);
+    let gh_term = (gh_d - acclimated_gh_d).abs() / gh_denom;
+    let kh_term = (kh_d - acclimated_kh_d).abs() / kh_denom;
+    let tds_term = (tds_mg_per_l - acclimated_tds_mg_per_l).abs() / tds_denom;
+    let raw_mismatch = gh_term.max(kh_term).max(tds_term).max(0.0);
+    let deadband = params.osmotic_shock_deadband.clamp(0.0, 0.95);
+    let excess = (raw_mismatch - deadband).max(0.0);
+    let stress_index = (excess / (1.0 - deadband).max(0.05)).clamp(0.0, 1.0);
+    (raw_mismatch, excess, stress_index)
+}
+
+/// Accumulates NH3, nitrite, low-DO, heat, instability, and acute osmotic
+/// shock stress each hour, and relaxes shrimp ionic acclimation baselines
+/// exponentially toward current water.
 /// Runs after chemistry/DO updates, before hourly event emission.
 pub fn step_hourly_shrimp_stress(state: &mut TankState) {
     if state.animal.total_count() == 0 {
+        state.reseed_shrimp_acclimation();
         return;
     }
 
@@ -154,6 +203,9 @@ pub fn step_hourly_shrimp_stress(state: &mut TankState) {
     let nitrite_mg_l = chemistry.nitrite_mg_n_per_l();
     let chloride_mg_l = chemistry.chloride_mg_per_l();
     let do_mg_l = chemistry.do_mg_per_l();
+    let gh_d = chemistry.gh_d();
+    let kh_d = chemistry.kh_d();
+    let tds_mg_per_l = state.water.osmotic_tds_mg_per_l(volume_l);
     let temp = state.water.temperature_c;
 
     // NH3 stress (stronger than TAN alone once unionized ammonia clears the
@@ -190,6 +242,30 @@ pub fn step_hourly_shrimp_stress(state: &mut TankState) {
     // Instability stress from stability tracker
     state.animal.hourly_instability_stress_accum +=
         state.stability_tracker.instability_index * 0.05 / 24.0;
+
+    // Acute osmotic shock from mismatch between current water and acclimated
+    // ionic baselines, followed by exact hourly exponential relaxation.
+    let (_, osmotic_excess, osmotic_stress_index) = compute_osmotic_shock(
+        gh_d,
+        kh_d,
+        tds_mg_per_l,
+        state.animal.acclimated_gh_d,
+        state.animal.acclimated_kh_d,
+        state.animal.acclimated_tds_mg_per_l,
+        params,
+    );
+    state.animal.osmotic_stress_index = osmotic_stress_index;
+    if osmotic_excess > 0.0 {
+        state.animal.hourly_osmotic_stress_accum = (state.animal.hourly_osmotic_stress_accum
+            + osmotic_excess * params.osmotic_stress_response_scale / 24.0)
+            .min(100.0);
+    }
+    let tau_hours = params.osmotic_acclimation_tau_days.max(0.1) * 24.0;
+    let relax_alpha = -(-1.0 / tau_hours).exp_m1();
+    state.animal.acclimated_gh_d += relax_alpha * (gh_d - state.animal.acclimated_gh_d);
+    state.animal.acclimated_kh_d += relax_alpha * (kh_d - state.animal.acclimated_kh_d);
+    state.animal.acclimated_tds_mg_per_l +=
+        relax_alpha * (tds_mg_per_l - state.animal.acclimated_tds_mg_per_l);
 }
 
 // ── Daily ───────────────────────────────────────────────────────────────────
@@ -436,7 +512,8 @@ fn update_condition(state: &mut TankState) {
         + state.animal.hourly_low_do_stress_accum
         + state.animal.hourly_heat_stress_accum
         + state.animal.hourly_cold_stress_accum
-        + state.animal.hourly_instability_stress_accum;
+        + state.animal.hourly_instability_stress_accum
+        + state.animal.hourly_osmotic_stress_accum;
 
     let target = (combine_stressors(&[
         food_factor,
@@ -508,7 +585,8 @@ fn update_molt_stress(state: &mut TankState) {
 
     let hourly_pressure = state.animal.hourly_heat_stress_accum
         + state.animal.hourly_cold_stress_accum
-        + state.animal.hourly_instability_stress_accum;
+        + state.animal.hourly_instability_stress_accum
+        + state.animal.hourly_osmotic_stress_accum;
 
     // These pressure weights are sensitivity coefficients rather than a
     // normalized partition. Allowing them to sum above 1.0 lets overlapping
@@ -518,7 +596,8 @@ fn update_molt_stress(state: &mut TankState) {
         + instability_stress * params.molt_stress_pressure_instability_weight
         + condition_stress * params.molt_stress_pressure_condition_weight
         + thermal_stress * params.molt_stress_pressure_thermal_weight
-        + hourly_pressure * params.molt_stress_pressure_hourly_weight)
+        + hourly_pressure * params.molt_stress_pressure_hourly_weight
+        + state.animal.osmotic_stress_index * params.osmotic_molt_risk_weight)
         .clamp(0.0, 1.0);
 
     // Rises quickly, decays slowly
@@ -567,6 +646,9 @@ fn molt_cycle(state: &mut TankState) {
     let acute_cold = cold_stress_per_day(state.water.temperature_c, &params);
     let thermal_factor = 1.0 - acute_thermal_stress.max(acute_cold).clamp(0.0, 1.0);
     let instability_factor = (1.0 - state.stability_tracker.instability_index).clamp(0.0, 1.0);
+    let osmotic_factor = (1.0
+        - params.osmotic_molt_risk_weight * state.animal.osmotic_stress_index.clamp(0.0, 1.0))
+    .clamp(0.1, 1.0);
 
     if !cadence_frozen && state.animal.juvenile.count > 0 {
         state.animal.juvenile.molt_timer_days += 1.0;
@@ -652,9 +734,12 @@ fn molt_cycle(state: &mut TankState) {
             let condition_breakdown =
                 molt_condition_breakdown(condition_index, reserve_g, count, biomass_g, &params);
             let condition_factor = condition_breakdown.modifier;
-            let success_score =
-                (mineral_factor * condition_factor * instability_factor * thermal_factor)
-                    .clamp(0.0, 1.0);
+            let success_score = (mineral_factor
+                * condition_factor
+                * instability_factor
+                * thermal_factor
+                * osmotic_factor)
+                .clamp(0.0, 1.0);
 
             if !critical_gh_deficit && success_score >= params.molt_success_threshold {
                 successful_stage_count += 1;
@@ -1295,6 +1380,7 @@ fn compute_mortality_probabilities(state: &TankState) -> MortalityProbabilities 
         + state.animal.hourly_low_do_stress_accum
         + state.animal.hourly_heat_stress_accum
         + state.animal.hourly_cold_stress_accum
+        + state.animal.hourly_osmotic_stress_accum
         + (state.animal.molt_stress_index - state.shrimp_params.molt_stress_mortality_threshold)
             .max(0.0)
         + (0.5 - pop_condition).max(0.0);
@@ -1562,6 +1648,7 @@ fn reset_hourly_accumulators(state: &mut TankState) {
     state.animal.hourly_heat_stress_accum = 0.0;
     state.animal.hourly_cold_stress_accum = 0.0;
     state.animal.hourly_instability_stress_accum = 0.0;
+    state.animal.hourly_osmotic_stress_accum = 0.0;
     state.animal.daily_food_consumed_g = 0.0;
 }
 

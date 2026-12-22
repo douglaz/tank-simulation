@@ -275,6 +275,10 @@ fn emit_tick_snapshot(stage_trace: &mut StageTrace, state: &TankState) {
         state.animal.molt_stress_index
     ));
     stage_trace.note(format!(
+        "tick_snapshot.shrimp.osmotic_stress={:.6}",
+        state.animal.osmotic_stress_index
+    ));
+    stage_trace.note(format!(
         "tick_snapshot.shrimp.molt_readiness={:.6}",
         state.animal.molt_readiness
     ));
@@ -1285,6 +1289,7 @@ impl Engine {
                 None
             }
             PlayerAction::AddShrimp { count } => {
+                let was_empty = self.state.animal.total_count() == 0;
                 let added_count = count.min(u32::MAX - self.state.animal.adult.count);
                 self.state.detritus.fine_detritus += self.state.animal.adult.receive_entrants(
                     count,
@@ -1292,6 +1297,9 @@ impl Engine {
                     crate::types::biology::DEFAULT_STAGE_CONDITION_INDEX,
                 );
                 self.state.animal.inter_molt_timer_days = self.state.animal.adult.molt_timer_days;
+                if was_empty && added_count > 0 {
+                    self.state.reseed_shrimp_acclimation();
+                }
                 tracking_budget.then(|| {
                     BudgetDelta::organic_transfer(
                         OrganicMass::shrimp(

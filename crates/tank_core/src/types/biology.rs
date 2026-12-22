@@ -185,6 +185,20 @@ pub struct AnimalState {
     pub hourly_heat_stress_accum: f64,
     pub hourly_cold_stress_accum: f64,
     pub hourly_instability_stress_accum: f64,
+    /// Hourly acute osmotic shock accumulator, reset after daily processing.
+    pub hourly_osmotic_stress_accum: f64,
+    /// Current normalized acute osmotic stress index in [0, 1], derived hourly
+    /// from mismatch between current water and shrimp ionic acclimation state.
+    pub osmotic_stress_index: f64,
+    /// Shrimp acclimated general hardness baseline (°dGH). Relaxes exponentially
+    /// toward ambient GH over `osmotic_acclimation_tau_days`.
+    pub acclimated_gh_d: f64,
+    /// Shrimp acclimated carbonate hardness baseline (°dKH). Relaxes
+    /// exponentially toward ambient KH over `osmotic_acclimation_tau_days`.
+    pub acclimated_kh_d: f64,
+    /// Shrimp acclimated 7-ion estimated TDS baseline (mg/L). Relaxes
+    /// exponentially toward ambient estimated TDS over `osmotic_acclimation_tau_days`.
+    pub acclimated_tds_mg_per_l: f64,
     /// Daily consumed food on the shrimp-routing organic-matter basis.
     /// Periphyton source biomass is converted onto that basis before this
     /// field is recorded so satiation and reserve routing use the same units.
@@ -435,6 +449,30 @@ pub struct ShrimpRuntimeParams {
     pub instability_rise_smoothing: f64,
     /// Smoothing applied when instability is decaying.
     pub instability_decay_smoothing: f64,
+
+    // ── Osmotic shock and ionic acclimation parameters ─────────────────────
+    /// Exponential ionic acclimation time constant (days). Governs how fast
+    /// shrimp internal osmotic baselines relax toward ambient water GH, KH,
+    /// and estimated TDS after a water chemistry shift.
+    pub osmotic_acclimation_tau_days: f64,
+    /// General hardness mismatch (°dGH) corresponding to unit normalized
+    /// osmotic mismatch before deadband subtraction.
+    pub osmotic_shock_gh_scale_d: f64,
+    /// Carbonate hardness mismatch (°dKH) corresponding to unit normalized
+    /// osmotic mismatch before deadband subtraction.
+    pub osmotic_shock_kh_scale_d: f64,
+    /// Estimated 7-ion TDS mismatch (mg/L) corresponding to unit normalized
+    /// osmotic mismatch before deadband subtraction.
+    pub osmotic_shock_tds_scale_mg_per_l: f64,
+    /// Normalized ionic mismatch threshold below which routine water drift
+    /// produces zero acute osmotic shock.
+    pub osmotic_shock_deadband: f64,
+    /// Daily stress units accumulated per unit excess normalized osmotic
+    /// mismatch above `osmotic_shock_deadband`.
+    pub osmotic_stress_response_scale: f64,
+    /// Weight in [0, 1] coupling acute `osmotic_stress_index` into molt-stress
+    /// pressure and molt-success failure risk.
+    pub osmotic_molt_risk_weight: f64,
 }
 
 /// Tracks recent chemistry swings for shrimp stress calculations.
@@ -779,6 +817,11 @@ impl Default for AnimalState {
             hourly_heat_stress_accum: 0.0,
             hourly_cold_stress_accum: 0.0,
             hourly_instability_stress_accum: 0.0,
+            hourly_osmotic_stress_accum: 0.0,
+            osmotic_stress_index: 0.0,
+            acclimated_gh_d: 7.0,
+            acclimated_kh_d: 4.0,
+            acclimated_tds_mg_per_l: 150.0,
             daily_food_consumed_g: 0.0,
             spawn_progress_accum: 0.0,
             hatch_success_carry: 0.0,
@@ -881,6 +924,13 @@ impl Default for ShrimpRuntimeParams {
             instability_do_swing_mg_l: default_instability_do_swing_mg_l(),
             instability_rise_smoothing: default_instability_rise_smoothing(),
             instability_decay_smoothing: default_instability_decay_smoothing(),
+            osmotic_acclimation_tau_days: default_osmotic_acclimation_tau_days(),
+            osmotic_shock_gh_scale_d: default_osmotic_shock_gh_scale_d(),
+            osmotic_shock_kh_scale_d: default_osmotic_shock_kh_scale_d(),
+            osmotic_shock_tds_scale_mg_per_l: default_osmotic_shock_tds_scale_mg_per_l(),
+            osmotic_shock_deadband: default_osmotic_shock_deadband(),
+            osmotic_stress_response_scale: default_osmotic_stress_response_scale(),
+            osmotic_molt_risk_weight: default_osmotic_molt_risk_weight(),
         }
     }
 }
@@ -1190,6 +1240,34 @@ fn default_instability_decay_smoothing() -> f64 {
     0.1
 }
 
+fn default_osmotic_acclimation_tau_days() -> f64 {
+    4.0
+}
+
+fn default_osmotic_shock_gh_scale_d() -> f64 {
+    2.5
+}
+
+fn default_osmotic_shock_kh_scale_d() -> f64 {
+    2.0
+}
+
+fn default_osmotic_shock_tds_scale_mg_per_l() -> f64 {
+    120.0
+}
+
+fn default_osmotic_shock_deadband() -> f64 {
+    0.15
+}
+
+fn default_osmotic_stress_response_scale() -> f64 {
+    0.8
+}
+
+fn default_osmotic_molt_risk_weight() -> f64 {
+    0.6
+}
+
 impl Default for StabilityTracker {
     fn default() -> Self {
         Self {
@@ -1243,6 +1321,16 @@ impl PlantGuildState {
 }
 
 impl AnimalState {
+    /// Sync shrimp ionic acclimation baselines to the supplied water state and
+    /// clear acute osmotic shock accumulators.
+    pub fn seed_acclimation_from_water(&mut self, water: &super::WaterState, volume_l: f64) {
+        self.acclimated_gh_d = water.gh_d(volume_l);
+        self.acclimated_kh_d = water.kh_d(volume_l);
+        self.acclimated_tds_mg_per_l = water.osmotic_tds_mg_per_l(volume_l);
+        self.osmotic_stress_index = 0.0;
+        self.hourly_osmotic_stress_accum = 0.0;
+    }
+
     pub fn with_adults(adults_count: u32) -> Self {
         Self {
             adult: StageCohort {

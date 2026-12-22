@@ -20,6 +20,7 @@ enum Target {
         write: fn(&mut TankState, f64),
     },
     Schedule(f64),
+    ScheduleString,
 }
 
 #[derive(Serialize)]
@@ -221,6 +222,48 @@ pub(super) static PARAMETERS: &[Parameter] = &[
         "Neocaridina preset: heuristic stage mortality after a failed molt"
     ),
     state!(
+        shrimp_params.osmotic_acclimation_tau_days,
+        "days",
+        0.1,
+        365.0,
+        "Neocaridina preset: heuristic exponential ionic acclimation time constant"
+    ),
+    state!(
+        shrimp_params.osmotic_shock_gh_scale_d,
+        "°dGH",
+        0.01,
+        100.0,
+        "Neocaridina preset: heuristic GH mismatch scale for acute osmotic shock"
+    ),
+    state!(
+        shrimp_params.osmotic_shock_kh_scale_d,
+        "°dKH",
+        0.01,
+        100.0,
+        "Neocaridina preset: heuristic KH mismatch scale for acute osmotic shock"
+    ),
+    state!(
+        shrimp_params.osmotic_shock_tds_scale_mg_per_l,
+        "mg/L",
+        1.0,
+        10_000.0,
+        "Neocaridina preset: heuristic 7-ion TDS mismatch scale for acute osmotic shock"
+    ),
+    state!(
+        shrimp_params.osmotic_stress_response_scale,
+        "1/day",
+        0.0,
+        10.0,
+        "Neocaridina preset: heuristic acute osmotic stress response scale"
+    ),
+    state!(
+        shrimp_params.osmotic_molt_risk_weight,
+        "fraction",
+        0.0,
+        1.0,
+        "Neocaridina preset: heuristic acute osmotic molt-failure risk weight"
+    ),
+    state!(
         process_params.reaeration_kla_base,
         "1/h",
         0.0,
@@ -258,6 +301,13 @@ pub(super) static PARAMETERS: &[Parameter] = &[
         "Water change repetition interval",
         Target::Schedule(168.0)
     ),
+    Parameter {
+        name: "water_change_source_profile_id",
+        unit: "preset ID",
+        bounds: None,
+        provenance: "Water change replacement source-water preset ID",
+        target: Target::ScheduleString,
+    },
 ];
 
 pub(super) fn find(name: &str) -> Result<&'static Parameter, ManifestError> {
@@ -298,6 +348,11 @@ impl Parameter {
             Target::NumericStartup { write, .. } => write(overrides, self.number(value)?),
             Target::State { .. } | Target::Schedule(_) => {
                 self.number(value)?;
+            }
+            Target::ScheduleString => {
+                if !value.is_string() {
+                    return Err(ManifestError(format!("{} must be a string", self.name)));
+                }
             }
         }
         Ok(())

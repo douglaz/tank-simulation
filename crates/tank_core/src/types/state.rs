@@ -368,6 +368,14 @@ impl TankState {
         let volume_l = self.water_volume_l();
         self.stability_tracker
             .seed_from_water(&self.water, volume_l);
+        self.animal
+            .seed_acclimation_from_water(&self.water, volume_l);
+    }
+
+    pub fn reseed_shrimp_acclimation(&mut self) {
+        let volume_l = self.water_volume_l();
+        self.animal
+            .seed_acclimation_from_water(&self.water, volume_l);
     }
 
     pub(crate) fn refresh_habitat_caches(&mut self) {

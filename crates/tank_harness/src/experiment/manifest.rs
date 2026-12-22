@@ -371,7 +371,8 @@ impl Manifest {
                         find("water_change_interval_hours")?.schedule_value(parameters)?;
                     every_hours = Some(interval as u32);
                     let source_profile_id = match parameters
-                        .get("source_water_profile_id")
+                        .get("water_change_source_profile_id")
+                        .or_else(|| parameters.get("source_water_profile_id"))
                         .and_then(serde_json::Value::as_str)
                     {
                         Some(id) => id.to_owned(),

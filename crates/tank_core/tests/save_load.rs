@@ -1045,6 +1045,30 @@ fn resume_schema_19_with_pending_aeration() -> Result<(), SimError> {
             .plant_bicarbonate_efficiency_root_rosette,
         defaults.plant_bicarbonate_efficiency_root_rosette
     );
+    let shrimp_defaults = tank_core::ShrimpRuntimeParams::default();
+    assert_eq!(
+        migrated.state.shrimp_params.osmotic_acclimation_tau_days,
+        shrimp_defaults.osmotic_acclimation_tau_days
+    );
+    assert!(
+        (migrated.state.animal.acclimated_gh_d - migrated.state.gh_d()).abs() < 1e-6,
+        "schema 19 migration must seed acclimated_gh_d from loaded water"
+    );
+    assert!(
+        (migrated.state.animal.acclimated_kh_d - migrated.state.kh_d()).abs() < 1e-6,
+        "schema 19 migration must seed acclimated_kh_d from loaded water"
+    );
+    assert!(
+        (migrated.state.animal.acclimated_tds_mg_per_l
+            - migrated
+                .state
+                .water
+                .osmotic_tds_mg_per_l(migrated.state.water_volume_l()))
+        .abs()
+            < 1e-6,
+        "schema 19 migration must seed acclimated_tds_mg_per_l from loaded water"
+    );
+    assert_eq!(migrated.state.animal.osmotic_stress_index, 0.0);
 
     let mut engine = SaveFile::load_engine_json(include_str!("fixtures/schema19.json"))?;
     assert_eq!(engine.full_state().environment.hour_of_day, 13);
@@ -1061,7 +1085,35 @@ fn resume_schema_19_with_pending_aeration() -> Result<(), SimError> {
     assert!(state.hardware.aeration.enabled);
     assert_eq!(state.hardware.aeration.intensity, 0.75);
     assert!(engine.queued_actions().is_empty());
+    assert!(
+        state.animal.osmotic_stress_index < 1e-6,
+        "migrated schema 19 save must not incur spurious osmotic shock on load"
+    );
     Ok(())
+}
+
+#[test]
+fn rejects_out_of_range_schema_20_osmotic_fields() {
+    let save =
+        serde_json::to_value(SaveFile::from_engine(&Engine::new(SimSeed(42))).unwrap()).unwrap();
+    for (pointer, bad_value) in [
+        ("/state/animal/osmotic_stress_index", 1.5),
+        ("/state/animal/acclimated_gh_d", -1.0),
+        ("/state/shrimp_params/osmotic_acclimation_tau_days", 0.0),
+        ("/state/shrimp_params/osmotic_shock_deadband", 1.2),
+        (
+            "/state/process_params/plant_bicarbonate_efficiency_fast_stem",
+            1.5,
+        ),
+    ] {
+        let mut invalid = save.clone();
+        *invalid.pointer_mut(pointer).unwrap() = bad_value.into();
+        let err = SaveFile::from_json(&invalid.to_string()).unwrap_err();
+        assert!(
+            matches!(err, SimError::InvariantViolation { .. }),
+            "expected invariant violation for {pointer}={bad_value}, got {err:?}"
+        );
+    }
 }
 
 #[test]

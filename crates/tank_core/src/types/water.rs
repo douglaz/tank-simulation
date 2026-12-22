@@ -221,6 +221,18 @@ impl WaterState {
         self.estimated_dissolved_solids(volume_l).tds_mg_per_l
     }
 
+    /// Conservative ionic TDS proxy (mg/L) for osmotic acclimation.
+    ///
+    /// Uses alkalinity-equivalent bicarbonate (`alkalinity_meq_total * 61.0`)
+    /// rather than instantaneous pH-speciated `HCO3⁻` so diurnal photosynthetic
+    /// `HCO3⁻ <-> CO3²⁻` shifts at constant alkalinity do not register as fake
+    /// salinity swings, while still capturing RO dilution, remineralization,
+    /// evaporation, and monovalent salts (NaCl, K2SO4).
+    pub fn osmotic_tds_mg_per_l(&self, volume_l: f64) -> f64 {
+        let alk_equiv_bicarb_mg_total = self.alkalinity_meq_total.max(0.0) * 61.0;
+        self.tds_mg_per_l_with_bicarbonate_total(volume_l, alk_equiv_bicarb_mg_total)
+    }
+
     pub fn conductivity_us_cm(&self, volume_l: f64) -> f64 {
         self.estimated_dissolved_solids(volume_l).conductivity_us_cm
     }

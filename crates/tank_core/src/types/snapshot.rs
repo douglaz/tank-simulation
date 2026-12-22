@@ -62,6 +62,7 @@ pub struct TankSnapshot {
     pub berried_females_count: u32,
     pub shrimp_condition_index: f64,
     pub shrimp_molt_stress_index: f64,
+    pub shrimp_osmotic_stress_index: f64,
     pub shrimp_reproductive_readiness: f64,
     /// Dominant factor currently suppressing reproduction, or "none".
     pub repro_dominant_suppression: String,
@@ -131,6 +132,8 @@ struct TankSnapshotRepr {
     berried_females_count: u32,
     shrimp_condition_index: f64,
     shrimp_molt_stress_index: f64,
+    #[serde(default)]
+    shrimp_osmotic_stress_index: f64,
     shrimp_reproductive_readiness: f64,
     #[serde(default)]
     repro_dominant_suppression: Option<String>,
@@ -201,6 +204,7 @@ impl From<TankSnapshotRepr> for TankSnapshot {
             berried_females_count: value.berried_females_count,
             shrimp_condition_index: value.shrimp_condition_index,
             shrimp_molt_stress_index: value.shrimp_molt_stress_index,
+            shrimp_osmotic_stress_index: value.shrimp_osmotic_stress_index,
             shrimp_reproductive_readiness: value.shrimp_reproductive_readiness,
             repro_dominant_suppression: value
                 .repro_dominant_suppression
@@ -335,6 +339,7 @@ impl TankSnapshot {
             berried_females_count: state.animal.berried_females_count,
             shrimp_condition_index: state.animal.population_condition_index(),
             shrimp_molt_stress_index: state.animal.molt_stress_index,
+            shrimp_osmotic_stress_index: state.animal.osmotic_stress_index,
             shrimp_reproductive_readiness: state.animal.reproductive_readiness_index,
             repro_dominant_suppression: dominant_repro_suppression_label(state).to_string(),
             microfauna_population_index: state.microfauna.population_index,

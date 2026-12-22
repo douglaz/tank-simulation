@@ -532,6 +532,13 @@ shrimp_preset! {
         instability_do_swing_mg_l: f64,
         instability_rise_smoothing: f64,
         instability_decay_smoothing: f64,
+        osmotic_acclimation_tau_days: f64,
+        osmotic_shock_gh_scale_d: f64,
+        osmotic_shock_kh_scale_d: f64,
+        osmotic_shock_tds_scale_mg_per_l: f64,
+        osmotic_shock_deadband: f64,
+        osmotic_stress_response_scale: f64,
+        osmotic_molt_risk_weight: f64,
     }
 }
 
