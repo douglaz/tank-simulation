@@ -860,19 +860,35 @@ mod tests {
         let mut tank = tank();
         let before = tank.snapshot().total_shrimp_count;
         assert!(before > 0);
-        let mut seen = 0;
+        let (mut seen, mut hatches) = (0, 0);
         for _ in 0..24 * 60 {
             let living = tank.snapshot().total_shrimp_count;
             tank.step_hour().unwrap();
             let now = tank.snapshot().total_shrimp_count;
-            if let Some(deaths) = tank.deaths().last().filter(|d| d.hour == tank.hour()) {
-                assert!(deaths.count >= living.saturating_sub(now));
-                seen += 1;
-            } else {
-                assert!(now >= living, "a fall in the count is always a death");
-            }
+            let hatched: u32 = tank
+                .events()
+                .iter()
+                .filter(|event| {
+                    event.kind == EventKind::ShrimpHatched
+                        && u64::from(event.day) * 24 + u64::from(event.hour) == tank.hour()
+                })
+                .map(|event| crate::compare::hatched(&event.summary).unwrap())
+                .sum();
+            hatches += u32::from(hatched > 0);
+            let died = tank
+                .deaths()
+                .last()
+                .filter(|d| d.hour == tank.hour())
+                .map_or(0, |d| d.count);
+            assert_eq!(
+                living + hatched,
+                now + died,
+                "every shrimp is accounted for"
+            );
+            seen += u32::from(died > 0);
         }
         assert!(seen > 0, "60 days of a stocked tank saw no deaths");
+        assert!(hatches > 0, "60 days of a stocked tank saw no hatch");
         assert!(tank
             .deaths()
             .iter()

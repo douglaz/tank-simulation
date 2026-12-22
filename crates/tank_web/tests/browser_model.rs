@@ -1,5 +1,6 @@
 use tank_core::{
-    Engine, PlayerAction, SaveFile, SimError, SimSeed, SimulationEngine, MAX_SIMULATION_DAY,
+    Engine, EventCause, EventKind, EventSeverity, PlayerAction, SaveFile, SimError, SimEvent,
+    SimSeed, SimulationEngine, MAX_SIMULATION_DAY,
 };
 use tank_scenarios::{seeded_state_with_full_overrides, startup_defaults_for_scenario};
 use tank_web::{
@@ -151,4 +152,41 @@ fn history_keeps_endpoints_and_bounded_order_through_360_days() {
     assert!(hours
         .windows(2)
         .all(|pair| pair[0] < pair[1] && pair[1] - pair[0] <= (end - start.hour) / 100));
+}
+
+#[test]
+fn a_loaded_hatch_event_ahead_of_the_clock_is_not_counted_again() {
+    let options = startup_defaults_for_scenario("medium_planted").unwrap();
+    let mut tank = Tank::start("medium_planted", SimSeed(7), options).unwrap();
+    tank.step_hour().unwrap();
+    let mut save = SaveFile::from_json(&tank.save().unwrap()).unwrap();
+    let (day, hour) = (
+        save.state.environment.day,
+        save.state.environment.hour_of_day,
+    );
+    assert!(hour < 20, "the event must be later the same day");
+    save.state.event_log.push(SimEvent::new(
+        day,
+        hour + 3,
+        EventSeverity::Info,
+        EventKind::ShrimpHatched,
+        vec![EventCause::RoutineAction],
+        "1 clutch(es) hatched into 20 juvenile(s)".to_owned(),
+    ));
+    let mut tank = Tank::load(&save.to_json().unwrap()).unwrap();
+    let living = tank.snapshot().total_shrimp_count;
+    for _ in 0..6 {
+        tank.step_hour().unwrap();
+    }
+    assert_eq!(
+        tank.snapshot().day,
+        day,
+        "no daily mortality in these hours"
+    );
+    assert_eq!(tank.snapshot().total_shrimp_count, living);
+    assert_eq!(
+        tank.deaths(),
+        &[],
+        "a hatch from before the load is not a birth now"
+    );
 }
