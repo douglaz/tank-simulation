@@ -57,8 +57,9 @@ preserves the settled tank, clock and queued actions.
 The engine floors negative dissolved-oxygen carryover
 at zero. Its budget ledger records the signed correction as
 `clamp:do_floor_debt` in milligrams when budget tracking is enabled.
-Debug builds enable tracking by default. Release builds can enable it with
-`TANK_BUDGET_GUARD=1`. An enabled engine trace also records the correction
+Debug builds and `TANK_BUDGET_GUARD=1` enable the per-tick conservation check.
+Call `Engine::enable_budget_tracking` to retain ledger entries.
+An enabled engine trace also records the correction
 as a stage note. HTTP responses expose settled oxygen values. The API has no
 budget-ledger or stage-trace endpoint.
 
@@ -67,6 +68,18 @@ budget-ledger or stage-trace endpoint.
 `GET /save` writes schema 19. The API, browser and TUI accept schema 19
 only. Older and newer saves are refused with an error that names the supported
 version. A missing or invalid version produces an error naming `schema_version`.
+The loader checks state before rebuilding carbonate and habitat caches.
+The loader rejects pH outside 5.5–9.0, out-of-range indices and habitat
+exposures, negative bicarbonate, and negative per-habitat algae or decomposer
+biomass. Errors name the offending field. Stale derived values within their
+storage ranges are still rebuilt. Save admission and hourly engine boundaries
+also reject water totals whose carbonate equilibrium would put bicarbonate
+above the storage ceiling.
+
+New engines apply the hourly state bounds before the first save. Rust callers
+of `SaveFile::from_engine` receive an error if state or queued actions supplied
+to the engine would prevent the resulting save from loading. Export captures
+the engine snapshot directly.
 
 Saves record hourly cold stress, stage molt timers, RNG state and queued
 actions. The loader validates queued actions in order against the same limits

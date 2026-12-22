@@ -146,21 +146,18 @@ fn small_snapshot_changes_cannot_explain_a_tick_oxygen_leak() {
 }
 
 #[test]
-fn guard_defaults_cover_construction_and_resume() -> Result<(), SimError> {
-    let enabled =
-        cfg!(debug_assertions) || std::env::var("TANK_BUDGET_GUARD").as_deref() == Ok("1");
+fn ledger_retention_is_opt_in_after_construction_and_resume() -> Result<(), SimError> {
     let state = TankState::new(SimSeed(701));
     for mut engine in [
         Engine::new(SimSeed(701)),
         Engine::from_parts(state.clone(), vec![]),
         SaveFile::new(state, vec![]).into_engine()?,
     ] {
-        assert_eq!(engine.budget_ledger().is_some(), enabled);
+        engine.step_hours(48)?;
+        assert!(engine.budget_ledger().is_none());
+        engine.enable_budget_tracking();
         engine.step_hours(2)?;
-        assert_eq!(
-            engine.budget_ledger().map(|l| l.ticks.len()),
-            enabled.then_some(2)
-        );
+        assert_eq!(engine.budget_ledger().unwrap().ticks.len(), 2);
     }
     Ok(())
 }
@@ -217,7 +214,14 @@ fn invalid_routing_inputs_fail_before_inventory_changes() {
         let mut save =
             serde_json::to_value(SaveFile::new(TankState::new(SimSeed(703)), vec![])).unwrap();
         save["state"]["process_params"][field] = value.into();
-        let bad = SaveFile::from_value(save).unwrap();
+        assert!(
+            matches!(
+                SaveFile::from_value(save.clone()),
+                Err(SimError::InvariantViolation { .. })
+            ),
+            "{field}"
+        );
+        let bad: SaveFile = serde_json::from_value(save).unwrap();
         let mut engine = Engine::from_parts(bad.state.clone(), vec![]);
         assert!(
             matches!(

@@ -2,7 +2,7 @@
 //!
 //! Run all probes:   `cargo test --test e2e_validation_suite`
 //! Verbose traces:   `TANK_E2E_VERBOSE=1 cargo test --test e2e_validation_suite -- --nocapture`
-//! Summary only:     `cargo test --test e2e_validation_suite validation_suite_summary -- --nocapture`
+//! Summary only:     `cargo test --test e2e_validation_suite validation_suite_summary -- --ignored --nocapture`
 
 #[test]
 fn vs01_cycling_timeline() -> Result<(), Box<dyn std::error::Error>> {
@@ -45,6 +45,7 @@ fn vs08_stocking_density_crash() -> Result<(), Box<dyn std::error::Error>> {
 }
 
 #[test]
+#[ignore = "manual report; individual probes run by default"]
 fn validation_suite_summary() {
     tank_harness::validation_suite::validation_suite_summary();
 }

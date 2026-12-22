@@ -433,6 +433,7 @@ fn detail_tracing_surfaces_failed_molt_accumulation_state() -> Result<(), tank_c
         .system("system:daily_shrimp")
         .expect("daily shrimp stage should be traced");
 
+    assert!(SystemTraceEntry::tracks_pool("animal.sub_adults"));
     assert!(SystemTraceEntry::tracks_pool("animal.molt_readiness"));
     assert!(SystemTraceEntry::tracks_pool("animal.failed_molt_accum"));
 

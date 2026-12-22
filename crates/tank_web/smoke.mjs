@@ -69,7 +69,7 @@ function signalBrowser(signal) {
 
 const commands = new Map();
 const errors = [];
-const fileChoosers = new Map();
+const fileChooserListeners = new Map();
 let downloadComplete = false;
 let nextId = 0;
 let partial = "";
@@ -83,7 +83,7 @@ function receive(chunk) {
         if (id) {
             commands.get(id)?.({ error, result });
         } else if (method === "Page.fileChooserOpened") {
-            fileChoosers.set(sessionId, params.backendNodeId);
+            fileChooserListeners.get(sessionId)?.(params.backendNodeId);
         } else if (method === "Browser.downloadProgress" && params.state === "completed") {
             downloadComplete = true;
         } else if (method === "Runtime.exceptionThrown"
@@ -120,9 +120,12 @@ function visibleText(png) {
         input: png, timeout: 5000,
     });
     assert.equal(mask.status, 0, mask.stderr?.toString());
-    const { status, stdout, stderr } = spawnSync("tesseract", ["stdin", "stdout", "--psm", "11", "tsv"], {
+    const { error, status, stdout, stderr } = spawnSync("tesseract", ["stdin", "stdout", "--psm", "11", "tsv"], {
         input: mask.stdout, encoding: "utf8", timeout: 5000,
+        // One OCR worker avoids contention with Chromium's software renderer.
+        env: { ...process.env, OMP_THREAD_LIMIT: "1" },
     });
+    assert.ifError(error);
     assert.equal(status, 0, stderr);
     const lines = new Map();
     for (const row of stdout.trim().split("\n").slice(1)) {
@@ -297,12 +300,15 @@ async function openPage(width, height, prefix = "", { script, started = true, re
 
     // Swipe up by `swipe` times about half the window, or down when negative.
     async function scroll(swipe) {
-        const start = swipe > 0 ? (short ? 0.95 : 0.85) : 0.37;
-        const x = Math.min(width * 0.35, 125);
-        const end = height * (start - swipe * 0.48);
+        const clamp = (y) => Math.max(0.45, Math.min(0.82, y));
+        const start = swipe > 0 ? 0.82 : 0.45;
+        const end = clamp(start - swipe * 0.48);
+        // The landscape care form's inputs occupy the left side and can
+        // capture a drag that starts inside them.
+        const x = short ? width * 0.78 : Math.min(width * 0.35, 125);
         await touch("touchStart", x, height * start);
         for (let step = 1; step <= 6; step++) {
-            await touch("touchMove", x, height * (start - swipe * 0.08 * step));
+            await touch("touchMove", x, height * clamp(start + (end - start) * step / 6));
             await delay(25);
         }
         // Scroll areas keep moving at the pointer's speed over its last 0.1 s
@@ -310,7 +316,7 @@ async function openPage(width, height, prefix = "", { script, started = true, re
         // finger still first so each swipe scrolls exactly its own length.
         for (let hold = 0; hold < 3; hold++) {
             await delay(80);
-            await touch("touchMove", x, end);
+            await touch("touchMove", x, height * end);
         }
         await touch("touchEnd");
     }
@@ -345,11 +351,18 @@ async function openPage(width, height, prefix = "", { script, started = true, re
     }
 
     async function load(lines, file) {
-        fileChoosers.delete(sessionId);
-        await click(lines, "Load JSON");
-        const backendNodeId = fileChoosers.get(sessionId);
-        assert(backendNodeId, `${size}: Load JSON did not open the file picker`);
-        await page("DOM.setFileInputFiles", { backendNodeId, files: [file] });
+        const opened = new Promise((resolve) => fileChooserListeners.set(sessionId, resolve));
+        try {
+            await click(lines, "Load JSON");
+            const backendNodeId = await Promise.race([
+                opened,
+                delay(5000, undefined, { ref: false, signal: stop.signal }),
+            ]);
+            assert(backendNodeId, `${size}: Load JSON did not open the file picker`);
+            await page("DOM.setFileInputFiles", { backendNodeId, files: [file] });
+        } finally {
+            fileChooserListeners.delete(sessionId);
+        }
     }
 
     async function download(lines, label, file) {

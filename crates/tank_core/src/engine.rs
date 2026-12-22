@@ -1,7 +1,7 @@
 use std::collections::VecDeque;
 
 use crate::{
-    invariants::{enforce_invariants, validate_invariants, MAX_ORGANIC_GRAMS},
+    invariants::{enforce_mutable_invariants, validate_configuration, MAX_ORGANIC_GRAMS},
     rng::SimSeed,
     systems,
     tracing::{PoolSnapshot, SimTracer, SystemTraceEntry, TickTraceBuilder, Verbosity},
@@ -85,6 +85,8 @@ pub struct Engine {
     state: TankState,
     queued_actions: VecDeque<PlayerAction>,
     pending: Result<QueuedProjection, SimError>,
+    configuration: Result<(), SimError>,
+    budget_guard: bool,
     budget_ledger: Option<BudgetLedger>,
     // Input normalization can precede the first recorded tick (load or step_hours(0)).
     pending_do_floor_debt_mg: f64,
@@ -96,6 +98,7 @@ impl std::fmt::Debug for Engine {
         f.debug_struct("Engine")
             .field("state", &self.state)
             .field("queued_actions", &self.queued_actions)
+            .field("budget_guard", &self.budget_guard)
             .field("budget_ledger", &self.budget_ledger)
             .field("pending_do_floor_debt_mg", &self.pending_do_floor_debt_mg)
             .field("tracer", &self.tracer)
@@ -114,6 +117,8 @@ impl Clone for Engine {
             state: self.state.clone(),
             queued_actions: self.queued_actions.clone(),
             pending: self.pending.clone(),
+            configuration: self.configuration.clone(),
+            budget_guard: self.budget_guard,
             budget_ledger: self.budget_ledger.clone(),
             pending_do_floor_debt_mg: self.pending_do_floor_debt_mg,
             tracer: None,
@@ -125,6 +130,7 @@ impl PartialEq for Engine {
     fn eq(&self, other: &Self) -> bool {
         self.state == other.state
             && self.queued_actions == other.queued_actions
+            && self.budget_guard == other.budget_guard
             && self.budget_ledger == other.budget_ledger
             && self.pending_do_floor_debt_mg == other.pending_do_floor_debt_mg
     }
@@ -309,17 +315,15 @@ impl Engine {
         Self::from_initialized_state(TankState::new(seed), vec![])
     }
 
-    pub fn from_parts(mut state: TankState, queued_actions: Vec<PlayerAction>) -> Self {
-        // Only normalize derived substrate zones for states that already pass
-        // read-only invariant validation. Invalid states are preserved as-is
-        // so callers still get the expected pre-simulation validation error
-        // without incidental mutation from engine construction.
-        if validate_invariants(&state).is_ok() {
-            state.refresh_habitat_registry();
-            systems::substrate::step_substrate_zones(&mut state);
-            state.refresh_habitat_registry();
+    pub fn from_parts(state: TankState, queued_actions: Vec<PlayerAction>) -> Self {
+        let mut engine = Self::from_initialized_state(state, queued_actions);
+        // Preserve invalid input for the boundary check on advance.
+        if engine.enforce_boundary_invariants().is_ok() {
+            engine.state.refresh_habitat_registry();
+            systems::substrate::step_substrate_zones(&mut engine.state);
+            engine.state.refresh_habitat_registry();
         }
-        Self::from_initialized_state(state, queued_actions)
+        engine
     }
 
     /// Resume at a tick boundary without running the substrate stage again.
@@ -327,6 +331,19 @@ impl Engine {
     pub(crate) fn from_initialized_state(
         state: TankState,
         queued_actions: Vec<PlayerAction>,
+    ) -> Self {
+        let configuration = validate_configuration(&state);
+        Self::initialize(state, queued_actions, configuration)
+    }
+
+    pub(crate) fn from_validated_save(state: TankState) -> Self {
+        Self::initialize(state, vec![], Ok(()))
+    }
+
+    fn initialize(
+        state: TankState,
+        queued_actions: Vec<PlayerAction>,
+        configuration: Result<(), SimError>,
     ) -> Self {
         let pending = queued_actions.iter().try_fold(
             QueuedProjection::from_state(&state),
@@ -336,9 +353,10 @@ impl Engine {
             state,
             queued_actions: queued_actions.into(),
             pending,
-            budget_ledger: (cfg!(debug_assertions)
-                || std::env::var_os("TANK_BUDGET_GUARD").is_some_and(|v| v == "1"))
-            .then(BudgetLedger::default),
+            configuration,
+            budget_guard: cfg!(debug_assertions)
+                || std::env::var_os("TANK_BUDGET_GUARD").is_some_and(|v| v == "1"),
+            budget_ledger: None,
             pending_do_floor_debt_mg: 0.0,
             tracer: None,
         }
@@ -346,7 +364,8 @@ impl Engine {
 
     pub(crate) fn enforce_boundary_invariants(&mut self) -> Result<(), SimError> {
         let raw_do = self.state.water.dissolved_oxygen_mg_total;
-        enforce_invariants(&mut self.state)?;
+        self.configuration.as_ref().map_err(Clone::clone)?;
+        enforce_mutable_invariants(&mut self.state)?;
         if raw_do < 0.0 {
             self.pending_do_floor_debt_mg += raw_do;
         }
@@ -357,12 +376,30 @@ impl Engine {
         self.queued_actions.iter().cloned().collect()
     }
 
+    pub(crate) fn validate_save_inputs(&self) -> Result<(), SimError> {
+        self.configuration.as_ref().map_err(Clone::clone)?;
+        if !self.queued_actions.is_empty() {
+            self.check_action_clock()?;
+            self.pending.as_ref().map_err(Clone::clone)?;
+        }
+        Ok(())
+    }
+
+    fn check_action_clock(&self) -> Result<(), SimError> {
+        let clock = &self.state.environment;
+        if clock.day == MAX_SIMULATION_DAY && clock.hour_of_day == 23 {
+            return Err(SimError::ClockExhausted);
+        }
+        Ok(())
+    }
+
     pub fn enable_budget_tracking(&mut self) {
         if self.budget_ledger.is_none() {
             self.budget_ledger = Some(BudgetLedger::default());
         }
     }
 
+    /// Stop retaining ticks. The default conservation guard remains active.
     pub fn disable_budget_tracking(&mut self) {
         self.budget_ledger = None;
     }
@@ -408,6 +445,7 @@ impl Engine {
         check: impl FnOnce(&Self) -> Result<T, E>,
     ) -> Result<T, E> {
         self.step_hours_with_substeps(hours, NITROGEN_SUBSTEPS, check)
+            .map(|(value, _)| value)
     }
 
     /// Advance one hour with a different nitrogen resolution for convergence studies.
@@ -417,6 +455,13 @@ impl Engine {
         nitrogen_substeps: std::num::NonZeroUsize,
     ) -> Result<(), SimError> {
         self.step_hours_with_substeps(1, nitrogen_substeps.get(), |_| Ok(()))
+            .map(|((), _)| ())
+    }
+
+    /// Advance one hour and return the number of juveniles hatched in that hour.
+    pub fn step_hour_with_hatches(&mut self) -> Result<u32, SimError> {
+        self.step_hours_with_substeps(1, NITROGEN_SUBSTEPS, |_| Ok(()))
+            .map(|((), hatches)| hatches)
     }
 
     fn step_hours_with_substeps<T, E: From<SimError>>(
@@ -424,15 +469,13 @@ impl Engine {
         hours: u32,
         nitrogen_substeps: usize,
         check: impl FnOnce(&Self) -> Result<T, E>,
-    ) -> Result<T, E> {
+    ) -> Result<(T, u32), E> {
         let last = &self.state.environment;
         let days = (u64::from(last.hour_of_day) + u64::from(hours)) / 24;
         if u64::from(last.day) + days > u64::from(MAX_SIMULATION_DAY) {
             return Err(SimError::ClockExhausted.into());
         }
-        if hours > 0 {
-            self.pending.as_ref().map_err(Clone::clone)?;
-        }
+        self.validate_save_inputs()?;
 
         let initial = (
             self.state.clone(),
@@ -447,12 +490,16 @@ impl Engine {
         let mut traces = Vec::new();
         let result = (|| {
             self.enforce_boundary_invariants()?;
-            for _ in 0..hours {
-                if let Some(trace) = self.advance_one_hour(traces.len(), nitrogen_substeps)? {
+            let mut hatches = 0u32;
+            for elapsed in 0..hours {
+                let (trace, hatched) =
+                    self.advance_one_hour(traces.len(), nitrogen_substeps, elapsed as usize)?;
+                hatches = hatches.saturating_add(hatched);
+                if let Some(trace) = trace {
                     traces.push(trace);
                 }
             }
-            check(self)
+            check(self).map(|value| (value, hatches))
         })();
         if result.is_ok() {
             if let Some(tracer) = &mut self.tracer {
@@ -478,12 +525,16 @@ impl Engine {
         &mut self,
         pending_trace_count: usize,
         nitrogen_substeps: usize,
-    ) -> Result<Option<TickTraceBuilder>, SimError> {
+        elapsed: usize,
+    ) -> Result<(Option<TickTraceBuilder>, u32), SimError> {
         let mut ctx = TickContext {
-            budget: self
-                .budget_ledger
-                .as_ref()
-                .map(|ledger| TickBudgetRecord::start(&self.state, ledger.ticks.len())),
+            budget: (self.budget_guard || self.budget_ledger.is_some()).then(|| {
+                let index = self
+                    .budget_ledger
+                    .as_ref()
+                    .map_or(elapsed, |ledger| ledger.ticks.len());
+                TickBudgetRecord::start(&self.state, index)
+            }),
             trace: self
                 .tracer
                 .as_ref()
@@ -820,11 +871,12 @@ impl Engine {
         });
 
         self.state.environment.hour_of_day = (self.state.environment.hour_of_day + 1) % 24;
-        if self.state.environment.hour_of_day == 0 {
+        let hatches = if self.state.environment.hour_of_day == 0 {
             self.state.environment.day += 1;
-            // Daily pipeline
-            self.run_daily_update(&mut ctx);
-        }
+            self.run_daily_update(&mut ctx)
+        } else {
+            0
+        };
 
         // Refresh habitat registry so light_exposure stays current with
         // any DOC/detritus/algae changes from the hourly pipeline.
@@ -851,10 +903,10 @@ impl Engine {
         }
 
         self.pending = Ok(QueuedProjection::from_state(&self.state));
-        Ok(ctx.trace)
+        Ok((ctx.trace, hatches))
     }
 
-    fn run_daily_update(&mut self, ctx: &mut TickContext) {
+    fn run_daily_update(&mut self, ctx: &mut TickContext) -> u32 {
         // After producer turnover: microfauna → stability → shrimp → biofilter
         self.maybe_record_stage(ctx, "system:daily_microfauna", |engine, stage_trace| {
             stage_trace.record_feeding(
@@ -887,7 +939,7 @@ impl Engine {
             systems::shrimp::update_stability_tracker(&mut engine.state);
         });
 
-        self.maybe_record_stage(ctx, "system:daily_shrimp", |engine, stage_trace| {
+        let hatches = self.maybe_record_stage(ctx, "system:daily_shrimp", |engine, stage_trace| {
             let daily = systems::shrimp::step_daily_shrimp_with_budget(&mut engine.state);
             stage_trace.record_feeding(daily.feeding);
             if let Some(target) = daily.readiness_target {
@@ -897,7 +949,7 @@ impl Engine {
                     BudgetMetricUnit::Unitless,
                 );
             }
-            if let Some(hatch) = daily.hatch {
+            daily.hatch.map_or(0, |hatch| {
                 stage_trace.metric_with_unit(
                     "reproduction:hatch_probability",
                     hatch.probability,
@@ -913,7 +965,8 @@ impl Engine {
                     f64::from(hatch.juveniles_hatched),
                     BudgetMetricUnit::Unitless,
                 );
-            }
+                hatch.juveniles_hatched
+            })
         });
         self.maybe_record_stage(
             ctx,
@@ -988,6 +1041,7 @@ impl Engine {
                 }
                 maturity_delta
             });
+        hatches
     }
 
     fn maybe_record_stage<F, R>(
@@ -1317,10 +1371,7 @@ impl Engine {
 
 impl SimulationEngine for Engine {
     fn apply_action(&mut self, action: PlayerAction) -> Result<(), SimError> {
-        let clock = &self.state.environment;
-        if clock.day == MAX_SIMULATION_DAY && clock.hour_of_day == 23 {
-            return Err(SimError::ClockExhausted);
-        }
+        self.check_action_clock()?;
         let projected = self
             .pending
             .as_ref()

@@ -9,7 +9,7 @@
 //!
 //! Run all probes:   `cargo test --test e2e_validation_suite`
 //! Verbose traces:   `TANK_E2E_VERBOSE=1 cargo test --test e2e_validation_suite -- --nocapture`
-//! Summary only:     `cargo test --test e2e_validation_suite validation_suite_summary -- --nocapture`
+//! Summary only:     `cargo test --test e2e_validation_suite validation_suite_summary -- --ignored --nocapture`
 //!
 //! Exit codes: 0 = all pass, non-zero = envelope violation.
 
@@ -525,41 +525,41 @@ pub fn vs02_aeration_effects() -> Result<(), Box<dyn Error>> {
     require_probe_pass(run_vs02_aeration_effects())
 }
 
+fn aeration_fixture(seed: SimSeed, aerated: bool) -> TankState {
+    let mut state = TankState::new(seed);
+    let volume_l = state.water_volume_l();
+
+    // Start with depressed DO (3 mg/L) and elevated DIC (40 mg C/L) to
+    // create a large gap between equilibrium and current state. This lets
+    // aeration drive measurable O₂ dissolution and CO₂ stripping.
+    state.water.temperature_c = 25.0;
+    state.water.dissolved_inorganic_carbon_mg_c_total = 40.0 * volume_l;
+    state.water.alkalinity_meq_total = 2.0 * volume_l;
+    state.water.dissolved_oxygen_mg_total = 3.0 * volume_l;
+    state.water.ammonia_total_mg_n_total = 4.0 * volume_l;
+
+    // Active biology creates ongoing oxygen demand.
+    state.microbe.ammonia_oxidizer_biomass_g = 1.0;
+    state.microbe.nitrite_oxidizer_biomass_g = 0.5;
+    state.microbe.set_decomposer_total(0.5);
+    state.filter_state.biofilter_maturity_index = 0.6;
+
+    // Suppress surface reaeration on both arms so only the aeration
+    // hardware drives the difference. Without this, passive surface
+    // exchange already recovers most of the DO deficit.
+    state.process_params.reaeration_kla_base = 0.01;
+
+    // Set aeration.
+    state.hardware.aeration.enabled = aerated;
+    state.hardware.aeration.intensity = if aerated { 1.0 } else { 0.0 };
+
+    resolve_carbonate_state(&mut state.water, volume_l);
+    state
+}
+
 fn run_vs02_aeration_effects() -> Result<ProbeResult, tank_core::SimError> {
-    let make_state = |aerated: bool| -> TankState {
-        let mut state = TankState::new(SimSeed(7302));
-        let volume_l = state.water_volume_l();
-
-        // Start with depressed DO (3 mg/L) and elevated DIC (40 mg C/L) to
-        // create a large gap between equilibrium and current state. This lets
-        // aeration drive measurable O₂ dissolution and CO₂ stripping.
-        state.water.temperature_c = 25.0;
-        state.water.dissolved_inorganic_carbon_mg_c_total = 40.0 * volume_l;
-        state.water.alkalinity_meq_total = 2.0 * volume_l;
-        state.water.dissolved_oxygen_mg_total = 3.0 * volume_l;
-        state.water.ammonia_total_mg_n_total = 4.0 * volume_l;
-
-        // Active biology creates ongoing oxygen demand.
-        state.microbe.ammonia_oxidizer_biomass_g = 1.0;
-        state.microbe.nitrite_oxidizer_biomass_g = 0.5;
-        state.microbe.set_decomposer_total(0.5);
-        state.filter_state.biofilter_maturity_index = 0.6;
-
-        // Suppress surface reaeration on both arms so only the aeration
-        // hardware drives the difference. Without this, passive surface
-        // exchange already recovers most of the DO deficit.
-        state.process_params.reaeration_kla_base = 0.01;
-
-        // Set aeration.
-        state.hardware.aeration.enabled = aerated;
-        state.hardware.aeration.intensity = if aerated { 1.0 } else { 0.0 };
-
-        resolve_carbonate_state(&mut state.water, volume_l);
-        state
-    };
-
-    let mut aerated_engine = validation_engine(make_state(true));
-    let mut passive_engine = validation_engine(make_state(false));
+    let mut aerated_engine = validation_engine(aeration_fixture(SimSeed(7302), true));
+    let mut passive_engine = validation_engine(aeration_fixture(SimSeed(7302), false));
 
     if is_verbose() {
         aerated_engine.enable_tracing(SimTracer::new(Verbosity::Detail));
@@ -635,8 +635,8 @@ pub fn vs03_day_night_ph_swing() -> Result<(), Box<dyn Error>> {
     require_probe_pass(run_vs03_day_night_ph_swing())
 }
 
-fn run_vs03_day_night_ph_swing() -> Result<ProbeResult, tank_core::SimError> {
-    let mut state = TankState::new(SimSeed(7303));
+fn day_night_fixture(seed: SimSeed) -> TankState {
+    let mut state = TankState::new(seed);
     let volume_l = state.water_volume_l();
 
     // Heavily planted, moderate-buffer tank to expose a literature-scale
@@ -687,6 +687,11 @@ fn run_vs03_day_night_ph_swing() -> Result<ProbeResult, tank_core::SimError> {
     state.environment.hour_of_day = 0;
     state.environment.day = 1;
 
+    state
+}
+
+fn run_vs03_day_night_ph_swing() -> Result<ProbeResult, tank_core::SimError> {
+    let state = day_night_fixture(SimSeed(7303));
     let photoperiod = state.hardware.light.photoperiod_hours;
     // Find the light/dark transition hours.
     let mut end_of_dark = None;
@@ -1128,8 +1133,8 @@ pub fn vs06_algae_plant_competition() -> Result<(), Box<dyn Error>> {
     require_probe_pass(run_vs06_algae_plant_competition())
 }
 
-fn run_vs06_algae_plant_competition() -> Result<ProbeResult, tank_core::SimError> {
-    let mut state = TankState::new(SimSeed(7306));
+fn algae_competition_fixture(seed: SimSeed) -> TankState {
+    let mut state = TankState::new(seed);
     let volume_l = state.water_volume_l();
 
     // Moderate initial plant biomass (slow-growing rosette guild only).
@@ -1166,6 +1171,11 @@ fn run_vs06_algae_plant_competition() -> Result<ProbeResult, tank_core::SimError
     state.water.temperature_c = 25.0;
     state.environment.ambient_temp_c = 25.0;
 
+    state
+}
+
+fn run_vs06_algae_plant_competition() -> Result<ProbeResult, tank_core::SimError> {
+    let state = algae_competition_fixture(SimSeed(7306));
     let initial_snap = TankSnapshot::from_state(&state);
     let initial_plant = initial_snap.total_plant_biomass_g;
     let initial_health = initial_snap.root_feeding_rosette_health_index;
@@ -1358,31 +1368,32 @@ fn vs07_arms(seed: SimSeed) -> Result<(HarnessRun, HarnessRun), Box<dyn Error>> 
     Ok((planted, bare))
 }
 
-fn run_vs07_nitrate_removal() -> Result<ProbeResult, Box<dyn Error>> {
-    let (mut planted_run, mut bare_run) = vs07_arms(SimSeed(7307))?;
-    // 120 days of identical feeding with low-nitrate buffered water changes.
-    // The longer horizon gives the deep substrate enough time to establish a
-    // meaningful steady-state nitrate gap relative to the bare control.
+fn run_denitrification_schedule(
+    planted: &mut HarnessRun,
+    bare: &mut HarnessRun,
+) -> Result<(), crate::HarnessError> {
+    // Leave time for the deep substrate to establish a nitrate gap.
     for day in 1..=120 {
-        planted_run.apply_action(PlayerAction::Feed { grams: 0.1 })?;
-        bare_run.apply_action(PlayerAction::Feed { grams: 0.1 })?;
-        planted_run.step_hours(24)?;
-        bare_run.step_hours(24)?;
-
+        for run in [&mut *planted, &mut *bare] {
+            run.apply_action(PlayerAction::Feed { grams: 0.1 })?;
+            run.step_hours(24)?;
+        }
         if day % 7 == 0 {
-            planted_run.apply_action(PlayerAction::WaterChangePercent {
-                percent: 15.0,
-                source_profile_id: VS07_WATER_CHANGE_SOURCE.to_string(),
-            })?;
-            bare_run.apply_action(PlayerAction::WaterChangePercent {
-                percent: 15.0,
-                source_profile_id: VS07_WATER_CHANGE_SOURCE.to_string(),
-            })?;
-            planted_run.step_hours(1)?;
-            bare_run.step_hours(1)?;
+            for run in [&mut *planted, &mut *bare] {
+                run.apply_action(PlayerAction::WaterChangePercent {
+                    percent: 15.0,
+                    source_profile_id: VS07_WATER_CHANGE_SOURCE.to_string(),
+                })?;
+                run.step_hours(1)?;
+            }
         }
     }
+    Ok(())
+}
 
+fn run_vs07_nitrate_removal() -> Result<ProbeResult, Box<dyn Error>> {
+    let (mut planted_run, mut bare_run) = vs07_arms(SimSeed(7307))?;
+    run_denitrification_schedule(&mut planted_run, &mut bare_run)?;
     let planted_snap = planted_run.snapshot();
     let bare_snap = bare_run.snapshot();
     // Extract values before mutable borrows for record_failure.
@@ -1521,6 +1532,22 @@ fn vs08_fixture(seed: SimSeed) -> TankState {
     state
 }
 
+fn crash_envelope(week: u32) -> Option<Envelope> {
+    let (tan_min, tan_max, shrimp_min, shrimp_max, ph_min) = match week {
+        1 => (1.0, 30.0, 5, 20, 5.0),
+        2 => (3.0, 60.0, 0, 15, 4.5),
+        4 => (5.0, 100.0, 0, 5, 4.5),
+        8 => (10.0, 400.0, 0, 0, 4.5),
+        _ => return None,
+    };
+    Some(
+        Envelope::default()
+            .tan_mg_n_per_l(tan_min, tan_max)
+            .shrimp_count(shrimp_min, shrimp_max)
+            .ph(ph_min, 8.5),
+    )
+}
+
 fn run_vs08_stocking_density_crash() -> Result<ProbeResult, Box<dyn Error>> {
     let state = vs08_fixture(SimSeed(7308));
     let mut run = HarnessRun::from_state(SimSeed(7308), "vs08_crash", state)
@@ -1538,48 +1565,8 @@ fn run_vs08_stocking_density_crash() -> Result<ProbeResult, Box<dyn Error>> {
         if day % 7 == 0 {
             run.checkpoint(&format!("week_{week}"));
 
-            match week {
-                1 => {
-                    run.assert_envelope(
-                        "crash_week1",
-                        &Envelope::default()
-                            .tan_mg_n_per_l(1.0, 30.0)
-                            .shrimp_count(5, 20)
-                            .ph(5.0, 8.5),
-                    );
-                }
-                2 => {
-                    run.assert_envelope(
-                        "crash_week2",
-                        &Envelope::default()
-                            .tan_mg_n_per_l(3.0, 60.0)
-                            .shrimp_count(0, 15)
-                            .ph(4.5, 8.5),
-                    );
-                }
-                4 => {
-                    run.assert_envelope(
-                        "crash_week4",
-                        &Envelope::default()
-                            .tan_mg_n_per_l(5.0, 100.0)
-                            .shrimp_count(0, 5)
-                            .ph(4.5, 8.5),
-                    );
-                }
-                8 => {
-                    // After 8 weeks of 0.5g/day overfeeding with no water
-                    // changes and dead shrimp decomposing, TAN can reach
-                    // extreme levels. The specific ceiling depends on
-                    // decomposition rates but 300+ is realistic.
-                    run.assert_envelope(
-                        "crash_week8",
-                        &Envelope::default()
-                            .tan_mg_n_per_l(10.0, 400.0)
-                            .shrimp_count(0, 0)
-                            .ph(4.5, 8.5),
-                    );
-                }
-                _ => {}
+            if let Some(envelope) = crash_envelope(week) {
+                run.assert_envelope(&format!("crash_week{week}"), &envelope);
             }
         }
     }
@@ -1693,32 +1680,18 @@ fn calibrate_cycling_fixture(
 
 fn calibrate_vs02(parameter_variant: &str) -> Result<ScenarioRow, Box<dyn Error>> {
     let definition = scenario_definition("vs02_aeration_effects");
-    let make_state = |aerated: bool| -> TankState {
-        let mut state = TankState::new(definition.seed);
-        let volume_l = state.water_volume_l();
-
-        state.water.temperature_c = 25.0;
-        state.water.dissolved_inorganic_carbon_mg_c_total = 40.0 * volume_l;
-        state.water.alkalinity_meq_total = 2.0 * volume_l;
-        state.water.dissolved_oxygen_mg_total = 3.0 * volume_l;
-        state.water.ammonia_total_mg_n_total = 4.0 * volume_l;
-        state.microbe.ammonia_oxidizer_biomass_g = 1.0;
-        state.microbe.nitrite_oxidizer_biomass_g = 0.5;
-        state.microbe.set_decomposer_total(0.5);
-        state.filter_state.biofilter_maturity_index = 0.6;
-        state.process_params.reaeration_kla_base = 0.01;
-        state.hardware.aeration.enabled = aerated;
-        state.hardware.aeration.intensity = if aerated { 1.0 } else { 0.0 };
-
-        resolve_carbonate_state(&mut state.water, volume_l);
-        state
-    };
-
-    let mut aerated_run = HarnessRun::from_state(definition.seed, "vs02_aerated", make_state(true))
-        .with_artifact_label("vs02_aerated");
-    let mut passive_run =
-        HarnessRun::from_state(definition.seed, "vs02_passive", make_state(false))
-            .with_artifact_label("vs02_passive");
+    let mut aerated_run = HarnessRun::from_state(
+        definition.seed,
+        "vs02_aerated",
+        aeration_fixture(definition.seed, true),
+    )
+    .with_artifact_label("vs02_aerated");
+    let mut passive_run = HarnessRun::from_state(
+        definition.seed,
+        "vs02_passive",
+        aeration_fixture(definition.seed, false),
+    )
+    .with_artifact_label("vs02_passive");
     enable_instrumentation(&mut aerated_run);
     enable_instrumentation(&mut passive_run);
 
@@ -1763,40 +1736,7 @@ fn calibrate_vs02(parameter_variant: &str) -> Result<ScenarioRow, Box<dyn Error>
 
 fn calibrate_vs03(parameter_variant: &str) -> Result<ScenarioRow, Box<dyn Error>> {
     let definition = scenario_definition("vs03_day_night_ph_swing");
-    let mut state = TankState::new(definition.seed);
-    let volume_l = state.water_volume_l();
-
-    state.plant_guilds[0].biomass_g = 18.0;
-    state.plant_guilds[1].biomass_g = 12.0;
-    state.algae.set_periphyton_total(2.0);
-    state.algae.suspended_biomass_g = 0.5;
-    state.water.dissolved_inorganic_carbon_mg_c_total = 20.0 * volume_l;
-    state.water.alkalinity_meq_total = 1.5 * volume_l;
-    state.water.temperature_c = 25.0;
-    state.hardware.light.enabled = true;
-    state.hardware.light.photoperiod_hours = 12.0;
-    state.hardware.light.intensity_index = 1.0;
-    state.animal.adult.count = 12;
-    state
-        .process_params
-        .background_bod_mg_o2_per_g_biomass_per_hour = 0.08;
-    state
-        .process_params
-        .respiration_dic_rate_mg_c_per_g_per_hour = 0.03;
-    state
-        .process_params
-        .plant_photosynthesis_o2_mg_per_g_per_hour = 0.4;
-    state
-        .process_params
-        .photosynthesis_dic_rate_mg_c_per_g_per_hour = 0.15;
-    state.process_params.reaeration_kla_base = 0.0;
-    state.process_params.aeration_kla_boost = 0.0;
-    state.hardware.aeration.enabled = false;
-    state.hardware.filter.flow_lph = 0.0;
-    resolve_carbonate_state(&mut state.water, volume_l);
-    state.environment.hour_of_day = 0;
-    state.environment.day = 1;
-
+    let state = day_night_fixture(definition.seed);
     let photoperiod = state.hardware.light.photoperiod_hours;
     let mut end_of_dark = None;
     let mut end_of_light = None;
@@ -2030,26 +1970,7 @@ fn calibrate_vs05(parameter_variant: &str) -> Result<ScenarioRow, Box<dyn Error>
 
 fn calibrate_vs06(parameter_variant: &str) -> Result<ScenarioRow, Box<dyn Error>> {
     let definition = scenario_definition("vs06_algae_plant_competition");
-    let mut state = TankState::new(definition.seed);
-    let volume_l = state.water_volume_l();
-    state.plant_guilds[0].biomass_g = 0.0;
-    state.plant_guilds[1].biomass_g = 8.0;
-    state.water.ammonia_total_mg_n_total = 0.5 * volume_l;
-    state.water.nitrate_mg_n_total = 2.0 * volume_l;
-    state.water.phosphate_mg_p_total = 0.1 * volume_l;
-    state.hardware.light.enabled = true;
-    state.hardware.light.intensity_index = 1.0;
-    state.hardware.light.photoperiod_hours = 14.0;
-    state.algae.suspended_biomass_g = 0.5;
-    state.algae.set_periphyton_total(2.0);
-    state.animal.adult.count = 0;
-    state.animal.sub_adult.count = 0;
-    state.animal.juvenile.count = 0;
-    state.microfauna.population_index = 0.0;
-    state.microfauna.grazing_pressure_index = 0.0;
-    state.water.temperature_c = 25.0;
-    state.environment.ambient_temp_c = 25.0;
-
+    let state = algae_competition_fixture(definition.seed);
     let initial_snap = TankSnapshot::from_state(&state);
     let initial_plant = initial_snap.total_plant_biomass_g;
     let initial_algae_total =
@@ -2113,26 +2034,7 @@ fn calibrate_vs07(parameter_variant: &str) -> Result<ScenarioRow, Box<dyn Error>
     let definition = scenario_definition("vs07_nitrate_removal_denitrification");
     let (mut planted_run, mut bare_run) = vs07_arms(definition.seed)?;
 
-    for day in 1..=120 {
-        planted_run.apply_action(PlayerAction::Feed { grams: 0.1 })?;
-        bare_run.apply_action(PlayerAction::Feed { grams: 0.1 })?;
-        planted_run.step_hours(24)?;
-        bare_run.step_hours(24)?;
-
-        if day % 7 == 0 {
-            planted_run.apply_action(PlayerAction::WaterChangePercent {
-                percent: 15.0,
-                source_profile_id: VS07_WATER_CHANGE_SOURCE.to_string(),
-            })?;
-            bare_run.apply_action(PlayerAction::WaterChangePercent {
-                percent: 15.0,
-                source_profile_id: VS07_WATER_CHANGE_SOURCE.to_string(),
-            })?;
-            planted_run.step_hours(1)?;
-            bare_run.step_hours(1)?;
-        }
-    }
-
+    run_denitrification_schedule(&mut planted_run, &mut bare_run)?;
     let planted_snap = planted_run.snapshot();
     let bare_snap = bare_run.snapshot();
     let planted_n2 = planted_run.engine().full_state().cumulative_n2_export_mg_n;
@@ -2203,36 +2105,9 @@ fn calibrate_vs08(parameter_variant: &str) -> Result<ScenarioRow, Box<dyn Error>
         calibration.step_hours(24)?;
 
         if day % 7 == 0 {
-            match day / 7 {
-                1 => calibration.check_envelope(
-                    "week_1",
-                    &Envelope::default()
-                        .tan_mg_n_per_l(1.0, 30.0)
-                        .shrimp_count(5, 20)
-                        .ph(5.0, 8.5),
-                ),
-                2 => calibration.check_envelope(
-                    "week_2",
-                    &Envelope::default()
-                        .tan_mg_n_per_l(3.0, 60.0)
-                        .shrimp_count(0, 15)
-                        .ph(4.5, 8.5),
-                ),
-                4 => calibration.check_envelope(
-                    "week_4",
-                    &Envelope::default()
-                        .tan_mg_n_per_l(5.0, 100.0)
-                        .shrimp_count(0, 5)
-                        .ph(4.5, 8.5),
-                ),
-                8 => calibration.check_envelope(
-                    "week_8",
-                    &Envelope::default()
-                        .tan_mg_n_per_l(10.0, 400.0)
-                        .shrimp_count(0, 0)
-                        .ph(4.5, 8.5),
-                ),
-                _ => {}
+            let week = day / 7;
+            if let Some(envelope) = crash_envelope(week) {
+                calibration.check_envelope(&format!("week_{week}"), &envelope);
             }
         }
     }

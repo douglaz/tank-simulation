@@ -228,24 +228,12 @@ fn nitrogen_substep(
     // DOC consumption uses the bulk-water DO factor to avoid amplifying the
     // total rate when high-O2 habitats (FilterMedia) carry biomass.
     let f_do_decomp = monod_factor(do_mg_per_l, decomposer_k_do_mg_per_l);
-    let habitat_keys: Vec<HabitatKind> = state
-        .microbe
-        .decomposer_by_habitat
-        .keys()
-        .copied()
-        .collect();
-    let mut habitat_effective: Vec<(HabitatKind, f64)> = Vec::with_capacity(habitat_keys.len());
+    let mut habitat_effective = [0.0; HabitatKind::ALL.len()];
     let mut total_effective_biomass = 0.0_f64;
-    for kind in &habitat_keys {
-        let biomass_g = state
-            .microbe
-            .decomposer_by_habitat
-            .get(kind)
-            .copied()
-            .unwrap_or(0.0);
+    for (&kind, &biomass_g) in &state.microbe.decomposer_by_habitat {
         // Per-habitat oxygen modulation: lookup the habitat entry's oxygen
         // exposure and use it to scale the base Monod DO factor.
-        let habitat_o2_factor = find_habitat(&state.habitat_registry, *kind)
+        let habitat_o2_factor = find_habitat(&state.habitat_registry, kind)
             .map(|h| {
                 // Blend bulk-water DO Monod with habitat-specific O2 exposure.
                 // Filter media gets near-full DO benefit; SubstrateDeep gets
@@ -256,7 +244,7 @@ fn nitrogen_substep(
 
         let effective = biomass_g * habitat_o2_factor;
         total_effective_biomass += effective;
-        habitat_effective.push((*kind, effective));
+        habitat_effective[kind as usize] = effective;
     }
 
     // Aggregate DOC consumption uses bulk-water DO factor × total biomass
@@ -314,16 +302,9 @@ fn nitrogen_substep(
     // weights, but routed according to the biomass actually removed so low-DO
     // edge cases stay mass-conservative.
     if total_effective_biomass > f64::EPSILON {
-        for (kind, effective) in &habitat_effective {
-            let fraction = effective / total_effective_biomass;
-            let current = state
-                .microbe
-                .decomposer_by_habitat
-                .get(kind)
-                .copied()
-                .unwrap_or(0.0);
-            let new_g = (current + decomp_growth * fraction).max(0.0);
-            state.microbe.decomposer_by_habitat.insert(*kind, new_g);
+        for (&kind, current) in &mut state.microbe.decomposer_by_habitat {
+            let fraction = habitat_effective[kind as usize] / total_effective_biomass;
+            *current = (*current + decomp_growth * fraction).max(0.0);
         }
     }
     let actual_decomp_decay = remove_weighted_biomass(
@@ -782,20 +763,26 @@ fn resolve_nitrifier_step(
         };
     }
 
-    let mut low = 0.0;
-    let mut high = oxidation_ceiling_mg_n;
-    for _ in 0..48 {
-        let mid = (low + high) * 0.5;
-        if is_feasible(mid) {
-            low = mid;
-        } else {
-            high = mid;
-        }
-    }
+    let nitrogen_per_g = live_biomass_nitrogen_mg(1.0, n_to_c_ratio);
+    let carbon_per_g = live_biomass_carbon_mg(1.0, n_to_c_ratio);
+    let growth_cap_g = (available_carbon_mg / carbon_per_g)
+        .min(available_phosphorus_mg / MICROBE_P_MG_PER_G_BIOMASS);
+    // Required nitrogen is the smaller of the yield-limited and
+    // nutrient-capped linear costs. Either branch can make oxidation feasible.
+    let yield_limited = source_n_mg / (1.0 + growth_yield_g_per_mg_n * nitrogen_per_g);
+    let nutrient_limited = source_n_mg - live_biomass_nitrogen_mg(growth_cap_g, n_to_c_ratio);
+    let negligible_growth = f64::EPSILON / growth_yield_g_per_mg_n;
+    let oxidized_n_mg = yield_limited
+        .max(nutrient_limited)
+        .max(negligible_growth)
+        .min(oxidation_ceiling_mg_n);
 
+    // A rounding error at the intersection must never debit extra nitrogen.
+    let growth_g = nutrient_limited_growth(oxidized_n_mg)
+        .min((source_n_mg - oxidized_n_mg).max(0.0) / nitrogen_per_g);
     NitrifierStepResult {
-        oxidized_n_mg: low,
-        growth_g: nutrient_limited_growth(low),
+        oxidized_n_mg,
+        growth_g,
     }
 }
 
@@ -833,7 +820,7 @@ pub(crate) fn route_live_biomass_to_dissolved_organics(state: &mut TankState, bi
 fn remove_weighted_biomass(
     pools: &mut BTreeMap<HabitatKind, f64>,
     requested_g: f64,
-    weights: &[(HabitatKind, f64)],
+    weights: &[f64; HabitatKind::ALL.len()],
 ) -> f64 {
     if requested_g <= f64::EPSILON {
         return 0.0;
@@ -845,91 +832,61 @@ fn remove_weighted_biomass(
         return 0.0;
     }
 
-    let mut removal_by_kind = BTreeMap::new();
-    let mut active: Vec<(HabitatKind, f64, f64)> = weights
-        .iter()
-        .filter_map(|(kind, weight)| {
-            let current = pools.get(kind).copied().unwrap_or(0.0).max(0.0);
-            (current > f64::EPSILON).then_some((*kind, current, weight.max(0.0)))
-        })
-        .collect();
-    if active.is_empty() {
-        return 0.0;
+    let mut removal_by_kind = [0.0; HabitatKind::ALL.len()];
+    let mut active = [0.0; HabitatKind::ALL.len()];
+    for (&kind, &current) in pools.iter() {
+        if current > f64::EPSILON {
+            active[kind as usize] = current;
+        }
     }
 
     let mut remaining = target;
-    while remaining > f64::EPSILON && !active.is_empty() {
-        let has_positive_weight = active.iter().any(|(_, _, weight)| *weight > f64::EPSILON);
-        let total_score: f64 = active
+    while remaining > f64::EPSILON {
+        let has_positive_weight = active
             .iter()
-            .map(|(_, current, weight)| {
-                if has_positive_weight {
-                    current * weight.max(0.0)
-                } else {
-                    *current
-                }
-            })
-            .sum();
+            .zip(weights)
+            .any(|(current, weight)| *current > 0.0 && *weight > f64::EPSILON);
+        let scores = std::array::from_fn::<_, { HabitatKind::ALL.len() }, _>(|index| {
+            if has_positive_weight {
+                active[index] * weights[index].max(0.0)
+            } else {
+                active[index]
+            }
+        });
+        let total_score: f64 = scores.iter().sum();
         if total_score <= f64::EPSILON {
-            let total_current: f64 = active.iter().map(|(_, current, _)| *current).sum();
+            let total_current: f64 = active.iter().sum();
             if total_current <= f64::EPSILON {
                 break;
             }
-            for (kind, current, _) in &active {
-                let share = remaining * (*current / total_current);
-                removal_by_kind
-                    .entry(*kind)
-                    .and_modify(|removal| *removal += share)
-                    .or_insert(share);
+            for (removal, current) in removal_by_kind.iter_mut().zip(active) {
+                *removal += remaining * (current / total_current);
             }
             break;
         }
 
         let mut saturated_any = false;
-        let mut next_active = Vec::with_capacity(active.len());
-        for (kind, current, weight) in active.iter().copied() {
-            let score = if has_positive_weight {
-                current * weight.max(0.0)
-            } else {
-                current
-            };
-            let proposed = remaining * score / total_score;
-            if proposed >= current - f64::EPSILON {
+        for (index, current) in active.iter_mut().enumerate() {
+            let proposed = remaining * scores[index] / total_score;
+            if *current > 0.0 && proposed >= *current - f64::EPSILON {
                 saturated_any = true;
-                remaining = (remaining - current).max(0.0);
-                removal_by_kind
-                    .entry(kind)
-                    .and_modify(|removal| *removal += current)
-                    .or_insert(current);
-            } else {
-                next_active.push((kind, current, weight));
+                remaining = (remaining - *current).max(0.0);
+                removal_by_kind[index] += *current;
+                *current = 0.0;
             }
         }
 
         if !saturated_any {
-            for (kind, current, weight) in next_active {
-                let score = if has_positive_weight {
-                    current * weight.max(0.0)
-                } else {
-                    current
-                };
-                let share = remaining * score / total_score;
-                removal_by_kind
-                    .entry(kind)
-                    .and_modify(|removal| *removal += share)
-                    .or_insert(share);
+            for (removal, score) in removal_by_kind.iter_mut().zip(scores) {
+                *removal += remaining * score / total_score;
             }
-            remaining = 0.0;
-        } else {
-            active = next_active;
+            break;
         }
     }
 
-    let actual_removed: f64 = removal_by_kind.values().copied().sum();
-    for (kind, removal) in removal_by_kind {
-        if let Some(current) = pools.get_mut(&kind) {
-            *current = (*current - removal).max(0.0);
-        }
+    let actual_removed = removal_by_kind.iter().sum();
+    for (&kind, current) in pools.iter_mut() {
+        *current = (*current - removal_by_kind[kind as usize]).max(0.0);
     }
     actual_removed
 }
@@ -1115,6 +1072,24 @@ pub fn update_daily_filter_clogging(state: &mut TankState) -> f64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn nitrifier_spends_available_nitrogen_at_both_growth_limits() {
+        use super::{live_biomass_nitrogen_mg, resolve_nitrifier_step, MICROBE_P_MG_PER_G_BIOMASS};
+
+        let n_to_c = crate::MICROBE_N_TO_C_RATIO;
+        let n_per_g = live_biomass_nitrogen_mg(1.0, n_to_c);
+        for (available_p, expected_oxidation) in [
+            (100.0, 2.0 / 3.0),
+            (MICROBE_P_MG_PER_G_BIOMASS * (0.3 / n_per_g), 0.7),
+        ] {
+            let step =
+                resolve_nitrifier_step(1.0, 1.0, 100.0, available_p, 0.5 / n_per_g, 1.0, n_to_c);
+            assert!((step.oxidized_n_mg - expected_oxidation).abs() <= f64::EPSILON);
+            let spent = step.oxidized_n_mg + live_biomass_nitrogen_mg(step.growth_g, n_to_c);
+            assert!((spent - 1.0).abs() <= f64::EPSILON);
+        }
+    }
 
     #[test]
     fn trace_nitrifier_growth_debits_nitrogen_and_carbon() {

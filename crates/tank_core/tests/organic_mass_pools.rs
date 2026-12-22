@@ -111,7 +111,7 @@ fn seeded_replay_preserves_every_bit() -> Result<(), SimError> {
     engine.enable_budget_tracking();
     engine.step_hours(53)?;
     engine.apply_action(PlayerAction::Feed { grams: 0.364 })?;
-    let json = SaveFile::from_engine(&engine).to_json_pretty()?;
+    let json = SaveFile::from_engine(&engine)?.to_json_pretty()?;
     let mut loaded = SaveFile::from_json(&json)?.into_engine()?;
     loaded.enable_budget_tracking();
     for hours in [0, 1, 19, 27, 144] {
@@ -119,8 +119,8 @@ fn seeded_replay_preserves_every_bit() -> Result<(), SimError> {
         loaded.step_hours(hours)?;
         assert_eq!(engine.full_state(), loaded.full_state());
         assert_eq!(
-            SaveFile::from_engine(&engine).to_json_pretty()?,
-            SaveFile::from_engine(&loaded).to_json_pretty()?
+            SaveFile::from_engine(&engine)?.to_json_pretty()?,
+            SaveFile::from_engine(&loaded)?.to_json_pretty()?
         );
     }
     Ok(())
@@ -641,7 +641,7 @@ fn replay_at_midnight_after_a_stage_empties() -> Result<(), SimError> {
     let mut engine = Engine::from_parts(s, vec![]);
     engine.step_hours(1)?;
     assert_eq!(engine.full_state().animal.sub_adult.count, 0);
-    let save = SaveFile::from_engine(&engine).to_json_pretty()?;
+    let save = SaveFile::from_engine(&engine)?.to_json_pretty()?;
     let mut loaded = SaveFile::from_json(&save)?.into_engine()?;
     assert_eq!(
         loaded.full_state().substrate_layers,
@@ -651,8 +651,8 @@ fn replay_at_midnight_after_a_stage_empties() -> Result<(), SimError> {
     engine.step_hours(48)?;
     loaded.step_hours(48)?;
     assert_eq!(
-        SaveFile::from_engine(&engine).to_json_pretty()?,
-        SaveFile::from_engine(&loaded).to_json_pretty()?
+        SaveFile::from_engine(&engine)?.to_json_pretty()?,
+        SaveFile::from_engine(&loaded)?.to_json_pretty()?
     );
     Ok(())
 }

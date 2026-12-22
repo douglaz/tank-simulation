@@ -15,7 +15,7 @@ use ratatui::{
     widgets::{Block, Borders, Paragraph, Tabs},
 };
 use screens::actions::ActionFormState;
-use tank_core::{PlayerAction, SaveFile, TankSnapshot};
+use tank_core::{PlayerAction, TankSnapshot};
 
 use api_client::ApiClient;
 
@@ -234,7 +234,8 @@ impl TuiApp {
     pub fn load_from_disk(&mut self) -> anyhow::Result<()> {
         let raw = fs::read_to_string(&self.save_file_path)
             .with_context(|| format!("failed to read {}", self.save_file_path.display()))?;
-        let save = SaveFile::from_json(&raw).context("failed to parse save file")?;
+        let save: serde_json::Value =
+            serde_json::from_str(&raw).context("failed to parse save file")?;
         let snapshot = self
             .api
             .post_load(&save)

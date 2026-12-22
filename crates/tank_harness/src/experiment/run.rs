@@ -280,11 +280,9 @@ fn advance(
     }
     if resolved.replay_at_hours.contains(&hour) {
         let source = replay.as_ref().unwrap_or(engine);
-        let save = SaveFile::from_engine(source);
-        let mut resumed = save
-            .to_json()
-            .and_then(|json| SaveFile::from_json(&json))
-            .and_then(SaveFile::into_engine)
+        let mut resumed = SaveFile::from_engine(source)
+            .and_then(|save| save.to_json())
+            .and_then(|json| SaveFile::load_engine_json(&json))
             .map_err(|error| ("save and resume", error))?;
         resumed.enable_budget_tracking();
         compare(source, &resumed)?;
@@ -314,7 +312,7 @@ fn advance(
 fn compare(continuous: &Engine, resumed: &Engine) -> Result<(), (&'static str, SimError)> {
     let save_bytes = |engine| {
         SaveFile::from_engine(engine)
-            .to_json()
+            .and_then(|save| save.to_json())
             .map_err(|error| ("serialize replay state", error))
     };
     if save_bytes(continuous)? != save_bytes(resumed)? {

@@ -15,7 +15,7 @@
 //!
 //! Run all probes:  `cargo test --test e2e_carbonate_probes`
 //! Verbose traces:  `TANK_E2E_VERBOSE=1 cargo test --test e2e_carbonate_probes -- --nocapture`
-//! Summary only:    `cargo test --test e2e_carbonate_probes all_carbonate_probes_summary -- --nocapture`
+//! Summary only:    `cargo test --test e2e_carbonate_probes all_carbonate_probes_summary -- --ignored --nocapture`
 //!
 //! Exit codes: 0 = all pass, non-zero = envelope violation.
 //!
@@ -822,6 +822,7 @@ fn probe_5_nitrification_driven_ph_decline() -> Result<(), Box<dyn std::error::E
 /// This test satisfies the acceptance criterion for an e2e carbonate test
 /// script that produces a summary report and exits non-zero on violation.
 #[test]
+#[ignore = "manual report; individual probes run by default"]
 fn all_carbonate_probes_summary() -> Result<(), Box<dyn std::error::Error>> {
     let results = [
         run_probe_source_water_ph_differentiation()?,

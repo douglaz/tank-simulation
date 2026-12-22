@@ -208,9 +208,7 @@ mod tests {
         assert_eq!(save().await.to_string(), checkpoint.to_string());
         assert_eq!(step(49).await.to_string(), expected.to_string());
         assert_eq!(save().await.to_string(), continued.to_string());
-        if cfg!(debug_assertions) {
-            assert_eq!(app.lock().engine().budget_ledger().unwrap().ticks.len(), 49);
-        }
+        assert!(app.lock().engine().budget_ledger().is_none());
     }
 
     #[tokio::test]

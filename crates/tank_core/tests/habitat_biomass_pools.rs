@@ -397,7 +397,7 @@ fn test_save_load_habitat_pools() -> Result<(), tank_core::SimError> {
     // from_parts reconciliation), not the raw input state, because
     // from_parts recomputes substrate zone boundaries and habitat areas.
     let engine_state = engine.full_state();
-    let save = SaveFile::from_engine(&engine);
+    let save = SaveFile::from_engine(&engine)?;
     let json = save.to_json_pretty()?;
     let loaded = SaveFile::from_json(&json)?;
 

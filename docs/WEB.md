@@ -62,7 +62,7 @@ drawing per side under the side's name.
 | Shrimp | Up to 24 shrimp split across the stages in proportion, with the rest shown as **+N** at the top left. Adults, sub-adults and juveniles differ in size, berried females carry yellow eggs and some shrimp climb stem plants. |
 | Stress | Shrimp turn pale and move slowly when water quality crosses one of the model's stress thresholds. A line under the drawing names the causes, including free ammonia above the species' NH3 threshold, effective nitrite hazard above 0.5 mg N/L, dissolved oxygen below 5 mg/L, water above 30 °C, or water more than 4 °C below the species' optimal minimum. Without shrimp the line reads **Would stress shrimp**. |
 | Dead shrimp | The engine logs no routine deaths, so the page counts them from the fall in living shrimp, allowing for shrimp added, hatched and removed. Up to six dead shrimp lie on their backs on the substrate and fade over 48 simulated hours, and the line under the drawing counts every death in that time. Deaths before a load or a fork are not shown. |
-| Care | Food sinks for 6 simulated hours after a feed, and fresh water swirls in for 6 hours after a water change. |
+| Care | Food sinks for 6 simulated hours after a feed, and fresh water swirls in for 6 hours after a water change. Each cue starts when its action commits. Loading a save recovers cues from retained events. |
 
 Plants, grains and shrimp are placed from the tank's seed, so the same tank
 looks the same after a reload. The drawing has its own generator and never
@@ -124,7 +124,7 @@ finger still before release to prevent a fling. It saves screenshots and fails o
 console errors.
 Pass size arguments such as `1280x900` to run only those sizes.
 
-Add `--measure` to play a single tank and a comparison to day 180 at 7 days/s
+Add `--measure` to play a single tank and a comparison to at least day 180 at 7 days/s
 in the desktop viewport. It prints the longest frame gap and the number of
 frames over 50 ms for each run.
 
@@ -159,7 +159,7 @@ with the error shown and the other side carries on. A failed hour, whether a
 rule is rejected or the hour itself fails, queues none of that hour's rules,
 so the side keeps only the one-off actions queued before it; **Keep** on a
 stopped side runs those first.
-Playing to day 180 at 7 days/s in the smoke test's headless Chromium, with
+Playing to at least day 180 at 7 days/s in the smoke test's headless Chromium, with
 software rendering at 1280×900 and 2.6× pixel density, keeps the median frame
 at 16.7 ms. Over 22 runs on one machine the slowest frame of a comparison
 ranged from 66.6 to 216.7 ms, with 0.1–6.7% of frames over 50 ms. Over 14 runs
@@ -197,7 +197,7 @@ where one exists.
 | Min dissolved oxygen | `min_do_mg_per_l` | Lowest dissolved oxygen, mg O₂/L |
 | pH range | `ph_range` | Highest minus lowest pH |
 | Adults, Sub-adults, Juveniles | `final_adult_shrimp_count`, `final_sub_adult_shrimp_count`, `final_juvenile_shrimp_count` | Latest living count in each stage |
-| Shrimp survival | `shrimp_survival_fraction` | Living shrimp plus those removed alive, divided by those present at the start, added or hatched since, shown as a percentage. Hatches are counted from the engine's daily hatch events. A dash means no shrimp entered. |
+| Shrimp survival | `shrimp_survival_fraction` | Living shrimp plus those removed alive, divided by those present at the start, added or hatched since, shown as a percentage. The engine provides the hatch count for each completed hour. A dash means no shrimp entered. |
 | Plant biomass | `final_plant_biomass_g` | Latest total plant biomass, g |
 | Algae biomass | `final_algae_biomass_g` | Latest suspended algae plus periphyton, g |
 | Water changed | `water_changed_l` | Sum of each water change's percentage of the water volume at the hour it was applied, L |

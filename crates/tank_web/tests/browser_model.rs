@@ -7,6 +7,7 @@ use tank_web::{
     action::ActionKind,
     history::{History, Reading},
     model::Tank,
+    scene::Scene,
 };
 
 #[test]
@@ -72,13 +73,19 @@ fn sliced_steps_match_native_after_reloading_queued_care() {
     .unwrap();
     assert_eq!(tank.snapshot().hour, 3);
     assert_eq!(tank.remaining(), 22);
+    let cue = Scene::new(&tank).fed;
+    assert_eq!(cue, 1.0 - 2.0 / 6.0);
+    assert_eq!(
+        Scene::new(&Tank::load(&tank.save().unwrap()).unwrap()).fed,
+        cue
+    );
 
     tank.advance_slice(|| true).unwrap();
     native.step_hours(25).unwrap();
     assert_eq!(tank.remaining(), 0);
     assert_eq!(
         tank.save().unwrap(),
-        SaveFile::from_engine(&native).to_json().unwrap()
+        SaveFile::from_engine(&native).unwrap().to_json().unwrap()
     );
 }
 
@@ -91,7 +98,7 @@ fn browser_keeps_more_than_64_pending_actions() {
     for _ in 0..65 {
         native.apply_action(action.clone()).unwrap();
     }
-    let save = SaveFile::from_engine(&native);
+    let save = SaveFile::from_engine(&native).unwrap();
     let mut tank = Tank::load(&save.to_json_pretty().unwrap()).unwrap();
     assert_eq!(tank.save().unwrap(), save.to_json().unwrap());
     let extra = PlayerAction::ChangePhotoperiod { hours: 9.0 };
@@ -99,14 +106,14 @@ fn browser_keeps_more_than_64_pending_actions() {
     native.apply_action(extra).unwrap();
     assert_eq!(
         tank.save().unwrap(),
-        SaveFile::from_engine(&native).to_json().unwrap()
+        SaveFile::from_engine(&native).unwrap().to_json().unwrap()
     );
     tank.schedule(1).unwrap();
     tank.advance_slice(|| true).unwrap();
     native.step_hours(1).unwrap();
     assert_eq!(
         tank.save().unwrap(),
-        SaveFile::from_engine(&native).to_json().unwrap()
+        SaveFile::from_engine(&native).unwrap().to_json().unwrap()
     );
 }
 

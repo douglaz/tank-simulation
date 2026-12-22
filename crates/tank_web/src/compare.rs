@@ -9,11 +9,13 @@ use std::collections::VecDeque;
 
 use serde::{de::IgnoredAny, Deserialize, Serialize};
 use serde_json::value::RawValue;
-use tank_core::{
-    EventKind, PlayerAction, SimError, SimEvent, TankSnapshot, MAX_SHRIMP, MAX_SIMULATION_DAY,
-};
+use tank_core::{PlayerAction, SimError, SimEvent, TankSnapshot, MAX_SHRIMP, MAX_SIMULATION_DAY};
 
-use crate::{action::ActionKind, history::Reading, model::Tank};
+use crate::{
+    action::ActionKind,
+    history::Reading,
+    model::{AdvancedHour, Tank},
+};
 
 pub const LETTERS: [&str; 2] = ["A", "B"];
 pub const MAX_NAME_CHARS: usize = 12;
@@ -128,12 +130,12 @@ impl Totals {
         }
     }
 
-    fn observe(&mut self, view: &TankSnapshot) {
-        self.peak_tan_mg_n_per_l = self.peak_tan_mg_n_per_l.max(view.tan_mg_n_per_l);
-        self.peak_nitrite_mg_n_per_l = self.peak_nitrite_mg_n_per_l.max(view.nitrite_mg_n_per_l);
-        self.min_do_mg_per_l = self.min_do_mg_per_l.min(view.do_mg_l);
-        self.min_ph = self.min_ph.min(view.ph);
-        self.max_ph = self.max_ph.max(view.ph);
+    fn observe(&mut self, reading: Reading) {
+        self.peak_tan_mg_n_per_l = self.peak_tan_mg_n_per_l.max(reading.nitrogen[0]);
+        self.peak_nitrite_mg_n_per_l = self.peak_nitrite_mg_n_per_l.max(reading.nitrogen[1]);
+        self.min_do_mg_per_l = self.min_do_mg_per_l.min(reading.do_mg_l);
+        self.min_ph = self.min_ph.min(reading.ph);
+        self.max_ph = self.max_ph.max(reading.ph);
     }
 
     /// Counters stop at the bounds a comparison file may hold, so every save reopens.
@@ -283,17 +285,10 @@ pub struct Side {
     totals: Totals,
     markers: VecDeque<Marker>,
     stopped: Option<String>,
-    last_hatch_day: Option<u32>,
 }
 
 impl Side {
     fn new(name: &str, tank: Tank, totals: Totals, stopped: Option<String>) -> Self {
-        let last_hatch_day = tank
-            .events()
-            .iter()
-            .rev()
-            .find(|event| event.kind == EventKind::ShrimpHatched)
-            .map(|event| event.day);
         Self {
             name: name.into(),
             rules: Vec::new(),
@@ -301,7 +296,6 @@ impl Side {
             totals,
             markers: VecDeque::new(),
             stopped,
-            last_hatch_day,
         }
     }
 
@@ -372,17 +366,18 @@ impl Side {
     }
 
     fn step_hour(&mut self) -> Result<(), String> {
-        let view = self.tank.snapshot();
-        let (day, hour, volume_l) = (view.day, view.hour, view.water_volume_l);
+        let state = self.tank.state();
+        let day = state.environment.day;
+        let hour = state.environment.hour_of_day;
+        let volume_l = state.water_volume_l();
         let (numbers, due): (Vec<usize>, Vec<PlayerAction>) = (self.rules.iter().enumerate())
             .filter(|(_, rule)| rule.due(day, hour))
             .map(|(index, rule)| (index + 1, rule.action.clone()))
             .unzip();
-        let start = self.tank.hour();
         // A failed hour leaves only the one-off actions queued before it.
-        let applied = self
+        let outcome = self
             .tank
-            .step_hour_with(&due)
+            .advance_hour_with(&due)
             .map_err(|(index, error)| match index {
                 Some(index) => format!(
                     "rule {} ({}) failed on day {day} at {hour:02}:00: {error}",
@@ -391,50 +386,33 @@ impl Side {
                 ),
                 None => error,
             })?;
+        self.record_hour(outcome, volume_l);
+        Ok(())
+    }
+
+    fn record_hour(&mut self, outcome: AdvancedHour, volume_l: f64) {
+        let AdvancedHour {
+            applied,
+            reading,
+            hatched,
+        } = outcome;
         for action in &applied {
             self.totals.apply(action, volume_l);
             if self.markers.len() == MAX_MARKERS {
                 self.markers.pop_front();
             }
             self.markers.push_back(Marker {
-                hour: start,
+                hour: reading.hour - 1,
                 kind: ActionKind::split(action).0,
             });
         }
-        self.totals.observe(self.tank.snapshot());
-        // The engine logs at most one hatch per day, with the juvenile count in its summary.
-        let since = self.last_hatch_day;
-        for event in self
-            .tank
-            .events()
-            .iter()
-            .rev()
-            .take_while(|event| event.day >= day)
-        {
-            if event.kind == EventKind::ShrimpHatched && since.is_none_or(|last| event.day > last) {
-                let count = hatched(&event.summary).unwrap_or(0);
-                add_shrimp(&mut self.totals.shrimp_hatched, count);
-                self.last_hatch_day = Some(event.day);
-            }
-        }
-        Ok(())
+        self.totals.observe(reading);
+        add_shrimp(&mut self.totals.shrimp_hatched, hatched);
     }
 }
 
 fn add_shrimp(total: &mut u64, count: u32) {
     *total = total.saturating_add(count.into()).min(MAX_SHRIMP_TOTAL);
-}
-
-/// Juveniles in a hatch event's summary, which a loaded save may carry with any text.
-pub(crate) fn hatched(summary: &str) -> Option<u32> {
-    let count: u64 = summary
-        .split_once(" hatched into ")?
-        .1
-        .split(' ')
-        .next()?
-        .parse()
-        .ok()?;
-    Some(count.min(MAX_SHRIMP.into()) as u32)
 }
 
 pub struct Comparison {
@@ -515,6 +493,7 @@ impl Comparison {
 
     /// Check the frame deadline before each side's hour. Returns messages for sides that stopped.
     pub fn advance_slice(&mut self, mut has_time: impl FnMut() -> bool) -> Vec<String> {
+        let before = [self.sides[0].tank.hour(), self.sides[1].tank.hour()];
         let mut stopped = Vec::new();
         loop {
             let next = (0..2)
@@ -531,6 +510,11 @@ impl Comparison {
             if let Err(error) = side.step_hour() {
                 stopped.push(format!("{} stopped: {error}", side.name));
                 side.stopped = Some(error);
+            }
+        }
+        for (side, hour) in self.sides.iter_mut().zip(before) {
+            if side.tank.hour() != hour {
+                side.tank.refresh_view();
             }
         }
         stopped
@@ -707,5 +691,41 @@ pub fn load(json: &str) -> Result<Loaded, String> {
             sides: Some(_),
         }) if format == FORMAT => Comparison::load(json).map(Loaded::Comparison),
         _ => Tank::load(json).map(|tank| Loaded::Tank(Box::new(tank))),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use tank_core::{EventKind, SaveFile, SimSeed};
+    use tank_scenarios::startup_defaults_for_scenario;
+
+    #[test]
+    fn records_committed_hatches_with_an_unparseable_summary() {
+        let mut options = startup_defaults_for_scenario("medium_planted").unwrap();
+        options.initial_adult_shrimp_count = Some(20);
+        let tank = Tank::start("medium_planted", SimSeed(42), options).unwrap();
+        let mut comparison = Comparison::fork(&tank);
+        let side = comparison.side_mut(0);
+        let volume_l = tank.snapshot().water_volume_l;
+        let outcome = (0..30 * 24)
+            .map(|_| side.tank.advance_hour_with(&[]).unwrap())
+            .find(|outcome| outcome.hatched > 0)
+            .expect("stocked tank should hatch a clutch");
+        let expected = u64::from(outcome.hatched);
+
+        let mut save = SaveFile::from_json(&side.tank.save().unwrap()).unwrap();
+        let hatch = save
+            .state
+            .event_log
+            .iter_mut()
+            .rev()
+            .find(|event| event.kind == EventKind::ShrimpHatched)
+            .unwrap();
+        hatch.summary = "A clutch hatched.".into();
+        side.tank = Tank::load(&save.to_json().unwrap()).unwrap();
+
+        side.record_hour(outcome, volume_l);
+        assert_eq!(side.totals().shrimp_hatched, expected);
     }
 }

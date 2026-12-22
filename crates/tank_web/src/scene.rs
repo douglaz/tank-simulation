@@ -660,7 +660,7 @@ pub fn pellet_fall(fed: f32, spread: f32, t: f64) -> f32 {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use tank_core::{EventKind, PlantGuildState, SimSeed, SimulationEngine};
+    use tank_core::{PlantGuildState, SimSeed, SimulationEngine};
 
     fn tank() -> crate::model::Tank {
         let options = tank_scenarios::startup_defaults_for_scenario("medium_planted").unwrap();
@@ -861,6 +861,10 @@ mod tests {
     #[test]
     fn engine_deaths_are_inferred_from_counts() {
         let mut tank = tank();
+        let mut native = tank_core::SaveFile::from_json(&tank.save().unwrap())
+            .unwrap()
+            .into_engine()
+            .unwrap();
         let before = tank.snapshot().total_shrimp_count;
         assert!(before > 0);
         let (mut seen, mut hatches) = (0, 0);
@@ -868,15 +872,7 @@ mod tests {
             let living = tank.snapshot().total_shrimp_count;
             tank.step_hour().unwrap();
             let now = tank.snapshot().total_shrimp_count;
-            let hatched: u32 = tank
-                .events()
-                .iter()
-                .filter(|event| {
-                    event.kind == EventKind::ShrimpHatched
-                        && u64::from(event.day) * 24 + u64::from(event.hour) == tank.hour()
-                })
-                .map(|event| crate::compare::hatched(&event.summary).unwrap())
-                .sum();
+            let hatched = native.step_hour_with_hatches().unwrap();
             hatches += u32::from(hatched > 0);
             let died = tank
                 .deaths()

@@ -3,6 +3,7 @@ use serde_json::Value;
 
 use crate::{
     engine::{Engine, SimulationEngine},
+    invariants::{validate_invariants, validate_mutable_state, validate_storage_ranges},
     types::{PlayerAction, SimError, TankState},
 };
 
@@ -30,8 +31,18 @@ impl SaveFile {
         }
     }
 
-    pub fn from_engine(engine: &Engine) -> Self {
-        Self::new(engine.full_state().clone(), engine.queued_actions())
+    /// Capture a save that can be loaded, including engines assembled from caller-supplied parts.
+    pub fn from_engine(engine: &Engine) -> Result<Self, SimError> {
+        engine.validate_save_inputs()?;
+        let state = engine.full_state();
+        validate_mutable_state(state)?;
+        validate_storage_ranges(state)?;
+        Ok(Self {
+            schema_version: SCHEMA_VERSION,
+            app_version: APP_VERSION.to_string(),
+            state: state.clone(),
+            queued_actions: engine.queued_actions(),
+        })
     }
 
     pub fn to_json(&self) -> Result<String, SimError> {
@@ -44,9 +55,19 @@ impl SaveFile {
     }
 
     pub fn from_json(json: &str) -> Result<Self, SimError> {
-        let value: Value = serde_json::from_str(json)
-            .map_err(|error| SimError::Deserialization(error.to_string()))?;
-        Self::from_value(value)
+        Self::from_value(parse_json(json)?)
+    }
+
+    /// Load a save directly into an engine, including queued-action checks.
+    pub fn load_engine_json(json: &str) -> Result<Engine, SimError> {
+        Self::load_engine_value(parse_json(json)?)
+    }
+
+    /// Load pre-parsed save JSON directly into an engine.
+    pub fn load_engine_value(value: Value) -> Result<Engine, SimError> {
+        let save = Self::from_value(value)?;
+        let engine = Engine::from_validated_save(save.state);
+        resume_engine(engine, save.queued_actions)
     }
 
     /// Load a save from pre-parsed JSON, such as an HTTP request body.
@@ -75,53 +96,53 @@ impl SaveFile {
 
         let mut save: Self = serde_path_to_error::deserialize(value)
             .map_err(|error| SimError::Deserialization(error.to_string()))?;
-        let animal = &mut save.state.animal;
-        let cohort_count: u64 = animal
-            .egg_cohorts
-            .iter()
-            .map(|cohort| u64::from(cohort.count))
-            .sum();
-        let berried_count = u64::from(animal.berried_females_count);
-        if animal.berried_females_count > animal.adult.count || cohort_count != berried_count {
-            return Err(SimError::InvariantViolation {
-                field: "animal.egg_cohort_count_total",
-                value: cohort_count as f64,
-            });
-        }
-        animal.egg_cohorts.retain(|cohort| cohort.count > 0);
-
-        normalize_loaded_carbonate_state(&mut save.state);
-
-        // Rebuild derived habitat areas and exposures from the loaded state.
-        save.state.refresh_habitat_registry();
-
-        if save
-            .state
-            .substrate_layers
-            .iter()
-            .any(|layer| !layer.has_computed_o2_penetration_depth())
-        {
-            crate::systems::substrate::step_substrate_zones(&mut save.state);
-            save.state.refresh_habitat_registry();
-        }
-
+        validate_invariants(&save.state)?;
+        validate_storage_ranges(&save.state)?;
+        rebuild_loaded_state(&mut save.state);
         Ok(save)
     }
 
     pub fn into_engine(self) -> Result<Engine, SimError> {
         check_schema_version(self.schema_version)?;
-        // Validate state invariants before exposing the engine.
-        let mut engine = Engine::from_initialized_state(self.state, vec![]);
-        engine.enforce_boundary_invariants()?;
-
-        // Validate queued actions including state-aware checks (source
-        // profile existence, shrimp removal counts) by routing through the
-        // same path as live action submission.
-        for action in self.queued_actions {
-            engine.apply_action(action)?;
-        }
-        Ok(engine)
+        // In-memory saves can be constructed or edited by callers.
+        let mut state = self.state;
+        validate_invariants(&state)?;
+        rebuild_loaded_habitat(&mut state);
+        resume_engine(Engine::from_validated_save(state), self.queued_actions)
     }
+}
+
+fn parse_json(json: &str) -> Result<Value, SimError> {
+    serde_json::from_str(json).map_err(|error| SimError::Deserialization(error.to_string()))
+}
+
+fn rebuild_loaded_state(state: &mut TankState) {
+    state.animal.egg_cohorts.retain(|cohort| cohort.count > 0);
+    normalize_loaded_carbonate_state(state);
+    rebuild_loaded_habitat(state);
+}
+
+fn rebuild_loaded_habitat(state: &mut TankState) {
+    state.refresh_habitat_registry();
+    if state
+        .substrate_layers
+        .iter()
+        .any(|layer| !layer.has_computed_o2_penetration_depth())
+    {
+        crate::systems::substrate::step_substrate_zones(state);
+        state.refresh_habitat_registry();
+    }
+}
+
+fn resume_engine(
+    mut engine: Engine,
+    queued_actions: Vec<PlayerAction>,
+) -> Result<Engine, SimError> {
+    engine.enforce_boundary_invariants()?;
+    for action in queued_actions {
+        engine.apply_action(action)?;
+    }
+    Ok(engine)
 }
 
 fn check_schema_version(version: u32) -> Result<(), SimError> {

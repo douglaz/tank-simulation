@@ -174,7 +174,7 @@ fn happy_medium_planted_well_maintained() {
     );
 
     // Save/load roundtrip
-    let save = tank_core::save::SaveFile::from_engine(&engine);
+    let save = tank_core::save::SaveFile::from_engine(&engine).unwrap();
     let json = save.to_json_pretty().expect("save failed");
     let loaded = tank_core::save::SaveFile::from_json(&json).expect("load failed");
     assert_eq!(state.water.temperature_c, loaded.state.water.temperature_c);
