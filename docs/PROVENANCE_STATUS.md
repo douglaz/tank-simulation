@@ -282,3 +282,11 @@ based on the [cycling refinement](REALISM_M5.md#nitrogen-turnover).
 This adds no biological parameters. Trapping-adjusted leaching and
 dissolution are hourly fractions in [0, 1]. Kinetic rates retain their
 existing per-hour units.
+
+## Empirical comparison
+
+The [empirical tests](EMPIRICAL_DATA.md) use the stock parameters.
+The unknown feed and fish-waste loading in the aquarium and incomplete
+oxygen-transfer and demand inputs in the RAS preclude attributing the
+reported errors to individual rates. Neither case updates parameter
+provenance or validates a deferred M5 mechanism.

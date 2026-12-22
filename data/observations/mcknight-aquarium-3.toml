@@ -1,0 +1,71 @@
+version = 1
+
+[units]
+tan = "ug N/L"
+nitrite = "ug N/L"
+nitrate = "ug N/L"
+
+# Post-fish, 09-09 (nitrite nondetect)
+[[samples]]
+minute = 0
+values = { tan = 170, nitrate = 1500 }
+
+# Week 1, 09-17 (nitrite nondetect)
+[[samples]]
+minute = 11520
+values = { tan = 110, nitrate = 1000 }
+
+# Week 2, 09-24 (nitrite nondetect)
+[[samples]]
+minute = 21600
+values = { tan = 830, nitrate = 2200 }
+
+# Week 3, 10-01 (nitrite nondetect)
+[[samples]]
+minute = 31680
+values = { tan = 980, nitrate = 1700 }
+
+# Week 4, 10-08 (nitrite nondetect)
+[[samples]]
+minute = 41760
+values = { tan = 870, nitrate = 2400 }
+
+# Week 5, 10-15 (nitrite nondetect)
+[[samples]]
+minute = 51840
+values = { tan = 900, nitrate = 1500 }
+
+# Week 6, 10-22 (nitrite nondetect)
+[[samples]]
+minute = 61920
+values = { tan = 870, nitrate = 2100 }
+
+# Week 7, 10-29
+[[samples]]
+minute = 72000
+values = { tan = 890, nitrite = 390, nitrate = 3500 }
+
+# Week 8, 11-05 (TAN and nitrite nondetect)
+[[samples]]
+minute = 82080
+values = { nitrate = 8300 }
+
+# Week 9, 11-12 (TAN and nitrite nondetect)
+[[samples]]
+minute = 92160
+values = { nitrate = 9600 }
+
+# Week 10, 11-19 (TAN and nitrite nondetect)
+[[samples]]
+minute = 102240
+values = { nitrate = 8800 }
+
+# Week 11, 11-26 (TAN and nitrite nondetect)
+[[samples]]
+minute = 112320
+values = { nitrate = 11500 }
+
+# Week 12, 12-03 (TAN and nitrite nondetect)
+[[samples]]
+minute = 122400
+values = { nitrate = 8200 }
