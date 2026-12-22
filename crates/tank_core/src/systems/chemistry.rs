@@ -770,3 +770,48 @@ mod cancellation_tests {
         assert_eq!(acid_only_fallback_ph(-c, b), (CARBONATE_PH_MAX, false));
     }
 }
+
+#[cfg(test)]
+mod properties {
+    use super::*;
+    use proptest::prelude::*;
+
+    proptest! {
+        #![proptest_config(ProptestConfig {
+            rng_seed: proptest::test_runner::RngSeed::Fixed(1011),
+            ..ProptestConfig::default()
+        })]
+
+        #[test]
+        fn carbonate_solution(
+            carbon in prop_oneof![Just(0.0), Just(1e15), 1e-5..1e6, 1.0..1e15],
+            factor in prop_oneof![Just(0.0), Just(1.0), Just(2.0_f64.next_down()),
+                Just(2.0), 0.0..2.0, 1.9999..2.0, Just(12.0)],
+            volume in prop_oneof![Just(f64::EPSILON.next_up()), Just(1e9), 1.0..500.0],
+            temp in prop_oneof![Just(f64::from_bits(1)), Just(100.0_f64.next_down()), 1.0..99.0],
+        ) {
+            let charge = carbon / 12.0 * factor;
+            let eq = solve_carbonate_equilibrium(carbon, charge, temp, volume);
+            prop_assert!((CARBONATE_PH_MIN..=CARBONATE_PH_MAX).contains(&eq.ph));
+            let species = [eq.co2_aq_mmol_per_l, eq.hco3_mmol_per_l, eq.co3_mmol_per_l];
+            prop_assert!(species.iter().all(|x| x.is_finite() && *x >= 0.0));
+
+            let dic = carbon / 12_000.0 / volume;
+            let a = charge / 1_000.0 / volume;
+            if dic > NEGLIGIBLE_DIC_MOL_PER_L && a > NEGLIGIBLE_ALK_EQ_PER_L && a < 2.0 * dic {
+                let k = 10.0_f64.powf(-pka1(temp));
+                let b = k * (a - dic);
+                let c = k * 10.0_f64.powf(-PKA2) * (a - 2.0 * dic);
+                let h = larger_quadratic_root(a, b, c, (b*b - 4.0*a*c).sqrt());
+                prop_assert!(h.is_finite() && h > 0.0);
+                let scale = a*h*h + (b*h).abs() + c.abs();
+                prop_assert!((a*h*h + b*h + c).abs() <= 3e-8 * scale);
+                prop_assert_eq!(eq.ph, (-h.log10()).clamp(CARBONATE_PH_MIN, CARBONATE_PH_MAX));
+                if eq.ph < CARBONATE_PH_MAX {
+                    let recovered = species.iter().sum::<f64>() * 12.0 * volume;
+                    prop_assert!((recovered - carbon).abs() <= 1e-6 + 32.0*f64::EPSILON*carbon);
+                }
+            }
+        }
+    }
+}
