@@ -10,18 +10,17 @@ and [generated results](experiments/empirical-comparison.md).
 | Condition and series | Variable | Engine MAE | Pre-M5 MAE | Persistence MAE |
 |---|---|---:|---:|---:|
 | McKnight aquarium 3, 24 °C, weeks 1–12 | TAN, mg N/L | 0.709 | 0.715 | 0.626 |
-| Same aquarium, week 7 only | Nitrite, mg N/L | 0.302 | 0.309 | 0.390 |
+| Same aquarium, week 7 only | Nitrite, mg N/L | 0.302 | 0.310 | 0.390 |
 | Same aquarium, weeks 1–12 | Nitrate, mg N/L | 3.104 | 3.114 | 3.650 |
 | Ortega Fernández goldfish RAS, first 38.5 h of manual experiment observations | DO, mg/L | 2.517 | 2.509 | 2.382 |
 
 Under the specified feed proxy, the engine put the sampled TAN peak two
 weeks early. It predicted 0.088 mg N/L nitrite at week 7, the only scored
 nitrite observation (0.390 mg N/L). Sampled nitrite peak timing is undefined.
-The nitrite scores rest on that single reading and do not show the larger
-miss: at weeks 1–6, when the source reports nitrite as undetectable, the
-engine predicted 0.18 to 3.36 mg N/L. These censored readings are excluded
-from the frozen metrics, so the nitrite MAE row should not be read as the
-engine doing better than persistence.
+Across weeks 1–6, the engine predicted 0.175 to 3.359 mg N/L nitrite while
+the source reported nondetects. The source provides no numeric detection
+limit, so the frozen metrics exclude those readings. The week 7 MAE
+compares the models at one sample only.
 The engine followed the long-term rise in nitrate and overshot the final
 observation by 8.352 mg N/L. The RAS proxy settled
 near 8 mg/L while measurements ranged from 4.3 to 13.1 mg/L. Neither engine

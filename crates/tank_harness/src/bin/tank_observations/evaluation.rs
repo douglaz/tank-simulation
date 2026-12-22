@@ -1,5 +1,5 @@
 use serde::{Deserialize, Serialize};
-use std::{collections::BTreeMap, error::Error, fmt::Write, path::Path};
+use std::{collections::BTreeMap, error::Error, path::Path};
 use tank_core::{
     systems::chemistry::resolve_carbonate_state, PlayerAction, SimSeed, SubstrateKind,
     TankSnapshot, TankState, WaterState,
@@ -8,6 +8,11 @@ use tank_harness::{
     observations::{Observations, Variable},
     HarnessRun,
 };
+
+#[path = "report.rs"]
+mod report;
+
+pub(super) use report::report;
 
 const SEED: SimSeed = SimSeed(6001);
 const PRE_M5: &str = "8c78f4a5da5b31d9c06201b6f0e698280012e001";
@@ -132,6 +137,7 @@ impl Case {
                 gravel.depth_cm = 2.0;
                 gravel.o2_penetration_depth_cm = gravel.depth_cm;
                 gravel.porosity = gravel.kind.default_porosity();
+                gravel.colonizable_area_factor = gravel.kind.default_colonizable_area_factor();
                 gravel.colonizable_area_cm2 =
                     gravel.derived_colonizable_area_cm2(state.geometry.footprint_area_cm2());
                 state.hardware.filter.flow_lph = 568.0;
@@ -225,193 +231,6 @@ pub(super) fn predict(
     })
 }
 
-pub(super) fn report(directory: &Path, historical: &Predictions) -> Result<String, Box<dyn Error>> {
-    if historical.engine_revision != PRE_M5 {
-        return Err(format!(
-            "expected pre-M5 engine revision {PRE_M5}, got {}",
-            historical.engine_revision
-        )
-        .into());
-    }
-    let mut output = format!(
-        "# Empirical comparison\n\n\
-         [Frozen evaluation](empirical-evaluation.md) · [Sources and licenses](../../data/observations/README.md)\n\n\
-         The stock engine, pre-M5 revision `{PRE_M5}` and persistence share the initial\n\
-         conditions. The first sample is used for initialization and excluded from scoring.\n\
-         Seed {}. Persistence repeats the initial value.\n\n\
-         Aquarium concentrations are digitized estimates. Technical triplicate SD was plotted\n\
-         by the authors (about ±3 mg N/L for nitrate at week 11). Weekly sampling limits\n\
-         peak timing. RAS DO is colorimetric with unreported concentration accuracy, ±2 min\n\
-         sample timing and up to 30 min engine alignment. Error statistics describe these\n\
-         individual tanks under the documented proxies. A dash marks a missing numeric observation\n\
-         or undefined peak timing.\n",
-        SEED.0,
-    );
-    for case in CASES {
-        let data = case.load(directory)?;
-        let current = case.predict(&data)?;
-        let previous = historical
-            .cases
-            .get(case.id())
-            .ok_or_else(|| format!("historical predictions missing {}", case.id()))?;
-        if previous.len() != current.len()
-            || previous.iter().zip(&current).any(|(old, new)| {
-                old.minute != new.minute
-                    || old.values.len() != new.values.len()
-                    || old
-                        .values
-                        .iter()
-                        .any(|value| !value.is_finite() || *value < 0.0)
-            })
-        {
-            return Err(format!(
-                "historical predictions do not match the sampling grid and channels for {}",
-                case.id()
-            )
-            .into());
-        }
-        let title = match case {
-            Case::Aquarium => "McKnight et al. (2025), freshwater aquarium 3",
-            Case::Ras => "Ortega Fernández et al. (2026), goldfish RAS",
-        };
-        writeln!(output, "\n## {title}")?;
-        if matches!(case, Case::Aquarium) && data.value(0, Variable::Nitrite).is_none() {
-            writeln!(
-                output,
-                "\nThe models use an assumed initial nitrite of \
-                 {INITIAL_AQUARIUM_NITRITE_MG_N_L:.0} mg N/L because the post-fish reading \
-                 has no numeric measurement."
-            )?;
-        }
-        for (channel, metric) in case.metrics().iter().enumerate() {
-            let initial = case.initial(&data, metric.variable)?;
-            let points: Vec<_> = current
-                .iter()
-                .zip(previous)
-                .enumerate()
-                .map(|(index, (new, old))| Point {
-                    minute: new.minute,
-                    observed: data.value(index, metric.variable),
-                    predictions: [new.values[channel], old.values[channel], initial],
-                })
-                .collect();
-            write_metric(&mut output, *metric, &points)?;
-        }
-    }
-    Ok(output)
-}
-
-struct Point {
-    minute: u32,
-    observed: Option<f64>,
-    predictions: [f64; 3],
-}
-
-fn write_metric(
-    output: &mut String,
-    metric: Metric,
-    points: &[Point],
-) -> Result<(), Box<dyn Error>> {
-    let held_out = &points[1..];
-    let scored: Vec<_> = held_out
-        .iter()
-        .filter_map(|row| row.observed.map(|value| (row, value)))
-        .collect();
-    if scored.is_empty() {
-        return Err(format!("no held-out observations for {}", metric.label).into());
-    }
-    writeln!(output, "\n### {}\n", metric.label)?;
-    writeln!(
-        output,
-        "| Model | n | MAE | Bias | Peak timing error (h) | Direction agreement |"
-    )?;
-    writeln!(output, "|---|---:|---:|---:|---:|---:|")?;
-    let observed_peak = peak(scored.iter().map(|(row, value)| (row.minute, *value)));
-    for (index, name) in ["Engine", "Pre-M5", "Persistence"].into_iter().enumerate() {
-        let residuals = scored
-            .iter()
-            .map(|(row, value)| row.predictions[index] - value);
-        let n = scored.len();
-        let mae = residuals.clone().map(f64::abs).sum::<f64>() / n as f64;
-        let bias = residuals.sum::<f64>() / n as f64;
-        let predicted_peak = peak(
-            scored
-                .iter()
-                .map(|(row, _)| (row.minute, row.predictions[index])),
-        );
-        let timing = match (predicted_peak, observed_peak) {
-            (Some(predicted), Some(observed)) => format!(
-                "{:+.2}",
-                (f64::from(predicted) - f64::from(observed)) / 60.0
-            ),
-            _ => "—".into(),
-        };
-        let (agree, pairs) = directions(held_out, index, metric.flat_tolerance);
-        writeln!(
-            output,
-            "| {name} | {n} | {mae:.3} | {bias:+.3} | {timing} | {agree}/{pairs} |"
-        )?;
-    }
-    writeln!(
-        output,
-        "\n| Elapsed minutes | Engine hour | Observed | Engine | Pre-M5 | Persistence |"
-    )?;
-    writeln!(output, "|---:|---:|---:|---:|---:|---:|")?;
-    for row in points {
-        let [engine, previous, persistence] = row.predictions;
-        let observed = row
-            .observed
-            .map_or_else(|| "—".into(), |value| format!("{value:.3}"));
-        writeln!(
-            output,
-            "| {} | {} | {observed} | {engine:.3} | {previous:.3} | {persistence:.3} |",
-            row.minute,
-            aligned_hour(row.minute)
-        )?;
-    }
-    Ok(())
-}
-
-fn peak(mut values: impl Iterator<Item = (u32, f64)>) -> Option<u32> {
-    let (mut best_time, first) = values.next()?;
-    let mut best = first;
-    let mut varied = false;
-    for (time, value) in values {
-        varied |= value != first;
-        if value > best {
-            best = value;
-            best_time = time;
-        }
-    }
-    varied.then_some(best_time)
-}
-
-fn directions(rows: &[Point], channel: usize, tolerance: f64) -> (usize, usize) {
-    let direction = |before: f64, after: f64| {
-        // Compare at the documented resolution, accounting for binary rounding.
-        let delta = after - before;
-        if delta.abs() <= tolerance + f64::EPSILON * before.abs().max(after.abs()) {
-            0.0
-        } else {
-            delta.signum()
-        }
-    };
-    let mut agree = 0;
-    let mut pairs = 0;
-    for pair in rows.windows(2) {
-        if let (Some(before), Some(after)) = (pair[0].observed, pair[1].observed) {
-            let observed = direction(before, after);
-            if observed != 0.0 {
-                pairs += 1;
-                let predicted =
-                    direction(pair[0].predictions[channel], pair[1].predictions[channel]);
-                agree += usize::from(predicted == observed);
-            }
-        }
-    }
-    (agree, pairs)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -422,52 +241,6 @@ mod tests {
         assert_eq!(aligned_hour(30), 1);
         assert_eq!(aligned_hour(89), 1);
         assert_eq!(aligned_hour(90), 2);
-    }
-
-    #[test]
-    fn peak_uses_first_tie_and_omits_flat_series() {
-        assert_eq!(
-            peak([(0, 1.0), (60, 4.0), (120, 4.0)].into_iter()),
-            Some(60)
-        );
-        assert_eq!(peak([(0, 4.0), (60, 4.0)].into_iter()), None);
-        assert_eq!(peak([(60, 0.39)].into_iter()), None);
-    }
-
-    #[test]
-    fn report_rejects_predictions_from_a_different_engine_revision() {
-        let historical = Predictions {
-            engine_revision: "0000000000000000000000000000000000000001".into(),
-            cases: BTreeMap::new(),
-        };
-        let error = report(Path::new("."), &historical).unwrap_err().to_string();
-        assert_eq!(
-            error,
-            format!(
-                "expected pre-M5 engine revision {PRE_M5}, got {}",
-                historical.engine_revision
-            )
-        );
-    }
-
-    #[test]
-    fn direction_skips_missing_neighbors_and_changes_at_resolution() {
-        let points: Vec<_> = [
-            (Some(2.0), 2.0),
-            (Some(2.1), 1.9),
-            (None, 3.0),
-            (Some(1.0), 2.0),
-            (Some(3.0), 3.0),
-            (Some(1.0), 3.0),
-        ]
-        .into_iter()
-        .map(|(observed, prediction)| Point {
-            minute: 0,
-            observed,
-            predictions: [prediction; 3],
-        })
-        .collect();
-        assert_eq!(directions(&points, 0, 0.1), (1, 2));
     }
 
     #[test]
@@ -485,5 +258,14 @@ mod tests {
                     .any(|row| (row.values[index] - initial).abs() > 1e-6));
             }
         }
+    }
+
+    #[test]
+    fn aquarium_uses_gravel_colonization_area() {
+        let directory = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data/observations");
+        let data = Case::Aquarium.load(&directory).unwrap();
+        let state = Case::Aquarium.initial_state(&data).unwrap();
+        let gravel = &state.substrate_layers[0];
+        assert!((gravel.colonizable_area_cm2 - 2304.0).abs() < 1e-9);
     }
 }

@@ -24,10 +24,10 @@ Overlap can introduce larger error, especially nitrate at week 7.
 The Results classify aquarium 3 nitrite before week 7 as undetectable.
 Figure 1 shows small above-zero markers at weeks 2–5 (approximately
 20–80 µg N/L), and the Discussion notes small early signals. Use the
-Results classification for scoring. The post-fish and weeks 1–6 nitrite
-fields are omitted and marked as nondetects in the TOML comments. Week 7
-is the only retained nitrite concentration. Week 8–12 TAN and nitrite
-are also omitted where the graph and text indicate nondetection. The
+Results classification for scoring. The TOML records the post-fish and
+weeks 1–6 nitrite as nondetects. Week 7 is the only numeric nitrite
+concentration. Weeks 8–12 TAN and nitrite carry the same marker where
+the graph and text indicate nondetection. The
 simulation assumes 0 mg N/L nitrite at initialization. The source provides
 no numeric detection limit for these readings. Pre-fish samples are
 outside the selected block. The plotted means come from technical

@@ -5,67 +5,67 @@ tan = "ug N/L"
 nitrite = "ug N/L"
 nitrate = "ug N/L"
 
-# Post-fish, 09-09 (nitrite nondetect)
+# Post-fish, 09-09
 [[samples]]
 minute = 0
-values = { tan = 170, nitrate = 1500 }
+values = { tan = 170, nitrite = { nondetect = {} }, nitrate = 1500 }
 
-# Week 1, 09-17 (nitrite nondetect)
+# Week 1, 09-17
 [[samples]]
 minute = 11520
-values = { tan = 110, nitrate = 1000 }
+values = { tan = 110, nitrite = { nondetect = {} }, nitrate = 1000 }
 
-# Week 2, 09-24 (nitrite nondetect)
+# Week 2, 09-24
 [[samples]]
 minute = 21600
-values = { tan = 830, nitrate = 2200 }
+values = { tan = 830, nitrite = { nondetect = {} }, nitrate = 2200 }
 
-# Week 3, 10-01 (nitrite nondetect)
+# Week 3, 10-01
 [[samples]]
 minute = 31680
-values = { tan = 980, nitrate = 1700 }
+values = { tan = 980, nitrite = { nondetect = {} }, nitrate = 1700 }
 
-# Week 4, 10-08 (nitrite nondetect)
+# Week 4, 10-08
 [[samples]]
 minute = 41760
-values = { tan = 870, nitrate = 2400 }
+values = { tan = 870, nitrite = { nondetect = {} }, nitrate = 2400 }
 
-# Week 5, 10-15 (nitrite nondetect)
+# Week 5, 10-15
 [[samples]]
 minute = 51840
-values = { tan = 900, nitrate = 1500 }
+values = { tan = 900, nitrite = { nondetect = {} }, nitrate = 1500 }
 
-# Week 6, 10-22 (nitrite nondetect)
+# Week 6, 10-22
 [[samples]]
 minute = 61920
-values = { tan = 870, nitrate = 2100 }
+values = { tan = 870, nitrite = { nondetect = {} }, nitrate = 2100 }
 
 # Week 7, 10-29
 [[samples]]
 minute = 72000
 values = { tan = 890, nitrite = 390, nitrate = 3500 }
 
-# Week 8, 11-05 (TAN and nitrite nondetect)
+# Week 8, 11-05
 [[samples]]
 minute = 82080
-values = { nitrate = 8300 }
+values = { tan = { nondetect = {} }, nitrite = { nondetect = {} }, nitrate = 8300 }
 
-# Week 9, 11-12 (TAN and nitrite nondetect)
+# Week 9, 11-12
 [[samples]]
 minute = 92160
-values = { nitrate = 9600 }
+values = { tan = { nondetect = {} }, nitrite = { nondetect = {} }, nitrate = 9600 }
 
-# Week 10, 11-19 (TAN and nitrite nondetect)
+# Week 10, 11-19
 [[samples]]
 minute = 102240
-values = { nitrate = 8800 }
+values = { tan = { nondetect = {} }, nitrite = { nondetect = {} }, nitrate = 8800 }
 
-# Week 11, 11-26 (TAN and nitrite nondetect)
+# Week 11, 11-26
 [[samples]]
 minute = 112320
-values = { nitrate = 11500 }
+values = { tan = { nondetect = {} }, nitrite = { nondetect = {} }, nitrate = 11500 }
 
-# Week 12, 12-03 (TAN and nitrite nondetect)
+# Week 12, 12-03
 [[samples]]
 minute = 122400
-values = { nitrate = 8200 }
+values = { tan = { nondetect = {} }, nitrite = { nondetect = {} }, nitrate = 8200 }
