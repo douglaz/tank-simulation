@@ -139,7 +139,7 @@ function visibleText(png) {
 const WOOD = "#4a3426";
 // A whole drawing of the default tank, 30 cm long and 20 cm high, with a hood
 // and a stand adding 0.08 and 0.1 of the tank's height, is this many times as
-// wide as it is high; a clipped one is not.
+// wide as it is high.
 const DRAWING_RATIO = (30 / 20) / (1 + 0.08 + 0.1);
 
 // The bounding box of the wood-coloured pixels in `png`, if any.
@@ -657,25 +657,33 @@ async function comparison(width, height) {
     // Desktop left Overview to hide TAN; phones still show Tank controls.
     if (short) lines = await screenshot("compared-top", ["Tank controls"], -1);
     await click(lines, mobile ? "Tank controls" : "Overview");
-    // One drawing per side: two separate whole drawings of the same size, so
-    // one drawing as wide as both, or two equally clipped, cannot pass. Short
-    // windows scroll to them.
+    // A proportionally clipped box can still have the correct aspect ratio.
+    // Use the canvas height and comparison column width to check both dimensions.
+    const { result: canvas } = await p.page("Runtime.evaluate", {
+        expression: 'document.getElementById("tank-canvas").clientHeight',
+        returnByValue: true,
+    });
+    const maxHeight = Math.max(90, Math.min(300, canvas.value * 0.3));
+    const sidebar = width >= 720 && canvas.value >= 500 ? 262 : 0;
+    const columnWidth = (width - sidebar - 16 /* panel margins */ - 16 /* column gap */) / 2;
+    const expectedWidth = Math.max(20 * 1.5, Math.min(columnWidth, maxHeight * DRAWING_RATIO)) * p.scale;
+    const expectedHeight = expectedWidth / DRAWING_RATIO;
+    const complete = (sides) => sides.length === 2
+        && Math.abs(sides[0].width - sides[1].width) <= 2
+        && Math.abs(sides[0].height - sides[1].height) <= 2
+        && sides.every((side) =>
+            Math.abs(side.width - expectedWidth) <= 4 && Math.abs(side.height - expectedHeight) <= 4
+            && Math.abs(side.width - side.height * DRAWING_RATIO) <= 4);
     lines = await screenshot("compared-overview", ["Describe tank"]);
     let sides = woodRegions(lines.png);
-    for (let attempt = 1; short && sides.length !== 2 && attempt <= 4; attempt++) {
+    for (let attempt = 1; short && !complete(sides) && attempt <= 4; attempt++) {
         await p.scroll(0.5);
         await delay(300);
         lines = await screenshot(`compared-overview-${attempt}`, []);
         sides = woodRegions(lines.png);
     }
-    assert.equal(sides.length, 2, `${size}: expected two separate drawings: ${JSON.stringify(sides)}`);
-    const [a, b] = sides;
-    assert(Math.abs(a.width - b.width) <= 2 && Math.abs(a.height - b.height) <= 2,
-        `${size}: the sides' drawings differ in size: ${JSON.stringify(sides)}`);
-    for (const side of sides) {
-        assert(Math.abs(side.width - side.height * DRAWING_RATIO) <= 4,
-            `${size}: a side's drawing is clipped: ${JSON.stringify(sides)}`);
-    }
+    assert(complete(sides), `${size}: expected two complete drawings near `
+        + `${expectedWidth.toFixed(1)}×${expectedHeight.toFixed(1)} px: ${JSON.stringify(sides)}`);
     if (short) lines = await screenshot("compared-tabs", ["Care plans"], -1);
     if (mobile) await click(lines, "Care plans");
     await addWeeklyWaterChange(p);

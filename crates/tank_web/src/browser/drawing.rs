@@ -31,6 +31,7 @@ pub struct Drawing {
     /// Each played hour redraws the tank, so it holds still while playing
     /// rather than repainting between hours as well.
     playing: bool,
+    visible: bool,
     motion: Motion,
 }
 
@@ -44,15 +45,20 @@ impl Drawing {
             reduce_motion,
             show_text: false,
             playing: false,
+            visible: false,
             motion: Motion::default(),
         }
     }
 
-    /// Move the animation on for this frame.
-    pub fn begin_frame(&mut self, ctx: &egui::Context, playing: bool) {
+    pub fn begin_frame(&mut self, playing: bool) {
         self.playing = playing;
-        self.motion
-            .advance(ctx.input(|input| input.time), self.moving());
+        self.visible = false;
+    }
+
+    pub fn end_frame(&mut self, ctx: &egui::Context) {
+        if !self.visible {
+            self.motion.advance(ctx.input(|input| input.time), false);
+        }
     }
 
     fn moving(&self) -> bool {
@@ -141,12 +147,17 @@ impl Drawing {
         });
     }
 
-    fn paint(&self, ui: &mut Ui, scene: &Scene, size: egui::Vec2) {
+    fn paint(&mut self, ui: &mut Ui, scene: &Scene, size: egui::Vec2) {
         let (rect, _) = ui.allocate_exact_size(size, egui::Sense::hover());
         if !ui.is_rect_visible(rect) {
             return;
         }
-        if self.moving() {
+        let moving = self.moving();
+        if !self.visible {
+            self.motion.advance(ui.input(|input| input.time), moving);
+            self.visible = true;
+        }
+        if moving {
             ui.ctx().request_repaint_after(FRAME_INTERVAL);
         }
         paint(
@@ -189,7 +200,7 @@ fn drawing_size(ui: &Ui, scene: &Scene, width: f32) -> egui::Vec2 {
 }
 
 /// Paint `scene` into `rect` at animation time `t` seconds.
-fn paint(painter: &Painter, rect: Rect, scene: &Scene, layout: &Layout, t: f32) {
+fn paint(painter: &Painter, rect: Rect, scene: &Scene, layout: &Layout, t: f64) {
     let total = 1.0 + HOOD + STAND;
     let tank_height = rect.height() / total;
     let glass = Rect::from_min_max(
@@ -245,7 +256,7 @@ struct View<'a> {
     water: Rect,
     /// Top of the substrate.
     floor: f32,
-    t: f32,
+    t: f64,
     scene: &'a Scene,
     layout: &'a Layout,
 }
@@ -353,7 +364,7 @@ impl View<'_> {
         if self.scene.lights_on {
             // Soft light shafts from the hood.
             for (index, x) in [0.18_f32, 0.46, 0.74].into_iter().enumerate() {
-                let sway = 0.01 * (self.t * 0.3 + index as f32).sin();
+                let sway = 0.01 * (self.t * 0.3 + index as f64).sin() as f32;
                 let top = self.x(x + sway);
                 let spread = self.glass.width() * 0.07;
                 self.wet.add(Shape::convex_polygon(
@@ -450,7 +461,7 @@ impl View<'_> {
 
     fn sway(&self, phase: f32) -> f32 {
         let current = 0.3 + self.scene.filter.unwrap_or(0.0);
-        0.05 * current * (self.t * 0.8 + phase).sin()
+        0.05 * current * (self.t * 0.8 + f64::from(phase)).sin() as f32
     }
 
     /// The point a fraction `f` up a stem of the given guild size.
@@ -537,7 +548,8 @@ impl View<'_> {
             let spout = pos2(body.left(), body.top() + 8.0);
             let reach = self.glass.width() * (0.15 + 0.35 * flow);
             for streak in 0..6 {
-                let progress = (self.t * (0.3 + 0.9 * flow) + streak as f32 / 6.0).fract();
+                let progress = (self.t * (0.3 + 0.9 * f64::from(flow)) + f64::from(streak) / 6.0)
+                    .fract() as f32;
                 let x = spout.x - reach * progress;
                 let y = spout.y + depth * 0.04 * (streak as f32 * 1.7).sin() + progress * 6.0;
                 let fade = (1.0 - progress) * (0.25 + 0.6 * flow);
@@ -557,8 +569,9 @@ impl View<'_> {
             let count = (6.0 + 14.0 * intensity) as usize;
             let rise = stone.y - self.water.top();
             for bubble in 0..count {
-                let progress =
-                    (self.t * (0.25 + 0.25 * intensity) + bubble as f32 / count as f32).fract();
+                let progress = (self.t * (0.25 + 0.25 * f64::from(intensity))
+                    + bubble as f64 / count as f64)
+                    .fract() as f32;
                 let wobble = (progress * 18.0 + bubble as f32).sin() * 3.0;
                 let center = pos2(stone.x + wobble, stone.y - rise * progress);
                 self.wet.circle_stroke(
@@ -594,10 +607,10 @@ impl View<'_> {
             let color = Color32::from_rgb(200, 240, 255).gamma_multiply(0.5 * fresh);
             for ring in 0..3 {
                 let radius = self.depth() * (0.08 + 0.07 * ring as f32);
-                let start = self.t * 0.6 + ring as f32 * 2.1;
+                let start = (self.t * 0.6 + f64::from(ring) * 2.1) % std::f64::consts::TAU;
                 let points = (0..=16)
                     .map(|step| {
-                        let angle = start + step as f32 / 16.0 * TAU * 0.7;
+                        let angle = start as f32 + step as f32 / 16.0 * TAU * 0.7;
                         center + vec2(angle.cos() * radius * 1.6, angle.sin() * radius)
                     })
                     .collect();
@@ -637,7 +650,8 @@ impl View<'_> {
                 // Climbing a stem, slowly, part way up.
                 Some(plant) => {
                     let stem = &self.layout.stems[(spot.home * scene::STEMS as f32) as usize];
-                    let climb = spot.lift * (1.0 + 0.15 * (self.t * spot.speed * pace).sin());
+                    let climb = spot.lift
+                        * (1.0 + 0.15 * (self.t * f64::from(spot.speed * pace)).sin() as f32);
                     let left = spot.phase > std::f32::consts::PI;
                     let side = if left { 1.0 } else { -1.0 };
                     let on = self.stem_point(stem, plant.size, climb.min(0.9));
@@ -653,7 +667,7 @@ impl View<'_> {
             } else {
                 Color32::from_rgb(214, 62, 44)
             };
-            let bob = (self.t * 3.0 * pace + spot.phase).sin() * 0.06;
+            let bob = (self.t * 3.0 * f64::from(pace) + f64::from(spot.phase)).sin() as f32 * 0.06;
             self.one_shrimp(at, length, left, color, berried, bob, 1.0);
         }
         for (dead, x) in scene.dead.iter().zip(self.layout.dead) {
@@ -730,7 +744,7 @@ impl View<'_> {
         let color = rgb(self.scene.murk_rgb).lerp_to_gamma(Color32::WHITE, 0.3);
         let count = (murk * scene::MAX_PARTICLES as f32).round() as usize;
         for particle in self.layout.particles.iter().take(count) {
-            let drift = (self.t * 0.02 + particle[2]).fract();
+            let drift = (self.t * 0.02 + f64::from(particle[2])).fract() as f32;
             let pos = pos2(
                 self.x((particle[0] + drift * 0.1).fract()),
                 self.water.top() + self.depth() * particle[1],
@@ -775,7 +789,7 @@ impl View<'_> {
         let surface: Vec<Pos2> = (0..=32)
             .map(|step| {
                 let x = step as f32 / 32.0;
-                let wave = (x * 40.0 + self.t * 2.0).sin() * ripple * 1.2;
+                let wave = scene::surface_ripple(self.t, x) * ripple * 1.2;
                 pos2(self.x(x), self.water.top() + wave)
             })
             .collect();

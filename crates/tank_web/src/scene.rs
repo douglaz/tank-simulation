@@ -418,7 +418,7 @@ pub fn describe(scene: &Scene, view: &TankSnapshot) -> String {
     }
     if scene.glass_algae >= 0.05 {
         parts.push(format!(
-            "Algae covers {:.0}% of the glass it can grow on.",
+            "Glass algae is at {:.0}% of its modeled capacity.",
             scene.glass_algae * 100.0
         ));
     }
@@ -603,11 +603,11 @@ impl Layout {
 }
 
 /// The drawing's animation time. It runs only while the drawing moves, so
-/// motion resumes where it stopped instead of jumping, and it wraps so the
-/// `f32` seconds keep millisecond steps in long sessions.
+/// motion resumes where it stopped. Double precision retains small steps
+/// in long sessions without resetting the phases.
 #[derive(Debug, Default, Clone, Copy, PartialEq)]
 pub struct Motion {
-    seconds: f32,
+    seconds: f64,
     last: Option<f64>,
 }
 
@@ -615,7 +615,6 @@ impl Motion {
     /// The longest step taken at once, so a hidden tab or a slow frame does
     /// not make the tank jump.
     const MAX_STEP: f64 = 0.25;
-    const WRAP: f32 = 10_000.0;
 
     /// Advance to input time `now` (seconds) if `moving`, else hold still.
     pub fn advance(&mut self, now: f64, moving: bool) {
@@ -624,31 +623,35 @@ impl Motion {
             return;
         }
         if let Some(last) = self.last {
-            let step = (now - last).clamp(0.0, Self::MAX_STEP) as f32;
-            self.seconds = (self.seconds + step) % Self::WRAP;
+            self.seconds += (now - last).clamp(0.0, Self::MAX_STEP);
         }
         self.last = Some(now);
     }
 
-    pub fn seconds(&self) -> f32 {
+    pub fn seconds(&self) -> f64 {
         self.seconds
     }
 }
 
 /// Where a walking shrimp is at animation time `t` seconds: its position
 /// across the tank and whether it faces left. A paused clock holds it still.
-pub fn shrimp_pose(spot: &ShrimpSpot, t: f32, pace: f32) -> (f32, bool) {
-    let angle = spot.phase + t * spot.speed * pace;
-    let x = (spot.home + spot.range * angle.sin()).clamp(0.04, 0.96);
-    (x, angle.cos() < 0.0)
+pub fn shrimp_pose(spot: &ShrimpSpot, t: f64, pace: f32) -> (f32, bool) {
+    let angle = f64::from(spot.phase) + t * f64::from(spot.speed * pace);
+    let (sine, cosine) = angle.sin_cos();
+    let x = (spot.home + spot.range * sine as f32).clamp(0.04, 0.96);
+    (x, cosine < 0.0)
+}
+
+pub fn surface_ripple(t: f64, x: f32) -> f32 {
+    (f64::from(x) * 40.0 + t * 2.0).sin() as f32
 }
 
 /// How far a food pellet has sunk, from 0 at the surface to 1 on the
 /// substrate. It follows the feed cue `fed` (1 in the hour of the feed,
 /// falling as simulated hours pass), spread by the pellet's `spread` (0 to 1),
 /// with a small bounded drift at animation time `t` seconds.
-pub fn pellet_fall(fed: f32, spread: f32, t: f32) -> f32 {
-    let drift = 0.02 * (t * 0.7 + spread * std::f32::consts::TAU).sin();
+pub fn pellet_fall(fed: f32, spread: f32, t: f64) -> f32 {
+    let drift = 0.02 * (t * 0.7 + f64::from(spread) * std::f64::consts::TAU).sin() as f32;
     ((1.0 - fed) + 0.3 * spread + drift).clamp(0.0, 1.0)
 }
 
@@ -935,7 +938,7 @@ mod tests {
             let (x, _) = shrimp_pose(&spot, 0.0, 1.0);
             assert_eq!(shrimp_pose(&spot, 0.0, 0.3), shrimp_pose(&spot, 0.0, 1.0));
             assert!((0.04..=0.96).contains(&x));
-            let moved = (1..20).any(|t| shrimp_pose(&spot, t as f32, 1.0).0 != x);
+            let moved = (1..20).any(|t| shrimp_pose(&spot, f64::from(t), 1.0).0 != x);
             assert!(moved, "a running clock moves every shrimp");
         }
     }
@@ -965,16 +968,21 @@ mod tests {
             (motion.seconds() - 0.35).abs() < 1e-4,
             "resumes without a jump"
         );
-        let mut long = Motion {
-            seconds: 9_999.9,
+    }
+
+    #[test]
+    fn shrimp_and_ripple_move_smoothly_past_the_old_wrap_point() {
+        let spot = Layout::new(5).shrimp[0];
+        let mut motion = Motion {
+            seconds: 9_999.999,
             last: Some(0.0),
         };
-        long.advance(0.2, true);
-        assert!(
-            (long.seconds() - 0.1).abs() < 1e-2,
-            "wraps: {}",
-            long.seconds()
-        );
+        let shrimp_before = shrimp_pose(&spot, motion.seconds(), 1.0).0;
+        let ripple_before = surface_ripple(motion.seconds(), 0.5);
+        motion.advance(0.002, true);
+        assert!(motion.seconds() > 10_000.0);
+        assert!((shrimp_pose(&spot, motion.seconds(), 1.0).0 - shrimp_before).abs() < 0.001);
+        assert!((surface_ripple(motion.seconds(), 0.5) - ripple_before).abs() < 0.005);
     }
 
     #[test]

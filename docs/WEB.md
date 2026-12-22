@@ -45,21 +45,22 @@ starts on a chart scrolls the page and its legend cannot hide series.
 ## Tank drawing
 
 The Overview opens with a side view of the tank drawn from the simulation
-state. It shows the latest simulated hour and every care action; while time
-plays, one frame may move several hours on (see below). A comparison shows one drawing per side under the side's name.
+state. It shows the latest simulated hour, including the effects of care.
+While time plays, one frame can advance several hours. A comparison shows one
+drawing per side under the side's name.
 
 | Cue | What it shows |
 |---|---|
 | Tank | Length and height from the tank geometry, water up to the fill height, a wooden hood and stand. A tank more than four times as long as it is high is drawn four times as long, and one more than twice as high as it is long is drawn twice as high. |
-| Substrate | Depth of the substrate layers. Sand, gravel, active planted soil and coarse porous rock each have their own colour and grain. |
-| Plants | Stem plants stand on the left and rosettes on the right. Their height or spread is the guild's biomass as a share of the biomass at which the model's plant crowding index reaches 1, up to the full water column. **Describe tank** gives that share as the biomass's percentage of the crowding level. They turn from green to brown as the guild's health index falls. A guild without biomass is not drawn. |
+| Substrate | The bed shows the combined depth of the substrate layers. The top layer sets its colour and grain from sand, gravel, active planted soil or coarse porous rock. |
+| Plants | Stem plants stand on the left and rosettes on the right. Their height or spread grows with the guild's biomass, up to the size drawn when the model's plant crowding index reaches 1. **Describe tank** gives that share as the biomass's percentage of the crowding level. They turn from green to brown as the guild's health index falls. A guild without biomass is not drawn. |
 | Water | Haze seen through the tank's width, from the model's light extinction above clear water. Suspended algae tint it green, dissolved organics amber and fine detritus grey-brown. |
 | Glass algae | A green film on the glass, thicker towards the side panes, from the share of the glass periphyton capacity in use. |
 | Day and night | The hood glows and light shafts fall while the light is on and the hour is within the photoperiod, which is centred on noon. Otherwise the tank is dark. |
 | Filter | A filter on the right with outflow streaks that speed up with turnover and slow as the filter clogs. It is absent when the filter is off. |
 | Air | An air stone with rising bubbles while aeration is on, more of them at higher intensity. |
 | Shrimp | Up to 24 shrimp split across the stages in proportion, with the rest shown as **+N** at the top left. Adults, sub-adults and juveniles differ in size, berried females carry yellow eggs and some shrimp climb stem plants. |
-| Stress | Shrimp turn pale and move slowly while the model accumulates any shrimp stress, and a line under the drawing names the causes: free ammonia above the species' NH3 threshold, effective nitrite hazard above 0.5 mg N/L, dissolved oxygen below 5 mg/L, water above 30 °C, or water more than 4 °C below the species' optimal minimum. Without shrimp the line reads **Would stress shrimp**. |
+| Stress | Shrimp turn pale and move slowly when water quality crosses one of the model's stress thresholds. A line under the drawing names the causes, including free ammonia above the species' NH3 threshold, effective nitrite hazard above 0.5 mg N/L, dissolved oxygen below 5 mg/L, water above 30 °C, or water more than 4 °C below the species' optimal minimum. Without shrimp the line reads **Would stress shrimp**. |
 | Dead shrimp | The engine logs no routine deaths, so the page counts them from the fall in living shrimp, allowing for shrimp added, hatched and removed. Up to six dead shrimp lie on their backs on the substrate and fade over 48 simulated hours, and the line under the drawing counts every death in that time. Deaths before a load or a fork are not shown. |
 | Care | Food sinks for 6 simulated hours after a feed, and fresh water swirls in for 6 hours after a water change. |
 
@@ -75,12 +76,13 @@ more often than before. With motion stopped and
 time paused the page does not redraw. Otherwise the drawing animates at up to
 30 frames per second while it is on screen, and resumes where it stopped.
 **Describe tank** speaks what the drawing shows when **Speak tank controls**
-is on, and toggles the same description as text under the drawing. A single
-tank in a wide enough window always shows its description beside the drawing.
+is on. It toggles the same description as text under the drawing when space
+is limited. A single tank in a wide enough window always shows its
+description beside the drawing.
 A comparison shows both sides' descriptions under the drawings only once
-**Describe tank** turns the text on, at any width. The drawing keeps
-the tank's proportions and takes at most 30% of the window's height, between
-90 and 300 points.
+**Describe tank** turns the text on, at any width. The drawing keeps its aspect ratio as it fits the
+available width. Its height cap is 30% of the simulation canvas height,
+bounded to 90–300 logical points.
 
 ## Browser smoke test
 
@@ -108,21 +110,23 @@ located by its hood and stand colour and compared pixel by pixel; the swirl
 is the only strong colour change between the two dark hours it compares. At 1280×900 it picks hard
 shrimp water before the load and checks that the loaded tank selects moderate
 again. It then tabs into the simulation with speech on, hears **Speech
-settings** announced and activates it to return to the checkbox. It also checks
-resizing with Tank care selected, changing a care action and its numeric field,
-and dismissing a load error. At 1280×900, 390×844 and 844×390 it also runs a
+settings** announced and activates it to return to the checkbox. At 390×844
+it checks resizing with Tank care selected, changing a care action and its
+numeric field, and magnifying the interface. At 844×390 it checks dismissing a
+load error. At 1280×900, 390×844 and 844×390 it also runs a
 comparison. At 1280×900 it hides TAN in the single tank first and checks, with
 speech on, that side A's TAN is still shown. From a running tank it gives B a
 weekly 30% water change, runs 30 days, checks that both sides reach the same
 hour and that the summary shows the difference, views both charts, downloads,
-reloads and keeps B. It checks that the sides have two separate drawings of
-the same size, scrolling to them in short windows. Swipes hold still before lifting the finger, so the page does not
-keep scrolling after release. It saves screenshots and fails on browser
+reloads and keeps B. It checks for two separate drawings at the size expected
+for the viewport, scrolling to them in short windows. Each swipe holds the
+finger still before release to prevent a fling. It saves screenshots and fails on browser
 console errors.
 Pass size arguments such as `1280x900` to run only those sizes.
 
-Add `--measure` to play a comparison to day 180 at 7 days/s in the desktop
-viewport and print the longest gap between animation frames.
+Add `--measure` to play a single tank and a comparison to day 180 at 7 days/s
+in the desktop viewport. It prints the longest frame gap and the number of
+frames over 50 ms for each run.
 
 ## Compare two care plans
 
@@ -159,10 +163,13 @@ Playing to day 180 at 7 days/s in the smoke test's headless Chromium, with
 software rendering at 1280×900 and 2.6× pixel density, keeps the median frame
 at 16.7 ms. Over 22 runs on one machine the slowest frame of a comparison
 ranged from 66.6 to 216.7 ms, with 0.1–6.7% of frames over 50 ms. Over 14 runs
-a single tank ranged from 50.1 to 100.0 ms, with at most 1.4% over 50 ms. In
-this software renderer, painting both tank drawings makes slow frames in a
-comparison more common: 0.86% of frames over 50 ms, against 0.48% for the same
-page without the drawings in alternating runs.
+the slowest frame for a single tank ranged from 50.1 to 100.0 ms, with at most
+1.4% of frames over 50 ms. The comparison had 0.86% of frames over 50 ms,
+against 0.48% on pre-M8 master (`227b269`) in alternating runs. Those runs
+compare two revisions with different code, so they measure the combined
+effect of M8. A separate diagnostic build that skipped painting the drawings
+during playback recorded 22 slow frames in four runs, against 38 with the
+drawings and 16 on master.
 
 - **Overview** lists A, B and B − A for every reading. Below 440 points of
   width each reading's values are stacked under its label.
