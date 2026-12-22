@@ -61,7 +61,7 @@ impl Drawing {
 
     /// The tank's drawing with its controls and, where there is room, its description.
     pub fn single(&mut self, ui: &mut Ui, tank: &Tank) {
-        let scene = Scene::new(tank.state(), tank.snapshot(), tank.deaths(), tank.seed().0);
+        let scene = Scene::new(tank);
         let description = scene::describe(&scene, tank.snapshot());
         ui.add_space(6.0);
         let size = drawing_size(ui, &scene, ui.available_width());
@@ -87,10 +87,10 @@ impl Drawing {
 
     /// Both sides' drawings next to each other, each under its name.
     pub fn comparison(&mut self, ui: &mut Ui, comparison: &Comparison) {
-        let scenes = comparison.sides().each_ref().map(|side| {
-            let tank = side.tank();
-            Scene::new(tank.state(), tank.snapshot(), tank.deaths(), tank.seed().0)
-        });
+        let scenes = comparison
+            .sides()
+            .each_ref()
+            .map(|side| Scene::new(side.tank()));
         let description = comparison
             .sides()
             .iter()

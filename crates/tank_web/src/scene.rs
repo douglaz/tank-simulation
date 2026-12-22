@@ -13,10 +13,10 @@ use tank_core::{
             NITRITE_STRESS_HAZARD_MG_N_PER_L,
         },
     },
-    EventKind, HabitatKind, PlantGuild, SubstrateKind, TankSnapshot, TankState,
+    HabitatKind, PlantGuild, SubstrateKind, TankSnapshot, TankState,
 };
 
-use crate::model::Deaths;
+use crate::model::{Deaths, Tank};
 
 /// Most living shrimp drawn one by one; the rest are shown as a number.
 pub const MAX_DRAWN_SHRIMP: u32 = 24;
@@ -125,7 +125,16 @@ pub struct Scene {
 }
 
 impl Scene {
-    pub fn new(state: &TankState, view: &TankSnapshot, deaths: &[Deaths], seed: u64) -> Self {
+    pub fn new(tank: &Tank) -> Self {
+        let mut scene =
+            Self::from_state(tank.state(), tank.snapshot(), tank.deaths(), tank.seed().0);
+        let care = tank.care_cues();
+        scene.fed = care_visibility(care.fed, tank.hour());
+        scene.water_changed = care_visibility(care.water_changed, tank.hour());
+        scene
+    }
+
+    fn from_state(state: &TankState, view: &TankSnapshot, deaths: &[Deaths], seed: u64) -> Self {
         let geometry = &state.geometry;
         let height = geometry.height_cm.max(f64::MIN_POSITIVE);
         let hour = u64::from(view.day) * 24 + u64::from(view.hour);
@@ -161,8 +170,8 @@ impl Scene {
                 .filter(|deaths| hour >= deaths.hour && hour - deaths.hour < DEATH_CUE_HOURS)
                 .fold(0, |total, deaths| total.saturating_add(deaths.count)),
             stress: stress(state, view),
-            fed: cue(state, hour, EventKind::Feeding),
-            water_changed: cue(state, hour, EventKind::WaterChanged),
+            fed: 0.0,
+            water_changed: 0.0,
         }
     }
 
@@ -336,19 +345,12 @@ fn fade(elapsed: u64, span: u64) -> f32 {
     1.0 - elapsed as f32 / span as f32
 }
 
-/// Visibility of the latest `kind` event: full in the hour it happened, then
-/// fading out over [`CARE_CUE_HOURS`].
-fn cue(state: &TankState, hour: u64, kind: EventKind) -> f32 {
-    state
-        .event_log
-        .iter()
-        .rev()
-        .map(|event| (event, u64::from(event.day) * 24 + u64::from(event.hour)))
-        .take_while(|&(_, at)| at + CARE_CUE_HOURS >= hour)
-        .find(|(event, at)| event.kind == kind && *at <= hour)
-        .map_or(0.0, |(_, at)| {
-            fade((hour - at).saturating_sub(1), CARE_CUE_HOURS)
-        })
+/// The cue is full in the first reading after the action was applied.
+fn care_visibility(applied: Option<u64>, hour: u64) -> f32 {
+    applied
+        .and_then(|at| hour.checked_sub(at))
+        .filter(|&elapsed| elapsed < CARE_CUE_HOURS)
+        .map_or(0.0, |elapsed| fade(elapsed, CARE_CUE_HOURS))
 }
 
 /// Stresses the model accumulates this hour, compared at its own thresholds.
@@ -653,7 +655,7 @@ pub fn pellet_fall(fed: f32, spread: f32, t: f32) -> f32 {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use tank_core::{PlantGuildState, SimEvent, SimSeed, SimulationEngine};
+    use tank_core::{EventKind, PlantGuildState, SimSeed, SimulationEngine};
 
     fn tank() -> crate::model::Tank {
         let options = tank_scenarios::startup_defaults_for_scenario("medium_planted").unwrap();
@@ -662,7 +664,7 @@ mod tests {
 
     fn scene_of(state: &TankState) -> Scene {
         let view = tank_core::Engine::from_parts(state.clone(), vec![]).snapshot();
-        Scene::new(state, &view, &[], 7)
+        Scene::from_state(state, &view, &[], 7)
     }
 
     #[test]
@@ -821,7 +823,7 @@ mod tests {
     }
 
     #[test]
-    fn deaths_and_care_fade_with_simulated_time() {
+    fn deaths_fade_with_simulated_time() {
         let deaths = [
             Deaths {
                 hour: 100,
@@ -847,27 +849,9 @@ mod tests {
         let tank = tank();
         let mut view = tank.snapshot().clone();
         (view.day, view.hour) = (6, 3);
-        let scene = Scene::new(tank.state(), &view, &deaths, 7);
+        let scene = Scene::from_state(tank.state(), &view, &deaths, 7);
         assert_eq!(scene.recent_deaths, 11, "the count is not capped");
         assert_eq!(scene.dead.len(), MAX_DRAWN_DEAD as usize);
-
-        let mut state = tank.state().clone();
-        state.event_log.clear();
-        let fed = |state: &TankState, hour| cue(state, hour, EventKind::Feeding);
-        assert_eq!(fed(&state, 30), 0.0);
-        state.event_log.push(SimEvent::new(
-            1,
-            2,
-            tank_core::EventSeverity::Info,
-            EventKind::Feeding,
-            vec![],
-            "Fed",
-        ));
-        assert_eq!(fed(&state, 27), 1.0, "full in the hour after the feed");
-        assert!((fed(&state, 28) - 5.0 / 6.0).abs() < 1e-6);
-        assert!(fed(&state, 32) > 0.0);
-        assert_eq!(fed(&state, 33), 0.0);
-        assert_eq!(cue(&state, 27, EventKind::WaterChanged), 0.0);
     }
 
     #[test]
@@ -1002,7 +986,7 @@ mod tests {
         for _ in 0..12 {
             tank.step_hour().unwrap();
         }
-        let scene = Scene::new(tank.state(), tank.snapshot(), &[], 7);
+        let scene = Scene::new(&tank);
         let text = describe(&scene, tank.snapshot());
         assert!(text.contains("lights on"), "{text}");
         assert!(

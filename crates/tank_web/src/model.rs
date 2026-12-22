@@ -17,12 +17,37 @@ pub struct Deaths {
     pub count: u32,
 }
 
+/// First reading that shows the most recent feed and water change.
+#[derive(Clone, Copy, Default)]
+pub(crate) struct CareCues {
+    pub fed: Option<u64>,
+    pub water_changed: Option<u64>,
+}
+
+impl CareCues {
+    fn from_events(events: &[SimEvent], hour: u64) -> Self {
+        let latest = |kind| {
+            events
+                .iter()
+                .filter(|event| event.kind == kind)
+                .map(|event| u64::from(event.day) * 24 + u64::from(event.hour) + 1)
+                .filter(|&at| at <= hour)
+                .max()
+        };
+        Self {
+            fed: latest(EventKind::Feeding),
+            water_changed: latest(EventKind::WaterChanged),
+        }
+    }
+}
+
 pub struct Tank {
     engine: Engine,
     view: TankSnapshot,
     history: History,
     remaining: u32,
     deaths: Vec<Deaths>,
+    care_cues: CareCues,
 }
 
 impl Tank {
@@ -35,18 +60,23 @@ impl Tank {
     /// An independent copy with the same state, RNG position and queued
     /// actions. Its chart history starts at the current reading.
     pub fn fork(&self) -> Self {
-        Self::new(self.engine.clone())
+        let mut fork = Self::new(self.engine.clone());
+        fork.care_cues = self.care_cues;
+        fork
     }
 
     fn new(engine: Engine) -> Self {
         let view = engine.snapshot();
-        let history = History::new(Reading::from(&view));
+        let reading = Reading::from(&view);
+        let care_cues = CareCues::from_events(&engine.full_state().event_log, reading.hour);
+        let history = History::new(reading);
         Self {
             engine,
             view,
             history,
             remaining: 0,
             deaths: Vec::new(),
+            care_cues,
         }
     }
 
@@ -119,6 +149,10 @@ impl Tank {
         &self.deaths
     }
 
+    pub(crate) fn care_cues(&self) -> CareCues {
+        self.care_cues
+    }
+
     pub fn history(&self) -> &History {
         &self.history
     }
@@ -176,18 +210,23 @@ impl Tank {
     /// Run one hour and record its reading. A failed hour leaves the tank unchanged.
     pub fn step_hour(&mut self) -> Result<(), SimError> {
         let before = self.view.total_shrimp_count;
-        let (added, removed) =
-            self.engine
-                .queued_actions()
-                .iter()
-                .fold((0u32, 0u32), |(added, removed), action| match action {
-                    PlayerAction::AddShrimp { count } => (added.saturating_add(*count), removed),
-                    PlayerAction::RemoveShrimp { count } => (added, removed.saturating_add(*count)),
-                    _ => (added, removed),
-                });
         let hour = self.hour() + 1;
+        let (mut added, mut removed) = (0u32, 0u32);
+        let mut care_cues = self.care_cues;
+        for action in self.engine.queued_actions() {
+            match action {
+                PlayerAction::AddShrimp { count } => added = added.saturating_add(count),
+                PlayerAction::RemoveShrimp { count } => removed = removed.saturating_add(count),
+                PlayerAction::Feed { grams } if grams > 0.0 => care_cues.fed = Some(hour),
+                PlayerAction::WaterChangePercent { percent, .. } if percent > 0.0 => {
+                    care_cues.water_changed = Some(hour);
+                }
+                _ => {}
+            }
+        }
         let earlier = self.hatched_since(hour);
         self.engine.step_hours(1)?;
+        self.care_cues = care_cues;
         self.view = self.engine.snapshot();
         self.history.record(Reading::from(&self.view));
         let hatched = self.hatched_since(hour).saturating_sub(earlier);
