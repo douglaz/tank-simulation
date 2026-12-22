@@ -50,7 +50,7 @@ nitrite observation appears. Three effects explain the order.
    substrate and then grow more slowly than saturated AOB. Nitrite
    saturates the NOB response without inhibiting it. Inhibition would
    further retard removal. There is no explicit immigration or lag timer.
-3. **Area and temperature cannot impose a six-week delay here.** Growth
+3. **Area and temperature in this proxy do not create a six-week delay.** Growth
    scales with free capacity. The capacity uses 0.00025 g/cm² times
    area weighted by oxygen and flow exposure across habitats, including
    2,000 cm² of filter media and the 2,304 cm² gravel layer before
@@ -60,6 +60,9 @@ nitrite observation appears. Three effects explain the order.
    can still constrain turnover. All guilds share the same temperature
    multiplier exp(−(T−28)²/200), about 0.923 at 24 °C, 0.882 at 23 °C
    and 0.995 at 27 °C. This smooth response also affects decomposition.
+   This describes the fixed proxy and its multipliers only. Area and
+   temperature were not varied separately here, and nothing bounds the
+   effective media area in the real tanks.
 
 ## Unknown input load
 
@@ -87,7 +90,11 @@ Other genera in the same study had lower affinities. Testing 0.2 and
 0.35 alongside the mixed-guild 0.5 asks whether faster low-concentration
 removal helps. Culture kinetics are an extrapolation to mixed biofilms.
 For ammonia oxidation, bracket the existing routine-care Vmax within
-its preset range. This changes TAN timing and the supply to NOB together.
+its preset range. That 200–300 mg N/g/h range is the process pack's
+heuristic routine-care calibration range
+(`crates/tank_data/data/process/default.toml`, `aob_vmax_mg_n_per_g_per_hour`),
+not a primary measurement. Only the nitrite half-saturation bounds have
+primary support. This changes TAN timing and the supply to NOB together.
 All other numbers above describe the cited implementation. There is no
 direct primary measurement of its effective rates, inoculum grams,
 temperature curve or feed proxy in these tanks. Keep the mass flows
