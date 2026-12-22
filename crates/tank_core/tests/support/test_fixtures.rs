@@ -1,8 +1,5 @@
-use std::path::PathBuf;
-
 use tank_core::{
-    Engine, JsonLinesSink, PlantGuildState, SimSeed, SourceWaterProfile, TankState, TraceSink,
-    WaterState,
+    PlantGuildState, SimSeed, SourceWaterProfile, TankState, WaterState,
 };
 
 /// Disable atmospheric gas exchange for closed-system tests.
@@ -22,23 +19,6 @@ pub fn disable_dic_shortcuts(state: &mut TankState) {
     state
         .process_params
         .photosynthesis_dic_rate_mg_c_per_g_per_hour = 0.0;
-}
-
-/// Dump the current trace to a temp-file subdirectory and return the artifact path.
-pub fn dump_trace_to_subdir(label: &str, engine: &Engine, trace_subdir: &str) -> Option<PathBuf> {
-    let tracer = engine.tracer()?;
-    let dir = std::env::temp_dir().join(trace_subdir);
-    let _ = std::fs::create_dir_all(&dir);
-    let path = dir.join(format!("{label}.jsonl"));
-    let mut buf = Vec::new();
-    {
-        let mut sink = JsonLinesSink::new(&mut buf);
-        for tick in tracer.ticks() {
-            let _ = sink.emit_tick(tick);
-        }
-    }
-    let _ = std::fs::write(&path, &buf);
-    Some(path)
 }
 
 /// Minimal tank isolating shrimp grazing: shrimp + periphyton only.

@@ -2769,6 +2769,7 @@ dependencies = [
  "serde_path_to_error",
  "tank_data",
  "tank_scenarios",
+ "tempfile",
  "thiserror 1.0.69",
  "tracing",
 ]
@@ -2787,6 +2788,7 @@ dependencies = [
 name = "tank_harness"
 version = "0.1.0"
 dependencies = [
+ "rustix 1.1.4",
  "serde",
  "serde_json",
  "tank_core",

@@ -285,8 +285,16 @@ existing per-hour units.
 
 ## Empirical comparison
 
-The [empirical tests](EMPIRICAL_DATA.md) use the stock parameters.
+The original [empirical tests](EMPIRICAL_DATA.md) use the stock parameters.
 The unknown feed and fish-waste loading in the aquarium and incomplete
 oxygen-transfer and demand inputs in the RAS preclude attributing the
 reported errors to individual rates. Neither case updates parameter
 provenance or validates a deferred M5 mechanism.
+
+The [nitrogen start-up grid](experiments/nitrogen-startup.md) selected
+an AOB maximum of 300 mg N/g/h and NOB nitrite K of 0.2 mg N/L on
+McKnight aquaria 1 and 2. The linked comammox maximum was therefore
+120 mg N/g/h. The [diagnosis](NITROGEN_STARTUP.md) records the sources
+and bounds. These trial values increased all three held-out MAEs.
+The shipped defaults remain 250 mg N/g/h, 0.5 mg N/L and a comammox
+fraction of 0.4 (100 mg N/g/h). No new parameter enters saves.

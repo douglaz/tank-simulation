@@ -6,6 +6,7 @@ the [shipped manifests](../../experiments).
 | Study | Manifest | Report |
 |---|---|---|
 | M5 ranking proxies | [realism-proxies.toml](../../experiments/realism-proxies.toml) | [Realism proxies](realism-proxies.md) |
+| Nitrogen start-up against three aquaria | [Frozen split](nitrogen-startup-evaluation.md) | [Nitrogen start-up](nitrogen-startup.md) |
 | Empirical comparison with persistence and pre-M5 | [Frozen evaluation](empirical-evaluation.md) | [Empirical comparison](empirical-comparison.md) |
 | Warm tank aeration | [reaeration.toml](../../experiments/reaeration.toml) | [Reaeration](reaeration.md) |
 | Continuous versus save-and-resume | [reproducibility.toml](../../experiments/reproducibility.toml) | [Reproducibility](reproducibility.md) |

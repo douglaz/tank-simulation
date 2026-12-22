@@ -1,25 +1,15 @@
 use std::fs;
-use std::path::PathBuf;
 use std::process::Command;
 
 use tank_harness::experiment::{run_experiment, Manifest};
 
-fn experiment_directory() -> PathBuf {
-    let root = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(format!(
-        "experiment-{}-{}",
-        std::process::id(),
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .unwrap()
-            .as_nanos()
-    ));
-    fs::create_dir_all(&root).unwrap();
-    root
-}
+#[path = "../src/test_support.rs"]
+mod test_support;
 
 #[test]
 fn tiny_manifest_replays_and_refuses_invalid_parameter() {
-    let root = experiment_directory();
+    let directory = test_support::fixture_dir_in(env!("CARGO_TARGET_TMPDIR"));
+    let root = directory.path();
     let manifest = root.join("tiny.toml");
     let out = root.join("valid");
     let tiny = format!(
@@ -108,12 +98,12 @@ fn tiny_manifest_replays_and_refuses_invalid_parameter() {
         .unwrap()
         .contains("filter_media_area_cm2"));
     assert!(!invalid.exists());
-    fs::remove_dir_all(root).unwrap();
 }
 
 #[test]
 fn sensitivity_uses_exact_fill_ratio_at_stocking_boundary() {
-    let root = experiment_directory();
+    let directory = test_support::fixture_dir_in(env!("CARGO_TARGET_TMPDIR"));
+    let root = directory.path();
     let manifest = root.join("stocking.toml");
     fs::write(
         &manifest,
@@ -165,5 +155,4 @@ metric = "final_adult_shrimp_count"
         "{report}"
     );
     assert!(report.contains("`fill_ratio=0.9`"), "{report}");
-    fs::remove_dir_all(root).unwrap();
 }
