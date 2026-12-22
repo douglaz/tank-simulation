@@ -94,7 +94,8 @@ nix shell --inputs-from . nixpkgs#chromium nixpkgs#nodejs nixpkgs#imagemagick ni
     -c node crates/tank_web/smoke.mjs /path/to/screenshots
 ```
 
-The test serves the bundle over loopback. It uses a 1280×900 desktop viewport,
+The test serves the bundle over loopback and waits up to 20 seconds for
+Chromium to respond before opening the first page. It uses a 1280×900 desktop viewport,
 360×780, 390×844 and 412×915 portrait viewports, and 844×390 and 915×412
 landscape viewports. All five phone sizes use touch input. It first checks the
 startup message with `WebAssembly` removed and the slow-start note while the

@@ -1,5 +1,5 @@
-use std::error::Error;
 use std::path::{Path, PathBuf};
+use std::{error::Error, fs, io};
 
 use tank_harness::calibration::CalibrationReport;
 use tank_harness::{validation_suite::run_calibration_suite, ARTIFACT_ROOT_ENV};
@@ -25,11 +25,21 @@ fn run() -> Result<(), Box<dyn Error>> {
             Ok(serde_json::from_str(&std::fs::read_to_string(path)?)?)
         })
         .transpose()?;
-    std::fs::create_dir_all(&args.output_dir)?;
+    fs::create_dir_all(&args.output_dir)?;
     let output_dir = args.output_dir.canonicalize()?;
     // Set the artifact root before any scenario starts. These files belong
     // to the bundle and their links should survive moving that directory.
-    std::env::set_var(ARTIFACT_ROOT_ENV, output_dir.join("traces"));
+    let traces = output_dir.join("traces");
+    let traces = match fs::create_dir(&traces) {
+        Ok(()) => traces,
+        // Older reports still refer to their original diagnostic files.
+        Err(error) if error.kind() == io::ErrorKind::AlreadyExists => tempfile::Builder::new()
+            .prefix("traces-")
+            .tempdir_in(&output_dir)?
+            .keep(),
+        Err(error) => return Err(error.into()),
+    };
+    std::env::set_var(ARTIFACT_ROOT_ENV, traces);
     let mut report = run_calibration_suite(&args.parameter_set)?;
     make_artifact_paths_relative(&mut report, &output_dir);
     let artifacts = report.write_bundle(&args.output_dir)?;

@@ -101,7 +101,8 @@ debit and attainable fraction.
 
 Plant growth draws N and P from water or substrate and takes C from DIC.
 Growth draws the tissue ratios simultaneously and refunds unsupported
-uptake. Plant loss carries the plant's composition to detritus.
+uptake. Unused nitrogen and phosphorus return to the water or the substrate
+layer they came from. Plant loss carries the plant's composition to detritus.
 
 Hourly light and basal respiration use the live DIC rates of 0.075 and
 0.01875 mg C per relevant biomass gram per hour, respectively, before light

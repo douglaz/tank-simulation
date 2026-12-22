@@ -7,6 +7,8 @@
 //! Run all:    `cargo test --test calibration_report`
 //! Verbose:    `TANK_E2E_VERBOSE=1 cargo test --test calibration_report -- --nocapture`
 
+#[path = "../src/directory_check.rs"]
+mod directory_check;
 #[path = "../src/test_support.rs"]
 mod test_support;
 use tank_core::{SimSeed, TankSnapshot, TankState};
@@ -389,6 +391,9 @@ fn test_report_uses_shared_harness() -> Result<(), Box<dyn std::error::Error>> {
 fn test_full_calibration_workflow() -> Result<(), Box<dyn std::error::Error>> {
     let directory = test_support::fixture_dir_in(std::env::temp_dir());
     let output_dir = directory.path();
+    let previous_trace = output_dir.join("traces/vs02_aeration_effects_seed42/trace.jsonl");
+    std::fs::create_dir_all(previous_trace.parent().unwrap())?;
+    std::fs::write(&previous_trace, "previous trace")?;
     let previous_path = output_dir.join("calibration_report.json");
     let mut previous: CalibrationReport = serde_json::from_str(include_str!(
         "../../../docs/traces/v0.7_phase_b/final/calibration_report.json"
@@ -409,6 +414,15 @@ fn test_full_calibration_workflow() -> Result<(), Box<dyn std::error::Error>> {
         String::from_utf8_lossy(&run.stderr)
     );
     let report: CalibrationReport = serde_json::from_slice(&std::fs::read(previous_path)?)?;
+    assert_eq!(std::fs::read_to_string(previous_trace)?, "previous trace");
+    for path in report
+        .scenarios
+        .iter()
+        .filter_map(|row| row.artifact_path.as_ref())
+    {
+        assert!(path.starts_with("traces-"), "{path}");
+        assert!(output_dir.join(path).is_dir(), "{path}");
+    }
     assert!(output_dir.join("calibration_summary.txt").exists());
     let comparison: ComparisonReport = serde_json::from_slice(&std::fs::read(
         output_dir.join("calibration_comparison.json"),

@@ -94,21 +94,22 @@ function receive(chunk) {
     }
 }
 
-async function cdp(method, params = {}, sessionId) {
+async function cdp(method, params = {}, sessionId, timeout = 5000) {
     stop.signal.throwIfAborted();
     const id = ++nextId;
+    let timer;
     try {
         const { error, result } = await new Promise((resolve, reject) => {
-            const timer = setTimeout(() => reject(new Error(`CDP timeout: ${method}`)), 5000);
-            commands.set(id, (message) => {
-                clearTimeout(timer);
-                resolve(message);
+            timer = setTimeout(() => reject(new Error(`CDP timeout: ${method}`)), timeout);
+            commands.set(id, resolve);
+            browser.stdio[3].write(JSON.stringify({ id, method, params, sessionId }) + "\0", (error) => {
+                if (error) reject(new Error(`CDP write failed: ${method}`, { cause: error }));
             });
-            browser.stdio[3].write(JSON.stringify({ id, method, params, sessionId }) + "\0");
         });
         assert(!error, `${method}: ${error?.message}`);
         return result;
     } finally {
+        clearTimeout(timer);
         commands.delete(id);
     }
 }
@@ -796,6 +797,8 @@ try {
     server.listen(0, "127.0.0.1");
     await once(server, "listening", { signal: stop.signal });
     launchBrowser();
+    // Allow cold Chromium startup before applying the regular command deadline.
+    await cdp("Browser.getVersion", {}, undefined, 20_000);
     await startup(390, 844);
     const viewports = sizes.length ? sizes : ["1280x900", "360x780", "390x844", "412x915", "844x390", "915x412"];
     for (const visit of [journey, drawing]) {

@@ -271,7 +271,7 @@ fn finalize_custom_row(
     hour: u8,
     fields: Vec<FieldCheck>,
     observed_summary: String,
-    mut runs: Vec<(&str, HarnessRun)>,
+    runs: Vec<(&str, HarnessRun)>,
 ) -> ScenarioRow {
     let mut checkpoint = CheckpointRow::from_fields(label, day, hour, fields, None);
     let failing_details: Vec<String> = checkpoint
@@ -282,27 +282,20 @@ fn finalize_custom_row(
         .collect();
 
     let mut artifacts = Vec::new();
-    let persist_artifacts = checkpoint.status != CheckStatus::Pass;
-    for (artifact_label, run) in &mut runs {
-        if !failing_details.is_empty() {
-            for detail in &failing_details {
-                run.record_failure(label, detail.clone());
-            }
+    for (artifact_label, mut run) in runs {
+        for detail in &failing_details {
+            run.record_failure(label, detail.clone());
         }
-        if persist_artifacts {
-            let path = run.persist_artifacts();
+        let (_, path) = run.finish_with_artifacts(checkpoint.status != CheckStatus::Pass);
+        if let Some(path) = path {
             artifacts.push(ScenarioArtifact {
-                label: (*artifact_label).to_string(),
+                label: artifact_label.to_string(),
                 path: path.display().to_string(),
             });
         }
     }
 
     checkpoint.artifact_path = artifacts.first().map(|artifact| artifact.path.clone());
-
-    for (_, run) in runs {
-        let _ = run.finish();
-    }
 
     ScenarioRow::from_checkpoints(
         definition.id,

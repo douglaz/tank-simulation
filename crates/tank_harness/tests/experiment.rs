@@ -3,6 +3,8 @@ use std::process::Command;
 
 use tank_harness::experiment::{run_experiment, Manifest};
 
+#[path = "../src/directory_check.rs"]
+mod directory_check;
 #[path = "../src/test_support.rs"]
 mod test_support;
 

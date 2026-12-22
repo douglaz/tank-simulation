@@ -32,7 +32,7 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
-use crate::{Envelope, HarnessError, HarnessRun};
+use crate::{artifacts, Envelope, HarnessError, HarnessRun};
 use tank_core::{PlayerAction, SimulationEngine, TankSnapshot};
 
 /// Marginal threshold as a fraction of the envelope range width.
@@ -407,8 +407,8 @@ impl CalibrationReport {
 
         let report_json = output_dir.join("calibration_report.json");
         let summary_txt = output_dir.join("calibration_summary.txt");
+        artifacts::write(&summary_txt, self.render_text_summary())?;
         write_pretty_json(&report_json, self)?;
-        std::fs::write(&summary_txt, self.render_text_summary())?;
 
         Ok(CalibrationReportArtifacts {
             report_json,
@@ -464,7 +464,7 @@ impl ComparisonReport {
         let comparison_json = output_dir.join("calibration_comparison.json");
         let comparison_txt = output_dir.join("calibration_comparison.txt");
         write_pretty_json(&comparison_json, self)?;
-        std::fs::write(&comparison_txt, self.render_text_summary())?;
+        artifacts::write(&comparison_txt, self.render_text_summary())?;
 
         Ok(ComparisonReportArtifacts {
             comparison_json,
@@ -587,12 +587,6 @@ impl CalibrationRun {
             }
         }
 
-        let artifact_path = if status != CheckStatus::Pass {
-            Some(self.inner.artifact_dir().display().to_string())
-        } else {
-            None
-        };
-
         self.checkpoint_rows.push(CheckpointRow {
             label: label.to_owned(),
             day,
@@ -600,7 +594,7 @@ impl CalibrationRun {
             checkpoint_hours: day * 24 + u32::from(hour),
             status,
             fields,
-            artifact_path,
+            artifact_path: None,
         });
     }
 
@@ -613,7 +607,7 @@ impl CalibrationRun {
         let Self {
             inner,
             parameter_variant,
-            checkpoint_rows,
+            mut checkpoint_rows,
             scenario_name,
             domain,
             confidence,
@@ -623,21 +617,17 @@ impl CalibrationRun {
         let scenario_id = inner.scenario_id().to_owned();
         let seed = inner.seed().0;
         let checkpoint_status = overall_status(checkpoint_rows.iter().map(|c| c.status));
-        let harness_has_failures = !inner.failures().is_empty();
-        let artifact_path = if checkpoint_status != CheckStatus::Pass || harness_has_failures {
-            Some(inner.artifact_dir().display().to_string())
-        } else {
-            None
-        };
-
-        if checkpoint_status == CheckStatus::Marginal && !harness_has_failures {
-            inner.persist_artifacts();
-        }
-
         // Consume the harness (verbose trace dump, cleanup) and escalate the
         // scenario if the shared harness accumulated failures outside envelope
         // checkpoints (for example via `inner_mut().assert_snapshot()`).
-        let finish_result = inner.finish();
+        let (finish_result, artifact_path) =
+            inner.finish_with_artifacts(checkpoint_status != CheckStatus::Pass);
+        let artifact_path = artifact_path.map(|path| path.display().to_string());
+        for checkpoint in &mut checkpoint_rows {
+            if checkpoint.status != CheckStatus::Pass {
+                checkpoint.artifact_path.clone_from(&artifact_path);
+            }
+        }
         let overall_status = if finish_result.is_err() {
             CheckStatus::Fail
         } else {
@@ -992,7 +982,7 @@ fn write_pretty_json<P: AsRef<Path>, T: Serialize>(
 ) -> Result<(), std::io::Error> {
     let json = serde_json::to_string_pretty(value)
         .map_err(|err| std::io::Error::other(err.to_string()))?;
-    std::fs::write(path, json)
+    artifacts::write(path.as_ref(), json)
 }
 
 // ---------------------------------------------------------------------------
@@ -1002,6 +992,20 @@ fn write_pretty_json<P: AsRef<Path>, T: Serialize>(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn calibration_keeps_its_verdict_when_diagnostics_cannot_be_written() {
+        let mut harness = HarnessRun::new(tank_core::SimSeed(37), "nano_cycle")
+            .unwrap()
+            .with_artifact_label("unwritable-summary");
+        std::fs::create_dir_all(harness.artifact_dir().join("assertion_summary.txt")).unwrap();
+        harness.record_failure("initial", "example failed assertion");
+
+        let row = CalibrationRun::new(harness, "default").finish();
+        assert_eq!(row.status, CheckStatus::Fail);
+        assert!(row.artifact_path.is_none());
+        assert!(row.artifacts.is_empty());
+    }
 
     #[test]
     fn classify_pass_within_bounds() {
