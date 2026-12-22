@@ -3,8 +3,9 @@
 use std::{f32::consts::TAU, time::Duration};
 
 use eframe::egui::{
-    self, epaint::Mesh, pos2, vec2, Color32, Painter, Pos2, Rect, RichText, Shape, Stroke, Ui,
-    WidgetInfo, WidgetType,
+    self,
+    epaint::{shape_transform::adjust_colors, Mesh},
+    pos2, vec2, Color32, Painter, Pos2, Rect, RichText, Shape, Stroke, Ui, WidgetInfo, WidgetType,
 };
 use tank_core::{PlantGuild, SubstrateKind};
 
@@ -203,8 +204,19 @@ fn paint(painter: &Painter, rect: Rect, scene: &Scene, layout: &Layout, t: f32) 
             0.0
         });
     let water = Rect::from_min_max(pos2(glass.left(), surface), glass.right_bottom());
+    let night = if scene.lights_on { 0.0 } else { NIGHT_SHADE };
     let view = View {
         painter,
+        dry: Pen {
+            painter,
+            haze: (Color32::TRANSPARENT, 0.0),
+            night,
+        },
+        wet: Pen {
+            painter,
+            haze: (rgb(scene.murk_rgb), 0.75 * scene.murk),
+            night,
+        },
         glass,
         water,
         floor,
@@ -218,13 +230,17 @@ fn paint(painter: &Painter, rect: Rect, scene: &Scene, layout: &Layout, t: f32) 
     view.equipment();
     view.food();
     view.shrimp();
-    view.haze();
-    view.night();
+    view.particles();
     view.frame(rect, tank_height);
 }
 
 struct View<'a> {
+    /// The hood, stand, surface and glass, drawn as they are.
     painter: &'a Painter,
+    /// The air above the water and the substrate.
+    dry: Pen<'a>,
+    /// Everything in the water.
+    wet: Pen<'a>,
     glass: Rect,
     water: Rect,
     /// Top of the substrate.
@@ -232,6 +248,60 @@ struct View<'a> {
     t: f32,
     scene: &'a Scene,
     layout: &'a Layout,
+}
+
+/// Night darkens everything behind the glass by this share, towards [`NIGHT`].
+const NIGHT_SHADE: f32 = 120.0 / 255.0;
+const NIGHT: Color32 = Color32::from_rgb(4, 13, 38);
+
+/// Draws shapes with the haze and the night applied to their colours.
+/// Laying them over the drawing as translucent layers looks the same but
+/// costs a fill of the whole area on every repaint.
+struct Pen<'a> {
+    painter: &'a Painter,
+    /// Haze colour and how far colours move towards it.
+    haze: (Color32, f32),
+    night: f32,
+}
+
+/// Move `color` a share `amount` towards `target`, as a layer of `target`
+/// with that opacity on top would. A translucent shape only fades, since the
+/// layer's own colour already reaches the shapes behind it.
+fn toward(color: Color32, target: Color32, amount: f32) -> Color32 {
+    if amount <= 0.0 {
+        color
+    } else if color.a() == u8::MAX {
+        color.lerp_to_gamma(target, amount)
+    } else {
+        color.gamma_multiply(1.0 - amount)
+    }
+}
+
+impl Pen<'_> {
+    fn add(&self, shape: impl Into<Shape>) {
+        let mut shape = shape.into();
+        let ((haze, murk), night) = (self.haze, self.night);
+        adjust_colors(&mut shape, move |color| {
+            *color = toward(toward(*color, haze, murk), NIGHT, night);
+        });
+        self.painter.add(shape);
+    }
+
+    fn rect_filled(&self, rect: Rect, corner: f32, color: Color32) {
+        self.add(Shape::rect_filled(rect, corner, color));
+    }
+
+    fn circle_filled(&self, center: Pos2, radius: f32, color: Color32) {
+        self.add(Shape::circle_filled(center, radius, color));
+    }
+
+    fn circle_stroke(&self, center: Pos2, radius: f32, stroke: Stroke) {
+        self.add(Shape::circle_stroke(center, radius, stroke));
+    }
+
+    fn line_segment(&self, points: [Pos2; 2], stroke: Stroke) {
+        self.add(Shape::line_segment(points, stroke));
+    }
 }
 
 fn rgb([r, g, b]: [u8; 3]) -> Color32 {
@@ -245,11 +315,6 @@ impl View<'_> {
 
     fn depth(&self) -> f32 {
         (self.floor - self.water.top()).max(1.0)
-    }
-
-    /// The open water between the surface and the substrate.
-    fn column(&self) -> Rect {
-        Rect::from_min_max(self.water.left_top(), pos2(self.water.right(), self.floor))
     }
 
     fn background(&self) {
@@ -275,7 +340,7 @@ impl View<'_> {
             self.glass.left_top(),
             pos2(self.glass.right(), self.water.top()),
         );
-        self.painter
+        self.dry
             .rect_filled(air, 0.0, Color32::from_rgb(24, 36, 42));
         let mut mesh = Mesh::default();
         for (y, color) in [(self.water.top(), top), (self.floor, bottom)] {
@@ -284,14 +349,14 @@ impl View<'_> {
         }
         mesh.add_triangle(0, 1, 2);
         mesh.add_triangle(1, 2, 3);
-        self.painter.add(mesh);
+        self.wet.add(mesh);
         if self.scene.lights_on {
             // Soft light shafts from the hood.
             for (index, x) in [0.18_f32, 0.46, 0.74].into_iter().enumerate() {
                 let sway = 0.01 * (self.t * 0.3 + index as f32).sin();
                 let top = self.x(x + sway);
                 let spread = self.glass.width() * 0.07;
-                self.painter.add(Shape::convex_polygon(
+                self.wet.add(Shape::convex_polygon(
                     vec![
                         pos2(top - spread * 0.5, self.water.top()),
                         pos2(top + spread * 0.5, self.water.top()),
@@ -323,7 +388,7 @@ impl View<'_> {
                 }
                 mesh.add_triangle(0, 1, 2);
                 mesh.add_triangle(1, 2, 3);
-                self.painter.add(mesh);
+                self.wet.add(mesh);
             }
         }
     }
@@ -353,14 +418,13 @@ impl View<'_> {
             ));
         }
         // The rippled top is not convex, so draw the bed and then the ripples.
-        self.painter.rect_filled(bed, 0.0, rgb(base));
-        self.painter
-            .add(Shape::line(top, Stroke::new(1.5, rgb(base))));
+        self.dry.rect_filled(bed, 0.0, rgb(base));
+        self.dry.add(Shape::line(top, Stroke::new(1.5, rgb(base))));
         let radius = (self.glass.width() * size).max(0.8);
         for g in self.layout.grains.iter().take(count) {
             let center = pos2(self.x(g.x), bed.top() + bed.height() * g.depth);
             let color = rgb(base).lerp_to_gamma(rgb(grain), 0.4 + 0.6 * g.shade);
-            self.painter
+            self.dry
                 .circle_filled(center, radius * (0.6 + 0.8 * g.size), color);
         }
     }
@@ -405,7 +469,7 @@ impl View<'_> {
         let point = |i: usize| self.stem_point(spot, size, i as f32 / segments as f32);
         let points: Vec<Pos2> = (0..=segments).map(point).collect();
         let darker = color.gamma_multiply(0.75);
-        self.painter.add(Shape::line(
+        self.wet.add(Shape::line(
             points,
             Stroke::new((height / 60.0).clamp(1.0, 2.5), darker),
         ));
@@ -416,7 +480,7 @@ impl View<'_> {
             let center = pos2(at.x + side * leaf * 0.7, at.y + leaf * 0.15);
             // A six-sided leaf tessellates to a fraction of an ellipse's vertices.
             let (long, wide) = (leaf * 0.75, leaf * 0.3);
-            self.painter.add(Shape::convex_polygon(
+            self.wet.add(Shape::convex_polygon(
                 vec![
                     center + vec2(-long, 0.0),
                     center + vec2(-long * 0.3, -wide),
@@ -440,7 +504,7 @@ impl View<'_> {
             let tip = base + vec2(angle.sin(), -angle.cos()) * length;
             let across = vec2(angle.cos(), angle.sin()) * length * 0.16;
             let middle = base + (tip - base) * 0.55;
-            self.painter.add(Shape::convex_polygon(
+            self.wet.add(Shape::convex_polygon(
                 vec![base, middle + across, tip, middle - across],
                 if leaf % 2 == 0 {
                     color
@@ -460,11 +524,11 @@ impl View<'_> {
                 pos2(self.glass.right() - width - 3.0, self.water.top() - 4.0),
                 vec2(width, depth * 0.45),
             );
-            self.painter
+            self.wet
                 .rect_filled(body, 2.0, Color32::from_rgb(52, 62, 66));
             for slot in 1..5 {
                 let y = body.top() + body.height() * (0.45 + 0.1 * slot as f32);
-                self.painter.line_segment(
+                self.wet.line_segment(
                     [pos2(body.left() + 3.0, y), pos2(body.right() - 3.0, y)],
                     Stroke::new(1.0, Color32::from_rgb(30, 38, 40)),
                 );
@@ -477,7 +541,7 @@ impl View<'_> {
                 let x = spout.x - reach * progress;
                 let y = spout.y + depth * 0.04 * (streak as f32 * 1.7).sin() + progress * 6.0;
                 let fade = (1.0 - progress) * (0.25 + 0.6 * flow);
-                self.painter.line_segment(
+                self.wet.line_segment(
                     [pos2(x, y), pos2(x + 8.0 + 6.0 * flow, y)],
                     Stroke::new(1.2, Color32::from_white_alpha((150.0 * fade) as u8)),
                 );
@@ -485,7 +549,7 @@ impl View<'_> {
         }
         if let Some(intensity) = self.scene.aeration {
             let stone = pos2(self.x(0.06), self.floor - 3.0);
-            self.painter.rect_filled(
+            self.wet.rect_filled(
                 Rect::from_center_size(stone, vec2(12.0, 5.0)),
                 2.0,
                 Color32::from_rgb(150, 150, 150),
@@ -497,7 +561,7 @@ impl View<'_> {
                     (self.t * (0.25 + 0.25 * intensity) + bubble as f32 / count as f32).fract();
                 let wobble = (progress * 18.0 + bubble as f32).sin() * 3.0;
                 let center = pos2(stone.x + wobble, stone.y - rise * progress);
-                self.painter.circle_stroke(
+                self.wet.circle_stroke(
                     center,
                     1.5 + 1.5 * progress,
                     Stroke::new(1.0, Color32::from_white_alpha(170)),
@@ -515,7 +579,7 @@ impl View<'_> {
                 let x = self.x(0.3 + 0.4 * particle[0]);
                 let y = self.water.top() + (self.depth() - 2.0) * fall;
                 let color = Color32::from_rgb(150, 92, 50);
-                self.painter.circle_filled(
+                self.wet.circle_filled(
                     pos2(x + (index as f32).sin() * 2.0, y),
                     1.8,
                     color.gamma_multiply(0.4 + 0.6 * fed),
@@ -536,10 +600,9 @@ impl View<'_> {
                         center + vec2(angle.cos() * radius * 1.6, angle.sin() * radius)
                     })
                     .collect();
-                self.painter
-                    .add(Shape::line(points, Stroke::new(2.0, color)));
+                self.wet.add(Shape::line(points, Stroke::new(2.0, color)));
             }
-            self.painter.line_segment(
+            self.wet.line_segment(
                 [pos2(center.x, self.water.top()), center],
                 Stroke::new(4.0, color),
             );
@@ -624,12 +687,12 @@ impl View<'_> {
             (-0.06, -0.07, 0.14),
         ];
         let tail = [p(-0.5, 0.1), p(-0.4, 0.02), p(-0.38, 0.14)];
-        self.painter
+        self.wet
             .add(Shape::convex_polygon(tail.to_vec(), color, Stroke::NONE));
         for (x, y, r) in segments {
-            self.painter.circle_filled(p(x, y), r * length, color);
+            self.wet.circle_filled(p(x, y), r * length, color);
         }
-        self.painter.add(Shape::ellipse_filled(
+        self.wet.add(Shape::ellipse_filled(
             p(0.14, -0.06),
             vec2(0.22 * length, 0.13 * length),
             color,
@@ -637,39 +700,33 @@ impl View<'_> {
         if berried {
             let eggs = Color32::from_rgb(214, 196, 70).gamma_multiply(opacity.abs());
             for (x, y) in [(-0.16, 0.08), (-0.06, 0.09), (-0.11, 0.13), (0.0, 0.06)] {
-                self.painter.circle_filled(p(x, y), 0.055 * length, eggs);
+                self.wet.circle_filled(p(x, y), 0.055 * length, eggs);
             }
         }
         let thin = Stroke::new((length / 18.0).max(0.6), color);
         for leg in 0..4 {
             let x = -0.08 + 0.08 * leg as f32;
-            self.painter
-                .line_segment([p(x, 0.02), p(x - 0.03, 0.16)], thin);
+            self.wet.line_segment([p(x, 0.02), p(x - 0.03, 0.16)], thin);
         }
-        self.painter
-            .line_segment([p(0.32, -0.1), p(0.48, -0.16)], thin);
+        self.wet.line_segment([p(0.32, -0.1), p(0.48, -0.16)], thin);
         for (bend, reach) in [(-0.3, 0.9), (-0.2, 0.75)] {
-            self.painter.add(Shape::line(
+            self.wet.add(Shape::line(
                 vec![p(0.3, -0.1), p(0.6, bend), p(reach, bend - 0.12)],
                 Stroke::new((length / 30.0).max(0.5), color.gamma_multiply(0.8)),
             ));
         }
-        self.painter.circle_filled(
+        self.wet.circle_filled(
             p(0.3, -0.1),
             (0.035 * length).max(0.8),
             Color32::from_black_alpha((220.0 * opacity.abs()) as u8),
         );
     }
 
-    fn haze(&self) {
+    /// Particles suspended in the haze. The haze itself tints every
+    /// shape in the water as it is drawn.
+    fn particles(&self) {
         let murk = self.scene.murk;
-        let color = rgb(self.scene.murk_rgb);
-        let veil = color.gamma_multiply(0.75 * murk);
-        // Skip a veil too faint to change a pixel: it would still cost a fill.
-        if veil.a() == 0 {
-            return;
-        }
-        self.painter.rect_filled(self.column(), 0.0, veil);
+        let color = rgb(self.scene.murk_rgb).lerp_to_gamma(Color32::WHITE, 0.3);
         let count = (murk * scene::MAX_PARTICLES as f32).round() as usize;
         for particle in self.layout.particles.iter().take(count) {
             let drift = (self.t * 0.02 + particle[2]).fract();
@@ -677,18 +734,7 @@ impl View<'_> {
                 self.x((particle[0] + drift * 0.1).fract()),
                 self.water.top() + self.depth() * particle[1],
             );
-            self.painter
-                .circle_filled(pos, 1.2, color.lerp_to_gamma(Color32::WHITE, 0.3));
-        }
-    }
-
-    fn night(&self) {
-        if !self.scene.lights_on {
-            self.painter.rect_filled(
-                self.glass,
-                0.0,
-                Color32::from_rgba_premultiplied(2, 6, 18, 120),
-            );
+            self.dry.circle_filled(pos, 1.2, color);
         }
     }
 
