@@ -303,7 +303,9 @@ async function openPage(width, height, prefix = "", { script, started = true, re
         const clamp = (y) => Math.max(0.45, Math.min(0.82, y));
         const start = swipe > 0 ? 0.82 : 0.45;
         const end = clamp(start - swipe * 0.48);
-        const x = Math.min(width * 0.35, 125);
+        // The landscape care form's inputs occupy the left side and can
+        // capture a drag that starts inside them.
+        const x = short ? width * 0.78 : Math.min(width * 0.35, 125);
         await touch("touchStart", x, height * start);
         for (let step = 1; step <= 6; step++) {
             await touch("touchMove", x, height * clamp(start + (end - start) * step / 6));
