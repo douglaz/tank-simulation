@@ -135,6 +135,39 @@ function visibleText(png) {
     return [...lines.values()];
 }
 
+// The drawing's hood and stand are the only pixels of this colour.
+const WOOD = "#4a3426";
+
+// The bounding box of the wood-coloured pixels in `png`, if any.
+function woodBox(png) {
+    const { status, stdout, stderr } = spawnSync("magick", [
+        "png:-", "-fuzz", "2%", "-fill", "black", "+opaque", WOOD, "-fill", "white", "-opaque", WOOD,
+        "-format", "%@", "info:",
+    ], { input: png, encoding: "utf8", timeout: 5000 });
+    assert.equal(status, 0, stderr);
+    const [, width, height, x, y] = (stdout.match(/^(\d+)x(\d+)\+(\d+)\+(\d+)/) ?? []).map(Number);
+    return width > 60 && height > 40 ? { width, height, x, y } : undefined;
+}
+
+// The drawing's pixels on a screenshot, which must show it whole.
+function drawingPixels(lines, label) {
+    const box = woodBox(lines.png);
+    assert(box, `${label}: no tank drawing`);
+    const { status, stdout } = spawnSync("magick", [
+        "png:-", "-crop", `${box.width}x${box.height}+${box.x}+${box.y}`, "+repage", "-depth", "8", "rgb:-",
+    ], { input: lines.png, timeout: 5000, maxBuffer: 1 << 26 });
+    assert.equal(status, 0);
+    return { box, pixels: stdout };
+}
+
+// How many bytes differ between two drawings of the same size.
+function difference(a, b, label) {
+    assert.deepEqual([a.box.width, a.box.height], [b.box.width, b.box.height], `${label}: the drawing changed size`);
+    let count = 0;
+    for (let index = 0; index < a.pixels.length; index++) count += a.pixels[index] !== b.pixels[index];
+    return count;
+}
+
 // Locate rendered canvas controls without adding test hooks to the application.
 function find(lines, label) {
     for (const line of lines) {
@@ -167,7 +200,7 @@ async function waitFor(page, expression, ms) {
 const startupText = 'document.getElementById("startup").textContent';
 
 // `script` runs before the page's own scripts; `started: false` skips waiting for the app.
-async function openPage(width, height, prefix = "", { script, started = true } = {}) {
+async function openPage(width, height, prefix = "", { script, started = true, reduceMotion = false } = {}) {
     const size = `${width}x${height}`;
     const mobile = width < 720 || height < 500;
     const short = height < 500;
@@ -184,6 +217,9 @@ async function openPage(width, height, prefix = "", { script, started = true } =
     await resize(width, height);
     await page("Emulation.setTouchEmulationEnabled", { enabled: mobile });
     await page("Page.setInterceptFileChooserDialog", { enabled: true });
+    if (reduceMotion) {
+        await page("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
+    }
     if (script) await page("Page.addScriptToEvaluateOnNewDocument", { source: script });
     await page("Page.navigate", { url: `http://127.0.0.1:${server.address().port}/` });
     await cdp("Target.activateTarget", { targetId });
@@ -204,6 +240,7 @@ async function openPage(width, height, prefix = "", { script, started = true } =
             const { data } = await page("Page.captureScreenshot");
             const png = Buffer.from(data, "base64");
             lines = visibleText(png).filter(([word]) => word.y >= canvasTop.value * scale);
+            lines.png = png;
             await writeFile(join(screenshots, `${size}-${prefix}${state}.png`), png);
             if (labels.every((label) => find(lines, label))) return lines;
             if (swipe && attempt % 3 === 2) {
@@ -429,6 +466,65 @@ async function journey(width, height) {
     console.log(`${size}: browser journey passed with zero console errors`);
 }
 
+// With the browser asking for reduced motion the drawing holds still. It is
+// described for speech and changes after a day and after a water change, and
+// unticking Reduce motion animates it.
+async function drawing(width, height) {
+    const p = await openPage(width, height, "drawing-", { reduceMotion: true });
+    const { size, mobile, short, page, screenshot, click, close } = p;
+    await click(await screenshot("setup", ["Start tank"], mobile ? 1 : 0), "Start tank");
+    let lines = await screenshot("start", ["Describe tank", "Reduce motion"]);
+    const start = drawingPixels(lines, `${size} start`);
+    await delay(400);
+    const still = drawingPixels(await screenshot("still", ["Describe tank"]), `${size} still`);
+    assert.equal(difference(start, still, size), 0, `${size}: the drawing moved with reduced motion`);
+
+    await page("Runtime.evaluate", { expression: `
+        window.spoken = [];
+        speechSynthesis.speak = (utterance) => spoken.push(utterance.text);
+        document.getElementById("tank-speech").click();
+    ` });
+    await click(lines, "Describe tank");
+    const heard = await waitFor(page, 'spoken.find((text) => text.startsWith("Day 0"))', 1000);
+    assert.match(heard ?? "", /^Day 0, 00:00, lights off\. Water .*Stem plants .*No shrimp\./,
+        `${size}: Describe tank did not speak the description`);
+    await page("Runtime.evaluate", { expression: 'document.getElementById("tank-speech").click()' });
+
+    async function step(label, clock) {
+        if (mobile) await click(await screenshot(`open-${label}`, ["Tank controls"]), "Tank controls");
+        lines = await screenshot(`controls-${label}`, [label, "Paused"]);
+        await click(lines, label);
+        lines = await screenshot(`stepped-${label}`, [clock, "Paused"]);
+        if (mobile) await click(lines, "Tank controls");
+        lines = await screenshot(`after-${label}`, ["Describe tank", "Reduce motion"]);
+        return drawingPixels(lines, `${size} after ${label}`);
+    }
+    const day = await step("+1 day", "Day 1 00:00");
+    assert(difference(still, day, size) > 0, `${size}: the drawing did not change after a day`);
+
+    if (mobile) await click(lines, "Tank care");
+    await click(await screenshot("care", ["Feed"]), "Feed");
+    await click(await screenshot("actions", ["Water change"]), "Water change");
+    await click(await screenshot("water-change", ["Percent", "Queue action"], short ? 1 : 0), "Queue action");
+    lines = await screenshot("queued", ["Water change queued", "History"], short ? -1 : 0);
+    if (mobile) {
+        // OCR sometimes misreads the tab's first letter.
+        const overview = lines.flat().find((word) => normalize(word.text).endsWith("verview"));
+        assert(overview, `${size}: no Overview tab`);
+        await click([[{ ...overview, text: "Overview" }]], "Overview");
+    }
+    const changed = await step("+1 hour", "Day 1 01:00");
+    assert(difference(day, changed, size) > 0, `${size}: the drawing did not change after a water change`);
+
+    await click(lines, "Reduce motion");
+    const moving = drawingPixels(await screenshot("moving", ["Reduce motion"]), `${size} moving`);
+    await delay(300);
+    const moved = drawingPixels(await screenshot("moved", ["Reduce motion"]), `${size} moved`);
+    assert(difference(moving, moved, size) > 0, `${size}: the drawing did not animate`);
+    await close();
+    console.log(`${size}: tank drawing passed`);
+}
+
 // Pick hard shrimp water in Tank care; opening a tank selects moderate again.
 async function chooseHardShrimp({ screenshot, click }) {
     await click(await screenshot("care-feed", ["Feed", "Load JSON"]), "Feed");
@@ -490,6 +586,20 @@ async function comparison(width, height) {
     let lines = await controls("running", ["Day 1 00:00", "Compare from here", "Paused"]);
     await click(lines, "Compare from here");
     lines = await screenshot("compared", ["Comparison started", "Summary"], short ? 1 : 0);
+    if (!short) {
+        // One drawing per side, each in its half of the window.
+        // Desktop left Overview to hide TAN; phones still show Tank controls.
+        await click(lines, mobile ? "Tank controls" : "Overview");
+        lines = await screenshot("compared-overview", ["Describe tank", "Reduce motion"]);
+        const box = woodBox(lines.png);
+        assert(box && box.width > width * p.scale * 0.6, `${size}: the comparison shows no drawings`);
+        for (const half of [0, 1]) {
+            const { stdout } = spawnSync("magick", ["png:-", "-crop", "50%x100%", "+repage", "-delete", `${1 - half}`, "png:-"], {
+                input: lines.png, timeout: 5000, maxBuffer: 1 << 26,
+            });
+            assert(woodBox(stdout), `${size}: side ${"AB"[half]} has no drawing`);
+        }
+    }
     if (mobile) await click(lines, "Care plans");
     await addWeeklyWaterChange(p);
     for (const [step, count] of [["+7 days", 4], ["+1 day", 2]]) {
@@ -603,6 +713,9 @@ try {
     for (const size of sizes.length ? sizes : ["1280x900", "360x780", "390x844", "412x915", "844x390", "915x412"]) {
         assert.match(size, /^\d+x\d+$/);
         await journey(...size.split("x").map(Number));
+    }
+    for (const size of sizes.length ? sizes : ["1280x900", "360x780", "390x844", "412x915", "844x390", "915x412"]) {
+        await drawing(...size.split("x").map(Number));
     }
     for (const size of sizes.length ? sizes : ["1280x900", "390x844", "844x390"]) {
         await comparison(...size.split("x").map(Number));
