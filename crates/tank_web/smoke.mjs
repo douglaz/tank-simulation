@@ -142,19 +142,8 @@ function visibleText(png) {
 const WOOD = "#4a3426";
 // A whole drawing of the default tank, 30 cm long and 20 cm high, with a hood
 // and a stand adding 0.08 and 0.1 of the tank's height, is this many times as
-// wide as it is high; a clipped one is not.
+// wide as it is high.
 const DRAWING_RATIO = (30 / 20) / (1 + 0.08 + 0.1);
-
-// The bounding box of the wood-coloured pixels in `png`, if any.
-function woodBox(png) {
-    const { status, stdout, stderr } = spawnSync("magick", [
-        "png:-", "-fuzz", "2%", "-fill", "black", "+opaque", WOOD, "-fill", "white", "-opaque", WOOD,
-        "-format", "%@", "info:",
-    ], { input: png, encoding: "utf8", timeout: 5000 });
-    assert.equal(status, 0, stderr);
-    const [, width, height, x, y] = (stdout.match(/^(\d+)x(\d+)\+(\d+)\+(\d+)/) ?? []).map(Number);
-    return width > 60 && height > 40 ? { width, height, x, y } : undefined;
-}
 
 // The wood-coloured regions of `png` that are separated by columns without
 // wood, as boxes, keeping those big enough to be a drawing.
@@ -189,8 +178,9 @@ function woodRegions(png) {
 
 // The drawing's pixels on a screenshot, which must show it whole.
 function drawingPixels(lines, label) {
-    const box = woodBox(lines.png);
-    assert(box, `${label}: no tank drawing`);
+    const boxes = woodRegions(lines.png);
+    assert.equal(boxes.length, 1, `${label}: expected one tank drawing`);
+    const [box] = boxes;
     const { status, stdout } = spawnSync("magick", [
         "png:-", "-crop", `${box.width}x${box.height}+${box.x}+${box.y}`, "+repage", "-depth", "8", "rgb:-",
     ], { input: lines.png, timeout: 5000, maxBuffer: 1 << 26 });
@@ -208,10 +198,10 @@ function difference(a, b, label) {
 
 // The share of pixels where some colour channel moved by at least 24 of 255
 // between two drawings of the same size, and where those pixels sit on
-// average as shares of the drawing's width and height.
+// average across the drawing's width.
 function strongChange(a, b, label) {
     assert.deepEqual([a.box.width, a.box.height], [b.box.width, b.box.height], `${label}: the drawing changed size`);
-    let count = 0, x = 0, y = 0;
+    let count = 0, x = 0;
     for (let index = 0; index < a.pixels.length; index += 3) {
         let most = 0;
         for (let channel = 0; channel < 3; channel++) {
@@ -220,10 +210,9 @@ function strongChange(a, b, label) {
         if (most < 24) continue;
         count++;
         x += (index / 3) % a.box.width;
-        y += Math.floor(index / 3 / a.box.width);
     }
     const pixels = a.pixels.length / 3;
-    return { share: count / pixels, x: count && x / count / a.box.width, y: count && y / count / a.box.height };
+    return { share: count / pixels, x: count && x / count / a.box.width };
 }
 
 // Locate rendered canvas controls without adding test hooks to the application.
@@ -667,25 +656,33 @@ async function comparison(width, height) {
     // Desktop left Overview to hide TAN; phones still show Tank controls.
     if (short) lines = await screenshot("compared-top", ["Tank controls"], -1);
     await click(lines, mobile ? "Tank controls" : "Overview");
-    // One drawing per side: two separate whole drawings of the same size, so
-    // one drawing as wide as both, or two equally clipped, cannot pass. Short
-    // windows scroll to them.
+    // A proportionally clipped box can still have the correct aspect ratio.
+    // Use the canvas height and comparison column width to check both dimensions.
+    const { result: canvas } = await p.page("Runtime.evaluate", {
+        expression: 'document.getElementById("tank-canvas").clientHeight',
+        returnByValue: true,
+    });
+    const maxHeight = Math.max(90, Math.min(300, canvas.value * 0.3));
+    const sidebar = width >= 720 && canvas.value >= 500 ? 262 : 0;
+    const columnWidth = (width - sidebar - 16 /* panel margins */ - 16 /* column gap */) / 2;
+    const expectedWidth = Math.max(20 * 1.5, Math.min(columnWidth, maxHeight * DRAWING_RATIO)) * p.scale;
+    const expectedHeight = expectedWidth / DRAWING_RATIO;
+    const complete = (sides) => sides.length === 2
+        && Math.abs(sides[0].width - sides[1].width) <= 2
+        && Math.abs(sides[0].height - sides[1].height) <= 2
+        && sides.every((side) =>
+            Math.abs(side.width - expectedWidth) <= 4 && Math.abs(side.height - expectedHeight) <= 4
+            && Math.abs(side.width - side.height * DRAWING_RATIO) <= 4);
     lines = await screenshot("compared-overview", ["Describe tank"]);
     let sides = woodRegions(lines.png);
-    for (let attempt = 1; short && sides.length !== 2 && attempt <= 4; attempt++) {
+    for (let attempt = 1; short && !complete(sides) && attempt <= 4; attempt++) {
         await p.scroll(0.5);
         await delay(300);
         lines = await screenshot(`compared-overview-${attempt}`, []);
         sides = woodRegions(lines.png);
     }
-    assert.equal(sides.length, 2, `${size}: expected two separate drawings: ${JSON.stringify(sides)}`);
-    const [a, b] = sides;
-    assert(Math.abs(a.width - b.width) <= 2 && Math.abs(a.height - b.height) <= 2,
-        `${size}: the sides' drawings differ in size: ${JSON.stringify(sides)}`);
-    for (const side of sides) {
-        assert(Math.abs(side.width - side.height * DRAWING_RATIO) <= 4,
-            `${size}: a side's drawing is clipped: ${JSON.stringify(sides)}`);
-    }
+    assert(complete(sides), `${size}: expected two complete drawings near `
+        + `${expectedWidth.toFixed(1)}×${expectedHeight.toFixed(1)} px: ${JSON.stringify(sides)}`);
     if (short) lines = await screenshot("compared-tabs", ["Care plans"], -1);
     if (mobile) await click(lines, "Care plans");
     await addWeeklyWaterChange(p);
@@ -797,12 +794,12 @@ try {
     await once(server, "listening", { signal: stop.signal });
     launchBrowser();
     await startup(390, 844);
-    for (const size of sizes.length ? sizes : ["1280x900", "360x780", "390x844", "412x915", "844x390", "915x412"]) {
-        assert.match(size, /^\d+x\d+$/);
-        await journey(...size.split("x").map(Number));
-    }
-    for (const size of sizes.length ? sizes : ["1280x900", "360x780", "390x844", "412x915", "844x390", "915x412"]) {
-        await drawing(...size.split("x").map(Number));
+    const viewports = sizes.length ? sizes : ["1280x900", "360x780", "390x844", "412x915", "844x390", "915x412"];
+    for (const visit of [journey, drawing]) {
+        for (const size of viewports) {
+            assert.match(size, /^\d+x\d+$/);
+            await visit(...size.split("x").map(Number));
+        }
     }
     for (const size of sizes.length ? sizes : ["1280x900", "390x844", "844x390"]) {
         await comparison(...size.split("x").map(Number));

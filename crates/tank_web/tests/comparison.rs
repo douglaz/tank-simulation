@@ -7,6 +7,7 @@ use tank_web::{
     action::ActionKind,
     compare::{self, Comparison, Loaded, Metric, Rule, CSV_HEADER},
     model::Tank,
+    scene::Scene,
 };
 
 const FEED: PlayerAction = PlayerAction::Feed { grams: 0.2 };
@@ -107,6 +108,12 @@ fn rules_follow_one_off_actions_in_list_order() {
     run(&mut comparison, 2);
     comparison.side_mut(1).queue(FEED).unwrap();
     run(&mut comparison, 25);
+    let [a, b] = comparison
+        .sides()
+        .each_ref()
+        .map(|side| Scene::new(side.tank()));
+    assert_eq!((a.fed, a.water_changed), (0.0, 0.0));
+    assert_eq!((b.fed, b.water_changed), (1.0, 1.0));
 
     native.step_hours(2).unwrap();
     for action in [FEED, water_change(30.0), FEED] {
@@ -197,6 +204,7 @@ fn failed_side_stops_while_the_other_continues() {
     assert!(stopped[0].starts_with("A stopped: invariant violation"));
     let [a, b] = comparison.sides();
     assert_eq!(a.tank().queued_actions(), [FEED]);
+    assert_eq!(Scene::new(a.tank()).fed, 0.0);
     assert!(a.markers().is_empty());
     assert_eq!([a.tank().hour(), b.tank().hour()], [0, 1]);
     assert_eq!(comparison.keep(0).save().unwrap(), {

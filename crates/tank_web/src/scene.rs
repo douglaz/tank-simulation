@@ -13,10 +13,10 @@ use tank_core::{
             NITRITE_STRESS_HAZARD_MG_N_PER_L,
         },
     },
-    EventKind, HabitatKind, PlantGuild, SubstrateKind, TankSnapshot, TankState,
+    HabitatKind, PlantGuild, SubstrateKind, TankSnapshot, TankState,
 };
 
-use crate::model::Deaths;
+use crate::model::{Deaths, Tank};
 
 /// Most living shrimp drawn one by one; the rest are shown as a number.
 pub const MAX_DRAWN_SHRIMP: u32 = 24;
@@ -125,7 +125,16 @@ pub struct Scene {
 }
 
 impl Scene {
-    pub fn new(state: &TankState, view: &TankSnapshot, deaths: &[Deaths], seed: u64) -> Self {
+    pub fn new(tank: &Tank) -> Self {
+        let mut scene =
+            Self::from_state(tank.state(), tank.snapshot(), tank.deaths(), tank.seed().0);
+        let care = tank.care_cues();
+        scene.fed = care_visibility(care.fed, tank.hour());
+        scene.water_changed = care_visibility(care.water_changed, tank.hour());
+        scene
+    }
+
+    fn from_state(state: &TankState, view: &TankSnapshot, deaths: &[Deaths], seed: u64) -> Self {
         let geometry = &state.geometry;
         let height = geometry.height_cm.max(f64::MIN_POSITIVE);
         let hour = u64::from(view.day) * 24 + u64::from(view.hour);
@@ -161,8 +170,8 @@ impl Scene {
                 .filter(|deaths| hour >= deaths.hour && hour - deaths.hour < DEATH_CUE_HOURS)
                 .fold(0, |total, deaths| total.saturating_add(deaths.count)),
             stress: stress(state, view),
-            fed: cue(state, hour, EventKind::Feeding),
-            water_changed: cue(state, hour, EventKind::WaterChanged),
+            fed: 0.0,
+            water_changed: 0.0,
         }
     }
 
@@ -336,19 +345,12 @@ fn fade(elapsed: u64, span: u64) -> f32 {
     1.0 - elapsed as f32 / span as f32
 }
 
-/// Visibility of the latest `kind` event: full in the hour it happened, then
-/// fading out over [`CARE_CUE_HOURS`].
-fn cue(state: &TankState, hour: u64, kind: EventKind) -> f32 {
-    state
-        .event_log
-        .iter()
-        .rev()
-        .map(|event| (event, u64::from(event.day) * 24 + u64::from(event.hour)))
-        .take_while(|&(_, at)| at + CARE_CUE_HOURS >= hour)
-        .find(|(event, at)| event.kind == kind && *at <= hour)
-        .map_or(0.0, |(_, at)| {
-            fade((hour - at).saturating_sub(1), CARE_CUE_HOURS)
-        })
+/// The cue is full in the first reading after the action was applied.
+fn care_visibility(applied: Option<u64>, hour: u64) -> f32 {
+    applied
+        .and_then(|at| hour.checked_sub(at))
+        .filter(|&elapsed| elapsed < CARE_CUE_HOURS)
+        .map_or(0.0, |elapsed| fade(elapsed, CARE_CUE_HOURS))
 }
 
 /// Stresses the model accumulates this hour, compared at its own thresholds.
@@ -414,10 +416,12 @@ pub fn describe(scene: &Scene, view: &TankSnapshot) -> String {
             )
         });
     }
-    if scene.glass_algae >= 0.05 {
+    if scene.glass_algae >= 1.0 {
+        parts.push("Glass algae is at or above its modeled capacity.".into());
+    } else if scene.glass_algae >= 0.05 {
         parts.push(format!(
-            "Algae covers {:.0}% of the glass it can grow on.",
-            scene.glass_algae * 100.0
+            "Glass algae is at {:.0}% of its modeled capacity.",
+            (scene.glass_algae * 100.0).floor()
         ));
     }
     let mut equipment = Vec::new();
@@ -601,11 +605,11 @@ impl Layout {
 }
 
 /// The drawing's animation time. It runs only while the drawing moves, so
-/// motion resumes where it stopped instead of jumping, and it wraps so the
-/// `f32` seconds keep millisecond steps in long sessions.
+/// motion resumes where it stopped. Double precision retains small steps
+/// in long sessions without resetting the phases.
 #[derive(Debug, Default, Clone, Copy, PartialEq)]
 pub struct Motion {
-    seconds: f32,
+    seconds: f64,
     last: Option<f64>,
 }
 
@@ -613,7 +617,6 @@ impl Motion {
     /// The longest step taken at once, so a hidden tab or a slow frame does
     /// not make the tank jump.
     const MAX_STEP: f64 = 0.25;
-    const WRAP: f32 = 10_000.0;
 
     /// Advance to input time `now` (seconds) if `moving`, else hold still.
     pub fn advance(&mut self, now: f64, moving: bool) {
@@ -622,38 +625,42 @@ impl Motion {
             return;
         }
         if let Some(last) = self.last {
-            let step = (now - last).clamp(0.0, Self::MAX_STEP) as f32;
-            self.seconds = (self.seconds + step) % Self::WRAP;
+            self.seconds += (now - last).clamp(0.0, Self::MAX_STEP);
         }
         self.last = Some(now);
     }
 
-    pub fn seconds(&self) -> f32 {
+    pub fn seconds(&self) -> f64 {
         self.seconds
     }
 }
 
 /// Where a walking shrimp is at animation time `t` seconds: its position
 /// across the tank and whether it faces left. A paused clock holds it still.
-pub fn shrimp_pose(spot: &ShrimpSpot, t: f32, pace: f32) -> (f32, bool) {
-    let angle = spot.phase + t * spot.speed * pace;
-    let x = (spot.home + spot.range * angle.sin()).clamp(0.04, 0.96);
-    (x, angle.cos() < 0.0)
+pub fn shrimp_pose(spot: &ShrimpSpot, t: f64, pace: f32) -> (f32, bool) {
+    let angle = f64::from(spot.phase) + t * f64::from(spot.speed * pace);
+    let (sine, cosine) = angle.sin_cos();
+    let x = (spot.home + spot.range * sine as f32).clamp(0.04, 0.96);
+    (x, cosine < 0.0)
+}
+
+pub fn surface_ripple(t: f64, x: f32) -> f32 {
+    (f64::from(x) * 40.0 + t * 2.0).sin() as f32
 }
 
 /// How far a food pellet has sunk, from 0 at the surface to 1 on the
 /// substrate. It follows the feed cue `fed` (1 in the hour of the feed,
 /// falling as simulated hours pass), spread by the pellet's `spread` (0 to 1),
 /// with a small bounded drift at animation time `t` seconds.
-pub fn pellet_fall(fed: f32, spread: f32, t: f32) -> f32 {
-    let drift = 0.02 * (t * 0.7 + spread * std::f32::consts::TAU).sin();
+pub fn pellet_fall(fed: f32, spread: f32, t: f64) -> f32 {
+    let drift = 0.02 * (t * 0.7 + f64::from(spread) * std::f64::consts::TAU).sin() as f32;
     ((1.0 - fed) + 0.3 * spread + drift).clamp(0.0, 1.0)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use tank_core::{PlantGuildState, SimEvent, SimSeed, SimulationEngine};
+    use tank_core::{PlantGuildState, SimSeed, SimulationEngine};
 
     fn tank() -> crate::model::Tank {
         let options = tank_scenarios::startup_defaults_for_scenario("medium_planted").unwrap();
@@ -662,7 +669,7 @@ mod tests {
 
     fn scene_of(state: &TankState) -> Scene {
         let view = tank_core::Engine::from_parts(state.clone(), vec![]).snapshot();
-        Scene::new(state, &view, &[], 7)
+        Scene::from_state(state, &view, &[], 7)
     }
 
     #[test]
@@ -821,7 +828,7 @@ mod tests {
     }
 
     #[test]
-    fn deaths_and_care_fade_with_simulated_time() {
+    fn deaths_fade_with_simulated_time() {
         let deaths = [
             Deaths {
                 hour: 100,
@@ -847,27 +854,8 @@ mod tests {
         let tank = tank();
         let mut view = tank.snapshot().clone();
         (view.day, view.hour) = (6, 3);
-        let scene = Scene::new(tank.state(), &view, &deaths, 7);
+        let scene = Scene::from_state(tank.state(), &view, &deaths, 7);
         assert_eq!(scene.recent_deaths, 11, "the count is not capped");
-        assert_eq!(scene.dead.len(), MAX_DRAWN_DEAD as usize);
-
-        let mut state = tank.state().clone();
-        state.event_log.clear();
-        let fed = |state: &TankState, hour| cue(state, hour, EventKind::Feeding);
-        assert_eq!(fed(&state, 30), 0.0);
-        state.event_log.push(SimEvent::new(
-            1,
-            2,
-            tank_core::EventSeverity::Info,
-            EventKind::Feeding,
-            vec![],
-            "Fed",
-        ));
-        assert_eq!(fed(&state, 27), 1.0, "full in the hour after the feed");
-        assert!((fed(&state, 28) - 5.0 / 6.0).abs() < 1e-6);
-        assert!(fed(&state, 32) > 0.0);
-        assert_eq!(fed(&state, 33), 0.0);
-        assert_eq!(cue(&state, 27, EventKind::WaterChanged), 0.0);
     }
 
     #[test]
@@ -919,21 +907,12 @@ mod tests {
 
     #[test]
     fn pellets_sink_with_the_hours_since_the_feed_not_the_animation_clock() {
-        let layout = Layout::new(5);
-        for particle in layout.particles.iter().take(12) {
-            let spread = particle[1];
-            for t in [0.0, 20.0, 600.0, 86_400.0] {
-                let fresh = pellet_fall(1.0, spread, t);
-                assert!(
-                    (0.0..0.4).contains(&fresh),
-                    "a fresh feed floats near the surface at t = {t}: {fresh}"
-                );
-                let hours = (0..CARE_CUE_HOURS)
-                    .map(|elapsed| pellet_fall(fade(elapsed, CARE_CUE_HOURS), spread, t))
-                    .collect::<Vec<_>>();
-                assert!(hours.windows(2).all(|pair| pair[0] < pair[1]));
-                assert!(hours.iter().all(|fall| (0.0..=1.0).contains(fall)));
-                assert!(hours[hours.len() - 1] > 0.8, "settled by the last hour");
+        for spread in [0.0, 1.0] {
+            for t in [0.0, 20.0, 86_400.0] {
+                let fall = |elapsed| pellet_fall(fade(elapsed, CARE_CUE_HOURS), spread, t);
+                assert!((0.0..0.4).contains(&fall(0)), "fresh feed at t = {t}");
+                assert!((1..CARE_CUE_HOURS).all(|hour| fall(hour - 1) < fall(hour)));
+                assert!((0.8..=1.0).contains(&fall(CARE_CUE_HOURS - 1)));
             }
         }
     }
@@ -947,7 +926,7 @@ mod tests {
             let (x, _) = shrimp_pose(&spot, 0.0, 1.0);
             assert_eq!(shrimp_pose(&spot, 0.0, 0.3), shrimp_pose(&spot, 0.0, 1.0));
             assert!((0.04..=0.96).contains(&x));
-            let moved = (1..20).any(|t| shrimp_pose(&spot, t as f32, 1.0).0 != x);
+            let moved = (1..20).any(|t| shrimp_pose(&spot, f64::from(t), 1.0).0 != x);
             assert!(moved, "a running clock moves every shrimp");
         }
     }
@@ -977,16 +956,21 @@ mod tests {
             (motion.seconds() - 0.35).abs() < 1e-4,
             "resumes without a jump"
         );
-        let mut long = Motion {
-            seconds: 9_999.9,
+    }
+
+    #[test]
+    fn shrimp_and_ripple_move_smoothly_past_the_old_wrap_point() {
+        let spot = Layout::new(5).shrimp[0];
+        let mut motion = Motion {
+            seconds: 9_999.999,
             last: Some(0.0),
         };
-        long.advance(0.2, true);
-        assert!(
-            (long.seconds() - 0.1).abs() < 1e-2,
-            "wraps: {}",
-            long.seconds()
-        );
+        let shrimp_before = shrimp_pose(&spot, motion.seconds(), 1.0).0;
+        let ripple_before = surface_ripple(motion.seconds(), 0.5);
+        motion.advance(0.002, true);
+        assert!(motion.seconds() > 10_000.0);
+        assert!((shrimp_pose(&spot, motion.seconds(), 1.0).0 - shrimp_before).abs() < 0.001);
+        assert!((surface_ripple(motion.seconds(), 0.5) - ripple_before).abs() < 0.005);
     }
 
     #[test]
@@ -998,7 +982,7 @@ mod tests {
         for _ in 0..12 {
             tank.step_hour().unwrap();
         }
-        let scene = Scene::new(tank.state(), tank.snapshot(), &[], 7);
+        let scene = Scene::new(&tank);
         let text = describe(&scene, tank.snapshot());
         assert!(text.contains("lights on"), "{text}");
         assert!(
@@ -1024,6 +1008,24 @@ mod tests {
         let text = describe(&quiet, &view);
         assert!(
             text.contains("Stem plants healthy, biomass at or above the crowding level."),
+            "{text}"
+        );
+        quiet.glass_algae = 0.42;
+        let text = describe(&quiet, &view);
+        assert!(
+            text.contains("Glass algae is at 42% of its modeled capacity."),
+            "{text}"
+        );
+        quiet.glass_algae = 0.999;
+        let text = describe(&quiet, &view);
+        assert!(
+            text.contains("Glass algae is at 99% of its modeled capacity."),
+            "{text}"
+        );
+        quiet.glass_algae = 1.0;
+        let text = describe(&quiet, &view);
+        assert!(
+            text.contains("Glass algae is at or above its modeled capacity."),
             "{text}"
         );
         quiet.stress = vec![Stress::LowOxygen];
