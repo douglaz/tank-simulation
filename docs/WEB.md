@@ -155,10 +155,14 @@ with the error shown and the other side carries on. A failed hour, whether a
 rule is rejected or the hour itself fails, queues none of that hour's rules,
 so the side keeps only the one-off actions queued before it; **Keep** on a
 stopped side runs those first.
-Playing a comparison to day 180 at 7 days/s in the smoke test's headless
-Chromium, with software rendering at 1280×900 and 2.6× pixel density, gave a
-slowest frame of 99.9 ms and 29 of 1,063 frames over 50 ms. A single tank under
-the same conditions gave 93.8 ms and 3 of 1,155.
+Playing to day 180 at 7 days/s in the smoke test's headless Chromium, with
+software rendering at 1280×900 and 2.6× pixel density, keeps the median frame
+at 16.7 ms. Over 22 runs on one machine the slowest frame of a comparison
+ranged from 66.6 to 216.7 ms, with 0.1–6.7% of frames over 50 ms. Over 14 runs
+a single tank ranged from 50.1 to 100.0 ms, with at most 1.4% over 50 ms. In
+this software renderer, painting both tank drawings makes slow frames in a
+comparison more common: 0.86% of frames over 50 ms, against 0.48% for the same
+page without the drawings in alternating runs.
 
 - **Overview** lists A, B and B − A for every reading. Below 440 points of
   width each reading's values are stacked under its label.
