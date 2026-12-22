@@ -106,3 +106,27 @@ and schema intact and test transfer before replacing a default.
    [Comparison of oxidation kinetics of nitrite-oxidizing bacteria:
    nitrite availability as a key factor in niche differentiation](https://doi.org/10.1128/AEM.02734-14).
    *Applied and Environmental Microbiology* 81, 745–753.
+
+## Transfer result
+
+In the [frozen comparison](experiments/nitrogen-startup.md), the fastest
+AOB and lowest NOB K on the grid fit the two early tanks best on average.
+Both estimates are at search boundaries. Three weeks of data with only
+one numeric TAN follow-up per tank give little leverage on either.
+The fit lowers the early nitrite maximum in aquarium 3, but moves
+nitrogen to nitrate sooner. At day 36 nitrate rises from 3.126 to
+5.425 mg N/L against 1.500 observed. At day 50 nitrite falls from
+0.088 to 0.033 against 0.390 observed. The held-out score worsens,
+so the defaults stay at M6.
+
+Halving the assumed feed in aquarium 3 at M6 rates lowers final nitrate
+from 16.552 to 8.993 mg N/L against 8.200 observed. Doubling feed raises
+it to 26.966 mg N/L. Even the lower ration produces a sampled nitrite
+maximum of 1.669 mg N/L. These are sensitivity checks. Selecting the
+ration from the last observation would use held-out data for fitting.
+
+A discriminating comparison would measure the daily input and exchange
+volumes alongside the first appearance of guild activity and report
+numeric detection limits. The present data cannot distinguish a small
+inoculum from a delay in colonization or infer the plant sink from the
+fish count.
