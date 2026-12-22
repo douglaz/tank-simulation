@@ -77,6 +77,7 @@ proptest! {
             .chain(crate::carbon_budget_components(&s)).chain(crate::phosphorus_budget_components(&s)) {
             check(&[component.amount_mg]);
         }
+        prop_assert_eq!(s.microbe.decomposer_biomass_g, s.microbe.decomposer_by_habitat.values().sum::<f64>());
         for &mass in s.microbe.decomposer_by_habitat.values() { check(&[mass]); }
         check(&[s.microbe.ammonia_oxidizer_biomass_g, s.microbe.comammox_biomass_g,
             s.microbe.nitrite_oxidizer_biomass_g, s.water.dissolved_oxygen_mg_total,

@@ -1110,3 +1110,51 @@ fn loaders_reject_oversized_habitat_biomass_before_reconstruction() -> Result<()
     }
     Ok(())
 }
+
+#[test]
+fn trace_decomposers_survive_habitat_rebuilds() -> Result<(), SimError> {
+    let mut state = TankState::seeded_example(SimSeed(42));
+    state.process_params.decomposer_decay_rate_per_hour = 0.0;
+    let check = |m: &MicrobeState| {
+        assert_eq!(
+            m.decomposer_biomass_g,
+            m.decomposer_by_habitat.values().sum::<f64>()
+        );
+        assert!((m.decomposer_biomass_g - 1e-16).abs() < 1e-30);
+    };
+    state.microbe.set_decomposer_total(0.0);
+    state.microbe.set_decomposer_total(1e-16);
+    check(&state.microbe);
+    tank_core::systems::nitrogen_cycle::step_nitrogen_cycle(&mut state);
+    check(&state.microbe);
+    let engine = Engine::from_parts(state, vec![]);
+    check(&engine.full_state().microbe);
+    let mut loaded = SaveFile::load_engine_json(&SaveFile::from_engine(&engine)?.to_json()?)?;
+    check(&loaded.full_state().microbe);
+    loaded.step_hours(1)?;
+    check(&loaded.full_state().microbe);
+    loaded.apply_action(PlayerAction::CleanFilter { intensity: 0.5 })?;
+    loaded.step_hours(1)?;
+    let m = &loaded.full_state().microbe;
+    assert_eq!(
+        m.decomposer_biomass_g,
+        m.decomposer_by_habitat.values().sum::<f64>()
+    );
+    assert!(m.decomposer_biomass_g > 0.0 && m.decomposer_biomass_g < 1e-16);
+    Ok(())
+}
+
+#[test]
+fn decomposer_setter_preserves_the_smallest_stock_and_clears_it() {
+    let mut m = MicrobeState::default();
+    for empty in [false, true] {
+        if empty {
+            m.decomposer_by_habitat.clear();
+        }
+        for total in [0.0, f64::from_bits(1), 0.0] {
+            m.set_decomposer_total(total);
+            assert_eq!(m.decomposer_biomass_g, total);
+            assert_eq!(m.decomposer_by_habitat.values().sum::<f64>(), total);
+        }
+    }
+}

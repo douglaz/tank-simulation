@@ -55,7 +55,7 @@ the Rust source is maintained by review.
 | `Rates`, `Rates.ok`, `guild`, `spend`, `spend_ok` | `nitrogen_cycle.rs:327–533,794–811` · `nitrogen_substep`, `consume_live_growth_inputs_from_pool`, `consume_microbe_phosphate` | Apply the five budgets to the current nonnegative pools and source, with nonnegative potential and oxygen cost. |
 | `aobStep`, `comStep`, `nobStep`, `guilds_ok` | `nitrogen_cycle.rs:371–533,541–557,635–641` · `nitrogen_substep` | AOB, comammox then NOB preserve nonnegativity in sequence. |
 | `Decay`, `Decay.valid`, `recycle`, `ratio`, `exportN`, `denitrify`, `finish_ok` | `nitrogen_cycle.rs:541–641,813–824` · `nitrogen_substep`, `route_live_biomass_to_dissolved_organics` | Each decay is nonnegative and bounded by its guild stock. Nitrate and DOC cap export. N₂ leaves the water, DOC becomes DIC, and remaining stocks stay nonnegative. |
-| `cascade`, `nitrogenSubstep`, `nitrogen_substep` | `nitrogen_cycle.rs:166–661` · `nitrogen_substep` | Under the above substep premises and nonnegative starting pools, all three totals are unchanged and every represented pool remains nonnegative. |
+| `cascade`, `nitrogenSubstep`, `nitrogen_substep` | `nitrogen_cycle.rs:166–661` · `nitrogen_substep` | With synchronized decomposer stocks, the above substep premises and nonnegative starting pools, all three totals are unchanged and every represented pool remains nonnegative. |
 
 ## Boundaries of the transcription
 
@@ -68,7 +68,16 @@ the Rust source is maintained by review.
 - Decomposer activity, proportional DON uptake, growth constraints and
   habitat allocation supply **realized** transfers. Their bounds are premises,
   not results about Monod kinetics, habitat weights or the removal loop.
-  The synchronized aggregate represents all decomposer habitats together.
+  **Synchronization precondition.** At entry, `decomposer_biomass_g` must
+  equal the sum of `decomposer_by_habitat`. The proof uses that one stock
+  and assumes the distributed growth sums to the credited growth. Rust
+  reads the aggregate at `nitrogen_cycle.rs:208` and recomputes it from
+  the habitats at line 321. Engine construction and loads refresh the
+  registry. Filter cleaning and each substep resynchronize the sum.
+  For ordinary stocks `set_decomposer_total` retains the requested target,
+  so summing rounded shares can differ by floating-point roundoff until
+  refresh. Callers that edit public fields directly must restore the
+  invariant before calling `step_nitrogen_cycle`.
 - Each guild receives its effective potential and yield after environmental
   factors, safe-rate filtering and logistic scaling. Positive biomass
   coefficients make the proportional carbon clamp equivalent to a minimum
