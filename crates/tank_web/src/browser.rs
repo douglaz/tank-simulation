@@ -510,7 +510,7 @@ impl eframe::App for BrowserApp {
         if !self.show_setup {
             self.advance(ctx);
         }
-        self.drawing.begin_frame(ctx, self.playing);
+        self.drawing.begin_frame(self.playing);
         if !compact {
             egui::TopBottomPanel::top("header").show(ctx, |ui| self.header(ui, false));
         }
@@ -629,6 +629,8 @@ impl eframe::App for BrowserApp {
                     });
             });
         }
+
+        self.drawing.end_frame(ctx);
 
         // Let a pointer click finish before a load can replace its tank.
         if let Some(result) = self.files.take(ctx) {

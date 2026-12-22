@@ -190,3 +190,34 @@ fn a_loaded_hatch_event_ahead_of_the_clock_is_not_counted_again() {
         "a hatch from before the load is not a birth now"
     );
 }
+
+#[test]
+fn applied_care_stays_visible_after_event_log_eviction() {
+    use tank_web::scene::{Scene, CARE_CUE_HOURS};
+
+    let options = startup_defaults_for_scenario("nano_cycle").unwrap();
+    let mut tank = Tank::start("nano_cycle", SimSeed(42), options).unwrap();
+    tank.queue(PlayerAction::Feed { grams: 0.2 }).unwrap();
+    tank.queue(PlayerAction::WaterChangePercent {
+        percent: 25.0,
+        source_profile_id: "moderate".into(),
+    })
+    .unwrap();
+    for _ in 0..200 {
+        tank.queue(PlayerAction::TrimPlantsAndRemove { fraction: 0.0 })
+            .unwrap();
+    }
+    assert_eq!(Scene::new(&tank).fed, 0.0);
+    tank.step_hour().unwrap();
+    assert!(tank
+        .events()
+        .iter()
+        .all(|event| !matches!(event.kind, EventKind::Feeding | EventKind::WaterChanged)));
+    let mut fork = tank.fork();
+    for elapsed in 0..=CARE_CUE_HOURS {
+        let scene = Scene::new(&fork);
+        let remaining = 1.0 - elapsed as f32 / CARE_CUE_HOURS as f32;
+        assert_eq!((scene.fed, scene.water_changed), (remaining, remaining));
+        fork.step_hour().unwrap();
+    }
+}
