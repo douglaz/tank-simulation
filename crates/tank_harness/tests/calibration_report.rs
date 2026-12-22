@@ -386,40 +386,86 @@ fn test_report_uses_shared_harness() -> Result<(), Box<dyn std::error::Error>> {
 // 8. test_full_calibration_workflow (integration)
 // ---------------------------------------------------------------------------
 
-/// Exercise the real CLI, including comparison against an existing output bundle.
+#[cfg(unix)]
 #[test]
-fn test_full_calibration_workflow() -> Result<(), Box<dyn std::error::Error>> {
+fn calibration_cli_keeps_trace_links_under_group_writable_umask(
+) -> Result<(), Box<dyn std::error::Error>> {
+    use std::os::unix::fs::PermissionsExt;
+
     let directory = test_support::fixture_dir_in(std::env::temp_dir());
-    let output_dir = directory.path();
-    let previous_trace = output_dir.join("traces/vs02_aeration_effects_seed42/trace.jsonl");
-    std::fs::create_dir_all(previous_trace.parent().unwrap())?;
-    std::fs::write(&previous_trace, "previous trace")?;
-    let previous_path = output_dir.join("calibration_report.json");
-    let mut previous: CalibrationReport = serde_json::from_str(include_str!(
-        "../../../docs/traces/v0.7_phase_b/final/calibration_report.json"
-    ))?;
-    previous.parameter_set = "previous".into();
-    previous.scenarios.truncate(1);
-    previous.scenarios[0].status = CheckStatus::Fail;
-    std::fs::write(&previous_path, serde_json::to_vec(&previous)?)?;
-    let run = std::process::Command::new(env!("CARGO_BIN_EXE_calibration_report"))
-        .arg("--output-dir")
-        .arg(output_dir)
-        .arg("--compare-to")
-        .arg(&previous_path)
-        .output()?;
+    let output_dir = directory.path().join("new").join("report");
+    let mut cli = std::process::Command::new("sh");
+    cli.args([
+        "-c",
+        "umask 0002; exec \"$@\"",
+        "calibration",
+        env!("CARGO_BIN_EXE_calibration_report"),
+    ]);
+    let report = run_calibration_cli(cli, &output_dir)?;
+    assert!(trace_paths(&report).next().is_some());
+    for path in trace_paths(&report) {
+        assert!(output_dir.join(path).is_dir(), "{path}");
+    }
+    for path in [
+        output_dir.join("traces"),
+        output_dir.clone(),
+        output_dir.join(".."),
+    ] {
+        assert_eq!(std::fs::metadata(path)?.permissions().mode() & 0o777, 0o700);
+    }
+    Ok(())
+}
+
+fn trace_paths(report: &CalibrationReport) -> impl Iterator<Item = &str> {
+    report
+        .scenarios
+        .iter()
+        .filter_map(|row| row.artifact_path.as_deref())
+}
+
+fn run_calibration_cli(
+    mut cli: std::process::Command,
+    output_dir: &std::path::Path,
+) -> Result<CalibrationReport, Box<dyn std::error::Error>> {
+    let run = cli.arg("--output-dir").arg(output_dir).output()?;
     assert!(
         run.status.success(),
         "{}",
         String::from_utf8_lossy(&run.stderr)
     );
-    let report: CalibrationReport = serde_json::from_slice(&std::fs::read(previous_path)?)?;
-    assert_eq!(std::fs::read_to_string(previous_trace)?, "previous trace");
-    for path in report
-        .scenarios
-        .iter()
-        .filter_map(|row| row.artifact_path.as_ref())
-    {
+    Ok(serde_json::from_slice(&std::fs::read(
+        output_dir.join("calibration_report.json"),
+    )?)?)
+}
+
+/// Exercise the real CLI, including comparison against an existing output bundle.
+#[test]
+fn test_full_calibration_workflow() -> Result<(), Box<dyn std::error::Error>> {
+    let directory = test_support::fixture_dir_in(std::env::temp_dir());
+    let output_dir = directory.path();
+    let binary = env!("CARGO_BIN_EXE_calibration_report");
+    let mut previous = run_calibration_cli(std::process::Command::new(binary), output_dir)?;
+    let prior_bundle = trace_paths(&previous)
+        .next()
+        .expect("first run should link diagnostics");
+    assert!(prior_bundle.starts_with("traces/"), "{prior_bundle}");
+    let previous_trace = output_dir.join(prior_bundle).join("trace.jsonl");
+    let mut trace = std::fs::read(&previous_trace)?;
+    assert!(!trace.is_empty());
+    trace.extend_from_slice(b"\n");
+    std::fs::write(&previous_trace, &trace)?;
+
+    let previous_path = output_dir.join("calibration_report.json");
+    previous.parameter_set = "previous".into();
+    previous.scenarios.truncate(1);
+    previous.scenarios[0].status = CheckStatus::Fail;
+    std::fs::write(&previous_path, serde_json::to_vec(&previous)?)?;
+    let mut cli = std::process::Command::new(binary);
+    cli.arg("--compare-to").arg(&previous_path);
+    let report = run_calibration_cli(cli, output_dir)?;
+    assert_eq!(std::fs::read(previous_trace)?, trace);
+    assert!(trace_paths(&report).next().is_some());
+    for path in trace_paths(&report) {
         assert!(path.starts_with("traces-"), "{path}");
         assert!(output_dir.join(path).is_dir(), "{path}");
     }

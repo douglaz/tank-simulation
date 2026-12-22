@@ -1,6 +1,9 @@
 use std::path::{Path, PathBuf};
 use std::{error::Error, fs, io};
 
+#[cfg(unix)]
+use std::os::unix::fs::{DirBuilderExt, PermissionsExt};
+
 use tank_harness::calibration::CalibrationReport;
 use tank_harness::{validation_suite::run_calibration_suite, ARTIFACT_ROOT_ENV};
 
@@ -25,18 +28,23 @@ fn run() -> Result<(), Box<dyn Error>> {
             Ok(serde_json::from_str(&std::fs::read_to_string(path)?)?)
         })
         .transpose()?;
-    fs::create_dir_all(&args.output_dir)?;
+    private_directory()
+        .recursive(true)
+        .create(&args.output_dir)?;
     let output_dir = args.output_dir.canonicalize()?;
     // Set the artifact root before any scenario starts. These files belong
     // to the bundle and their links should survive moving that directory.
     let traces = output_dir.join("traces");
-    let traces = match fs::create_dir(&traces) {
+    let traces = match private_directory().create(&traces) {
         Ok(()) => traces,
         // Older reports still refer to their original diagnostic files.
-        Err(error) if error.kind() == io::ErrorKind::AlreadyExists => tempfile::Builder::new()
-            .prefix("traces-")
-            .tempdir_in(&output_dir)?
-            .keep(),
+        Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {
+            let mut builder = tempfile::Builder::new();
+            builder.prefix("traces-");
+            #[cfg(unix)]
+            builder.permissions(fs::Permissions::from_mode(0o700));
+            builder.tempdir_in(&output_dir)?.keep()
+        }
         Err(error) => return Err(error.into()),
     };
     std::env::set_var(ARTIFACT_ROOT_ENV, traces);
@@ -63,6 +71,13 @@ fn run() -> Result<(), Box<dyn Error>> {
     }
 
     Ok(())
+}
+
+fn private_directory() -> fs::DirBuilder {
+    let mut builder = fs::DirBuilder::new();
+    #[cfg(unix)]
+    builder.mode(0o700);
+    builder
 }
 
 fn make_artifact_paths_relative(report: &mut CalibrationReport, output_dir: &Path) {

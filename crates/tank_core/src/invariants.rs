@@ -157,10 +157,18 @@ pub(crate) fn validate_mutable_state(state: &TankState) -> Result<(), SimError> 
         check_non_negative("plant.biomass_g", plant.biomass_g)?;
     }
     for biomass in state.algae.periphyton_by_habitat.values() {
-        check_non_negative("algae.periphyton_by_habitat[*]", *biomass)?;
+        check_range(
+            "algae.periphyton_by_habitat[*]",
+            *biomass,
+            0.0..=MAX_ORGANIC_GRAMS,
+        )?;
     }
     for biomass in state.microbe.decomposer_by_habitat.values() {
-        check_non_negative("microbe.decomposer_by_habitat[*]", *biomass)?;
+        check_range(
+            "microbe.decomposer_by_habitat[*]",
+            *biomass,
+            0.0..=MAX_ORGANIC_GRAMS,
+        )?;
     }
     for layer in &state.substrate_layers {
         check_non_negative("substrate.colonizable_area_cm2", layer.colonizable_area_cm2)?;

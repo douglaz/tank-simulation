@@ -670,26 +670,35 @@ fn normalize_biomass_by_weight(
     }
 
     let retained_sum: f64 = available.iter().map(|(_, _, biomass)| *biomass).sum();
-    if retained_sum > f64::EPSILON {
+    let mut pools: BTreeMap<_, _> = if retained_sum > f64::EPSILON {
         let scale = total_g / retained_sum;
-        return available
+        available
             .into_iter()
             .map(|(kind, _, biomass)| (kind, biomass * scale))
-            .collect();
-    }
-
-    let total_weight: f64 = available.iter().map(|(_, weight, _)| *weight).sum();
-    if total_weight <= f64::EPSILON {
-        return available
+            .collect()
+    } else {
+        let total_weight: f64 = available.iter().map(|(_, weight, _)| *weight).sum();
+        available
             .into_iter()
-            .map(|(kind, _, _)| (kind, 0.0))
-            .collect();
-    }
+            .map(|(kind, weight, _)| (kind, total_g * weight / total_weight))
+            .collect()
+    };
 
-    available
-        .into_iter()
-        .map(|(kind, weight, _)| (kind, total_g * weight / total_weight))
-        .collect()
+    // Scaling and summing can round an admitted total above the storage ceiling.
+    // Take the excess from the largest pool, decreasing it by at least one ULP.
+    let ceiling = crate::invariants::MAX_ORGANIC_GRAMS;
+    if total_g <= ceiling {
+        let mut sum: f64 = pools.values().sum();
+        while sum > ceiling {
+            let largest = pools
+                .values_mut()
+                .max_by(|a, b| a.total_cmp(b))
+                .expect("a positive sum requires a pool");
+            *largest = (*largest - (sum - ceiling)).min(largest.next_down());
+            sum = pools.values().sum();
+        }
+    }
+    pools
 }
 
 impl Default for AlgaeState {

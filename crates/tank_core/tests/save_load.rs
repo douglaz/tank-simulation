@@ -47,10 +47,9 @@ fn engine_save_rejects_inputs_that_cannot_resume() {
     ));
 }
 
-#[test]
-fn in_memory_save_rejects_invalid_clogging_before_redistributing_biomass() {
+fn decomposer_at_storage_limit() -> TankState {
     let mut state = TankState::new(SimSeed(42));
-    state.filter_state.clogging_index = -2.0;
+    state.filter_state.clogging_index = 0.0;
     state.hardware.filter.flow_lph = 0.0;
     state.hardware.filter.media_area_cm2 = 3e-16;
     state.microbe.decomposer_biomass_g = 1e6;
@@ -58,6 +57,49 @@ fn in_memory_save_rejects_invalid_clogging_before_redistributing_biomass() {
         (HabitatKind::FilterMedia, 999_993.0),
         (HabitatKind::GlassHardscape, 7.0),
     ]);
+    state
+}
+
+#[test]
+fn engine_export_at_decomposer_limit_loads_after_redistribution() -> Result<(), SimError> {
+    let engine = Engine::from_parts(decomposer_at_storage_limit(), vec![]);
+    let save = SaveFile::from_engine(&engine)?;
+    let json = save.to_json()?;
+    for loaded in [SaveFile::load_engine_json(&json)?, save.into_engine()?] {
+        let microbe = &loaded.full_state().microbe;
+        assert!((microbe.decomposer_biomass_g - 1e6).abs() < 1e-8);
+        assert!(microbe.decomposer_biomass_g <= 1e6);
+        assert!(!microbe
+            .decomposer_by_habitat
+            .contains_key(&HabitatKind::FilterMedia));
+    }
+    Ok(())
+}
+
+#[test]
+fn new_save_refreshes_stale_plant_crowding() -> Result<(), SimError> {
+    let mut state = TankState::new(SimSeed(42));
+    let expected = state.derived_plant_crowding_index();
+    state.plant_guilds[0].crowding_index = 1.1;
+    let save = SaveFile::new(state, vec![]);
+    assert_eq!(
+        SaveFile::load_engine_json(&save.to_json()?)?
+            .full_state()
+            .plant_guilds[0]
+            .crowding_index,
+        expected
+    );
+    assert_eq!(
+        save.into_engine()?.full_state().plant_guilds[0].crowding_index,
+        expected
+    );
+    Ok(())
+}
+
+#[test]
+fn in_memory_save_rejects_invalid_clogging_before_redistributing_biomass() {
+    let mut state = decomposer_at_storage_limit();
+    state.filter_state.clogging_index = -2.0;
     let save = SaveFile::new(state, vec![]);
     let json = save.to_json().unwrap();
     let error = SaveFile::load_engine_json(&json).err().unwrap();
@@ -709,6 +751,21 @@ fn load_rejects_out_of_range_caches_before_rebuilding_them() {
 }
 
 #[test]
+fn typed_resume_preserves_in_range_carbonate_and_stability() -> Result<(), SimError> {
+    let mut save = SaveFile::from_engine(&Engine::new(SimSeed(42)))?;
+    save.state.water.ph = 6.5;
+    save.state.water.bicarbonate_mg_total = 1.0;
+    save.state.stability_tracker.prev_ph = 6.3;
+
+    let loaded = save.into_engine()?;
+    let state = loaded.full_state();
+    assert_eq!(state.water.ph, 6.5);
+    assert_eq!(state.water.bicarbonate_mg_total, 1.0);
+    assert_eq!(state.stability_tracker.prev_ph, 6.3);
+    Ok(())
+}
+
+#[test]
 fn current_schema_load_repairs_stale_carbonate_caches() -> Result<(), SimError> {
     let mut state = TankState::new(SimSeed(103));
     let volume_l = state.water_volume_l();
@@ -1055,4 +1112,37 @@ fn rejects_corrupt_pools_before_rebuilding_derived_state() {
             "{pointer}"
         );
     }
+}
+
+#[test]
+fn loaders_reject_oversized_habitat_biomass_before_reconstruction() -> Result<(), SimError> {
+    let mut state = TankState::new(SimSeed(42));
+    state.microbe.decomposer_biomass_g = 0.1;
+    state.microbe.decomposer_by_habitat = BTreeMap::from([(HabitatKind::GlassHardscape, 2e6)]);
+    state.algae.periphyton_biomass_g = 0.1;
+    let mut save = SaveFile::new(state, vec![]);
+    for field in [
+        "microbe.decomposer_by_habitat[*]",
+        "algae.periphyton_by_habitat[*]",
+    ] {
+        let expected = SimError::InvariantViolation { field, value: 2e6 };
+        assert_eq!(
+            SaveFile::load_engine_json(&save.to_json()?).unwrap_err(),
+            expected
+        );
+        assert_eq!(save.clone().into_engine().unwrap_err(), expected);
+        save.state.microbe.decomposer_by_habitat =
+            BTreeMap::from([(HabitatKind::GlassHardscape, 0.05)]);
+        save.state.algae.periphyton_by_habitat =
+            BTreeMap::from([(HabitatKind::GlassHardscape, 2e6)]);
+    }
+    save.state.algae.periphyton_by_habitat = BTreeMap::from([(HabitatKind::GlassHardscape, 0.2)]);
+    for loaded in [
+        SaveFile::load_engine_json(&save.to_json()?)?,
+        save.into_engine()?,
+    ] {
+        assert_eq!(loaded.full_state().microbe.decomposer_biomass_g, 0.1);
+        assert_eq!(loaded.full_state().algae.periphyton_biomass_g, 0.1);
+    }
+    Ok(())
 }

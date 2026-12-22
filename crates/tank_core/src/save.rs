@@ -21,7 +21,12 @@ pub struct SaveFile {
 }
 
 impl SaveFile {
-    pub fn new(state: TankState, queued_actions: Vec<PlayerAction>) -> Self {
+    pub fn new(mut state: TankState, queued_actions: Vec<PlayerAction>) -> Self {
+        state.refresh_plant_crowding();
+        Self::capture(state, queued_actions)
+    }
+
+    fn capture(state: TankState, queued_actions: Vec<PlayerAction>) -> Self {
         Self {
             schema_version: SCHEMA_VERSION,
             app_version: APP_VERSION.to_string(),
@@ -35,7 +40,7 @@ impl SaveFile {
         engine.validate_save_inputs()?;
         let state = engine.full_state();
         validate_stored_state(state)?;
-        Ok(Self::new(state.clone(), engine.queued_actions()))
+        Ok(Self::capture(state.clone(), engine.queued_actions()))
     }
 
     pub fn to_json(&self) -> Result<String, SimError> {
@@ -58,13 +63,19 @@ impl SaveFile {
 
     /// Load pre-parsed save JSON directly into an engine.
     pub fn load_engine_value(value: Value) -> Result<Engine, SimError> {
-        Self::decode(value)?.resume()
+        Self::from_value(value)?.resume()
     }
 
     /// Load a save from pre-parsed JSON, such as an HTTP request body.
     pub fn from_value(value: Value) -> Result<Self, SimError> {
         let mut save = Self::decode(value)?;
-        prepare_loaded_state(&mut save.state)?;
+        validate_loaded_state(&save.state)?;
+        save.state
+            .animal
+            .egg_cohorts
+            .retain(|cohort| cohort.count > 0);
+        normalize_loaded_carbonate_state(&mut save.state);
+        rebuild_loaded_habitats(&mut save.state);
         Ok(save)
     }
 
@@ -95,13 +106,15 @@ impl SaveFile {
             .map_err(|error| SimError::Deserialization(error.to_string()))
     }
 
-    pub fn into_engine(self) -> Result<Engine, SimError> {
+    /// Resume an in-memory save, retaining its admitted carbonate state and stability baseline.
+    pub fn into_engine(mut self) -> Result<Engine, SimError> {
         check_schema_version(self.schema_version)?;
+        validate_loaded_state(&self.state)?;
+        rebuild_loaded_habitats(&mut self.state);
         self.resume()
     }
 
-    fn resume(mut self) -> Result<Engine, SimError> {
-        prepare_loaded_state(&mut self.state)?;
+    fn resume(self) -> Result<Engine, SimError> {
         let mut engine = Engine::from_validated_save(self.state);
         engine.enforce_boundary_invariants()?;
         for action in self.queued_actions {
@@ -115,11 +128,12 @@ fn parse_json(json: &str) -> Result<Value, SimError> {
     serde_json::from_str(json).map_err(|error| SimError::Deserialization(error.to_string()))
 }
 
-fn prepare_loaded_state(state: &mut TankState) -> Result<(), SimError> {
+fn validate_loaded_state(state: &TankState) -> Result<(), SimError> {
     validate_stored_state(state)?;
-    validate_configuration(state)?;
-    state.animal.egg_cohorts.retain(|cohort| cohort.count > 0);
-    normalize_loaded_carbonate_state(state);
+    validate_configuration(state)
+}
+
+fn rebuild_loaded_habitats(state: &mut TankState) {
     state.refresh_habitat_registry();
     if state
         .substrate_layers
@@ -129,7 +143,6 @@ fn prepare_loaded_state(state: &mut TankState) -> Result<(), SimError> {
         crate::systems::substrate::step_substrate_zones(state);
         state.refresh_habitat_registry();
     }
-    Ok(())
 }
 
 fn check_schema_version(version: u32) -> Result<(), SimError> {

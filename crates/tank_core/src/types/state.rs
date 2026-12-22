@@ -370,11 +370,15 @@ impl TankState {
             .seed_from_water(&self.water, volume_l);
     }
 
-    pub fn refresh_habitat_registry(&mut self) {
+    pub(crate) fn refresh_plant_crowding(&mut self) {
         let crowding_index = self.derived_plant_crowding_index();
         for plant in &mut self.plant_guilds {
             plant.crowding_index = crowding_index;
         }
+    }
+
+    pub fn refresh_habitat_registry(&mut self) {
+        self.refresh_plant_crowding();
         let footprint_area_cm2 = self.geometry.footprint_area_cm2();
         for layer in &mut self.substrate_layers {
             layer.colonizable_area_factor = layer.resolved_colonizable_area_factor();

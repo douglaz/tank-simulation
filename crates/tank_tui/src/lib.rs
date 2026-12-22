@@ -296,7 +296,7 @@ impl TuiApp {
         let chunks = Layout::vertical([
             Constraint::Length(3),
             Constraint::Min(8),
-            Constraint::Length(2),
+            Constraint::Length(if self.status_message.is_some() { 5 } else { 3 }),
         ])
         .split(frame.size());
 
@@ -320,7 +320,7 @@ impl TuiApp {
 
         screens::render_screen(self.active_screen, frame, chunks[1], self);
 
-        let footer = Paragraph::new(self.status_line())
+        let footer = Paragraph::new(self.footer_lines())
             .block(Block::default().borders(Borders::ALL))
             .wrap(ratatui::widgets::Wrap { trim: true });
         frame.render_widget(footer, chunks[2]);
@@ -341,8 +341,8 @@ impl TuiApp {
         });
     }
 
-    fn status_line(&self) -> Line<'static> {
-        let mut spans = vec![
+    fn footer_lines(&self) -> Vec<Line<'static>> {
+        let shortcuts = Line::from(vec![
             Span::styled("Tab/1-5 switch", Style::default().fg(Color::DarkGray)),
             Span::raw("  "),
             Span::styled("h", Style::default().fg(Color::Cyan)),
@@ -357,21 +357,48 @@ impl TuiApp {
             Span::raw(" save/load  "),
             Span::styled("q", Style::default().fg(Color::Cyan)),
             Span::raw(" quit"),
-        ];
-
+        ]);
+        let mut lines = Vec::with_capacity(2);
         if let Some(message) = &self.status_message {
-            spans.push(Span::raw("  |  "));
             let color = match message.level {
                 StatusLevel::Info => Color::Green,
                 StatusLevel::Warning => Color::Yellow,
                 StatusLevel::Error => Color::Red,
             };
-            spans.push(Span::styled(
+            lines.push(Line::styled(
                 message.text.clone(),
                 Style::default().fg(color),
             ));
         }
+        lines.push(shortcuts);
+        lines
+    }
+}
 
-        Line::from(spans)
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn footer_displays_save_rejection_reason() -> anyhow::Result<()> {
+        let snapshot = TankSnapshot::from_state(&tank_core::TankState::new(tank_core::SimSeed(42)));
+        let mut app = TuiApp::new(
+            ApiClient::new("http://127.0.0.1:3000")?,
+            snapshot,
+            PathBuf::new(),
+            "test",
+            vec![],
+        );
+        let message = "Load failed: save schema version 20 is newer than supported version 19";
+        app.show_status(StatusLevel::Error, message);
+
+        let mut terminal = Terminal::new(ratatui::backend::TestBackend::new(80, 24))?;
+        terminal.draw(|frame| app.render(frame))?;
+        let buffer = terminal.backend().buffer();
+        let footer: String = (19..24)
+            .flat_map(|y| (0..80).map(move |x| buffer.get(x, y).symbol()))
+            .collect();
+        assert!(footer.contains(message), "{footer}");
+        Ok(())
     }
 }
