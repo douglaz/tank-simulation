@@ -40,6 +40,8 @@ pub const ARTIFACT_ROOT_ENV: &str = "TANK_HARNESS_ARTIFACT_ROOT";
 pub mod calibration;
 pub mod experiment;
 pub mod observations;
+#[cfg(test)]
+mod test_support;
 pub mod validation_suite;
 
 use std::fmt;

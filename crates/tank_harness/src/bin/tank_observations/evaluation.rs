@@ -293,6 +293,10 @@ pub(super) fn predict(
 }
 
 #[cfg(test)]
+#[path = "../../test_support.rs"]
+mod test_support;
+
+#[cfg(test)]
 mod tests {
     use super::*;
 
@@ -328,7 +332,7 @@ mod tests {
 
     #[test]
     fn startup_predictions_reject_a_dropped_in_window_sample() {
-        let directory = tempfile::tempdir().unwrap();
+        let directory = test_support::fixture_dir_in(std::env::temp_dir());
         let source = include_str!("../../../../../data/observations/mcknight-aquarium-1.toml");
         let (before, remainder) = source.split_once("# Week 2").unwrap();
         let (_, after) = remainder.split_once("# Week 3").unwrap();
