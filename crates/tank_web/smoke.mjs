@@ -137,6 +137,10 @@ function visibleText(png) {
 
 // The drawing's hood and stand are the only pixels of this colour.
 const WOOD = "#4a3426";
+// A whole drawing of the default tank, 30 cm long and 20 cm high, with a hood
+// and a stand adding 0.08 and 0.1 of the tank's height, is this many times as
+// wide as it is high; a clipped one is not.
+const DRAWING_RATIO = (30 / 20) / (1 + 0.08 + 0.1);
 
 // The bounding box of the wood-coloured pixels in `png`, if any.
 function woodBox(png) {
@@ -653,8 +657,9 @@ async function comparison(width, height) {
     // Desktop left Overview to hide TAN; phones still show Tank controls.
     if (short) lines = await screenshot("compared-top", ["Tank controls"], -1);
     await click(lines, mobile ? "Tank controls" : "Overview");
-    // One drawing per side: two separate drawings of the same size, so one
-    // drawing as wide as both cannot pass. Short windows scroll to them.
+    // One drawing per side: two separate whole drawings of the same size, so
+    // one drawing as wide as both, or two equally clipped, cannot pass. Short
+    // windows scroll to them.
     lines = await screenshot("compared-overview", ["Describe tank"]);
     let sides = woodRegions(lines.png);
     for (let attempt = 1; short && sides.length !== 2 && attempt <= 4; attempt++) {
@@ -667,6 +672,10 @@ async function comparison(width, height) {
     const [a, b] = sides;
     assert(Math.abs(a.width - b.width) <= 2 && Math.abs(a.height - b.height) <= 2,
         `${size}: the sides' drawings differ in size: ${JSON.stringify(sides)}`);
+    for (const side of sides) {
+        assert(Math.abs(side.width - side.height * DRAWING_RATIO) <= 4,
+            `${size}: a side's drawing is clipped: ${JSON.stringify(sides)}`);
+    }
     if (short) lines = await screenshot("compared-tabs", ["Care plans"], -1);
     if (mobile) await click(lines, "Care plans");
     await addWeeklyWaterChange(p);
