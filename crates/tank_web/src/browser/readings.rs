@@ -7,7 +7,7 @@ use crate::{
     history::{History, Reading},
 };
 
-use super::{clock_text, hour_text, ACCENT, ERROR};
+use super::{clock_text, drawing::Drawing, hour_text, ACCENT, ERROR};
 
 /// Label, decimals, unit and value. `None` reads as "Off".
 type Row = (
@@ -221,9 +221,10 @@ fn status(ui: &mut Ui, comparison: &Comparison) {
     }
 }
 
-pub fn compare_overview(ui: &mut Ui, comparison: &Comparison) {
+pub fn compare_overview(ui: &mut Ui, comparison: &Comparison, drawing: &mut Drawing) {
     ui.add_space(6.0);
     status(ui, comparison);
+    drawing.comparison(ui, comparison);
     let [a, b] = comparison
         .sides()
         .each_ref()
