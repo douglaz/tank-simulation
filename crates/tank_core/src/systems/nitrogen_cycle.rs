@@ -86,9 +86,12 @@ fn safe_rate(v: f64) -> f64 {
     }
 }
 
-fn clamp_post_growth_residual_mg(value_mg: f64, pool: &'static str) -> f64 {
+fn clamp_post_growth_residual_mg(stock: f64, debit: f64, pool: &'static str) -> f64 {
+    let value_mg = stock - debit;
+    // Converting the limiting stock to grams and back rounds at each operation.
+    let tolerance = SMALL_NEGATIVE_ROUNDING_TOLERANCE_MG.max(8.0 * f64::EPSILON * stock);
     debug_assert!(
-        value_mg >= -SMALL_NEGATIVE_ROUNDING_TOLERANCE_MG,
+        value_mg >= -tolerance,
         "{pool} residual underflowed past floating-point tolerance: {value_mg} mg"
     );
     value_mg.max(0.0)
@@ -285,14 +288,16 @@ fn nitrogen_substep(
     };
     consume_microbe_phosphate(&mut state.water.phosphate_mg_p_total, decomp_growth);
     let mineralized_tan_mg_n = clamp_post_growth_residual_mg(
-        don_consumed_mg - live_biomass_nitrogen_mg(decomp_growth, n_to_c),
+        don_consumed_mg,
+        live_biomass_nitrogen_mg(decomp_growth, n_to_c),
         "decomposer DON remineralization",
     );
     state.water.ammonia_total_mg_n_total += mineralized_tan_mg_n;
     // Organic N mineralizes to NH₃, which takes a proton to form NH₄⁺.
     let ammonification_alk_meq = mineralized_tan_mg_n / crate::MG_N_PER_MEQ_AMMONIA;
     state.water.dissolved_inorganic_carbon_mg_c_total += clamp_post_growth_residual_mg(
-        doc_consumed_mg - live_biomass_carbon_mg(decomp_growth, n_to_c),
+        doc_consumed_mg,
+        live_biomass_carbon_mg(decomp_growth, n_to_c),
         "decomposer DOC remineralization",
     );
     let decomp_decay = substep_rate(pp.decomposer_decay_rate_per_hour) * decomposer_biomass;
@@ -799,14 +804,15 @@ fn consume_live_growth_inputs_from_pool(
 
 fn consume_microbe_phosphate(phosphate_mg: &mut f64, growth_g: f64) {
     *phosphate_mg = clamp_post_growth_residual_mg(
-        *phosphate_mg - growth_g * MICROBE_P_MG_PER_G_BIOMASS,
+        *phosphate_mg,
+        growth_g * MICROBE_P_MG_PER_G_BIOMASS,
         "microbial growth phosphate",
     );
 }
 
 pub(crate) fn route_live_biomass_to_dissolved_organics(state: &mut TankState, biomass_g: f64) {
     let n_to_c_ratio = crate::MICROBE_N_TO_C_RATIO;
-    if biomass_g <= f64::EPSILON {
+    if biomass_g <= 0.0 {
         return;
     }
 
@@ -884,9 +890,12 @@ fn remove_weighted_biomass(
         }
     }
 
-    let actual_removed = removal_by_kind.iter().sum();
+    let mut actual_removed = 0.0;
     for (&kind, current) in pools.iter_mut() {
-        *current = (*current - removal_by_kind[kind as usize]).max(0.0);
+        // The proportional fallback can omit inactive trace stocks.
+        let debit = removal_by_kind[kind as usize].min(*current);
+        *current -= debit;
+        actual_removed += debit;
     }
     actual_removed
 }
@@ -1102,4 +1111,57 @@ mod tests {
         assert_eq!(nitrogen, initial_n / 2.0);
         assert_eq!(carbon, initial_c / 2.0);
     }
+    #[test]
+    fn trace_decay_returns_all_elements() {
+        let mut state = TankState::new(crate::SimSeed(1));
+        state.water.dissolved_organic_nitrogen_mg_n_total = 0.0;
+        state.water.dissolved_organic_carbon_mg_c_total = 0.0;
+        state.water.phosphate_mg_p_total = 0.0;
+        let decay = 1e-16;
+        route_live_biomass_to_dissolved_organics(&mut state, decay);
+        let ratio = crate::MICROBE_N_TO_C_RATIO;
+        assert_eq!(
+            state.water.dissolved_organic_nitrogen_mg_n_total,
+            live_biomass_nitrogen_mg(decay, ratio)
+        );
+        assert_eq!(
+            state.water.dissolved_organic_carbon_mg_c_total,
+            live_biomass_carbon_mg(decay, ratio)
+        );
+        assert_eq!(
+            state.water.phosphate_mg_p_total,
+            decay * MICROBE_P_MG_PER_G_BIOMASS
+        );
+    }
+
+    #[test]
+    fn weighted_decay_credits_only_available_stock() {
+        let e = f64::EPSILON;
+        let mut pools = BTreeMap::from([
+            (HabitatKind::FilterMedia, 1.5 * e),
+            (HabitatKind::GlassHardscape, 0.5 * e),
+        ]);
+        let removed =
+            remove_weighted_biomass(&mut pools, 2.0 * e, &[1.5 * e, 0.5 * e, 0.0, 0.0, 0.0]);
+        assert_eq!(removed + pools.values().sum::<f64>(), 2.0 * e);
+    }
+
+    #[test]
+    fn large_growth_caps_allow_roundoff() {
+        let mut p = 16_000_000.09;
+        let growth = p / MICROBE_P_MG_PER_G_BIOMASS;
+        consume_microbe_phosphate(&mut p, growth);
+        assert_eq!(p, 0.0);
+
+        let n = 10_000_000.01;
+        let ratio = crate::MICROBE_N_TO_C_RATIO;
+        let growth = constrained_live_growth_g(450_000.0, n, 450_000_000.0, ratio);
+        assert_eq!(
+            clamp_post_growth_residual_mg(n, live_biomass_nitrogen_mg(growth, ratio), "DON"),
+            0.0
+        );
+    }
 }
+
+#[cfg(test)]
+mod properties;

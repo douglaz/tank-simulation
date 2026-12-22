@@ -50,6 +50,14 @@
               pkgs.binaryen
             ];
           };
+        } // pkgs.lib.optionalAttrs (system == "x86_64-linux") {
+          formal = (
+            let lean = pkgs.callPackage ./formal/lean.nix { };
+            in pkgs.mkShell {
+              packages = [ lean pkgs.git pkgs.curl ];
+              LEAN_CC = "${lean}/bin/cc";
+            }
+          );
         });
     };
 }

@@ -505,11 +505,20 @@ impl AlgaeState {
         self.periphyton_biomass_g = total_g;
     }
 
+    // Preserve the periphyton extinction threshold during redistribution.
+    fn active_periphyton_g(&self) -> f64 {
+        if self.periphyton_biomass_g <= f64::EPSILON {
+            0.0
+        } else {
+            self.periphyton_biomass_g
+        }
+    }
+
     /// Distribute the lumped periphyton biomass into habitat pools using
     /// light-exposure-weighted fractions from the habitat registry.
     /// Called when per-habitat pools are empty.
     pub fn distribute_periphyton_to_habitats(&mut self, registry: &[super::habitat::HabitatEntry]) {
-        let total = self.periphyton_biomass_g;
+        let total = self.active_periphyton_g();
         self.periphyton_by_habitat =
             distribute_biomass_by_weight(total, registry, periphyton_habitat_affinity);
     }
@@ -522,7 +531,7 @@ impl AlgaeState {
     /// aggregate total.
     pub fn normalize_periphyton_habitats(&mut self, registry: &[super::habitat::HabitatEntry]) {
         self.periphyton_by_habitat = normalize_biomass_by_weight(
-            self.periphyton_biomass_g,
+            self.active_periphyton_g(),
             &self.periphyton_by_habitat,
             registry,
             periphyton_habitat_affinity,
@@ -547,15 +556,33 @@ impl MicrobeState {
             for biomass in self.decomposer_by_habitat.values_mut() {
                 *biomass *= scale;
             }
-        } else if total_g > f64::EPSILON && !self.decomposer_by_habitat.is_empty() {
-            // Map is zeroed out; distribute uniformly across existing keys.
-            let n = self.decomposer_by_habitat.len() as f64;
-            let share = total_g / n;
+        } else if total_g >= 0.0 && !self.decomposer_by_habitat.is_empty() {
+            let share = total_g / self.decomposer_by_habitat.len() as f64;
             for biomass in self.decomposer_by_habitat.values_mut() {
                 *biomass = share;
             }
         }
+        // Keep the caller's total for ordinary stocks. Registry refresh uses
+        // it as the target when rescaling the rounded habitat shares.
         self.decomposer_biomass_g = total_g;
+        if total_g > 0.0 && (total_g <= f64::EPSILON || self.decomposer_by_habitat.is_empty()) {
+            self.finish_decomposer_allocation(total_g);
+        }
+    }
+
+    fn finish_decomposer_allocation(&mut self, total_g: f64) {
+        self.sync_decomposer_total();
+        // An empty map or underflow of every share must not erase a positive stock.
+        if total_g > 0.0 && self.decomposer_biomass_g == 0.0 {
+            let kind = self
+                .decomposer_by_habitat
+                .keys()
+                .next()
+                .copied()
+                .unwrap_or(HabitatKind::GlassHardscape);
+            self.decomposer_by_habitat.insert(kind, total_g);
+            self.decomposer_biomass_g = total_g;
+        }
     }
 
     /// Distribute the lumped decomposer biomass into habitat pools using
@@ -565,6 +592,7 @@ impl MicrobeState {
         let total = self.decomposer_biomass_g;
         self.decomposer_by_habitat =
             distribute_biomass_by_weight(total, registry, decomposer_habitat_affinity);
+        self.finish_decomposer_allocation(total);
     }
 
     /// Reconcile persisted per-habitat pools with the current habitat registry.
@@ -579,7 +607,7 @@ impl MicrobeState {
             registry,
             decomposer_habitat_affinity,
         );
-        self.sync_decomposer_total();
+        self.finish_decomposer_allocation(self.decomposer_biomass_g);
     }
 }
 
@@ -625,7 +653,7 @@ fn distribute_biomass_by_weight(
         return BTreeMap::new();
     }
 
-    if total_g <= f64::EPSILON {
+    if total_g <= 0.0 {
         return weights.into_iter().map(|(kind, _)| (kind, 0.0)).collect();
     }
 
@@ -662,7 +690,7 @@ fn normalize_biomass_by_weight(
         return BTreeMap::new();
     }
 
-    if total_g <= f64::EPSILON {
+    if total_g <= 0.0 {
         return available
             .into_iter()
             .map(|(kind, _, _)| (kind, 0.0))
@@ -670,7 +698,7 @@ fn normalize_biomass_by_weight(
     }
 
     let retained_sum: f64 = available.iter().map(|(_, _, biomass)| *biomass).sum();
-    if retained_sum > f64::EPSILON {
+    if retained_sum > f64::EPSILON || (retained_sum > 0.0 && total_g <= f64::EPSILON) {
         let scale = total_g / retained_sum;
         return available
             .into_iter()
