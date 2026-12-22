@@ -421,7 +421,7 @@ pub fn describe(scene: &Scene, view: &TankSnapshot) -> String {
     } else if scene.glass_algae >= 0.05 {
         parts.push(format!(
             "Glass algae is at {:.0}% of its modeled capacity.",
-            scene.glass_algae * 100.0
+            (scene.glass_algae * 100.0).floor()
         ));
     }
     let mut equipment = Vec::new();
@@ -1018,6 +1018,12 @@ mod tests {
         let text = describe(&quiet, &view);
         assert!(
             text.contains("Glass algae is at 42% of its modeled capacity."),
+            "{text}"
+        );
+        quiet.glass_algae = 0.999;
+        let text = describe(&quiet, &view);
+        assert!(
+            text.contains("Glass algae is at 99% of its modeled capacity."),
             "{text}"
         );
         quiet.glass_algae = 1.0;
