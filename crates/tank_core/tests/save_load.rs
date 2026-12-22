@@ -723,6 +723,35 @@ fn malformed_current_save_with_out_of_range_death_biomass_fraction_is_rejected(
 }
 
 #[test]
+fn load_rejects_out_of_range_caches_before_rebuilding_them() {
+    let save = serde_json::to_value(SaveFile::from_engine(&Engine::new(SimSeed(42)))).unwrap();
+    for (pointer, value, field) in [
+        ("/state/water/ph", 20.0, "water.ph"),
+        ("/state/water/ph", 5.49, "water.ph"),
+        (
+            "/state/plant_guilds/0/crowding_index",
+            1.01,
+            "plant.crowding_index",
+        ),
+        (
+            "/state/habitat_registry/0/flow_exposure",
+            -0.01,
+            "habitat.flow_exposure",
+        ),
+        (
+            "/state/substrate_layers/0/o2_penetration_depth_cm",
+            20.0,
+            "substrate.o2_penetration_depth_cm",
+        ),
+    ] {
+        let mut invalid = save.clone();
+        *invalid.pointer_mut(pointer).unwrap() = value.into();
+        let error = SaveFile::from_value(invalid).unwrap_err();
+        assert!(error.to_string().contains(field), "{error}");
+    }
+}
+
+#[test]
 fn current_schema_load_repairs_stale_carbonate_caches() -> Result<(), SimError> {
     let mut state = TankState::new(SimSeed(103));
     let volume_l = state.water_volume_l();
@@ -1003,12 +1032,20 @@ fn excessive_queued_actions_name_the_action_and_limit() {
     }
 }
 
+#[test]
+fn cycling_fixture_pair_loads() -> Result<(), SimError> {
+    let (seeded, unseeded) = tank_scenarios::cycling_fixture_pair(SimSeed(42));
+    for state in [seeded, unseeded] {
+        let json = SaveFile::new(state, vec![]).to_json()?;
+        SaveFile::load_engine_json(&json)?;
+    }
+    Ok(())
+}
+
 // Produced at 8c78f4a from medium_planted, seed 520, after a 0.02 g feed and 37 hours.
 #[test]
 fn resume_schema_19_with_pending_aeration() -> Result<(), SimError> {
-    let save = SaveFile::from_json(include_str!("fixtures/schema19.json"))?;
-    assert_eq!(save.schema_version, 19);
-    let mut engine = save.into_engine()?;
+    let mut engine = SaveFile::load_engine_json(include_str!("fixtures/schema19.json"))?;
     assert_eq!(engine.full_state().environment.hour_of_day, 13);
     assert_eq!(
         engine.queued_actions(),

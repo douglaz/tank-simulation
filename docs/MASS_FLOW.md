@@ -152,9 +152,9 @@ residuals are diagnostics. The nitrogen inventory includes recorded N₂
 export, and the carbon guard subtracts the explicit hourly carbon boundary.
 Route tests verify the source debits and destination credits for internal
 recycling, imports, exports, clutch funding and stage transitions. Debug builds
-enable tracking by default. The calibration harness
-enables it for its scenarios and release builds can opt in with
-`TANK_BUDGET_GUARD=1`.
+and `TANK_BUDGET_GUARD=1` enable the per-tick conservation check. Ledger
+retention is opt-in through `Engine::enable_budget_tracking`, which the
+calibration harness calls for its scenarios.
 
 ## Within-hour integration
 

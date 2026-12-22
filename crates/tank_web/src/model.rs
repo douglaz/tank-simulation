@@ -86,8 +86,7 @@ impl Tank {
     }
 
     pub fn load(json: &str) -> Result<Self, String> {
-        let save = SaveFile::from_json(json).map_err(|error| error.to_string())?;
-        let engine = save.into_engine().map_err(|error| error.to_string())?;
+        let engine = SaveFile::load_engine_json(json).map_err(|error| error.to_string())?;
         Ok(Self::new(engine))
     }
 

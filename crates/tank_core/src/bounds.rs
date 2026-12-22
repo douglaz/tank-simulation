@@ -294,16 +294,6 @@ pub(crate) fn validate_state_bounds(state: &TankState) -> Result<(), SimError> {
             state.stability_tracker.last_temp_swing_c,
             0.0..=100.0,
         ),
-        (
-            "shrimp_params.egg_duration_days",
-            f64::from(state.shrimp_params.egg_duration_days),
-            1.0..=3660.0,
-        ),
-        (
-            "shrimp_params.base_clutch_size",
-            f64::from(state.shrimp_params.base_clutch_size),
-            1.0..=f64::from(MAX_SHRIMP),
-        ),
     ] {
         check_range(field, value, bounds)?;
     }

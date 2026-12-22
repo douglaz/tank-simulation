@@ -1,5 +1,5 @@
 use crate::systems::chemistry::{CARBONATE_PH_MAX, CARBONATE_PH_MIN};
-use crate::types::{ShrimpRuntimeParams, SimError, TankState};
+use crate::types::{ShrimpRuntimeParams, SimError, TankState, MAX_SHRIMP};
 
 pub(crate) const MAX_ORGANIC_GRAMS: f64 = 1.0e6;
 // Schema 19 uses a separate limit for the juvenile reserve.
@@ -220,6 +220,129 @@ pub(crate) fn validate_mutable_state(state: &TankState) -> Result<(), SimError> 
     crate::bounds::validate_state_bounds(state)
 }
 
+// Check stored projections before load can rebuild them, and before boundary
+// enforcement can clamp an out-of-range index.
+pub(crate) fn validate_storage_ranges(state: &TankState) -> Result<(), SimError> {
+    use crate::bounds::check_range;
+
+    check_range(
+        "water.ph",
+        state.water.ph,
+        CARBONATE_PH_MIN..=CARBONATE_PH_MAX,
+    )?;
+    for (field, value) in [
+        (
+            "filter_state.biofilter_maturity_index",
+            state.filter_state.biofilter_maturity_index,
+        ),
+        (
+            "filter_state.clogging_index",
+            state.filter_state.clogging_index,
+        ),
+        (
+            "filter_state.seeded_biomass_index",
+            state.filter_state.seeded_biomass_index,
+        ),
+        ("algae.nuisance_index", state.algae.nuisance_index),
+        ("microbe.maturity_index", state.microbe.maturity_index),
+        (
+            "microbe.denitrifier_activity_index",
+            state.microbe.denitrifier_activity_index,
+        ),
+        (
+            "microfauna.population_index",
+            state.microfauna.population_index,
+        ),
+        (
+            "microfauna.grazing_pressure_index",
+            state.microfauna.grazing_pressure_index,
+        ),
+        ("animal.molt_stress_index", state.animal.molt_stress_index),
+        (
+            "animal.reproductive_readiness_index",
+            state.animal.reproductive_readiness_index,
+        ),
+        ("animal.molt_readiness", state.animal.molt_readiness),
+        ("animal.failed_molt_accum", state.animal.failed_molt_accum),
+        (
+            "stability_tracker.instability_index",
+            state.stability_tracker.instability_index,
+        ),
+    ] {
+        check_unit_interval(field, value)?;
+    }
+
+    let animal = &state.animal;
+    check_non_negative("animal.egg_progress_days", animal.egg_progress_days)?;
+    for (field, value) in [
+        ("animal.spawn_progress_accum", animal.spawn_progress_accum),
+        ("animal.hatch_success_carry", animal.hatch_success_carry),
+    ] {
+        check_range(field, value, -1.0..=1.0)?;
+    }
+    for (stage, condition, maturation) in [
+        (
+            &animal.adult,
+            "animal.adult.condition_index",
+            "animal.adult.maturation_accum",
+        ),
+        (
+            &animal.sub_adult,
+            "animal.sub_adult.condition_index",
+            "animal.sub_adult.maturation_accum",
+        ),
+        (
+            &animal.juvenile,
+            "animal.juvenile.condition_index",
+            "animal.juvenile.maturation_accum",
+        ),
+    ] {
+        check_unit_interval(condition, stage.condition_index)?;
+        check_range(
+            maturation,
+            stage.maturation_accum,
+            0.0..=f64::from(stage.count),
+        )?;
+    }
+    for plant in &state.plant_guilds {
+        check_unit_interval("plant.health_index", plant.health_index)?;
+        check_unit_interval("plant.crowding_index", plant.crowding_index)?;
+        check_unit_interval("plant.habitat_index", plant.habitat_index)?;
+    }
+    let substrate_depth_cm = state.substrate_depth_cm();
+    for layer in &state.substrate_layers {
+        // Negative values mark an uncomputed boundary in schema 19.
+        check_range(
+            "substrate.o2_penetration_depth_cm",
+            layer.o2_penetration_depth_cm,
+            f64::MIN..=substrate_depth_cm,
+        )?;
+        check_unit_interval(
+            "substrate.cation_exchange_capacity_index",
+            layer.cation_exchange_capacity_index,
+        )?;
+        check_unit_interval(
+            "substrate.detritus_trapping_index",
+            layer.detritus_trapping_index,
+        )?;
+        check_unit_interval(
+            "substrate.low_oxygen_tendency_index",
+            layer.low_oxygen_tendency_index,
+        )?;
+        check_unit_interval(
+            "substrate.grazing_surface_index",
+            layer.grazing_surface_index,
+        )?;
+    }
+    for habitat in &state.habitat_registry {
+        check_non_negative("habitat.colonizable_area_cm2", habitat.colonizable_area_cm2)?;
+        check_unit_interval("habitat.flow_exposure", habitat.flow_exposure)?;
+        check_unit_interval("habitat.oxygen_exposure", habitat.oxygen_exposure)?;
+        check_unit_interval("habitat.light_exposure", habitat.light_exposure)?;
+    }
+    Ok(())
+}
+
 pub(crate) fn validate_configuration(state: &TankState) -> Result<(), SimError> {
     validate_process_params(&state.process_params)?;
     validate_shrimp_runtime_params(&state.shrimp_params)?;
@@ -392,12 +515,11 @@ pub fn validate_shrimp_runtime_params(params: &ShrimpRuntimeParams) -> Result<()
         params.gh_max_d,
     )?;
     check_unit_interval("shrimp_params.base_spawn_rate", params.base_spawn_rate)?;
-    if params.egg_duration_days == 0 {
-        return Err(SimError::InvariantViolation {
-            field: "shrimp_params.egg_duration_days",
-            value: 0.0,
-        });
-    }
+    crate::bounds::check_range(
+        "shrimp_params.egg_duration_days",
+        f64::from(params.egg_duration_days),
+        1.0..=3660.0,
+    )?;
     check_unit_interval(
         "shrimp_params.hatch_success_base",
         params.hatch_success_base,
@@ -483,12 +605,11 @@ pub fn validate_shrimp_runtime_params(params: &ShrimpRuntimeParams) -> Result<()
         "shrimp_params.sub_adult_sensitivity",
         params.sub_adult_sensitivity,
     )?;
-    if params.base_clutch_size == 0 {
-        return Err(SimError::InvariantViolation {
-            field: "shrimp_params.base_clutch_size",
-            value: 0.0,
-        });
-    }
+    crate::bounds::check_range(
+        "shrimp_params.base_clutch_size",
+        f64::from(params.base_clutch_size),
+        1.0..=f64::from(MAX_SHRIMP),
+    )?;
     check_unit_interval(
         "shrimp_params.min_clutch_condition",
         params.min_clutch_condition,

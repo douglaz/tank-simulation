@@ -44,9 +44,19 @@ impl SaveFile {
     }
 
     pub fn from_json(json: &str) -> Result<Self, SimError> {
-        let value: Value = serde_json::from_str(json)
-            .map_err(|error| SimError::Deserialization(error.to_string()))?;
-        Self::from_value(value)
+        Self::from_value(parse_json(json)?)
+    }
+
+    /// Load a save directly into an engine, including queued-action checks.
+    pub fn load_engine_json(json: &str) -> Result<Engine, SimError> {
+        Self::load_engine_value(parse_json(json)?)
+    }
+
+    /// Load pre-parsed save JSON directly into an engine.
+    pub fn load_engine_value(value: Value) -> Result<Engine, SimError> {
+        let save = Self::from_value(value)?;
+        let engine = Engine::from_validated_save(save.state);
+        resume_engine(engine, save.queued_actions)
     }
 
     /// Load a save from pre-parsed JSON, such as an HTTP request body.
@@ -89,6 +99,7 @@ impl SaveFile {
             });
         }
         crate::invariants::validate_invariants(&save.state)?;
+        crate::invariants::validate_storage_ranges(&save.state)?;
         save.state
             .animal
             .egg_cohorts
@@ -114,18 +125,25 @@ impl SaveFile {
 
     pub fn into_engine(self) -> Result<Engine, SimError> {
         check_schema_version(self.schema_version)?;
-        // Validate state invariants before exposing the engine.
-        let mut engine = Engine::from_initialized_state(self.state, vec![]);
-        engine.enforce_boundary_invariants()?;
-
-        // Validate queued actions including state-aware checks (source
-        // profile existence, shrimp removal counts) by routing through the
-        // same path as live action submission.
-        for action in self.queued_actions {
-            engine.apply_action(action)?;
-        }
-        Ok(engine)
+        // In-memory saves can be constructed or edited by callers.
+        let engine = Engine::from_initialized_state(self.state, vec![]);
+        resume_engine(engine, self.queued_actions)
     }
+}
+
+fn parse_json(json: &str) -> Result<Value, SimError> {
+    serde_json::from_str(json).map_err(|error| SimError::Deserialization(error.to_string()))
+}
+
+fn resume_engine(
+    mut engine: Engine,
+    queued_actions: Vec<PlayerAction>,
+) -> Result<Engine, SimError> {
+    engine.enforce_boundary_invariants()?;
+    for action in queued_actions {
+        engine.apply_action(action)?;
+    }
+    Ok(engine)
 }
 
 fn check_schema_version(version: u32) -> Result<(), SimError> {

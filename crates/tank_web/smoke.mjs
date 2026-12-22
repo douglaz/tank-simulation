@@ -300,12 +300,13 @@ async function openPage(width, height, prefix = "", { script, started = true, re
 
     // Swipe up by `swipe` times about half the window, or down when negative.
     async function scroll(swipe) {
-        const start = swipe > 0 ? (short ? 0.95 : 0.85) : 0.37;
+        const clamp = (y) => Math.max(0.45, Math.min(0.82, y));
+        const start = swipe > 0 ? 0.82 : 0.45;
+        const end = clamp(start - swipe * 0.48);
         const x = Math.min(width * 0.35, 125);
-        const end = height * (start - swipe * 0.48);
         await touch("touchStart", x, height * start);
         for (let step = 1; step <= 6; step++) {
-            await touch("touchMove", x, height * (start - swipe * 0.08 * step));
+            await touch("touchMove", x, height * clamp(start + (end - start) * step / 6));
             await delay(25);
         }
         // Scroll areas keep moving at the pointer's speed over its last 0.1 s
@@ -313,7 +314,7 @@ async function openPage(width, height, prefix = "", { script, started = true, re
         // finger still first so each swipe scrolls exactly its own length.
         for (let hold = 0; hold < 3; hold++) {
             await delay(80);
-            await touch("touchMove", x, end);
+            await touch("touchMove", x, height * end);
         }
         await touch("touchEnd");
     }

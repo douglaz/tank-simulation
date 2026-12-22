@@ -283,8 +283,7 @@ fn advance(
         let save = SaveFile::from_engine(source);
         let mut resumed = save
             .to_json()
-            .and_then(|json| SaveFile::from_json(&json))
-            .and_then(SaveFile::into_engine)
+            .and_then(|json| SaveFile::load_engine_json(&json))
             .map_err(|error| ("save and resume", error))?;
         resumed.enable_budget_tracking();
         compare(source, &resumed)?;

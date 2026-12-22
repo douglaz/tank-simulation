@@ -2259,6 +2259,24 @@ valid_range = [20.0, 40.0]
     }
 
     #[test]
+    fn shrimp_preset_enforces_runtime_egg_and_clutch_bounds() {
+        let mut preset = shrimp_preset(include_str!("../data/shrimp/neocaridina_davidi.toml"));
+        let max_clutch = tank_core::MAX_SHRIMP;
+        preset.egg_duration_days = 3660;
+        preset.base_clutch_size = Some(max_clutch);
+        preset.validate().unwrap();
+
+        for (days, clutch, field) in [
+            (3661, max_clutch, "egg_duration_days"),
+            (3660, max_clutch + 1, "base_clutch_size"),
+        ] {
+            preset.egg_duration_days = days;
+            preset.base_clutch_size = Some(clutch);
+            assert!(preset.validate().unwrap_err().contains(field));
+        }
+    }
+
+    #[test]
     fn root_oxygenation_uses_the_preset_rate() {
         let mut preset = default_process_preset();
         preset.rol_rate_cm_per_g = 0.25;

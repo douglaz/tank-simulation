@@ -336,6 +336,18 @@ impl Engine {
         queued_actions: Vec<PlayerAction>,
     ) -> Self {
         let configuration = validate_configuration(&state);
+        Self::initialize(state, queued_actions, configuration)
+    }
+
+    pub(crate) fn from_validated_save(state: TankState) -> Self {
+        Self::initialize(state, vec![], Ok(()))
+    }
+
+    fn initialize(
+        state: TankState,
+        queued_actions: Vec<PlayerAction>,
+        configuration: Result<(), SimError>,
+    ) -> Self {
         let pending = queued_actions.iter().try_fold(
             QueuedProjection::from_state(&state),
             |projection, action| projection.after(&state, action),

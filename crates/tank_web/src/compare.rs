@@ -374,13 +374,8 @@ impl Side {
             .filter(|(_, rule)| rule.due(day, hour))
             .map(|(index, rule)| (index + 1, rule.action.clone()))
             .unzip();
-        let start = self.tank.hour();
         // A failed hour leaves only the one-off actions queued before it.
-        let AdvancedHour {
-            applied,
-            reading,
-            hatched,
-        } = self
+        let outcome = self
             .tank
             .advance_hour_with(&due)
             .map_err(|(index, error)| match index {
@@ -391,19 +386,28 @@ impl Side {
                 ),
                 None => error,
             })?;
+        self.record_hour(outcome, volume_l);
+        Ok(())
+    }
+
+    fn record_hour(&mut self, outcome: AdvancedHour, volume_l: f64) {
+        let AdvancedHour {
+            applied,
+            reading,
+            hatched,
+        } = outcome;
         for action in &applied {
             self.totals.apply(action, volume_l);
             if self.markers.len() == MAX_MARKERS {
                 self.markers.pop_front();
             }
             self.markers.push_back(Marker {
-                hour: start,
+                hour: reading.hour - 1,
                 kind: ActionKind::split(action).0,
             });
         }
         self.totals.observe(reading);
         add_shrimp(&mut self.totals.shrimp_hatched, hatched);
-        Ok(())
     }
 }
 
@@ -687,5 +691,41 @@ pub fn load(json: &str) -> Result<Loaded, String> {
             sides: Some(_),
         }) if format == FORMAT => Comparison::load(json).map(Loaded::Comparison),
         _ => Tank::load(json).map(|tank| Loaded::Tank(Box::new(tank))),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use tank_core::{EventKind, SaveFile, SimSeed};
+    use tank_scenarios::startup_defaults_for_scenario;
+
+    #[test]
+    fn records_committed_hatches_with_an_unparseable_summary() {
+        let mut options = startup_defaults_for_scenario("medium_planted").unwrap();
+        options.initial_adult_shrimp_count = Some(20);
+        let tank = Tank::start("medium_planted", SimSeed(42), options).unwrap();
+        let mut comparison = Comparison::fork(&tank);
+        let side = comparison.side_mut(0);
+        let volume_l = tank.snapshot().water_volume_l;
+        let outcome = (0..30 * 24)
+            .map(|_| side.tank.advance_hour_with(&[]).unwrap())
+            .find(|outcome| outcome.hatched > 0)
+            .expect("stocked tank should hatch a clutch");
+        let expected = u64::from(outcome.hatched);
+
+        let mut save = SaveFile::from_json(&side.tank.save().unwrap()).unwrap();
+        let hatch = save
+            .state
+            .event_log
+            .iter_mut()
+            .rev()
+            .find(|event| event.kind == EventKind::ShrimpHatched)
+            .unwrap();
+        hatch.summary = "A clutch hatched.".into();
+        side.tank = Tank::load(&save.to_json().unwrap()).unwrap();
+
+        side.record_hour(outcome, volume_l);
+        assert_eq!(side.totals().shrimp_hatched, expected);
     }
 }

@@ -33,8 +33,7 @@ pub async fn post_load(
     JsonBody(payload): JsonBody<Value>,
 ) -> Result<impl IntoResponse, ApiError> {
     // Migration and admission errors describe the submitted save.
-    let engine: Engine = SaveFile::from_value(payload)
-        .and_then(SaveFile::into_engine)
+    let engine: Engine = SaveFile::load_engine_value(payload)
         .map_err(|err| ApiError::bad_request(err.to_string()))?;
     let snapshot = engine.snapshot();
     *state.lock() = Tank::new(engine)?;

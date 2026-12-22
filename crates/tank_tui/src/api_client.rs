@@ -70,7 +70,7 @@ impl ApiClient {
         resp.json().context("failed to parse save file")
     }
 
-    pub fn post_load(&self, save: &SaveFile) -> anyhow::Result<TankSnapshot> {
+    pub fn post_load(&self, save: &impl serde::Serialize) -> anyhow::Result<TankSnapshot> {
         let resp = self
             .client
             .post(format!("{}/load", self.base_url))
