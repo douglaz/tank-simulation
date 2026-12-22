@@ -601,22 +601,24 @@ async function drawing(width, height) {
 
     function clockOf(lines) {
         const text = lines.flat().map((word) => word.text).join(" ");
-        const match = text.match(/Day\s+(\d+)\D*(\d{2}):?00/i);
+        const match = text.match(/Day\s*(\d+)\D*(\d{2}):?00/i);
         return match && `${match[1]}:${match[2]}`;
     }
 
-    // Capture two frames 300 ms apart at the same simulated hour so any pixel
+    // Capture two frames `waitMs` apart at the same simulated hour so any pixel
     // delta comes solely from ambient animation rather than a simulation tick.
-    async function sameClockPair(label) {
+    async function sameClockPair(label, waitMs = 200) {
         const { result: canvasTop } = await page("Runtime.evaluate", {
             expression: 'document.getElementById("tank-canvas").getBoundingClientRect().top',
             returnByValue: true,
         });
-        for (let attempt = 0; attempt < 8; attempt++) {
+        for (let attempt = 0; attempt < 12; attempt++) {
             assert.deepEqual(errors, [], `${size} ${label}: browser errors`);
-            const first = Buffer.from((await page("Page.captureScreenshot")).data, "base64");
-            await delay(300);
-            const second = Buffer.from((await page("Page.captureScreenshot")).data, "base64");
+            const started = Date.now();
+            const first = Buffer.from((await page("Page.captureScreenshot", { optimizeForSpeed: true })).data, "base64");
+            const rest = waitMs - (Date.now() - started);
+            if (rest > 0) await delay(rest);
+            const second = Buffer.from((await page("Page.captureScreenshot", { optimizeForSpeed: true })).data, "base64");
             const firstLines = visibleText(first).filter(([word]) => word.y >= canvasTop.value * p.scale);
             const secondLines = visibleText(second).filter(([word]) => word.y >= canvasTop.value * p.scale);
             const t1 = clockOf(firstLines);
@@ -630,7 +632,7 @@ async function drawing(width, height) {
                     b: drawingPixels({ png: second }, `${size} ${label} b`),
                 };
             }
-            await delay(100);
+            await delay(150);
         }
         assert.fail(`${size} ${label}: could not capture two frames at the same simulated hour`);
     }
@@ -638,7 +640,7 @@ async function drawing(width, height) {
     // Playing with Reduce motion still ticked advances simulation time without
     // animating ambient motion between simulated ticks.
     lines = await togglePlayback("reduced-play", "Play", "Pause");
-    const reducedPlay = await sameClockPair("reduced-playing");
+    const reducedPlay = await sameClockPair("reduced-playing", 300);
     assert.notEqual(reducedPlay.clock, "1:01", `${size}: simulation did not advance on Play`);
     assert.equal(difference(reducedPlay.a, reducedPlay.b, size), 0,
         `${size}: ambient motion ran while playing with reduced motion`);
@@ -657,7 +659,7 @@ async function drawing(width, height) {
 
     // Clicking Play with Reduce motion unticked animates the drawing.
     lines = await togglePlayback("play", "Play", "Pause");
-    const playing = await sameClockPair("playing");
+    const playing = await sameClockPair("playing", 200);
     assert(difference(playing.a, playing.b, size) > 0,
         `${size}: the drawing did not animate while playing`);
 
