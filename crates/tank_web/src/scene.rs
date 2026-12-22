@@ -416,7 +416,9 @@ pub fn describe(scene: &Scene, view: &TankSnapshot) -> String {
             )
         });
     }
-    if scene.glass_algae >= 0.05 {
+    if scene.glass_algae >= 1.0 {
+        parts.push("Glass algae is at or above its modeled capacity.".into());
+    } else if scene.glass_algae >= 0.05 {
         parts.push(format!(
             "Glass algae is at {:.0}% of its modeled capacity.",
             scene.glass_algae * 100.0
@@ -1010,6 +1012,18 @@ mod tests {
         let text = describe(&quiet, &view);
         assert!(
             text.contains("Stem plants healthy, biomass at or above the crowding level."),
+            "{text}"
+        );
+        quiet.glass_algae = 0.42;
+        let text = describe(&quiet, &view);
+        assert!(
+            text.contains("Glass algae is at 42% of its modeled capacity."),
+            "{text}"
+        );
+        quiet.glass_algae = 1.0;
+        let text = describe(&quiet, &view);
+        assert!(
+            text.contains("Glass algae is at or above its modeled capacity."),
             "{text}"
         );
         quiet.stress = vec![Stress::LowOxygen];
