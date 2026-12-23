@@ -25,7 +25,8 @@ directory to preserve the diagnostics linked by earlier reports. Add
 `--compare-to <previous_report.json>` after the program argument separator
 to write comparison files. They list each scenario whose status changes and
 each checkpoint field whose rating changes, with its observed values, even
-when the scenario status stays the same.
+when the scenario status stays the same. When a scenario repeats a checkpoint
+label, those checkpoints are matched and shown with their hour.
 
 `HarnessRun` writes diagnostic bundles beneath a private `tank-harness-*`
 directory in the system temporary directory, shared by runs in one process.
