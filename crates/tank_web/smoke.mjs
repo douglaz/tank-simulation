@@ -117,7 +117,7 @@ async function cdp(method, params = {}, sessionId, timeout = 5000) {
 const normalize = (text) => text.toLowerCase().replace(/[^a-z0-9]/g, "");
 
 function visibleText(png) {
-    const mask = spawnSync("magick", ["png:-", "-colorspace", "gray", "-threshold", "32%", "-negate", "png:-"], {
+    const mask = spawnSync("magick", ["png:-", "-alpha", "off", "-colorspace", "gray", "-threshold", "32%", "-negate", "png:-"], {
         input: png, timeout: 5000,
     });
     assert.equal(mask.status, 0, mask.stderr?.toString());
@@ -500,8 +500,13 @@ async function startup(width, height) {
         const slow = await waitFor(p.page, `${startupText}.startsWith("Still loading") && ${startupText}`, 15000);
         assert(slow, `${p.size}: no note on a slow start`);
         await p.screenshot("note", ["Still loading"]);
-        await p.page("Runtime.evaluate", { expression: 'dispatchEvent(new ErrorEvent("error", { message: "early" }))' });
-        await dismissProblem(p, "Enter", "tank-canvas");
+        // The startup message covers the page under the banner, which must still take a real click.
+        for (const how of ["click", "Enter", "Space"]) {
+            await p.page("Runtime.evaluate", { expression: 'dispatchEvent(new ErrorEvent("error", { message: "early" }))' });
+            assert(await waitFor(p.page, `${shown} && !document.getElementById("startup").hidden`, 1000),
+                `${p.size}: no error over the startup message`);
+            await dismissProblem(p, how, "tank-canvas");
+        }
     } finally {
         release();
         holdWasm = undefined;
@@ -742,8 +747,9 @@ async function openPaused({ size, mobile, screenshot, click, tap }) {
 // With the browser asking for reduced motion the drawing holds still while
 // paused and does not animate ambient motion while playing. It is described for
 // speech, changes after a day, after a quick feed and after a quick water
-// change, whose cues the description names, stays still when Reduce motion is unticked while paused,
-// animates on Play, and freezes again on Pause.
+// change, whose cues the description names, shows a feed at the fastest speed,
+// stays still when Reduce motion is unticked while paused, animates on Play,
+// and freezes again on Pause.
 async function drawing(width, height) {
     const p = await openPage(width, height, "drawing-", { reduceMotion: true });
     const { size, mobile, page, screenshot, click, tap, unhover, close } = p;
@@ -812,11 +818,60 @@ async function drawing(width, height) {
         };
     }
 
+    // At 7 days/s the hour that feeds is painted for a single frame, too short
+    // for a screenshot, so copy every frame right after the app paints it.
+    async function fastFeed() {
+        await step("+1 day", "Day 3 02:00");
+        await click(await tap("1 day/s", "fast-speeds", ["7 days/s"]), "7 days/s");
+        await tap("Feed 0.02 g", "fast-feed", ["7 days/s", "queued for the next"]);
+        await page("Runtime.evaluate", { expression: `
+            window.painted = new Set();
+            requestAnimationFrame(function copy() {
+                if (!painted) return;
+                // The canvas is partly transparent, so copy it over the page's background.
+                const canvas = document.getElementById("tank-canvas");
+                const frame = Object.assign(document.createElement("canvas"),
+                    { width: canvas.width, height: canvas.height });
+                const context = frame.getContext("2d");
+                context.fillStyle = getComputedStyle(document.body).backgroundColor;
+                context.fillRect(0, 0, frame.width, frame.height);
+                context.drawImage(canvas, 0, 0);
+                painted.add(frame.toDataURL());
+                requestAnimationFrame(copy);
+            });
+        ` });
+        await togglePlayback("fast-play", "Play", "Pause");
+        await togglePlayback("fast-pause", "Pause", "Paused");
+        const { result } = await page("Runtime.evaluate", {
+            expression: "(() => { const all = [...painted]; painted = null; return all; })()", returnByValue: true,
+        });
+        const clocks = [];
+        let before, fed;
+        for (const url of result.value) {
+            const png = Buffer.from(url.split(",")[1], "base64");
+            const clock = clockOf(visibleText(png));
+            clocks.push(clock);
+            if (clock === "3:02") before = png;
+            if (clock === "3:03") fed = png;
+            if (fed) break;
+        }
+        assert(before && fed, `${size}: no frame showed the hour of a feed at 7 days/s: ${clocks}`);
+        await writeFile(join(screenshots, `${size}-drawing-fast-fed.png`), fed);
+        const changed = strongChange(...[before, fed].map((png) => drawingPixels({ png }, `${size} fast feed`)), size);
+        assert(changed.share > 0.0008 && changed.x > 0.3 && changed.x < 0.7,
+            `${size}: a feed at 7 days/s drew no cue: ${JSON.stringify(changed)}`);
+        await click(await tap("7 days/s", "slow-speeds", ["1 day/s"]), "1 day/s");
+        await unhover();
+        return clockOf(await screenshot("slow-again", ["1 day/s", "Paused"]));
+    }
+    const resting = mobile ? "2:02" : await fastFeed();
+    assert(resting, `${size}: no clock in view`);
+
     // Playing with Reduce motion still ticked advances simulation time without
     // animating ambient motion between simulated ticks.
     lines = await togglePlayback("reduced-play", "Play", "Pause");
     const reducedPlay = await drawingPair("reduced-playing", 300);
-    assert.notEqual(reducedPlay.clock, "2:02", `${size}: simulation did not advance on Play`);
+    assert.notEqual(reducedPlay.clock, resting, `${size}: simulation did not advance on Play`);
     assert.equal(difference(reducedPlay.a, reducedPlay.b, size), 0,
         `${size}: ambient motion ran while playing with reduced motion`);
     lines = await togglePlayback("reduced-pause", "Pause", "Paused");
@@ -866,6 +921,10 @@ async function drawing(width, height) {
 async function chooseHardShrimp({ screenshot, click }) {
     await click(await screenshot("care-feed", ["Feed", "Load JSON"]), "Feed");
     await click(await screenshot("care-actions", ["Water change"]), "Water change");
+    return pickHardShrimp({ screenshot, click });
+}
+
+async function pickHardShrimp({ screenshot, click }) {
     await click(await screenshot("care-water", ["moderate", "Source water"]), "moderate");
     await click(await screenshot("care-sources", ["hard shrimp"]), "hard shrimp");
     return screenshot("care-hard-shrimp", ["hard shrimp", "Load JSON"]);
@@ -1035,6 +1094,14 @@ async function comparison(width, height) {
     lines = await controls("kept", ["Kept B", "Compare from here", "Download JSON"]);
     const kept = JSON.parse(await download(lines, "Download JSON", "tank-save.json"));
     assert.deepEqual(kept, file.sides[1].save, `${size}: Keep B did not keep side B`);
+
+    if (!mobile) {
+        // Water picked in Tank care stays selected through a comparison whose kept side offers it.
+        await click(await pickHardShrimp(p), "Compare from here");
+        await click(await screenshot("compared-hard-shrimp", ["Comparison started", "Keep A"]), "Keep A");
+        await click(await screenshot("kept-hard-shrimp", ["Kept A", "25% water change"]), "25% water change");
+        await screenshot("queued-hard-shrimp", ["water change hard shrimp queued"]);
+    }
 
     // Where B does not offer the water that A selected, Keep B selects one that it does.
     file.sides[1].rules = [];
