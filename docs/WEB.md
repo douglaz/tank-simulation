@@ -24,8 +24,9 @@ missing or turned off, for example with JavaScript optimizations (JIT)
 disabled, the page says so instead of loading. A start that takes more than 10
 seconds shows a note while loading continues. An error after startup,
 including lost WebGL graphics, appears above the simulation until you dismiss
-it. The simulation runs in the page and uses the same engine as the terminal
-interface. The static files are the only hosting requirement.
+it, which moves the keyboard to **Speak tank controls**. The simulation runs
+in the page and uses the same engine as the terminal interface. The static
+files are the only hosting requirement.
 
 ## Phones and narrow windows
 
@@ -35,11 +36,11 @@ On a phone or in a short window, a playback row stays above every tab with
 manage saves and comparisons. What it opens scrolls with the content, and
 **Dismiss** clears a message. Open **Tank care** from the tab row or with
 **More care…** under the drawing, and tap **Overview**, **History** or
-**Events** to leave it. In especially short windows the tabs, and then the
-playback row, scroll too. Roomier windows show the playback controls in the
-top bar and Tank care in a sidebar. Overview uses two columns when at least
-580 logical points are available in the readings area and one column below
-that. Charts use the available width.
+**Events** to leave it. In especially short windows the tabs scroll with the
+content, but the playback row always stays in view. Roomier windows show the
+playback controls in the top bar and Tank care in a sidebar. Overview uses two
+columns when at least 580 logical points are available in the readings area
+and one column below that. Charts use the available width.
 
 Use **Interface size** above the simulation to magnify text and controls up
 to 150%. The setting lasts for the browser tab session. Swipe within the
@@ -50,8 +51,9 @@ starts on a chart scrolls the page and its legend cannot hide series.
 
 The Overview opens with a side view of the tank drawn from the simulation
 state. It shows the latest simulated hour, including the effects of care.
-While time plays, one frame can advance several hours. A comparison shows one
-drawing per side under the side's name.
+While time plays, one frame can advance several hours. A single tank's frame
+stops after an hour that feeds or changes water, so its cue is drawn at every
+speed. A comparison shows one drawing per side under the side's name.
 
 | Cue | What it shows |
 |---|---|
@@ -60,7 +62,7 @@ drawing per side under the side's name.
 | Plants | Stem plants stand on the left and rosettes on the right. Their height or spread grows with the guild's biomass, up to the size drawn when the model's plant crowding index reaches 1. **Describe tank** gives that share as the biomass's percentage of the crowding level. They turn from green to brown as the guild's health index falls. A guild without biomass is not drawn. |
 | Water | Haze seen through the tank's width, from the model's light extinction above clear water. Suspended algae tint it green, dissolved organics amber and fine detritus grey-brown. |
 | Glass algae | A green film on the glass, thicker towards the side panes, from the share of the glass periphyton capacity in use. |
-| Day and night | The hood glows and light shafts fall while the light is on and the hour is within the photoperiod, which is centred on noon. Otherwise the tank is dark. |
+| Day and night | The hood glows and light shafts fall while the light is on at an intensity above zero and the hour is within the photoperiod, which is centred on noon. Otherwise the tank is dark. |
 | Filter | A filter on the right with outflow streaks that speed up with turnover and slow as the filter clogs. It is absent when the filter is off. |
 | Air | An air stone with rising bubbles while aeration is on, more of them at higher intensity. |
 | Shrimp | Up to 24 shrimp split across the stages in proportion, with the rest shown as **+N** at the top left. Adults, sub-adults and juveniles differ in size, berried females carry yellow eggs and some shrimp climb stem plants. |
@@ -106,9 +108,10 @@ The line below reads **Light: on** while the light is lit, **Light: night
 (8h/d)** in the dark hours of its schedule and **Light: off** without one,
 then whether air is on and any change waiting for the next hour. The line
 under that confirms the last tap. It says the care is queued, and to press
-Play if time is paused, then the hour it ran. A toggle tapped twice in one
-hour returns to where it was. A save keeps the air intensity while air is off,
-but not the photoperiod of a light that is off.
+Play if time is paused, then the hour it ran. Tapping a toggle again before
+the hour runs takes the first tap out of the queue and leaves every setting as
+it was, a custom photoperiod or zero intensity included. A save keeps the air
+intensity while air is off, but not the photoperiod of a light that is off.
 
 ## Browser smoke test
 
@@ -125,40 +128,45 @@ Chromium to respond before opening the first page. It uses a 1280×900 desktop
 viewport, 360×780, 390×844 and 412×915 portrait viewports, and 844×390 and
 915×412 landscape viewports. All five phone sizes use touch input. It first
 checks the startup message with `WebAssembly` removed, the slow-start note
-while the server holds the bundle, and the messages for errors after startup
-at 390×844. The test starts a tank and checks that it plays at once: the clock
-advances and the drawing animates, with **Pause**, the speed and quick actions
-in view and **More** closed on phones. It changes the speed, feeds the running
-tank and pauses. It then taps every quick action, runs one hour, and checks
-the drawing, the status line and later the save. It steps one day, queues Feed
-from Tank care, swipes through History on phones, and verifies a save and
-load. On every size it also opens a paused tank with the browser asking for
-reduced motion and checks that the drawing is present and still, that
-**Describe tank** speaks its description, that the drawing changes after one
-day, that a water change paints its swirl of fresh water where it pours in
-left of centre and the description mentions it, that ambient motion stays
-still while playing with **Reduce motion** ticked, that unticking **Reduce
-motion** while paused keeps the drawing still, that clicking **Play** animates
-the drawing, that ticking and unticking **Reduce motion** while playing
-freezes and restarts it, and that clicking **Pause** freezes it again. The
-drawing is located by its hood and stand colour and compared pixel by pixel;
-the swirl is the only strong colour change between the two dark hours it
-compares. At 1280×900 it picks hard shrimp water before the load and checks
-that the loaded tank selects moderate again. It then tabs into the simulation
-with speech on, hears **Speech settings** announced and activates it to return
-to the checkbox. At 390×844 it checks resizing with Tank care selected,
-changing a care action and its numeric field, and magnifying the interface. At
-844×390 it checks dismissing a load error. At 1280×900, 390×844 and 844×390 it
-also runs a comparison. At 1280×900 it hides TAN in the single tank first and
-checks, with speech on, that side A's TAN is still shown. From a running tank
-it gives B a weekly 30% water change, runs 30 days, checks that both sides
-reach the same hour and that the summary shows the difference, views both
-charts, downloads, reloads and keeps B. It checks for two separate drawings at
-the size expected for the viewport, scrolling to them in short windows. Each
-swipe holds the finger still before release to prevent a fling. The desktop
-comparison also checks that both drawings animate during playback and stay
-still when paused. The test saves screenshots and fails on browser console
-errors. Pass size arguments such as `1280x900` to run only those sizes.
+while the server holds the bundle, and the messages for errors at 390×844,
+which it dismisses by key and by pointer to check where the focus goes. The
+test starts a tank and checks that it plays at once: the clock advances and
+the drawing animates, with **Pause**, the speed and quick actions in view and
+**More** closed on phones. It changes the speed, feeds the running tank and
+pauses. It then taps every quick action, taking one light tap back, runs one
+hour, and checks the drawing, the status line and later the save. It steps one
+day, queues Feed from Tank care, swipes through History on phones, and
+verifies a save and load. On every size it also opens a paused tank with the
+browser asking for reduced motion and checks that the drawing is present and
+still, that **Describe tank** speaks its description, that the drawing changes
+after one day, that a quick feed and then, a day later, a quick water change
+each paint their own cue where it belongs and are the only one described, that
+ambient motion stays still while playing with **Reduce motion** ticked, that
+unticking **Reduce motion** while paused keeps the drawing still, that
+clicking **Play** animates the drawing, that ticking and unticking **Reduce
+motion** while playing freezes and restarts it, and that clicking **Pause**
+freezes it again. The drawing is located by its hood and stand colour and
+compared pixel by pixel; each cue is the only strong colour change between the
+two dark hours it compares. At 1280×900 it picks hard shrimp water before the
+load and checks that the loaded tank selects moderate again. It then tabs into
+the simulation with speech on, hears **Speech settings** announced and
+activates it to return to the checkbox. At 390×844 it checks resizing with
+Tank care selected, changing a care action and its numeric field, and
+magnifying the interface. At 844×390 it checks dismissing a load error, then
+shortens the window at 150% and checks that the playback row holds its place
+and works while History scrolls. At 1280×900, 390×844 and 844×390 it also runs
+a comparison. At 1280×900 it hides TAN in the single tank first and checks,
+with speech on, that side A's TAN is still shown. From a running tank it gives
+B a weekly 30% water change, runs 30 days, checks that both sides reach the
+same hour and that the summary shows the difference, views both charts,
+downloads, reloads and keeps B. It keeps B again from a file whose sides offer
+different source water and queues a quick water change. It checks for two
+separate drawings at the size expected for the viewport, scrolling to them in
+short windows. Each swipe holds the finger still before release to prevent a
+fling. The desktop comparison also checks that both drawings animate during
+playback and stay still when paused. The test saves screenshots and fails on
+browser console errors. Pass size arguments such as `1280x900` to run only
+those sizes.
 
 Add `--measure` to play a single tank and a comparison to at least day 180 at 7 days/s
 in the desktop viewport. It prints the longest frame gap and the number of
