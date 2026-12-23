@@ -12,7 +12,8 @@ use crate::{
     action::ActionKind,
     compare::{self, Comparison, Loaded},
     controls::{
-        choose, hour_text, pinned_row, Playback, PlaybackChange, QuickCare, QuickTap, ERROR,
+        choose, frame_time, hour_text, pinned_row, Playback, PlaybackChange, QuickCare, QuickTap,
+        ERROR,
     },
     drawing::{Drawing, ACCENT},
     model::Tank,
@@ -26,7 +27,6 @@ mod readings;
 const NARROW_WIDTH: f32 = 720.0;
 const SHORT_HEIGHT: f32 = 500.0;
 const TOUCH_SIZE: f32 = 44.0;
-const FRAME_BUDGET_MS: f64 = 5.0;
 
 #[wasm_bindgen]
 pub async fn start() -> Result<(), JsValue> {
@@ -230,10 +230,7 @@ impl BrowserApp {
                     tank.schedule(hours).map_err(|error| (error, true))?;
                 }
             }
-            // A frame that egui lays out twice paints only the second pass, so
-            // time moves in the first alone: each slice's last hour is painted.
-            let deadline = now + FRAME_BUDGET_MS;
-            tank.advance_slice(|| ctx.current_pass_index() == 0 && clock.now() < deadline)
+            tank.advance_slice(frame_time(ctx, || clock.now()))
         })();
         if let Err((error, pause)) = result {
             if pause {
@@ -743,12 +740,12 @@ impl CareForm {
     }
 
     fn pick_source<'a>(&mut self, sources: impl Iterator<Item = &'a str>) {
+        self.water_source = default_source(sources).to_owned();
+    }
+
     /// Stay with the selected water where `sources` offer it.
     fn keep_source<'a>(&mut self, sources: impl Iterator<Item = &'a str>) {
         self.water_source = keep_source(&self.water_source, sources).to_owned();
-    }
-
-        self.water_source = default_source(sources).to_owned();
     }
 
     fn build(&self) -> Result<tank_core::PlayerAction, String> {

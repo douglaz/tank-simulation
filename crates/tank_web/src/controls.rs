@@ -16,6 +16,16 @@ use crate::{
 pub const ERROR: Color32 = Color32::from_rgb(255, 153, 135);
 const SPEEDS: [(u32, &str); 3] = [(1, "1 hour/s"), (24, "1 day/s"), (168, "7 days/s")];
 const BATCH_MS: f64 = 1_000.0;
+const FRAME_BUDGET_MS: f64 = 5.0;
+
+/// Whether this frame has time for another hour, asked before each one. A frame
+/// that egui lays out twice paints only the second pass, so time moves in the
+/// first alone: each slice's last hour is painted.
+pub fn frame_time(ctx: &Context, now_ms: impl Fn() -> f64) -> impl FnMut() -> bool {
+    let first_pass = ctx.current_pass_index() == 0;
+    let deadline = now_ms() + FRAME_BUDGET_MS;
+    move || first_pass && now_ms() < deadline
+}
 
 /// Keeps `row` in view above the compact layout's scrolling content. Returns
 /// the panel for that content, which lines up with the row.
@@ -325,6 +335,7 @@ mod tests {
     use tank_core::PlayerAction;
 
     use super::*;
+    use crate::scene::Scene;
 
     const PHONE: Vec2 = vec2(360.0, 700.0);
     const TOUCH: f32 = 44.0;
@@ -444,6 +455,31 @@ mod tests {
         playback.pause();
         playback.play();
         assert_eq!(playback.due(9_001.0), Some(24), "Play waits for nothing");
+    }
+
+    #[test]
+    fn a_frame_laid_out_twice_paints_the_hour_of_a_care_cue() {
+        for quick in [QuickAction::Feed, QuickAction::WaterChange] {
+            let ctx = Context::default();
+            let mut tank = Screen::new(PHONE).tank;
+            tank.queue_quick(quick, "moderate").unwrap();
+            tank.schedule(168).unwrap();
+            // What each pass lays out; egui paints the last one.
+            let mut passes = Vec::new();
+            let _ = ctx.run(RawInput::default(), |ctx| {
+                tank.advance_slice(frame_time(ctx, || 0.0)).unwrap();
+                let scene = Scene::new(&tank);
+                let cue = scene.fed.max(scene.water_changed);
+                passes.push((ctx.current_pass_index(), tank.hour(), cue));
+                ctx.request_discard("lay out again");
+            });
+            assert_eq!(passes, [(0, 1, 1.0), (1, 1, 1.0)], "{quick:?}");
+            // The next frame runs the rest of the batch.
+            let _ = ctx.run(RawInput::default(), |ctx| {
+                tank.advance_slice(frame_time(ctx, || 0.0)).unwrap();
+            });
+            assert_eq!(tank.hour(), 168);
+        }
     }
 
     #[test]
