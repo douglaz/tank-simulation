@@ -140,3 +140,38 @@ volumes alongside the first appearance of guild activity and report
 numeric detection limits. The present data cannot distinguish a small
 inoculum from a delay in colonization or infer the plant sink from the
 fish count.
+
+## Joint recalibration with buffered CO₂ exchange
+
+[Buffered CO₂ exchange](REALISM_M11.md) keeps more CO₂ in the water,
+lowers pH and speeds up nitrifier growth. The start-up rates were set
+against the older exchange step, so the two changes have to be judged
+together. The [frozen protocol](experiments/nitrogen-startup-evaluation.md#2026-12-23-joint-recalibration-protocol)
+fixes the grid, filters, selection rule and held-out test.
+
+| Parameter | Grid | Basis |
+|---|---|---|
+| AOB yield, g/mg N | 0.00012, 0.00014, 0.00016, 0.00018 | Blackburne et al. [4] measured 0.14 ± 0.02 g VSS/g N in an enriched *Nitrosomonas* culture. The grid takes that mean and one standard deviation either side, plus the current heuristic value, which lies above them. |
+| AOB maximum, mg N/g/h | 200, 250, 300 | Existing heuristic working range. |
+| NOB yield, g/mg N | 0.00011, 0.00015, 0.00019 | 0.15 ± 0.04 g VSS/g nitrite-N in an enriched *Nitrospira* culture [5]. |
+| NOB maximum, mg N/g/h | 56, 70, 84 | Existing heuristic working range. *Nitrospira* maxima of 18–48 µmol nitrite/mg protein/h [3] are 252–672 mg N per g of protein per hour. |
+| NOB nitrite K, mg N/L | 0.2, 0.35, 0.5 | As in the first grid. *Nitrospira* means are 0.126–0.378 [3]. |
+
+The same study [4] gives a maximum AOB growth rate of 0.54 ± 0.09 per day.
+The current rates give 1.08 per day before decay and environmental limits,
+and the grid spans 0.58–1.30.
+
+Three quantities stay out of the grid. The starting inoculum is not
+measured, and in exponential growth a different inoculum looks the same as a
+delay, so it cannot be separated from the growth rate here. The comammox
+fraction keeps its value because that guild grows too slowly to shape the
+first weeks. No lag timer is added.
+
+4. R. Blackburne, V. M. Vadivelu, Z. Yuan and J. Keller (2007).
+   [Determination of growth rate and yield of nitrifying bacteria by
+   measuring carbon dioxide uptake rate](https://doi.org/10.2175/106143007X212139).
+   *Water Environment Research* 79, 2437–2445.
+5. R. Blackburne, V. M. Vadivelu, Z. Yuan and J. Keller (2007).
+   [Kinetic characterisation of an enriched Nitrospira culture with
+   comparison to Nitrobacter](https://doi.org/10.1016/j.watres.2007.01.043).
+   *Water Research* 41, 3033–3042.

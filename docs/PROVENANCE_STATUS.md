@@ -299,6 +299,15 @@ and bounds. These trial values increased all three held-out MAEs.
 The shipped defaults remain 250 mg N/g/h, 0.5 mg N/L and a comammox
 fraction of 0.4 (100 mg N/g/h). No new parameter enters saves.
 
+A second grid varies the AOB and NOB maximum rates and yields and the NOB
+nitrite K together with buffered CO₂ exchange. Its AOB yields follow the
+0.14 ± 0.02 g VSS/g N measured by
+[Blackburne et al. (2007)](https://doi.org/10.2175/106143007X212139) in an
+enriched *Nitrosomonas* culture. The [diagnosis](NITROGEN_STARTUP.md#joint-recalibration-with-buffered-co-exchange)
+lists every bound with its source, and the
+[protocol](experiments/nitrogen-startup-evaluation.md#2026-12-23-joint-recalibration-protocol)
+fixes the selection rule.
+
 ## M9 deferred biological mechanisms
 
 All 13 parameters added in Stage M9 carry explicit `[param_meta.*]` blocks in
