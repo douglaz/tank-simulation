@@ -618,6 +618,11 @@ impl Motion {
     /// not make the tank jump.
     const MAX_STEP: f64 = 0.25;
 
+    /// Whether the drawing animates: only while playing and not reducing motion.
+    pub fn is_moving(reduce_motion: bool, playing: bool) -> bool {
+        !reduce_motion && playing
+    }
+
     /// Advance to input time `now` (seconds) if `moving`, else hold still.
     pub fn advance(&mut self, now: f64, moving: bool) {
         if !moving {
@@ -929,6 +934,53 @@ mod tests {
             let moved = (1..20).any(|t| shrimp_pose(&spot, f64::from(t), 1.0).0 != x);
             assert!(moved, "a running clock moves every shrimp");
         }
+    }
+
+    #[test]
+    fn motion_gate_runs_only_when_playing_without_reduced_motion() {
+        assert!(!Motion::is_moving(false, false));
+        assert!(Motion::is_moving(false, true));
+        assert!(!Motion::is_moving(true, false));
+        assert!(!Motion::is_moving(true, true));
+    }
+
+    #[test]
+    fn motion_freezes_on_pause_and_resumes_play_without_jumping() {
+        let mut motion = Motion::default();
+        // Paused frames hold the animation clock still even when motion is allowed.
+        for now in [10.0, 25.0, 60.0] {
+            motion.advance(now, Motion::is_moving(false, false));
+            assert_eq!(motion.seconds(), 0.0);
+        }
+        // Starting Play sets the baseline on the first frame, then advances smoothly.
+        motion.advance(60.5, Motion::is_moving(false, true));
+        assert_eq!(motion.seconds(), 0.0, "starting play does not jump");
+        motion.advance(60.55, Motion::is_moving(false, true));
+        assert!((motion.seconds() - 0.05).abs() < 1e-6);
+        motion.advance(60.60, Motion::is_moving(false, true));
+        assert!((motion.seconds() - 0.10).abs() < 1e-6);
+
+        // Pausing holds the clock still across long gaps.
+        for now in [60.65, 120.0, 300.0] {
+            motion.advance(now, Motion::is_moving(false, false));
+            assert!((motion.seconds() - 0.10).abs() < 1e-6);
+        }
+        // Resuming Play continues from the paused position without jumping.
+        motion.advance(300.2, Motion::is_moving(false, true));
+        assert!(
+            (motion.seconds() - 0.10).abs() < 1e-6,
+            "resuming play does not jump"
+        );
+        motion.advance(300.25, Motion::is_moving(false, true));
+        assert!((motion.seconds() - 0.15).abs() < 1e-6);
+
+        // Enabling Reduce motion while playing freezes motion too.
+        motion.advance(305.0, Motion::is_moving(true, true));
+        assert!((motion.seconds() - 0.15).abs() < 1e-6);
+        motion.advance(310.0, Motion::is_moving(false, true));
+        assert!((motion.seconds() - 0.15).abs() < 1e-6);
+        motion.advance(310.1, Motion::is_moving(false, true));
+        assert!((motion.seconds() - 0.25).abs() < 1e-6);
     }
 
     #[test]

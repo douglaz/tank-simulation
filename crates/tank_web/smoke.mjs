@@ -527,9 +527,11 @@ async function journey(width, height) {
     console.log(`${size}: browser journey passed with zero console errors`);
 }
 
-// With the browser asking for reduced motion the drawing holds still. It is
-// described for speech, changes after a day and after a water change, whose
-// cue the description names, and unticking Reduce motion animates it.
+// With the browser asking for reduced motion the drawing holds still while
+// paused and does not animate ambient motion while playing. It is described for
+// speech, changes after a day and after a water change, whose cue the
+// description names, stays still when Reduce motion is unticked while paused,
+// animates on Play, and freezes again on Pause.
 async function drawing(width, height) {
     const p = await openPage(width, height, "drawing-", { reduceMotion: true });
     const { size, mobile, short, page, screenshot, click, close } = p;
@@ -587,11 +589,88 @@ async function drawing(width, height) {
     assert(fresh, `${size}: the description does not show the water change`);
     await page("Runtime.evaluate", { expression: 'document.getElementById("tank-speech").click()' });
 
+    async function togglePlayback(tag, button, status) {
+        if (mobile) await click(await screenshot(`open-${tag}`, ["Tank controls"]), "Tank controls");
+        lines = await screenshot(`controls-${tag}`, [button]);
+        await click(lines, button);
+        if (!mobile) await page("Input.dispatchMouseEvent", { type: "mouseMoved", x: 5, y: height - 5 });
+        lines = await screenshot(`toggled-${tag}`, mobile ? [status, "Tank controls"] : [status]);
+        if (mobile) await click(lines, "Tank controls");
+        return screenshot(`view-${tag}`, ["Describe tank", "Reduce motion"]);
+    }
+
+    function clockOf(lines) {
+        const text = lines.flat().map((word) => word.text).join(" ");
+        const match = text.match(/Day\s*(\d+)\D*(\d{2}):?00/i);
+        return match && `${match[1]}:${match[2]}`;
+    }
+
+    // Capture two frames `waitMs` apart at the same simulated hour so any pixel
+    // delta comes solely from ambient animation rather than a simulation tick.
+    async function sameClockPair(label, waitMs = 200) {
+        const { result: canvasTop } = await page("Runtime.evaluate", {
+            expression: 'document.getElementById("tank-canvas").getBoundingClientRect().top',
+            returnByValue: true,
+        });
+        for (let attempt = 0; attempt < 12; attempt++) {
+            assert.deepEqual(errors, [], `${size} ${label}: browser errors`);
+            const started = Date.now();
+            const first = Buffer.from((await page("Page.captureScreenshot", { optimizeForSpeed: true })).data, "base64");
+            const rest = waitMs - (Date.now() - started);
+            if (rest > 0) await delay(rest);
+            const second = Buffer.from((await page("Page.captureScreenshot", { optimizeForSpeed: true })).data, "base64");
+            const firstLines = visibleText(first).filter(([word]) => word.y >= canvasTop.value * p.scale);
+            const secondLines = visibleText(second).filter(([word]) => word.y >= canvasTop.value * p.scale);
+            const t1 = clockOf(firstLines);
+            const t2 = clockOf(secondLines);
+            if (t1 && t1 === t2) {
+                await writeFile(join(screenshots, `${size}-drawing-${label}-a.png`), first);
+                await writeFile(join(screenshots, `${size}-drawing-${label}-b.png`), second);
+                return {
+                    clock: t1,
+                    a: drawingPixels({ png: first }, `${size} ${label} a`),
+                    b: drawingPixels({ png: second }, `${size} ${label} b`),
+                };
+            }
+            await delay(150);
+        }
+        assert.fail(`${size} ${label}: could not capture two frames at the same simulated hour`);
+    }
+
+    // Playing with Reduce motion still ticked advances simulation time without
+    // animating ambient motion between simulated ticks.
+    lines = await togglePlayback("reduced-play", "Play", "Pause");
+    const reducedPlay = await sameClockPair("reduced-playing", 300);
+    assert.notEqual(reducedPlay.clock, "1:01", `${size}: simulation did not advance on Play`);
+    assert.equal(difference(reducedPlay.a, reducedPlay.b, size), 0,
+        `${size}: ambient motion ran while playing with reduced motion`);
+    lines = await togglePlayback("reduced-pause", "Pause", "Paused");
+
+    // Unticking Reduce motion while paused keeps the drawing still.
     await click(lines, "Reduce motion");
-    const moving = drawingPixels(await screenshot("moving", ["Reduce motion"]), `${size} moving`);
-    await delay(300);
-    const moved = drawingPixels(await screenshot("moved", ["Reduce motion"]), `${size} moved`);
-    assert(difference(moving, moved, size) > 0, `${size}: the drawing did not animate`);
+    if (!mobile) await page("Input.dispatchMouseEvent", { type: "mouseMoved", x: 5, y: height - 5 });
+    const pausedBefore = drawingPixels(await screenshot("unreduced-paused", ["Reduce motion"]),
+        `${size} unreduced paused`);
+    await delay(400);
+    const pausedAfter = drawingPixels(await screenshot("unreduced-still", ["Reduce motion"]),
+        `${size} unreduced still`);
+    assert.equal(difference(pausedBefore, pausedAfter, size), 0,
+        `${size}: the drawing animated while paused`);
+
+    // Clicking Play with Reduce motion unticked animates the drawing.
+    lines = await togglePlayback("play", "Play", "Pause");
+    const playing = await sameClockPair("playing", 200);
+    assert(difference(playing.a, playing.b, size) > 0,
+        `${size}: the drawing did not animate while playing`);
+
+    // Clicking Pause freezes the animation again.
+    lines = await togglePlayback("pause", "Pause", "Paused");
+    const repausedBefore = drawingPixels(await screenshot("repaused", ["Reduce motion"]), `${size} repaused`);
+    await delay(400);
+    const repausedAfter = drawingPixels(await screenshot("repaused-still", ["Reduce motion"]),
+        `${size} repaused still`);
+    assert.equal(difference(repausedBefore, repausedAfter, size), 0,
+        `${size}: the drawing kept animating after Pause`);
     await close();
     console.log(`${size}: tank drawing passed`);
 }

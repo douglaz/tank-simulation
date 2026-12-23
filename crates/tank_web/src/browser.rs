@@ -601,6 +601,7 @@ impl eframe::App for BrowserApp {
                         if self.show_setup {
                             return;
                         }
+                        self.drawing.set_playing(self.playing);
                         match (visible_tab(self.tab), self.tank.as_ref().unwrap()) {
                             (Tab::Care, _) => self.care(ui, true),
                             (Tab::Readings, Session::Tank(tank)) => {
