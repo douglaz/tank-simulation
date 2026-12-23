@@ -76,7 +76,12 @@ fn exchange_state(alkalinity: f64, dic: f64, k_la: f64) -> TankState {
 /// species add up to DIC. At the pH 9 limit the solver projects them from
 /// alkalinity instead, which is more carbon than the water holds, so only
 /// their proportions apply. The two forms meet where the limit starts.
+/// Water without DIC holds no CO₂, and without alkalinity it has no species
+/// to take proportions of.
 fn molecular_co2(dic: f64, alkalinity: f64) -> f64 {
+    if dic <= 0.0 {
+        return 0.0;
+    }
     let eq = solve_carbonate_equilibrium(dic, alkalinity, TEMPERATURE_C, 1.0);
     dic * eq.co2_aq_mmol_per_l / (eq.co2_aq_mmol_per_l + eq.hco3_mmol_per_l + eq.co3_mmol_per_l)
 }
@@ -168,6 +173,25 @@ fn reference_uses_tracked_carbon_at_the_ph_limit() {
                  {actual} vs {expected}"
             );
         }
+    }
+}
+
+#[test]
+fn water_without_carbon_holds_no_molecular_co2() {
+    let k_la = 0.3;
+    let saturation = co2_sat_mg_c_per_l(TEMPERATURE_C);
+    for (dic, alkalinity) in [(0.0, 0.0), (0.0, 4.0)] {
+        assert_eq!(molecular_co2(dic, alkalinity), 0.0);
+        let mut state = exchange_state(alkalinity, dic, k_la);
+        step_hourly_chemistry_with_budget(&mut state, false);
+        let step = state.water.dissolved_inorganic_carbon_mg_c_total / state.water_volume_l();
+        // The engine also starts from zero CO₂, so its step sees the whole deficit.
+        assert!((step - k_la * saturation).abs() < 1e-12, "step {step}");
+        let reference = reference_exchange(alkalinity, dic, k_la, 0.0, REFERENCE_STEPS);
+        assert!(
+            reference > 0.0 && reference <= k_la * saturation,
+            "alkalinity {alkalinity}: reference {reference}"
+        );
     }
 }
 
