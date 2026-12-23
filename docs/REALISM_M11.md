@@ -4,9 +4,11 @@ The hourly CO₂ step is a capped Euler flux on molecular CO₂. This study
 compares it with exchange that resolves carbonate speciation throughout the
 hour. The resolved solution is more accurate at every transfer rate, but it
 moves a calibration reading from pass to marginal: VS08 week two TAN falls
-from 8.999 to 8.089 mg N/L, below the 8.7 pass edge. **The engine therefore
-keeps the capped Euler step.** Calibration bands, coefficients and the save
-format are unchanged.
+from 8.999 to 8.089 mg N/L, below the 8.7 pass edge. A
+[joint refit](#joint-refit-with-the-start-up-rates) of the nitrifier start-up
+rates restores that reading, but every refit exceeds the routine-care limit on
+the daily pH swing. **The engine therefore keeps the capped Euler step.**
+Calibration bands, coefficients and the save format are unchanged.
 
 ## Refined reference
 
@@ -23,6 +25,16 @@ than 10⁻⁸ mg C/L. Three cases, with and without a metabolic source, are also
 checked to 10⁻⁷ mg C/L against quadrature of the separated equation, which uses
 no time stepping. Without a source, the unbuffered exponential misses those
 values by 8–75%.
+
+**CO₂ at the pH 9 limit.** The solver stops at pH 9. There it projects the
+displayed species from alkalinity, which adds up to more carbon than the water
+holds. Gas exchange and producers instead use the pH 9 fraction of tracked DIC,
+0.21% at 25 °C, and the reference now does the same. This form is continuous
+where the limit starts, falls to zero with the carbon and cannot release carbon
+that is not there. The equation is then linear in DIC, so four more cases that
+stay at the limit or leave it during the hour are checked to 10⁻⁷ mg C/L
+against the exact exponential, continued by the same quadrature. At the limit
+the shipped step agrees with the reference within 0.2% up to 1/h.
 
 The table gives one hour of exchange at 25 °C with no metabolic source, in
 mg C/L.
@@ -57,17 +69,21 @@ buffered and unbuffered solutions separate as pH rises above 8.
 ## Trial integrator
 
 The trial replaced the Euler flux with eight Runge–Kutta steps per hour,
-with respiration and photosynthesis acting during the exchange. It matched
-the reference within 10⁻⁴ relative from 0.1 to 5/h, with no metabolic source and
-pH below the pH 9 clamp. Exchange left alkalinity exactly constant. The largest
-hourly budget residual in the experiment studies was 5.9 × 10⁻¹² mg.
+with respiration and photosynthesis acting during the exchange. Exchange left
+alkalinity exactly constant. The largest hourly budget residual in the
+experiment studies was 5.9 × 10⁻¹² mg.
 
-At the clamp the two use different CO₂ values. The trial takes the pH 9 CO₂
-fraction of tracked DIC, as the engine does for exchange. The reference takes
-the CO₂ implied by alkalinity. In a scan of one hour, also without a source
-(DIC 0.90–1.02 mol per equivalent of alkalinity, 0.1–5/h), the relative
-difference reached 3 × 10⁻³ when the hour crossed the clamp and 9 × 10⁻² when it
-stayed clamped.
+It matches the reference from 0.1 to 5/h, at the pH 9 limit as well as below it.
+In a scan of one hour without a source (DIC 0.90–1.02 mol per equivalent of
+alkalinity) the largest relative difference is 7 × 10⁻⁵ when pH stays below 9,
+1 × 10⁻⁴ when the hour crosses the limit and 9 × 10⁻¹² when it stays there. The
+first version of this study reported 3 × 10⁻³ and 9 × 10⁻² for the last two,
+because its reference took the CO₂ implied by alkalinity. The integrator was
+not at fault. With a source or sink, over twelve waters, the difference stays
+within 2 × 10⁻⁴ of the transfer plus 2 × 10⁻⁵ mg C/L.
+
+The integrator limits the transfer rate to 16/h. Only extreme saves get there.
+Without the limit, eight explicit steps overshoot equilibrium.
 
 The trial changed 37 of 59 numeric calibration readings and one rating.
 
@@ -187,14 +203,51 @@ after a disturbance. Over all ten configurations its pH runs up to 0.27 too
 high and its molecular CO₂ up to 0.39 mg C/L too low. The readings mostly
 converge within a day.
 
+## Joint refit with the start-up rates
+
+The trial was run with 324 combinations of nitrifier rates under a
+[protocol fixed beforehand](experiments/nitrogen-startup-evaluation.md#2026-12-23-joint-recalibration-protocol).
+The [diagnosis](NITROGEN_STARTUP.md#result-no-admissible-rates) has the full
+result.
+
+- **VS08 can be restored.** 187 combinations keep every calibration rating, and
+  week two TAN then passes for the calibration seed and 40 more. The best
+  scoring one reads 11.05 mg N/L (10.95–11.12 over all 41).
+- **The daily pH swing cannot.** Routine care requires it to stay below 1.2.
+  In the nano tank stocked on day 60 it reaches 1.215–1.232 in all 324
+  combinations.
+
+| Stocked nano tank, 180 days | Seed 42 | Seed 7 | Seed 1001 |
+|---|---:|---:|---:|
+| Largest daily swing, capped Euler | 1.176 | 1.175 | 1.167 |
+| Largest daily swing, trial with current rates | 1.227 | 1.217 | 1.216 |
+| Lowest pH that day, capped Euler / trial | 7.609 / 7.558 | 7.607 / 7.572 | 7.617 / 7.573 |
+| Highest pH that day, capped Euler / trial | 8.784 / 8.786 | 8.782 / 8.790 | 8.784 / 8.790 |
+| Days at or above 1.2, trial | 15 | 9 | 11 |
+
+The daytime peak hardly moves. At night the Euler step removes respired CO₂ too
+fast, and accurate exchange keeps more of it, so the pH minimum is lower. With 64
+exchange steps per hour instead of eight the swing changes by less than 10⁻⁷, so
+it is not a step-size error. The first version of this study missed the
+conflict because it ran the trial only against the calibration report and the
+core tests.
+
 ## What would unblock the change
 
-Adopting the resolved exchange needs one of these decisions, recorded with
-`tanksim-sc5l`:
+Nitrifier rates cannot settle this. Adopting the resolved exchange needs a
+decision about the 1.2 limit, recorded with `tanksim-sc5l`:
 
-- accept a marginal VS08 week two TAN as the more accurate reading, or
-- refit the nitrifier start-up rates together with the exchange, against
-  measured cycling data rather than the VS08 band.
+- **Review the limit.** It is a heuristic from the routine-care calibration, set
+  against the capped Euler step. The VS03 band allows swings of 0.2–2.0. A new
+  value needs its own evidence, not the 1.23 found here.
+- **Keep it.** Then the swing has to come down through nighttime respiration,
+  daytime carbon uptake or the passive transfer rate, each with independent
+  evidence.
+
+With the limit set aside, 105 combinations pass everything else in routine care.
+The best scoring one is an AOB maximum of 300 mg N/g/h, an AOB yield of 0.00014 g/mg N
+and a nitrite K of 0.35 mg N/L. It has not been run on the held-out aquarium,
+so that test is still available.
 
 ## Evidence
 

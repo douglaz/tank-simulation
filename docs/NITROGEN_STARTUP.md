@@ -141,7 +141,7 @@ numeric detection limits. The present data cannot distinguish a small
 inoculum from a delay in colonization or infer the plant sink from the
 fish count.
 
-## Joint recalibration with buffered CO₂ exchange
+## Joint recalibration
 
 [Buffered CO₂ exchange](REALISM_M11.md) keeps more CO₂ in the water,
 lowers pH and speeds up nitrifier growth. The start-up rates were set
@@ -166,6 +166,49 @@ measured, and in exponential growth a different inoculum looks the same as a
 delay, so it cannot be separated from the growth rate here. The comammox
 fraction keeps its value because that guild grows too slowly to shape the
 first weeks. No lag timer is added.
+
+### Result: no admissible rates
+
+**The stock rates and the capped Euler exchange stay.** No grid point passes
+routine care with buffered exchange, so none was selected and aquarium 3 was not
+run. Lower scores are better.
+
+| AOB maximum | AOB yield | Keep all ratings, VS08 passes 41 seeds | Best score | VS08 week two TAN | Nano daily pH swing |
+|---:|---:|---:|---:|---:|---:|
+| 200 | 0.00012 | 20 of 27 | 0.55738 | 17.45–17.65 | 1.215–1.217 |
+| 200 | 0.00014 | 20 of 27 | 0.55420 | 17.28–17.48 | 1.220–1.229 |
+| 200 | 0.00016 | 20 of 27 | 0.54451 | 16.92–17.13 | 1.229–1.231 |
+| 200 | 0.00018 | 20 of 27 | 0.52804 | 16.16–16.36 | 1.230–1.232 |
+| 250 | 0.00012 | 21 of 27 | 0.49918 | 17.01–17.22 | 1.228–1.229 |
+| 250 | 0.00014 | 21 of 27 | 0.47722 | 16.10–16.31 | 1.229–1.231 |
+| 250 | 0.00016 | 21 of 27 | 0.44907 | 13.78–13.97 | 1.225–1.232 |
+| 250 | 0.00018 | 0 of 27 | 0.42240 | 7.99–8.15 | 1.227–1.229 |
+| 300 | 0.00012 | 22 of 27 | 0.42361 | 15.43–15.63 | 1.223–1.232 |
+| **300** | **0.00014** | **22 of 27** | **0.39198** | **10.95–11.12** | **1.225–1.228** |
+| 300 | 0.00016 | 0 of 27 | 0.36068 | 0.64–0.70 | 1.227–1.230 |
+| 300 | 0.00018 | 0 of 27 | 0.32478 | 0.11–0.14 | 1.229–1.231 |
+
+The score is the mean over aquaria 1 and 2 and comes from the best of the
+counted NOB settings, or of all 27 where none counts. The ranges cover all 27
+settings, and for TAN all 41 seeds. The pass edge for TAN is 8.7 mg N/L and the
+routine-care limit on the swing is 1.2.
+
+- **Aquaria 1 and 2 pull against VS08.** They favor fast ammonia oxidation, and
+  the two fastest settings collapse TAN before week two. A higher AOB maximum
+  with the measured, lower yield meets both. The best counted point scores
+  0.39198 against 0.43275 for the stock engine, with an NOB maximum of 70 mg N/g/h,
+  an NOB yield of 0.00015 g/mg N and a nitrite K of 0.35 mg N/L.
+- **The pH swing does not depend on these rates.** It varies by 0.017 over the
+  whole grid and comes from the exchange. See the
+  [CO₂ study](REALISM_M11.md#joint-refit-with-the-start-up-rates).
+- **Other care limits also bind.** Of the 187 points, 82 keep alive the colony
+  that is stocked early with heavy feeding, which routine care expects to die.
+  The other 105 fail only on the pH swing. The best counted point is one of them.
+
+Trading score for swing gains little. Among the 187 points the swing falls
+only from 1.226 to 1.215 while the score rises from 0.39198 to 0.55738. The best
+point has the highest AOB maximum in the grid, so the data do not bound that rate
+from above.
 
 4. R. Blackburne, V. M. Vadivelu, Z. Yuan and J. Keller (2007).
    [Determination of growth rate and yield of nitrifying bacteria by

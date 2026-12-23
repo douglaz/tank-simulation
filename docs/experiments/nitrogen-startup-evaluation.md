@@ -75,7 +75,7 @@ are unchanged. No new selection or fitting was performed.
 This protocol refits the start-up rates together with buffered CO₂
 exchange. It was fixed before any grid point ran on that engine. The
 split, sampling, feed proxy and score above are unchanged. The bounds
-and their sources are in the [diagnosis](../NITROGEN_STARTUP.md#joint-recalibration-with-buffered-co-exchange).
+and their sources are in the [diagnosis](../NITROGEN_STARTUP.md#joint-recalibration).
 
 **Grid.** The full product of these values, in this order, 324 points.
 
@@ -108,3 +108,15 @@ it if the aquarium 3 score, the absolute TAN peak timing error and the
 maximum predicted nitrite in weeks 1–6 are each no higher than with the
 previous engine. Otherwise keep the previous engine and rates and report
 the trade-off. Aquarium 3 selects nothing.
+
+### Outcome
+
+All 324 points ran. Filters 1 and 2 admit 187 and filter 3 admits none, so
+nothing was selected, aquarium 3 was not run and the previous engine and rates
+stay. The [result](../NITROGEN_STARTUP.md#result-no-admissible-rates) gives the
+frontier.
+
+One clarification to filter 3: the suite also compares calibration values with
+an exact recording of the engine. Any engine change has to replace that
+recording, so it was not counted as a failure. For the best scoring point it and
+the routine-care pH swing were the only failures in the whole suite.

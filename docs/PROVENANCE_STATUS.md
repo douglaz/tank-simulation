@@ -303,10 +303,11 @@ A second grid varies the AOB and NOB maximum rates and yields and the NOB
 nitrite K together with buffered CO₂ exchange. Its AOB yields follow the
 0.14 ± 0.02 g VSS/g N measured by
 [Blackburne et al. (2007)](https://doi.org/10.2175/106143007X212139) in an
-enriched *Nitrosomonas* culture. The [diagnosis](NITROGEN_STARTUP.md#joint-recalibration-with-buffered-co-exchange)
+enriched *Nitrosomonas* culture. The [diagnosis](NITROGEN_STARTUP.md#joint-recalibration)
 lists every bound with its source, and the
 [protocol](experiments/nitrogen-startup-evaluation.md#2026-12-23-joint-recalibration-protocol)
-fixes the selection rule.
+fixes the selection rule. No grid point passed routine care with that exchange,
+so the shipped values above are unchanged.
 
 ## M9 deferred biological mechanisms
 
