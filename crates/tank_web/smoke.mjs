@@ -602,9 +602,8 @@ async function journey(width, height) {
     const queued = await screenshot("queued", ["Feed queued for the next hour", "History"], short ? -1 : 0);
     if (short) await click(queued, "Dismiss");
     await click(queued, "History");
-    // OCR can split the heading over a long desktop chart, but reads its legend.
-    const firstChart = short ? "Nitrate" : mobile ? "Nitrogen" : "TAN";
-    const history = await screenshot("history", [firstChart, mobile ? "More" : "Download JSON"]);
+    // OCR reads the chart's legend more reliably than its heading.
+    const history = await screenshot("history", ["Nitrite", mobile ? "More" : "Download JSON"]);
     assert.equal(Boolean(find(history, "Queue action")), !mobile, `${size}: misplaced care controls`);
     let saveControls = history;
     if (mobile) {
@@ -657,7 +656,7 @@ async function journey(width, height) {
         assert(!find(tabs, "Dismiss"), `${size}: message stayed visible after dismissal`);
         await click(tabs, "History");
         // History keeps its earlier scroll offset, so scroll up to its top first.
-        const top = await screenshot("history-after-error", ["More", "Nitrogen"], -1);
+        const top = await screenshot("history-after-error", ["More", "Nitrite"], -1);
         assert(!find(top, "+1 day"), `${size}: controls stayed open after switching tabs`);
         await screenshot("history-after-error-scroll", ["Shrimp"], 1);
     }
@@ -839,7 +838,7 @@ async function addWeeklyWaterChange({ size, mobile, screenshot, click, key, page
 // Hide TAN in the single tank; a comparison forked from it must show side A's TAN.
 async function hideTan({ screenshot, click }) {
     await click(await screenshot("solo-overview", ["History"]), "History");
-    await click(await screenshot("solo-history", ["Nitrogen", "TAN"]), "TAN");
+    await click(await screenshot("solo-history", ["Nitrite", "TAN"]), "TAN");
 }
 
 async function comparison(width, height) {
@@ -904,7 +903,7 @@ async function comparison(width, height) {
     const changed = near(lines, "Water changed", width < 440 ? 3.5 : 0.6);
     assert.match(changed, /\+ ?\d/, `${size}: summary shows no water change difference: ${changed}`);
     await click(lines, "History");
-    lines = await screenshot("history", ["Side B is dashed", "Nitrogen"]);
+    lines = await screenshot("history", ["Side B is dashed", "Nitrite"]);
     if (!mobile) {
         // Clicking a legend entry speaks its state before the click toggles it.
         await p.page("Runtime.evaluate", { expression: `
