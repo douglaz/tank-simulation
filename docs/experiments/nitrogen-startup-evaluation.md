@@ -198,9 +198,9 @@ committed. Before that run the point passed all three filters: 6 pass,
 
 | Criterion | Previous engine | Selected point | Met |
 |---|---:|---:|---|
-| Scaled score | 1.32199 | **1.36948** | **no** |
-| TAN peak timing error, h | −336 | −336 | yes, equal |
-| Maximum predicted nitrite, weeks 1–6, mg N/L | 3.359 | 2.521 | yes |
+| Scaled score | 1.321993 | **1.369477** | **no** |
+| Absolute TAN peak timing error, h (signed −336 h) | 336 | 336 | yes, equal |
+| Maximum predicted nitrite, weeks 1–6, mg N/L | 3.358670 | 2.521008 | yes |
 
 **The score is higher, so the previous engine and rates stay.** No second point
 was tried. Routine care also keeps its 1.2 limit, because the shipped engine
