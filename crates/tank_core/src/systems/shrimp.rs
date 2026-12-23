@@ -159,21 +159,24 @@ pub fn compute_osmotic_shock(
     acclimated_tds_mg_per_l: f64,
     params: &ShrimpRuntimeParams,
 ) -> (f64, f64, f64) {
-    let gh_denom = params
-        .osmotic_shock_gh_scale_d
-        .max(OSMOTIC_RELATIVE_SCALE_FLOOR * acclimated_gh_d)
-        .max(0.01);
-    let kh_denom = params
-        .osmotic_shock_kh_scale_d
-        .max(OSMOTIC_RELATIVE_SCALE_FLOOR * acclimated_kh_d)
-        .max(0.01);
-    let tds_denom = params
-        .osmotic_shock_tds_scale_mg_per_l
-        .max(OSMOTIC_RELATIVE_SCALE_FLOOR * acclimated_tds_mg_per_l)
-        .max(1.0);
-    let gh_term = (gh_d - acclimated_gh_d).abs() / gh_denom;
-    let kh_term = (kh_d - acclimated_kh_d).abs() / kh_denom;
-    let tds_term = (tds_mg_per_l - acclimated_tds_mg_per_l).abs() / tds_denom;
+    let mismatch = |current: f64, acclimated: f64, scale: f64| {
+        (current - acclimated).abs() / scale.max(OSMOTIC_RELATIVE_SCALE_FLOOR * acclimated)
+    };
+    let gh_term = mismatch(
+        gh_d,
+        acclimated_gh_d,
+        params.osmotic_shock_gh_scale_d.max(0.01),
+    );
+    let kh_term = mismatch(
+        kh_d,
+        acclimated_kh_d,
+        params.osmotic_shock_kh_scale_d.max(0.01),
+    );
+    let tds_term = mismatch(
+        tds_mg_per_l,
+        acclimated_tds_mg_per_l,
+        params.osmotic_shock_tds_scale_mg_per_l.max(1.0),
+    );
     let raw_mismatch = gh_term.max(kh_term).max(tds_term).max(0.0);
     let deadband = params.osmotic_shock_deadband.clamp(0.0, 0.95);
     let excess = (raw_mismatch - deadband).max(0.0);
@@ -203,9 +206,7 @@ pub fn step_hourly_shrimp_stress(state: &mut TankState) {
     let nitrite_mg_l = chemistry.nitrite_mg_n_per_l();
     let chloride_mg_l = chemistry.chloride_mg_per_l();
     let do_mg_l = chemistry.do_mg_per_l();
-    let gh_d = chemistry.gh_d();
-    let kh_d = chemistry.kh_d();
-    let tds_mg_per_l = state.water.osmotic_tds_mg_per_l(volume_l);
+    let (gh_d, kh_d, tds_mg_per_l) = state.water.osmotic_ionic_baselines(volume_l);
     let temp = state.water.temperature_c;
 
     // NH3 stress (stronger than TAN alone once unionized ammonia clears the
@@ -262,10 +263,10 @@ pub fn step_hourly_shrimp_stress(state: &mut TankState) {
     }
     let tau_hours = params.osmotic_acclimation_tau_days.max(0.1) * 24.0;
     let relax_alpha = -(-1.0 / tau_hours).exp_m1();
-    state.animal.acclimated_gh_d += relax_alpha * (gh_d - state.animal.acclimated_gh_d);
-    state.animal.acclimated_kh_d += relax_alpha * (kh_d - state.animal.acclimated_kh_d);
-    state.animal.acclimated_tds_mg_per_l +=
-        relax_alpha * (tds_mg_per_l - state.animal.acclimated_tds_mg_per_l);
+    let relax = |baseline: &mut f64, target: f64| *baseline += relax_alpha * (target - *baseline);
+    relax(&mut state.animal.acclimated_gh_d, gh_d);
+    relax(&mut state.animal.acclimated_kh_d, kh_d);
+    relax(&mut state.animal.acclimated_tds_mg_per_l, tds_mg_per_l);
 }
 
 // ── Daily ───────────────────────────────────────────────────────────────────

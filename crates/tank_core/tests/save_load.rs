@@ -1141,6 +1141,51 @@ fn stocked_schema_19_save_resumes_without_osmotic_stress() -> Result<(), SimErro
 }
 
 #[test]
+fn schema_19_tiny_volume_clamps_migrated_ionic_baselines() -> Result<(), SimError> {
+    let mut old: serde_json::Value =
+        serde_json::from_str(include_str!("fixtures/schema19.json")).unwrap();
+    let state = &mut old["state"];
+    state["geometry"]["length_cm"] = 5e-13.into();
+    state["geometry"]["width_cm"] = 1.0.into();
+    state["geometry"]["fill_height_cm"] = 1.0.into();
+    state["substrate_layers"] = serde_json::json!([]);
+    state["water"]["alkalinity_meq_total"] = 1e13.into();
+    let engine = SaveFile::load_engine_json(&old.to_string())?;
+    let state = engine.full_state();
+    let volume = state.water_volume_l();
+    assert_eq!(state.animal.acclimated_gh_d, state.water.gh_d(volume));
+    assert_eq!(state.animal.acclimated_kh_d, state.water.kh_d(volume));
+    assert_eq!(
+        state.animal.acclimated_tds_mg_per_l,
+        state.water.osmotic_tds_mg_per_l(volume)
+    );
+    let mut state = state.clone();
+
+    // Migration must reach the pre-existing carbonate admission check.
+    // This water projects to more bicarbonate than the save format can hold.
+    old["state"]["water"]["alkalinity_meq_total"] = 1e15.into();
+    let error = SaveFile::load_engine_json(&old.to_string()).err().unwrap();
+    assert!(matches!(
+        error,
+        SimError::InvariantViolation {
+            field: "water.bicarbonate_mg_total",
+            value,
+        } if value > 1e15
+    ));
+
+    state.water.alkalinity_meq_total = 1e15;
+    assert!(state.water.osmotic_tds_mg_per_l(volume) > 1e32);
+    state.animal.adult.count = 0;
+    tank_core::systems::shrimp::step_hourly_shrimp_stress(&mut state);
+    assert_eq!(state.animal.acclimated_tds_mg_per_l, 1e32);
+    state.animal.adult.count = 1;
+    tank_core::systems::shrimp::step_hourly_shrimp_stress(&mut state);
+    assert_eq!(state.animal.acclimated_tds_mg_per_l, 1e32);
+    assert_eq!(state.animal.osmotic_stress_index, 0.0);
+    Ok(())
+}
+
+#[test]
 fn m9_fields_share_save_and_hourly_bounds() {
     let valid = SaveFile::from_engine(&Engine::new(SimSeed(42))).unwrap();
     let serialized = serde_json::to_value(&valid).unwrap();

@@ -138,9 +138,10 @@ linear sorption-desorption equilibria with overlying pore/column water [10].
 `SubstrateLayerState` now carries a finite, conserved nitrogen pool
 `exchangeable_ammonia_mg_n_total` (included in `nitrogen_budget_components`,
 bringing the nitrogen ledger to 21 components). The shipped `active_planted`
-preset initializes `exchangeable_ammonia_mg_n_total = 30.0 mg N` (heuristic,
-bounds `[0, 120]`), while `inert_sand`, `inert_gravel`, and `coarse_porous`
-start at `0.0 mg N`.
+preset initializes `exchangeable_ammonia_mg_n_total` to `30.0 mg N` at
+`size_scale = 1` (heuristic preset bounds `[0, 120]`). Startup scales that
+charge by the substrate footprint (`size_scale²`). Fresh `inert_sand`,
+`inert_gravel`, and `coarse_porous` start at `0.0 mg N`.
 
 Each hour (`systems/substrate.rs::step_substrate_cec_exchange`, executed prior
 to `step_nitrogen_cycle_with_substeps` so the formally proved nitrogen substep
@@ -271,8 +272,8 @@ Shipped reports regenerated after M9 (paired-seed explanations):
 - sets `exchangeable_ammonia_mg_n_total = 0.0` on existing substrate layers so
   established tanks do not suffer an artificial fresh-aquasoil ammonia spike;
 - initializes `animal.acclimated_{gh_d, kh_d, tds_mg_per_l}` from the loaded
-  tank's water and geometry with zero accumulated osmotic stress so migrated
-  shrimp experience no spurious osmotic shock on load;
+  tank's water and geometry with zero accumulated osmotic stress. This
+  initialization and hourly acclimation use the same `[0, 1e32]` bounds;
 - enforces identical finite/range bounds at import, export, and hourly commit.
 
 ## 7. Primary evidence

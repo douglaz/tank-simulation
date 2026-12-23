@@ -123,8 +123,7 @@ pub fn step_substrate_cec_exchange(state: &mut TankState) -> SubstrateCecExchang
     let alpha = (-(-rate).exp_m1()).clamp(0.0, 1.0);
     let max_mass_mg = *crate::bounds::MASS_MG.end();
 
-    let mut net_desorbed_mg_n = 0.0;
-    let mut alkalinity_delta_meq = 0.0;
+    let mut output = SubstrateCecExchangeOutput::default();
 
     for layer in &mut state.substrate_layers {
         // Inert mineral substrates (quartz sand, river gravel) do not provide
@@ -175,14 +174,11 @@ pub fn step_substrate_cec_exchange(state: &mut TankState) -> SubstrateCecExchang
         layer.exchangeable_ammonia_mg_n_total = new_q;
         state.water.ammonia_total_mg_n_total = new_w;
         state.water.alkalinity_meq_total = new_alk;
-        net_desorbed_mg_n += delta;
-        alkalinity_delta_meq += d_alk;
+        output.net_desorbed_mg_n += delta;
+        output.alkalinity_delta_meq += d_alk;
     }
 
-    SubstrateCecExchangeOutput {
-        net_desorbed_mg_n,
-        alkalinity_delta_meq,
-    }
+    output
 }
 
 // Preserve the usual rounding of well-resolved fluxes. Use whole steps

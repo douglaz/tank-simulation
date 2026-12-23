@@ -1324,9 +1324,11 @@ impl AnimalState {
     /// Sync shrimp ionic acclimation baselines to the supplied water state and
     /// clear acute osmotic shock accumulators.
     pub fn seed_acclimation_from_water(&mut self, water: &super::WaterState, volume_l: f64) {
-        self.acclimated_gh_d = water.gh_d(volume_l);
-        self.acclimated_kh_d = water.kh_d(volume_l);
-        self.acclimated_tds_mg_per_l = water.osmotic_tds_mg_per_l(volume_l);
+        (
+            self.acclimated_gh_d,
+            self.acclimated_kh_d,
+            self.acclimated_tds_mg_per_l,
+        ) = water.osmotic_ionic_baselines(volume_l);
         self.osmotic_stress_index = 0.0;
         self.hourly_osmotic_stress_accum = 0.0;
     }

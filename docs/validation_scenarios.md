@@ -446,7 +446,8 @@ still carry `heuristic` confidence.
 
 Both arms start with identical water after substrate displacement. The
 planted arm uses a 10 cm bed with porosity 0.32 and starts at a denitrifier
-activity index of 1.0. The bare arm starts at 0.0. Cumulative N₂ export checks
+activity index of 1.0. The bare arm starts at 0.0. The mature bed starts with
+a fixed 30 mg N exchangeable ammonium inventory. Cumulative N₂ export checks
 whether denitrification accompanies the nitrate gap.
 
 | Metric | Direct probe | Calibration report |

@@ -233,6 +233,22 @@ impl WaterState {
         self.tds_mg_per_l_with_bicarbonate_total(volume_l, alk_equiv_bicarb_mg_total)
     }
 
+    /// Ionic concentrations as represented by the bounded acclimation state.
+    pub(crate) fn osmotic_ionic_baselines(&self, volume_l: f64) -> (f64, f64, f64) {
+        let sanitize = |value: f64| {
+            if value.is_finite() {
+                value.clamp(0.0, crate::bounds::MAX_ACCLIMATED_IONIC_BASELINE)
+            } else {
+                0.0
+            }
+        };
+        (
+            sanitize(self.gh_d(volume_l)),
+            sanitize(self.kh_d(volume_l)),
+            sanitize(self.osmotic_tds_mg_per_l(volume_l)),
+        )
+    }
+
     pub fn conductivity_us_cm(&self, volume_l: f64) -> f64 {
         self.estimated_dissolved_solids(volume_l).conductivity_us_cm
     }

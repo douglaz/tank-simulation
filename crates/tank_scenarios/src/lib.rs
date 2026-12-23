@@ -346,6 +346,7 @@ pub fn seeded_state_with_full_overrides(
         for layer in &mut state.substrate_layers {
             layer.nutrient_store_mg_n_total *= area_scale;
             layer.nutrient_store_mg_p_total *= area_scale;
+            layer.exchangeable_ammonia_mg_n_total *= area_scale;
         }
     }
 
@@ -1053,6 +1054,27 @@ fn cycling_base_state(seed: SimSeed) -> TankState {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn exchangeable_ammonia_scales_with_substrate_footprint() {
+        for (size_scale, expected_mg_n) in [(1.0, 30.0), (2.0, 120.0)] {
+            let state = super::seeded_state_with_overrides(
+                SimSeed(42),
+                "medium_planted",
+                super::ScenarioGeometryOverrides {
+                    size_scale,
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+            let charge: f64 = state
+                .substrate_layers
+                .iter()
+                .map(|layer| layer.exchangeable_ammonia_mg_n_total)
+                .sum();
+            assert_eq!(charge, expected_mg_n, "size_scale={size_scale}");
+        }
+    }
+
     #[test]
     fn process_defaults_match_packaged_values() {
         let pack = tank_data::load_process_params("default").unwrap();

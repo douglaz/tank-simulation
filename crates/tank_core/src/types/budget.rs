@@ -1015,13 +1015,11 @@ fn gross_element_budget<const N: usize>(
 
 // Keep the absolute guard for ordinary tanks. At large inventories, allow
 // for rounding when comparing sums of up to 21 pools with summed transfers.
-fn budget_tolerance_mg(scale_mg: f64) -> f64 {
-    1e-6_f64.max(scale_mg.abs() * (16.0 * f64::EPSILON))
-}
-
 impl BudgetTotals {
     pub(crate) fn tolerances(self, after: Self) -> Self {
-        let tolerance = |a: f64, b: f64| budget_tolerance_mg(a.abs().max(b.abs()));
+        let tolerance = |before: f64, after: f64| {
+            1e-6_f64.max(before.abs().max(after.abs()) * (16.0 * f64::EPSILON))
+        };
         Self {
             nitrogen_mg: tolerance(self.nitrogen_mg, after.nitrogen_mg),
             carbon_mg: tolerance(self.carbon_mg, after.carbon_mg),
@@ -1054,9 +1052,9 @@ mod tests {
         // A large inventory may relax only its own element's tolerance.
         let before = BudgetTotals {
             nitrogen_mg: 1e15,
+            phosphorus_mg: 1e7,
             ..BudgetTotals::default()
         };
-        assert_eq!(super::budget_tolerance_mg(1e7), 1e-6);
         assert!(delta_net_matches_totals(
             BudgetDelta::default(),
             before,

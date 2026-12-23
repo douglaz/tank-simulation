@@ -25,7 +25,7 @@ use crate::types::{plant_carbon_mg, PlantGuild, TankState, PLANT_N_MG_PER_G_BIOM
 ///   - Substrate Ks:    mg nutrient / m²  (areal density)
 pub fn step_daily_plants(state: &mut TankState) {
     let mut carbon_budget = tracked_carbon_pools_mg_c(state);
-    step_plants(state, 1.0, 1.0, &mut carbon_budget);
+    step_plants(state, 1.0, 1.0, carbon_budget, &mut carbon_budget);
 }
 
 /// pH above which active bicarbonate uptake begins tapering due to rising
@@ -57,7 +57,19 @@ pub(crate) fn step_hourly_plants(
         return;
     }
     let lit_share = super::light::daily_light_share(state, light_fraction);
-    step_plants(state, lit_share, f64::from(u8::from(daily)), carbon_budget);
+    // Dark-hour turnover still uses ambient carbon for plant health.
+    let initial_carbon = if light_fraction > 0.0 {
+        *carbon_budget
+    } else {
+        tracked_carbon_pools_mg_c(state)
+    };
+    step_plants(
+        state,
+        lit_share,
+        f64::from(u8::from(daily)),
+        initial_carbon,
+        carbon_budget,
+    );
 }
 
 /// Effective inorganic carbon concentration (mg C/L) accessible to a plant
@@ -87,14 +99,14 @@ fn step_plants(
     state: &mut TankState,
     lit_share: f64,
     day_share: f64,
+    initial_carbon: ProducerCarbonBudget,
     carbon_budget: &mut ProducerCarbonBudget,
 ) {
     let volume_l = state.water_volume_l();
-    let tracked_carbon = tracked_carbon_pools_mg_c(state);
     let (co2_aq_mg_c_per_l, hco3_mg_c_per_l) = if volume_l > f64::EPSILON {
         (
-            tracked_carbon.co2_aq_mg_c / volume_l,
-            tracked_carbon.hco3_mg_c / volume_l,
+            initial_carbon.co2_aq_mg_c / volume_l,
+            initial_carbon.hco3_mg_c / volume_l,
         )
     } else {
         (0.0, 0.0)
@@ -126,7 +138,7 @@ fn step_plants(
         let health_index = state.plant_guilds[index].health_index;
         let habitat_index = habitat_factor(state, guild);
         let bicarb_eff = guild_bicarbonate_efficiency(state, guild)
-            * bicarbonate_ph_taper(tracked_carbon.equilibrium_ph);
+            * bicarbonate_ph_taper(initial_carbon.equilibrium_ph);
         let effective_c_mg_c_per_l =
             effective_plant_carbon_mg_c_per_l(co2_aq_mg_c_per_l, hco3_mg_c_per_l, bicarb_eff);
         let f_c = half_saturation(effective_c_mg_c_per_l, ks_c_per_l);
@@ -276,7 +288,6 @@ fn step_plants(
         state.plant_guilds[index].health_index = new_health.clamp(0.0, 1.0);
     }
 
-    let volume_l = state.water_volume_l();
     resolve_carbonate_state(&mut state.water, volume_l);
 }
 
@@ -547,7 +558,14 @@ mod tests {
 
         // DIC gives positive potential growth, but the shared hourly carbon
         // supply has already been spent on other producers.
-        step_plants(&mut state, 1.0, 0.0, &mut ProducerCarbonBudget::default());
+        let initial_carbon = tracked_carbon_pools_mg_c(&state);
+        step_plants(
+            &mut state,
+            1.0,
+            0.0,
+            initial_carbon,
+            &mut ProducerCarbonBudget::default(),
+        );
 
         assert!((state.water.phosphate_mg_p_total - before_water).abs() < 1e-12);
         for (after, before) in state.substrate_layers.iter().zip(before_layers) {

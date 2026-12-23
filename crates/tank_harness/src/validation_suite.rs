@@ -1335,6 +1335,10 @@ fn vs07_arms(seed: SimSeed) -> Result<(HarnessRun, HarnessRun), Box<dyn Error>> 
         layer.nutrient_store_mg_p_total = 0.0;
     }
 
+    // Keep the mature-bed fixture at its calibrated inventory, independent
+    // of the footprint-scaled charge applied to a fresh substrate preset.
+    planted_state.substrate_layers[0].exchangeable_ammonia_mg_n_total = 30.0;
+
     let vol = planted_state.water_volume_l();
     let water_depth_cm = planted_state.water_depth_above_substrate_cm();
     let source = &planted_state.source_water_catalog["hard_shrimp"];

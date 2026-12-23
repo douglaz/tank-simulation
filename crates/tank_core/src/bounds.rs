@@ -10,6 +10,7 @@ use crate::{
 const FRACTION: RangeInclusive<f64> = 0.0..=1.0;
 pub(crate) const MAX_HOURLY_HEAT_STRESS: f64 = 100.0;
 pub(crate) const MASS_MG: RangeInclusive<f64> = 0.0..=1.0e15;
+pub(crate) const MAX_ACCLIMATED_IONIC_BASELINE: f64 = 1.0e32;
 const BIOMASS_G: RangeInclusive<f64> = 0.0..=MAX_ORGANIC_GRAMS;
 const DIMENSION_CM: RangeInclusive<f64> = f64::from_bits(1)..=10_000.0;
 const TEMPERATURE_C: RangeInclusive<f64> = f64::from_bits(1)..=100.0_f64.next_down();
@@ -283,17 +284,17 @@ pub(crate) fn validate_state_bounds(state: &TankState) -> Result<(), SimError> {
         (
             "animal.acclimated_gh_d",
             animal.acclimated_gh_d,
-            0.0..=1.0e32,
+            0.0..=MAX_ACCLIMATED_IONIC_BASELINE,
         ),
         (
             "animal.acclimated_kh_d",
             animal.acclimated_kh_d,
-            0.0..=1.0e32,
+            0.0..=MAX_ACCLIMATED_IONIC_BASELINE,
         ),
         (
             "animal.acclimated_tds_mg_per_l",
             animal.acclimated_tds_mg_per_l,
-            0.0..=1.0e32,
+            0.0..=MAX_ACCLIMATED_IONIC_BASELINE,
         ),
         (
             "stability_tracker.prev_temp_c",
