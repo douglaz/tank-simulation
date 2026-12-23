@@ -788,7 +788,8 @@ async function drawing(width, height) {
         ["25% water change", "Day 2 01:00", "Day 2 02:00", "Fresh water swirling in.", 0.002, 0.25, 0.5],
     ]) {
         const before = start === "Day 1 00:00" ? day : await step("+1 day", start);
-        await tap(button, `cue-${normalize(button)}`, ["queued for the next hour"]);
+        // "hour" wraps to a second line on the narrowest phone.
+        await tap(button, `cue-${normalize(button)}`, ["queued for the next"]);
         const changed = strongChange(before, await step("+1 hour", end), size);
         assert(changed.share > least && changed.x > left && changed.x < right,
             `${size}: ${button} alone drew no cue: ${JSON.stringify(changed)}`);
