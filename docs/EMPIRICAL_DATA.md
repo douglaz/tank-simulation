@@ -30,8 +30,10 @@ errors. The sampled TAN peak stayed 336 hours early and all
 three numeric MAEs increased. The held-out score rose from 1.32199 to
 1.43392. **The stock rates remain unchanged.**
 
-A second fit on aquaria 1 and 2 combined these rates with buffered CO₂
-exchange. Its best score was 0.39198, but
+A second fit on aquaria 1 and 2 varied nitrifier rates jointly with buffered CO₂
+exchange. The full 324-point grid reached 0.32478 at a point that failed the
+calibration and 41-seed VS08 filters; among the 187 points passing those two
+filters, the best score was 0.39198, but
 [no candidate passed routine care](NITROGEN_STARTUP.md#result-no-admissible-rates).
 Aquarium 3 was not run again, so the errors above still describe the engine.
 

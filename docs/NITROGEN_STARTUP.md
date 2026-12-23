@@ -200,8 +200,9 @@ a row can belong to different points, so this table is an overview, not the
   with the measured, lower yield meets both. The best counted point scores
   0.39198 against 0.43275 for the stock engine, with an NOB maximum of 70 mg N/g/h,
   an NOB yield of 0.00015 g/mg N and a nitrite K of 0.35 mg N/L.
-- **The pH swing does not depend on these rates.** It varies by 0.017 over the
-  whole grid and comes from the exchange. See the
+- **Changing nitrifier rates never brings the pH swing below 1.2.** The swing
+  varies by 0.017 over the whole grid (1.215–1.232), with the shift above 1.2
+  driven by the exchange. See the
   [CO₂ study](REALISM_M11.md#joint-refit-with-the-start-up-rates).
 - **Other care limits also bind.** Of the 187 points, 82 keep alive the colony
   that is stocked early with heavy feeding, which routine care expects to die.
