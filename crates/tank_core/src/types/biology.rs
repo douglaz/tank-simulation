@@ -609,6 +609,20 @@ impl MicrobeState {
     }
 
     fn finish_decomposer_allocation(&mut self, total_g: f64) {
+        // Subnormal shares round to whole units of the smallest positive
+        // number, so their sum can miss the stock by several units. Adding
+        // and subtracting them is exact. Trim the shares to the stock and
+        // give the first pool whatever is left.
+        if total_g > 0.0 && total_g < f64::MIN_POSITIVE {
+            let mut unallocated = total_g;
+            for biomass in self.decomposer_by_habitat.values_mut() {
+                *biomass = biomass.min(unallocated);
+                unallocated -= *biomass;
+            }
+            if let Some(biomass) = self.decomposer_by_habitat.values_mut().next() {
+                *biomass += unallocated;
+            }
+        }
         self.sync_decomposer_total();
         // If no habitat clears the affinity cutoff, keep the stock on glass.
         // If every rounded share underflows, keep it in the first eligible pool.
