@@ -320,8 +320,11 @@ async function openPage(width, height, prefix = "", { script, started = true, re
     const { sessionId } = await cdp("Target.attachToTarget", { targetId, flatten: true });
     const page = (method, params) => cdp(method, params, sessionId);
     for (const domain of ["Page", "Runtime", "Log"]) await page(domain + ".enable");
-    const resize = (width, height) =>
-        page("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: scale, mobile });
+    // Swipes and the pointer's resting place follow the new size.
+    const resize = (newWidth, newHeight) => {
+        [width, height] = [newWidth, newHeight];
+        return page("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: scale, mobile });
+    };
     await resize(width, height);
     await page("Emulation.setTouchEmulationEnabled", { enabled: mobile });
     await page("Page.setInterceptFileChooserDialog", { enabled: true });
@@ -454,6 +457,34 @@ async function openPage(width, height, prefix = "", { script, started = true, re
     return { size, mobile, short, scale, downloads, page, resize, screenshot, scroll, click, unhover, tap, key, load, download, close, ready };
 }
 
+const shown = '!document.getElementById("problem").hidden && document.getElementById("problem").textContent';
+
+// Dismiss the error banner with a key or the pointer; focus must move to `target`, not get lost.
+async function dismissProblem({ size, page, key }, how, target) {
+    const { result: center } = await page("Runtime.evaluate", { expression: `(() => {
+        const button = document.querySelector("#problem button");
+        if (${how !== "click"}) button.focus();
+        const { x, y, width, height } = button.getBoundingClientRect();
+        return [x + width / 2, y + height / 2];
+    })()`, returnByValue: true });
+    if (how === "click") {
+        const [x, y] = center.value;
+        for (const type of ["mousePressed", "mouseReleased"]) {
+            await page("Input.dispatchMouseEvent", { type, x, y, button: "left", clickCount: 1 });
+        }
+    } else if (how === "Enter") {
+        await key("Enter", { code: "Enter", windowsVirtualKeyCode: 13, text: "\r" });
+    } else {
+        await key(" ", { code: "Space", windowsVirtualKeyCode: 32, text: " " });
+    }
+    const gone = await waitFor(page, 'document.getElementById("problem").hidden', 1000);
+    assert(gone, `${size}: Dismiss by ${how} left the error on screen`);
+    const { result: focus } = await page("Runtime.evaluate", {
+        expression: "document.activeElement.id || document.activeElement.tagName", returnByValue: true,
+    });
+    assert.equal(focus.value, target, `${size}: Dismiss by ${how} lost the keyboard focus`);
+}
+
 // The page explains itself when WebAssembly is missing and when loading is slow.
 async function startup(width, height) {
     let p = await openPage(width, height, "startup-", { script: "delete globalThis.WebAssembly", started: false });
@@ -469,6 +500,8 @@ async function startup(width, height) {
         const slow = await waitFor(p.page, `${startupText}.startsWith("Still loading") && ${startupText}`, 15000);
         assert(slow, `${p.size}: no note on a slow start`);
         await p.screenshot("note", ["Still loading"]);
+        await p.page("Runtime.evaluate", { expression: 'dispatchEvent(new ErrorEvent("error", { message: "early" }))' });
+        await dismissProblem(p, "Enter", "tank-canvas");
     } finally {
         release();
         holdWasm = undefined;
@@ -476,22 +509,21 @@ async function startup(width, height) {
     assert.deepEqual(await p.ready(), [width, height, Math.fround(p.scale), p.mobile]);
 
     // Errors after startup stay on screen until dismissed. Synthetic events keep the console clean.
-    const shown = '!document.getElementById("problem").hidden && document.getElementById("problem").textContent';
     const dispatch = (expression) => p.page("Runtime.evaluate", { expression });
     await dispatch('dispatchEvent(new ErrorEvent("error", { message: "ResizeObserver loop limit exceeded" }))');
     assert.equal(await waitFor(p.page, shown, 200), false, `${p.size}: a layout notice shows as an error`);
-    for (const [event, text] of [
-        ['dispatchEvent(new ErrorEvent("error", { message: "test failure" }))', "test failure"],
+    for (const [event, text, how] of [
+        ['dispatchEvent(new ErrorEvent("error", { message: "test failure" }))', "test failure", "Enter"],
         ['dispatchEvent(new PromiseRejectionEvent("unhandledrejection", { promise: Promise.resolve(), '
-            + 'reason: new Error("test rejection") }))', "test rejection"],
-        ['document.getElementById("tank-canvas").dispatchEvent(new Event("webglcontextlost"))', "WebGL context lost"],
+            + 'reason: new Error("test rejection") }))', "test rejection", "Space"],
+        ['document.getElementById("tank-canvas").dispatchEvent(new Event("webglcontextlost"))', "WebGL context lost",
+            "click"],
     ]) {
         await dispatch(event);
         const problem = await waitFor(p.page, shown, 1000);
         assert(problem && problem.includes(text) && problem.includes("JIT"), `${p.size}: ${text} not shown: ${problem}`);
         await p.screenshot("problem-" + normalize(text), ["Start tank"], 1);
-        await dispatch('document.querySelector("#problem button").click()');
-        assert.equal(await waitFor(p.page, shown, 200), false, `${p.size}: Dismiss left the error on screen`);
+        await dismissProblem(p, how, "tank-speech");
     }
     await p.close();
     console.log(`${p.size}: startup and error messages passed`);
@@ -548,7 +580,11 @@ async function quickCare(p, paused) {
     const hour = hourOf(paused, size);
     await tap("Feed 0.02 g", "quick-feed", ["Feed 0.02 g queued for the next hour", "Press Play"]);
     await tap("5 shrimp", "quick-shrimp", ["5 shrimp queued", "2 waiting"]);
-    await tap("Light off", "quick-light", ["Light off queued", "off next hour"]);
+    await tap("Light off", "quick-light", ["Light off queued", "3 waiting", "off next hour"]);
+    // A second tap takes the first out of the queue, so the third waits in its place.
+    const undone = await tap("Light on", "quick-light-undone", ["Light off undone", "Light off"]);
+    assert(!find(undone, "off next hour"), `${size}: a second tap left the light change waiting`);
+    await tap("Light off", "quick-light-again", ["Light off queued", "3 waiting", "off next hour"]);
     await tap("25% water change", "quick-water", ["water change moderate"]);
     let lines = await tap("Air on", "quick-air", ["Air on queued", "5 waiting"]);
     assert.equal(hourOf(lines, size), hour, `${size}: quick care moved a paused clock`);
@@ -559,6 +595,7 @@ async function quickCare(p, paused) {
     if (mobile) await click(lines, "More");
     // Each toggle's button offers the opposite of what the status line reports.
     lines = await screenshot("quick-done", ["Air on done at", "Light on", "Light off Air on", "Air off"]);
+    // All five together; drawing() checks the feed and water change cues one at a time.
     const change = strongChange(before, drawingPixels(lines, `${size} after quick care`), size);
     assert(change.share > 0.002, `${size}: quick care did not show in the drawing: ${JSON.stringify(change)}`);
     await tap("Light on", "quick-light-on", ["Light on queued", "on next hour"]);
@@ -659,10 +696,36 @@ async function journey(width, height) {
         const top = await screenshot("history-after-error", ["More", "Nitrite"], -1);
         assert(!find(top, "+1 day"), `${size}: controls stayed open after switching tabs`);
         await screenshot("history-after-error-scroll", ["Shrimp"], 1);
+        await pinnedPlayback(p, clockAt(hour + 24));
     }
     if (!mobile) await keyboard({ size, page, key });
     await close();
     console.log(`${size}: browser journey passed with zero console errors`);
+}
+
+// Below 200 logical points of height the tabs scroll with History, but playback stays in view and works.
+async function pinnedPlayback({ size, page, resize, screenshot, scroll, tap }, clock) {
+    await resize(844, 320);
+    const { result: height } = await page("Runtime.evaluate", { expression: `(() => {
+        const scale = document.getElementById("tank-scale");
+        scale.value = "150";
+        scale.dispatchEvent(new Event("change"));
+        return document.getElementById("tank-canvas").clientHeight / 1.5;
+    })()`, returnByValue: true });
+    assert(height.value < 200, `${size}: ${height.value} logical points is not a short window`);
+    const row = ["Play", clock, "Paused", "1 hour/s", "More"];
+    // The larger text leaves the earlier scroll offset far down the tab.
+    for (let index = 0; index < 5; index++) await scroll(-1);
+    const top = await screenshot("pinned-top", [...row, "History"], -1);
+    await scroll(1);
+    const scrolled = await screenshot("pinned-scrolled", row);
+    assert(!find(scrolled, "History"), `${size}: History did not scroll`);
+    for (const label of row) {
+        const moved = Math.abs(find(scrolled, label).y - find(top, label).y);
+        assert(moved <= 3, `${size}: ${label} moved ${moved} px with the content`);
+    }
+    await tap("Play", "pinned-playing", ["Pause", "Playing"]);
+    await tap("Pause", "pinned-paused", ["Play", "Paused"]);
 }
 
 // A paused single tank at day 0: a comparison opens paused, and Keep A leaves its side A.
@@ -678,12 +741,12 @@ async function openPaused({ size, mobile, screenshot, click, tap }) {
 
 // With the browser asking for reduced motion the drawing holds still while
 // paused and does not animate ambient motion while playing. It is described for
-// speech, changes after a day and after a water change, whose cue the
-// description names, stays still when Reduce motion is unticked while paused,
+// speech, changes after a day, after a quick feed and after a quick water
+// change, whose cues the description names, stays still when Reduce motion is unticked while paused,
 // animates on Play, and freezes again on Pause.
 async function drawing(width, height) {
     const p = await openPage(width, height, "drawing-", { reduceMotion: true });
-    const { size, mobile, short, scale, page, screenshot, click, tap, unhover, close } = p;
+    const { size, mobile, page, screenshot, click, tap, unhover, close } = p;
     await openPaused(p);
     let lines = await screenshot("start", ["Describe tank", "Reduce motion"]);
     const start = drawingPixels(lines, `${size} start`);
@@ -691,16 +754,21 @@ async function drawing(width, height) {
     const still = drawingPixels(await screenshot("still", ["Describe tank"]), `${size} still`);
     assert.equal(difference(start, still, size), 0, `${size}: the drawing moved with reduced motion`);
 
-    await page("Runtime.evaluate", { expression: `
-        window.spoken = [];
-        speechSynthesis.speak = (utterance) => spoken.push(utterance.text);
-        document.getElementById("tank-speech").click();
-    ` });
-    await click(lines, "Describe tank");
-    const heard = await waitFor(page, 'spoken.find((text) => text.startsWith("Day 0"))', 1000);
-    assert.match(heard ?? "", /^Day 0, 00:00, lights off\. Water .*Stem plants .*No shrimp\./,
+    // Hear Describe tank, then click it again to put away the text it shows.
+    async function describe(start) {
+        await page("Runtime.evaluate", { expression: `
+            window.spoken = [];
+            speechSynthesis.speak = (utterance) => spoken.push(utterance.text);
+            document.getElementById("tank-speech").click();
+        ` });
+        await click(lines, "Describe tank");
+        const heard = await waitFor(page, `spoken.find((text) => text.startsWith("${start}"))`, 1000);
+        await page("Runtime.evaluate", { expression: 'document.getElementById("tank-speech").click()' });
+        await click(lines, "Describe tank");
+        return heard ?? "";
+    }
+    assert.match(await describe("Day 0"), /^Day 0, 00:00, lights off\. Water .*Stem plants .*No shrimp\./,
         `${size}: Describe tank did not speak the description`);
-    await page("Runtime.evaluate", { expression: 'document.getElementById("tank-speech").click()' });
 
     async function step(label, clock) {
         if (mobile) await tap("More", `open-${label}`, [label]);
@@ -712,32 +780,23 @@ async function drawing(width, height) {
     const day = await step("+1 day", "Day 1 00:00");
     assert(difference(still, day, size) > 0, `${size}: the drawing did not change after a day`);
 
-    // On desktop, Tank care is the sidebar beside the quick actions.
-    const care = (lines) => mobile ? lines
-        : lines.map((line) => line.filter((word) => word.x > (width - 262) * scale)).filter((line) => line.length);
-    if (mobile) await click(lines, "Tank care");
-    await click(care(await screenshot("care", ["Feed"])), "Feed");
-    await click(care(await screenshot("actions", ["Water change"])), "Water change");
-    await click(await screenshot("water-change", ["Percent", "Queue action"], short ? 1 : 0), "Queue action");
-    lines = await screenshot("queued", ["Water change queued", "History"], short ? -1 : 0);
-    if (mobile) {
-        // OCR sometimes misreads the tab's first letter.
-        const overview = lines.flat().find((word) => normalize(word.text).endsWith("verview"));
-        assert(overview, `${size}: no Overview tab`);
-        await click([[{ ...overview, text: "Overview" }]], "Overview");
+    // Each cue alone: the day before it lets the last one end, no shrimp or
+    // bubbles are in the tank, and both hours compared are dark and still.
+    for (const [button, start, end, cue, least, left, right] of [
+        ["Feed 0.02 g", "Day 1 00:00", "Day 1 01:00", "Food sinking.", 0.0008, 0.3, 0.7],
+        // Fresh water pours in left of centre.
+        ["25% water change", "Day 2 01:00", "Day 2 02:00", "Fresh water swirling in.", 0.002, 0.25, 0.5],
+    ]) {
+        const before = start === "Day 1 00:00" ? day : await step("+1 day", start);
+        await tap(button, `cue-${normalize(button)}`, ["queued for the next hour"]);
+        const changed = strongChange(before, await step("+1 hour", end), size);
+        assert(changed.share > least && changed.x > left && changed.x < right,
+            `${size}: ${button} alone drew no cue: ${JSON.stringify(changed)}`);
+        // The description names this cue and no other.
+        const heard = await describe("Day");
+        assert.deepEqual(heard.match(/Food sinking\.|Fresh water swirling in\./g), [cue],
+            `${size}: the description after ${button}: ${heard}`);
     }
-    const changed = await step("+1 hour", "Day 1 01:00");
-    // Both hours are dark and nothing moves, so only the swirl painted left
-    // of centre, where fresh water pours in, changes the drawing this much.
-    const swirl = strongChange(day, changed, size);
-    assert(swirl.share > 0.002 && swirl.x > 0.25 && swirl.x < 0.5,
-        `${size}: no fresh water swirl after a water change: ${JSON.stringify(swirl)}`);
-    // The description names the cue too.
-    await page("Runtime.evaluate", { expression: 'spoken.length = 0; document.getElementById("tank-speech").click()' });
-    await click(lines, "Describe tank");
-    const fresh = await waitFor(page, 'spoken.find((text) => text.includes("Fresh water swirling in."))', 1000);
-    assert(fresh, `${size}: the description does not show the water change`);
-    await page("Runtime.evaluate", { expression: 'document.getElementById("tank-speech").click()' });
 
     async function togglePlayback(tag, button, status) {
         return tap(button, `toggled-${tag}`, [status, "Describe tank", "Reduce motion"]);
@@ -756,7 +815,7 @@ async function drawing(width, height) {
     // animating ambient motion between simulated ticks.
     lines = await togglePlayback("reduced-play", "Play", "Pause");
     const reducedPlay = await drawingPair("reduced-playing", 300);
-    assert.notEqual(reducedPlay.clock, "1:01", `${size}: simulation did not advance on Play`);
+    assert.notEqual(reducedPlay.clock, "2:02", `${size}: simulation did not advance on Play`);
     assert.equal(difference(reducedPlay.a, reducedPlay.b, size), 0,
         `${size}: ambient motion ran while playing with reduced motion`);
     lines = await togglePlayback("reduced-pause", "Pause", "Paused");
@@ -975,6 +1034,19 @@ async function comparison(width, height) {
     lines = await controls("kept", ["Kept B", "Compare from here", "Download JSON"]);
     const kept = JSON.parse(await download(lines, "Download JSON", "tank-save.json"));
     assert.deepEqual(kept, file.sides[1].save, `${size}: Keep B did not keep side B`);
+
+    // Where B does not offer the water that A selected, Keep B selects one that it does.
+    file.sides[1].rules = [];
+    delete file.sides[1].save.state.source_water_catalog.moderate;
+    const other = join(downloads, "other-water.json");
+    await writeFile(other, JSON.stringify(file));
+    await load(await controls("load-other-water", ["Load JSON"]), other);
+    await screenshot("other-water", ["Comparison loaded"], -1);
+    await click(await controls("keep-other-water", ["Keep B"]), "Keep B");
+    lines = await controls("kept-other-water", ["Kept B"]);
+    if (mobile) await click(lines, "More");
+    await click(await screenshot("quick-other-water", ["25% water change"]), "25% water change");
+    await screenshot("queued-other-water", ["water change hard shrimp queued"]);
     await close();
     console.log(`${size}: comparison journey passed with zero console errors`);
 }
