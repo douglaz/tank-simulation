@@ -60,7 +60,7 @@ impl Default for Playback {
     fn default() -> Self {
         Self {
             playing: false,
-            speed: 24,
+            speed: 1,
             next_ms: 0.0,
         }
     }
@@ -444,17 +444,17 @@ mod tests {
         assert_eq!(playback.due(5_000.0), None, "a new tank is paused");
         playback.play();
         assert_eq!(playback.wait(5_000.0), Duration::ZERO);
-        assert_eq!(playback.due(5_000.0), Some(24));
+        assert_eq!(playback.due(5_000.0), Some(1));
         assert_eq!(playback.due(5_999.0), None);
         assert_eq!(playback.wait(5_750.0), Duration::from_millis(250));
-        assert_eq!(playback.due(6_000.0), Some(24));
+        assert_eq!(playback.due(6_000.0), Some(1));
         playback.pause();
         assert_eq!(playback.due(9_000.0), None);
         playback.play();
-        assert_eq!(playback.due(9_000.0), Some(24));
+        assert_eq!(playback.due(9_000.0), Some(1));
         playback.pause();
         playback.play();
-        assert_eq!(playback.due(9_001.0), Some(24), "Play waits for nothing");
+        assert_eq!(playback.due(9_001.0), Some(1), "Play waits for nothing");
     }
 
     #[test]
@@ -486,7 +486,7 @@ mod tests {
     fn phone_bar_fits_one_row_with_touch_targets() {
         let mut screen = Screen::new(PHONE);
         let play = screen.find("Play");
-        let speed = screen.find("1 day/s");
+        let speed = screen.find("1 hour/s");
         let more = screen.find("More");
         let clock = screen.find("Day 0 · 00:00\nPaused");
         for other in [speed, more, clock] {
@@ -507,7 +507,7 @@ mod tests {
         // A short landscape phone at 150%, and a roomier one.
         for size in [vec2(562.0, 150.0), vec2(844.0, 340.0)] {
             let mut screen = Screen::new(size);
-            let row = ["Play", "Day 0 · 00:00\nPaused", "1 day/s", "More"];
+            let row = ["Play", "Day 0 · 00:00\nPaused", "1 hour/s", "More"];
             let before = row.map(|label| screen.find(label));
             let feed = screen.find("Feed 0.02 g");
             let content = Pos2::new(size.x / 2.0, size.y - 20.0);
@@ -544,9 +544,10 @@ mod tests {
         assert_eq!(screen.change, Some(PlaybackChange::Pause));
         assert!(!screen.playback.playing());
 
-        screen.click("1 day/s");
+        screen.click("1 hour/s");
         screen.click("7 days/s");
         assert_eq!(screen.change, Some(PlaybackChange::Speed));
+        // Start tank plays too, so a new tank keeps the chosen speed.
         screen.playback.play();
         assert_eq!(screen.playback.due(0.0), Some(168));
         screen.playback.pause();

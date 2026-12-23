@@ -219,15 +219,10 @@ function checkClockParsing() {
 }
 
 // Capture two frames at the same simulated hour to isolate ambient motion.
-async function sameClockPair({ page, scale }, label, waitMs) {
-    const { result: canvasTop } = await page("Runtime.evaluate", {
-        expression: 'document.getElementById("tank-canvas").getBoundingClientRect().top',
-        returnByValue: true,
-    });
+async function sameClockPair({ page, canvasText }, label, waitMs) {
     const capture = async () => Buffer.from((await page("Page.captureScreenshot", {
         optimizeForSpeed: true,
     })).data, "base64");
-    const clock = (png) => clockOf(visibleText(png).filter(([word]) => word.y >= canvasTop.value * scale));
     const attempted = [];
     for (let attempt = 0; attempt < 12; attempt++) {
         assert.deepEqual(errors, [], `${label}: browser errors`);
@@ -236,8 +231,8 @@ async function sameClockPair({ page, scale }, label, waitMs) {
         const rest = waitMs - (Date.now() - started);
         if (rest > 0) await delay(rest);
         const b = await capture();
-        const hour = clock(a);
-        const later = clock(b);
+        const hour = clockOf(await canvasText(a));
+        const later = clockOf(await canvasText(b));
         attempted.push([hour, later]);
         if (hour && hour === later) {
             await writeFile(join(screenshots, `${label}-a.png`), a);
@@ -320,6 +315,21 @@ async function openPage(width, height, prefix = "", { script, started = true, re
     const { sessionId } = await cdp("Target.attachToTarget", { targetId, flatten: true });
     const page = (method, params) => cdp(method, params, sessionId);
     for (const domain of ["Page", "Runtime", "Log"]) await page(domain + ".enable");
+    // Run `expression` on the page and return its value.
+    const evaluate = async (expression) =>
+        (await page("Runtime.evaluate", { expression, returnByValue: true, awaitPromise: true })).result.value;
+    // Collect what the page would speak in `spoken`.
+    const listen = () => evaluate(`
+        window.spoken = [];
+        speechSynthesis.speak = (utterance) => spoken.push(utterance.text);
+        undefined;
+    `);
+    const toggleSpeech = () => evaluate('document.getElementById("tank-speech").click()');
+    // The text on a screenshot, without the page's own above the canvas.
+    const canvasText = async (png) => {
+        const top = await evaluate('document.getElementById("tank-canvas").getBoundingClientRect().top');
+        return visibleText(png).filter(([word]) => word.y >= top * scale);
+    };
     // Swipes and the pointer's resting place follow the new size.
     const resize = (newWidth, newHeight) => {
         [width, height] = [newWidth, newHeight];
@@ -341,17 +351,13 @@ async function openPage(width, height, prefix = "", { script, started = true, re
     if (started) assert.deepEqual(await ready(), [width, height, Math.fround(scale), mobile], `${size}: no start`);
 
     async function screenshot(state, labels, swipe = 0) {
-        const { result: canvasTop } = await page("Runtime.evaluate", {
-            expression: 'document.getElementById("tank-canvas").getBoundingClientRect().top',
-            returnByValue: true,
-        });
         let lines;
         for (let attempt = 0; attempt < 12; attempt++) {
             assert.deepEqual(errors, [], `${size} ${state}: browser errors`);
             const { data } = await page("Page.captureScreenshot");
             const png = Buffer.from(data, "base64");
             await writeFile(join(screenshots, `${size}-${prefix}${state}.png`), png);
-            lines = visibleText(png).filter(([word]) => word.y >= canvasTop.value * scale);
+            lines = await canvasText(png);
             lines.png = png;
             if (labels.every((label) => find(lines, label))) return lines;
             if (swipe && attempt % 3 === 2) await scroll(swipe);
@@ -454,21 +460,20 @@ async function openPage(width, height, prefix = "", { script, started = true, re
         assert.deepEqual(errors, [], `${size}: browser errors`);
     }
 
-    return { size, mobile, short, scale, downloads, page, resize, screenshot, scroll, click, unhover, tap, key, load, download, close, ready };
+    return { size, mobile, short, scale, downloads, page, evaluate, listen, toggleSpeech, canvasText, resize, screenshot, scroll, click, unhover, tap, key, load, download, close, ready };
 }
 
 const shown = '!document.getElementById("problem").hidden && document.getElementById("problem").textContent';
 
 // Dismiss the error banner with a key or the pointer; focus must move to `target`, not get lost.
-async function dismissProblem({ size, page, key }, how, target) {
-    const { result: center } = await page("Runtime.evaluate", { expression: `(() => {
+async function dismissProblem({ size, page, evaluate, key }, how, target) {
+    const [x, y] = await evaluate(`(() => {
         const button = document.querySelector("#problem button");
         if (${how !== "click"}) button.focus();
         const { x, y, width, height } = button.getBoundingClientRect();
         return [x + width / 2, y + height / 2];
-    })()`, returnByValue: true });
+    })()`);
     if (how === "click") {
-        const [x, y] = center.value;
         for (const type of ["mousePressed", "mouseReleased"]) {
             await page("Input.dispatchMouseEvent", { type, x, y, button: "left", clickCount: 1 });
         }
@@ -479,10 +484,8 @@ async function dismissProblem({ size, page, key }, how, target) {
     }
     const gone = await waitFor(page, 'document.getElementById("problem").hidden', 1000);
     assert(gone, `${size}: Dismiss by ${how} left the error on screen`);
-    const { result: focus } = await page("Runtime.evaluate", {
-        expression: "document.activeElement.id || document.activeElement.tagName", returnByValue: true,
-    });
-    assert.equal(focus.value, target, `${size}: Dismiss by ${how} lost the keyboard focus`);
+    const focus = await evaluate("document.activeElement.id || document.activeElement.tagName");
+    assert.equal(focus, target, `${size}: Dismiss by ${how} lost the keyboard focus`);
 }
 
 // The page explains itself when WebAssembly is missing and when loading is slow.
@@ -493,6 +496,8 @@ async function startup(width, height) {
     await p.screenshot("no-wasm", ["WebAssembly"]);
     await p.close();
 
+    // Synthetic events keep the console clean.
+    const fail = (message) => p.evaluate(`dispatchEvent(new ErrorEvent("error", { message: "${message}" }))`);
     let release;
     holdWasm = new Promise((resolve) => { release = resolve; });
     p = await openPage(width, height, "startup-slow-", { started: false });
@@ -501,21 +506,36 @@ async function startup(width, height) {
         assert(slow, `${p.size}: no note on a slow start`);
         await p.screenshot("note", ["Still loading"]);
         // The startup message covers the page under the banner, which must still take a real click.
-        for (const how of ["click", "Enter", "Space"]) {
-            await p.page("Runtime.evaluate", { expression: 'dispatchEvent(new ErrorEvent("error", { message: "early" }))' });
+        for (const how of ["click", "Enter", "Space", undefined]) {
+            await fail("early");
             assert(await waitFor(p.page, `${shown} && !document.getElementById("startup").hidden`, 1000),
                 `${p.size}: no error over the startup message`);
-            await dismissProblem(p, how, "tank-canvas");
+            if (how) await dismissProblem(p, how, "tank-canvas");
         }
+        await p.evaluate('document.querySelector("#problem button").focus()');
     } finally {
         release();
         holdWasm = undefined;
     }
     assert.deepEqual(await p.ready(), [width, height, Math.fround(p.scale), p.mobile]);
+    // The last error is still open with the keyboard on Dismiss, where startup must leave it.
+    assert.equal(await p.evaluate(`${shown} && document.activeElement.textContent`), "Dismiss",
+        `${p.size}: the end of startup took the keyboard from Dismiss`);
+    await dismissProblem(p, "Enter", "tank-speech");
 
-    // Errors after startup stay on screen until dismissed. Synthetic events keep the console clean.
-    const dispatch = (expression) => p.page("Runtime.evaluate", { expression });
-    await dispatch('dispatchEvent(new ErrorEvent("error", { message: "ResizeObserver loop limit exceeded" }))');
+    // A message too long for the banner opens at its first line.
+    await fail("long failure ".repeat(100));
+    const [above, top, overflow] = await p.evaluate(`(() => {
+        const problem = document.getElementById("problem");
+        const [box, text] = [problem, problem.firstElementChild].map((element) => element.getBoundingClientRect());
+        return [box.top - text.top, problem.scrollTop, problem.scrollHeight - problem.clientHeight];
+    })()`);
+    assert(overflow > 0, `${p.size}: the long error fits, so it does not test scrolling`);
+    assert(above <= 1 && top === 0, `${p.size}: a long error starts ${above} px above its banner, scrolled ${top} px`);
+    await dismissProblem(p, "click", "tank-speech");
+
+    // Errors after startup stay on screen until dismissed.
+    await fail("ResizeObserver loop limit exceeded");
     assert.equal(await waitFor(p.page, shown, 200), false, `${p.size}: a layout notice shows as an error`);
     for (const [event, text, how] of [
         ['dispatchEvent(new ErrorEvent("error", { message: "test failure" }))', "test failure", "Enter"],
@@ -524,7 +544,7 @@ async function startup(width, height) {
         ['document.getElementById("tank-canvas").dispatchEvent(new Event("webglcontextlost"))', "WebGL context lost",
             "click"],
     ]) {
-        await dispatch(event);
+        await p.evaluate(event);
         const problem = await waitFor(p.page, shown, 1000);
         assert(problem && problem.includes(text) && problem.includes("JIT"), `${p.size}: ${text} not shown: ${problem}`);
         await p.screenshot("problem-" + normalize(text), ["Start tank"], 1);
@@ -535,12 +555,9 @@ async function startup(width, height) {
 }
 
 // Tab from the page into the simulation, hear its controls and return through Speech settings.
-async function keyboard({ size, page, key }) {
-    await page("Runtime.evaluate", { expression: `
-        window.spoken = [];
-        speechSynthesis.speak = (utterance) => spoken.push(utterance.text);
-        document.getElementById("tank-speech").focus();
-    ` });
+async function keyboard({ size, page, evaluate, listen, key }) {
+    await listen();
+    await evaluate('document.getElementById("tank-speech").focus()');
     await key(" ", { code: "Space", windowsVirtualKeyCode: 32, text: " " });
     for (let index = 0; index < 2; index++) await key("Tab", { code: "Tab", windowsVirtualKeyCode: 9 });
     const focus = 'document.getElementById("tank-speech").checked && document.activeElement.id';
@@ -560,7 +577,7 @@ async function keyboard({ size, page, key }) {
 // view with nothing opened, quick care reaches the running tank, and Pause holds it.
 async function autostart(p) {
     const { size, mobile, screenshot, click, tap } = p;
-    const inView = ["Pause", "1 day/s", "Feed 0.02 g", "5 shrimp", "Light off", "25% water change", "Air on"];
+    const inView = ["Pause", "1 hour/s", "Feed 0.02 g", "5 shrimp", "Light off", "25% water change", "Air on"];
     const started = await screenshot("overview", mobile ? [...inView, "More", "More care"] : [...inView, "+1 day"]);
     if (mobile) assert(!find(started, "+1 day"), `${size}: secondary controls start open`);
     const pair = await sameClockPair(p, `${size}-autostart`, 200);
@@ -573,8 +590,8 @@ async function autostart(p) {
     }
     assert(later > first, `${size}: the clock did not advance after Start tank`);
 
-    await click(await tap("1 day/s", "speeds", ["1 hour/s", "7 days/s"]), "1 hour/s");
-    await tap("Feed 0.02 g", "fed-playing", ["1 hour/s", "Feed 0.02 g done at"]);
+    await click(await tap("1 hour/s", "speeds", ["1 day/s", "7 days/s"]), "1 day/s");
+    await tap("Feed 0.02 g", "fed-playing", ["1 day/s", "Feed 0.02 g done at"]);
     return tap("Pause", "paused", ["Play", "Paused"]);
 }
 
@@ -590,7 +607,7 @@ async function quickCare(p, paused) {
     const undone = await tap("Light on", "quick-light-undone", ["Light off undone", "Light off"]);
     assert(!find(undone, "off next hour"), `${size}: a second tap left the light change waiting`);
     await tap("Light off", "quick-light-again", ["Light off queued", "3 waiting", "off next hour"]);
-    await tap("25% water change", "quick-water", ["water change moderate"]);
+    await tap("25% water change", "quick-water", ["water change soft acidic"]); // The setup water.
     let lines = await tap("Air on", "quick-air", ["Air on queued", "5 waiting"]);
     assert.equal(hourOf(lines, size), hour, `${size}: quick care moved a paused clock`);
     if (mobile) lines = await tap("More", "quick-more", ["+1 hour"]);
@@ -609,7 +626,7 @@ async function quickCare(p, paused) {
 
 async function journey(width, height) {
     const p = await openPage(width, height);
-    const { size, mobile, short, downloads, page, resize, screenshot, click, tap, key, load, download, close } = p;
+    const { size, mobile, short, downloads, page, evaluate, resize, screenshot, click, tap, key, load, download, close } = p;
     const setup = await screenshot("setup", ["Start tank"], mobile ? 1 : 0);
     await click(setup, "Start tank");
     const hour = await quickCare(p, await autostart(p));
@@ -665,7 +682,13 @@ async function journey(width, height) {
     assert(animal.adult.count > 0 && animal.adult.count <= 5, `${size}: ${animal.adult.count} adult shrimp`);
     await click(saved, "+1 day");
     let advanced = await screenshot("advanced", [clockAt(hour + 48), "Load JSON"]);
-    if (!mobile) advanced = await chooseHardShrimp({ screenshot, click });
+    if (!mobile) {
+        await click(await screenshot("care-feed", ["Feed", "Load JSON"]), "Feed");
+        await click(await screenshot("care-actions", ["Water change"]), "Water change");
+        advanced = await pickHardShrimp(p, "soft acidic");
+        await click(advanced, "Overview");
+        await tap("25% water change", "quick-picked", ["water change hard shrimp"]);
+    }
     await load(advanced, file);
     // A loaded tank waits for Play, which needs nothing opened.
     const loaded = await screenshot("loaded", ["Save loaded", clockAt(hour + 24), "Play", "Paused", "Describe tank"]);
@@ -673,17 +696,12 @@ async function journey(width, height) {
         assert(find(loaded, "moderate") && !find(loaded, "hard shrimp"), `${size}: loading kept the old water`);
     }
     if (width === 390) {
-        const { result: focus } = await page("Runtime.evaluate", { expression: `
-            document.querySelector("#tank-speech").focus();
-            document.activeElement.id
-        `, returnByValue: true });
-        assert.equal(focus.value, "tank-speech");
+        await evaluate('document.getElementById("tank-speech").focus()');
         await key("Tab", { code: "Tab", windowsVirtualKeyCode: 9 });
         await key("End", { code: "End", windowsVirtualKeyCode: 35 });
-        const { result: zoom } = await page("Runtime.evaluate", { expression: `
-            [document.activeElement.id, document.activeElement.value, sessionStorage.getItem("tank-scale")]
-        `, returnByValue: true });
-        assert.deepEqual(zoom.value, ["tank-scale", "150", "150"]);
+        const zoom = await evaluate(
+            '[document.activeElement.id, document.activeElement.value, sessionStorage.getItem("tank-scale")]');
+        assert.deepEqual(zoom, ["tank-scale", "150", "150"]);
         const enlarged = await screenshot("enlarged", ["Describe tank", "Tank care", "Play"]);
         assert(find(enlarged, "Describe tank").height > find(loaded, "Describe tank").height,
             `${size}: interface size did not magnify the canvas text`);
@@ -703,22 +721,25 @@ async function journey(width, height) {
         await screenshot("history-after-error-scroll", ["Shrimp"], 1);
         await pinnedPlayback(p, clockAt(hour + 24));
     }
-    if (!mobile) await keyboard({ size, page, key });
+    if (!mobile) {
+        await setupWater(p, loaded, save);
+        await keyboard(p);
+    }
     await close();
     console.log(`${size}: browser journey passed with zero console errors`);
 }
 
 // Below 200 logical points of height the tabs scroll with History, but playback stays in view and works.
-async function pinnedPlayback({ size, page, resize, screenshot, scroll, tap }, clock) {
+async function pinnedPlayback({ size, evaluate, resize, screenshot, scroll, tap }, clock) {
     await resize(844, 320);
-    const { result: height } = await page("Runtime.evaluate", { expression: `(() => {
+    const height = await evaluate(`(() => {
         const scale = document.getElementById("tank-scale");
         scale.value = "150";
         scale.dispatchEvent(new Event("change"));
         return document.getElementById("tank-canvas").clientHeight / 1.5;
-    })()`, returnByValue: true });
-    assert(height.value < 200, `${size}: ${height.value} logical points is not a short window`);
-    const row = ["Play", clock, "Paused", "1 hour/s", "More"];
+    })()`);
+    assert(height < 200, `${size}: ${height} logical points is not a short window`);
+    const row = ["Play", clock, "Paused", "1 day/s", "More"];
     // The larger text leaves the earlier scroll offset far down the tab.
     for (let index = 0; index < 5; index++) await scroll(-1);
     const top = await screenshot("pinned-top", [...row, "History"], -1);
@@ -752,7 +773,7 @@ async function openPaused({ size, mobile, screenshot, click, tap }) {
 // and freezes again on Pause.
 async function drawing(width, height) {
     const p = await openPage(width, height, "drawing-", { reduceMotion: true });
-    const { size, mobile, page, screenshot, click, tap, unhover, close } = p;
+    const { size, mobile, page, evaluate, listen, toggleSpeech, screenshot, click, tap, unhover, close } = p;
     await openPaused(p);
     let lines = await screenshot("start", ["Describe tank", "Reduce motion"]);
     const start = drawingPixels(lines, `${size} start`);
@@ -762,14 +783,11 @@ async function drawing(width, height) {
 
     // Hear Describe tank, then click it again to put away the text it shows.
     async function describe(start) {
-        await page("Runtime.evaluate", { expression: `
-            window.spoken = [];
-            speechSynthesis.speak = (utterance) => spoken.push(utterance.text);
-            document.getElementById("tank-speech").click();
-        ` });
+        await listen();
+        await toggleSpeech();
         await click(lines, "Describe tank");
         const heard = await waitFor(page, `spoken.find((text) => text.startsWith("${start}"))`, 1000);
-        await page("Runtime.evaluate", { expression: 'document.getElementById("tank-speech").click()' });
+        await toggleSpeech();
         await click(lines, "Describe tank");
         return heard ?? "";
     }
@@ -822,9 +840,9 @@ async function drawing(width, height) {
     // for a screenshot, so copy every frame right after the app paints it.
     async function fastFeed() {
         await step("+1 day", "Day 3 02:00");
-        await click(await tap("1 day/s", "fast-speeds", ["7 days/s"]), "7 days/s");
+        await click(await tap("1 hour/s", "fast-speeds", ["7 days/s"]), "7 days/s");
         await tap("Feed 0.02 g", "fast-feed", ["7 days/s", "queued for the next"]);
-        await page("Runtime.evaluate", { expression: `
+        await evaluate(`
             window.painted = new Set();
             requestAnimationFrame(function copy() {
                 if (!painted) return;
@@ -839,15 +857,13 @@ async function drawing(width, height) {
                 painted.add(frame.toDataURL());
                 requestAnimationFrame(copy);
             });
-        ` });
+        `);
         await togglePlayback("fast-play", "Play", "Pause");
         await togglePlayback("fast-pause", "Pause", "Paused");
-        const { result } = await page("Runtime.evaluate", {
-            expression: "(() => { const all = [...painted]; painted = null; return all; })()", returnByValue: true,
-        });
+        const frames = await evaluate("(() => { const all = [...painted]; painted = null; return all; })()");
         const clocks = [];
         let before, fed;
-        for (const url of result.value) {
+        for (const url of frames) {
             const png = Buffer.from(url.split(",")[1], "base64");
             const clock = clockOf(visibleText(png));
             clocks.push(clock);
@@ -860,9 +876,9 @@ async function drawing(width, height) {
         const changed = strongChange(...[before, fed].map((png) => drawingPixels({ png }, `${size} fast feed`)), size);
         assert(changed.share > 0.0008 && changed.x > 0.3 && changed.x < 0.7,
             `${size}: a feed at 7 days/s drew no cue: ${JSON.stringify(changed)}`);
-        await click(await tap("7 days/s", "slow-speeds", ["1 day/s"]), "1 day/s");
+        await click(await tap("7 days/s", "slow-speeds", ["1 hour/s"]), "1 hour/s");
         await unhover();
-        return clockOf(await screenshot("slow-again", ["1 day/s", "Paused"]));
+        return clockOf(await screenshot("slow-again", ["1 hour/s", "Paused"]));
     }
     const resting = mobile ? "2:02" : await fastFeed();
     assert(resting, `${size}: no clock in view`);
@@ -917,15 +933,28 @@ async function drawing(width, height) {
     console.log(`${size}: tank drawing passed`);
 }
 
-// Pick hard shrimp water in Tank care; opening a tank selects moderate again.
-async function chooseHardShrimp({ screenshot, click }) {
-    await click(await screenshot("care-feed", ["Feed", "Load JSON"]), "Feed");
-    await click(await screenshot("care-actions", ["Water change"]), "Water change");
-    return pickHardShrimp({ screenshot, click });
+// A replacement tank uses the water picked at setup and keeps the chosen speed.
+// A save without moderate water loads with the first source it has.
+async function setupWater({ downloads, screenshot, click, tap, load }, loaded, save) {
+    await click(loaded, "New tank");
+    await click(await screenshot("setup-again", ["soft acidic", "Replace tank"]), "soft acidic");
+    await click(await screenshot("setup-water", ["hard shrimp"]), "hard shrimp");
+    await click(await screenshot("setup-picked", ["hard shrimp", "Replace tank"]), "Replace tank");
+    await screenshot("replaced", ["Pause", "1 day/s"]);
+    const lines = await tap("25% water change", "replaced-water", ["water change hard shrimp"]);
+
+    delete save.state.source_water_catalog.moderate;
+    delete save.state.source_water_catalog.hard_shrimp;
+    const file = join(downloads, "other-water.json");
+    await writeFile(file, JSON.stringify(save));
+    await load(lines, file);
+    await screenshot("other-loaded", ["Save loaded", "Paused"]);
+    await tap("25% water change", "other-water", ["water change ro like queued"]);
 }
 
-async function pickHardShrimp({ screenshot, click }) {
-    await click(await screenshot("care-water", ["moderate", "Source water"]), "moderate");
+// Pick hard shrimp water in Tank care, where `current` is selected.
+async function pickHardShrimp({ screenshot, click }, current) {
+    await click(await screenshot("care-water", [current, "Source water"]), current);
     await click(await screenshot("care-sources", ["hard shrimp"]), "hard shrimp");
     return screenshot("care-hard-shrimp", ["hard shrimp", "Load JSON"]);
 }
@@ -983,12 +1012,9 @@ async function comparison(width, height) {
     await click(lines, mobile ? "More" : "Overview");
     // A proportionally clipped box can still have the correct aspect ratio.
     // Use the canvas height and comparison column width to check both dimensions.
-    const { result: canvas } = await p.page("Runtime.evaluate", {
-        expression: 'document.getElementById("tank-canvas").clientHeight',
-        returnByValue: true,
-    });
-    const maxHeight = Math.max(90, Math.min(300, canvas.value * 0.3));
-    const sidebar = width >= 720 && canvas.value >= 500 ? 262 : 0;
+    const canvasHeight = await p.evaluate('document.getElementById("tank-canvas").clientHeight');
+    const maxHeight = Math.max(90, Math.min(300, canvasHeight * 0.3));
+    const sidebar = width >= 720 && canvasHeight >= 500 ? 262 : 0;
     const columnWidth = (width - sidebar - 16 /* panel margins */ - 16 /* column gap */) / 2;
     const expectedWidth = Math.max(20 * 1.5, Math.min(columnWidth, maxHeight * DRAWING_RATIO)) * p.scale;
     const expectedHeight = expectedWidth / DRAWING_RATIO;
@@ -1025,15 +1051,12 @@ async function comparison(width, height) {
     lines = await screenshot("history", ["Side B is dashed", "Nitrite"]);
     if (!mobile) {
         // Clicking a legend entry speaks its state before the click toggles it.
-        await p.page("Runtime.evaluate", { expression: `
-            window.spoken = [];
-            speechSynthesis.speak = (utterance) => spoken.push(utterance.text);
-            document.getElementById("tank-speech").click();
-        ` });
+        await p.listen();
+        await p.toggleSpeech();
         await click(lines, "A · TAN");
         const heard = await waitFor(p.page, 'spoken.find((text) => text.startsWith("A · TAN"))', 1000);
         assert.equal(heard, "A · TAN: checked checkbox", `${size}: the single tank's hidden TAN hid side A's`);
-        await p.page("Runtime.evaluate", { expression: 'document.getElementById("tank-speech").click()' });
+        await p.toggleSpeech();
     }
     for (const type of mobile ? [] : ["mouseMoved", "mouseWheel", "mouseWheel", "mouseWheel"]) {
         await p.page("Input.dispatchMouseEvent", { type, x: 500, y: 600, deltaX: 0, deltaY: 400 });
@@ -1051,7 +1074,7 @@ async function comparison(width, height) {
     const clocks = file.sides.map(({ save }) => [save.state.environment.day, save.state.environment.hour_of_day]);
     assert.deepEqual(clocks, [[31, 0], [31, 0]], `${size}: sides stopped at different hours`);
     assert.deepEqual(file.sides[1].rules, [{
-        action: { WaterChangePercent: { percent: 30, source_profile_id: "moderate" } },
+        action: { WaterChangePercent: { percent: 30, source_profile_id: "soft_acidic" } }, // The setup water.
         every_days: 7, at_hour: 0, from_day: 1,
     }]);
     assert.equal(file.sides[0].totals.water_changed_l, 0);
@@ -1064,9 +1087,7 @@ async function comparison(width, height) {
     lines = await controls("advanced", ["Day 32 00:00", "Load JSON"]);
     if (!mobile) {
         await click(lines, "Overview");
-        await click(await controls("motion-speed", ["1 day/s", "Reduce motion"]), "1 day/s");
-        await click(await screenshot("motion-speed-menu", ["1 hour/s"]), "1 hour/s");
-        await click(await controls("motion-play", ["Play", "1 hour/s"]), "Play");
+        await click(await controls("motion-play", ["Play", "1 hour/s", "Reduce motion"]), "Play");
         await controls("motion-playing", ["Pause"]);
 
         for (const playing of [true, false]) {
@@ -1097,7 +1118,7 @@ async function comparison(width, height) {
 
     if (!mobile) {
         // Water picked in Tank care stays selected through a comparison whose kept side offers it.
-        await click(await pickHardShrimp(p), "Compare from here");
+        await click(await pickHardShrimp(p, "moderate"), "Compare from here");
         await click(await screenshot("compared-hard-shrimp", ["Comparison started", "Keep A"]), "Keep A");
         await click(await screenshot("kept-hard-shrimp", ["Kept A", "25% water change"]), "25% water change");
         await screenshot("queued-hard-shrimp", ["water change hard shrimp queued"]);
@@ -1123,33 +1144,29 @@ async function comparison(width, height) {
 // for a comparison and, as a baseline, a single tank.
 async function measure(compare) {
     const p = await openPage(1280, 900, compare ? "measure-compare-" : "measure-single-");
-    const { screenshot, click, page, close } = p;
+    const { screenshot, click, page, evaluate, close } = p;
     const start = compare ? "Start a comparison" : "Start tank";
     await click(await screenshot("setup", [start]), start);
     if (compare) await addWeeklyWaterChange(p);
-    await click(await screenshot("speed", ["1 day/s"]), "1 day/s");
+    await click(await screenshot("speed", ["1 hour/s"]), "1 hour/s");
     await click(await screenshot("speeds", ["7 days/s"]), "7 days/s");
     if (compare) await click(await screenshot("play", ["Play"]), "Play"); // A new tank already plays.
     await page("Input.dispatchMouseEvent", { type: "mouseMoved", x: 5, y: 895 });
     const frames = { slowest: 0, long: 0, count: 0 };
     let day = 0;
     for (let window = 0; window < 120 && day < 180; window++) {
-        const { result } = await page("Runtime.evaluate", {
-            expression: `new Promise((resolve) => {
-                let last = performance.now(), slowest = 0, long = 0, count = 0;
-                const end = last + 4000;
-                requestAnimationFrame(function tick(now) {
-                    slowest = Math.max(slowest, now - last);
-                    long += now - last > 50;
-                    count++;
-                    last = now;
-                    if (now < end) requestAnimationFrame(tick);
-                    else resolve([slowest, long, count]);
-                });
-            })`,
-            awaitPromise: true, returnByValue: true,
-        });
-        const [slowest, long, count] = result.value;
+        const [slowest, long, count] = await evaluate(`new Promise((resolve) => {
+            let last = performance.now(), slowest = 0, long = 0, count = 0;
+            const end = last + 4000;
+            requestAnimationFrame(function tick(now) {
+                slowest = Math.max(slowest, now - last);
+                long += now - last > 50;
+                count++;
+                last = now;
+                if (now < end) requestAnimationFrame(tick);
+                else resolve([slowest, long, count]);
+            });
+        })`);
         Object.assign(frames, { slowest: Math.max(frames.slowest, slowest), long: frames.long + long, count: frames.count + count });
         const lines = await screenshot("playing", ["Playing"]);
         day = Number(lines.flat().map((word) => word.text).join(" ").match(/Day (\d+)/)?.[1] ?? 0);

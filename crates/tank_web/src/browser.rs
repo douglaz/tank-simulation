@@ -17,7 +17,7 @@ use crate::{
     },
     drawing::{Drawing, ACCENT},
     model::Tank,
-    quick::{default_source, keep_source},
+    quick::preferred_source,
 };
 
 mod files;
@@ -113,10 +113,11 @@ impl Session {
         }
     }
 
-    fn seed(&self) -> SimSeed {
+    /// The single tank, or side A.
+    fn first(&self) -> &Tank {
         match self {
-            Self::Tank(tank) => tank.seed(),
-            Self::Compare(comparison) => comparison.sides()[0].tank().seed(),
+            Self::Tank(tank) => tank,
+            Self::Compare(comparison) => comparison.sides()[0].tank(),
         }
     }
 
@@ -203,13 +204,9 @@ impl BrowserApp {
 
     /// Show `tank` paused, on Overview.
     fn open(&mut self, tank: Session) {
-        match &tank {
-            Session::Tank(tank) => self.form.pick_source(tank.sources()),
-            Session::Compare(comparison) => {
-                self.plans = plans::Plans::new(comparison);
-                self.form
-                    .pick_source(comparison.sides()[0].tank().sources());
-            }
+        self.form.water_source = tank.first().opening_source().to_owned();
+        if let Session::Compare(comparison) = &tank {
+            self.plans = plans::Plans::new(comparison);
         }
         self.tank = Some(tank);
         self.show_setup = false;
@@ -267,7 +264,7 @@ impl BrowserApp {
                             .strong(),
                     );
                 }
-                ui.add(egui::Label::new(format!("Seed {}", tank.seed().0)).extend());
+                ui.add(egui::Label::new(format!("Seed {}", tank.first().seed().0)).extend());
                 ui.separator();
                 if ui.button("New tank").clicked() {
                     self.files.supersede();
@@ -739,13 +736,9 @@ impl CareForm {
         ui.weak(range);
     }
 
-    fn pick_source<'a>(&mut self, sources: impl Iterator<Item = &'a str>) {
-        self.water_source = default_source(sources).to_owned();
-    }
-
     /// Stay with the selected water where `sources` offer it.
     fn keep_source<'a>(&mut self, sources: impl Iterator<Item = &'a str>) {
-        self.water_source = keep_source(&self.water_source, sources).to_owned();
+        self.water_source = preferred_source(Some(&self.water_source), sources).to_owned();
     }
 
     fn build(&self) -> Result<tank_core::PlayerAction, String> {

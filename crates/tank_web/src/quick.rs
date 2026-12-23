@@ -9,19 +9,20 @@ const DEFAULT_PHOTOPERIOD_H: f64 = 8.0;
 const DEFAULT_LIGHT: f64 = 0.70;
 const DEFAULT_AIR: f64 = 0.40;
 
-/// The source water to start from: `moderate` when offered, else the first.
-pub fn default_source<'a>(sources: impl Iterator<Item = &'a str>) -> &'a str {
+/// The source water to select for a tank that offers `sources`: `preferred`
+/// when it is among them, else `moderate`, else the first.
+pub fn preferred_source<'a>(
+    preferred: Option<&str>,
+    sources: impl Iterator<Item = &'a str>,
+) -> &'a str {
     let sources: Vec<&str> = sources.collect();
-    let moderate = sources.iter().find(|id| **id == "moderate");
-    moderate.or(sources.first()).copied().unwrap_or_default()
-}
-
-/// The source water to use with a tank that offers `sources`: `selected` when
-/// it is among them, else the one to start from.
-pub fn keep_source<'a>(selected: &str, sources: impl Iterator<Item = &'a str>) -> &'a str {
-    let sources: Vec<&str> = sources.collect();
-    let kept = sources.iter().find(|id| **id == selected).copied();
-    kept.unwrap_or_else(|| default_source(sources.into_iter()))
+    let offered = |wanted| sources.iter().find(|id| **id == wanted);
+    preferred
+        .and_then(offered)
+        .or_else(|| offered("moderate"))
+        .or(sources.first())
+        .copied()
+        .unwrap_or_default()
 }
 
 /// A level that is off at zero and comes back on at its last positive value.
