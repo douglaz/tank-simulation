@@ -16,6 +16,14 @@ pub fn default_source<'a>(sources: impl Iterator<Item = &'a str>) -> &'a str {
     moderate.or(sources.first()).copied().unwrap_or_default()
 }
 
+/// The source water to use with a tank that offers `sources`: `selected` when
+/// it is among them, else the one to start from.
+pub fn keep_source<'a>(selected: &str, sources: impl Iterator<Item = &'a str>) -> &'a str {
+    let sources: Vec<&str> = sources.collect();
+    let kept = sources.iter().find(|id| **id == selected).copied();
+    kept.unwrap_or_else(|| default_source(sources.into_iter()))
+}
+
 /// A level that is off at zero and comes back on at its last positive value.
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct Level {

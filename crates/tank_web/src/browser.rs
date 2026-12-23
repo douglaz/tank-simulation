@@ -16,7 +16,7 @@ use crate::{
     },
     drawing::{Drawing, ACCENT},
     model::Tank,
-    quick::default_source,
+    quick::{default_source, keep_source},
 };
 
 mod files;
@@ -342,7 +342,7 @@ impl BrowserApp {
                             let name = comparison.sides()[index].name.clone();
                             let kept = comparison.keep(index);
                             // The other side may have offered different water.
-                            self.form.pick_source(kept.sources());
+                            self.form.keep_source(kept.sources());
                             self.tank = Some(Session::Tank(Box::new(kept)));
                             if self.tab == Tab::Summary {
                                 self.tab = Tab::Readings;
@@ -718,9 +718,7 @@ impl CareForm {
         if self.action == ActionKind::WaterChange {
             let sources: Vec<String> = sources.map(str::to_owned).collect();
             // Each tank or comparison side has its own catalog.
-            if !sources.contains(&self.water_source) {
-                self.pick_source(sources.iter().map(String::as_str));
-            }
+            self.keep_source(sources.iter().map(String::as_str));
             choose(
                 ui,
                 "care-water",
@@ -745,6 +743,11 @@ impl CareForm {
     }
 
     fn pick_source<'a>(&mut self, sources: impl Iterator<Item = &'a str>) {
+    /// Stay with the selected water where `sources` offer it.
+    fn keep_source<'a>(&mut self, sources: impl Iterator<Item = &'a str>) {
+        self.water_source = keep_source(&self.water_source, sources).to_owned();
+    }
+
         self.water_source = default_source(sources).to_owned();
     }
 

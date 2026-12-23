@@ -7,7 +7,7 @@ use tank_web::{
     action::ActionKind,
     compare::{self, Comparison, Loaded, Metric, Rule, CSV_HEADER},
     model::Tank,
-    quick::{default_source, QuickAction},
+    quick::{keep_source, QuickAction},
     scene::Scene,
 };
 
@@ -345,11 +345,17 @@ fn a_kept_side_offers_its_own_source_water() {
     let Ok(Loaded::Comparison(comparison)) = compare::load(&file.to_string()) else {
         panic!("sides with different source water did not load")
     };
-    let shown = default_source(comparison.sides()[0].tank().sources()).to_owned();
-    assert_eq!(shown, "moderate");
+    // Side A offers the selected water, so keeping A keeps the selection.
+    let selected = "hard_shrimp";
+    let kept_a = comparison.sides()[0].tank();
+    assert_eq!(keep_source(selected, kept_a.sources()), selected);
+    assert_eq!(keep_source("no such water", kept_a.sources()), "moderate");
+    // Side B does not, so keeping B selects water that it has.
     let mut kept = comparison.keep(1);
-    assert!(kept.queue_quick(QuickAction::WaterChange, &shown).is_err());
-    let source = default_source(kept.sources()).to_owned();
+    assert!(kept
+        .queue_quick(QuickAction::WaterChange, selected)
+        .is_err());
+    let source = keep_source(selected, kept.sources()).to_owned();
     assert_eq!(source, "spring");
     kept.queue_quick(QuickAction::WaterChange, &source).unwrap();
     kept.step_hour().unwrap();
