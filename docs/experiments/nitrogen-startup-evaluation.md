@@ -113,10 +113,13 @@ the trade-off. Aquarium 3 selects nothing.
 
 All 324 points ran. Filters 1 and 2 admit 187 and filter 3 admits none, so
 nothing was selected, aquarium 3 was not run and the previous engine and rates
-stay. The [result](../NITROGEN_STARTUP.md#result-no-admissible-rates) gives the
-frontier.
+stay. The [diagnosis](../NITROGEN_STARTUP.md#result-no-admissible-rates) gives the
+result and the exact [Pareto frontier](../NITROGEN_STARTUP.md#pareto-frontier).
 
-One clarification to filter 3: the suite also compares calibration values with
-an exact recording of the engine. Any engine change has to replace that
-recording, so it was not counted as a failure. For the best scoring point it and
-the routine-care pH swing were the only failures in the whole suite.
+One clarification to filter 3, made after the run: `phase_b.rs` compares the
+calibration report with a recorded fixture. It allows a small numerical tolerance
+on continuous observations and compares the rest of the normalized report
+exactly. The trial changes observations by more than that tolerance, so adopting
+it would require a fixture update. That mismatch was excluded from filter 3. For
+the best scoring point it and the routine-care pH swing were the only failures in
+the whole suite.

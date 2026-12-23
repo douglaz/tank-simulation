@@ -85,7 +85,8 @@ within 2 × 10⁻⁴ of the transfer plus 2 × 10⁻⁵ mg C/L.
 The integrator limits the transfer rate to 16/h. Only extreme saves get there.
 Without the limit, eight explicit steps overshoot equilibrium.
 
-The trial changed 37 of 59 numeric calibration readings and one rating.
+At the shipped start-up rates the trial changed 37 of 59 numeric calibration
+readings and one rating.
 
 | Reading | Capped Euler | Trial | Rating |
 |---|---:|---:|---|
@@ -121,7 +122,9 @@ band is 3–60 mg N/L, so a pass needs at least 8.7.
    changes only from 12.18 to 11.97 mg N/L.
 
 Euler passes in all 40 additional seeds tested (8.89–9.01) and the trial in
-none (7.99–8.10), so the change is systematic.
+none (7.99–8.10), so the change is systematic. The
+[joint refit](#joint-refit-with-the-start-up-rates) repeats this with another 40
+seeds.
 
 ### Couplings tried
 
@@ -211,11 +214,26 @@ The [diagnosis](NITROGEN_STARTUP.md#result-no-admissible-rates) has the full
 result.
 
 - **VS08 can be restored.** 187 combinations keep every calibration rating, and
-  week two TAN then passes for the calibration seed and 40 more. The best
-  scoring one reads 11.05 mg N/L (10.95–11.12 over all 41).
+  week two TAN then passes for the calibration seed and 40 more. The table below
+  includes the best scoring one, the leading point.
 - **The daily pH swing cannot.** Routine care requires it to stay below 1.2.
   In the nano tank stocked on day 60 it reaches 1.215–1.232 in all 324
   combinations.
+
+VS08 week two TAN in mg N/L, for calibration seed 7308 and seeds 7309–7348. A
+pass needs at least 8.7.
+
+| Exchange and rates | Seed 7308 | Range, 41 seeds | Passes |
+|---|---:|---:|---:|
+| Capped Euler, shipped rates (shipped engine) | 8.999 | 8.905–9.049 | 41 of 41 |
+| Buffered, shipped rates | 8.089 | 7.993–8.147 | 0 of 41 |
+| Buffered, leading point | 11.053 | 10.949–11.122 | 41 of 41 |
+
+The leading point has an AOB maximum of 300 mg N/g/h, an AOB yield of
+0.00014 g/mg N, an NOB maximum of 70 mg N/g/h, an NOB yield of 0.00015 g/mg N and a
+nitrite K of 0.35 mg N/L. Compared with the shipped engine, **buffered exchange at
+the leading point changes 39 of 59 calibration values and 0 ratings**. Buffered
+exchange at the shipped rates changes 37 values and 1 rating, VS08 week two TAN.
 
 | Stocked nano tank, 180 days | Seed 42 | Seed 7 | Seed 1001 |
 |---|---:|---:|---:|
@@ -245,9 +263,8 @@ decision about the 1.2 limit, recorded with `tanksim-sc5l`:
   evidence.
 
 With the limit set aside, 105 combinations pass everything else in routine care.
-The best scoring one is an AOB maximum of 300 mg N/g/h, an AOB yield of 0.00014 g/mg N
-and a nitrite K of 0.35 mg N/L. It has not been run on the held-out aquarium,
-so that test is still available.
+The best scoring one is the leading point above. It has not been run on the
+held-out aquarium, so that test is still available.
 
 ## Evidence
 

@@ -191,7 +191,9 @@ run. Lower scores are better.
 The score is the mean over aquaria 1 and 2 and comes from the best of the
 counted NOB settings, or of all 27 where none counts. The ranges cover all 27
 settings, and for TAN all 41 seeds. The pass edge for TAN is 8.7 mg N/L and the
-routine-care limit on the swing is 1.2.
+routine-care limit on the swing is 1.2. The best score and the lowest swing in
+a row can belong to different points, so this table is an overview, not the
+[frontier](#pareto-frontier).
 
 - **Aquaria 1 and 2 pull against VS08.** They favor fast ammonia oxidation, and
   the two fastest settings collapse TAN before week two. A higher AOB maximum
@@ -205,10 +207,36 @@ routine-care limit on the swing is 1.2.
   that is stocked early with heavy feeding, which routine care expects to die.
   The other 105 fail only on the pH swing. The best counted point is one of them.
 
-Trading score for swing gains little. Among the 187 points the swing falls
-only from 1.226 to 1.215 while the score rises from 0.39198 to 0.55738. The best
-point has the highest AOB maximum in the grid, so the data do not bound that rate
-from above.
+### Pareto frontier
+
+Of the 187 points that pass filters 1 and 2, these nine are nondominated: none of
+the 187 matches or beats one of them on both score and swing and is strictly
+lower on at least one. Unrounded values decide. Each row is one grid point with
+its own score, TAN and swing.
+
+| `aob_vmax` | `aob_yield` | `nob_vmax` | `nob_yield` | `nob_k_nitrite` | Aquaria 1–2 score | VS08 week two TAN, mg N/L (41 seeds) | Stocked nano daily pH swing |
+|---:|---:|---:|---:|---:|---:|---:|---:|
+| 300 | 0.00014 | 70 | 0.00015 | 0.35 | 0.39198 | 11.05 (10.95–11.12) | 1.22634 |
+| 300 | 0.00014 | 56 | 0.00015 | 0.2 | 0.39307 | 11.05 (10.95–11.12) | 1.22630 |
+| 300 | 0.00014 | 70 | 0.00019 | 0.35 | 0.39416 | 11.05 (10.95–11.12) | 1.22601 |
+| 300 | 0.00014 | 84 | 0.00019 | 0.5 | 0.39519 | 11.05 (10.95–11.12) | 1.22598 |
+| 300 | 0.00014 | 70 | 0.00019 | 0.5 | 0.39628 | 11.05 (10.95–11.12) | 1.22568 |
+| 300 | 0.00014 | 56 | 0.00019 | 0.35 | 0.39633 | 11.05 (10.95–11.12) | 1.22549 |
+| 300 | 0.00014 | 56 | 0.00019 | 0.5 | 0.40130 | 11.05 (10.95–11.12) | 1.22514 |
+| 300 | 0.00012 | 56 | 0.00019 | 0.5 | 0.42361 | 15.55 (15.43–15.63) | 1.22326 |
+| 200 | 0.00012 | 56 | 0.00019 | 0.5 | 0.55738 | 17.56 (17.45–17.65) | 1.21512 |
+
+Maximum rates are in mg N/g/h, yields in g/mg N and the nitrite K in mg N/L. TAN
+is the calibration seed 7308, then the range over seeds 7308–7348. The swing is
+the largest over 180 days and seeds 42, 7 and 1001.
+
+- **Trading score for swing gains little.** From the first row to the last the
+  swing falls only from 1.226 to 1.215, still above 1.2, while the score rises
+  from 0.39198 to 0.55738.
+- **Six of the nine fail routine care only on the swing.** The third, fourth and
+  fifth rows also keep the early-stocked colony alive.
+- **The AOB maximum is not bounded from above.** The best point has the highest
+  value in the grid.
 
 4. R. Blackburne, V. M. Vadivelu, Z. Yuan and J. Keller (2007).
    [Determination of growth rate and yield of nitrifying bacteria by
