@@ -2,8 +2,7 @@
 
 use std::f32::consts::TAU;
 
-use eframe::egui::{
-    self,
+use egui::{
     epaint::{shape_transform::adjust_colors, Mesh},
     pos2, vec2, Color32, Painter, Pos2, Rect, Shape, Stroke,
 };

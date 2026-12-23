@@ -684,6 +684,18 @@ async function drawing(width, height) {
     assert(difference(playing.a, playing.b, size) > 0,
         `${size}: the drawing did not animate while playing`);
 
+    // Reduce motion takes effect in both directions while time keeps playing.
+    async function toggleReduceMotion(label) {
+        await click(lines, "Reduce motion");
+        if (!mobile) await page("Input.dispatchMouseEvent", { type: "mouseMoved", x: 5, y: height - 5 });
+        const pair = await drawingPair(label, 200);
+        return difference(pair.a, pair.b, size);
+    }
+    assert.equal(await toggleReduceMotion("ticked-while-playing"), 0,
+        `${size}: ambient motion continued after Reduce motion was ticked while playing`);
+    assert(await toggleReduceMotion("unticked-while-playing") > 0,
+        `${size}: ambient motion did not resume after Reduce motion was unticked while playing`);
+
     // Clicking Pause freezes the animation again.
     lines = await togglePlayback("pause", "Pause", "Paused");
     const repausedBefore = drawingPixels(await screenshot("repaused", ["Reduce motion"]), `${size} repaused`);

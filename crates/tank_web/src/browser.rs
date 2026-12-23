@@ -13,10 +13,10 @@ use web_sys::{HtmlCanvasElement, HtmlInputElement, HtmlSelectElement};
 use crate::{
     action::ActionKind,
     compare::{self, Comparison, Loaded},
+    drawing::{Drawing, ACCENT},
     model::Tank,
 };
 
-mod drawing;
 mod files;
 mod plans;
 mod readings;
@@ -25,7 +25,6 @@ const NARROW_WIDTH: f32 = 720.0;
 const SHORT_HEIGHT: f32 = 500.0;
 const TOUCH_SIZE: f32 = 44.0;
 const FRAME_BUDGET_MS: f64 = 5.0;
-const ACCENT: Color32 = Color32::from_rgb(108, 224, 188);
 const ERROR: Color32 = Color32::from_rgb(255, 153, 135);
 const SPEEDS: [(u32, &str); 3] = [(1, "1 hour/s"), (24, "1 day/s"), (168, "7 days/s")];
 
@@ -83,6 +82,13 @@ fn apply_scale(ctx: &Context, select: &HtmlSelectElement) {
     if let Ok(percent) = select.value().parse::<u32>() {
         ctx.set_zoom_factor(percent.clamp(100, 150) as f32 / 100.0);
     }
+}
+
+fn prefers_reduced_motion() -> bool {
+    web_sys::window()
+        .and_then(|window| window.match_media("(prefers-reduced-motion: reduce)").ok())
+        .flatten()
+        .is_some_and(|query| query.matches())
 }
 
 #[derive(Clone, Copy, Hash, PartialEq, Eq)]
@@ -174,7 +180,7 @@ struct BrowserApp {
     message: Option<Result<String, String>>,
     files: files::Files,
     speech: HtmlInputElement,
-    drawing: drawing::Drawing,
+    drawing: Drawing,
 }
 
 impl BrowserApp {
@@ -193,7 +199,7 @@ impl BrowserApp {
             message: None,
             files: files::Files::new(ctx.clone())?,
             speech,
-            drawing: drawing::Drawing::new(),
+            drawing: Drawing::new(prefers_reduced_motion()),
         })
     }
 

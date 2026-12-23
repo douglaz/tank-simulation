@@ -109,8 +109,9 @@ drawing changes after one day, that a water change paints its swirl of fresh
 water where it pours in left of centre and the description mentions it, that
 ambient motion stays still while playing with **Reduce motion** ticked, that
 unticking **Reduce motion** while paused keeps the drawing still, that
-clicking **Play** animates the drawing, and that clicking **Pause** freezes it
-again. The drawing is
+clicking **Play** animates the drawing, that ticking and unticking **Reduce
+motion** while playing freezes and restarts it, and that clicking **Pause**
+freezes it again. The drawing is
 located by its hood and stand colour and compared pixel by pixel; the swirl
 is the only strong colour change between the two dark hours it compares. At 1280×900 it picks hard
 shrimp water before the load and checks that the loaded tank selects moderate
