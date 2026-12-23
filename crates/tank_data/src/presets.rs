@@ -946,7 +946,7 @@ fn default_plant_max_growth_root_rosette() -> f64 {
     0.06
 }
 fn default_plant_respiration_fraction() -> f64 {
-    0.01
+    ProcessParams::default().plant_respiration_fraction_per_day
 }
 fn default_plant_senescence_fraction() -> f64 {
     0.005
@@ -955,7 +955,7 @@ fn default_plant_health_recovery() -> f64 {
     0.03
 }
 fn default_plant_health_decline() -> f64 {
-    0.08
+    ProcessParams::default().plant_health_decline_per_day
 }
 fn default_plant_half_sat_n() -> f64 {
     0.4
