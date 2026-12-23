@@ -1,16 +1,36 @@
 use tank_core::{PlayerAction, SimSeed};
 use tank_scenarios::startup_defaults_for_scenario;
-use tank_web::{model::Tank, quick::QuickAction};
+use tank_web::{
+    model::Tank,
+    quick::{QuickAction, QuickResult},
+    scene::Scene,
+};
 
 fn tank(scenario: &str) -> Tank {
     let options = startup_defaults_for_scenario(scenario).unwrap();
     Tank::start(scenario, SimSeed(15), options).unwrap()
 }
 
+fn queue(tank: &mut Tank, actions: &[PlayerAction]) {
+    for action in actions {
+        tank.queue(action.clone()).unwrap();
+    }
+}
+
+/// Tap `quick`, which must take its last tap back.
+fn untap(tank: &mut Tank, quick: QuickAction) {
+    assert_eq!(tank.queue_quick(quick, ""), Ok(QuickResult::TakenBack));
+}
+
+fn status(tank: &Tank) -> String {
+    tank.equipment()
+        .status(&tank.planned_equipment(), tank.snapshot().hour)
+}
+
 /// Tap `quick` and return what that one tap queued, before running it.
 fn tap(tank: &mut Tank, quick: QuickAction) -> Vec<PlayerAction> {
     let before = tank.queued_actions().len();
-    tank.queue_quick(quick, "moderate").unwrap();
+    assert_eq!(tank.queue_quick(quick, "moderate"), Ok(QuickResult::Queued));
     tank.queued_actions().split_off(before)
 }
 
@@ -66,22 +86,12 @@ fn light_returns_to_the_tanks_own_schedule() {
     let mut tank = tank("medium_planted");
     assert!(tank.equipment().light_on());
     assert_eq!(tap(&mut tank, QuickAction::Light), [photoperiod(0.0)]);
-    // A second tap in the same hour undoes the first.
-    assert_eq!(
-        QuickAction::Light.label(&tank.planned_equipment()),
-        "Light on"
-    );
-    assert_eq!(tap(&mut tank, QuickAction::Light), [photoperiod(10.0)]);
-
     // Settings from Tank care are remembered too, even when they never ran alone.
-    for action in [photoperiod(11.5), light(0.33), light(0.0)] {
-        tank.queue(action).unwrap();
-    }
+    queue(&mut tank, &[photoperiod(11.5), light(0.33), light(0.0)]);
     tank.step_hour().unwrap();
     assert!(!tank.equipment().light_on(), "zero intensity is off");
     assert_eq!(tap(&mut tank, QuickAction::Light), [light(0.33)]);
-    assert_eq!(tap(&mut tank, QuickAction::Light), [photoperiod(0.0)]);
-    tank.queue(light(0.0)).unwrap();
+    queue(&mut tank, &[photoperiod(0.0), light(0.0)]);
     tank.step_hour().unwrap();
     // A fork keeps the memory.
     let mut fork = tank.fork();
@@ -95,6 +105,106 @@ fn light_returns_to_the_tanks_own_schedule() {
         (hardware.photoperiod_hours, hardware.intensity_index),
         (11.5, 0.33)
     );
+}
+
+/// Save and load the tank, then run an hour, as a player might.
+fn reload_and_step(tank: &Tank) -> Tank {
+    let mut tank = Tank::load(&tank.save().unwrap()).unwrap();
+    tank.step_hour().unwrap();
+    tank
+}
+
+#[test]
+fn a_second_light_tap_keeps_a_custom_schedule_and_zero_intensity() {
+    let mut tank = tank("nano_cycle");
+    queue(&mut tank, &[photoperiod(6.0), light(0.0)]);
+    tank.step_hour().unwrap();
+    let untouched = tank.save().unwrap();
+
+    assert_eq!(tap(&mut tank, QuickAction::Light), [light(0.70)]);
+    assert_eq!(status(&tank), "Light: off, on next hour · Air: off");
+    untap(&mut tank, QuickAction::Light);
+    assert_eq!(status(&tank), "Light: off · Air: off");
+    assert_eq!(tank.save().unwrap(), untouched);
+
+    let mut tank = reload_and_step(&tank);
+    let hardware = &tank.state().hardware.light;
+    assert_eq!(
+        (hardware.photoperiod_hours, hardware.intensity_index),
+        (6.0, 0.0)
+    );
+    // The hour is the one a tank that was never tapped runs.
+    let mut never_tapped = Tank::load(&untouched).unwrap();
+    never_tapped.step_hour().unwrap();
+    assert_eq!(tank.save().unwrap(), never_tapped.save().unwrap());
+    assert_eq!(tap(&mut tank, QuickAction::Light), [light(0.70)]);
+}
+
+#[test]
+fn a_second_air_tap_keeps_a_saved_zero_intensity() {
+    let mut tank = tank("nano_cycle");
+    queue(&mut tank, &[air(false, 0.0)]);
+    tank.step_hour().unwrap();
+    assert_eq!(tap(&mut tank, QuickAction::Air), [air(true, 0.40)]);
+    untap(&mut tank, QuickAction::Air);
+    assert!(tank.queued_actions().is_empty());
+    let tank = reload_and_step(&tank);
+    let aeration = &tank.state().hardware.aeration;
+    assert_eq!((aeration.enabled, aeration.intensity), (false, 0.0));
+}
+
+#[test]
+fn a_second_tap_removes_only_its_own_actions() {
+    use QuickAction::{Air, Feed, Light};
+    let feed = PlayerAction::Feed { grams: 0.02 };
+    let mut tank = tank("nano_cycle");
+    queue(&mut tank, &[photoperiod(0.0), light(0.0)]);
+    assert_eq!(
+        tap(&mut tank, Light),
+        [photoperiod(6.0), light(0.70)],
+        "on returns to the running schedule"
+    );
+    tap(&mut tank, Feed);
+    tap(&mut tank, Air);
+    tap(&mut tank, Feed);
+    // A copy can still take the taps back.
+    for tank in [&mut tank.fork(), &mut tank] {
+        untap(tank, Light);
+        let kept = [
+            photoperiod(0.0),
+            light(0.0),
+            feed.clone(),
+            air(true, 0.40),
+            feed.clone(),
+        ];
+        assert_eq!(tank.queued_actions(), kept);
+        untap(tank, Air);
+        assert_eq!(
+            tank.queued_actions(),
+            [photoperiod(0.0), light(0.0), feed.clone(), feed.clone()]
+        );
+        // The third tap switches it on again.
+        assert_eq!(tap(tank, Air), [air(true, 0.40)]);
+    }
+
+    // Once Tank care or the clock moves on, a tap toggles what is there now.
+    queue(&mut tank, &[air(true, 0.9)]);
+    assert_eq!(tap(&mut tank, Air), [air(false, 0.9)]);
+    tank.step_hour().unwrap();
+    assert_eq!(tap(&mut tank, Air), [air(true, 0.9)]);
+}
+
+#[test]
+fn a_light_at_zero_intensity_is_off_in_the_drawing_too() {
+    let mut tank = tank("medium_planted");
+    tank.schedule(12).unwrap();
+    tank.advance_slice(|| true).unwrap();
+    assert!(Scene::new(&tank).lights_on, "noon");
+    queue(&mut tank, &[light(0.0)]);
+    tank.step_hour().unwrap();
+    assert_eq!(tank.state().hardware.light.photoperiod_hours, 10.0);
+    assert!(!Scene::new(&tank).lights_on);
+    assert_eq!(status(&tank), "Light: off · Air: off");
 }
 
 #[test]
@@ -130,10 +240,6 @@ fn a_dark_tank_loads_with_the_default_schedule() {
 #[test]
 fn status_tells_night_from_off() {
     let mut tank = tank("medium_planted");
-    let status = |tank: &Tank| {
-        tank.equipment()
-            .status(&tank.planned_equipment(), tank.snapshot().hour)
-    };
     assert_eq!(status(&tank), "Light: night (10h/d) · Air: off");
     tank.schedule(12).unwrap();
     tank.advance_slice(|| true).unwrap();

@@ -46,7 +46,7 @@
 </div>
 <div id="problem" role="alert" hidden><span></span><button type="button">Dismiss</button></div>
 <main id="tank-view">
-    <canvas id="tank-canvas" role="application" aria-label="Tank Simulation"></canvas>
+    <canvas id="tank-canvas" tabindex="-1" role="application" aria-label="Tank Simulation"></canvas>
 </main>
 <input id="tank-file" type="file" accept=".json,application/json" hidden>
 <div id="startup" class="startup" role="status" hidden></div>
@@ -64,7 +64,12 @@
             + "In a hardened browser, allowing JavaScript JIT (optimizations) for this site may help.";
         problem.hidden = false;
     };
-    problem.lastElementChild.addEventListener("click", () => { problem.hidden = true; });
+    problem.lastElementChild.addEventListener("click", () => {
+        problem.hidden = true;
+        // Hiding the focused button would drop the keyboard's place on the page.
+        const settings = document.getElementById("tank-settings");
+        document.getElementById(settings.hidden ? "tank-canvas" : "tank-speech").focus();
+    });
     window.addEventListener("error", (event) => {
         // Browsers report this harmless layout notice as an error.
         if (event.message?.startsWith("ResizeObserver loop")) return;

@@ -2,17 +2,35 @@
 
 use std::time::Duration;
 
-use egui::{Align, Color32, ComboBox, FontId, RichText, TextFormat, Ui};
+use egui::{
+    Align, CentralPanel, Color32, ComboBox, Context, FontId, Frame, RichText, TextFormat,
+    TopBottomPanel, Ui,
+};
 
 use crate::{
     drawing::ACCENT,
     model::Tank,
-    quick::{Equipment, QuickAction},
+    quick::{QuickAction, QuickResult},
 };
 
 pub const ERROR: Color32 = Color32::from_rgb(255, 153, 135);
 const SPEEDS: [(u32, &str); 3] = [(1, "1 hour/s"), (24, "1 day/s"), (168, "7 days/s")];
 const BATCH_MS: f64 = 1_000.0;
+
+/// Keeps `row` in view above the compact layout's scrolling content. Returns
+/// the panel for that content, which lines up with the row.
+pub fn pinned_row(ctx: &Context, row: impl FnOnce(&mut Ui)) -> CentralPanel {
+    let frame = Frame::central_panel(&ctx.style());
+    let mut above = frame;
+    above.inner_margin.bottom = 0;
+    TopBottomPanel::top("playback")
+        .frame(above)
+        .show_separator_line(false)
+        .show(ctx, row);
+    let mut below = frame;
+    below.inner_margin.top = ctx.style().spacing.item_spacing.y as i8;
+    CentralPanel::default().frame(below)
+}
 
 /// Whether time runs on its own, and when the next second's hours are due.
 pub struct Playback {
@@ -205,8 +223,8 @@ pub enum QuickTap {
 }
 
 struct Notice {
-    /// What was queued, or why it could not be.
-    result: Result<String, String>,
+    /// What the tap did and to what, or why it could not.
+    result: Result<(QuickResult, String), String>,
     /// The tank's hour at the tap. Queued care has run once the clock moves on.
     hour: u64,
     /// Set until the notice has been scrolled into view.
@@ -228,7 +246,7 @@ impl QuickCare {
             for quick in QuickAction::ALL {
                 let button = egui::Button::new(quick.label(&planned));
                 if ui.add_enabled(quick.available(&planned), button).clicked() {
-                    self.queue(tank, quick, &planned, source);
+                    self.queue(tank, quick, source);
                     tap = Some(QuickTap::Action);
                 }
             }
@@ -248,13 +266,20 @@ impl QuickCare {
         tap
     }
 
-    fn queue(&mut self, tank: &mut Tank, quick: QuickAction, planned: &Equipment, source: &str) {
-        let mut what = quick.label(planned).to_string();
+    fn queue(&mut self, tank: &mut Tank, quick: QuickAction, source: &str) {
+        let mut what = quick.label(&tank.planned_equipment()).to_string();
         if quick == QuickAction::WaterChange {
             what += &format!(" ({})", source.replace('_', " "));
         }
+        let result = tank.queue_quick(quick, source).map(|result| {
+            if result == QuickResult::TakenBack {
+                // Name the tap that no longer waits, which the button offers again.
+                what = quick.label(&tank.planned_equipment()).into();
+            }
+            (result, what)
+        });
         self.notice = Some(Notice {
-            result: tank.queue_quick(quick, source).map(|()| what),
+            result,
             hour: tank.hour(),
             fresh: true,
         });
@@ -266,7 +291,7 @@ impl QuickCare {
         };
         let waiting = notice.hour == tank.hour();
         let (color, text) = match &notice.result {
-            Ok(what) if waiting => {
+            Ok((QuickResult::Queued, what)) if waiting => {
                 let mut text = format!("{what}: queued for the next hour");
                 let queued = tank.queued_actions().len();
                 if queued > 1 {
@@ -279,12 +304,13 @@ impl QuickCare {
                 };
                 (ACCENT, text)
             }
-            Ok(what) => (
+            Ok((QuickResult::TakenBack, what)) if waiting => (ACCENT, format!("{what}: undone.")),
+            Ok((QuickResult::Queued, what)) => (
                 ACCENT,
                 format!("{what}: done at {}.", hour_text(notice.hour)),
             ),
             Err(error) if waiting => (ERROR, error.clone()),
-            Err(_) => return,
+            Ok((QuickResult::TakenBack, _)) | Err(_) => return,
         };
         let label = ui.colored_label(color, text);
         if std::mem::take(&mut notice.fresh) {
@@ -303,7 +329,8 @@ mod tests {
     const PHONE: Vec2 = vec2(360.0, 700.0);
     const TOUCH: f32 = 44.0;
 
-    /// Runs whole frames of the compact playback bar above quick care.
+    /// Runs whole frames of the compact layout: the pinned playback row above
+    /// quick care and a tall readings area that scroll.
     struct Screen {
         ctx: egui::Context,
         size: Vec2,
@@ -348,13 +375,18 @@ mod tests {
                 ..Default::default()
             };
             let output = self.ctx.run(input, |ctx| {
-                egui::CentralPanel::default().show(ctx, |ui| {
+                let content = pinned_row(ctx, |ui| {
                     let clock = hour_text(self.tank.hour());
                     let remaining = self.tank.remaining();
                     self.change = self.playback.bar(ui, &clock, remaining, &mut self.more);
-                    let playing = self.playback.playing();
-                    let tank = &mut self.tank;
-                    self.tap = self.quick.show(ui, tank, "moderate", playing, true);
+                });
+                content.show(ctx, |ui| {
+                    egui::ScrollArea::vertical().show(ui, |ui| {
+                        let playing = self.playback.playing();
+                        let tank = &mut self.tank;
+                        self.tap = self.quick.show(ui, tank, "moderate", playing, true);
+                        ui.add_space(2_000.0);
+                    });
                 });
             });
             output
@@ -388,7 +420,9 @@ mod tests {
                 pressed,
                 modifiers: Modifiers::NONE,
             };
-            self.frame(vec![Event::PointerMoved(pos), button(true)]);
+            // Arrive first: a move in the frame of the press is a drag, which scrolls.
+            self.frame(vec![Event::PointerMoved(pos)]);
+            self.frame(vec![button(true)]);
             self.frame(vec![button(false)]);
         }
     }
@@ -430,6 +464,38 @@ mod tests {
             feed.center().y - play.center().y >= TOUCH,
             "targets too short"
         );
+    }
+
+    #[test]
+    fn playback_row_stays_in_view_while_the_tab_scrolls() {
+        // A short landscape phone at 150%, and a roomier one.
+        for size in [vec2(562.0, 150.0), vec2(844.0, 340.0)] {
+            let mut screen = Screen::new(size);
+            let row = ["Play", "Day 0 · 00:00\nPaused", "1 day/s", "More"];
+            let before = row.map(|label| screen.find(label));
+            let feed = screen.find("Feed 0.02 g");
+            let content = Pos2::new(size.x / 2.0, size.y - 20.0);
+            let wheel = Event::MouseWheel {
+                unit: egui::MouseWheelUnit::Point,
+                delta: vec2(0.0, -400.0),
+                modifiers: Modifiers::NONE,
+            };
+            screen.frame(vec![Event::PointerMoved(content), wheel]);
+            // egui spreads the scroll over several frames.
+            for _ in 0..30 {
+                screen.frame(vec![]);
+            }
+            let texts = screen.frame(vec![]);
+            let moved = texts.iter().find(|(text, _)| text == "Feed 0.02 g");
+            assert!(
+                moved.is_none_or(|(_, rect)| rect.bottom() < feed.top()),
+                "the content did not scroll: {moved:?}"
+            );
+            assert_eq!(row.map(|label| screen.find(label)), before);
+            assert!(before.iter().all(|rect| rect.bottom() < size.y / 2.0));
+            screen.click("Play");
+            assert!(screen.playback.playing(), "the row works while scrolled");
+        }
     }
 
     #[test]
@@ -481,6 +547,11 @@ mod tests {
         screen.playback.play();
         assert!(screen.shows("Light off: queued for the next hour (3 waiting)."));
         assert!(!screen.shows("Light off: queued for the next hour (3 waiting). Press"));
+        screen.click("Light on");
+        assert!(screen.shows("Light off: undone."));
+        assert!(screen.shows("Light: night (6h/d) · Air: off"));
+        screen.click("Light off");
+        assert!(screen.shows("Light off: queued for the next hour (3 waiting)."));
 
         screen.tank.step_hour().unwrap();
         assert!(screen.shows("Light off: done at Day 0 · 00:00."));

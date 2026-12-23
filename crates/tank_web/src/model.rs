@@ -1,3 +1,5 @@
+use std::ops::Range;
+
 use tank_core::{
     Engine, EventKind, PlayerAction, SaveFile, SimError, SimEvent, SimSeed, SimulationEngine,
     TankSnapshot, TankState, MAX_SIMULATION_DAY,
@@ -6,7 +8,7 @@ use tank_scenarios::{seeded_state_with_full_overrides, StartupOverrides};
 
 use crate::{
     history::{History, Reading},
-    quick::{Equipment, QuickAction},
+    quick::{Equipment, QuickAction, QuickResult},
     scene::DEATH_CUE_HOURS,
 };
 
@@ -24,7 +26,7 @@ pub(crate) struct AdvancedHour {
 }
 
 /// First reading that shows the most recent feed and water change.
-#[derive(Clone, Copy, Default)]
+#[derive(Clone, Copy, Default, PartialEq)]
 pub(crate) struct CareCues {
     pub fed: Option<u64>,
     pub water_changed: Option<u64>,
@@ -47,6 +49,15 @@ impl CareCues {
     }
 }
 
+/// Light and Air taps still in the queue, which a second tap takes back.
+#[derive(Clone)]
+struct Toggles {
+    /// The engine before the first of them, whose queue starts the current one.
+    before: Engine,
+    /// Each toggle and where its actions sit in the queue, in queue order.
+    queued: Vec<(QuickAction, Range<usize>)>,
+}
+
 pub struct Tank {
     engine: Engine,
     view: TankSnapshot,
@@ -55,6 +66,7 @@ pub struct Tank {
     deaths: Vec<Deaths>,
     care_cues: CareCues,
     equipment: Equipment,
+    toggles: Option<Toggles>,
 }
 
 impl Tank {
@@ -70,6 +82,7 @@ impl Tank {
         let mut fork = Self::new(self.engine.clone());
         fork.care_cues = self.care_cues;
         fork.equipment = self.equipment;
+        fork.toggles = self.toggles.clone();
         fork
     }
 
@@ -87,6 +100,7 @@ impl Tank {
             deaths: Vec::new(),
             care_cues,
             equipment,
+            toggles: None,
         }
     }
 
@@ -100,17 +114,67 @@ impl Tank {
     }
 
     pub fn queue(&mut self, action: PlayerAction) -> Result<(), String> {
+        let set = QuickAction::toggle_for(&action);
         self.engine
             .apply_action(action)
-            .map_err(|error| error.to_string())
+            .map_err(|error| error.to_string())?;
+        // The next tap answers this newer setting instead of taking a tap back.
+        if let Some(toggles) = &mut self.toggles {
+            toggles.queued.retain(|(quick, _)| Some(*quick) != set);
+        }
+        Ok(())
     }
 
     /// Queue what one tap of `quick` does, drawing any new water from `source`.
-    pub fn queue_quick(&mut self, quick: QuickAction, source: &str) -> Result<(), String> {
-        quick
-            .actions(&self.planned_equipment(), source)
-            .into_iter()
-            .try_for_each(|action| self.queue(action))
+    /// A second tap of a toggle in the same hour takes the first back instead,
+    /// so settings that only the first tap would replace stay as they were.
+    pub fn queue_quick(&mut self, quick: QuickAction, source: &str) -> Result<QuickResult, String> {
+        if self.take_back(quick)? {
+            return Ok(QuickResult::TakenBack);
+        }
+        let before = quick.is_toggle().then(|| self.engine.clone());
+        let start = self.engine.queued_actions().len();
+        for action in quick.actions(&self.planned_equipment(), source) {
+            self.queue(action)?;
+        }
+        if let Some(before) = before {
+            let end = self.engine.queued_actions().len();
+            self.toggles
+                .get_or_insert_with(|| Toggles {
+                    before,
+                    queued: Vec::new(),
+                })
+                .queued
+                .push((quick, start..end));
+        }
+        Ok(QuickResult::Queued)
+    }
+
+    /// Remove the actions of an earlier tap of `quick` from the queue, keeping
+    /// every other action in order. Returns whether there was such a tap.
+    fn take_back(&mut self, quick: QuickAction) -> Result<bool, String> {
+        let Some(toggles) = &mut self.toggles else {
+            return Ok(false);
+        };
+        let Some(index) = toggles.queued.iter().position(|(tap, _)| *tap == quick) else {
+            return Ok(false);
+        };
+        let taken = toggles.queued[index].1.clone();
+        let mut engine = toggles.before.clone();
+        let kept = engine.queued_actions().len();
+        for (place, action) in self.engine.queued_actions().into_iter().enumerate() {
+            if place >= kept && !taken.contains(&place) {
+                engine
+                    .apply_action(action)
+                    .map_err(|error| error.to_string())?;
+            }
+        }
+        self.engine = engine;
+        toggles.queued.remove(index);
+        for (_, places) in &mut toggles.queued[index..] {
+            *places = places.start - taken.len()..places.end - taken.len();
+        }
+        Ok(true)
     }
 
     /// Queue `actions` after those already queued and run one hour, returning
@@ -230,16 +294,22 @@ impl Tank {
     }
 
     /// Check the frame deadline before starting each hour. Once started, an
-    /// hour runs to completion even if it exceeds the slice.
+    /// hour runs to completion even if it exceeds the slice. An hour that feeds
+    /// or changes water ends the slice, so that its cue is drawn before the rest
+    /// of the batch can outlast it.
     pub fn advance_slice(&mut self, mut has_time: impl FnMut() -> bool) -> Result<(), SimError> {
         let before = self.hour();
         let result = (|| {
             while self.remaining > 0 && has_time() {
+                let cues = self.care_cues;
                 if let Err(error) = self.advance_hour() {
                     self.cancel();
                     return Err(error);
                 }
                 self.remaining -= 1;
+                if self.care_cues != cues {
+                    break;
+                }
             }
             Ok(())
         })();
@@ -282,6 +352,7 @@ impl Tank {
         let hatched = self.engine.step_hour_with_hatches()?;
         self.care_cues = care_cues;
         self.equipment = equipment;
+        self.toggles = None;
         let reading = Reading::from(self.state());
         self.history.record(reading);
         self.record_deaths(reading.hour, before, added, removed, hatched);

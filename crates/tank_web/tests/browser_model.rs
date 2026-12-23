@@ -65,10 +65,14 @@ fn sliced_steps_match_native_after_reloading_queued_care() {
     tank.schedule(25).unwrap();
     tank.advance_slice(|| false).unwrap();
     assert_eq!(tank.remaining(), 25);
+    // The hour that feeds ends its slice, so the food is drawn at its fullest.
+    tank.advance_slice(|| true).unwrap();
+    assert_eq!((tank.snapshot().hour, tank.remaining()), (1, 24));
+    assert_eq!(Scene::new(&tank).fed, 1.0);
     let mut checks = 0;
     tank.advance_slice(|| {
         checks += 1;
-        checks <= 3
+        checks <= 2
     })
     .unwrap();
     assert_eq!(tank.snapshot().hour, 3);
@@ -87,6 +91,37 @@ fn sliced_steps_match_native_after_reloading_queued_care() {
         tank.save().unwrap(),
         SaveFile::from_engine(&native).unwrap().to_json().unwrap()
     );
+}
+
+#[test]
+fn a_slice_ends_on_each_hour_with_a_care_cue() {
+    let options = startup_defaults_for_scenario("nano_cycle").unwrap();
+    let change = PlayerAction::WaterChangePercent {
+        percent: 25.0,
+        source_profile_id: "moderate".into(),
+    };
+    for (action, cues) in [
+        (PlayerAction::Feed { grams: 0.02 }, (1.0, 0.0)),
+        (change, (0.0, 1.0)),
+    ] {
+        let mut tank = Tank::start("nano_cycle", SimSeed(42), options.clone()).unwrap();
+        tank.queue(action).unwrap();
+        tank.schedule(168).unwrap();
+        tank.advance_slice(|| true).unwrap();
+        assert_eq!((tank.snapshot().hour, tank.remaining()), (1, 167));
+        let scene = Scene::new(&tank);
+        assert_eq!((scene.fed, scene.water_changed), cues);
+        tank.advance_slice(|| true).unwrap();
+        assert_eq!(tank.remaining(), 0, "the rest of the batch runs at once");
+    }
+
+    // Care that draws no cue does not hold time back.
+    let mut tank = Tank::start("nano_cycle", SimSeed(42), options).unwrap();
+    tank.queue(PlayerAction::AddShrimp { count: 5 }).unwrap();
+    tank.queue(PlayerAction::Feed { grams: 0.0 }).unwrap();
+    tank.schedule(24).unwrap();
+    tank.advance_slice(|| true).unwrap();
+    assert_eq!(tank.remaining(), 0);
 }
 
 #[test]

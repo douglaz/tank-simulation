@@ -9,6 +9,13 @@ const DEFAULT_PHOTOPERIOD_H: f64 = 8.0;
 const DEFAULT_LIGHT: f64 = 0.70;
 const DEFAULT_AIR: f64 = 0.40;
 
+/// The source water to start from: `moderate` when offered, else the first.
+pub fn default_source<'a>(sources: impl Iterator<Item = &'a str>) -> &'a str {
+    let sources: Vec<&str> = sources.collect();
+    let moderate = sources.iter().find(|id| **id == "moderate");
+    moderate.or(sources.first()).copied().unwrap_or_default()
+}
+
 /// A level that is off at zero and comes back on at its last positive value.
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct Level {
@@ -116,6 +123,14 @@ pub enum QuickAction {
     Air,
 }
 
+/// What a tap did.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum QuickResult {
+    Queued,
+    /// The same toggle was still waiting for the next hour and no longer is.
+    TakenBack,
+}
+
 impl QuickAction {
     pub const ALL: [Self; 5] = [
         Self::Feed,
@@ -135,6 +150,21 @@ impl QuickAction {
             Self::WaterChange => "25% water change",
             Self::Air if planned.air_on() => "Air off",
             Self::Air => "Air on",
+        }
+    }
+
+    pub(crate) fn is_toggle(self) -> bool {
+        matches!(self, Self::Light | Self::Air)
+    }
+
+    /// The toggle for the equipment that `action` sets.
+    pub(crate) fn toggle_for(action: &PlayerAction) -> Option<Self> {
+        match action {
+            PlayerAction::ChangePhotoperiod { .. } | PlayerAction::ChangeLightIntensity { .. } => {
+                Some(Self::Light)
+            }
+            PlayerAction::ChangeAeration { .. } => Some(Self::Air),
+            _ => None,
         }
     }
 

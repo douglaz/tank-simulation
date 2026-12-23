@@ -7,6 +7,7 @@ use tank_web::{
     action::ActionKind,
     compare::{self, Comparison, Loaded, Metric, Rule, CSV_HEADER},
     model::Tank,
+    quick::{default_source, QuickAction},
     scene::Scene,
 };
 
@@ -43,7 +44,9 @@ fn sides_start_identical_and_step_in_lockstep() {
     tank.queue(FEED).unwrap();
     native.apply_action(FEED).unwrap();
     tank.schedule(10).unwrap();
-    tank.advance_slice(|| true).unwrap();
+    while tank.remaining() > 0 {
+        tank.advance_slice(|| true).unwrap();
+    }
     native.step_hours(10).unwrap();
     tank.queue(FEED).unwrap();
     native.apply_action(FEED).unwrap();
@@ -325,6 +328,31 @@ fn comparison_save_round_trips_and_rejects_bad_files() {
         panic!("misaligned sides loaded")
     };
     assert_eq!(message, "Running sides must be at the same hour.");
+}
+
+#[test]
+fn a_kept_side_offers_its_own_source_water() {
+    let (tank, _) = stocked(5);
+    let mut file: serde_json::Value =
+        serde_json::from_str(&Comparison::fork(&tank).save().unwrap()).unwrap();
+    let catalog = file["sides"][1]["save"]["state"]["source_water_catalog"]
+        .as_object_mut()
+        .unwrap();
+    let mut spring = catalog.remove("moderate").unwrap();
+    spring["id"] = "spring".into();
+    catalog.clear();
+    catalog.insert("spring".into(), spring);
+    let Ok(Loaded::Comparison(comparison)) = compare::load(&file.to_string()) else {
+        panic!("sides with different source water did not load")
+    };
+    let shown = default_source(comparison.sides()[0].tank().sources()).to_owned();
+    assert_eq!(shown, "moderate");
+    let mut kept = comparison.keep(1);
+    assert!(kept.queue_quick(QuickAction::WaterChange, &shown).is_err());
+    let source = default_source(kept.sources()).to_owned();
+    assert_eq!(source, "spring");
+    kept.queue_quick(QuickAction::WaterChange, &source).unwrap();
+    kept.step_hour().unwrap();
 }
 
 #[test]

@@ -11,9 +11,12 @@ use web_sys::{HtmlCanvasElement, HtmlInputElement, HtmlSelectElement};
 use crate::{
     action::ActionKind,
     compare::{self, Comparison, Loaded},
-    controls::{choose, hour_text, Playback, PlaybackChange, QuickCare, QuickTap, ERROR},
+    controls::{
+        choose, hour_text, pinned_row, Playback, PlaybackChange, QuickCare, QuickTap, ERROR,
+    },
     drawing::{Drawing, ACCENT},
     model::Tank,
+    quick::default_source,
 };
 
 mod files;
@@ -227,8 +230,10 @@ impl BrowserApp {
                     tank.schedule(hours).map_err(|error| (error, true))?;
                 }
             }
+            // A frame that egui lays out twice paints only the second pass, so
+            // time moves in the first alone: each slice's last hour is painted.
             let deadline = now + FRAME_BUDGET_MS;
-            tank.advance_slice(|| clock.now() < deadline)
+            tank.advance_slice(|| ctx.current_pass_index() == 0 && clock.now() < deadline)
         })();
         if let Err((error, pause)) = result {
             if pause {
@@ -335,7 +340,10 @@ impl BrowserApp {
                                 unreachable!()
                             };
                             let name = comparison.sides()[index].name.clone();
-                            self.tank = Some(Session::Tank(Box::new(comparison.keep(index))));
+                            let kept = comparison.keep(index);
+                            // The other side may have offered different water.
+                            self.form.pick_source(kept.sources());
+                            self.tank = Some(Session::Tank(Box::new(kept)));
                             if self.tab == Tab::Summary {
                                 self.tab = Tab::Readings;
                             }
@@ -494,10 +502,9 @@ impl eframe::App for BrowserApp {
     fn update(&mut self, ctx: &Context, _frame: &mut eframe::Frame) {
         let viewport = ctx.content_rect();
         let compact = viewport.width() < NARROW_WIDTH || viewport.height() < SHORT_HEIGHT;
-        // Keep a scrollable viewport even when the tabs and playback controls wrap at high
-        // magnification: first the tabs scroll with the content, then playback does too.
-        let inline_tabs = viewport.height() < 300.0;
-        let inline_playback = viewport.height() < 200.0;
+        // In especially short windows the tabs scroll with the content, to leave it room.
+        // Playback stays in view at any height.
+        let inline_tabs = compact && viewport.height() < 300.0;
         let desktop_size = egui::Spacing::default().interact_size;
         let control_size = if compact {
             egui::Vec2::splat(TOUCH_SIZE)
@@ -585,21 +592,29 @@ impl eframe::App for BrowserApp {
                         });
                     });
             }
-            egui::CentralPanel::default().show(ctx, |ui| {
-                let comparing = matches!(self.tank, Some(Session::Compare(_)));
-                let visible_tab = |tab| {
-                    if (!compact && tab == Tab::Care) || (!comparing && tab == Tab::Summary) {
-                        Tab::Readings
-                    } else {
-                        tab
-                    }
-                };
-                if !inline_tabs {
-                    self.tabs(ui, compact, visible_tab(self.tab));
+            let comparing = matches!(self.tank, Some(Session::Compare(_)));
+            let visible_tab = |tab| {
+                if (!compact && tab == Tab::Care) || (!comparing && tab == Tab::Summary) {
+                    Tab::Readings
+                } else {
+                    tab
                 }
-                let controls_were_open = self.controls_open;
-                if compact && !inline_playback {
+            };
+            let mut controls_were_open = self.controls_open;
+            let content = if compact {
+                pinned_row(ctx, |ui| {
+                    if !inline_tabs {
+                        self.tabs(ui, compact, visible_tab(self.tab));
+                    }
+                    controls_were_open = self.controls_open;
                     self.playback_bar(ui);
+                })
+            } else {
+                egui::CentralPanel::default()
+            };
+            content.show(ctx, |ui| {
+                if !compact {
+                    self.tabs(ui, compact, visible_tab(self.tab));
                 }
                 egui::ScrollArea::vertical()
                     .id_salt((compact, visible_tab(self.tab)))
@@ -609,9 +624,6 @@ impl eframe::App for BrowserApp {
                             self.tabs(ui, compact, visible_tab(self.tab));
                         }
                         if compact {
-                            if inline_playback {
-                                self.playback_bar(ui);
-                            }
                             if self.controls_open {
                                 let controls = ui.scope(|ui| {
                                     self.controls(ui, true);
@@ -732,16 +744,8 @@ impl CareForm {
         ui.weak(range);
     }
 
-    /// Select `moderate` water when offered, else the first source.
     fn pick_source<'a>(&mut self, sources: impl Iterator<Item = &'a str>) {
-        let sources: Vec<&str> = sources.collect();
-        self.water_source = sources
-            .iter()
-            .find(|id| **id == "moderate")
-            .or(sources.first())
-            .copied()
-            .unwrap_or_default()
-            .to_owned();
+        self.water_source = default_source(sources).to_owned();
     }
 
     fn build(&self) -> Result<tank_core::PlayerAction, String> {
