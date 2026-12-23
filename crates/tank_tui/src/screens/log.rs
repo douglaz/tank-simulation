@@ -101,8 +101,9 @@ fn wrap(text: &str, width: u16) -> Vec<String> {
         if symbol_width > width {
             continue;
         }
-        let is_space =
-            symbol == "\u{200b}" || (symbol != "\u{a0}" && symbol.chars().all(char::is_whitespace));
+        let is_space = symbol == "\u{200b}"
+            || (!matches!(symbol, "\u{a0}" | "\u{2007}" | "\u{202f}")
+                && symbol.chars().all(char::is_whitespace));
         if is_space {
             if !row.is_empty() {
                 let start = match gap {
@@ -131,6 +132,21 @@ fn wrap(text: &str, width: u16) -> Vec<String> {
     rows
 }
 
+/// The widest title that fits in `width` columns, dropping words before any of `range`.
+fn title(range: Option<&str>, width: u16) -> String {
+    let choices = match range {
+        Some(range) => vec![
+            format!("Recent events {range}"),
+            format!("Events {range}"),
+            range.to_string(),
+        ],
+        None => vec!["Recent events".to_string(), "Events".to_string()],
+    };
+    let fits = |title: &&String| Span::raw(title.as_str()).width() <= usize::from(width);
+    let widest = choices.iter().find(fits).or(choices.last());
+    widest.cloned().unwrap_or_default()
+}
+
 pub fn render(frame: &mut Frame<'_>, area: Rect, app: &mut TuiApp) {
     let block = Block::default().borders(Borders::ALL);
     let inner = block.inner(area);
@@ -151,17 +167,12 @@ pub fn render(frame: &mut Frame<'_>, area: Rect, app: &mut TuiApp) {
     let top = scroll.top.unwrap_or(scroll.last_top);
     let bottom = rows.len().min(top + page);
 
-    let title = if scroll.last_top == 0 || page == 0 {
-        "Recent events".to_string()
-    } else {
+    let range = (scroll.last_top > 0 && page > 0).then(|| {
         let older = if top > 0 { "↑" } else { "" };
         let newer = if top < scroll.last_top { "↓" } else { "" };
-        format!(
-            "Recent events {}-{bottom}/{} {older}{newer}",
-            top + 1,
-            rows.len()
-        )
-    };
+        format!("{}-{bottom}/{} {older}{newer}", top + 1, rows.len())
+    });
+    let title = title(range.as_deref(), inner.width);
     let visible = Paragraph::new(rows[top..bottom].to_vec());
     frame.render_widget(visible.block(block.title(title)), area);
 }
@@ -199,5 +210,22 @@ mod tests {
             wrap("cafe\u{301} 14\u{a0}g", 7),
             ["cafe\u{301}", "14\u{a0}g"]
         );
+        assert_eq!(wrap("a 1\u{202f}kg", 4), ["a", "1\u{202f}kg"]);
+        assert_eq!(wrap("a 1\u{2007}kg", 4), ["a", "1\u{2007}kg"]);
+    }
+
+    #[test]
+    fn title_drops_words_before_any_of_the_range() {
+        let range = "66004-66008/66008 ↑";
+        for (range, width, expected) in [
+            (Some(range), 33, "Recent events 66004-66008/66008 ↑"),
+            (Some(range), 32, "Events 66004-66008/66008 ↑"),
+            (Some(range), 26, "Events 66004-66008/66008 ↑"),
+            (Some(range), 25, range),
+            (None, 13, "Recent events"),
+            (None, 12, "Events"),
+        ] {
+            assert_eq!(title(range, width), expected, "{width}");
+        }
     }
 }

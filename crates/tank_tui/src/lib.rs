@@ -597,12 +597,20 @@ mod tests {
 
         let (title, text) = draw_log(&mut app, size)?;
         assert!(text.ends_with(&summary(102)), "{text}");
-        assert!(title.contains("Recent events 66004-66008/"), "{title}");
+        // The whole range fits once the title is shortened.
+        assert!(title.starts_with("┌Events 66004-66008/66008 ↑─"), "{title}");
+
+        press(&mut app, KeyCode::Up);
+        let (title, _) = draw_log(&mut app, size)?;
+        assert!(
+            title.starts_with("┌Events 66003-66007/66008 ↑↓─"),
+            "{title}"
+        );
 
         press(&mut app, KeyCode::Home);
         let (title, text) = draw_log(&mut app, size)?;
         assert!(text.starts_with("Day 101 00:00 Info"), "{text}");
-        assert!(title.contains("Recent events 1-"), "{title}");
+        assert!(title.starts_with("┌Recent events 1-5/66008 ↓─"), "{title}");
 
         press(&mut app, KeyCode::End);
         let (_, text) = draw_log(&mut app, size)?;
