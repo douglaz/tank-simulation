@@ -1,0 +1,178 @@
+//! One-tap care for the Overview, and the light and air settings it toggles.
+
+use tank_core::{systems::light::is_light_on, PlayerAction, TankState};
+
+const FEED_G: f64 = 0.02;
+const SHRIMP: u32 = 5;
+const WATER_PERCENT: f64 = 25.0;
+const DEFAULT_PHOTOPERIOD_H: f64 = 8.0;
+const DEFAULT_LIGHT: f64 = 0.70;
+const DEFAULT_AIR: f64 = 0.40;
+
+/// A level that is off at zero and comes back on at its last positive value.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Level {
+    now: f64,
+    last_on: f64,
+}
+
+impl Level {
+    fn new(now: f64, last_on: f64) -> Self {
+        let last_on = if now > 0.0 { now } else { last_on };
+        Self { now, last_on }
+    }
+
+    fn set(&mut self, now: f64) {
+        *self = Self::new(now, self.last_on);
+    }
+
+    fn is_on(self) -> bool {
+        self.now > 0.0
+    }
+}
+
+/// A tank's light and air settings, with what each returns to when switched on.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Equipment {
+    /// Whether the light works at all. Only a save can hold one that does not,
+    /// and no care action changes it.
+    has_light: bool,
+    photoperiod_h: Level,
+    light: Level,
+    air: Level,
+}
+
+impl Equipment {
+    pub(crate) fn new(state: &TankState) -> Self {
+        let hardware = &state.hardware;
+        let mut equipment = Self {
+            has_light: hardware.light.enabled,
+            photoperiod_h: Level::new(hardware.light.photoperiod_hours, DEFAULT_PHOTOPERIOD_H),
+            light: Level::new(hardware.light.intensity_index, DEFAULT_LIGHT),
+            air: Level::new(0.0, DEFAULT_AIR),
+        };
+        equipment.set_air(hardware.aeration.enabled, hardware.aeration.intensity);
+        equipment
+    }
+
+    pub(crate) fn apply(&mut self, action: &PlayerAction) {
+        match *action {
+            PlayerAction::ChangePhotoperiod { hours } => self.photoperiod_h.set(hours),
+            PlayerAction::ChangeLightIntensity { intensity_index } => {
+                self.light.set(intensity_index)
+            }
+            PlayerAction::ChangeAeration { enabled, intensity } => self.set_air(enabled, intensity),
+            _ => {}
+        }
+    }
+
+    /// An intensity sent with aeration disabled is still remembered.
+    fn set_air(&mut self, enabled: bool, intensity: f64) {
+        self.air.set(intensity);
+        if !enabled {
+            self.air.now = 0.0;
+        }
+    }
+
+    pub fn light_on(&self) -> bool {
+        self.has_light && self.photoperiod_h.is_on() && self.light.is_on()
+    }
+
+    pub fn air_on(&self) -> bool {
+        self.air.is_on()
+    }
+
+    /// Short text such as "Light: night (8h/d) · Air: off", with any change
+    /// that `planned` makes at the next hour.
+    pub fn status(&self, planned: &Self, hour_of_day: u8) -> String {
+        let hours = self.photoperiod_h.now;
+        let light = if !self.light_on() {
+            "off".into()
+        } else if is_light_on(hour_of_day, hours) {
+            "on".into()
+        } else {
+            format!("night ({hours}h/d)")
+        };
+        let air = if self.air_on() { "on" } else { "off" };
+        let next = |now: bool, planned: bool| match (now, planned) {
+            (true, false) => ", off next hour",
+            (false, true) => ", on next hour",
+            _ => "",
+        };
+        format!(
+            "Light: {light}{} · Air: {air}{}",
+            next(self.light_on(), planned.light_on()),
+            next(self.air_on(), planned.air_on()),
+        )
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum QuickAction {
+    Feed,
+    AddShrimp,
+    Light,
+    WaterChange,
+    Air,
+}
+
+impl QuickAction {
+    pub const ALL: [Self; 5] = [
+        Self::Feed,
+        Self::AddShrimp,
+        Self::Light,
+        Self::WaterChange,
+        Self::Air,
+    ];
+
+    /// The button text; a toggle names what a tap does to `planned`.
+    pub fn label(self, planned: &Equipment) -> &'static str {
+        match self {
+            Self::Feed => "Feed 0.02 g",
+            Self::AddShrimp => "+5 shrimp",
+            Self::Light if planned.light_on() => "Light off",
+            Self::Light => "Light on",
+            Self::WaterChange => "25% water change",
+            Self::Air if planned.air_on() => "Air off",
+            Self::Air => "Air on",
+        }
+    }
+
+    pub fn available(self, planned: &Equipment) -> bool {
+        self != Self::Light || planned.has_light
+    }
+
+    /// What a tap queues. The light goes off by its photoperiod alone, so its
+    /// intensity stays in the tank.
+    pub fn actions(self, planned: &Equipment, source: &str) -> Vec<PlayerAction> {
+        match self {
+            Self::Feed => vec![PlayerAction::Feed { grams: FEED_G }],
+            Self::AddShrimp => vec![PlayerAction::AddShrimp { count: SHRIMP }],
+            Self::Light if planned.light_on() => {
+                vec![PlayerAction::ChangePhotoperiod { hours: 0.0 }]
+            }
+            Self::Light => {
+                let mut actions = Vec::new();
+                if !planned.photoperiod_h.is_on() {
+                    actions.push(PlayerAction::ChangePhotoperiod {
+                        hours: planned.photoperiod_h.last_on,
+                    });
+                }
+                if !planned.light.is_on() {
+                    actions.push(PlayerAction::ChangeLightIntensity {
+                        intensity_index: planned.light.last_on,
+                    });
+                }
+                actions
+            }
+            Self::WaterChange => vec![PlayerAction::WaterChangePercent {
+                percent: WATER_PERCENT,
+                source_profile_id: source.into(),
+            }],
+            Self::Air => vec![PlayerAction::ChangeAeration {
+                enabled: !planned.air_on(),
+                intensity: planned.air.last_on,
+            }],
+        }
+    }
+}

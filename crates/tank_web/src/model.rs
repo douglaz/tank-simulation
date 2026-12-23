@@ -6,6 +6,7 @@ use tank_scenarios::{seeded_state_with_full_overrides, StartupOverrides};
 
 use crate::{
     history::{History, Reading},
+    quick::{Equipment, QuickAction},
     scene::DEATH_CUE_HOURS,
 };
 
@@ -53,6 +54,7 @@ pub struct Tank {
     remaining: u32,
     deaths: Vec<Deaths>,
     care_cues: CareCues,
+    equipment: Equipment,
 }
 
 impl Tank {
@@ -67,6 +69,7 @@ impl Tank {
     pub fn fork(&self) -> Self {
         let mut fork = Self::new(self.engine.clone());
         fork.care_cues = self.care_cues;
+        fork.equipment = self.equipment;
         fork
     }
 
@@ -75,6 +78,7 @@ impl Tank {
         let reading = Reading::from(&view);
         let care_cues = CareCues::from_events(&engine.full_state().event_log, reading.hour);
         let history = History::new(reading);
+        let equipment = Equipment::new(engine.full_state());
         Self {
             engine,
             view,
@@ -82,6 +86,7 @@ impl Tank {
             remaining: 0,
             deaths: Vec::new(),
             care_cues,
+            equipment,
         }
     }
 
@@ -98,6 +103,14 @@ impl Tank {
         self.engine
             .apply_action(action)
             .map_err(|error| error.to_string())
+    }
+
+    /// Queue what one tap of `quick` does, drawing any new water from `source`.
+    pub fn queue_quick(&mut self, quick: QuickAction, source: &str) -> Result<(), String> {
+        quick
+            .actions(&self.planned_equipment(), source)
+            .into_iter()
+            .try_for_each(|action| self.queue(action))
     }
 
     /// Queue `actions` after those already queued and run one hour, returning
@@ -160,6 +173,19 @@ impl Tank {
 
     pub(crate) fn care_cues(&self) -> CareCues {
         self.care_cues
+    }
+
+    pub fn equipment(&self) -> &Equipment {
+        &self.equipment
+    }
+
+    /// The equipment once every queued action has run.
+    pub fn planned_equipment(&self) -> Equipment {
+        let mut planned = self.equipment;
+        for action in &self.queued_actions() {
+            planned.apply(action);
+        }
+        planned
     }
 
     pub fn history(&self) -> &History {
@@ -239,8 +265,10 @@ impl Tank {
         let hour = self.hour() + 1;
         let (mut added, mut removed) = (0u32, 0u32);
         let mut care_cues = self.care_cues;
+        let mut equipment = self.equipment;
         let applied = self.queued_actions();
         for action in &applied {
+            equipment.apply(action);
             match action {
                 PlayerAction::AddShrimp { count } => added = added.saturating_add(*count),
                 PlayerAction::RemoveShrimp { count } => removed = removed.saturating_add(*count),
@@ -253,6 +281,7 @@ impl Tank {
         }
         let hatched = self.engine.step_hour_with_hatches()?;
         self.care_cues = care_cues;
+        self.equipment = equipment;
         let reading = Reading::from(self.state());
         self.history.record(reading);
         self.record_deaths(reading.hour, before, added, removed, hatched);
