@@ -69,13 +69,13 @@ looks the same after a reload. The drawing has its own generator and never
 uses the simulation's random numbers.
 
 **Reduce motion** beside the drawing stops the animation. It starts ticked
-when the browser asks for reduced motion (`prefers-reduced-motion`). The
-drawing animates at up to 30 frames per second while time is playing,
-**Reduce motion** is unticked, and the drawing is on screen, resuming where
+when the browser asks for reduced motion (`prefers-reduced-motion`). While
+time is playing, **Reduce motion** is unticked, and the drawing is on screen,
+the drawing requests ambient repaints on a 33 ms interval and resumes where
 it stopped. When time is paused, the drawing pauses with it—shrimp, bubbles,
-and plants hold still and the page stops idle background repaints. When time
-is playing with **Reduce motion** ticked, ambient motion stays frozen while
-the drawing still updates to show each simulated hour as it advances.
+and plants hold still and the drawing stops scheduling ambient repaints. When
+time is playing with **Reduce motion** ticked, ambient motion stays frozen
+while the drawing shows the latest simulated state on each redraw.
 **Describe tank** speaks what the drawing shows when **Speak tank controls**
 is on. It toggles the same description as text under the drawing when space
 is limited. A single tank in a wide enough window always shows its
