@@ -43,21 +43,19 @@ where:
 
 Manifest: [`experiments/plant-carbon-guilds.toml`](../experiments/plant-carbon-guilds.toml).
 Report: [`docs/experiments/plant-carbon-guilds.md`](experiments/plant-carbon-guilds.md)
-(51 runs, 0 failed expectations, worst budget residual `4.50e-12 mg`).
+(51 runs, 0 failed expectations, worst budget residual `4.22e-12 mg`).
+The figures below use the [M16 plant balance](REALISM_M16.md).
 
 | Configuration | Water | Guild | Final plants (g) | Final algae (g) | pH range |
-|---|---|---|---:|---:|---:|
-| 0 | `ro_like` | `fast_stem_only` | 3.44 | 0.504 | 1.50 |
-| 3 | `hard_shrimp` | `fast_stem_only` | 8.42 | 0.246 | 1.14 |
-| 4 | `ro_like` | `root_feeding_rosette_only` | 2.91 | 0.524 | 1.36 |
-| 7 | `hard_shrimp` | `root_feeding_rosette_only` | 3.94 | 0.591 | 1.07 |
+|---:|---|---|---:|---:|---:|
+| 0 | `ro_like` | `fast_stem_only` | 4.90 | 0.472 | 1.50 |
+| 3 | `hard_shrimp` | `fast_stem_only` | 9.38 | 0.263 | 1.14 |
+| 4 | `ro_like` | `root_feeding_rosette_only` | 6.10 | 0.456 | 1.36 |
+| 7 | `hard_shrimp` | `root_feeding_rosette_only` | 8.33 | 0.521 | 1.08 |
 
-Fast stems expand strongly from soft/low-KH water (`3.44 g`) into hard,
-bicarbonate-rich water (`8.42 g`) and suppress algae (`0.246 g`), whereas
-root-feeding rosettes remain much more carbon-limited in hard alkaline water
-(`3.94 g`, leaving `0.591 g` algae). Sensitivity perturbations (`±50%`) on
-`plant_bicarbonate_efficiency_fast_stem` move final plant biomass cleanly while
-keeping budget residuals at `~10⁻¹² mg`.
+From RO-like to hard water, final stem mass rises 91% and final rosette mass
+rises 36%. This contrast persists with the same bicarbonate efficiencies.
+The stem arm suppresses algae more strongly in hard water.
 
 ## 2. Shrimp acute osmotic shock and ionic acclimation (M5 Rank #8)
 
@@ -242,7 +240,8 @@ Hourly elemental conservation guards (N, C, P, O₂) remain well below the
 | `biofilter-cycling` (48 runs) | `3.91e-12 mg` | `1.0e-6 mg` |
 | `reproducibility` (1 run, save/load replay) | `4.10e-12 mg` | `1.0e-6 mg` |
 
-Shipped reports regenerated after M9 (paired-seed explanations):
+The following comparisons record the original M9 report regeneration.
+The linked experiment reports use the current engine.
 - **`reaeration.md`**: byte-identical (unchanged; gas transfer only).
 - **`biofilter-cycling.md`** (48/48 pass): slight `-0.015 mg N/L` drop in
   `peak_tan_mg_n_per_l` (`0.490 → 0.475` in config 0) because `nano_cycle`'s

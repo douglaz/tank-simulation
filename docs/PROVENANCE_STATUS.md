@@ -86,6 +86,18 @@ weighted by flow and oxygen exposure.
 | `plant_max_growth_rate_root_rosette_per_day` | 0.06 | per day | Calibrated to Cryptocoryne/Echinodorus, limited quantitative data |
 | `periphyton_max_growth_rate_per_day` | 0.15 | per day | Set lower than planktonic by analogy; boundary-layer assumption |
 
+### Starting-tank plant turnover and health (M16)
+
+| Parameter | Default | Confidence | Meaning |
+|---|---:|---|---|
+| `plant_respiration_fraction_per_day` | 0.005 | heuristic | Historical key for stem shoot attrition to detritus. Hourly gas fluxes represent metabolic respiration in both guilds. |
+| `plant_senescence_fraction_per_day` | 0.005 | heuristic | Daily leaf loss before the health adjustment. Rosette leaves are modeled as 70% of whole-plant dry biomass. |
+| `plant_health_recovery_per_day` | 0.03 | heuristic | Health adjustment rate when realized growth pays for more turnover than the current index represents. |
+| `plant_health_decline_per_day` | 0.04 | heuristic | Health adjustment rate when realized growth pays for less turnover than the current index represents. |
+
+The [M16 model notes](REALISM_M16.md) describe the light exposure and uptake
+changes, the Vallisneria dry-mass basis and the starting-tank measurements.
+
 ### Literature-backed but broad range
 | Parameter | Value | Unit | Range | Notes |
 |-----------|-------|------|-------|-------|
