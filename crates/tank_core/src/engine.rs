@@ -578,6 +578,10 @@ impl Engine {
             "system:substrate_cec_exchange",
             |engine, stage_trace| {
                 let output = systems::substrate::step_substrate_cec_exchange(&mut engine.state);
+                if output.net_desorbed_mg_n != 0.0 {
+                    let volume_l = engine.state.water_volume_l();
+                    systems::chemistry::resolve_carbonate_state(&mut engine.state.water, volume_l);
+                }
                 stage_trace.metric_with_unit(
                     "substrate.cec_net_desorbed_mg_n",
                     output.net_desorbed_mg_n,

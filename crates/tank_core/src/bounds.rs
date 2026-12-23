@@ -271,6 +271,11 @@ pub(crate) fn validate_state_bounds(state: &TankState) -> Result<(), SimError> {
             0.0..=100.0,
         ),
         (
+            "animal.osmotic_stress_index",
+            animal.osmotic_stress_index,
+            FRACTION,
+        ),
+        (
             "animal.hourly_osmotic_stress_accum",
             animal.hourly_osmotic_stress_accum,
             0.0..=100.0,
@@ -370,6 +375,13 @@ pub(crate) fn validate_state_bounds(state: &TankState) -> Result<(), SimError> {
             layer.exchangeable_ammonia_mg_n_total,
             MASS_MG,
         )?;
+        if !layer.kind.is_cec_reactive_substrate() {
+            check_range(
+                "substrate.exchangeable_ammonia_mg_n_total (inert substrate)",
+                layer.exchangeable_ammonia_mg_n_total,
+                0.0..=0.0,
+            )?;
+        }
         check_range(
             "substrate.colonizable_area_factor",
             layer.colonizable_area_factor,

@@ -38,6 +38,10 @@ pub enum SubstrateKind {
 }
 
 impl SubstrateKind {
+    pub(crate) fn is_cec_reactive_substrate(self) -> bool {
+        matches!(self, Self::ActivePlanted | Self::CoarsePorous)
+    }
+
     /// Default interstitial colonizable-area multiplier per cm of substrate
     /// depth for the coarse substrate classes the engine currently supports.
     pub fn default_colonizable_area_factor(&self) -> f64 {

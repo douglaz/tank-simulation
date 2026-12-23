@@ -24,14 +24,7 @@ use crate::types::{plant_carbon_mg, PlantGuild, TankState, PLANT_N_MG_PER_G_BIOM
 ///   - Water-column Ks: mg nutrient / L  (volumetric)
 ///   - Substrate Ks:    mg nutrient / m²  (areal density)
 pub fn step_daily_plants(state: &mut TankState) {
-    // A single 24-hour lumped step allows carbonate re-equilibration across
-    // the full photoperiod, matching `step_daily_algae`'s DIC budget while
-    // still evaluating guild-specific CO2/HCO3- Monod limitation.
-    let mut carbon_budget = ProducerCarbonBudget {
-        co2_aq_mg_c: state.water.dissolved_inorganic_carbon_mg_c_total,
-        hco3_mg_c: 0.0,
-        equilibrium_ph: tracked_carbon_pools_mg_c(state).equilibrium_ph,
-    };
+    let mut carbon_budget = tracked_carbon_pools_mg_c(state);
     step_plants(state, 1.0, 1.0, &mut carbon_budget);
 }
 

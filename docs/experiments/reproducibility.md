@@ -14,6 +14,6 @@ Save-and-resume matched continuous execution in 1/1 runs at checkpoints {0, 24, 
 
 | Configuration | Metric | Seeds with value | Mean | Min | Max | Population SD |
 |---:|:---|---:|---:|---:|---:|---:|
-| 0 | max_budget_residual_mg | 1 | 3.811063e-12 | 3.811063e-12 | 3.811063e-12 | 0.000000e0 |
-| 0 | peak_nitrite_mg_n_per_l | 1 | 1.276688e-1 | 1.276688e-1 | 1.276688e-1 | 0.000000e0 |
+| 0 | max_budget_residual_mg | 1 | 4.104717e-12 | 4.104717e-12 | 4.104717e-12 | 0.000000e0 |
+| 0 | peak_nitrite_mg_n_per_l | 1 | 1.277214e-1 | 1.277214e-1 | 1.277214e-1 | 0.000000e0 |
 | 0 | shrimp_survival_fraction | 1 | 1.000000e0 | 1.000000e0 | 1.000000e0 | 0.000000e0 |

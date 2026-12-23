@@ -31,18 +31,18 @@ Scenario `nano_cycle`, 45 days, 3 seeds per configuration.
 | 1 | final_alkalinity_meq_per_l | 3 | 8.097167e-1 | 8.097167e-1 | 8.097167e-1 | 0.000000e0 |
 | 1 | ph_range | 3 | 1.781676e0 | 1.781676e0 | 1.781676e0 | 0.000000e0 |
 | 1 | max_budget_residual_mg | 3 | 4.262701e-13 | 4.262701e-13 | 4.262701e-13 | 0.000000e0 |
-| 2 | peak_tan_mg_n_per_l | 3 | 2.706109e-1 | 2.706109e-1 | 2.706109e-1 | 0.000000e0 |
-| 2 | peak_nitrite_mg_n_per_l | 3 | 1.166552e0 | 1.166552e0 | 1.166552e0 | 0.000000e0 |
-| 2 | final_nitrate_mg_n_per_l | 3 | 4.347575e0 | 4.347575e0 | 4.347575e0 | 0.000000e0 |
-| 2 | final_alkalinity_meq_per_l | 3 | 5.807271e-1 | 5.807271e-1 | 5.807271e-1 | 0.000000e0 |
-| 2 | ph_range | 3 | 2.022398e0 | 2.022398e0 | 2.022398e0 | 0.000000e0 |
-| 2 | max_budget_residual_mg | 3 | 4.328760e-13 | 4.328760e-13 | 4.328760e-13 | 0.000000e0 |
-| 3 | peak_tan_mg_n_per_l | 3 | 2.672080e-1 | 2.672080e-1 | 2.672080e-1 | 0.000000e0 |
-| 3 | peak_nitrite_mg_n_per_l | 3 | 1.409586e0 | 1.409586e0 | 1.409586e0 | 0.000000e0 |
-| 3 | final_nitrate_mg_n_per_l | 3 | 6.488013e0 | 6.488013e0 | 6.488013e0 | 0.000000e0 |
-| 3 | final_alkalinity_meq_per_l | 3 | 4.278392e-1 | 4.278392e-1 | 4.278392e-1 | 0.000000e0 |
+| 2 | peak_tan_mg_n_per_l | 3 | 2.713642e-1 | 2.713642e-1 | 2.713642e-1 | 0.000000e0 |
+| 2 | peak_nitrite_mg_n_per_l | 3 | 1.169388e0 | 1.169388e0 | 1.169388e0 | 0.000000e0 |
+| 2 | final_nitrate_mg_n_per_l | 3 | 4.347464e0 | 4.347464e0 | 4.347464e0 | 0.000000e0 |
+| 2 | final_alkalinity_meq_per_l | 3 | 5.807346e-1 | 5.807346e-1 | 5.807346e-1 | 0.000000e0 |
+| 2 | ph_range | 3 | 2.022408e0 | 2.022408e0 | 2.022408e0 | 0.000000e0 |
+| 2 | max_budget_residual_mg | 3 | 4.570788e-13 | 4.570788e-13 | 4.570788e-13 | 0.000000e0 |
+| 3 | peak_tan_mg_n_per_l | 3 | 2.682399e-1 | 2.682399e-1 | 2.682399e-1 | 0.000000e0 |
+| 3 | peak_nitrite_mg_n_per_l | 3 | 1.415308e0 | 1.415308e0 | 1.415308e0 | 0.000000e0 |
+| 3 | final_nitrate_mg_n_per_l | 3 | 6.487810e0 | 6.487810e0 | 6.487810e0 | 0.000000e0 |
+| 3 | final_alkalinity_meq_per_l | 3 | 4.278521e-1 | 4.278521e-1 | 4.278521e-1 | 0.000000e0 |
 | 3 | ph_range | 3 | 2.239696e0 | 2.239696e0 | 2.239696e0 | 0.000000e0 |
-| 3 | max_budget_residual_mg | 3 | 3.390621e-13 | 3.390621e-13 | 3.390621e-13 | 0.000000e0 |
+| 3 | max_budget_residual_mg | 3 | 4.533041e-13 | 4.533041e-13 | 4.533041e-13 | 0.000000e0 |
 | 4 | peak_tan_mg_n_per_l | 3 | 8.288027e-2 | 8.288027e-2 | 8.288027e-2 | 0.000000e0 |
 | 4 | peak_nitrite_mg_n_per_l | 3 | 2.623953e-1 | 2.623953e-1 | 2.623953e-1 | 0.000000e0 |
 | 4 | final_nitrate_mg_n_per_l | 3 | 8.606174e0 | 8.606174e0 | 8.606174e0 | 0.000000e0 |
@@ -55,18 +55,18 @@ Scenario `nano_cycle`, 45 days, 3 seeds per configuration.
 | 5 | final_alkalinity_meq_per_l | 3 | 2.793754e0 | 2.793754e0 | 2.793754e0 | 0.000000e0 |
 | 5 | ph_range | 3 | 1.175245e0 | 1.175245e0 | 1.175245e0 | 0.000000e0 |
 | 5 | max_budget_residual_mg | 3 | 8.798517e-13 | 8.798517e-13 | 8.798517e-13 | 0.000000e0 |
-| 6 | peak_tan_mg_n_per_l | 3 | 3.256133e-1 | 3.256133e-1 | 3.256133e-1 | 0.000000e0 |
-| 6 | peak_nitrite_mg_n_per_l | 3 | 1.509424e0 | 1.509424e0 | 1.509424e0 | 0.000000e0 |
-| 6 | final_nitrate_mg_n_per_l | 3 | 1.296508e1 | 1.296508e1 | 1.296508e1 | 0.000000e0 |
-| 6 | final_alkalinity_meq_per_l | 3 | 2.500906e0 | 2.500906e0 | 2.500906e0 | 0.000000e0 |
-| 6 | ph_range | 3 | 1.190233e0 | 1.190233e0 | 1.190233e0 | 0.000000e0 |
-| 6 | max_budget_residual_mg | 3 | 8.262280e-13 | 8.262280e-13 | 8.262280e-13 | 0.000000e0 |
-| 7 | peak_tan_mg_n_per_l | 3 | 3.263431e-1 | 3.263431e-1 | 3.263431e-1 | 0.000000e0 |
-| 7 | peak_nitrite_mg_n_per_l | 3 | 1.793999e0 | 1.793999e0 | 1.793999e0 | 0.000000e0 |
-| 7 | final_nitrate_mg_n_per_l | 3 | 1.523604e1 | 1.523604e1 | 1.523604e1 | 0.000000e0 |
-| 7 | final_alkalinity_meq_per_l | 3 | 2.338466e0 | 2.338466e0 | 2.338466e0 | 0.000000e0 |
-| 7 | ph_range | 3 | 1.243354e0 | 1.243354e0 | 1.243354e0 | 0.000000e0 |
-| 7 | max_budget_residual_mg | 3 | 4.433398e-13 | 4.433398e-13 | 4.433398e-13 | 0.000000e0 |
+| 6 | peak_tan_mg_n_per_l | 3 | 3.260848e-1 | 3.260848e-1 | 3.260848e-1 | 0.000000e0 |
+| 6 | peak_nitrite_mg_n_per_l | 3 | 1.511057e0 | 1.511057e0 | 1.511057e0 | 0.000000e0 |
+| 6 | final_nitrate_mg_n_per_l | 3 | 1.296504e1 | 1.296504e1 | 1.296504e1 | 0.000000e0 |
+| 6 | final_alkalinity_meq_per_l | 3 | 2.500909e0 | 2.500909e0 | 2.500909e0 | 0.000000e0 |
+| 6 | ph_range | 3 | 1.190236e0 | 1.190236e0 | 1.190236e0 | 0.000000e0 |
+| 6 | max_budget_residual_mg | 3 | 7.621681e-13 | 7.621681e-13 | 7.621681e-13 | 0.000000e0 |
+| 7 | peak_tan_mg_n_per_l | 3 | 3.268605e-1 | 3.268605e-1 | 3.268605e-1 | 0.000000e0 |
+| 7 | peak_nitrite_mg_n_per_l | 3 | 1.797079e0 | 1.797079e0 | 1.797079e0 | 0.000000e0 |
+| 7 | final_nitrate_mg_n_per_l | 3 | 1.523587e1 | 1.523587e1 | 1.523587e1 | 0.000000e0 |
+| 7 | final_alkalinity_meq_per_l | 3 | 2.338478e0 | 2.338478e0 | 2.338478e0 | 0.000000e0 |
+| 7 | ph_range | 3 | 1.243362e0 | 1.243362e0 | 1.243362e0 | 0.000000e0 |
+| 7 | max_budget_residual_mg | 3 | 4.176243e-13 | 4.176243e-13 | 4.176243e-13 | 0.000000e0 |
 
 ## cec_sensitivity
 
@@ -80,89 +80,89 @@ Scenario `nano_cycle`, 45 days, 3 seeds per configuration.
 
 | Configuration | Metric | Seeds with value | Mean | Min | Max | Population SD |
 |---:|:---|---:|---:|---:|---:|---:|
-| 8 | peak_tan_mg_n_per_l | 3 | 2.706109e-1 | 2.706109e-1 | 2.706109e-1 | 0.000000e0 |
-| 8 | peak_nitrite_mg_n_per_l | 3 | 1.166552e0 | 1.166552e0 | 1.166552e0 | 0.000000e0 |
-| 8 | final_nitrate_mg_n_per_l | 3 | 4.347575e0 | 4.347575e0 | 4.347575e0 | 0.000000e0 |
-| 8 | final_alkalinity_meq_per_l | 3 | 5.807271e-1 | 5.807271e-1 | 5.807271e-1 | 0.000000e0 |
-| 8 | ph_range | 3 | 2.022398e0 | 2.022398e0 | 2.022398e0 | 0.000000e0 |
-| 8 | max_budget_residual_mg | 3 | 4.328760e-13 | 4.328760e-13 | 4.328760e-13 | 0.000000e0 |
-| 9 | peak_tan_mg_n_per_l | 3 | 1.826981e-1 | 1.826981e-1 | 1.826981e-1 | 0.000000e0 |
-| 9 | peak_nitrite_mg_n_per_l | 3 | 7.330147e-1 | 7.330147e-1 | 7.330147e-1 | 0.000000e0 |
-| 9 | final_nitrate_mg_n_per_l | 3 | 3.504340e0 | 3.504340e0 | 3.504340e0 | 0.000000e0 |
-| 9 | final_alkalinity_meq_per_l | 3 | 6.401015e-1 | 6.401015e-1 | 6.401015e-1 | 0.000000e0 |
-| 9 | ph_range | 3 | 1.994495e0 | 1.994495e0 | 1.994495e0 | 0.000000e0 |
-| 9 | max_budget_residual_mg | 3 | 4.318768e-13 | 4.318768e-13 | 4.318768e-13 | 0.000000e0 |
-| 10 | peak_tan_mg_n_per_l | 3 | 3.510628e-1 | 3.510628e-1 | 3.510628e-1 | 0.000000e0 |
-| 10 | peak_nitrite_mg_n_per_l | 3 | 1.513641e0 | 1.513641e0 | 1.513641e0 | 0.000000e0 |
-| 10 | final_nitrate_mg_n_per_l | 3 | 4.631607e0 | 4.631607e0 | 4.631607e0 | 0.000000e0 |
-| 10 | final_alkalinity_meq_per_l | 3 | 5.608086e-1 | 5.608086e-1 | 5.608086e-1 | 0.000000e0 |
-| 10 | ph_range | 3 | 2.024934e0 | 2.024934e0 | 2.024934e0 | 0.000000e0 |
-| 10 | max_budget_residual_mg | 3 | 3.971268e-13 | 3.971268e-13 | 3.971268e-13 | 0.000000e0 |
-| 11 | peak_tan_mg_n_per_l | 3 | 3.298498e-1 | 3.298498e-1 | 3.298498e-1 | 0.000000e0 |
-| 11 | peak_nitrite_mg_n_per_l | 3 | 1.412871e0 | 1.412871e0 | 1.412871e0 | 0.000000e0 |
-| 11 | final_nitrate_mg_n_per_l | 3 | 4.567259e0 | 4.567259e0 | 4.567259e0 | 0.000000e0 |
-| 11 | final_alkalinity_meq_per_l | 3 | 5.653050e-1 | 5.653050e-1 | 5.653050e-1 | 0.000000e0 |
-| 11 | ph_range | 3 | 2.024680e0 | 2.024680e0 | 2.024680e0 | 0.000000e0 |
-| 11 | max_budget_residual_mg | 3 | 4.752865e-13 | 4.752865e-13 | 4.752865e-13 | 0.000000e0 |
-| 12 | peak_tan_mg_n_per_l | 3 | 2.321733e-1 | 2.321733e-1 | 2.321733e-1 | 0.000000e0 |
-| 12 | peak_nitrite_mg_n_per_l | 3 | 1.001479e0 | 1.001479e0 | 1.001479e0 | 0.000000e0 |
-| 12 | final_nitrate_mg_n_per_l | 3 | 4.115565e0 | 4.115565e0 | 4.115565e0 | 0.000000e0 |
-| 12 | final_alkalinity_meq_per_l | 3 | 5.970392e-1 | 5.970392e-1 | 5.970392e-1 | 0.000000e0 |
-| 12 | ph_range | 3 | 2.009927e0 | 2.009927e0 | 2.009927e0 | 0.000000e0 |
-| 12 | max_budget_residual_mg | 3 | 5.051515e-13 | 5.051515e-13 | 5.051515e-13 | 0.000000e0 |
+| 8 | peak_tan_mg_n_per_l | 3 | 2.713642e-1 | 2.713642e-1 | 2.713642e-1 | 0.000000e0 |
+| 8 | peak_nitrite_mg_n_per_l | 3 | 1.169388e0 | 1.169388e0 | 1.169388e0 | 0.000000e0 |
+| 8 | final_nitrate_mg_n_per_l | 3 | 4.347464e0 | 4.347464e0 | 4.347464e0 | 0.000000e0 |
+| 8 | final_alkalinity_meq_per_l | 3 | 5.807346e-1 | 5.807346e-1 | 5.807346e-1 | 0.000000e0 |
+| 8 | ph_range | 3 | 2.022408e0 | 2.022408e0 | 2.022408e0 | 0.000000e0 |
+| 8 | max_budget_residual_mg | 3 | 4.570788e-13 | 4.570788e-13 | 4.570788e-13 | 0.000000e0 |
+| 9 | peak_tan_mg_n_per_l | 3 | 1.829634e-1 | 1.829634e-1 | 1.829634e-1 | 0.000000e0 |
+| 9 | peak_nitrite_mg_n_per_l | 3 | 7.342780e-1 | 7.342780e-1 | 7.342780e-1 | 0.000000e0 |
+| 9 | final_nitrate_mg_n_per_l | 3 | 3.504210e0 | 3.504210e0 | 3.504210e0 | 0.000000e0 |
+| 9 | final_alkalinity_meq_per_l | 3 | 6.401086e-1 | 6.401086e-1 | 6.401086e-1 | 0.000000e0 |
+| 9 | ph_range | 3 | 1.994540e0 | 1.994540e0 | 1.994540e0 | 0.000000e0 |
+| 9 | max_budget_residual_mg | 3 | 4.465317e-13 | 4.465317e-13 | 4.465317e-13 | 0.000000e0 |
+| 10 | peak_tan_mg_n_per_l | 3 | 3.526556e-1 | 3.526556e-1 | 3.526556e-1 | 0.000000e0 |
+| 10 | peak_nitrite_mg_n_per_l | 3 | 1.518670e0 | 1.518670e0 | 1.518670e0 | 0.000000e0 |
+| 10 | final_nitrate_mg_n_per_l | 3 | 4.631514e0 | 4.631514e0 | 4.631514e0 | 0.000000e0 |
+| 10 | final_alkalinity_meq_per_l | 3 | 5.608158e-1 | 5.608158e-1 | 5.608158e-1 | 0.000000e0 |
+| 10 | ph_range | 3 | 2.024939e0 | 2.024939e0 | 2.024939e0 | 0.000000e0 |
+| 10 | max_budget_residual_mg | 3 | 4.050094e-13 | 4.050094e-13 | 4.050094e-13 | 0.000000e0 |
+| 11 | peak_tan_mg_n_per_l | 3 | 3.311885e-1 | 3.311885e-1 | 3.311885e-1 | 0.000000e0 |
+| 11 | peak_nitrite_mg_n_per_l | 3 | 1.417355e0 | 1.417355e0 | 1.417355e0 | 0.000000e0 |
+| 11 | final_nitrate_mg_n_per_l | 3 | 4.567187e0 | 4.567187e0 | 4.567187e0 | 0.000000e0 |
+| 11 | final_alkalinity_meq_per_l | 3 | 5.653105e-1 | 5.653105e-1 | 5.653105e-1 | 0.000000e0 |
+| 11 | ph_range | 3 | 2.024686e0 | 2.024686e0 | 2.024686e0 | 0.000000e0 |
+| 11 | max_budget_residual_mg | 3 | 5.140333e-13 | 5.140333e-13 | 5.140333e-13 | 0.000000e0 |
+| 12 | peak_tan_mg_n_per_l | 3 | 2.326551e-1 | 2.326551e-1 | 2.326551e-1 | 0.000000e0 |
+| 12 | peak_nitrite_mg_n_per_l | 3 | 1.003813e0 | 1.003813e0 | 1.003813e0 | 0.000000e0 |
+| 12 | final_nitrate_mg_n_per_l | 3 | 4.115421e0 | 4.115421e0 | 4.115421e0 | 0.000000e0 |
+| 12 | final_alkalinity_meq_per_l | 3 | 5.970484e-1 | 5.970484e-1 | 5.970484e-1 | 0.000000e0 |
+| 12 | ph_range | 3 | 2.009859e0 | 2.009859e0 | 2.009859e0 | 0.000000e0 |
+| 12 | max_budget_residual_mg | 3 | 3.859135e-13 | 3.859135e-13 | 3.859135e-13 | 0.000000e0 |
 
 ### Sensitivity of `peak_tan_mg_n_per_l`
 
 | Parameter | Change (%) | Normalized effect | Mean paired change | Baseline seed SD | Variant seed SD | Paired-change SD | Paired seeds |
 |:---|---:|---:|---:|---:|---:|---:|---:|
-| `substrate_cec_exchange_rate_per_hour` | -50.0000 | 6.497358e-1 | -8.791281e-2 | 0.000000e0 | 0.000000e0 | 0.000000e0 | 3 |
-| `substrate_cec_exchange_rate_per_hour` | +50.0000 | 5.945946e-1 | 8.045190e-2 | 0.000000e0 | 0.000000e0 | 0.000000e0 | 3 |
-| `substrate_cec_nh4_partition_l_per_l` | -50.0000 | -4.378157e-1 | 5.923886e-2 | 0.000000e0 | 0.000000e0 | 0.000000e0 | 3 |
-| `substrate_cec_nh4_partition_l_per_l` | +50.0000 | -2.840805e-1 | -3.843764e-2 | 0.000000e0 | 0.000000e0 | 0.000000e0 | 3 |
+| `substrate_cec_exchange_rate_per_hour` | -50.0000 | 6.515286e-1 | -8.840076e-2 | 0.000000e0 | 0.000000e0 | 0.000000e0 | 3 |
+| `substrate_cec_exchange_rate_per_hour` | +50.0000 | 5.991312e-1 | 8.129138e-2 | 0.000000e0 | 0.000000e0 | 0.000000e0 | 3 |
+| `substrate_cec_nh4_partition_l_per_l` | -50.0000 | -4.409151e-1 | 5.982429e-2 | 0.000000e0 | 0.000000e0 | 0.000000e0 | 3 |
+| `substrate_cec_nh4_partition_l_per_l` | +50.0000 | -2.852926e-1 | -3.870909e-2 | 0.000000e0 | 0.000000e0 | 0.000000e0 | 3 |
 
 ### Sensitivity of `peak_nitrite_mg_n_per_l`
 
 | Parameter | Change (%) | Normalized effect | Mean paired change | Baseline seed SD | Variant seed SD | Paired-change SD | Paired seeds |
 |:---|---:|---:|---:|---:|---:|---:|---:|
-| `substrate_cec_exchange_rate_per_hour` | -50.0000 | 7.432802e-1 | -4.335376e-1 | 0.000000e0 | 0.000000e0 | 0.000000e0 | 3 |
-| `substrate_cec_exchange_rate_per_hour` | +50.0000 | 5.950680e-1 | 3.470890e-1 | 0.000000e0 | 0.000000e0 | 0.000000e0 | 3 |
-| `substrate_cec_nh4_partition_l_per_l` | -50.0000 | -4.223016e-1 | 2.463184e-1 | 0.000000e0 | 0.000000e0 | 0.000000e0 | 3 |
-| `substrate_cec_nh4_partition_l_per_l` | +50.0000 | -2.830103e-1 | -1.650732e-1 | 0.000000e0 | 0.000000e0 | 0.000000e0 | 3 |
+| `substrate_cec_exchange_rate_per_hour` | -50.0000 | 7.441675e-1 | -4.351104e-1 | 0.000000e0 | 0.000000e0 | 0.000000e0 | 3 |
+| `substrate_cec_exchange_rate_per_hour` | +50.0000 | 5.973740e-1 | 3.492811e-1 | 0.000000e0 | 0.000000e0 | 0.000000e0 | 3 |
+| `substrate_cec_nh4_partition_l_per_l` | -50.0000 | -4.240969e-1 | 2.479670e-1 | 0.000000e0 | 0.000000e0 | 0.000000e0 | 3 |
+| `substrate_cec_nh4_partition_l_per_l` | +50.0000 | -2.831824e-1 | -1.655751e-1 | 0.000000e0 | 0.000000e0 | 0.000000e0 | 3 |
 
 ### Sensitivity of `final_nitrate_mg_n_per_l`
 
 | Parameter | Change (%) | Normalized effect | Mean paired change | Baseline seed SD | Variant seed SD | Paired-change SD | Paired seeds |
 |:---|---:|---:|---:|---:|---:|---:|---:|
-| `substrate_cec_exchange_rate_per_hour` | -50.0000 | 3.879108e-1 | -8.432356e-1 | 0.000000e0 | 0.000000e0 | 0.000000e0 | 3 |
-| `substrate_cec_exchange_rate_per_hour` | +50.0000 | 1.306621e-1 | 2.840316e-1 | 0.000000e0 | 0.000000e0 | 0.000000e0 | 3 |
-| `substrate_cec_nh4_partition_l_per_l` | -50.0000 | -1.010602e-1 | 2.196834e-1 | 0.000000e0 | 0.000000e0 | 0.000000e0 | 3 |
-| `substrate_cec_nh4_partition_l_per_l` | +50.0000 | -1.067309e-1 | -2.320104e-1 | 0.000000e0 | 0.000000e0 | 0.000000e0 | 3 |
+| `substrate_cec_exchange_rate_per_hour` | -50.0000 | 3.879294e-1 | -8.432545e-1 | 0.000000e0 | 0.000000e0 | 0.000000e0 | 3 |
+| `substrate_cec_exchange_rate_per_hour` | +50.0000 | 1.306740e-1 | 2.840503e-1 | 0.000000e0 | 0.000000e0 | 0.000000e0 | 3 |
+| `substrate_cec_nh4_partition_l_per_l` | -50.0000 | -1.010809e-1 | 2.197228e-1 | 0.000000e0 | 0.000000e0 | 0.000000e0 | 3 |
+| `substrate_cec_nh4_partition_l_per_l` | +50.0000 | -1.067487e-1 | -2.320432e-1 | 0.000000e0 | 0.000000e0 | 0.000000e0 | 3 |
 
 ### Sensitivity of `final_alkalinity_meq_per_l`
 
 | Parameter | Change (%) | Normalized effect | Mean paired change | Baseline seed SD | Variant seed SD | Paired-change SD | Paired seeds |
 |:---|---:|---:|---:|---:|---:|---:|---:|
-| `substrate_cec_exchange_rate_per_hour` | -50.0000 | -2.044830e-1 | 5.937441e-2 | 0.000000e0 | 0.000000e0 | 0.000000e0 | 3 |
-| `substrate_cec_exchange_rate_per_hour` | +50.0000 | -6.859846e-2 | -1.991849e-2 | 0.000000e0 | 0.000000e0 | 0.000000e0 | 3 |
-| `substrate_cec_nh4_partition_l_per_l` | -50.0000 | 5.311301e-2 | -1.542208e-2 | 0.000000e0 | 0.000000e0 | 0.000000e0 | 3 |
-| `substrate_cec_nh4_partition_l_per_l` | +50.0000 | 5.617843e-2 | 1.631217e-2 | 0.000000e0 | 0.000000e0 | 0.000000e0 | 3 |
+| `substrate_cec_exchange_rate_per_hour` | -50.0000 | -2.044788e-1 | 5.937397e-2 | 0.000000e0 | 0.000000e0 | 0.000000e0 | 3 |
+| `substrate_cec_exchange_rate_per_hour` | +50.0000 | -6.859868e-2 | -1.991881e-2 | 0.000000e0 | 0.000000e0 | 0.000000e0 | 3 |
+| `substrate_cec_nh4_partition_l_per_l` | -50.0000 | 5.311919e-2 | -1.542408e-2 | 0.000000e0 | 0.000000e0 | 0.000000e0 | 3 |
+| `substrate_cec_nh4_partition_l_per_l` | +50.0000 | 5.618336e-2 | 1.631381e-2 | 0.000000e0 | 0.000000e0 | 0.000000e0 | 3 |
 
 ### Sensitivity of `ph_range`
 
 | Parameter | Change (%) | Normalized effect | Mean paired change | Baseline seed SD | Variant seed SD | Paired-change SD | Paired seeds |
 |:---|---:|---:|---:|---:|---:|---:|---:|
-| `substrate_cec_exchange_rate_per_hour` | -50.0000 | 2.759353e-2 | -2.790255e-2 | 0.000000e0 | 0.000000e0 | 0.000000e0 | 3 |
-| `substrate_cec_exchange_rate_per_hour` | +50.0000 | 2.507775e-3 | 2.535859e-3 | 0.000000e0 | 0.000000e0 | 0.000000e0 | 3 |
-| `substrate_cec_nh4_partition_l_per_l` | -50.0000 | -2.256573e-3 | 2.281844e-3 | 0.000000e0 | 0.000000e0 | 0.000000e0 | 3 |
-| `substrate_cec_nh4_partition_l_per_l` | +50.0000 | -1.233270e-2 | -1.247081e-2 | 0.000000e0 | 0.000000e0 | 0.000000e0 | 3 |
+| `substrate_cec_exchange_rate_per_hour` | -50.0000 | 2.755860e-2 | -2.786736e-2 | 0.000000e0 | 0.000000e0 | 0.000000e0 | 3 |
+| `substrate_cec_exchange_rate_per_hour` | +50.0000 | 2.503222e-3 | 2.531268e-3 | 0.000000e0 | 0.000000e0 | 0.000000e0 | 3 |
+| `substrate_cec_nh4_partition_l_per_l` | -50.0000 | -2.253471e-3 | 2.278719e-3 | 0.000000e0 | 0.000000e0 | 0.000000e0 | 3 |
+| `substrate_cec_nh4_partition_l_per_l` | +50.0000 | -1.240958e-2 | -1.254861e-2 | 0.000000e0 | 0.000000e0 | 0.000000e0 | 3 |
 
 ### Sensitivity of `max_budget_residual_mg`
 
 | Parameter | Change (%) | Normalized effect | Mean paired change | Baseline seed SD | Variant seed SD | Paired-change SD | Paired seeds |
 |:---|---:|---:|---:|---:|---:|---:|---:|
-| `substrate_cec_nh4_partition_l_per_l` | -50.0000 | -1.959477e-1 | 4.241052e-14 | 0.000000e0 | 0.000000e0 | 0.000000e0 | 3 |
-| `substrate_cec_nh4_partition_l_per_l` | +50.0000 | 3.339318e-1 | 7.227552e-14 | 0.000000e0 | 0.000000e0 | 0.000000e0 | 3 |
-| `substrate_cec_exchange_rate_per_hour` | -50.0000 | 4.616568e-3 | -9.992007e-16 | 0.000000e0 | 0.000000e0 | 0.000000e0 | 3 |
-| `substrate_cec_exchange_rate_per_hour` | +50.0000 | -1.651706e-1 | -3.574918e-14 | 0.000000e0 | 0.000000e0 | 0.000000e0 | 3 |
+| `substrate_cec_nh4_partition_l_per_l` | -50.0000 | -2.492106e-1 | 5.695444e-14 | 0.000000e0 | 0.000000e0 | 0.000000e0 | 3 |
+| `substrate_cec_nh4_partition_l_per_l` | +50.0000 | -3.113918e-1 | -7.116530e-14 | 0.000000e0 | 0.000000e0 | 0.000000e0 | 3 |
+| `substrate_cec_exchange_rate_per_hour` | -50.0000 | 4.615011e-2 | -1.054712e-14 | 0.000000e0 | 0.000000e0 | 0.000000e0 | 3 |
+| `substrate_cec_exchange_rate_per_hour` | +50.0000 | -2.278358e-1 | -5.206946e-14 | 0.000000e0 | 0.000000e0 | 0.000000e0 | 3 |
 
-Mean paired response changes direction over the tested values for substrate_cec_nh4_partition_l_per_l, substrate_cec_exchange_rate_per_hour.
+Mean paired response changes direction over the tested values for substrate_cec_exchange_rate_per_hour.

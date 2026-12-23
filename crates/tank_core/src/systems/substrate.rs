@@ -125,15 +125,10 @@ pub fn step_substrate_cec_exchange(state: &mut TankState) -> SubstrateCecExchang
     for layer in &mut state.substrate_layers {
         // Inert mineral substrates (quartz sand, river gravel) do not provide
         // reactive ammonium cation-exchange sites (Okamura & Wada 1984).
-        let cec = match layer.kind {
-            crate::types::SubstrateKind::InertSand | crate::types::SubstrateKind::InertGravel => {
-                0.0
-            }
-            crate::types::SubstrateKind::ActivePlanted
-            | crate::types::SubstrateKind::CoarsePorous => {
-                layer.cation_exchange_capacity_index.clamp(0.0, 1.0)
-            }
-        };
+        if !layer.kind.is_cec_reactive_substrate() {
+            continue;
+        }
+        let cec = layer.cation_exchange_capacity_index.clamp(0.0, 1.0);
         let layer_vol_l = (footprint_cm2 * layer.depth_cm.max(0.0)) / 1000.0;
         let q = layer.exchangeable_ammonia_mg_n_total.max(0.0);
         if layer_vol_l <= f64::EPSILON || (cec <= f64::EPSILON && q <= f64::EPSILON) {

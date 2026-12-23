@@ -89,6 +89,9 @@ its arguments. For example, `action = { Feed = { grams = 0.02 } }`.
 Two action strings allow grid and sensitivity studies to change care settings.
 
 - `action = "feed"` uses the configuration's `feed_grams`. Set `every_hours` to repeat it.
+- A grid study can supply `[[studies.actions]]` to replace the manifest-wide
+  schedule for every configuration in that study. Explicit actions without
+  `every_hours` run once.
 - `action = "water_change"` uses `water_change_percent`, repeats at
   `water_change_interval_hours` from `at_hour`, and uses
   `water_change_source_profile_id` when set (falling back to the startup

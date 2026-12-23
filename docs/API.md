@@ -87,10 +87,9 @@ carbonate equilibrium would put bicarbonate above the storage ceiling.
 `GET /snapshot` also surfaces `shrimp_osmotic_stress_index` (`0–1`) alongside
 `shrimp_molt_stress_index` and `shrimp_condition_index`.
 
-Older schema 19 readers can load these saves and reset decomposer stock to
-zero if the saved total is at most machine epsilon in grams or no habitat
-weight clears the allocation cutoff. Current readers preserve positive
-stock at trace scale and use a glass pool if no habitat clears the cutoff.
+Schema 19 readers reject schema 20 saves. Current readers preserve positive
+decomposer stock at trace scale and use a glass pool if no habitat clears
+the allocation cutoff.
 
 New engines apply the hourly state bounds before the first save. Rust callers
 of `SaveFile::from_engine` receive an error if state or queued actions supplied

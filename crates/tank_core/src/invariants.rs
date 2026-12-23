@@ -55,7 +55,6 @@ pub(crate) fn enforce_mutable_invariants(state: &mut TankState) -> Result<(), Si
     state.animal.sub_adult.condition_index = state.animal.sub_adult.condition_index.clamp(0.0, 1.0);
     state.animal.juvenile.condition_index = state.animal.juvenile.condition_index.clamp(0.0, 1.0);
     state.animal.molt_stress_index = state.animal.molt_stress_index.clamp(0.0, 1.0);
-    state.animal.osmotic_stress_index = state.animal.osmotic_stress_index.clamp(0.0, 1.0);
     state.animal.reproductive_readiness_index =
         state.animal.reproductive_readiness_index.clamp(0.0, 1.0);
     state.animal.molt_readiness = state.animal.molt_readiness.clamp(0.0, 1.0);
@@ -272,10 +271,6 @@ fn validate_storage_ranges(state: &TankState) -> Result<(), SimError> {
             state.microfauna.grazing_pressure_index,
         ),
         ("animal.molt_stress_index", state.animal.molt_stress_index),
-        (
-            "animal.osmotic_stress_index",
-            state.animal.osmotic_stress_index,
-        ),
         (
             "animal.reproductive_readiness_index",
             state.animal.reproductive_readiness_index,

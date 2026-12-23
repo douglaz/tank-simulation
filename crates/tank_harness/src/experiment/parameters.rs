@@ -271,6 +271,13 @@ pub(super) static PARAMETERS: &[Parameter] = &[
         "Neocaridina preset: heuristic 7-ion TDS mismatch scale for acute osmotic shock"
     ),
     state!(
+        shrimp_params.osmotic_shock_deadband,
+        "fraction",
+        0.0,
+        0.95,
+        "Neocaridina preset: heuristic ionic mismatch threshold for acute osmotic shock"
+    ),
+    state!(
         shrimp_params.osmotic_stress_response_scale,
         "1/day",
         0.0,

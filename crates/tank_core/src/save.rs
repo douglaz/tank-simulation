@@ -50,12 +50,23 @@ impl SaveFile {
     }
 
     pub fn to_json(&self) -> Result<String, SimError> {
+        self.validate_export()?;
         serde_json::to_string(self).map_err(|error| SimError::Serialization(error.to_string()))
     }
 
     pub fn to_json_pretty(&self) -> Result<String, SimError> {
+        self.validate_export()?;
         serde_json::to_string_pretty(self)
             .map_err(|error| SimError::Serialization(error.to_string()))
+    }
+
+    fn validate_export(&self) -> Result<(), SimError> {
+        if self.queued_actions.is_empty() {
+            check_schema_version(self.schema_version)?;
+            validate_loaded_state(&self.state)
+        } else {
+            self.clone().into_engine().map(drop)
+        }
     }
 
     pub fn from_json(json: &str) -> Result<Self, SimError> {
@@ -379,7 +390,7 @@ mod tests {
         let mut state = decomposer_at_storage_limit();
         state.filter_state.clogging_index = -2.0;
         let save = SaveFile::new(state, vec![]);
-        let json = save.to_json().unwrap();
+        let json = serde_json::to_string(&save).unwrap();
         let error = SaveFile::load_engine_json(&json).err().unwrap();
         assert!(matches!(
             error,

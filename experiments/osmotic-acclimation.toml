@@ -39,6 +39,47 @@ parameters = [
 ]
 percent = [-50.0, 50.0]
 
+[[studies]]
+name = "equal_replacement_sudden"
+kind = "grid"
+[[studies.actions]]
+at_hour = 0
+every_hours = 24
+action = "feed"
+
+[[studies.actions]]
+at_hour = 168
+action = { WaterChangePercent = { percent = 50.0, source_profile_id = "ro_like" } }
+
+[[studies]]
+name = "equal_replacement_staged"
+kind = "grid"
+# Each dose is 100 * (1 - 0.5^(1/5)) percent. Five doses leave half the original water.
+[[studies.actions]]
+at_hour = 0
+every_hours = 24
+action = "feed"
+
+[[studies.actions]]
+at_hour = 168
+action = { WaterChangePercent = { percent = 12.944943670387588, source_profile_id = "ro_like" } }
+
+[[studies.actions]]
+at_hour = 264
+action = { WaterChangePercent = { percent = 12.944943670387588, source_profile_id = "ro_like" } }
+
+[[studies.actions]]
+at_hour = 360
+action = { WaterChangePercent = { percent = 12.944943670387588, source_profile_id = "ro_like" } }
+
+[[studies.actions]]
+at_hour = 456
+action = { WaterChangePercent = { percent = 12.944943670387588, source_profile_id = "ro_like" } }
+
+[[studies.actions]]
+at_hour = 552
+action = { WaterChangePercent = { percent = 12.944943670387588, source_profile_id = "ro_like" } }
+
 [[metrics]]
 metric = "peak_osmotic_stress_index"
 

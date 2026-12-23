@@ -95,7 +95,7 @@ the Rust source is maintained by review.
   carbon as the demand basis and valid fractions in [0,1] so the Rust
   fraction clamps are identities. Only destination increments are summed.
   Rust accepts a computed share sum within 10⁻⁹ of one without normalization
-  (`invariants.rs:473–486,503–508,998–1004`). For nonnegative assimilated
+  (`invariants.rs:468–481,498–503,993–999`). For nonnegative assimilated
   mass A and exact share sum S, the absolute discrepancy is at most
   A × |S − 1|, hence at most A × 10⁻⁹ if the same tolerance holds over
   the reals. The theorem excludes subsequent growth and oxygen/charge balance.

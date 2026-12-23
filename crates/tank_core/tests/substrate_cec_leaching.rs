@@ -1,3 +1,6 @@
+use tank_core::systems::{
+    chemistry::resolve_carbonate_state, substrate::step_substrate_cec_exchange,
+};
 use tank_core::{
     Engine, PlayerAction, SimError, SimSeed, SimulationEngine, SourceWaterProfile, SubstrateKind,
     SubstrateLayerState, TankState, MG_N_PER_MEQ_AMMONIA,
@@ -230,6 +233,57 @@ fn aquasoil_leaching_followed_by_nitrification_causes_net_alkalinity_acidificati
         "net leaching (+1 meq/mmol) + nitrification (-2 meq/mmol) must consume alkalinity: active={:.3}, inert={:.3}",
         active.full_state().water.alkalinity_meq_total,
         inert.full_state().water.alkalinity_meq_total
+    );
+    Ok(())
+}
+
+#[test]
+fn inert_substrates_ignore_even_a_positive_exchangeable_reservoir() {
+    for kind in [SubstrateKind::InertSand, SubstrateKind::InertGravel] {
+        let mut state = abiotic_substrate_tank(SimSeed(9204), kind, 0.9, 30.0);
+        let before = state.clone();
+        let output = step_substrate_cec_exchange(&mut state);
+        assert_eq!(output.net_desorbed_mg_n, 0.0, "{kind:?}");
+        assert_eq!(output.alkalinity_delta_meq, 0.0, "{kind:?}");
+        assert_eq!(state, before, "{kind:?}");
+    }
+}
+
+#[test]
+fn same_hour_nitrification_uses_carbonate_equilibrium_after_cec_exchange() -> Result<(), SimError> {
+    let mut initial =
+        abiotic_substrate_tank(SimSeed(9205), SubstrateKind::ActivePlanted, 0.9, 120.0);
+    initial.process_params.substrate_cec_exchange_rate_per_hour = 0.5;
+    initial.water.alkalinity_meq_total = 0.2;
+    initial.water.dissolved_inorganic_carbon_mg_c_total = 5.0;
+    initial.water.temperature_c = 25.0;
+    initial.environment.ambient_temp_c = 25.0;
+    initial.microbe.ammonia_oxidizer_biomass_g = 0.05;
+    initial.filter_state.biofilter_maturity_index = 1.0;
+    let volume_l = initial.water_volume_l();
+    resolve_carbonate_state(&mut initial.water, volume_l);
+
+    let mut exchanged = initial.clone();
+    assert!(step_substrate_cec_exchange(&mut exchanged).net_desorbed_mg_n > 0.0);
+    exchanged
+        .process_params
+        .substrate_cec_exchange_rate_per_hour = 0.0;
+    let mut stale_reference = Engine::from_parts(exchanged.clone(), vec![]);
+    resolve_carbonate_state(&mut exchanged.water, volume_l);
+    let mut fresh_reference = Engine::from_parts(exchanged, vec![]);
+    let mut actual = Engine::from_parts(initial, vec![]);
+
+    for engine in [&mut actual, &mut fresh_reference, &mut stale_reference] {
+        engine.step_hours(1)?;
+    }
+    let oxidized = |engine: &Engine| engine.full_state().water.nitrite_mg_n_total;
+    let fresh = oxidized(&fresh_reference);
+    let stale = oxidized(&stale_reference);
+    let actual = oxidized(&actual);
+    assert!((fresh - stale).abs() > 1e-3, "fresh={fresh}, stale={stale}");
+    assert!(
+        (actual - fresh).abs() < 1e-12,
+        "actual={actual}, fresh={fresh}, stale={stale}"
     );
     Ok(())
 }

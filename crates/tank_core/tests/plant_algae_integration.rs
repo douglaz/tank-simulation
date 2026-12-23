@@ -286,7 +286,9 @@ fn plant_water_column_limitation_is_volume_invariant_at_fixed_concentration() {
         state.water.ammonia_total_mg_n_total = 0.5 * volume_l;
         state.water.nitrate_mg_n_total = 2.0 * volume_l;
         state.water.phosphate_mg_p_total = 0.3 * volume_l;
-        state.water.dissolved_inorganic_carbon_mg_c_total = 12.0 * volume_l;
+        // Keep both volumes above the whole-tank carbon stock limit so this
+        // comparison isolates the concentration-based nutrient response.
+        state.water.dissolved_inorganic_carbon_mg_c_total = 20.0 * volume_l;
         state.water.alkalinity_meq_total = 1.0 * volume_l;
         state
     };
@@ -899,35 +901,46 @@ fn fast_stems_outgrow_rosettes_in_hard_alkaline_water_via_bicarbonate(
         "charge balance drifted under bicarbonate uptake: start={hard_stem_start_charge:.9}, end={hard_stem_end_charge:.9}"
     );
 
-    // Zero bicarbonate efficiency strictly restricts hourly uptake to free CO2(aq).
-    let mut strict = build_tank(PlantGuild::FastStem, 2.857, 34.8, false);
+    // Limit both entry points with scarce free CO₂ and abundant bicarbonate.
+    let mut strict = build_tank(PlantGuild::FastStem, 4.0, 0.01, false);
     strict.process_params.plant_bicarbonate_efficiency_fast_stem = 0.0;
     strict.plant_guilds[0].biomass_g = 20.0;
     strict.hardware.light.photoperiod_hours = 24.0;
-    let co2_before = {
-        let vol = strict.water_volume_l();
-        tank_core::systems::chemistry::solve_carbonate_equilibrium(
-            strict.water.dissolved_inorganic_carbon_mg_c_total,
-            strict.water.alkalinity_meq_total,
-            strict.water.temperature_c,
-            vol,
-        )
-        .co2_aq_mmol_per_l
-            * 12.0
-            * vol
-    };
+    strict.process_params.plant_half_saturation_c_mg_c_per_l = 0.0;
+    strict.process_params.plant_respiration_fraction_per_day = 0.0;
+    strict.process_params.plant_senescence_fraction_per_day = 0.0;
+    strict.process_params.decomposer_vmax_per_hour = 0.0;
+    strict.microbe.ammonia_oxidizer_biomass_g = 0.0;
+    strict.microbe.nitrite_oxidizer_biomass_g = 0.0;
+    strict.microbe.comammox_biomass_g = 0.0;
     let dic_before = strict.water.dissolved_inorganic_carbon_mg_c_total;
-    let mut strict_engine = Engine::from_parts(strict, vec![]);
-    strict_engine.step_hours(1)?;
-    let dic_used = dic_before
-        - strict_engine
-            .full_state()
-            .water
-            .dissolved_inorganic_carbon_mg_c_total;
-    assert!(
-        dic_used <= co2_before + 1e-9,
-        "zero bicarbonate efficiency must not draw past free CO2(aq): used={dic_used:.6}, co2={co2_before:.6}"
+    let equilibrium = tank_core::systems::chemistry::solve_carbonate_equilibrium(
+        dic_before,
+        strict.water.alkalinity_meq_total,
+        strict.water.temperature_c,
+        strict.water_volume_l(),
     );
+    // At the pH ceiling the display species are projected from alkalinity.
+    // Apply the equilibrium mole fraction to the actual tracked DIC stock.
+    let co2_before = dic_before * equilibrium.co2_aq_mmol_per_l
+        / (equilibrium.co2_aq_mmol_per_l
+            + equilibrium.hco3_mmol_per_l
+            + equilibrium.co3_mmol_per_l);
+    let biomass_before = strict.plant_guilds[0].biomass_g;
+    let mut strict_engine = Engine::from_parts(strict.clone(), vec![]);
+    strict_engine.step_hours(1)?;
+    step_daily_plants(&mut strict);
+    let daily_dic_debit = dic_before - strict.water.dissolved_inorganic_carbon_mg_c_total;
+    assert!(daily_dic_debit > 0.0 && daily_dic_debit <= co2_before + 1e-9);
+    for (entry, state) in [("hourly", strict_engine.full_state()), ("daily", &strict)] {
+        let growth = state.plant_guilds[0].biomass_g - biomass_before;
+        assert!(growth > 0.0, "{entry} growth");
+        let carbon_debit = plant_carbon_mg(growth);
+        assert!(
+            carbon_debit <= co2_before + 1e-9,
+            "{entry} free CO₂ cap: used={carbon_debit:.6}, available={co2_before:.6}"
+        );
+    }
 
     Ok(())
 }

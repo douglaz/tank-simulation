@@ -317,7 +317,7 @@ coefficients below are explicitly marked `heuristic`.
 | `osmotic_shock_tds_scale_mg_per_l` | 120.0 | mg/L | `[10, 2000]` | heuristic | Prati et al. (2026); Freire et al. (2008) |
 | `osmotic_shock_deadband` | 0.15 | fraction | `[0, 0.95]` | heuristic | Acute osmotic deadband heuristic |
 | `osmotic_stress_response_scale` | 0.8 | 1/day | `[0, 10]` | heuristic | Acute osmotic stress-to-condition coupling |
-| `osmotic_molt_risk_weight` | 0.6 | multiplier | `[0, 5]` | heuristic | Acute osmotic shock-to-molt-failure coupling |
+| `osmotic_molt_risk_weight` | 0.6 | multiplier | `[0, 1]` | heuristic | Acute osmotic shock-to-molt-failure coupling |
 | `substrate_cec_exchange_rate_per_hour` | 0.004 | 1/h | `[0, 0.5]` | heuristic | ~10.4-day aquasoil leaching / CEC equilibration timescale |
 | `substrate_cec_nh4_partition_l_per_l` | 2.5 | L/L | `[0, 50]` | heuristic | Rosenfeld (1979), *Limnol. Oceanogr.* 24:356–364; Okamura & Wada (1984) |
 | `substrate_cec_max_mg_n_per_l` | 200.0 | mg N/L | `[0, 5000]` | heuristic | Okamura & Wada (1984), *J. Soil Sci.* 35:387–396 |
