@@ -165,8 +165,11 @@ the carbon and nitrogen export.
 ## Verification
 
 Each guarded tick checks N/C/P inventory differences against known boundary
-flows using a 1e-6 mg tolerance. Oxygen reconciles its gross sources and
-sinks with the dissolved change. The signed O₂ floor and carbonate boundary
+flows. Oxygen reconciles its gross sources and sinks with the dissolved
+change. Each element has a tolerance of `max(1e-6 mg, 16 × f64::EPSILON × M)`,
+where M is the larger of its starting and ending inventories in mg. This
+allows for rounding in large pool sums while keeping the 1e-6 mg floor
+for ordinary tanks. The signed O₂ floor and carbonate boundary
 residuals are diagnostics. The nitrogen inventory includes recorded N₂
 export, and the carbon guard subtracts the explicit hourly carbon boundary.
 Route tests verify the source debits and destination credits for internal

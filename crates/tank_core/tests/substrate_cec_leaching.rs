@@ -72,16 +72,71 @@ fn desorption_stops_before_the_bicarbonate_peak_for_both_requests() {
     assert!((1.57e13..1.59e13).contains(&exchange(1.54e13, 4.202e13)));
 }
 
-#[test]
-fn desorption_stops_before_a_rounded_bicarbonate_peak() {
-    let mut initial =
-        abiotic_substrate_tank(SimSeed(9211), SubstrateKind::ActivePlanted, 1.0, 1e14);
+fn tank_54_l(exchangeable: f64) -> TankState {
+    let mut initial = abiotic_substrate_tank(
+        SimSeed(9211),
+        SubstrateKind::ActivePlanted,
+        1.0,
+        exchangeable,
+    );
     initial.geometry.length_cm = 60.0;
     initial.geometry.width_cm = 30.0;
     initial.geometry.height_cm = 35.0;
     initial.geometry.fill_height_cm = 35.0;
+    assert_eq!(initial.water_volume_l(), 54.0);
+    initial
+}
+
+#[test]
+fn near_tangent_exchange_has_bounded_work() {
+    for (temperature, dic) in [(4.0, 201_662_268_650_108.38), (30.0, 200_640_739_676_395.0)] {
+        let mut state = tank_54_l(1e14);
+        state.water.temperature_c = temperature;
+        state.water.dissolved_inorganic_carbon_mg_c_total = dic;
+        state.water.alkalinity_meq_total = dic / 12.0 - 3e11;
+        state.process_params.substrate_cec_nh4_partition_l_per_l = 0.0;
+        state.process_params.substrate_cec_exchange_rate_per_hour = -(-0.08_f64).ln_1p();
+        resolve_carbonate_state(&mut state.water, 54.0);
+        let start = std::time::Instant::now();
+        let flux = step_substrate_cec_exchange(&mut state).net_desorbed_mg_n;
+        let elapsed = start.elapsed();
+        assert!(
+            elapsed.as_millis() < 100,
+            "{temperature} °C took {elapsed:?}"
+        );
+        assert!((4.2e12..4.2021e12).contains(&flux));
+        assert!(state.water.alkalinity_meq_total < dic / 12.0);
+        resolve_carbonate_state(&mut state.water, 54.0);
+        assert!(state.water.bicarbonate_mg_total <= 1e15 - 1000.0);
+    }
+}
+
+#[test]
+fn adsorption_on_ph_nine_branch_uses_full_request() {
+    let mut state = tank_54_l(0.0);
+    state.water.temperature_c = 25.0;
+    state.water.dissolved_inorganic_carbon_mg_c_total = 2.026e14;
+    state.water.alkalinity_meq_total = 17_927_000_463_236.5;
+    state.water.ammonia_total_mg_n_total = 50_000.0;
+    state.process_params.substrate_cec_nh4_partition_l_per_l = 6.0;
+    state.process_params.substrate_cec_max_mg_n_per_l = 5000.0;
+    state.process_params.substrate_cec_exchange_rate_per_hour = -(-0.16_f64).ln_1p();
+    resolve_carbonate_state(&mut state.water, 54.0);
+    let before = state.water.bicarbonate_mg_total;
+    assert!((1e15 - 1000.0..=1e15).contains(&before));
+    assert_eq!(
+        step_substrate_cec_exchange(&mut state).net_desorbed_mg_n,
+        -4000.0
+    );
+    resolve_carbonate_state(&mut state.water, 54.0);
+    assert_eq!(state.water.ph, 9.0);
+    assert!(state.water.bicarbonate_mg_total < before);
+}
+
+#[test]
+fn desorption_stops_before_a_rounded_bicarbonate_peak() {
+    let mut initial = tank_54_l(1e14);
     let volume = initial.water_volume_l();
-    assert_eq!(volume, 54.0);
     initial.process_params.substrate_cec_nh4_partition_l_per_l = 0.0;
     initial.water.temperature_c = 30.0;
     initial.water.dissolved_inorganic_carbon_mg_c_total = 200_640_739_676_395.5;
@@ -113,13 +168,39 @@ fn desorption_stops_before_a_rounded_bicarbonate_peak() {
     assert!((4.2e12..4.2021e12).contains(&previous));
 }
 
-#[test]
-fn desorption_credits_water_without_recovering_a_rounded_sum() {
+fn large_desorption_tank() -> TankState {
     let mut state = abiotic_substrate_tank(SimSeed(9212), SubstrateKind::ActivePlanted, 1.0, 1e15);
     state.water.ammonia_total_mg_n_total = 0.07;
     state.water.alkalinity_meq_total = 0.0;
     state.process_params.substrate_cec_nh4_partition_l_per_l = 0.0;
     state.process_params.substrate_cec_exchange_rate_per_hour = -(-0.1_f64).ln_1p();
+    state
+}
+
+#[test]
+fn large_desorption_commits_a_budget_tracked_hour() -> Result<(), SimError> {
+    let mut engine = Engine::from_parts(large_desorption_tank(), vec![]);
+    engine.enable_budget_tracking();
+    engine.step_hours(1)?;
+    let tick = &engine.budget_ledger().unwrap().ticks[0];
+    assert_eq!(engine.full_state().environment.hour_of_day, 1);
+    assert_eq!(
+        engine.full_state().substrate_layers[0].exchangeable_ammonia_mg_n_total,
+        9e14
+    );
+    assert_eq!(
+        (tick.after.nitrogen_mg - tick.before.nitrogen_mg).abs(),
+        0.125
+    );
+    let mut leaking = tick.clone();
+    leaking.net_delta.nitrogen.out_mg += 1e14;
+    assert!(tank_core::engine::enforce_tracked_tick_budget_guard(&leaking).is_err());
+    Ok(())
+}
+
+#[test]
+fn desorption_credits_water_without_recovering_a_rounded_sum() {
+    let mut state = large_desorption_tank();
     let output = step_substrate_cec_exchange(&mut state);
     let debit = 1e15 - state.substrate_layers[0].exchangeable_ammonia_mg_n_total;
     let water = state.water.ammonia_total_mg_n_total;

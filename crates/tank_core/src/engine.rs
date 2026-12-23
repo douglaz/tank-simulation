@@ -15,8 +15,6 @@ use crate::{
 
 use systems::nitrogen_cycle::{step_nitrogen_cycle_with_substeps, NITROGEN_SUBSTEPS};
 
-const BUDGET_GUARD_TOLERANCE_MG: f64 = 1e-6;
-
 pub trait SimulationEngine {
     fn apply_action(&mut self, action: PlayerAction) -> Result<(), SimError>;
     fn step_hours(&mut self, hours: u32) -> Result<(), SimError>;
@@ -572,7 +570,7 @@ impl Engine {
         let light_on = light_fraction > 0.0;
 
         // Step 5b: reversible substrate CEC ammonium exchange and finite
-        // initial aquasoil leaching (strictly N- and charge-conserving).
+        // initial aquasoil leaching (conserves N and paired alkalinity within floating-point rounding).
         self.maybe_record_stage(
             &mut ctx,
             "system:substrate_cec_exchange",
@@ -1468,25 +1466,30 @@ pub fn enforce_tracked_tick_budget_guard(tick: &TickBudgetRecord) -> Result<(), 
         hour: tick.hour,
     };
     let residuals = tracked_tick_budget_residuals(tick);
-    for (element, delta_mg) in [
-        ("nitrogen", residuals.nitrogen_mg),
-        ("carbon", residuals.carbon_mg),
-        ("phosphorus", residuals.phosphorus_mg),
-        ("oxygen", residuals.oxygen_mg),
+    let tolerance = tick.before.tolerances(tick.after);
+    for (element, delta_mg, tolerance_mg) in [
+        ("nitrogen", residuals.nitrogen_mg, tolerance.nitrogen_mg),
+        ("carbon", residuals.carbon_mg, tolerance.carbon_mg),
+        (
+            "phosphorus",
+            residuals.phosphorus_mg,
+            tolerance.phosphorus_mg,
+        ),
+        ("oxygen", residuals.oxygen_mg, tolerance.oxygen_mg),
     ] {
-        if !delta_mg.is_finite() || delta_mg.abs() > BUDGET_GUARD_TOLERANCE_MG {
+        if !delta_mg.is_finite() || delta_mg.abs() > tolerance_mg {
             return Err(imbalance(element, delta_mg));
         }
     }
     // Also catch large snapshot-only changes that cancel across stages.
-    if let Some(entry) = missing_explicit_oxygen(tick, BUDGET_GUARD_TOLERANCE_MG) {
+    if let Some(entry) = missing_explicit_oxygen(tick, tolerance.oxygen_mg) {
         return Err(imbalance("oxygen", entry.delta.oxygen.net_mg()));
     }
     if let Some(entry) = tick.entries.iter().find(|entry| {
         let delta_mg = entry.delta.phosphorus.net_mg();
         is_open_system_action_label(&entry.label)
             && entry.recording_kind != BudgetRecordingKind::Explicit
-            && (!delta_mg.is_finite() || delta_mg.abs() > BUDGET_GUARD_TOLERANCE_MG)
+            && (!delta_mg.is_finite() || delta_mg.abs() > tolerance.phosphorus_mg)
     }) {
         return Err(imbalance("phosphorus", entry.delta.phosphorus.net_mg()));
     }

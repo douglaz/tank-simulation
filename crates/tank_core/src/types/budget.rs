@@ -1013,14 +1013,34 @@ fn gross_element_budget<const N: usize>(
     ElementBudget { in_mg, out_mg }
 }
 
-fn delta_net_matches_totals(delta: BudgetDelta, before: BudgetTotals, after: BudgetTotals) -> bool {
-    const TOLERANCE_MG: f64 = 1e-6;
+// Keep the absolute guard for ordinary tanks. At large inventories, allow
+// for rounding when comparing sums of up to 21 pools with summed transfers.
+fn budget_tolerance_mg(scale_mg: f64) -> f64 {
+    1e-6_f64.max(scale_mg.abs() * (16.0 * f64::EPSILON))
+}
 
-    (delta.nitrogen.net_mg() - (after.nitrogen_mg - before.nitrogen_mg)).abs() <= TOLERANCE_MG
-        && (delta.carbon.net_mg() - (after.carbon_mg - before.carbon_mg)).abs() <= TOLERANCE_MG
+impl BudgetTotals {
+    pub(crate) fn tolerances(self, after: Self) -> Self {
+        let tolerance = |a: f64, b: f64| budget_tolerance_mg(a.abs().max(b.abs()));
+        Self {
+            nitrogen_mg: tolerance(self.nitrogen_mg, after.nitrogen_mg),
+            carbon_mg: tolerance(self.carbon_mg, after.carbon_mg),
+            phosphorus_mg: tolerance(self.phosphorus_mg, after.phosphorus_mg),
+            oxygen_mg: tolerance(self.oxygen_mg, after.oxygen_mg),
+        }
+    }
+}
+
+fn delta_net_matches_totals(delta: BudgetDelta, before: BudgetTotals, after: BudgetTotals) -> bool {
+    let tolerance = before.tolerances(after);
+    (delta.nitrogen.net_mg() - (after.nitrogen_mg - before.nitrogen_mg)).abs()
+        <= tolerance.nitrogen_mg
+        && (delta.carbon.net_mg() - (after.carbon_mg - before.carbon_mg)).abs()
+            <= tolerance.carbon_mg
         && (delta.phosphorus.net_mg() - (after.phosphorus_mg - before.phosphorus_mg)).abs()
-            <= TOLERANCE_MG
-        && (delta.oxygen.net_mg() - (after.oxygen_mg - before.oxygen_mg)).abs() <= TOLERANCE_MG
+            <= tolerance.phosphorus_mg
+        && (delta.oxygen.net_mg() - (after.oxygen_mg - before.oxygen_mg)).abs()
+            <= tolerance.oxygen_mg
 }
 
 #[cfg(test)]
@@ -1028,6 +1048,25 @@ mod tests {
     use super::{
         delta_net_matches_totals, BudgetDelta, BudgetMetric, BudgetMetricUnit, BudgetTotals,
     };
+
+    #[test]
+    fn tolerance_scales_only_with_the_corresponding_inventory() {
+        // A large inventory may relax only its own element's tolerance.
+        let before = BudgetTotals {
+            nitrogen_mg: 1e15,
+            ..BudgetTotals::default()
+        };
+        assert_eq!(super::budget_tolerance_mg(1e7), 1e-6);
+        assert!(delta_net_matches_totals(
+            BudgetDelta::default(),
+            before,
+            BudgetTotals {
+                nitrogen_mg: 1e15 + 0.25,
+                ..before
+            }
+        ));
+        assert_eq!(before.tolerances(before).phosphorus_mg, 1e-6);
+    }
 
     #[test]
     fn missing_phosphate_transfer_is_inconsistent() {
