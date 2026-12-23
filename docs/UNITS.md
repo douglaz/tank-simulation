@@ -17,7 +17,7 @@ Use the quantity basis directly in the identifier.
 
 | Pattern | Meaning | Examples |
 | --- | --- | --- |
-| `_mg_n_total` | whole-tank elemental nitrogen mass | `ammonia_total_mg_n_total`, `nitrite_mg_n_total` |
+| `_mg_n_total` | whole-tank elemental nitrogen mass | `ammonia_total_mg_n_total`, `nitrite_mg_n_total`, `exchangeable_ammonia_mg_n_total` |
 | `_mg_p_total` | whole-tank elemental phosphorus mass | `phosphate_mg_p_total`, `nutrient_store_mg_p_total` |
 | `_mg_c_total` | whole-tank elemental carbon mass | `dissolved_inorganic_carbon_mg_c_total`, `dissolved_organic_carbon_mg_c_total` |
 | `_mg_total` | whole-tank mass where the stored basis is already the tracked species or ion | `dissolved_oxygen_mg_total`, `calcium_mg_total`, `bicarbonate_mg_total` |
@@ -76,7 +76,8 @@ Save files serialize `TankState`, so the canonical persisted chemistry remains t
 
 Policy for save/schema work:
 
-- `SaveFile.state.water.*` remains total-based and basis-explicit. The loader accepts only [schema 19](API.md#save-compatibility).
+- `SaveFile.state.water.*` remains total-based and basis-explicit. The loader writes [schema 20 and migrates schema 19](API.md#save-compatibility).
+- Shrimp ionic acclimation baselines (`acclimated_gh_d`, `acclimated_kh_d`, `acclimated_tds_mg_per_l`) are persisted in concentration/hardness units matching `gh_d`, `kh_d`, and `osmotic_tds_mg_per_l` (alkalinity-equivalent 7-ion TDS) so acclimation tracks ambient ionic strength independently of tank volume.
 - Concentrations are re-derived from saved totals and saved geometry on load or snapshot projection.
 - Review changes to serialized snapshot or API field names against the public unit contract.
 

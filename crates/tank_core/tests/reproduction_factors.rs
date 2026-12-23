@@ -84,6 +84,7 @@ fn breeding_fixture(seed: SimSeed) -> TankState {
         .shrimp_params
         .apply_legacy_total_maturation_days(120.0);
 
+    state.reseed_shrimp_acclimation();
     state.stability_tracker.prev_temp_c = state.water.temperature_c;
     state.stability_tracker.prev_gh_d = state.gh_d();
     state.stability_tracker.prev_do_mg_l = state.do_mg_per_l();
@@ -134,6 +135,7 @@ fn breeding_fixture_with_volume(seed: SimSeed, target_volume_l: f64) -> TankStat
     state.water.nitrite_mg_n_total = 0.0;
     state.water.nitrate_mg_n_total = 5.0;
 
+    state.reseed_shrimp_acclimation();
     state.stability_tracker.prev_temp_c = state.water.temperature_c;
     state.stability_tracker.prev_gh_d = state.gh_d();
     state.stability_tracker.prev_do_mg_l = state.do_mg_per_l();

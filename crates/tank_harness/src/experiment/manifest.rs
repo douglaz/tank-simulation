@@ -83,6 +83,7 @@ enum Study {
         name: String,
         #[serde(default)]
         mode: GridMode,
+        actions: Option<Vec<ActionSchedule>>,
         #[serde(default)]
         variables: BTreeMap<String, Vec<serde_json::Value>>,
     },
@@ -220,12 +221,20 @@ impl Manifest {
         }
 
         let (startup, baseline_state) = materialize(&self.scenario, &self.parameters)?;
-        self.resolve_actions(&baseline_state, &self.parameters, duration_hours)?;
+        self.resolve_actions(
+            &self.actions,
+            &baseline_state,
+            &self.parameters,
+            duration_hours,
+        )?;
         let mut configurations = Vec::new();
         let mut names = BTreeSet::new();
         for study in &self.studies {
-            let name = match study {
-                Study::Grid { name, .. } | Study::Sensitivity { name, .. } => name,
+            let (name, schedules) = match study {
+                Study::Grid { name, actions, .. } => {
+                    (name, actions.as_deref().unwrap_or(&self.actions))
+                }
+                Study::Sensitivity { name, .. } => (name, self.actions.as_slice()),
             };
             if name.is_empty()
                 || !name
@@ -241,7 +250,8 @@ impl Manifest {
                 let mut parameters = self.parameters.clone();
                 parameters.extend(varied.clone());
                 let (_, initial_state) = materialize(&self.scenario, &parameters)?;
-                let actions = self.resolve_actions(&initial_state, &parameters, duration_hours)?;
+                let actions =
+                    self.resolve_actions(schedules, &initial_state, &parameters, duration_hours)?;
                 configurations.push(Configuration {
                     study: name.clone(),
                     baseline,
@@ -347,12 +357,13 @@ impl Manifest {
 
     fn resolve_actions(
         &self,
+        schedules: &[ActionSchedule],
         state: &TankState,
         parameters: &Values,
         duration: u32,
     ) -> Result<Vec<ResolvedAction>, ManifestError> {
-        let mut actions = Vec::with_capacity(self.actions.len());
-        for schedule in &self.actions {
+        let mut actions = Vec::with_capacity(schedules.len());
+        for schedule in schedules {
             let at_hour = schedule.at_hour;
             let mut every_hours = schedule.every_hours;
             let action = match &schedule.action {
@@ -371,7 +382,8 @@ impl Manifest {
                         find("water_change_interval_hours")?.schedule_value(parameters)?;
                     every_hours = Some(interval as u32);
                     let source_profile_id = match parameters
-                        .get("source_water_profile_id")
+                        .get("water_change_source_profile_id")
+                        .or_else(|| parameters.get("source_water_profile_id"))
                         .and_then(serde_json::Value::as_str)
                     {
                         Some(id) => id.to_owned(),

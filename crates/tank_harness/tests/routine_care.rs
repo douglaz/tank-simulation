@@ -122,7 +122,10 @@ fn routine_care_cycles_and_supports_recruitment() -> Result<(), Box<dyn std::err
                 cool.min_daily_swing > 1e-5
                     && cool.max_daily_swing < 1.2
                     && cool.ceiling_hours < 12,
-                "{scenario}, seed {seed}"
+                "{scenario}, seed {seed}: min_swing={}, max_swing={}, ceiling_hours={}",
+                cool.min_daily_swing,
+                cool.max_daily_swing,
+                cool.ceiling_hours
             );
             if scenario == "warm_room" {
                 let warm = routine(seed, scenario, 29.0, None, 180, false)?;

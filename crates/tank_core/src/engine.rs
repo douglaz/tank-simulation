@@ -15,8 +15,6 @@ use crate::{
 
 use systems::nitrogen_cycle::{step_nitrogen_cycle_with_substeps, NITROGEN_SUBSTEPS};
 
-const BUDGET_GUARD_TOLERANCE_MG: f64 = 1e-6;
-
 pub trait SimulationEngine {
     fn apply_action(&mut self, action: PlayerAction) -> Result<(), SimError>;
     fn step_hours(&mut self, hours: u32) -> Result<(), SimError>;
@@ -273,6 +271,10 @@ fn emit_tick_snapshot(stage_trace: &mut StageTrace, state: &TankState) {
     stage_trace.note(format!(
         "tick_snapshot.shrimp.molt_stress={:.6}",
         state.animal.molt_stress_index
+    ));
+    stage_trace.note(format!(
+        "tick_snapshot.shrimp.osmotic_stress={:.6}",
+        state.animal.osmotic_stress_index
     ));
     stage_trace.note(format!(
         "tick_snapshot.shrimp.molt_readiness={:.6}",
@@ -567,6 +569,30 @@ impl Engine {
         };
         let light_on = light_fraction > 0.0;
 
+        // Step 5b: reversible substrate CEC ammonium exchange and finite
+        // initial aquasoil leaching (conserves N and paired alkalinity within floating-point rounding).
+        self.maybe_record_stage(
+            &mut ctx,
+            "system:substrate_cec_exchange",
+            |engine, stage_trace| {
+                let output = systems::substrate::step_substrate_cec_exchange(&mut engine.state);
+                if output.net_desorbed_mg_n != 0.0 {
+                    let volume_l = engine.state.water_volume_l();
+                    systems::chemistry::resolve_carbonate_state(&mut engine.state.water, volume_l);
+                }
+                stage_trace.metric_with_unit(
+                    "substrate.cec_net_desorbed_mg_n",
+                    output.net_desorbed_mg_n,
+                    BudgetMetricUnit::Milligrams,
+                );
+                stage_trace.metric_with_unit(
+                    "water.alkalinity_meq.delta",
+                    output.alkalinity_delta_meq,
+                    BudgetMetricUnit::MilliEquivalents,
+                );
+            },
+        );
+
         // Step 6-8: nitrogen cycle phase (feed leaching, detritus breakdown,
         // mineralization, nitrification, guild growth/decay).
         // This runs between light-state resolution and chemistry/DO/event phases.
@@ -662,17 +688,17 @@ impl Engine {
         });
 
         let daily_producer_turnover = self.state.environment.hour_of_day == 23;
-        let mut growth_carbon_mg = if light_fraction > 0.0 {
-            systems::chemistry::tracked_molecular_co2_mg_c(&self.state)
+        let mut growth_carbon = if light_fraction > 0.0 {
+            systems::chemistry::tracked_carbon_pools_mg_c(&self.state)
         } else {
-            0.0
+            systems::chemistry::ProducerCarbonBudget::default()
         };
         self.maybe_record_stage(&mut ctx, "system:hourly_plants", |engine, _stage_trace| {
             systems::plant_growth::step_hourly_plants(
                 &mut engine.state,
                 light_fraction,
                 daily_producer_turnover,
-                &mut growth_carbon_mg,
+                &mut growth_carbon,
             );
         });
         self.maybe_record_stage(&mut ctx, "system:hourly_algae", |engine, _stage_trace| {
@@ -680,7 +706,7 @@ impl Engine {
                 &mut engine.state,
                 light_fraction,
                 daily_producer_turnover,
-                &mut growth_carbon_mg,
+                &mut growth_carbon.co2_aq_mg_c,
             );
         });
 
@@ -1285,6 +1311,7 @@ impl Engine {
                 None
             }
             PlayerAction::AddShrimp { count } => {
+                let was_empty = self.state.animal.total_count() == 0;
                 let added_count = count.min(u32::MAX - self.state.animal.adult.count);
                 self.state.detritus.fine_detritus += self.state.animal.adult.receive_entrants(
                     count,
@@ -1292,6 +1319,9 @@ impl Engine {
                     crate::types::biology::DEFAULT_STAGE_CONDITION_INDEX,
                 );
                 self.state.animal.inter_molt_timer_days = self.state.animal.adult.molt_timer_days;
+                if was_empty && added_count > 0 {
+                    self.state.reseed_shrimp_acclimation();
+                }
                 tracking_budget.then(|| {
                     BudgetDelta::organic_transfer(
                         OrganicMass::shrimp(
@@ -1436,25 +1466,30 @@ pub fn enforce_tracked_tick_budget_guard(tick: &TickBudgetRecord) -> Result<(), 
         hour: tick.hour,
     };
     let residuals = tracked_tick_budget_residuals(tick);
-    for (element, delta_mg) in [
-        ("nitrogen", residuals.nitrogen_mg),
-        ("carbon", residuals.carbon_mg),
-        ("phosphorus", residuals.phosphorus_mg),
-        ("oxygen", residuals.oxygen_mg),
+    let tolerance = tick.before.tolerances(tick.after);
+    for (element, delta_mg, tolerance_mg) in [
+        ("nitrogen", residuals.nitrogen_mg, tolerance.nitrogen_mg),
+        ("carbon", residuals.carbon_mg, tolerance.carbon_mg),
+        (
+            "phosphorus",
+            residuals.phosphorus_mg,
+            tolerance.phosphorus_mg,
+        ),
+        ("oxygen", residuals.oxygen_mg, tolerance.oxygen_mg),
     ] {
-        if !delta_mg.is_finite() || delta_mg.abs() > BUDGET_GUARD_TOLERANCE_MG {
+        if !delta_mg.is_finite() || delta_mg.abs() > tolerance_mg {
             return Err(imbalance(element, delta_mg));
         }
     }
     // Also catch large snapshot-only changes that cancel across stages.
-    if let Some(entry) = missing_explicit_oxygen(tick, BUDGET_GUARD_TOLERANCE_MG) {
+    if let Some(entry) = missing_explicit_oxygen(tick, tolerance.oxygen_mg) {
         return Err(imbalance("oxygen", entry.delta.oxygen.net_mg()));
     }
     if let Some(entry) = tick.entries.iter().find(|entry| {
         let delta_mg = entry.delta.phosphorus.net_mg();
         is_open_system_action_label(&entry.label)
             && entry.recording_kind != BudgetRecordingKind::Explicit
-            && (!delta_mg.is_finite() || delta_mg.abs() > BUDGET_GUARD_TOLERANCE_MG)
+            && (!delta_mg.is_finite() || delta_mg.abs() > tolerance.phosphorus_mg)
     }) {
         return Err(imbalance("phosphorus", entry.delta.phosphorus.net_mg()));
     }

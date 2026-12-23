@@ -1,0 +1,57 @@
+version = 1
+scenario = "medium_planted"
+seeds = [42, 7, 1001]
+duration_days = 60
+sample_every_hours = 24
+
+[parameters]
+initial_adult_shrimp_count = 0
+feed_grams = 0.05
+water_change_percent = 25.0
+water_change_interval_hours = 168
+light_preset = "hours10"
+aeration_enabled = false
+
+[[actions]]
+at_hour = 0
+every_hours = 24
+action = "feed"
+
+[[actions]]
+at_hour = 168
+action = "water_change"
+
+[[studies]]
+name = "guild_water_chemistry"
+kind = "grid"
+mode = "full"
+variables.source_water_profile_id = ["ro_like", "soft_acidic", "moderate", "hard_shrimp"]
+variables.plant_selection = ["fast_stem_only", "root_feeding_rosette_only", "both_guilds"]
+
+[[studies]]
+name = "bicarbonate_sensitivity"
+kind = "sensitivity"
+parameters = [
+  "plant_bicarbonate_efficiency_fast_stem",
+  "plant_bicarbonate_efficiency_root_rosette",
+]
+percent = [-50.0, 50.0]
+
+[[metrics]]
+metric = "final_plant_biomass_g"
+
+[[metrics]]
+metric = "final_algae_biomass_g"
+
+[[metrics]]
+metric = "ph_range"
+
+[[metrics]]
+metric = "final_alkalinity_meq_per_l"
+
+[[metrics]]
+metric = "final_nitrate_mg_n_per_l"
+
+[[metrics]]
+metric = "max_budget_residual_mg"
+expected = [0.0, 0.000001]

@@ -286,7 +286,10 @@ fn plant_water_column_limitation_is_volume_invariant_at_fixed_concentration() {
         state.water.ammonia_total_mg_n_total = 0.5 * volume_l;
         state.water.nitrate_mg_n_total = 2.0 * volume_l;
         state.water.phosphate_mg_p_total = 0.3 * volume_l;
-        state.water.dissolved_inorganic_carbon_mg_c_total = 12.0 * volume_l;
+        // Keep both volumes above the whole-tank carbon stock limit so this
+        // comparison isolates the concentration-based nutrient response.
+        state.water.dissolved_inorganic_carbon_mg_c_total = 20.0 * volume_l;
+        state.water.alkalinity_meq_total = 1.0 * volume_l;
         state
     };
 
@@ -375,7 +378,10 @@ fn plant_substrate_limitation_drops_when_areal_store_is_depleted() {
         state.water.ammonia_total_mg_n_total = 0.08 * volume_l;
         state.water.nitrate_mg_n_total = 0.24 * volume_l;
         state.water.phosphate_mg_p_total = 0.04 * volume_l;
-        state.water.dissolved_inorganic_carbon_mg_c_total = 18.0 * volume_l;
+        // Provide excess DIC above the default 1.5 meq/L alkalinity so free
+        // CO2(aq) stays non-limiting for the CO2-reliant rosette guild while
+        // isolating substrate N/P depletion.
+        state.water.dissolved_inorganic_carbon_mg_c_total = 24.0 * volume_l;
         state
     };
 
@@ -776,5 +782,165 @@ fn hourly_producers_share_tracked_molecular_co2_at_the_ph_ceiling(
         (0.0019..=0.0023).contains(&(used / dic)),
         "used {used} of {dic} mg C"
     );
+    Ok(())
+}
+
+#[test]
+fn fast_stems_outgrow_rosettes_in_hard_alkaline_water_via_bicarbonate(
+) -> Result<(), tank_core::SimError> {
+    use tank_core::systems::chemistry::resolve_carbonate_state;
+    use tank_core::systems::plant_growth::{
+        bicarbonate_ph_taper, BICARBONATE_PH_COMPENSATION, BICARBONATE_PH_TAPER_START,
+    };
+
+    assert_eq!(bicarbonate_ph_taper(BICARBONATE_PH_TAPER_START), 1.0);
+    assert_eq!(bicarbonate_ph_taper(BICARBONATE_PH_COMPENSATION), 0.0);
+    let midpoint = 0.5 * (BICARBONATE_PH_TAPER_START + BICARBONATE_PH_COMPENSATION);
+    assert!((bicarbonate_ph_taper(midpoint) - 0.5).abs() < 1e-12);
+
+    let build_tank = |guild: PlantGuild, alk_meq_per_l: f64, dic_mg_c_per_l: f64, aerated: bool| {
+        let mut state = base_growth_state(SimSeed(8150));
+        // Match max growth rate, habitat, and nutrient access across guilds
+        // so only CO2(aq) vs HCO3- utilization differentiates growth.
+        state.process_params.plant_max_growth_rate_fast_stem_per_day = 0.08;
+        state
+            .process_params
+            .plant_max_growth_rate_root_rosette_per_day = 0.08;
+        state.substrate_layers = vec![SubstrateLayerState {
+            kind: SubstrateKind::ActivePlanted,
+            depth_cm: 5.0,
+            nutrient_store_mg_n_total: 200.0,
+            nutrient_store_mg_p_total: 40.0,
+            cation_exchange_capacity_index: 0.95,
+            detritus_trapping_index: 0.4,
+            colonizable_area_factor: SubstrateKind::ActivePlanted.default_colonizable_area_factor(),
+            colonizable_area_cm2: 600.0,
+            low_oxygen_tendency_index: 0.3,
+            grazing_surface_index: 0.5,
+            ..SubstrateLayerState::default()
+        }];
+        let vol = state.water_volume_l();
+        state.water.alkalinity_meq_total = alk_meq_per_l * vol;
+        state.water.dissolved_inorganic_carbon_mg_c_total = dic_mg_c_per_l * vol;
+        state.water.ammonia_total_mg_n_total = 0.0;
+        state.water.nitrate_mg_n_total = 10.0 * vol;
+        state.water.phosphate_mg_p_total = 1.0 * vol;
+        resolve_carbonate_state(&mut state.water, vol);
+        state.plant_guilds = vec![PlantGuildState {
+            guild,
+            biomass_g: 4.0,
+            health_index: 0.85,
+            crowding_index: 0.0,
+            habitat_index: 0.95,
+            water_column_uptake_bias: Some(1.0),
+            substrate_uptake_bias: Some(0.0),
+        }];
+        state.algae.suspended_biomass_g = 0.0;
+        state.algae.set_periphyton_total(0.0);
+        if aerated {
+            state.process_params.reaeration_kla_base = 0.35;
+            state.hardware.aeration.enabled = true;
+            state.hardware.aeration.intensity = 0.5;
+        }
+        state
+            .process_params
+            .photosynthesis_dic_rate_mg_c_per_g_per_hour = 0.0;
+        state
+            .process_params
+            .respiration_dic_rate_mg_c_per_g_per_hour = 0.0;
+        state
+    };
+
+    // Aerated buffered alkaline water (KH ~4.2, pH ~8.3): low free CO2(aq), abundant HCO3-.
+    let mut hard_stem =
+        Engine::from_parts(build_tank(PlantGuild::FastStem, 1.5, 18.2, true), vec![]);
+    let mut hard_rosette = Engine::from_parts(
+        build_tank(PlantGuild::RootFeedingRosette, 1.5, 18.2, true),
+        vec![],
+    );
+    // Soft CO2-rich water (KH ~1.4, pH ~6.6): ample free CO2(aq) for both guilds.
+    let mut soft_stem =
+        Engine::from_parts(build_tank(PlantGuild::FastStem, 0.5, 10.0, false), vec![]);
+    let mut soft_rosette = Engine::from_parts(
+        build_tank(PlantGuild::RootFeedingRosette, 0.5, 10.0, false),
+        vec![],
+    );
+
+    let inorganic_n_charge = |state: &TankState| {
+        state.water.alkalinity_meq_total
+            + (state.water.nitrate_mg_n_total + state.water.nitrite_mg_n_total
+                - state.water.ammonia_total_mg_n_total)
+                / MG_N_PER_MEQ_AMMONIA
+    };
+    let hard_stem_start_charge = inorganic_n_charge(hard_stem.full_state());
+
+    for engine in [
+        &mut hard_stem,
+        &mut hard_rosette,
+        &mut soft_stem,
+        &mut soft_rosette,
+    ] {
+        engine.enable_budget_tracking();
+        engine.step_hours(24 * 21)?;
+    }
+
+    let hard_ratio = hard_stem.snapshot().fast_stem_biomass_g
+        / hard_rosette.snapshot().root_feeding_rosette_biomass_g;
+    let soft_ratio = soft_stem.snapshot().fast_stem_biomass_g
+        / soft_rosette.snapshot().root_feeding_rosette_biomass_g;
+    assert!(
+        hard_ratio > soft_ratio + 0.05,
+        "bicarbonate access should widen the FastStem advantage in hard alkaline water: hard_ratio={hard_ratio:.4}, soft_ratio={soft_ratio:.4}"
+    );
+
+    // Bicarbonate carbon fixation itself conserves total alkalinity (Brewer & Goldman 1976),
+    // leaving the closed-system inorganic-nitrogen + alkalinity charge balance invariant.
+    let hard_stem_end_charge = inorganic_n_charge(hard_stem.full_state());
+    assert!(
+        (hard_stem_end_charge - hard_stem_start_charge).abs() < 1e-9,
+        "charge balance drifted under bicarbonate uptake: start={hard_stem_start_charge:.9}, end={hard_stem_end_charge:.9}"
+    );
+
+    // Limit both entry points with scarce free CO₂ and abundant bicarbonate.
+    let mut strict = build_tank(PlantGuild::FastStem, 4.0, 0.01, false);
+    strict.process_params.plant_bicarbonate_efficiency_fast_stem = 0.0;
+    strict.plant_guilds[0].biomass_g = 20.0;
+    strict.hardware.light.photoperiod_hours = 24.0;
+    strict.process_params.plant_half_saturation_c_mg_c_per_l = 0.0;
+    strict.process_params.plant_respiration_fraction_per_day = 0.0;
+    strict.process_params.plant_senescence_fraction_per_day = 0.0;
+    strict.process_params.decomposer_vmax_per_hour = 0.0;
+    strict.microbe.ammonia_oxidizer_biomass_g = 0.0;
+    strict.microbe.nitrite_oxidizer_biomass_g = 0.0;
+    strict.microbe.comammox_biomass_g = 0.0;
+    let dic_before = strict.water.dissolved_inorganic_carbon_mg_c_total;
+    let equilibrium = tank_core::systems::chemistry::solve_carbonate_equilibrium(
+        dic_before,
+        strict.water.alkalinity_meq_total,
+        strict.water.temperature_c,
+        strict.water_volume_l(),
+    );
+    // At the pH ceiling the display species are projected from alkalinity.
+    // Apply the equilibrium mole fraction to the actual tracked DIC stock.
+    let co2_before = dic_before * equilibrium.co2_aq_mmol_per_l
+        / (equilibrium.co2_aq_mmol_per_l
+            + equilibrium.hco3_mmol_per_l
+            + equilibrium.co3_mmol_per_l);
+    let biomass_before = strict.plant_guilds[0].biomass_g;
+    let mut strict_engine = Engine::from_parts(strict.clone(), vec![]);
+    strict_engine.step_hours(1)?;
+    step_daily_plants(&mut strict);
+    let daily_dic_debit = dic_before - strict.water.dissolved_inorganic_carbon_mg_c_total;
+    assert!(daily_dic_debit > 0.0 && daily_dic_debit <= co2_before + 1e-9);
+    for (entry, state) in [("hourly", strict_engine.full_state()), ("daily", &strict)] {
+        let growth = state.plant_guilds[0].biomass_g - biomass_before;
+        assert!(growth > 0.0, "{entry} growth");
+        let carbon_debit = plant_carbon_mg(growth);
+        assert!(
+            carbon_debit <= co2_before + 1e-9,
+            "{entry} free CO₂ cap: used={carbon_debit:.6}, available={co2_before:.6}"
+        );
+    }
+
     Ok(())
 }

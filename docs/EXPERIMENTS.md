@@ -89,10 +89,14 @@ its arguments. For example, `action = { Feed = { grams = 0.02 } }`.
 Two action strings allow grid and sensitivity studies to change care settings.
 
 - `action = "feed"` uses the configuration's `feed_grams`. Set `every_hours` to repeat it.
+- A grid study can supply `[[studies.actions]]` to replace the manifest-wide
+  schedule for every configuration in that study. Explicit actions without
+  `every_hours` run once.
 - `action = "water_change"` uses `water_change_percent`, repeats at
-  `water_change_interval_hours` from `at_hour` and uses the startup source-water
-  preset. Omit `every_hours` for this action. The first change happens at the
-  same `at_hour` in each configuration.
+  `water_change_interval_hours` from `at_hour`, and uses
+  `water_change_source_profile_id` when set (falling back to the startup
+  source-water preset). Omit `every_hours` for this action. The first change
+  happens at the same `at_hour` in each configuration.
 
 Literal action values stay fixed across configurations. Schedule parameters affect
 only their corresponding action strings.
@@ -148,6 +152,7 @@ physical checks after scaling and substrate displacement.
 | `feed_grams` | Modeled feed g | 0–100 | 0.02 |
 | `water_change_percent` | Percent | 0–100 | 20 |
 | `water_change_interval_hours` | Whole hours | 1–4,294,967,295 | 168 |
+| `water_change_source_profile_id` | Source preset ID | `hard_shrimp`, `moderate`, `ro_like`, `soft_acidic` | Startup source water |
 
 | Process parameter | Unit | Bounds | Provenance |
 |---|---|---:|---|
@@ -156,6 +161,18 @@ physical checks after scaling and substrate displacement.
 | `comammox_vmax_fraction` | Fraction of AOB vmax | 0.2–0.8 | Kits et al. 2017 and heuristic scaling |
 | `plant_max_growth_rate_fast_stem_per_day` | 1/day | 0.04–0.15 | Heuristic, Kasselmann 2003 |
 | `plant_max_growth_rate_root_rosette_per_day` | 1/day | 0.02–0.10 | Heuristic, Kasselmann 2003 |
+| `plant_bicarbonate_efficiency_fast_stem` | Fraction | 0–1 | Heuristic, Iversen et al. 2019 & Maberly & Madsen 2002 |
+| `plant_bicarbonate_efficiency_root_rosette` | Fraction | 0–1 | Heuristic, Iversen et al. 2019 & Maberly & Madsen 2002 |
+| `substrate_cec_exchange_rate_per_hour` | 1/h | 0–0.5 | Heuristic, aquasoil CEC ammonium exchange timescale |
+| `substrate_cec_nh4_partition_l_per_l` | L/L | 0–50 | Heuristic, Rosenfeld 1979 & Okamura & Wada 1984 |
+| `substrate_cec_max_mg_n_per_l` | mg N/L | 0–5000 | Heuristic, Okamura & Wada 1984 |
+| `osmotic_acclimation_tau_days` | Days | 0.1–365 | Heuristic, Freire et al. 2008 & Augusto et al. 2007 |
+| `osmotic_shock_gh_scale_d` | °dGH | 0.01–100 | Heuristic, Prati et al. 2026 & Freire et al. 2008 |
+| `osmotic_shock_kh_scale_d` | °dKH | 0.01–100 | Heuristic, Prati et al. 2026 & Freire et al. 2008 |
+| `osmotic_shock_tds_scale_mg_per_l` | mg/L | 1–10,000 | Heuristic, Prati et al. 2026 & Freire et al. 2008 |
+| `osmotic_shock_deadband` | Fraction | 0–0.95 | Heuristic, ionic mismatch threshold |
+| `osmotic_stress_response_scale` | 1/day | 0–10 | Heuristic, acute osmotic stress response |
+| `osmotic_molt_risk_weight` | Multiplier | 0–1 | Heuristic, acute osmotic molt-failure weight |
 | `algae_max_growth_rate_per_day` | 1/day | 0.1–0.5 | Reynolds 2006 and Eppley 1972 |
 | `periphyton_max_growth_rate_per_day` | 1/day | 0.08–0.30 | Heuristic, Borchardt 1996 and Stevenson et al. 1996 |
 | `shrimp_base_mortality_per_day` | 1/day | 0–1 | Default process mortality heuristic |
@@ -187,6 +204,8 @@ the last requested day.
 | `ph_range` | Maximum pH minus minimum pH |
 | `final_adult_shrimp_count`, `final_sub_adult_shrimp_count`, `final_juvenile_shrimp_count` | Final living count in each stage |
 | `shrimp_survival_fraction` | Final living count plus live removals, divided by the total initial, stocked and hatched individuals. This measures population-wide survival over staggered entry times. Fishless runs with zero entrants have a missing value. |
+| `peak_osmotic_stress_index` | Highest hourly shrimp acute osmotic shock index (`0–1`) |
+| `peak_molt_stress_index` | Highest shrimp molt stress index (`0–1`) |
 | `final_plant_biomass_g` | Final total plant biomass, g |
 | `final_algae_biomass_g` | Final suspended algae plus periphyton, g |
 | `final_alkalinity_meq_per_l` | Final water-column alkalinity, meq/L |

@@ -6,6 +6,17 @@ use tank_core::{
     SCHEMA_VERSION,
 };
 
+// Loader fixtures can contain data the public exporter refuses to write.
+fn save_fixture_json(save: &SaveFile) -> String {
+    serde_json::json!({
+        "schema_version": save.schema_version,
+        "app_version": save.app_version,
+        "state": save.state,
+        "queued_actions": save.queued_actions,
+    })
+    .to_string()
+}
+
 #[test]
 fn new_engine_save_loads_before_first_hour() -> Result<(), SimError> {
     let mut state = TankState::new(SimSeed(42));
@@ -82,7 +93,7 @@ fn engine_and_save_admission_share_the_projected_carbonate_limit() -> Result<(),
     let mut state = TankState::new(SimSeed(42));
     state.water.dissolved_inorganic_carbon_mg_c_total = 5.0e14;
     state.water.alkalinity_meq_total = 4.0e13;
-    let json = SaveFile::new(state.clone(), vec![]).to_json()?;
+    let json = save_fixture_json(&SaveFile::new(state.clone(), vec![]));
     let mut engine = Engine::from_parts(state.clone(), vec![]);
     let boundary_error = engine.step_hours(0).unwrap_err();
     assert!(matches!(
@@ -119,13 +130,23 @@ fn save_load_roundtrip() -> Result<(), tank_core::SimError> {
     })?;
 
     let save = SaveFile::from_engine(&engine)?;
+    let compact = serde_json::to_string(&save).expect("serialize current-schema save");
     let json = save.to_json_pretty()?;
     let restored = SaveFile::from_json(&json)?;
     let restored_engine = restored.into_engine()?;
 
+    let roundtrip = SaveFile::from_engine(&restored_engine)?;
+    assert_eq!(json, roundtrip.to_json_pretty()?);
+    assert_eq!(compact, roundtrip.to_json()?);
     assert_eq!(
-        json,
-        SaveFile::from_engine(&restored_engine)?.to_json_pretty()?
+        compact,
+        format!(
+            r#"{{"schema_version":{},"app_version":{},"state":{},"queued_actions":{}}}"#,
+            save.schema_version,
+            serde_json::to_string(&save.app_version).unwrap(),
+            serde_json::to_string(&save.state).unwrap(),
+            serde_json::to_string(&save.queued_actions).unwrap(),
+        )
     );
 
     Ok(())
@@ -305,13 +326,13 @@ fn save_load_with_active_cycle_state() -> Result<(), tank_core::SimError> {
 fn schema_18_is_too_old() {
     let mut save = SaveFile::from_engine(&Engine::new(SimSeed(42))).unwrap();
     save.schema_version = 18;
-    let error = SaveFile::from_json(&save.to_json().unwrap()).unwrap_err();
+    let error = SaveFile::from_json(&save_fixture_json(&save)).unwrap_err();
 
     assert_eq!(
         error,
         SimError::SchemaVersionTooOld {
             actual: 18,
-            min_supported: SCHEMA_VERSION,
+            min_supported: tank_core::save::MIN_SUPPORTED_SCHEMA_VERSION,
         }
     );
     assert!(error
@@ -323,7 +344,7 @@ fn schema_18_is_too_old() {
 fn future_schema_is_too_new() {
     let mut save = SaveFile::from_engine(&Engine::new(SimSeed(42))).unwrap();
     save.schema_version = SCHEMA_VERSION + 1;
-    let error = SaveFile::from_json(&save.to_json().unwrap()).unwrap_err();
+    let error = SaveFile::from_json(&save_fixture_json(&save)).unwrap_err();
 
     assert_eq!(
         error,
@@ -334,18 +355,18 @@ fn future_schema_is_too_new() {
     );
     assert!(error
         .to_string()
-        .contains("newer than supported version 19"));
+        .contains("newer than supported version 20"));
 }
 
 #[test]
 fn invalid_schema_versions_have_specific_diagnostics() {
     for (json, expected) in [
         ("{}", "missing field `schema_version`"),
-        (r#"{"schema_version":"19"}"#, "must be an unsigned integer"),
-        (r#"{"schema_version":19.5}"#, "must be an unsigned integer"),
+        (r#"{"schema_version":"20"}"#, "must be an unsigned integer"),
+        (r#"{"schema_version":20.5}"#, "must be an unsigned integer"),
         (
             r#"{"schema_version":4294967296}"#,
-            "4294967296 is newer than supported version 19",
+            "4294967296 is newer than supported version 20",
         ),
     ] {
         let error = SaveFile::from_json(json).unwrap_err().to_string();
@@ -916,7 +937,7 @@ fn load_rejects_excess_eggs() {
             progress_days: 2.0,
         },
     ];
-    let json = SaveFile::new(state, vec![]).to_json_pretty().unwrap();
+    let json = save_fixture_json(&SaveFile::new(state, vec![]));
     assert!(matches!(
         SaveFile::from_json(&json),
         Err(SimError::InvariantViolation {
@@ -931,7 +952,7 @@ fn save_rejects_shrimp_composition_that_can_overflow_inventory() {
     let mut state = TankState::new(SimSeed(42));
     state.animal.adult.count = 20;
     state.shrimp_params.body_phosphorus_mg_per_g_wet_mass = 1e308;
-    let json = SaveFile::new(state, vec![]).to_json_pretty().unwrap();
+    let json = save_fixture_json(&SaveFile::new(state, vec![]));
     let error = SaveFile::from_json(&json).unwrap_err();
     assert!(error
         .to_string()
@@ -1028,6 +1049,63 @@ fn cycling_fixture_pair_loads() -> Result<(), SimError> {
 // Produced at 8c78f4a from medium_planted, seed 520, after a 0.02 g feed and 37 hours.
 #[test]
 fn resume_schema_19_with_pending_aeration() -> Result<(), SimError> {
+    let migrated = SaveFile::from_json(include_str!("fixtures/schema19.json"))?;
+    assert_eq!(migrated.schema_version, SCHEMA_VERSION);
+    let defaults = ProcessParams::default();
+    assert_eq!(
+        migrated
+            .state
+            .process_params
+            .plant_bicarbonate_efficiency_fast_stem,
+        defaults.plant_bicarbonate_efficiency_fast_stem
+    );
+    assert_eq!(
+        migrated
+            .state
+            .process_params
+            .plant_bicarbonate_efficiency_root_rosette,
+        defaults.plant_bicarbonate_efficiency_root_rosette
+    );
+    let shrimp_defaults = tank_core::ShrimpRuntimeParams::default();
+    assert_eq!(
+        migrated.state.shrimp_params.osmotic_acclimation_tau_days,
+        shrimp_defaults.osmotic_acclimation_tau_days
+    );
+    assert!(
+        (migrated.state.animal.acclimated_gh_d - migrated.state.gh_d()).abs() < 1e-6,
+        "schema 19 migration must seed acclimated_gh_d from loaded water"
+    );
+    assert!(
+        (migrated.state.animal.acclimated_kh_d - migrated.state.kh_d()).abs() < 1e-6,
+        "schema 19 migration must seed acclimated_kh_d from loaded water"
+    );
+    assert!(
+        (migrated.state.animal.acclimated_tds_mg_per_l
+            - migrated
+                .state
+                .water
+                .osmotic_tds_mg_per_l(migrated.state.water_volume_l()))
+        .abs()
+            < 1e-6,
+        "schema 19 migration must seed acclimated_tds_mg_per_l from loaded water"
+    );
+    assert_eq!(migrated.state.animal.osmotic_stress_index, 0.0);
+    assert_eq!(
+        migrated
+            .state
+            .process_params
+            .substrate_cec_exchange_rate_per_hour,
+        defaults.substrate_cec_exchange_rate_per_hour
+    );
+    assert!(
+        migrated
+            .state
+            .substrate_layers
+            .iter()
+            .all(|layer| layer.exchangeable_ammonia_mg_n_total == 0.0),
+        "migrated schema 19 substrate layers must default to zero exchangeable NH4+"
+    );
+
     let mut engine = SaveFile::load_engine_json(include_str!("fixtures/schema19.json"))?;
     assert_eq!(engine.full_state().environment.hour_of_day, 13);
     assert_eq!(
@@ -1044,6 +1122,116 @@ fn resume_schema_19_with_pending_aeration() -> Result<(), SimError> {
     assert_eq!(state.hardware.aeration.intensity, 0.75);
     assert!(engine.queued_actions().is_empty());
     Ok(())
+}
+
+#[test]
+fn stocked_schema_19_save_resumes_without_osmotic_stress() -> Result<(), SimError> {
+    let mut old: serde_json::Value =
+        serde_json::from_str(include_str!("fixtures/schema19.json")).unwrap();
+    old["state"]["animal"]["adult"]["count"] = 10.into();
+    let mut engine = SaveFile::load_engine_json(&old.to_string())?;
+    for _ in 0..6 {
+        engine.step_hours(1)?;
+        let animal = &engine.full_state().animal;
+        assert_eq!(animal.adult.count, 10);
+        assert_eq!(animal.osmotic_stress_index, 0.0);
+        assert_eq!(animal.hourly_osmotic_stress_accum, 0.0);
+    }
+    Ok(())
+}
+
+#[test]
+fn m9_fields_share_save_and_hourly_bounds() {
+    let valid = SaveFile::from_engine(&Engine::new(SimSeed(42))).unwrap();
+    let serialized = serde_json::to_value(&valid).unwrap();
+    for (group, name, value) in [
+        ("animal", "osmotic_stress_index", 1.5),
+        ("animal", "hourly_osmotic_stress_accum", 101.0),
+        ("animal", "acclimated_gh_d", -1.0),
+        ("animal", "acclimated_kh_d", -1.0),
+        ("animal", "acclimated_tds_mg_per_l", 2e32),
+        (
+            "substrate_layers/0",
+            "exchangeable_ammonia_mg_n_total",
+            -1.0,
+        ),
+        (
+            "process_params",
+            "plant_bicarbonate_efficiency_fast_stem",
+            1.5,
+        ),
+        (
+            "process_params",
+            "plant_bicarbonate_efficiency_root_rosette",
+            1.5,
+        ),
+        (
+            "process_params",
+            "substrate_cec_exchange_rate_per_hour",
+            1.0,
+        ),
+        (
+            "process_params",
+            "substrate_cec_nh4_partition_l_per_l",
+            51.0,
+        ),
+        ("process_params", "substrate_cec_max_mg_n_per_l", 5001.0),
+        ("shrimp_params", "osmotic_acclimation_tau_days", 0.0),
+        ("shrimp_params", "osmotic_shock_gh_scale_d", 0.0),
+        ("shrimp_params", "osmotic_shock_kh_scale_d", 101.0),
+        ("shrimp_params", "osmotic_shock_tds_scale_mg_per_l", 0.0),
+        ("shrimp_params", "osmotic_shock_deadband", 0.96),
+        ("shrimp_params", "osmotic_stress_response_scale", 11.0),
+        ("shrimp_params", "osmotic_molt_risk_weight", 1.5),
+    ] {
+        let mut invalid = serialized.clone();
+        *invalid
+            .pointer_mut(&format!("/state/{group}/{name}"))
+            .unwrap() = value.into();
+        assert_save_and_hourly_reject(invalid, name, value);
+    }
+}
+
+#[test]
+fn inert_substrate_reservoir_is_rejected_at_every_boundary() {
+    let valid = SaveFile::from_engine(&Engine::new(SimSeed(42))).unwrap();
+    for kind in ["InertSand", "InertGravel"] {
+        let mut invalid = serde_json::to_value(&valid).unwrap();
+        let layer = &mut invalid["state"]["substrate_layers"][0];
+        layer["kind"] = kind.into();
+        layer["exchangeable_ammonia_mg_n_total"] = 1.0.into();
+        assert_save_and_hourly_reject(
+            invalid,
+            "exchangeable_ammonia_mg_n_total (inert substrate)",
+            1.0,
+        );
+    }
+}
+
+fn assert_save_and_hourly_reject(invalid: serde_json::Value, name: &str, value: f64) {
+    let json_error = SaveFile::load_engine_json(&invalid.to_string()).unwrap_err();
+    assert!(
+        matches!(json_error, SimError::InvariantViolation { field, value: found }
+            if field.ends_with(name) && found == value),
+        "{name}: {json_error}"
+    );
+    let save: SaveFile = serde_json::from_value(invalid).unwrap();
+    assert_eq!(save.clone().into_engine().unwrap_err(), json_error);
+    let raw = SaveFile::new(save.state, vec![]);
+    assert_eq!(raw.to_json().unwrap_err(), json_error);
+    assert_eq!(raw.to_json_pretty().unwrap_err(), json_error);
+    assert_eq!(
+        serde_json::to_string(&raw).unwrap_err().to_string(),
+        json_error.to_string()
+    );
+    let mut state = raw.state;
+    assert_eq!(
+        tank_core::invariants::enforce_invariants(&mut state).unwrap_err(),
+        json_error
+    );
+    let mut engine = Engine::from_parts(state, vec![]);
+    assert_eq!(SaveFile::from_engine(&engine).unwrap_err(), json_error);
+    assert_eq!(engine.step_hours(1).unwrap_err(), json_error);
 }
 
 #[test]
@@ -1091,7 +1279,7 @@ fn loaders_reject_oversized_habitat_biomass_before_reconstruction() -> Result<()
     ] {
         let expected = SimError::InvariantViolation { field, value: 2e6 };
         assert_eq!(
-            SaveFile::load_engine_json(&save.to_json()?).unwrap_err(),
+            SaveFile::load_engine_json(&save_fixture_json(&save)).unwrap_err(),
             expected
         );
         assert_eq!(save.clone().into_engine().unwrap_err(), expected);

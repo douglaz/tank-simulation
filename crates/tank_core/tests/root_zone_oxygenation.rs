@@ -25,6 +25,7 @@ fn make_rol_test_state(seed: SimSeed, rooted_biomass_g: f64) -> TankState {
         colonizable_area_cm2: footprint_cm2 * 8.0 * 0.8,
         nutrient_store_mg_n_total: 100.0,
         nutrient_store_mg_p_total: 20.0,
+        exchangeable_ammonia_mg_n_total: 0.0,
         cation_exchange_capacity_index: 0.5,
         detritus_trapping_index: 0.3,
         low_oxygen_tendency_index: 0.5,

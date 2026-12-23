@@ -1,11 +1,15 @@
+use crate::systems::chemistry::{
+    bicarbonate_mass_upper_bound_mg, resolve_carbonate_state, CARBONATE_PH_MAX,
+};
 use crate::systems::microfauna::{
     microfauna_periphyton_accessibility, MICROFAUNA_DETRITUS_DAILY_FRACTION,
     MICROFAUNA_O2_PER_MG_C_RESPIRED,
 };
 use crate::types::{
     algae_carbon_mg, compute_habitat_registry, find_habitat, HabitatEntry, HabitatKind, PlantGuild,
-    TankState,
+    TankState, WaterState,
 };
+use crate::MG_N_PER_MEQ_AMMONIA;
 
 /// Free-water O₂ diffusion coefficient at 20 °C (cm²/s).
 ///
@@ -76,6 +80,235 @@ pub fn step_substrate_zones(state: &mut TankState) -> SubstrateOxygenationBreakd
     }
 
     breakdown
+}
+
+/// Net hourly ammonium exchange between substrate CEC sites and water.
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub struct SubstrateCecExchangeOutput {
+    /// Positive when substrate desorbs / leaches NH₄⁺ into the water column,
+    /// negative when substrate adsorbs NH₄⁺ from the water column.
+    pub net_desorbed_mg_n: f64,
+    /// Matching alkalinity delta (meq) from proton-ammonium / ammonification
+    /// exchange (`+net_desorbed_mg_n / MG_N_PER_MEQ_AMMONIA`).
+    pub alkalinity_delta_meq: f64,
+}
+
+/// Hourly reversible ammonium cation-exchange and finite initial aquasoil
+/// leaching across substrate layers.
+///
+/// Grounded in linear sediment ammonium sorption (Rosenfeld 1979) and
+/// volcanic-ash soil ammonium exchange (Okamura & Wada 1984). Desorption
+/// releases NH₄⁺ from `layer.exchangeable_ammonia_mg_n_total` into
+/// `water.ammonia_total_mg_n_total` with `+ΔN / 14.007` meq alkalinity;
+/// adsorption onto vacant CEC sites removes water TAN with `-ΔN / 14.007` meq
+/// alkalinity (proton release, capped by available alkalinity). Both
+/// directions conserve total tank nitrogen and the closed-system
+/// alkalinity-inorganic-nitrogen charge balance within floating-point rounding.
+pub fn step_substrate_cec_exchange(state: &mut TankState) -> SubstrateCecExchangeOutput {
+    let volume_l = state.water_volume_l();
+    let footprint_cm2 = state.geometry.footprint_area_cm2();
+    let rate = state
+        .process_params
+        .substrate_cec_exchange_rate_per_hour
+        .max(0.0);
+    if volume_l <= f64::EPSILON || footprint_cm2 <= f64::EPSILON || rate <= f64::EPSILON {
+        return SubstrateCecExchangeOutput::default();
+    }
+
+    let k_cec = state
+        .process_params
+        .substrate_cec_nh4_partition_l_per_l
+        .max(0.0);
+    let max_mg_n_per_l = state.process_params.substrate_cec_max_mg_n_per_l.max(0.0);
+    let alpha = (-(-rate).exp_m1()).clamp(0.0, 1.0);
+    let max_mass_mg = *crate::bounds::MASS_MG.end();
+
+    let mut net_desorbed_mg_n = 0.0;
+    let mut alkalinity_delta_meq = 0.0;
+
+    for layer in &mut state.substrate_layers {
+        // Inert mineral substrates (quartz sand, river gravel) do not provide
+        // reactive ammonium cation-exchange sites (Okamura & Wada 1984).
+        if !layer.kind.is_cec_reactive_substrate() {
+            continue;
+        }
+        let cec = layer.cation_exchange_capacity_index.clamp(0.0, 1.0);
+        let layer_vol_l = (footprint_cm2 * layer.depth_cm.max(0.0)) / 1000.0;
+        let q = layer.exchangeable_ammonia_mg_n_total.max(0.0);
+        if layer_vol_l <= f64::EPSILON || (cec <= f64::EPSILON && q <= f64::EPSILON) {
+            continue;
+        }
+
+        let w = state.water.ammonia_total_mg_n_total.max(0.0);
+        let r = (k_cec * cec * layer_vol_l) / volume_l;
+        let q_cap = (max_mg_n_per_l * cec * layer_vol_l).min(max_mass_mg);
+        let q_star = if r > 0.0 {
+            ((r / (1.0 + r)) * (w + q)).min(q_cap)
+        } else {
+            0.0
+        };
+
+        let alk = state.water.alkalinity_meq_total;
+        let request = if q > q_star {
+            (alpha * (q - q_star))
+                .min(q)
+                .min(max_mass_mg - w)
+                .min((max_mass_mg - alk) * MG_N_PER_MEQ_AMMONIA)
+        } else if cec > f64::EPSILON {
+            -(alpha * (q_star - q))
+                .min(w)
+                .min(q_cap - q)
+                .min(alk * MG_N_PER_MEQ_AMMONIA)
+        } else {
+            continue;
+        };
+
+        let delta = cap_cec_exchange(&state.water, volume_l, q.max(w), request);
+        let d_alk = delta / MG_N_PER_MEQ_AMMONIA;
+        let new_alk = (alk + d_alk).max(0.0);
+        let new_q = q - delta;
+        let new_w = w + delta;
+        // No one-sided exchange, even if only the charge change vanished.
+        if new_q == q || new_w == w || new_alk == alk {
+            continue;
+        }
+        layer.exchangeable_ammonia_mg_n_total = new_q;
+        state.water.ammonia_total_mg_n_total = new_w;
+        state.water.alkalinity_meq_total = new_alk;
+        net_desorbed_mg_n += delta;
+        alkalinity_delta_meq += d_alk;
+    }
+
+    SubstrateCecExchangeOutput {
+        net_desorbed_mg_n,
+        alkalinity_delta_meq,
+    }
+}
+
+// Preserve the usual rounding of well-resolved fluxes. Use whole steps
+// of the larger pool when an ULP reaches the budget trace floor
+// or subtracting the flux would lose at least half its significant bits.
+fn precision_limited(scale: f64, delta: f64) -> bool {
+    let step = scale.next_up() - scale;
+    step >= 1e-12 || delta.abs() * f64::EPSILON.sqrt() <= step
+}
+
+// In the quadratic solve the bicarbonate fraction is
+// 1 / (1 + H/Ka1 + Ka2/H), maximal at H² = Ka1 Ka2 or Alk = C.
+// Search around that point, excluding the separate rising pH 9 projection
+// (Alk/C > 1.03 over the supported temperatures). Rounded evaluations
+// can disagree even on the flat top, so retain every improvement.
+fn bicarbonate_peak(carbon_mmol: f64, mass: &mut impl FnMut(f64) -> f64) -> (f64, f64) {
+    let mut best = (carbon_mmol, mass(carbon_mmol));
+    let mut left = carbon_mmol * 0.99;
+    let mut right = carbon_mmol * 1.01;
+    for _ in 0..60 {
+        let third = (right - left) / 3.0;
+        let a = left + third;
+        let b = right - third;
+        let ma = mass(a);
+        let mb = mass(b);
+        if ma > best.1 {
+            best = (a, ma);
+        }
+        if mb > best.1 {
+            best = (b, mb);
+        }
+        if ma < mb {
+            left = a;
+        } else {
+            right = b;
+        }
+    }
+    let center = best.0.to_bits();
+    for bits in center - 6..=center + 6 {
+        let a = f64::from_bits(bits);
+        let m = mass(a);
+        if m > best.1 {
+            best = (a, m);
+        }
+    }
+    best
+}
+
+fn cap_cec_exchange(water: &WaterState, volume_l: f64, scale: f64, requested_n: f64) -> f64 {
+    let transfer = |n: f64| {
+        if precision_limited(scale, n) {
+            let step = scale.next_up() - scale;
+            (n / step).trunc() * step
+        } else {
+            n
+        }
+    };
+    let ceiling = *crate::bounds::MASS_MG.end();
+    let alk = water.alkalinity_meq_total;
+    let mut projected = water.clone();
+    projected.alkalinity_meq_total = alk + requested_n.max(0.0) / MG_N_PER_MEQ_AMMONIA;
+    if requested_n == 0.0 || bicarbonate_mass_upper_bound_mg(&projected) < ceiling * 0.5 {
+        return transfer(requested_n);
+    }
+
+    let mut project = |a: f64| {
+        projected.alkalinity_meq_total = a;
+        resolve_carbonate_state(&mut projected, volume_l);
+        (
+            projected.bicarbonate_mg_total,
+            projected.ph == CARBONATE_PH_MAX,
+        )
+    };
+    let direction = requested_n.signum();
+    let carbon = water.dissolved_inorganic_carbon_mg_c_total / 12.0;
+    let peak_safe = ceiling * (1.0 - 1e-12);
+    // A near-tangent maximum can hide isolated violations between samples.
+    // Pick the same barrier for every request in this direction. A clearly
+    // supercritical peak has a resolved crossing on its flank, where we can
+    // retain the full storage precision.
+    let barrier = (carbon * 61.0 >= ceiling * 0.5)
+        .then(|| bicarbonate_peak(carbon, &mut |a| project(a).0))
+        .filter(|&(peak, mass)| direction * (peak - alk) > 0.0 && mass > peak_safe);
+    let guard = if barrier.is_some_and(|(_, mass)| mass <= ceiling * (1.0 + 1e-12)) {
+        peak_safe
+    } else {
+        ceiling
+    };
+    // Keep the fast path away from rounding noise at either end of the
+    // quadratic. The only interior maximum is already guarded above.
+    // The pH 9 projection is monotone even in floating-point arithmetic.
+    let clearance = ceiling * 1e-12;
+    let (start_mass, start_ph_nine) = project(alk);
+    let mut fits = |n: f64, margin: f64| {
+        let a = (alk + transfer(direction * n) / MG_N_PER_MEQ_AMMONIA).max(0.0);
+        if barrier.is_some_and(|(peak, _)| direction * (a - peak) >= 0.0) {
+            return false;
+        }
+        let (mass, ph_nine) = project(a);
+        // Adsorption on the pH 9 projection lowers bicarbonate all the
+        // way to the valley, even when starting inside the safety margin.
+        if ph_nine && direction < 0.0 {
+            mass <= ceiling
+        } else {
+            mass <= guard - margin
+        }
+    };
+    if (start_ph_nine || start_mass <= guard - clearance) && fits(requested_n.abs(), clearance) {
+        return transfer(requested_n);
+    }
+
+    // Search ordered positive floats in a fixed tree. A larger request can
+    // only take the upper branch at the first differing decision, even
+    // when solver roundoff makes neighboring projections disagree.
+    let mut low = 0_u64;
+    let mut high = ceiling.to_bits() + 1;
+    while high - low > 1 {
+        let mid = low.midpoint(high);
+        let n = f64::from_bits(mid);
+        if n <= requested_n.abs() && fits(n, 0.0) {
+            low = mid;
+        } else {
+            high = mid;
+        }
+    }
+    transfer(direction * f64::from_bits(low))
 }
 
 /// Return the base diffusive depth, active rooted biomass, and saturated ROL bonus.

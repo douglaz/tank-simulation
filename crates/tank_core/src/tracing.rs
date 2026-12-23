@@ -358,6 +358,14 @@ impl PoolSnapshot {
                     state.animal.hourly_instability_stress_accum,
                 ),
                 (
+                    "animal.osmotic_stress_accum",
+                    state.animal.hourly_osmotic_stress_accum,
+                ),
+                (
+                    "animal.osmotic_stress_index",
+                    state.animal.osmotic_stress_index,
+                ),
+                (
                     "animal.daily_food_consumed_g",
                     state.animal.daily_food_consumed_g,
                 ),

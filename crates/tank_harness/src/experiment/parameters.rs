@@ -20,6 +20,7 @@ enum Target {
         write: fn(&mut TankState, f64),
     },
     Schedule(f64),
+    ScheduleString,
 }
 
 #[derive(Serialize)]
@@ -165,6 +166,41 @@ pub(super) static PARAMETERS: &[Parameter] = &[
         "Default process preset: heuristic, Kasselmann 2003"
     ),
     state!(
+        process_params.plant_bicarbonate_efficiency_fast_stem,
+        "fraction",
+        0.0,
+        1.0,
+        "Default process preset: heuristic, Iversen et al. 2019 and Maberly & Madsen 2002"
+    ),
+    state!(
+        process_params.plant_bicarbonate_efficiency_root_rosette,
+        "fraction",
+        0.0,
+        1.0,
+        "Default process preset: heuristic, Iversen et al. 2019 and Maberly & Madsen 2002"
+    ),
+    state!(
+        process_params.substrate_cec_exchange_rate_per_hour,
+        "1/h",
+        0.0,
+        0.5,
+        "Default process preset: heuristic, aquasoil CEC ammonium exchange timescale"
+    ),
+    state!(
+        process_params.substrate_cec_nh4_partition_l_per_l,
+        "L/L",
+        0.0,
+        50.0,
+        "Default process preset: heuristic, Rosenfeld 1979 and Okamura & Wada 1984"
+    ),
+    state!(
+        process_params.substrate_cec_max_mg_n_per_l,
+        "mg N/L",
+        0.0,
+        5000.0,
+        "Default process preset: heuristic, Okamura & Wada 1984"
+    ),
+    state!(
         process_params.algae_max_growth_rate_per_day,
         "1/day",
         0.1,
@@ -207,6 +243,55 @@ pub(super) static PARAMETERS: &[Parameter] = &[
         "Neocaridina preset: heuristic stage mortality after a failed molt"
     ),
     state!(
+        shrimp_params.osmotic_acclimation_tau_days,
+        "days",
+        0.1,
+        365.0,
+        "Neocaridina preset: heuristic exponential ionic acclimation time constant"
+    ),
+    state!(
+        shrimp_params.osmotic_shock_gh_scale_d,
+        "°dGH",
+        0.01,
+        100.0,
+        "Neocaridina preset: heuristic GH mismatch scale for acute osmotic shock"
+    ),
+    state!(
+        shrimp_params.osmotic_shock_kh_scale_d,
+        "°dKH",
+        0.01,
+        100.0,
+        "Neocaridina preset: heuristic KH mismatch scale for acute osmotic shock"
+    ),
+    state!(
+        shrimp_params.osmotic_shock_tds_scale_mg_per_l,
+        "mg/L",
+        1.0,
+        10_000.0,
+        "Neocaridina preset: heuristic 7-ion TDS mismatch scale for acute osmotic shock"
+    ),
+    state!(
+        shrimp_params.osmotic_shock_deadband,
+        "fraction",
+        0.0,
+        0.95,
+        "Neocaridina preset: heuristic ionic mismatch threshold for acute osmotic shock"
+    ),
+    state!(
+        shrimp_params.osmotic_stress_response_scale,
+        "1/day",
+        0.0,
+        10.0,
+        "Neocaridina preset: heuristic acute osmotic stress response scale"
+    ),
+    state!(
+        shrimp_params.osmotic_molt_risk_weight,
+        "fraction",
+        0.0,
+        1.0,
+        "Neocaridina preset: heuristic acute osmotic molt-failure risk weight"
+    ),
+    state!(
         process_params.reaeration_kla_base,
         "1/h",
         0.0,
@@ -244,6 +329,13 @@ pub(super) static PARAMETERS: &[Parameter] = &[
         "Water change repetition interval",
         Target::Schedule(168.0)
     ),
+    Parameter {
+        name: "water_change_source_profile_id",
+        unit: "preset ID",
+        bounds: None,
+        provenance: "Water change replacement source-water preset ID",
+        target: Target::ScheduleString,
+    },
 ];
 
 pub(super) fn find(name: &str) -> Result<&'static Parameter, ManifestError> {
@@ -284,6 +376,11 @@ impl Parameter {
             Target::NumericStartup { write, .. } => write(overrides, self.number(value)?),
             Target::State { .. } | Target::Schedule(_) => {
                 self.number(value)?;
+            }
+            Target::ScheduleString => {
+                if !value.is_string() {
+                    return Err(ManifestError(format!("{} must be a string", self.name)));
+                }
             }
         }
         Ok(())

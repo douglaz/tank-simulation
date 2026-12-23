@@ -85,6 +85,15 @@ instability_do_swing_mg_l = 3.0
 instability_rise_smoothing = 0.3
 instability_decay_smoothing = 0.1
 
+# Acute osmotic shock and multi-day ionic acclimation
+osmotic_acclimation_tau_days = 4.0
+osmotic_shock_gh_scale_d = 2.5
+osmotic_shock_kh_scale_d = 2.0
+osmotic_shock_tds_scale_mg_per_l = 120.0
+osmotic_shock_deadband = 0.15
+osmotic_stress_response_scale = 0.8
+osmotic_molt_risk_weight = 0.6
+
 [provenance]
 source_title = "Starter preset pack"
 source_year = 2026
@@ -343,3 +352,71 @@ unit = "mg P/g wet mass"
 confidence = "heuristic"
 source = "Vrede, Andersen & Hessen (1999), Phosphorus distribution in three crustacean zooplankton species, Limnology and Oceanography 44:225–229"
 notes = "Percent-level dry-mass phosphorus in freshwater crustaceans is a cross-taxon proxy. At 1% P and a 20% dry fraction, wet tissue contains 2.0 mg P/g; no Neocaridina-specific value is assumed."
+
+# ── Osmotic shock and ionic acclimation ──────────────────────────────
+[param_meta.osmotic_acclimation_tau_days]
+unit = "days"
+confidence = "heuristic"
+source = "Augusto et al. (2007), Journal of Crustacean Biology 27(4):626–634, doi:10.1651/S-2796.1; Freire et al. (2008), Comp. Biochem. Physiol. A 151(3):272–304, doi:10.1016/j.cbpa.2007.05.008; multi-day freshwater caridean acclimation heuristic"
+valid_range = [1.0, 10.0]
+notes = """\
+Exponential time constant for shrimp ionic acclimation baselines (GH, KH, \
+estimated TDS). Freshwater caridean hemolymph osmolality and intracellular \
+osmolytes stabilize over 3–5 days after salinity/ionic shifts; 4.0 days is a \
+mid-range heuristic."""
+
+[param_meta.osmotic_shock_gh_scale_d]
+unit = "°dGH"
+confidence = "heuristic"
+source = "Prati et al. (2026), Journal of Thermal Biology 141:104582, doi:10.1016/j.jtherbio.2026.104582; freshwater dwarf shrimp water-change step heuristic"
+valid_range = [1.0, 6.0]
+notes = """\
+GH mismatch between current water and acclimated baseline representing unit \
+normalized osmotic mismatch. No primary dose-response curve fixes freshwater \
+GH step size for Neocaridina davidi."""
+
+[param_meta.osmotic_shock_kh_scale_d]
+unit = "°dKH"
+confidence = "heuristic"
+source = "Prati et al. (2026), Journal of Thermal Biology 141:104582, doi:10.1016/j.jtherbio.2026.104582; freshwater dwarf shrimp water-change step heuristic"
+valid_range = [0.5, 5.0]
+notes = """\
+KH mismatch between current water and acclimated baseline representing unit \
+normalized osmotic mismatch. Heuristic scale capturing acute carbonate/ionic \
+shifts during mismatched water changes."""
+
+[param_meta.osmotic_shock_tds_scale_mg_per_l]
+unit = "mg/L"
+confidence = "heuristic"
+source = "Prati et al. (2026), Journal of Thermal Biology 141:104582, doi:10.1016/j.jtherbio.2026.104582; freshwater dwarf shrimp water-change step heuristic"
+valid_range = [50.0, 300.0]
+notes = """\
+Estimated 7-ion TDS mismatch representing unit normalized osmotic mismatch. \
+Heuristic scale; no primary dataset fixes acute freshwater TDS step mortality."""
+
+[param_meta.osmotic_shock_deadband]
+unit = "dimensionless"
+confidence = "heuristic"
+source = "Model calibration for routine matched water changes and diurnal chemistry drift"
+valid_range = [0.05, 0.30]
+notes = """\
+Normalized osmotic mismatch below which routine chemistry drift and matched \
+water changes generate zero acute osmotic shock."""
+
+[param_meta.osmotic_stress_response_scale]
+unit = "stress index per day per unit mismatch"
+confidence = "heuristic"
+source = "Model calibration for acute mismatched water-change stress"
+valid_range = [0.2, 2.0]
+notes = """\
+Converts normalized osmotic mismatch above the deadband into daily stress \
+units routed to shrimp condition, molt stress, and mortality."""
+
+[param_meta.osmotic_molt_risk_weight]
+unit = "dimensionless"
+confidence = "heuristic"
+source = "Freire et al. (2008), Comp. Biochem. Physiol. A 151(3):272–304, doi:10.1016/j.cbpa.2007.05.008; model calibration for osmotic molt failure"
+valid_range = [0.2, 1.0]
+notes = """\
+Couples acute osmotic_stress_index into molt-stress pressure and molt-success \
+score degradation so sudden large ionic mismatches elevate molt-failure risk."""

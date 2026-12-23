@@ -12,9 +12,9 @@ record confidence, working ranges and sources alongside the shipped values.
 | Carbonate solver constants | `chemistry.rs` (code) | Documented here + code comments | Not TOML-backed |
 | Source water: hard_shrimp, moderate | `source_water/*.toml` | Yes (6 entries each) | Heuristic and expert |
 | Source water: soft_acidic, ro_like | `source_water/*.toml` | **No** | Lower priority |
-| Substrate: active_planted, coarse_porous | `substrate/*.toml` | Partial (colonizable_area_factor only) | Other indices pending |
+| Substrate: active_planted, coarse_porous | `substrate/*.toml` | Partial (`colonizable_area_factor`, `exchangeable_ammonia_mg_n_total`) | Other indices pending |
 | Substrate: inert_sand, inert_gravel | `substrate/*.toml` | **No** | |
-| Shrimp biology | `shrimp/neocaridina_davidi.toml` | Yes (23 entries) | Literature anchors + heuristic thresholds |
+| Shrimp biology | `shrimp/neocaridina_davidi.toml` | Yes (30 entries) | Literature anchors + heuristic thresholds and osmotic acclimation |
 | Plant presets | `plants/*.toml` | **No** | Growth rates, uptake biases |
 | Feed and tissue P | `process/default.toml`, shrimp preset and `types/budget.rs` | Yes | Explicit composition in mg P per modeled, dry or wet gram |
 | Process routing fractions | `process/default.toml` | **No** | Assimilation, respiration, excretion splits |
@@ -298,3 +298,27 @@ McKnight aquaria 1 and 2. The linked comammox maximum was therefore
 and bounds. These trial values increased all three held-out MAEs.
 The shipped defaults remain 250 mg N/g/h, 0.5 mg N/L and a comammox
 fraction of 0.4 (100 mg N/g/h). No new parameter enters saves.
+
+## M9 deferred biological mechanisms
+
+All 12 parameters added in Stage M9 carry explicit `[param_meta.*]` blocks in
+their TOML presets (`process/default.toml`, `shrimp/neocaridina_davidi.toml`,
+and `substrate/active_planted.toml`). Mechanisms and timescales are anchored in
+primary literature (see [REALISM_M9.md](REALISM_M9.md)); all scalar
+coefficients below are explicitly marked `heuristic`.
+
+| Parameter | Default | Unit | Engine bounds | Confidence | Primary context |
+|---|---:|---|---|---|---|
+| `plant_bicarbonate_efficiency_fast_stem` | 0.25 | fraction | `[0, 1]` | heuristic | Iversen et al. (2019), *Science* 366:878–881; Maberly & Madsen (2002) |
+| `plant_bicarbonate_efficiency_root_rosette` | 0.04 | fraction | `[0, 1]` | heuristic | Iversen et al. (2019), *Science* 366:878–881; Maberly & Madsen (2002) |
+| `osmotic_acclimation_tau_days` | 4.0 | days | `[0.1, 365]` | heuristic | Freire, Onken & McNamara (2008); Augusto et al. (2007) |
+| `osmotic_shock_gh_scale_d` | 2.5 | °dGH | `[0.01, 100]` | heuristic | Prati et al. (2026); Freire et al. (2008) |
+| `osmotic_shock_kh_scale_d` | 2.0 | °dKH | `[0.01, 100]` | heuristic | Prati et al. (2026); Freire et al. (2008) |
+| `osmotic_shock_tds_scale_mg_per_l` | 120.0 | mg/L | `[1, 10000]` | heuristic | Prati et al. (2026); Freire et al. (2008) |
+| `osmotic_shock_deadband` | 0.15 | fraction | `[0, 0.95]` | heuristic | Acute osmotic deadband heuristic |
+| `osmotic_stress_response_scale` | 0.8 | 1/day | `[0, 10]` | heuristic | Acute osmotic stress-to-condition coupling |
+| `osmotic_molt_risk_weight` | 0.6 | multiplier | `[0, 1]` | heuristic | Acute osmotic shock-to-molt-failure coupling |
+| `substrate_cec_exchange_rate_per_hour` | 0.004 | 1/h | `[0, 0.5]` | heuristic | ~10.4-day aquasoil leaching / CEC equilibration timescale |
+| `substrate_cec_nh4_partition_l_per_l` | 2.5 | L/L | `[0, 50]` | heuristic | Rosenfeld (1979), *Limnol. Oceanogr.* 24:356–364; Okamura & Wada (1984) |
+| `substrate_cec_max_mg_n_per_l` | 200.0 | mg N/L | `[0, 5000]` | heuristic | Okamura & Wada (1984), *J. Soil Sci.* 35:387–396 |
+| `exchangeable_ammonia_mg_n_total` (`active_planted`) | 30.0 | mg N | `[0, 1e15]` | heuristic | Finite startup leachable NH₄⁺ pool on fresh active aquasoil |

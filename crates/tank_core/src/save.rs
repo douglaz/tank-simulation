@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Serialize, Serializer};
 use serde_json::Value;
 
 use crate::{
@@ -11,15 +11,33 @@ use crate::{
 
 /// Current save schema. When adding support for a previous schema after a
 /// version bump, transform its JSON to the current shape before deserializing.
-pub const SCHEMA_VERSION: u32 = 19;
+pub const SCHEMA_VERSION: u32 = 20;
+/// Oldest save schema accepted and migrated to [`SCHEMA_VERSION`] on load.
+pub const MIN_SUPPORTED_SCHEMA_VERSION: u32 = 19;
 pub const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[derive(Debug, Clone, Deserialize, PartialEq)]
 pub struct SaveFile {
     pub schema_version: u32,
     pub app_version: String,
     pub state: TankState,
     pub queued_actions: Vec<PlayerAction>,
+}
+
+#[derive(Serialize)]
+#[serde(rename = "SaveFile")]
+struct SaveFields<'a> {
+    schema_version: u32,
+    app_version: &'a str,
+    state: &'a TankState,
+    queued_actions: &'a [PlayerAction],
+}
+
+impl Serialize for SaveFile {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        self.validate_export().map_err(serde::ser::Error::custom)?;
+        self.fields().serialize(serializer)
+    }
 }
 
 impl SaveFile {
@@ -48,12 +66,33 @@ impl SaveFile {
     }
 
     pub fn to_json(&self) -> Result<String, SimError> {
-        serde_json::to_string(self).map_err(|error| SimError::Serialization(error.to_string()))
+        self.validate_export()?;
+        serde_json::to_string(&self.fields())
+            .map_err(|error| SimError::Serialization(error.to_string()))
     }
 
     pub fn to_json_pretty(&self) -> Result<String, SimError> {
-        serde_json::to_string_pretty(self)
+        self.validate_export()?;
+        serde_json::to_string_pretty(&self.fields())
             .map_err(|error| SimError::Serialization(error.to_string()))
+    }
+
+    fn fields(&self) -> SaveFields<'_> {
+        SaveFields {
+            schema_version: self.schema_version,
+            app_version: &self.app_version,
+            state: &self.state,
+            queued_actions: &self.queued_actions,
+        }
+    }
+
+    fn validate_export(&self) -> Result<(), SimError> {
+        if self.queued_actions.is_empty() {
+            check_schema_version(self.schema_version)?;
+            validate_loaded_state(&self.state)
+        } else {
+            self.clone().into_engine().map(drop)
+        }
     }
 
     pub fn from_json(json: &str) -> Result<Self, SimError> {
@@ -83,7 +122,7 @@ impl SaveFile {
         Ok(save)
     }
 
-    fn decode(value: Value) -> Result<Self, SimError> {
+    fn decode(mut value: Value) -> Result<Self, SimError> {
         let version = value
             .get("schema_version")
             .ok_or_else(|| SimError::Deserialization("missing field `schema_version`".into()))?
@@ -104,6 +143,10 @@ impl SaveFile {
             return Err(SimError::Deserialization(
                 "expected object at /state/process_params".into(),
             ));
+        }
+
+        if version == 19 {
+            migrate_schema_19_to_20(&mut value)?;
         }
 
         serde_path_to_error::deserialize(value)
@@ -171,17 +214,159 @@ fn correct_biomass_rounding(total: &mut f64, pools: &mut BTreeMap<HabitatKind, f
     }
 }
 
+fn migrate_schema_19_to_20(value: &mut Value) -> Result<(), SimError> {
+    let default_process = crate::ProcessParams::default();
+    let process_params = value
+        .pointer_mut("/state/process_params")
+        .and_then(Value::as_object_mut)
+        .ok_or_else(|| {
+            SimError::Deserialization("expected object at /state/process_params".into())
+        })?;
+    process_params
+        .entry("plant_bicarbonate_efficiency_fast_stem")
+        .or_insert_with(|| Value::from(default_process.plant_bicarbonate_efficiency_fast_stem));
+    process_params
+        .entry("plant_bicarbonate_efficiency_root_rosette")
+        .or_insert_with(|| Value::from(default_process.plant_bicarbonate_efficiency_root_rosette));
+    process_params
+        .entry("substrate_cec_exchange_rate_per_hour")
+        .or_insert_with(|| Value::from(default_process.substrate_cec_exchange_rate_per_hour));
+    process_params
+        .entry("substrate_cec_nh4_partition_l_per_l")
+        .or_insert_with(|| Value::from(default_process.substrate_cec_nh4_partition_l_per_l));
+    process_params
+        .entry("substrate_cec_max_mg_n_per_l")
+        .or_insert_with(|| Value::from(default_process.substrate_cec_max_mg_n_per_l));
+
+    // Migrated schema 19 substrate layers default to zero exchangeable NH4+
+    // so existing established tanks do not incur a surprise fresh-soil spike.
+    if let Some(layers) = value
+        .pointer_mut("/state/substrate_layers")
+        .and_then(Value::as_array_mut)
+    {
+        for layer in layers {
+            if let Some(obj) = layer.as_object_mut() {
+                obj.entry("exchangeable_ammonia_mg_n_total")
+                    .or_insert_with(|| Value::from(0.0));
+            }
+        }
+    }
+
+    let default_shrimp = crate::ShrimpRuntimeParams::default();
+    if let Some(shrimp_params) = value
+        .pointer_mut("/state/shrimp_params")
+        .and_then(Value::as_object_mut)
+    {
+        for (key, val) in [
+            (
+                "osmotic_acclimation_tau_days",
+                default_shrimp.osmotic_acclimation_tau_days,
+            ),
+            (
+                "osmotic_shock_gh_scale_d",
+                default_shrimp.osmotic_shock_gh_scale_d,
+            ),
+            (
+                "osmotic_shock_kh_scale_d",
+                default_shrimp.osmotic_shock_kh_scale_d,
+            ),
+            (
+                "osmotic_shock_tds_scale_mg_per_l",
+                default_shrimp.osmotic_shock_tds_scale_mg_per_l,
+            ),
+            (
+                "osmotic_shock_deadband",
+                default_shrimp.osmotic_shock_deadband,
+            ),
+            (
+                "osmotic_stress_response_scale",
+                default_shrimp.osmotic_stress_response_scale,
+            ),
+            (
+                "osmotic_molt_risk_weight",
+                default_shrimp.osmotic_molt_risk_weight,
+            ),
+        ] {
+            shrimp_params.entry(key).or_insert_with(|| Value::from(val));
+        }
+    }
+
+    // Initialize shrimp ionic acclimation baselines from the loaded tank's
+    // current water so migrated schema 19 saves suffer no spurious osmotic
+    // shock on load.
+    let (acclimated_gh_d, acclimated_kh_d, acclimated_tds_mg_per_l) =
+        compute_water_ionic_baselines_from_json(value);
+    if let Some(animal) = value
+        .pointer_mut("/state/animal")
+        .and_then(Value::as_object_mut)
+    {
+        animal
+            .entry("hourly_osmotic_stress_accum")
+            .or_insert_with(|| Value::from(0.0));
+        animal
+            .entry("osmotic_stress_index")
+            .or_insert_with(|| Value::from(0.0));
+        animal
+            .entry("acclimated_gh_d")
+            .or_insert_with(|| Value::from(acclimated_gh_d));
+        animal
+            .entry("acclimated_kh_d")
+            .or_insert_with(|| Value::from(acclimated_kh_d));
+        animal
+            .entry("acclimated_tds_mg_per_l")
+            .or_insert_with(|| Value::from(acclimated_tds_mg_per_l));
+    }
+
+    if let Some(root) = value.as_object_mut() {
+        root.insert("schema_version".into(), Value::from(SCHEMA_VERSION));
+    }
+    Ok(())
+}
+
+fn compute_water_ionic_baselines_from_json(value: &Value) -> (f64, f64, f64) {
+    let Some(geometry) = value
+        .pointer("/state/geometry")
+        .and_then(|v| serde_json::from_value::<crate::TankGeometry>(v.clone()).ok())
+    else {
+        return (0.0, 0.0, 0.0);
+    };
+    let Some(water) = value
+        .pointer("/state/water")
+        .and_then(|v| serde_json::from_value::<crate::WaterState>(v.clone()).ok())
+    else {
+        return (0.0, 0.0, 0.0);
+    };
+    let substrate_depth_cm: f64 = value
+        .pointer("/state/substrate_layers")
+        .and_then(|v| serde_json::from_value::<Vec<crate::SubstrateLayerState>>(v.clone()).ok())
+        .map(|layers| layers.iter().map(|layer| layer.depth_cm.max(0.0)).sum())
+        .unwrap_or(0.0);
+    let volume_l = geometry
+        .water_volume_l_with_substrate_depth(substrate_depth_cm)
+        .max(0.0);
+    if !volume_l.is_finite() || volume_l <= f64::EPSILON {
+        return (0.0, 0.0, 0.0);
+    }
+    let gh = water.gh_d(volume_l);
+    let kh = water.kh_d(volume_l);
+    let tds = water.osmotic_tds_mg_per_l(volume_l);
+    let sanitize = |x: f64| if x.is_finite() && x >= 0.0 { x } else { 0.0 };
+    (sanitize(gh), sanitize(kh), sanitize(tds))
+}
+
 fn check_schema_version(version: u32) -> Result<(), SimError> {
-    match version.cmp(&SCHEMA_VERSION) {
-        std::cmp::Ordering::Less => Err(SimError::SchemaVersionTooOld {
+    if version < MIN_SUPPORTED_SCHEMA_VERSION {
+        Err(SimError::SchemaVersionTooOld {
             actual: version,
-            min_supported: SCHEMA_VERSION,
-        }),
-        std::cmp::Ordering::Equal => Ok(()),
-        std::cmp::Ordering::Greater => Err(SimError::SchemaVersionTooNew {
+            min_supported: MIN_SUPPORTED_SCHEMA_VERSION,
+        })
+    } else if version > SCHEMA_VERSION {
+        Err(SimError::SchemaVersionTooNew {
             actual: version,
             max_supported: SCHEMA_VERSION,
-        }),
+        })
+    } else {
+        Ok(())
     }
 }
 
@@ -231,7 +416,7 @@ mod tests {
         let mut state = decomposer_at_storage_limit();
         state.filter_state.clogging_index = -2.0;
         let save = SaveFile::new(state, vec![]);
-        let json = save.to_json().unwrap();
+        let json = serde_json::to_string(&save.fields()).unwrap();
         let error = SaveFile::load_engine_json(&json).err().unwrap();
         assert!(matches!(
             error,

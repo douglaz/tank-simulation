@@ -61,6 +61,7 @@ Run reproducible seed and parameter studies with the
 - [Scientific scope and model contracts](docs/scientific_specs.md)
 - [Conservation and carbonate proofs](docs/FORMAL.md)
 - [Realism, timestep convergence and evidence](docs/REALISM_M5.md)
+- [Deferred biological mechanisms, evidence and calibration (M9)](docs/REALISM_M9.md)
 - [Empirical data and measured comparison errors](docs/EMPIRICAL_DATA.md)
 - [Validation scenarios, calibration reports and extended checks](docs/validation_scenarios.md)
 

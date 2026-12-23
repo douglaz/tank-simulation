@@ -1,9 +1,11 @@
-use crate::systems::chemistry::resolve_carbonate_state;
+use crate::systems::chemistry::{
+    resolve_carbonate_state, tracked_carbon_pools_mg_c, ProducerCarbonBudget,
+};
 use crate::types::{plant_carbon_mg, PlantGuild, TankState, PLANT_N_MG_PER_G_BIOMASS};
 
 /// Advance plant growth for one daily tick.
 ///
-/// ## Nutrient source assumptions
+/// ## Nutrient and inorganic carbon source assumptions
 ///
 /// Water-column feeders (e.g. Rotala, floating plants) obtain N and P
 /// entirely from the dissolved water column.  Rooted plants
@@ -11,32 +13,92 @@ use crate::types::{plant_carbon_mg, PlantGuild, TankState, PLANT_N_MG_PER_G_BIOM
 /// substrate pools; the split is controlled by per-guild
 /// `water_column_uptake_bias` / `substrate_uptake_bias` weights.
 ///
+/// Inorganic carbon access distinguishes dissolved molecular CO₂(aq) from
+/// bicarbonate (HCO₃⁻) via per-guild bicarbonate utilization efficiencies
+/// (`plant_bicarbonate_efficiency_fast_stem` and
+/// `plant_bicarbonate_efficiency_root_rosette`; Iversen et al. 2019;
+/// Maberly & Madsen 2002). Both CO₂ and electroneutral HCO₃⁻ fixation
+/// remove DIC while conserving total alkalinity (Brewer & Goldman 1976).
+///
 /// Half-saturation constants are concentration-based:
 ///   - Water-column Ks: mg nutrient / L  (volumetric)
 ///   - Substrate Ks:    mg nutrient / m²  (areal density)
-///
-/// Phase 3 (E4) will add substrate-zone differentiation with explicit
-/// oxic/suboxic layers and root-zone redox coupling.
 pub fn step_daily_plants(state: &mut TankState) {
-    let mut carbon_mg = state.water.dissolved_inorganic_carbon_mg_c_total;
-    step_plants(state, 1.0, 1.0, &mut carbon_mg);
+    let mut carbon_budget = tracked_carbon_pools_mg_c(state);
+    step_plants(state, 1.0, 1.0, &mut carbon_budget);
+}
+
+/// pH above which active bicarbonate uptake begins tapering due to rising
+/// external \[OH⁻\] opposition to boundary-layer H⁺ extrusion (heuristic;
+/// reflects high-pH drift slowdown in Maberly & Spence 1983).
+pub const BICARBONATE_PH_TAPER_START: f64 = 8.30;
+/// pH at which bicarbonate uptake reaches its compensation limit in the
+/// model, staying below the solver's `CARBONATE_PH_MAX = 9.0` ceiling.
+pub const BICARBONATE_PH_COMPENSATION: f64 = 8.75;
+
+/// High-pH attenuation factor in \[0, 1\] applied to guild bicarbonate
+/// efficiency as bulk pH rises toward the compensation endpoint.
+pub fn bicarbonate_ph_taper(ph: f64) -> f64 {
+    if !ph.is_finite() {
+        return 0.0;
+    }
+    ((BICARBONATE_PH_COMPENSATION - ph)
+        / (BICARBONATE_PH_COMPENSATION - BICARBONATE_PH_TAPER_START))
+        .clamp(0.0, 1.0)
 }
 
 pub(crate) fn step_hourly_plants(
     state: &mut TankState,
     light_fraction: f64,
     daily: bool,
-    carbon_mg: &mut f64,
+    carbon_budget: &mut ProducerCarbonBudget,
 ) {
     if light_fraction == 0.0 && !daily {
         return;
     }
     let lit_share = super::light::daily_light_share(state, light_fraction);
-    step_plants(state, lit_share, f64::from(u8::from(daily)), carbon_mg);
+    step_plants(state, lit_share, f64::from(u8::from(daily)), carbon_budget);
 }
 
-fn step_plants(state: &mut TankState, lit_share: f64, day_share: f64, carbon_mg: &mut f64) {
-    let dic_mg_c_per_l = state.concentrations().dic_mg_c_per_l();
+/// Effective inorganic carbon concentration (mg C/L) accessible to a plant
+/// guild given water-column dissolved molecular CO₂(aq) and bicarbonate
+/// (HCO₃⁻) concentrations (both in mg C/L).
+pub fn effective_plant_carbon_mg_c_per_l(
+    co2_aq_mg_c_per_l: f64,
+    hco3_mg_c_per_l: f64,
+    bicarbonate_efficiency: f64,
+) -> f64 {
+    co2_aq_mg_c_per_l.max(0.0) + bicarbonate_efficiency.clamp(0.0, 1.0) * hco3_mg_c_per_l.max(0.0)
+}
+
+fn guild_bicarbonate_efficiency(state: &TankState, guild: PlantGuild) -> f64 {
+    match guild {
+        PlantGuild::FastStem => state.process_params.plant_bicarbonate_efficiency_fast_stem,
+        PlantGuild::RootFeedingRosette => {
+            state
+                .process_params
+                .plant_bicarbonate_efficiency_root_rosette
+        }
+    }
+    .clamp(0.0, 1.0)
+}
+
+fn step_plants(
+    state: &mut TankState,
+    lit_share: f64,
+    day_share: f64,
+    carbon_budget: &mut ProducerCarbonBudget,
+) {
+    let volume_l = state.water_volume_l();
+    let tracked_carbon = tracked_carbon_pools_mg_c(state);
+    let (co2_aq_mg_c_per_l, hco3_mg_c_per_l) = if volume_l > f64::EPSILON {
+        (
+            tracked_carbon.co2_aq_mg_c / volume_l,
+            tracked_carbon.hco3_mg_c / volume_l,
+        )
+    } else {
+        (0.0, 0.0)
+    };
 
     // Concentration-based half-saturation constants — used directly,
     // no legacy total-to-concentration conversion needed.
@@ -57,13 +119,17 @@ fn step_plants(state: &mut TankState, lit_share: f64, day_share: f64, carbon_mg:
         state.process_params.plant_temp_optimum_c,
         state.process_params.plant_temp_sigma_c,
     );
-    let f_c = half_saturation(dic_mg_c_per_l, ks_c_per_l);
 
     for index in 0..state.plant_guilds.len() {
         let guild = state.plant_guilds[index].guild;
         let biomass_g = state.plant_guilds[index].biomass_g;
         let health_index = state.plant_guilds[index].health_index;
         let habitat_index = habitat_factor(state, guild);
+        let bicarb_eff = guild_bicarbonate_efficiency(state, guild)
+            * bicarbonate_ph_taper(tracked_carbon.equilibrium_ph);
+        let effective_c_mg_c_per_l =
+            effective_plant_carbon_mg_c_per_l(co2_aq_mg_c_per_l, hco3_mg_c_per_l, bicarb_eff);
+        let f_c = half_saturation(effective_c_mg_c_per_l, ks_c_per_l);
 
         state.plant_guilds[index].crowding_index = crowding_index;
         state.plant_guilds[index].habitat_index = habitat_index;
@@ -138,8 +204,9 @@ fn step_plants(state: &mut TankState, lit_share: f64, day_share: f64, carbon_mg:
             } else {
                 1.0
             };
+            let accessible_c_mg = carbon_budget.accessible_mg_c(bicarb_eff);
             let c_frac = if c_demand > f64::EPSILON {
-                *carbon_mg / c_demand
+                accessible_c_mg / c_demand
             } else {
                 1.0
             };
@@ -176,7 +243,7 @@ fn step_plants(state: &mut TankState, lit_share: f64, day_share: f64, carbon_mg:
             }
         }
         let c_used = plant_carbon_mg(nutrient_cap_g);
-        super::chemistry::consume_growth_carbon(state, carbon_mg, c_used);
+        super::chemistry::consume_plant_growth_carbon(state, carbon_budget, c_used);
         let charge = super::chemistry::nitrogen_uptake_alkalinity_meq(
             nh3_removed * (1.0 - n_refund_frac),
             no3_removed * (1.0 - n_refund_frac),
@@ -480,7 +547,7 @@ mod tests {
 
         // DIC gives positive potential growth, but the shared hourly carbon
         // supply has already been spent on other producers.
-        step_plants(&mut state, 1.0, 0.0, &mut 0.0);
+        step_plants(&mut state, 1.0, 0.0, &mut ProducerCarbonBudget::default());
 
         assert!((state.water.phosphate_mg_p_total - before_water).abs() < 1e-12);
         for (after, before) in state.substrate_layers.iter().zip(before_layers) {

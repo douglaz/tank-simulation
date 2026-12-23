@@ -32,6 +32,8 @@ metrics! {
     SubAdults => "final_sub_adult_shrimp_count",
     Juveniles => "final_juvenile_shrimp_count",
     Survival => "shrimp_survival_fraction",
+    PeakOsmoticStress => "peak_osmotic_stress_index",
+    PeakMoltStress => "peak_molt_stress_index",
     Plants => "final_plant_biomass_g",
     Algae => "final_algae_biomass_g",
     Alkalinity => "final_alkalinity_meq_per_l",
@@ -96,6 +98,8 @@ impl Diagnostics {
 pub(super) struct Observations {
     peak_tan: f64,
     peak_nitrite: f64,
+    peak_osmotic_stress: f64,
+    peak_molt_stress: f64,
     min_do: f64,
     min_ph: f64,
     max_ph: f64,
@@ -110,6 +114,8 @@ impl Default for Observations {
         Self {
             peak_tan: 0.0,
             peak_nitrite: 0.0,
+            peak_osmotic_stress: 0.0,
+            peak_molt_stress: 0.0,
             min_do: f64::INFINITY,
             min_ph: f64::INFINITY,
             max_ph: f64::NEG_INFINITY,
@@ -125,6 +131,10 @@ impl Observations {
     pub(super) fn observe(&mut self, hour: u32, snapshot: &TankSnapshot) {
         self.peak_tan = self.peak_tan.max(snapshot.tan_mg_n_per_l);
         self.peak_nitrite = self.peak_nitrite.max(snapshot.nitrite_mg_n_per_l);
+        self.peak_osmotic_stress = self
+            .peak_osmotic_stress
+            .max(snapshot.shrimp_osmotic_stress_index);
+        self.peak_molt_stress = self.peak_molt_stress.max(snapshot.shrimp_molt_stress_index);
         self.min_do = self.min_do.min(snapshot.do_mg_l);
         self.min_ph = self.min_ph.min(snapshot.ph);
         self.max_ph = self.max_ph.max(snapshot.ph);
@@ -166,6 +176,8 @@ impl Observations {
                 (u64::from(snapshot.total_shrimp_count) + diagnostics.shrimp_removed) as f64
                     / entrants as f64
             }
+            Metric::PeakOsmoticStress => self.peak_osmotic_stress,
+            Metric::PeakMoltStress => self.peak_molt_stress,
             Metric::Plants => snapshot.total_plant_biomass_g,
             Metric::Algae => snapshot.suspended_algae_biomass_g + snapshot.periphyton_biomass_g,
             Metric::Alkalinity => state.water.alkalinity_meq_total / snapshot.water_volume_l,

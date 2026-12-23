@@ -1,0 +1,97 @@
+version = 1
+scenario = "medium_planted"
+seeds = [42, 7, 1001]
+duration_days = 45
+sample_every_hours = 24
+
+[parameters]
+source_water_profile_id = "hard_shrimp"
+initial_adult_shrimp_count = 15
+feed_grams = 0.02
+aeration_enabled = true
+water_change_percent = 35.0
+water_change_interval_hours = 168
+water_change_source_profile_id = "ro_like"
+
+[[actions]]
+at_hour = 0
+every_hours = 24
+action = "feed"
+
+[[actions]]
+at_hour = 168
+action = "water_change"
+
+[[studies]]
+name = "water_change_osmotic_shock"
+kind = "grid"
+mode = "full"
+variables.water_change_source_profile_id = ["hard_shrimp", "moderate", "ro_like"]
+variables.water_change_percent = [10.0, 25.0, 50.0]
+
+[[studies]]
+name = "osmotic_sensitivity"
+kind = "sensitivity"
+parameters = [
+  "osmotic_acclimation_tau_days",
+  "osmotic_stress_response_scale",
+  "osmotic_molt_risk_weight",
+]
+percent = [-50.0, 50.0]
+
+[[studies]]
+name = "equal_replacement_sudden"
+kind = "grid"
+[[studies.actions]]
+at_hour = 0
+every_hours = 24
+action = "feed"
+
+[[studies.actions]]
+at_hour = 168
+action = { WaterChangePercent = { percent = 50.0, source_profile_id = "ro_like" } }
+
+[[studies]]
+name = "equal_replacement_staged"
+kind = "grid"
+# Each dose is 100 * (1 - 0.5^(1/5)) percent. Five doses leave half the original water.
+[[studies.actions]]
+at_hour = 0
+every_hours = 24
+action = "feed"
+
+[[studies.actions]]
+at_hour = 168
+action = { WaterChangePercent = { percent = 12.944943670387588, source_profile_id = "ro_like" } }
+
+[[studies.actions]]
+at_hour = 264
+action = { WaterChangePercent = { percent = 12.944943670387588, source_profile_id = "ro_like" } }
+
+[[studies.actions]]
+at_hour = 360
+action = { WaterChangePercent = { percent = 12.944943670387588, source_profile_id = "ro_like" } }
+
+[[studies.actions]]
+at_hour = 456
+action = { WaterChangePercent = { percent = 12.944943670387588, source_profile_id = "ro_like" } }
+
+[[studies.actions]]
+at_hour = 552
+action = { WaterChangePercent = { percent = 12.944943670387588, source_profile_id = "ro_like" } }
+
+[[metrics]]
+metric = "peak_osmotic_stress_index"
+
+[[metrics]]
+metric = "peak_molt_stress_index"
+
+[[metrics]]
+metric = "shrimp_survival_fraction"
+
+[[metrics]]
+metric = "final_adult_shrimp_count"
+
+[[metrics]]
+metric = "max_budget_residual_mg"
+expected = [0.0, 0.000001]

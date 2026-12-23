@@ -225,7 +225,7 @@ hour, so not while one side is an hour behind mid-batch:
       "rules": [],
       "totals": { "peak_tan_mg_n_per_l": 0.11, "...": 0.0 },
       "stopped": null,
-      "save": { "schema_version": 19, "...": "a standard save" }
+      "save": { "schema_version": 20, "...": "a standard save" }
     },
     {
       "name": "B",
@@ -290,7 +290,7 @@ The slowest single hour in release Wasm took 5.7 ms in Chromium across
 360-day runs of all three presets, each with and without daily care.
 
 Download JSON to keep the tank, its seed, and any queued care actions. Load
-JSON accepts [save schema 19](API.md#save-compatibility).
+JSON accepts [save schema 20 and migrates schema 19](API.md#save-compatibility).
 Taking a care or time action, or using the tank setup buttons, cancels an older
 file load that is still pending.
 The browser reads saves up to 1 MiB and downloads compact JSON within the same

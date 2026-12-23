@@ -271,6 +271,31 @@ pub(crate) fn validate_state_bounds(state: &TankState) -> Result<(), SimError> {
             0.0..=100.0,
         ),
         (
+            "animal.osmotic_stress_index",
+            animal.osmotic_stress_index,
+            FRACTION,
+        ),
+        (
+            "animal.hourly_osmotic_stress_accum",
+            animal.hourly_osmotic_stress_accum,
+            0.0..=100.0,
+        ),
+        (
+            "animal.acclimated_gh_d",
+            animal.acclimated_gh_d,
+            0.0..=1.0e32,
+        ),
+        (
+            "animal.acclimated_kh_d",
+            animal.acclimated_kh_d,
+            0.0..=1.0e32,
+        ),
+        (
+            "animal.acclimated_tds_mg_per_l",
+            animal.acclimated_tds_mg_per_l,
+            0.0..=1.0e32,
+        ),
+        (
             "stability_tracker.prev_temp_c",
             state.stability_tracker.prev_temp_c,
             TEMPERATURE_C,
@@ -345,6 +370,18 @@ pub(crate) fn validate_state_bounds(state: &TankState) -> Result<(), SimError> {
             layer.nutrient_store_mg_p_total,
             MASS_MG,
         )?;
+        check_range(
+            "substrate.exchangeable_ammonia_mg_n_total",
+            layer.exchangeable_ammonia_mg_n_total,
+            MASS_MG,
+        )?;
+        if !layer.kind.is_cec_reactive_substrate() {
+            check_range(
+                "substrate.exchangeable_ammonia_mg_n_total (inert substrate)",
+                layer.exchangeable_ammonia_mg_n_total,
+                0.0..=0.0,
+            )?;
+        }
         check_range(
             "substrate.colonizable_area_factor",
             layer.colonizable_area_factor,
@@ -424,6 +461,9 @@ process_bounds! {
     denitrification_pore_water_mixing_factor: FRACTION,
     denitrification_activity_maturation_days: 0.0..=3660.0,
     rol_rate_cm_per_g: 0.0..=10_000.0,
+    substrate_cec_exchange_rate_per_hour: 0.0..=0.5,
+    substrate_cec_nh4_partition_l_per_l: 0.0..=50.0,
+    substrate_cec_max_mg_n_per_l: 0.0..=5_000.0,
     nitrifier_base_density_g_per_cm2: 0.0..=1.0,
     o2_per_mg_n_nitrified: 0.0..=10.0,
     alkalinity_meq_per_mg_n_nitrified: 0.0..=10.0,
@@ -436,6 +476,8 @@ process_bounds! {
     plant_half_saturation_n_mg_n_per_l: 0.0..=1.0e9,
     plant_half_saturation_p_mg_p_per_l: 0.0..=1.0e9,
     plant_half_saturation_c_mg_c_per_l: 0.0..=1.0e9,
+    plant_bicarbonate_efficiency_fast_stem: FRACTION,
+    plant_bicarbonate_efficiency_root_rosette: FRACTION,
     plant_half_saturation_n_substrate_mg_n_per_m2: 0.0..=1.0e9,
     plant_half_saturation_p_substrate_mg_p_per_m2: 0.0..=1.0e9,
     plant_light_half_saturation: FRACTION,
