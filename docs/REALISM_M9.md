@@ -4,8 +4,8 @@ Stage M9 implements the three highest-value biological mechanisms deferred in
 [M5](REALISM_M5.md) — guild-differentiated macrophyte inorganic carbon use
 (Rank #4), shrimp acute osmotic shock and ionic acclimation (Rank #8), and
 reversible active-substrate cation-exchange ammonium buffering with finite
-initial aquasoil leaching (Rank #7) — while preserving the 10⁻⁶ mg mass-balance
-guard, closed-system alkalinity charge invariance, formal proof correspondence,
+initial aquasoil leaching (Rank #7) — while preserving the 10⁻⁶ mg floor of the per-element
+mass-balance guard, closed-system alkalinity charge invariance, formal proof correspondence,
 calibration status, and schema-19 save compatibility.
 
 ## 1. Guild-differentiated free CO₂ vs bicarbonate plant carbon use (M5 Rank #4)
