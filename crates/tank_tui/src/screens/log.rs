@@ -1,6 +1,6 @@
 use ratatui::{
     prelude::*,
-    widgets::{Block, Borders, Paragraph, Wrap},
+    widgets::{Block, Borders, Paragraph},
 };
 use tank_core::{EventSeverity, SimEvent};
 
@@ -51,72 +51,153 @@ impl LogScroll {
             let dropped = (0..before.len())
                 .find(|&n| after.starts_with(&before[n..]))
                 .unwrap_or(before.len());
-            self.up(paragraph(&before[..dropped]).line_count(self.width));
+            self.up(wrapped_rows(&before[..dropped], self.width).len());
         }
     }
 }
 
-fn paragraph(events: &[SimEvent]) -> Paragraph<'static> {
-    let lines = events
-        .iter()
-        .flat_map(|event| {
-            let style = match event.severity {
-                EventSeverity::Info => Style::default().fg(Color::DarkGray),
-                EventSeverity::Warning => Style::default().fg(Color::Yellow),
-                EventSeverity::Critical => Style::default().fg(Color::Red),
-            };
-            let causes = event
-                .cause_codes
-                .iter()
-                .map(|cause| format!("{cause:?}"))
-                .collect::<Vec<_>>()
-                .join(", ");
-            [
-                Line::from(Span::styled(
-                    format!(
-                        "Day {} {:02}:00 {:?} {:?}",
-                        event.day, event.hour, event.severity, event.kind
-                    ),
-                    style,
-                )),
-                Line::from(format!("{}  [{causes}]", event.summary)),
-            ]
-        })
-        .collect::<Vec<_>>();
-    Paragraph::new(lines).wrap(Wrap { trim: true })
+/// Every event as terminal rows no wider than `width`.
+fn wrapped_rows(events: &[SimEvent], width: u16) -> Vec<Line<'static>> {
+    let mut rows = Vec::new();
+    for event in events {
+        let style = match event.severity {
+            EventSeverity::Info => Style::default().fg(Color::DarkGray),
+            EventSeverity::Warning => Style::default().fg(Color::Yellow),
+            EventSeverity::Critical => Style::default().fg(Color::Red),
+        };
+        let heading = format!(
+            "Day {} {:02}:00 {:?} {:?}",
+            event.day, event.hour, event.severity, event.kind
+        );
+        let causes = event
+            .cause_codes
+            .iter()
+            .map(|cause| format!("{cause:?}"))
+            .collect::<Vec<_>>()
+            .join(", ");
+        let summary = format!("{}  [{causes}]", event.summary);
+        rows.extend(
+            wrap(&heading, width)
+                .into_iter()
+                .map(|row| Line::styled(row, style)),
+        );
+        rows.extend(wrap(&summary, width).into_iter().map(Line::from));
+    }
+    rows
+}
+
+/// Wrap at whitespace, splitting only words wider than a whole row.
+/// `Paragraph` can wrap too, but it can only scroll through `u16::MAX` rows.
+fn wrap(text: &str, width: u16) -> Vec<String> {
+    let width = usize::from(width);
+    let mut rows = Vec::new();
+    let mut row = String::new();
+    let mut row_width = 0;
+    // The last whitespace in the row: its start, its end and the width up to its end.
+    let mut gap: Option<(usize, usize, usize)> = None;
+    for grapheme in Span::raw(text).styled_graphemes(Style::default()) {
+        let symbol = grapheme.symbol;
+        let symbol_width = Span::raw(symbol).width();
+        if symbol_width > width {
+            continue;
+        }
+        let is_space =
+            symbol == "\u{200b}" || (symbol != "\u{a0}" && symbol.chars().all(char::is_whitespace));
+        if is_space {
+            if !row.is_empty() {
+                let start = match gap {
+                    Some((start, end, _)) if end == row.len() => start,
+                    _ => row.len(),
+                };
+                row.push_str(symbol);
+                row_width += symbol_width;
+                gap = Some((start, row.len(), row_width));
+            }
+            continue;
+        }
+        while row_width + symbol_width > width {
+            let (start, end, end_width) = gap.take().unwrap_or((row.len(), row.len(), row_width));
+            let word = row.split_off(end);
+            row.truncate(start);
+            rows.push(std::mem::replace(&mut row, word));
+            row_width -= end_width;
+        }
+        row.push_str(symbol);
+        row_width += symbol_width;
+    }
+    if !row.is_empty() || rows.is_empty() {
+        rows.push(row);
+    }
+    rows
 }
 
 pub fn render(frame: &mut Frame<'_>, area: Rect, app: &mut TuiApp) {
-    let events = &app.snapshot.recent_events;
-    let log = if events.is_empty() {
-        Paragraph::new("No events yet")
-    } else {
-        paragraph(events)
-    };
     let block = Block::default().borders(Borders::ALL);
     let inner = block.inner(area);
     let page = usize::from(inner.height);
-    let rows = log.line_count(inner.width);
+    let events = &app.snapshot.recent_events;
+    let rows = if events.is_empty() {
+        vec![Line::from("No events yet")]
+    } else {
+        wrapped_rows(events, inner.width)
+    };
 
     let scroll = &mut app.log_scroll;
     scroll.width = inner.width;
     scroll.page = page;
-    scroll.last_top = rows.saturating_sub(page);
+    scroll.last_top = rows.len().saturating_sub(page);
     // A resize can leave the old position at or past the end.
     scroll.down(0);
     let top = scroll.top.unwrap_or(scroll.last_top);
+    let bottom = rows.len().min(top + page);
 
-    let title = if scroll.last_top == 0 {
+    let title = if scroll.last_top == 0 || page == 0 {
         "Recent events".to_string()
     } else {
         let older = if top > 0 { "↑" } else { "" };
         let newer = if top < scroll.last_top { "↓" } else { "" };
         format!(
-            "Recent events {}-{}/{rows} {older}{newer}",
+            "Recent events {}-{bottom}/{} {older}{newer}",
             top + 1,
-            top + page
+            rows.len()
         )
     };
-    let offset = u16::try_from(top).unwrap_or(u16::MAX - inner.height);
-    frame.render_widget(log.block(block.title(title)).scroll((offset, 0)), area);
+    let visible = Paragraph::new(rows[top..bottom].to_vec());
+    frame.render_widget(visible.block(block.title(title)), area);
+}
+
+#[cfg(test)]
+mod tests {
+    use ratatui::widgets::Wrap;
+
+    use super::*;
+
+    #[test]
+    fn rows_match_the_paragraph_wrapping() {
+        for text in [
+            "",
+            "Successful molts: 14 adult, 58 sub-adult  [RoutineAction]",
+            "an-unbroken-word-wider-than-most-of-these-rows then short ones",
+        ] {
+            for width in 16..=70 {
+                let area = Rect::new(0, 0, width, 80);
+                let (mut ours, mut expected) = (Buffer::empty(area), Buffer::empty(area));
+                let rows: Vec<_> = wrap(text, width).into_iter().map(Line::from).collect();
+                let paragraph = Paragraph::new(text).wrap(Wrap { trim: true });
+                assert_eq!(rows.len(), paragraph.line_count(width), "{width} {text}");
+                Paragraph::new(rows).render(area, &mut ours);
+                paragraph.render(area, &mut expected);
+                assert_eq!(ours, expected, "{width} {text}");
+            }
+        }
+    }
+
+    #[test]
+    fn rows_measure_columns_and_keep_fixed_spaces() {
+        assert_eq!(wrap("  a水草水 b", 4), ["a水", "草水", "b"]);
+        assert_eq!(
+            wrap("cafe\u{301} 14\u{a0}g", 7),
+            ["cafe\u{301}", "14\u{a0}g"]
+        );
+    }
 }

@@ -515,9 +515,13 @@ mod tests {
             // Each event comes into view whole on the way up to the oldest.
             let mut unseen: Vec<_> = (101..=120).map(summary).collect();
             for _ in 0..200 {
-                let (_, text) = draw_log(&mut app, size)?;
+                let (title, text) = draw_log(&mut app, size)?;
                 unseen.retain(|summary| !text.contains(summary));
+                // The key pressed on the oldest row must not move the view.
                 press(&mut app, KeyCode::Up);
+                if !title.contains("↑") {
+                    break;
+                }
             }
             assert!(unseen.is_empty(), "{size:?} {unseen:?}");
             let (title, text) = draw_log(&mut app, size)?;
@@ -579,6 +583,41 @@ mod tests {
             handle_key_event(&mut app, KeyCode::Char('q').into()),
             InputOutcome::Quit
         );
+        Ok(())
+    }
+
+    #[test]
+    fn log_reaches_both_ends_past_u16_max_rows() -> anyhow::Result<()> {
+        // Two 15-column words never share one of the 30-column rows.
+        const WORDS: usize = 66_001;
+        let size = (32, 15);
+        let mut app = log_app()?;
+        app.snapshot.recent_events.truncate(2);
+        app.snapshot.recent_events[0].summary = "fifteen-columns ".repeat(WORDS);
+
+        let (title, text) = draw_log(&mut app, size)?;
+        assert!(text.ends_with(&summary(102)), "{text}");
+        assert!(title.contains("Recent events 66004-66008/"), "{title}");
+
+        press(&mut app, KeyCode::Home);
+        let (title, text) = draw_log(&mut app, size)?;
+        assert!(text.starts_with("Day 101 00:00 Info"), "{text}");
+        assert!(title.contains("Recent events 1-"), "{title}");
+
+        press(&mut app, KeyCode::End);
+        let (_, text) = draw_log(&mut app, size)?;
+        assert!(text.ends_with(&summary(102)), "{text}");
+        Ok(())
+    }
+
+    #[test]
+    fn log_without_content_rows_shows_no_range() -> anyhow::Result<()> {
+        let mut terminal = Terminal::new(TestBackend::new(80, 2))?;
+        let mut app = log_app()?;
+        terminal.draw(|frame| screens::log::render(frame, frame.size(), &mut app))?;
+        let buffer = terminal.backend().buffer();
+        let title: String = (0..80).map(|x| buffer.get(x, 0).symbol()).collect();
+        assert!(title.starts_with("┌Recent events─"), "{title}");
         Ok(())
     }
 
