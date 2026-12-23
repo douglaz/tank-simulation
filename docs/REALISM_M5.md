@@ -154,8 +154,8 @@ CO₂ remains a capped Euler flux. Simply applying the same exponential
 to the molecular pool moves VS08 week two TAN from 9.523 to 8.458 mg N/L
 and changes its rating to marginal. Including continuous background
 fluxes in both gas solutions gives 8.526, also marginal. Both trials
-were rejected. A future test needs a buffered reference for gas exchange
-during speciation. The [calibration comparison](experiments/calibration-m5.md)
+were rejected. [M11](REALISM_M11.md) compares a buffered reference for gas
+exchange during speciation. The [calibration comparison](experiments/calibration-m5.md)
 lists every changed checkpoint and the pathways involved.
 
 ### Nitrogen turnover

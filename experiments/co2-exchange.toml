@@ -1,0 +1,37 @@
+version = 1
+scenario = "nano_cycle"
+seeds = [42, 7, 1001]
+duration_days = 3
+sample_every_hours = 1
+
+[parameters]
+initial_adult_shrimp_count = 10
+reaeration_kla_base = 0.1
+
+[[actions]]
+at_hour = 0
+action = { ChangeAeration = { enabled = true, intensity = 1.0 } }
+
+[[actions]]
+at_hour = 0
+every_hours = 24
+action = { Feed = { grams = 0.1 } }
+
+[[studies]]
+name = "transfer_rate"
+kind = "grid"
+variables.aeration_kla_boost = [0.0, 0.2, 0.4, 0.7, 1.0]
+variables.source_water_profile_id = ["ro_like", "hard_shrimp"]
+
+[[metrics]]
+metric = "ph_range"
+
+[[metrics]]
+metric = "final_alkalinity_meq_per_l"
+
+[[metrics]]
+metric = "min_do_mg_per_l"
+
+[[metrics]]
+metric = "max_budget_residual_mg"
+expected = [0.0, 0.000001]

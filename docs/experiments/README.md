@@ -16,6 +16,7 @@ the [shipped manifests](../../experiments).
 | Guild-differentiated free CO₂ vs bicarbonate plant carbon use (M9) | [plant-carbon-guilds.toml](../../experiments/plant-carbon-guilds.toml) | [Plant carbon guilds](plant-carbon-guilds.md) |
 | Shrimp acute osmotic shock and ionic acclimation (M9) | [osmotic-acclimation.toml](../../experiments/osmotic-acclimation.toml) | [Osmotic acclimation](osmotic-acclimation.md) |
 | Active substrate CEC ammonium exchange and aquasoil leaching (M9) | [aquasoil-leaching.toml](../../experiments/aquasoil-leaching.toml) | [Aquasoil leaching](aquasoil-leaching.md) |
+| Aerator strength and pH in soft and hard water (M11) | [co2-exchange.toml](../../experiments/co2-exchange.toml) | [CO₂ exchange](co2-exchange.md) |
 
 ## Reading the shipped sensitivity study
 
