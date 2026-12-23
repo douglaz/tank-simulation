@@ -6,6 +6,17 @@ use tank_core::{
     SCHEMA_VERSION,
 };
 
+// Loader fixtures can contain data the public exporter refuses to write.
+fn save_fixture_json(save: &SaveFile) -> String {
+    serde_json::json!({
+        "schema_version": save.schema_version,
+        "app_version": save.app_version,
+        "state": save.state,
+        "queued_actions": save.queued_actions,
+    })
+    .to_string()
+}
+
 #[test]
 fn new_engine_save_loads_before_first_hour() -> Result<(), SimError> {
     let mut state = TankState::new(SimSeed(42));
@@ -82,7 +93,7 @@ fn engine_and_save_admission_share_the_projected_carbonate_limit() -> Result<(),
     let mut state = TankState::new(SimSeed(42));
     state.water.dissolved_inorganic_carbon_mg_c_total = 5.0e14;
     state.water.alkalinity_meq_total = 4.0e13;
-    let json = serde_json::to_string(&SaveFile::new(state.clone(), vec![])).unwrap();
+    let json = save_fixture_json(&SaveFile::new(state.clone(), vec![]));
     let mut engine = Engine::from_parts(state.clone(), vec![]);
     let boundary_error = engine.step_hours(0).unwrap_err();
     assert!(matches!(
@@ -119,13 +130,23 @@ fn save_load_roundtrip() -> Result<(), tank_core::SimError> {
     })?;
 
     let save = SaveFile::from_engine(&engine)?;
+    let compact = serde_json::to_string(&save).expect("serialize current-schema save");
     let json = save.to_json_pretty()?;
     let restored = SaveFile::from_json(&json)?;
     let restored_engine = restored.into_engine()?;
 
+    let roundtrip = SaveFile::from_engine(&restored_engine)?;
+    assert_eq!(json, roundtrip.to_json_pretty()?);
+    assert_eq!(compact, roundtrip.to_json()?);
     assert_eq!(
-        json,
-        SaveFile::from_engine(&restored_engine)?.to_json_pretty()?
+        compact,
+        format!(
+            r#"{{"schema_version":{},"app_version":{},"state":{},"queued_actions":{}}}"#,
+            save.schema_version,
+            serde_json::to_string(&save.app_version).unwrap(),
+            serde_json::to_string(&save.state).unwrap(),
+            serde_json::to_string(&save.queued_actions).unwrap(),
+        )
     );
 
     Ok(())
@@ -305,7 +326,7 @@ fn save_load_with_active_cycle_state() -> Result<(), tank_core::SimError> {
 fn schema_18_is_too_old() {
     let mut save = SaveFile::from_engine(&Engine::new(SimSeed(42))).unwrap();
     save.schema_version = 18;
-    let error = SaveFile::from_json(&serde_json::to_string(&save).unwrap()).unwrap_err();
+    let error = SaveFile::from_json(&save_fixture_json(&save)).unwrap_err();
 
     assert_eq!(
         error,
@@ -323,7 +344,7 @@ fn schema_18_is_too_old() {
 fn future_schema_is_too_new() {
     let mut save = SaveFile::from_engine(&Engine::new(SimSeed(42))).unwrap();
     save.schema_version = SCHEMA_VERSION + 1;
-    let error = SaveFile::from_json(&serde_json::to_string(&save).unwrap()).unwrap_err();
+    let error = SaveFile::from_json(&save_fixture_json(&save)).unwrap_err();
 
     assert_eq!(
         error,
@@ -916,7 +937,7 @@ fn load_rejects_excess_eggs() {
             progress_days: 2.0,
         },
     ];
-    let json = serde_json::to_string(&SaveFile::new(state, vec![])).unwrap();
+    let json = save_fixture_json(&SaveFile::new(state, vec![]));
     assert!(matches!(
         SaveFile::from_json(&json),
         Err(SimError::InvariantViolation {
@@ -931,7 +952,7 @@ fn save_rejects_shrimp_composition_that_can_overflow_inventory() {
     let mut state = TankState::new(SimSeed(42));
     state.animal.adult.count = 20;
     state.shrimp_params.body_phosphorus_mg_per_g_wet_mass = 1e308;
-    let json = serde_json::to_string(&SaveFile::new(state, vec![])).unwrap();
+    let json = save_fixture_json(&SaveFile::new(state, vec![]));
     let error = SaveFile::from_json(&json).unwrap_err();
     assert!(error
         .to_string()
@@ -1199,6 +1220,10 @@ fn assert_save_and_hourly_reject(invalid: serde_json::Value, name: &str, value: 
     let raw = SaveFile::new(save.state, vec![]);
     assert_eq!(raw.to_json().unwrap_err(), json_error);
     assert_eq!(raw.to_json_pretty().unwrap_err(), json_error);
+    assert_eq!(
+        serde_json::to_string(&raw).unwrap_err().to_string(),
+        json_error.to_string()
+    );
     let mut state = raw.state;
     assert_eq!(
         tank_core::invariants::enforce_invariants(&mut state).unwrap_err(),
@@ -1254,7 +1279,7 @@ fn loaders_reject_oversized_habitat_biomass_before_reconstruction() -> Result<()
     ] {
         let expected = SimError::InvariantViolation { field, value: 2e6 };
         assert_eq!(
-            SaveFile::load_engine_json(&serde_json::to_string(&save).unwrap()).unwrap_err(),
+            SaveFile::load_engine_json(&save_fixture_json(&save)).unwrap_err(),
             expected
         );
         assert_eq!(save.clone().into_engine().unwrap_err(), expected);

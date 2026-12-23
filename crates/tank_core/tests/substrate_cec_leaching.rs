@@ -2,8 +2,8 @@ use tank_core::systems::{
     chemistry::resolve_carbonate_state, substrate::step_substrate_cec_exchange,
 };
 use tank_core::{
-    Engine, PlayerAction, SimError, SimSeed, SimulationEngine, SourceWaterProfile, SubstrateKind,
-    SubstrateLayerState, TankState, MG_N_PER_MEQ_AMMONIA,
+    Engine, PlayerAction, SaveFile, SimError, SimSeed, SimulationEngine, SourceWaterProfile,
+    SubstrateKind, SubstrateLayerState, TankState, MG_N_PER_MEQ_AMMONIA,
 };
 
 fn charge_balance_meq(state: &TankState) -> f64 {
@@ -11,6 +11,36 @@ fn charge_balance_meq(state: &TankState) -> f64 {
         + (state.water.nitrate_mg_n_total + state.water.nitrite_mg_n_total
             - state.water.ammonia_total_mg_n_total)
             / MG_N_PER_MEQ_AMMONIA
+}
+
+#[test]
+fn desorption_respects_projected_bicarbonate_storage_ceiling() -> Result<(), SimError> {
+    let ceiling_mg = 1.0e15;
+    let mut state = abiotic_substrate_tank(SimSeed(9201), SubstrateKind::ActivePlanted, 0.9, 1.0e8);
+    let volume_l = state.water_volume_l();
+    // Use the solver's high-buffer branch and zero gas exchange to isolate CEC.
+    state.hardware.filter.enabled = false;
+    state.water.dissolved_inorganic_carbon_mg_c_total = 0.0;
+    state.water.alkalinity_meq_total = 1.0e13;
+    resolve_carbonate_state(&mut state.water, volume_l);
+    state.water.alkalinity_meq_total *= (ceiling_mg - 1.0e5) / state.water.bicarbonate_mg_total;
+    resolve_carbonate_state(&mut state.water, volume_l);
+
+    let mut engine = SaveFile::new(state, vec![]).into_engine()?;
+    let initial_n = engine.full_state().total_nitrogen();
+    let initial_charge = charge_balance_meq(engine.full_state());
+    let initial_bicarbonate = engine.full_state().water.bicarbonate_mg_total;
+    assert!(initial_bicarbonate < ceiling_mg);
+
+    engine.step_hours(1)?;
+    let after = engine.full_state();
+    assert_eq!(after.environment.hour_of_day, 1);
+    assert!(after.water.ammonia_total_mg_n_total > 0.0);
+    assert!(after.water.bicarbonate_mg_total > ceiling_mg - 1.0);
+    assert!(after.water.bicarbonate_mg_total <= ceiling_mg);
+    assert_eq!(after.total_nitrogen(), initial_n);
+    assert_eq!(charge_balance_meq(after), initial_charge);
+    Ok(())
 }
 
 fn abiotic_substrate_tank(

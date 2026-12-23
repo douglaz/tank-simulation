@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Serialize, Serializer};
 use serde_json::Value;
 
 use crate::{
@@ -16,12 +16,28 @@ pub const SCHEMA_VERSION: u32 = 20;
 pub const MIN_SUPPORTED_SCHEMA_VERSION: u32 = 19;
 pub const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[derive(Debug, Clone, Deserialize, PartialEq)]
 pub struct SaveFile {
     pub schema_version: u32,
     pub app_version: String,
     pub state: TankState,
     pub queued_actions: Vec<PlayerAction>,
+}
+
+#[derive(Serialize)]
+#[serde(rename = "SaveFile")]
+struct SaveFields<'a> {
+    schema_version: u32,
+    app_version: &'a str,
+    state: &'a TankState,
+    queued_actions: &'a [PlayerAction],
+}
+
+impl Serialize for SaveFile {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        self.validate_export().map_err(serde::ser::Error::custom)?;
+        self.fields().serialize(serializer)
+    }
 }
 
 impl SaveFile {
@@ -51,13 +67,23 @@ impl SaveFile {
 
     pub fn to_json(&self) -> Result<String, SimError> {
         self.validate_export()?;
-        serde_json::to_string(self).map_err(|error| SimError::Serialization(error.to_string()))
+        serde_json::to_string(&self.fields())
+            .map_err(|error| SimError::Serialization(error.to_string()))
     }
 
     pub fn to_json_pretty(&self) -> Result<String, SimError> {
         self.validate_export()?;
-        serde_json::to_string_pretty(self)
+        serde_json::to_string_pretty(&self.fields())
             .map_err(|error| SimError::Serialization(error.to_string()))
+    }
+
+    fn fields(&self) -> SaveFields<'_> {
+        SaveFields {
+            schema_version: self.schema_version,
+            app_version: &self.app_version,
+            state: &self.state,
+            queued_actions: &self.queued_actions,
+        }
     }
 
     fn validate_export(&self) -> Result<(), SimError> {
@@ -390,7 +416,7 @@ mod tests {
         let mut state = decomposer_at_storage_limit();
         state.filter_state.clogging_index = -2.0;
         let save = SaveFile::new(state, vec![]);
-        let json = serde_json::to_string(&save).unwrap();
+        let json = serde_json::to_string(&save.fields()).unwrap();
         let error = SaveFile::load_engine_json(&json).err().unwrap();
         assert!(matches!(
             error,

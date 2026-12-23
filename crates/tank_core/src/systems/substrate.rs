@@ -1,10 +1,11 @@
+use crate::systems::chemistry::{bicarbonate_mass_upper_bound_mg, resolve_carbonate_state};
 use crate::systems::microfauna::{
     microfauna_periphyton_accessibility, MICROFAUNA_DETRITUS_DAILY_FRACTION,
     MICROFAUNA_O2_PER_MG_C_RESPIRED,
 };
 use crate::types::{
     algae_carbon_mg, compute_habitat_registry, find_habitat, HabitatEntry, HabitatKind, PlantGuild,
-    TankState,
+    TankState, WaterState,
 };
 
 /// Free-water O₂ diffusion coefficient at 20 °C (cm²/s).
@@ -153,6 +154,7 @@ pub fn step_substrate_cec_exchange(state: &mut TankState) -> SubstrateCecExchang
                 .min(q)
                 .min(max_water_room)
                 .min(max_alk_room_n);
+            let delta = cap_desorption_for_bicarbonate(&state.water, volume_l, delta);
             if delta > 0.0 {
                 let d_alk = delta / crate::MG_N_PER_MEQ_AMMONIA;
                 layer.exchangeable_ammonia_mg_n_total = (q - delta).max(0.0);
@@ -185,6 +187,37 @@ pub fn step_substrate_cec_exchange(state: &mut TankState) -> SubstrateCecExchang
         net_desorbed_mg_n,
         alkalinity_delta_meq,
     }
+}
+
+fn cap_desorption_for_bicarbonate(water: &WaterState, volume_l: f64, requested_n: f64) -> f64 {
+    let ceiling_mg = *crate::bounds::MASS_MG.end();
+    let mut projected = water.clone();
+    let mut fits = |delta_n| {
+        projected.alkalinity_meq_total =
+            water.alkalinity_meq_total + delta_n / crate::MG_N_PER_MEQ_AMMONIA;
+        bicarbonate_mass_upper_bound_mg(&projected) < ceiling_mg * 0.5 || {
+            resolve_carbonate_state(&mut projected, volume_l);
+            projected.bicarbonate_mg_total <= ceiling_mg
+        }
+    };
+    if requested_n == 0.0 || fits(requested_n) {
+        return requested_n;
+    }
+    if !fits(0.0) {
+        return 0.0;
+    }
+
+    // Keep the lower endpoint verified by the same solve used at commit.
+    let (mut low, mut high) = (0.0_f64, requested_n);
+    for _ in 0..f64::MANTISSA_DIGITS {
+        let mid = low.midpoint(high);
+        if fits(mid) {
+            low = mid;
+        } else {
+            high = mid;
+        }
+    }
+    low
 }
 
 /// Return the base diffusive depth, active rooted biomass, and saturated ROL bonus.
