@@ -872,7 +872,7 @@ mod tests {
             .unwrap();
         let before = tank.snapshot().total_shrimp_count;
         assert!(before > 0);
-        let (mut seen, mut hatches) = (0, 0);
+        let (mut seen, mut hatches, mut checked_reload) = (0, 0, false);
         for _ in 0..24 * 60 {
             let living = tank.snapshot().total_shrimp_count;
             tank.step_hour().unwrap();
@@ -890,7 +890,26 @@ mod tests {
                 "every shrimp is accounted for"
             );
             seen += u32::from(died > 0);
+            if !checked_reload
+                && died > 0
+                && tank
+                    .events()
+                    .iter()
+                    .any(|event| event.kind == tank_core::EventKind::ShrimpDied)
+            {
+                let mut loaded = crate::model::Tank::load(&tank.save().unwrap()).unwrap();
+                assert_eq!(loaded.events(), tank.events());
+                assert!(Scene::new(&loaded).dead.is_empty());
+                assert_eq!(Scene::new(&loaded).recent_deaths, 0);
+                loaded.step_hour().unwrap();
+                assert_eq!(Scene::new(&loaded).recent_deaths, 0);
+                checked_reload = true;
+            }
         }
+        assert!(
+            checked_reload,
+            "no save reloaded with a routine death in its log"
+        );
         assert!(seen > 0, "60 days of a stocked tank saw no deaths");
         assert!(hatches > 0, "60 days of a stocked tank saw no hatch");
         assert!(tank

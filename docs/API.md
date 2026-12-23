@@ -52,6 +52,10 @@ but falls outside 1 through 8,760 returns HTTP 400. Counts such as `-1` and
 `4294967296` fail request type decoding and return HTTP 422. A rejected advance
 preserves the settled tank, clock and queued actions.
 
+`GET /events` returns `ShrimpDied` for routine mortality and
+`MoltSucceeded` for successful molts. Both summaries give counts by life
+stage. Failed molts keep their separate `MoltFailure` event.
+
 ## Oxygen diagnostics
 
 The engine floors negative dissolved-oxygen carryover

@@ -1049,7 +1049,13 @@ fn cycling_fixture_pair_loads() -> Result<(), SimError> {
 // Produced at 8c78f4a from medium_planted, seed 520, after a 0.02 g feed and 37 hours.
 #[test]
 fn resume_schema_19_with_pending_aeration() -> Result<(), SimError> {
-    let migrated = SaveFile::from_json(include_str!("fixtures/schema19.json"))?;
+    let original = include_str!("fixtures/schema19.json");
+    let stored: serde_json::Value = serde_json::from_str(original).unwrap();
+    let migrated = SaveFile::from_json(original)?;
+    assert_eq!(
+        serde_json::to_value(&migrated.state.event_log).unwrap(),
+        stored["state"]["event_log"],
+    );
     assert_eq!(migrated.schema_version, SCHEMA_VERSION);
     let defaults = ProcessParams::default();
     assert_eq!(
