@@ -206,7 +206,7 @@ pub struct ProcessParams {
     // -- Daily plant growth --
     pub plant_max_growth_rate_fast_stem_per_day: f64,
     pub plant_max_growth_rate_root_rosette_per_day: f64,
-    /// Daily fast-stem shoot attrition to detritus. The serialized name is
+    /// Daily attrition of unanchored shoots to detritus. The serialized name is
     /// retained for compatibility. Metabolic respiration uses hourly gas fluxes.
     pub plant_respiration_fraction_per_day: f64,
     /// Daily leaf senescence before the plant health adjustment.

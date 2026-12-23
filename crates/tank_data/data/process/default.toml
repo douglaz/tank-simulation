@@ -127,7 +127,7 @@ alkalinity_meq_per_mg_n_nitrified = 0.1427857499821518 # 2 / 14.007
 #   column concentrations.
 plant_max_growth_rate_fast_stem_per_day = 0.08
 plant_max_growth_rate_root_rosette_per_day = 0.06
-# Extra shoot attrition in the stem guild, using the historical save key.
+# Extra attrition of unanchored shoots, using the historical save key.
 plant_respiration_fraction_per_day = 0.005
 plant_senescence_fraction_per_day = 0.005
 plant_health_recovery_per_day = 0.03
@@ -468,13 +468,13 @@ limitation more than the rate ceiling."""
 unit = "fraction per day"
 source = "Starting-tank plant balance model (M16)"
 confidence = "heuristic"
-notes = "Historical key for extra fast-stem shoot attrition. Detached tissue enters detritus. Hourly gas fluxes account for respiration in both guilds."
+notes = "Historical key for extra attrition of shoots without effective anchorage. Detached tissue enters detritus. Hourly gas fluxes account for respiration in both guilds."
 
 [param_meta.plant_senescence_fraction_per_day]
 unit = "fraction per day"
 source = "Starting-tank plant balance model (M16); rosette leaf mass fraction from Caraco & Cole (2002), Table 1"
 confidence = "heuristic"
-notes = "Baseline leaf senescence before health adjustment. For rooted rosettes, 70% of dry biomass is modeled as leaf tissue. This coefficient is not a measured leaf lifespan."
+notes = "Baseline leaf senescence before health adjustment. For fully rooted rosettes, 70% of dry biomass is modeled as leaf tissue. This coefficient is not a measured leaf lifespan."
 
 [param_meta.plant_health_recovery_per_day]
 unit = "per day"

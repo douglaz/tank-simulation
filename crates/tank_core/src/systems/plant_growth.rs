@@ -219,10 +219,15 @@ fn step_plants(
             * nutrient_limitation
             * habitat_index
             * (1.0 - crowding_index);
-        let (shoot_attrition, leaf_fraction) = match guild {
-            PlantGuild::FastStem => (state.process_params.plant_respiration_fraction_per_day, 1.0),
-            PlantGuild::RootFeedingRosette => (0.0, ROSETTE_LEAF_MASS_FRACTION),
+        // A rosette with usable root habitat retains belowground tissue.
+        // A water-only rosette has the same turnover basis as a stem.
+        let rooted_fraction = match guild {
+            PlantGuild::FastStem => 0.0,
+            PlantGuild::RootFeedingRosette => (s_norm * habitat_index / 0.65).min(1.0),
         };
+        let shoot_attrition =
+            state.process_params.plant_respiration_fraction_per_day * (1.0 - rooted_fraction);
+        let leaf_fraction = 1.0 - rooted_fraction * (1.0 - ROSETTE_LEAF_MASS_FRACTION);
         let senescence = state.process_params.plant_senescence_fraction_per_day
             * leaf_fraction
             * (1.0 + 0.5 * (1.0 - health_index));
@@ -368,7 +373,9 @@ fn plant_light_factor(state: &TankState) -> f64 {
     let photoperiod_factor = (state.hardware.light.photoperiod_hours / 10.0).clamp(0.0, 1.0);
     let k = state.extinction_coefficient();
     let h = state.water_depth_above_substrate_cm();
-    let depth_factor = super::light::column_average_attenuation_factor(k, h);
+    // A representative leaf depth weights the lower canopy, where a deeper
+    // water column shields a greater share of leaf area from direct light.
+    let depth_factor = super::light::beer_lambert_at_depth(k, 0.65 * h);
     half_saturation(
         state.hardware.light.intensity_index * depth_factor,
         state.process_params.plant_light_half_saturation,

@@ -90,8 +90,8 @@ weighted by flow and oxygen exposure.
 
 | Parameter | Default | Confidence | Meaning |
 |---|---:|---|---|
-| `plant_respiration_fraction_per_day` | 0.005 | heuristic | Historical key for stem shoot attrition to detritus. Hourly gas fluxes represent metabolic respiration in both guilds. |
-| `plant_senescence_fraction_per_day` | 0.005 | heuristic | Daily leaf loss before the health adjustment. Rosette leaves are modeled as 70% of whole-plant dry biomass. |
+| `plant_respiration_fraction_per_day` | 0.005 | heuristic | Historical key for attrition of unanchored shoots to detritus. Hourly gas fluxes represent metabolic respiration in both guilds. |
+| `plant_senescence_fraction_per_day` | 0.005 | heuristic | Daily leaf loss before the health adjustment. Leaves are modeled as 70% of whole-plant dry biomass in fully rooted rosettes. |
 | `plant_health_recovery_per_day` | 0.03 | heuristic | Health adjustment rate when realized growth pays for more turnover than the current index represents. |
 | `plant_health_decline_per_day` | 0.04 | heuristic | Health adjustment rate when realized growth pays for less turnover than the current index represents. |
 

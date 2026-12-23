@@ -10,8 +10,9 @@ and the index stays between zero and one.
 
 ## Growth and turnover
 
-- Light intensity at the leaves sets the saturating photosynthesis response.
-  The photoperiod sets the time available to grow, with the existing
+- Light at a representative lower-canopy depth (65% of water depth above
+  the substrate) sets the saturating photosynthesis response. The depth is
+  a model approximation. The photoperiod sets the time available to grow, with the existing
   ten-hour reference cap. This gives a short day fewer productive hours at
   the same instantaneous irradiance. [Pedersen, Colmer and Sand-Jensen (2013)](https://doi.org/10.3389/fpls.2013.00140)
 - Rooted rosettes weight each nitrogen and phosphorus pathway by its
@@ -20,10 +21,12 @@ and the index stays between zero and one.
   inventories and returns any unused nutrient to its source. [Madsen and Cedergreen (2002)](https://doi.org/10.1046/j.1365-2427.2002.00802.x)
 - Hourly gas fluxes represent metabolic respiration in both guilds.
   Daily losses to detritus represent detached tissue. The legacy
-  `plant_respiration_fraction_per_day` key sets additional stem shoot
-  attrition, now 0.005 per day by default. Rosette senescence acts on a
-  70% leaf share of whole-plant mass, based on dry biomass in a
-  *Vallisneria* stand. The loss and health rates are simulator heuristics.
+  `plant_respiration_fraction_per_day` key sets additional attrition of
+  unanchored shoots, now 0.005 per day by default. Root habitat quality and
+  the substrate uptake bias reduce rosette shoot attrition and protect
+  belowground tissue. A fully rooted rosette has a 70% leaf share of
+  whole-plant mass, based on dry biomass in a *Vallisneria* stand.
+  The rooting, loss and health coefficients are simulator heuristics.
   [Caraco and Cole (2002), Table 1](https://www.caryinstitute.org/sites/default/files/public/reprints/trapa_vs_vall.pdf#page=3)
 
 The [M9 carbon uptake distinction](REALISM_M9.md#experiment-and-sensitivity-plant-carbon-guilds)
@@ -38,10 +41,10 @@ seeds 42, 7 and 1001. Relative growth uses `ln(final mass / initial mass) / days
 
 | Tank and guild | Initial g | Day 90 g | Day 180 g | Lowest health from day 60 | Relative growth per day |
 |---|---:|---:|---:|---:|---:|
-| Nano Cycle stem | 1.80 | 2.00 | 2.20 | 1.00 | 0.00112 |
-| Medium Planted stem | 5.40 | 7.82–7.84 | 9.59–9.63 | 0.99 | 0.00319–0.00322 |
-| Medium Planted rosette | 5.40 | 5.95–5.96 | 5.95–5.96 | 0.92 | 0.00054–0.00055 |
-| Warm Room stem | 3.24 | 4.55–4.56 | 5.70–5.71 | 1.00 | 0.00314–0.00315 |
+| Nano Cycle stem | 1.80 | 1.98 | 2.16 | 1.00 | 0.00100 |
+| Medium Planted stem | 5.40 | 7.81–7.84 | 9.58–9.61 | 0.99 | 0.00318–0.00320 |
+| Medium Planted rosette | 5.40 | 5.95 | 5.94–5.95 | 0.92 | 0.00053–0.00054 |
+| Warm Room stem | 3.24 | 4.52–4.53 | 5.67–5.68 | 1.00 | 0.00311 |
 
 Rates over 180 days in the starting tanks are below the short-term rates
 reported for *Elodea canadensis* (0.009–0.049 per day) and the rooted rosette
