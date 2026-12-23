@@ -313,31 +313,32 @@ impl CalibrationReport {
         }
     }
 
-    /// Compare this report to another, returning status changes per scenario.
+    /// Compare this report to another, returning scenario status changes and
+    /// checkpoint field rating changes.
     ///
-    /// Matches scenarios by `scenario_id`. Only scenarios present in both reports
-    /// and whose status changed are included in the diff.
+    /// Matches scenarios by `scenario_id`, checkpoints by `label` (and hour when
+    /// the label repeats) and fields by name. Entries that still share a key pair
+    /// in order. Entries missing from either report are left out of the diff.
     pub fn compare(&self, other: &CalibrationReport) -> ComparisonReport {
         let mut changes = Vec::new();
-        for row_before in &self.scenarios {
-            if let Some(row_after) = other
-                .scenarios
-                .iter()
-                .find(|r| r.scenario_id == row_before.scenario_id)
-            {
-                if row_before.status != row_after.status {
-                    changes.push(StatusChange {
-                        scenario_id: row_before.scenario_id.clone(),
-                        before: row_before.status,
-                        after: row_after.status,
-                    });
-                }
+        let mut field_changes = Vec::new();
+        for (_, row_before, row_after) in
+            pair_by_key(&self.scenarios, &other.scenarios, |row| &row.scenario_id)
+        {
+            if row_before.status != row_after.status {
+                changes.push(StatusChange {
+                    scenario_id: row_before.scenario_id.clone(),
+                    before: row_before.status,
+                    after: row_after.status,
+                });
             }
+            field_changes.extend(field_rating_changes(row_before, row_after));
         }
         ComparisonReport {
             before_parameter_set: self.parameter_set.clone(),
             after_parameter_set: other.parameter_set.clone(),
             changes,
+            field_changes,
         }
     }
 
@@ -421,16 +422,18 @@ impl CalibrationReport {
 // ComparisonReport
 // ---------------------------------------------------------------------------
 
-/// Diff between two calibration reports highlighting status changes.
+/// Diff between two calibration reports highlighting status and rating changes.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ComparisonReport {
     pub before_parameter_set: String,
     pub after_parameter_set: String,
     pub changes: Vec<StatusChange>,
+    #[serde(default)]
+    pub field_changes: Vec<FieldRatingChange>,
 }
 
 impl ComparisonReport {
-    /// Render a concise summary of scenario status changes between runs.
+    /// Render a concise summary of status and rating changes between runs.
     pub fn render_text_summary(&self) -> String {
         let mut out = String::new();
         out.push_str("============================================================\n");
@@ -440,7 +443,7 @@ impl ComparisonReport {
             "Before: {} | After: {}\n",
             self.before_parameter_set, self.after_parameter_set
         ));
-        if self.changes.is_empty() {
+        if self.changes.is_empty() && self.field_changes.is_empty() {
             out.push_str("No status changes.\n");
             return out;
         }
@@ -448,6 +451,21 @@ impl ComparisonReport {
             out.push_str(&format!(
                 "- {}: {} -> {}\n",
                 change.scenario_id, change.before, change.after
+            ));
+        }
+        if !self.field_changes.is_empty() {
+            out.push_str("Checkpoint rating changes:\n");
+        }
+        for change in &self.field_changes {
+            out.push_str(&format!(
+                "- {} {} {}: {} -> {} ({} -> {})\n",
+                change.scenario_id,
+                change.checkpoint,
+                change.field,
+                change.before,
+                change.after,
+                format_observed(change.observed_before),
+                format_observed(change.observed_after)
             ));
         }
         out
@@ -479,6 +497,82 @@ pub struct StatusChange {
     pub scenario_id: String,
     pub before: CheckStatus,
     pub after: CheckStatus,
+}
+
+/// A checkpoint field's rating change between two calibration runs.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct FieldRatingChange {
+    pub scenario_id: String,
+    /// Checkpoint label. A repeated label adds the hour (`sample @ 48h`), and
+    /// later checkpoints at the same hour add their position (`sample @ 48h #2`).
+    pub checkpoint: String,
+    pub field: String,
+    pub before: CheckStatus,
+    pub after: CheckStatus,
+    /// Observed values. `None` if non-finite (NaN/Inf).
+    pub observed_before: Option<f64>,
+    pub observed_after: Option<f64>,
+}
+
+/// Pair items that have the same key and the same position among equal keys.
+/// Each pair starts with that position, counted from zero.
+fn pair_by_key<'a, T, K: PartialEq>(
+    before: &'a [T],
+    after: &'a [T],
+    key: impl Fn(&'a T) -> K,
+) -> Vec<(usize, &'a T, &'a T)> {
+    let mut pairs = Vec::new();
+    for (index, item) in before.iter().enumerate() {
+        let same_key = |other: &&'a T| key(other) == key(item);
+        let position = before[..index].iter().filter(same_key).count();
+        if let Some(matched) = after.iter().filter(same_key).nth(position) {
+            pairs.push((position, item, matched));
+        }
+    }
+    pairs
+}
+
+fn field_rating_changes(before: &ScenarioRow, after: &ScenarioRow) -> Vec<FieldRatingChange> {
+    let repeats = |label: &str| {
+        [before, after].iter().any(|row| {
+            let same_label = row.checkpoints.iter().filter(|point| point.label == label);
+            same_label.count() > 1
+        })
+    };
+    let hour = |point: &CheckpointRow| repeats(&point.label).then_some(point.checkpoint_hours);
+
+    let mut changes = Vec::new();
+    for (position, point_before, point_after) in
+        pair_by_key(&before.checkpoints, &after.checkpoints, |point| {
+            (&point.label, hour(point))
+        })
+    {
+        let mut checkpoint = point_before.label.clone();
+        if let Some(hour) = hour(point_before) {
+            checkpoint += &format!(" @ {hour}h");
+        }
+        if position > 0 {
+            checkpoint += &format!(" #{}", position + 1);
+        }
+        for (_, field_before, field_after) in
+            pair_by_key(&point_before.fields, &point_after.fields, |field| {
+                &field.field
+            })
+        {
+            if field_before.status != field_after.status {
+                changes.push(FieldRatingChange {
+                    scenario_id: before.scenario_id.clone(),
+                    checkpoint: checkpoint.clone(),
+                    field: field_before.field.clone(),
+                    before: field_before.status,
+                    after: field_after.status,
+                    observed_before: field_before.observed,
+                    observed_after: field_after.observed,
+                });
+            }
+        }
+    }
+    changes
 }
 
 // ---------------------------------------------------------------------------
@@ -938,10 +1032,7 @@ fn summarize_fields(fields: &[FieldCheck]) -> String {
     fields
         .iter()
         .map(|field| {
-            let observed = field
-                .observed
-                .map(|value| format!("{value:.3}"))
-                .unwrap_or_else(|| "n/a".to_string());
+            let observed = format_observed(field.observed);
             match (field.envelope_min, field.envelope_max) {
                 (Some(min), Some(max)) if max.is_finite() => {
                     format!(
@@ -963,6 +1054,10 @@ fn summarize_fields(fields: &[FieldCheck]) -> String {
         })
         .collect::<Vec<_>>()
         .join(", ")
+}
+
+fn format_observed(observed: Option<f64>) -> String {
+    observed.map_or_else(|| "n/a".to_string(), |value| format!("{value:.3}"))
 }
 
 fn trim_float(value: f64) -> String {
@@ -1005,6 +1100,140 @@ mod tests {
         assert_eq!(row.status, CheckStatus::Fail);
         assert!(row.artifact_path.is_none());
         assert!(row.artifacts.is_empty());
+    }
+
+    /// VS08 with the shipped week two and week four TAN envelopes.
+    fn vs08_report(week_2_tan: f64) -> CalibrationReport {
+        let checkpoint = |label, day, tan, min, max| {
+            let fields = vec![
+                classify_field_f64("ph", 7.6, 4.5, 8.5),
+                classify_field_f64("tan_mg_n_per_l", tan, min, max),
+            ];
+            CheckpointRow::from_fields(label, day, 0, fields, None)
+        };
+        let row = ScenarioRow::from_checkpoints(
+            "vs08_stocking_density_crash",
+            "Stocking density crash",
+            7308,
+            "default",
+            "shrimp",
+            ValidationConfidence::Medium,
+            ProvenanceStatus::StillHeuristic,
+            vec![
+                checkpoint("week_2", 14, week_2_tan, 3.0, 60.0),
+                checkpoint("week_4", 28, 7.214, 5.0, 100.0),
+            ],
+            "",
+            vec![],
+        );
+        CalibrationReport::from_rows("default", vec![row])
+    }
+
+    #[test]
+    fn comparison_lists_a_rating_change_hidden_by_the_scenario_status() {
+        let (before, after) = (vs08_report(8.999), vs08_report(8.089));
+        assert_eq!(before.scenarios[0].status, CheckStatus::Marginal);
+        assert_eq!(after.scenarios[0].status, CheckStatus::Marginal);
+
+        let comparison = before.compare(&after);
+        assert!(comparison.changes.is_empty());
+        assert_eq!(comparison.field_changes.len(), 1);
+        let text = comparison.render_text_summary();
+        assert!(!text.contains("No status changes."), "{text}");
+        assert!(
+            text.contains(
+                "- vs08_stocking_density_crash week_2 tan_mg_n_per_l: \
+                 pass -> marginal (8.999 -> 8.089)\n"
+            ),
+            "{text}"
+        );
+    }
+
+    #[test]
+    fn comparison_without_rating_changes_says_so() {
+        // The observation moves and its rating does not.
+        let comparison = vs08_report(8.999).compare(&vs08_report(8.9));
+        assert!(comparison.changes.is_empty());
+        assert!(comparison.field_changes.is_empty());
+        let text = comparison.render_text_summary();
+        assert!(text.ends_with("No status changes.\n"), "{text}");
+    }
+
+    #[test]
+    fn comparison_reports_scenario_and_field_changes_together() {
+        let before = vs08_report(8.999);
+        let after = vs08_report(2.0);
+        let text = before.compare(&after).render_text_summary();
+        assert!(
+            text.contains("- vs08_stocking_density_crash: marginal -> fail\n"),
+            "{text}"
+        );
+        assert!(
+            text.contains("week_2 tan_mg_n_per_l: pass -> fail (8.999 -> 2.000)\n"),
+            "{text}"
+        );
+        assert!(!text.contains("No status changes."), "{text}");
+    }
+
+    /// One scenario whose checkpoints share a label, from `(day, tan)` pairs.
+    fn sampled_report(samples: &[(u32, f64)]) -> CalibrationReport {
+        let mut report = vs08_report(8.999);
+        report.scenarios[0].checkpoints = samples
+            .iter()
+            .map(|&(day, tan)| {
+                let fields = vec![classify_field_f64("tan_mg_n_per_l", tan, 3.0, 60.0)];
+                CheckpointRow::from_fields("sample", day, 0, fields, None)
+            })
+            .collect();
+        report
+    }
+
+    #[test]
+    fn report_with_repeated_names_does_not_differ_from_itself() {
+        // Two hours, then two checkpoints within the second hour.
+        let mut report = sampled_report(&[(1, 20.0), (2, 2.0), (2, 20.0)]);
+        let failing = report.scenarios[0].checkpoints[1].fields[0].clone();
+        report.scenarios[0].checkpoints[0].fields.push(failing);
+        let mut rerun = sampled_report(&[(1, 2.0)]).scenarios.remove(0);
+        rerun.status = CheckStatus::Fail;
+        report.scenarios.push(rerun);
+
+        let comparison = report.compare(&report);
+        assert!(comparison.changes.is_empty());
+        assert!(comparison.field_changes.is_empty(), "{comparison:?}");
+        let text = comparison.render_text_summary();
+        assert!(text.ends_with("No status changes.\n"), "{text}");
+    }
+
+    #[test]
+    fn comparison_names_the_repeated_checkpoint_that_changed() {
+        let before = sampled_report(&[(1, 20.0), (2, 20.0), (2, 30.0)]);
+        let line = |checkpoint: &str, observed: &str| {
+            format!(
+                "Checkpoint rating changes:\n- vs08_stocking_density_crash {checkpoint} \
+                 tan_mg_n_per_l: pass -> fail ({observed} -> 2.000)\n"
+            )
+        };
+        for (after, expected) in [
+            (
+                sampled_report(&[(1, 20.0), (2, 2.0), (2, 30.0)]),
+                line("sample @ 48h", "20.000"),
+            ),
+            (
+                sampled_report(&[(1, 20.0), (2, 20.0), (2, 2.0)]),
+                line("sample @ 48h #2", "30.000"),
+            ),
+            // A missing first checkpoint does not shift the later ones.
+            (
+                sampled_report(&[(2, 2.0), (2, 30.0)]),
+                line("sample @ 48h", "20.000"),
+            ),
+        ] {
+            let comparison = before.compare(&after);
+            assert_eq!(comparison.field_changes.len(), 1, "{comparison:?}");
+            let text = comparison.render_text_summary();
+            assert!(text.ends_with(&expected), "{text}");
+        }
     }
 
     #[test]

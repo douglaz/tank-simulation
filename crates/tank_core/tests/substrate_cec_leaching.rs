@@ -2,8 +2,9 @@ use tank_core::systems::{
     chemistry::resolve_carbonate_state, substrate::step_substrate_cec_exchange,
 };
 use tank_core::{
-    Engine, PlayerAction, SaveFile, SimError, SimSeed, SimulationEngine, SourceWaterProfile,
-    SubstrateKind, SubstrateLayerState, TankState, MG_N_PER_MEQ_AMMONIA,
+    Engine, PlayerAction, SaveFile, SimError, SimSeed, SimTracer, SimulationEngine,
+    SourceWaterProfile, SubstrateKind, SubstrateLayerState, SystemTraceEntry, TankState, Verbosity,
+    MG_N_PER_MEQ_AMMONIA,
 };
 
 fn charge_balance_meq(state: &TankState) -> f64 {
@@ -405,6 +406,52 @@ fn fresh_active_planted_leaches_finite_ammonia_with_exact_mass_and_charge_conser
         (charge_balance_meq(active.full_state()) - initial_charge).abs() < 1e-9,
         "charge balance must stay conserved at day 44"
     );
+    Ok(())
+}
+
+#[test]
+fn cec_trace_pairs_water_and_substrate_ammonium_deltas() -> Result<(), SimError> {
+    const POOL: &str = "substrate.exchangeable_ammonium_mg_n";
+    assert!(SystemTraceEntry::tracks_pool(POOL));
+    // Fresh aquasoil leaches. A loaded water column fills nearly bare sites.
+    for (lower_mg_n, upper_mg_n, water_mg_n, leaches) in
+        [(30.0, 10.0, 0.0, true), (0.5, 0.25, 40.0, false)]
+    {
+        let mut state =
+            abiotic_substrate_tank(SimSeed(9212), SubstrateKind::ActivePlanted, 0.9, lower_mg_n);
+        let mut upper = state.substrate_layers[0].clone();
+        upper.exchangeable_ammonia_mg_n_total = upper_mg_n;
+        state.substrate_layers.push(upper);
+        state.water.ammonia_total_mg_n_total = water_mg_n;
+
+        let mut engine = Engine::from_parts(state, vec![]);
+        engine.enable_tracing(SimTracer::new(Verbosity::Detail));
+        engine.step_hours(1)?;
+
+        let tick = &engine.tracer().expect("tracer enabled").ticks()[0];
+        let stage = tick
+            .system("system:substrate_cec_exchange")
+            .expect("CEC stage recorded");
+        let substrate = stage.pool_delta(POOL).expect("substrate pool changed");
+        let water = stage
+            .pool_delta("water.ammonia_mg_n")
+            .expect("water TAN changed");
+        assert_eq!(substrate.before, lower_mg_n + upper_mg_n);
+        let after: f64 = engine
+            .full_state()
+            .substrate_layers
+            .iter()
+            .map(|layer| layer.exchangeable_ammonia_mg_n_total)
+            .sum();
+        assert_eq!(substrate.after, after);
+        assert_eq!(water.delta > 0.0, leaches, "{water:?}");
+        assert_eq!(substrate.delta < 0.0, leaches, "{substrate:?}");
+        assert!(water.delta.abs() > 1e-3, "{water:?}");
+        assert!(
+            (water.delta + substrate.delta).abs() < 1e-12,
+            "{water:?} {substrate:?}"
+        );
+    }
     Ok(())
 }
 

@@ -301,7 +301,7 @@ fraction of 0.4 (100 mg N/g/h). No new parameter enters saves.
 
 ## M9 deferred biological mechanisms
 
-All 12 parameters added in Stage M9 carry explicit `[param_meta.*]` blocks in
+All 13 parameters added in Stage M9 carry explicit `[param_meta.*]` blocks in
 their TOML presets (`process/default.toml`, `shrimp/neocaridina_davidi.toml`,
 and `substrate/active_planted.toml`). Mechanisms and timescales are anchored in
 primary literature (see [REALISM_M9.md](REALISM_M9.md)); all scalar

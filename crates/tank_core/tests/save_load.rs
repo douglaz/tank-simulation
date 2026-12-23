@@ -1398,6 +1398,79 @@ fn decomposer_setter_preserves_the_smallest_stock_and_clears_it() {
     }
 }
 
+fn assert_decomposer_units(microbe: &MicrobeState, units: u64) {
+    let pools = &microbe.decomposer_by_habitat;
+    assert_eq!(microbe.decomposer_biomass_g.to_bits(), units, "{pools:?}");
+    assert_eq!(pools.values().sum::<f64>().to_bits(), units, "{pools:?}");
+    assert!(
+        pools
+            .values()
+            .all(|share| share.is_finite() && *share >= 0.0),
+        "{pools:?}"
+    );
+}
+
+#[test]
+fn decomposer_setter_allocates_exact_subnormal_totals() {
+    // Totals in units of the smallest positive number, with the sum of five
+    // equal shares when each is rounded on its own.
+    for (units, rounded_sum) in [(3, 5), (8, 10), (2, 0), (7, 5), (12, 10)] {
+        let total = f64::from_bits(units);
+        let mut m = MicrobeState::default();
+        assert_eq!(m.decomposer_by_habitat.len(), 5);
+        assert_eq!((total / 5.0).to_bits() * 5, rounded_sum);
+        m.set_decomposer_total(0.0);
+        m.set_decomposer_total(total);
+        assert_decomposer_units(&m, units);
+    }
+    // Scale ordinary pools down to subnormal stocks, up to the largest one.
+    for units in (1..=64).chain([1 << 51, f64::MIN_POSITIVE.to_bits() - 1]) {
+        let mut m = MicrobeState::default();
+        m.set_decomposer_total(f64::from_bits(units));
+        assert_decomposer_units(&m, units);
+    }
+}
+
+#[test]
+fn save_load_keeps_exact_subnormal_decomposer_totals() -> Result<(), SimError> {
+    // Loading drops the disabled filter's pool and rescales the other two.
+    // Units of the smallest positive number: stored pools on glass, plants
+    // and filter, with the sum of the two rescaled and rounded shares.
+    for (pools, rounded_sum) in [
+        ([1, 1, 1], 4),
+        ([1, 1, 5], 8),
+        ([1, 1, 3], 4),
+        ([1, 2, 2], 5),
+    ] {
+        let units: u64 = pools.iter().sum();
+        let total = f64::from_bits(units);
+        let retained = f64::from_bits(pools[0] + pools[1]);
+        let rescaled = |pool| (f64::from_bits(pool) * (total / retained)).to_bits();
+        assert_eq!(rescaled(pools[0]) + rescaled(pools[1]), rounded_sum);
+
+        let mut state = TankState::seeded_example(SimSeed(42));
+        state.hardware.filter.enabled = false;
+        state.microbe.decomposer_biomass_g = total;
+        state.microbe.decomposer_by_habitat = BTreeMap::from([
+            (HabitatKind::GlassHardscape, f64::from_bits(pools[0])),
+            (HabitatKind::PlantSurfaces, f64::from_bits(pools[1])),
+            (HabitatKind::FilterMedia, f64::from_bits(pools[2])),
+        ]);
+        let save = SaveFile::new(state, vec![]);
+        for loaded in [
+            SaveFile::load_engine_json(&save.to_json()?)?,
+            save.into_engine()?,
+        ] {
+            let microbe = &loaded.full_state().microbe;
+            assert!(!microbe
+                .decomposer_by_habitat
+                .contains_key(&HabitatKind::FilterMedia));
+            assert_decomposer_units(microbe, units);
+        }
+    }
+    Ok(())
+}
+
 #[test]
 fn save_load_keeps_decomposers_when_all_habitat_weights_are_tiny() -> Result<(), SimError> {
     let mut state = TankState::new(SimSeed(42));
