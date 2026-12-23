@@ -311,10 +311,10 @@ coefficients below are explicitly marked `heuristic`.
 |---|---:|---|---|---|---|
 | `plant_bicarbonate_efficiency_fast_stem` | 0.25 | fraction | `[0, 1]` | heuristic | Iversen et al. (2019), *Science* 366:878–881; Maberly & Madsen (2002) |
 | `plant_bicarbonate_efficiency_root_rosette` | 0.04 | fraction | `[0, 1]` | heuristic | Iversen et al. (2019), *Science* 366:878–881; Maberly & Madsen (2002) |
-| `osmotic_acclimation_tau_days` | 4.0 | days | `[0.25, 30]` | heuristic | Freire, Onken & McNamara (2008); Augusto et al. (2007) |
-| `osmotic_shock_gh_scale_d` | 2.5 | °dGH | `[0.1, 20]` | heuristic | Prati et al. (2026); Freire et al. (2008) |
-| `osmotic_shock_kh_scale_d` | 2.0 | °dKH | `[0.1, 20]` | heuristic | Prati et al. (2026); Freire et al. (2008) |
-| `osmotic_shock_tds_scale_mg_per_l` | 120.0 | mg/L | `[10, 2000]` | heuristic | Prati et al. (2026); Freire et al. (2008) |
+| `osmotic_acclimation_tau_days` | 4.0 | days | `[0.1, 365]` | heuristic | Freire, Onken & McNamara (2008); Augusto et al. (2007) |
+| `osmotic_shock_gh_scale_d` | 2.5 | °dGH | `[0.01, 100]` | heuristic | Prati et al. (2026); Freire et al. (2008) |
+| `osmotic_shock_kh_scale_d` | 2.0 | °dKH | `[0.01, 100]` | heuristic | Prati et al. (2026); Freire et al. (2008) |
+| `osmotic_shock_tds_scale_mg_per_l` | 120.0 | mg/L | `[1, 10000]` | heuristic | Prati et al. (2026); Freire et al. (2008) |
 | `osmotic_shock_deadband` | 0.15 | fraction | `[0, 0.95]` | heuristic | Acute osmotic deadband heuristic |
 | `osmotic_stress_response_scale` | 0.8 | 1/day | `[0, 10]` | heuristic | Acute osmotic stress-to-condition coupling |
 | `osmotic_molt_risk_weight` | 0.6 | multiplier | `[0, 1]` | heuristic | Acute osmotic shock-to-molt-failure coupling |

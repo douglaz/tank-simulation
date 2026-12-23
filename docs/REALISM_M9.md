@@ -83,9 +83,9 @@ stress accumulator (`hourly_osmotic_stress_accum`), and the instantaneous
    acclimated state with hybrid denominators
    `max(scale, 0.40 × acclimated)` so small absolute shifts do not blow up in
    very soft water while percentage dilution governs in very hard water:
-   - `osmotic_shock_gh_scale_d = 2.5 °dGH` (heuristic, `[0.1, 20.0]`)
-   - `osmotic_shock_kh_scale_d = 2.0 °dKH` (heuristic, `[0.1, 20.0]`)
-   - `osmotic_shock_tds_scale_mg_per_l = 120.0 mg/L` (heuristic, `[10.0, 2000.0]`)
+   - `osmotic_shock_gh_scale_d = 2.5 °dGH` (heuristic, `[0.01, 100.0]`)
+   - `osmotic_shock_kh_scale_d = 2.0 °dKH` (heuristic, `[0.01, 100.0]`)
+   - `osmotic_shock_tds_scale_mg_per_l = 120.0 mg/L` (heuristic, `[1.0, 10000.0]`)
    - `osmotic_shock_deadband = 0.15` (heuristic, `[0.0, 0.95]`)
 3. Excess mismatch above the deadband drives `osmotic_stress_index ∈ [0, 1]`,
    accumulates hourly stress via `osmotic_stress_response_scale = 0.8`
@@ -94,7 +94,7 @@ stress accumulator (`hourly_osmotic_stress_accum`), and the instantaneous
    (heuristic, `[0.0, 1.0]`), and contributes to stress mortality.
 4. Acclimation baselines relax exponentially toward current water using the
    exact hourly factor `1 − exp(−1 / (24 × tau_days))` with
-   `osmotic_acclimation_tau_days = 4.0 days` (heuristic, `[0.25, 30.0]`).
+   `osmotic_acclimation_tau_days = 4.0 days` (heuristic, `[0.1, 365.0]`).
 
 This pathway is distinct from both steady-state GH/KH suitability (an abrupt
 50% remineralization from `soft_acidic` into the optimal GH 5–10 band still

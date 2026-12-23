@@ -166,12 +166,13 @@ physical checks after scaling and substrate displacement.
 | `substrate_cec_exchange_rate_per_hour` | 1/h | 0–0.5 | Heuristic, aquasoil CEC ammonium exchange timescale |
 | `substrate_cec_nh4_partition_l_per_l` | L/L | 0–50 | Heuristic, Rosenfeld 1979 & Okamura & Wada 1984 |
 | `substrate_cec_max_mg_n_per_l` | mg N/L | 0–5000 | Heuristic, Okamura & Wada 1984 |
-| `osmotic_acclimation_tau_days` | Days | 0.25–30 | Heuristic, Freire et al. 2008 & Augusto et al. 2007 |
-| `osmotic_shock_gh_scale_d` | °dGH | 0.1–20 | Heuristic, Prati et al. 2026 & Freire et al. 2008 |
-| `osmotic_shock_kh_scale_d` | °dKH | 0.1–20 | Heuristic, Prati et al. 2026 & Freire et al. 2008 |
-| `osmotic_shock_tds_scale_mg_per_l` | mg/L | 10–2000 | Heuristic, Prati et al. 2026 & Freire et al. 2008 |
+| `osmotic_acclimation_tau_days` | Days | 0.1–365 | Heuristic, Freire et al. 2008 & Augusto et al. 2007 |
+| `osmotic_shock_gh_scale_d` | °dGH | 0.01–100 | Heuristic, Prati et al. 2026 & Freire et al. 2008 |
+| `osmotic_shock_kh_scale_d` | °dKH | 0.01–100 | Heuristic, Prati et al. 2026 & Freire et al. 2008 |
+| `osmotic_shock_tds_scale_mg_per_l` | mg/L | 1–10,000 | Heuristic, Prati et al. 2026 & Freire et al. 2008 |
+| `osmotic_shock_deadband` | Fraction | 0–0.95 | Heuristic, ionic mismatch threshold |
 | `osmotic_stress_response_scale` | 1/day | 0–10 | Heuristic, acute osmotic stress response |
-| `osmotic_molt_risk_weight` | Multiplier | 0–5 | Heuristic, acute osmotic molt-failure weight |
+| `osmotic_molt_risk_weight` | Multiplier | 0–1 | Heuristic, acute osmotic molt-failure weight |
 | `algae_max_growth_rate_per_day` | 1/day | 0.1–0.5 | Reynolds 2006 and Eppley 1972 |
 | `periphyton_max_growth_rate_per_day` | 1/day | 0.08–0.30 | Heuristic, Borchardt 1996 and Stevenson et al. 1996 |
 | `shrimp_base_mortality_per_day` | 1/day | 0–1 | Default process mortality heuristic |
