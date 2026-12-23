@@ -74,12 +74,13 @@ impl Drawing {
         let size = drawing_size(ui, &scene, ui.available_width());
         if ui.available_width() >= size.x + SIDE_TEXT {
             ui.horizontal_top(|ui| {
-                self.paint(ui, &scene, size);
+                let rect = ui.allocate_exact_size(size, egui::Sense::hover()).0;
                 ui.vertical(|ui| {
                     self.controls(ui, &description);
                     caption(ui, &scene);
                     ui.weak(&description);
                 });
+                self.paint_at(ui, &scene, rect);
             });
         } else {
             self.controls(ui, &description);
@@ -150,6 +151,10 @@ impl Drawing {
 
     fn paint(&mut self, ui: &mut Ui, scene: &Scene, size: egui::Vec2) {
         let (rect, _) = ui.allocate_exact_size(size, egui::Sense::hover());
+        self.paint_at(ui, scene, rect);
+    }
+
+    fn paint_at(&mut self, ui: &Ui, scene: &Scene, rect: egui::Rect) {
         if !ui.is_rect_visible(rect) {
             return;
         }

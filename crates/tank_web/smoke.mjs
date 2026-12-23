@@ -181,12 +181,62 @@ function woodRegions(png) {
 function drawingPixels(lines, label) {
     const boxes = woodRegions(lines.png);
     assert.equal(boxes.length, 1, `${label}: expected one tank drawing`);
-    const [box] = boxes;
+    return cropDrawing(lines.png, boxes[0]);
+}
+
+function cropDrawing(png, box) {
     const { status, stdout } = spawnSync("magick", [
         "png:-", "-crop", `${box.width}x${box.height}+${box.x}+${box.y}`, "+repage", "-depth", "8", "rgb:-",
-    ], { input: lines.png, timeout: 5000, maxBuffer: 1 << 26 });
+    ], { input: png, timeout: 5000, maxBuffer: 1 << 26 });
     assert.equal(status, 0);
     return { box, pixels: stdout };
+}
+
+function clockOf(lines) {
+    for (const line of lines) {
+        const text = line.map((word) => word.text).join(" ");
+        const match = text.match(/\bDay\s*(\d+)(?:\s*[·•.:-]\s*|\s+)([01]\d|2[0-3])\s*:\s*00\b/i);
+        if (match) return `${match[1]}:${match[2]}`;
+    }
+}
+
+function checkClockParsing() {
+    const fromText = (...lines) => clockOf(lines.map((line) => line.split(" ").map((text) => ({ text }))));
+    assert.equal(fromText("Day 12 · 01: 00"), "12:01");
+    assert.equal(fromText("Tank Simulation Day3-01:00 seed 42"), "3:01");
+    assert.equal(fromText("Day 12", "Temperature 01:00"), undefined);
+    assert.equal(fromText("Day 12 · 24:00", "Day 12 · 14:01"), undefined);
+}
+
+// Capture two frames at the same simulated hour to isolate ambient motion.
+async function sameClockPair({ page, scale }, label, waitMs) {
+    const { result: canvasTop } = await page("Runtime.evaluate", {
+        expression: 'document.getElementById("tank-canvas").getBoundingClientRect().top',
+        returnByValue: true,
+    });
+    const capture = async () => Buffer.from((await page("Page.captureScreenshot", {
+        optimizeForSpeed: true,
+    })).data, "base64");
+    const clock = (png) => clockOf(visibleText(png).filter(([word]) => word.y >= canvasTop.value * scale));
+    const attempted = [];
+    for (let attempt = 0; attempt < 12; attempt++) {
+        assert.deepEqual(errors, [], `${label}: browser errors`);
+        const started = Date.now();
+        const a = await capture();
+        const rest = waitMs - (Date.now() - started);
+        if (rest > 0) await delay(rest);
+        const b = await capture();
+        const hour = clock(a);
+        const later = clock(b);
+        attempted.push([hour, later]);
+        if (hour && hour === later) {
+            await writeFile(join(screenshots, `${label}-a.png`), a);
+            await writeFile(join(screenshots, `${label}-b.png`), b);
+            return { clock: hour, a, b };
+        }
+        await delay(150);
+    }
+    assert.fail(`${label}: could not capture two frames at the same simulated hour: ${JSON.stringify(attempted)}`);
 }
 
 // How many bytes differ between two drawings of the same size.
@@ -599,48 +649,19 @@ async function drawing(width, height) {
         return screenshot(`view-${tag}`, ["Describe tank", "Reduce motion"]);
     }
 
-    function clockOf(lines) {
-        const text = lines.flat().map((word) => word.text).join(" ");
-        const match = text.match(/Day\s*(\d+)\D*(\d{2}):?00/i);
-        return match && `${match[1]}:${match[2]}`;
-    }
-
-    // Capture two frames `waitMs` apart at the same simulated hour so any pixel
-    // delta comes solely from ambient animation rather than a simulation tick.
-    async function sameClockPair(label, waitMs = 200) {
-        const { result: canvasTop } = await page("Runtime.evaluate", {
-            expression: 'document.getElementById("tank-canvas").getBoundingClientRect().top',
-            returnByValue: true,
-        });
-        for (let attempt = 0; attempt < 12; attempt++) {
-            assert.deepEqual(errors, [], `${size} ${label}: browser errors`);
-            const started = Date.now();
-            const first = Buffer.from((await page("Page.captureScreenshot", { optimizeForSpeed: true })).data, "base64");
-            const rest = waitMs - (Date.now() - started);
-            if (rest > 0) await delay(rest);
-            const second = Buffer.from((await page("Page.captureScreenshot", { optimizeForSpeed: true })).data, "base64");
-            const firstLines = visibleText(first).filter(([word]) => word.y >= canvasTop.value * p.scale);
-            const secondLines = visibleText(second).filter(([word]) => word.y >= canvasTop.value * p.scale);
-            const t1 = clockOf(firstLines);
-            const t2 = clockOf(secondLines);
-            if (t1 && t1 === t2) {
-                await writeFile(join(screenshots, `${size}-drawing-${label}-a.png`), first);
-                await writeFile(join(screenshots, `${size}-drawing-${label}-b.png`), second);
-                return {
-                    clock: t1,
-                    a: drawingPixels({ png: first }, `${size} ${label} a`),
-                    b: drawingPixels({ png: second }, `${size} ${label} b`),
-                };
-            }
-            await delay(150);
-        }
-        assert.fail(`${size} ${label}: could not capture two frames at the same simulated hour`);
+    async function drawingPair(label, waitMs) {
+        const pair = await sameClockPair(p, `${size}-drawing-${label}`, waitMs);
+        return {
+            clock: pair.clock,
+            a: drawingPixels({ png: pair.a }, `${size} ${label} a`),
+            b: drawingPixels({ png: pair.b }, `${size} ${label} b`),
+        };
     }
 
     // Playing with Reduce motion still ticked advances simulation time without
     // animating ambient motion between simulated ticks.
     lines = await togglePlayback("reduced-play", "Play", "Pause");
-    const reducedPlay = await sameClockPair("reduced-playing", 300);
+    const reducedPlay = await drawingPair("reduced-playing", 300);
     assert.notEqual(reducedPlay.clock, "1:01", `${size}: simulation did not advance on Play`);
     assert.equal(difference(reducedPlay.a, reducedPlay.b, size), 0,
         `${size}: ambient motion ran while playing with reduced motion`);
@@ -659,7 +680,7 @@ async function drawing(width, height) {
 
     // Clicking Play with Reduce motion unticked animates the drawing.
     lines = await togglePlayback("play", "Play", "Pause");
-    const playing = await sameClockPair("playing", 200);
+    const playing = await drawingPair("playing", 200);
     assert(difference(playing.a, playing.b, size) > 0,
         `${size}: the drawing did not animate while playing`);
 
@@ -819,7 +840,34 @@ async function comparison(width, height) {
     assert.deepEqual(csv.slice(-2).map((row) => row.split(",").slice(0, 3).join()), ["744,31,A", "744,31,B"]);
 
     await click(lines, "+1 day");
-    await load(await controls("advanced", ["Day 32 00:00", "Load JSON"]), join(downloads, "tank-comparison.json"));
+    lines = await controls("advanced", ["Day 32 00:00", "Load JSON"]);
+    if (!mobile) {
+        await click(lines, "Overview");
+        await click(await controls("motion-speed", ["1 day/s", "Reduce motion"]), "1 day/s");
+        await click(await screenshot("motion-speed-menu", ["1 hour/s"]), "1 hour/s");
+        await click(await controls("motion-play", ["Play", "1 hour/s"]), "Play");
+        await controls("motion-playing", ["Pause"]);
+
+        for (const playing of [true, false]) {
+            if (!playing) {
+                await click(await controls("motion-pause", ["Pause"]), "Pause");
+                await controls("motion-paused", ["Paused"]);
+            }
+            const label = `${size}-compare-${playing ? "playing" : "paused"}`;
+            const pair = await sameClockPair(p, label, 300);
+            const [a, b] = [pair.a, pair.b].map((png) => {
+                const boxes = woodRegions(png);
+                assert(complete(boxes), `${label}: expected two complete drawings`);
+                return boxes.map((box) => cropDrawing(png, box));
+            });
+            for (const [index, side] of ["A", "B"].entries()) {
+                const changed = difference(a[index], b[index], `${label} side ${side}`);
+                assert.equal(changed > 0, playing, `${label}: unexpected motion on side ${side}`);
+            }
+        }
+        lines = await controls("motion-tested", ["Load JSON"]);
+    }
+    await load(lines, join(downloads, "tank-comparison.json"));
     await screenshot("loaded", ["Comparison loaded", "Day 31 00:00"], -1);
     await click(await controls("keep", ["Keep B"]), "Keep B");
     lines = await controls("kept", ["Kept B", "Compare from here", "Download JSON"]);
@@ -872,6 +920,7 @@ async function measure(compare) {
 }
 
 try {
+    checkClockParsing();
     workspace = await mkdtemp(join(screenshots, ".browser-"));
     server.listen(0, "127.0.0.1");
     await once(server, "listening", { signal: stop.signal });
