@@ -140,3 +140,110 @@ volumes alongside the first appearance of guild activity and report
 numeric detection limits. The present data cannot distinguish a small
 inoculum from a delay in colonization or infer the plant sink from the
 fish count.
+
+## Joint recalibration
+
+[Buffered CO₂ exchange](REALISM_M11.md) keeps more CO₂ in the water,
+lowers pH and speeds up nitrifier growth. The start-up rates were set
+against the older exchange step, so the two changes have to be judged
+together. The [frozen protocol](experiments/nitrogen-startup-evaluation.md#2026-12-23-joint-recalibration-protocol)
+fixes the grid, filters, selection rule and held-out test.
+
+| Parameter | Grid | Basis |
+|---|---|---|
+| AOB yield, g/mg N | 0.00012, 0.00014, 0.00016, 0.00018 | Blackburne et al. [4] measured 0.14 ± 0.02 g VSS/g N in an enriched *Nitrosomonas* culture. The grid takes that mean and one standard deviation either side, plus the current heuristic value, which lies above them. |
+| AOB maximum, mg N/g/h | 200, 250, 300 | Existing heuristic working range. |
+| NOB yield, g/mg N | 0.00011, 0.00015, 0.00019 | 0.15 ± 0.04 g VSS/g nitrite-N in an enriched *Nitrospira* culture [5]. |
+| NOB maximum, mg N/g/h | 56, 70, 84 | Existing heuristic working range. *Nitrospira* maxima of 18–48 µmol nitrite/mg protein/h [3] are 252–672 mg N per g of protein per hour. |
+| NOB nitrite K, mg N/L | 0.2, 0.35, 0.5 | As in the first grid. *Nitrospira* means are 0.126–0.378 [3]. |
+
+The same study [4] gives a maximum AOB growth rate of 0.54 ± 0.09 per day.
+The current rates give 1.08 per day before decay and environmental limits,
+and the grid spans 0.58–1.30.
+
+Three quantities stay out of the grid. The starting inoculum is not
+measured, and in exponential growth a different inoculum looks the same as a
+delay, so it cannot be separated from the growth rate here. The comammox
+fraction keeps its value because that guild grows too slowly to shape the
+first weeks. No lag timer is added.
+
+### Result: no admissible rates
+
+**The stock rates and the capped Euler exchange stay.** No grid point passes
+routine care with buffered exchange, so none was selected and aquarium 3 was not
+run. Lower scores are better.
+
+| AOB maximum | AOB yield | Keep all ratings, VS08 passes 41 seeds | Best score | VS08 week two TAN | Nano daily pH swing |
+|---:|---:|---:|---:|---:|---:|
+| 200 | 0.00012 | 20 of 27 | 0.55738 | 17.45–17.65 | 1.215–1.217 |
+| 200 | 0.00014 | 20 of 27 | 0.55420 | 17.28–17.48 | 1.220–1.229 |
+| 200 | 0.00016 | 20 of 27 | 0.54451 | 16.92–17.13 | 1.229–1.231 |
+| 200 | 0.00018 | 20 of 27 | 0.52804 | 16.16–16.36 | 1.230–1.232 |
+| 250 | 0.00012 | 21 of 27 | 0.49918 | 17.01–17.22 | 1.228–1.229 |
+| 250 | 0.00014 | 21 of 27 | 0.47722 | 16.10–16.31 | 1.229–1.231 |
+| 250 | 0.00016 | 21 of 27 | 0.44907 | 13.78–13.97 | 1.225–1.232 |
+| 250 | 0.00018 | 0 of 27 | 0.42240 | 7.99–8.15 | 1.227–1.229 |
+| 300 | 0.00012 | 22 of 27 | 0.42361 | 15.43–15.63 | 1.223–1.232 |
+| **300** | **0.00014** | **22 of 27** | **0.39198** | **10.95–11.12** | **1.225–1.228** |
+| 300 | 0.00016 | 0 of 27 | 0.36068 | 0.64–0.70 | 1.227–1.230 |
+| 300 | 0.00018 | 0 of 27 | 0.32478 | 0.11–0.14 | 1.229–1.231 |
+
+The score is the mean over aquaria 1 and 2 and comes from the best of the
+counted NOB settings, or of all 27 where none counts. The ranges cover all 27
+settings, and for TAN all 41 seeds. The pass edge for TAN is 8.7 mg N/L and the
+routine-care limit on the swing is 1.2. The best score and the lowest swing in
+a row can belong to different points, so this table is an overview, not the
+[frontier](#pareto-frontier).
+
+- **Aquaria 1 and 2 pull against VS08.** They favor fast ammonia oxidation, and
+  the two fastest settings collapse TAN before week two. A higher AOB maximum
+  with the measured, lower yield meets both. The best counted point scores
+  0.39198 against 0.43275 for the stock engine, with an NOB maximum of 70 mg N/g/h,
+  an NOB yield of 0.00015 g/mg N and a nitrite K of 0.35 mg N/L.
+- **Changing nitrifier rates never brings the pH swing below 1.2.** The swing
+  varies by 0.017 over the whole grid (1.215–1.232), with the shift above 1.2
+  driven by the exchange. See the
+  [CO₂ study](REALISM_M11.md#joint-refit-with-the-start-up-rates).
+- **Other care limits also bind.** Of the 187 points, 82 keep alive the colony
+  that is stocked early with heavy feeding, which routine care expects to die.
+  The other 105 fail only on the pH swing. The best counted point is one of them.
+
+### Pareto frontier
+
+Of the 187 points that pass filters 1 and 2, these nine are nondominated: none of
+the 187 matches or beats one of them on both score and swing and is strictly
+lower on at least one. Unrounded values decide. Each row is one grid point with
+its own score, TAN and swing.
+
+| `aob_vmax` | `aob_yield` | `nob_vmax` | `nob_yield` | `nob_k_nitrite` | Aquaria 1–2 score | VS08 week two TAN, mg N/L (41 seeds) | Stocked nano daily pH swing |
+|---:|---:|---:|---:|---:|---:|---:|---:|
+| 300 | 0.00014 | 70 | 0.00015 | 0.35 | 0.39198 | 11.05 (10.95–11.12) | 1.22634 |
+| 300 | 0.00014 | 56 | 0.00015 | 0.2 | 0.39307 | 11.05 (10.95–11.12) | 1.22630 |
+| 300 | 0.00014 | 70 | 0.00019 | 0.35 | 0.39416 | 11.05 (10.95–11.12) | 1.22601 |
+| 300 | 0.00014 | 84 | 0.00019 | 0.5 | 0.39519 | 11.05 (10.95–11.12) | 1.22598 |
+| 300 | 0.00014 | 70 | 0.00019 | 0.5 | 0.39628 | 11.05 (10.95–11.12) | 1.22568 |
+| 300 | 0.00014 | 56 | 0.00019 | 0.35 | 0.39633 | 11.05 (10.95–11.12) | 1.22549 |
+| 300 | 0.00014 | 56 | 0.00019 | 0.5 | 0.40130 | 11.05 (10.95–11.12) | 1.22514 |
+| 300 | 0.00012 | 56 | 0.00019 | 0.5 | 0.42361 | 15.55 (15.43–15.63) | 1.22326 |
+| 200 | 0.00012 | 56 | 0.00019 | 0.5 | 0.55738 | 17.56 (17.45–17.65) | 1.21512 |
+
+Maximum rates are in mg N/g/h, yields in g/mg N and the nitrite K in mg N/L. TAN
+is the calibration seed 7308, then the range over seeds 7308–7348. The swing is
+the largest over 180 days and seeds 42, 7 and 1001.
+
+- **Trading score for swing gains little.** From the first row to the last the
+  swing falls only from 1.226 to 1.215, still above 1.2, while the score rises
+  from 0.39198 to 0.55738.
+- **Six of the nine fail routine care only on the swing.** The third, fourth and
+  fifth rows also keep the early-stocked colony alive.
+- **The AOB maximum is not bounded from above.** The best point has the highest
+  value in the grid.
+
+4. R. Blackburne, V. M. Vadivelu, Z. Yuan and J. Keller (2007).
+   [Determination of growth rate and yield of nitrifying bacteria by
+   measuring carbon dioxide uptake rate](https://doi.org/10.2175/106143007X212139).
+   *Water Environment Research* 79, 2437–2445.
+5. R. Blackburne, V. M. Vadivelu, Z. Yuan and J. Keller (2007).
+   [Kinetic characterisation of an enriched Nitrospira culture with
+   comparison to Nitrobacter](https://doi.org/10.1016/j.watres.2007.01.043).
+   *Water Research* 41, 3033–3042.

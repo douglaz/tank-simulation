@@ -4,7 +4,7 @@
 use tank_core::{
     systems::chemistry::{
         co2_sat_mg_c_per_l, compute_co2_kla, resolve_carbonate_state, solve_carbonate_equilibrium,
-        step_hourly_chemistry_with_budget,
+        step_hourly_chemistry_with_budget, CARBONATE_PH_MAX,
     },
     SimSeed, TankState,
 };
@@ -44,6 +44,16 @@ const QUADRATURE_TRANSFERS: [(f64, f64, f64, f64, f64); 3] = [
 ];
 const METABOLIC_SOURCE: f64 = 0.2;
 
+/// The same columns for water that starts at the pH 9 limit. The first two rows
+/// stay there, where the equation is linear in DIC. The last two leave it during
+/// the hour and continue with the quadrature.
+const LIMITED_TRANSFERS: [(f64, f64, f64, f64, f64); 4] = [
+    (4.0, 40.0, 1.0, 0.081_611_875_131, 0.081_398_075_662),
+    (4.0, 45.0, 5.0, 0.353_115_950_114, 0.352_049_994_697),
+    (4.0, 46.0, 5.0, 0.308_922_169_676, 0.279_093_348_888),
+    (0.5, 5.7, 2.0, 0.286_206_031_084, 0.223_307_688_416),
+];
+
 /// Tank with only gas exchange acting on DIC, at an exact CO₂ `kLa`.
 fn exchange_state(alkalinity: f64, dic: f64, k_la: f64) -> TankState {
     let mut state = TankState::new(SimSeed(1));
@@ -62,8 +72,18 @@ fn exchange_state(alkalinity: f64, dic: f64, k_la: f64) -> TankState {
     state
 }
 
+/// Molecular CO₂ (mg C/L) as a share of tracked DIC. Below pH 9 the solved
+/// species add up to DIC. At the pH 9 limit the solver projects them from
+/// alkalinity instead, which is more carbon than the water holds, so only
+/// their proportions apply. The two forms meet where the limit starts.
+/// Water without DIC holds no CO₂, and without alkalinity it has no species
+/// to take proportions of.
 fn molecular_co2(dic: f64, alkalinity: f64) -> f64 {
-    solve_carbonate_equilibrium(dic, alkalinity, TEMPERATURE_C, 1.0).co2_aq_mmol_per_l * 12.0
+    if dic <= 0.0 {
+        return 0.0;
+    }
+    let eq = solve_carbonate_equilibrium(dic, alkalinity, TEMPERATURE_C, 1.0);
+    dic * eq.co2_aq_mmol_per_l / (eq.co2_aq_mmol_per_l + eq.hco3_mmol_per_l + eq.co3_mmol_per_l)
 }
 
 /// Integrate dDIC/dt = kLa (Csat − CO₂(DIC, Alk)) + metabolic for one hour
@@ -139,6 +159,60 @@ fn reference_matches_independent_quadrature() {
             (0.1..0.9).contains(&vented),
             "{label}: vented share {vented}"
         );
+    }
+}
+
+#[test]
+fn reference_uses_tracked_carbon_at_the_ph_limit() {
+    for (alkalinity, dic, k_la, unforced, forced) in LIMITED_TRANSFERS {
+        for (metabolic, expected) in [(0.0, unforced), (METABOLIC_SOURCE, forced)] {
+            let actual = reference_exchange(alkalinity, dic, k_la, metabolic, REFERENCE_STEPS);
+            assert!(
+                (actual - expected).abs() < 1e-7,
+                "alkalinity {alkalinity}, DIC {dic}, {k_la}/h with source {metabolic}: \
+                 {actual} vs {expected}"
+            );
+        }
+    }
+}
+
+#[test]
+fn water_without_carbon_holds_no_molecular_co2() {
+    let k_la = 0.3;
+    let saturation = co2_sat_mg_c_per_l(TEMPERATURE_C);
+    for (dic, alkalinity) in [(0.0, 0.0), (0.0, 4.0)] {
+        assert_eq!(molecular_co2(dic, alkalinity), 0.0);
+        let mut state = exchange_state(alkalinity, dic, k_la);
+        step_hourly_chemistry_with_budget(&mut state, false);
+        let step = state.water.dissolved_inorganic_carbon_mg_c_total / state.water_volume_l();
+        // The engine also starts from zero CO₂, so its step sees the whole deficit.
+        assert!((step - k_la * saturation).abs() < 1e-12, "step {step}");
+        let reference = reference_exchange(alkalinity, dic, k_la, 0.0, REFERENCE_STEPS);
+        assert!(
+            reference > 0.0 && reference <= k_la * saturation,
+            "alkalinity {alkalinity}: reference {reference}"
+        );
+    }
+}
+
+/// While pH stays at the limit CO₂ barely responds to DIC, so one explicit step
+/// is accurate and any difference would come from the CO₂ convention.
+#[test]
+fn hourly_step_and_reference_agree_at_the_ph_limit() {
+    for (alkalinity, dic) in [(4.0, 40.0), (4.0, 20.0), (0.5, 4.0), (8.0, 80.0)] {
+        for k_la in [0.1, 0.3, 1.0] {
+            let mut state = exchange_state(alkalinity, dic, k_la);
+            step_hourly_chemistry_with_budget(&mut state, false);
+            assert_eq!(state.water.ph, CARBONATE_PH_MAX);
+            let step =
+                state.water.dissolved_inorganic_carbon_mg_c_total / state.water_volume_l() - dic;
+            let reference = reference_exchange(alkalinity, dic, k_la, 0.0, REFERENCE_STEPS);
+            let error = (step / reference - 1.0).abs();
+            assert!(
+                error < 2e-3,
+                "alkalinity {alkalinity}, DIC {dic} at {k_la}/h: relative error {error}"
+            );
+        }
     }
 }
 

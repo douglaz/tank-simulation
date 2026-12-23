@@ -69,3 +69,57 @@ sampling offset in the table above, including minute zero. The original
 window check could accept a missing or shifted sample. This enforces the
 existing split and timing. The observations, grid and acceptance rule
 are unchanged. No new selection or fitting was performed.
+
+## 2026-12-23 joint recalibration protocol
+
+This protocol refits the start-up rates together with buffered CO₂
+exchange. It was fixed before any grid point ran on that engine. The
+split, sampling, feed proxy and score above are unchanged. The bounds
+and their sources are in the [diagnosis](../NITROGEN_STARTUP.md#joint-recalibration).
+
+**Grid.** The full product of these values, in this order, 324 points.
+
+| Parameter | Values |
+|---|---|
+| AOB maximum, mg N/g/h | 250, 200, 300 |
+| AOB yield, g/mg N | 0.00018, 0.00016, 0.00014, 0.00012 |
+| NOB maximum, mg N/g/h | 70, 56, 84 |
+| NOB yield, g/mg N | 0.00015, 0.00011, 0.00019 |
+| NOB nitrite K, mg N/L | 0.5, 0.35, 0.2 |
+
+**Filters.** A point is admissible only if it meets all of these, compared
+with the previous engine (`49400f8022c8740638264ce2d7ae7f50b3872cc2`).
+
+1. The calibration report reads 6 pass, 2 marginal, 0 fail, and no
+   checkpoint field has a worse rating.
+2. VS08 week two TAN passes for the calibration seed and for each of the
+   40 seeds 7309–7348. The lowest of these 41 readings clears the
+   8.7 mg N/L edge by at least their range, so seed noise cannot
+   decide the rating.
+3. The 180-day and 360-day routine-care tests and the rest of the test
+   suite pass with their thresholds unchanged.
+
+**Selection.** Take the admissible point with the lowest mean score over
+aquaria 1 and 2, using unrounded scores and the first point on ties.
+Tests in filter 3 run in ascending score order until one point passes.
+
+**Held-out test.** Run aquarium 3 once, for the selected point only. Adopt
+it if the aquarium 3 score, the absolute TAN peak timing error and the
+maximum predicted nitrite in weeks 1–6 are each no higher than with the
+previous engine. Otherwise keep the previous engine and rates and report
+the trade-off. Aquarium 3 selects nothing.
+
+### Outcome
+
+All 324 points ran. Filters 1 and 2 admit 187 and filter 3 admits none, so
+nothing was selected, aquarium 3 was not run and the previous engine and rates
+stay. The [diagnosis](../NITROGEN_STARTUP.md#result-no-admissible-rates) gives the
+result and the exact [Pareto frontier](../NITROGEN_STARTUP.md#pareto-frontier).
+
+One clarification to filter 3, made after the run: `phase_b.rs` compares the
+calibration report with a recorded fixture. It allows a small numerical tolerance
+on continuous observations and compares the rest of the normalized report
+exactly. The trial changes observations by more than that tolerance, so adopting
+it would require a fixture update. That mismatch was excluded from filter 3. For
+the best scoring point it and the routine-care pH swing were the only failures in
+the whole suite.
