@@ -8,7 +8,7 @@ use tank_scenarios::{seeded_state_with_full_overrides, StartupOverrides};
 
 use crate::{
     history::{History, Reading},
-    quick::{Equipment, QuickAction, QuickResult},
+    quick::{preferred_source, Equipment, QuickAction, QuickResult},
     scene::DEATH_CUE_HOURS,
 };
 
@@ -67,13 +67,19 @@ pub struct Tank {
     care_cues: CareCues,
     equipment: Equipment,
     toggles: Option<Toggles>,
+    /// The source water picked at setup, which a save does not hold.
+    setup_water: Option<String>,
 }
 
 impl Tank {
     pub fn start(scenario: &str, seed: SimSeed, options: StartupOverrides) -> Result<Self, String> {
+        let setup_water = options.source_water_profile_id.clone();
         let state =
             seeded_state_with_full_overrides(seed, scenario, options).map_err(|e| e.to_string())?;
-        Ok(Self::new(Engine::from_parts(state, vec![])))
+        Ok(Self {
+            setup_water,
+            ..Self::new(Engine::from_parts(state, vec![]))
+        })
     }
 
     /// An independent copy with the same state, RNG position and queued
@@ -83,6 +89,7 @@ impl Tank {
         fork.care_cues = self.care_cues;
         fork.equipment = self.equipment;
         fork.toggles = self.toggles.clone();
+        fork.setup_water.clone_from(&self.setup_water);
         fork
     }
 
@@ -101,6 +108,7 @@ impl Tank {
             care_cues,
             equipment,
             toggles: None,
+            setup_water: None,
         }
     }
 
@@ -266,6 +274,12 @@ impl Tank {
             .source_water_catalog
             .keys()
             .map(String::as_str)
+    }
+
+    /// The source water to select when this tank opens: its setup water, or
+    /// the usual default for a loaded one.
+    pub fn opening_source(&self) -> &str {
+        preferred_source(self.setup_water.as_deref(), self.sources())
     }
 
     pub fn seed(&self) -> SimSeed {

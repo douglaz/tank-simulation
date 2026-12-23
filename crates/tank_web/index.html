@@ -27,7 +27,9 @@
     #problem:not([hidden]) {
         /* Above the startup message, which covers the page. */
         position: relative; z-index: 1;
-        display: flex; align-items: center; gap: 0.75rem; padding: 0.5rem; max-height: 40vh; overflow: auto;
+        display: flex; gap: 0.75rem; padding: 0.5rem; max-height: 40vh; overflow: auto;
+        /* Plain centring would put the start of a long message out of reach above the top edge. */
+        align-items: center; align-items: safe center;
         background: #4d1f1a; color: #ffe3dc; font: 1rem system-ui;
     }
     #problem span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
@@ -113,7 +115,8 @@
             await start();
             document.getElementById("tank-settings").hidden = false;
             status.hidden = true;
-            document.getElementById("tank-speech").focus();
+            // Leave the keyboard on the Dismiss button of an error that is still open.
+            if (!problem.contains(document.activeElement)) document.getElementById("tank-speech").focus();
         } catch (error) {
             show("Tank Simulation could not start. " + error);
             console.error(error);

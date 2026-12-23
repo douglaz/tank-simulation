@@ -1,6 +1,7 @@
 use tank_core::{PlayerAction, SimSeed};
 use tank_scenarios::startup_defaults_for_scenario;
 use tank_web::{
+    compare::Comparison,
     model::Tank,
     quick::{QuickAction, QuickResult},
     scene::Scene,
@@ -79,6 +80,42 @@ fn quick_care_queues_the_amounts_its_buttons_name() {
         .queue_quick(QuickAction::WaterChange, "no such water")
         .is_err());
     assert!(tank.queued_actions().is_empty());
+}
+
+#[test]
+fn a_new_tank_starts_with_its_setup_water_and_a_loaded_one_with_the_default() {
+    for (scenario, pick, setup_water) in [
+        ("nano_cycle", None, "soft_acidic"),
+        ("nano_cycle", Some("hard_shrimp"), "hard_shrimp"),
+        ("medium_planted", None, "moderate"),
+    ] {
+        let mut options = startup_defaults_for_scenario(scenario).unwrap();
+        if let Some(pick) = pick {
+            options.source_water_profile_id = Some(pick.into());
+        }
+        let mut tank = Tank::start(scenario, SimSeed(15), options).unwrap();
+        for side in Comparison::fork(&tank).sides() {
+            assert_eq!(side.tank().opening_source(), setup_water);
+        }
+        let source = tank.opening_source().to_owned();
+        tank.queue_quick(QuickAction::WaterChange, &source).unwrap();
+        let change = PlayerAction::WaterChangePercent {
+            percent: 25.0,
+            source_profile_id: setup_water.into(),
+        };
+        assert_eq!(tank.queued_actions(), [change]);
+        tank.step_hour().unwrap();
+
+        let mut save: serde_json::Value = serde_json::from_str(&tank.save().unwrap()).unwrap();
+        let opens_with = |save: &serde_json::Value| {
+            let tank = Tank::load(&save.to_string()).unwrap();
+            tank.opening_source().to_owned()
+        };
+        assert_eq!(opens_with(&save), "moderate");
+        let catalog = &mut save["state"]["source_water_catalog"];
+        catalog.as_object_mut().unwrap().remove("moderate");
+        assert_eq!(opens_with(&save), "hard_shrimp", "the first one left");
+    }
 }
 
 #[test]
@@ -226,9 +263,7 @@ fn air_returns_to_its_last_intensity_even_after_a_reload() {
 #[test]
 fn a_dark_tank_loads_with_the_default_schedule() {
     let mut tank = tank("nano_cycle");
-    for action in [photoperiod(0.0), light(0.0)] {
-        tank.queue(action).unwrap();
-    }
+    queue(&mut tank, &[photoperiod(0.0), light(0.0)]);
     tank.step_hour().unwrap();
     let mut tank = Tank::load(&tank.save().unwrap()).unwrap();
     assert_eq!(
