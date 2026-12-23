@@ -1,6 +1,8 @@
 use std::fs;
 use std::process::Command;
 
+use tank_core::systems::chemistry::solve_carbonate_equilibrium;
+use tank_core::TankState;
 use tank_harness::experiment::{run_experiment, Manifest};
 
 #[path = "../src/directory_check.rs"]
@@ -100,6 +102,72 @@ fn tiny_manifest_replays_and_refuses_invalid_parameter() {
         .unwrap()
         .contains("filter_media_area_cm2"));
     assert!(!invalid.exists());
+}
+
+#[test]
+fn csv_and_metrics_pair_ph_with_molecular_co2() {
+    let directory = test_support::fixture_dir_in(env!("CARGO_TARGET_TMPDIR"));
+    let root = directory.path();
+    let manifest = root.join("co2.toml");
+    let quantities = ["ph", "co2_mg_c_per_l"];
+    let mut text = String::from(
+        "version = 1\nscenario = \"nano_cycle\"\nseeds = [3]\nduration_days = 1\n\
+         sample_every_hours = 1\n[[studies]]\nname = \"baseline\"\nkind = \"grid\"\n",
+    );
+    for quantity in quantities {
+        for statistic in ["min", "max", "final"] {
+            text += &format!("[[metrics]]\nmetric = \"{statistic}_{quantity}\"\n");
+        }
+    }
+    fs::write(&manifest, text).unwrap();
+    let out = root.join("runs");
+    assert!(run_experiment(Manifest::read(&manifest).unwrap(), &out, None).unwrap());
+
+    let csv = fs::read_to_string(out.join("timeseries/0000-seed-3.csv")).unwrap();
+    let header: Vec<_> = csv.lines().next().unwrap().split(',').collect();
+    let column = |name: &str| -> Vec<f64> {
+        let index = header.iter().position(|field| *field == name).unwrap();
+        csv.lines()
+            .skip(1)
+            .map(|line| line.split(',').nth(index).unwrap().parse().unwrap())
+            .collect()
+    };
+    let read_json = |name| -> serde_json::Value {
+        serde_json::from_slice(&fs::read(out.join(name)).unwrap()).unwrap()
+    };
+
+    let resolved = read_json("manifest.resolved.json");
+    let initial = &resolved["resolved"]["inputs"]["configurations"][0]["initial_state"];
+    let initial: TankState = serde_json::from_value(initial.clone()).unwrap();
+    let expected = solve_carbonate_equilibrium(
+        initial.water.dissolved_inorganic_carbon_mg_c_total,
+        initial.water.alkalinity_meq_total,
+        initial.water.temperature_c,
+        initial.water_volume_l(),
+    );
+    assert_eq!(column("ph")[0], expected.ph);
+    assert_eq!(
+        column("co2_mg_c_per_l")[0],
+        expected.co2_aq_mmol_per_l * 12.0
+    );
+
+    let results = read_json("results.json");
+    for quantity in quantities {
+        let values = column(quantity);
+        assert_eq!(values.len(), 25);
+        for (statistic, expected) in [
+            ("min", values.iter().copied().fold(f64::INFINITY, f64::min)),
+            (
+                "max",
+                values.iter().copied().fold(f64::NEG_INFINITY, f64::max),
+            ),
+            ("final", values[24]),
+        ] {
+            let metric = format!("{statistic}_{quantity}");
+            let actual = &results[0]["metrics"][&metric]["value"];
+            assert_eq!(actual.as_f64(), Some(expected), "{metric}");
+        }
+    }
 }
 
 #[test]

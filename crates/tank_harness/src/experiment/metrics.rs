@@ -28,6 +28,12 @@ metrics! {
     NitriteExposure => "nitrite_exposure_mg_n_day_per_l",
     MinDo => "min_do_mg_per_l",
     PhRange => "ph_range",
+    MinPh => "min_ph",
+    MaxPh => "max_ph",
+    FinalPh => "final_ph",
+    MinCo2 => "min_co2_mg_c_per_l",
+    MaxCo2 => "max_co2_mg_c_per_l",
+    FinalCo2 => "final_co2_mg_c_per_l",
     Adults => "final_adult_shrimp_count",
     SubAdults => "final_sub_adult_shrimp_count",
     Juveniles => "final_juvenile_shrimp_count",
@@ -103,6 +109,8 @@ pub(super) struct Observations {
     min_do: f64,
     min_ph: f64,
     max_ph: f64,
+    min_co2: f64,
+    max_co2: f64,
     saw_nitrite_threshold: bool,
     nitrite_clearance_hour: Option<u32>,
     nitrate_hour_sum: f64,
@@ -119,6 +127,8 @@ impl Default for Observations {
             min_do: f64::INFINITY,
             min_ph: f64::INFINITY,
             max_ph: f64::NEG_INFINITY,
+            min_co2: f64::INFINITY,
+            max_co2: f64::NEG_INFINITY,
             saw_nitrite_threshold: false,
             nitrite_clearance_hour: None,
             nitrate_hour_sum: 0.0,
@@ -138,6 +148,9 @@ impl Observations {
         self.min_do = self.min_do.min(snapshot.do_mg_l);
         self.min_ph = self.min_ph.min(snapshot.ph);
         self.max_ph = self.max_ph.max(snapshot.ph);
+        let co2 = co2_mg_c_per_l(snapshot);
+        self.min_co2 = self.min_co2.min(co2);
+        self.max_co2 = self.max_co2.max(co2);
         if snapshot.nitrite_mg_n_per_l >= 0.1 {
             self.saw_nitrite_threshold = true;
         } else if self.saw_nitrite_threshold && self.nitrite_clearance_hour.is_none() {
@@ -165,6 +178,12 @@ impl Observations {
             Metric::NitriteExposure => self.nitrite_hour_sum / 24.0,
             Metric::MinDo => self.min_do,
             Metric::PhRange => self.max_ph - self.min_ph,
+            Metric::MinPh => self.min_ph,
+            Metric::MaxPh => self.max_ph,
+            Metric::FinalPh => snapshot.ph,
+            Metric::MinCo2 => self.min_co2,
+            Metric::MaxCo2 => self.max_co2,
+            Metric::FinalCo2 => co2_mg_c_per_l(snapshot),
             Metric::Adults => snapshot.adult_shrimp_count.into(),
             Metric::SubAdults => snapshot.sub_adult_count.into(),
             Metric::Juveniles => snapshot.juveniles_count.into(),
@@ -187,17 +206,23 @@ impl Observations {
     }
 }
 
-pub(super) const CSV_HEADER: &str = "hour,tan_mg_n_per_l,nitrite_mg_n_per_l,nitrate_mg_n_per_l,do_mg_per_l,ph,water_temperature_c,alkalinity_meq_per_l,adults_count,sub_adults_count,juveniles_count,plants_g,suspended_algae_g,periphyton_g\n";
+/// Molecular CO₂ from the carbonate solution that gives the snapshot pH.
+fn co2_mg_c_per_l(snapshot: &TankSnapshot) -> f64 {
+    snapshot.co2_aq_mmol_per_l * 12.0
+}
+
+pub(super) const CSV_HEADER: &str = "hour,tan_mg_n_per_l,nitrite_mg_n_per_l,nitrate_mg_n_per_l,do_mg_per_l,ph,co2_mg_c_per_l,water_temperature_c,alkalinity_meq_per_l,adults_count,sub_adults_count,juveniles_count,plants_g,suspended_algae_g,periphyton_g\n";
 
 pub(super) fn sample(csv: &mut String, hour: u32, point: &TankSnapshot, state: &TankState) {
     writeln!(
         csv,
-        "{hour},{},{},{},{},{},{},{},{},{},{},{},{},{}",
+        "{hour},{},{},{},{},{},{},{},{},{},{},{},{},{},{}",
         point.tan_mg_n_per_l,
         point.nitrite_mg_n_per_l,
         point.nitrate_mg_n_per_l,
         point.do_mg_l,
         point.ph,
+        co2_mg_c_per_l(point),
         point.water_temp_c,
         state.water.alkalinity_meq_total / point.water_volume_l,
         point.adult_shrimp_count,

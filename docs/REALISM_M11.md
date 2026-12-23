@@ -19,8 +19,13 @@ dD/dt = kLa (Csat − CO₂(D, Alk)) + F
 The [reference test](../crates/tank_core/tests/co2_buffered_reference.rs)
 integrates this with 128 Runge–Kutta steps per hour and solves the carbonate
 equilibrium at every stage. Doubling the steps changes the transfer by less
-than 10⁻⁸ mg C/L. The table gives one hour of exchange at 25 °C with no
-metabolic source, in mg C/L.
+than 10⁻⁸ mg C/L. Three cases, with and without a metabolic source, are also
+checked to 10⁻⁷ mg C/L against quadrature of the separated equation, which uses
+no time stepping. Without a source, the unbuffered exponential misses those
+values by 8–75%.
+
+The table gives one hour of exchange at 25 °C with no metabolic source, in
+mg C/L.
 
 | Water (Alk meq/L, DIC mg C/L) | kLa, 1/h | Capped Euler | Molecular exponential | Buffered reference |
 |---|---:|---:|---:|---:|
@@ -53,11 +58,18 @@ buffered and unbuffered solutions separate as pH rises above 8.
 
 The trial replaced the Euler flux with eight Runge–Kutta steps per hour,
 with respiration and photosynthesis acting during the exchange. It matched
-the reference within 10⁻⁴ relative from 0.1 to 5/h, apart from the kink at the
-pH 9 boundary. Exchange left alkalinity exactly constant. The largest hourly
-budget residual in the experiment studies was 5.9 × 10⁻¹² mg.
+the reference within 10⁻⁴ relative from 0.1 to 5/h, with no metabolic source and
+pH below the pH 9 clamp. Exchange left alkalinity exactly constant. The largest
+hourly budget residual in the experiment studies was 5.9 × 10⁻¹² mg.
 
-It changed 37 of 59 numeric calibration readings and one rating.
+At the clamp the two use different CO₂ values. The trial takes the pH 9 CO₂
+fraction of tracked DIC, as the engine does for exchange. The reference takes
+the CO₂ implied by alkalinity. In a scan of one hour, also without a source
+(DIC 0.90–1.02 mol per equivalent of alkalinity, 0.1–5/h), the relative
+difference reached 3 × 10⁻³ when the hour crossed the clamp and 9 × 10⁻² when it
+stayed clamped.
+
+The trial changed 37 of 59 numeric calibration readings and one rating.
 
 | Reading | Capped Euler | Trial | Rating |
 |---|---:|---:|---|
@@ -111,10 +123,16 @@ reading at hour 336 for the calibration seed.
 | Buffered reference, simultaneous metabolism (trial) | 8.089 | marginal |
 | As above, 16 nitrogen steps | 7.934 | marginal |
 | As above, all of the hour's carbon sources simultaneous | 7.302 | marginal |
-| Exchange and pH updated after each of 4 / 16 nitrogen steps | 7.579 / 7.268 | marginal |
 
 Resolving more of the hour moves TAN further from the pass band. The Euler
-rating comes from a first-order error, and no more accurate coupling keeps it.
+rating comes from a first-order error, and no more accurate coupling in the
+table keeps it.
+
+**Diagnostic trace only, not evidence.** A probe that updated exchange and pH
+after each of 4 / 16 nitrogen steps read 7.579 / 7.268 mg N/L. It did not record
+its gas flux in the carbon ledger, so the hourly budget guard rejects it. These
+numbers come from its hourly trace. They are not a valid coupling, and no
+conclusion here depends on them.
 
 Two ways to restore the rating were rejected.
 
@@ -126,18 +144,22 @@ Two ways to restore the rating were rejected.
 - **Raise the CO₂ transfer rate.** The trial needs about 9% more, and the fully
   coupled hour about 24%. Hydration in the surface film is a real mechanism
   that raises transfer [1, 2]. The film model with a hydration rate of
-  0.037 s⁻¹ and a hydroxylation term of 7.1 × 10⁻¹¹ mol L⁻¹ s⁻¹ [3] gives
-  8–10% here. TAN then reaches 8.691 with the trial and 7.847 with the fully
-  coupled hour. Both are marginal, and 1 of 40 additional seeds passes with the
-  trial. The film thickness also comes from a heuristic transfer rate.
+  0.037 s⁻¹ and a hydroxylation term `kOH × Kw` of 7.1 × 10⁻¹¹ mol L⁻¹ s⁻¹ [3]
+  gives 8–10% here. TAN then reaches 8.691 with the trial and 7.847 with the
+  fully coupled hour. Both are marginal, and 1 of 40 additional seeds passes
+  with the trial. The film thickness also comes from a heuristic transfer rate.
 
-## High aeration pH
+## High aeration pH and molecular CO₂
 
 The [CO₂ exchange study](experiments/co2-exchange.md) runs a fed nano tank for
 three days over five aerator boosts in soft and hard water
 ([manifest](../experiments/co2-exchange.toml)). The shipped report uses the
-current engine. This table pairs its hourly pH for seed 42 with the trial, as
-current / trial.
+current engine and pairs the lowest, highest and final pH with the highest,
+lowest and final molecular CO₂. Its hourly CSVs hold both series in the `ph` and
+`co2_mg_c_per_l` columns. The tables below compare the hourly values for seed 42
+with the trial, as current / trial.
+
+pH:
 
 | Water | Boost, 1/h | Hour 1 | Hour 2 | Hour 6 | Hour 24 | Largest gap, all seeds |
 |---|---:|---:|---:|---:|---:|---:|
@@ -148,9 +170,22 @@ current / trial.
 | | 0.4 | 7.934 / 7.849 | 8.136 / 8.021 | 8.418 / 8.353 | 8.272 / 8.262 | 0.115 |
 | | 1.0 | 8.276 / 8.052 | 8.416 / 8.290 | 8.543 / 8.531 | 8.332 / 8.337 | 0.224 |
 
-With strong aeration the current engine raises pH up to 0.27 too fast in the
-first hours after a disturbance, taken over all ten configurations. The
-readings mostly converge within a day.
+Molecular CO₂ over the same hours, in mg C/L. Air equilibrium is 0.167 at 25 °C.
+Both runs start at 0.568 in `ro_like` and 1.786 in `hard_shrimp`.
+
+| Water | Boost, 1/h | Hour 1 | Hour 2 | Hour 6 | Hour 24 | Largest gap, all seeds |
+|---|---:|---:|---:|---:|---:|---:|
+| `ro_like` | 0.0 | 0.526 / 0.529 | 0.493 / 0.498 | 0.459 / 0.468 | 1.019 / 1.045 | 0.066 |
+| | 0.4 | 0.345 / 0.400 | 0.254 / 0.308 | 0.210 / 0.232 | 0.540 / 0.595 | 0.123 |
+| | 1.0 | 0.183 / 0.289 | 0.182 / 0.213 | 0.181 / 0.193 | 0.462 / 0.501 | 0.136 |
+| `hard_shrimp` | 0.0 | 1.597 / 1.608 | 1.436 / 1.456 | 1.033 / 1.067 | 0.634 / 0.649 | 0.049 |
+| | 0.4 | 0.912 / 1.108 | 0.568 / 0.743 | 0.293 / 0.341 | 0.412 / 0.422 | 0.196 |
+| | 1.0 | 0.410 / 0.692 | 0.295 / 0.396 | 0.218 / 0.224 | 0.358 / 0.354 | 0.282 |
+
+With strong aeration the current engine strips CO₂ too fast in the first hours
+after a disturbance. Over all ten configurations its pH runs up to 0.27 too
+high and its molecular CO₂ up to 0.39 mg C/L too low. The readings mostly
+converge within a day.
 
 ## What would unblock the change
 

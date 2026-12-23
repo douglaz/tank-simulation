@@ -10,6 +10,7 @@ use tank_core::{
 };
 
 const TEMPERATURE_C: f64 = 25.0;
+const REFERENCE_STEPS: u32 = 128;
 
 /// Label, alkalinity (meq/L) and DIC (mg C/L).
 const WATERS: [(&str, f64, f64); 4] = [
@@ -28,6 +29,20 @@ const STEP_ERROR_BOUNDS: [(f64, f64); 6] = [
     (2.0, 0.50),
     (5.0, 0.80),
 ];
+
+/// Alkalinity (meq/L), DIC (mg C/L), `kLa` (1/h), then the transfer in one hour
+/// (mg C/L) without a metabolic source and with [`METABOLIC_SOURCE`].
+///
+/// These come from 40-digit quadrature, not a time stepper. At fixed alkalinity
+/// DIC and CO₂ are explicit functions of `H = [H⁺]`, so the equation separates
+/// into `∫ (dDIC/dH) / (kLa (Csat − CO₂(H)) + F) dH = 1 h`, solved for the final
+/// `H`. All three cases pass through pH 8 or higher, where buffering matters.
+const QUADRATURE_TRANSFERS: [(f64, f64, f64, f64, f64); 3] = [
+    (0.5, 5.9, 1.0, 0.120_609_759_058, 0.068_227_677_534),
+    (4.0, 46.5, 5.0, 0.154_736_162_000, 0.112_174_937_919),
+    (4.0, 54.0, 5.0, -6.331_883_654_999, -6.459_879_009_063),
+];
+const METABOLIC_SOURCE: f64 = 0.2;
 
 /// Tank with only gas exchange acting on DIC, at an exact CO₂ `kLa`.
 fn exchange_state(alkalinity: f64, dic: f64, k_la: f64) -> TankState {
@@ -75,7 +90,7 @@ fn refined_reference_converges_and_never_crosses_equilibrium() {
         let mut previous = 0.0;
         for k_la in [0.05, 0.1, 0.3, 0.5, 1.0, 2.0, 5.0] {
             for metabolic in [0.0, 0.2, -0.02] {
-                let coarse = reference_exchange(alkalinity, dic, k_la, metabolic, 128);
+                let coarse = reference_exchange(alkalinity, dic, k_la, metabolic, REFERENCE_STEPS);
                 let fine = reference_exchange(alkalinity, dic, k_la, metabolic, 256);
                 assert!(
                     (coarse - fine).abs() < 1e-8,
@@ -93,6 +108,37 @@ fn refined_reference_converges_and_never_crosses_equilibrium() {
             assert!(exchanged.abs() >= -(-k_la).exp_m1() * initial_deficit.abs());
             previous = exchanged.abs();
         }
+    }
+}
+
+#[test]
+fn reference_matches_independent_quadrature() {
+    for (alkalinity, dic, k_la, unforced, forced) in QUADRATURE_TRANSFERS {
+        let label = format!("alkalinity {alkalinity}, DIC {dic}, {k_la}/h");
+        let exchanged =
+            |metabolic| reference_exchange(alkalinity, dic, k_la, metabolic, REFERENCE_STEPS);
+        for (metabolic, expected) in [(0.0, unforced), (METABOLIC_SOURCE, forced)] {
+            let actual = exchanged(metabolic);
+            assert!(
+                (actual - expected).abs() < 1e-7,
+                "{label} with source {metabolic}: {actual} vs {expected}"
+            );
+        }
+
+        let deficit = co2_sat_mg_c_per_l(TEMPERATURE_C) - molecular_co2(dic, alkalinity);
+        let unbuffered = -(-k_la).exp_m1() * deficit;
+        assert!(
+            (unbuffered / unforced - 1.0).abs() > 0.05,
+            "{label}: unbuffered transfer {unbuffered} is too close to {unforced}"
+        );
+
+        // Part of the source leaves within the hour. Dropping it from the rate
+        // while still subtracting it from the DIC change would give exactly 1.
+        let vented = (exchanged(0.0) - exchanged(METABOLIC_SOURCE)) / METABOLIC_SOURCE;
+        assert!(
+            (0.1..0.9).contains(&vented),
+            "{label}: vented share {vented}"
+        );
     }
 }
 
@@ -116,7 +162,7 @@ fn hourly_exchange_stays_within_the_documented_reference_error() {
             assert!((budget.in_mg - budget.out_mg - change).abs() < 1e-9);
 
             let step = change / volume_l;
-            let reference = reference_exchange(alkalinity, dic, k_la, 0.0, 128);
+            let reference = reference_exchange(alkalinity, dic, k_la, 0.0, REFERENCE_STEPS);
             let exponential = -(-k_la).exp_m1() * deficit;
             println!("| {label} | {k_la} | {step:.4} | {exponential:.4} | {reference:.4} |");
             let error = (step / reference - 1.0).abs();

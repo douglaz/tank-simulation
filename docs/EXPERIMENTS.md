@@ -202,6 +202,8 @@ the last requested day.
 | `nitrate_exposure_mg_n_day_per_l`, `nitrite_exposure_mg_n_day_per_l` | Concentration integrated as the sum of end-of-hour readings divided by 24, mg N·day/L |
 | `min_do_mg_per_l` | Minimum dissolved oxygen, mg O₂/L |
 | `ph_range` | Maximum pH minus minimum pH |
+| `min_ph`, `max_ph`, `final_ph` | Lowest, highest and final pH |
+| `min_co2_mg_c_per_l`, `max_co2_mg_c_per_l`, `final_co2_mg_c_per_l` | Lowest, highest and final molecular CO₂, mg C/L, from the same carbonate solution as pH |
 | `final_adult_shrimp_count`, `final_sub_adult_shrimp_count`, `final_juvenile_shrimp_count` | Final living count in each stage |
 | `shrimp_survival_fraction` | Final living count plus live removals, divided by the total initial, stocked and hatched individuals. This measures population-wide survival over staggered entry times. Fishless runs with zero entrants have a missing value. |
 | `peak_osmotic_stress_index` | Highest hourly shrimp acute osmotic shock index (`0–1`) |
@@ -227,7 +229,8 @@ the last requested day.
   runs or range violations give the command a nonzero exit.
 - `timeseries/*.csv` has one file per configuration and seed. The header
   identifies the units for elapsed time, elemental concentrations, oxygen,
-  temperature, alkalinity, counts and biomass. Failed runs include samples
+  temperature, alkalinity, counts and biomass. `ph` and molecular CO₂
+  (`co2_mg_c_per_l`) are adjacent columns. Failed runs include samples
   collected before the failure.
 - `report.md` summarizes measured seeds by configuration with mean, min, max
   and population standard deviation. Failed expectations still contribute
