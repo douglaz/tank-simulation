@@ -65,6 +65,7 @@ pub(crate) struct PlantBalance {
 // of Caraco & Cole (2002), Table 1. Root and rhizome tissue persists here
 // on the timescale of routine leaf senescence.
 const ROSETTE_LEAF_MASS_FRACTION: f64 = 0.7;
+const PLANT_CANOPY_HEIGHT_CM: f64 = 30.0;
 
 pub(crate) fn step_hourly_plants(
     state: &mut TankState,
@@ -373,9 +374,12 @@ fn plant_light_factor(state: &TankState) -> f64 {
     let photoperiod_factor = (state.hardware.light.photoperiod_hours / 10.0).clamp(0.0, 1.0);
     let k = state.extinction_coefficient();
     let h = state.water_depth_above_substrate_cm();
-    // A representative leaf depth weights the lower canopy, where a deeper
-    // water column shields a greater share of leaf area from direct light.
-    let depth_factor = super::light::beer_lambert_at_depth(k, 0.65 * h);
+    // Only the occupied canopy contributes to the leaf-area average. The
+    // overlying water attenuates the incident light before it reaches leaves.
+    let canopy_height_cm = h.min(PLANT_CANOPY_HEIGHT_CM);
+    let canopy_top_light = super::light::beer_lambert_at_depth(k, h - canopy_height_cm);
+    let depth_factor =
+        canopy_top_light * super::light::column_average_attenuation_factor(k, canopy_height_cm);
     half_saturation(
         state.hardware.light.intensity_index * depth_factor,
         state.process_params.plant_light_half_saturation,

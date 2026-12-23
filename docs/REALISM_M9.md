@@ -43,17 +43,17 @@ where:
 
 Manifest: [`experiments/plant-carbon-guilds.toml`](../experiments/plant-carbon-guilds.toml).
 Report: [`docs/experiments/plant-carbon-guilds.md`](experiments/plant-carbon-guilds.md)
-(51 runs, 0 failed expectations, worst budget residual `4.44e-12 mg`).
+(51 runs, 0 failed expectations, worst budget residual `4.22e-12 mg`).
 The figures below use the [M16 plant balance](REALISM_M16.md).
 
 | Configuration | Water | Guild | Final plants (g) | Final algae (g) | pH range |
 |---:|---|---|---:|---:|---:|
-| 0 | `ro_like` | `fast_stem_only` | 4.87 | 0.473 | 1.50 |
-| 3 | `hard_shrimp` | `fast_stem_only` | 9.36 | 0.265 | 1.14 |
-| 4 | `ro_like` | `root_feeding_rosette_only` | 6.08 | 0.456 | 1.36 |
-| 7 | `hard_shrimp` | `root_feeding_rosette_only` | 8.29 | 0.522 | 1.08 |
+| 0 | `ro_like` | `fast_stem_only` | 4.90 | 0.472 | 1.50 |
+| 3 | `hard_shrimp` | `fast_stem_only` | 9.38 | 0.263 | 1.14 |
+| 4 | `ro_like` | `root_feeding_rosette_only` | 6.10 | 0.456 | 1.36 |
+| 7 | `hard_shrimp` | `root_feeding_rosette_only` | 8.33 | 0.521 | 1.08 |
 
-From RO-like to hard water, final stem mass rises 92% and final rosette mass
+From RO-like to hard water, final stem mass rises 91% and final rosette mass
 rises 36%. This contrast persists with the same bicarbonate efficiencies.
 The stem arm suppresses algae more strongly in hard water.
 
