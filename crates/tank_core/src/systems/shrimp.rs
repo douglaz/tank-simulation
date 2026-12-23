@@ -694,6 +694,7 @@ fn molt_cycle(state: &mut TankState) {
     let mut any_resolved = false;
     let mut failed_stage_count = 0u32;
     let mut successful_stage_count = 0u32;
+    let mut successful_molts = [0; 3];
     let mut molt_mortality = [0.0; 3];
     let mut max_readiness: f64 = 0.0;
     let mut failed_diagnostics = FailedMoltDiagnostics {
@@ -744,6 +745,7 @@ fn molt_cycle(state: &mut TankState) {
 
             if !critical_gh_deficit && success_score >= params.molt_success_threshold {
                 successful_stage_count += 1;
+                successful_molts[stage_index] = count;
             } else {
                 failed_stage_count += 1;
                 // Charge the injury once, to the cohort resolving the molt.
@@ -803,6 +805,17 @@ fn molt_cycle(state: &mut TankState) {
     }
 
     state.animal.inter_molt_timer_days = state.animal.adult.molt_timer_days;
+
+    if successful_stage_count > 0 {
+        let [juvenile, sub_adult, adult] = successful_molts;
+        crate::systems::events::emit_once_per_day_pub(
+            state,
+            EventSeverity::Info,
+            EventKind::MoltSucceeded,
+            vec![EventCause::RoutineAction],
+            format!("Successful molts: {adult} adult, {sub_adult} sub-adult, {juvenile} juvenile"),
+        );
+    }
 
     if failed_stage_count > 0 {
         emit_molt_failure(
@@ -1331,10 +1344,20 @@ fn subadult_to_adult(state: &mut TankState) {
 }
 
 fn mortality(state: &mut TankState) {
-    apply_mortality(state, compute_mortality_probabilities(state));
+    let [adult, sub_adult, juvenile] =
+        apply_mortality(state, compute_mortality_probabilities(state));
+    if adult + sub_adult + juvenile > 0 {
+        crate::systems::events::emit_once_per_day_pub(
+            state,
+            EventSeverity::Warning,
+            EventKind::ShrimpDied,
+            vec![EventCause::RoutineMortality],
+            format!("Shrimp died: {adult} adult, {sub_adult} sub-adult, {juvenile} juvenile"),
+        );
+    }
 }
 
-fn apply_mortality(state: &mut TankState, probabilities: MortalityProbabilities) {
+fn apply_mortality(state: &mut TankState, probabilities: MortalityProbabilities) -> [u32; 3] {
     let mut deaths = |count, probability: f64| {
         if probability <= 0.0 {
             return 0;
@@ -1369,6 +1392,7 @@ fn apply_mortality(state: &mut TankState, probabilities: MortalityProbabilities)
 
     // Preserve berried_females <= adults invariant (also trims egg cohorts)
     state.animal.clamp_berried_to_adults();
+    [adult_deaths, sub_adult_deaths, juv_deaths]
 }
 
 fn compute_mortality_probabilities(state: &TankState) -> MortalityProbabilities {
@@ -2020,7 +2044,8 @@ fn hatch_cause_summary(causes: &[EventCause]) -> String {
             | EventCause::SurfaceSaturation
             | EventCause::SubstrateExhausted
             | EventCause::HighDensity
-            | EventCause::PlantTrimming => None,
+            | EventCause::PlantTrimming
+            | EventCause::RoutineMortality => None,
         })
         .collect::<Vec<_>>()
         .join(", ")
@@ -2106,6 +2131,7 @@ mod tests {
         shrimp_target_food_route_g, step_daily_shrimp, step_hourly_shrimp_stress,
         temp_condition_factor, update_condition, update_molt_stress,
     };
+    use super::{EventCause, EventKind, EventSeverity};
     use crate::{algae_detrital_mass_g, SimSeed, TankState, WaterState};
 
     fn assert_close(actual: f64, expected: f64, tolerance: f64) {
@@ -2153,6 +2179,55 @@ mod tests {
         assert_eq!(
             state.animal.molt_stress_index,
             0.3 * state.shrimp_params.failed_molt_stress_blend
+        );
+    }
+
+    #[test]
+    fn routine_mortality_reports_actual_deaths_by_stage() {
+        let mut state = TankState::new(SimSeed(42));
+        state.animal.adult.count = 100;
+        state.animal.sub_adult.count = 50;
+        state.animal.juvenile.count = 25;
+        state.process_params.shrimp_base_mortality_per_day = 0.5;
+        super::mortality(&mut state);
+
+        let adult = 100 - state.animal.adult.count;
+        let sub_adult = 50 - state.animal.sub_adult.count;
+        let juvenile = 25 - state.animal.juvenile.count;
+        assert!(adult > 0 && sub_adult > 0 && juvenile > 0);
+        let [event] = state.event_log.as_slice() else {
+            panic!("expected one routine mortality event");
+        };
+        assert_eq!(event.kind, EventKind::ShrimpDied);
+        assert_eq!(event.severity, EventSeverity::Warning);
+        assert_eq!(event.cause_codes, [EventCause::RoutineMortality]);
+        assert_eq!(
+            event.summary,
+            format!("Shrimp died: {adult} adult, {sub_adult} sub-adult, {juvenile} juvenile"),
+        );
+    }
+
+    #[test]
+    fn successful_molts_report_only_resolving_cohorts() {
+        let mut state = carbonate_condition_test_state();
+        state.animal.set_population_condition_index(1.0);
+        state.animal.sub_adult.count = 3;
+        state.animal.juvenile.count = 5;
+        state.animal.adult.molt_timer_days = state.shrimp_params.base_molt_interval_days;
+        state.animal.juvenile.molt_timer_days = state.shrimp_params.juvenile_molt_interval_days;
+        state.shrimp_params.molt_reserve_fraction = 0.0;
+        super::molt_cycle(&mut state);
+        assert!(state.animal.last_molt_success);
+
+        let [event] = state.event_log.as_slice() else {
+            panic!("expected one successful molt event");
+        };
+        assert_eq!(event.kind, EventKind::MoltSucceeded);
+        assert_eq!(event.severity, EventSeverity::Info);
+        assert_eq!(event.cause_codes, [EventCause::RoutineAction]);
+        assert_eq!(
+            event.summary,
+            "Successful molts: 10 adult, 0 sub-adult, 5 juvenile"
         );
     }
 

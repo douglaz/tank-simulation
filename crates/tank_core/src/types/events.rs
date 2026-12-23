@@ -27,6 +27,8 @@ pub enum EventKind {
     FilterCleaningSetback,
     SubstrateFoulingWarning,
     StabilityImproving,
+    ShrimpDied,
+    MoltSucceeded,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -54,6 +56,7 @@ pub enum EventCause {
     PoorCondition,
     MarginalFailure,
     PlantTrimming,
+    RoutineMortality,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]

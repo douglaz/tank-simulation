@@ -263,8 +263,8 @@ impl Tank {
         })
     }
 
-    /// The engine logs no routine deaths, so infer them from the living count:
-    /// what was there, plus shrimp added and hatched, minus those removed alive.
+    /// Account for all deaths in this completed hour, including molt injuries,
+    /// by reconciling the living count with arrivals and live removals.
     fn record_deaths(&mut self, hour: u64, before: u32, added: u32, removed: u32, hatched: u32) {
         let count = before
             .saturating_add(added)

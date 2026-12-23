@@ -61,7 +61,7 @@ drawing per side under the side's name.
 | Air | An air stone with rising bubbles while aeration is on, more of them at higher intensity. |
 | Shrimp | Up to 24 shrimp split across the stages in proportion, with the rest shown as **+N** at the top left. Adults, sub-adults and juveniles differ in size, berried females carry yellow eggs and some shrimp climb stem plants. |
 | Stress | Shrimp turn pale and move slowly when water quality crosses one of the model's stress thresholds. A line under the drawing names the causes, including free ammonia above the species' NH3 threshold, effective nitrite hazard above 0.5 mg N/L, dissolved oxygen below 5 mg/L, water above 30 °C, or water more than 4 °C below the species' optimal minimum. Without shrimp the line reads **Would stress shrimp**. |
-| Dead shrimp | The engine logs no routine deaths, so the page counts them from the fall in living shrimp, allowing for shrimp added, hatched and removed. Up to six dead shrimp lie on their backs on the substrate and fade over 48 simulated hours, and the line under the drawing counts every death in that time. Deaths before a load or a fork are not shown. |
+| Dead shrimp | The page counts routine deaths and molt injuries from changes in the living population, allowing for shrimp added, hatched and removed alive. Up to six dead shrimp lie on their backs on the substrate and fade over 48 simulated hours, and the line under the drawing counts every death in that time. Deaths before a load or a fork are not shown. |
 | Care | Food sinks for 6 simulated hours after a feed, and fresh water swirls in for 6 hours after a water change. Each cue starts when its action commits. Loading a save recovers cues from retained events. |
 
 Plants, grains and shrimp are placed from the tank's seed, so the same tank
@@ -109,8 +109,9 @@ drawing changes after one day, that a water change paints its swirl of fresh
 water where it pours in left of centre and the description mentions it, that
 ambient motion stays still while playing with **Reduce motion** ticked, that
 unticking **Reduce motion** while paused keeps the drawing still, that
-clicking **Play** animates the drawing, and that clicking **Pause** freezes it
-again. The drawing is
+clicking **Play** animates the drawing, that ticking and unticking **Reduce
+motion** while playing freezes and restarts it, and that clicking **Pause**
+freezes it again. The drawing is
 located by its hood and stand colour and compared pixel by pixel; the swirl
 is the only strong colour change between the two dark hours it compares. At 1280×900 it picks hard
 shrimp water before the load and checks that the loaded tank selects moderate
@@ -125,8 +126,9 @@ weekly 30% water change, runs 30 days, checks that both sides reach the same
 hour and that the summary shows the difference, views both charts, downloads,
 reloads and keeps B. It checks for two separate drawings at the size expected
 for the viewport, scrolling to them in short windows. Each swipe holds the
-finger still before release to prevent a fling. It saves screenshots and fails on browser
-console errors.
+finger still before release to prevent a fling. The desktop comparison also
+checks that both drawings animate during playback and stay still when paused.
+The test saves screenshots and fails on browser console errors.
 Pass size arguments such as `1280x900` to run only those sizes.
 
 Add `--measure` to play a single tank and a comparison to at least day 180 at 7 days/s
@@ -302,8 +304,9 @@ The tank lives in the current tab, so download a save before closing or
 reloading the page. Chart history starts from the loaded tank's clock.
 
 The event log shows the engine's recent events, including hatches, failed
-molts and water-quality warnings. Routine deaths and successful molts have
-no individual entries in the current engine. The chemistry labels follow
+molts, routine deaths, successful molts and water-quality warnings. Routine
+deaths and successful molts report one count per life stage for the day.
+The chemistry labels follow
 the [unit policy](UNITS.md). Replays on the same build and runtime are
 deterministic. Native and browser floating-point calculations can differ in
 the last digits.

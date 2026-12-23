@@ -7,7 +7,7 @@ use crate::{
     history::{History, Reading},
 };
 
-use super::{clock_text, drawing::Drawing, hour_text, ACCENT, ERROR};
+use super::{clock_text, hour_text, Drawing, ACCENT, ERROR};
 
 /// Label, decimals, unit and value. `None` reads as "Off".
 type Row = (
