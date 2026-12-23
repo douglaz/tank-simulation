@@ -73,6 +73,73 @@ fn desorption_stops_before_the_bicarbonate_peak_for_both_requests() {
 }
 
 #[test]
+fn desorption_stops_before_a_rounded_bicarbonate_peak() {
+    let mut initial =
+        abiotic_substrate_tank(SimSeed(9211), SubstrateKind::ActivePlanted, 1.0, 1e14);
+    initial.geometry.length_cm = 60.0;
+    initial.geometry.width_cm = 30.0;
+    initial.geometry.height_cm = 35.0;
+    initial.geometry.fill_height_cm = 35.0;
+    let volume = initial.water_volume_l();
+    assert_eq!(volume, 54.0);
+    initial.process_params.substrate_cec_nh4_partition_l_per_l = 0.0;
+    initial.water.temperature_c = 30.0;
+    initial.water.dissolved_inorganic_carbon_mg_c_total = 200_640_739_676_395.5;
+    let center = initial.water.dissolved_inorganic_carbon_mg_c_total / 12.0;
+    initial.water.alkalinity_meq_total = center;
+    resolve_carbonate_state(&mut initial.water, volume);
+    assert_eq!(initial.water.bicarbonate_mg_total, 1e15);
+    initial.water.alkalinity_meq_total -= 12.0;
+    resolve_carbonate_state(&mut initial.water, volume);
+    assert_eq!(initial.water.bicarbonate_mg_total, 1e15 + 0.5);
+
+    initial.water.alkalinity_meq_total = 16_420_061_639_699.625;
+    resolve_carbonate_state(&mut initial.water, volume);
+    assert!(initial.water.bicarbonate_mg_total < 1e15);
+    let mut previous = 0.0;
+    for request in [1e12_f64, 4e12, 8e12, 1e13] {
+        let mut state = initial.clone();
+        state.process_params.substrate_cec_exchange_rate_per_hour = -(-request / 1e14).ln_1p();
+        let flux = step_substrate_cec_exchange(&mut state).net_desorbed_mg_n;
+        assert!(flux >= previous && flux <= request);
+        assert!(flux < 8e12, "transferred {flux} mg N");
+        // The first violating float in a sweep of the rounded peak lies
+        // well before the original witness at center - 12 meq.
+        assert!(state.water.alkalinity_meq_total < 16_720_061_580_438.418);
+        resolve_carbonate_state(&mut state.water, volume);
+        assert!(state.water.bicarbonate_mg_total <= 1e15);
+        previous = flux;
+    }
+    assert!((4.2e12..4.2021e12).contains(&previous));
+}
+
+#[test]
+fn desorption_credits_water_without_recovering_a_rounded_sum() {
+    let mut state = abiotic_substrate_tank(SimSeed(9212), SubstrateKind::ActivePlanted, 1.0, 1e15);
+    state.water.ammonia_total_mg_n_total = 0.07;
+    state.water.alkalinity_meq_total = 0.0;
+    state.process_params.substrate_cec_nh4_partition_l_per_l = 0.0;
+    state.process_params.substrate_cec_exchange_rate_per_hour = -(-0.1_f64).ln_1p();
+    let output = step_substrate_cec_exchange(&mut state);
+    let debit = 1e15 - state.substrate_layers[0].exchangeable_ammonia_mg_n_total;
+    let water = state.water.ammonia_total_mg_n_total;
+    assert_eq!(debit, 1e14);
+    assert_eq!(output.net_desorbed_mg_n, debit);
+    assert_eq!(output.alkalinity_delta_meq, debit / MG_N_PER_MEQ_AMMONIA);
+    assert_eq!(
+        state.water.alkalinity_meq_total,
+        output.alkalinity_delta_meq
+    );
+    // Subtract the large debit first so the small residual survives rounding.
+    let residual = (water - debit) - 0.07;
+    assert!(
+        residual.abs() <= 0.5 * (water.next_up() - water),
+        "{residual}"
+    );
+    assert_eq!(water - debit, 0.0625);
+}
+
+#[test]
 fn adsorption_toward_the_bicarbonate_peak_commits_the_hour() -> Result<(), SimError> {
     let mut state = abiotic_substrate_tank(SimSeed(9207), SubstrateKind::ActivePlanted, 1.0, 0.0);
     state.hardware.filter.enabled = false;

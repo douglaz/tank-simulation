@@ -163,9 +163,11 @@ relax monotonically toward a two-pool linear sorption equilibrium
 `ΔN` mg N from `exchangeable_ammonia_mg_n_total` into water TAN with
 `+ΔN / 14.007` meq alkalinity; adsorption (`Q < Q*`) moves `ΔN` from water TAN
 onto CEC sites with `−ΔN / 14.007` meq alkalinity (proton release, capped by
-available alkalinity). Both directions conserve total nitrogen to floating-point
-precision (`~10⁻¹⁵ mg`) and preserve the closed-system charge balance
-`Alk + (NO₃⁻ + NO₂⁻ − TAN) / 14.007`. When leached NH₄⁺ (`+1 meq/mmol`) is
+available alkalinity). Both directions conserve total nitrogen and the closed-system
+charge balance `Alk + (NO₃⁻ + NO₂⁻ − TAN) / 14.007` within floating-point
+rounding. The nitrogen residual of `~10⁻¹⁵ mg` observed in the integration
+scenarios depends on pool size. Near the `10¹⁵ mg` storage ceiling, adjacent
+representable masses are `0.125 mg` apart. When leached NH₄⁺ (`+1 meq/mmol`) is
 subsequently nitrified to NO₃⁻ (`−2 meq/mmol`), the net effect is `−1 meq/mmol`
 alkalinity consumption — naturally acidifying soft water during startup.
 

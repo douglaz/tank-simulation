@@ -100,8 +100,8 @@ pub struct SubstrateCecExchangeOutput {
 /// `water.ammonia_total_mg_n_total` with `+ΔN / 14.007` meq alkalinity;
 /// adsorption onto vacant CEC sites removes water TAN with `-ΔN / 14.007` meq
 /// alkalinity (proton release, capped by available alkalinity). Both
-/// directions strictly conserve total tank nitrogen and the closed-system
-/// alkalinity-inorganic-nitrogen charge balance.
+/// directions conserve total tank nitrogen and the closed-system
+/// alkalinity-inorganic-nitrogen charge balance within floating-point rounding.
 pub fn step_substrate_cec_exchange(state: &mut TankState) -> SubstrateCecExchangeOutput {
     let volume_l = state.water_volume_l();
     let footprint_cm2 = state.geometry.footprint_area_cm2();
@@ -161,25 +161,14 @@ pub fn step_substrate_cec_exchange(state: &mut TankState) -> SubstrateCecExchang
             continue;
         };
 
-        let total = w + q;
-        let delta = cap_cec_exchange(&state.water, volume_l, total, request);
+        let delta = cap_cec_exchange(&state.water, volume_l, q.max(w), request);
         let d_alk = delta / MG_N_PER_MEQ_AMMONIA;
         let new_alk = (alk + d_alk).max(0.0);
-        let mut new_q = q - delta;
-        let mut new_w = w + delta;
+        let new_q = q - delta;
+        let new_w = w + delta;
         // No one-sided exchange, even if only the charge change vanished.
         if new_q == q || new_w == w || new_alk == alk {
             continue;
-        }
-        // Crossing an exponent boundary can round the smaller pool even
-        // for a whole number of steps. Subtract the larger pool from the
-        // total (exact by Sterbenz's lemma) to retain the original sum.
-        if precision_limited(total, delta) && new_q + new_w != total {
-            if new_q >= new_w {
-                new_w = total - new_q;
-            } else {
-                new_q = total - new_w;
-            }
         }
         layer.exchangeable_ammonia_mg_n_total = new_q;
         state.water.ammonia_total_mg_n_total = new_w;
@@ -195,17 +184,134 @@ pub fn step_substrate_cec_exchange(state: &mut TankState) -> SubstrateCecExchang
 }
 
 // Preserve the usual rounding of well-resolved fluxes. Use whole steps
-// of the combined inventory when an ULP reaches the budget trace floor
+// of the larger pool when an ULP reaches the budget trace floor
 // or subtracting the flux would lose at least half its significant bits.
-fn precision_limited(total: f64, delta: f64) -> bool {
-    let step = total.next_up() - total;
+fn precision_limited(scale: f64, delta: f64) -> bool {
+    let step = scale.next_up() - scale;
     step >= 1e-12 || delta.abs() * f64::EPSILON.sqrt() <= step
 }
 
-fn cap_cec_exchange(water: &WaterState, volume_l: f64, total: f64, requested_n: f64) -> f64 {
+// In the quadratic solve the bicarbonate fraction is
+// 1 / (1 + H/Ka1 + Ka2/H), maximal at H² = Ka1 Ka2 or Alk = C.
+// Search around that point, excluding the separate rising pH 9 projection
+// (Alk/C > 1.03 over the supported temperatures). Rounded evaluations
+// can disagree even on the flat top, so retain every improvement.
+fn bicarbonate_peak(carbon_mmol: f64, mass: &mut impl FnMut(f64) -> f64) -> (f64, f64) {
+    let mut best = (carbon_mmol, mass(carbon_mmol));
+    let mut left = carbon_mmol * 0.99;
+    let mut right = carbon_mmol * 1.01;
+    while right.to_bits() - left.to_bits() > 4 {
+        let third = (right - left) / 3.0;
+        let a = left + third;
+        let b = right - third;
+        let ma = mass(a);
+        let mb = mass(b);
+        if ma > best.1 {
+            best = (a, ma);
+        }
+        if mb > best.1 {
+            best = (b, mb);
+        }
+        if ma < mb {
+            left = a;
+        } else {
+            right = b;
+        }
+    }
+    let center = best.0.to_bits();
+    for bits in center - 64..=center + 64 {
+        let a = f64::from_bits(bits);
+        let m = mass(a);
+        if m > best.1 {
+            best = (a, m);
+        }
+    }
+    best
+}
+
+// Find a safe endpoint on the starting side of a possible crossing.
+// Do not assume rounded values are unimodal. Enter the rounding band
+// from the safe side, then visit consecutive representable alkalinities.
+// Near tangency the band can be very wide. Stop conservatively at the
+// last checked value instead of jumping over an unexamined interval.
+fn bicarbonate_limit(
+    carbon_mmol: f64,
+    alk: f64,
+    direction: f64,
+    destination: f64,
+    mass: &mut impl FnMut(f64) -> f64,
+) -> Option<f64> {
+    let ceiling = *crate::bounds::MASS_MG.end();
+    // Below this inventory even 100% bicarbonate is far from the limit.
+    // Only the monotone alkalinity projection can then exceed it.
+    if carbon_mmol < ceiling / (2.0 * 61.0) {
+        return None;
+    }
+    let (peak, peak_mass) = bicarbonate_peak(carbon_mmol, mass);
+    // At the stationary point the H error is second order. Allow 16
+    // epsilons for rounding the positive species terms and unit conversions.
+    if peak_mass < ceiling * (1.0 - 16.0 * f64::EPSILON) {
+        return None;
+    }
+    // Away from the stationary point also allow for the root and pH
+    // round trip before switching to consecutive floats.
+    let guard = ceiling * (1.0 - 256.0 * f64::EPSILON);
+    let mut safe = alk.abs(); // Canonicalize negative zero for bit ordering.
+    if mass(alk) < guard {
+        if direction * (peak - alk) <= 0.0 {
+            return None;
+        }
+        let mut near = peak;
+        while near.to_bits().abs_diff(safe.to_bits()) > 1 {
+            let mid = f64::from_bits(safe.to_bits().midpoint(near.to_bits()));
+            if mass(mid) < guard {
+                safe = mid;
+            } else {
+                near = mid;
+            }
+        }
+    }
+    for _ in 0..4096 {
+        let next = if direction > 0.0 {
+            safe.next_up()
+        } else {
+            safe.next_down()
+        };
+        if direction * (destination - safe) <= 0.0 {
+            return None;
+        }
+        if next < 0.0 || mass(next) > ceiling {
+            return Some(safe);
+        }
+        safe = next;
+    }
+    if peak_mass <= ceiling {
+        // Only a near-tangent request with no witness yet needs this
+        // exhaustive check. For x = Alk/C - 1 and s = sqrt(Ka2/Ka1),
+        // the relative drop from the maximum is at least x²/(4s + |x|).
+        // s < 0.015, so beyond 2e-8 the drop exceeds 16 epsilons.
+        let left = (carbon_mmol * (1.0 - 2e-8)).to_bits();
+        let right = (carbon_mmol * (1.0 + 2e-8)).to_bits();
+        // Tighten the safe prefix to the edge of that band. A larger
+        // request can trigger the scan but cannot shorten the prefix.
+        if direction > 0.0 {
+            safe = safe.max(f64::from_bits(left - 1));
+        } else {
+            safe = safe.min(f64::from_bits(right + 1));
+        }
+        if direction * (destination - safe) <= 0.0
+            || !(left..=right).any(|bits| mass(f64::from_bits(bits)) > ceiling)
+        {
+            return None;
+        }
+    }
+    Some(safe)
+}
+
+fn cap_cec_exchange(water: &WaterState, volume_l: f64, scale: f64, requested_n: f64) -> f64 {
     let transfer = |n: f64| {
-        if precision_limited(total, n) {
-            let step = total.next_up() - total;
+        if precision_limited(scale, n) {
+            let step = scale.next_up() - scale;
             (n / step).trunc() * step
         } else {
             n
@@ -219,18 +325,19 @@ fn cap_cec_exchange(water: &WaterState, volume_l: f64, total: f64, requested_n: 
         return transfer(requested_n);
     }
 
-    let mut fits = |a: f64| {
+    let mut mass = |a: f64| {
         projected.alkalinity_meq_total = a;
         resolve_carbonate_state(&mut projected, volume_l);
-        projected.bicarbonate_mg_total <= ceiling
+        projected.bicarbonate_mg_total
     };
-    // At Alk = DIC (in molar units), H² = Ka1 Ka2 maximizes HCO₃⁻.
-    // The acid floor is flat. After the peak HCO₃⁻ falls until the pH
-    // ceiling, then rises linearly, including the >= 2 DIC and zero-DIC
-    // fallbacks. Stay connected to the start: never cross an unsafe peak.
-    let peak = water.dissolved_inorganic_carbon_mg_c_total / 12.0;
     let direction = requested_n.signum();
-    let blocked = direction * (peak - alk) > 0.0 && !fits(peak);
+    let limit = bicarbonate_limit(
+        water.dissolved_inorganic_carbon_mg_c_total / 12.0,
+        alk,
+        direction,
+        (alk + transfer(requested_n) / MG_N_PER_MEQ_AMMONIA).max(0.0),
+        &mut mass,
+    );
     // Search ordered positive floats in a fixed tree. A larger request can
     // only take the upper branch at the first differing decision, even
     // when solver roundoff makes neighboring projections disagree.
@@ -244,7 +351,7 @@ fn cap_cec_exchange(water: &WaterState, volume_l: f64, total: f64, requested_n: 
             continue;
         }
         let a = (alk + transfer(direction * n) / MG_N_PER_MEQ_AMMONIA).max(0.0);
-        if (!blocked || direction * (a - peak) < 0.0) && fits(a) {
+        if limit.is_none_or(|end| direction * (a - end) <= 0.0) && mass(a) <= ceiling {
             low = mid;
         } else {
             high = mid;
