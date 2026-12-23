@@ -46,6 +46,8 @@ cargo run -p tank_api
 Start the terminal interface in another terminal from the same checkout.
 Use matching client and server builds. The client creates the configured
 tank and sends it to the server as a save when you start the simulation.
+Use a terminal at least 32 columns wide and 13 rows high. Short terminals
+show fewer lines of long status messages.
 
 ```sh
 cargo run -p tank_tui -- http://127.0.0.1:3000

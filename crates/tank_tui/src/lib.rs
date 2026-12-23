@@ -297,13 +297,16 @@ impl TuiApp {
         let footer = Paragraph::new(self.footer_lines())
             .block(Block::default().borders(Borders::ALL))
             .wrap(Wrap { trim: true });
-        // Measure the wrapped text inside the border. Keep room for the tabs
-        // and the main screen when a status message is unusually long.
-        let footer_height = (footer.line_count(area.width.saturating_sub(2)) + 2)
-            .min(usize::from(area.height.saturating_sub(11))) as u16;
+        const TABS_HEIGHT: u16 = 3;
+        const MIN_SCREEN_HEIGHT: u16 = 4;
+        // Let status text use more of a short terminal, with room for the
+        // tabs and at least two content rows inside the main screen's border.
+        let footer_height = (footer.line_count(area.width.saturating_sub(2)) + 2).min(usize::from(
+            area.height.saturating_sub(TABS_HEIGHT + MIN_SCREEN_HEIGHT),
+        )) as u16;
         let chunks = Layout::vertical([
-            Constraint::Length(3),
-            Constraint::Min(8),
+            Constraint::Length(TABS_HEIGHT),
+            Constraint::Min(MIN_SCREEN_HEIGHT),
             Constraint::Length(footer_height),
         ])
         .split(area);
@@ -404,14 +407,14 @@ mod tests {
         );
 
         let mut clipped = Vec::new();
-        for width in [80, 32] {
-            let mut terminal = Terminal::new(ratatui::backend::TestBackend::new(width, 24))?;
+        for (width, height) in [(80, 24), (80, 14), (80, 13), (32, 24)] {
+            let mut terminal = Terminal::new(ratatui::backend::TestBackend::new(width, height))?;
             terminal.draw(|frame| app.render(frame))?;
             let buffer = terminal.backend().buffer();
-            let footer_top = (0..23)
+            let footer_top = (0..height - 1)
                 .rfind(|&y| buffer.get(0, y).symbol() == "┌")
                 .unwrap();
-            let footer: String = (footer_top + 1..23)
+            let footer: String = (footer_top + 1..height - 1)
                 .map(|y| {
                     (1..width - 1)
                         .map(|x| buffer.get(x, y).symbol())
@@ -422,7 +425,7 @@ mod tests {
             let footer = footer.split_whitespace().collect::<Vec<_>>().join(" ");
             let shortcuts = "Tab/1-5 switch h hour d day w week space auto s/l save/load q quit";
             if !footer.contains(&rejection) || !footer.contains(shortcuts) {
-                clipped.push((width, footer));
+                clipped.push((width, height, footer));
             }
         }
         assert!(clipped.is_empty(), "{clipped:?}");
