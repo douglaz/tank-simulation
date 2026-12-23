@@ -22,11 +22,12 @@ python3 -m http.server 8000 --bind 127.0.0.1 --directory dist
 A recent browser with WebAssembly and WebGL is required. Where WebAssembly is
 missing or turned off, for example with JavaScript optimizations (JIT)
 disabled, the page says so instead of loading. A start that takes more than 10
-seconds shows a note while loading continues. An error after startup,
-including lost WebGL graphics, appears above the simulation until you dismiss
-it, which moves the keyboard to **Speak tank controls**. The simulation runs
-in the page and uses the same engine as the terminal interface. The static
-files are the only hosting requirement.
+seconds shows a note while loading continues. An error, including lost WebGL
+graphics, appears above the simulation until you dismiss it. Once the page has
+started, dismissing moves the keyboard to **Speak tank controls**. A long error
+scrolls from its first line. The simulation runs in the page and uses the same
+engine as the terminal interface. The static files are the only hosting
+requirement.
 
 ## Phones and narrow windows
 
@@ -101,8 +102,12 @@ comparison uses its care plans instead.
 | **Feed 0.02 g** | One small feed. |
 | **+5 shrimp** | Five adult shrimp. |
 | **Light off** / **Light on** | Off sets the photoperiod to 0 h. On restores the last photoperiod and intensity above zero, or 8 h and 0.70 when the tank has none to return to. |
-| **25% water change** | A water change with the source water selected in Tank care, `moderate` unless you pick another. |
+| **25% water change** | A water change with the source water selected in **Tank care**. |
 | **Air off** / **Air on** | Off disables aeration. On restores the last intensity above zero, or 0.40. |
+
+The selected source water starts as the one picked at setup, for a new tank or
+comparison. A loaded save starts with `moderate`, or the first source in its
+catalog when it has no `moderate`. Pick another in **Tank care** at any time.
 
 The line below reads **Light: on** while the light is lit, **Light: night
 (8h/d)** in the dark hours of its schedule and **Light: off** without one,
@@ -133,45 +138,50 @@ landscape viewports. All five phone sizes use touch input. It first checks the
 startup message with `WebAssembly` removed, the slow-start note while the server
 holds the bundle, and the messages for errors at 390×844, which it dismisses by
 key and by pointer, also while the startup message covers the page, to check
-where the focus goes. The test starts a tank and checks that it plays at once:
-the clock advances and the drawing animates, with **Pause**, the speed and quick
-actions in view and **More** closed on phones. It changes the speed, feeds the
-running tank and pauses. It then taps every quick action, taking one light tap
-back, runs one hour, and checks the drawing, the status line and later the save.
-It steps one day, queues Feed from Tank care, swipes through History on phones,
-and verifies a save and load. On every size it also opens a paused tank with the
-browser asking for reduced motion and checks that the drawing is present and
-still, that **Describe tank** speaks its description, that the drawing changes
-after one day, that a quick feed and then, a day later, a quick water change
-each paint their own cue where it belongs and are the only one described, that
-ambient motion stays still while playing with **Reduce motion** ticked, that
-unticking **Reduce motion** while paused keeps the drawing still, that clicking
-**Play** animates the drawing, that ticking and unticking **Reduce motion**
-while playing freezes and restarts it, and that clicking **Pause** freezes it
-again. The drawing is located by its hood and stand colour and compared pixel by
-pixel; each cue is the only strong colour change between the two dark hours it
-compares. At 1280×900 it also feeds at 7 days/s and checks that a painted frame
-shows the cue in the hour of the feed. There it picks hard shrimp water before
-the load and checks that the loaded tank selects moderate again. It then tabs
-into the simulation with speech on, hears **Speech settings** announced and
-activates it to return to the checkbox. At 390×844 it checks resizing with Tank
-care selected, changing a care action and its numeric field, and magnifying the
-interface. At 844×390 it checks dismissing a load error, then shortens the
-window at 150% and checks that the playback row holds its place and works while
-History scrolls. At 1280×900, 390×844 and 844×390 it also runs a comparison. At
-1280×900 it hides TAN in the single tank first and checks, with speech on, that
-side A's TAN is still shown. From a running tank it gives B a weekly 30% water
-change, runs 30 days, checks that both sides reach the same hour and that the
-summary shows the difference, views both charts, downloads, reloads and keeps B.
-At 1280×900 it then picks hard shrimp water, compares again, keeps A and checks
-that a quick water change still uses it. It keeps B again from a file whose
-sides offer different source water and queues a quick water change. It checks
-for two separate drawings at the size expected for the viewport, scrolling to
-them in short windows. Each swipe holds the finger still before release to
-prevent a fling. The desktop comparison also checks that both drawings animate
-during playback and stay still when paused. The test saves screenshots and fails
-on browser console errors. Pass size arguments such as `1280x900` to run only
-those sizes.
+where the focus goes. An error still open when startup ends must keep the focus
+on **Dismiss**, and a long one must show its first line. The test starts a tank
+and checks that it plays at once: the clock advances and the drawing animates,
+with **Pause**, the 1 hour/s speed and quick actions in view and **More** closed
+on phones. It changes the speed, feeds the running tank and pauses. It then taps
+every quick action, taking one light tap back, checks that the water change uses
+the setup water, runs one hour, and checks the drawing, the status line and
+later the save. It steps one day, queues Feed from Tank care, swipes through
+History on phones, and verifies a save and load. On every size it also opens a
+paused tank with the browser asking for reduced motion and checks that the
+drawing is present and still, that **Describe tank** speaks its description,
+that the drawing changes after one day, that a quick feed and then, a day later,
+a quick water change each paint their own cue where it belongs and are the only
+one described, that ambient motion stays still while playing with **Reduce
+motion** ticked, that unticking **Reduce motion** while paused keeps the drawing
+still, that clicking **Play** animates the drawing, that ticking and unticking
+**Reduce motion** while playing freezes and restarts it, and that clicking
+**Pause** freezes it again. The drawing is located by its hood and stand colour
+and compared pixel by pixel; each cue is the only strong colour change between
+the two dark hours it compares. At 1280×900 it also feeds at 7 days/s and checks
+that a painted frame shows the cue in the hour of the feed. There it picks hard
+shrimp water in Tank care before the load and checks that a quick water change
+uses it and that the loaded tank selects moderate again. It replaces that tank
+with one set up with hard shrimp water, which must use it at the speed chosen
+before, and loads a save without moderate, which must use the first source left.
+It then tabs into the simulation with speech on, hears **Speech settings**
+announced and activates it to return to the checkbox. At 390×844 it checks
+resizing with Tank care selected, changing a care action and its numeric field,
+and magnifying the interface. At 844×390 it checks dismissing a load error, then
+shortens the window at 150% and checks that the playback row holds its place and
+works while History scrolls. At 1280×900, 390×844 and 844×390 it also runs a
+comparison. At 1280×900 it hides TAN in the single tank first and checks, with
+speech on, that side A's TAN is still shown. From a running tank it gives B a
+weekly 30% water change, runs 30 days, checks that both sides reach the same
+hour and that the summary shows the difference, views both charts, downloads,
+reloads and keeps B. At 1280×900 it then picks hard shrimp water, compares
+again, keeps A and checks that a quick water change still uses it. It keeps B
+again from a file whose sides offer different source water and queues a quick
+water change. It checks for two separate drawings at the size expected for the
+viewport, scrolling to them in short windows. Each swipe holds the finger still
+before release to prevent a fling. The desktop comparison also checks that both
+drawings animate during playback and stay still when paused. The test saves
+screenshots and fails on browser console errors. Pass size arguments such as
+`1280x900` to run only those sizes.
 
 Add `--measure` to play a single tank and a comparison to at least day 180 at 7 days/s
 in the desktop viewport. It prints the longest frame gap and the number of
@@ -231,7 +241,8 @@ drawings and 16 on master.
 - **Summary** compares the 13 metrics below.
 - **Keep A** or **Keep B** ends the comparison and continues with that side as
   the normal tank, with its chart history. Its rules stop running. The
-  selected source water stays selected if that side offers it.
+  selected source water stays selected if that side offers it, else the side
+  starts with the water a loaded save would.
 
 ### Summary metrics
 
@@ -326,16 +337,18 @@ inside the simulation to return focus to the checkbox.
 
 ## Time, care and saves
 
-**Start tank** and **Replace tank** start time at once, at the selected speed.
-A loaded save or a new comparison waits for **Play**. While paused, step 1
-hour, 1 day or 7 days. Each frame starts hours within a 5 ms slice. Each hour
-runs to completion and can take longer than the slice. Stop a step or pause
-playback to keep the hours already completed. Batches advance through any
-remaining hours at the simulation's clock limit. Care actions are queued for
-the next simulated hour. History gets coarser as the tank ages and always
-includes the current reading. The slowest single hour in release Wasm took 5.7
-ms in Chromium across 360-day runs of all three presets, each with and without
-daily care.
+**Start tank** and **Replace tank** start time at once. The speed is **1
+hour/s**, slow enough to watch day turn to night and see quick care take
+effect. Switch to **1 day/s** or **7 days/s** at any time. The page keeps your
+choice for every tank you open until you reload it. A loaded save or a new
+comparison waits for **Play**. While paused, step 1 hour, 1 day or 7 days. Each
+frame starts hours within a 5 ms slice. Each hour runs to completion and can
+take longer than the slice. Stop a step or pause playback to keep the hours
+already completed. Batches advance through any remaining hours at the
+simulation's clock limit. Care actions are queued for the next simulated hour.
+History gets coarser as the tank ages and always includes the current reading.
+The slowest single hour in release Wasm took 5.7 ms in Chromium across 360-day
+runs of all three presets, each with and without daily care.
 
 Download JSON to keep the tank, its seed, and any queued care actions. Load
 JSON accepts [save schema 20 and migrates schema 19](API.md#save-compatibility).
