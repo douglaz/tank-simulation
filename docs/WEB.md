@@ -110,8 +110,11 @@ then whether air is on and any change waiting for the next hour. The line
 under that confirms the last tap. It says the care is queued, and to press
 Play if time is paused, then the hour it ran. Tapping a toggle again before
 the hour runs takes the first tap out of the queue and leaves every setting as
-it was, a custom photoperiod or zero intensity included. A save keeps the air
-intensity while air is off, but not the photoperiod of a light that is off.
+it was, a custom photoperiod or zero intensity included. Two things end this
+undo before the hour runs: loading a save, and queueing a newer setting for
+the same light or air in **Tank care**. The next tap then toggles what is
+queued instead. A save keeps the air intensity while air is off, but not the
+photoperiod of a light that is off.
 
 ## Browser smoke test
 
@@ -123,49 +126,51 @@ nix shell --inputs-from . nixpkgs#chromium nixpkgs#nodejs nixpkgs#imagemagick ni
     -c node crates/tank_web/smoke.mjs /path/to/screenshots
 ```
 
-The test serves the bundle over loopback and waits up to 20 seconds for
-Chromium to respond before opening the first page. It uses a 1280×900 desktop
-viewport, 360×780, 390×844 and 412×915 portrait viewports, and 844×390 and
-915×412 landscape viewports. All five phone sizes use touch input. It first
-checks the startup message with `WebAssembly` removed, the slow-start note
-while the server holds the bundle, and the messages for errors at 390×844,
-which it dismisses by key and by pointer to check where the focus goes. The
-test starts a tank and checks that it plays at once: the clock advances and
-the drawing animates, with **Pause**, the speed and quick actions in view and
-**More** closed on phones. It changes the speed, feeds the running tank and
-pauses. It then taps every quick action, taking one light tap back, runs one
-hour, and checks the drawing, the status line and later the save. It steps one
-day, queues Feed from Tank care, swipes through History on phones, and
-verifies a save and load. On every size it also opens a paused tank with the
+The test serves the bundle over loopback and waits up to 20 seconds for Chromium
+to respond before opening the first page. It uses a 1280×900 desktop viewport,
+360×780, 390×844 and 412×915 portrait viewports, and 844×390 and 915×412
+landscape viewports. All five phone sizes use touch input. It first checks the
+startup message with `WebAssembly` removed, the slow-start note while the server
+holds the bundle, and the messages for errors at 390×844, which it dismisses by
+key and by pointer, also while the startup message covers the page, to check
+where the focus goes. The test starts a tank and checks that it plays at once:
+the clock advances and the drawing animates, with **Pause**, the speed and quick
+actions in view and **More** closed on phones. It changes the speed, feeds the
+running tank and pauses. It then taps every quick action, taking one light tap
+back, runs one hour, and checks the drawing, the status line and later the save.
+It steps one day, queues Feed from Tank care, swipes through History on phones,
+and verifies a save and load. On every size it also opens a paused tank with the
 browser asking for reduced motion and checks that the drawing is present and
 still, that **Describe tank** speaks its description, that the drawing changes
 after one day, that a quick feed and then, a day later, a quick water change
 each paint their own cue where it belongs and are the only one described, that
 ambient motion stays still while playing with **Reduce motion** ticked, that
-unticking **Reduce motion** while paused keeps the drawing still, that
-clicking **Play** animates the drawing, that ticking and unticking **Reduce
-motion** while playing freezes and restarts it, and that clicking **Pause**
-freezes it again. The drawing is located by its hood and stand colour and
-compared pixel by pixel; each cue is the only strong colour change between the
-two dark hours it compares. At 1280×900 it picks hard shrimp water before the
-load and checks that the loaded tank selects moderate again. It then tabs into
-the simulation with speech on, hears **Speech settings** announced and
-activates it to return to the checkbox. At 390×844 it checks resizing with
-Tank care selected, changing a care action and its numeric field, and
-magnifying the interface. At 844×390 it checks dismissing a load error, then
-shortens the window at 150% and checks that the playback row holds its place
-and works while History scrolls. At 1280×900, 390×844 and 844×390 it also runs
-a comparison. At 1280×900 it hides TAN in the single tank first and checks,
-with speech on, that side A's TAN is still shown. From a running tank it gives
-B a weekly 30% water change, runs 30 days, checks that both sides reach the
-same hour and that the summary shows the difference, views both charts,
-downloads, reloads and keeps B. It keeps B again from a file whose sides offer
-different source water and queues a quick water change. It checks for two
-separate drawings at the size expected for the viewport, scrolling to them in
-short windows. Each swipe holds the finger still before release to prevent a
-fling. The desktop comparison also checks that both drawings animate during
-playback and stay still when paused. The test saves screenshots and fails on
-browser console errors. Pass size arguments such as `1280x900` to run only
+unticking **Reduce motion** while paused keeps the drawing still, that clicking
+**Play** animates the drawing, that ticking and unticking **Reduce motion**
+while playing freezes and restarts it, and that clicking **Pause** freezes it
+again. The drawing is located by its hood and stand colour and compared pixel by
+pixel; each cue is the only strong colour change between the two dark hours it
+compares. At 1280×900 it also feeds at 7 days/s and checks that a painted frame
+shows the cue in the hour of the feed. There it picks hard shrimp water before
+the load and checks that the loaded tank selects moderate again. It then tabs
+into the simulation with speech on, hears **Speech settings** announced and
+activates it to return to the checkbox. At 390×844 it checks resizing with Tank
+care selected, changing a care action and its numeric field, and magnifying the
+interface. At 844×390 it checks dismissing a load error, then shortens the
+window at 150% and checks that the playback row holds its place and works while
+History scrolls. At 1280×900, 390×844 and 844×390 it also runs a comparison. At
+1280×900 it hides TAN in the single tank first and checks, with speech on, that
+side A's TAN is still shown. From a running tank it gives B a weekly 30% water
+change, runs 30 days, checks that both sides reach the same hour and that the
+summary shows the difference, views both charts, downloads, reloads and keeps B.
+At 1280×900 it then picks hard shrimp water, compares again, keeps A and checks
+that a quick water change still uses it. It keeps B again from a file whose
+sides offer different source water and queues a quick water change. It checks
+for two separate drawings at the size expected for the viewport, scrolling to
+them in short windows. Each swipe holds the finger still before release to
+prevent a fling. The desktop comparison also checks that both drawings animate
+during playback and stay still when paused. The test saves screenshots and fails
+on browser console errors. Pass size arguments such as `1280x900` to run only
 those sizes.
 
 Add `--measure` to play a single tank and a comparison to at least day 180 at 7 days/s
@@ -225,7 +230,8 @@ drawings and 16 on master.
   each line tagged with its side.
 - **Summary** compares the 13 metrics below.
 - **Keep A** or **Keep B** ends the comparison and continues with that side as
-  the normal tank, with its chart history. Its rules stop running.
+  the normal tank, with its chart history. Its rules stop running. The
+  selected source water stays selected if that side offers it.
 
 ### Summary metrics
 
