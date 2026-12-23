@@ -113,7 +113,9 @@ the trade-off. Aquarium 3 selects nothing.
 
 All 324 points ran. Filters 1 and 2 admit 187 and filter 3 admits none, so
 nothing was selected, aquarium 3 was not run and the previous engine and rates
-stay. The [diagnosis](../NITROGEN_STARTUP.md#result-no-admissible-rates) gives the
+stay. A later [amendment](#2026-12-23-daily-ph-limit-amendment) replaced the pH
+limit in filter 3 and ran the held-out test. The
+[diagnosis](../NITROGEN_STARTUP.md#result-rejected-on-the-held-out-aquarium) gives the
 result and the exact [Pareto frontier](../NITROGEN_STARTUP.md#pareto-frontier).
 
 One clarification to filter 3, made after the run: `phase_b.rs` compares the
@@ -123,3 +125,87 @@ exactly. The trial changes observations by more than that tolerance, so adopting
 it would require a fixture update. That mismatch was excluded from filter 3. For
 the best scoring point it and the routine-care pH swing were the only failures in
 the whole suite.
+
+## 2026-12-23 daily pH limit amendment
+
+This amendment was committed before aquarium 3 was run for the joint
+recalibration. It changes one number in filter 3: routine care now requires
+the daily pH swing to stay below **1.5** instead of 1.2. The grid, the other
+filters, the score, the selection rule and every other care threshold stay as
+they were.
+
+**Why the old value was reviewed.** The 1.2 limit was a heuristic set just
+above what the capped Euler exchange produced. No source supported it. The
+review started because all 324 points exceeded it, and their range of
+1.215–1.232 was known at the time. The new value is therefore derived only
+from published pH ranges.
+
+**Derivation.** Two aquaculture references draw the daily cycle of ordinary
+ponds with a dawn pH near 7.5 [1, 2]. The recommended upper limit is
+pH 9.0 [1], also the engine's ceiling. A routine tank should stay
+between them, which allows a swing of 9.0 − 7.5 = 1.5.
+
+| Evidence | Alkalinity | Daily pH | Swing |
+|---|---|---|---:|
+| Schematic, high alkalinity [1] | well buffered | 7.5–8.4 | 0.9 |
+| Schematic, daily carbon uptake and respiration in balance [2] | not stated | 7.5–8.85 | 1.35 |
+| Measured, dense hornwort in 200 L outdoor tanks, June [3] | not stated | 8.2–10.2 | 2.0 |
+| Same tanks, September [3] | not stated | 7.4–9.8 | 2.4 |
+| Schematic, low alkalinity [1] | 20–50 mg/L as CaCO₃ | 5.7–10.8 | 5 |
+
+Values are read from the figures and are approximate. The first two rows
+describe ordinary conditions and fit under 1.5. The last three describe
+intense photosynthesis or poor buffering and exceed it. The hornwort readings
+come from 5 cm below the surface.
+
+- **The buffering matches.** From day 60 the stocked nano tank holds
+  0.80–0.99 meq/L, or 40–50 mg/L as CaCO₃. That is the top of the low
+  alkalinity range [1], where swings wider than the well buffered curve are
+  expected.
+- **It stays tighter than VS03.** That scenario allows 2.0 for a densely
+  planted tank with suppressed gas exchange. Routine care should not need that.
+- **It is not a shrimp safety limit.** These sources describe water chemistry.
+  The shrimp profile gives no pH survival range, and its separate 0.5 pH
+  instability scale is unchanged.
+
+**Selection under the amended filter.** The recorded grid is reused and no
+point was rerun to choose. The lowest score among the 187 points passing filters
+1 and 2 is 0.39198, at an AOB maximum of 300 mg N/g/h, an AOB yield of
+0.00014 g/mg N, an NOB maximum of 70 mg N/g/h, an NOB yield of 0.00015 g/mg N and a
+nitrite K of 0.35 mg N/L. The next is 0.39244. In routine care this point failed only
+the swing limit, at 1.226, so it is the selected point.
+
+**Held-out test.** Aquarium 3 is run for this point only. The previous engine
+gives a score of 1.32199, a TAN peak 336 h early and a maximum predicted
+nitrite of 3.359 mg N/L in weeks 1–6. Each must be no higher, compared
+unrounded. If any is higher, the previous engine and rates stay, and no other
+point is tried.
+
+1. W. A. Wurts and R. M. Durborow (1992). Interactions of pH, Carbon Dioxide,
+   Alkalinity and Hardness in Fish Ponds. SRAC Publication 464. Figures 1–2.
+2. C. S. Tucker and L. R. D'Abramo (2008). Managing High pH in Freshwater Ponds.
+   SRAC Publication 4604. Figure 1.
+3. S. Szabó et al. (2024). [Submerged macrophytes can maintain stable dominance
+   over free-floating competitors through high pH](https://doi.org/10.1111/fwb.14363).
+   Freshwater Biology. Figure 4A.
+
+### Held-out result: rejected
+
+Aquarium 3 was run once, for the selected point, after this amendment was
+committed. Before that run the point passed all three filters: 6 pass,
+2 marginal, 0 fail with no worse checkpoint rating, VS08 week two TAN in
+41 of 41 seeds, and the whole test suite except the recorded `phase_b.rs` fixture.
+
+| Criterion | Previous engine | Selected point | Met |
+|---|---:|---:|---|
+| Scaled score | 1.321993 | **1.369477** | **no** |
+| Absolute TAN peak timing error, h (signed −336 h) | 336 | 336 | yes, equal |
+| Maximum predicted nitrite, weeks 1–6, mg N/L | 3.358670 | 2.521008 | yes |
+
+**The score is higher, so the previous engine and rates stay.** No second point
+was tried. Routine care also keeps its 1.2 limit, because the shipped engine
+meets it (1.176) and nothing that needs 1.5 was adopted. The
+[diagnosis](../NITROGEN_STARTUP.md#held-out-test) gives the errors by channel.
+
+Aquarium 3 has now been scored for this protocol and its result is known.
+It cannot serve as held-out data for another refit.

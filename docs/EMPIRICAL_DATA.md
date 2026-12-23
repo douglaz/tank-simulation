@@ -33,9 +33,10 @@ three numeric MAEs increased. The held-out score rose from 1.32199 to
 A second fit on aquaria 1 and 2 varied nitrifier rates jointly with buffered CO₂
 exchange. The full 324-point grid reached 0.32478 at a point that failed the
 calibration and 41-seed VS08 filters; among the 187 points passing those two
-filters, the best score was 0.39198, but
-[no candidate passed routine care](NITROGEN_STARTUP.md#result-no-admissible-rates).
-Aquarium 3 was not run again, so the errors above still describe the engine.
+filters, the best score was 0.39198. That point was run once on aquarium 3 and
+[rejected](NITROGEN_STARTUP.md#held-out-test): its MAEs are 0.702 / 0.334 / 3.332
+and its score 1.36948, above the stock 1.32199. The errors above still describe
+the engine. Aquarium 3 is no longer available as held-out data.
 
 ## Original empirical comparison
 
