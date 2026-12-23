@@ -102,28 +102,28 @@ induces acute osmotic shock) and the coarse daily `stability_tracker`.
 
 Manifest: [`experiments/osmotic-acclimation.toml`](../experiments/osmotic-acclimation.toml).
 Report: [`docs/experiments/osmotic-acclimation.md`](experiments/osmotic-acclimation.md)
-(54 runs, 0 failed expectations, worst budget residual `4.77e-12 mg`).
+(54 runs, 0 failed expectations, worst budget residual `5.31e-12 mg`).
 
 | Water change source (into `hard_shrimp`) | Weekly % | Peak osmotic stress | Peak molt stress | Survival fraction | Final adults |
 |---|---:|---:|---:|---:|---:|
 | `hard_shrimp` (matched) | 10 / 25 / 50 | 0.000 | 0.100 | 0.957 | 13.3 |
-| `ro_like` (small) | 10 | 0.224 | 0.103 | 0.867 | 12.0 |
-| `moderate` (large) | 50 | 0.565 | 0.246 | 0.916 | 12.7 |
-| `ro_like` | 25 | 0.701 | 0.327 | 0.733 | 7.3 |
-| `ro_like` | 50 | 1.000 | 0.615 | 0.648 | 4.7 |
+| `ro_like` (small) | 10 | 0.204 | 0.100 | 0.879 | 11.7 |
+| `moderate` (large) | 50 | 0.564 | 0.240 | 0.925 | 12.7 |
+| `ro_like` | 25 | 0.690 | 0.317 | 0.739 | 9.0 |
+| `ro_like` | 50 | 1.000 | 0.610 | 0.668 | 4.0 |
 
 A separate paired comparison starts with `hard_shrimp` water and uses
 `ro_like` for both arms. The sudden arm replaces 50% at hour 168. The staged
 arm applies five doses of `100 × (1 − 0.5^(1/5))%` (~12.94494%), four days
 apart from the same starting hour. Both replace half the original water.
 Across all three paired seeds, staging lowers peak osmotic stress (mean
-`1.000 → 0.452`) and peak molt stress (mean `0.504 → 0.239`). Mean survival
-over 45 days was `0.885` for the sudden arm and `0.838` for the staged arm.
+`1.000 → 0.434`) and peak molt stress (mean `0.498 → 0.226`). Mean survival
+over 45 days was `0.889` for the sudden arm and `0.841` for the staged arm.
 
 Halving `osmotic_acclimation_tau_days` (`2.0 d`) raises survival under 35%
-weekly `ro_like` changes from `0.674` to `0.899`, whereas lengthening it to
-`6.0 d` drops survival to `0.378` and elevates `peak_molt_stress_index` to
-`0.613`.
+weekly `ro_like` changes from `0.674` to `0.884`. Lengthening it to
+`6.0 d` drops survival to `0.407` and raises peak molt stress to
+`0.605`.
 
 ## 3. Active substrate CEC ammonium exchange and finite aquasoil leaching (M5 Rank #7)
 
@@ -174,15 +174,15 @@ alkalinity consumption — naturally acidifying soft water during startup.
 
 Manifest: [`experiments/aquasoil-leaching.toml`](../experiments/aquasoil-leaching.toml).
 Report: [`docs/experiments/aquasoil-leaching.md`](experiments/aquasoil-leaching.md)
-(39 runs, 0 failed expectations, worst budget residual `8.80e-13 mg`).
+(39 runs, 0 failed expectations, worst budget residual `9.66e-13 mg`).
 
 | Water | Substrate preset | Peak TAN (mg N/L) | Peak NO₂⁻ (mg N/L) | Final NO₃⁻ (mg N/L) | Final Alk (meq/L) |
 |---|---|---:|---:|---:|---:|
-| `soft_acidic` | `inert_sand` | 0.113 | 0.387 | 1.09 | 0.812 |
-| `soft_acidic` | `inert_gravel` | 0.115 | 0.391 | 1.13 | 0.810 |
-| `soft_acidic` | `active_planted` | 0.271 | 1.169 | 4.35 | 0.581 |
-| `hard_shrimp` | `inert_sand` | 0.083 | 0.262 | 8.61 | 2.807 |
-| `hard_shrimp` | `active_planted` | 0.326 | 1.511 | 12.97 | 2.501 |
+| `soft_acidic` | `inert_sand` | 0.091 | 0.277 | 0.51 | 0.855 |
+| `soft_acidic` | `inert_gravel` | 0.092 | 0.280 | 0.53 | 0.853 |
+| `soft_acidic` | `active_planted` | 0.259 | 1.048 | 3.36 | 0.651 |
+| `hard_shrimp` | `inert_sand` | 0.056 | 0.134 | 7.93 | 2.857 |
+| `hard_shrimp` | `active_planted` | 0.306 | 1.340 | 11.91 | 2.576 |
 
 Because Pick 3 preserved all calibration statuses, closed all elemental and
 charge ledgers within `10⁻¹² mg`, and required no stop-rule fallback, all three
@@ -234,14 +234,15 @@ Hourly elemental conservation guards (N, C, P, O₂) remain well below the
 
 | Suite / Experiment | Worst `max_budget_residual_mg` | Guard limit |
 |---|---:|---:|
-| `plant-carbon-guilds` (51 runs) | `4.50e-12 mg` | `1.0e-6 mg` |
-| `osmotic-acclimation` (54 runs) | `4.77e-12 mg` | `1.0e-6 mg` |
-| `aquasoil-leaching` (39 runs) | `8.80e-13 mg` | `1.0e-6 mg` |
-| `biofilter-cycling` (48 runs) | `3.91e-12 mg` | `1.0e-6 mg` |
-| `reproducibility` (1 run, save/load replay) | `4.10e-12 mg` | `1.0e-6 mg` |
+| `plant-carbon-guilds` (51 runs) | `4.22e-12 mg` | `1.0e-6 mg` |
+| `osmotic-acclimation` (54 runs) | `5.31e-12 mg` | `1.0e-6 mg` |
+| `aquasoil-leaching` (39 runs) | `9.66e-13 mg` | `1.0e-6 mg` |
+| `biofilter-cycling` (48 runs) | `4.97e-12 mg` | `1.0e-6 mg` |
+| `reproducibility` (1 run, save/load replay) | `3.74e-12 mg` | `1.0e-6 mg` |
 
 The following comparisons record the original M9 report regeneration.
 The linked experiment reports use the current engine.
+
 - **`reaeration.md`**: byte-identical (unchanged; gas transfer only).
 - **`biofilter-cycling.md`** (48/48 pass): slight `-0.015 mg N/L` drop in
   `peak_tan_mg_n_per_l` (`0.490 → 0.475` in config 0) because `nano_cycle`'s
