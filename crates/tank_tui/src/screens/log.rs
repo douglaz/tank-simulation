@@ -1,19 +1,19 @@
 use ratatui::{
     prelude::*,
-    widgets::{Block, Borders, List, ListItem},
+    widgets::{Block, Borders, Paragraph, Wrap},
 };
 use tank_core::EventSeverity;
 
 use crate::TuiApp;
 
 pub fn render(frame: &mut Frame<'_>, area: Rect, app: &TuiApp) {
-    let items = if app.snapshot.recent_events.is_empty() {
-        vec![ListItem::new("No events yet")]
+    let lines = if app.snapshot.recent_events.is_empty() {
+        vec![Line::from("No events yet")]
     } else {
         app.snapshot
             .recent_events
             .iter()
-            .map(|event| {
+            .flat_map(|event| {
                 let style = match event.severity {
                     EventSeverity::Info => Style::default().fg(Color::DarkGray),
                     EventSeverity::Warning => Style::default().fg(Color::Yellow),
@@ -25,7 +25,7 @@ pub fn render(frame: &mut Frame<'_>, area: Rect, app: &TuiApp) {
                     .map(|cause| format!("{cause:?}"))
                     .collect::<Vec<_>>()
                     .join(", ");
-                ListItem::new(vec![
+                [
                     Line::from(Span::styled(
                         format!(
                             "Day {} {:02}:00 {:?} {:?}",
@@ -34,15 +34,17 @@ pub fn render(frame: &mut Frame<'_>, area: Rect, app: &TuiApp) {
                         style,
                     )),
                     Line::from(format!("{}  [{causes}]", event.summary)),
-                ])
+                ]
             })
             .collect()
     };
 
-    let log = List::new(items).block(
-        Block::default()
-            .title("Recent events")
-            .borders(Borders::ALL),
-    );
+    let log = Paragraph::new(lines)
+        .block(
+            Block::default()
+                .title("Recent events")
+                .borders(Borders::ALL),
+        )
+        .wrap(Wrap { trim: true });
     frame.render_widget(log, area);
 }

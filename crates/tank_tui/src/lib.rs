@@ -384,18 +384,76 @@ impl TuiApp {
 
 #[cfg(test)]
 mod tests {
+    use ratatui::backend::TestBackend;
+    use tank_core::{EventCause, EventKind, EventSeverity, SimEvent};
+
     use super::*;
 
-    #[test]
-    fn footer_displays_save_rejection_reason() -> anyhow::Result<()> {
+    fn test_app() -> anyhow::Result<TuiApp> {
         let snapshot = TankSnapshot::from_state(&tank_core::TankState::new(tank_core::SimSeed(42)));
-        let mut app = TuiApp::new(
+        Ok(TuiApp::new(
             ApiClient::new("http://127.0.0.1:3000")?,
             snapshot,
             PathBuf::new(),
             "test",
             vec![],
-        );
+        ))
+    }
+
+    /// The text inside the last bordered box starting at or above row `bottom`,
+    /// with wrapped lines joined by single spaces.
+    fn box_text(buffer: &Buffer, bottom: u16) -> (u16, String) {
+        let top = (0..bottom)
+            .rfind(|&y| buffer.get(0, y).symbol() == "┌")
+            .unwrap();
+        let text: String = (top + 1..bottom)
+            .flat_map(|y| (0..buffer.area.width).map(move |x| (x, y)))
+            .map(|(x, y)| match buffer.get(x, y).symbol() {
+                "│" => " ",
+                symbol => symbol,
+            })
+            .collect();
+        (top, text.split_whitespace().collect::<Vec<_>>().join(" "))
+    }
+
+    #[test]
+    fn narrow_log_shows_every_life_stage_count() -> anyhow::Result<()> {
+        let mut app = test_app()?;
+        app.set_screen(Screen::Log);
+        let died = "Shrimp died: 14 adult, 25 sub-adult, 36 juvenile";
+        let molted = "Successful molts: 47 adult, 58 sub-adult, 69 juvenile";
+        app.snapshot.recent_events = vec![
+            SimEvent::new(
+                12,
+                0,
+                EventSeverity::Warning,
+                EventKind::ShrimpDied,
+                vec![EventCause::RoutineMortality],
+                died,
+            ),
+            SimEvent::new(
+                12,
+                0,
+                EventSeverity::Info,
+                EventKind::MoltSucceeded,
+                vec![EventCause::RoutineAction],
+                molted,
+            ),
+        ];
+
+        let mut terminal = Terminal::new(TestBackend::new(32, 24))?;
+        terminal.draw(|frame| app.render(frame))?;
+        let buffer = terminal.backend().buffer();
+        let (footer_top, _) = box_text(buffer, 23);
+        let (_, log) = box_text(buffer, footer_top - 1);
+        assert!(log.contains(died), "{log}");
+        assert!(log.contains(molted), "{log}");
+        Ok(())
+    }
+
+    #[test]
+    fn footer_displays_save_rejection_reason() -> anyhow::Result<()> {
+        let mut app = test_app()?;
         let rejection = tank_core::SaveFile::load_engine_value(serde_json::json!({
             "schema_version": tank_core::SCHEMA_VERSION + 1
         }))
@@ -406,25 +464,20 @@ mod tests {
             format!("Load failed: failed to load save to API: HTTP 400 Bad Request: {rejection}"),
         );
 
+        let shortcuts = "Tab/1-5 switch h hour d day w week space auto s/l save/load q quit";
         let mut clipped = Vec::new();
-        for (width, height) in [(80, 24), (80, 14), (80, 13), (32, 24)] {
-            let mut terminal = Terminal::new(ratatui::backend::TestBackend::new(width, height))?;
+        for (width, height, message) in [
+            (80, 24, rejection.as_str()),
+            (80, 14, &rejection),
+            (80, 13, &rejection),
+            (32, 24, &rejection),
+            // The minimum size has room for the first line of the error.
+            (32, 13, "Load failed: failed to load"),
+        ] {
+            let mut terminal = Terminal::new(TestBackend::new(width, height))?;
             terminal.draw(|frame| app.render(frame))?;
-            let buffer = terminal.backend().buffer();
-            let footer_top = (0..height - 1)
-                .rfind(|&y| buffer.get(0, y).symbol() == "┌")
-                .unwrap();
-            let footer: String = (footer_top + 1..height - 1)
-                .map(|y| {
-                    (1..width - 1)
-                        .map(|x| buffer.get(x, y).symbol())
-                        .collect::<String>()
-                })
-                .collect::<Vec<_>>()
-                .join(" ");
-            let footer = footer.split_whitespace().collect::<Vec<_>>().join(" ");
-            let shortcuts = "Tab/1-5 switch h hour d day w week space auto s/l save/load q quit";
-            if !footer.contains(&rejection) || !footer.contains(shortcuts) {
+            let (_, footer) = box_text(terminal.backend().buffer(), height - 1);
+            if !footer.contains(message) || !footer.contains(shortcuts) {
                 clipped.push((width, height, footer));
             }
         }
