@@ -151,7 +151,9 @@ impl Scene {
             water_level: unit(geometry.fill_height_cm / height),
             substrate: state.substrate_layers.first().map(|layer| layer.kind),
             substrate_depth: unit(substrate_depth / height),
-            lights_on: light.enabled && is_light_on(view.hour, light.photoperiod_hours),
+            lights_on: light.enabled
+                && light.intensity_index > 0.0
+                && is_light_on(view.hour, light.photoperiod_hours),
             light: unit(light.intensity_index),
             murk,
             murk_rgb,

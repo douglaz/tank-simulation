@@ -1,6 +1,4 @@
-use std::time::Duration;
-
-use eframe::egui::{self, Color32, ComboBox, Context, RichText, Ui};
+use eframe::egui::{self, Color32, Context, RichText, Ui};
 use tank_core::{SimSeed, TankSnapshot};
 use tank_scenarios::{
     default_scenario_ids, startup_defaults_for_scenario, startup_source_water_ids,
@@ -13,8 +11,13 @@ use web_sys::{HtmlCanvasElement, HtmlInputElement, HtmlSelectElement};
 use crate::{
     action::ActionKind,
     compare::{self, Comparison, Loaded},
+    controls::{
+        choose, frame_time, hour_text, pinned_row, Playback, PlaybackChange, QuickCare, QuickTap,
+        ERROR,
+    },
     drawing::{Drawing, ACCENT},
     model::Tank,
+    quick::{default_source, keep_source},
 };
 
 mod files;
@@ -24,9 +27,6 @@ mod readings;
 const NARROW_WIDTH: f32 = 720.0;
 const SHORT_HEIGHT: f32 = 500.0;
 const TOUCH_SIZE: f32 = 44.0;
-const FRAME_BUDGET_MS: f64 = 5.0;
-const ERROR: Color32 = Color32::from_rgb(255, 153, 135);
-const SPEEDS: [(u32, &str); 3] = [(1, "1 hour/s"), (24, "1 day/s"), (168, "7 days/s")];
 
 #[wasm_bindgen]
 pub async fn start() -> Result<(), JsValue> {
@@ -174,9 +174,8 @@ struct BrowserApp {
     controls_open: bool,
     form: CareForm,
     plans: plans::Plans,
-    playing: bool,
-    speed: u32,
-    next_play: f64,
+    playback: Playback,
+    quick: QuickCare,
     message: Option<Result<String, String>>,
     files: files::Files,
     speech: HtmlInputElement,
@@ -193,9 +192,8 @@ impl BrowserApp {
             controls_open: false,
             form: CareForm::default(),
             plans: plans::Plans::default(),
-            playing: false,
-            speed: 24,
-            next_play: 0.0,
+            playback: Playback::default(),
+            quick: QuickCare::default(),
             message: None,
             files: files::Files::new(ctx.clone())?,
             speech,
@@ -203,6 +201,7 @@ impl BrowserApp {
         })
     }
 
+    /// Show `tank` paused, on Overview.
     fn open(&mut self, tank: Session) {
         match &tank {
             Session::Tank(tank) => self.form.pick_source(tank.sources()),
@@ -216,7 +215,8 @@ impl BrowserApp {
         self.show_setup = false;
         self.tab = Tab::Readings;
         self.controls_open = false;
-        self.playing = false;
+        self.playback.pause();
+        self.quick = QuickCare::default();
         self.message = None;
     }
 
@@ -225,24 +225,25 @@ impl BrowserApp {
         let clock = web_sys::window().unwrap().performance().unwrap();
         let now = clock.now();
         let result = (|| {
-            if self.playing && tank.remaining() == 0 && now >= self.next_play {
-                tank.schedule(self.speed).map_err(|error| (error, true))?;
-                self.next_play = now + 1_000.0;
+            if tank.remaining() == 0 {
+                if let Some(hours) = self.playback.due(now) {
+                    tank.schedule(hours).map_err(|error| (error, true))?;
+                }
             }
-            let deadline = now + FRAME_BUDGET_MS;
-            tank.advance_slice(|| clock.now() < deadline)
+            tank.advance_slice(frame_time(ctx, || clock.now()))
         })();
         if let Err((error, pause)) = result {
-            self.playing &= !pause;
+            if pause {
+                self.playback.pause();
+            }
             self.message = Some(Err(error));
         }
         if tank.remaining() > 0 {
             ctx.request_repaint();
         } else if tank.available_hours() == 0 {
-            self.playing = false;
-        } else if self.playing {
-            let remaining_ms = (self.next_play - clock.now()).max(0.0);
-            ctx.request_repaint_after(Duration::from_secs_f64(remaining_ms / 1_000.0));
+            self.playback.pause();
+        } else if self.playback.playing() {
+            ctx.request_repaint_after(self.playback.wait(clock.now()));
         }
     }
 
@@ -271,7 +272,7 @@ impl BrowserApp {
                 if ui.button("New tank").clicked() {
                     self.files.supersede();
                     self.show_setup = true;
-                    self.playing = false;
+                    self.playback.pause();
                     tank.cancel();
                     self.message = None;
                 }
@@ -286,7 +287,8 @@ impl BrowserApp {
                         }
                         if ui.button("Compare from here").clicked() {
                             self.files.supersede();
-                            self.playing = false;
+                            self.playback.pause();
+                            self.quick = QuickCare::default();
                             single.cancel();
                             let comparison = Comparison::fork(single);
                             self.message = Some(Ok(format!(
@@ -329,12 +331,16 @@ impl BrowserApp {
                         }
                         if let Some(index) = keep {
                             self.files.supersede();
-                            self.playing = false;
+                            self.playback.pause();
+                            self.quick = QuickCare::default();
                             let Some(Session::Compare(comparison)) = self.tank.take() else {
                                 unreachable!()
                             };
                             let name = comparison.sides()[index].name.clone();
-                            self.tank = Some(Session::Tank(Box::new(comparison.keep(index))));
+                            let kept = comparison.keep(index);
+                            // The other side may have offered different water.
+                            self.form.keep_source(kept.sources());
+                            self.tank = Some(Session::Tank(Box::new(kept)));
                             if self.tab == Tab::Summary {
                                 self.tab = Tab::Readings;
                             }
@@ -354,75 +360,77 @@ impl BrowserApp {
         ui.add_space(7.0);
     }
 
+    /// The step buttons and, in the desktop's time bar, the playback controls.
     fn controls(&mut self, ui: &mut Ui, compact: bool) {
-        let tank = self.tank.as_mut().unwrap();
-        let ctx = ui.ctx().clone();
         ui.add_space(5.0);
         ui.horizontal_wrapped(|ui| {
-            let manual = !self.playing && tank.remaining() > 0;
+            let tank = self.tank.as_mut().unwrap();
+            let stepping = !self.playback.playing() && tank.remaining() > 0;
             for (label, hours) in [("+1 hour", 1), ("+1 day", 24), ("+7 days", 168)] {
-                if ui
-                    .add_enabled(!self.playing && !manual, egui::Button::new(label))
-                    .clicked()
-                {
+                let enabled = !self.playback.playing() && !stepping;
+                if ui.add_enabled(enabled, egui::Button::new(label)).clicked() {
                     self.files.supersede();
-                    self.message = tank
-                        .schedule(hours)
-                        .err()
-                        .map(|error| Err(error.to_string()));
-                    ctx.request_repaint();
+                    self.message = tank.schedule(hours).err().map(Err);
+                    ui.ctx().request_repaint();
                 }
             }
-            if compact {
-                ui.end_row();
-            } else {
+            if !compact {
                 ui.separator();
+                let remaining = tank.remaining();
+                let change = self.playback.buttons(ui, remaining);
+                self.playback_changed(change);
             }
-            let label = if self.playing { "Pause" } else { "Play" };
-            if ui.add_enabled(!manual, egui::Button::new(label)).clicked() {
-                self.files.supersede();
-                self.playing = !self.playing;
-                if self.playing {
-                    self.next_play = 0.0;
-                    ctx.request_repaint();
-                } else {
-                    tank.cancel();
-                }
-            }
-            let previous_speed = self.speed;
-            if compact {
-                ui.label("Speed");
-            }
-            choose(
-                ui,
-                "speed",
-                if compact { "" } else { "Speed" },
-                &mut self.speed,
-                &SPEEDS.map(|(hours, _)| hours),
-                |hours| {
-                    SPEEDS
-                        .iter()
-                        .find(|(speed, _)| *speed == hours)
-                        .unwrap()
-                        .1
-                        .into()
-                },
-            );
-            if self.speed != previous_speed {
-                self.files.supersede();
-            }
-            if manual && ui.button("Stop step").clicked() {
+            let tank = self.tank.as_mut().unwrap();
+            if stepping && ui.button("Stop step").clicked() {
                 self.files.supersede();
                 tank.cancel();
             }
-            if tank.remaining() > 0 {
-                ui.spinner();
-                ui.label(format!("Running · {} h remaining", tank.remaining()));
-            } else {
-                ui.label(if self.playing { "Playing" } else { "Paused" });
+            if !compact {
+                if tank.remaining() > 0 {
+                    ui.spinner();
+                }
+                ui.label(self.playback.status(tank.remaining()));
             }
         });
         ui.add_space(5.0);
+    }
+
+    fn playback_bar(&mut self, ui: &mut Ui) {
+        let tank = self.tank.as_ref().unwrap();
+        let clock = clock_text(tank.snapshot());
+        let remaining = tank.remaining();
+        let change = self
+            .playback
+            .bar(ui, &clock, remaining, &mut self.controls_open);
+        self.playback_changed(change);
+    }
+
+    fn playback_changed(&mut self, change: Option<PlaybackChange>) {
+        if change.is_some() {
+            self.files.supersede();
+        }
+        if change == Some(PlaybackChange::Pause) {
+            self.tank.as_mut().unwrap().cancel();
+        }
+    }
+
+    /// A single tank's Overview: the drawing, quick care, then the readings.
+    fn overview(&mut self, ui: &mut Ui, compact: bool) {
+        let Some(Session::Tank(tank)) = self.tank.as_mut() else {
+            return;
+        };
+        self.drawing.single(ui, tank);
+        let source = &self.form.water_source;
+        let playing = self.playback.playing();
+        match self.quick.show(ui, tank, source, playing, compact) {
+            Some(QuickTap::Action) => self.files.supersede(),
+            Some(QuickTap::MoreCare) => {
+                self.tab = Tab::Care;
+                self.controls_open = false;
+            }
+            None => {}
+        }
+        readings::overview(ui, tank.snapshot());
     }
 
     fn care(&mut self, ui: &mut Ui, narrow: bool) {
@@ -491,8 +499,9 @@ impl eframe::App for BrowserApp {
     fn update(&mut self, ctx: &Context, _frame: &mut eframe::Frame) {
         let viewport = ctx.content_rect();
         let compact = viewport.width() < NARROW_WIDTH || viewport.height() < SHORT_HEIGHT;
-        // Keep a scrollable viewport even when the tab row wraps at high magnification.
-        let inline_tabs = viewport.height() < 200.0;
+        // In especially short windows the tabs scroll with the content, to leave it room.
+        // Playback stays in view at any height.
+        let inline_tabs = compact && viewport.height() < 300.0;
         let desktop_size = egui::Spacing::default().interact_size;
         let control_size = if compact {
             egui::Vec2::splat(TOUCH_SIZE)
@@ -516,7 +525,7 @@ impl eframe::App for BrowserApp {
         if !self.show_setup {
             self.advance(ctx);
         }
-        self.drawing.begin_frame(self.playing);
+        self.drawing.begin_frame(self.playback.playing());
         if !compact {
             egui::TopBottomPanel::top("header").show(ctx, |ui| self.header(ui, false));
         }
@@ -550,7 +559,11 @@ impl eframe::App for BrowserApp {
                                     Ok(tank) if compare => {
                                         self.open(Session::Compare(Comparison::fork(&tank)))
                                     }
-                                    Ok(tank) => self.open(Session::Tank(Box::new(tank))),
+                                    Ok(tank) => {
+                                        self.open(Session::Tank(Box::new(tank)));
+                                        self.playback.play();
+                                        ctx.request_repaint();
+                                    }
                                     Err(error) => self.message = Some(Err(error)),
                                 }
                             }
@@ -576,16 +589,28 @@ impl eframe::App for BrowserApp {
                         });
                     });
             }
-            egui::CentralPanel::default().show(ctx, |ui| {
-                let comparing = matches!(self.tank, Some(Session::Compare(_)));
-                let visible_tab = |tab| {
-                    if (!compact && tab == Tab::Care) || (!comparing && tab == Tab::Summary) {
-                        Tab::Readings
-                    } else {
-                        tab
+            let comparing = matches!(self.tank, Some(Session::Compare(_)));
+            let visible_tab = |tab| {
+                if (!compact && tab == Tab::Care) || (!comparing && tab == Tab::Summary) {
+                    Tab::Readings
+                } else {
+                    tab
+                }
+            };
+            let mut controls_were_open = self.controls_open;
+            let content = if compact {
+                pinned_row(ctx, |ui| {
+                    if !inline_tabs {
+                        self.tabs(ui, compact, visible_tab(self.tab));
                     }
-                };
-                if !inline_tabs {
+                    controls_were_open = self.controls_open;
+                    self.playback_bar(ui);
+                })
+            } else {
+                egui::CentralPanel::default()
+            };
+            content.show(ctx, |ui| {
+                if !compact {
                     self.tabs(ui, compact, visible_tab(self.tab));
                 }
                 egui::ScrollArea::vertical()
@@ -596,24 +621,25 @@ impl eframe::App for BrowserApp {
                             self.tabs(ui, compact, visible_tab(self.tab));
                         }
                         if compact {
-                            let clock = clock_text(self.tank.as_ref().unwrap().snapshot());
-                            controls_bar(ui, &mut self.controls_open, &clock);
                             if self.controls_open {
-                                self.header(ui, true);
-                                self.controls(ui, true);
+                                let controls = ui.scope(|ui| {
+                                    self.controls(ui, true);
+                                    self.header(ui, true);
+                                });
+                                // They open above whatever part of the tab is in view.
+                                if !controls_were_open {
+                                    controls.response.scroll_to_me(Some(egui::Align::TOP));
+                                }
                             }
                             self.message(ui);
                         }
                         if self.show_setup {
                             return;
                         }
-                        self.drawing.set_playing(self.playing);
+                        self.drawing.set_playing(self.playback.playing());
                         match (visible_tab(self.tab), self.tank.as_ref().unwrap()) {
                             (Tab::Care, _) => self.care(ui, true),
-                            (Tab::Readings, Session::Tank(tank)) => {
-                                self.drawing.single(ui, tank);
-                                readings::overview(ui, tank.snapshot())
-                            }
+                            (Tab::Readings, Session::Tank(_)) => self.overview(ui, compact),
                             (Tab::History, Session::Tank(tank)) => {
                                 readings::history(ui, &[("", tank.history())], compact)
                             }
@@ -689,9 +715,7 @@ impl CareForm {
         if self.action == ActionKind::WaterChange {
             let sources: Vec<String> = sources.map(str::to_owned).collect();
             // Each tank or comparison side has its own catalog.
-            if !sources.contains(&self.water_source) {
-                self.pick_source(sources.iter().map(String::as_str));
-            }
+            self.keep_source(sources.iter().map(String::as_str));
             choose(
                 ui,
                 "care-water",
@@ -715,16 +739,13 @@ impl CareForm {
         ui.weak(range);
     }
 
-    /// Select `moderate` water when offered, else the first source.
     fn pick_source<'a>(&mut self, sources: impl Iterator<Item = &'a str>) {
-        let sources: Vec<&str> = sources.collect();
-        self.water_source = sources
-            .iter()
-            .find(|id| **id == "moderate")
-            .or(sources.first())
-            .copied()
-            .unwrap_or_default()
-            .to_owned();
+        self.water_source = default_source(sources).to_owned();
+    }
+
+    /// Stay with the selected water where `sources` offer it.
+    fn keep_source<'a>(&mut self, sources: impl Iterator<Item = &'a str>) {
+        self.water_source = keep_source(&self.water_source, sources).to_owned();
     }
 
     fn build(&self) -> Result<tank_core::PlayerAction, String> {
@@ -931,52 +952,10 @@ fn option_row<T: Copy + PartialEq, const N: usize>(
     ui.end_row();
 }
 
-fn choose<T: Clone + PartialEq>(
-    ui: &mut Ui,
-    id: &'static str,
-    label: &str,
-    value: &mut T,
-    options: &[T],
-    name: impl Fn(T) -> String,
-) {
-    let selected = name(value.clone());
-    let combo = ComboBox::new(id, label)
-        .selected_text(&selected)
-        .show_ui(ui, |ui| {
-            for option in options {
-                ui.selectable_value(value, option.clone(), name(option.clone()));
-            }
-        });
-    combo.response.widget_info(|| {
-        egui::WidgetInfo::labeled(egui::WidgetType::ComboBox, ui.is_enabled(), &selected)
-    });
-}
-
-/// The compact layout's Tank controls toggle, with an arrow that points
-/// right while closed and down while open.
-fn controls_bar(ui: &mut Ui, open: &mut bool, clock: &str) {
-    let arrow = egui::Id::new("controls-arrow");
-    let size = egui::Vec2::splat(ui.text_style_height(&egui::TextStyle::Button) * 0.8);
-    let label = format!("Tank controls · {clock}");
-    let bar = egui::Button::selectable(*open, (egui::Atom::custom(arrow, size), label)).atom_ui(ui);
-    if bar.response.clicked() {
-        *open = !*open;
-    }
-    if let Some(rect) = bar.rect(arrow) {
-        let icon = bar.response.clone().with_new_rect(rect);
-        egui::collapsing_header::paint_default_icon(ui, if *open { 1.0 } else { 0.0 }, &icon);
-    }
-}
-
 fn source_label(id: impl AsRef<str>) -> String {
     id.as_ref().replace('_', " ")
 }
 
 fn clock_text(view: &TankSnapshot) -> String {
     hour_text(u64::from(view.day) * 24 + u64::from(view.hour))
-}
-
-/// Hours since day 0, 00:00, as the tank clock shows them.
-fn hour_text(hour: u64) -> String {
-    format!("Day {} · {:02}:00", hour / 24, hour % 24)
 }
