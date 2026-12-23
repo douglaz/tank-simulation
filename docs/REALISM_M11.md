@@ -6,8 +6,8 @@ hour. The resolved solution is more accurate at every transfer rate, but it
 moves a calibration reading from pass to marginal: VS08 week two TAN falls
 from 8.999 to 8.089 mg N/L, below the 8.7 pass edge. A
 [joint refit](#joint-refit-with-the-start-up-rates) of the nitrifier start-up
-rates restores that reading, but every refit exceeds the routine-care limit on
-the daily pH swing. **The engine therefore keeps the capped Euler step.**
+rates restores that reading, but the selected refit predicts the held-out
+aquarium worse. **The engine therefore keeps the capped Euler step.**
 Calibration bands, coefficients and the save format are unchanged.
 
 ## Refined reference
@@ -210,15 +210,18 @@ converge within a day.
 
 The trial was run with 324 combinations of nitrifier rates under a
 [protocol fixed beforehand](experiments/nitrogen-startup-evaluation.md#2026-12-23-joint-recalibration-protocol).
-The [diagnosis](NITROGEN_STARTUP.md#result-no-admissible-rates) has the full
-result.
+The [diagnosis](NITROGEN_STARTUP.md#result-rejected-on-the-held-out-aquarium)
+has the full result.
 
 - **VS08 can be restored.** 187 combinations keep every calibration rating, and
   week two TAN then passes for the calibration seed and 40 more. The table below
   includes the best scoring one, the leading point.
 - **The daily pH swing cannot.** Routine care requires it to stay below 1.2.
   In the nano tank stocked on day 60 it reaches 1.215–1.232 in all 324
-  combinations.
+  combinations. The [review below](#review-of-the-daily-ph-limit) found that
+  published pond cycles support 1.5.
+- **The held-out aquarium rejects the leading point.** Its score rises from
+  1.32199 to 1.36948.
 
 VS08 week two TAN in mg N/L, for calibration seed 7308 and seeds 7309–7348. A
 pass needs at least 8.7.
@@ -250,21 +253,34 @@ it is not a step-size error. The first version of this study missed the
 conflict because it ran the trial only against the calibration report and the
 core tests.
 
+## Review of the daily pH limit
+
+The 1.2 limit was a heuristic set against the capped Euler step. The
+[review](experiments/nitrogen-startup-evaluation.md#2026-12-23-daily-ph-limit-amendment)
+replaced it, for the refit only, with 1.5: the distance from the dawn pH of
+about 7.5 in ordinary ponds to the recommended maximum of 9.0. The leading point
+swings by up to 1.226 and passes. The limit was recorded before the held-out run.
+
+The routine-care test keeps 1.2, which the shipped engine meets. If a change of
+the exchange step is adopted, 1.5 is the supported value, but **it is a weak
+check**. With the leading point, removing gas exchange altogether raises the
+largest swing only to 1.334, a quarter of the transfer rate gives 1.213, and
+two or four times the background respiration gives at most 1.231. The reference
+tests have to catch an exchange error.
+
 ## What would unblock the change
 
-Nitrifier rates cannot settle this. Adopting the resolved exchange needs a
-decision about the 1.2 limit, recorded with `tanksim-sc5l`:
+The leading point was run once on the held-out aquarium and
+[failed on the score](NITROGEN_STARTUP.md#held-out-test). The pH limit is no longer
+the obstacle. The decision is recorded with `tanksim-sc5l`:
 
-- **Review the limit.** It is a heuristic from the routine-care calibration, set
-  against the capped Euler step. The VS03 band allows swings of 0.2–2.0. A new
-  value needs its own evidence, not the 1.23 found here.
-- **Keep it.** Then the swing has to come down through nighttime respiration,
-  daytime carbon uptake or the passive transfer rate, each with independent
-  evidence.
-
-With the limit set aside, 105 combinations pass everything else in routine care.
-The best scoring one is the leading point above. It has not been run on the
-held-out aquarium, so that test is still available.
+- **Bring new measurements.** Another refit needs a start-up series that was not
+  used here, ideally with measured feed and water changes. Aquarium 3 cannot
+  serve again.
+- **Adopt the exchange at the shipped rates.** This makes the CO₂ step accurate
+  and accepts a marginal VS08 week two TAN (8.089 mg N/L). It also needs the 1.5
+  pH limit, since the stocked nano tank then swings by up to 1.227.
+- **Keep the capped Euler step** and its documented error.
 
 ## Evidence
 

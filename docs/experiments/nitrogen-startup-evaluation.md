@@ -113,7 +113,9 @@ the trade-off. Aquarium 3 selects nothing.
 
 All 324 points ran. Filters 1 and 2 admit 187 and filter 3 admits none, so
 nothing was selected, aquarium 3 was not run and the previous engine and rates
-stay. The [diagnosis](../NITROGEN_STARTUP.md#result-no-admissible-rates) gives the
+stay. A later [amendment](#2026-12-23-daily-ph-limit-amendment) replaced the pH
+limit in filter 3 and ran the held-out test. The
+[diagnosis](../NITROGEN_STARTUP.md#result-rejected-on-the-held-out-aquarium) gives the
 result and the exact [Pareto frontier](../NITROGEN_STARTUP.md#pareto-frontier).
 
 One clarification to filter 3, made after the run: `phase_b.rs` compares the
@@ -186,3 +188,24 @@ point is tried.
 3. S. Szabó et al. (2024). [Submerged macrophytes can maintain stable dominance
    over free-floating competitors through high pH](https://doi.org/10.1111/fwb.14363).
    Freshwater Biology. Figure 4A.
+
+### Held-out result: rejected
+
+Aquarium 3 was run once, for the selected point, after this amendment was
+committed. Before that run the point passed all three filters: 6 pass,
+2 marginal, 0 fail with no worse checkpoint rating, VS08 week two TAN in
+41 of 41 seeds, and the whole test suite except the recorded `phase_b.rs` fixture.
+
+| Criterion | Previous engine | Selected point | Met |
+|---|---:|---:|---|
+| Scaled score | 1.32199 | **1.36948** | **no** |
+| TAN peak timing error, h | −336 | −336 | yes, equal |
+| Maximum predicted nitrite, weeks 1–6, mg N/L | 3.359 | 2.521 | yes |
+
+**The score is higher, so the previous engine and rates stay.** No second point
+was tried. Routine care also keeps its 1.2 limit, because the shipped engine
+meets it (1.176) and nothing that needs 1.5 was adopted. The
+[diagnosis](../NITROGEN_STARTUP.md#held-out-test) gives the errors by channel.
+
+Aquarium 3 has now been scored for this protocol and its result is known.
+It cannot serve as held-out data for another refit.
