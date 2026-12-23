@@ -11,7 +11,7 @@ use crate::{Screen, TuiApp};
 
 pub(crate) const NH3_N_DISPLAY_UNIT: &str = "mg NH3-N/L";
 
-pub fn render_screen(screen: Screen, frame: &mut Frame<'_>, area: Rect, app: &TuiApp) {
+pub fn render_screen(screen: Screen, frame: &mut Frame<'_>, area: Rect, app: &mut TuiApp) {
     match screen {
         Screen::Overview => overview::render(frame, area, app),
         Screen::Chemistry => chemistry::render(frame, area, app),

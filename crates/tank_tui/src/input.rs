@@ -44,14 +44,26 @@ pub fn handle_key_event(app: &mut TuiApp, key: KeyEvent) -> InputOutcome {
                 }
             }
         }
-        _ => {
-            if app.active_screen == Screen::Actions {
-                handle_actions_input(app, key.code);
-            }
-        }
+        _ => match app.active_screen {
+            Screen::Actions => handle_actions_input(app, key.code),
+            Screen::Log => handle_log_input(app, key.code),
+            _ => {}
+        },
     }
 
     InputOutcome::Continue
+}
+
+fn handle_log_input(app: &mut TuiApp, code: KeyCode) {
+    match code {
+        KeyCode::Up | KeyCode::Char('k') => app.log_scroll.up(1),
+        KeyCode::Down | KeyCode::Char('j') => app.log_scroll.down(1),
+        KeyCode::PageUp => app.log_scroll.page_up(),
+        KeyCode::PageDown => app.log_scroll.page_down(),
+        KeyCode::Home => app.log_scroll.oldest(),
+        KeyCode::End => app.log_scroll.latest(),
+        _ => {}
+    }
 }
 
 fn handle_actions_input(app: &mut TuiApp, code: KeyCode) {

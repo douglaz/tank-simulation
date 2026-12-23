@@ -14,7 +14,7 @@ use ratatui::{
     prelude::*,
     widgets::{Block, Borders, Paragraph, Tabs, Wrap},
 };
-use screens::actions::ActionFormState;
+use screens::{actions::ActionFormState, log::LogScroll};
 use tank_core::{PlayerAction, TankSnapshot};
 
 use api_client::ApiClient;
@@ -145,6 +145,7 @@ pub struct TuiApp {
     pub save_file_path: PathBuf,
     pub scenario_label: String,
     snapshot_history: VecDeque<TankSnapshot>,
+    log_scroll: LogScroll,
 }
 
 impl TuiApp {
@@ -168,6 +169,7 @@ impl TuiApp {
             save_file_path,
             scenario_label: scenario_label.into(),
             snapshot_history,
+            log_scroll: LogScroll::default(),
         }
     }
 
@@ -203,8 +205,7 @@ impl TuiApp {
     pub fn step_hours(&mut self, hours: u32) {
         match self.api.step_hours(hours) {
             Ok(snapshot) => {
-                self.snapshot = snapshot;
-                self.push_history();
+                self.show_snapshot(snapshot);
                 let label = match hours {
                     1 => "Stepped 1 hour".to_string(),
                     24 => "Stepped 1 day".to_string(),
@@ -243,6 +244,7 @@ impl TuiApp {
         self.snapshot = snapshot;
         self.snapshot_history.clear();
         self.push_history();
+        self.log_scroll.latest();
         // Refresh source water IDs from the API so the action form reflects
         // the loaded save's catalog (which may differ from the startup set).
         if let Ok(ids) = self.api.get_source_water_ids() {
@@ -292,7 +294,7 @@ impl TuiApp {
         self.set_status(level, text);
     }
 
-    pub fn render(&self, frame: &mut Frame<'_>) {
+    pub fn render(&mut self, frame: &mut Frame<'_>) {
         let area = frame.size();
         let footer = Paragraph::new(self.footer_lines())
             .block(Block::default().borders(Borders::ALL))
@@ -332,6 +334,13 @@ impl TuiApp {
         screens::render_screen(self.active_screen, frame, chunks[1], self);
 
         frame.render_widget(footer, chunks[2]);
+    }
+
+    fn show_snapshot(&mut self, snapshot: TankSnapshot) {
+        self.log_scroll
+            .retain_view(&self.snapshot.recent_events, &snapshot.recent_events);
+        self.snapshot = snapshot;
+        self.push_history();
     }
 
     fn push_history(&mut self) {
@@ -388,6 +397,8 @@ mod tests {
     use tank_core::{EventCause, EventKind, EventSeverity, SimEvent};
 
     use super::*;
+    use crossterm::event::KeyCode;
+    use input::{handle_key_event, InputOutcome};
 
     fn test_app() -> anyhow::Result<TuiApp> {
         let snapshot = TankSnapshot::from_state(&tank_core::TankState::new(tank_core::SimSeed(42)));
@@ -451,6 +462,148 @@ mod tests {
         Ok(())
     }
 
+    fn numbered_event(number: u32) -> SimEvent {
+        SimEvent::new(
+            number,
+            0,
+            EventSeverity::Info,
+            EventKind::MoltSucceeded,
+            vec![EventCause::RoutineAction],
+            format!("Successful molts: {number} adult, 58 sub-adult"),
+        )
+    }
+
+    fn summary(number: u32) -> String {
+        numbered_event(number).summary + " [RoutineAction]"
+    }
+
+    /// The Log screen with events 101 to 120, as many as a snapshot retains.
+    fn log_app() -> anyhow::Result<TuiApp> {
+        let mut app = test_app()?;
+        app.set_screen(Screen::Log);
+        app.snapshot.recent_events = (101..=120).map(numbered_event).collect();
+        Ok(app)
+    }
+
+    /// The Log pane's title row and wrapped text.
+    fn draw_log(app: &mut TuiApp, (width, height): (u16, u16)) -> anyhow::Result<(String, String)> {
+        let mut terminal = Terminal::new(TestBackend::new(width, height))?;
+        terminal.draw(|frame| app.render(frame))?;
+        let buffer = terminal.backend().buffer();
+        let (footer_top, _) = box_text(buffer, height - 1);
+        let (top, text) = box_text(buffer, footer_top - 1);
+        let title = (0..width).map(|x| buffer.get(x, top).symbol()).collect();
+        Ok((title, text))
+    }
+
+    fn press(app: &mut TuiApp, code: KeyCode) {
+        assert_eq!(
+            handle_key_event(app, code.into()),
+            InputOutcome::Continue,
+            "{code:?}"
+        );
+    }
+
+    #[test]
+    fn log_scrolls_through_every_retained_event_and_follows_the_latest() -> anyhow::Result<()> {
+        for size in [(80, 13), (80, 15), (32, 15), (32, 24)] {
+            let mut app = log_app()?;
+            let (title, text) = draw_log(&mut app, size)?;
+            assert!(text.ends_with(&summary(120)), "{size:?} {text}");
+            assert!(title.contains("↑") && !title.contains("↓"), "{title}");
+
+            // Each event comes into view whole on the way up to the oldest.
+            let mut unseen: Vec<_> = (101..=120).map(summary).collect();
+            for _ in 0..200 {
+                let (_, text) = draw_log(&mut app, size)?;
+                unseen.retain(|summary| !text.contains(summary));
+                press(&mut app, KeyCode::Up);
+            }
+            assert!(unseen.is_empty(), "{size:?} {unseen:?}");
+            let (title, text) = draw_log(&mut app, size)?;
+            assert!(text.starts_with("Day 101 00:00 Info"), "{size:?} {text}");
+            assert!(title.contains("Recent events 1-"), "{title}");
+            assert!(title.contains("↓") && !title.contains("↑"), "{title}");
+
+            for _ in 0..200 {
+                press(&mut app, KeyCode::Down);
+            }
+            let (_, text) = draw_log(&mut app, size)?;
+            assert!(text.ends_with(&summary(120)), "{size:?} {text}");
+            // Reaching the end follows new events again.
+            app.snapshot.recent_events.push(numbered_event(121));
+            let (_, text) = draw_log(&mut app, size)?;
+            assert!(text.ends_with(&summary(121)), "{size:?} {text}");
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn log_keys_move_by_rows_pages_and_ends() -> anyhow::Result<()> {
+        // Twenty events of two rows each, seven rows at a time.
+        let size = (80, 15);
+        let mut app = log_app()?;
+        for (code, range) in [
+            (KeyCode::Char('k'), "33-39/40 ↑↓"),
+            (KeyCode::Up, "32-38/40 ↑↓"),
+            (KeyCode::Char('j'), "33-39/40 ↑↓"),
+            (KeyCode::PageUp, "26-32/40 ↑↓"),
+            (KeyCode::PageDown, "33-39/40 ↑↓"),
+            (KeyCode::PageDown, "34-40/40 ↑"),
+            (KeyCode::Home, "1-7/40 ↓"),
+            (KeyCode::PageUp, "1-7/40 ↓"),
+            (KeyCode::Down, "2-8/40 ↑↓"),
+            (KeyCode::End, "34-40/40 ↑"),
+        ] {
+            draw_log(&mut app, size)?;
+            press(&mut app, code);
+            let (title, _) = draw_log(&mut app, size)?;
+            assert!(
+                title.contains(&format!("Recent events {range}─")),
+                "{code:?} {title}"
+            );
+        }
+
+        // Without overflow there is no range and nothing to scroll.
+        app.snapshot.recent_events.truncate(2);
+        for code in [KeyCode::Home, KeyCode::Up, KeyCode::Down] {
+            press(&mut app, code);
+            let (title, text) = draw_log(&mut app, size)?;
+            assert!(title.contains("Recent events─"), "{title}");
+            assert!(text.contains(&summary(101)) && text.contains(&summary(102)));
+        }
+
+        press(&mut app, KeyCode::Char('1'));
+        assert_eq!(app.active_screen, Screen::Overview);
+        assert_eq!(
+            handle_key_event(&mut app, KeyCode::Char('q').into()),
+            InputOutcome::Quit
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn scrolled_log_keeps_its_place_as_new_events_arrive() -> anyhow::Result<()> {
+        for size in [(80, 13), (32, 15)] {
+            let mut app = log_app()?;
+            draw_log(&mut app, size)?;
+            for _ in 0..12 {
+                press(&mut app, KeyCode::Up);
+            }
+            let (_, before) = draw_log(&mut app, size)?;
+            let mut next = app.snapshot.clone();
+            next.recent_events = (103..=122).map(numbered_event).collect();
+            app.show_snapshot(next);
+            let (_, after) = draw_log(&mut app, size)?;
+            assert_eq!(after, before, "{size:?}");
+
+            press(&mut app, KeyCode::End);
+            let (_, text) = draw_log(&mut app, size)?;
+            assert!(text.ends_with(&summary(122)), "{size:?} {text}");
+        }
+        Ok(())
+    }
+
     #[test]
     fn footer_displays_save_rejection_reason() -> anyhow::Result<()> {
         let mut app = test_app()?;
@@ -465,20 +618,24 @@ mod tests {
         );
 
         let shortcuts = "Tab/1-5 switch h hour d day w week space auto s/l save/load q quit";
+        app.snapshot.recent_events = (101..=120).map(numbered_event).collect();
         let mut clipped = Vec::new();
-        for (width, height, message) in [
-            (80, 24, rejection.as_str()),
-            (80, 14, &rejection),
-            (80, 13, &rejection),
-            (32, 24, &rejection),
-            // The minimum size has room for the first line of the error.
-            (32, 13, "Load failed: failed to load"),
-        ] {
-            let mut terminal = Terminal::new(TestBackend::new(width, height))?;
-            terminal.draw(|frame| app.render(frame))?;
-            let (_, footer) = box_text(terminal.backend().buffer(), height - 1);
-            if !footer.contains(message) || !footer.contains(shortcuts) {
-                clipped.push((width, height, footer));
+        for screen in [Screen::Overview, Screen::Log] {
+            app.set_screen(screen);
+            for (width, height, message) in [
+                (80, 24, rejection.as_str()),
+                (80, 14, &rejection),
+                (80, 13, &rejection),
+                (32, 24, &rejection),
+                // The minimum size has room for the first line of the error.
+                (32, 13, "Load failed: failed to load"),
+            ] {
+                let mut terminal = Terminal::new(TestBackend::new(width, height))?;
+                terminal.draw(|frame| app.render(frame))?;
+                let (_, footer) = box_text(terminal.backend().buffer(), height - 1);
+                if !footer.contains(message) || !footer.contains(shortcuts) {
+                    clipped.push((screen, width, height, footer));
+                }
             }
         }
         assert!(clipped.is_empty(), "{clipped:?}");
