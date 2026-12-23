@@ -43,6 +43,116 @@ fn desorption_respects_projected_bicarbonate_storage_ceiling() -> Result<(), Sim
     Ok(())
 }
 
+#[test]
+fn desorption_stops_before_the_bicarbonate_peak_for_both_requests() {
+    let mut initial =
+        abiotic_substrate_tank(SimSeed(9206), SubstrateKind::ActivePlanted, 1.0, 1.4e14);
+    initial.water.temperature_c = 25.0;
+    initial.water.dissolved_inorganic_carbon_mg_c_total = 2.026e14;
+    initial.process_params.substrate_cec_nh4_partition_l_per_l = 0.0;
+    let volume = initial.water_volume_l();
+    let exchange = |alk, request: f64| {
+        let mut state = initial.clone();
+        state.water.alkalinity_meq_total = alk;
+        resolve_carbonate_state(&mut state.water, volume);
+        assert!(state.water.bicarbonate_mg_total < 1e15);
+        state.process_params.substrate_cec_exchange_rate_per_hour = -(-request / 1.4e14).ln_1p();
+        let output = step_substrate_cec_exchange(&mut state);
+        resolve_carbonate_state(&mut state.water, volume);
+        assert!(state.water.bicarbonate_mg_total <= 1e15);
+        assert_eq!(state.total_nitrogen(), initial.total_nitrogen());
+        output.net_desorbed_mg_n
+    };
+    let small = exchange(1.52e13, 3.642e13);
+    let large = exchange(1.52e13, 4.202e13);
+    assert!(small <= large, "{small} > {large}");
+    assert_eq!(small, large);
+    assert!((1.85e13..1.87e13).contains(&small));
+    // Starting closer to the peak must still stop on the rising limb.
+    assert!((1.57e13..1.59e13).contains(&exchange(1.54e13, 4.202e13)));
+}
+
+#[test]
+fn adsorption_toward_the_bicarbonate_peak_commits_the_hour() -> Result<(), SimError> {
+    let mut state = abiotic_substrate_tank(SimSeed(9207), SubstrateKind::ActivePlanted, 1.0, 0.0);
+    state.hardware.filter.enabled = false;
+    state.water.temperature_c = 25.0;
+    state.environment.ambient_temp_c = 25.0;
+    state.water.dissolved_inorganic_carbon_mg_c_total = 2.026e14;
+    state.water.alkalinity_meq_total = 17_239_905_121_392.69;
+    state.water.ammonia_total_mg_n_total = 1e5;
+    state.process_params.substrate_cec_max_mg_n_per_l = 5000.0;
+    state.process_params.substrate_cec_exchange_rate_per_hour = -(-0.16_f64).ln_1p();
+    let volume = state.water_volume_l();
+    resolve_carbonate_state(&mut state.water, volume);
+    assert!((1e15 - 4500.0..1e15 - 4300.0).contains(&state.water.bicarbonate_mg_total));
+    let nitrogen = state.total_nitrogen();
+    let charge = charge_balance_meq(&state);
+    let mut engine = SaveFile::new(state, vec![]).into_engine()?;
+    engine.step_hours(1)?;
+    let after = engine.full_state();
+    assert_eq!(after.environment.hour_of_day, 1);
+    assert!((1e15 - 1.0..=1e15).contains(&after.water.bicarbonate_mg_total));
+    assert!(after.substrate_layers[0].exchangeable_ammonia_mg_n_total > 0.0);
+    assert_eq!(after.total_nitrogen(), nitrogen);
+    assert_eq!(charge_balance_meq(after), charge);
+    Ok(())
+}
+
+#[test]
+fn rounded_away_exchange_never_accumulates_phantom_tan() {
+    let mut state = abiotic_substrate_tank(SimSeed(9208), SubstrateKind::ActivePlanted, 1.0, 1e15);
+    state.water.dissolved_inorganic_carbon_mg_c_total = 0.0;
+    state.water.alkalinity_meq_total = 17_927_000_463_236.715;
+    let volume = state.water_volume_l();
+    resolve_carbonate_state(&mut state.water, volume);
+    assert_eq!(state.water.bicarbonate_mg_total, 1e15);
+    let before = state.clone();
+    for _ in 0..100 {
+        let output = step_substrate_cec_exchange(&mut state);
+        assert_eq!(state.water.ammonia_total_mg_n_total, 0.0);
+        assert_eq!(state.total_nitrogen(), before.total_nitrogen());
+        assert_eq!(
+            state.water.alkalinity_meq_total,
+            before.water.alkalinity_meq_total
+        );
+        assert_eq!(output, Default::default());
+    }
+}
+
+#[test]
+fn adsorption_debits_only_representable_water_tan() {
+    let mut state = abiotic_substrate_tank(SimSeed(9209), SubstrateKind::ActivePlanted, 0.01, 0.0);
+    state.water.ammonia_total_mg_n_total = 1e15;
+    let before = state.clone();
+    assert_eq!(step_substrate_cec_exchange(&mut state), Default::default());
+    assert_eq!(state, before);
+
+    // A request between one and two ULPs can move exactly one.
+    state.substrate_layers[0].cation_exchange_capacity_index = 0.04;
+    let output = step_substrate_cec_exchange(&mut state);
+    assert_eq!(output.net_desorbed_mg_n, -0.125);
+    assert_eq!(state.water.ammonia_total_mg_n_total, 1e15 - 0.125);
+    assert_eq!(
+        state.substrate_layers[0].exchangeable_ammonia_mg_n_total,
+        0.125
+    );
+    assert_eq!(state.total_nitrogen(), before.total_nitrogen());
+}
+
+#[test]
+fn an_unrepresentable_charge_change_freezes_both_nitrogen_pools() {
+    let mut state = abiotic_substrate_tank(SimSeed(9210), SubstrateKind::ActivePlanted, 1.0, 5.0);
+    state.water.dissolved_inorganic_carbon_mg_c_total = 0.0;
+    state.water.alkalinity_meq_total = 1.78e13;
+    let volume = state.water_volume_l();
+    resolve_carbonate_state(&mut state.water, volume);
+    assert!(state.water.bicarbonate_mg_total < 1e15);
+    let before = state.clone();
+    assert_eq!(step_substrate_cec_exchange(&mut state), Default::default());
+    assert_eq!(state, before);
+}
+
 fn abiotic_substrate_tank(
     seed: SimSeed,
     kind: SubstrateKind,

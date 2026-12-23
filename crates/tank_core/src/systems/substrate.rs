@@ -7,6 +7,7 @@ use crate::types::{
     algae_carbon_mg, compute_habitat_registry, find_habitat, HabitatEntry, HabitatKind, PlantGuild,
     TankState, WaterState,
 };
+use crate::MG_N_PER_MEQ_AMMONIA;
 
 /// Free-water O₂ diffusion coefficient at 20 °C (cm²/s).
 ///
@@ -145,42 +146,46 @@ pub fn step_substrate_cec_exchange(state: &mut TankState) -> SubstrateCecExchang
             0.0
         };
 
-        if q > q_star {
-            // Desorption / initial aquasoil leaching into water column.
-            let max_water_room = (max_mass_mg - w).max(0.0);
-            let max_alk_room_n = ((max_mass_mg - state.water.alkalinity_meq_total).max(0.0))
-                * crate::MG_N_PER_MEQ_AMMONIA;
-            let delta = (alpha * (q - q_star))
+        let alk = state.water.alkalinity_meq_total;
+        let request = if q > q_star {
+            (alpha * (q - q_star))
                 .min(q)
-                .min(max_water_room)
-                .min(max_alk_room_n);
-            let delta = cap_desorption_for_bicarbonate(&state.water, volume_l, delta);
-            if delta > 0.0 {
-                let d_alk = delta / crate::MG_N_PER_MEQ_AMMONIA;
-                layer.exchangeable_ammonia_mg_n_total = (q - delta).max(0.0);
-                state.water.ammonia_total_mg_n_total = w + delta;
-                state.water.alkalinity_meq_total += d_alk;
-                net_desorbed_mg_n += delta;
-                alkalinity_delta_meq += d_alk;
-            }
-        } else if q < q_star && cec > f64::EPSILON {
-            // Adsorption onto CEC sites (NH4+ <-> H+ exchange).
-            let max_alk_n = state.water.alkalinity_meq_total.max(0.0) * crate::MG_N_PER_MEQ_AMMONIA;
-            let max_layer_room = (q_cap - q).max(0.0);
-            let delta = (alpha * (q_star - q))
+                .min(max_mass_mg - w)
+                .min((max_mass_mg - alk) * MG_N_PER_MEQ_AMMONIA)
+        } else if cec > f64::EPSILON {
+            -(alpha * (q_star - q))
                 .min(w)
-                .min(max_alk_n)
-                .min(max_layer_room);
-            if delta > 0.0 {
-                let d_alk = delta / crate::MG_N_PER_MEQ_AMMONIA;
-                state.water.ammonia_total_mg_n_total = (w - delta).max(0.0);
-                layer.exchangeable_ammonia_mg_n_total = q + delta;
-                state.water.alkalinity_meq_total =
-                    (state.water.alkalinity_meq_total - d_alk).max(0.0);
-                net_desorbed_mg_n -= delta;
-                alkalinity_delta_meq -= d_alk;
+                .min(q_cap - q)
+                .min(alk * MG_N_PER_MEQ_AMMONIA)
+        } else {
+            continue;
+        };
+
+        let total = w + q;
+        let delta = cap_cec_exchange(&state.water, volume_l, total, request);
+        let d_alk = delta / MG_N_PER_MEQ_AMMONIA;
+        let new_alk = (alk + d_alk).max(0.0);
+        let mut new_q = q - delta;
+        let mut new_w = w + delta;
+        // No one-sided exchange, even if only the charge change vanished.
+        if new_q == q || new_w == w || new_alk == alk {
+            continue;
+        }
+        // Crossing an exponent boundary can round the smaller pool even
+        // for a whole number of steps. Subtract the larger pool from the
+        // total (exact by Sterbenz's lemma) to retain the original sum.
+        if precision_limited(total, delta) && new_q + new_w != total {
+            if new_q >= new_w {
+                new_w = total - new_q;
+            } else {
+                new_q = total - new_w;
             }
         }
+        layer.exchangeable_ammonia_mg_n_total = new_q;
+        state.water.ammonia_total_mg_n_total = new_w;
+        state.water.alkalinity_meq_total = new_alk;
+        net_desorbed_mg_n += delta;
+        alkalinity_delta_meq += d_alk;
     }
 
     SubstrateCecExchangeOutput {
@@ -189,35 +194,63 @@ pub fn step_substrate_cec_exchange(state: &mut TankState) -> SubstrateCecExchang
     }
 }
 
-fn cap_desorption_for_bicarbonate(water: &WaterState, volume_l: f64, requested_n: f64) -> f64 {
-    let ceiling_mg = *crate::bounds::MASS_MG.end();
-    let mut projected = water.clone();
-    let mut fits = |delta_n| {
-        projected.alkalinity_meq_total =
-            water.alkalinity_meq_total + delta_n / crate::MG_N_PER_MEQ_AMMONIA;
-        bicarbonate_mass_upper_bound_mg(&projected) < ceiling_mg * 0.5 || {
-            resolve_carbonate_state(&mut projected, volume_l);
-            projected.bicarbonate_mg_total <= ceiling_mg
+// Preserve the usual rounding of well-resolved fluxes. Use whole steps
+// of the combined inventory when an ULP reaches the budget trace floor
+// or subtracting the flux would lose at least half its significant bits.
+fn precision_limited(total: f64, delta: f64) -> bool {
+    let step = total.next_up() - total;
+    step >= 1e-12 || delta.abs() * f64::EPSILON.sqrt() <= step
+}
+
+fn cap_cec_exchange(water: &WaterState, volume_l: f64, total: f64, requested_n: f64) -> f64 {
+    let transfer = |n: f64| {
+        if precision_limited(total, n) {
+            let step = total.next_up() - total;
+            (n / step).trunc() * step
+        } else {
+            n
         }
     };
-    if requested_n == 0.0 || fits(requested_n) {
-        return requested_n;
-    }
-    if !fits(0.0) {
-        return 0.0;
+    let ceiling = *crate::bounds::MASS_MG.end();
+    let alk = water.alkalinity_meq_total;
+    let mut projected = water.clone();
+    projected.alkalinity_meq_total = alk + requested_n.max(0.0) / MG_N_PER_MEQ_AMMONIA;
+    if requested_n == 0.0 || bicarbonate_mass_upper_bound_mg(&projected) < ceiling * 0.5 {
+        return transfer(requested_n);
     }
 
-    // Keep the lower endpoint verified by the same solve used at commit.
-    let (mut low, mut high) = (0.0_f64, requested_n);
-    for _ in 0..f64::MANTISSA_DIGITS {
+    let mut fits = |a: f64| {
+        projected.alkalinity_meq_total = a;
+        resolve_carbonate_state(&mut projected, volume_l);
+        projected.bicarbonate_mg_total <= ceiling
+    };
+    // At Alk = DIC (in molar units), H² = Ka1 Ka2 maximizes HCO₃⁻.
+    // The acid floor is flat. After the peak HCO₃⁻ falls until the pH
+    // ceiling, then rises linearly, including the >= 2 DIC and zero-DIC
+    // fallbacks. Stay connected to the start: never cross an unsafe peak.
+    let peak = water.dissolved_inorganic_carbon_mg_c_total / 12.0;
+    let direction = requested_n.signum();
+    let blocked = direction * (peak - alk) > 0.0 && !fits(peak);
+    // Search ordered positive floats in a fixed tree. A larger request can
+    // only take the upper branch at the first differing decision, even
+    // when solver roundoff makes neighboring projections disagree.
+    let mut low = 0_u64;
+    let mut high = ceiling.to_bits() + 1;
+    while high - low > 1 {
         let mid = low.midpoint(high);
-        if fits(mid) {
+        let n = f64::from_bits(mid);
+        if n > requested_n.abs() {
+            high = mid;
+            continue;
+        }
+        let a = (alk + transfer(direction * n) / MG_N_PER_MEQ_AMMONIA).max(0.0);
+        if (!blocked || direction * (a - peak) < 0.0) && fits(a) {
             low = mid;
         } else {
             high = mid;
         }
     }
-    low
+    transfer(direction * f64::from_bits(low))
 }
 
 /// Return the base diffusive depth, active rooted biomass, and saturated ROL bonus.
