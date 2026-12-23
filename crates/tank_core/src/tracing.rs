@@ -701,6 +701,8 @@ const TRACKED_POOL_NAMES: &[&str] = &[
     "animal.low_do_stress_accum",
     "animal.heat_stress_accum",
     "animal.instability_stress_accum",
+    "animal.osmotic_stress_accum",
+    "animal.osmotic_stress_index",
     "animal.daily_food_consumed_g",
     "animal.maturation_accum",
     "animal.reserve_g",
@@ -803,6 +805,40 @@ mod tests {
         assert!(Verbosity::Off < Verbosity::Summary);
         assert!(Verbosity::Summary < Verbosity::Detail);
         assert!(Verbosity::Detail < Verbosity::Trace);
+    }
+
+    #[test]
+    fn every_captured_pool_is_readable_through_the_trace_schema() {
+        let snapshot = PoolSnapshot::capture(&TankState::new(crate::SimSeed(1)));
+        let entry = SystemTraceEntry {
+            system: "test".into(),
+            pool_deltas: snapshot
+                .pools
+                .iter()
+                .map(|&(pool, _)| PoolDelta {
+                    pool: pool.into(),
+                    before: 0.0,
+                    after: 1.0,
+                    delta: 1.0,
+                })
+                .collect(),
+            notes: vec![],
+            events_generated: 0,
+        };
+        assert_eq!(
+            snapshot
+                .pools
+                .iter()
+                .map(|&(pool, _)| pool)
+                .filter(|pool| !TRACKED_POOL_NAMES.contains(pool))
+                .collect::<Vec<_>>(),
+            Vec::<&str>::new(),
+        );
+        for (pool, _) in snapshot.pools {
+            assert!(SystemTraceEntry::tracks_pool(pool), "{pool}");
+            assert_eq!(entry.try_delta_for(pool), Ok(1.0), "{pool}");
+            assert_eq!(entry.delta_for(pool), 1.0, "{pool}");
+        }
     }
 
     #[test]

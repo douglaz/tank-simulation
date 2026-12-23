@@ -257,14 +257,8 @@ fn rounded_away_exchange_never_accumulates_phantom_tan() {
     assert_eq!(state.water.bicarbonate_mg_total, 1e15);
     let before = state.clone();
     for _ in 0..100 {
-        let output = step_substrate_cec_exchange(&mut state);
-        assert_eq!(state.water.ammonia_total_mg_n_total, 0.0);
-        assert_eq!(state.total_nitrogen(), before.total_nitrogen());
-        assert_eq!(
-            state.water.alkalinity_meq_total,
-            before.water.alkalinity_meq_total
-        );
-        assert_eq!(output, Default::default());
+        assert_eq!(step_substrate_cec_exchange(&mut state), Default::default());
+        assert_eq!(state, before);
     }
 }
 
@@ -530,9 +524,11 @@ fn inert_substrates_ignore_even_a_positive_exchangeable_reservoir() {
     for kind in [SubstrateKind::InertSand, SubstrateKind::InertGravel] {
         let mut state = abiotic_substrate_tank(SimSeed(9204), kind, 0.9, 30.0);
         let before = state.clone();
-        let output = step_substrate_cec_exchange(&mut state);
-        assert_eq!(output.net_desorbed_mg_n, 0.0, "{kind:?}");
-        assert_eq!(output.alkalinity_delta_meq, 0.0, "{kind:?}");
+        assert_eq!(
+            step_substrate_cec_exchange(&mut state),
+            Default::default(),
+            "{kind:?}"
+        );
         assert_eq!(state, before, "{kind:?}");
     }
 }

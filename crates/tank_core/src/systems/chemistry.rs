@@ -802,7 +802,7 @@ pub(super) fn consume_plant_growth_carbon(
     state: &mut TankState,
     budget: &mut ProducerCarbonBudget,
     used_mg: f64,
-) -> (f64, f64) {
+) {
     let used_mg = used_mg.max(0.0);
     let co2_used = used_mg.min(budget.co2_aq_mg_c.max(0.0));
     let hco3_used = (used_mg - co2_used).min(budget.hco3_mg_c.max(0.0));
@@ -810,7 +810,6 @@ pub(super) fn consume_plant_growth_carbon(
     budget.hco3_mg_c = (budget.hco3_mg_c - hco3_used).max(0.0);
     state.water.dissolved_inorganic_carbon_mg_c_total =
         (state.water.dissolved_inorganic_carbon_mg_c_total - used_mg).max(0.0);
-    (co2_used, hco3_used)
 }
 
 pub(super) fn consume_growth_carbon(

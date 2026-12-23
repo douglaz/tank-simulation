@@ -215,28 +215,35 @@ fn correct_biomass_rounding(total: &mut f64, pools: &mut BTreeMap<HabitatKind, f
 }
 
 fn migrate_schema_19_to_20(value: &mut Value) -> Result<(), SimError> {
-    let default_process = crate::ProcessParams::default();
-    let process_params = value
-        .pointer_mut("/state/process_params")
-        .and_then(Value::as_object_mut)
-        .ok_or_else(|| {
-            SimError::Deserialization("expected object at /state/process_params".into())
-        })?;
-    process_params
-        .entry("plant_bicarbonate_efficiency_fast_stem")
-        .or_insert_with(|| Value::from(default_process.plant_bicarbonate_efficiency_fast_stem));
-    process_params
-        .entry("plant_bicarbonate_efficiency_root_rosette")
-        .or_insert_with(|| Value::from(default_process.plant_bicarbonate_efficiency_root_rosette));
-    process_params
-        .entry("substrate_cec_exchange_rate_per_hour")
-        .or_insert_with(|| Value::from(default_process.substrate_cec_exchange_rate_per_hour));
-    process_params
-        .entry("substrate_cec_nh4_partition_l_per_l")
-        .or_insert_with(|| Value::from(default_process.substrate_cec_nh4_partition_l_per_l));
-    process_params
-        .entry("substrate_cec_max_mg_n_per_l")
-        .or_insert_with(|| Value::from(default_process.substrate_cec_max_mg_n_per_l));
+    // The decoder has already checked that process_params is an object.
+    let process_params = value["state"]["process_params"].as_object_mut().unwrap();
+    let defaults = crate::ProcessParams::default();
+    for (field, default) in [
+        (
+            "plant_bicarbonate_efficiency_fast_stem",
+            defaults.plant_bicarbonate_efficiency_fast_stem,
+        ),
+        (
+            "plant_bicarbonate_efficiency_root_rosette",
+            defaults.plant_bicarbonate_efficiency_root_rosette,
+        ),
+        (
+            "substrate_cec_exchange_rate_per_hour",
+            defaults.substrate_cec_exchange_rate_per_hour,
+        ),
+        (
+            "substrate_cec_nh4_partition_l_per_l",
+            defaults.substrate_cec_nh4_partition_l_per_l,
+        ),
+        (
+            "substrate_cec_max_mg_n_per_l",
+            defaults.substrate_cec_max_mg_n_per_l,
+        ),
+    ] {
+        process_params
+            .entry(field)
+            .or_insert_with(|| Value::from(default));
+    }
 
     // Migrated schema 19 substrate layers default to zero exchangeable NH4+
     // so existing established tanks do not incur a surprise fresh-soil spike.
@@ -300,21 +307,15 @@ fn migrate_schema_19_to_20(value: &mut Value) -> Result<(), SimError> {
         .pointer_mut("/state/animal")
         .and_then(Value::as_object_mut)
     {
-        animal
-            .entry("hourly_osmotic_stress_accum")
-            .or_insert_with(|| Value::from(0.0));
-        animal
-            .entry("osmotic_stress_index")
-            .or_insert_with(|| Value::from(0.0));
-        animal
-            .entry("acclimated_gh_d")
-            .or_insert_with(|| Value::from(acclimated_gh_d));
-        animal
-            .entry("acclimated_kh_d")
-            .or_insert_with(|| Value::from(acclimated_kh_d));
-        animal
-            .entry("acclimated_tds_mg_per_l")
-            .or_insert_with(|| Value::from(acclimated_tds_mg_per_l));
+        for (key, baseline) in [
+            ("hourly_osmotic_stress_accum", 0.0),
+            ("osmotic_stress_index", 0.0),
+            ("acclimated_gh_d", acclimated_gh_d),
+            ("acclimated_kh_d", acclimated_kh_d),
+            ("acclimated_tds_mg_per_l", acclimated_tds_mg_per_l),
+        ] {
+            animal.entry(key).or_insert_with(|| Value::from(baseline));
+        }
     }
 
     if let Some(root) = value.as_object_mut() {
@@ -347,11 +348,7 @@ fn compute_water_ionic_baselines_from_json(value: &Value) -> (f64, f64, f64) {
     if !volume_l.is_finite() || volume_l <= f64::EPSILON {
         return (0.0, 0.0, 0.0);
     }
-    let gh = water.gh_d(volume_l);
-    let kh = water.kh_d(volume_l);
-    let tds = water.osmotic_tds_mg_per_l(volume_l);
-    let sanitize = |x: f64| if x.is_finite() && x >= 0.0 { x } else { 0.0 };
-    (sanitize(gh), sanitize(kh), sanitize(tds))
+    water.osmotic_ionic_baselines(volume_l)
 }
 
 fn check_schema_version(version: u32) -> Result<(), SimError> {
