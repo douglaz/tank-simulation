@@ -15,6 +15,7 @@ use crate::{
     action::ActionKind,
     history::Reading,
     model::{AdvancedHour, Tank},
+    quick::{QuickAction, QuickResult},
 };
 
 pub const LETTERS: [&str; 2] = ["A", "B"];
@@ -326,6 +327,14 @@ impl Side {
             return Err(format!("{} has stopped: {error}", self.name));
         }
         self.tank.queue(action)
+    }
+
+    /// One tap of `quick`, as on a single tank.
+    pub fn queue_quick(&mut self, quick: QuickAction, source: &str) -> Result<QuickResult, String> {
+        if let Some(error) = &self.stopped {
+            return Err(format!("{} has stopped: {error}", self.name));
+        }
+        self.tank.queue_quick(quick, source)
     }
 
     /// Add a rule at the end of the list, as the care form or a file supplies it.

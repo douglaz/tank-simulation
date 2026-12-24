@@ -1,0 +1,704 @@
+//! Readings, their usual ranges and the one-line verdict, as the page shows them.
+
+use serde_json::{json, Value};
+use tank_core::{EventSeverity, SimEvent, TankSnapshot, TankState};
+
+use crate::{
+    app::hour_text,
+    compare::{Comparison, Metric, Side},
+    history::Reading,
+    model::Tank,
+    scene::{Scene, Stress},
+};
+
+/// A scale for one reading and the part of it that suits *Neocaridina davidi*.
+struct Band {
+    scale: [f64; 2],
+    good: [f64; 2],
+    /// At or beyond this the reading needs action even before the model counts stress.
+    severe: f64,
+}
+
+type BandOf = fn(&TankState, &TankSnapshot) -> Band;
+
+struct Row {
+    label: &'static str,
+    decimals: usize,
+    unit: &'static str,
+    /// `None` reads as "Off".
+    value: fn(&TankSnapshot) -> Option<f64>,
+    note: &'static str,
+    band: Option<(BandOf, &'static [Stress])>,
+}
+
+const fn row(
+    label: &'static str,
+    decimals: usize,
+    unit: &'static str,
+    value: fn(&TankSnapshot) -> Option<f64>,
+    note: &'static str,
+) -> Row {
+    Row {
+        label,
+        decimals,
+        unit,
+        value,
+        note,
+        band: None,
+    }
+}
+
+impl Row {
+    const fn band(mut self, band: BandOf, stress: &'static [Stress]) -> Self {
+        self.band = Some((band, stress));
+        self
+    }
+}
+
+const NEVER: f64 = f64::INFINITY;
+
+fn temperature(state: &TankState, _: &TankSnapshot) -> Band {
+    let params = &state.shrimp_params;
+    Band {
+        scale: [14.0, 34.0],
+        good: [params.optimal_temp_min_c, params.optimal_temp_max_c],
+        severe: NEVER,
+    }
+}
+
+/// The model has no pH stress of its own: this is the usual keeping range.
+fn ph(_: &TankState, _: &TankSnapshot) -> Band {
+    Band {
+        scale: [5.0, 9.0],
+        good: [6.5, 7.8],
+        severe: NEVER,
+    }
+}
+
+fn kh(_: &TankState, _: &TankSnapshot) -> Band {
+    Band {
+        scale: [0.0, 12.0],
+        good: [2.0, 6.0],
+        severe: NEVER,
+    }
+}
+
+fn gh(state: &TankState, _: &TankSnapshot) -> Band {
+    let params = &state.shrimp_params;
+    Band {
+        scale: [0.0, 16.0],
+        good: [params.gh_min_d, params.gh_max_d],
+        severe: NEVER,
+    }
+}
+
+/// Up to the TAN that either slows breeding or, at this pH and temperature,
+/// frees enough ammonia to stress shrimp.
+fn tan(state: &TankState, view: &TankSnapshot) -> Band {
+    let params = &state.shrimp_params;
+    let breeding = params.tan_repro_threshold_mg_n_per_l;
+    let free_share = view.nh3_mg_n_per_l / view.tan_mg_n_per_l;
+    let stressing = params.nh3_stress_threshold_mg_n_per_l / free_share;
+    Band {
+        scale: [0.0, 2.0 * breeding],
+        good: [0.0, breeding.min(stressing)],
+        severe: params.tan_repro_full_suppression_mg_n_per_l,
+    }
+}
+
+fn nh3(state: &TankState, _: &TankSnapshot) -> Band {
+    let stressing = state.shrimp_params.nh3_stress_threshold_mg_n_per_l;
+    Band {
+        scale: [0.0, 3.0 * stressing],
+        good: [0.0, stressing],
+        severe: NEVER,
+    }
+}
+
+fn nitrite(state: &TankState, _: &TankSnapshot) -> Band {
+    let params = &state.shrimp_params;
+    Band {
+        scale: [0.0, 2.0 * params.no2_repro_threshold_mg_n_per_l],
+        good: [0.0, params.no2_repro_threshold_mg_n_per_l],
+        severe: params.no2_repro_full_suppression_mg_n_per_l,
+    }
+}
+
+fn oxygen(state: &TankState, _: &TankSnapshot) -> Band {
+    Band {
+        scale: [0.0, 12.0],
+        good: [state.shrimp_params.condition_do_reference_mg_l, 12.0],
+        severe: NEVER,
+    }
+}
+
+const TEMPERATURE: Row = row(
+    "Temperature",
+    1,
+    "°C",
+    |s| Some(s.water_temp_c),
+    "Warm water speeds growth but holds less oxygen.",
+)
+.band(temperature, &[Stress::Heat, Stress::Cold]);
+const PH: Row = row(
+    "pH",
+    2,
+    "",
+    |s| Some(s.ph),
+    "Rises as plants take up CO₂. A steady value matters more than an exact one.",
+)
+.band(ph, &[]);
+const TAN: Row = row(
+    "TAN",
+    3,
+    "mg N/L",
+    |s| Some(s.tan_mg_n_per_l),
+    "Total ammonia from food and shrimp. Filter bacteria and plants remove it.",
+)
+.band(tan, &[Stress::Ammonia]);
+const OXYGEN: Row = row(
+    "Dissolved oxygen",
+    2,
+    "mg/L",
+    |s| Some(s.do_mg_l),
+    "Rises while plants are lit and falls at night.",
+)
+.band(oxygen, &[Stress::LowOxygen]);
+
+/// The four readings always in view, with short names.
+const VITALS: [(&str, usize, &str, Row); 4] = [
+    ("Temp", 1, "°C", TEMPERATURE),
+    ("pH", 1, "", PH),
+    ("Ammonia", 2, "mg/L", TAN),
+    ("Oxygen", 1, "mg/L", OXYGEN),
+];
+
+const WATER: &[Row] = &[
+    TEMPERATURE,
+    PH,
+    TAN,
+    row(
+        "Free NH3-N",
+        4,
+        "mg NH3-N/L",
+        |s| Some(s.nh3_mg_n_per_l),
+        "The toxic part of TAN. It grows with pH and temperature.",
+    )
+    .band(nh3, &[Stress::Ammonia]),
+    row(
+        "Nitrite",
+        3,
+        "mg N/L",
+        |s| Some(s.nitrite_mg_n_per_l),
+        "Appears while the filter is still maturing.",
+    )
+    .band(nitrite, &[Stress::Nitrite]),
+    row(
+        "Nitrate",
+        3,
+        "mg N/L",
+        |s| Some(s.nitrate_mg_n_per_l),
+        "Plant food. Water changes lower it.",
+    ),
+    OXYGEN,
+    row(
+        "KH (alkalinity)",
+        1,
+        "°dKH",
+        |s| Some(s.kh_d),
+        "Keeps pH from dropping.",
+    )
+    .band(kh, &[]),
+    row(
+        "GH (Ca+Mg)",
+        1,
+        "°dGH",
+        |s| Some(s.gh_d),
+        "Minerals shrimp need to build a new shell.",
+    )
+    .band(gh, &[]),
+    row(
+        "Est. TDS (7-ion)",
+        0,
+        "mg/L",
+        |s| Some(s.estimated_tds_7_ion_mg_per_l),
+        "",
+    ),
+    row(
+        "Ambient temperature",
+        1,
+        "°C",
+        |s| Some(s.ambient_temp_c),
+        "",
+    ),
+    row("Water volume", 1, "L", |s| Some(s.water_volume_l), ""),
+];
+
+const SHRIMP: &[Row] = &[
+    row(
+        "Total shrimp",
+        0,
+        "",
+        |s| Some(s.total_shrimp_count.into()),
+        "",
+    ),
+    row("Adults", 0, "", |s| Some(s.adult_shrimp_count.into()), ""),
+    row("Sub-adults", 0, "", |s| Some(s.sub_adult_count.into()), ""),
+    row("Juveniles", 0, "", |s| Some(s.juveniles_count.into()), ""),
+    row(
+        "Berried females",
+        0,
+        "",
+        |s| Some(s.berried_females_count.into()),
+        "Females carrying eggs under the tail.",
+    ),
+    row(
+        "Condition index",
+        2,
+        "",
+        |s| Some(s.shrimp_condition_index),
+        "1 is well fed and unstressed.",
+    ),
+    row(
+        "Molt stress index",
+        2,
+        "",
+        |s| Some(s.shrimp_molt_stress_index),
+        "High values make molts fail.",
+    ),
+];
+
+const PLANTS: &[Row] = &[
+    row(
+        "Total plant biomass",
+        2,
+        "g",
+        |s| Some(s.total_plant_biomass_g),
+        "",
+    ),
+    row(
+        "Stem plants",
+        2,
+        "g",
+        |s| Some(s.fast_stem_biomass_g),
+        "The tall groups at the back. They feed from the water.",
+    ),
+    row(
+        "Rosette plants",
+        2,
+        "g",
+        |s| Some(s.root_feeding_rosette_biomass_g),
+        "The broad leaves and the lawn. They feed from the soil.",
+    ),
+    row(
+        "Suspended algae",
+        2,
+        "g",
+        |s| Some(s.suspended_algae_biomass_g),
+        "Tints the water green.",
+    ),
+    row(
+        "Periphyton",
+        2,
+        "g",
+        |s| Some(s.periphyton_biomass_g),
+        "The film on glass and stone that shrimp graze.",
+    ),
+    row(
+        "Algae nuisance index",
+        2,
+        "",
+        |s| Some(s.algae_nuisance_index),
+        "",
+    ),
+];
+
+const EQUIPMENT: &[Row] = &[
+    row("Photoperiod", 1, "h", |s| Some(s.photoperiod_hours), ""),
+    row(
+        "Light intensity",
+        2,
+        "",
+        |s| Some(s.light_intensity_index),
+        "",
+    ),
+    row(
+        "Heater",
+        1,
+        "°C",
+        |s| s.heater_enabled.then_some(s.heater_setpoint_c),
+        "",
+    ),
+    row(
+        "Aeration",
+        2,
+        "",
+        |s| s.aeration_enabled.then_some(s.aeration_intensity),
+        "",
+    ),
+    row(
+        "Filter cleanliness",
+        2,
+        "",
+        |s| Some(s.filter_cleanliness_index),
+        "Falls as the filter clogs, and the flow with it.",
+    ),
+];
+
+pub(crate) fn number(value: Option<f64>, decimals: usize) -> String {
+    let Some(value) = value else {
+        return "Off".into();
+    };
+    let text = format!("{value:.decimals$}");
+    match text.strip_prefix('-') {
+        Some(digits) if is_zero(digits) => digits.into(),
+        Some(digits) => format!("−{digits}"),
+        None => text,
+    }
+}
+
+fn is_zero(digits: &str) -> bool {
+    digits.chars().all(|c| c == '0' || c == '.')
+}
+
+/// A signed difference that reads as 0 when it rounds to zero.
+fn difference(a: Option<f64>, b: Option<f64>, decimals: usize) -> String {
+    let (Some(a), Some(b)) = (a, b) else {
+        return "—".into();
+    };
+    let text = format!("{:+.decimals$}", b - a);
+    if is_zero(&text[1..]) {
+        "0".into()
+    } else {
+        text.replace('-', "−")
+    }
+}
+
+/// How a reading stands: in its usual range, outside it, or stressing shrimp now.
+fn grade(value: f64, band: &Band, causes: &[Stress], stress: &[Stress]) -> &'static str {
+    if value >= band.severe || causes.iter().any(|cause| stress.contains(cause)) {
+        "act"
+    } else if value < band.good[0] || value > band.good[1] {
+        "watch"
+    } else {
+        "ok"
+    }
+}
+
+/// One reading for each of `tanks`, with its band drawn from the first.
+fn cell(row: &Row, tank: &Tank, stress: &[Stress], decimals: usize) -> Value {
+    let view = tank.snapshot();
+    let value = (row.value)(view);
+    let mut cell = json!({ "text": number(value, decimals) });
+    if let (Some((band, causes)), Some(value)) = (row.band, value) {
+        let band = band(tank.state(), view);
+        let [low, high] = band.scale;
+        let place = |x: f64| ((x - low) / (high - low)).clamp(0.0, 1.0);
+        cell["grade"] = grade(value, &band, causes, stress).into();
+        cell["at"] = place(value).into();
+        cell["good"] = json!(band.good.map(place));
+    }
+    cell
+}
+
+/// The readings of one panel, as rows with a cell per tank.
+pub(crate) fn rows_of(panel: &str, tanks: &[(&Tank, &Scene)]) -> Value {
+    let rows = match panel {
+        "water" => WATER,
+        "shrimp" => SHRIMP,
+        "plants" => PLANTS,
+        "tank" => EQUIPMENT,
+        _ => &[],
+    };
+    rows.iter()
+        .map(|row| {
+            let mut line = json!({
+                "label": row.label,
+                "unit": row.unit,
+                "note": row.note,
+                "cells": tanks
+                    .iter()
+                    .map(|(tank, scene)| cell(row, tank, &scene.stress, row.decimals))
+                    .collect::<Vec<_>>(),
+            });
+            if let [(a, _), (b, _)] = tanks {
+                let [a, b] = [a, b].map(|tank| (row.value)(tank.snapshot()));
+                line["difference"] = difference(a, b, row.decimals).into();
+            }
+            line
+        })
+        .collect()
+}
+
+pub(crate) fn vitals(tank: &Tank, scene: &Scene) -> Value {
+    VITALS
+        .iter()
+        .map(|(label, decimals, unit, row)| {
+            let mut cell = cell(row, tank, &scene.stress, *decimals);
+            cell["label"] = (*label).into();
+            cell["unit"] = (*unit).into();
+            cell
+        })
+        .collect()
+}
+
+/// The state of the tank in a few words, then what stands out.
+pub(crate) fn headline(tank: &Tank, scene: &Scene) -> [String; 2] {
+    let view = tank.snapshot();
+    let living = view.total_shrimp_count;
+    let list = |names: Vec<&str>| match names.as_slice() {
+        [] => String::new(),
+        [one] => (*one).to_owned(),
+        [rest @ .., last] => format!("{} and {last}", rest.join(", ")),
+    };
+    if !scene.stress.is_empty() {
+        let causes = list(scene.stress.iter().map(|stress| stress.label()).collect());
+        return if living > 0 {
+            ["Needs care now.".into(), format!("Stress from {causes}.")]
+        } else {
+            [
+                "Not safe for shrimp yet.".into(),
+                format!("They would suffer from {causes}."),
+            ]
+        };
+    }
+    if scene.recent_deaths > 0 {
+        let count = scene.recent_deaths;
+        return [
+            "Shrimp are dying.".into(),
+            format!("{count} died in the last two days."),
+        ];
+    }
+    if scene.plants.iter().any(|plant| plant.health < 0.4) {
+        return [
+            "Plants are failing.".into(),
+            "They lack light or food.".into(),
+        ];
+    }
+    let outside: Vec<&str> = WATER
+        .iter()
+        .filter(|row| {
+            let value = (row.value)(view);
+            row.band.zip(value).is_some_and(|((band, causes), value)| {
+                grade(value, &band(tank.state(), view), causes, &scene.stress) != "ok"
+            })
+        })
+        .map(|row| row.label)
+        .collect();
+    let title = if outside.is_empty() {
+        "All good."
+    } else {
+        "No stress."
+    };
+    let mut detail = Vec::new();
+    if !outside.is_empty() {
+        detail.push(format!("Outside the usual range: {}.", list(outside)));
+    }
+    if living == 0 {
+        detail.push("No shrimp yet.".into());
+    } else if view.berried_females_count > 0 {
+        let count = view.berried_females_count;
+        detail.push(format!(
+            "{count} shrimp {} eggs.",
+            if count == 1 { "carries" } else { "carry" }
+        ));
+    } else if detail.is_empty() {
+        detail.push("Water suits the shrimp.".into());
+    }
+    [title.into(), detail.join(" ")]
+}
+
+pub(crate) fn summary(comparison: &Comparison) -> Value {
+    Metric::ALL
+        .iter()
+        .map(|&metric| {
+            let (id, label, unit, decimals) = metric.info();
+            let values = comparison
+                .sides()
+                .each_ref()
+                .map(|side| side.metric(metric));
+            let text =
+                |value: Option<f64>| value.map_or("—".into(), |v| number(Some(v), decimals));
+            json!({
+                "id": id,
+                "label": label,
+                "unit": unit,
+                "cells": values.map(|value| json!({ "text": text(value) })),
+                "difference": difference(values[0], values[1], decimals),
+            })
+        })
+        .collect()
+}
+
+/// A single tank's whole log, or both sides' since their comparison started.
+/// Newest first; within one hour, A before B and each side in log order.
+pub(crate) fn events(tanks: &[(&str, &Tank)], comparison: Option<&Comparison>) -> Vec<Value> {
+    let hour = |event: &SimEvent| u64::from(event.day) * 24 + u64::from(event.hour);
+    let line = |tag: &str, event: &SimEvent| {
+        json!({
+            "side": tag,
+            "clock": hour_text(hour(event)),
+            "severity": match event.severity {
+                EventSeverity::Info => "Info",
+                EventSeverity::Warning => "Warning",
+                EventSeverity::Critical => "Critical",
+            },
+            "text": event.summary,
+        })
+    };
+    let Some(comparison) = comparison else {
+        let log = tanks[0].1.events();
+        return log.iter().rev().map(|event| line("", event)).collect();
+    };
+    let mut tagged: Vec<_> = comparison
+        .sides()
+        .iter()
+        .flat_map(|side| {
+            side.events_since(comparison.start_hour())
+                .map(|event| (side.name.as_str(), event))
+        })
+        .collect();
+    tagged.sort_by_key(|(_, event)| std::cmp::Reverse(hour(event)));
+    tagged
+        .into_iter()
+        .map(|(tag, event)| line(tag, event))
+        .collect()
+}
+
+/// When a side's care ran, in days.
+pub(crate) fn markers(side: &Side) -> Vec<f64> {
+    let markers = side.markers().iter();
+    markers
+        .map(|marker| short(marker.hour as f64 / 24.0))
+        .collect()
+}
+
+type Series = (&'static str, fn(&Reading) -> f64);
+
+/// The charts to choose from: ID, title, unit and lines.
+pub(crate) const CHARTS: [(&str, &str, &str, &[Series]); 6] = [
+    (
+        "shrimp",
+        "Shrimp",
+        "",
+        &[
+            ("Total", |r| r.shrimp),
+            ("Adults", |r| r.stages[0]),
+            ("Juveniles", |r| r.stages[1] + r.stages[2]),
+        ],
+    ),
+    (
+        "nitrogen",
+        "Nitrogen",
+        "mg N/L",
+        &[
+            ("TAN", |r| r.nitrogen[0]),
+            ("Nitrite", |r| r.nitrogen[1]),
+            ("Nitrate", |r| r.nitrogen[2]),
+        ],
+    ),
+    ("ph", "pH", "", &[("pH", |r| r.ph)]),
+    (
+        "temperature",
+        "Temperature",
+        "°C",
+        &[("Temperature", |r| r.temperature)],
+    ),
+    ("oxygen", "Oxygen", "mg/L", &[("Oxygen", |r| r.do_mg_l)]),
+    (
+        "growth",
+        "Plants and algae",
+        "g",
+        &[("Plants", |r| r.plants_g), ("Algae", |r| r.algae_g)],
+    ),
+];
+
+/// One chart's lines for each named tank: days, then a list of values per line.
+pub(crate) fn chart(id: &str, tanks: &[(&str, &Tank)]) -> Value {
+    let (id, title, unit, series) = CHARTS
+        .iter()
+        .find(|chart| chart.0 == id)
+        .unwrap_or(&CHARTS[0]);
+    json!({
+        "id": id,
+        "title": title,
+        "unit": unit,
+        "series": series.iter().map(|(name, _)| name).collect::<Vec<_>>(),
+        "sides": tanks
+            .iter()
+            .map(|(name, tank)| {
+                let points: Vec<&Reading> = tank.history().points().collect();
+                json!({
+                    "name": name,
+                    "days": points.iter().map(|p| short(p.hour as f64 / 24.0)).collect::<Vec<_>>(),
+                    "lines": series
+                        .iter()
+                        .map(|(_, value)| points.iter().map(|p| short(value(p))).collect::<Vec<_>>())
+                        .collect::<Vec<_>>(),
+                })
+            })
+            .collect::<Vec<_>>(),
+    })
+}
+
+/// Enough digits to draw with, few enough to send every frame.
+fn short(value: f64) -> f64 {
+    (value * 1e4).round() / 1e4
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use tank_core::SimSeed;
+
+    fn tank(scenario: &str) -> Tank {
+        let options = tank_scenarios::startup_defaults_for_scenario(scenario).unwrap();
+        Tank::start(scenario, SimSeed(7), options).unwrap()
+    }
+
+    #[test]
+    fn numbers_and_differences_never_show_a_negative_zero() {
+        assert_eq!(number(Some(-0.004), 2), "0.00");
+        assert_eq!(number(Some(-1.25), 1), "−1.2");
+        assert_eq!(number(None, 1), "Off");
+        assert_eq!(difference(Some(1.0), Some(1.004), 2), "0");
+        assert_eq!(difference(Some(2.0), Some(1.5), 1), "−0.5");
+        assert_eq!(difference(None, Some(1.5), 1), "—");
+    }
+
+    #[test]
+    fn a_reading_acts_only_when_the_model_counts_stress_or_it_is_severe() {
+        let tank = tank("medium_planted");
+        let (state, mut view) = (tank.state(), tank.snapshot().clone());
+        // A tenth of the ammonia is free, so TAN stresses shrimp at 0.2 mg N/L.
+        (view.tan_mg_n_per_l, view.nh3_mg_n_per_l) = (0.1, 0.01);
+        let band = tan(state, &view);
+        assert!((band.good[1] - 0.2).abs() < 1e-9);
+        let causes = [Stress::Ammonia];
+        assert_eq!(grade(0.1, &band, &causes, &[]), "ok");
+        assert_eq!(grade(0.25, &band, &causes, &[]), "watch");
+        assert_eq!(grade(0.25, &band, &causes, &[Stress::Ammonia]), "act");
+        assert_eq!(grade(0.1, &band, &causes, &[Stress::Heat]), "ok");
+        assert_eq!(grade(3.0, &band, &causes, &[]), "act");
+        // Without ammonia nothing is free, and the breeding limit stands.
+        (view.tan_mg_n_per_l, view.nh3_mg_n_per_l) = (0.0, 0.0);
+        assert_eq!(tan(state, &view).good[1], 1.0);
+    }
+
+    #[test]
+    fn the_headline_puts_stress_first() {
+        let tank = tank("medium_planted");
+        let mut scene = Scene::new(&tank);
+        assert_eq!(headline(&tank, &scene)[0], "All good.");
+        scene.recent_deaths = 2;
+        assert_eq!(headline(&tank, &scene)[0], "Shrimp are dying.");
+        scene.stress = vec![Stress::Ammonia, Stress::LowOxygen];
+        assert_eq!(
+            headline(&tank, &scene),
+            [
+                "Needs care now.".to_owned(),
+                "Stress from free ammonia and low oxygen.".into()
+            ]
+        );
+    }
+}
