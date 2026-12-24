@@ -26,10 +26,10 @@ smaller effect in the opposite direction. Fast-stem maximum growth had the
 largest normalized effect on final algae biomass.
 
 The hatch success ceiling ranked first for population-wide survival. Raising it
-by 10% lowered mean survival by 1.49 percentage points, with a paired seed
-standard deviation of 1.81 percentage points. Increasing the ceiling also
+by 10% lowered mean survival by 1.68 percentage points, with a paired seed
+standard deviation of 1.36 percentage points. Increasing the ceiling also
 changes who enters the population through hatching, so the response combines
 recruitment and mortality. The 10% increase to baseline daily mortality lowered
-mean survival by 0.61 percentage points, with paired spread of 0.86 points.
+mean survival by 0.28 percentage points, with paired spread of 0.81 points.
 These are responses of the planted setup over 120 simulated days. Different
 stock, feed, durations and perturbation sizes can change the rankings.

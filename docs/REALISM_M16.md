@@ -73,3 +73,23 @@ legacy saves starting at full and zero health, run the extended plant survival t
 ```sh
 nix develop -c cargo test --release --locked -p tank_harness --test plant_survival -- --include-ignored --nocapture
 ```
+
+## Effect on shrimp
+
+Shrimp eat periphyton and fine detritus, which includes plant litter. Runs of 120 days with 40 seeds, 10
+starting adults and a 25% weekly water change compare shrimp survival before
+and after this change:
+
+| Tank | Daily feed g | Before | After |
+|---|---:|---:|---:|
+| Medium Planted | 0.02 | 89.2% | 81.8% |
+| Medium Planted | 0.05 | 89.4% | 88.7% |
+| Warm Room | 0.02 | 87.0% | 87.0% |
+| Nano Cycle | 0.02 | 59.5% | 58.9% |
+
+The Medium Planted drop at 0.02 g is a paired change of 7.4 percentage points
+with a standard error of 0.5. In a separate 12-seed run, mean fine detritus and
+shrimp condition were lower in each 30-day window, while the colony grew from 10
+to more than 200 animals. More feed removed most of the difference. A food limit
+in a large, lightly fed colony is a plausible explanation. The runs did not
+isolate the share due to plant litter. The Nano Cycle difference is within its standard error.
