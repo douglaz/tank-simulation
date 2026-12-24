@@ -1,8 +1,8 @@
 # Browser interface
 
-Pick a scenario and configure its water, equipment and starting stock. The
-seed is shown on setup and beside the tank clock. Enter a previous seed and
-use the same settings and timed actions to replay a run.
+The page shows one simulated tank in three dimensions and fills the window with
+it. Everything on screen follows the engine's state. The page runs the engine
+itself as WebAssembly, so static files are the only hosting requirement.
 
 ## Build and run locally
 
@@ -19,186 +19,159 @@ the following command and open <http://127.0.0.1:8000/>.
 python3 -m http.server 8000 --bind 127.0.0.1 --directory dist
 ```
 
-A recent browser with WebAssembly and WebGL is required. Where WebAssembly is
-missing or turned off, for example with JavaScript optimizations (JIT)
-disabled, the page says so instead of loading. A start that takes more than 10
-seconds shows a note while loading continues. An error, including lost WebGL
-graphics, appears above the simulation until you dismiss it. Once the page has
-started, dismissing moves the keyboard to **Speak tank controls**. A long error
-scrolls from its first line. The simulation runs in the page and uses the same
-engine as the terminal interface. The static files are the only hosting
-requirement.
+A recent browser with WebAssembly and WebGL 2 is required to see the tank.
 
-## Phones and narrow windows
+- Without WebAssembly, for example with JavaScript optimizations (JIT) turned
+  off, the page says so instead of loading.
+- Without WebGL 2 the page works and describes the tank in words where the
+  picture would be.
+- If the browser drops the graphics later, the simulation carries on and
+  **Draw the tank again** brings the picture back.
+- A start that takes more than 10 seconds shows a note while loading continues.
+- An error appears above the page until you dismiss it. A long one scrolls from
+  its first line.
 
-On a phone or in a short window, a playback row stays above every tab with
-**Play** or **Pause**, the clock and whether time is running, the speed, and
-**More**. Tap **More**, whose arrow points right while closed, to step time or
-manage saves and comparisons. What it opens scrolls with the content, and
-**Dismiss** clears a message. Open **Tank care** from the tab row or with
-**More care…** under the drawing, and tap **Overview**, **History** or
-**Events** to leave it. In especially short windows the tabs scroll with the
-content, but the playback row always stays in view. Roomier windows show the
-playback controls in the top bar and Tank care in a sidebar. Overview uses two
-columns when at least 580 logical points are available in the readings area
-and one column below that. Charts use the available width.
+## First screen
 
-Use **Interface size** above the simulation to magnify text and controls up
-to 150%. The setting lasts for the browser tab session. Swipe within the
-simulation to scroll. Charts in this layout are display-only, so a swipe that
-starts on a chart scrolls the page and its legend cannot hide series.
+Pick one of three tanks and press **Start**. Time runs at once.
 
-## Tank drawing
+**Size, water and equipment** holds every other choice: volume, substrate and
+its depth, source water, plants, stock, light, filter, heater, air, room
+temperature and the seed. The same seed, choices and timed care replay the same
+run. **Shrimp and stone** picks what the tank looks like. **Start a comparison**
+opens two copies of the tank, and **Load a save** opens a file. With a tank
+already open, **Start** reads **Replace your tank** and **Back to your tank**
+returns to it unchanged.
 
-The Overview opens with a side view of the tank drawn from the simulation
-state. It shows the latest simulated hour, including the effects of care.
-While time plays, one frame can advance several hours. A single tank's frame
-stops after an hour that feeds or changes water, so its cue is drawn at every
-speed. A comparison shows one drawing per side under the side's name.
+## Watching the tank
+
+- Drag to look around, pinch or turn the wheel to zoom.
+- Tap a shrimp to watch it up close, or use **Watch one up close** in the Shrimp
+  tab. The label gives its variety, Latin name and stage. **Whole tank** or
+  Escape goes back.
+- The clock's bar shows the hours of light, and the line below it says how the
+  tank is doing: what stresses the shrimp, deaths in the last two days, failing
+  plants, eggs, or readings outside their usual range.
+- The four readings at the top show temperature, pH, ammonia and oxygen on a
+  scale with the good range marked. Tap one for all readings.
+
+**Details** opens the tabs, and **Menu** (☰ on phones) opens saves, comparison,
+a new tank, motion, equipment, the seed and a description of the tank in words.
+
+## Time
+
+The speed starts at **1 hour/s**, slow enough to watch day turn to night and
+care take effect. Change it to **1 day/s** or **7 days/s** at any time; the page
+keeps it for every tank until you reload. A loaded save or a comparison waits
+for **Play**. While paused, step 1 hour, 1 day or 7 days, and press the round
+button to stop a step and keep the hours already done.
+
+Each frame starts simulated hours within a 5 ms slice. An hour runs to
+completion and can take longer: the slowest one measured in release WebAssembly
+over 360-day runs of all three tanks took 5.7 ms. Time stops at the
+simulation's clock limit.
+
+## Care
+
+The dock queues one action for the next simulated hour:
+
+| Button | What a tap queues |
+|---|---|
+| **Feed** | One small feed, 0.02 g. |
+| **Shrimp** | Five adult shrimp. |
+| **Light** | Off sets the photoperiod to 0 h. On restores the last photoperiod and intensity above zero, or 8 h and 0.70 when the tank has none to return to. |
+| **Water** | A 25% water change with the source water selected in the Care tab. |
+| **Air** | Off disables aeration. On restores the last intensity above zero, or 0.40. |
+
+A line above the dock confirms the tap and, while paused, lists what waits for
+the next hour. Tapping Light or Air again before the hour runs takes the first
+tap back and leaves every setting as it was, a custom photoperiod or zero
+intensity included. Two things end this undo: loading a save, and queueing a
+newer setting for the same light or air in the Care tab. The next tap then
+toggles what is queued instead. A save keeps the air intensity while air is
+off, but not the photoperiod of a light that is off.
+
+The **Care** tab has every action with its full range. The selected source water
+starts as the one picked at setup. A loaded save starts with `moderate`, or the
+first source in its catalog when it has no `moderate`.
+
+## What the picture shows
+
+The bridge in `crates/tank_web/src/scene.rs` derives the values below from the
+engine. The drawing only places and colours things. [What the drawing
+represents](SPECIES.md) lists the features each species is drawn with.
 
 | Cue | What it shows |
 |---|---|
-| Tank | Length and height from the tank geometry, water up to the fill height, a wooden hood and stand. A tank more than four times as long as it is high is drawn four times as long, and one more than twice as high as it is long is drawn twice as high. |
-| Substrate | The bed shows the combined depth of the substrate layers. The top layer sets its colour and grain from sand, gravel, active planted soil or coarse porous rock. |
-| Plants | Stem plants stand on the left and rosettes on the right. Their height or spread grows with the guild's biomass, up to the size drawn when the model's plant crowding index reaches 1. **Describe tank** gives that share as the biomass's percentage of the crowding level. They turn from green to brown as the guild's health index falls. A guild without biomass is not drawn. |
-| Water | Haze seen through the tank's width, from the model's light extinction above clear water. Suspended algae tint it green, dissolved organics amber and fine detritus grey-brown. |
-| Glass algae | A green film on the glass, thicker towards the side panes, from the share of the glass periphyton capacity in use. |
-| Day and night | The hood glows and light shafts fall while the light is on at an intensity above zero and the hour is within the photoperiod, which is centred on noon. Otherwise the tank is dark. |
-| Filter | A filter on the right with outflow streaks that speed up with turnover and slow as the filter clogs. It is absent when the filter is off. |
-| Air | An air stone with rising bubbles while aeration is on, more of them at higher intensity. |
-| Shrimp | Up to 24 shrimp split across the stages in proportion, with the rest shown as **+N** at the top left. Adults, sub-adults and juveniles differ in size, berried females carry yellow eggs and some shrimp climb stem plants. |
-| Stress | Shrimp turn pale and move slowly when water quality crosses one of the model's stress thresholds. A line under the drawing names the causes, including free ammonia above the species' NH3 threshold, effective nitrite hazard above 0.5 mg N/L, dissolved oxygen below 5 mg/L, water above 30 °C, or water more than 4 °C below the species' optimal minimum. Without shrimp the line reads **Would stress shrimp**. |
-| Dead shrimp | The page counts routine deaths and molt injuries from changes in the living population, allowing for shrimp added, hatched and removed alive. Up to six dead shrimp lie on their backs on the substrate and fade over 48 simulated hours, and the line under the drawing counts every death in that time. Deaths before a load or a fork are not shown. |
-| Care | Food sinks for 6 simulated hours after a feed, and fresh water swirls in for 6 hours after a water change. Each cue starts when its action commits. Loading a save recovers cues from retained events. |
+| Tank | Length, width and height from the geometry, and water up to the fill height. |
+| Substrate | The combined depth of the layers. The top layer sets the colour and grain: sand, gravel, active planted soil or coarse porous rock. |
+| Plants | Stem plants (*Rotala*, *Ludwigia*, *Hygrophila*) and rosettes (*Cryptocoryne*, *Helanthium*). Their number and size grow with the guild's biomass, up to the size drawn when the plant crowding index reaches 1. They yellow and brown as the guild's health index falls. A guild without biomass is not drawn. |
+| Water | Haze from the model's light extinction above clear water. Suspended algae tint it green, dissolved organics amber and fine detritus grey-brown. |
+| Glass algae | A green film on the glass, from the share of the glass periphyton capacity in use. |
+| Day and night | The lamp follows the photoperiod, centred on noon, and its intensity. At 1 day/s and faster the lamp stays on, so that days do not flicker. |
+| Filter | Glass pipes whose outflow slows as the filter clogs. Absent when the filter is off. |
+| Air | An air stone with rising bubbles while air is on, more of them at higher intensity. |
+| Shrimp | Up to 60, split across the stages in proportion; the rest are given as a number below the clock. Females, males, sub-adults and juveniles differ in size and build, and berried females carry eggs. |
+| Stress | Shrimp turn pale and slow when water crosses one of the model's stress thresholds: free ammonia above the species' threshold, effective nitrite hazard above 0.5 mg N/L, dissolved oxygen below 5 mg/L, water above 30 °C, or more than 4 °C below the species' optimal minimum. |
+| Dead shrimp | Up to six lie on the bed and fade over 48 simulated hours. The page counts routine deaths and molt injuries from changes in the living population, allowing for shrimp added, hatched and removed alive. Deaths before a load or a fork are not shown. |
+| Care | Food sinks and lies on the bed for 6 simulated hours after a feed, and fresh water streams in for 6 hours after a water change. At any speed a frame stops at the hour that brings one, so it is always seen. Loading a save recovers both from retained events. |
 
-Plants, grains and shrimp are placed from the tank's seed, so the same tank
-looks the same after a reload. The drawing has its own generator and never
-uses the simulation's random numbers.
+The seed places stones, wood, plants and grains, so the same tank looks the same
+after a reload. The drawing has its own random numbers and never touches the
+simulation's.
 
-**Reduce motion** beside the drawing stops the animation. It starts ticked
-when the browser asks for reduced motion (`prefers-reduced-motion`). While
-time is playing, **Reduce motion** is unticked, and the drawing is on screen,
-the drawing requests ambient repaints on a 33 ms interval and resumes where
-it stopped. When time is paused, the drawing pauses with it—shrimp, bubbles,
-and plants hold still and the drawing stops scheduling ambient repaints. When
-time is playing with **Reduce motion** ticked, ambient motion stays frozen
-while the drawing shows the latest simulated state on each redraw.
-**Describe tank** speaks what the drawing shows when **Speak tank controls**
-is on. It toggles the same description as text under the drawing when space
-is limited. A single tank in a wide enough window always shows its
-description beside the drawing.
-A comparison shows both sides' descriptions under the drawings only once
-**Describe tank** turns the text on, at any width. The drawing keeps its aspect ratio as it fits the
-available width. Its height cap is 30% of the simulation canvas height,
-bounded to 90–300 logical points.
+The variety and the stone are only drawn. Neither changes the simulation, and
+neither is in a save: the browser remembers them for this page.
 
-## Quick actions
+**Reduce motion** in the menu starts on when the browser asks for reduced motion
+(`prefers-reduced-motion`). The picture then changes only when the tank does.
+The page also stops drawing while its tab is hidden, and comes to rest shortly
+after time is paused.
 
-A single tank's Overview has one-tap care directly under the drawing. A
-comparison uses its care plans instead.
+The resolution follows the measured frame time, between 0.75 and 2 device
+pixels per CSS pixel. `?quality=test` draws a simple, small picture for software
+rendering.
 
-| Button | What a tap queues for the next hour |
-|---|---|
-| **Feed 0.02 g** | One small feed. |
-| **+5 shrimp** | Five adult shrimp. |
-| **Light off** / **Light on** | Off sets the photoperiod to 0 h. On restores the last photoperiod and intensity above zero, or 8 h and 0.70 when the tank has none to return to. |
-| **25% water change** | A water change with the source water selected in **Tank care**. |
-| **Air off** / **Air on** | Off disables aeration. On restores the last intensity above zero, or 0.40. |
+## History and events
 
-The selected source water starts as the one picked at setup, for a new tank or
-comparison. A loaded save starts with `moderate`, or the first source in its
-catalog when it has no `moderate`. Pick another in **Tank care** at any time.
+Pick one of the charts, tap a legend entry to hide its line, and point at the
+chart to read values. History gets coarser as the tank ages and always includes
+the current reading. It starts from the loaded tank's clock.
 
-The line below reads **Light: on** while the light is lit, **Light: night
-(8h/d)** in the dark hours of its schedule and **Light: off** without one,
-then whether air is on and any change waiting for the next hour. The line
-under that confirms the last tap. It says the care is queued, and to press
-Play if time is paused, then the hour it ran. Tapping a toggle again before
-the hour runs takes the first tap out of the queue and leaves every setting as
-it was, a custom photoperiod or zero intensity included. Two things end this
-undo before the hour runs: loading a save, and queueing a newer setting for
-the same light or air in **Tank care**. The next tap then toggles what is
-queued instead. A save keeps the air intensity while air is off, but not the
-photoperiod of a light that is off.
+The event log shows the engine's recent events, including hatches, failed
+molts, routine deaths, successful molts and water-quality warnings. Routine
+deaths and successful molts report one count per life stage for the day.
+The chemistry labels follow the [unit policy](UNITS.md).
 
-## Browser smoke test
+## Saves
 
-Build the release bundle first, then run from the repository root with
-Chromium, Node.js, ImageMagick and Tesseract from nixpkgs.
+**Download save** keeps the tank, its seed and any queued care. **Load a save**
+accepts [save schema 21 and migrates schemas 19 and 20](API.md#save-compatibility).
+A care or time action, or a setup button, cancels an older file load that is
+still pending. A refused file leaves the tank as it was.
 
-```sh
-nix shell --inputs-from . nixpkgs#chromium nixpkgs#nodejs nixpkgs#imagemagick nixpkgs#tesseract \
-    -c node crates/tank_web/smoke.mjs /path/to/screenshots
-```
+The browser reads saves up to 1 MiB and downloads compact JSON within the same
+limit. The largest measured in 360-day runs was 44,349 bytes. A save loaded near
+the limit can grow beyond it, in which case the download shows an error and the
+tank stays open. The tank lives in the current tab, so download a save before
+closing or reloading the page.
 
-The test serves the bundle over loopback and waits up to 20 seconds for Chromium
-to respond before opening the first page. It uses a 1280×900 desktop viewport,
-360×780, 390×844 and 412×915 portrait viewports, and 844×390 and 915×412
-landscape viewports. All five phone sizes use touch input. It first checks the
-startup message with `WebAssembly` removed, the slow-start note while the server
-holds the bundle, and the messages for errors at 390×844, which it dismisses by
-key and by pointer, also while the startup message covers the page, to check
-where the focus goes. An error still open when startup ends must keep the focus
-on **Dismiss**, and a long one must show its first line. The test starts a tank
-and checks that it plays at once: the clock advances and the drawing animates,
-with **Pause**, the 1 hour/s speed and quick actions in view and **More** closed
-on phones. It changes the speed, feeds the running tank and pauses. It then taps
-every quick action, taking one light tap back, checks that the water change uses
-the setup water, runs one hour, and checks the drawing, the status line and
-later the save. It steps one day, queues Feed from Tank care, swipes through
-History on phones, and verifies a save and load. On every size it also opens a
-paused tank with the browser asking for reduced motion and checks that the
-drawing is present and still, that **Describe tank** speaks its description,
-that the drawing changes after one day, that a quick feed and then, a day later,
-a quick water change each paint their own cue where it belongs and are the only
-one described, that ambient motion stays still while playing with **Reduce
-motion** ticked, that unticking **Reduce motion** while paused keeps the drawing
-still, that clicking **Play** animates the drawing, that ticking and unticking
-**Reduce motion** while playing freezes and restarts it, and that clicking
-**Pause** freezes it again. The drawing is located by its hood and stand colour
-and compared pixel by pixel; each cue is the only strong colour change between
-the two dark hours it compares. At 1280×900 it also feeds at 7 days/s and checks
-that a painted frame shows the cue in the hour of the feed. There it picks hard
-shrimp water in Tank care before the load and checks that a quick water change
-uses it and that the loaded tank selects moderate again. It replaces that tank
-with one set up with hard shrimp water, which must use it at the speed chosen
-before, and loads a save without moderate, which must use the first source left.
-It then tabs into the simulation with speech on, hears **Speech settings**
-announced and activates it to return to the checkbox. At 390×844 it checks
-resizing with Tank care selected, changing a care action and its numeric field,
-and magnifying the interface. At 844×390 it checks dismissing a load error, then
-shortens the window at 150% and checks that the playback row holds its place and
-works while History scrolls. At 1280×900, 390×844 and 844×390 it also runs a
-comparison. At 1280×900 it hides TAN in the single tank first and checks, with
-speech on, that side A's TAN is still shown. From a running tank it gives B a
-weekly 30% water change, runs 30 days, checks that both sides reach the same
-hour and that the summary shows the difference, views both charts, downloads,
-reloads and keeps B. At 1280×900 it then picks hard shrimp water, compares
-again, keeps A and checks that a quick water change still uses it. It keeps B
-again from a file whose sides offer different source water and queues a quick
-water change. It checks for two separate drawings at the size expected for the
-viewport, scrolling to them in short windows. Each swipe holds the finger still
-before release to prevent a fling. The desktop comparison also checks that both
-drawings animate during playback and stay still when paused. The test saves
-screenshots and fails on browser console errors. Pass size arguments such as
-`1280x900` to run only those sizes.
-
-Add `--measure` to play a single tank and a comparison to at least day 180 at 7 days/s
-in the desktop viewport. It prints the longest frame gap and the number of
-frames over 50 ms for each run.
+Replays on the same build and runtime are deterministic. Native and browser
+floating-point calculations can differ in the last digits.
 
 ## Compare two care plans
 
-Ask "what if I did X instead of Y?" by running two copies of one tank side by
-side. Use **Compare from here** beside the clock, or under **More** on a
-phone, to fork the running tank into sides **A** and **B**. Both start from
-the same state, seed, random-number position and queued care. On the setup
-screen, **Start a comparison** does the same with a new tank. Both open
-paused, so you can plan each side's care before pressing **Play**.
+Ask "what if I did X instead of Y?" by running two copies of one tank. **Compare**
+forks the open tank into sides **A** and **B**, with the same state, seed,
+random-number position and queued care. **Start a comparison** on the first
+screen does the same with a new tank. Both open paused, so you can plan each
+side's care before pressing **Play**.
 
-**Care plans** replaces Tank care, in the sidebar or as a tab on phones.
-Choose **Side A** or **Side B**, rename it (up to 12 characters), and use the
-usual care fields with the same ranges and checks:
+The picture shows one side. The board at the top gives both sides' readings, and
+tapping a row shows that tank. The dock acts on the side shown.
+
+In the Care tab, choose the side, rename it (up to 12 characters) and use the
+usual fields:
 
 - **Queue for next hour** applies the action once, as in a single tank.
 - **Add rule** repeats it every N days (1–365) at hour H (0–23), starting on
@@ -211,34 +184,19 @@ they were queued, then each rule due at that hour in list order. A rule is due
 when the clock reads its hour on its start day or a whole number of intervals
 later.
 
-The time controls advance both sides to the same hour and share the frame
-slice. The side that is behind runs its next hour first, so the clocks differ
-by at most one hour mid-batch and match when the batch ends. If a side fails,
-for example because the engine rejects a rule's action, it stops at that hour
-with the error shown and the other side carries on. A failed hour, whether a
-rule is rejected or the hour itself fails, queues none of that hour's rules,
+Both sides advance to the same hour and share the frame slice. The side that is
+behind runs its next hour first, so the clocks differ by at most one hour
+mid-batch and match when the batch ends. If a side fails, for example because
+the engine rejects a rule's action, it stops at that hour with the error shown
+and the other side carries on. A failed hour queues none of that hour's rules,
 so the side keeps only the one-off actions queued before it; **Keep** on a
 stopped side runs those first.
-Playing to at least day 180 at 7 days/s in the smoke test's headless Chromium, with
-software rendering at 1280×900 and 2.6× pixel density, keeps the median frame
-at 16.7 ms. Over 22 runs on one machine the slowest frame of a comparison
-ranged from 66.6 to 216.7 ms, with 0.1–6.7% of frames over 50 ms. Over 14 runs
-the slowest frame for a single tank ranged from 50.1 to 100.0 ms, with at most
-1.4% of frames over 50 ms. The comparison had 0.86% of frames over 50 ms,
-against 0.48% on pre-M8 master (`227b269`) in alternating runs. Those runs
-compare two revisions with different code, so they measure the combined
-effect of M8. A separate diagnostic build that skipped painting the drawings
-during playback recorded 22 slow frames in four runs, against 38 with the
-drawings and 16 on master.
 
-- **Overview** lists A, B and B − A for every reading. Below 440 points of
-  width each reading's values are stacked under its label.
-- **History** overlays both sides on the same charts. B uses a lighter shade
-  of each colour and dashed lines. **Care actions** marks every action each
-  side applied, up to the latest 960 per side.
-- **Events** lists both event logs from the comparison's start, newest first,
-  each line tagged with its side.
-- **Summary** compares the 13 metrics below.
+- **Water**, **Shrimp** and **Plants** list A, B and B − A for every reading.
+- **History** overlays both sides, with B lighter and dashed. Ticks along the
+  bottom mark every action each side applied, up to the latest 960 per side. The
+  event list tags each line with its side.
+- **Summary** compares the 13 metrics below and holds the downloads.
 - **Keep A** or **Keep B** ends the comparison and continues with that side as
   the normal tank, with its chart history. Its rules stop running. The
   selected source water stays selected if that side offers it, else the side
@@ -307,9 +265,9 @@ values behind the summary: peak TAN and nitrite, minimum DO, minimum and
 maximum pH, shrimp entrants, hatched and removed counts, litres changed and
 grams fed; the counts and sums stop at the largest values a file may hold.
 `stopped` holds the error that stopped a side. Each `save` is the same
-document **Download JSON** writes, with any queued one-off care.
+document **Download save** writes, with any queued one-off care.
 
-**Load JSON** opens a file whose `format` is exactly `tank-comparison` and
+**Load a save** opens a file whose `format` is exactly `tank-comparison` and
 that has `version`, `start_hour` and `sides` as a comparison, and anything else
 as a single save. It checks each save as usual, the names, the rules (each
 water change must use a source in that side's catalog), the totals (finite,
@@ -327,48 +285,51 @@ day 0, `side` (`A` or `B`), `tan_mg_n_per_l`, `nitrite_mg_n_per_l`,
 `plants_g` and `algae_g`. Rows follow the bounded chart history, which gets
 coarser as the comparison ages.
 
-## Keyboard and spoken controls
+## Keyboard, screen readers and text size
 
-Keyboard focus starts on **Speak tank controls** above the simulation. Turn
-it on with Space. Tab to **Interface size**, then into the simulation. Use Tab
-or Shift+Tab to move between controls and Enter or Space to activate buttons. The page uses your browser's
-speech synthesis to announce the focused controls. Activate **Speech settings**
-inside the simulation to return focus to the checkbox.
+Every control is a native button, field or switch with a name, in reading order.
+Space plays or pauses, and Escape closes the sheet or leaves the close-up. With
+the tank focused, the arrow keys look around, **+** and **-** zoom and **0**
+resets the view. The tank has a text description that follows the simulation,
+and results of care, saves and errors are announced through live regions.
 
-## Time, care and saves
+The page uses the browser's own text size. Up to twice the usual size everything
+stays reachable; on very small screens the page then scrolls over the tank.
 
-**Start tank** and **Replace tank** start time at once. The initial speed is
-**1 hour/s**, slow enough to watch day turn to night and see quick care take
-effect. Switch to **1 day/s** or **7 days/s** at any time. The page keeps your
-choice for every tank you open until you reload it. A loaded save or a new
-comparison waits for **Play**. While paused, step 1 hour, 1 day or 7 days. Each
-frame starts hours within a 5 ms slice. Each hour runs to completion and can
-take longer than the slice. Stop a step or pause playback to keep the hours
-already completed. Batches advance through any remaining hours at the
-simulation's clock limit. Care actions are queued for the next simulated hour.
-History gets coarser as the tank ages and always includes the current reading.
-The slowest single hour in release Wasm took 5.7 ms in Chromium across 360-day
-runs of all three presets, each with and without daily care.
+## Source layout
 
-Download JSON to keep the tank, its seed, and any queued care actions. Load
-JSON accepts [save schema 21 and migrates schemas 19 and 20](API.md#save-compatibility).
-Taking a care or time action, or using the tank setup buttons, cancels an older
-file load that is still pending.
-The browser reads saves up to 1 MiB and downloads compact JSON within the same
-limit. The largest compact save measured in the 360-day runs was 44,349 bytes.
-The download checks the limit when you request it. A save loaded near the limit
-can grow beyond it as time advances or you queue care, in which case the browser
-shows an error and the tank remains open.
-The tank lives in the current tab, so download a save before closing or
-reloading the page. Chart history starts from the loaded tank's clock.
+| Part | Where |
+|---|---|
+| Rules, texts, ranges, saves and comparison | `crates/tank_web/src/`; `app.rs` takes commands as JSON and returns what to show |
+| Page | `crates/tank_web/www/index.html`, `page.css` and `page/` |
+| Drawing | `crates/tank_web/www/tank/`; `tank.js` takes one scene at a time |
+| Third-party files | `crates/tank_web/www/vendor/`: three.js 0.180.0 (MIT) and Instrument Sans (OFL 1.1), each with its licence |
 
-The event log shows the engine's recent events, including hatches, failed
-molts, routine deaths, successful molts and water-quality warnings. Routine
-deaths and successful molts report one count per life stage for the day.
-The chemistry labels follow
-the [unit policy](UNITS.md). Replays on the same build and runtime are
-deterministic. Native and browser floating-point calculations can differ in
-the last digits.
+The page is plain HTML, CSS and JavaScript modules without a bundler.
+`build.sh` copies `www/` beside the compiled engine. Nothing loads from another
+host.
+
+## Browser smoke test
+
+Build the release bundle first, then run from the repository root with Chromium
+and Node.js from nixpkgs.
+
+```sh
+nix shell --inputs-from . nixpkgs#chromium nixpkgs#nodejs \
+    -c node crates/tank_web/smoke.mjs /path/to/screenshots
+```
+
+It serves the bundle over loopback and drives it with real mouse, touch and key
+events at 1440×860, 1100×700, 412×915, 360×780 and 844×390. Each journey runs in
+its own browser: a single tank through every care action, save and chart; setup
+options, looks and the close-up on a phone; a comparison on a phone held
+sideways; reduced motion; the keyboard alone; and the faults listed under
+[Build and run locally](#build-and-run-locally). A tap fails when something
+covers the control, a screen fails when it scrolls sideways or a control is
+under 44 px, and every journey fails on console errors.
+
+Pass journey names to run only those. `--gpu` uses the graphics card through
+Vulkan and the full picture instead of software rendering.
 
 ## GitHub Pages
 
