@@ -1057,37 +1057,44 @@ mod tests {
     }
 
     #[test]
-    fn stopping_a_batch_midway_keeps_the_clock_where_it_was() {
+    fn the_clock_never_goes_back_when_a_batch_is_cut_short() {
         for compare in [false, true] {
             let mut app = App::new("7".into()).unwrap();
             run(&mut app, json!({ "do": "start", "compare": compare }));
-            speed(&mut app, 604_800);
-            tick(&mut app, 0.0);
-            tick(&mut app, 203.0);
-            // Each look at the clock takes 2 ms, so few of the hours due fit in a frame.
-            let clock = Cell::new(1_000.0);
-            let slow = |app: &mut App| {
-                app.tick(|| {
-                    clock.set(clock.get() + 2.0);
-                    clock.get()
-                })
-            };
-            for command in [
-                json!({ "do": "pause" }),
-                json!({ "do": "speed", "rate": 604_800 }),
-                json!({ "do": "speed", "rate": 1 }),
-                json!({ "do": "compare" }),
-            ] {
-                slow(&mut app);
-                slow(&mut app);
-                let before = [0, usize::from(compare)].map(|side| app.clock(side));
-                run(&mut app, command);
-                // Both sides are of one hour again once the one behind has caught up.
-                slow(&mut app);
-                for (side, before) in before.into_iter().enumerate() {
-                    assert!(app.clock(side.min(usize::from(compare))) >= before);
+            let clocks = |app: &App| [0, usize::from(compare)].map(|side| app.clock(side));
+            let mut last = clocks(&app);
+            let (mut now, mut random, mut cut) = (0.0, 7u32, 0);
+            for _ in 0..500 {
+                random = random.wrapping_mul(1_103_515_245).wrapping_add(12_345);
+                let (pick, more) = (random >> 16 & 7, random >> 19);
+                let busy = app.session.as_ref().unwrap().remaining() > 0;
+                cut += u32::from(busy && pick < 2);
+                match pick {
+                    0 => run(&mut app, json!({ "do": "pause" })),
+                    1 => speed(&mut app, SPEEDS[more as usize % 4].0),
+                    2 => run(&mut app, json!({ "do": "step", "hours": 24 })),
+                    3 => speed(&mut app, 604_800),
+                    _ => {
+                        // Up to 40 ms later, with time for none to four hours.
+                        now += f64::from(more % 40);
+                        let looks = Cell::new(0);
+                        app.tick(|| {
+                            looks.set(looks.get() + 1);
+                            now + if looks.get() > 2 + more % 4 {
+                                10.0
+                            } else {
+                                0.0
+                            }
+                        });
+                    }
                 }
+                let shown = clocks(&app);
+                for (now, last) in shown.iter().zip(last) {
+                    assert!(now + 1e-6 >= last, "{now} after {last}, {compare} {pick}");
+                }
+                last = shown;
             }
+            assert!(cut > 20, "{cut} batches were cut short");
         }
     }
 
@@ -1276,14 +1283,17 @@ mod tests {
         let mut app = started("medium_planted");
         run(&mut app, json!({ "do": "compare" }));
         let before = view(&app, "")["scene"].clone();
-        let form = json!({ "kind": ActionKind::RemoveShrimp as usize, "value": "500" });
-        run(
-            &mut app,
-            json!({ "do": "rule", "side": 0, "form": form, "every": "1", "at": "7" }),
-        );
-        let shown = view(&app, "");
-        assert_eq!(shown["message"]["ok"], true);
-        assert_eq!(shown["scene"], before, "the engine will refuse this rule");
+        let mut rule = |kind: ActionKind, value: &str| {
+            let form = json!({ "kind": kind as usize, "value": value });
+            run(
+                &mut app,
+                json!({ "do": "rule", "side": 0, "form": form, "every": "1", "at": "7" }),
+            );
+            view(&app, "")["scene"].clone()
+        };
+        assert_eq!(rule(ActionKind::Feed, "0.1")["fed"], 1.0, "due this hour");
+        let refused = rule(ActionKind::RemoveShrimp, "500");
+        assert_eq!(refused, before, "the engine will refuse the whole hour");
         run(&mut app, json!({ "do": "quick", "side": 0, "index": 0 }));
         assert_eq!(view(&app, "")["scene"]["fed"], 1.0);
         speed(&mut app, 3_600);
