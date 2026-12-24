@@ -47,4 +47,13 @@ Measurements agree with the size of the peak. Plants shut in a vessel stop at
 go higher if they can. [Pedersen, Colmer and Sand-Jensen 2013][ph-drift]. No
 source found gives a logged pH curve for an aquarium like this one.
 
+## Unknown shrimp in a save
+
+No part of the project accepts a species of one's own: the API, the terminal and
+the page pick from one list, and a forked comparison copies a tank that is
+already running. A save with a blank or unknown `shrimp_params.species_id` is
+therefore refused with a message that names the field. Schema 19–21 saves
+predate the choice of species and still load as Neocaridina. The save schema
+stays at 22.
+
 [ph-drift]: https://doi.org/10.3389/fpls.2013.00140

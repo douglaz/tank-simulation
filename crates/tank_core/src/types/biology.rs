@@ -864,6 +864,39 @@ impl Default for AnimalState {
     }
 }
 
+/// Every shrimp the simulation has a profile for. A save of any other is rejected.
+pub const SHRIMP_SPECIES_IDS: &[&str] = &[
+    "neocaridina_davidi",
+    "caridina_logemanni",
+    "caridina_mariae",
+    "caridina_conghuensis",
+    "caridina_trifasciata",
+    "caridina_venusta",
+    "caridina_serrata",
+    "caridina_cantonensis",
+    "caridina_sp_raccoon_tiger",
+    "caridina_rubropunctata",
+    "caridina_haivanensis",
+    "caridina_dennerli",
+    "caridina_striata",
+    "caridina_woltereckae",
+    "caridina_spongicola",
+    "caridina_glaubrechti",
+    "caridina_ensifera",
+    "caridina_spinata",
+    "caridina_loehae",
+    "caridina_holthuisi",
+    "caridina_profundicola",
+    "caridina_caerulea",
+    "caridina_multidentata",
+    "caridina_gracilirostris",
+    "caridina_cf_babaulti",
+    "caridina_cf_serratirostris",
+    "caridina_typus",
+    "caridina_parvidentata",
+    "caridina_thambipillai",
+];
+
 pub(super) fn default_shrimp_species_id() -> String {
     "neocaridina_davidi".into()
 }

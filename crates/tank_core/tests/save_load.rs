@@ -1534,6 +1534,13 @@ fn schema_22_preserves_caridina_and_ages_legacy_soil() {
     assert_eq!(restored.snapshot().shrimp_species_id, "caridina_logemanni");
 
     let mut legacy: serde_json::Value = serde_json::from_str(&encoded).unwrap();
+    for id in ["", " ", "caridina_unheard_of"] {
+        legacy["state"]["shrimp_params"]["species_id"] = id.into();
+        let refused = SaveFile::load_engine_value(legacy.clone()).unwrap_err();
+        let message = refused.to_string();
+        assert!(message.contains("shrimp_params.species_id"), "{message}");
+    }
+    // An older save never held a species, so what stands there does not matter.
     legacy["schema_version"] = 21.into();
     let legacy = SaveFile::from_value(legacy).unwrap();
     assert_eq!(legacy.schema_version, 22);

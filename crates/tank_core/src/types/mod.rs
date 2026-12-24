@@ -19,7 +19,7 @@ pub use biology::{
     total_colonizable_area_cm2, AlgaeState, AnimalState, DetritusState, EggCohort, MicrobeState,
     MicrofaunaState, PlantGuild, PlantGuildState, ShrimpRuntimeParams, StabilityTracker,
     StageCohort, DEFAULT_SHRIMP_BODY_CARBON_MG_PER_G_WET_MASS,
-    DEFAULT_SHRIMP_BODY_NITROGEN_MG_PER_G_WET_MASS,
+    DEFAULT_SHRIMP_BODY_NITROGEN_MG_PER_G_WET_MASS, SHRIMP_SPECIES_IDS,
 };
 pub use budget::{
     algae_carbon_mg, algae_detrital_mass_g, algae_nitrogen_mg, algae_phosphorus_mg,
