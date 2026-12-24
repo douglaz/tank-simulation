@@ -359,7 +359,8 @@ It serves the bundle over loopback and drives it with real mouse, touch and key
 events at 1440×860, 1100×700, 412×915, 360×780 and 844×390. Each journey runs in
 its own browser: a single tank through every care action, save and chart; setup
 options, looks and the close-up on a phone; a comparison on a phone held
-sideways; reduced motion; the keyboard alone; and the faults listed under
+sideways; reduced motion; the keyboard alone; the note about stems in very soft
+water; and the faults listed under
 [Build and run locally](#build-and-run-locally). A tap fails when something
 covers the control, a screen fails when it scrolls sideways or a control is
 under 44 px, and every journey fails on console errors.
