@@ -45,7 +45,9 @@ Omitted values use the scenario template. Use the same JSON with
 temperature. It returns `suitable` and a `reasons` array of plain messages.
 The preview leaves the current tank and queued actions intact.
 
-The `bee_tank` and `sulawesi_tank` templates start with ten adults.
+The `bee_tank` and `sulawesi_tank` templates start with ten adults. The water
+of `bee_tank` starts in balance with its active soil unless the request names
+other source water or sets `fresh_exchange_acidity` to false.
 `/snapshot` and `/snapshot/biology` include `shrimp_species_id`,
 `shrimp_species_name` and `saltwater_larvae_count`. Larvae have a separate
 capacity of 10,000 and are excluded from the adult, sub-adult and juvenile

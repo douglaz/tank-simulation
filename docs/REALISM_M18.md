@@ -2,8 +2,8 @@
 
 Select one species when setting up a tank. The save carries its profile,
 including the body mass used for stocking, maturation, hatching and detritus.
-The Bee Tank starts at 22 °C with fresh exchange acidity and low-KH
-remineralized RO water. The Sulawesi Tank starts at 28 °C with an inert bed,
+The Bee Tank starts at 22 °C with rosettes and low-KH remineralized RO water
+that is already in balance with its active soil. The Sulawesi Tank starts at 28 °C with an inert bed,
 stone habitat and sparse stem plants. Each starts with ten adults and an
 established nitrifier inoculum. See the [API](API.md#shrimp-setup) and
 [shrimp state contract](shrimp_state_contract.md).
@@ -27,7 +27,7 @@ consistent with Sulawesi remineralization practice. [Bee shrimp description][bee
 | Lake | 27–30 | 5–8 / 3–6 | 7.6–8.5 | .00022 | 26 / 12 | Field temperature anchors the band. GH and KH follow keeper water. Wet masses, clutch and timing are heuristic. [Sulawesi revision][lake-paper], [Sulawesi remineralizer][sulawesi-salt] |
 | Amano | 20–29 | 3–15 / 0–11 | 6–9 | .000008 | 34 / 2,400 | Lab results establish salt-dependent larvae and large clutches. Fixed clutch and timing are representative heuristics. The wide adult water band expresses tolerance. Baseline mortality uses a heuristic 0.4 multiplier for longer lifespan. [Breeding experiment][ohara], [Amano care][amano], [Lifespan guidance][lifespan] |
 | Red Nose | 23–28 | 4–14 / 0–8 | 6.5–8.2 | .000012 | 28 / 350 | Laboratory larviculture anchors salt dependence. Adult band, wet masses, clutch and timing are heuristic. [Red Nose larviculture][red-nose] |
-| Green | 21–27 | 4–10 / 0–5 | 6–7.8 | .00012 | 24 / 24 | Aquarium reports support freshwater recruitment for the traded green form. Numeric ranges and timings are provisional. [Green Babaulti care][green], [dwarf blue larviculture][blue] |
+| Green | 21–27 | 4–10 / 0–5 | 6–8.3 | .00012 | 24 / 24 | Aquarium reports support freshwater recruitment for the traded green form. Guides give pH up to 7.8 for Babaulti and 8.5 for Malawa. Aerated water at KH 4 settles near 8.3, so the limit is set there. Numeric ranges and timings are provisional. [Green Babaulti care][green], [Babaulti][babaulti-care] and [Malawa][malawa-care] guides, [dwarf blue larviculture][blue] |
 | Ninja | 22–28 | 4–14 / 0–9 | 6.5–8.3 | .000010 | 27 / 250 | Lab results for identified *C. serratirostris* inform the trade identification. Numeric settings are heuristic. [Ninja larval study][ninja] |
 | Leopard | 17–25 | 5.5–15 / 3–8 | 6.5–8.4 | .00018 | 28 / 24 | Seller range for *C. rubropunctata*. Sellers give pH up to 7.5, but aerated water at their KH settles near 8 to 8.5, so the limit is raised to agree with it. Reproduction borrows Tiger. [Seller guide][leopard] |
 | Mandarin | 22–28 | 3–20 / 3–20 | 6.5–8.5 | .000012 | 28 / 350 | Seller range. Clutch, timing and salt-dependent larvae borrow Red Nose. [Seller guide][mandarin] |
@@ -51,11 +51,8 @@ thirds of an adult. Hatchlings keep the mass of their profile, which follows egg
 size. No mass here is a measurement. Caridina crowding uses total wet mass in
 adult Neocaridina equivalents, and Neocaridina keeps its count-based response.
 
-The list first had *C. breviata* and *C.* cf. *simoni*, which no drawing shows:
-the bumblebee of the trade is drawn as *C. venusta*, and no source gave the Sri
-Lanka form distinct marks. Both were removed before any release. *C.
-rubropunctata*, *C. haivanensis* and *C. thambipillai* were drawn first and then
-given biology.
+*C. breviata* and *C.* cf. *simoni* are left out: the bumblebee of the trade is
+drawn as *C. venusta*, and no source gave the Sri Lanka form distinct marks.
 
 | Species | Profile | Length, cm | Adult, g wet | Evidence and any override |
 |---|---|---:|---:|---|
@@ -113,7 +110,7 @@ juvenile cohort. [Amano and Typus][ohara], [Red Nose][red-nose],
 
 ## Active-soil acidity
 
-Fresh soil starts with 48 meq per bulk litre. The brief's Akadama range
+Fresh soil starts with 48 meq per bulk litre. The reported Akadama range
 of 21–26 meq per 100 g could not be confirmed from a readable primary
 measurement, so the entire conversion is heuristic. Assuming 0.7 kg of
 dry soil per bulk litre gives 147–182 meq/L total capacity. A range of
@@ -132,9 +129,9 @@ gas exchange and biological budgets. The target and rate are heuristic
 properties of this bed model.
 
 In the Bee Tank, capacity starts at 291.6 meq. After one year on the
-remineralized RO water, the three runs retained 286.67–286.78 meq, with
-daily mean pH between 5.52 and 6.70. Weekly KH 4 tap-water changes used the
-same capacity in 245 days for each seed.
+remineralized RO water, the three runs retained 286.16–286.22 meq, with
+daily mean pH between 5.52 and 5.75. Weekly KH 4 tap-water changes used the
+same capacity in 238 days for each seed.
 
 In Medium Planted, fresh soil lowered day-zero noon pH from 8.757 to
 6.904 across three seeds and GH from 5.81 to 3.57. At half capacity,
@@ -144,8 +141,10 @@ had acidity at day 180.
 ### Fresh or aged soil
 
 Every planted soil at setup is named **Fresh active soil** or **Aged planted
-soil**. The Bee Tank starts on fresh soil. The other templates stand for
-established tanks and start on aged soil, whose exchange acidity is spent.
+soil**. The templates stand for established tanks. The others start on aged
+soil, whose exchange acidity is spent. The Bee Tank's soil still holds nearly
+all of its charge, and its water starts as that soil leaves it after two days.
+Choose other water or another bed and the water meets the soil after the start.
 
 Neocaridina first died out on fresh soil in Medium Planted: 0 at day 180
 for seeds 42, 7 and 1001. The cause has two parts.
@@ -181,8 +180,8 @@ tank's own water. Neocaridina and Amano join the nano tank on day 60.
 
 | Species | Tank | Shrimp |
 |---|---|---:|
-| *C. logemanni* | Bee | 133 / 99 / 107 |
-| *C. mariae* | Bee | 63 / 78 / 68 |
+| *C. logemanni* | Bee | 95 / 131 / 127 |
+| *C. mariae* | Bee | 70 / 35 / 68 |
 | *C. dennerli* | Sulawesi | 61 / 71 / 67 |
 | *C. rubropunctata* | Medium planted | 205 / 179 / 190 |
 | *C. logemanni* | Bee, changed with hard water | 0 / 0 / 0 |
@@ -194,6 +193,26 @@ tank's own water. Neocaridina and Amano join the nano tank on day 60.
 | *C. multidentata*, no young | Nano | 6 / 8 / 6 |
 | *C. multidentata*, no young | Medium planted | 9 / 7 / 8 |
 | *C. multidentata*, no young | Warm room | 5 / 3 / 4 |
+
+### Plants and ammonium in the Bee Tank
+
+At KH near zero almost all dissolved carbon is CO₂ near balance with the air,
+about 0.2 mg C/L. That allows about 18% of the growth that ample carbon would,
+a tighter limit than light, nitrogen or phosphorus. Stem plants lost mass under
+every light and temperature tried. The tank therefore holds rosettes only, at
+twice the usual starting mass, and ten hours of light. They keep growing slowly,
+as the [plant table](REALISM_M16.md#starting-tanks-under-routine-care) shows.
+Plants of soft water are known to be limited by CO₂, and rooted rosettes there
+take much of it from the bed. The model has no such supply, so its rosettes
+are, if anything, too slow. Low-light guides for tanks without added CO₂ name
+*Cryptocoryne* and similar slow plants. [Sediment CO₂][sediment-co2],
+[low-light guide][low-light]. Stems chosen at setup still shrink in this water.
+
+Total ammonia stands near 0.6–0.8 mg N/L on day 90. Nitrification uses up
+alkalinity, and at pH 5.5 the water has almost none. At this pH and 22 °C about
+0.02% of it is free ammonia, far below the stress threshold. Real nitrification
+also slows sharply in such water, though biofilms keep some of it going.
+[Nitrification in acid biofilms][acid-biofilm].
 
 ### Midday pH
 
@@ -217,6 +236,8 @@ metered aquarium trace that confirms this exact peak for this setup.
 [lifespan]: https://www.voaontario.ca/domestic-pets/aquarium/aquatic-shrimp
 [red-nose]: https://onlinelibrary.wiley.com/doi/abs/10.1111/j.1749-7345.2006.00025.x
 [green]: https://www.garnelio.de/en/giftgruene-zwerggarnele-caridinia-babaulti-var.-green
+[babaulti-care]: https://aqualibs.com/aquarium-shrimps/caridina-babaulti-green-babaulti-shrimp/
+[malawa-care]: https://aqualibs.com/aquarium-shrimps/caridina-pareparensis-parvidentata-malawa-shrimp-1776729701/
 [blue]: https://li01.tci-thaijo.org/index.php/JFE/article/download/258310/180164
 [stripes]: https://www.acquariofiliaitalia.it/gamberetti-acqua-dolce/caridine/caridina-babaulti-stripes.html
 [ninja]: https://www.jstage.jst.go.jp/article/aquaticanimals/AA2021/0/AA2021_AA2021-11/_pdf/-char/ja
@@ -228,6 +249,9 @@ metered aquarium trace that confirms this exact peak for this setup.
 [loehae]: https://www.zuendorfer-aquaristik.de/de/sulawesigarnelen/199-Caridina-Loheae-Sulawesi.html
 [sun-stripe]: https://www.reddit.com/r/shrimptank/comments/uz70qw
 [caerulea]: https://www.garnelio.de/blaufussgarnele-caridina-caerulea-ensifera-dnz-f1-fuer-leitungswasser
+[sediment-co2]: https://pubmed.ncbi.nlm.nih.gov/19218581/
+[low-light]: https://www.2hraquarist.com/blogs/hot-topics/low-tech-setup-checklist
+[acid-biofilm]: https://pmc.ncbi.nlm.nih.gov/articles/PMC525248
 [malawa]: https://www.aquariumglaser.de/en/31-crayfishes-shrimps-crabs-snails-mussels/caridina-pareparensis-parvidentata-2/
 [taiwan]: https://www.taiwanbeeshrimp.co.uk/taiwan-bee-shrimp-genetics-explained-from-crystal-reds-to-galaxy-fishbones/
 [leopard]: https://www.garnelio.de/en/products/vietnam-leopardgarnele-caridina-rubropunctata

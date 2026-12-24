@@ -9,8 +9,8 @@ schedule changes. Growth above replacement can offset weak hours, and the
 index stays between zero and one. A plant that steadily replaces 80% of its
 daily turnover approaches a health index near 0.8 while it slowly loses mass.
 A rosette can still display as healthy while losing a little mass late in a
-run. In the routine-care run with seed 42, the Medium Planted rosette went
-from 5.9572 g on day 90 to 5.9538 g on day 180 and ended at 0.9304 health.
+run. In the routine-care run with seed 1001, the Medium Planted rosette went
+from 5.9605 g on day 90 to 5.9492 g on day 180 and ended at 0.9329 health.
 The display marks health at or above 0.7 as healthy and below 0.4 as dying.
 
 Outside the daily turnover hour, the plant step updates only health in
@@ -52,15 +52,17 @@ and that mechanism would need a tracked sediment carbon supply. [Winkel and Boru
 ## Starting tanks under routine care
 
 With 0.02 g feed per day and a weekly 25% water change using the setup water,
-all four starting guilds retain their biomass through day 180. The table spans
+all six starting guilds retain their biomass through day 180. The table spans
 seeds 42, 7 and 1001. Relative growth uses `ln(final mass / initial mass) / days`.
 
 | Tank and guild | Initial g | Day 90 g | Day 180 g | Lowest health from day 60 | Relative growth per day |
 |---|---:|---:|---:|---:|---:|
 | Nano Cycle stem | 1.80 | 2.00 | 2.19 | 0.96 | 0.00110 |
-| Medium Planted stem | 5.40 | 7.81–7.84 | 9.57–9.58 | 0.97 | 0.00318–0.00319 |
+| Medium Planted stem | 5.40 | 7.82–7.86 | 9.55–9.58 | 0.97 | 0.00317–0.00318 |
 | Medium Planted rosette | 5.40 | 5.95–5.96 | 5.95–5.96 | 0.92 | 0.00054–0.00055 |
 | Warm Room stem | 3.24 | 4.54–4.55 | 5.68–5.69 | 0.96 | 0.00312–0.00313 |
+| Bee Tank rosette | 7.29 | 7.57–7.58 | 7.82–7.83 | 0.97 | 0.00039–0.00040 |
+| Sulawesi Tank stem | 0.91 | 1.05 | 1.19 | 0.96 | 0.00146–0.00147 |
 
 Rates over 180 days in the starting tanks are below the short-term rates
 reported for *Elodea canadensis* (0.009–0.049 per day) and the rooted rosette
