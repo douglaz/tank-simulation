@@ -515,7 +515,9 @@ export class TankView {
     dt = min(dt, 0.05);
     const { now, view, aim, eye } = this;
     if (this.growing) {
-      while (performance.now() - work < GROW_MS)
+      // A slow renderer gives a tenth of its frame, so that growth ends in as little time.
+      const most = max(GROW_MS, glide * 100);
+      while (performance.now() - work < most)
         if (this.growing.next().done) {
           this.growing = null;
           // The scene may have moved on meanwhile.
