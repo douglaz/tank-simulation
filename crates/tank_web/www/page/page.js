@@ -495,7 +495,6 @@ export function start(Bridge, drawing, report) {
       lookAround(canvas);
       fit();
       refresh();
-      canvas.classList.add('on');
     } catch (error) {
       console.warn(error);
       flat('This browser cannot draw the tank: it needs WebGL 2. Everything else works.');
@@ -598,6 +597,7 @@ export function start(Bridge, drawing, report) {
     if (changed) refresh(readable || !view.running);
     else if (textDue && readable) refresh();
     const moving = tank?.frame(dt);
+    if (tank && !tank.fresh) $('tank').classList.add('on');
     drawFollowed(false);
     if (moving || view.running || textDue) wake();
     else before = 0;

@@ -470,12 +470,32 @@ export class TankView {
     return from({ ...eye.way, up: max(eye.way.up, 0.17 + low) });
   }
 
+  // Start every shader at once, so that the driver compiles them side by side. One by
+  // one, as a first frame would, takes seconds with an empty shader cache.
+  async compile() {
+    const { renderer } = this;
+    this.compiled = false;
+    renderer.setRenderTarget(this.composer.readBuffer);
+    // Without this extension the first frame waits for whatever is not ready.
+    const quiet = renderer.extensions.has('KHR_parallel_shader_compile');
+    const done = quiet ? renderer.compileAsync(this.scene, this.camera) : null;
+    if (!quiet) renderer.compile(this.scene, this.camera);
+    renderer.setRenderTarget(null);
+    await done;
+    this.compiled = true;
+    this.changed = true;
+  }
+
   // --- each frame -----------------------------------------------------------
 
   // Draw one frame. Returns false when nothing is left to change, so that a
   // paused page can stop drawing until the next `show`.
   frame(dt) {
     if (!this.world) return false;
+    if (!this.compiled) {
+      if (this.compiled === undefined) this.compile();
+      return true;
+    }
     const work = performance.now();
     dt = min(dt, 0.05);
     const { now, view, aim, eye } = this;
