@@ -1,0 +1,74 @@
+// Look around the tank: drag to turn or slide, pinch or wheel to zoom, tap to
+// pick a shrimp, and the same from the keyboard.
+const TAP_PX = 8;
+
+export function gestures(canvas, { tank, tap, moved }) {
+  const down = new Map();
+  let travel = 0;
+  let spread = 0;
+  let pinched = false;
+
+  const move = (act) => {
+    if (!tank()) return;
+    act(tank());
+    moved();
+  };
+  const drag = (dx, dy) =>
+    move((view) => {
+      if (view.panRoom) view.slide((-dx * 1.6) / innerWidth);
+      else view.turn(-dx * 0.0022, 0);
+      view.turn(0, dy * 0.0015);
+    });
+
+  canvas.addEventListener('pointerdown', (event) => {
+    if (event.button) return;
+    canvas.setPointerCapture(event.pointerId);
+    if (!down.size) [travel, pinched] = [0, false];
+    down.set(event.pointerId, event);
+    spread = 0;
+  });
+  canvas.addEventListener('pointermove', (event) => {
+    const last = down.get(event.pointerId);
+    if (!last) return;
+    down.set(event.pointerId, event);
+    const [dx, dy] = [event.clientX - last.clientX, event.clientY - last.clientY];
+    travel += Math.abs(dx) + Math.abs(dy);
+    if (down.size === 1) return drag(dx, dy);
+    pinched = true;
+    const [a, b] = [...down.values()];
+    const apart = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
+    if (spread) move((view) => view.zoom(apart / spread));
+    spread = apart;
+  });
+  const up = (event) => {
+    if (!down.delete(event.pointerId)) return;
+    spread = 0;
+    if (event.type === 'pointerup' && !down.size && !pinched && travel < TAP_PX)
+      tap(event.clientX, event.clientY);
+  };
+  canvas.addEventListener('pointerup', up);
+  canvas.addEventListener('pointercancel', up);
+  canvas.addEventListener(
+    'wheel',
+    (event) => {
+      event.preventDefault();
+      move((view) => view.zoom(Math.exp(-event.deltaY * 0.0012)));
+    },
+    { passive: false },
+  );
+  const KEYS = {
+    ArrowLeft: () => drag(60, 0),
+    ArrowRight: () => drag(-60, 0),
+    ArrowUp: () => drag(0, 60),
+    ArrowDown: () => drag(0, -60),
+    '+': () => move((view) => view.zoom(1.2)),
+    '=': () => move((view) => view.zoom(1.2)),
+    '-': () => move((view) => view.zoom(1 / 1.2)),
+    0: () => move((view) => view.home()),
+  };
+  canvas.addEventListener('keydown', (event) => {
+    if (event.ctrlKey || event.metaKey || event.altKey || !KEYS[event.key]) return;
+    event.preventDefault();
+    KEYS[event.key]();
+  });
+}

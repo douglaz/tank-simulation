@@ -11,7 +11,8 @@ import { buildStones, buildWood, fitter } from './hardscape.js';
 import { Herd } from './herd.js';
 import { Planting, leafShapes, plantMaterials } from './plants.js';
 import { Room } from './room.js';
-import { Skins, VARIETIES } from './shrimp.js';
+import { Skins } from './shrimp.js';
+import { VARIETIES } from './species.js';
 import { buildSubstrate } from './substrate.js';
 import { Water } from './water.js';
 const { sin, cos, PI, abs, min, max, log, tan } = Math;
@@ -522,7 +523,7 @@ export class TankView {
       .lerp(new THREE.Color(0.008, 0.022, 0.045), 1 - day);
     // At night a dim lamp follows the close-up.
     const lamp = view.near * (1 - day);
-    this.sun.intensity = mix(0.62, 5.2, day) + lamp * 0.8;
+    this.sun.intensity = mix(0.85, 5.2, day) + lamp * 0.8;
     this.sun.color.setHSL(mix(0.6, 0.1, day), mix(0.6, 0.55, day), mix(0.7, 0.93, day));
     this.hemi.intensity = 0.42 + lamp * 0.5;
     this.hemi.color.setHSL(0.55, 0.45, mix(0.6, 0.85, day));

@@ -1,0 +1,625 @@
+// The page around the tank: the engine's clock, the controls and what is open.
+import { button, fill, h, mark, pressed, reveal, write } from './dom.js';
+import { carePanel } from './care.js';
+import { gestures } from './gestures.js';
+import { historyPanel } from './history.js';
+import { latin, look, onLook, variety } from './look.js';
+import { plantsPanel, shrimpPanel, summaryPanel, tankPanel, waterPanel } from './panels.js';
+import { band, spoken } from './readings.js';
+import { setupCard } from './setup.js';
+
+const $ = (id) => document.getElementById(id);
+// Text that changes faster than this cannot be read.
+const TEXT_MS = 120;
+const NOTICE_MS = 4500;
+const MESSAGE_MS = 6000;
+// Hours pass too fast to follow day and night from this speed on.
+const STEADY_HOURS = 24;
+// Up to this width the sheet covers the controls or rises from the bottom.
+const NARROW = 980;
+
+const icon = (paths) => `<svg viewBox="0 0 24 24" aria-hidden="true">${paths}</svg>`;
+const ICONS = {
+  play: '<path d="M7 4l13 8-13 8z"/>',
+  pause: '<path d="M6 4h4v16H6zM14 4h4v16h-4z"/>',
+  menu: '<path d="M5 7h14M5 12h14M5 17h14"/>',
+};
+const DOCK = [
+  [
+    'Feed',
+    '<path d="M7 4h10l-1.5 5h-7z"/><path d="M9 13v.01M13 12.500v.01M15.500 15v.01M11 16.500v.01M8 19v.01M13.500 20v.01" stroke-width="2.400"/>',
+  ],
+  [
+    'Shrimp',
+    '<path d="M19 6.500c-6-2.600-12.600.4-13.400 6.200-.4 3 1.400 5.300 4.400 5.800"/><path d="M19 6.500c1 2.600-.5 4.800-3.200 5.200-2.700.4-4.300 1.500-4.200 3.600"/><path d="M10 18.500l-3.500 1.800M10 18.500l-1.200 3M19 6.500l2.500-3M19 6.500l3 .3M14 12.200l1 2.800M11.800 13.800l1.600 2.700"/>',
+  ],
+  ['Light', '<path d="M4 6h16v3H4z"/><path d="M7 13l-1.500 6M12 13v7M17 13l1.500 6"/>'],
+  [
+    'Water',
+    '<path d="M12 3.500c3.500 4.300 5.700 7.300 5.700 10.300a5.700 5.700 0 0 1-11.400 0c0-3 2.200-6 5.700-10.300z"/><path d="M9.300 14.500a2.800 2.800 0 0 0 2.300 2.600"/>',
+  ],
+  [
+    'Air',
+    '<circle cx="9" cy="17" r="3"/><circle cx="15.500" cy="11" r="2.300"/><circle cx="10" cy="6" r="1.700"/>',
+  ],
+  [
+    'Details',
+    '<path d="M5 7h14M5 12h14M5 17h14"/><circle cx="9" cy="7" r="1.800" fill="#141918"/><circle cx="15" cy="12" r="1.800" fill="#141918"/><circle cx="8" cy="17" r="1.800" fill="#141918"/>',
+  ],
+];
+const TABS = [
+  ['compare', 'Summary'],
+  ['water', 'Water'],
+  ['shrimp', 'Shrimp'],
+  ['plants', 'Plants'],
+  ['history', 'History'],
+  ['care', 'Care'],
+];
+
+export function start(Bridge, drawing, report) {
+  const catalog = JSON.parse(Bridge.catalog());
+  const bridge = new Bridge(String(Math.floor(Math.random() * 2 ** 53)));
+  const params = new URLSearchParams(location.search);
+  const motion = matchMedia('(prefers-reduced-motion: reduce)');
+  let reduced = motion.matches;
+  let view = null;
+  let side = 0;
+  let open = null;
+  let lastTab = 'water';
+  let opener = null;
+  // Names the tank on screen, so that another one appears at once instead of growing out of it.
+  let session = 0;
+  let tank = null;
+  let frames = 0;
+
+  // --- commands -------------------------------------------------------------
+
+  const NEW_TANK = ['start', 'scenario', 'pick', 'seed', 'new_tank', 'back'];
+
+  // Send a command. Returns what it told the user, if anything.
+  function act(command) {
+    const stage = view?.stage;
+    bridge.run(JSON.stringify({ do: 'dismiss' }));
+    bridge.run(JSON.stringify(command));
+    if (NEW_TANK.includes(command.do)) session++;
+    if (command.do === 'keep') side = 0;
+    refresh();
+    if (view.stage !== stage) entered(stage);
+    return view.message ?? { ok: true };
+  }
+
+  // Another screen: put the keyboard where its work starts.
+  function entered(before) {
+    if (view.stage === 'setup') {
+      close();
+      setup.focus();
+    } else if (view.stage === 'compare' && innerWidth > NARROW) show('care');
+    else if (before === 'setup') $('play').focus();
+    else if (open === 'compare') show('water');
+    follow(false);
+  }
+
+  function download(csv) {
+    const text = bridge.file(csv);
+    refresh();
+    if (text === undefined) return;
+    const name = csv
+      ? 'tank-comparison.csv'
+      : view.stage === 'compare'
+        ? 'tank-comparison.json'
+        : 'tank-save.json';
+    const url = URL.createObjectURL(new Blob([text], { type: csv ? 'text/csv' : 'application/json' }));
+    h('a', { href: url, download: name }).click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  const load = () => $('file').click();
+  $('file').addEventListener('change', async ({ target }) => {
+    const [file] = target.files;
+    if (!file) return;
+    const stage = view.stage;
+    const token = bridge.begin_load(file.size);
+    if (token !== undefined) {
+      let used;
+      try {
+        const bytes = new Uint8Array(await file.arrayBuffer());
+        used = bridge.finish_load(token, bytes);
+      } catch (error) {
+        used = bridge.fail_load(token, `Could not read the file. ${error.message}`);
+      }
+      if (used) session++;
+    }
+    // The same file can be picked again.
+    target.value = '';
+    side = 0;
+    refresh();
+    if (view.stage !== stage) entered(stage);
+  });
+
+  // --- what is on screen ----------------------------------------------------
+
+  const { closeUp, canWatch } = {
+    canWatch: () => !!tank,
+    closeUp: () => {
+      if (innerWidth <= NARROW) close();
+      follow(true);
+    },
+  };
+  const setup = setupCard($('setup'), { act, load });
+  const context = { act, download, load, closeUp, canWatch };
+  const panels = {
+    water: waterPanel(),
+    shrimp: shrimpPanel(context),
+    plants: plantsPanel(),
+    history: historyPanel({ charts: catalog.charts, refresh: () => refresh() }),
+    care: carePanel({ catalog, act, side: () => side }),
+    compare: summaryPanel(context),
+    tank: tankPanel({ ...context, reduced: () => reduced, onReduced: setReduced }),
+  };
+
+  function setReduced(on) {
+    reduced = on;
+    document.body.classList.toggle('still', on);
+    panels.tank.el.querySelector('[role=switch]').checked = on;
+    if (view) refresh();
+  }
+  motion.addEventListener('change', () => setReduced(motion.matches));
+  document.body.classList.toggle('still', reduced);
+
+  $('play').addEventListener('click', () => act({ do: view.playing || view.stepping ? 'pause' : 'play' }));
+  catalog.speeds.forEach(({ hours, label }) =>
+    $('speed').append(button(label, () => act({ do: 'speed', hours }), { value: hours })),
+  );
+  catalog.steps.forEach(({ hours, label }) =>
+    $('steps').append(button(label, () => act({ do: 'step', hours }), { class: 'soft' })),
+  );
+  DOCK.forEach(([name, paths], index) => {
+    const el = button('', () => (index < 5 ? quick(index) : open ? close() : show(lastTab)));
+    el.innerHTML = icon(paths);
+    el.append(h('span', {}, name));
+    $('dock').append(el);
+  });
+  $('menu-top').innerHTML = icon(ICONS.menu);
+  for (const el of document.querySelectorAll('[data-open]'))
+    el.addEventListener('click', () => (open === el.dataset.open ? close() : show(el.dataset.open)));
+  $('contrast').addEventListener('click', () =>
+    view.stage === 'compare' ? show('compare') : act({ do: 'compare' }),
+  );
+  $('shut').addEventListener('click', () => close());
+  $('whole').addEventListener('click', () => {
+    follow(false);
+    $('tank').focus();
+  });
+  $('message').lastElementChild.addEventListener('click', () => act({ do: 'dismiss' }));
+
+  let noticeUntil = 0;
+  function quick(index) {
+    act({ do: 'quick', side, index });
+    noticeUntil = performance.now() + NOTICE_MS;
+    toast();
+    setTimeout(toast, NOTICE_MS + 50);
+  }
+
+  function show(panel) {
+    if (!open) opener = document.activeElement;
+    open = panel;
+    if (panel !== 'tank') lastTab = panel;
+    const { el } = panels[panel];
+    if ($('panel').firstChild !== el) {
+      $('panel').replaceChildren(el);
+      $('sheet').scrollTop = 0;
+    }
+    reveal($('sheet'), true);
+    document.body.classList.add('sheet');
+    refresh();
+    fit();
+    $('sheet-title').focus({ preventScroll: true });
+  }
+
+  function close() {
+    if (!open) return;
+    open = null;
+    reveal($('sheet'), false);
+    document.body.classList.remove('sheet');
+    if (opener?.isConnected && opener.checkVisibility()) opener.focus({ preventScroll: true });
+    fit();
+  }
+
+  function choose(next) {
+    side = next;
+    refresh();
+  }
+
+  addEventListener('keydown', (event) => {
+    if (event.key === 'Escape') {
+      if (open) close();
+      else follow(false);
+    }
+    const free =
+      event.target === document.body || event.target === $('tank') || event.target === $('sheet-title');
+    if (event.key === ' ' && free && view.stage !== 'setup') {
+      event.preventDefault();
+      $('play').click();
+    }
+  });
+
+  // --- drawing the page from the engine's view ------------------------------
+
+  let textAt = 0;
+  let textDue = false;
+
+  function refresh(text = true) {
+    // Only readable refreshes need the open panel's rows.
+    const panel = (text && open) || '';
+    view = JSON.parse(bridge.view(JSON.stringify({ ...panels.history.showing(), panel, side })));
+    if (view.stage !== 'setup') side = view.side;
+    drawTank();
+    if (text) {
+      textAt = performance.now();
+      textDue = false;
+      if (document.body.dataset.stage !== view.stage) document.body.dataset.stage = view.stage;
+      write($('describe'), view.describe);
+      write($('flat').firstElementChild, tank ? '' : `${flatText} ${view.describe}`);
+      drawMessage();
+      const setting = view.stage === 'setup';
+      reveal($('setup'), setting);
+      reveal($('top'), !setting);
+      reveal($('bottom'), !setting);
+      if (setting) setup.update(view);
+      else drawControls();
+      fit();
+    } else textDue = true;
+    wake();
+  }
+
+  function drawControls() {
+    const { sides, scene, playing, stepping, stage, speed } = view;
+    const paired = stage === 'compare';
+    const now = sides[side];
+    write($('date'), `Day ${view.day}`);
+    write($('time'), `${String(view.hour).padStart(2, '0')}:00`);
+    document.title = `${view.clock} · Tank Simulation`;
+    const [lit, hand] = $('day').children;
+    reveal(lit, view.lit);
+    if (view.lit) {
+      lit.style.left = `${(view.lit[0] / 24) * 100}%`;
+      lit.style.right = `${100 - (view.lit[1] / 24) * 100}%`;
+    }
+    hand.style.left = `${(view.hour / 24) * 100}%`;
+    const light = view.lit ? `Light from ${view.lit[0]}:00 to ${view.lit[1]}:00` : 'Light off all day';
+    mark($('day'), { role: 'img', 'aria-label': `${light}, now ${view.hour}:00` });
+    const [title, detail] = now.stopped ? [`Stopped at ${now.hour}.`, now.stopped] : [now.title, now.detail];
+    write($('say').firstElementChild, title);
+    write($('say').lastElementChild, detail);
+    announce('state', title);
+    const { hidden } = scene.shrimp;
+    write($('more'), `+${hidden} more shrimp, not drawn`);
+    reveal($('more'), hidden > 0);
+
+    mark($('vitals'), { 'data-paired': paired });
+    if (paired) drawPair(sides);
+    else drawVitals(now.vitals);
+
+    if ($('play').dataset.icon !== String(view.running)) {
+      $('play').dataset.icon = view.running;
+      $('play').innerHTML = icon(view.running ? ICONS.pause : ICONS.play);
+    }
+    const doing = stepping ? `Stop. ${view.status}` : playing ? 'Pause' : 'Play';
+    mark($('play'), { 'aria-label': doing, title: doing });
+    for (const el of $('speed').children) pressed(el, Number(el.value) === speed);
+    reveal($('steps'), !playing);
+    for (const el of $('steps').children) el.disabled = stepping;
+
+    view.quick.forEach(({ label, available, on }, index) => {
+      const el = $('dock').children[index];
+      el.disabled = !available;
+      const name = on === null ? label : DOCK[index][0];
+      mark(el, { 'aria-label': name, title: label, 'aria-pressed': on === null ? null : on });
+    });
+    mark($('dock').lastElementChild, { 'aria-expanded': !!open });
+    write($('contrast'), paired ? 'Summary' : 'Compare');
+    for (const el of document.querySelectorAll('[data-open]')) mark(el, { 'aria-expanded': open === 'tank' });
+    toast();
+    if (open) drawSheet(paired);
+  }
+
+  function drawVitals(vitals) {
+    const box = $('vitals');
+    if (box.dataset.shape !== 'one') {
+      box.dataset.shape = 'one';
+      box.replaceChildren();
+    }
+    fill(
+      box,
+      vitals,
+      () => {
+        const el = button('', () => show('water'));
+        el.band = band();
+        el.append(h('span'), h('strong', {}, h('b'), h('small')), el.band.el);
+        return el;
+      },
+      (el, cell) => {
+        write(el.children[0], cell.label);
+        write(el.children[1].firstChild, cell.text + (cell.unit === '°C' ? '°' : ''));
+        write(el.children[1].lastChild, cell.unit === '°C' ? '' : cell.unit);
+        el.band.update(cell);
+        mark(el, { 'data-grade': cell.grade, 'aria-label': `${cell.label} ${spoken(cell)} ${cell.unit}` });
+      },
+    );
+  }
+
+  // Both sides at once: each row shows its tank when pressed.
+  function drawPair(sides) {
+    const box = $('vitals');
+    if (box.dataset.shape !== 'two') {
+      box.dataset.shape = 'two';
+      const heads = sides[0].vitals.map(({ label }) => h('span', {}, label));
+      box.replaceChildren(h('div', { class: 'heads', 'aria-hidden': 'true' }, h('span'), ...heads));
+      for (const index of [0, 1]) {
+        const cells = sides[0].vitals.map(() => h('strong'));
+        box.append(button('', () => choose(index), { class: 'side' }));
+        box.lastElementChild.append(h('b'), ...cells);
+      }
+    }
+    sides.forEach(({ name, title, vitals, stopped }, index) => {
+      const row = box.children[index + 1];
+      write(row.firstChild, name);
+      vitals.forEach((cell, i) => {
+        write(row.children[i + 1], cell.text);
+        mark(row.children[i + 1], { 'data-grade': cell.grade });
+      });
+      pressed(row, index === side);
+      const values = vitals.map((cell) => `${cell.label} ${spoken(cell)}`).join(', ');
+      mark(row, { 'aria-label': `Show ${name}. ${stopped ? 'Stopped.' : title} ${values}` });
+    });
+  }
+
+  function drawSheet(paired) {
+    const tabs = TABS.filter(([id]) => paired || id !== 'compare');
+    const menu = open === 'tank';
+    write($('sheet-title'), menu ? 'Tank' : tabs.find(([id]) => id === open)?.[1]);
+    reveal($('tabs'), !menu);
+    fill(
+      $('tabs'),
+      tabs,
+      () => button('', ({ currentTarget }) => show(currentTarget.value)),
+      (el, [id, label]) => {
+        el.value = id;
+        write(el, label);
+        pressed(el, id === open);
+      },
+    );
+    reveal($('pair'), paired);
+    if (paired)
+      fill(
+        $('pair'),
+        view.sides,
+        (index) => button('', () => choose(index)),
+        (el, { name }, index) => {
+          write(el, name);
+          pressed(el, index === side);
+        },
+      );
+    panels[open].update(view);
+  }
+
+  let messageTimer = 0;
+  let told = '';
+  function drawMessage() {
+    const { message } = view;
+    const box = $('message');
+    reveal(box, message);
+    const key = message ? `${message.ok} ${message.text}` : '';
+    if (key === told) return;
+    told = key;
+    clearTimeout(messageTimer);
+    if (!message) return;
+    write(box.firstElementChild, message.text);
+    mark(box, { 'data-ok': message.ok });
+    if (message.ok) {
+      announce('message', message.text);
+      messageTimer = setTimeout(() => {
+        bridge.run('{"do":"dismiss"}');
+        refresh();
+      }, MESSAGE_MS);
+    } else write($('alarm'), message.text);
+  }
+
+  // The last tap and what it did, or while paused what waits for the next hour.
+  function toast() {
+    const { notice, queued = [], running } = view;
+    const recent = notice && performance.now() < noticeUntil;
+    const waiting = !running && queued.length ? `Next hour: ${queued.join(', ')}` : '';
+    const text = recent ? notice.text : waiting;
+    reveal($('toast'), text && view.stage !== 'setup');
+    if (!text) return;
+    write($('toast'), text);
+    mark($('toast'), { 'data-ok': recent ? notice.ok : true });
+    if (recent) announce('notice', text);
+  }
+
+  // Tell a screen reader what is new, at most once each.
+  const spokenLast = {};
+  function announce(topic, text) {
+    if (spokenLast[topic] === text) return;
+    spokenLast[topic] = text;
+    write($('live'), text);
+  }
+
+  // --- the drawing ----------------------------------------------------------
+
+  let flatText = 'The tank is being drawn.';
+  let drawnKey = '';
+
+  function drawTank() {
+    if (!tank) return;
+    const { scene, stage, running, playing, speed } = view;
+    const key = `${session}:${stage === 'compare' ? side : 0}`;
+    const alive = !reduced && (stage === 'setup' || running);
+    const steady = playing && speed >= STEADY_HOURS;
+    const now = JSON.stringify([key, alive, steady, scene]);
+    if (now === drawnKey) return;
+    drawnKey = now;
+    tank.show(scene, { key, alive, steady });
+  }
+
+  function flat(text, again = false) {
+    tank?.dispose();
+    tank = null;
+    drawnKey = '';
+    flatText = text;
+    reveal($('flat'), true);
+    reveal($('flat').lastElementChild, again);
+    $('tank').classList.remove('on');
+    refresh();
+  }
+
+  async function raise() {
+    const { TankView, error } = await drawing;
+    try {
+      if (error) throw error;
+      const canvas = $('tank');
+      const fresh = new TankView(canvas, { quality: params.get('quality') ?? 'full' });
+      canvas.addEventListener('webglcontextlost', (event) => {
+        event.preventDefault();
+        if (tank !== fresh) return;
+        report("The browser stopped the tank's graphics (WebGL context lost).");
+        flat('The drawing has stopped. The simulation carries on.', true);
+      });
+      fresh.setLook(look);
+      tank = fresh;
+      reveal($('flat'), false);
+      lookAround(canvas);
+      fit();
+      refresh();
+      canvas.classList.add('on');
+    } catch (error) {
+      console.warn(error);
+      flat('This browser cannot draw the tank: it needs WebGL 2. Everything else works.');
+    }
+  }
+  // A canvas keeps its lost context, so drawing again takes a new one.
+  $('flat').lastElementChild.addEventListener('click', () => {
+    const old = $('tank');
+    const canvas = old.cloneNode();
+    old.replaceWith(canvas);
+    raise();
+  });
+
+  const lookAround = (canvas) =>
+    gestures(canvas, {
+      tank: () => tank,
+      moved: () => wake(),
+      tap: (x, y) => {
+        const shrimp = tank?.shrimpAt(x, y);
+        if (shrimp) follow(shrimp);
+        else if (open) close();
+      },
+    });
+  onLook(() => {
+    tank?.setLook(look);
+    drawFollowed(true);
+    wake();
+  });
+
+  function follow(who) {
+    tank?.follow(who);
+    drawFollowed(true);
+    wake();
+  }
+
+  const STAGES = { female: 'female', male: 'male', subAdult: 'sub-adult', juvenile: 'juvenile' };
+  let followed = false;
+  function drawFollowed(always) {
+    const now = tank?.followed;
+    if (!always && !!now === followed) return;
+    followed = !!now;
+    reveal($('near'), now);
+    document.body.classList.toggle('near', followed);
+    if (!now) return;
+    const stage = now.berried ? 'female with eggs' : (STAGES[now.stage] ?? '');
+    const name = h('b', {}, variety().name);
+    $('near').firstElementChild.replaceChildren(name, ' ', h('i', {}, latin), stage && ` ${stage}`);
+  }
+
+  // Tell the drawing which edges the page covers.
+  let fitted = '';
+  function fit() {
+    if (!tank) return;
+    const [w, hgt] = [innerWidth, innerHeight];
+    const edge = (id) => ($(id).hidden ? null : $(id).getBoundingClientRect());
+    const covered = view.stage === 'setup' ? $('setup') : open ? $('sheet') : null;
+    const cover = covered && { left: covered.offsetLeft, top: covered.offsetTop };
+    const beside = cover && cover.left > 0;
+    const [top, bottom] = [edge('top'), view.stage === 'setup' ? null : edge('run')];
+    const narrow = w <= NARROW;
+    const insets = {
+      top: narrow && top && hgt > 520 ? Math.min(top.bottom, hgt * 0.3) : 20,
+      right: beside ? w - cover.left : 0,
+      bottom: cover && !beside ? hgt - cover.top : bottom ? (narrow ? hgt - bottom.top : 62) : 20,
+    };
+    const ratio = Math.min(devicePixelRatio || 1, narrow ? 1.75 : 2);
+    const now = JSON.stringify([w, hgt, insets, ratio]);
+    if (now === fitted) return;
+    fitted = now;
+    tank.resize(w, hgt, insets, ratio);
+    wake();
+  }
+  addEventListener('resize', () => {
+    fit();
+    wake();
+  });
+
+  // --- time -----------------------------------------------------------------
+
+  let asked = false;
+  let before = 0;
+  function wake() {
+    if (asked || document.hidden) return;
+    asked = true;
+    requestAnimationFrame(frame);
+  }
+  document.addEventListener('visibilitychange', () => {
+    before = 0;
+    wake();
+  });
+
+  // Runs while time runs or something still moves, then stops until `wake`.
+  function frame(now) {
+    asked = false;
+    const dt = before && now - before < 250 ? (now - before) / 1000 : 0.016;
+    before = now;
+    frames++;
+    const changed = bridge.tick();
+    const readable = performance.now() - textAt >= TEXT_MS;
+    if (changed) refresh(readable || !view.running);
+    else if (textDue && readable) refresh();
+    const moving = tank?.frame(dt);
+    drawFollowed(false);
+    if (moving || view.running || textDue) wake();
+    else before = 0;
+  }
+
+  refresh();
+  setup.focus();
+  // Let the setup card appear before the drawing takes the main thread.
+  requestAnimationFrame(() => setTimeout(raise, 0));
+
+  // For tests and for looking into problems.
+  window.tankPage = {
+    act,
+    bridge,
+    get view() {
+      return view;
+    },
+    get tank() {
+      return tank;
+    },
+    get frames() {
+      return frames;
+    },
+    get asked() {
+      return asked;
+    },
+  };
+}

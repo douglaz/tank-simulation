@@ -4,25 +4,6 @@ import { V3, TAU, clamp, mix, smooth, rng, noise, aquatic } from './kit.js';
 import { Swap } from './swap.js';
 const { sin, cos, PI, abs, min, max, pow, sqrt, exp, floor, ceil, round } = Math;
 
-export const PLANTS = {
-  rotala: {
-    name: 'Rotala rotundifolia',
-    note: 'Two or three narrow leaves at each joint of a pink stem; red tips in strong light',
-  },
-  ludwigia: {
-    name: 'Ludwigia repens',
-    note: 'Crossed pairs of broad stalked leaves, olive to wine red',
-  },
-  hygrophila: {
-    name: 'Hygrophila polysperma',
-    note: 'Pairs of long blunt fresh green leaves with a pale midrib',
-  },
-  crypt: {
-    name: 'Cryptocoryne wendtii',
-    note: 'Rosette of long-stalked lance leaves, wavy edges, dark cross-bars',
-  },
-  tenellum: { name: 'Helanthium tenellum', note: 'Grass-like tufts joined by runners' },
-};
 // Blade along +y, underside towards +z. uv.y runs 0..1 over the blade and is negative on the stalk.
 function leaf({
   len,

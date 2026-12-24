@@ -491,9 +491,6 @@ pub(crate) fn headline(tank: &Tank, scene: &Scene) -> [String; 2] {
         "No stress."
     };
     let mut detail = Vec::new();
-    if !outside.is_empty() {
-        detail.push(format!("Outside the usual range: {}.", list(outside)));
-    }
     if living == 0 {
         detail.push("No shrimp yet.".into());
     } else if view.berried_females_count > 0 {
@@ -502,8 +499,11 @@ pub(crate) fn headline(tank: &Tank, scene: &Scene) -> [String; 2] {
             "{count} shrimp {} eggs.",
             if count == 1 { "carries" } else { "carry" }
         ));
-    } else if detail.is_empty() {
+    } else if outside.is_empty() {
         detail.push("Water suits the shrimp.".into());
+    }
+    if !outside.is_empty() {
+        detail.push(format!("Outside the usual range: {}.", list(outside)));
     }
     [title.into(), detail.join(" ")]
 }

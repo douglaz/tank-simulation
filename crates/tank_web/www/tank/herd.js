@@ -1,7 +1,8 @@
 // Living and dead shrimp: who is drawn, where each one stands, and how it moves.
 import * as THREE from 'three';
 import { V3, TAU, clamp, mix, smooth, rng } from './kit.js';
-import { VARIETIES, clutchGeo, eggColor, eggMaterial, shrimpGeo, shrimpMaterial } from './shrimp.js';
+import { clutchGeo, eggColor, eggMaterial, shrimpGeo, shrimpMaterial } from './shrimp.js';
+import { VARIETIES } from './species.js';
 import { Swap } from './swap.js';
 const { sin, cos, PI, abs, min, max, hypot, floor } = Math;
 

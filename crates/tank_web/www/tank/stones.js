@@ -3,11 +3,6 @@ import * as THREE from 'three';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { V3, clamp, mix, smooth, rng, hash3, noise, fbm, ridge, aquatic, shared, tint } from './kit.js';
 const { sin, cos, abs, min, max, pow, sqrt, floor } = Math;
-export const STONES = {
-  ryuoh: { name: 'Ryuoh stone', note: 'Seiryu type: slate grey limestone, sharp folds, white calcite veins' },
-  ohko: { name: 'Ohko stone', note: 'Dragon stone: ochre claystone, scaled by deep pits' },
-  lava: { name: 'Lava rock', note: 'Basalt scoria: rust to black, full of gas pores' },
-};
 
 const worley = (x, y, z) => {
   const X = floor(x),
