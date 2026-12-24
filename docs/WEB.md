@@ -337,8 +337,8 @@ inside the simulation to return focus to the checkbox.
 
 ## Time, care and saves
 
-**Start tank** and **Replace tank** start time at once. The speed is **1
-hour/s**, slow enough to watch day turn to night and see quick care take
+**Start tank** and **Replace tank** start time at once. The initial speed is
+**1 hour/s**, slow enough to watch day turn to night and see quick care take
 effect. Switch to **1 day/s** or **7 days/s** at any time. The page keeps your
 choice for every tank you open until you reload it. A loaded save or a new
 comparison waits for **Play**. While paused, step 1 hour, 1 day or 7 days. Each
