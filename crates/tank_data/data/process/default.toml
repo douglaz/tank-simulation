@@ -127,10 +127,10 @@ alkalinity_meq_per_mg_n_nitrified = 0.1427857499821518 # 2 / 14.007
 #   column concentrations.
 plant_max_growth_rate_fast_stem_per_day = 0.08
 plant_max_growth_rate_root_rosette_per_day = 0.06
-plant_respiration_fraction_per_day = 0.01
+# Extra attrition of unanchored shoots, using the historical save key.
+plant_respiration_fraction_per_day = 0.005
 plant_senescence_fraction_per_day = 0.005
-plant_health_recovery_per_day = 0.03
-plant_health_decline_per_day = 0.08
+plant_health_response_per_day = 0.06
 plant_half_saturation_n_mg_n_per_l = 0.4
 plant_half_saturation_p_mg_p_per_l = 0.06
 plant_half_saturation_c_mg_c_per_l = 1.0
@@ -462,6 +462,24 @@ notes = """\
 Root-rosette guild maximum daily growth rate. 0.06 reflects slower leaf \
 production typical of rosette species. Substrate dependency dominates growth \
 limitation more than the rate ceiling."""
+
+[param_meta.plant_respiration_fraction_per_day]
+unit = "fraction per day"
+source = "Screening against starting-tank survival targets (M16)"
+confidence = "heuristic"
+notes = "Historical key for extra attrition of unanchored shoots, halved from 0.01 per day. Both daily losses already routed detached tissue to detritus. The rooting formula and its 0.65 divisor are screened heuristics."
+
+[param_meta.plant_senescence_fraction_per_day]
+unit = "fraction per day"
+source = "Starting-tank plant balance (M16); dry biomass in one Vallisneria stand, Caraco & Cole (2002), Table 1"
+confidence = "heuristic"
+notes = "Heuristic baseline leaf senescence before health adjustment. The 70% leaf share for fully rooted rosettes comes from one Vallisneria stand."
+
+[param_meta.plant_health_response_per_day]
+unit = "per day"
+source = "Screening against starting-tank survival, save recovery and decline targets (M16)"
+confidence = "heuristic"
+notes = "Hourly exponential response to realized growth relative to turnover, with the same rate above and below current health. With zero growth, health falls from 0.8 to 0.4 in about 12 days at the default."
 
 [param_meta.plant_bicarbonate_efficiency_fast_stem]
 unit = "dimensionless fraction"

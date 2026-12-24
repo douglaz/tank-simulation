@@ -175,6 +175,30 @@ impl StageTrace {
         }
     }
 
+    fn record_plant_balance(
+        &mut self,
+        guild: crate::PlantGuild,
+        balance: systems::plant_growth::PlantBalance,
+    ) {
+        if self.budget_metrics_enabled {
+            let guild = match guild {
+                crate::PlantGuild::FastStem => "stem",
+                crate::PlantGuild::RootFeedingRosette => "rosette",
+            };
+            for (metric, value) in [
+                ("growth_g", balance.growth_g),
+                ("tissue_loss_g", balance.tissue_loss_g),
+                ("turnover_share_g", balance.turnover_share_g),
+            ] {
+                self.metric_with_unit(
+                    format!("plants.{guild}.{metric}"),
+                    value,
+                    BudgetMetricUnit::Grams,
+                );
+            }
+        }
+    }
+
     fn is_enabled(&self) -> bool {
         self.enabled
     }
@@ -693,12 +717,18 @@ impl Engine {
         } else {
             systems::chemistry::ProducerCarbonBudget::default()
         };
-        self.maybe_record_stage(&mut ctx, "system:hourly_plants", |engine, _stage_trace| {
+        let record_plant_metrics = self.budget_ledger.is_some() || ctx.trace.is_some();
+        self.maybe_record_stage(&mut ctx, "system:hourly_plants", |engine, stage_trace| {
             systems::plant_growth::step_hourly_plants(
                 &mut engine.state,
                 light_fraction,
                 daily_producer_turnover,
                 &mut growth_carbon,
+                |guild, balance| {
+                    if record_plant_metrics {
+                        stage_trace.record_plant_balance(guild, balance);
+                    }
+                },
             );
         });
         self.maybe_record_stage(&mut ctx, "system:hourly_algae", |engine, _stage_trace| {

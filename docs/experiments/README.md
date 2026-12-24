@@ -21,15 +21,15 @@ the [shipped manifests](../../experiments).
 ## Reading the shipped sensitivity study
 
 Nitrite peak responded most to the NOB maximum rate. Lowering it by 10%
-raised the peak by 0.0144 mg N/L on average. Increasing the rate had a
+raised the peak by 0.0129 mg N/L on average. Increasing the rate had a
 smaller effect in the opposite direction. Fast-stem maximum growth had the
 largest normalized effect on final algae biomass.
 
 The hatch success ceiling ranked first for population-wide survival. Raising it
-by 10% lowered mean survival by 1.49 percentage points, with a paired seed
-standard deviation of 1.81 percentage points. Increasing the ceiling also
+by 10% lowered mean survival by 1.68 percentage points, with a paired seed
+standard deviation of 1.36 percentage points. Increasing the ceiling also
 changes who enters the population through hatching, so the response combines
 recruitment and mortality. The 10% increase to baseline daily mortality lowered
-mean survival by 0.93 percentage points, with paired spread of 0.17 points.
+mean survival by 0.28 percentage points, with paired spread of 0.81 points.
 These are responses of the planted setup over 120 simulated days. Different
 stock, feed, durations and perturbation sizes can change the rankings.

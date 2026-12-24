@@ -599,3 +599,12 @@ tanks through day 360.
 TANK_BUDGET_GUARD=1 nix develop -c cargo test -p tank_core --test scenario_sweep long_scenario_sweep -- --ignored
 TANK_BUDGET_GUARD=1 nix develop -c cargo test -p tank_harness --test routine_care extended_routine_care -- --ignored
 ```
+
+The extended plant survival matrix checks the starting tanks over 180 days,
+alternate source waters over 90 days and unattended starts up to day 60.
+It samples both guilds every hour. The regular suite checks darkness, nutrient
+deprivation and heat. See the [M16 model notes](REALISM_M16.md).
+
+```sh
+TANK_BUDGET_GUARD=1 nix develop -c cargo test --release --locked -p tank_harness --test plant_survival starting_plants_survive_documented_care_and_startup -- --ignored
+```

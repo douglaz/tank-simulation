@@ -120,7 +120,10 @@ uptake draws first from molecular CO₂(aq) and then from the guild's accessible
 HCO₃⁻ pool, debiting tracked DIC while conserving alkalinity (`ΔAlk = 0`).
 Growth draws the tissue ratios simultaneously and refunds unsupported
 uptake. Unused nitrogen and phosphorus return to the water or the substrate
-layer they came from. Plant loss carries the plant's composition to detritus.
+layer they came from. Rosette root and leaf withdrawals use their
+availability-weighted shares separately for N and P. Daily tissue turnover
+carries the plant's composition to detritus. Realized growth and turnover
+also drive the [plant health index](REALISM_M16.md).
 
 Hourly light and basal respiration use the live DIC rates of 0.075 and
 0.01875 mg C per relevant biomass gram per hour, respectively, before light

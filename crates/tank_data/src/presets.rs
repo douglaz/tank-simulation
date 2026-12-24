@@ -724,10 +724,8 @@ process_preset! {
     plant_respiration_fraction_per_day,
     #[serde(default = "default_plant_senescence_fraction")]
     plant_senescence_fraction_per_day,
-    #[serde(default = "default_plant_health_recovery")]
-    plant_health_recovery_per_day,
-    #[serde(default = "default_plant_health_decline")]
-    plant_health_decline_per_day,
+    #[serde(default = "default_plant_health_response", alias = "plant_health_recovery_per_day")]
+    plant_health_response_per_day,
     #[serde(default = "default_plant_half_sat_n")]
     plant_half_saturation_n_mg_n_per_l,
     #[serde(default = "default_plant_half_sat_p")]
@@ -946,16 +944,13 @@ fn default_plant_max_growth_root_rosette() -> f64 {
     0.06
 }
 fn default_plant_respiration_fraction() -> f64 {
-    0.01
+    ProcessParams::default().plant_respiration_fraction_per_day
 }
 fn default_plant_senescence_fraction() -> f64 {
     0.005
 }
-fn default_plant_health_recovery() -> f64 {
-    0.03
-}
-fn default_plant_health_decline() -> f64 {
-    0.08
+fn default_plant_health_response() -> f64 {
+    ProcessParams::default().plant_health_response_per_day
 }
 fn default_plant_half_sat_n() -> f64 {
     0.4
@@ -1225,6 +1220,12 @@ fn normalize_legacy_process_params_preset(value: &mut toml::Value) {
         .get_mut("param_meta")
         .and_then(toml::Value::as_table_mut)
     {
+        param_meta.remove("plant_health_decline_per_day");
+        if let Some(recovery_meta) = param_meta.remove("plant_health_recovery_per_day") {
+            param_meta
+                .entry("plant_health_response_per_day")
+                .or_insert(recovery_meta);
+        }
         migrate_legacy_process_param_meta_key(
             param_meta,
             "plant_half_saturation_n_mg_total",
@@ -1401,7 +1402,9 @@ mod tests {
     use tank_core::types::provenance::{
         check_param_range, format_param, ConfidenceLevel, ParamMeta,
     };
-    use tank_core::{legacy_total_param_to_mg_per_l, legacy_total_param_to_mg_per_m2};
+    use tank_core::{
+        legacy_total_param_to_mg_per_l, legacy_total_param_to_mg_per_m2, ProcessParams,
+    };
 
     fn default_process_preset() -> ProcessParamsPreset {
         parse_process_params_preset(include_str!("../data/process/default.toml"))
@@ -1911,7 +1914,7 @@ k_wall_w_per_m2_k = 5.0
     }
 
     #[test]
-    fn omitted_nitrifier_and_grazing_fields_match_packaged_defaults() {
+    fn omitted_process_fields_match_packaged_defaults() {
         let mut preset = toml::Value::try_from(default_process_preset()).unwrap();
         let table = preset.as_table_mut().unwrap();
         let omitted: Vec<_> = table
@@ -1920,6 +1923,7 @@ k_wall_w_per_m2_k = 5.0
                 name.starts_with("aob_")
                     || name.starts_with("nob_")
                     || name.starts_with("comammox_")
+                    || name.starts_with("plant_health_")
                     || name.as_str() == "shrimp_periphyton_grazing_g_per_shrimp_per_day"
             })
             .cloned()
@@ -1929,6 +1933,10 @@ k_wall_w_per_m2_k = 5.0
         }
 
         let parsed: ProcessParamsPreset = preset.try_into().unwrap();
+        assert_eq!(
+            parsed.plant_health_response_per_day,
+            ProcessParams::default().plant_health_response_per_day
+        );
         assert_eq!(parsed, default_process_preset());
     }
 

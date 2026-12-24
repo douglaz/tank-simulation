@@ -69,15 +69,17 @@ budget-ledger or stage-trace endpoint.
 
 ## Save compatibility
 
-`GET /save` writes schema 20. The API, browser and TUI accept schema 20 and
-migrate schema 19 saves on load. Older (< 19) and newer (> 20) saves are
+`GET /save` writes schema 21. The API, browser and TUI accept schema 21 and
+migrate schema 19 and 20 saves on load. Older (< 19) and newer (> 21) saves are
 refused with an error that names the supported version. A missing or invalid
 version produces an error naming `schema_version`. Migrating a schema 19 save
 populates the M9 biological parameter defaults, initializes shrimp ionic
 acclimation baselines (`acclimated_gh_d`, `acclimated_kh_d`,
 `acclimated_tds_mg_per_l`) from the loaded tank's water so no spurious osmotic
 shock occurs on load, and sets `exchangeable_ammonia_mg_n_total` to `0.0` on
-existing substrate layers.
+existing substrate layers. Both older schemas migrate the saved plant recovery
+rate to `plant_health_response_per_day`, which controls health in both directions.
+The separate decline rate is discarded.
 JSON and in-memory save loaders check raw ranges before rebuilding habitats.
 Both reject pH outside 5.5–9.0, out-of-range indices and habitat exposures,
 negative bicarbonate, and per-habitat algae or decomposer biomass outside
@@ -91,7 +93,8 @@ carbonate equilibrium would put bicarbonate above the storage ceiling.
 `GET /snapshot` also surfaces `shrimp_osmotic_stress_index` (`0–1`) alongside
 `shrimp_molt_stress_index` and `shrimp_condition_index`.
 
-Schema 19 readers reject schema 20 saves. Current readers preserve positive
+Schema 19 readers reject schema 20 saves. Schema 20 readers reject schema 21
+saves. Current readers preserve positive
 decomposer stock at trace scale and use a glass pool if no habitat clears
 the allocation cutoff.
 

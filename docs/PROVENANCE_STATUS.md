@@ -86,6 +86,19 @@ weighted by flow and oxygen exposure.
 | `plant_max_growth_rate_root_rosette_per_day` | 0.06 | per day | Calibrated to Cryptocoryne/Echinodorus, limited quantitative data |
 | `periphyton_max_growth_rate_per_day` | 0.15 | per day | Set lower than planktonic by analogy; boundary-layer assumption |
 
+### Starting-tank plant turnover and health (M16)
+
+| Parameter | Default | Confidence | Meaning |
+|---|---:|---|---|
+| `plant_respiration_fraction_per_day` | 0.005 | heuristic | Historical key for attrition of unanchored shoots. The rate was halved from 0.01 after screening against the starting-tank targets. Both daily losses already went to detritus as tissue turnover. |
+| `plant_senescence_fraction_per_day` | 0.005 | heuristic | Daily leaf loss before the health adjustment. The fully rooted 70% leaf share comes from one *Vallisneria* stand. |
+| `plant_health_response_per_day` | 0.06 | heuristic | Hourly exponential health response to realized growth relative to turnover. The same rate applies above and below current health. |
+
+The rooting formula and its 0.65 divisor, the exact leaf and root split of N
+and P uptake, and the canopy ceiling of 30 cm are heuristics screened against
+the starting-tank targets. Canopy height is limited by water depth. The uptake
+study documents foliar uptake. [M16 plant survival](REALISM_M16.md)
+
 ### Literature-backed but broad range
 | Parameter | Value | Unit | Range | Notes |
 |-----------|-------|------|-------|-------|
