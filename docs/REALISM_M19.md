@@ -2,6 +2,53 @@
 
 M19 settles questions that [M18](REALISM_M18.md) left open.
 
+## Food by size
+
+Every adult ate the same, whatever its size. Demand now follows wet mass to the
+power 0.72, with an adult Neocaridina as 1. Glazier (2005) gives a mean of
+0.718 ± 0.056 within 29 species of decapods, 95% limits
+([doi:10.1017/S1464793105006834][glazier]). Only the exponent is new. The mass is
+the one of [M18](REALISM_M18.md#one-species-list-and-one-mass-rule).
+
+| | Before | After |
+|---|---:|---:|
+| Amano, 0.687 g, demand | 1 | 3.51 |
+| Harlequin, 0.008 g, demand | 1 | 0.14 |
+
+The metabolic rate per gram, mass to the power −0.28, sets three more things: the
+reserve a molt needs per gram, the pace at which condition falls and recovers,
+and the daily chance to die of hunger. Grazing, waste and breathing follow the
+food eaten. Growth, dead bodies and crowding already followed mass. Neocaridina
+runs are the same to the last digit.
+
+| Day 180, seeds 42 / 7 / 1001 | Before | Food | Food and [soil](#the-bee-tanks-soil) |
+|---|---:|---:|---:|
+| Bee shrimp | 95 / 131 / 127 | 166 / 165 / 156 | 138 / 154 / 131 |
+| Tiger shrimp | 70 / 35 / 68 | 77 / 54 / 74 | 120 / 132 / 121 |
+| Cardinal | 61 / 71 / 67 | 135 / 122 / 164 | the same |
+| Vietnam Leopard, Medium Planted | 205 / 187 / 190 | 222 / 210 / 218 | the same |
+| Amano, Nano | 6 / 8 / 6 | 6 / 2 / 6 | the same |
+| Amano, Medium Planted | 9 / 7 / 8 | 8 / 7 / 8 | the same |
+| Amano, Warm Room | 5 / 3 / 4 | 5 / 3 / 4 | the same |
+
+Cardinal colonies are twice as large because a 13 mg shrimp no longer needs the
+food of a 120 mg one. Before, about half of their young died.
+
+Two rules of the care table compare two species, and one seed each lets chance
+decide them. They are now judged on the mean over seeds 1 to 8, chosen before
+their results were seen. They hold with and without each change:
+
+| Mean over seeds 1–8 | Before | Food | Soil | Both |
+|---|---:|---:|---:|---:|
+| Amano / Neocaridina adults after six weeks, Nano | 9.4 / 7.9 | 8.9 / 7.9 | 9.4 / 7.9 | 8.9 / 7.9 |
+| The same, Medium Planted | 9.6 / 8.8 | 9.6 / 8.8 | 9.6 / 8.8 | 9.6 / 8.8 |
+| The same, Warm Room | 5.0 / 4.9 | 5.0 / 4.9 | 5.0 / 4.9 | 5.0 / 4.9 |
+| Cardinal / bee shrimp on day 180 | 66 / 114 | 144 / 153 | 66 / 118 | 143.5 / 144.8 |
+
+With both changes, cardinals and bee shrimp are level by day 180. The rule holds
+by one shrimp, less than the spread between seeds, so it no longer shows that
+cardinals grow more slowly. They still hatch fewer young.
+
 ## Midday pH
 
 Medium Planted reaches pH 8.76 at midday on KH 4 water. **This is right for the
@@ -56,7 +103,7 @@ page every hour. Lowest to highest readings:
 | Tank | Species | °C | pH | KH | GH |
 |---|---:|---|---|---|---|
 | Medium Planted | 9 | 24.7–25.0 | 7.27–8.76 | 3.7–4.0 | 5.8 |
-| Bee Tank | 9 | 22.0 | 5.90–6.59 | 0–0.1 | 4.7–5.2 |
+| Bee Tank | 9 | 22.0 | 5.89–6.59 | 0–0.1 | 4.7–5.2 |
 | Sulawesi Tank | 11 | 28.0 | 8.03–8.49 | 4.8–5.1 | 7.0 |
 
 Two species had a warning:
@@ -87,8 +134,6 @@ is said to hold pH at about 6.0–6.5 by ion exchange ([Dennerle][dennerle]). Th
 | Bee Tank | Before | After |
 |---|---:|---:|
 | Daily mean pH over a year | 5.52–5.75 | 6.04–6.45 |
-| Bee shrimp, day 180, seeds 42 / 7 / 1001 | 95 / 131 / 127 | 131 / 134 / 118 |
-| Tiger shrimp, day 180 | 70 / 35 / 68 | 120 / 135 / 119 |
 | Rosettes, day 180 | 7.8 g | 8.1 g |
 | Total ammonia, day 90, mg N/L | 0.6–0.8 | 0.04 |
 
@@ -120,15 +165,8 @@ of sight are skipped, and the nearest cells use rounder grains. With both
 versions drawn in turn in one page, a close-up of the Harlequin takes 3.9% more
 time and the whole tank 1.4% more. The limit was 5%.
 
-## Still open
-
-One correction is worked out and waits for a decision, because it moves
-survival numbers that M18 set down:
-
-- **Food by size** (tanksim-3x5p). Demand by mass to the power 0.72 leaves
-  Neocaridina unchanged, but two rows of the care table no longer hold.
-
 [dennerle]: https://dennerle.com/en/products/shrimp-king-active-soil
 [cornell]: https://www.css.cornell.edu/courses/260/pH%202.pdf
+[glazier]: https://doi.org/10.1017/S1464793105006834
 [red-nose-guide]: https://fishi-pedia.com/crustacea/caridina-gracilirostris
 [ph-drift]: https://doi.org/10.3389/fpls.2013.00140

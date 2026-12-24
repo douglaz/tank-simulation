@@ -220,6 +220,34 @@ fn every_shrimp_has_a_starting_tank_that_suits_it() -> Result<(), Box<dyn std::e
 }
 
 #[test]
+fn large_shrimp_eat_more_and_small_ones_less_than_neocaridina(
+) -> Result<(), Box<dyn std::error::Error>> {
+    // The largest species, the reference and the smallest, with demand as a multiple of the
+    // reference. The first day's reserve is a fixed share of what they ate.
+    let mut stored = Vec::new();
+    for (id, demand) in [
+        ("caridina_multidentata", 3.51),
+        ("neocaridina_davidi", 1.0),
+        ("caridina_spongicola", 0.141),
+    ] {
+        let mut setup = startup_defaults_for_scenario("medium_planted")?;
+        setup.shrimp_profile_id = Some(id.into());
+        setup.initial_adult_shrimp_count = Some(10);
+        let state = seeded_state_with_full_overrides(SimSeed(42), "medium_planted", setup)?;
+        let units = state.animal.feeding_units(&state.shrimp_params);
+        assert!((units / 10.0 / demand - 1.0).abs() < 0.01, "{id}: {units}");
+        let mut engine = tank_core::Engine::from_parts(state, vec![]);
+        engine.step_hours(24)?;
+        stored.push(engine.full_state().animal.total_reserve_g());
+    }
+    assert!(
+        stored[0] > 1.5 * stored[1] && stored[1] > 5.0 * stored[2],
+        "{stored:?}"
+    );
+    Ok(())
+}
+
+#[test]
 fn fresh_soil_warns_about_the_water_it_makes() -> Result<(), Box<dyn std::error::Error>> {
     let mut setup = startup_defaults_for_scenario("medium_planted")?;
     assert!(startup_shrimp_suitability("medium_planted", setup.clone())?.is_empty());

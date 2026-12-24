@@ -130,7 +130,7 @@ gas exchange and biological budgets. The target and rate are heuristic
 properties of this bed model.
 
 In the Bee Tank, capacity starts at 291.6 meq. After one year on the
-remineralized RO water, the three runs held 310.7–311.0 meq, with daily mean pH
+remineralized RO water, the three runs held 310.6–310.8 meq, with daily mean pH
 between 6.04 and 6.45. Weekly KH 4 tap-water changes used the capacity in 280
 days for each seed.
 
@@ -179,22 +179,24 @@ about 0.01, final nitrate by less than 1%. Every calibration rating is unchanged
 ### Day-180 shrimp
 
 Three seeds (42, 7, 1001) with daily feeding and a weekly 25% change of the
-tank's own water. Neocaridina and Amano join the nano tank on day 60.
+tank's own water. Neocaridina and Amano join the nano tank on day 60. The counts
+include [food by size](REALISM_M19.md#food-by-size) and
+[the bee tank's soil](REALISM_M19.md#the-bee-tanks-soil) of M19.
 
 | Species | Tank | Shrimp |
 |---|---|---:|
-| *C. logemanni* | Bee | 131 / 134 / 118 |
-| *C. mariae* | Bee | 120 / 135 / 119 |
-| *C. dennerli* | Sulawesi | 61 / 71 / 67 |
-| *C. rubropunctata* | Medium planted | 205 / 179 / 190 |
+| *C. logemanni* | Bee | 138 / 154 / 131 |
+| *C. mariae* | Bee | 120 / 132 / 121 |
+| *C. dennerli* | Sulawesi | 135 / 122 / 164 |
+| *C. rubropunctata* | Medium planted | 222 / 210 / 218 |
 | *C. logemanni* | Bee, changed with hard water | 0 / 0 / 0 |
 | *C. logemanni* | Sulawesi | 0 / 0 / 0 |
 | *C. dennerli* | Bee | 0 / 0 / 0 |
 | *N. davidi* | Nano | 93 / 67 / 67 |
 | *N. davidi* | Medium planted | 270 / 253 / 291 |
 | *N. davidi* | Warm room | 65 / 62 / 68 |
-| *C. multidentata*, no young | Nano | 6 / 8 / 6 |
-| *C. multidentata*, no young | Medium planted | 9 / 7 / 8 |
+| *C. multidentata*, no young | Nano | 6 / 2 / 6 |
+| *C. multidentata*, no young | Medium planted | 8 / 7 / 8 |
 | *C. multidentata*, no young | Warm room | 5 / 3 / 4 |
 
 ### Plants and ammonium in the Bee Tank
