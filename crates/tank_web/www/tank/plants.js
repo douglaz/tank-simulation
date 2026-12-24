@@ -317,7 +317,7 @@ export class Planting {
     const near = ({ x, y, z }, wide) =>
       abs(x - p.x) < wide && z > p.z - 0.12 && z < p.z + 1.1 && y > p.y - 0.35;
     return (
-      this.tufts.slice(0, this.drawn.tufts).some(({ at }) => near(at, 0.24)) ||
+      this.tufts.slice(0, this.drawn.tufts).some(({ at }) => near(at, 0.32)) ||
       (this.drawn.crypts > 0 && this.crypts.some((plant) => near(plant, 0.5))) ||
       (this.drawn.stems > 0 && p.z < -0.15 * this.box.d)
     );

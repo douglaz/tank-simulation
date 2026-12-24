@@ -412,11 +412,11 @@ export class Herd {
   // A grown one standing in the open, near the front if possible.
   showpiece() {
     const score = (s) =>
-      (s.young ? -5 : 0) +
-      (s.spot.perch || this.ground.onStone(s.pos.x, s.pos.z) ? 2 : 0) +
+      (s.young ? -7 : 0) +
+      (s.spot.perch || this.ground.onStone(s.pos.x, s.pos.z) ? 3 : 0) +
       (s.stage === 'female' ? 1 : 0) +
       (s.mode === 'graze' ? 1 : 0) -
-      4 * this.covered(s.pos) +
+      3 * this.covered(s.pos) +
       (s.pos.z / this.box.d) * 2.4 -
       abs(s.pos.x / this.box.w) +
       this.r() * 0.8;
