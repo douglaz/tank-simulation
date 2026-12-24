@@ -2,14 +2,22 @@
 
 Plant health now follows the ratio of realized growth to tissue turnover.
 Growth first pays for its nitrogen, phosphorus and carbon. The health index
-moves toward the resulting growth-to-turnover ratio. Recovery and decline
-both default to 0.06 per day, so the same response weights growth in the
-light and deficits in the dark. Each hour compares growth with 1/24
-of daily turnover, including hours in the dark and days when the schedule
-changes. Growth above replacement can offset weak hours, and the index stays
-between zero and one. A plant that steadily replaces 80% of its daily turnover
-approaches a health index near 0.8 while it slowly loses mass. The display
-marks health at or above 0.7 as healthy and health below 0.4 as dying.
+moves toward the resulting growth-to-turnover ratio at the same response
+rate in both directions, 0.06 per day by default. Each hour compares growth
+with 1/24 of daily turnover, including hours in the dark and days when the
+schedule changes. Growth above replacement can offset weak hours, and the
+index stays between zero and one. A plant that steadily replaces 80% of its
+daily turnover approaches a health index near 0.8 while it slowly loses mass.
+A rosette can still display as healthy while losing a little mass late in a
+run. In the routine-care run with seed 42, the Medium Planted rosette went
+from 5.9572 g on day 90 to 5.9538 g on day 180 and ended at 0.9304 health.
+The display marks health at or above 0.7 as healthy and below 0.4 as dying.
+
+Outside the daily turnover hour, the plant step updates only health in
+darkness. It refreshes plant habitat and crowding during lit hours and daily
+turnover. Schema 21 stores one response rate. When loading schema 19 or 20,
+the previous recovery value becomes that rate and the previous decline value
+is discarded.
 
 ## Growth and turnover
 
@@ -60,7 +68,7 @@ reported for *Elodea canadensis* (0.009–0.049 per day) and the rooted rosette
 resource and crowding limits over a longer period. [Pagano and Titus (2004)](https://www.sciencedirect.com/science/article/abs/pii/S0304377004000129)
 
 To repeat the full matrix, including alternate waters, unattended starts and
-recovery from saved zero health, run the extended plant survival test.
+legacy saves starting at full and zero health, run the extended plant survival test.
 
 ```sh
 nix develop -c cargo test --release --locked -p tank_harness --test plant_survival -- --include-ignored --nocapture

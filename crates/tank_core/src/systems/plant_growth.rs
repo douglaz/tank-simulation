@@ -142,6 +142,7 @@ fn step_plants(
         .process_params
         .plant_half_saturation_p_substrate_mg_p_per_m2;
 
+    let health_only = lit_share == 0.0 && day_share == 0.0;
     let crowding_index = state.derived_plant_crowding_index();
     let f_light = plant_light_factor(state);
     let f_temp = gaussian_response(
@@ -155,6 +156,51 @@ fn step_plants(
         let biomass_g = state.plant_guilds[index].biomass_g;
         let health_index = state.plant_guilds[index].health_index;
         let habitat_index = habitat_factor(state, guild);
+        let water_bias = state.plant_guilds[index].water_column_uptake_bias();
+        let substrate_bias = state.plant_guilds[index].substrate_uptake_bias();
+        // Normalize biases so presets that sum above 1.0 do not inflate
+        // nutrient availability or anchorage.
+        let bias_sum = (water_bias + substrate_bias).max(f64::MIN_POSITIVE);
+        let w_norm = water_bias / bias_sum;
+        let s_norm = substrate_bias / bias_sum;
+        // Screened anchorage heuristic. Full depth support starts at 3 cm,
+        // the shallowest packaged bed. The divisor scales habitat access.
+        let rooted_fraction = match guild {
+            PlantGuild::FastStem => 0.0,
+            PlantGuild::RootFeedingRosette => {
+                (state.substrate_depth_cm() / 3.0).clamp(0.0, 1.0)
+                    * (s_norm * habitat_index / 0.65).min(1.0)
+            }
+        };
+        let shoot_attrition =
+            state.process_params.plant_respiration_fraction_per_day * (1.0 - rooted_fraction);
+        let leaf_fraction = 1.0 - rooted_fraction * (1.0 - ROSETTE_LEAF_MASS_FRACTION);
+        let senescence = state.process_params.plant_senescence_fraction_per_day
+            * leaf_fraction
+            * (1.0 + 0.5 * (1.0 - health_index));
+        let daily_turnover_g = biomass_g * (shoot_attrition + senescence);
+        let turnover_share_g = daily_turnover_g * health_share;
+        if health_only {
+            // Substrate oxygenation uses the cached habitat. Refresh it at
+            // the same time as growth or daily turnover.
+            state.plant_guilds[index].health_index = health_after_balance(
+                health_index,
+                0.0,
+                turnover_share_g,
+                health_share,
+                &state.process_params,
+            );
+            record_balance(
+                guild,
+                PlantBalance {
+                    growth_g: 0.0,
+                    tissue_loss_g: 0.0,
+                    turnover_share_g,
+                },
+            );
+            continue;
+        }
+
         let bicarb_eff = guild_bicarbonate_efficiency(state, guild)
             * bicarbonate_ph_taper(initial_carbon.equilibrium_ph);
         let effective_c_mg_c_per_l =
@@ -166,8 +212,6 @@ fn step_plants(
 
         let substrate_n = state.substrate_n_mg_n_per_m2();
         let substrate_p = state.substrate_p_mg_p_per_m2();
-        let water_bias = state.plant_guilds[index].water_column_uptake_bias();
-        let substrate_bias = state.plant_guilds[index].substrate_uptake_bias();
         let (tan_mg_n_per_l, nitrate_mg_n_per_l, phosphate_mg_p_per_l) = {
             let chemistry = state.concentrations();
             (
@@ -176,11 +220,6 @@ fn step_plants(
                 chemistry.phosphate_mg_p_per_l(),
             )
         };
-        // Normalize biases for the accessibility calculation so presets that
-        // sum above 1.0 don't inflate the apparent nutrient availability.
-        let bias_sum = (water_bias + substrate_bias).max(f64::MIN_POSITIVE);
-        let w_norm = water_bias / bias_sum;
-        let s_norm = substrate_bias / bias_sum;
         // Water-column limitation uses volumetric concentration (mg/L).
         let water_n_factor = half_saturation(tan_mg_n_per_l + nitrate_mg_n_per_l, ks_n_per_l);
         let water_p_factor = half_saturation(phosphate_mg_p_per_l, ks_p_per_l);
@@ -212,22 +251,6 @@ fn step_plants(
             * nutrient_limitation
             * habitat_index
             * (1.0 - crowding_index);
-        // Screened anchorage heuristic. Full depth support starts at 3 cm,
-        // the shallowest packaged bed. The divisor scales habitat access.
-        let rooted_fraction = match guild {
-            PlantGuild::FastStem => 0.0,
-            PlantGuild::RootFeedingRosette => {
-                (state.substrate_depth_cm() / 3.0).clamp(0.0, 1.0)
-                    * (s_norm * habitat_index / 0.65).min(1.0)
-            }
-        };
-        let shoot_attrition =
-            state.process_params.plant_respiration_fraction_per_day * (1.0 - rooted_fraction);
-        let leaf_fraction = 1.0 - rooted_fraction * (1.0 - ROSETTE_LEAF_MASS_FRACTION);
-        let senescence = state.process_params.plant_senescence_fraction_per_day
-            * leaf_fraction
-            * (1.0 + 0.5 * (1.0 - health_index));
-        let daily_turnover_g = biomass_g * (shoot_attrition + senescence);
         let realized_growth_g = gross_growth_g.max(0.0);
 
         let n_demand = realized_growth_g * PLANT_N_MG_PER_G_BIOMASS;
@@ -303,7 +326,6 @@ fn step_plants(
         // dissolved oxygen already account for metabolic gas exchange.
         route_plant_loss_to_fine_detritus(state, tissue_loss_g);
 
-        let turnover_share_g = daily_turnover_g * health_share;
         state.plant_guilds[index].health_index = health_after_balance(
             health_index,
             nutrient_cap_g,
@@ -321,7 +343,7 @@ fn step_plants(
         );
     }
 
-    if lit_share > 0.0 || day_share > 0.0 {
+    if !health_only {
         resolve_carbonate_state(&mut state.water, volume_l);
     }
 }
@@ -340,11 +362,7 @@ fn health_after_balance(
     } else {
         health
     };
-    let rate = if target < health {
-        params.plant_health_decline_per_day
-    } else {
-        params.plant_health_recovery_per_day
-    };
+    let rate = params.plant_health_response_per_day;
     // Keep growth above replacement available to offset less productive
     // hours. Bound the health state after applying the balance.
     let response = -(-rate * day_share).exp_m1();
@@ -603,6 +621,48 @@ mod tests {
     }
 
     #[test]
+    fn legacy_health_stays_near_full_daily_replacement() {
+        let params = crate::SaveFile::from_json(include_str!("../../tests/fixtures/schema19.json"))
+            .unwrap()
+            .state
+            .process_params;
+        for lit_hours in [2, 6, 10] {
+            let mut health = 0.0;
+            for _ in 0..365 {
+                for hour in 0..24 {
+                    let growth = if hour < lit_hours {
+                        1.0 / f64::from(lit_hours)
+                    } else {
+                        0.0
+                    };
+                    health = health_after_balance(health, growth, 1.0 / 24.0, 1.0 / 24.0, &params);
+                }
+            }
+            assert!(health > 0.94, "{lit_hours} lit hours: {health}");
+        }
+    }
+
+    #[test]
+    fn dark_non_turnover_hour_changes_only_health() {
+        let mut state = TankState::new(SimSeed(42));
+        state.plant_guilds[0].guild = PlantGuild::RootFeedingRosette;
+        state.plant_guilds[0].habitat_index = 0.9;
+        state.substrate_layers[0].o2_penetration_depth_cm = 0.1;
+        let before = state.clone();
+        let mut carbon = ProducerCarbonBudget::default();
+        step_hourly_plants(&mut state, 0.0, false, &mut carbon, |_, _| {});
+        for (plant, original) in state.plant_guilds.iter_mut().zip(&before.plant_guilds) {
+            assert!(plant.health_index < original.health_index);
+            plant.health_index = original.health_index;
+        }
+        assert!(
+            state == before,
+            "dark plant step changed state outside health"
+        );
+        assert_eq!(carbon, ProducerCarbonBudget::default());
+    }
+
+    #[test]
     fn health_and_turnover_share_cover_one_day_when_light_changes() {
         let run = |changes: &[(u8, f64, f64, bool)]| {
             let mut state = TankState::new(SimSeed(42));
@@ -611,8 +671,17 @@ mod tests {
             state.process_params.plant_max_growth_rate_fast_stem_per_day = 0.0;
             state.hardware.light.photoperiod_hours = 10.0;
             let initial_health = state.plant_guilds[0].health_index;
-            let one_day_loss =
-                initial_health * -(-state.process_params.plant_health_decline_per_day).exp_m1();
+            let params = &state.process_params;
+            let rate = params.plant_health_response_per_day;
+            let one_day_loss = initial_health * -(-rate).exp_m1();
+            let mass = state.plant_guilds[0].biomass_g;
+            let expected_turnover = |hour: u8| {
+                let health = initial_health * (-rate * f64::from(hour) / 24.0).exp();
+                mass * (params.plant_respiration_fraction_per_day
+                    + params.plant_senescence_fraction_per_day * (1.0 + 0.5 * (1.0 - health)))
+            };
+            let expected_charge = (0..24).map(expected_turnover).sum::<f64>() / 24.0;
+            let expected_loss = expected_turnover(23);
             let mut turnover_g = 0.0;
             for hour in 0..24 {
                 let light = &mut state.hardware.light;
@@ -644,29 +713,17 @@ mod tests {
                 (health_loss - one_day_loss).abs() < 1e-12,
                 "{health_loss} vs {one_day_loss}"
             );
-            (health_loss, turnover_g)
+            assert!((turnover_g - expected_charge).abs() < 1e-12);
+            assert!((mass - state.plant_guilds[0].biomass_g - expected_loss).abs() < 1e-12);
         };
-        let (unchanged_loss, unchanged_turnover) = run(&[]);
-        let cases: &[&[(u8, f64, f64, bool)]] = &[
-            &[(19, 0.0, 0.4, false)],
-            &[(0, 0.0, 0.0, false), (19, 10.0, 0.7, true)],
-            &[
-                (8, 7.5, 0.3, true),
-                (11, 0.0, 0.0, false),
-                (13, 12.0, 0.8, true),
-            ],
-        ];
-        for changes in cases {
-            let (loss, turnover) = run(changes);
-            assert!(
-                (loss - unchanged_loss).abs() < 1e-12,
-                "{changes:?}: {loss} vs {unchanged_loss}"
-            );
-            assert!(
-                (turnover - unchanged_turnover).abs() < 1e-12,
-                "{changes:?}: {turnover} vs {unchanged_turnover}"
-            );
-        }
+        run(&[]);
+        run(&[(19, 0.0, 0.4, false)]);
+        run(&[(0, 0.0, 0.0, false), (19, 10.0, 0.7, true)]);
+        run(&[
+            (8, 7.5, 0.3, true),
+            (11, 0.0, 0.0, false),
+            (13, 12.0, 0.8, true),
+        ]);
     }
 
     #[test]
@@ -679,10 +736,13 @@ mod tests {
         bare.plant_guilds[0].substrate_uptake_bias = None;
         let plant = &bare.plant_guilds[0];
         let params = &bare.process_params;
-        let unanchored_loss = plant.biomass_g
-            * (params.plant_respiration_fraction_per_day
-                + params.plant_senescence_fraction_per_day
-                    * (1.0 + 0.5 * (1.0 - plant.health_index)));
+        let shoot_loss = plant.biomass_g * params.plant_respiration_fraction_per_day;
+        let leaf_loss = plant.biomass_g
+            * params.plant_senescence_fraction_per_day
+            * (1.0 + 0.5 * (1.0 - plant.health_index));
+        let substrate_share = plant.substrate_uptake_bias()
+            / (plant.water_column_uptake_bias() + plant.substrate_uptake_bias());
+        let unanchored_loss = shoot_loss + leaf_loss;
         bare.substrate_layers.clear();
         let loss = |mut state: TankState| {
             let before = state.plant_guilds[0].biomass_g;
@@ -694,10 +754,19 @@ mod tests {
             depth_cm: 1e-6,
             ..Default::default()
         });
-        let thin_loss = loss(bare.clone());
-        assert!((thin_loss - unanchored_loss).abs() < 1e-8);
-        bare.substrate_layers[0].depth_cm = 5.0;
-        assert!(loss(bare) < thin_loss);
+        for (depth, support) in [
+            (1e-6, 1e-6 / 3.0),
+            (0.5, 1.0 / 6.0),
+            (1.0, 1.0 / 3.0),
+            (2.0, 2.0 / 3.0),
+            (5.0, 1.0),
+        ] {
+            bare.substrate_layers[0].depth_cm = depth;
+            let habitat = habitat_factor(&bare, PlantGuild::RootFeedingRosette);
+            let anchored = support * (substrate_share * habitat / 0.65).min(1.0);
+            let expected = unanchored_loss - anchored * (shoot_loss + 0.3 * leaf_loss);
+            assert!((loss(bare.clone()) - expected).abs() < 1e-12, "{depth} cm");
+        }
     }
 
     #[test]

@@ -130,8 +130,7 @@ plant_max_growth_rate_root_rosette_per_day = 0.06
 # Extra attrition of unanchored shoots, using the historical save key.
 plant_respiration_fraction_per_day = 0.005
 plant_senescence_fraction_per_day = 0.005
-plant_health_recovery_per_day = 0.06
-plant_health_decline_per_day = 0.06
+plant_health_response_per_day = 0.06
 plant_half_saturation_n_mg_n_per_l = 0.4
 plant_half_saturation_p_mg_p_per_l = 0.06
 plant_half_saturation_c_mg_c_per_l = 1.0
@@ -476,17 +475,11 @@ source = "Starting-tank plant balance (M16); dry biomass in one Vallisneria stan
 confidence = "heuristic"
 notes = "Heuristic baseline leaf senescence before health adjustment. The 70% leaf share for fully rooted rosettes comes from one Vallisneria stand."
 
-[param_meta.plant_health_recovery_per_day]
+[param_meta.plant_health_response_per_day]
 unit = "per day"
-source = "Screening against starting-tank survival and save recovery targets (M16)"
+source = "Screening against starting-tank survival, save recovery and decline targets (M16)"
 confidence = "heuristic"
-notes = "Hourly exponential response when the growth-to-turnover ratio exceeds current health. The default matches the decline rate so the response weights light and dark hours equally."
-
-[param_meta.plant_health_decline_per_day]
-unit = "per day"
-source = "Screening against starting-tank survival and decline targets (M16)"
-confidence = "heuristic"
-notes = "Hourly exponential response under a turnover deficit. At the default rate a plant with health 0.8 and zero growth crosses 0.4 after about 12 days."
+notes = "Hourly exponential response to realized growth relative to turnover, with the same rate above and below current health. With zero growth, health falls from 0.8 to 0.4 in about 12 days at the default."
 
 [param_meta.plant_bicarbonate_efficiency_fast_stem]
 unit = "dimensionless fraction"

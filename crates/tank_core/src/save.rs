@@ -11,7 +11,7 @@ use crate::{
 
 /// Current save schema. When adding support for a previous schema after a
 /// version bump, transform its JSON to the current shape before deserializing.
-pub const SCHEMA_VERSION: u32 = 20;
+pub const SCHEMA_VERSION: u32 = 21;
 /// Oldest save schema accepted and migrated to [`SCHEMA_VERSION`] on load.
 pub const MIN_SUPPORTED_SCHEMA_VERSION: u32 = 19;
 pub const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -147,6 +147,9 @@ impl SaveFile {
 
         if version == 19 {
             migrate_schema_19_to_20(&mut value)?;
+        }
+        if version <= 20 {
+            migrate_schema_20_to_21(&mut value);
         }
 
         serde_path_to_error::deserialize(value)
@@ -319,9 +322,18 @@ fn migrate_schema_19_to_20(value: &mut Value) -> Result<(), SimError> {
     }
 
     if let Some(root) = value.as_object_mut() {
-        root.insert("schema_version".into(), Value::from(SCHEMA_VERSION));
+        root.insert("schema_version".into(), Value::from(20));
     }
     Ok(())
+}
+
+fn migrate_schema_20_to_21(value: &mut Value) {
+    let params = value["state"]["process_params"].as_object_mut().unwrap();
+    params.remove("plant_health_decline_per_day");
+    if let Some(rate) = params.remove("plant_health_recovery_per_day") {
+        params.insert("plant_health_response_per_day".into(), rate);
+    }
+    value["schema_version"] = Value::from(21);
 }
 
 fn compute_water_ionic_baselines_from_json(value: &Value) -> (f64, f64, f64) {

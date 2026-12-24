@@ -12,7 +12,7 @@ enum Care {
     Unattended,
     Dark,
     Hot,
-    RecoveredSave,
+    RecoveredSave(u8),
 }
 
 struct Outcome {
@@ -41,15 +41,19 @@ fn measure(
     match care {
         Care::Dark => run.apply_action(PlayerAction::ChangePhotoperiod { hours: 0.0 })?,
         Care::Hot => run.apply_action(PlayerAction::ChangeAmbientTemperature { target_c: 40.0 })?,
-        Care::RecoveredSave => {
+        Care::RecoveredSave(health) => {
             let mut state = run.engine().full_state().clone();
             for guild in &mut state.plant_guilds {
-                guild.health_index = 0.0;
+                guild.health_index = f64::from(health);
             }
-            state.process_params.plant_health_decline_per_day = 0.08;
             state.process_params.plant_respiration_fraction_per_day = 0.01;
-            let json = SaveFile::new(state, vec![]).to_json()?;
-            *run.engine_mut() = SaveFile::load_engine_json(&json)?;
+            let mut save = serde_json::to_value(SaveFile::new(state, vec![]))?;
+            save["schema_version"] = 20.into();
+            let params = save["state"]["process_params"].as_object_mut().unwrap();
+            params.remove("plant_health_response_per_day");
+            params.insert("plant_health_recovery_per_day".into(), 0.03.into());
+            params.insert("plant_health_decline_per_day".into(), 0.08.into());
+            *run.engine_mut() = SaveFile::load_engine_value(save)?;
         }
         Care::Routine | Care::Unattended => {}
     }
@@ -73,7 +77,7 @@ fn measure(
     for day in 1..=days {
         if matches!(
             care,
-            Care::Routine | Care::Dark | Care::Hot | Care::RecoveredSave
+            Care::Routine | Care::Dark | Care::Hot | Care::RecoveredSave(_)
         ) {
             run.apply_action(PlayerAction::Feed { grams: 0.02 })?;
             if day % 7 == 0 {
@@ -126,9 +130,7 @@ fn starting_plants_survive_documented_care_and_startup() -> Result<(), Box<dyn E
                 (None, Care::Routine, 180),
                 (None, Care::Unattended, unattended_days),
             ];
-            if scenario == "medium_planted" {
-                cases.push((None, Care::RecoveredSave, 60));
-            }
+            cases.extend([0, 1].map(|health| (None, Care::RecoveredSave(health), 60)));
             if scenario != "nano_cycle" {
                 cases.extend(
                     ["soft_acidic", "hard_shrimp", "ro_like"]
@@ -151,7 +153,11 @@ fn starting_plants_survive_documented_care_and_startup() -> Result<(), Box<dyn E
                                 || row.mass_day_90 < row.initial_mass
                                 || row.final_mass < row.initial_mass
                         }
-                        (None, Care::RecoveredSave) => row.final_health < 0.7,
+                        (None, Care::RecoveredSave(health)) => {
+                            (row.final_mass >= row.initial_mass
+                                || (health == 0 && scenario == "medium_planted"))
+                                && row.final_health < 0.7
+                        }
                         _ => row.min_health < 0.4,
                     };
                     if failed {

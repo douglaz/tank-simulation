@@ -211,8 +211,8 @@ pub struct ProcessParams {
     pub plant_respiration_fraction_per_day: f64,
     /// Daily leaf senescence before the plant health adjustment.
     pub plant_senescence_fraction_per_day: f64,
-    pub plant_health_recovery_per_day: f64,
-    pub plant_health_decline_per_day: f64,
+    /// Exponential response toward the realized growth-to-turnover ratio, per day.
+    pub plant_health_response_per_day: f64,
     /// Water-column nitrogen half-saturation constant (mg N / L).
     /// Monod-style: limitation = [N] / ([N] + Ks).
     pub plant_half_saturation_n_mg_n_per_l: f64,
@@ -413,8 +413,7 @@ impl Default for ProcessParams {
             plant_max_growth_rate_root_rosette_per_day: 0.06,
             plant_respiration_fraction_per_day: 0.005,
             plant_senescence_fraction_per_day: 0.005,
-            plant_health_recovery_per_day: 0.06,
-            plant_health_decline_per_day: 0.06,
+            plant_health_response_per_day: 0.06,
             plant_half_saturation_n_mg_n_per_l: 0.4,
             plant_half_saturation_p_mg_p_per_l: 0.06,
             plant_half_saturation_c_mg_c_per_l: 1.0,

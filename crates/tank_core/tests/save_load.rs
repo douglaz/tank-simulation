@@ -1057,6 +1057,10 @@ fn resume_schema_19_with_pending_aeration() -> Result<(), SimError> {
         stored["state"]["event_log"],
     );
     assert_eq!(migrated.schema_version, SCHEMA_VERSION);
+    assert_eq!(
+        migrated.state.process_params.plant_health_response_per_day,
+        0.03
+    );
     let defaults = ProcessParams::default();
     assert_eq!(
         migrated
