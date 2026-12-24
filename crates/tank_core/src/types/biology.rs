@@ -998,6 +998,17 @@ impl Default for ShrimpRuntimeParams {
 }
 
 impl ShrimpRuntimeParams {
+    /// The pH and KH to show as wanted. The Neocaridina profile leaves both
+    /// unbounded because the model gives them no effect on it, so it shows
+    /// the usual keeping ranges.
+    pub fn wanted_ph_and_kh(&self) -> [[f64; 2]; 2] {
+        if self.kh_max_d == f64::MAX {
+            [[6.5, 7.8], [2.0, 6.0]]
+        } else {
+            [[self.ph_min, self.ph_max], [self.kh_min_d, self.kh_max_d]]
+        }
+    }
+
     /// Plain-language reasons why the current water lies outside this profile.
     pub fn suitability(&self, temp_c: f64, gh_d: f64, kh_d: f64, ph: f64) -> Vec<String> {
         [
@@ -1022,7 +1033,7 @@ impl ShrimpRuntimeParams {
                 return None;
             };
             Some(format!(
-                "{label} {value:.1}{unit} is {relation} the {min}–{max}{unit} that {} needs",
+                "{label} {value:.1}{unit} is {relation} the {min}–{max}{unit} that suits {}",
                 self.species_name
             ))
         })
@@ -1314,7 +1325,7 @@ fn default_instability_temp_swing_c() -> f64 {
 }
 
 fn default_instability_ph_swing() -> f64 {
-    0.5
+    1.0
 }
 
 fn default_instability_gh_swing_d() -> f64 {

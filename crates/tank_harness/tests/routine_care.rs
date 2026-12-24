@@ -222,6 +222,36 @@ fn nano_stocked_early_with_heavier_feed_and_soft_water_loses_shrimp(
     run.finish()?;
     Ok(())
 }
+
+/// Fresh soil in KH 4 water kills stock added on its first day. A colony added once the tank has
+/// settled must hold: each water change moves pH by about one unit there.
+#[test]
+fn neocaridina_holds_on_fresh_soil_once_it_has_settled() -> Result<(), Box<dyn std::error::Error>> {
+    for seed in SEEDS {
+        let mut overrides = startup_defaults_for_scenario("medium_planted")?;
+        overrides.fresh_exchange_acidity = Some(true);
+        overrides.initial_adult_shrimp_count = Some(0);
+        let mut run = HarnessRun::with_overrides(SimSeed(seed), "medium_planted", overrides)?;
+        for day in 1..=180 {
+            if day == 28 {
+                run.apply_action(PlayerAction::AddShrimp { count: 10 })?;
+            }
+            run.apply_action(PlayerAction::Feed { grams: 0.02 })?;
+            if day % 7 == 0 {
+                run.apply_action(PlayerAction::WaterChangePercent {
+                    percent: 25.0,
+                    source_profile_id: "moderate".into(),
+                })?;
+            }
+            run.step_hours(24)?;
+        }
+        let end = run.snapshot().total_shrimp_count;
+        assert!(end >= 10, "seed {seed} ended with {end}");
+        run.finish()?;
+    }
+    Ok(())
+}
+
 #[derive(Debug)]
 struct CaridinaOutcome {
     total: u32,

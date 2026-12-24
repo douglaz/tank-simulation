@@ -1,6 +1,7 @@
 use tank_core::{compute_habitat_registry, SimSeed};
 use tank_scenarios::{
-    load_named_scenario, seeded_state_with_full_overrides, ScenarioGeometryOverrides,
+    load_named_scenario, seeded_state_with_full_overrides, startup_defaults_for_scenario,
+    startup_shrimp_suitability, startup_tank_for_shrimp, ScenarioGeometryOverrides,
     StartupHeaterPreset, StartupLightPreset, StartupOverrides, StartupPlantSelection,
     StartupSubstratePreset,
 };
@@ -189,4 +190,27 @@ fn extreme_geometry_overrides_fail_during_materialization() {
         )
         .is_err());
     }
+}
+
+#[test]
+fn every_shrimp_has_a_starting_tank_that_suits_it() -> Result<(), Box<dyn std::error::Error>> {
+    for id in tank_data::shrimp_ids() {
+        assert!(startup_tank_for_shrimp(id)?.is_some(), "{id}");
+    }
+    assert_eq!(
+        startup_tank_for_shrimp("caridina_dennerli")?,
+        Some("sulawesi_tank")
+    );
+    Ok(())
+}
+
+#[test]
+fn fresh_soil_warns_about_the_water_it_makes() -> Result<(), Box<dyn std::error::Error>> {
+    let mut setup = startup_defaults_for_scenario("medium_planted")?;
+    assert!(startup_shrimp_suitability("medium_planted", setup.clone())?.is_empty());
+    setup.fresh_exchange_acidity = Some(true);
+    let reasons = startup_shrimp_suitability("medium_planted", setup)?;
+    assert!(reasons.iter().any(|r| r.contains("GH 2.")), "{reasons:?}");
+    assert!(reasons.iter().any(|r| r.contains("shock")), "{reasons:?}");
+    Ok(())
 }

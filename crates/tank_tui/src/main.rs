@@ -21,7 +21,7 @@ use tank_scenarios::{
     load_named_scenario, seeded_state_with_full_overrides, startup_defaults_for_scenario,
     startup_shrimp_ids, startup_shrimp_profile, startup_shrimp_suitability,
     startup_source_water_ids, StartupHeaterPreset, StartupLightPreset, StartupOverrides,
-    StartupPlantSelection, StartupSubstratePreset,
+    StartupPlantSelection, StartupSubstrate,
 };
 use tank_tui::{
     api_client::ApiClient,
@@ -199,7 +199,7 @@ struct StartupSelection {
     size_index: usize,
     fill_index: usize,
     source_water_id: String,
-    substrate_preset: StartupSubstratePreset,
+    substrate: StartupSubstrate,
     plant_selection: StartupPlantSelection,
     filter_enabled: bool,
     light_preset: StartupLightPreset,
@@ -217,7 +217,7 @@ impl Default for StartupSelection {
             size_index: 1,
             fill_index: 1,
             source_water_id: String::new(),
-            substrate_preset: StartupSubstratePreset::InertSand,
+            substrate: StartupSubstrate::ALL[0],
             plant_selection: StartupPlantSelection::FastStemOnly,
             filter_enabled: true,
             light_preset: StartupLightPreset::Hours8,
@@ -265,12 +265,10 @@ impl StartupSelection {
             format!("failed to load startup defaults for {}", self.scenario_id())
         })?;
 
+        self.substrate = StartupSubstrate::of(&defaults).unwrap_or(StartupSubstrate::ALL[0]);
         self.source_water_id = defaults
             .source_water_profile_id
             .unwrap_or_else(|| "moderate".to_string());
-        self.substrate_preset = defaults
-            .substrate_preset
-            .unwrap_or(StartupSubstratePreset::InertSand);
         self.plant_selection = defaults
             .plant_selection
             .unwrap_or(StartupPlantSelection::FastStemOnly);
@@ -300,7 +298,8 @@ impl StartupSelection {
             },
             source_water_profile_id: Some(self.source_water_id.clone()),
             shrimp_profile_id: Some(self.shrimp_id.into()),
-            substrate_preset: Some(self.substrate_preset),
+            substrate_preset: Some(self.substrate.preset),
+            fresh_exchange_acidity: Some(self.substrate.fresh),
             plant_selection: Some(self.plant_selection),
             filter_enabled: Some(self.filter_enabled),
             light_preset: Some(self.light_preset),
@@ -380,11 +379,7 @@ impl StartupSelection {
                 self.source_water_id = options[next_index].to_string();
             }
             SelectionField::Substrate => {
-                cycle_choice(
-                    &mut self.substrate_preset,
-                    &StartupSubstratePreset::ALL,
-                    false,
-                );
+                cycle_choice(&mut self.substrate, &StartupSubstrate::ALL, false);
             }
             SelectionField::Plants => {
                 cycle_choice(
@@ -439,11 +434,7 @@ impl StartupSelection {
                 self.source_water_id = options[next_index].to_string();
             }
             SelectionField::Substrate => {
-                cycle_choice(
-                    &mut self.substrate_preset,
-                    &StartupSubstratePreset::ALL,
-                    true,
-                );
+                cycle_choice(&mut self.substrate, &StartupSubstrate::ALL, true);
             }
             SelectionField::Plants => {
                 cycle_choice(&mut self.plant_selection, &StartupPlantSelection::ALL, true);
@@ -550,7 +541,7 @@ fn render_startup(frame: &mut Frame<'_>, selection: &StartupSelection) {
         startup_item(
             selection.field == SelectionField::Substrate,
             "Substrate",
-            selection.substrate_preset.label().to_string(),
+            selection.substrate.name().to_string(),
         ),
         startup_item(
             selection.field == SelectionField::Plants,
@@ -612,7 +603,7 @@ fn render_startup(frame: &mut Frame<'_>, selection: &StartupSelection) {
             );
             let gross_volume_l = geometry.gross_water_volume_l();
             let net_volume_l = geometry
-                .water_volume_l_with_substrate_depth(selection.substrate_preset.total_depth_cm());
+                .water_volume_l_with_substrate_depth(selection.substrate.preset.total_depth_cm());
             vec![
                 Line::from(format!("Scenario template {} ({})", item.name, item.id)),
                 Line::from(format!("Ambient {:.1} C", item.ambient_temp_c)),
@@ -633,7 +624,7 @@ fn render_startup(frame: &mut Frame<'_>, selection: &StartupSelection) {
                     source_water_label(&selection.source_water_id),
                     selection.source_water_id
                 )),
-                Line::from(format!("Substrate {}", selection.substrate_preset.label())),
+                Line::from(format!("Substrate {}", selection.substrate.name())),
                 Line::from(format!("Plants {}", selection.plant_selection.label())),
                 Line::from(format!("Filter {}", on_off(selection.filter_enabled))),
                 Line::from(format!(

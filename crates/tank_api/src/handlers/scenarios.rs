@@ -85,7 +85,9 @@ impl LoadScenarioRequest {
         if let Some(id) = &self.source_water_profile_id {
             overrides.source_water_profile_id = Some(id.clone());
         }
-        overrides.fresh_exchange_acidity = self.fresh_exchange_acidity;
+        if let Some(fresh) = self.fresh_exchange_acidity {
+            overrides.fresh_exchange_acidity = Some(fresh);
+        }
         Ok(overrides)
     }
 }

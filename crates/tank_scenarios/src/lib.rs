@@ -150,6 +150,56 @@ impl StartupSubstratePreset {
     }
 }
 
+/// A substrate as a person picks it: planted soil is either fresh or aged.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct StartupSubstrate {
+    pub preset: StartupSubstratePreset,
+    /// Fresh active soil still holds its exchange acidity; aged soil has spent it.
+    pub fresh: bool,
+}
+
+impl StartupSubstrate {
+    pub const ALL: [Self; 6] = [
+        Self::new(StartupSubstratePreset::InertSand, false),
+        Self::new(StartupSubstratePreset::InertGravel, false),
+        Self::new(StartupSubstratePreset::ActivePlanted, false),
+        Self::new(StartupSubstratePreset::ActivePlanted, true),
+        Self::new(StartupSubstratePreset::ActivePlantedWithCoarsePorous, false),
+        Self::new(StartupSubstratePreset::ActivePlantedWithCoarsePorous, true),
+    ];
+
+    const fn new(preset: StartupSubstratePreset, fresh: bool) -> Self {
+        Self { preset, fresh }
+    }
+
+    pub fn of(overrides: &StartupOverrides) -> Option<Self> {
+        Some(Self::new(
+            overrides.substrate_preset?,
+            overrides.fresh_exchange_acidity.unwrap_or(false),
+        ))
+    }
+
+    pub fn apply(self, overrides: &mut StartupOverrides) {
+        overrides.substrate_preset = Some(self.preset);
+        overrides.fresh_exchange_acidity = Some(self.fresh);
+    }
+
+    pub fn name(self) -> &'static str {
+        match (self.preset, self.fresh) {
+            (StartupSubstratePreset::InertSand, _) => "Sand",
+            (StartupSubstratePreset::InertGravel, _) => "Gravel",
+            (StartupSubstratePreset::ActivePlanted, false) => "Aged planted soil",
+            (StartupSubstratePreset::ActivePlanted, true) => "Fresh active soil",
+            (StartupSubstratePreset::ActivePlantedWithCoarsePorous, false) => {
+                "Aged planted soil on porous rock"
+            }
+            (StartupSubstratePreset::ActivePlantedWithCoarsePorous, true) => {
+                "Fresh active soil on porous rock"
+            }
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum StartupPlantSelection {
@@ -461,7 +511,7 @@ pub fn startup_defaults_for_scenario(
         geometry: ScenarioGeometryOverrides::default(),
         source_water_profile_id: Some(scenario.source_water_id),
         shrimp_profile_id: Some(scenario.shrimp_profile_id),
-        fresh_exchange_acidity: None,
+        fresh_exchange_acidity: Some(scenario.fresh_exchange_acidity),
         substrate_preset: Some(substrate_preset),
         plant_selection: Some(plant_selection),
         filter_enabled: Some(true),
@@ -475,6 +525,7 @@ pub fn startup_defaults_for_scenario(
 }
 
 /// Evaluate the selected water and expected maintained temperature at setup.
+/// Fresh active soil changes the water within days, so its settled values count too.
 pub fn startup_shrimp_suitability(
     scenario_id: &str,
     overrides: StartupOverrides,
@@ -487,11 +538,65 @@ pub fn startup_shrimp_suitability(
     } else {
         tank.environment.ambient_temp_c
     };
+    let shrimp = tank.shrimp_params.clone();
     let water = tank.concentrations();
-    Ok(tank
-        .shrimp_params
-        .suitability(temperature, water.gh_d(), water.kh_d(), tank.water.ph))
+    let mut reasons = shrimp.suitability(temperature, water.gh_d(), water.kh_d(), tank.water.ph);
+    if tank
+        .substrate_layers
+        .iter()
+        .all(|layer| layer.acidity.remaining_meq <= 0.0)
+    {
+        return Ok(reasons);
+    }
+
+    let mut settled = tank.clone();
+    settled.animal = AnimalState::with_adults(0);
+    use tank_core::SimulationEngine;
+    let mut engine = tank_core::Engine::from_parts(settled, Vec::new());
+    if engine.step_hours(SOIL_SETTLING_HOURS).is_err() {
+        return Ok(reasons);
+    }
+    let after = engine.full_state().concentrations();
+    let label = |reason: &str| reason.split(' ').next().map(str::to_owned);
+    for reason in shrimp.suitability(
+        temperature,
+        after.gh_d(),
+        after.kh_d(),
+        engine.full_state().water.ph,
+    ) {
+        if reasons.iter().all(|known| label(known) != label(&reason)) {
+            reasons.push(format!("In two days on fresh active soil, {reason}"));
+        }
+    }
+    if tank.animal.total_count() > 0
+        && water.kh_d() - after.kh_d() > shrimp.osmotic_shock_kh_scale_d
+    {
+        reasons.push(format!(
+            "Fresh active soil takes KH from {:.1} to {:.1} and GH from {:.1} to {:.1} in two days, \
+             a shock for shrimp that are already in the tank",
+            water.kh_d(),
+            after.kh_d(),
+            water.gh_d(),
+            after.gh_d()
+        ));
+    }
+    Ok(reasons)
 }
+
+/// The starting tank whose own water, soil and temperature suit a species.
+pub fn startup_tank_for_shrimp(id: &str) -> Result<Option<&'static str>, tank_data::PresetError> {
+    for scenario in ["medium_planted", "bee_tank", "sulawesi_tank"] {
+        let mut overrides = startup_defaults_for_scenario(scenario)?;
+        overrides.shrimp_profile_id = Some(id.into());
+        if startup_shrimp_suitability(scenario, overrides)?.is_empty() {
+            return Ok(Some(scenario));
+        }
+    }
+    Ok(None)
+}
+
+/// Fresh soil takes up most of the carbonate hardness in this time.
+const SOIL_SETTLING_HOURS: u32 = 48;
 
 pub fn recommended_heater_max_watts(
     geometry: &TankGeometry,

@@ -1729,7 +1729,7 @@ fn reset_hourly_accumulators(state: &mut TankState) {
 
 // ── Factor functions ────────────────────────────────────────────────────────
 
-fn water_mismatch(ph: f64, kh_d: f64, params: &ShrimpRuntimeParams) -> f64 {
+pub fn water_mismatch(ph: f64, kh_d: f64, params: &ShrimpRuntimeParams) -> f64 {
     let outside = |value: f64, min: f64, max: f64| (min - value).max(value - max).max(0.0);
     let ph_distance = outside(ph, params.ph_min, params.ph_max);
     let kh_distance = outside(kh_d, params.kh_min_d, params.kh_max_d);
