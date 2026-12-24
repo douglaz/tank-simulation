@@ -463,10 +463,12 @@ export function start(Bridge, drawing, report) {
     tank.show(scene, { key, alive, steady });
   }
 
+  let fitted = '';
   function flat(text, again = false) {
     tank?.dispose();
     tank = null;
     drawnKey = '';
+    fitted = '';
     flatText = text;
     reveal($('flat'), true);
     reveal($('flat').lastElementChild, again);
@@ -543,7 +545,6 @@ export function start(Bridge, drawing, report) {
   }
 
   // Tell the drawing which edges the page covers.
-  let fitted = '';
   function fit() {
     if (!tank) return;
     const [w, hgt] = [innerWidth, innerHeight];
@@ -556,7 +557,8 @@ export function start(Bridge, drawing, report) {
     const insets = {
       top: narrow && top && hgt > 520 ? Math.min(top.bottom, hgt * 0.3) : 20,
       right: beside ? w - cover.left : 0,
-      bottom: cover && !beside ? hgt - cover.top : bottom ? (narrow ? hgt - bottom.top : 62) : 20,
+      bottom:
+        cover && !beside ? hgt - cover.top : bottom ? (narrow ? Math.max(0, hgt - bottom.top) : 62) : 20,
     };
     const ratio = Math.min(devicePixelRatio || 1, narrow ? 1.75 : 2);
     const now = JSON.stringify([w, hgt, insets, ratio]);

@@ -1312,6 +1312,75 @@ summary::after {
     padding: 0.75rem 1rem 4rem;
   }
 }
+/* Small phones held sideways, or large text: the care buttons take the width. */
+@media (max-height: 32.5em) and (min-width: 37.51em) and (max-width: 50em) {
+  #bottom {
+    grid-template: 'near near' 'steps toast' 'steps aside' 'run dock' / auto 1fr;
+  }
+  #dock {
+    justify-self: end;
+  }
+  .sheet #dock {
+    display: none;
+  }
+}
+/* Very large text: the page scrolls over the tank. */
+@media (max-width: 19.9em), (max-height: 20.5em) {
+  html {
+    overflow: hidden;
+  }
+  body {
+    overflow: hidden auto;
+  }
+  #top,
+  #bottom {
+    position: relative;
+    inset: auto;
+  }
+  #bottom {
+    margin-top: 45vh;
+  }
+  #flat {
+    position: static;
+    padding: 1.5rem;
+  }
+  #clock h1 {
+    line-height: 1.2;
+  }
+  #vitals,
+  #speed,
+  #dock,
+  #near {
+    flex-wrap: wrap;
+  }
+  #vitals button {
+    flex: 1 0 40%;
+  }
+  #vitals[data-paired] {
+    overflow-x: auto;
+  }
+  #dock button {
+    flex: 1 0 30%;
+  }
+  #steps button {
+    white-space: normal;
+  }
+  #sheet {
+    inset: 0;
+    height: 100%;
+    border-radius: 0;
+  }
+  #setup {
+    max-height: 80%;
+  }
+  .plant {
+    grid-template-columns: 1fr;
+  }
+  .pairs {
+    display: block;
+    overflow-x: auto;
+  }
+}
 
 .still,
 .still * {
