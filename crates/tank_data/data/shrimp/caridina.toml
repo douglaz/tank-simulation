@@ -171,7 +171,7 @@ notes = "Salinity dependence is measured. The representative clutch, freshwater 
 
 [green]
 ph_min = 6.0
-ph_max = 7.8
+ph_max = 8.3
 kh_min_d = 0.0
 kh_max_d = 5.0
 saltwater_development = false
@@ -192,7 +192,7 @@ subadult_to_adult_days = 36.0
 source_title = "Garnelio Green Babaulti husbandry"
 source_url = "https://www.garnelio.de/en/giftgruene-zwerggarnele-caridinia-babaulti-var.-green"
 confidence = "heuristic"
-notes = "Green Babaulti freshwater recruitment follows the traded green form. Caridina parvidentata borrows this profile. Timings and bands are provisional."
+notes = "Green Babaulti freshwater recruitment follows the traded green form. Caridina parvidentata borrows this profile. Sellers and keepers give pH up to 7.8 or 8.5 at KH 2 to 5, and aerated water at KH 4 settles near 8.3, which is the limit here. Timings and bands are provisional."
 
 [ninja]
 ph_min = 6.5

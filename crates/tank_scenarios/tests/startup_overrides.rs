@@ -1,3 +1,4 @@
+use tank_core::systems::shrimp::water_mismatch;
 use tank_core::{compute_habitat_registry, SimSeed, SimulationEngine};
 use tank_scenarios::{
     load_named_scenario, seeded_state_with_full_overrides, startup_defaults_for_scenario,
@@ -195,7 +196,21 @@ fn extreme_geometry_overrides_fail_during_materialization() {
 #[test]
 fn every_shrimp_has_a_starting_tank_that_suits_it() -> Result<(), Box<dyn std::error::Error>> {
     for id in tank_data::shrimp_ids() {
-        assert!(startup_tank_for_shrimp(id)?.is_some(), "{id}");
+        let tank = startup_tank_for_shrimp(id)?.expect(id);
+        // It must still suit once the water has met the air, the soil and the plants.
+        let mut setup = startup_defaults_for_scenario(tank)?;
+        setup.shrimp_profile_id = Some((*id).into());
+        let state = seeded_state_with_full_overrides(SimSeed(42), tank, setup)?;
+        let mut engine = tank_core::Engine::from_parts(state, vec![]);
+        engine.step_hours(96)?;
+        let mut mismatch = 0.0;
+        for _ in 0..24 {
+            engine.step_hours(1)?;
+            let now = engine.full_state();
+            let kh = now.concentrations().kh_d();
+            mismatch += water_mismatch(now.water.ph, kh, &now.shrimp_params) / 24.0;
+        }
+        assert!(mismatch < 0.25, "{id} in {tank}: {mismatch}");
     }
     assert_eq!(
         startup_tank_for_shrimp("caridina_dennerli")?,
