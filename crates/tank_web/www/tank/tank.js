@@ -497,6 +497,8 @@ export class TankView {
       return true;
     }
     const work = performance.now();
+    // Animals and bubbles need short steps; the view keeps up with a slow renderer.
+    const glide = dt;
     dt = min(dt, 0.05);
     const { now, view, aim, eye } = this;
     if (this.growing) {
@@ -513,7 +515,7 @@ export class TankView {
       const gap = to[name] - from[name];
       if (abs(gap) < close) from[name] = to[name];
       else {
-        from[name] += gap * min(1, dt * rate);
+        from[name] += gap * min(1, glide * rate);
         moving = true;
       }
     };

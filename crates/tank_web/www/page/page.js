@@ -589,7 +589,7 @@ export function start(Bridge, drawing, report) {
   // Runs while time runs or something still moves, then stops until `wake`.
   function frame(now) {
     asked = false;
-    const dt = before && now - before < 250 ? (now - before) / 1000 : 0.016;
+    const dt = before ? Math.min(now - before, 200) / 1000 : 0.016;
     before = now;
     frames++;
     const changed = bridge.tick();
