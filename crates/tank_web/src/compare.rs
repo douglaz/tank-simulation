@@ -374,15 +374,30 @@ impl Side {
             .filter(move |event| u64::from(event.day) * 24 + u64::from(event.hour) >= hour)
     }
 
+    /// Rules due at the tank's hour, each with its number in the list.
+    fn due(&self) -> (Vec<usize>, Vec<PlayerAction>) {
+        let clock = &self.tank.state().environment;
+        (self.rules.iter().enumerate())
+            .filter(|(_, rule)| rule.due(clock.day, clock.hour_of_day))
+            .map(|(index, rule)| (index + 1, rule.action.clone()))
+            .unzip()
+    }
+
+    /// Everything the hour under way applies, in order.
+    pub fn waiting(&self) -> Vec<PlayerAction> {
+        let mut care = self.tank.queued_actions();
+        if self.stopped.is_none() {
+            care.extend(self.due().1);
+        }
+        care
+    }
+
     fn step_hour(&mut self) -> Result<(), String> {
         let state = self.tank.state();
         let day = state.environment.day;
         let hour = state.environment.hour_of_day;
         let volume_l = state.water_volume_l();
-        let (numbers, due): (Vec<usize>, Vec<PlayerAction>) = (self.rules.iter().enumerate())
-            .filter(|(_, rule)| rule.due(day, hour))
-            .map(|(index, rule)| (index + 1, rule.action.clone()))
-            .unzip();
+        let (numbers, due) = self.due();
         // A failed hour leaves only the one-off actions queued before it.
         let outcome = self
             .tank
@@ -472,6 +487,12 @@ impl Comparison {
             .unwrap_or(0)
     }
 
+    /// Whether this side still has hours of the batch to run.
+    pub fn is_behind(&self, index: usize) -> bool {
+        let side = &self.sides[index];
+        side.stopped.is_none() && side.tank.hour() < self.target
+    }
+
     pub fn available_hours(&self) -> u32 {
         self.active()
             .map(|side| side.tank.available_hours())
@@ -514,10 +535,7 @@ impl Comparison {
         let mut stopped = Vec::new();
         loop {
             let next = (0..2)
-                .filter(|&index| {
-                    let side = &self.sides[index];
-                    side.stopped.is_none() && side.tank.hour() < self.target
-                })
+                .filter(|&index| self.is_behind(index))
                 .min_by_key(|&index| self.sides[index].tank.hour());
             let Some(index) = next else { break };
             if !has_time() {

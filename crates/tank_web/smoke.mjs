@@ -245,10 +245,14 @@ async function openPage(browser, { size, path = '', reduced, before }) {
     }
     assert.fail(`${button} saved no file`);
   };
-  // Nothing may stick out sideways, and every control is at least 44 px high.
+  // Nothing may stick out sideways or lie over something else, and every control is at least 44 px high.
   const fits = async (where) => {
     const wrong =
-      await run(`const over = document.documentElement.scrollWidth > innerWidth ? ['the page scrolls sideways'] : [];
+      await run(`await Promise.all($('#sheet').getAnimations().map((a) => a.finished));
+      const over = document.documentElement.scrollWidth > innerWidth ? ['the page scrolls sideways'] : [];
+      const parts = all('#top > *, #bottom > *').map((e) => [e.id, e.getBoundingClientRect()]);
+      parts.forEach(([a, r], i) => parts.slice(i + 1).forEach(([b, s]) => {
+        if (r.left < s.right && s.left < r.right && r.top < s.bottom && s.top < r.bottom) over.push(a + ' overlaps ' + b); }));
       return over.concat(all('button, select, summary, input:not([type=checkbox]), .switch').flatMap((e) => {
         const r = e.getBoundingClientRect(), bad = [];
         if (r.right > innerWidth + 1 || r.left < -1) bad.push(nameOf(e) + ' sticks out');
@@ -258,6 +262,8 @@ async function openPage(browser, { size, path = '', reduced, before }) {
   };
   const drawn = () => until("$('#tank.on').id && T?.tank?.box && !T.tank.fresh", 'the first picture');
   const hour = () => get('T.view.day * 24 + T.view.hour');
+  // The names of the player buttons that show as pressed.
+  const inForce = () => get("all('#run [aria-pressed=true]').map(nameOf).join()");
   const step = async (button, hours) => {
     const from = await hour();
     await tap(button);
@@ -266,7 +272,7 @@ async function openPage(browser, { size, path = '', reduced, before }) {
   await send('Page.navigate', { url: `${base}${path}?quality=${gpu ? 'full' : 'test'}` });
   const close = () => browser.send('Target.closeTarget', { targetId });
   return {
-    ...{ run, get, until, tap, type, pick, key, press, shot, colours, load, saved, fits, drawn, hour, step },
+    ...{ run, get, until, tap, type, pick, key, press, shot, colours, load, saved, fits, drawn, hour, step, inForce },
     ...{ errors, send, close, snapshot: () => get('T.tank.snapshot') },
   };
 }
@@ -378,11 +384,15 @@ const journeys = {
     assert.deepEqual(await look(), ['panda', 'ohko', 'ActivePlanted']);
 
     // A comparison may hold two species: each side has its own needs and look.
-    const pair = await page.run(`const make = (id) => {
-        for (const command of [{ do: 'new_tank' }, { do: 'shrimp', id }, { do: 'fit' }, { do: 'start', compare: true }, { do: 'pause' }])
+    const pair = await page.run(`const make = async (id) => {
+        for (const command of [{ do: 'new_tank' }, { do: 'shrimp', id }, { do: 'fit' }, { do: 'start', compare: false }, { do: 'pause' }])
           T.act(command);
+        // Their days start at different hours.
+        T.act({ do: 'step', hours: 24 - T.view.hour });
+        while (T.view.stepping) await new Promise(requestAnimationFrame);
+        T.act({ do: 'compare' });
         return JSON.parse(T.bridge.file(false)); };
-      const [lake, planted] = ['caridina_dennerli', 'caridina_multidentata'].map(make);
+      const lake = await make('caridina_dennerli'), planted = await make('caridina_multidentata');
       return JSON.stringify({ ...lake, sides: [lake.sides[0], planted.sides[1]] });`);
     await page.load(pair);
     await page.until("T.view.message?.text === 'Comparison loaded.'", 'the comparison to load');
@@ -400,8 +410,8 @@ const journeys = {
     assert.equal(await page.get('document.activeElement.id'), 'setup-title');
     await page.fits('setup');
     await page.tap('Start');
-    await page.until('T.view.hour >= 2', 'time to run after Start');
-    assert.equal(await page.get('document.activeElement.id'), 'play');
+    await page.until("$('#time').textContent > '07:00:01'", 'time to run after Start');
+    assert.equal(await page.get('nameOf(document.activeElement)'), 'Play in real time');
     // End everyone's meal, which can last longer than a slow renderer has.
     const places = JSON.stringify(
       await page.run('return T.tank.herd.all.map((s) => ((s.t = 0), s.pos.x));'),
@@ -410,11 +420,16 @@ const journeys = {
       `T.view.running && T.tank.herd.all.some((s, i) => Math.abs(s.pos.x - ${places}[i]) > 0.02)`,
       'shrimp to move while time runs',
     );
-    for (const speed of ['1 day/s', '7 days/s', '1 hour/s']) {
-      await page.tap(speed);
-      assert.equal(await page.get(`named('${speed}').getAttribute('aria-pressed')`), 'true');
+    for (const pace of ['1 day', '7 days', '1 hour']) {
+      const from = await page.hour();
+      await page.tap(`Fast forward, ${pace} per second`);
+      assert.equal(await page.inForce(), `Fast forward, ${pace} per second`);
+      await page.until(`T.view.day * 24 + T.view.hour > ${from}`, `time to run at ${pace} per second`);
     }
+    await page.tap('Play in real time');
+    assert.equal(await page.inForce(), 'Play in real time');
     await page.tap('Pause');
+    assert.equal(await page.inForce(), 'Pause');
     await page.until('!T.view.running && !T.asked', 'the page to rest while paused');
     const new_ = await page.snapshot();
     assert(new_.plants.stems > 0 && new_.plants.crypts > 0 && new_.plants.tufts > 0, 'plants are drawn');
@@ -440,13 +455,13 @@ const journeys = {
       await page.tap(name);
       assert.equal(await page.get('T.view.queued.length'), before, `${name} is taken back`);
     }
-    await page.step('+1 hour', 1);
+    await page.step('Skip 1 hour ahead', 1);
     assert.equal(await page.get('T.view.queued.length'), 0);
     const cared = await page.snapshot();
     assert.equal(shrimpIn(cared), 15);
     assert(cared.food > 0, 'the food is drawn');
     assert.equal(await page.get('T.tank.water.pour'), 1, 'the water change is drawn while paused');
-    await page.step('+1 day', 24);
+    await page.step('Skip 1 day ahead', 24);
     // Females that lose their eggs may be drawn as males next.
     await page.run(`const { scene } = T.view;
       for (const n of [4, 2]) { T.tank.show({ ...scene, shrimp: { ...scene.shrimp, adults: 4, females: n, berried: n } },
@@ -482,7 +497,7 @@ const journeys = {
       assert((await page.get("$('#panel').textContent.length")) > 80, tab);
       await page.fits(tab);
     }
-    await page.step('+7 days', 168);
+    await page.step('Skip 7 days ahead', 168);
     for (const chart of await page.get("[...$('.chips').children].map(nameOf)")) {
       await page.tap(chart, '#panel');
       assert(await page.get("all('#panel .line').every((l) => !/NaN/.test(l.outerHTML))"));
@@ -497,7 +512,7 @@ const journeys = {
     // Deaths before a load are not shown again.
     const scene = () => page.run('const { dead, recent_deaths, ...rest } = T.view.scene; return rest;');
     const [then, state] = [await page.hour(), await scene()];
-    await page.step('+1 day', 24);
+    await page.step('Skip 1 day ahead', 24);
     await page.load(save.text);
     await page.until("T.view.message?.text === 'Save loaded.'", 'the save to load');
     assert.equal(await page.hour(), then);
@@ -506,6 +521,67 @@ const journeys = {
     await page.until("$('#message').dataset.ok === 'false'", 'a broken save to be refused');
     assert.equal(await page.hour(), then, 'a refused save changes nothing');
     await page.tap('Dismiss message');
+  },
+
+  // The first minutes in real time and the player buttons, at every size.
+  async player(open) {
+    for (const size of ['1440x860', '412x915', '360x740', '915x412']) {
+      const page = await open({ size });
+      await page.drawn();
+      await page.tap('Start');
+      assert.deepEqual(await page.get('[T.view.hour, T.view.scene.lights_on]'), [7, true], 'the first hour of light');
+      assert.match(await page.get("$('#hint').innerText"), /Time runs as in life.*1 hour\/s/);
+      await page.tap('Feed');
+      await page.fits('with the hint');
+      await page.tap('Pause');
+      await page.fits('paused with the hint');
+      await page.tap('Fast forward, 1 hour per second');
+      assert.equal(await page.inForce(), 'Fast forward, 1 hour per second', 'a speed starts time');
+      const key = "getComputedStyle($('#run [aria-pressed=true]'))";
+      assert.notEqual(await page.get(`${key}.color`), 'rgb(244, 241, 232)');
+      assert.equal(await page.get(`${key}.backgroundColor`), 'rgb(244, 241, 232)', 'clear under the pointer too');
+      await page.fits('playing');
+      assert.equal(await page.get("$('#hint').hidden"), true);
+      await page.tap('Pause');
+      await page.fits('paused');
+      await page.run("T.act({ do: 'new_tank' }); T.act({ do: 'start', compare: true });");
+      assert.deepEqual([await page.inForce(), await page.get("$('#hint').hidden")], ['Pause', true]);
+      await page.fits('comparison');
+      await page.run("localStorage.clear()");
+      await page.close();
+    }
+
+    // Care shows at once, long before the engine runs the hour, and only once.
+    const page = await open({ size: '1100x700' });
+    await page.drawn();
+    await page.tap('Start');
+    await page.until('T.tank.snapshot.day > 0.9', 'the lamp to come on', 60000);
+    // Software drawing can take seconds for one frame.
+    const soon = gpu ? 1000 : 20000;
+    for (const [name, sign] of [
+      ['Feed', 'T.tank.snapshot.food === 12'],
+      ['Feed', 'T.tank.snapshot.food === 24'],
+      ['+5 shrimp', 'T.tank.herd.all.length === 15'],
+      ['25% water change', 'T.tank.water.pour > 0.9'],
+      ['Air', 'T.tank.water.air.visible && T.tank.now.air > 0.1'],
+      ['Air', '!T.tank.water.air.visible && T.tank.now.air < 0.1'],
+      ['Light', 'T.tank.now.day < 0.3'],
+      ['Light', 'T.tank.now.day > 0.7'],
+      ['Light', 'T.tank.now.day < 0.3'],
+    ]) {
+      await page.tap(name);
+      await page.until(sign, `${name} to show`, soon);
+      if (name !== 'Air') assert.match(await page.get("$('#toast').textContent"), /Readings follow at 08:00|undone/);
+    }
+    assert.equal(await page.hour(), 7, 'the engine has not run yet');
+    assert.match(await page.get("$('#describe').textContent"), /lights off.*15 shrimp.*Food sinking.*Fresh water/);
+    await page.tap('Fast forward, 1 hour per second');
+    await page.until('T.view.hour === 8', 'the hour to run');
+    await page.tap('Pause');
+    assert.deepEqual(await page.get('[T.view.queued.length, T.tank.herd.all.length, T.tank.snapshot.food]'), [0, 15, 24]);
+    const minutes = await page.get("$('#time').textContent");
+    await page.step('Skip 1 hour ahead', 1);
+    assert.equal(await page.get("$('#time').textContent.slice(3)"), minutes.slice(3), 'a step keeps the minutes');
   },
 
   // Two tanks with different care, on a phone held sideways.
@@ -534,7 +610,7 @@ const journeys = {
     await page.fits('rules');
     await page.tap('Close');
     assert.equal(await page.get("$('#vitals .side b').textContent"), 'A · Fed daily');
-    await page.step('+7 days', 168);
+    await page.step('Skip 7 days ahead', 168);
     await page.fits('both tanks');
     await page.shot('sideways-both');
     await page.tap('Show B');
@@ -592,7 +668,7 @@ const journeys = {
     await delay(400);
     assert.equal(await page.get('T.frames'), frames, 'nothing is drawn at rest');
     assert.equal(await page.shot(), picture);
-    await page.step('+1 day', 24);
+    await page.step('Skip 1 day ahead', 24);
     await page.until('!T.asked', 'the page to rest again');
     assert.notEqual(await page.shot(), picture);
     const drawn = await page.get('T.frames');
@@ -638,8 +714,31 @@ const journeys = {
     assert.equal(await page.get('getComputedStyle(document.activeElement).outlineStyle'), 'solid');
     await page.key('Enter');
     await page.until('T.view.running', 'Enter to start the tank');
+    for (const running of [false, true]) {
+      await page.key(' ', 'Space');
+      await page.until(`T.view.running === ${running}`, 'Space to pause and go on');
+    }
+    for (const name of ['Fast forward, 1 hour', 'Fast forward, 1 day', 'Fast forward, 7 days']) {
+      await tabTo(name);
+      await page.key('Enter');
+      assert((await page.inForce()).startsWith(name));
+    }
+    // Space on the button in force pauses, and then goes on at its speed.
+    for (const name of ['Pause', 'Fast forward, 7 days per second', 'Pause']) {
+      await page.key(' ', 'Space');
+      assert.equal(await page.inForce(), name);
+    }
+    await page.run('document.activeElement.blur()');
     await page.key(' ', 'Space');
-    await page.until('!T.view.running', 'Space to pause');
+    assert.equal(await page.inForce(), 'Fast forward, 7 days per second');
+    await tabTo('Pause');
+    await page.key('Enter');
+    assert.equal(await page.inForce(), 'Pause');
+    const from = await page.hour();
+    await page.run("$('#tank').focus()");
+    await tabTo('Skip 1 hour');
+    await page.key('Enter');
+    await page.until(`T.view.day * 24 + T.view.hour === ${from + 1}`, 'the hour to be skipped');
     await tabTo('Details');
     await page.key('Enter');
     await page.until("$('#sheet-title') === document.activeElement", 'focus in the sheet');
@@ -649,7 +748,7 @@ const journeys = {
     await page.run("$('#tank').focus()");
     await page.key('ArrowRight');
     await page.until('Math.abs(T.tank.view.yaw) > 0.01', 'the arrow keys to turn the tank');
-    assert.match(await page.get("$('#describe').textContent"), /Day 0/);
+    assert.match(await page.get("$('#describe').textContent"), /Day \d/);
   },
 
   // What the page says when something is missing or fails.
@@ -674,7 +773,9 @@ const journeys = {
     });
     assert.match(await flat.until("!$('#flat').hidden && $('#flat').textContent"), /needs WebGL 2/);
     await flat.tap('Start');
-    await flat.until('T.view.hour >= 2', 'time to run without a picture');
+    await flat.until("$('#time').textContent > '07:00:01'", 'time to run without a picture');
+    await flat.tap('Fast forward, 1 hour per second');
+    await flat.until('T.view.hour >= 8', 'the engine to run without a picture');
     await flat.shot('no-webgl');
     flat.expected = /WebGL context/;
 

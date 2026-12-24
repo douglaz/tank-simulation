@@ -66,7 +66,7 @@ export function carePanel({ catalog, act, side }) {
   const name = h('label', { class: 'field' }, h('span', {}, `Name of this side`), rename);
 
   const waiting = h('ul', { class: 'plain' });
-  const nothing = h('p', { class: 'note' }, 'Nothing is waiting. Care runs at the start of the next hour.');
+  const nothing = h('p', { class: 'note' }, 'Nothing is waiting. The tank shows care at once, and its readings follow on the hour.');
   const rules = h('ol', { class: 'rules' });
   const noRules = h('p', { class: 'note' }, 'No rules yet. A rule repeats one action on this side only.');
   const ruleBox = h('div', {}, h('h3', {}, 'Rules'), rules, noRules);
@@ -80,7 +80,7 @@ export function carePanel({ catalog, act, side }) {
     enabled.el,
     queue,
     plan,
-    h('h3', {}, 'Next hour'),
+    h('h3', {}, 'Waiting for the hour'),
     waiting,
     nothing,
     ruleBox,

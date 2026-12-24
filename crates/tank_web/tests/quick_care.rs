@@ -161,7 +161,10 @@ fn a_second_light_tap_keeps_a_custom_schedule_and_zero_intensity() {
     let untouched = tank.save().unwrap();
 
     assert_eq!(tap(&mut tank, QuickAction::Light), [light(0.70)]);
-    assert_eq!(status(&tank), "Light: off, on next hour · Air: off");
+    assert_eq!(
+        status(&tank),
+        "Light: night (6h/d), readings follow · Air: off"
+    );
     untap(&mut tank, QuickAction::Light);
     assert_eq!(status(&tank), "Light: off · Air: off");
     assert_eq!(tank.save().unwrap(), untouched);
@@ -285,7 +288,7 @@ fn status_tells_night_from_off() {
     tap(&mut tank, QuickAction::Air);
     assert_eq!(
         status(&tank),
-        "Light: on, off next hour · Air: off, on next hour"
+        "Light: off, readings follow · Air: on, readings follow"
     );
     tank.step_hour().unwrap();
     assert_eq!(status(&tank), "Light: off · Air: on");
@@ -299,6 +302,11 @@ fn a_saved_tank_without_a_working_light_cannot_switch_it_on() {
     let tank = Tank::load(&save.to_string()).unwrap();
     let plan = tank.planned_equipment();
     assert!(!plan.light_on());
+    assert_eq!(
+        plan.opening_hour(),
+        8,
+        "a new tank without light opens then"
+    );
     assert!(!QuickAction::Light.available(&plan));
     assert!(QuickAction::Air.available(&plan));
 }

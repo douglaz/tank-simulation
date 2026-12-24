@@ -7,17 +7,17 @@
 
 use serde::{Serialize, Serializer};
 use tank_core::{
-    systems::{
-        light::is_light_on,
-        shrimp::{
-            water_mismatch, COLD_STRESS_MARGIN_C, HEAT_STRESS_ONSET_C, LOW_DO_STRESS_MG_PER_L,
-            NITRITE_STRESS_HAZARD_MG_N_PER_L,
-        },
+    systems::shrimp::{
+        water_mismatch, COLD_STRESS_MARGIN_C, HEAT_STRESS_ONSET_C, LOW_DO_STRESS_MG_PER_L,
+        NITRITE_STRESS_HAZARD_MG_N_PER_L,
     },
-    HabitatKind, PlantGuild, SubstrateKind, TankSnapshot, TankState,
+    HabitatKind, PlantGuild, PlayerAction, SubstrateKind, TankSnapshot, TankState,
 };
 
-use crate::model::{Deaths, Tank};
+use crate::{
+    model::{Deaths, Tank},
+    quick::Equipment,
+};
 
 /// Most living shrimp drawn one by one; the rest are shown as a number.
 pub const MAX_DRAWN_SHRIMP: u32 = 60;
@@ -142,19 +142,53 @@ pub struct Scene {
     pub fed: f32,
     /// Remaining visibility of the swirl after a water change, 0 to 1.
     pub water_changed: f32,
+    /// Feeds and water changes shown before their hour has run, so that the
+    /// drawing can tell each new one from the last.
+    pub waiting: [u32; 2],
 }
 
 impl Scene {
     pub fn new(tank: &Tank) -> Self {
-        let mut scene =
-            Self::from_state(tank.state(), tank.snapshot(), tank.deaths(), tank.seed().0);
-        let care = tank.care_cues();
-        scene.fed = care_visibility(care.fed, tank.hour());
-        scene.water_changed = care_visibility(care.water_changed, tank.hour());
+        Self::with_care(tank, &[])
+    }
+
+    /// The tank as it looks once the keeper has given `care`, which the engine
+    /// applies with the hour under way. Only what a hand changes at once differs:
+    /// food, new water, shrimp, light and air.
+    pub fn with_care(tank: &Tank, care: &[PlayerAction]) -> Self {
+        let mut scene = Self::from_state(
+            tank.state(),
+            &expected(tank, care),
+            &tank.equipment_after(care),
+            tank.deaths(),
+            tank.seed().0,
+        );
+        let cues = tank.care_cues();
+        scene.fed = care_visibility(cues.fed, tank.hour());
+        scene.water_changed = care_visibility(cues.water_changed, tank.hour());
+        for action in care {
+            match action {
+                PlayerAction::Feed { grams } if *grams > 0.0 => {
+                    scene.fed = 1.0;
+                    scene.waiting[0] += 1;
+                }
+                PlayerAction::WaterChangePercent { percent, .. } if *percent > 0.0 => {
+                    scene.water_changed = 1.0;
+                    scene.waiting[1] += 1;
+                }
+                _ => {}
+            }
+        }
         scene
     }
 
-    fn from_state(state: &TankState, view: &TankSnapshot, deaths: &[Deaths], seed: u64) -> Self {
+    fn from_state(
+        state: &TankState,
+        view: &TankSnapshot,
+        equipment: &Equipment,
+        deaths: &[Deaths],
+        seed: u64,
+    ) -> Self {
         let geometry = &state.geometry;
         let hour = u64::from(view.day) * 24 + u64::from(view.hour);
         let substrate_depth: f64 = state
@@ -162,7 +196,6 @@ impl Scene {
             .iter()
             .map(|layer| layer.depth_cm.max(0.0))
             .sum();
-        let light = &state.hardware.light;
         let (murk, murk_rgb) = haze(state);
         let stress = stress(state, view);
         Self {
@@ -174,11 +207,9 @@ impl Scene {
             substrate_cm: substrate_depth as f32,
             rocky: geometry.hardscape_area_cm2
                 > ROCKY_SHARE * geometry.length_cm * geometry.width_cm,
-            lights_on: light.enabled
-                && light.intensity_index > 0.0
-                && is_light_on(view.hour, light.photoperiod_hours),
-            has_day: light.enabled && light.intensity_index > 0.0 && light.photoperiod_hours > 0.0,
-            light: unit(light.intensity_index),
+            lights_on: equipment.lit_at(view.hour),
+            has_day: equipment.light_on(),
+            light: unit(equipment.light_intensity()),
             murk,
             murk_rgb,
             glass_algae: glass_algae(state),
@@ -187,8 +218,7 @@ impl Scene {
                 let turnover = state.hardware.filter.flow_lph / state.water_volume_l().max(1.0);
                 unit(turnover / 10.0) * unit(state.hardware.filter.cleanliness_index).max(0.15)
             }),
-            aeration: (state.hardware.aeration.enabled && state.hardware.aeration.intensity > 0.0)
-                .then(|| unit(state.hardware.aeration.intensity)),
+            aeration: equipment.air_on().then(|| unit(equipment.air_intensity())),
             shrimp: shrimp(view),
             dead: dead(deaths, hour),
             recent_deaths: deaths
@@ -199,8 +229,24 @@ impl Scene {
             stress,
             fed: 0.0,
             water_changed: 0.0,
+            waiting: [0; 2],
         }
     }
+}
+
+/// The latest reading with the shrimp that `care` adds or takes out.
+pub fn expected(tank: &Tank, care: &[PlayerAction]) -> TankSnapshot {
+    let mut view = tank.snapshot().clone();
+    for action in care {
+        for count in [&mut view.adult_shrimp_count, &mut view.total_shrimp_count] {
+            *count = match action {
+                PlayerAction::AddShrimp { count: more } => count.saturating_add(*more),
+                PlayerAction::RemoveShrimp { count: fewer } => count.saturating_sub(*fewer),
+                _ => *count,
+            };
+        }
+    }
+    view
 }
 
 fn unit(value: f64) -> f32 {
@@ -513,7 +559,7 @@ mod tests {
 
     fn scene_of(state: &TankState) -> Scene {
         let view = tank_core::Engine::from_parts(state.clone(), vec![]).snapshot();
-        Scene::from_state(state, &view, &[], 7)
+        Scene::from_state(state, &view, &Equipment::new(state), &[], 7)
     }
 
     #[test]
@@ -706,7 +752,7 @@ mod tests {
         let tank = tank();
         let mut view = tank.snapshot().clone();
         (view.day, view.hour) = (6, 3);
-        let scene = Scene::from_state(tank.state(), &view, &deaths, 7);
+        let scene = Scene::from_state(tank.state(), &view, tank.equipment(), &deaths, 7);
         assert_eq!(scene.recent_deaths, 11, "the count is not capped");
     }
 

@@ -41,6 +41,14 @@ impl Bridge {
         self.0.tick(now)
     }
 
+    pub fn rest(&mut self) {
+        self.0.rest();
+    }
+
+    pub fn clock(&self, side: usize) -> f64 {
+        self.0.clock(side)
+    }
+
     pub fn view(&self, showing: &str) -> Result<String, JsValue> {
         let showing: Showing = serde_json::from_str(showing).map_err(invalid)?;
         Ok(self.0.view(&showing).to_string())

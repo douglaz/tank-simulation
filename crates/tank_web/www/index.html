@@ -43,7 +43,7 @@
 
     <header id="top" hidden>
       <div id="clock">
-        <h1><span id="date"></span> <i id="time"></i></h1>
+        <h1><span id="date"></span> <i id="time"><span></span><small></small></i></h1>
         <div id="day"><i></i><b></b></div>
         <p id="say"><b></b> <span></span></p>
         <p id="more" hidden></p>
@@ -58,12 +58,10 @@
         <button type="button" id="whole">Whole tank</button>
       </div>
       <p id="toast" hidden></p>
-      <div id="steps" role="group" aria-label="Step time" hidden></div>
-      <div id="run">
-        <button type="button" id="play"></button>
-        <div id="speed" class="choice" role="group" aria-label="Speed"></div>
-      </div>
-      <div id="dock" role="group" aria-label="Care for the next hour"></div>
+      <p id="hint" hidden></p>
+      <div id="steps" role="group" aria-label="Skip ahead" hidden></div>
+      <div id="run" role="group" aria-label="Speed of time"></div>
+      <div id="dock" role="group" aria-label="Care"></div>
       <div id="aside">
         <button type="button" id="contrast" class="soft"></button>
         <button type="button" class="soft" data-open="tank">Menu</button>

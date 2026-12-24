@@ -82,6 +82,24 @@ impl Tank {
         })
     }
 
+    /// Start a tank at midnight and run it to its opening hour, where everything
+    /// this page records about it begins.
+    pub fn open(scenario: &str, seed: SimSeed, options: StartupOverrides) -> Result<Self, String> {
+        let Self {
+            mut engine,
+            equipment,
+            setup_water,
+            ..
+        } = Self::start(scenario, seed, options)?;
+        engine
+            .step_hours(equipment.opening_hour().into())
+            .map_err(|error| error.to_string())?;
+        Ok(Self {
+            setup_water,
+            ..Self::new(engine)
+        })
+    }
+
     /// An independent copy with the same state, RNG position and queued
     /// actions. Its chart history starts at the current reading.
     pub fn fork(&self) -> Self {
@@ -253,8 +271,12 @@ impl Tank {
 
     /// The equipment once every queued action has run.
     pub fn planned_equipment(&self) -> Equipment {
+        self.equipment_after(&self.queued_actions())
+    }
+
+    pub(crate) fn equipment_after(&self, care: &[PlayerAction]) -> Equipment {
         let mut planned = self.equipment;
-        for action in &self.queued_actions() {
+        for action in care {
             planned.apply(action);
         }
         planned
