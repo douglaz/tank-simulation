@@ -182,7 +182,7 @@ fn extended_routine_care() -> Result<(), Box<dyn std::error::Error>> {
             365,
         )?;
         eprintln!("M18 soil longevity {seed}: {soft:?}, KH 4: {tap:?}");
-        assert!(soft.soil_acidity_meq > 0.0 && soft.daily_ph.0 >= 5.5 && soft.daily_ph.1 <= 6.8);
+        assert!(soft.soil_acidity_meq > 0.0 && soft.daily_ph.0 >= 5.8 && soft.daily_ph.1 <= 6.8);
         assert!(
             tap.soil_exhaustion_day
                 .is_some_and(|day| (28..365).contains(&day)),
@@ -388,7 +388,7 @@ fn caridina_acceptance_matrix() -> Result<(), Box<dyn std::error::Error>> {
                 ("bee_tank", BEE | "caridina_mariae", None) => {
                     actual.total > 10
                         && actual.juveniles_hatched > 0
-                        && ph_in(5.5, 6.8)
+                        && ph_in(5.8, 6.8)
                         && actual.peak_kh < 2.0
                 }
                 ("sulawesi_tank", CARDINAL, _) => {

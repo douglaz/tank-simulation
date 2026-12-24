@@ -150,27 +150,28 @@ Choose other water or another bed and the water meets the soil after the start.
 Neocaridina first died out on fresh soil in Medium Planted: 0 at day 180
 for seeds 42, 7 and 1001. The cause has two parts.
 
-- **The first day.** Fresh soil takes KH from 4 to 0.3 and GH from 5.8 to 2.9
+- **The first day.** Fresh soil takes KH from 4 to 0.5 and GH from 5.8 to 3.1
   within a day. Shrimp already in the tank meet that as an osmotic shock, and
   6 or 7 of 10 die in two weeks. Keepers wait for the soil to settle before they
   stock, so the model keeps this and setup warns about it.
-- **Every week after.** A 25% change with KH 4 water lifts pH by about 0.9, and
-  the soil pulls it back over three days. The engine counted a swing of 0.5 pH a
+- **Every week after.** A 25% change with KH 4 water lifted pH by about 0.9, and
+  the soil pulled it back over three days. The engine counted a swing of 0.5 pH a
   day as full instability, which held condition near 0.36 for months. Planted
   tanks with CO₂ swing by up to one unit a day with healthy shrimp, so
   `instability_ph_swing` is now 1.0, within a range of 0.5–2.0.
   [CO₂ and shrimp][co2-swing].
 
 With that change, shrimp added on day 28 number 59, 25 and 67 at day 180
-(48, 28 and 20 before the soil fix of M19).
+(48, 28 and 20 before the soil fix of M19, which
+[says why](REALISM_M19.md#the-bee-tanks-soil)).
 The colony stays smaller than on aged soil because GH near 3 is below the 4 it
 wants. Nitrite was not the cause: in this established tank it peaks below
 0.3 mg N/L.
 
 A new filter that cycles without shrimp on fresh soil still peaks near 7 mg N/L
 of nitrite in week 6 and clears by week 11, against 4.4 in week 4 on aged soil.
-Nitrification at pH 5.5 is slow in the model. This was measured before M19 kept
-the soil from falling that low.
+Nitrification at pH 5.5 is slow in the model. Both peaks were measured before
+[M19](REALISM_M19.md#the-bee-tanks-soil) kept the soil from falling that low.
 
 The six [experiment reports](experiments) that hold shrimp were regenerated with
 the new swing. Their means moved within the spread between seeds: survival by

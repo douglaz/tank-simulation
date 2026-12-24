@@ -1,4 +1,4 @@
-use std::ops::Range;
+use std::{collections::VecDeque, ops::Range};
 
 use tank_core::{
     Engine, EventKind, PlayerAction, SaveFile, SimError, SimEvent, SimSeed, SimulationEngine,
@@ -62,6 +62,8 @@ pub struct Tank {
     engine: Engine,
     view: TankSnapshot,
     history: History,
+    /// pH of the last 24 hours at most, oldest first.
+    day_ph: VecDeque<f64>,
     remaining: u32,
     deaths: Vec<Deaths>,
     care_cues: CareCues,
@@ -89,6 +91,7 @@ impl Tank {
         fork.care_cues = self.care_cues;
         fork.equipment = self.equipment;
         fork.toggles = self.toggles.clone();
+        fork.day_ph.clone_from(&self.day_ph);
         fork.setup_water.clone_from(&self.setup_water);
         fork
     }
@@ -103,6 +106,7 @@ impl Tank {
             engine,
             view,
             history,
+            day_ph: [reading.ph].into(),
             remaining: 0,
             deaths: Vec::new(),
             care_cues,
@@ -260,6 +264,10 @@ impl Tank {
         planned
     }
 
+    pub(crate) fn day_ph(&self) -> impl Iterator<Item = f64> + '_ {
+        self.day_ph.iter().copied()
+    }
+
     pub fn history(&self) -> &History {
         &self.history
     }
@@ -390,6 +398,10 @@ impl Tank {
         self.toggles = None;
         let reading = Reading::from(self.state());
         self.history.record(reading);
+        if self.day_ph.len() == 24 {
+            self.day_ph.pop_front();
+        }
+        self.day_ph.push_back(reading.ph);
         self.record_deaths(reading.hour, before, added, removed, hatched);
         Ok(AdvancedHour {
             applied,

@@ -2,6 +2,20 @@
 
 M19 settles questions that [M18](REALISM_M18.md) left open.
 
+## What a keeper sees change
+
+- **Bee Tank.** pH stays at 5.9–6.6 instead of sinking to 5.5. Tigers no longer
+  have a pH warning. Total ammonia reads 0.04 mg N/L instead of 0.6–0.8.
+- **Small shrimp eat less and large ones more.** Cardinal colonies are about twice
+  as large after six months, and bee and tiger colonies are larger too. Amano
+  want 3.5 times the food of a Neocaridina, so a nano tank feeds fewer of them.
+- **Neocaridina** are the same in every starting tank. On fresh soil their numbers
+  change.
+- **The line under the clock** says when plants raise the pH and that no action is
+  needed, but only when that is so.
+- **A bee tank saved before M19** still loads and still falls to pH 5.5 within two
+  weeks. Start a new one to get the new soil.
+
 ## Food by size
 
 Every adult ate the same, whatever its size. Demand now follows wet mass to the
@@ -55,7 +69,11 @@ Medium Planted reaches pH 8.76 at midday on KH 4 water. **This is right for the
 tank, so the model and the preset stay.** The page now says that plants raise
 the pH and that no action is needed. It says so only when pH is the one reading
 out of range, it is high, the tank has lit plants, and the model counts no water
-stress. The reading keeps its range and its mark.
+stress. A shrimp with a pH limit must also have had a pH within it, and none that
+stresses it, in the last 24 hours. Otherwise the water is wrong for it, plants or
+not, and the page asks to check the readings. For Neocaridina, on which the model
+gives pH no effect, the page says at night that the KH of the water holds pH up.
+The reading keeps its range and its mark.
 
 The tank holds 41 L under 1,800 cm² of open surface, with 10.8 g of plants, 10 h
 of light, a filter, no air stone and no added CO₂. One day of its inorganic
@@ -138,9 +156,25 @@ is said to hold pH at about 6.0–6.5 by ion exchange ([Dennerle][dennerle]). Th
 | Total ammonia, day 90, mg N/L | 0.6–0.8 | 0.04 |
 
 Aged soil holds nothing to give back, so the other starting tanks are the same to
-the last digit. Neocaridina added on day 28 to Medium Planted on **fresh** soil
-number 59 / 25 / 67 on day 180 instead of 48 / 28 / 20. A bee tank saved before
-this change keeps its small store and can still fall to pH 5.5.
+the last digit.
+
+Neocaridina in Medium Planted on **fresh** soil do change:
+
+| Fresh soil, seeds 42 / 7 / 1001 | Before | After |
+|---|---:|---:|
+| Added on day 28, shrimp on day 180 | 48 / 28 / 20 | 59 / 25 / 67 |
+| Added on day 0, shrimp on day 180 | 6 / 0 / 0 | 7 / 0 / 0 |
+| Daily mean pH between water changes | 5.5 | 6.2 |
+| Rise of the daily mean at a 25% change | 1.2 | 0.6 |
+| Total ammonia, day 90, mg N/L | 0.17–0.20 | 0.03 |
+
+The water no longer falls to pH 5.5 between changes, so each change of KH 4 water
+moves pH half as far, which spares the shrimp, and nitrification keeps up with
+the ammonia. Seed 7 loses three shrimp, within what chance does to one seed.
+
+A bee tank saved before this change holds only the few cations it had taken up.
+It spends them in two weeks and then rests at pH 5.53, as it did before
+(tanksim-uddu).
 
 ## Unknown shrimp in a save
 

@@ -1,14 +1,16 @@
 //! Readings, their usual ranges and the one-line verdict, as the page shows them.
 
 use serde_json::{json, Value};
-use tank_core::{EventSeverity, SimEvent, TankSnapshot, TankState};
+use tank_core::{
+    systems::shrimp::water_mismatch, EventSeverity, SimEvent, TankSnapshot, TankState,
+};
 
 use crate::{
     app::hour_text,
     compare::{Comparison, Metric, Side, LETTERS},
     history::Reading,
     model::Tank,
-    scene::{Scene, Stress},
+    scene::{Scene, Stress, UNSUITABLE_WATER},
 };
 
 /// A scale for one reading and the part of it that suits the shrimp in the tank.
@@ -496,30 +498,58 @@ pub(crate) fn vitals(tank: &Tank, scene: &Scene) -> Value {
 /// Plants that cover less of the bed than this do not explain a high pH.
 const PLANTED: f32 = 0.05;
 
-/// The water readings to check, and whether pH is high only because of the plants.
-/// Lit plants without added CO₂ hold pH up at a normal KH. Shrimp bear it unless
-/// the model counts it as stress, so pH is then left out of the list.
-fn outside(tank: &Tank, scene: &Scene) -> (Vec<&'static str>, bool) {
-    let view = tank.snapshot();
+/// What to say of a pH that is high only because lit plants take up CO₂.
+const BY_DAY: [&str; 2] = [
+    "Plants are raising the pH.",
+    "This is normal by day, and pH falls at night. No action is needed.",
+];
+const AFTER_DARK: [&str; 2] = [
+    "Plants raised the pH by day.",
+    "It falls at night. No action is needed.",
+];
+/// For shrimp on which the model gives pH no effect, when the KH alone holds it high.
+const HELD_BY_KH: [&str; 2] = [
+    "pH is above the usual range.",
+    "Plants raise it by day, and the KH of this water holds it up at night. \
+     These shrimp bear it. No action is needed.",
+];
+
+/// The water readings to check. When pH is the only one, it is high and that is
+/// normal for this tank, what to say of it instead. A shrimp with a pH limit must
+/// have had a pH within it, and none that stresses it, in the last 24 hours.
+fn outside(tank: &Tank, scene: &Scene) -> (Vec<&'static str>, Option<[&'static str; 2]>) {
+    let (state, view) = (tank.state(), tank.snapshot());
     let outside: Vec<&str> = WATER
         .iter()
         .filter(|row| {
             let value = (row.value)(view);
             row.band.zip(value).is_some_and(|((band, causes), value)| {
-                grade(value, &band(tank.state(), view), causes, &scene.stress) != "ok"
+                grade(value, &band(state, view), causes, &scene.stress) != "ok"
             })
         })
         .map(|row| row.label)
         .collect();
-    let plants_raise_ph = outside == [PH.label]
+    let top = ph(state, view).good[1];
+    let raised = outside == [PH.label]
         && !scene.stress.contains(&Stress::Water)
-        && view.ph > ph(tank.state(), view).good[1]
+        && view.ph > top
         && scene.has_day
         && scene.plants.iter().map(|plant| plant.size).sum::<f32>() >= PLANTED;
-    if plants_raise_ph {
-        return (Vec::new(), true);
+    let mismatch = |ph| water_mismatch(ph, view.kh_d, &state.shrimp_params);
+    let no_limit = mismatch(view.ph) == 0.0;
+    let comes_back = || {
+        tank.day_ph().any(|ph| ph <= top)
+            && tank.day_ph().all(|ph| mismatch(ph) <= UNSUITABLE_WATER)
+    };
+    if !raised || !(no_limit || comes_back()) {
+        return (outside, None);
     }
-    (outside, false)
+    let said = match (scene.lights_on, no_limit) {
+        (true, _) => BY_DAY,
+        (false, true) => HELD_BY_KH,
+        (false, false) => AFTER_DARK,
+    };
+    (Vec::new(), Some(said))
 }
 
 /// The state of the tank in a few words, then what stands out.
@@ -553,13 +583,13 @@ pub(crate) fn headline(tank: &Tank, scene: &Scene) -> [String; 2] {
     if scene.plants.iter().any(|plant| plant.health < 0.4) {
         return ["Plants are failing.".into(), "Plant health is low.".into()];
     }
-    let (outside, plants_raise_ph) = outside(tank, scene);
+    let (outside, high_ph) = outside(tank, scene);
     let title = if !outside.is_empty() {
         "Check water readings."
     } else if deaths > 0 {
         "Recent shrimp deaths."
-    } else if plants_raise_ph {
-        "Plants are raising the pH."
+    } else if let Some([title, _]) = high_ph {
+        title
     } else {
         "Water readings in range."
     };
@@ -579,8 +609,8 @@ pub(crate) fn headline(tank: &Tank, scene: &Scene) -> [String; 2] {
     if !outside.is_empty() {
         detail.push(format!("Outside the usual range: {}.", list(outside)));
     }
-    if plants_raise_ph {
-        detail.push("This is normal by day, and pH falls at night. No action is needed.".into());
+    if let Some([_, why]) = high_ph {
+        detail.push(why.into());
     }
     [title.into(), detail.join(" ")]
 }
@@ -821,6 +851,46 @@ mod tests {
         assert_eq!(headline(&tank, &scene)[0], "Check water readings.");
         (scene.plants, scene.has_day) = (plants, false);
         assert_eq!(headline(&tank, &scene)[0], "Check water readings.");
+    }
+
+    /// Every headline of the fourth day, with whether the lamp was on.
+    fn fourth_day(scenario: &str, water: &str, species: &str) -> Vec<(bool, [String; 2])> {
+        let mut options = tank_scenarios::startup_defaults_for_scenario(scenario).unwrap();
+        options.shrimp_profile_id = Some(species.into());
+        options.source_water_profile_id = Some(water.into());
+        let mut tank = Tank::start(scenario, SimSeed(42), options).unwrap();
+        (0..96)
+            .map(|_| {
+                tank.step_hour().unwrap();
+                let scene = Scene::new(&tank);
+                (scene.lights_on, headline(&tank, &scene))
+            })
+            .skip(72)
+            .collect()
+    }
+
+    #[test]
+    fn plants_do_not_excuse_a_ph_that_never_comes_back() {
+        // KH 2.5 water holds pH near 7.8 all night, above the 7.5 that this shrimp bears.
+        for (_, [title, detail]) in
+            fourth_day("medium_planted", "soft_acidic", "caridina_cantonensis")
+        {
+            assert!(!detail.contains("No action is needed."), "{title} {detail}");
+        }
+    }
+
+    #[test]
+    fn the_ph_line_does_not_speak_of_day_at_night() {
+        for species in ["neocaridina_davidi", "caridina_cf_babaulti"] {
+            let day = fourth_day("medium_planted", "moderate", species);
+            let said = |lit, title: &str| {
+                day.iter()
+                    .any(|(on, [said, _])| *on == lit && said == title)
+            };
+            assert!(said(true, "Plants are raising the pH."), "{species}");
+            assert!(!said(false, "Plants are raising the pH."), "{species}");
+            assert!(!said(false, "Check water readings."), "{species}");
+        }
     }
 
     #[test]
