@@ -141,7 +141,8 @@ export function buildSubstrate(kind, box, soil, seed, density, swaps) {
     mesh.receiveShadow = true;
     group.add(mesh);
     const swap = new Swap(mesh, shapes, reach);
-    if (look.round) swap.fine = FINE;
+    // Sand is too small to show its edges.
+    if (kind === 'InertGravel') swap.fine = FINE;
     // Grains are too small to matter in reflections, and cast no shadows.
     swap.hide = true;
     swaps.add(swap);
