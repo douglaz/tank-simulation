@@ -10,10 +10,11 @@ guilds and no stone.
 ## Shrimp
 
 All shrimp are *Neocaridina davidi*. They have a toothed rostrum, stalked eyes,
-two pairs of short antennules, one pair of long antennae with a broad scale, two
-pairs of short brush-tipped claws, three pairs of walking legs, five abdominal
-plates that overlap like tiles (the second overlaps both neighbours), five pairs
-of swimmerets, a long sixth segment and a five-bladed tail fan.
+one pair of short antennules with two whips each, one pair of long antennae with
+a broad scale, two pairs of short brush-tipped claws, three pairs of walking
+legs, five abdominal plates that overlap like tiles (the second overlaps both
+neighbours), five pairs of swimmerets, a long sixth segment and a five-bladed
+tail fan.
 
 Females are larger, with a deeper body and a longer, wider second plate; males
 are slimmer. A ripe ovary shows as a yellow or green "saddle" behind the head,

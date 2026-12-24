@@ -274,14 +274,17 @@ export class Water {
     for (const s of [this.bubbles, this.specks, this.jet]) s.material.uniforms.uPx.value = px;
   }
 
-  feed() {
+  // Food reaches the bed in about two seconds, well before it is eaten at 1 hour/s, or
+  // `atOnce` when hours pass too fast to watch it sink.
+  feed(atOnce = false) {
     const { r } = this;
     const { w, d, fill } = this.box;
     const x = r.r(-0.18, 0.3) * w;
     for (let i = 0; i < 12 && this.pellets.length < PELLETS; i++) {
       const p = new V3(x + r.r(-0.09, 0.09) * w, fill - r() * 0.35, r.r(0.12, 0.4) * d);
       p.x = clamp(p.x, 0.2 - w / 2, w / 2 - 0.2);
-      this.pellets.push({ p, speed: r.r(0.42, 0.62), life: 0, turn: r() * 6, rest: false });
+      if (atOnce) p.y = this.ground.floor(p.x, p.z) + 0.018;
+      this.pellets.push({ p, speed: fill * r.r(0.45, 0.65), life: 0, turn: r() * 6, rest: atOnce });
     }
   }
 

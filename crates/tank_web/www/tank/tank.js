@@ -187,8 +187,9 @@ export class TankView {
 
   // Show `scene` from the simulation. `key` names the tank it belongs to: another
   // tank appears at once instead of growing out of this one. `alive` lets things
-  // move; `steady` holds daylight while hours pass too fast to follow.
-  show(scene, { key, alive, steady }) {
+  // move; `steady` holds daylight while hours pass too fast to follow; `reduced`
+  // moves the view at once instead of gliding.
+  show(scene, { key, alive, steady, reduced = false }) {
     const size = [
       scene.size_cm,
       scene.fill_cm,
@@ -202,6 +203,7 @@ export class TankView {
     this.alive = alive;
     this.key = key;
     this.steady = steady;
+    this.reduced = reduced;
     if (size !== this.size) {
       this.size = size;
       this.layoutSeed = scene.layout_seed;
@@ -217,7 +219,7 @@ export class TankView {
     this.herd.sync(scene, still);
     if (this.eye.on && !this.herd.all.includes(this.eye.on)) this.follow(false);
     if (!still && before) {
-      if (scene.fed > before.fed) this.water.feed();
+      if (scene.fed > before.fed) this.water.feed(steady);
     }
     if (still) this.rest();
     this.changed = true;
@@ -506,6 +508,8 @@ export class TankView {
       while (performance.now() - work < GROW_MS)
         if (this.growing.next().done) {
           this.growing = null;
+          // The scene may have moved on meanwhile.
+          this.plant();
           this.changed = true;
           break;
         }
@@ -514,7 +518,7 @@ export class TankView {
     this.changed = false;
     const toward = (from, to, name, rate, close) => {
       const gap = to[name] - from[name];
-      if (abs(gap) < close) from[name] = to[name];
+      if (this.reduced || abs(gap) < close) from[name] = to[name];
       else {
         from[name] += gap * min(1, glide * rate);
         moving = true;
@@ -546,7 +550,7 @@ export class TankView {
       const way = this.wayTo(s, at);
       if (view.near < 0.05) eye.side.copy(way);
       if (at.distanceTo(eye.p) + way.distanceTo(eye.side) > 0.004) moving = true;
-      eye.side.lerp(way, quick * 0.5);
+      eye.side.lerp(way, this.reduced ? 1 : quick * 0.5);
       eye.p.lerp(at, quick);
     }
     // Before drawing: a new size clears the canvas.

@@ -513,10 +513,10 @@ export function start(Bridge, drawing, report) {
     const stopped = stage === 'compare' && view.sides[side].stopped !== null;
     const alive = !reduced && (stage === 'setup' || (running && !stopped));
     const steady = playing && !stopped && speed >= STEADY_HOURS;
-    const now = JSON.stringify([key, alive, steady, scene]);
+    const now = JSON.stringify([key, alive, steady, reduced, scene]);
     if (now === drawnKey) return;
     drawnKey = now;
-    tank.show(scene, { key, alive, steady });
+    tank.show(scene, { key, alive, steady, reduced });
   }
 
   let fitted = '';

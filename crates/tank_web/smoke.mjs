@@ -283,14 +283,14 @@ const journeys = {
     await page.drawn();
     await page.tap('Size, water and equipment');
     await page.type('Seed', '77');
-    const first = await page.snapshot();
+    let last = (await page.snapshot()).size;
     // The smallest and the largest tank that the options allow.
     for (const end of ['0', 'e.options.length - 1']) {
       await page.run(`for (const e of all('#setup select')) { e.selectedIndex = ${end};
         e.dispatchEvent(new Event('change', { bubbles: true })); }`);
-      await page.until('T.tank && !T.asked || T.view.running === false', 'the preview');
+      await page.until(`!T.tank.fresh && T.tank.snapshot.size.join() !== '${last}'`, 'the preview');
       const { size, plants } = await page.snapshot();
-      assert.notDeepEqual(size, first.size);
+      last = size;
       assert(Object.values(plants).every(Number.isFinite));
       assert((await page.colours()) > 40, `a ${size} tank is not blank`);
     }
@@ -324,7 +324,6 @@ const journeys = {
     await page.until('window.tankPage?.view.stage === "setup"', 'the reload');
     await page.drawn();
     assert.equal((await page.snapshot()).variety, 'dream');
-    return page;
   },
 
   // One tank from the first screen through every kind of care.
@@ -373,6 +372,11 @@ const journeys = {
     assert(cared.food > 0, 'the food is drawn');
     assert.equal(await page.get('T.tank.water.pour'), 1, 'the water change is drawn while paused');
     await page.step('+1 day', 24);
+    // A scene that arrives while leaves are still growing towards the last one is drawn too.
+    await page.run(`const { scene } = T.view;
+      for (const size of [0.9, 0.5]) T.tank.show({ ...scene, plants: scene.plants.map((p) => ({ ...p, size })) },
+        { key: T.tank.key, alive: false }); T.act({ do: 'dismiss' }); T.tank.changed = true;`);
+    await page.until('T.tank.growing === null && T.tank.grown.stems.share === 0.5', 'the latest plants');
 
     // Every action of the form; the engine's texts name them.
     await page.tap('Details');
@@ -421,7 +425,6 @@ const journeys = {
     await page.until("$('#message').dataset.ok === 'false'", 'a broken save to be refused');
     assert.equal(await page.hour(), then, 'a refused save changes nothing');
     await page.tap('Dismiss message');
-    return page;
   },
 
   // Two tanks with different care, on a phone held sideways.
@@ -490,7 +493,6 @@ const journeys = {
     await page.tap('B', '#pair');
     assert.equal(await page.get("$('#say span').textContent"), '<sample>');
     assert.equal(await page.get("!!document.querySelector('#say sample')"), false);
-    return page;
   },
 
   // With reduced motion the picture changes only when the tank does.
@@ -509,6 +511,11 @@ const journeys = {
     await page.step('+1 day', 24);
     await page.until('!T.asked', 'the page to rest again');
     assert.notEqual(await page.shot(), picture);
+    const drawn = await page.get('T.frames');
+    await page.run("$('#tank').focus()");
+    await page.key('ArrowRight');
+    await page.until('T.tank.view.yaw !== 0 && !T.asked', 'the view to turn');
+    assert((await page.get('T.frames')) - drawn <= 3, 'the view turns without gliding');
     await page.fits('tank');
     await page.tap('Menu');
     await page.fits('menu');
@@ -518,7 +525,6 @@ const journeys = {
       await page.hour(),
       await page.get("+$('#date').textContent.slice(4) * 24 + parseInt($('#time').textContent)"),
     );
-    return page;
   },
 
   // The keyboard alone starts a tank, looks around and closes the sheet.
@@ -549,7 +555,6 @@ const journeys = {
     await page.key('ArrowRight');
     await page.until('Math.abs(T.tank.view.yaw) > 0.01', 'the arrow keys to turn the tank');
     assert.match(await page.get("$('#describe').textContent"), /Day 0/);
-    return page;
   },
 
   // What the page says when something is missing or fails.
@@ -580,6 +585,7 @@ const journeys = {
       flat.errors.every((text) => /WebGL context/.test(text)),
       flat.errors.join(),
     );
+    flat.errors.length = 0;
 
     const lost = await open({ size: '1100x700' });
     await lost.drawn();
@@ -605,7 +611,6 @@ const journeys = {
       /slow/,
     );
     await waiting.until("$('#startup').hidden", 'a slow start to end');
-    return waiting;
   },
 };
 
@@ -632,11 +637,11 @@ async function worker() {
     const browser = await openBrowser(name);
     const pages = [];
     try {
-      const page = await journeys[name](async (options) => {
+      await journeys[name](async (options) => {
         pages.push(await openPage(browser, options));
         return pages.at(-1);
       });
-      assert.deepEqual(page.errors, [], 'console errors');
+      for (const page of pages) assert.deepEqual(page.errors, [], 'console errors');
       console.log(`ok   ${name} ${((Date.now() - started) / 1000).toFixed(1)} s`);
     } catch (error) {
       failed++;
