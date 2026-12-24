@@ -92,5 +92,15 @@ of sight are skipped, and the nearest cells use rounder grains. With both
 versions drawn in turn in one page, a close-up of the Harlequin takes 3.9% more
 time and the whole tank 1.4% more. The limit was 5%.
 
+## Still open
+
+Two corrections are worked out and wait for a decision, because each moves
+survival numbers that M18 set down:
+
+- **Food by size** (tanksim-3x5p). Demand by mass to the power 0.72 leaves
+  Neocaridina unchanged, but two rows of the care table no longer hold.
+- **The bee tank's soil** (tanksim-fwu5). Exchange in both ways and a resting pH
+  of 6.25 end the tiger's warning, and Neocaridina on fresh soil change in number.
+
 [red-nose-guide]: https://fishi-pedia.com/crustacea/caridina-gracilirostris
 [ph-drift]: https://doi.org/10.3389/fpls.2013.00140
