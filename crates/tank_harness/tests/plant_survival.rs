@@ -61,13 +61,11 @@ fn measure(
             params.insert("plant_health_recovery_per_day".into(), 0.03.into());
             params.insert("plant_health_decline_per_day".into(), 0.08.into());
             *run.engine_mut() = SaveFile::load_engine_value(save)?;
-            assert_eq!(
-                run.engine()
-                    .full_state()
-                    .process_params
-                    .plant_health_response_per_day,
-                0.03
-            );
+            let loaded = run.engine().full_state();
+            assert_eq!(loaded.process_params.plant_health_response_per_day, 0.03);
+            for plant in &loaded.plant_guilds {
+                assert_eq!(plant.health_index, f64::from(health));
+            }
         }
         Care::Routine | Care::Unattended => {}
     }

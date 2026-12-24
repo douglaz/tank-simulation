@@ -1,9 +1,9 @@
 use std::collections::BTreeMap;
 use tank_core::systems::chemistry::solve_carbonate_equilibrium;
 use tank_core::{
-    compute_habitat_registry, Engine, HabitatKind, MicrobeState, PlayerAction, ProcessParams,
-    SaveFile, SimError, SimSeed, SimulationEngine, SourceWaterProfile, TankState, APP_VERSION,
-    SCHEMA_VERSION,
+    compute_habitat_registry, Engine, HabitatKind, MicrobeState, PlantGuild, PlayerAction,
+    ProcessParams, SaveFile, SimError, SimSeed, SimulationEngine, SourceWaterProfile, TankState,
+    APP_VERSION, SCHEMA_VERSION,
 };
 
 // Loader fixtures can contain data the public exporter refuses to write.
@@ -1118,6 +1118,18 @@ fn resume_schema_19_with_pending_aeration() -> Result<(), SimError> {
         guild["health_index"] = 0.0.into();
     }
     let mut engine = SaveFile::load_engine_value(stored)?;
+    let plants = |engine: &Engine| -> Vec<_> {
+        let guilds = &engine.full_state().plant_guilds;
+        guilds.iter().map(|p| (p.guild, p.health_index)).collect()
+    };
+    let loaded = plants(&engine);
+    assert_eq!(
+        loaded,
+        [
+            (PlantGuild::FastStem, 0.0),
+            (PlantGuild::RootFeedingRosette, 0.0)
+        ]
+    );
     assert_eq!(engine.full_state().environment.hour_of_day, 13);
     assert_eq!(
         engine.queued_actions(),
@@ -1133,12 +1145,11 @@ fn resume_schema_19_with_pending_aeration() -> Result<(), SimError> {
     assert_eq!(state.hardware.aeration.intensity, 0.75);
     assert!(engine.queued_actions().is_empty());
     engine.step_hours(23)?;
-    for plant in &engine.full_state().plant_guilds {
-        assert!(
-            plant.health_index > 0.0,
-            "{:?} did not recover",
-            plant.guild
-        );
+    let recovered = plants(&engine);
+    assert_eq!(recovered.len(), loaded.len());
+    for ((guild, health), (before, _)) in recovered.into_iter().zip(loaded) {
+        assert_eq!(guild, before);
+        assert!(health > 0.0, "{guild:?} did not recover");
     }
     Ok(())
 }

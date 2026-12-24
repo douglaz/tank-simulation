@@ -665,8 +665,10 @@ mod tests {
         engine.step_hours(11)?;
         engine.apply_action(PlayerAction::ChangePhotoperiod { hours: 0.0 })?;
         engine.step_hours(2)?;
+        assert_eq!(engine.full_state().hardware.light.photoperiod_hours, 0.0);
         engine.apply_action(PlayerAction::ChangePhotoperiod { hours: 24.0 })?;
         engine.step_hours(11)?;
+        assert_eq!(engine.full_state().hardware.light.photoperiod_hours, 24.0);
 
         let charged = engine
             .budget_ledger()
