@@ -100,10 +100,10 @@ mod tests {
             .as_array()
             .unwrap()
             .iter()
-            .any(|reason| { reason.as_str().unwrap().contains("that Crystal Red needs") }));
+            .any(|reason| { reason.as_str().unwrap().contains("that suits Bee shrimp") }));
         request(&router, "/scenarios/load", Some(setup), StatusCode::OK).await;
         let biology = request(&router, "/snapshot/biology", None, StatusCode::OK).await;
-        assert_eq!(biology["shrimp_species_name"], "Crystal Red");
+        assert_eq!(biology["shrimp_species_name"], "Bee shrimp");
     }
 
     #[tokio::test]

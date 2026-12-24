@@ -1,15 +1,31 @@
 // Names, marks and measures of everything the tank can hold, for the page and the drawing.
 // docs/SPECIES.md gives the source of each mark.
 
+// `id` is the engine's species, whose biology the drawing stands for, and `group` its shelf in the picker.
 // Adult length in cm from rostrum tip to tail fan, and a clutch: [eggs drawn, length and width of one in mm].
 // `body` is measured in carapace lengths: rostrum, antennular stalk (`stalk`) and sixth segment (`six`).
 // Teeth stand above (`teeth`) and below (`under`), none on the last `bare` share. The rostrum tip lies
 // `rise` rostrum lengths above its root, and its middle sags by `dip`. `deep`, `wide`, `limb` and `blade`
 // scale the body, its limbs and the height of the rostrum; `hump` lifts the third plate; `eye` is a radius.
 const lake = { deep: 0.88, wide: 0.86, limb: 0.82, eye: 0.0205, blade: 0.7, hump: 0.012 };
+export const GROUPS = {
+  neo: 'Neocaridina',
+  bee: 'Bee and Taiwan bee',
+  tiger: 'Tiger and crosses',
+  stream: 'Stream species',
+  lake: 'Sulawesi lakes',
+  other: 'Amano and others',
+};
 export const SPECIES = {
-  neo: { latin: 'Neocaridina davidi', female: [2.8, 3.3], male: [2.2, 2.6], eggs: [34, 0.953, 0.7015] },
+  neo: {
+    id: 'neocaridina_davidi', group: 'neo',
+    latin: 'Neocaridina davidi',
+    female: [2.8, 3.3],
+    male: [2.2, 2.6],
+    eggs: [34, 0.953, 0.7015],
+  },
   bee: {
+    id: 'caridina_logemanni', group: 'bee',
     latin: 'Caridina logemanni',
     female: [2.4, 2.8],
     male: [1.9, 2.2],
@@ -17,6 +33,7 @@ export const SPECIES = {
     body: { rostrum: 0.37, rise: -0.2, teeth: 14, under: 3, stalk: 0.53, six: 0.47 },
   },
   tiger: {
+    id: 'caridina_mariae', group: 'tiger',
     latin: 'Caridina mariae',
     female: [2.6, 3.1],
     male: [2, 2.4],
@@ -24,6 +41,7 @@ export const SPECIES = {
     body: { rostrum: 0.36, rise: -0.2, teeth: 13, under: 2, stalk: 0.57, six: 0.48, deep: 0.97, wide: 0.95 },
   },
   hybrid: {
+    id: 'caridina_logemanni', group: 'tiger',
     latin: 'Caridina logemanni × C. mariae',
     female: [2.4, 2.9],
     male: [1.9, 2.3],
@@ -31,6 +49,7 @@ export const SPECIES = {
     body: { rostrum: 0.37, rise: -0.2, teeth: 13, under: 2, stalk: 0.55, six: 0.48 },
   },
   conghuensis: {
+    id: 'caridina_conghuensis', group: 'stream',
     latin: 'Caridina conghuensis',
     female: [1.6, 1.85],
     male: [1.3, 1.6],
@@ -38,6 +57,7 @@ export const SPECIES = {
     body: { rostrum: 0.42, rise: 0.06, dip: 0.05, teeth: 12, under: 3, stalk: 0.53, six: 0.48 },
   },
   trifasciata: {
+    id: 'caridina_trifasciata', group: 'stream',
     latin: 'Caridina trifasciata',
     female: [1.8, 2],
     male: [1.4, 1.7],
@@ -45,6 +65,7 @@ export const SPECIES = {
     body: { rostrum: 0.34, rise: -0.05, teeth: 12, under: 2, stalk: 0.55, six: 0.44, deep: 0.95 },
   },
   venusta: {
+    id: 'caridina_venusta', group: 'stream',
     latin: 'Caridina venusta',
     female: [2, 2.4],
     male: [1.5, 1.8],
@@ -52,6 +73,7 @@ export const SPECIES = {
     body: { rostrum: 0.17, rise: -0.25, teeth: 0, stalk: 0.52, six: 0.46, deep: 0.95 },
   },
   serrata: {
+    id: 'caridina_serrata', group: 'stream',
     latin: 'Caridina serrata',
     female: [2.2, 2.6],
     male: [1.8, 2.1],
@@ -59,6 +81,7 @@ export const SPECIES = {
     body: { rostrum: 0.32, rise: -0.15, teeth: 13, under: 2, stalk: 0.52, six: 0.47, deep: 0.95 },
   },
   cantonensis: {
+    id: 'caridina_cantonensis', group: 'stream',
     latin: 'Caridina cantonensis',
     female: [2.3, 3],
     male: [1.8, 2.2],
@@ -66,13 +89,15 @@ export const SPECIES = {
     body: { rostrum: 0.36, rise: -0.18, teeth: 14, under: 4, stalk: 0.52, six: 0.47 },
   },
   raccoon: {
-    latin: 'Caridina sp. (Vietnam)',
+    id: 'caridina_sp_raccoon_tiger', group: 'stream',
+    latin: 'Caridina sp. Raccoon Tiger',
     female: [2.3, 2.7],
     male: [1.8, 2.1],
     eggs: [24, 1.1, 0.7],
     body: { rostrum: 0.34, rise: -0.18, teeth: 13, under: 2, stalk: 0.53, six: 0.47 },
   },
   rubropunctata: {
+    id: 'caridina_rubropunctata', group: 'stream',
     latin: 'Caridina rubropunctata',
     female: [2.3, 2.8],
     male: [1.8, 2.2],
@@ -80,6 +105,7 @@ export const SPECIES = {
     body: { rostrum: 0.35, rise: -0.15, teeth: 13, under: 2, stalk: 0.53, six: 0.47 },
   },
   haivanensis: {
+    id: 'caridina_haivanensis', group: 'stream',
     latin: 'Caridina haivanensis',
     female: [3, 3.5],
     male: [2.3, 2.7],
@@ -87,6 +113,7 @@ export const SPECIES = {
     body: { rostrum: 0.2, rise: -0.2, teeth: 2, under: 1, stalk: 0.54, six: 0.47 },
   },
   dennerli: {
+    id: 'caridina_dennerli', group: 'lake',
     latin: 'Caridina dennerli',
     female: [1.35, 1.65],
     male: [1, 1.25],
@@ -94,6 +121,7 @@ export const SPECIES = {
     body: { ...lake, rostrum: 1.1, rise: 0.02, dip: 0.07, teeth: 19, under: 8, bare: 0.12, stalk: 1.15, six: 0.6 },
   },
   striata: {
+    id: 'caridina_striata', group: 'lake',
     latin: 'Caridina striata',
     female: [1.5, 1.8],
     male: [1.05, 1.4],
@@ -101,6 +129,7 @@ export const SPECIES = {
     body: { ...lake, rostrum: 1.1, rise: 0.12, dip: 0.07, teeth: 15, under: 7, bare: 0.25, stalk: 1.05, six: 0.6 },
   },
   woltereckae: {
+    id: 'caridina_woltereckae', group: 'lake',
     latin: 'Caridina woltereckae',
     female: [1.5, 1.9],
     male: [1.2, 1.4],
@@ -108,6 +137,7 @@ export const SPECIES = {
     body: { ...lake, rostrum: 1.3, rise: 0.1, dip: 0.06, teeth: 19, under: 7, bare: 0.2, stalk: 0.95, six: 0.6 },
   },
   spongicola: {
+    id: 'caridina_spongicola', group: 'lake',
     latin: 'Caridina spongicola',
     female: [1.1, 1.35],
     male: [0.9, 1.05],
@@ -115,6 +145,7 @@ export const SPECIES = {
     body: { ...lake, rostrum: 1.2, rise: 0.06, dip: 0.06, teeth: 20, under: 6, bare: 0.15, stalk: 1, six: 0.6, eye: 0.022 },
   },
   glaubrechti: {
+    id: 'caridina_glaubrechti', group: 'lake',
     latin: 'Caridina glaubrechti',
     female: [1.4, 1.6],
     male: [1.1, 1.3],
@@ -122,6 +153,7 @@ export const SPECIES = {
     body: { ...lake, rostrum: 1.1, rise: 0.08, dip: 0.06, teeth: 15, under: 8, bare: 0.2, stalk: 1, six: 0.7, deep: 0.92 },
   },
   ensifera: {
+    id: 'caridina_ensifera', group: 'lake',
     latin: 'Caridina ensifera',
     female: [2.7, 3.2],
     male: [2.1, 2.6],
@@ -129,6 +161,7 @@ export const SPECIES = {
     body: { ...lake, rostrum: 2, rise: 0.2, dip: 0.06, teeth: 12, under: 23, bare: 0.62, stalk: 0.95, six: 0.9, blade: 0.5, deep: 0.8 },
   },
   caerulea: {
+    id: 'caridina_caerulea', group: 'lake',
     latin: 'Caridina caerulea',
     female: [2.25, 2.75],
     male: [1.8, 2.1],
@@ -136,6 +169,7 @@ export const SPECIES = {
     body: { ...lake, rostrum: 2.2, rise: 0.16, dip: 0.05, teeth: 16, under: 34, bare: 0.5, stalk: 1, six: 0.7, blade: 0.5, deep: 0.82 },
   },
   spinata: {
+    id: 'caridina_spinata', group: 'lake',
     latin: 'Caridina spinata',
     female: [2.05, 2.45],
     male: [1.5, 1.85],
@@ -143,6 +177,7 @@ export const SPECIES = {
     body: { ...lake, rostrum: 1.2, rise: 0.1, dip: 0.06, teeth: 17, under: 9, bare: 0.2, stalk: 0.95, six: 0.6, deep: 0.92, wide: 0.92 },
   },
   loehae: {
+    id: 'caridina_loehae', group: 'lake',
     latin: 'Caridina loehae',
     female: [1.15, 1.3],
     male: [1, 1.1],
@@ -150,6 +185,7 @@ export const SPECIES = {
     body: { ...lake, rostrum: 0.8, rise: -0.04, dip: 0.02, teeth: 17, under: 4, stalk: 0.95, six: 0.7, eye: 0.022 },
   },
   holthuisi: {
+    id: 'caridina_holthuisi', group: 'lake',
     latin: 'Caridina holthuisi',
     female: [1.35, 1.65],
     male: [1.05, 1.3],
@@ -157,6 +193,7 @@ export const SPECIES = {
     body: { ...lake, rostrum: 0.9, rise: -0.05, teeth: 20, under: 5, stalk: 0.9, six: 0.6, blade: 0.95, deep: 0.94 },
   },
   profundicola: {
+    id: 'caridina_profundicola', group: 'lake',
     latin: 'Caridina profundicola',
     female: [2.35, 2.9],
     male: [1.6, 2.1],
@@ -164,6 +201,7 @@ export const SPECIES = {
     body: { ...lake, rostrum: 1.9, rise: 0.14, dip: 0.05, teeth: 19, under: 20, bare: 0.3, stalk: 0.95, six: 0.8, blade: 0.6, deep: 0.82 },
   },
   multidentata: {
+    id: 'caridina_multidentata', group: 'other',
     latin: 'Caridina multidentata',
     female: [5, 6],
     male: [4, 4.5],
@@ -171,6 +209,7 @@ export const SPECIES = {
     body: { rostrum: 0.62, rise: -0.1, dip: 0.03, teeth: 22, under: 9, stalk: 0.6, six: 0.6, hump: 0.012, limb: 0.92, eye: 0.0165 },
   },
   gracilirostris: {
+    id: 'caridina_gracilirostris', group: 'other',
     latin: 'Caridina gracilirostris',
     female: [3.4, 4],
     male: [2.8, 3.3],
@@ -178,6 +217,7 @@ export const SPECIES = {
     body: { ...lake, rostrum: 1.7, rise: 0.36, dip: 0.09, teeth: 8, under: 24, bare: 0.45, stalk: 0.8, six: 0.9, hump: 0.045, deep: 0.78, limb: 0.75, eye: 0.0185, blade: 0.65 },
   },
   babaulti: {
+    id: 'caridina_cf_babaulti', group: 'other',
     latin: 'Caridina cf. babaulti',
     female: [2.7, 3.3],
     male: [2, 2.5],
@@ -185,6 +225,7 @@ export const SPECIES = {
     body: { rostrum: 0.55, rise: 0, dip: 0.03, teeth: 19, under: 5, stalk: 0.7, six: 0.62, deep: 0.94, wide: 0.92 },
   },
   serratirostris: {
+    id: 'caridina_cf_serratirostris', group: 'other',
     latin: 'Caridina cf. serratirostris',
     female: [2.6, 3],
     male: [2, 2.5],
@@ -192,6 +233,7 @@ export const SPECIES = {
     body: { rostrum: 0.48, rise: -0.18, teeth: 24, under: 4, stalk: 0.5, six: 0.5, hump: 0.012, deep: 0.92, wide: 0.92, limb: 0.88 },
   },
   typus: {
+    id: 'caridina_typus', group: 'other',
     latin: 'Caridina typus',
     female: [2.5, 3.2],
     male: [1.9, 2.3],
@@ -199,6 +241,7 @@ export const SPECIES = {
     body: { rostrum: 0.45, rise: -0.12, teeth: 0, under: 3, stalk: 0.62, six: 0.55 },
   },
   parvidentata: {
+    id: 'caridina_parvidentata', group: 'other',
     latin: 'Caridina parvidentata',
     female: [1.4, 1.7],
     male: [1.1, 1.3],
@@ -206,6 +249,7 @@ export const SPECIES = {
     body: { rostrum: 0.25, rise: -0.1, teeth: 2, stalk: 0.6, six: 0.55, deep: 0.88, wide: 0.88, limb: 0.88 },
   },
   thambipillai: {
+    id: 'caridina_thambipillai', group: 'other',
     latin: 'Caridina thambipillai',
     female: [3.4, 4],
     male: [2.8, 3.2],

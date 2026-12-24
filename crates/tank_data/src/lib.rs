@@ -127,12 +127,12 @@ pub fn load_shrimp_with_diagnostics(id: &str) -> Result<(ShrimpPreset, Vec<Strin
     ] {
         profile.insert(field.into(), toml::Value::String(value.into()));
     }
-    if let Some(adult) = species.adult_mass_g {
-        profile.insert("adult_mass_g".into(), toml::Value::Float(adult));
-        profile.insert(
-            "sub_adult_mass_g".into(),
-            toml::Value::Float(adult * 2.0 / 3.0),
-        );
+    let adult = mass_from_length_g(species.length_cm);
+    for (field, mass) in [
+        ("adult_mass_g", adult),
+        ("sub_adult_mass_g", adult * 2.0 / 3.0),
+    ] {
+        profile.insert(field.into(), toml::Value::Float(mass));
     }
     let preset: ShrimpPreset =
         toml::Value::Table(profile)
@@ -199,15 +199,33 @@ struct CaridinaSpecies {
     name: &'static str,
     latin: &'static str,
     profile: &'static str,
-    adult_mass_g: Option<f64>,
+    /// Mean adult length of both sexes from rostrum tip to tail fan. docs/SPECIES.md gives the sources.
+    length_cm: f64,
+}
+
+/// Neocaridina's mean adult length and wet mass anchor every other species' mass.
+const REFERENCE_LENGTH_CM: f64 = 2.725;
+const REFERENCE_MASS_G: f64 = 0.12;
+
+/// Wet mass of an adult shrimp, which grows with the cube of its length.
+fn mass_from_length_g(length_cm: f64) -> f64 {
+    REFERENCE_MASS_G * (length_cm / REFERENCE_LENGTH_CM).powi(3)
+}
+
+/// Mean adult length of a species, for telling its size to a person.
+pub fn shrimp_length_cm(id: &str) -> Option<f64> {
+    if id == "neocaridina_davidi" {
+        return Some(REFERENCE_LENGTH_CM);
+    }
+    let species = CARIDINA.iter().find(|species| species.id == id)?;
+    Some(species.length_cm)
 }
 
 macro_rules! caridina_catalog {
-    ($(($id:literal, $name:literal, $latin:literal, $profile:literal $(, $mass:literal)?)),+ $(,)?) => {
+    ($(($id:literal, $name:literal, $latin:literal, $profile:literal, $length:literal)),+ $(,)?) => {
         const CARIDINA: &[CaridinaSpecies] = &[
             $(CaridinaSpecies {
-                id: $id, name: $name, latin: $latin, profile: $profile,
-                adult_mass_g: caridina_catalog!(@mass $($mass)?),
+                id: $id, name: $name, latin: $latin, profile: $profile, length_cm: $length,
             }),+
         ];
 
@@ -215,40 +233,39 @@ macro_rules! caridina_catalog {
             &["neocaridina_davidi", $($id),+]
         }
     };
-    (@mass $mass:literal) => { Some($mass) };
-    (@mass) => { None };
 }
 
 static CARIDINA_PROFILES: std::sync::OnceLock<toml::Table> = std::sync::OnceLock::new();
 
 caridina_catalog! {
-    ("caridina_logemanni", "Crystal Red", "Caridina logemanni", "bee"),
-    ("caridina_mariae", "Tiger", "Caridina mariae", "tiger"),
-    ("caridina_conghuensis", "Conghua Bee", "Caridina conghuensis", "bee"),
-    ("caridina_trifasciata", "Three-striped Shrimp", "Caridina trifasciata", "stream"),
-    ("caridina_venusta", "Shadow Bee", "Caridina venusta", "bee"),
-    ("caridina_serrata", "Hong Kong Bee", "Caridina serrata", "stream"),
-    ("caridina_cantonensis", "Canton Shrimp", "Caridina cantonensis", "stream"),
-    ("caridina_breviata", "Bumblebee", "Caridina breviata", "stream"),
-    ("caridina_sp_raccoon_tiger", "Raccoon Tiger", "Caridina sp. Raccoon Tiger", "stream"),
-    ("caridina_dennerli", "Cardinal Shrimp", "Caridina dennerli", "lake"),
-    ("caridina_striata", "Red Line Shrimp", "Caridina striata", "lake"),
-    ("caridina_woltereckae", "Harlequin", "Caridina woltereckae", "lake", 0.065),
-    ("caridina_spongicola", "Sponge Shrimp", "Caridina spongicola", "lake", 0.020),
-    ("caridina_glaubrechti", "Red Orchid", "Caridina glaubrechti", "lake"),
-    ("caridina_ensifera", "Red Tail Shrimp", "Caridina ensifera", "lake", 0.15),
-    ("caridina_spinata", "Yellow Nose", "Caridina spinata", "lake", 0.17),
-    ("caridina_loehae", "Orange Delight", "Caridina loehae", "lake", 0.065),
-    ("caridina_holthuisi", "Gold-speckled Shrimp", "Caridina holthuisi", "lake"),
-    ("caridina_profundicola", "Sun Stripe", "Caridina profundicola", "lake"),
-    ("caridina_caerulea", "Blue Leg Poso", "Caridina caerulea", "lake", 0.14),
-    ("caridina_multidentata", "Amano", "Caridina multidentata", "amano"),
-    ("caridina_gracilirostris", "Red Nose", "Caridina gracilirostris", "red_nose"),
-    ("caridina_cf_babaulti", "Green Babaulti", "Caridina cf. babaulti", "green"),
-    ("caridina_cf_serratirostris", "Ninja", "Caridina cf. serratirostris", "ninja"),
-    ("caridina_typus", "Rainbow Amano", "Caridina typus", "typus"),
-    ("caridina_pareparensis_parvidentata", "Malawa", "Caridina pareparensis parvidentata", "green"),
-    ("caridina_cf_simoni", "Sri Lanka Dwarf Shrimp", "Caridina cf. simoni", "green"),
+    ("caridina_logemanni", "Bee shrimp", "Caridina logemanni", "bee", 2.325),
+    ("caridina_mariae", "Tiger shrimp", "Caridina mariae", "tiger", 2.525),
+    ("caridina_conghuensis", "Conghuensis", "Caridina conghuensis", "bee", 1.5875),
+    ("caridina_trifasciata", "Trifasciata", "Caridina trifasciata", "stream", 1.725),
+    ("caridina_venusta", "Bumblebee", "Caridina venusta", "bee", 1.925),
+    ("caridina_serrata", "Dalmatian", "Caridina serrata", "stream", 2.175),
+    ("caridina_cantonensis", "Cantonensis", "Caridina cantonensis", "stream", 2.325),
+    ("caridina_sp_raccoon_tiger", "Raccoon Tiger", "Caridina sp. Raccoon Tiger", "stream", 2.225),
+    ("caridina_rubropunctata", "Vietnam Leopard", "Caridina rubropunctata", "leopard", 2.275),
+    ("caridina_haivanensis", "Princess Bee", "Caridina haivanensis", "stream", 2.875),
+    ("caridina_dennerli", "Cardinal", "Caridina dennerli", "lake", 1.3125),
+    ("caridina_striata", "Red Line", "Caridina striata", "lake", 1.4375),
+    ("caridina_woltereckae", "Towuti Harlequin", "Caridina woltereckae", "lake", 1.5),
+    ("caridina_spongicola", "Harlequin", "Caridina spongicola", "lake", 1.1),
+    ("caridina_glaubrechti", "Red Orchid", "Caridina glaubrechti", "lake", 1.35),
+    ("caridina_ensifera", "Ensifera", "Caridina ensifera", "lake", 2.65),
+    ("caridina_spinata", "Goldflake", "Caridina spinata", "lake", 1.9625),
+    ("caridina_loehae", "Loehae", "Caridina loehae", "lake", 1.1375),
+    ("caridina_holthuisi", "Matano Tiger", "Caridina holthuisi", "lake", 1.3375),
+    ("caridina_profundicola", "Profundicola", "Caridina profundicola", "lake", 2.2375),
+    ("caridina_caerulea", "Blue Morph", "Caridina caerulea", "lake", 2.225),
+    ("caridina_multidentata", "Amano", "Caridina multidentata", "amano", 4.875),
+    ("caridina_gracilirostris", "Red Nose", "Caridina gracilirostris", "red_nose", 3.375),
+    ("caridina_cf_babaulti", "Babaulti", "Caridina cf. babaulti", "green", 2.625),
+    ("caridina_cf_serratirostris", "Ninja", "Caridina cf. serratirostris", "ninja", 2.525),
+    ("caridina_typus", "Typus", "Caridina typus", "typus", 2.475),
+    ("caridina_parvidentata", "Malawa", "Caridina parvidentata", "green", 1.375),
+    ("caridina_thambipillai", "Mandarin", "Caridina thambipillai", "mandarin", 3.35),
 }
 
 pub fn process_ids() -> &'static [&'static str] {
