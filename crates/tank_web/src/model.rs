@@ -286,11 +286,13 @@ impl Tank {
     pub fn opening_source(&self) -> &str {
         let usual = preferred_source(self.setup_water.as_deref(), self.sources());
         let state = self.state();
+        // An edited save may hold no source water at all.
         let suits = |id: &&str| {
-            let water =
-                WaterState::from_source_profile_for_volume_l(&state.source_water_catalog[*id], 1.0);
-            let shrimp = &state.shrimp_params;
-            (shrimp.kh_min_d..=shrimp.kh_max_d).contains(&water.kh_d(1.0))
+            state.source_water_catalog.get(*id).is_some_and(|profile| {
+                let water = WaterState::from_source_profile_for_volume_l(profile, 1.0);
+                let shrimp = &state.shrimp_params;
+                (shrimp.kh_min_d..=shrimp.kh_max_d).contains(&water.kh_d(1.0))
+            })
         };
         if self.setup_water.is_some() || suits(&usual) {
             return usual;

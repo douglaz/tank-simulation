@@ -115,6 +115,8 @@ fn a_new_tank_starts_with_its_setup_water_and_a_loaded_one_with_the_default() {
         let catalog = &mut save["state"]["source_water_catalog"];
         catalog.as_object_mut().unwrap().remove("moderate");
         assert_eq!(opens_with(&save), "hard_shrimp", "the first one left");
+        save["state"]["source_water_catalog"] = serde_json::json!({});
+        assert_eq!(opens_with(&save), "", "an edited save without water");
     }
 }
 
