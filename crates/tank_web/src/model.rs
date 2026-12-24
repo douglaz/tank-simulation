@@ -274,11 +274,6 @@ impl Tank {
             .source_water_catalog
             .keys()
             .map(String::as_str)
-            .filter(|id| {
-                self.setup_water.as_deref() == Some(id)
-                    || self.view.shrimp_species_id != "neocaridina_davidi"
-                    || !matches!(*id, "bee_ro" | "sulawesi_mineral")
-            })
     }
 
     /// The source water to select when this tank opens: its setup water, or
@@ -291,7 +286,10 @@ impl Tank {
             state.source_water_catalog.get(*id).is_some_and(|profile| {
                 let water = WaterState::from_source_profile_for_volume_l(profile, 1.0);
                 let shrimp = &state.shrimp_params;
-                (shrimp.kh_min_d..=shrimp.kh_max_d).contains(&water.kh_d(1.0))
+                let [gh, kh] = [water.gh_d(1.0), water.kh_d(1.0)];
+                shrimp
+                    .suitability(shrimp.optimal_temp_min_c, gh, kh, water.ph)
+                    .is_empty()
             })
         };
         if self.setup_water.is_some() || suits(&usual) {

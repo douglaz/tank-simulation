@@ -622,6 +622,9 @@ const journeys = {
       }
       assert.fail(`Tab never reaches ${name}`);
     };
+    await tabTo('Show all');
+    await page.key('Enter');
+    assert.match(await page.get('nameOf(document.activeElement)'), /^Orange Sakura/, 'the first new card');
     await tabTo('Warm room');
     await page.key('Enter');
     await tabTo('Start$');

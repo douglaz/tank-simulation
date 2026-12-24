@@ -126,7 +126,10 @@ fn nitrite(state: &TankState, _: &TankSnapshot) -> Band {
 fn oxygen(state: &TankState, _: &TankSnapshot) -> Band {
     Band {
         scale: [0.0, 12.0],
-        good: [state.shrimp_params.condition_do_reference_mg_l, 12.0],
+        good: [
+            state.shrimp_params.condition_do_reference_mg_l,
+            f64::INFINITY,
+        ],
         severe: NEVER,
     }
 }
@@ -375,9 +378,12 @@ fn difference(a: Option<f64>, b: Option<f64>, decimals: usize) -> String {
 
 /// How a reading stands: in its usual range, outside it, or stressing shrimp now.
 fn grade(value: f64, band: &Band, causes: &[Stress], stress: &[Stress]) -> &'static str {
-    if value >= band.severe || causes.iter().any(|cause| stress.contains(cause)) {
+    let outside = value < band.good[0] || value > band.good[1];
+    // pH and KH share one cause, so only the one outside its range is to blame.
+    let blamed = |cause: &Stress| stress.contains(cause) && (outside || *cause != Stress::Water);
+    if value >= band.severe || causes.iter().any(blamed) {
         "act"
-    } else if value < band.good[0] || value > band.good[1] {
+    } else if outside {
         "watch"
     } else {
         "ok"
@@ -397,9 +403,9 @@ fn cell(row: &Row, tank: &Tank, stress: &[Stress], decimals: usize) -> Value {
         cell["at"] = place(value).into();
         cell["good"] = json!(band.good.map(place));
         let [from, to] = band.good.map(|x| number(Some(x), 1).replace(".0", ""));
-        cell["wanted"] = if band.good[0] <= low {
+        cell["wanted"] = if band.good[0] <= 0.0 {
             format!("up to {to}")
-        } else if band.good[1] >= high {
+        } else if band.good[1].is_infinite() {
             format!("from {from}")
         } else {
             format!("{from}–{to}")
@@ -732,6 +738,15 @@ mod tests {
         assert_eq!(grade(0.25, &band, &causes, &[Stress::Ammonia]), "act");
         assert_eq!(grade(0.1, &band, &causes, &[Stress::Heat]), "ok");
         assert_eq!(grade(3.0, &band, &causes, &[]), "act");
+        // Water stress marks only the reading outside its range.
+        let water = [Stress::Water];
+        let band = Band {
+            good: [3.0, 5.0],
+            scale: [0.0, 12.0],
+            severe: NEVER,
+        };
+        assert_eq!(grade(8.0, &band, &water, &water), "act");
+        assert_eq!(grade(4.0, &band, &water, &water), "ok");
         // Without ammonia nothing is free, and the breeding limit stands.
         (view.tan_mg_n_per_l, view.nh3_mg_n_per_l) = (0.0, 0.0);
         assert_eq!(tan(state, &view).good[1], 1.0);

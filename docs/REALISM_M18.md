@@ -29,8 +29,8 @@ consistent with Sulawesi remineralization practice. [Bee shrimp description][bee
 | Red Nose | 23–28 | 4–14 / 0–8 | 6.5–8.2 | .000012 | 28 / 350 | Laboratory larviculture anchors salt dependence. Adult band, wet masses, clutch and timing are heuristic. [Red Nose larviculture][red-nose] |
 | Green | 21–27 | 4–10 / 0–5 | 6–8.3 | .00012 | 24 / 24 | Aquarium reports support freshwater recruitment for the traded green form. Guides give pH up to 7.8 for Babaulti and 8.5 for Malawa. Aerated water at KH 4 settles near 8.3, so the limit is set there. Numeric ranges and timings are provisional. [Green Babaulti care][green], [Babaulti][babaulti-care] and [Malawa][malawa-care] guides, [dwarf blue larviculture][blue] |
 | Ninja | 22–28 | 4–14 / 0–9 | 6.5–8.3 | .000010 | 27 / 250 | Lab results for identified *C. serratirostris* inform the trade identification. Numeric settings are heuristic. [Ninja larval study][ninja] |
-| Leopard | 17–25 | 5.5–15 / 3–8 | 6.5–8.4 | .00018 | 28 / 24 | Seller range for *C. rubropunctata*. Sellers give pH up to 7.5, but aerated water at their KH settles near 8 to 8.5, so the limit is raised to agree with it. Reproduction borrows Tiger. [Seller guide][leopard] |
-| Mandarin | 22–28 | 3–20 / 3–20 | 6.5–8.5 | .000012 | 28 / 350 | Seller range. Clutch, timing and salt-dependent larvae borrow Red Nose. [Seller guide][mandarin] |
+| Leopard | 17–25 | 5.5–15 / 3–8 | 6.5–8.4 | .00016 | 32 / 24 | Seller range for *C. rubropunctata*. Sellers give pH up to 7.5, but aerated water at their KH settles near 8 to 8.5, so the limit is raised to agree with it. Reproduction borrows Stream. [Seller guide][leopard] |
+| Mandarin | 22–28 | 3–20 / 3–20 | 6.5–8.5 | .000010 | 27 / 350 | Seller range. Larvae need salt. Clutch and timing are heuristic. [Seller guide][mandarin] |
 | Typus | 22–28 | 4–14 / 0–8 | 6–8.5 | .000008 | 25 / 1,300 | Lab results anchor amphidromy and the scale of reproduction. Masses, care band and fixed reproductive inputs are heuristic. [Breeding experiment][ohara] |
 
 Molt and maturation times are heuristic across the catalog. The preset file
@@ -77,13 +77,13 @@ drawn as *C. venusta*, and no source gave the Sri Lanka form distinct marks.
 | Matano Tiger, *C. holthuisi* | Lake | 1.34 | 0.014 | Borrows Cardinal. [Revision][lake-paper] |
 | Profundicola, *C. profundicola* | Lake | 2.24 | 0.066 | Borrows Cardinal. This is a rare specialist import. [Revision][lake-paper], [trade account][sun-stripe] |
 | Blue Morph, *C. caerulea* | Lake | 2.23 | 0.065 | Borrows Cardinal. [Revision][lake-paper], [trade listing][caerulea] |
-| Amano, *C. multidentata* | Amano | 4.88 | 0.687 | Direct laboratory data for reproduction. Wild and Snow Amano share the profile. [Breeding experiment][ohara], [Amano care][amano] |
+| Amano, *C. multidentata* | Amano | 4.88 | 0.687 | Direct laboratory data for reproduction. [Breeding experiment][ohara], [Amano care][amano] |
 | Red Nose, *C. gracilirostris* | Red Nose | 3.38 | 0.228 | Measured larval salinity response. [Larviculture][red-nose] |
 | Babaulti, *C. cf. babaulti* | Green | 2.62 | 0.107 | The green and striped trade identifications remain provisional. Green form reports support freshwater recruitment. The dwarf-blue experiment used specimens sold under a similar name and found a salinity requirement. [Green trade account][green], [Striped trade account][stripes], [dwarf-blue experiment][blue] |
 | Ninja, *C. cf. serratirostris* | Ninja | 2.52 | 0.095 | Aquarium identification remains provisional. Borrows the measured larval behavior of *C. serratirostris*. [Laboratory study][ninja] |
 | Typus, *C. typus* | Typus | 2.48 | 0.090 | Laboratory reproduction and larval culture anchor the profile. [Breeding experiment][ohara], [larval culture][typus] |
 | Malawa, *C. parvidentata* | Green | 1.38 | 0.015 | Malawa of the trade, described from Sulawesi streams. Borrows Green. [Trade account][malawa] |
-| Mandarin, *C. thambipillai* | Mandarin | 3.35 | 0.223 | Large clutch and salt-dependent larvae as in Red Nose. [Seller guide][mandarin] |
+| Mandarin, *C. thambipillai* | Mandarin | 3.35 | 0.223 | Large clutch and larvae that need salt. [Seller guide][mandarin] |
 
 Crystal and Taiwan bee lines use the Bee profile. Tiger variants use Tiger.
 Bee × tiger lines such as Tibee, Pinto and Fancy Tiger use the Bee biology

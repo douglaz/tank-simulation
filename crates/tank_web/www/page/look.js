@@ -121,7 +121,14 @@ export function shrimpPicker(pick) {
     return card(line, linePicture(line), onpick, h('i', {}, line.latin));
   });
   const note = h('p', { class: 'note', role: 'status' });
-  const more = button('', () => ((all = true), draw()), { class: 'soft wide' });
+  const showAll = () => {
+    const before = [...cards.el.children];
+    all = true;
+    draw();
+    // The button goes away, so the first new card takes the focus.
+    [...cards.el.children].find((el) => !before.includes(el))?.focus();
+  };
+  const more = button('', showAll, { class: 'soft wide' });
   search.addEventListener('input', () => draw());
 
   function draw() {
