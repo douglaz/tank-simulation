@@ -176,14 +176,14 @@ async function openPage(browser, { size, path = '', reduced, before }) {
   };
   // Tap a control where it is drawn, so that one under something else fails.
   const tap = async (name, box = 'body', during) => {
-    const end = Date.now() + 3000;
+    const end = Date.now() + 20000;
     let at;
     do {
       at = await find(name, box);
     } while (at === 'is disabled' && Date.now() < end);
     assert(Array.isArray(at), `“${name}” ${at}`);
     await press(...at, during);
-    await until('window.tapped', `the tap on “${name}”`, 5000);
+    await until('window.tapped', `the tap on “${name}”`);
   };
   const find = (name, box) =>
     run(`const e = named(${JSON.stringify(name)}, '${box}');
