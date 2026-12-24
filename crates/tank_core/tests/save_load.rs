@@ -1048,7 +1048,7 @@ fn cycling_fixture_pair_loads() -> Result<(), SimError> {
 #[test]
 fn resume_schema_19_with_pending_aeration() -> Result<(), SimError> {
     let original = include_str!("fixtures/schema19.json");
-    let stored: serde_json::Value = serde_json::from_str(original).unwrap();
+    let mut stored: serde_json::Value = serde_json::from_str(original).unwrap();
     let migrated = SaveFile::from_json(original)?;
     assert_eq!(
         serde_json::to_value(&migrated.state.event_log).unwrap(),
@@ -1114,7 +1114,10 @@ fn resume_schema_19_with_pending_aeration() -> Result<(), SimError> {
         "migrated schema 19 substrate layers must default to zero exchangeable NH4+"
     );
 
-    let mut engine = SaveFile::load_engine_json(include_str!("fixtures/schema19.json"))?;
+    for guild in stored["state"]["plant_guilds"].as_array_mut().unwrap() {
+        guild["health_index"] = 0.0.into();
+    }
+    let mut engine = SaveFile::load_engine_value(stored)?;
     assert_eq!(engine.full_state().environment.hour_of_day, 13);
     assert_eq!(
         engine.queued_actions(),
@@ -1129,6 +1132,14 @@ fn resume_schema_19_with_pending_aeration() -> Result<(), SimError> {
     assert!(state.hardware.aeration.enabled);
     assert_eq!(state.hardware.aeration.intensity, 0.75);
     assert!(engine.queued_actions().is_empty());
+    engine.step_hours(23)?;
+    for plant in &engine.full_state().plant_guilds {
+        assert!(
+            plant.health_index > 0.0,
+            "{:?} did not recover",
+            plant.guild
+        );
+    }
     Ok(())
 }
 
