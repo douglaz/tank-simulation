@@ -108,7 +108,7 @@ async function openBrowser(name) {
 
 // Helpers inside the page. Controls are found by the name that a screen reader says.
 const HELPERS = `
-  const T = window.tankPage, $ = (q) => document.querySelector(q) ?? {};
+  const T = window.tankPage, $ = (q) => document.querySelector(q) ?? {}, $$ = (q) => [...document.querySelectorAll(q)];
   const all = (q) => [...document.querySelectorAll(q)].filter((e) => e.checkVisibility({ visibilityProperty: true }));
   const nameOf = (e) => (e.getAttribute('aria-label') ?? e.labels?.[0]?.querySelector('span')?.textContent
     ?? e.labels?.[0]?.textContent ?? e.textContent).trim();
@@ -296,8 +296,9 @@ const journeys = {
     }
     await page.fits('options');
     await page.tap('Medium planted');
-    await page.tap('Shrimp and stone');
+    await page.tap('Show all 13');
     await page.tap('Blue Dream');
+    await page.tap('Stone');
     await page.tap('Ohko');
     await page.fits('looks');
     await page.tap('Start');
@@ -324,6 +325,72 @@ const journeys = {
     await page.until('window.tankPage?.view.stage === "setup"', 'the reload');
     await page.drawn();
     assert.equal((await page.snapshot()).variety, 'dream');
+  },
+
+  // Shrimp with other needs: a mismatch and its fix, both new tanks, a save, and two species side by side.
+  async species(open) {
+    const page = await open({ size: '412x915' });
+    await page.drawn();
+    const tank = () => page.get("$('.tank[aria-pressed=true]').firstChild.textContent");
+    // A tank that someone picked stays, with a way out.
+    await page.tap('Nano cycle');
+    await page.tap('Bee and Taiwan bee');
+    await page.tap('Crystal Black');
+    assert.equal(await tank(), 'Nano cycle');
+    await page.tap('This water does not suit it');
+    assert.match(await page.get("$('.unfit').textContent"), /KH .* is above the .* that suits Bee shrimp/);
+    await page.fits('mismatch');
+    await page.shot('species-mismatch');
+    await page.tap('Use the bee tank instead');
+    assert.deepEqual([await tank(), await page.get("$('.unfit').hidden")], ['Bee tank', true]);
+    await page.tap('Start');
+    await page.tap('Pause');
+    const look = async () => {
+      const { variety, stone, substrate } = await page.snapshot();
+      return [variety, stone, substrate];
+    };
+    assert.deepEqual(await look(), ['cbs', 'ohko', 'ActivePlanted']);
+    // A death that nobody saw leaves a body of this species.
+    await page.run(`T.tank.show({ ...T.view.scene, dead: [{ opacity: 1 }] }, { key: T.tank.key, alive: false });`);
+    assert.equal((await page.snapshot()).shrimp.dead, 1);
+    await page.tap('Details');
+    await page.tap('Shrimp', '#tabs');
+    assert.match(await page.get("$('#panel').textContent"), /Caridina logemanni.*Wants /);
+    assert.equal(await page.get("$$('#panel .card').length"), 17, 'only lines of this species');
+    await page.tap('Panda');
+    await page.fits('shrimp');
+    await page.tap('Close');
+    await page.tap('Menu');
+    const save = await page.saved('Download save');
+
+    // Nothing picked yet: the tank that suits comes with the shrimp.
+    await page.tap('Set up a new tank');
+    await page.run(`const e = $('.picker input'); e.value = 'caridina spong'; e.dispatchEvent(new Event('input'));`);
+    await page.tap('Harlequin');
+    assert.equal(await tank(), 'Sulawesi tank');
+    assert.match(await page.get("$('.fitted').textContent"), /Changed to suit Harlequin: Tank: Sulawesi tank/);
+    await page.tap('Replace your tank');
+    await page.tap('Pause');
+    assert.deepEqual(await look(), ['spongicola', 'lava', 'InertGravel']);
+    await page.shot('species-lake');
+    await page.load(save.text);
+    await page.until("T.view.message?.text === 'Save loaded.'", 'the save to load');
+    assert.deepEqual(await look(), ['panda', 'ohko', 'ActivePlanted']);
+
+    // A comparison may hold two species: each side has its own needs and look.
+    const pair = await page.run(`const make = (id) => {
+        for (const command of [{ do: 'new_tank' }, { do: 'shrimp', id }, { do: 'fit' }, { do: 'start', compare: true }, { do: 'pause' }])
+          T.act(command);
+        return JSON.parse(T.bridge.file(false)); };
+      const [lake, planted] = ['caridina_dennerli', 'caridina_multidentata'].map(make);
+      return JSON.stringify({ ...lake, sides: [lake.sides[0], planted.sides[1]] });`);
+    await page.load(pair);
+    await page.until("T.view.message?.text === 'Comparison loaded.'", 'the comparison to load');
+    assert.deepEqual(await look(), ['dennerli', 'lava', 'InertGravel']);
+    await page.tap('Show B');
+    assert.deepEqual(await look(), ['amano', 'ryuoh', 'ActivePlanted']);
+    const [a, b] = await page.get('T.view.sides.map(({ shrimp }) => shrimp.wants[1].wanted)');
+    assert.notEqual(a, b, 'each side is judged by its own shrimp');
   },
 
   // One tank from the first screen through every kind of care.
@@ -551,13 +618,13 @@ const journeys = {
     const tabTo = async (name) => {
       for (let i = 0; i < 40; i++) {
         await page.key('Tab');
-        if (await page.get(`nameOf(document.activeElement).startsWith('${name}')`)) return;
+        if (await page.get(`/^${name}/.test(nameOf(document.activeElement))`)) return;
       }
       assert.fail(`Tab never reaches ${name}`);
     };
     await tabTo('Warm room');
     await page.key('Enter');
-    await tabTo('Start');
+    await tabTo('Start$');
     assert.equal(await page.get('getComputedStyle(document.activeElement).outlineStyle'), 'solid');
     await page.key('Enter');
     await page.until('T.view.running', 'Enter to start the tank');

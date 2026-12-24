@@ -3,7 +3,7 @@ import { button, fill, h, mark, pressed, reveal, sideName, write } from './dom.j
 import { carePanel } from './care.js';
 import { gestures } from './gestures.js';
 import { historyPanel } from './history.js';
-import { latin, look, onLook, variety } from './look.js';
+import { lookOf, onLook } from './look.js';
 import { plantsPanel, shrimpPanel, summaryPanel, tankPanel, waterPanel } from './panels.js';
 import { band, spoken } from './readings.js';
 import { setupCard } from './setup.js';
@@ -75,7 +75,7 @@ export function start(Bridge, drawing, report) {
 
   // --- commands -------------------------------------------------------------
 
-  const NEW_TANK = ['start', 'scenario', 'pick', 'seed', 'new_tank', 'back', 'compare', 'keep'];
+  const NEW_TANK = ['start', 'shrimp', 'fit', 'scenario', 'pick', 'seed', 'new_tank', 'back', 'compare', 'keep'];
 
   // Send a command. Returns what it told the user, if anything.
   function act(command) {
@@ -294,7 +294,9 @@ export function start(Bridge, drawing, report) {
       session++;
       panels.care.reset();
     }
-    if (view.stage !== 'setup') side = view.side;
+    const setting = view.stage === 'setup';
+    if (!setting) side = view.side;
+    view.look = lookOf((setting ? view.setup : view.sides[side]).shrimp.id, view.scene.rocky);
     drawTank();
     if (text) {
       textAt = performance.now();
@@ -303,7 +305,6 @@ export function start(Bridge, drawing, report) {
       write($('describe'), view.describe);
       write($('flat').firstElementChild, tank ? '' : `${flatText} ${view.describe}`);
       drawMessage();
-      const setting = view.stage === 'setup';
       reveal($('setup'), setting);
       reveal($('top'), !setting);
       reveal($('bottom'), !setting);
@@ -509,17 +510,18 @@ export function start(Bridge, drawing, report) {
 
   function drawTank() {
     if (!tank) return;
-    const { scene, stage, running, playing, speed } = view;
+    const { scene, stage, running, playing, speed, look } = view;
     const key = `${session}:${stage === 'compare' ? side : 0}`;
     const stopped = stage === 'compare' && view.sides[side].stopped !== null;
     const alive = !reduced && (stage === 'setup' || (running && !stopped));
     const steady = playing && !stopped && speed >= STEADY_HOURS;
     // Hours that pass in a step, or faster than a day a second, leave no time to watch food sink.
     const sinking = playing && !steady;
-    const now = JSON.stringify([key, alive, steady, sinking, reduced, scene]);
+    const now = JSON.stringify([key, alive, steady, sinking, reduced, look, scene]);
     if (now === drawnKey) return;
     drawnKey = now;
-    tank.show(scene, { key, alive, steady, sinking, reduced });
+    tank.show(scene, { key, alive, steady, sinking, reduced, look });
+    drawFollowed();
   }
 
   let fitted = '';
@@ -553,7 +555,6 @@ export function start(Bridge, drawing, report) {
         report("The browser stopped the tank's graphics (WebGL context lost).");
         flat('The drawing has stopped. The simulation carries on.', true);
       }, { once: true });
-      fresh.setLook(look);
       tank = fresh;
       canvas.tabIndex = 0;
       canvas.removeAttribute('aria-hidden');
@@ -585,11 +586,7 @@ export function start(Bridge, drawing, report) {
         else if (open) close();
       },
     });
-  onLook(() => {
-    tank?.setLook(look);
-    drawFollowed();
-    wake();
-  });
+  onLook(() => refresh());
 
   function follow(who) {
     tank?.follow(who);
@@ -602,8 +599,8 @@ export function start(Bridge, drawing, report) {
   function drawFollowed() {
     const now = tank?.followed;
     const stage = now ? (now.berried ? 'female with eggs' : (STAGES[now.stage] ?? '')) : '';
-    const name = now ? variety().name : '';
-    const label = now ? `${name} ${stage}` : '';
+    const { name, latin } = view.look.line;
+    const label = now ? `${name} ${latin} ${stage}` : '';
     if (label === followed) return;
     followed = label;
     reveal($('near'), now);

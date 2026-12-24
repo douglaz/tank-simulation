@@ -763,6 +763,18 @@ h3 {
 .card[aria-pressed='true'] {
   border-color: var(--ink);
 }
+.card > span:not(.picture),
+.card > i {
+  display: block;
+  padding-inline: 0.4rem;
+}
+.card > i {
+  overflow: hidden;
+  color: var(--soft);
+  font-size: 0.75rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .picture {
   display: block;
   margin-bottom: 0.5rem;
@@ -772,6 +784,11 @@ h3 {
   aspect-ratio: 2.025;
   background-image: url(img/shrimp.webp);
   background-size: 400% 500%;
+}
+.caridina {
+  aspect-ratio: 2.025;
+  background-image: url(img/caridina.webp);
+  background-size: 600% 900%;
 }
 .flora {
   aspect-ratio: 1.6;
@@ -962,6 +979,8 @@ fieldset {
   display: flex;
   flex-direction: column;
   gap: 0.7rem;
+  padding-bottom: 0;
+  scroll-padding-bottom: 6rem;
 }
 #setup > * {
   flex: none;
@@ -995,6 +1014,100 @@ fieldset {
 }
 #setup .pairing {
   margin: 0;
+}
+#setup h2 {
+  margin-top: 0.6rem;
+}
+.picker {
+  display: grid;
+  gap: 0.6rem;
+}
+.picker .cards {
+  margin: 0;
+}
+.groups {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+.groups button {
+  flex: 1 0 auto;
+  min-height: 2.75rem;
+  padding: 0 0.7rem;
+  border: 1px solid var(--line);
+  border-radius: 1.4rem;
+  font-size: 0.875rem;
+}
+.groups [aria-pressed='true'] {
+  border-color: var(--ink);
+  background: var(--ink);
+  color: var(--dark);
+}
+.who + .strong {
+  margin-top: 0.8rem;
+}
+.warn {
+  margin-top: 0.4rem;
+  color: var(--watch);
+  font-size: 0.875rem;
+}
+.wants {
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+}
+.unfit,
+.fitted {
+  padding: 0.8rem 0.9rem;
+  border: 1px solid var(--ok);
+  border-radius: 14px;
+  font-size: 0.875rem;
+}
+.unfit {
+  display: grid;
+  gap: 0.5rem;
+  border-color: var(--watch);
+}
+.unfit b {
+  color: var(--watch);
+  font-size: 0.9375rem;
+  font-weight: 500;
+}
+.unfit ul {
+  display: grid;
+  gap: 0.25rem;
+}
+/* Start stays in sight below the choices. */
+.go {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 0.75rem;
+  margin: auto -1.4rem 0;
+  padding: 0.7rem 1.4rem max(0.7rem, env(safe-area-inset-bottom));
+  border-top: 1px solid var(--line);
+  background: #0e1211;
+}
+.go .strong {
+  width: auto;
+  min-width: 8rem;
+}
+.verdict {
+  min-height: 2.75rem;
+  font-size: 0.875rem;
+  text-align: left;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.verdict:disabled {
+  color: var(--soft);
+  opacity: 1;
+  text-decoration: none;
+}
+.verdict[data-bad] {
+  color: var(--watch);
 }
 details {
   border-top: 1px solid var(--line);
@@ -1227,7 +1340,6 @@ summary::after {
   #setup {
     height: auto;
     max-height: 66%;
-    padding-bottom: 1rem;
   }
   @keyframes slide {
     from {
@@ -1315,7 +1427,10 @@ summary::after {
   }
   #sheet,
   #setup {
-    padding: 0.75rem 1rem 4rem;
+    padding: 0.75rem 1rem 0;
+  }
+  #sheet {
+    padding-bottom: 4rem;
   }
 }
 /* Small phones held sideways, or large text: the care buttons take the width. */

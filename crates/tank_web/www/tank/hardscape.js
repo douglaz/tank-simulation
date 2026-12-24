@@ -35,6 +35,29 @@ const STONES = [
   [0.42, 0.42, 0.13, 0.09, 0.12, 90, 2],
 ];
 
+// The floor of a rocky lake: heaps at both sides, boulders between and open gravel in front.
+// The last number lifts a stone onto those before it.
+const LAKE = [
+  [-2.15, -0.6, 0.95, 0.72, 0.68, 21, 0.3, 0],
+  [-1.15, -0.8, 0.72, 0.5, 0.52, 34, 1.4, 0],
+  [-2.45, 0.2, 0.56, 0.3, 0.42, 8, 2.2, 0],
+  [-1.75, -0.7, 0.62, 0.34, 0.46, 5, 0.9, 1],
+  [-1.3, 0.05, 0.46, 0.26, 0.36, 13, 0.4, 0],
+  [-2.45, -0.45, 0.4, 0.22, 0.3, 55, 1.2, 1],
+  [-0.7, -0.4, 0.34, 0.2, 0.28, 77, 1.7, 0],
+  [2.3, -0.65, 0.74, 0.54, 0.6, 13, 1.9, 0],
+  [1.5, -0.9, 0.6, 0.36, 0.44, 21, 2.6, 0],
+  [2.55, 0.12, 0.46, 0.26, 0.38, 5, 0.6, 0],
+  [2.15, -0.75, 0.5, 0.26, 0.4, 8, 2.9, 1],
+  [1.55, -0.15, 0.4, 0.22, 0.3, 34, 0.7, 0],
+  [0.55, -0.7, 0.36, 0.2, 0.28, 55, 0.2, 0],
+  [-0.75, 0.45, 0.2, 0.14, 0.18, 77, 0.2, 0],
+  [0.35, 0.35, 0.15, 0.1, 0.14, 90, 2, 0],
+  [1.05, 0.55, 0.22, 0.15, 0.2, 13, 1.1, 0],
+  [2.1, 0.7, 0.17, 0.12, 0.15, 5, 2.3, 0],
+  [-1.95, 0.8, 0.19, 0.13, 0.17, 8, 0.5, 0],
+];
+
 const shapes = new Map();
 function shape(type, seed, low) {
   const key = `${type} ${seed} ${low}`;
@@ -44,19 +67,22 @@ function shape(type, seed, low) {
 
 const stoneMaterials = {};
 
-export function buildStones(type, ground, fit, seed, low) {
+export function buildStones(type, ground, fit, seed, low, rocky) {
   const group = new THREE.Group();
   const material = (stoneMaterials[type] ??= stoneMaterial(type));
   const turn = rng(seed ^ 0x51);
-  for (const [x0, z0, sx, sy, sz, form, rot] of STONES) {
+  for (const [x0, z0, sx, sy, sz, form, rot, onto] of rocky ? LAKE : STONES) {
     const x = fit.x(x0 + turn.r(-0.06, 0.06));
     const z = fit.z(z0 + turn.r(-0.05, 0.05));
     const { g, shade } = shape(type, form, low || sx < 0.3);
     const stone = g.clone();
+    // Tumbled, so that the few shapes do not repeat.
+    if (rocky) stone.rotateX(form * 1.7).rotateZ(rot * 2.3);
     stone.rotateY(rot + turn.r(-0.5, 0.5));
     const k = fit.size;
     stone.scale(sx * k, sy * k * (type === 'ryuoh' ? 1.12 : 1), sz * k);
-    stone.translate(x, ground.soil(x, z) + sy * k * 0.42, z);
+    const foot = onto ? ground.floor(x, z) - sy * k * 0.3 : ground.soil(x, z);
+    stone.translate(x, foot + sy * k * 0.42, z);
     stone.computeVertexNormals();
     paintStone(type, stone, shade, form, ground.soil);
     ground.addStone(stone);

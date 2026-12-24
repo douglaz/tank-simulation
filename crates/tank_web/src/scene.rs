@@ -28,6 +28,9 @@ pub const DEATH_CUE_HOURS: u64 = 48;
 /// Simulated hours sinking food or a fresh-water swirl stays visible after care.
 pub const CARE_CUE_HOURS: u64 = 6;
 
+/// Hardscape surface, as a share of the floor, from which a tank is drawn strewn with rocks.
+const ROCKY_SHARE: f64 = 0.25;
+
 /// A shrimp stress the model is accumulating right now, by its own thresholds.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Stress {
@@ -110,6 +113,8 @@ pub struct Scene {
     pub substrate: Option<SubstrateKind>,
     /// Combined depth of the substrate layers, cm.
     pub substrate_cm: f32,
+    /// Whether rock takes up so much of the tank that it is a lake bed, not a planted tank.
+    pub rocky: bool,
     pub lights_on: bool,
     /// Whether the light comes on at any hour of the day.
     pub has_day: bool,
@@ -167,6 +172,7 @@ impl Scene {
             fill_cm: geometry.fill_height_cm as f32,
             substrate: state.substrate_layers.first().map(|layer| layer.kind),
             substrate_cm: substrate_depth as f32,
+            rocky: geometry.hardscape_area_cm2 > ROCKY_SHARE * geometry.length_cm * geometry.width_cm,
             lights_on: light.enabled
                 && light.intensity_index > 0.0
                 && is_light_on(view.hour, light.photoperiod_hours),
