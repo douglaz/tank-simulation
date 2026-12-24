@@ -47,6 +47,28 @@ Measurements agree with the size of the peak. Plants shut in a vessel stop at
 go higher if they can. [Pedersen, Colmer and Sand-Jensen 2013][ph-drift]. No
 source found gives a logged pH curve for an aquarium like this one.
 
+## A month in the tank that setup gives
+
+A test keeps each of the 29 species for 30 days in the tank that setup picks for
+it, with 0.02 g of food a day and a 25% water change each week, and reads the
+page every hour. Lowest to highest readings:
+
+| Tank | Species | °C | pH | KH | GH |
+|---|---:|---|---|---|---|
+| Medium Planted | 9 | 24.7–25.0 | 7.27–8.76 | 3.7–4.0 | 5.8 |
+| Bee Tank | 9 | 22.0 | 5.50–6.29 | 0–0.1 | 4.7–4.9 |
+| Sulawesi Tank | 11 | 28.0 | 8.03–8.49 | 4.8–5.1 | 7.0 |
+
+Two species had a warning:
+
+- **Red Nose**, for 213 hours around midday. Its upper pH of 8.2 was a guess, and
+  the widest guide gives [6 to 8.5][red-nose-guide]. Ryukyu rivers where it was
+  collected read 7.2–7.7. The limit is now 8.5, like that of Typus, which lives
+  in the same waters.
+- **Tiger**, for 692 hours, below its 5.8. The cause is the soil, which only ever
+  takes alkalinity and so lets nitrification pull the water to pH 5.5, the lowest
+  the model can show. The test names this species until the soil is corrected.
+
 ## Unknown shrimp in a save
 
 No part of the project accepts a species of one's own: the API, the terminal and
@@ -62,4 +84,5 @@ Setup shows one line when stems are chosen for a tank whose water starts below
 KH 0.5: they shrink there and rosettes grow
 ([why](REALISM_M18.md#plants-and-ammonium-in-the-bee-tank)). No tank starts that way.
 
+[red-nose-guide]: https://fishi-pedia.com/crustacea/caridina-gracilirostris
 [ph-drift]: https://doi.org/10.3389/fpls.2013.00140

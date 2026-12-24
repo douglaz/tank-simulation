@@ -26,7 +26,7 @@ consistent with Sulawesi remineralization practice. [Bee shrimp description][bee
 | Stream | 18–25 | 3–8 / 0–3 | 5.5–7.5 | .00016 | 32 / 24 | Working band and reproduction within *C. trifasciata* keeper ranges. Mass is heuristic. [Three-striped shrimp care][three] |
 | Lake | 27–30 | 5–8 / 3–6 | 7.6–8.5 | .00022 | 26 / 12 | Field temperature anchors the band. GH and KH follow keeper water. Wet masses, clutch and timing are heuristic. [Sulawesi revision][lake-paper], [Sulawesi remineralizer][sulawesi-salt] |
 | Amano | 20–29 | 3–15 / 0–11 | 6–9 | .000008 | 34 / 2,400 | Lab results establish salt-dependent larvae and large clutches. Fixed clutch and timing are representative heuristics. The wide adult water band expresses tolerance. Baseline mortality uses a heuristic 0.4 multiplier for longer lifespan. [Breeding experiment][ohara], [Amano care][amano], [Lifespan guidance][lifespan] |
-| Red Nose | 23–28 | 4–14 / 0–8 | 6.5–8.2 | .000012 | 28 / 350 | Laboratory larviculture anchors salt dependence. Adult band, wet masses, clutch and timing are heuristic. [Red Nose larviculture][red-nose] |
+| Red Nose | 23–28 | 4–14 / 0–8 | 6.5–8.5 | .000012 | 28 / 350 | Laboratory larviculture anchors salt dependence. Adult band, wet masses, clutch and timing are heuristic. The upper pH is from a guide. [Red Nose larviculture][red-nose], [guide][red-nose-guide] |
 | Green | 21–27 | 4–10 / 0–5 | 6–8.3 | .00012 | 24 / 24 | Aquarium reports support freshwater recruitment for the traded green form. Guides give pH up to 7.8 for Babaulti and 8.5 for Malawa. Aerated water at KH 4 settles near 8.3, so the limit is set there. Numeric ranges and timings are provisional. [Green Babaulti care][green], [Babaulti][babaulti-care] and [Malawa][malawa-care] guides, [dwarf blue larviculture][blue] |
 | Ninja | 22–28 | 4–14 / 0–9 | 6.5–8.3 | .000010 | 27 / 250 | Lab results for identified *C. serratirostris* inform the trade identification. Numeric settings are heuristic. [Ninja larval study][ninja] |
 | Leopard | 17–25 | 5.5–15 / 3–8 | 6.5–8.4 | .00016 | 32 / 24 | Seller range for *C. rubropunctata*. Sellers give pH up to 7.5, but aerated water at their KH settles near 8 to 8.5, so the limit is raised to agree with it. Reproduction borrows Stream. [Seller guide][leopard] |
@@ -237,6 +237,7 @@ behind the peak and kept it: see [Midday pH](REALISM_M19.md#midday-ph).
 [amano]: https://www.garnelio.de/en/blogs/blog/amanogarnelen-im-aquarium
 [lifespan]: https://www.voaontario.ca/domestic-pets/aquarium/aquatic-shrimp
 [red-nose]: https://onlinelibrary.wiley.com/doi/abs/10.1111/j.1749-7345.2006.00025.x
+[red-nose-guide]: https://fishi-pedia.com/crustacea/caridina-gracilirostris
 [green]: https://www.garnelio.de/en/giftgruene-zwerggarnele-caridinia-babaulti-var.-green
 [babaulti-care]: https://aqualibs.com/aquarium-shrimps/caridina-babaulti-green-babaulti-shrimp/
 [malawa-care]: https://aqualibs.com/aquarium-shrimps/caridina-pareparensis-parvidentata-malawa-shrimp-1776729701/

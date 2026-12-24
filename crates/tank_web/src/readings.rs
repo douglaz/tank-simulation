@@ -167,6 +167,23 @@ const OXYGEN: Row = row(
 )
 .band(oxygen, &[Stress::LowOxygen]);
 
+const KH: Row = row(
+    "KH (alkalinity)",
+    1,
+    "°dKH",
+    |s| Some(s.kh_d),
+    "Keeps pH from dropping.",
+)
+.band(kh, &[Stress::Water]);
+const GH: Row = row(
+    "GH (Ca+Mg)",
+    1,
+    "°dGH",
+    |s| Some(s.gh_d),
+    "Minerals shrimp need to build a new shell.",
+)
+.band(gh, &[]);
+
 /// The four readings always in view, with short names.
 const VITALS: [(&str, usize, &str, Row); 4] = [
     ("Temp", 1, "°C", TEMPERATURE),
@@ -203,22 +220,8 @@ const WATER: &[Row] = &[
         "Plant food. Water changes lower it.",
     ),
     OXYGEN,
-    row(
-        "KH (alkalinity)",
-        1,
-        "°dKH",
-        |s| Some(s.kh_d),
-        "Keeps pH from dropping.",
-    )
-    .band(kh, &[Stress::Water]),
-    row(
-        "GH (Ca+Mg)",
-        1,
-        "°dGH",
-        |s| Some(s.gh_d),
-        "Minerals shrimp need to build a new shell.",
-    )
-    .band(gh, &[]),
+    KH,
+    GH,
     row(
         "Est. TDS (7-ion)",
         0,
@@ -732,7 +735,7 @@ fn short(value: f64) -> f64 {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use tank_core::SimSeed;
+    use tank_core::{PlayerAction, SimSeed};
 
     fn tank(scenario: &str) -> Tank {
         let options = tank_scenarios::startup_defaults_for_scenario(scenario).unwrap();
@@ -818,5 +821,45 @@ mod tests {
         assert_eq!(headline(&tank, &scene)[0], "Check water readings.");
         (scene.plants, scene.has_day) = (plants, false);
         assert_eq!(headline(&tank, &scene)[0], "Check water readings.");
+    }
+
+    #[test]
+    fn every_shrimp_spends_a_month_in_its_tank_without_a_water_warning() {
+        let rows = [TEMPERATURE, PH, KH, GH];
+        let warned = |id: &&&str| {
+            let home = tank_scenarios::startup_tank_for_shrimp(id)
+                .unwrap()
+                .unwrap();
+            let mut options = tank_scenarios::startup_defaults_for_scenario(home).unwrap();
+            options.shrimp_profile_id = Some((**id).into());
+            let mut tank = Tank::start(home, SimSeed(42), options).unwrap();
+            let water = tank.opening_source().to_owned();
+            let mut range = [[f64::MAX, f64::MIN]; 4];
+            let mut hours = [0; 4];
+            for hour in 0..30 * 24 {
+                if hour % 24 == 0 {
+                    tank.queue(PlayerAction::Feed { grams: 0.02 }).unwrap();
+                }
+                if hour % (7 * 24) == 6 * 24 {
+                    let change = PlayerAction::WaterChangePercent {
+                        percent: 25.0,
+                        source_profile_id: water.clone(),
+                    };
+                    tank.queue(change).unwrap();
+                }
+                tank.step_hour().unwrap();
+                let (outside, _) = outside(&tank, &Scene::new(&tank));
+                for (i, row) in rows.iter().enumerate() {
+                    let value = (row.value)(tank.snapshot()).unwrap();
+                    range[i] = [range[i][0].min(value), range[i][1].max(value)];
+                    hours[i] += u32::from(outside.contains(&row.label));
+                }
+            }
+            println!("{id} | {home} | {range:.2?} | {hours:?}");
+            hours != [0; 4]
+        };
+        let warned: Vec<_> = tank_data::shrimp_ids().iter().filter(warned).collect();
+        // The bee tank's soil lets pH fall below the tiger's range: tanksim-fwu5.
+        assert_eq!(warned, [&"caridina_mariae"]);
     }
 }
