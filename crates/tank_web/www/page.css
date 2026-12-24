@@ -587,6 +587,7 @@ select {
 }
 #toast {
   grid-area: toast;
+  max-width: min(31rem, 100%);
   padding: 0.6rem 1rem;
   border-radius: 12px;
   pointer-events: none;
@@ -630,6 +631,8 @@ select {
   padding: 1.25rem 1.4rem 5rem;
   overflow: auto;
   overscroll-behavior: contain;
+  /* Keeps the control in use clear of a message. */
+  scroll-padding-bottom: 5rem;
   border-left: 1px solid var(--line);
   background: rgba(14, 18, 17, 0.95);
 }

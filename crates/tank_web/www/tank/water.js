@@ -403,8 +403,8 @@ export class Water {
     const height = this.box.fill - this.source.y;
     this.rising.forEach((b, i) => {
       b.on = false;
+      if (i >= air * 70) return this.bubbles.set(i, 0, 0, 0, 0, 0);
       const k = i / (air * 70);
-      if (k >= 1) return this.bubbles.set(i, 0, 0, 0, 0, 0);
       const [x, z] = [r.r(-0.08, 0.08) * (1 + k), r.r(-0.08, 0.08) * (1 + k)];
       this.bubbles.set(
         i,

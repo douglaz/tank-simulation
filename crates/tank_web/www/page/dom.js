@@ -23,7 +23,7 @@ export function write(el, text) {
 // Set attributes; null or false removes one.
 export function mark(el, attributes) {
   for (const [name, value] of Object.entries(attributes)) {
-    if (value === null || value === undefined || value === false) el.removeAttribute(name);
+    if (value === null || value === undefined) el.removeAttribute(name);
     else if (el.getAttribute(name) !== String(value)) el.setAttribute(name, value);
   }
 }

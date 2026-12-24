@@ -296,7 +296,7 @@ export function start(Bridge, drawing, report) {
     write($('more'), `+${hidden} more shrimp, not drawn`);
     reveal($('more'), hidden > 0);
 
-    mark($('vitals'), { 'data-paired': paired });
+    mark($('vitals'), { 'data-paired': paired || null });
     if (paired) drawPair(sides);
     else drawVitals(now.vitals);
 
@@ -429,12 +429,13 @@ export function start(Bridge, drawing, report) {
   function toast() {
     const { notice, queued = [], running } = view;
     const recent = notice && performance.now() < noticeUntil;
-    const waiting = !running && queued.length ? `Next hour: ${queued.join(', ')}` : '';
+    const list = queued.length > 3 ? `${queued.length} actions` : queued.join(', ');
+    const waiting = !running && queued.length ? `Next hour: ${list}` : '';
     const text = recent ? notice.text : waiting;
     reveal($('toast'), text && view.stage !== 'setup');
     if (!text) return;
     write($('toast'), text);
-    mark($('toast'), { 'data-ok': recent ? notice.ok : true });
+    mark($('toast'), { 'data-ok': !recent || notice.ok });
     if (recent) announce('notice', text);
   }
 
