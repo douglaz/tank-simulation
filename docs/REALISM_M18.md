@@ -19,54 +19,74 @@ consistent with Sulawesi remineralization practice. [Bee shrimp description][bee
 [bee and tiger care][bee-care], [Lake Matano field summary][matano],
 [Sulawesi remineralizer][sulawesi-salt].
 
-| Engine profile | Temperature °C | GH / KH, °dH | pH | Hatch / sub-adult / adult, g wet | Days / clutch | Evidence |
+| Engine profile | Temperature °C | GH / KH, °dH | pH | Hatch, g wet | Days / clutch | Evidence |
 |---|---:|---:|---:|---:|---:|---|
-| Bee | 20–24 | 4–6 / 0–2 | 5.5–6.8 | .00018 / .065 / .10 | 28 / 24 | Care band and incubation informed by husbandry. Fixed clutch and wet masses are heuristic. [Bee care][bee-care], [breeder clutches][boa] |
-| Tiger | 19–24 | 4–9 / 0–4 | 5.8–7.3 | .00018 / .073 / .11 | 28 / 24 | KH tolerance follows tiger husbandry. The other ranges and incubation use bee and tiger care. Mass and clutch are heuristic. [Bee and tiger care][bee-care] |
-| Stream | 18–25 | 3–8 / 0–3 | 5.5–7.5 | .00016 / .057 / .085 | 32 / 24 | Working band and reproduction within *C. trifasciata* keeper ranges. Mass is heuristic. [Three-striped shrimp care][three] |
-| Lake | 27–30 | 5–8 / 3–6 | 7.6–8.5 | .00022 / .060 / .09 | 26 / 12 | Field temperature anchors the band. GH and KH follow keeper water. Wet masses, clutch and timing are heuristic. [Sulawesi revision][lake-paper], [Sulawesi remineralizer][sulawesi-salt] |
-| Amano | 20–29 | 3–15 / 0–11 | 6–9 | .000008 / .20 / .50 | 34 / 2,400 | Lab results establish salt-dependent larvae and large clutches. Fixed clutch and timing are representative heuristics. The wide adult water band expresses tolerance. Baseline mortality uses a heuristic 0.4 multiplier for longer lifespan. [Breeding experiment][ohara], [Amano care][amano], [Lifespan guidance][lifespan] |
-| Red Nose | 23–28 | 4–14 / 0–8 | 6.5–8.2 | .000012 / .10 / .17 | 28 / 350 | Laboratory larviculture anchors salt dependence. Adult band, wet masses, clutch and timing are heuristic. [Red Nose larviculture][red-nose] |
-| Green | 21–27 | 4–10 / 0–5 | 6–7.8 | .00012 / .05 / .08 | 24 / 24 | Aquarium reports support freshwater recruitment for the traded green form. Numeric ranges and timings are provisional. [Green Babaulti care][green], [dwarf blue larviculture][blue] |
-| Ninja | 22–28 | 4–14 / 0–9 | 6.5–8.3 | .000010 / .065 / .10 | 27 / 250 | Lab results for identified *C. serratirostris* inform the trade identification. Numeric settings are heuristic. [Ninja larval study][ninja] |
-| Typus | 22–28 | 4–14 / 0–8 | 6–8.5 | .000008 / .13 / .25 | 25 / 1,300 | Lab results anchor amphidromy and the scale of reproduction. Masses, care band and fixed reproductive inputs are heuristic. [Breeding experiment][ohara] |
+| Bee | 20–24 | 4–6 / 0–2 | 5.5–6.8 | .00018 | 28 / 24 | Care band and incubation informed by husbandry. Fixed clutch and wet masses are heuristic. [Bee care][bee-care], [breeder clutches][boa] |
+| Tiger | 19–24 | 4–9 / 0–4 | 5.8–7.3 | .00018 | 28 / 24 | KH tolerance follows tiger husbandry. The other ranges and incubation use bee and tiger care. Mass and clutch are heuristic. [Bee and tiger care][bee-care] |
+| Stream | 18–25 | 3–8 / 0–3 | 5.5–7.5 | .00016 | 32 / 24 | Working band and reproduction within *C. trifasciata* keeper ranges. Mass is heuristic. [Three-striped shrimp care][three] |
+| Lake | 27–30 | 5–8 / 3–6 | 7.6–8.5 | .00022 | 26 / 12 | Field temperature anchors the band. GH and KH follow keeper water. Wet masses, clutch and timing are heuristic. [Sulawesi revision][lake-paper], [Sulawesi remineralizer][sulawesi-salt] |
+| Amano | 20–29 | 3–15 / 0–11 | 6–9 | .000008 | 34 / 2,400 | Lab results establish salt-dependent larvae and large clutches. Fixed clutch and timing are representative heuristics. The wide adult water band expresses tolerance. Baseline mortality uses a heuristic 0.4 multiplier for longer lifespan. [Breeding experiment][ohara], [Amano care][amano], [Lifespan guidance][lifespan] |
+| Red Nose | 23–28 | 4–14 / 0–8 | 6.5–8.2 | .000012 | 28 / 350 | Laboratory larviculture anchors salt dependence. Adult band, wet masses, clutch and timing are heuristic. [Red Nose larviculture][red-nose] |
+| Green | 21–27 | 4–10 / 0–5 | 6–7.8 | .00012 | 24 / 24 | Aquarium reports support freshwater recruitment for the traded green form. Numeric ranges and timings are provisional. [Green Babaulti care][green], [dwarf blue larviculture][blue] |
+| Ninja | 22–28 | 4–14 / 0–9 | 6.5–8.3 | .000010 | 27 / 250 | Lab results for identified *C. serratirostris* inform the trade identification. Numeric settings are heuristic. [Ninja larval study][ninja] |
+| Leopard | 17–25 | 5.5–15 / 3–8 | 6.5–8.4 | .00018 | 28 / 24 | Seller range for *C. rubropunctata*. Sellers give pH up to 7.5, but aerated water at their KH settles near 8 to 8.5, so the limit is raised to agree with it. Reproduction borrows Tiger. [Seller guide][leopard] |
+| Mandarin | 22–28 | 3–20 / 3–20 | 6.5–8.5 | .000012 | 28 / 350 | Seller range. Clutch, timing and salt-dependent larvae borrow Red Nose. [Seller guide][mandarin] |
+| Typus | 22–28 | 4–14 / 0–8 | 6–8.5 | .000008 | 25 / 1,300 | Lab results anchor amphidromy and the scale of reproduction. Masses, care band and fixed reproductive inputs are heuristic. [Breeding experiment][ohara] |
 
 Molt and maturation times are heuristic across the catalog. The preset file
-records the three molt intervals and the two maturation durations. No wet
-mass here is a species-specific measurement. Larger and smaller species have
-scaled masses anchored to observed relative lengths. Caridina crowding uses
-actual total wet mass expressed in adult Neocaridina equivalents.
-Neocaridina retains the legacy count-based response.
+records the three molt intervals and the two maturation durations.
 
-| Species or trade identification | Profile | Evidence and any override |
-|---|---|---|
-| *C. logemanni* | Bee | Measured type locality and egg size anchor the profile. [Description][bee-paper] |
-| *C. mariae* | Tiger | Identified tiger shrimp and higher tolerable KH. [Description][bee-paper], [care][bee-care] |
-| *C. conghuensis* | Bee | Borrows Bee. The description records few, large eggs. [Description][bee-paper] |
-| *C. trifasciata* | Stream | Banded and Blue Moon names share the same profile. [Trade care][three] |
-| *C. venusta* | Bee | Borrows Bee. Bumblebee trade labels overlap with other species. [Trade listing][bumble] |
-| *C. serrata* | Stream | Borrows Stream. [Description and trade context][serrata] |
-| *C. cantonensis* | Stream | Borrows Stream. Historical bee, tiger and tangerine labels overlap with related species. [Description][bee-paper], [trade care][three] |
-| *C. breviata* | Stream | Added from aquarium trade evidence. Borrows Stream. [Bumblebee care][breviata] |
-| *Caridina* sp. Raccoon Tiger | Stream | Undescribed trade form with recognisable dark bands. Borrows Stream. [Trade care][raccoon] |
-| *C. dennerli* | Lake | Cardinal profile based on Lake Matano and keeper practice. [Revision][lake-paper], [field summary][matano] |
-| *C. striata* | Lake | Borrows Cardinal. [Revision][lake-paper], [trade guidance][sulawesi-salt] |
-| *C. woltereckae* | Lake | Borrows Cardinal. Adult mass .065 g. [Revision][lake-paper], [trade guidance][sulawesi-salt] |
-| *C. spongicola* | Lake | Borrows Cardinal. Adult mass .020 g. The profile does not simulate a sponge host. [Revision][lake-paper] |
-| *C. glaubrechti* | Lake | Borrows Cardinal. [Revision][lake-paper] |
-| *C. ensifera* | Lake | Borrows Cardinal. Adult mass .15 g. [Revision][lake-paper] |
-| *C. spinata* | Lake | Borrows Cardinal. Adult mass .17 g. [Revision][lake-paper], [trade listing][spinata] |
-| *C. loehae* | Lake | Borrows Cardinal. Adult mass .065 g. [Revision][lake-paper], [trade listing][loehae] |
-| *C. holthuisi* | Lake | Borrows Cardinal. [Revision][lake-paper] |
-| *C. profundicola* | Lake | Borrows Cardinal. This is a rare specialist import. [Revision][lake-paper], [trade account][sun-stripe] |
-| *C. caerulea* | Lake | Borrows Cardinal. Adult mass .14 g. [Revision][lake-paper], [trade listing][caerulea] |
-| *C. multidentata* | Amano | Direct laboratory data for reproduction. Wild and Snow Amano share the profile. [Breeding experiment][ohara], [Amano care][amano] |
-| *C. gracilirostris* | Red Nose | Measured larval salinity response. [Larviculture][red-nose] |
-| *C.* cf. *babaulti* | Green | The green and striped trade identifications remain provisional. Green form reports support freshwater recruitment. The dwarf-blue experiment used specimens sold under a similar name and found a salinity requirement. [Green trade account][green], [Striped trade account][stripes], [dwarf-blue experiment][blue] |
-| *C.* cf. *serratirostris* | Ninja | Aquarium identification remains provisional. Borrows the measured larval behavior of *C. serratirostris*. [Laboratory study][ninja] |
-| *C. typus* | Typus | Laboratory reproduction and larval culture anchor the profile. [Breeding experiment][ohara], [larval culture][typus] |
-| *C. pareparensis parvidentata* | Green | Added Malawa from aquarium trade evidence. Borrows Green. [Trade account][malawa] |
-| *C.* cf. *simoni* | Green | Added the Sri Lanka trade form. Borrows Green. Freshwater larvae are represented by immediate recruitment. [Keeper account][simoni] |
+### One species list and one mass rule
+
+The engine and the [drawings](SPECIES.md) name the same animals, and a test
+fails when either list gains or loses one. An adult's wet mass follows from the
+length that is drawn, the mean of the female and male ranges:
+
+```text
+adult wet mass = 0.12 g × (length / 2.725 cm)³
+```
+
+Neocaridina anchors the rule with its 0.12 g at 2.725 cm. Sub-adults weigh two
+thirds of an adult. Hatchlings keep the mass of their profile, which follows egg
+size. No mass here is a measurement. Caridina crowding uses total wet mass in
+adult Neocaridina equivalents, and Neocaridina keeps its count-based response.
+
+The list first had *C. breviata* and *C.* cf. *simoni*, which no drawing shows:
+the bumblebee of the trade is drawn as *C. venusta*, and no source gave the Sri
+Lanka form distinct marks. Both were removed before any release. *C.
+rubropunctata*, *C. haivanensis* and *C. thambipillai* were drawn first and then
+given biology.
+
+| Species | Profile | Length, cm | Adult, g wet | Evidence and any override |
+|---|---|---:|---:|---|
+| Bee shrimp, *C. logemanni* | Bee | 2.33 | 0.075 | Measured type locality and egg size anchor the profile. [Description][bee-paper] |
+| Tiger shrimp, *C. mariae* | Tiger | 2.52 | 0.095 | Identified tiger shrimp and higher tolerable KH. [Description][bee-paper], [care][bee-care] |
+| Conghuensis, *C. conghuensis* | Bee | 1.59 | 0.024 | Borrows Bee. The description records few, large eggs. [Description][bee-paper] |
+| Trifasciata, *C. trifasciata* | Stream | 1.73 | 0.030 | Banded and Blue Moon names share the same profile. [Trade care][three] |
+| Bumblebee, *C. venusta* | Bee | 1.93 | 0.042 | Borrows Bee. Bumblebee trade labels overlap with other species. [Trade listing][bumble] |
+| Dalmatian, *C. serrata* | Stream | 2.17 | 0.061 | Borrows Stream. [Description and trade context][serrata] |
+| Cantonensis, *C. cantonensis* | Stream | 2.33 | 0.075 | Borrows Stream. Historical bee, tiger and tangerine labels overlap with related species. [Description][bee-paper], [trade care][three] |
+| Raccoon Tiger, *C. sp. Raccoon Tiger* | Stream | 2.23 | 0.065 | Undescribed trade form with recognisable dark bands. Borrows Stream. [Trade care][raccoon] |
+| Vietnam Leopard, *C. rubropunctata* | Leopard | 2.27 | 0.070 | Trade form from Vietnam with seller ranges of its own. [Seller guide][leopard] |
+| Princess Bee, *C. haivanensis* | Stream | 2.88 | 0.141 | Borrows Stream. Its own guides are wider. [Seller guide][princess] |
+| Cardinal, *C. dennerli* | Lake | 1.31 | 0.013 | Cardinal profile based on Lake Matano and keeper practice. [Revision][lake-paper], [field summary][matano] |
+| Red Line, *C. striata* | Lake | 1.44 | 0.018 | Borrows Cardinal. [Revision][lake-paper], [trade guidance][sulawesi-salt] |
+| Towuti Harlequin, *C. woltereckae* | Lake | 1.50 | 0.020 | Borrows Cardinal. [Revision][lake-paper], [trade guidance][sulawesi-salt] |
+| Harlequin, *C. spongicola* | Lake | 1.10 | 0.008 | Borrows Cardinal. The profile does not simulate a sponge host. [Revision][lake-paper] |
+| Red Orchid, *C. glaubrechti* | Lake | 1.35 | 0.015 | Borrows Cardinal. [Revision][lake-paper] |
+| Ensifera, *C. ensifera* | Lake | 2.65 | 0.110 | Borrows Cardinal. [Revision][lake-paper] |
+| Goldflake, *C. spinata* | Lake | 1.96 | 0.045 | Borrows Cardinal. [Revision][lake-paper], [trade listing][spinata] |
+| Loehae, *C. loehae* | Lake | 1.14 | 0.009 | Borrows Cardinal. [Revision][lake-paper], [trade listing][loehae] |
+| Matano Tiger, *C. holthuisi* | Lake | 1.34 | 0.014 | Borrows Cardinal. [Revision][lake-paper] |
+| Profundicola, *C. profundicola* | Lake | 2.24 | 0.066 | Borrows Cardinal. This is a rare specialist import. [Revision][lake-paper], [trade account][sun-stripe] |
+| Blue Morph, *C. caerulea* | Lake | 2.23 | 0.065 | Borrows Cardinal. [Revision][lake-paper], [trade listing][caerulea] |
+| Amano, *C. multidentata* | Amano | 4.88 | 0.687 | Direct laboratory data for reproduction. Wild and Snow Amano share the profile. [Breeding experiment][ohara], [Amano care][amano] |
+| Red Nose, *C. gracilirostris* | Red Nose | 3.38 | 0.228 | Measured larval salinity response. [Larviculture][red-nose] |
+| Babaulti, *C. cf. babaulti* | Green | 2.62 | 0.107 | The green and striped trade identifications remain provisional. Green form reports support freshwater recruitment. The dwarf-blue experiment used specimens sold under a similar name and found a salinity requirement. [Green trade account][green], [Striped trade account][stripes], [dwarf-blue experiment][blue] |
+| Ninja, *C. cf. serratirostris* | Ninja | 2.52 | 0.095 | Aquarium identification remains provisional. Borrows the measured larval behavior of *C. serratirostris*. [Laboratory study][ninja] |
+| Typus, *C. typus* | Typus | 2.48 | 0.090 | Laboratory reproduction and larval culture anchor the profile. [Breeding experiment][ohara], [larval culture][typus] |
+| Malawa, *C. parvidentata* | Green | 1.38 | 0.015 | Malawa of the trade, described from Sulawesi streams. Borrows Green. [Trade account][malawa] |
+| Mandarin, *C. thambipillai* | Mandarin | 3.35 | 0.223 | Large clutch and salt-dependent larvae as in Red Nose. [Seller guide][mandarin] |
 
 Crystal and Taiwan bee lines use the Bee profile. Tiger variants use Tiger.
 Bee × tiger lines such as Tibee, Pinto and Fancy Tiger use the Bee biology
@@ -119,12 +139,59 @@ same capacity in 245 days for each seed.
 In Medium Planted, fresh soil lowered day-zero noon pH from 8.757 to
 6.904 across three seeds and GH from 5.81 to 3.57. At half capacity,
 all three beds spent the charge by day 84. The full and 1.5× beds still
-had acidity at day 180. Day-180 shrimp fell from 275/269/288 without
-exchange to 0/0/0 at full capacity. Applying fresh acidity to the older
-templates also made the fishless cycling calibration fail on week-6 and
-week-8 nitrite. The established templates therefore start with spent
-acidity. Bee Tank uses fresh acidity. New custom setups can request fresh
-charge explicitly.
+had acidity at day 180.
+
+### Fresh or aged soil
+
+Every planted soil at setup is named **Fresh active soil** or **Aged planted
+soil**. The Bee Tank starts on fresh soil. The other templates stand for
+established tanks and start on aged soil, whose exchange acidity is spent.
+
+Neocaridina first died out on fresh soil in Medium Planted: 0 at day 180
+for seeds 42, 7 and 1001. The cause has two parts.
+
+- **The first day.** Fresh soil takes KH from 4 to 0.3 and GH from 5.8 to 2.9
+  within a day. Shrimp already in the tank meet that as an osmotic shock, and
+  6 or 7 of 10 die in two weeks. Keepers wait for the soil to settle before they
+  stock, so the model keeps this and setup warns about it.
+- **Every week after.** A 25% change with KH 4 water lifts pH by about 0.9, and
+  the soil pulls it back over three days. The engine counted a swing of 0.5 pH a
+  day as full instability, which held condition near 0.36 for months. Planted
+  tanks with CO₂ swing by up to one unit a day with healthy shrimp, so
+  `instability_ph_swing` is now 1.0, within a range of 0.5–2.0.
+  [CO₂ and shrimp][co2-swing].
+
+With that change, shrimp added on day 28 number 48, 28 and 20 at day 180.
+The colony stays smaller than on aged soil because GH near 3 is below the 4 it
+wants. Nitrite was not the cause: in this established tank it peaks below
+0.3 mg N/L.
+
+A new filter that cycles without shrimp on fresh soil still peaks near 7 mg N/L
+of nitrite in week 6 and clears by week 11, against 4.4 in week 4 on aged soil.
+Nitrification at pH 5.5 is slow in the model. This was left as it is.
+
+### Day-180 shrimp
+
+Three seeds (42, 7, 1001) with daily feeding and a weekly 25% change of the
+tank's own water. Neocaridina and Amano join the nano tank on day 60.
+
+| Species | Tank | Shrimp |
+|---|---|---:|
+| *C. logemanni* | Bee | 133 / 99 / 107 |
+| *C. mariae* | Bee | 63 / 78 / 68 |
+| *C. dennerli* | Sulawesi | 61 / 71 / 67 |
+| *C. rubropunctata* | Medium planted | 205 / 179 / 190 |
+| *C. logemanni* | Bee, changed with hard water | 0 / 0 / 0 |
+| *C. logemanni* | Sulawesi | 0 / 0 / 0 |
+| *C. dennerli* | Bee | 0 / 0 / 0 |
+| *N. davidi* | Nano | 93 / 67 / 67 |
+| *N. davidi* | Medium planted | 270 / 253 / 291 |
+| *N. davidi* | Warm room | 65 / 62 / 68 |
+| *C. multidentata*, no young | Nano | 6 / 8 / 6 |
+| *C. multidentata*, no young | Medium planted | 9 / 7 / 8 |
+| *C. multidentata*, no young | Warm room | 5 / 3 / 4 |
+
+### Midday pH
 
 Photosynthetic CO₂ uptake can raise pH substantially while alkalinity
 remains nearly constant. The spent-soil Medium Planted run reached about
@@ -152,15 +219,17 @@ metered aquarium trace that confirms this exact peak for this setup.
 [typus]: https://www.jstage.jst.go.jp/article/crustacea/49/0/49_225/_pdf
 [bumble]: https://www.interaquaristik.de/tiere/garnelen/hummelgarnele-caridina-sp-hummel/a-1614/
 [serrata]: https://www.seriouslyfish.com/articles/new-shrimp-from-hong-kong-and-southern-china
-[breviata]: https://www.theshrimpfarm.com/posts/bumblebee-shrimp-care/
 [raccoon]: https://www.garnelio.de/en/detail/index/sArticle/3100
 [spinata]: https://www.zuendorfer-aquaristik.de/gb/sulawesishrimps/24-Caridina-spinata.html
 [loehae]: https://www.zuendorfer-aquaristik.de/de/sulawesigarnelen/199-Caridina-Loheae-Sulawesi.html
 [sun-stripe]: https://www.reddit.com/r/shrimptank/comments/uz70qw
 [caerulea]: https://www.garnelio.de/blaufussgarnele-caridina-caerulea-ensifera-dnz-f1-fuer-leitungswasser
 [malawa]: https://www.aquariumglaser.de/en/31-crayfishes-shrimps-crabs-snails-mussels/caridina-pareparensis-parvidentata-2/
-[simoni]: https://www.wirbellose.de/artendatenbank/caridina-simoni-simoni-sri-lanka-zwerggarnele/
 [taiwan]: https://www.taiwanbeeshrimp.co.uk/taiwan-bee-shrimp-genetics-explained-from-crystal-reds-to-galaxy-fishbones/
+[leopard]: https://www.garnelio.de/en/products/vietnam-leopardgarnele-caridina-rubropunctata
+[princess]: https://www.garnelio.de/en/products/princess-bee-garnele-prinzessinengarnele-caridina-haivanensis
+[mandarin]: https://www.garnelio.de/en/products/mandarinengarnele-caridina-thambipillai
+[co2-swing]: https://www.2hraquarist.com/blogs/freshwater-fish-and-livestock/keeping-dwarf-shrimp-in-planted-tanks
 [soil]: https://freshwater-aquaculture.extension.org/wp-content/uploads/2019/08/Water_Quality_for_Pond_Aquaculture.pdf#page=22
 [ada]: https://www.adana.co.jp/wp/jp/wp-content/themes/ada-main-site/assets/legacy/support/files/end/manuals/AQUA-SOIL_WEB.pdf
 [ph-drift]: https://www.frontiersin.org/journals/plant-science/articles/10.3389/fpls.2013.00140/full

@@ -107,6 +107,7 @@ The separate decline rate is discarded. Migration to schema 22 uses Neocaridina
 identity, original stage masses and inactive pH and KH limits. It also sets
 larval counts, chronic water stress and soil exchange acidity to zero.
 Soil acidity is separate from the existing exchangeable ammonium pool.
+A save keeps the `instability_ph_swing` it was written with.
 JSON and in-memory save loaders check raw ranges before rebuilding habitats.
 Both reject pH outside 5.5–9.0, out-of-range indices and habitat exposures,
 negative bicarbonate, and per-habitat algae or decomposer biomass outside

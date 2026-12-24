@@ -4,12 +4,13 @@ The browser draws shapes and patterns that a keeper can name on sight. This page
 records the features each drawing follows and where they come from. Hobby grades
 and trade names are conventions; sellers use them differently.
 
-None of this changes the simulation, which knows one shrimp species, two plant
-guilds and no stone.
+A species decides the biology: the [engine](REALISM_M18.md) has the same list, and
+takes each body mass from the length drawn here. Colour line and stone are only
+drawn. The engine knows two plant guilds and no stone.
 
 ## Shrimp
 
-Every shrimp the page offers is a *Neocaridina davidi*. They have a toothed rostrum, stalked eyes,
+Every shrimp has a rostrum, stalked eyes,
 one pair of short antennules with two whips each, one pair of long antennae with
 a broad scale, two pairs of short brush-tipped claws, three pairs of walking
 legs, five abdominal plates that overlap like tiles (the second overlaps both
@@ -18,8 +19,12 @@ tail fan.
 
 Females are larger, with a deeper body and a longer, wider second plate; males
 are slimmer. A ripe ovary shows as a yellow or green "saddle" behind the head,
-and berried females carry the clutch under the plates. Adults are drawn
-2.2–3.3 cm long from rostrum to tail fan.
+and berried females carry the clutch under the plates.
+
+### Neocaridina
+
+*Neocaridina davidi* has a toothed rostrum. Females are drawn 2.8–3.3 cm long from
+rostrum to tail fan, males 2.2–2.6 cm.
 
 Sources: [Sganga et al. 2016](https://mapress.com/zt/article/view/18489),
 [Shih et al. 2024](https://doi.org/10.6620/ZS.2024.63-18),
@@ -46,9 +51,9 @@ Sources: [garnelio, colour forms](https://www.garnelio.de/en/blog/shrimp/excursu
 
 ### Caridina
 
-The drawing holds 51 *Caridina* species and colour lines. The page does not offer them
-yet, because the engine has no *Caridina*. Lines bred from bee and tiger shrimp
-together are labelled as hybrids.
+The page offers 51 *Caridina* colour lines of 28 species, in the groups of its setup
+screen. Lines bred from bee and tiger shrimp together are labelled as hybrids; the
+engine gives them the biology of *C. logemanni*.
 
 Every species has its own proportions, adult length by sex, rostrum, eggs and
 clutch. Lengths run from rostrum tip to tail fan. Papers give the carapace length,

@@ -5,9 +5,10 @@ written in Rust. Start a tank, change its equipment and care schedule, and
 watch the water, plants, microbes and shrimp respond
 over simulated hours and days.
 
-- Choose a fishless nano tank, a planted tank or a warm-room tank. Configure
+- Choose a nano, planted, bee, Sulawesi or warm-room tank. Configure
   geometry, source water, substrate, plants, lighting, heater, filter and aeration.
-- Choose Neocaridina or a Caridina species and match it to the tank.
+- Choose Neocaridina or one of 28 Caridina species, and see whether the tank
+  suits it before you start.
 - Follow nitrogen cycling, carbonate chemistry, dissolved oxygen, plant and
   algae growth, and shrimp development from hatch through adulthood.
 - Feed, exchange water, trim plants, siphon detritus, clean the filter, and

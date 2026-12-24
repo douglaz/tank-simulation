@@ -4,7 +4,7 @@ This document gives a new contributor a conceptual map of the simulator and a re
 
 ## What the simulator models
 
-`tank-simulation` is a deterministic, mechanistic freshwater aquarium simulator. It models a planted *Neocaridina davidi* shrimp tank as an ecosystem: chemistry, biology, and hardware interact each hour through mass-balance rules and guild-based ecology.
+`tank-simulation` is a deterministic, mechanistic freshwater aquarium simulator. It models a planted tank of *Neocaridina davidi* or a *Caridina* species as an ecosystem: chemistry, biology, and hardware interact each hour through mass-balance rules and guild-based ecology.
 
 The engine tracks whole-tank amounts and derives concentrations for kinetics and display. Nitrifiers, decomposers, plants, algae and microfauna are functional groups. Shrimp are grouped by life stage. See the [scientific scope](scientific_specs.md) for assumptions and limitations.
 
