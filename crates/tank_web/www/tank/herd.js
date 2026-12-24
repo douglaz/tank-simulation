@@ -133,6 +133,7 @@ export class Herd {
   become(s, stage) {
     const [low, high] = STAGES[stage].size;
     s.stage = stage;
+    s.berried = false; // `sync` gives the eggs to those who carry them now
     s.fullSize = mix(low, high, s.luck);
     s.young = STAGES[stage].young;
   }

@@ -114,6 +114,7 @@ export function carePanel({ catalog, act, side }) {
     write(add, editing === null ? 'Add rule' : `Update rule ${editing + 1}`);
     reveal(cancel, editing !== null);
     if (!view) return;
+    add.disabled = editing === null && view.panel?.length >= catalog.maxRules;
     source.set(
       view.sources.map(({ name }) => name),
       Math.max(
@@ -141,7 +142,6 @@ export function carePanel({ catalog, act, side }) {
     );
     reveal(nothing, !view.queued.length);
     if (!paired) return;
-    add.disabled = editing === null && view.panel.length >= catalog.maxRules;
     fill(
       rules,
       view.panel,

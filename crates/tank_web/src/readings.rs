@@ -594,7 +594,7 @@ pub(crate) const CHARTS: [(&str, &str, &str, &[Series]); 6] = [
         &[
             ("Total", |r| r.shrimp),
             ("Adults", |r| r.stages[0]),
-            ("Juveniles", |r| r.stages[1] + r.stages[2]),
+            ("Young", |r| r.stages[1] + r.stages[2]),
         ],
     ),
     (

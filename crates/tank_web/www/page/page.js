@@ -257,7 +257,7 @@ export function start(Bridge, drawing, report) {
     open = null;
     reveal($('sheet'), false);
     document.body.classList.remove('sheet');
-    fit();
+    refresh();
     if (opener?.isConnected && opener.checkVisibility({ visibilityProperty: true }))
       opener.focus({ preventScroll: true });
   }
@@ -473,7 +473,8 @@ export function start(Bridge, drawing, report) {
       write($('alarm'), '');
       announce('message', message.text);
       messageTimer = setTimeout(() => {
-        bridge.run('{"do":"dismiss"}');
+        // An error may have come since, not shown yet.
+        if (view.message?.ok !== false) bridge.run('{"do":"dismiss"}');
         refresh();
       }, MESSAGE_MS);
     } else write($('alarm'), message.text);
@@ -539,7 +540,8 @@ export function start(Bridge, drawing, report) {
     refresh();
   }
 
-  async function raise() {
+  // `again` keeps the button that asks for another try.
+  async function raise(again = false) {
     const { TankView, error } = await drawing;
     try {
       if (error) throw error;
@@ -562,7 +564,7 @@ export function start(Bridge, drawing, report) {
       refresh();
     } catch (error) {
       console.warn(error);
-      flat('This browser cannot draw the tank: it needs WebGL 2. Everything else works.');
+      flat('This browser cannot draw the tank: it needs WebGL 2. Everything else works.', again);
     }
   }
   // A canvas keeps its lost context, so drawing again takes a new one.
@@ -570,7 +572,7 @@ export function start(Bridge, drawing, report) {
     const old = $('tank');
     const canvas = old.cloneNode();
     old.replaceWith(canvas);
-    raise();
+    raise(true);
   });
 
   const lookAround = (canvas) =>

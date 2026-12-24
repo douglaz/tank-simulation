@@ -335,6 +335,11 @@ const journeys = {
     await page.tap('Start');
     await page.until('T.view.hour >= 2', 'time to run after Start');
     assert.equal(await page.get('document.activeElement.id'), 'play');
+    const places = JSON.stringify(await page.get('T.tank.herd.all.map((s) => s.pos.x)'));
+    await page.until(
+      `T.view.running && T.tank.herd.all.some((s, i) => Math.abs(s.pos.x - ${places}[i]) > 0.02)`,
+      'shrimp to move while time runs',
+    );
     for (const speed of ['1 day/s', '7 days/s', '1 hour/s']) {
       await page.tap(speed);
       assert.equal(await page.get(`named('${speed}').getAttribute('aria-pressed')`), 'true');
@@ -372,6 +377,10 @@ const journeys = {
     assert(cared.food > 0, 'the food is drawn');
     assert.equal(await page.get('T.tank.water.pour'), 1, 'the water change is drawn while paused');
     await page.step('+1 day', 24);
+    // Females that lose their eggs may be drawn as males next.
+    await page.run(`const { scene } = T.view;
+      for (const n of [4, 2]) { T.tank.show({ ...scene, shrimp: { ...scene.shrimp, adults: 4, females: n, berried: n } },
+        { key: T.tank.key, alive: false }); T.tank.herd.pose(); }`);
     // A scene that arrives while leaves are still growing towards the last one is drawn too.
     await page.run(`const { scene } = T.view;
       for (const size of [0.9, 0.5]) T.tank.show({ ...scene, plants: scene.plants.map((p) => ({ ...p, size })) },
@@ -551,6 +560,7 @@ const journeys = {
     await page.until("$('#sheet-title') === document.activeElement", 'focus in the sheet');
     await page.key('Escape');
     assert.equal(await page.get('nameOf(document.activeElement)'), 'Details');
+    assert.equal(await page.get("document.activeElement.getAttribute('aria-expanded')"), 'false');
     await page.run("$('#tank').focus()");
     await page.key('ArrowRight');
     await page.until('Math.abs(T.tank.view.yaw) > 0.01', 'the arrow keys to turn the tank');
@@ -612,7 +622,7 @@ const journeys = {
 
 // --- running them -----------------------------------------------------------
 
-for (const name of chosen) assert(journeys[name], `No journey ${name}: ${Object.keys(journeys).join(', ')}`);
+for (const name of chosen) assert(Object.hasOwn(journeys, name), `No journey ${name}: ${Object.keys(journeys).join(', ')}`);
 for (const signal of ['SIGINT', 'SIGTERM'])
   process.once(signal, async () => {
     await clean();

@@ -317,11 +317,13 @@ export class Water {
     this.poseFood();
 
     // Fresh water pours in opposite the outlet, dragging air down with it.
-    const due = [air * 95 * dt, pearls * 5.5 * dt, 150 * this.pour * dt];
+    const rates = [air * 95, tips.length ? pearls * 5.5 : 0, 150 * this.pour];
+    // What is left of a bubble waits for the next frame, so that numbers do not depend on the frame rate.
+    const due = (this.due = rates.map((n, i) => (n > 0 ? min((this.due?.[i] ?? 0) + n * dt, 12) : 0)));
     this.rising.forEach((b, i) => {
       if (!b.on) {
-        const kind = due.findIndex((n) => n > 0 && r() < min(1, n));
-        if (kind < 0 || (kind === 1 && !tips.length)) return this.bubbles.set(i, 0, 0, 0, 0, 0);
+        const kind = due.findIndex((n) => n >= 1);
+        if (kind < 0) return this.bubbles.set(i, 0, 0, 0, 0, 0);
         due[kind]--;
         b.on = true;
         b.turn = r() * 9;
