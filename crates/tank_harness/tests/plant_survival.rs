@@ -105,6 +105,13 @@ fn measure(
         for hour in 1..=24 {
             run.step_hours(1)?;
             let guilds = &run.engine().full_state().plant_guilds;
+            assert!(
+                guilds
+                    .iter()
+                    .map(|plant| plant.guild)
+                    .eq(outcomes.iter().map(|row| row.guild)),
+                "{scenario} {care:?} seed {seed}: plant guilds changed on day {day}, hour {hour}"
+            );
             peak_crowding = peak_crowding
                 .max(guilds.iter().map(|guild| guild.biomass_g).sum::<f64>() / capacity);
             for (guild, outcome) in guilds.iter().zip(&mut outcomes) {
