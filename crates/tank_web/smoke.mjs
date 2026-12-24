@@ -295,7 +295,19 @@ const journeys = {
       assert((await page.colours()) > 40, `a ${size} tank is not blank`);
     }
     await page.fits('options');
-    await page.tap('Medium planted');
+    // Stems starve in the bee tank's soft water, and no tank starts that way.
+    const plantNote = () => page.get("$('#plant-note').hidden ? '' : $('#plant-note').textContent");
+    await page.tap('Bee tank');
+    await page.run(`const e = $('#setup select[data-id=plants]');
+      e.selectedIndex = [...e.options].findIndex(({ text }) => text === 'Stem plants');
+      e.dispatchEvent(new Event('change', { bubbles: true }));`);
+    await page.until("!$('#plant-note').hidden", 'the note about stems');
+    assert.match(await plantNote(), /Stem plants shrink in water this soft/);
+    await page.fits('stems');
+    for (const tank of ['Nano cycle', 'Warm room', 'Bee tank', 'Sulawesi tank', 'Medium planted']) {
+      await page.tap(tank);
+      assert.equal(await plantNote(), '', tank);
+    }
     await page.tap('Show all 13');
     await page.tap('Blue Dream');
     await page.tap('Stone');

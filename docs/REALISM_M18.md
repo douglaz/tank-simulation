@@ -206,7 +206,8 @@ Plants of soft water are known to be limited by CO₂, and rooted rosettes there
 take much of it from the bed. The model has no such supply, so its rosettes
 are, if anything, too slow. Low-light guides for tanks without added CO₂ name
 *Cryptocoryne* and similar slow plants. [Sediment CO₂][sediment-co2],
-[low-light guide][low-light]. Stems chosen at setup still shrink in this water.
+[low-light guide][low-light]. Stems chosen at setup still shrink in this water,
+and setup says so.
 
 Total ammonia stands near 0.6–0.8 mg N/L on day 90. Nitrification uses up
 alkalinity, and at pH 5.5 the water has almost none. At this pH and 22 °C about

@@ -72,6 +72,9 @@ fn about(scenario: &str) -> &'static str {
     }
 }
 
+/// Below this KH the water holds too little carbon for stem plants to grow.
+const STEM_KH_D: f64 = 0.5;
+
 fn plants(selection: StartupPlantSelection) -> &'static str {
     match selection {
         StartupPlantSelection::FastStemOnly => "Stem plants",
@@ -289,6 +292,11 @@ impl Setup {
                 })),
             })
         });
+        let stems = matches!(
+            self.options.plant_selection,
+            Some(StartupPlantSelection::FastStemOnly | StartupPlantSelection::BothGuilds)
+        );
+        let starved = stems && preview.snapshot().kh_d < STEM_KH_D;
         let mut choices = self.choices();
         let switches = choices.split_off(choices.len() - 2);
         json!({
@@ -306,6 +314,8 @@ impl Setup {
                 }))
                 .collect::<Vec<_>>(),
             "fields": choices,
+            "plant_note": starved
+                .then_some("Stem plants shrink in water this soft. Rosettes grow in it."),
             "switches": switches,
         })
     }
@@ -418,6 +428,21 @@ mod tests {
                 }
                 assert!(setup.choose(id, 99).is_err());
             }
+        }
+    }
+
+    #[test]
+    fn stems_in_very_soft_water_get_a_note() {
+        let mut setup = Setup::new("42".into()).unwrap();
+        for scenario in SCENARIOS {
+            setup.choose_scenario(scenario).unwrap();
+            assert!(view(&setup)["plant_note"].is_null(), "{scenario}");
+        }
+        setup.choose_scenario("bee_tank").unwrap();
+        for (index, selection) in StartupPlantSelection::ALL.iter().enumerate() {
+            setup.choose("plants", index).unwrap();
+            let stems = plants(*selection).starts_with("Stem");
+            assert_eq!(view(&setup)["plant_note"].is_string(), stems);
         }
     }
 

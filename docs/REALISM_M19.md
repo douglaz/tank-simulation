@@ -56,4 +56,10 @@ therefore refused with a message that names the field. Schema 19–21 saves
 predate the choice of species and still load as Neocaridina. The save schema
 stays at 22.
 
+## Stems in very soft water
+
+Setup shows one line when stems are chosen for a tank whose water starts below
+KH 0.5: they shrink there and rosettes grow
+([why](REALISM_M18.md#plants-and-ammonium-in-the-bee-tank)). No tank starts that way.
+
 [ph-drift]: https://doi.org/10.3389/fpls.2013.00140
