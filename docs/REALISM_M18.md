@@ -170,6 +170,10 @@ A new filter that cycles without shrimp on fresh soil still peaks near 7 mg N/L
 of nitrite in week 6 and clears by week 11, against 4.4 in week 4 on aged soil.
 Nitrification at pH 5.5 is slow in the model. This was left as it is.
 
+The six [experiment reports](experiments) that hold shrimp were regenerated with
+the new swing. Their means moved within the spread between seeds: survival by
+about 0.01, final nitrate by less than 1%. Every calibration rating is unchanged.
+
 ### Day-180 shrimp
 
 Three seeds (42, 7, 1001) with daily feeding and a weekly 25% change of the
