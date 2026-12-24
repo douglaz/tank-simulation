@@ -223,12 +223,13 @@ pub(crate) fn step_substrate_acidity(state: &mut TankState) -> f64 {
             continue;
         }
         // Reuse the bicarbonate storage guard for a negative charge transfer.
-        let allowed = -cap_cec_exchange(
+        let allowed = (-cap_cec_exchange(
             water,
             volume_l,
             alk.max(soil.remaining_meq) * MG_N_PER_MEQ_AMMONIA,
             -requested * MG_N_PER_MEQ_AMMONIA,
-        ) / MG_N_PER_MEQ_AMMONIA;
+        ) / MG_N_PER_MEQ_AMMONIA)
+            .min(requested);
         let retained = [
             &mut soil.calcium_mg,
             &mut soil.magnesium_mg,
@@ -733,6 +734,21 @@ mod tests {
 
     fn make_state() -> TankState {
         TankState::new(SimSeed(70_001))
+    }
+
+    #[test]
+    fn acid_exchange_can_exhaust_the_last_available_cation() {
+        let mut state = TankState::seeded_example(SimSeed(42));
+        state.substrate_layers[0].acidity.remaining_meq = 100.0;
+        state.water.calcium_mg_total = 0.21;
+        state.water.magnesium_mg_total = 0.0;
+        state.water.sodium_mg_total = 0.0;
+        state.water.potassium_mg_total = 0.0;
+
+        let spent = super::step_substrate_acidity(&mut state);
+        assert_eq!(state.water.calcium_mg_total, 0.0);
+        assert_eq!(state.substrate_layers[0].acidity.calcium_mg, 0.21);
+        assert!((spent - 0.21 / 20.039).abs() < 1e-10);
     }
 
     #[test]

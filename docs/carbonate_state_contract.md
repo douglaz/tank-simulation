@@ -198,7 +198,7 @@ proxies. Daily biomass turnover still routes to detritus.
 
 Ownership boundary:
 
-- Authoritative mutators: water changes, startup materialization, nitrification, respiration/photosynthesis, and gas exchange.
+- Authoritative mutators: water changes, startup materialization, active-soil exchange, nitrification, respiration/photosynthesis, and gas exchange.
 - Derived-only readers: NH3 logic, warnings/events, UI snapshots, TDS/conductivity estimates, and debugging tools.
 
 For water-column nitrogen transfers, net ammonium assimilation debits one
