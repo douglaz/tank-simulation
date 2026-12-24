@@ -228,6 +228,21 @@ temperature. Their 32 °C growth arm lost second-generation broods. Warm-water
 condition and reproduction penalties are separate from the direct heat curve.
 [Tropea, Stumpf and López Greco (2015)](https://doi.org/10.1371/journal.pone.0119468).
 
+## Caridina profiles and active soil (M18)
+
+The shared [Caridina data](../crates/tank_data/data/shrimp/caridina.toml)
+records the source and evidence standing for each profile. Lab observations
+establish salt-dependent larval development. Care bands combine habitat and
+aquarium husbandry evidence. Stage masses, chronic pH/KH stress responses
+and a two-day freshwater larval lifetime are heuristic. The [species table
+and sensitivity results](REALISM_M18.md) identify the borrowed profiles
+and distinguish fixed model inputs from the observations that anchor them.
+
+`active_planted.exchange_acidity_meq_per_l` is a heuristic acid-form share
+of exchange capacity. It defaults to 48 meq per bulk litre of fresh soil.
+The two new source waters carry synthetic ion compositions and DIC. Commercial
+GH-only bee salts and a Sulawesi remineralizer anchor their hardness targets.
+
 ## Parameters Not Yet Annotated
 
 The following parameter families still need additional `param_meta` coverage and remain

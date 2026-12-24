@@ -1,7 +1,7 @@
 # Shrimp state contract
 
-The simulator models *Neocaridina davidi* in juvenile, sub-adult and adult
-cohorts. Each stage stores its count, condition, molt timer, maturation
+A tank models one shrimp species in juvenile, sub-adult and adult cohorts.
+Species identity and materialized parameters persist in schema 22. Each stage stores its count, condition, molt timer, maturation
 progress and reserve. An egg cohort stores the number of females carrying
 clutches at a given incubation progress. There is no separate egg biomass.
 
@@ -13,8 +13,11 @@ limits assimilation, and the retained material enters that stage's reserve as
 an explicit nitrogen, carbon and phosphorus vector. When juveniles or
 sub-adults advance, the source reserve funds their body mass increase.
 An advancing group takes its proportional share of the remaining reserve.
-The model uses wet body masses of 0.0002 g for a hatchling, 0.08 g for a
-sub-adult and 0.12 g for an adult.
+Each profile supplies wet mass per stage for stock, growth, mortality, oxygen
+demand and the N/C/P ledger. Neocaridina uses 0.0002 g for a hatchling, 0.08 g
+for a sub-adult and 0.12 g for an adult. Caridina crowding uses total wet
+biomass divided by the wet mass of one adult Neocaridina. The Neocaridina
+crowding curve retains its historic count input.
 
 ## Molting and reproduction
 
@@ -29,10 +32,21 @@ signals and does not debit shell mineral mass.
 
 Adult condition, food and the other applicable limiting factors govern
 spawning readiness. Incubating clutches use a separate set of water and
-temperature factors. The shipped profile uses a 21-day incubation duration
+temperature factors. The Neocaridina profile uses a 21-day incubation duration
 and 25 juveniles per funded clutch. The adult reserve pays the body N/C/P
 cost when the eggs hatch. Failed or unfunded clutches add no egg material
 to the tank.
+
+Hourly pH and KH distance from the species band accumulates over the day.
+That exposure lowers condition, molt success and hatching gradually. It is
+separate from the acute ionic-acclimation model. Neocaridina retains inactive
+pH and KH limits. The same species bands drive setup suitability messages.
+
+Salt-dependent species hatch into a separate two-day larval cohort. Hatching
+pays the larval body cost from the adult reserve. Larvae expire after two
+daily updates, emitting `ShrimpLarvaeDied` and transferring their N/C/P to
+fine detritus. Freshwater-developing species recruit directly into the
+juvenile cohort.
 
 See [mass flow](MASS_FLOW.md#9-mortality-hatch-and-stage-transitions) for the
 ledger, [provenance](PROVENANCE_STATUS.md#shrimp-biology-shrimpneocaridina_daviditoml)

@@ -176,11 +176,15 @@ After each solve:
 ## Update Order And Ownership
 
 1. Water changes and scenario materialization write canonical totals (`DIC`, `alkalinity`, temperature, major ions) and then call the shared carbonate resolve helper instead of hand-setting pH or bicarbonate.
-2. The nitrogen-cycle step consumes two alkalinity equivalents per mole of
+2. Active soil exchanges waterborne base cations for acid before nitrification.
+   It reduces alkalinity by one equivalent per equivalent of cations retained
+   and leaves DIC untouched by the transfer. The carbonate cache is resolved
+   after exchange. See [M18 soil acidity](REALISM_M18.md#active-soil-acidity).
+3. The nitrogen-cycle step consumes two alkalinity equivalents per mole of
 ammonia-N oxidized. It adds one equivalent per mole of DON mineralized to
 TAN, matching the proton uptake in consumer excretion. Denitrification
 continues to return one equivalent per mole of nitrate-N reduced.
-3. Plants and algae incorporate inorganic carbon into biomass in lit hours.
+4. Plants and algae incorporate inorganic carbon into biomass in lit hours.
 The engine apportions the daily growth rate by actual light exposure and
 sets one allowance for all producer guilds and habitats before any grow.
 The allowance is the molecular CO₂ fraction of tracked DIC at the resolved pH.
@@ -188,9 +192,9 @@ The alkalinity-based species projection at pH 9 serves the derived caches.
 The separate
 hourly chemistry step budgets the respiration and light-driven exchange
 proxies. Daily biomass turnover still routes to detritus.
-4. After all same-hour DIC/alkalinity mutations are applied, one shared carbonate resolve helper computes speciation and overwrites the derived caches (`ph`, `bicarbonate_mg_total`).
-5. NH3 speciation, shrimp stress, events, snapshots, and display helpers read the derived outputs but do not mutate them directly.
-6. Atmospheric CO₂ exchange and hourly light/respiration terms adjust DIC before the hourly resolve.
+5. After all same-hour DIC/alkalinity mutations are applied, one shared carbonate resolve helper computes speciation and overwrites the derived caches (`ph`, `bicarbonate_mg_total`).
+6. NH3 speciation, shrimp stress, events, snapshots, and display helpers read the derived outputs but do not mutate them directly.
+7. Atmospheric CO₂ exchange and hourly light/respiration terms adjust DIC before the hourly resolve.
 
 Ownership boundary:
 
