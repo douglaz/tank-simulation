@@ -96,13 +96,61 @@ pub fn load_plant_with_diagnostics(id: &str) -> Result<(PlantPreset, Vec<String>
 }
 
 pub fn load_shrimp_with_diagnostics(id: &str) -> Result<(ShrimpPreset, Vec<String>), PresetError> {
-    load_validated_with_range_diagnostics(
-        "shrimp",
-        id,
-        SHRIMP_PRESETS,
-        ShrimpPreset::validate,
-        ShrimpPreset::check_ranges,
-    )
+    if id == "neocaridina_davidi" {
+        return load_validated_with_range_diagnostics(
+            "shrimp",
+            id,
+            SHRIMP_PRESETS,
+            ShrimpPreset::validate,
+            ShrimpPreset::check_ranges,
+        );
+    }
+    let species = CARIDINA
+        .iter()
+        .find(|entry| entry.id == id)
+        .ok_or_else(|| PresetError::UnknownPreset {
+            category: "shrimp",
+            id: id.to_owned(),
+        })?;
+    let profiles = CARIDINA_PROFILES.get_or_init(|| {
+        toml::from_str(include_str!("../data/shrimp/caridina.toml"))
+            .expect("shipped Caridina profiles must parse")
+    });
+    let mut profile = profiles[species.profile]
+        .as_table()
+        .expect("profile table")
+        .clone();
+    for (field, value) in [
+        ("id", id),
+        ("name", species.name),
+        ("species", species.latin),
+    ] {
+        profile.insert(field.into(), toml::Value::String(value.into()));
+    }
+    if let Some(adult) = species.adult_mass_g {
+        profile.insert("adult_mass_g".into(), toml::Value::Float(adult));
+        profile.insert(
+            "sub_adult_mass_g".into(),
+            toml::Value::Float(adult * 2.0 / 3.0),
+        );
+    }
+    let preset: ShrimpPreset =
+        toml::Value::Table(profile)
+            .try_into()
+            .map_err(|error: toml::de::Error| PresetError::Parse {
+                category: "shrimp",
+                id: id.into(),
+                message: error.to_string(),
+            })?;
+    preset
+        .validate()
+        .map_err(|message| PresetError::Validation {
+            category: "shrimp",
+            id: id.into(),
+            message,
+        })?;
+    let diagnostics = format_range_diagnostics("shrimp", id, &preset.check_ranges());
+    Ok((preset, diagnostics))
 }
 
 pub fn load_process_params_with_diagnostics(
@@ -139,8 +187,61 @@ pub fn plant_ids() -> &'static [&'static str] {
     &["fast_stem", "root_rosette"]
 }
 
-pub fn shrimp_ids() -> &'static [&'static str] {
-    &["neocaridina_davidi"]
+struct CaridinaSpecies {
+    id: &'static str,
+    name: &'static str,
+    latin: &'static str,
+    profile: &'static str,
+    adult_mass_g: Option<f64>,
+}
+
+macro_rules! caridina_catalog {
+    ($(($id:literal, $name:literal, $latin:literal, $profile:literal $(, $mass:literal)?)),+ $(,)?) => {
+        const CARIDINA: &[CaridinaSpecies] = &[
+            $(CaridinaSpecies {
+                id: $id, name: $name, latin: $latin, profile: $profile,
+                adult_mass_g: caridina_catalog!(@mass $($mass)?),
+            }),+
+        ];
+
+        pub fn shrimp_ids() -> &'static [&'static str] {
+            &["neocaridina_davidi", $($id),+]
+        }
+    };
+    (@mass $mass:literal) => { Some($mass) };
+    (@mass) => { None };
+}
+
+static CARIDINA_PROFILES: std::sync::OnceLock<toml::Table> = std::sync::OnceLock::new();
+
+caridina_catalog! {
+    ("caridina_logemanni", "Crystal Red", "Caridina logemanni", "bee"),
+    ("caridina_mariae", "Tiger", "Caridina mariae", "tiger"),
+    ("caridina_conghuensis", "Conghua Bee", "Caridina conghuensis", "bee"),
+    ("caridina_trifasciata", "Three-striped Shrimp", "Caridina trifasciata", "stream"),
+    ("caridina_venusta", "Shadow Bee", "Caridina venusta", "bee"),
+    ("caridina_serrata", "Hong Kong Bee", "Caridina serrata", "stream"),
+    ("caridina_cantonensis", "Canton Shrimp", "Caridina cantonensis", "stream"),
+    ("caridina_breviata", "Bumblebee", "Caridina breviata", "stream"),
+    ("caridina_sp_raccoon_tiger", "Raccoon Tiger", "Caridina sp. Raccoon Tiger", "stream"),
+    ("caridina_dennerli", "Cardinal Shrimp", "Caridina dennerli", "lake"),
+    ("caridina_striata", "Red Line Shrimp", "Caridina striata", "lake"),
+    ("caridina_woltereckae", "Harlequin", "Caridina woltereckae", "lake", 0.065),
+    ("caridina_spongicola", "Sponge Shrimp", "Caridina spongicola", "lake", 0.020),
+    ("caridina_glaubrechti", "Red Orchid", "Caridina glaubrechti", "lake"),
+    ("caridina_ensifera", "Red Tail Shrimp", "Caridina ensifera", "lake", 0.15),
+    ("caridina_spinata", "Yellow Nose", "Caridina spinata", "lake", 0.17),
+    ("caridina_loehae", "Orange Delight", "Caridina loehae", "lake", 0.065),
+    ("caridina_holthuisi", "Gold-speckled Shrimp", "Caridina holthuisi", "lake"),
+    ("caridina_profundicola", "Sun Stripe", "Caridina profundicola", "lake"),
+    ("caridina_caerulea", "Blue Leg Poso", "Caridina caerulea", "lake", 0.14),
+    ("caridina_multidentata", "Amano", "Caridina multidentata", "amano"),
+    ("caridina_gracilirostris", "Red Nose", "Caridina gracilirostris", "red_nose"),
+    ("caridina_cf_babaulti", "Green Babaulti", "Caridina cf. babaulti", "green"),
+    ("caridina_cf_serratirostris", "Ninja", "Caridina cf. serratirostris", "ninja"),
+    ("caridina_typus", "Rainbow Amano", "Caridina typus", "typus"),
+    ("caridina_pareparensis_parvidentata", "Malawa", "Caridina pareparensis parvidentata", "green"),
+    ("caridina_cf_simoni", "Sri Lanka Dwarf Shrimp", "Caridina cf. simoni", "green"),
 }
 
 pub fn process_ids() -> &'static [&'static str] {

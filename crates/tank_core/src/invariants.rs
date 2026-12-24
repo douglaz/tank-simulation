@@ -519,6 +519,25 @@ pub fn validate_shrimp_runtime_params(params: &ShrimpRuntimeParams) -> Result<()
         "shrimp_params.optimal_temp_max_c",
         params.optimal_temp_max_c,
     )?;
+    for (field, mass) in [
+        ("shrimp_params.juvenile_mass_g", params.juvenile_mass_g),
+        ("shrimp_params.sub_adult_mass_g", params.sub_adult_mass_g),
+        ("shrimp_params.adult_mass_g", params.adult_mass_g),
+    ] {
+        check_range(field, mass, 1e-9..=100.0)?;
+    }
+    check_strictly_increasing(
+        "shrimp_params.juvenile_mass_g",
+        params.juvenile_mass_g,
+        "shrimp_params.sub_adult_mass_g",
+        params.sub_adult_mass_g,
+    )?;
+    check_strictly_increasing(
+        "shrimp_params.sub_adult_mass_g",
+        params.sub_adult_mass_g,
+        "shrimp_params.adult_mass_g",
+        params.adult_mass_g,
+    )?;
     check_non_negative("shrimp_params.gh_min_d", params.gh_min_d)?;
     check_non_negative("shrimp_params.gh_max_d", params.gh_max_d)?;
     check_strictly_increasing(

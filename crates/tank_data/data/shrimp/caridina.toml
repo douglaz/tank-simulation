@@ -1,0 +1,163 @@
+# Shared starting profiles. Per-species identity and size overrides are in the catalog.
+[bee]
+optimal_temp_min_c = 20.0
+optimal_temp_max_c = 24.0
+gh_min_d = 4.0
+gh_max_d = 6.0
+high_temp_repro_penalty_start_c = 25.0
+high_temp_repro_penalty_full_c = 29.0
+egg_duration_days = 28
+base_clutch_size = 24
+adult_mass_g = 0.10
+sub_adult_mass_g = 0.065
+juvenile_mass_g = 0.00018
+juvenile_molt_interval_days = 13.0
+sub_adult_molt_interval_days = 20.0
+base_molt_interval_days = 28.0
+juvenile_to_subadult_days = 45.0
+subadult_to_adult_days = 35.0
+ca_min_mg_per_l = 17.0
+mg_min_mg_per_l = 4.0
+
+[tiger]
+optimal_temp_min_c = 19.0
+optimal_temp_max_c = 24.0
+gh_min_d = 4.0
+gh_max_d = 9.0
+high_temp_repro_penalty_start_c = 25.0
+high_temp_repro_penalty_full_c = 30.0
+egg_duration_days = 28
+base_clutch_size = 24
+adult_mass_g = 0.11
+sub_adult_mass_g = 0.073
+juvenile_mass_g = 0.00018
+juvenile_molt_interval_days = 13.0
+sub_adult_molt_interval_days = 20.0
+base_molt_interval_days = 29.0
+juvenile_to_subadult_days = 45.0
+subadult_to_adult_days = 35.0
+ca_min_mg_per_l = 17.0
+mg_min_mg_per_l = 4.0
+
+[stream]
+optimal_temp_min_c = 18.0
+optimal_temp_max_c = 25.0
+gh_min_d = 3.0
+gh_max_d = 8.0
+high_temp_repro_penalty_start_c = 25.0
+high_temp_repro_penalty_full_c = 30.0
+egg_duration_days = 32
+base_clutch_size = 24
+adult_mass_g = 0.085
+sub_adult_mass_g = 0.057
+juvenile_mass_g = 0.00016
+juvenile_molt_interval_days = 13.0
+sub_adult_molt_interval_days = 20.0
+base_molt_interval_days = 28.0
+juvenile_to_subadult_days = 45.0
+subadult_to_adult_days = 35.0
+ca_min_mg_per_l = 15.0
+mg_min_mg_per_l = 3.5
+
+[lake]
+optimal_temp_min_c = 27.0
+optimal_temp_max_c = 30.0
+gh_min_d = 5.0
+gh_max_d = 8.0
+high_temp_repro_penalty_start_c = 30.0
+high_temp_repro_penalty_full_c = 34.0
+egg_duration_days = 26
+base_clutch_size = 12
+adult_mass_g = 0.09
+sub_adult_mass_g = 0.060
+juvenile_mass_g = 0.00022
+juvenile_molt_interval_days = 15.0
+sub_adult_molt_interval_days = 23.0
+base_molt_interval_days = 32.0
+juvenile_to_subadult_days = 55.0
+subadult_to_adult_days = 42.0
+base_spawn_rate = 0.10
+
+[amano]
+optimal_temp_min_c = 20.0
+optimal_temp_max_c = 29.0
+gh_min_d = 3.0
+gh_max_d = 15.0
+high_temp_repro_penalty_start_c = 26.0
+high_temp_repro_penalty_full_c = 32.0
+egg_duration_days = 34
+base_clutch_size = 2400
+adult_mass_g = 0.50
+sub_adult_mass_g = 0.20
+juvenile_mass_g = 0.000008
+juvenile_molt_interval_days = 13.0
+sub_adult_molt_interval_days = 22.0
+base_molt_interval_days = 34.0
+juvenile_to_subadult_days = 60.0
+subadult_to_adult_days = 48.0
+ca_min_mg_per_l = 15.0
+mg_min_mg_per_l = 3.5
+
+[red_nose]
+optimal_temp_min_c = 23.0
+optimal_temp_max_c = 28.0
+gh_min_d = 4.0
+gh_max_d = 14.0
+egg_duration_days = 28
+base_clutch_size = 350
+adult_mass_g = 0.17
+sub_adult_mass_g = 0.10
+juvenile_mass_g = 0.000012
+juvenile_molt_interval_days = 14.0
+sub_adult_molt_interval_days = 22.0
+base_molt_interval_days = 30.0
+juvenile_to_subadult_days = 50.0
+subadult_to_adult_days = 42.0
+
+[green]
+optimal_temp_min_c = 21.0
+optimal_temp_max_c = 27.0
+gh_min_d = 4.0
+gh_max_d = 10.0
+egg_duration_days = 24
+base_clutch_size = 24
+adult_mass_g = 0.08
+sub_adult_mass_g = 0.05
+juvenile_mass_g = 0.00012
+juvenile_molt_interval_days = 12.0
+sub_adult_molt_interval_days = 20.0
+base_molt_interval_days = 27.0
+juvenile_to_subadult_days = 44.0
+subadult_to_adult_days = 36.0
+
+[ninja]
+optimal_temp_min_c = 22.0
+optimal_temp_max_c = 28.0
+gh_min_d = 4.0
+gh_max_d = 14.0
+egg_duration_days = 27
+base_clutch_size = 250
+adult_mass_g = 0.10
+sub_adult_mass_g = 0.065
+juvenile_mass_g = 0.000010
+juvenile_molt_interval_days = 14.0
+sub_adult_molt_interval_days = 22.0
+base_molt_interval_days = 30.0
+juvenile_to_subadult_days = 50.0
+subadult_to_adult_days = 42.0
+
+[typus]
+optimal_temp_min_c = 22.0
+optimal_temp_max_c = 28.0
+gh_min_d = 4.0
+gh_max_d = 14.0
+egg_duration_days = 25
+base_clutch_size = 1300
+adult_mass_g = 0.25
+sub_adult_mass_g = 0.13
+juvenile_mass_g = 0.000008
+juvenile_molt_interval_days = 14.0
+sub_adult_molt_interval_days = 22.0
+base_molt_interval_days = 32.0
+juvenile_to_subadult_days = 52.0
+subadult_to_adult_days = 44.0

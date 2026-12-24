@@ -2,8 +2,7 @@ use super::consumer::{route_food, FoodPartition, FoodRouting};
 use crate::systems::chemistry::{compute_nh3_mg_n_per_l, resolve_carbonate_state};
 use crate::types::{
     algae_detrital_mass_g, EggCohort, EventCause, EventKind, EventSeverity, HabitatKind,
-    OrganicMass, ShrimpRuntimeParams, TankState, ADULT_SHRIMP_BIOMASS_G, JUVENILE_SHRIMP_BIOMASS_G,
-    SUB_ADULT_SHRIMP_BIOMASS_G,
+    OrganicMass, ShrimpRuntimeParams, TankState,
 };
 const ROUTING_MASS_ASSERT_TOLERANCE_G: f64 = 1e-12;
 const DEATH_DETRITUS_FRACTION_TOLERANCE: f64 = 1e-9;
@@ -669,7 +668,7 @@ fn molt_cycle(state: &mut TankState) {
             state.animal.juvenile.reserve_g(),
             state.animal.juvenile.molt_timer_days,
             params.juvenile_molt_interval_days,
-            JUVENILE_SHRIMP_BIOMASS_G,
+            state.shrimp_params.juvenile_mass_g,
         ),
         (
             1usize,
@@ -678,7 +677,7 @@ fn molt_cycle(state: &mut TankState) {
             state.animal.sub_adult.reserve_g(),
             state.animal.sub_adult.molt_timer_days,
             params.sub_adult_molt_interval_days,
-            SUB_ADULT_SHRIMP_BIOMASS_G,
+            state.shrimp_params.sub_adult_mass_g,
         ),
         (
             2usize,
@@ -687,7 +686,7 @@ fn molt_cycle(state: &mut TankState) {
             state.animal.adult.reserve_g(),
             state.animal.adult.molt_timer_days,
             params.base_molt_interval_days,
-            ADULT_SHRIMP_BIOMASS_G,
+            state.shrimp_params.adult_mass_g,
         ),
     ];
 
@@ -876,11 +875,12 @@ fn spawning(state: &mut TankState) {
     let params = &state.shrimp_params;
     let volume_l = state.water_volume_l();
     let density_per_l = if volume_l > f64::EPSILON {
-        f64::from(state.animal.total_count()) / volume_l
+        state.animal.crowding_units(params) / volume_l
     } else {
         0.0
     };
-    let density_factor = density_repro_factor(state.animal.total_count(), volume_l, params);
+    let density_factor =
+        density_repro_factor(state.animal.crowding_units(params), volume_l, params);
     // Readiness is smoothed over multiple days, but crowding should still cap
     // spawning immediately so sudden stock increases do not wait for the EMA
     // to catch up.
@@ -1072,7 +1072,7 @@ fn egg_development(state: &mut TankState) -> Option<HatchOutput> {
         .saturating_sub(state.animal.total_count())
         .checked_div(effective_clutch_size)
         .unwrap_or(0);
-    let clutch_biomass_g = f64::from(effective_clutch_size) * JUVENILE_SHRIMP_BIOMASS_G;
+    let clutch_biomass_g = f64::from(effective_clutch_size) * state.shrimp_params.juvenile_mass_g;
     // Price all ready cohorts against the same reserve and round the debit
     // once, so a subnormal cost cannot round away between cohorts.
     let mut available_reserve = state.animal.adult.reserve;
@@ -1240,7 +1240,8 @@ fn juvenile_to_subadult(state: &mut TankState) {
         (state.animal.juvenile.maturation_accum.floor() as u32).min(state.animal.juvenile.count);
     state.animal.juvenile.maturation_accum -= candidate_maturing as f64;
 
-    let growth_biomass_g = (SUB_ADULT_SHRIMP_BIOMASS_G - JUVENILE_SHRIMP_BIOMASS_G).max(0.0);
+    let growth_biomass_g =
+        (state.shrimp_params.sub_adult_mass_g - state.shrimp_params.juvenile_mass_g).max(0.0);
     let funded_maturing = fund_biomass(
         &mut state.animal.juvenile.reserve,
         growth_biomass_g,
@@ -1306,7 +1307,8 @@ fn subadult_to_adult(state: &mut TankState) {
         (state.animal.sub_adult.maturation_accum.floor() as u32).min(state.animal.sub_adult.count);
     state.animal.sub_adult.maturation_accum -= candidate_maturing as f64;
 
-    let growth_biomass_g = (ADULT_SHRIMP_BIOMASS_G - SUB_ADULT_SHRIMP_BIOMASS_G).max(0.0);
+    let growth_biomass_g =
+        (state.shrimp_params.adult_mass_g - state.shrimp_params.sub_adult_mass_g).max(0.0);
     let funded_maturing = fund_biomass(
         &mut state.animal.sub_adult.reserve,
         growth_biomass_g,
@@ -1451,9 +1453,9 @@ fn route_dead_shrimp_to_detritus(
     );
 
     // Route dead body biomass per stage
-    let dead_biomass_g = (f64::from(adult_deaths) * ADULT_SHRIMP_BIOMASS_G)
-        + (f64::from(sub_adult_deaths) * SUB_ADULT_SHRIMP_BIOMASS_G)
-        + (f64::from(juv_deaths) * JUVENILE_SHRIMP_BIOMASS_G);
+    let dead_biomass_g = (f64::from(adult_deaths) * state.shrimp_params.adult_mass_g)
+        + (f64::from(sub_adult_deaths) * state.shrimp_params.sub_adult_mass_g)
+        + (f64::from(juv_deaths) * state.shrimp_params.juvenile_mass_g);
     let bodies = OrganicMass::shrimp(dead_biomass_g, &state.shrimp_params);
     let reserves = state
         .animal
@@ -1703,7 +1705,11 @@ fn reproductive_readiness_factors(state: &TankState) -> [(&'static str, f64); 8]
         ),
         (
             "density",
-            density_repro_factor(state.animal.total_count(), chemistry.volume_l(), params),
+            density_repro_factor(
+                state.animal.crowding_units(params),
+                chemistry.volume_l(),
+                params,
+            ),
         ),
         ("tan", tan_repro_factor(chemistry.tan_mg_n_per_l(), params)),
         (
@@ -1810,11 +1816,11 @@ fn temp_condition_factor(temp: f64, params: &ShrimpRuntimeParams) -> f64 {
 /// Density-dependent per-capita reproduction suppression.
 /// Returns 1.0 below the threshold, then declines hyperbolically toward the
 /// half-suppression point.
-fn density_repro_factor(total_count: u32, volume_l: f64, params: &ShrimpRuntimeParams) -> f64 {
-    if volume_l <= f64::EPSILON || total_count == 0 {
+fn density_repro_factor(crowding_units: f64, volume_l: f64, params: &ShrimpRuntimeParams) -> f64 {
+    if volume_l <= f64::EPSILON || crowding_units == 0.0 {
         return 1.0;
     }
-    let density = f64::from(total_count) / volume_l;
+    let density = crowding_units / volume_l;
     if density <= params.density_repro_threshold_per_l {
         1.0
     } else {

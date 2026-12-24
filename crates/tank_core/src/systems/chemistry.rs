@@ -1,7 +1,4 @@
-use crate::types::{
-    BudgetDelta, ElementBudget, TankState, WaterState, ADULT_SHRIMP_BIOMASS_G,
-    JUVENILE_SHRIMP_BIOMASS_G, SUB_ADULT_SHRIMP_BIOMASS_G,
-};
+use crate::types::{BudgetDelta, ElementBudget, TankState, WaterState};
 use tracing::debug;
 
 // ---------------------------------------------------------------------------
@@ -716,9 +713,7 @@ pub(crate) fn respiring_biomass_g(state: &TankState) -> f64 {
         + state.microbe.ammonia_oxidizer_biomass_g
         + state.microbe.nitrite_oxidizer_biomass_g
         + state.microbe.comammox_biomass_g;
-    let shrimp_biomass_g = (f64::from(state.animal.adult.count) * ADULT_SHRIMP_BIOMASS_G)
-        + (f64::from(state.animal.sub_adult.count) * SUB_ADULT_SHRIMP_BIOMASS_G)
-        + (f64::from(state.animal.juvenile.count) * JUVENILE_SHRIMP_BIOMASS_G);
+    let shrimp_biomass_g = state.animal.wet_biomass_g(&state.shrimp_params);
 
     plant_biomass_g + algae_biomass_g + microbe_biomass_g + shrimp_biomass_g
 }

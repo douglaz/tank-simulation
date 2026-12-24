@@ -415,6 +415,8 @@ macro_rules! shrimp_preset {
 
             fn resolve_params(&self, legacy_total: Option<f64>) -> ShrimpRuntimeParams {
                 let mut params = ShrimpRuntimeParams {
+                    species_id: self.id.clone(),
+                    species_name: self.name.clone(),
                     $( $required: self.$required, )*
                     ..ShrimpRuntimeParams::default()
                 };
@@ -467,6 +469,9 @@ shrimp_preset! {
         high_temp_repro_penalty_full_c: f64,
     }
     optional {
+        adult_mass_g: f64,
+        sub_adult_mass_g: f64,
+        juvenile_mass_g: f64,
         low_temp_repro_ramp_width_c: f64,
         body_nitrogen_mg_per_g_wet_mass: f64,
         body_carbon_mg_per_g_wet_mass: f64,

@@ -9,7 +9,7 @@ use crate::{
         BudgetDelta, BudgetEntry, BudgetLedger, BudgetMetric, BudgetMetricUnit,
         BudgetRecordingKind, BudgetSnapshot, BudgetTotals, ElementBudget, EventCause, EventKind,
         EventSeverity, HabitatKind, OrganicMass, PlayerAction, SimError, SimEvent, TankSnapshot,
-        TankState, TickBudgetRecord, ADULT_SHRIMP_BIOMASS_G, MAX_SHRIMP, MAX_SIMULATION_DAY,
+        TankState, TickBudgetRecord, MAX_SHRIMP, MAX_SIMULATION_DAY,
     },
 };
 
@@ -1355,7 +1355,7 @@ impl Engine {
                 tracking_budget.then(|| {
                     BudgetDelta::organic_transfer(
                         OrganicMass::shrimp(
-                            f64::from(added_count) * ADULT_SHRIMP_BIOMASS_G,
+                            f64::from(added_count) * self.state.shrimp_params.adult_mass_g,
                             &self.state.shrimp_params,
                         ),
                         1.0,
@@ -1376,7 +1376,7 @@ impl Engine {
                 self.state.animal.clamp_berried_to_adults();
                 tracking_budget.then(|| {
                     let body = OrganicMass::shrimp(
-                        f64::from(removed_count) * ADULT_SHRIMP_BIOMASS_G,
+                        f64::from(removed_count) * self.state.shrimp_params.adult_mass_g,
                         &self.state.shrimp_params,
                     );
                     BudgetDelta::organic_transfer(body + reserve, -1.0)

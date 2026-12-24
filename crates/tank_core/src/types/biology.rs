@@ -228,6 +228,16 @@ pub const DEFAULT_SHRIMP_BODY_CARBON_MG_PER_G_WET_MASS: f64 = 172.41379310344828
 /// Stored in TankState for deterministic save/load.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct ShrimpRuntimeParams {
+    #[serde(default = "default_shrimp_species_id")]
+    pub species_id: String,
+    #[serde(default = "default_shrimp_species_name")]
+    pub species_name: String,
+    #[serde(default = "default_adult_mass_g")]
+    pub adult_mass_g: f64,
+    #[serde(default = "default_sub_adult_mass_g")]
+    pub sub_adult_mass_g: f64,
+    #[serde(default = "default_juvenile_mass_g")]
+    pub juvenile_mass_g: f64,
     pub optimal_temp_min_c: f64,
     pub optimal_temp_max_c: f64,
     pub gh_min_d: f64,
@@ -847,9 +857,34 @@ impl Default for AnimalState {
     }
 }
 
+fn default_shrimp_species_id() -> String {
+    "neocaridina_davidi".into()
+}
+
+fn default_shrimp_species_name() -> String {
+    "Neocaridina davidi".into()
+}
+
+fn default_adult_mass_g() -> f64 {
+    super::ADULT_SHRIMP_BIOMASS_G
+}
+
+fn default_sub_adult_mass_g() -> f64 {
+    super::SUB_ADULT_SHRIMP_BIOMASS_G
+}
+
+fn default_juvenile_mass_g() -> f64 {
+    super::JUVENILE_SHRIMP_BIOMASS_G
+}
+
 impl Default for ShrimpRuntimeParams {
     fn default() -> Self {
         Self {
+            species_id: default_shrimp_species_id(),
+            species_name: default_shrimp_species_name(),
+            adult_mass_g: default_adult_mass_g(),
+            sub_adult_mass_g: default_sub_adult_mass_g(),
+            juvenile_mass_g: default_juvenile_mass_g(),
             optimal_temp_min_c: 22.0,
             optimal_temp_max_c: 26.0,
             gh_min_d: 5.0,
@@ -1363,6 +1398,22 @@ impl AnimalState {
             .count
             .saturating_add(self.sub_adult.count)
             .saturating_add(self.juvenile.count)
+    }
+
+    pub fn wet_biomass_g(&self, params: &ShrimpRuntimeParams) -> f64 {
+        f64::from(self.adult.count) * params.adult_mass_g
+            + f64::from(self.sub_adult.count) * params.sub_adult_mass_g
+            + f64::from(self.juvenile.count) * params.juvenile_mass_g
+    }
+
+    /// Crowding units for reproduction and resource competition. The reference
+    /// unit is one adult Neocaridina. Its existing count curve is retained.
+    pub(crate) fn crowding_units(&self, params: &ShrimpRuntimeParams) -> f64 {
+        if params.species_id == "neocaridina_davidi" {
+            f64::from(self.total_count())
+        } else {
+            self.wet_biomass_g(params) / super::ADULT_SHRIMP_BIOMASS_G
+        }
     }
 
     /// Feeding demand units used by shrimp grazing and reserve routing.
