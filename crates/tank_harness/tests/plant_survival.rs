@@ -153,10 +153,16 @@ fn starting_plants_survive_documented_care_and_startup() -> Result<(), Box<dyn E
                                 || row.mass_day_90 < row.initial_mass
                                 || row.final_mass < row.initial_mass
                         }
-                        (None, Care::RecoveredSave(health)) => {
-                            (row.final_mass >= row.initial_mass
-                                || (health == 0 && scenario == "medium_planted"))
-                                && row.final_health < 0.7
+                        (None, Care::RecoveredSave(_)) => {
+                            // Older saves keep their higher shoot loss, so stems
+                            // that shrink must still stay out of the dying band.
+                            let holds_mass = row.final_mass >= row.initial_mass;
+                            let floor = if holds_mass || scenario == "medium_planted" {
+                                0.7
+                            } else {
+                                0.4
+                            };
+                            row.final_health < floor
                         }
                         _ => row.min_health < 0.4,
                     };
