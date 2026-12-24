@@ -94,6 +94,12 @@ impl Equipment {
         self.has_light && self.photoperiod_h.is_on() && self.light.is_on()
     }
 
+    /// The hours of the day at which the light goes on and off, if it does.
+    pub fn lit_hours(&self) -> Option<[u8; 2]> {
+        let lit = |hour: &u8| self.light_on() && is_light_on(*hour, self.photoperiod_h.now);
+        Some([(0..24).find(lit)?, (0..24).rfind(lit)? + 1])
+    }
+
     pub fn air_on(&self) -> bool {
         self.air.is_on()
     }

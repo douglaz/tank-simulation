@@ -124,18 +124,20 @@ impl Setup {
 
     pub fn start(&self) -> Result<Tank, String> {
         let seed = self
-            .seed
-            .trim()
-            .parse()
-            .map(SimSeed)
-            .map_err(|_| "Seed must be a whole number from 0 to 18446744073709551615.")?;
+            .seed()
+            .ok_or("Seed must be a whole number from 0 to 18446744073709551615.")?;
         Tank::start(self.scenario, seed, self.options.clone())
     }
 
     /// The tank these choices make, whatever the seed field holds, for the
     /// picture behind the setup card.
     pub fn preview(&self) -> Result<Tank, String> {
-        Tank::start(self.scenario, SimSeed(0), self.options.clone())
+        let seed = self.seed().unwrap_or(SimSeed(0));
+        Tank::start(self.scenario, seed, self.options.clone())
+    }
+
+    fn seed(&self) -> Option<SimSeed> {
+        self.seed.trim().parse().ok().map(SimSeed)
     }
 
     pub fn view(&self) -> Value {

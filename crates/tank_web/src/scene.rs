@@ -106,6 +106,8 @@ pub struct Scene {
     /// Combined depth of the substrate layers, cm.
     pub substrate_cm: f32,
     pub lights_on: bool,
+    /// Whether the light comes on at any hour of the day.
+    pub has_day: bool,
     /// Light intensity index, 0 to 1.
     pub light: f32,
     /// Opacity of the haze seen through the tank's width, 0 to 1.
@@ -163,6 +165,7 @@ impl Scene {
             lights_on: light.enabled
                 && light.intensity_index > 0.0
                 && is_light_on(view.hour, light.photoperiod_hours),
+            has_day: light.enabled && light.intensity_index > 0.0 && light.photoperiod_hours > 0.0,
             light: unit(light.intensity_index),
             murk,
             murk_rgb,

@@ -1,0 +1,291 @@
+// Shared helpers: noise, underwater shading, textures and shape builders. Units: 1 = 10 cm.
+import * as THREE from 'three';
+
+export const V3 = THREE.Vector3;
+const { sin, cos, PI, abs, min, max, pow, cbrt, floor } = Math;
+export const TAU = PI * 2;
+export const clamp = (x, a = 0, b = 1) => min(b, max(a, x));
+export const mix = (a, b, t) => a + (b - a) * t;
+export const smooth = (a, b, x) => {
+  const t = clamp((x - a) / (b - a));
+  return t * t * (3 - 2 * t);
+};
+
+export function rng(seed) {
+  let s = seed >>> 0;
+  const f = () => {
+    s = (s + 0x6d2b79f5) | 0;
+    let t = Math.imul(s ^ (s >>> 15), 1 | s);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+  f.r = (a, b) => a + (b - a) * f();
+  return f;
+}
+
+// --- noise -------------------------------------------------------------
+export const hash3 = (x, y, z) => {
+  let h = Math.imul(x, 374761393) ^ Math.imul(y, 668265263) ^ Math.imul(z, 2147483647 ^ 0x5bd1e995);
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+};
+export function noise(x, y, z = 0) {
+  const X = floor(x),
+    Y = floor(y),
+    Z = floor(z);
+  let u = x - X,
+    v = y - Y,
+    w = z - Z;
+  u = u * u * (3 - 2 * u);
+  v = v * v * (3 - 2 * v);
+  w = w * w * (3 - 2 * w);
+  const l = (i, j) => mix(hash3(X, Y + i, Z + j), hash3(X + 1, Y + i, Z + j), u);
+  return mix(mix(l(0, 0), l(1, 0), v), mix(l(0, 1), l(1, 1), v), w) * 2 - 1;
+}
+export const fbm = (x, y, z, o = 4) => {
+  let a = 0.5,
+    s = 0;
+  for (let i = 0; i < o; i++) {
+    s += a * noise(x, y, z);
+    x = x * 2.03 + 7.1;
+    y = y * 2.03 + 3.7;
+    z = z * 2.03 + 1.3;
+    a *= 0.5;
+  }
+  return s;
+};
+export const ridge = (x, y, z, o = 4) => {
+  let a = 0.5,
+    s = 0;
+  for (let i = 0; i < o; i++) {
+    s += a * (1 - abs(noise(x, y, z)));
+    x = x * 2.1 + 5.2;
+    y = y * 2.1 + 1.3;
+    z = z * 2.1 + 8.8;
+    a *= 0.5;
+  }
+  return s;
+};
+
+// A tank in drawing units: length, height, width, water level and mean bed depth.
+// `k` compares it with the 60 cm tank that the layouts were composed in.
+export function tankBox(sizeCm, fillCm, bedCm) {
+  // A save can hold any size. Beyond these the drawing would have nothing to show.
+  const [w, d, h] = sizeCm.map((cm) => clamp(cm / 10, 0.8, 30));
+  const fill = clamp(fillCm / 10, h * 0.1, h * 0.985);
+  const bed = clamp(bedCm / 10, 0, fill * 0.8);
+  return { w, h, d, fill, bed, k: clamp(cbrt((w / 6) * (d / 3) * (h / 3.6)), 0.2, 3) };
+}
+
+// Substrate height: a bank that rises to the back and to both sides, with `box.bed` as its mean.
+export function bedOf(box) {
+  const relief = min(1, box.bed / 0.5);
+  return (x, z) => {
+    const u = (x / box.w) * 6;
+    const back = smooth(0.5, -0.5, z / box.d);
+    const bank = 0.45 + 1.17 * pow(back, 1.35) + 0.28 * back * smooth(0.4, 3, x < 0 ? -u : u * 0.8);
+    return min(box.fill * 0.92, box.bed * bank * 0.96 + relief * 0.035 * fbm(x * 1.4, z * 1.4, 3));
+  };
+}
+
+// --- shared underwater shading -------------------------------------------
+export const shared = {
+  uTime: { value: 0 },
+  uCaustic: { value: null },
+  uDay: { value: 1 },
+  uMurk: { value: 0.1 },
+  uFog: { value: 0.02 }, // extinction per unit of water looked through
+  uWater: { value: new THREE.Color(0.3, 0.56, 0.56) },
+  uCausticOn: { value: 1 },
+  uFlow: { value: 1 },
+  uAlg: { value: 0 },
+  uBox: { value: new V3(3, 3.24, 1.5) }, // half length, water level, half width
+};
+
+// Water tint, caustics and leaf translucency on any standard material.
+export function aquatic(
+  mat,
+  { sway = false, trans = 0, extraVert = '', extraFrag = '', vertPars = '', caustic = 1 } = {},
+) {
+  mat.onBeforeCompile = (s) => {
+    Object.assign(s.uniforms, shared);
+    s.vertexShader = s.vertexShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+      uniform float uTime, uFlow; varying vec3 vWp; varying float vTip;
+      ${sway ? 'attribute vec4 aRoot;' : ''} ${vertPars}`,
+      )
+      .replace(
+        '#include <begin_vertex>',
+        `#include <begin_vertex>
+      ${extraVert}`,
+      )
+      .replace(
+        '#include <project_vertex>',
+        `
+      vec4 mvPosition = vec4(transformed, 1.0);
+      #ifdef USE_INSTANCING
+        mvPosition = instanceMatrix * mvPosition;
+      #endif
+      vec4 wp_ = modelMatrix * mvPosition; vTip = 0.;
+      ${
+        sway
+          ? `float hh = max(0., wp_.y - aRoot.y); vTip = hh;
+        float ph = aRoot.x * 1.7 + aRoot.z * 2.3 + aRoot.w;
+        wp_.x += uFlow * hh * (.035 * sin(uTime * .9 + ph + hh * 1.1) + .018 * sin(uTime * 2.1 + ph * 1.7 + hh * 2.));
+        wp_.z += uFlow * hh * .022 * sin(uTime * 1.1 + ph * 1.3 + hh);`
+          : ''
+      }
+      vWp = wp_.xyz;
+      mvPosition = viewMatrix * wp_;
+      gl_Position = projectionMatrix * mvPosition;`,
+      );
+    s.fragmentShader = s.fragmentShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+      uniform float uTime, uDay, uMurk, uFog, uCausticOn; uniform vec3 uWater, uBox; uniform sampler2D uCaustic;
+      varying vec3 vWp; varying float vTip;`,
+      )
+      .replace(
+        '#include <lights_fragment_end>',
+        `#include <lights_fragment_end>
+      { float dep = max(0., uBox.y - vWp.y);
+        vec2 cp = vWp.xz * .33 + vec2(vWp.y * .05, vWp.y * .03);
+        float c1 = texture2D(uCaustic, cp).r, c2 = texture2D(uCaustic, cp * .73 + .37).r;
+        float ca = (c1 * .65 + min(c1, c2) * 2.4) * 1.45 + .42;
+        float on = step(vWp.y, uBox.y) * uCausticOn * ${caustic.toFixed(2)};
+        vec3 att = exp(-dep * vec3(.20, .055, .07) * (1. + uMurk * 2.5));
+        vec3 k = mix(vec3(1.), ca * att, on);
+        reflectedLight.directDiffuse *= k; reflectedLight.directSpecular *= k * .55;
+        ${trans ? `reflectedLight.directDiffuse += diffuseColor.rgb * ${trans.toFixed(2)} * uDay * k * (.45 + .55 * smoothstep(0., 1.6, vTip));` : ''}
+      }`,
+      )
+      .replace(
+        '#include <opaque_fragment>',
+        `
+      ${extraFrag}
+      #include <opaque_fragment>
+      if (vWp.y < uBox.y + .02) {
+        vec3 rd = vWp - cameraPosition; float L = length(rd);
+        float tz = (uBox.z - cameraPosition.z) / min(-1e-4, rd.z);
+        float path = cameraPosition.z > uBox.z ? L * clamp(1. - tz, 0., 1.) : L;
+        float f = 1. - exp(-path * uFog);
+        gl_FragColor.rgb = mix(gl_FragColor.rgb, uWater, f);
+      }`,
+      );
+  };
+  mat.customProgramCacheKey = () => [sway, trans, extraVert, extraFrag, vertPars, caustic].join('|');
+  return mat;
+}
+
+// --- generated textures ----------------------------------------------------
+export function canvasTex(size, fn, { srgb = false, repeat = [1, 1] } = {}) {
+  const d = new Uint8Array(size * size * 4);
+  for (let y = 0; y < size; y++)
+    for (let x = 0; x < size; x++) {
+      const c = fn(x / size, y / size);
+      const i = (y * size + x) * 4;
+      d[i] = c[0];
+      d[i + 1] = c[1];
+      d[i + 2] = c[2];
+      d[i + 3] = 255;
+    }
+  const t = new THREE.DataTexture(d, size, size);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.repeat.set(...repeat);
+  t.magFilter = THREE.LinearFilter;
+  t.minFilter = THREE.LinearMipmapLinearFilter;
+  t.generateMipmaps = true;
+  t.anisotropy = 4;
+  if (srgb) t.colorSpace = THREE.SRGBColorSpace;
+  t.needsUpdate = true;
+  return t;
+}
+export function normalTex(size, h, strength, repeat) {
+  const g = new Float32Array(size * size);
+  for (let y = 0; y < size; y++)
+    for (let x = 0; x < size; x++) {
+      // Blend across the seam so the texture tiles.
+      const u = x / size,
+        v = y / size,
+        a = h(u, v),
+        b = h(u - 1, v),
+        c = h(u, v - 1),
+        d = h(u - 1, v - 1);
+      const s = smooth(0.8, 1, u),
+        t = smooth(0.8, 1, v);
+      g[y * size + x] = mix(mix(a, b, s), mix(c, d, s), t);
+    }
+  const at = (x, y) => g[((y + size) % size) * size + ((x + size) % size)];
+  return canvasTex(
+    size,
+    (u, v) => {
+      const x = Math.round(u * size),
+        y = Math.round(v * size);
+      const n = new V3(
+        (at(x - 1, y) - at(x + 1, y)) * strength,
+        (at(x, y - 1) - at(x, y + 1)) * strength,
+        1,
+      ).normalize();
+      return [n.x * 127 + 128, n.y * 127 + 128, n.z * 127 + 128];
+    },
+    { repeat },
+  );
+}
+
+// --- geometry helpers ------------------------------------------------------
+// A tube along points with a radius function; keeps a stable frame.
+export function tube(pts, radius, radial = 8, bump = null) {
+  const curve = new THREE.CatmullRomCurve3(pts, false, 'centripetal'),
+    n = max(3, Math.round((curve.getLength() * 26) / max(0.4, radius(0) * 7))) | 0;
+  const p = [],
+    uv = [],
+    idx = [],
+    fr = curve.computeFrenetFrames(n, false),
+    q = new V3(),
+    L = curve.getLength();
+  for (let i = 0; i <= n; i++) {
+    const t = i / n;
+    curve.getPointAt(t, q);
+    const r = radius(t);
+    for (let j = 0; j <= radial; j++) {
+      const a = (j / radial) * TAU,
+        d = new V3().addScaledVector(fr.normals[i], cos(a)).addScaledVector(fr.binormals[i], sin(a));
+      const rr = r * (bump ? 1 + bump(t * L, a, r) : 1);
+      p.push(q.x + d.x * rr, q.y + d.y * rr, q.z + d.z * rr);
+      uv.push(j / radial, t * L);
+      if (i && j) {
+        const c = i * (radial + 1) + j;
+        idx.push(c, c - radial - 2, c - 1, c, c - radial - 1, c - radial - 2);
+      }
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.setIndex(idx);
+  g.computeVertexNormals();
+  // Close the shading seam.
+  const N = g.attributes.normal;
+  for (let i = 0; i <= n; i++) {
+    const a = i * (radial + 1),
+      b = a + radial;
+    const m = new V3(N.getX(a) + N.getX(b), N.getY(a) + N.getY(b), N.getZ(a) + N.getZ(b)).normalize();
+    N.setXYZ(a, m.x, m.y, m.z);
+    N.setXYZ(b, m.x, m.y, m.z);
+  }
+  return g;
+}
+export const tint = (g, fn) => {
+  const P = g.attributes.position,
+    c = new Float32Array(P.count * 3),
+    col = new THREE.Color();
+  for (let i = 0; i < P.count; i++) {
+    fn(col, P.getX(i), P.getY(i), P.getZ(i), i);
+    c.set([col.r, col.g, col.b], i * 3);
+  }
+  g.setAttribute('color', new THREE.BufferAttribute(c, 3));
+  return g;
+};

@@ -317,7 +317,10 @@ impl App {
                 self.setup.choose(&field, index)?;
                 self.preview = self.setup.preview()?;
             }
-            Command::Seed { text } => self.setup.seed = text,
+            Command::Seed { text } => {
+                self.setup.seed = text;
+                self.preview = self.setup.preview()?;
+            }
             Command::Start { compare } => {
                 let tank = self.setup.start()?;
                 if compare {
@@ -681,7 +684,13 @@ impl App {
             "quick": QuickAction::ALL.map(|quick| json!({
                 "label": quick.label(&planned),
                 "available": quick.available(&planned),
+                "on": match quick {
+                    QuickAction::Light => Some(planned.light_on()),
+                    QuickAction::Air => Some(planned.air_on()),
+                    _ => None,
+                },
             })),
+            "lit": tank.equipment().lit_hours(),
             "equipment": tank.equipment().status(&planned, tank.snapshot().hour),
             "notice": notice
                 .and_then(|notice| notice.text(tank, self.playback.playing))
