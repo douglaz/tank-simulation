@@ -285,8 +285,9 @@ export class TankView {
     this.growing = null;
     this.herd.enter(box, ground, wood.perches);
     // How badly an animal at `p` is hidden from the front: by leaves, or worse by something solid.
+    const front = new V3(0, 0.4, 1).multiplyScalar(NEAR);
     this.herd.covered = (p) =>
-      ground.sees(p, p.clone().add(new V3(0, 0.4, 1).multiplyScalar(NEAR)))
+      [-0.2, 0, 0.2].every((x) => ground.sees(p.clone().setX(p.x + x), p.clone().add(front)))
         ? Number(this.planting.hides(p))
         : 3;
     this.follow(false);
@@ -456,7 +457,12 @@ export class TankView {
     side.x += sin(view.yaw) * 1.4;
     side.normalize();
     const from = ({ up, turn }) => side.clone().applyAxisAngle(UP, turn).setY(up);
-    const clear = (way) => ground.sees(at, at.clone().addScaledVector(from(way), NEAR));
+    // Its head, middle and tail.
+    const parts = [0.45, 0, -0.45].map((along) => at.clone().addScaledVector(s.dir, along * s.size));
+    const clear = (way) => {
+      const stand = at.clone().addScaledVector(from(way), NEAR);
+      return parts.every((part) => ground.sees(part, stand));
+    };
     // Keep a way that still works, so that the view does not jump about.
     if (!eye.way || !clear(eye.way)) eye.way = WAYS.find(clear) ?? WAYS.at(-1);
     // Look down onto the bed, over the lawn, but level with a branch.
