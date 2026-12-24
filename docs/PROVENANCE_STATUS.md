@@ -90,13 +90,15 @@ weighted by flow and oxygen exposure.
 
 | Parameter | Default | Confidence | Meaning |
 |---|---:|---|---|
-| `plant_respiration_fraction_per_day` | 0.005 | heuristic | Historical key for attrition of unanchored shoots to detritus. Hourly gas fluxes represent metabolic respiration in both guilds. |
-| `plant_senescence_fraction_per_day` | 0.005 | heuristic | Daily leaf loss before the health adjustment. Leaves are modeled as 70% of whole-plant dry biomass in fully rooted rosettes. |
-| `plant_health_recovery_per_day` | 0.03 | heuristic | Health adjustment rate when realized growth pays for more turnover than the current index represents. |
-| `plant_health_decline_per_day` | 0.04 | heuristic | Health adjustment rate when realized growth pays for less turnover than the current index represents. |
+| `plant_respiration_fraction_per_day` | 0.005 | heuristic | Historical key for attrition of unanchored shoots. The rate was halved from 0.01 after screening against the starting-tank targets. Both daily losses already went to detritus as tissue turnover. |
+| `plant_senescence_fraction_per_day` | 0.005 | heuristic | Daily leaf loss before the health adjustment. The fully rooted 70% leaf share comes from one *Vallisneria* stand. |
+| `plant_health_recovery_per_day` | 0.06 | heuristic | Hourly health response to a growth-to-turnover ratio above current health, expressed per day. |
+| `plant_health_decline_per_day` | 0.06 | heuristic | Hourly health response to a growth-to-turnover ratio below current health, expressed per day. |
 
-The [M16 model notes](REALISM_M16.md) describe the light exposure and uptake
-changes, the Vallisneria dry-mass basis and the starting-tank measurements.
+The rooting formula and its 0.65 divisor, the exact leaf and root split of N
+and P uptake, and the canopy ceiling of 30 cm are heuristics screened against
+the starting-tank targets. Canopy height is limited by water depth. The uptake
+study documents foliar uptake. [M16 plant survival](REALISM_M16.md)
 
 ### Literature-backed but broad range
 | Parameter | Value | Unit | Range | Notes |

@@ -9,9 +9,9 @@ use crate::types::{
 ///
 /// ## Nutrient and inorganic carbon source assumptions
 ///
-/// Stem plants draw mostly from the water column. Rooted rosettes
-/// distribute their N and P uptake between leaves and roots in proportion
-/// to each pathway's contribution to nutrient availability.
+/// Stem plants draw mostly from the water column. The starting-tank N and P
+/// allocation heuristic weights rosette leaf and root uptake by each
+/// pathway's contribution to nutrient availability.
 ///
 /// Inorganic carbon access distinguishes dissolved molecular CO₂(aq) from
 /// bicarbonate (HCO₃⁻) via per-guild bicarbonate utilization efficiencies
@@ -27,6 +27,7 @@ pub fn step_daily_plants(state: &mut TankState) {
     let mut carbon_budget = tracked_carbon_pools_mg_c(state);
     step_plants(
         state,
+        1.0,
         1.0,
         1.0,
         carbon_budget,
@@ -61,10 +62,10 @@ pub(crate) struct PlantBalance {
     pub turnover_share_g: f64,
 }
 
-// Leaves are 70% of whole-plant dry mass in the Vallisneria stand budget
-// of Caraco & Cole (2002), Table 1. Root and rhizome tissue persists here
-// on the timescale of routine leaf senescence.
+// The fully rooted leaf fraction comes from one Vallisneria stand in
+// Caraco & Cole (2002), Table 1.
 const ROSETTE_LEAF_MASS_FRACTION: f64 = 0.7;
+// Canopy height ceiling selected by screening against starting-tank targets.
 const PLANT_CANOPY_HEIGHT_CM: f64 = 30.0;
 
 pub(crate) fn step_hourly_plants(
@@ -74,14 +75,13 @@ pub(crate) fn step_hourly_plants(
     carbon_budget: &mut ProducerCarbonBudget,
     record_balance: impl FnMut(PlantGuild, PlantBalance),
 ) {
-    if light_fraction == 0.0 && !daily {
-        return;
-    }
     let lit_share = super::light::daily_light_share(state, light_fraction);
+    // Compare growth with one hour of turnover even when the light is off.
     step_plants(
         state,
         lit_share,
         f64::from(u8::from(daily)),
+        1.0 / 24.0,
         *carbon_budget,
         carbon_budget,
         record_balance,
@@ -115,6 +115,7 @@ fn step_plants(
     state: &mut TankState,
     lit_share: f64,
     day_share: f64,
+    health_share: f64,
     initial_carbon: ProducerCarbonBudget,
     carbon_budget: &mut ProducerCarbonBudget,
     mut record_balance: impl FnMut(PlantGuild, PlantBalance),
@@ -148,15 +149,6 @@ fn step_plants(
         state.process_params.plant_temp_optimum_c,
         state.process_params.plant_temp_sigma_c,
     );
-
-    // Over a complete photoperiod these shares sum to one day. An
-    // unlit schedule gets its health update with daily turnover instead.
-    let health_share =
-        if state.hardware.light.enabled && state.hardware.light.photoperiod_hours > 0.0 {
-            lit_share
-        } else {
-            day_share
-        };
 
     for index in 0..state.plant_guilds.len() {
         let guild = state.plant_guilds[index].guild;
@@ -220,11 +212,14 @@ fn step_plants(
             * nutrient_limitation
             * habitat_index
             * (1.0 - crowding_index);
-        // A rosette with usable root habitat retains belowground tissue.
-        // A water-only rosette has the same turnover basis as a stem.
+        // Screened anchorage heuristic. Full depth support starts at 3 cm,
+        // the shallowest packaged bed. The divisor scales habitat access.
         let rooted_fraction = match guild {
             PlantGuild::FastStem => 0.0,
-            PlantGuild::RootFeedingRosette => (s_norm * habitat_index / 0.65).min(1.0),
+            PlantGuild::RootFeedingRosette => {
+                (state.substrate_depth_cm() / 3.0).clamp(0.0, 1.0)
+                    * (s_norm * habitat_index / 0.65).min(1.0)
+            }
         };
         let shoot_attrition =
             state.process_params.plant_respiration_fraction_per_day * (1.0 - rooted_fraction);
@@ -326,7 +321,9 @@ fn step_plants(
         );
     }
 
-    resolve_carbonate_state(&mut state.water, volume_l);
+    if lit_share > 0.0 || day_share > 0.0 {
+        resolve_carbonate_state(&mut state.water, volume_l);
+    }
 }
 
 fn health_after_balance(
@@ -606,6 +603,104 @@ mod tests {
     }
 
     #[test]
+    fn health_and_turnover_share_cover_one_day_when_light_changes() {
+        let run = |changes: &[(u8, f64, f64, bool)]| {
+            let mut state = TankState::new(SimSeed(42));
+            state.plant_guilds.truncate(1);
+            // Hold growth at zero to isolate the time charged to the deficit.
+            state.process_params.plant_max_growth_rate_fast_stem_per_day = 0.0;
+            state.hardware.light.photoperiod_hours = 10.0;
+            let initial_health = state.plant_guilds[0].health_index;
+            let one_day_loss =
+                initial_health * -(-state.process_params.plant_health_decline_per_day).exp_m1();
+            let mut turnover_g = 0.0;
+            for hour in 0..24 {
+                let light = &mut state.hardware.light;
+                if let Some(&(_, period, intensity, enabled)) =
+                    changes.iter().find(|change| change.0 == hour)
+                {
+                    light.photoperiod_hours = period;
+                    light.intensity_index = intensity;
+                    light.enabled = enabled;
+                }
+                let fraction = if light.enabled {
+                    crate::systems::light::hourly_light_fraction(hour, light.photoperiod_hours)
+                } else {
+                    0.0
+                };
+                let mut carbon = tracked_carbon_pools_mg_c(&state);
+                step_hourly_plants(
+                    &mut state,
+                    fraction,
+                    hour == 23,
+                    &mut carbon,
+                    |_, balance| {
+                        turnover_g += balance.turnover_share_g;
+                    },
+                );
+            }
+            let health_loss = initial_health - state.plant_guilds[0].health_index;
+            assert!(
+                (health_loss - one_day_loss).abs() < 1e-12,
+                "{health_loss} vs {one_day_loss}"
+            );
+            (health_loss, turnover_g)
+        };
+        let (unchanged_loss, unchanged_turnover) = run(&[]);
+        let cases: &[&[(u8, f64, f64, bool)]] = &[
+            &[(19, 0.0, 0.4, false)],
+            &[(0, 0.0, 0.0, false), (19, 10.0, 0.7, true)],
+            &[
+                (8, 7.5, 0.3, true),
+                (11, 0.0, 0.0, false),
+                (13, 12.0, 0.8, true),
+            ],
+        ];
+        for changes in cases {
+            let (loss, turnover) = run(changes);
+            assert!(
+                (loss - unchanged_loss).abs() < 1e-12,
+                "{changes:?}: {loss} vs {unchanged_loss}"
+            );
+            assert!(
+                (turnover - unchanged_turnover).abs() < 1e-12,
+                "{changes:?}: {turnover} vs {unchanged_turnover}"
+            );
+        }
+    }
+
+    #[test]
+    fn rosette_turnover_approaches_unanchored_rate_as_bed_depth_goes_to_zero() {
+        let mut bare = TankState::new(SimSeed(42));
+        bare.hardware.light.enabled = false;
+        bare.plant_guilds.truncate(1);
+        bare.plant_guilds[0].guild = PlantGuild::RootFeedingRosette;
+        bare.plant_guilds[0].water_column_uptake_bias = None;
+        bare.plant_guilds[0].substrate_uptake_bias = None;
+        let plant = &bare.plant_guilds[0];
+        let params = &bare.process_params;
+        let unanchored_loss = plant.biomass_g
+            * (params.plant_respiration_fraction_per_day
+                + params.plant_senescence_fraction_per_day
+                    * (1.0 + 0.5 * (1.0 - plant.health_index)));
+        bare.substrate_layers.clear();
+        let loss = |mut state: TankState| {
+            let before = state.plant_guilds[0].biomass_g;
+            step_daily_plants(&mut state);
+            before - state.plant_guilds[0].biomass_g
+        };
+        assert!((loss(bare.clone()) - unanchored_loss).abs() < 1e-12);
+        bare.substrate_layers.push(SubstrateLayerState {
+            depth_cm: 1e-6,
+            ..Default::default()
+        });
+        let thin_loss = loss(bare.clone());
+        assert!((thin_loss - unanchored_loss).abs() < 1e-8);
+        bare.substrate_layers[0].depth_cm = 5.0;
+        assert!(loss(bare) < thin_loss);
+    }
+
+    #[test]
     fn rosette_can_replace_spent_root_nitrogen_with_water_column_nitrogen() {
         let mut state = TankState::new(SimSeed(42));
         state.plant_guilds.truncate(1);
@@ -621,7 +716,7 @@ mod tests {
         state.water.nitrate_mg_n_total = 10.0;
         state.water.phosphate_mg_p_total = 2.0;
         let mut carbon = tracked_carbon_pools_mg_c(&state);
-        step_plants(&mut state, 1.0, 0.0, carbon, &mut carbon, |_, _| {});
+        step_plants(&mut state, 1.0, 0.0, 1.0, carbon, &mut carbon, |_, _| {});
         let growth = state.plant_guilds[0].biomass_g - before_biomass;
         assert!(
             growth > 0.005,
@@ -657,6 +752,7 @@ mod tests {
             &mut state,
             1.0,
             0.0,
+            1.0,
             initial_carbon,
             &mut ProducerCarbonBudget::default(),
             |_, _| {},

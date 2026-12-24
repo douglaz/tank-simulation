@@ -130,8 +130,8 @@ plant_max_growth_rate_root_rosette_per_day = 0.06
 # Extra attrition of unanchored shoots, using the historical save key.
 plant_respiration_fraction_per_day = 0.005
 plant_senescence_fraction_per_day = 0.005
-plant_health_recovery_per_day = 0.03
-plant_health_decline_per_day = 0.04
+plant_health_recovery_per_day = 0.06
+plant_health_decline_per_day = 0.06
 plant_half_saturation_n_mg_n_per_l = 0.4
 plant_half_saturation_p_mg_p_per_l = 0.06
 plant_half_saturation_c_mg_c_per_l = 1.0
@@ -466,27 +466,27 @@ limitation more than the rate ceiling."""
 
 [param_meta.plant_respiration_fraction_per_day]
 unit = "fraction per day"
-source = "Starting-tank plant balance model (M16)"
+source = "Screening against starting-tank survival targets (M16)"
 confidence = "heuristic"
-notes = "Historical key for extra attrition of shoots without effective anchorage. Detached tissue enters detritus. Hourly gas fluxes account for respiration in both guilds."
+notes = "Historical key for extra attrition of unanchored shoots, halved from 0.01 per day. Both daily losses already routed detached tissue to detritus. The rooting formula and its 0.65 divisor are screened heuristics."
 
 [param_meta.plant_senescence_fraction_per_day]
 unit = "fraction per day"
-source = "Starting-tank plant balance model (M16); rosette leaf mass fraction from Caraco & Cole (2002), Table 1"
+source = "Starting-tank plant balance (M16); dry biomass in one Vallisneria stand, Caraco & Cole (2002), Table 1"
 confidence = "heuristic"
-notes = "Baseline leaf senescence before health adjustment. For fully rooted rosettes, 70% of dry biomass is modeled as leaf tissue. This coefficient is not a measured leaf lifespan."
+notes = "Heuristic baseline leaf senescence before health adjustment. The 70% leaf share for fully rooted rosettes comes from one Vallisneria stand."
 
 [param_meta.plant_health_recovery_per_day]
 unit = "per day"
-source = "Starting-tank plant balance model (M16)"
+source = "Screening against starting-tank survival and save recovery targets (M16)"
 confidence = "heuristic"
-notes = "Exponential adjustment rate when the realized growth-to-turnover ratio exceeds current health."
+notes = "Hourly exponential response when the growth-to-turnover ratio exceeds current health. The default matches the decline rate so the response weights light and dark hours equally."
 
 [param_meta.plant_health_decline_per_day]
 unit = "per day"
-source = "Starting-tank plant balance model (M16)"
+source = "Screening against starting-tank survival and decline targets (M16)"
 confidence = "heuristic"
-notes = "Exponential relaxation rate under a turnover deficit. A plant with health 0.8 and zero growth crosses 0.4 after about 17 days."
+notes = "Hourly exponential response under a turnover deficit. At the default rate a plant with health 0.8 and zero growth crosses 0.4 after about 12 days."
 
 [param_meta.plant_bicarbonate_efficiency_fast_stem]
 unit = "dimensionless fraction"

@@ -43,15 +43,15 @@ where:
 
 Manifest: [`experiments/plant-carbon-guilds.toml`](../experiments/plant-carbon-guilds.toml).
 Report: [`docs/experiments/plant-carbon-guilds.md`](experiments/plant-carbon-guilds.md)
-(51 runs, 0 failed expectations, worst budget residual `4.22e-12 mg`).
+(51 runs, 0 failed expectations, worst budget residual `4.70e-12 mg`).
 The figures below use the [M16 plant balance](REALISM_M16.md).
 
 | Configuration | Water | Guild | Final plants (g) | Final algae (g) | pH range |
 |---:|---|---|---:|---:|---:|
-| 0 | `ro_like` | `fast_stem_only` | 4.90 | 0.472 | 1.50 |
+| 0 | `ro_like` | `fast_stem_only` | 4.92 | 0.472 | 1.50 |
 | 3 | `hard_shrimp` | `fast_stem_only` | 9.38 | 0.263 | 1.14 |
 | 4 | `ro_like` | `root_feeding_rosette_only` | 6.10 | 0.456 | 1.36 |
-| 7 | `hard_shrimp` | `root_feeding_rosette_only` | 8.33 | 0.521 | 1.08 |
+| 7 | `hard_shrimp` | `root_feeding_rosette_only` | 8.32 | 0.521 | 1.08 |
 
 From RO-like to hard water, final stem mass rises 91% and final rosette mass
 rises 36%. This contrast persists with the same bicarbonate efficiencies.
@@ -102,7 +102,7 @@ induces acute osmotic shock) and the coarse daily `stability_tracker`.
 
 Manifest: [`experiments/osmotic-acclimation.toml`](../experiments/osmotic-acclimation.toml).
 Report: [`docs/experiments/osmotic-acclimation.md`](experiments/osmotic-acclimation.md)
-(54 runs, 0 failed expectations, worst budget residual `5.31e-12 mg`).
+(54 runs, 0 failed expectations, worst budget residual `5.58e-12 mg`).
 
 | Water change source (into `hard_shrimp`) | Weekly % | Peak osmotic stress | Peak molt stress | Survival fraction | Final adults |
 |---|---:|---:|---:|---:|---:|
@@ -174,15 +174,15 @@ alkalinity consumption — naturally acidifying soft water during startup.
 
 Manifest: [`experiments/aquasoil-leaching.toml`](../experiments/aquasoil-leaching.toml).
 Report: [`docs/experiments/aquasoil-leaching.md`](experiments/aquasoil-leaching.md)
-(39 runs, 0 failed expectations, worst budget residual `9.66e-13 mg`).
+(39 runs, 0 failed expectations, worst budget residual `8.95e-13 mg`).
 
 | Water | Substrate preset | Peak TAN (mg N/L) | Peak NO₂⁻ (mg N/L) | Final NO₃⁻ (mg N/L) | Final Alk (meq/L) |
 |---|---|---:|---:|---:|---:|
-| `soft_acidic` | `inert_sand` | 0.091 | 0.277 | 0.51 | 0.855 |
-| `soft_acidic` | `inert_gravel` | 0.092 | 0.280 | 0.53 | 0.853 |
-| `soft_acidic` | `active_planted` | 0.259 | 1.048 | 3.36 | 0.651 |
-| `hard_shrimp` | `inert_sand` | 0.056 | 0.134 | 7.93 | 2.857 |
-| `hard_shrimp` | `active_planted` | 0.306 | 1.340 | 11.91 | 2.576 |
+| `soft_acidic` | `inert_sand` | 0.091 | 0.280 | 0.50 | 0.855 |
+| `soft_acidic` | `inert_gravel` | 0.093 | 0.282 | 0.52 | 0.854 |
+| `soft_acidic` | `active_planted` | 0.259 | 1.045 | 3.37 | 0.651 |
+| `hard_shrimp` | `inert_sand` | 0.056 | 0.132 | 7.91 | 2.858 |
+| `hard_shrimp` | `active_planted` | 0.306 | 1.337 | 11.89 | 2.578 |
 
 Because Pick 3 preserved all calibration statuses, closed all elemental and
 charge ledgers within `10⁻¹² mg`, and required no stop-rule fallback, all three
@@ -234,11 +234,11 @@ Hourly elemental conservation guards (N, C, P, O₂) remain well below the
 
 | Suite / Experiment | Worst `max_budget_residual_mg` | Guard limit |
 |---|---:|---:|
-| `plant-carbon-guilds` (51 runs) | `4.22e-12 mg` | `1.0e-6 mg` |
-| `osmotic-acclimation` (54 runs) | `5.31e-12 mg` | `1.0e-6 mg` |
-| `aquasoil-leaching` (39 runs) | `9.66e-13 mg` | `1.0e-6 mg` |
-| `biofilter-cycling` (48 runs) | `4.97e-12 mg` | `1.0e-6 mg` |
-| `reproducibility` (1 run, save/load replay) | `3.74e-12 mg` | `1.0e-6 mg` |
+| `plant-carbon-guilds` (51 runs) | `4.70e-12 mg` | `1.0e-6 mg` |
+| `osmotic-acclimation` (54 runs) | `5.58e-12 mg` | `1.0e-6 mg` |
+| `aquasoil-leaching` (39 runs) | `8.95e-13 mg` | `1.0e-6 mg` |
+| `biofilter-cycling` (48 runs) | `4.87e-12 mg` | `1.0e-6 mg` |
+| `reproducibility` (1 run, save/load replay) | `3.41e-12 mg` | `1.0e-6 mg` |
 
 The following comparisons record the original M9 report regeneration.
 The linked experiment reports use the current engine.
