@@ -111,7 +111,10 @@ impl ActionFormState {
             replace_next_numeric: true,
             feed_grams: "0.20".to_string(),
             water_change_percent: "25.0".to_string(),
-            water_change_source_index: 1.min(source_water_ids.len().saturating_sub(1)),
+            water_change_source_index: source_water_ids
+                .iter()
+                .position(|id| id == "moderate")
+                .unwrap_or_else(|| 1.min(source_water_ids.len().saturating_sub(1))),
             trim_remove_fraction: "0.25".to_string(),
             trim_leave_fraction: "0.25".to_string(),
             siphon_fraction: "0.30".to_string(),

@@ -92,7 +92,6 @@ pub struct SubstrateLayerState {
     /// that leaches into low-TAN water and reversibly buffers TAN spikes via
     /// proton-ammonium exchange (Okamura & Wada 1984; Rosenfeld 1979).
     pub exchangeable_ammonia_mg_n_total: f64,
-    #[serde(default)]
     pub acidity: SoilAcidity,
     pub cation_exchange_capacity_index: f64,
     pub detritus_trapping_index: f64,

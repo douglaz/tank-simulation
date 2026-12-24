@@ -902,6 +902,14 @@ impl Engine {
                 )
             });
             systems::shrimp::step_hourly_shrimp_stress(&mut engine.state);
+            let water_mismatch = engine.state.animal.daily_water_mismatch;
+            if water_mismatch > 0.0 {
+                stage_trace.metric_with_unit(
+                    "shrimp_stress.daily_water_mismatch",
+                    water_mismatch,
+                    BudgetMetricUnit::Unitless,
+                );
+            }
             if let Some(nitrite_diagnostics) = nitrite_diagnostics {
                 stage_trace.note(format!(
                     "shrimp_stress.nitrite_mg_n_per_l={:.6}",
@@ -1029,6 +1037,13 @@ impl Engine {
                     f64::from(hatch.juveniles_hatched),
                     BudgetMetricUnit::Unitless,
                 );
+                if hatch.larvae_hatched > 0 {
+                    stage_trace.metric_with_unit(
+                        "reproduction:larvae_hatched",
+                        f64::from(hatch.larvae_hatched),
+                        BudgetMetricUnit::Unitless,
+                    );
+                }
                 hatch.juveniles_hatched
             })
         });

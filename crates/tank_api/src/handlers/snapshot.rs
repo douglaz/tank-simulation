@@ -134,6 +134,9 @@ pub async fn get_chemistry(State(state): State<AppState>) -> Json<Value> {
 
 #[derive(Serialize)]
 pub struct BiologySnapshot {
+    pub shrimp_species_id: String,
+    pub shrimp_species_name: String,
+    pub saltwater_larvae_count: u32,
     pub total_shrimp_count: u32,
     pub adult_shrimp_count: u32,
     pub sub_adult_count: u32,
@@ -157,6 +160,9 @@ pub struct BiologySnapshot {
 
 fn biology_snapshot_from_snapshot(s: &TankSnapshot) -> BiologySnapshot {
     BiologySnapshot {
+        shrimp_species_id: s.shrimp_species_id.clone(),
+        shrimp_species_name: s.shrimp_species_name.clone(),
+        saltwater_larvae_count: s.saltwater_larvae_count,
         total_shrimp_count: s.total_shrimp_count,
         adult_shrimp_count: s.adult_shrimp_count,
         sub_adult_count: s.sub_adult_count,

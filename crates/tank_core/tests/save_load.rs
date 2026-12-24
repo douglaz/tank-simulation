@@ -1519,3 +1519,29 @@ fn save_load_keeps_decomposers_when_all_habitat_weights_are_tiny() -> Result<(),
     );
     Ok(())
 }
+
+#[test]
+fn schema_22_preserves_caridina_and_ages_legacy_soil() {
+    let state = tank_scenarios::seeded_state(SimSeed(42), "bee_tank").unwrap();
+    let mut engine = Engine::from_parts(state, vec![]);
+    engine.step_hours(24).unwrap();
+    let current = SaveFile::from_engine(&engine).unwrap();
+    let encoded = current.to_json_pretty().unwrap();
+    let restored = SaveFile::load_engine_json(&encoded).unwrap();
+    assert_eq!(engine.full_state(), restored.full_state());
+    let layer = &restored.full_state().substrate_layers[0];
+    assert!(layer.acidity.remaining_meq > 0.0 && layer.acidity.calcium_mg > 0.0);
+    assert_eq!(restored.snapshot().shrimp_species_id, "caridina_logemanni");
+
+    let mut legacy: serde_json::Value = serde_json::from_str(&encoded).unwrap();
+    legacy["schema_version"] = 21.into();
+    let legacy = SaveFile::from_value(legacy).unwrap();
+    assert_eq!(legacy.schema_version, 22);
+    assert_eq!(legacy.state.shrimp_params.species_id, "neocaridina_davidi");
+    assert_eq!(legacy.state.substrate_layers[0].acidity, Default::default());
+    assert!(legacy
+        .state
+        .shrimp_params
+        .suitability(22.0, 5.0, 50.0, 9.0)
+        .is_empty());
+}

@@ -171,7 +171,14 @@ pub fn load_scenario(id: &str) -> Result<ScenarioPreset, PresetError> {
 }
 
 pub fn source_water_ids() -> &'static [&'static str] {
-    &["soft_acidic", "moderate", "hard_shrimp", "ro_like"]
+    &[
+        "soft_acidic",
+        "moderate",
+        "hard_shrimp",
+        "ro_like",
+        "bee_ro",
+        "sulawesi_mineral",
+    ]
 }
 
 pub fn substrate_ids() -> &'static [&'static str] {
@@ -249,7 +256,13 @@ pub fn process_ids() -> &'static [&'static str] {
 }
 
 pub fn scenario_ids() -> &'static [&'static str] {
-    &["nano_cycle", "medium_planted", "warm_room"]
+    &[
+        "nano_cycle",
+        "medium_planted",
+        "warm_room",
+        "bee_tank",
+        "sulawesi_tank",
+    ]
 }
 
 fn load_from_registry<T>(
@@ -350,6 +363,11 @@ fn emit_diagnostics(diagnostics: &[String]) {
 }
 
 const SOURCE_WATER_PRESETS: &[(&str, &str)] = &[
+    ("bee_ro", include_str!("../data/source_water/bee_ro.toml")),
+    (
+        "sulawesi_mineral",
+        include_str!("../data/source_water/sulawesi_mineral.toml"),
+    ),
     (
         "soft_acidic",
         include_str!("../data/source_water/soft_acidic.toml"),
@@ -401,6 +419,11 @@ const PROCESS_PRESETS: &[(&str, &str)] =
     &[("default", include_str!("../data/process/default.toml"))];
 
 const SCENARIO_PRESETS: &[(&str, &str)] = &[
+    ("bee_tank", include_str!("../data/scenarios/bee_tank.toml")),
+    (
+        "sulawesi_tank",
+        include_str!("../data/scenarios/sulawesi_tank.toml"),
+    ),
     (
         "nano_cycle",
         include_str!("../data/scenarios/nano_cycle.toml"),

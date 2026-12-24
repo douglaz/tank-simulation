@@ -33,6 +33,11 @@ pub fn build_router(state: AppState) -> Router {
         .route("/time/step", post(handlers::time::post_step))
         .route("/scenarios", get(handlers::scenarios::list_scenarios))
         .route("/scenarios/load", post(handlers::scenarios::load_scenario))
+        .route(
+            "/scenarios/suitability",
+            post(handlers::scenarios::suitability),
+        )
+        .route("/shrimp", get(handlers::scenarios::list_shrimp))
         .route("/source-water", get(handlers::scenarios::list_source_water))
         .route("/save", get(handlers::save::get_save))
         .route("/load", post(handlers::save::post_load))
@@ -68,6 +73,37 @@ mod tests {
         let response = router.clone().oneshot(req.unwrap()).await.unwrap();
         assert_eq!(response.status(), status);
         serde_json::from_slice(&to_bytes(response.into_body(), usize::MAX).await.unwrap()).unwrap()
+    }
+
+    #[tokio::test]
+    async fn shrimp_catalog_suitability_and_species_selection_share_presets() {
+        let router = build_router(AppState::new(Engine::new(SimSeed(42))).unwrap());
+        let catalog = request(&router, "/shrimp", None, StatusCode::OK).await;
+        let rows = catalog.as_array().unwrap();
+        assert_eq!(rows.len(), tank_data::shrimp_ids().len());
+        assert!(rows.iter().any(
+            |row| row["id"] == "caridina_multidentata" && row["saltwater_development"] == true
+        ));
+
+        let setup = json!({
+            "scenario_id": "sulawesi_tank", "shrimp_profile_id": "caridina_logemanni", "seed": 42
+        });
+        let advice = request(
+            &router,
+            "/scenarios/suitability",
+            Some(setup.clone()),
+            StatusCode::OK,
+        )
+        .await;
+        assert_eq!(advice["suitable"], false);
+        assert!(advice["reasons"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|reason| { reason.as_str().unwrap().contains("that Crystal Red needs") }));
+        request(&router, "/scenarios/load", Some(setup), StatusCode::OK).await;
+        let biology = request(&router, "/snapshot/biology", None, StatusCode::OK).await;
+        assert_eq!(biology["shrimp_species_name"], "Crystal Red");
     }
 
     #[tokio::test]

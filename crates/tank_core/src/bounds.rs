@@ -324,6 +324,21 @@ pub(crate) fn validate_state_bounds(state: &TankState) -> Result<(), SimError> {
     ] {
         check_range(field, value, bounds)?;
     }
+    check_range(
+        "animal.daily_water_mismatch",
+        animal.daily_water_mismatch,
+        FRACTION,
+    )?;
+    let larvae_max = if state.shrimp_params.saltwater_development {
+        MAX_SHRIMP
+    } else {
+        0
+    };
+    check_range(
+        "animal.saltwater_larvae count",
+        f64::from(animal.saltwater_larvae_count()),
+        0.0..=f64::from(larvae_max),
+    )?;
     if animal.total_count() > MAX_SHRIMP {
         return Err(SimError::ShrimpCapacityExceeded);
     }

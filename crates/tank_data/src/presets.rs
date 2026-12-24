@@ -16,6 +16,7 @@ use tank_core::{ProcessParams, SimError, SourceWaterProfile};
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct Provenance {
     pub source_title: Option<String>,
+    pub source_url: Option<String>,
     pub source_year: Option<u16>,
     pub confidence: Option<String>,
     pub notes: Option<String>,
@@ -408,6 +409,8 @@ macro_rules! shrimp_preset {
             pub id: String,
             pub name: String,
             pub species: String,
+            #[serde(default)]
+            pub saltwater_development: bool,
             $( $(#[$required_attr])* pub $required: $required_type, )*
             $( #[serde(default)] pub $optional: Option<$optional_type>, )*
             pub provenance: Option<Provenance>,
@@ -424,6 +427,7 @@ macro_rules! shrimp_preset {
                 let mut params = ShrimpRuntimeParams {
                     species_id: self.id.clone(),
                     species_name: self.name.clone(),
+                    saltwater_development: self.saltwater_development,
                     $( $required: self.$required, )*
                     ..ShrimpRuntimeParams::default()
                 };
@@ -476,6 +480,11 @@ shrimp_preset! {
         high_temp_repro_penalty_full_c: f64,
     }
     optional {
+        base_mortality_factor: f64,
+        ph_min: f64,
+        ph_max: f64,
+        kh_min_d: f64,
+        kh_max_d: f64,
         adult_mass_g: f64,
         sub_adult_mass_g: f64,
         juvenile_mass_g: f64,
@@ -1398,6 +1407,12 @@ pub struct ScenarioPreset {
     /// Whether active soil still holds its initial acid-form exchange charge.
     #[serde(default)]
     pub fresh_exchange_acidity: bool,
+    #[serde(default)]
+    pub hardscape_area_cm2: f64,
+    #[serde(default)]
+    pub initial_adult_shrimp_count: Option<u32>,
+    #[serde(default)]
+    pub initial_plant_biomass_scale: Option<f64>,
     /// Multiplier on the starter inventory of active nitrifiers.
     #[serde(default)]
     pub nitrifier_inoculum_multiplier: Option<f64>,

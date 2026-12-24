@@ -274,6 +274,11 @@ impl Tank {
             .source_water_catalog
             .keys()
             .map(String::as_str)
+            .filter(|id| {
+                self.setup_water.as_deref() == Some(id)
+                    || self.view.shrimp_species_id != "neocaridina_davidi"
+                    || !matches!(*id, "bee_ro" | "sulawesi_mineral")
+            })
     }
 
     /// The source water to select when this tank opens: its setup water, or

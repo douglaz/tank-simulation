@@ -241,25 +241,36 @@ pub(crate) fn step_substrate_acidity(state: &mut TankState) -> f64 {
             &mut water.sodium_mg_total,
             &mut water.potassium_mg_total,
         ];
-        let mut captured_meq = 0.0;
-        for ((mass, bound), weight) in ions.into_iter().zip(retained).zip(MG_PER_MEQ) {
-            let headroom = *crate::bounds::MASS_MG.end() - *bound;
-            let transfer = (*mass * (allowed / cation_meq)).min(headroom);
+        let mut transfers = [0.0; 4];
+        for ((transfer, mass), bound) in transfers.iter_mut().zip(&ions).zip(&retained) {
+            let headroom = *crate::bounds::MASS_MG.end() - **bound;
+            let requested = (**mass * (allowed / cation_meq)).min(headroom);
             // At large inventories, share the coarser rounding grid and skip
             // unrepresentable transfers on either side of the exchange.
-            let scale = mass.max(*bound);
-            let transfer = if precision_limited(scale, transfer) {
+            let scale = mass.max(**bound);
+            *transfer = if precision_limited(scale, requested) {
                 let quantum = scale.next_up() - scale;
-                (transfer / quantum).trunc() * quantum
+                (requested / quantum).trunc() * quantum
             } else {
-                transfer
+                requested
             };
+        }
+        let captured_meq: f64 = transfers
+            .iter()
+            .zip(MG_PER_MEQ)
+            .map(|(mass, weight)| mass / weight)
+            .sum();
+        let remaining = (soil.remaining_meq - captured_meq).max(0.0);
+        let new_alk = (alk - captured_meq).max(0.0);
+        if remaining == soil.remaining_meq || new_alk == alk {
+            continue;
+        }
+        for ((mass, bound), transfer) in ions.into_iter().zip(retained).zip(transfers) {
             *mass -= transfer;
             *bound += transfer;
-            captured_meq += transfer / weight;
         }
-        soil.remaining_meq = (soil.remaining_meq - captured_meq).max(0.0);
-        water.alkalinity_meq_total = (alk - captured_meq).max(0.0);
+        soil.remaining_meq = remaining;
+        water.alkalinity_meq_total = new_alk;
     }
     initial_alk - water.alkalinity_meq_total
 }

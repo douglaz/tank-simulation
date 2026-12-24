@@ -3,12 +3,21 @@
 use serde_json::{json, Value};
 use tank_core::SimSeed;
 use tank_scenarios::{
-    default_scenario_ids, startup_defaults_for_scenario, startup_source_water_ids,
-    StartupHeaterPreset, StartupLightPreset, StartupOverrides, StartupPlantSelection,
-    StartupSubstratePreset,
+    startup_defaults_for_scenario, StartupHeaterPreset, StartupLightPreset, StartupOverrides,
+    StartupPlantSelection, StartupSubstratePreset,
 };
 
 use crate::model::Tank;
+
+// The browser setup catalog is extended when the species and layout controls arrive.
+const SCENARIOS: &[&str] = &["nano_cycle", "medium_planted", "warm_room"];
+const SOURCE_WATERS: &[&str] = &["soft_acidic", "moderate", "hard_shrimp", "ro_like"];
+const HEATERS: &[StartupHeaterPreset] = &[
+    StartupHeaterPreset::Off,
+    StartupHeaterPreset::Celsius24,
+    StartupHeaterPreset::Celsius25,
+    StartupHeaterPreset::Celsius26,
+];
 
 const SIZES: [(f64, &str); 3] = [(0.8, "Compact"), (1.0, "Baseline"), (1.25, "Large")];
 const FILLS: [f64; 3] = [0.75, 0.9, 1.0];
@@ -85,7 +94,7 @@ impl Setup {
 
     /// Take `scenario` with its own starting choices.
     pub fn choose_scenario(&mut self, scenario: &str) -> Result<(), String> {
-        let id = default_scenario_ids()
+        let id = SCENARIOS
             .iter()
             .find(|id| **id == scenario)
             .ok_or("Unknown tank.")?;
@@ -103,7 +112,7 @@ impl Setup {
         let options = &mut self.options;
         match field {
             "water" => {
-                let source = at(startup_source_water_ids(), index)?;
+                let source = at(SOURCE_WATERS, index)?;
                 options.source_water_profile_id = Some(source.into());
             }
             "size" => options.geometry.size_scale = at(&SIZES, index)?.0,
@@ -113,7 +122,7 @@ impl Setup {
             }
             "plants" => options.plant_selection = Some(at(&StartupPlantSelection::ALL, index)?),
             "light" => options.light_preset = Some(at(&StartupLightPreset::ALL, index)?),
-            "heater" => options.heater_preset = Some(at(&StartupHeaterPreset::ALL, index)?),
+            "heater" => options.heater_preset = Some(at(HEATERS, index)?),
             "stock" => options.initial_adult_shrimp_count = Some(at(&STOCK, index)?),
             "filter" => options.filter_enabled = Some(at(&[false, true], index)?),
             "aeration" => options.aeration_enabled = Some(at(&[false, true], index)?),
@@ -145,7 +154,7 @@ impl Setup {
         let on_off = || vec!["Off".into(), "On".into()];
         json!({
             "seed": self.seed,
-            "scenarios": default_scenario_ids()
+            "scenarios": SCENARIOS
                 .iter()
                 .map(|id| json!({
                     "id": id,
@@ -162,7 +171,7 @@ impl Setup {
                     }),
                 preset("fill", "Water level", &FILLS, Some(options.geometry.fill_ratio),
                     |ratio| format!("{:.0}%", ratio * 100.0)),
-                preset("water", "Source water", startup_source_water_ids(),
+                preset("water", "Source water", SOURCE_WATERS,
                     options.source_water_profile_id.as_deref(), plain),
                 preset("substrate", "Substrate", &StartupSubstratePreset::ALL,
                     options.substrate_preset, |preset| substrate(preset).into()),
@@ -172,7 +181,7 @@ impl Setup {
                     options.initial_adult_shrimp_count, |count| count.to_string()),
                 preset("light", "Light each day", &StartupLightPreset::ALL,
                     options.light_preset, |light| format!("{} hours", light.hours())),
-                preset("heater", "Heater", &StartupHeaterPreset::ALL,
+                preset("heater", "Heater", HEATERS,
                     options.heater_preset, |heater| match heater.setpoint_c() {
                         Some(celsius) => format!("{celsius} °C"),
                         None => "Off".into(),
@@ -193,7 +202,7 @@ mod tests {
     #[test]
     fn every_option_starts_a_tank_and_shows_as_selected() {
         let mut setup = Setup::new("42".into()).unwrap();
-        for scenario in default_scenario_ids() {
+        for scenario in SCENARIOS {
             setup.choose_scenario(scenario).unwrap();
             let view = setup.view();
             let choices = [&view["fields"], &view["switches"]].map(|v| v.as_array().unwrap());

@@ -1,5 +1,10 @@
 # Shared starting profiles. Per-species identity and size overrides are in the catalog.
 [bee]
+ph_min = 5.5
+ph_max = 6.8
+kh_min_d = 0.0
+kh_max_d = 2.0
+saltwater_development = false
 optimal_temp_min_c = 20.0
 optimal_temp_max_c = 24.0
 gh_min_d = 4.0
@@ -19,7 +24,18 @@ subadult_to_adult_days = 35.0
 ca_min_mg_per_l = 17.0
 mg_min_mg_per_l = 4.0
 
+[bee.provenance]
+source_title = "Klotz and von Rintelen 2014 and Garnelio bee shrimp husbandry"
+source_url = "https://www.garnelio.com/blogs/blog/garnelenhaltung-bienengarnelen-und-tigergarnelen"
+confidence = "heuristic"
+notes = "Caridina logemanni guides anchor the water band. Development and body mass are heuristic. Conghua Bee and Shadow Bee borrow the bee profile."
+
 [tiger]
+ph_min = 5.8
+ph_max = 7.3
+kh_min_d = 0.0
+kh_max_d = 4.0
+saltwater_development = false
 optimal_temp_min_c = 19.0
 optimal_temp_max_c = 24.0
 gh_min_d = 4.0
@@ -39,7 +55,18 @@ subadult_to_adult_days = 35.0
 ca_min_mg_per_l = 17.0
 mg_min_mg_per_l = 4.0
 
+[tiger.provenance]
+source_title = "Garnelio bee and tiger shrimp husbandry"
+source_url = "https://www.garnelio.com/blogs/blog/garnelenhaltung-bienengarnelen-und-tigergarnelen"
+confidence = "heuristic"
+notes = "Water band incorporates the higher KH tolerated by tiger shrimp. Initial timing and size estimates are heuristic."
+
 [stream]
+ph_min = 5.5
+ph_max = 7.5
+kh_min_d = 0.0
+kh_max_d = 3.0
+saltwater_development = false
 optimal_temp_min_c = 18.0
 optimal_temp_max_c = 25.0
 gh_min_d = 3.0
@@ -59,7 +86,18 @@ subadult_to_adult_days = 35.0
 ca_min_mg_per_l = 15.0
 mg_min_mg_per_l = 3.5
 
+[stream.provenance]
+source_title = "Garnelio Caridina trifasciata husbandry"
+source_url = "https://www.garnelio.de/en/detail/index/sArticle/7240"
+confidence = "heuristic"
+notes = "Heuristic working bands and clutch timing within hobby ranges. Canton, Hong Kong Bee, Bumblebee and Raccoon Tiger borrow this stream profile."
+
 [lake]
+ph_min = 7.6
+ph_max = 8.5
+kh_min_d = 3.0
+kh_max_d = 6.0
+saltwater_development = false
 optimal_temp_min_c = 27.0
 optimal_temp_max_c = 30.0
 gh_min_d = 5.0
@@ -78,7 +116,19 @@ juvenile_to_subadult_days = 55.0
 subadult_to_adult_days = 42.0
 base_spawn_rate = 0.10
 
+[lake.provenance]
+source_title = "Lake Matano description and SaltyShrimp Sulawesi mineral guidance"
+source_url = "https://www.fws.gov/sites/default/files/documents/Ecological-Risk-Screening-Summary-Cardinal-shrimp.pdf"
+confidence = "heuristic"
+notes = "Field temperature and pH anchor the lake band. Aquarium GH and KH, body masses, clutch size and timing are heuristic. Other lakes borrow the cardinal biology."
+
 [amano]
+base_mortality_factor = 0.4
+ph_min = 6.0
+ph_max = 9.0
+kh_min_d = 0.0
+kh_max_d = 11.0
+saltwater_development = true
 optimal_temp_min_c = 20.0
 optimal_temp_max_c = 29.0
 gh_min_d = 3.0
@@ -98,7 +148,18 @@ subadult_to_adult_days = 48.0
 ca_min_mg_per_l = 15.0
 mg_min_mg_per_l = 3.5
 
+[amano.provenance]
+source_title = "Ohara et al. 2024 and Garnelio Amano husbandry"
+source_url = "https://www.jstage.jst.go.jp/article/aquaticanimals/2024/0/2024_AA2024-5/_article/-char/en"
+confidence = "heuristic"
+notes = "Temperature and observed reproduction anchor the broad adult profile and the high clutch size. Fixed incubation and wet mass are heuristic. Baseline mortality is scaled down to represent the longer adult lifespan."
+
 [red_nose]
+ph_min = 6.5
+ph_max = 8.2
+kh_min_d = 0.0
+kh_max_d = 8.0
+saltwater_development = true
 optimal_temp_min_c = 23.0
 optimal_temp_max_c = 28.0
 gh_min_d = 4.0
@@ -114,7 +175,18 @@ base_molt_interval_days = 30.0
 juvenile_to_subadult_days = 50.0
 subadult_to_adult_days = 42.0
 
+[red_nose.provenance]
+source_title = "Heerbrandt and Lin 2006, Larviculture of Red Front Shrimp"
+source_url = "https://onlinelibrary.wiley.com/doi/abs/10.1111/j.1749-7345.2006.00025.x"
+confidence = "heuristic"
+notes = "Salinity dependence is measured. The representative clutch, wet masses, freshwater band and fixed timings are heuristic."
+
 [green]
+ph_min = 6.0
+ph_max = 7.8
+kh_min_d = 0.0
+kh_max_d = 5.0
+saltwater_development = false
 optimal_temp_min_c = 21.0
 optimal_temp_max_c = 27.0
 gh_min_d = 4.0
@@ -130,7 +202,18 @@ base_molt_interval_days = 27.0
 juvenile_to_subadult_days = 44.0
 subadult_to_adult_days = 36.0
 
+[green.provenance]
+source_title = "Garnelio Green Babaulti husbandry"
+source_url = "https://www.garnelio.de/en/giftgruene-zwerggarnele-caridinia-babaulti-var.-green"
+confidence = "heuristic"
+notes = "Green Babaulti freshwater recruitment follows the traded green form. Malawa and Sri Lanka dwarf shrimp borrow the working green profile. Timings, wet masses and bands are provisional."
+
 [ninja]
+ph_min = 6.5
+ph_max = 8.3
+kh_min_d = 0.0
+kh_max_d = 9.0
+saltwater_development = true
 optimal_temp_min_c = 22.0
 optimal_temp_max_c = 28.0
 gh_min_d = 4.0
@@ -146,7 +229,18 @@ base_molt_interval_days = 30.0
 juvenile_to_subadult_days = 50.0
 subadult_to_adult_days = 42.0
 
+[ninja.provenance]
+source_title = "Honda et al. 2021, Effects of temperature and salinity on Caridina serratirostris larvae"
+source_url = "https://www.jstage.jst.go.jp/article/aquaticanimals/AA2021/0/AA2021_AA2021-11/_pdf/-char/ja"
+confidence = "heuristic"
+notes = "Salt-dependent larvae borrow the measured result for identified C. serratirostris. Freshwater care, sizes and reproduction timing remain heuristic for the traded form."
+
 [typus]
+ph_min = 6.0
+ph_max = 8.5
+kh_min_d = 0.0
+kh_max_d = 8.0
+saltwater_development = true
 optimal_temp_min_c = 22.0
 optimal_temp_max_c = 28.0
 gh_min_d = 4.0
@@ -161,3 +255,9 @@ sub_adult_molt_interval_days = 22.0
 base_molt_interval_days = 32.0
 juvenile_to_subadult_days = 52.0
 subadult_to_adult_days = 44.0
+
+[typus.provenance]
+source_title = "Ohara et al. 2024"
+source_url = "https://www.jstage.jst.go.jp/article/aquaticanimals/2024/0/2024_AA2024-5/_article/-char/en"
+confidence = "heuristic"
+notes = "The representative clutch and incubation approximate laboratory observations. Water bounds, molt and maturation times and wet mass are heuristic."

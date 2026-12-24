@@ -187,6 +187,10 @@ pub struct AnimalState {
     pub hourly_instability_stress_accum: f64,
     /// Hourly acute osmotic shock accumulator, reset after daily processing.
     pub hourly_osmotic_stress_accum: f64,
+    /// Sum of hourly pH and KH mismatch divided by 24.
+    pub daily_water_mismatch: f64,
+    /// Salt-dependent larvae hatched today and yesterday, in that order.
+    pub saltwater_larvae: [u32; 2],
     /// Current normalized acute osmotic stress index in [0, 1], derived hourly
     /// from mismatch between current water and shrimp ionic acclimation state.
     pub osmotic_stress_index: f64,
@@ -228,20 +232,21 @@ pub const DEFAULT_SHRIMP_BODY_CARBON_MG_PER_G_WET_MASS: f64 = 172.41379310344828
 /// Stored in TankState for deterministic save/load.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct ShrimpRuntimeParams {
-    #[serde(default = "default_shrimp_species_id")]
     pub species_id: String,
-    #[serde(default = "default_shrimp_species_name")]
     pub species_name: String,
-    #[serde(default = "default_adult_mass_g")]
     pub adult_mass_g: f64,
-    #[serde(default = "default_sub_adult_mass_g")]
     pub sub_adult_mass_g: f64,
-    #[serde(default = "default_juvenile_mass_g")]
     pub juvenile_mass_g: f64,
     pub optimal_temp_min_c: f64,
     pub optimal_temp_max_c: f64,
     pub gh_min_d: f64,
     pub gh_max_d: f64,
+    pub ph_min: f64,
+    pub ph_max: f64,
+    pub kh_min_d: f64,
+    pub kh_max_d: f64,
+    pub saltwater_development: bool,
+    pub base_mortality_factor: f64,
     pub base_spawn_rate: f64,
     pub egg_duration_days: u32,
     pub hatch_success_base: f64,
@@ -842,6 +847,8 @@ impl Default for AnimalState {
             hourly_cold_stress_accum: 0.0,
             hourly_instability_stress_accum: 0.0,
             hourly_osmotic_stress_accum: 0.0,
+            daily_water_mismatch: 0.0,
+            saltwater_larvae: [0; 2],
             osmotic_stress_index: 0.0,
             acclimated_gh_d: 7.0,
             acclimated_kh_d: 4.0,
@@ -857,11 +864,11 @@ impl Default for AnimalState {
     }
 }
 
-fn default_shrimp_species_id() -> String {
+pub(super) fn default_shrimp_species_id() -> String {
     "neocaridina_davidi".into()
 }
 
-fn default_shrimp_species_name() -> String {
+pub(super) fn default_shrimp_species_name() -> String {
     "Neocaridina davidi".into()
 }
 
@@ -889,6 +896,12 @@ impl Default for ShrimpRuntimeParams {
             optimal_temp_max_c: 26.0,
             gh_min_d: 5.0,
             gh_max_d: 10.0,
+            ph_min: 0.0,
+            ph_max: 14.0,
+            kh_min_d: 0.0,
+            kh_max_d: f64::MAX,
+            saltwater_development: false,
+            base_mortality_factor: 1.0,
             base_spawn_rate: 0.15,
             egg_duration_days: 21,
             hatch_success_base: 0.7,
@@ -985,6 +998,37 @@ impl Default for ShrimpRuntimeParams {
 }
 
 impl ShrimpRuntimeParams {
+    /// Plain-language reasons why the current water lies outside this profile.
+    pub fn suitability(&self, temp_c: f64, gh_d: f64, kh_d: f64, ph: f64) -> Vec<String> {
+        [
+            (
+                "Temperature",
+                temp_c,
+                self.optimal_temp_min_c,
+                self.optimal_temp_max_c,
+                " °C",
+            ),
+            ("GH", gh_d, self.gh_min_d, self.gh_max_d, ""),
+            ("KH", kh_d, self.kh_min_d, self.kh_max_d, ""),
+            ("pH", ph, self.ph_min, self.ph_max, ""),
+        ]
+        .into_iter()
+        .filter_map(|(label, value, min, max, unit)| {
+            let relation = if value < min {
+                "below"
+            } else if value > max {
+                "above"
+            } else {
+                return None;
+            };
+            Some(format!(
+                "{label} {value:.1}{unit} is {relation} the {min}–{max}{unit} that {} needs",
+                self.species_name
+            ))
+        })
+        .collect()
+    }
+
     /// Splits the legacy total maturation period into juvenile and sub-adult
     /// stage durations while preserving the default 30:20 ratio.
     pub fn split_legacy_total_maturation_days(total_days: f64) -> (f64, f64) {
@@ -1404,6 +1448,11 @@ impl AnimalState {
         f64::from(self.adult.count) * params.adult_mass_g
             + f64::from(self.sub_adult.count) * params.sub_adult_mass_g
             + f64::from(self.juvenile.count) * params.juvenile_mass_g
+            + f64::from(self.saltwater_larvae_count()) * params.juvenile_mass_g
+    }
+
+    pub fn saltwater_larvae_count(&self) -> u32 {
+        self.saltwater_larvae[0].saturating_add(self.saltwater_larvae[1])
     }
 
     /// Crowding units for reproduction and resource competition. The reference

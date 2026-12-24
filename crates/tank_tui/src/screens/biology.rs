@@ -78,7 +78,7 @@ pub fn render(frame: &mut Frame<'_>, area: Rect, app: &TuiApp) {
     ])
     .block(
         Block::default()
-            .title("Shrimp population")
+            .title(snapshot.shrimp_species_name.as_str())
             .borders(Borders::ALL),
     );
     frame.render_widget(shrimp, middle[0]);

@@ -1,0 +1,15 @@
+id = "bee_tank"
+name = "Bee Tank"
+source_water_id = "bee_ro"
+substrate_ids = ["active_planted"]
+plant_ids = ["fast_stem", "root_rosette"]
+shrimp_profile_id = "caridina_logemanni"
+process_params_id = "default"
+tank_length_cm = 45.0
+tank_width_cm = 27.0
+tank_height_cm = 28.0
+fill_height_cm = 25.0
+ambient_temp_c = 22.0
+fresh_exchange_acidity = true
+initial_adult_shrimp_count = 10
+nitrifier_inoculum_multiplier = 24.0

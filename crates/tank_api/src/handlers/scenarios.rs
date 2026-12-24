@@ -4,7 +4,10 @@ use axum::{extract::State, http::StatusCode, response::IntoResponse, Json};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use tank_core::{Engine, SimSeed, SimulationEngine};
-use tank_scenarios::seeded_state_with_full_overrides;
+use tank_scenarios::{
+    seeded_state_with_full_overrides, startup_defaults_for_scenario, startup_shrimp_suitability,
+    StartupOverrides,
+};
 
 use crate::json_body::JsonBody;
 use crate::{
@@ -38,11 +41,63 @@ pub async fn list_source_water(State(state): State<AppState>) -> Json<Vec<String
     Json(catalog_ids)
 }
 
+#[derive(Serialize)]
+pub struct ShrimpProfileInfo {
+    id: String,
+    name: String,
+    species: String,
+    saltwater_development: bool,
+}
+
+pub async fn list_shrimp() -> Result<Json<Vec<ShrimpProfileInfo>>, ApiError> {
+    let species = tank_data::shrimp_ids()
+        .iter()
+        .map(|id| {
+            tank_data::load_shrimp(id).map(|preset| ShrimpProfileInfo {
+                id: preset.id,
+                name: preset.name,
+                species: preset.species,
+                saltwater_development: preset.saltwater_development,
+            })
+        })
+        .collect::<Result<_, _>>()
+        .map_err(|e| ApiError::bad_request(e.to_string()))?;
+    Ok(Json(species))
+}
+
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct LoadScenarioRequest {
     pub scenario_id: String,
     pub seed: Option<u64>,
+    pub shrimp_profile_id: Option<String>,
+    pub source_water_profile_id: Option<String>,
+    pub fresh_exchange_acidity: Option<bool>,
+}
+
+impl LoadScenarioRequest {
+    fn overrides(&self) -> Result<StartupOverrides, ApiError> {
+        let mut overrides = startup_defaults_for_scenario(&self.scenario_id)
+            .map_err(|e| ApiError::bad_request(e.to_string()))?;
+        if let Some(id) = &self.shrimp_profile_id {
+            overrides.shrimp_profile_id = Some(id.clone());
+        }
+        if let Some(id) = &self.source_water_profile_id {
+            overrides.source_water_profile_id = Some(id.clone());
+        }
+        overrides.fresh_exchange_acidity = self.fresh_exchange_acidity;
+        Ok(overrides)
+    }
+}
+
+pub async fn suitability(
+    JsonBody(req): JsonBody<LoadScenarioRequest>,
+) -> Result<Json<Value>, ApiError> {
+    let reasons = startup_shrimp_suitability(&req.scenario_id, req.overrides()?)
+        .map_err(|e| ApiError::bad_request(e.to_string()))?;
+    Ok(Json(
+        serde_json::json!({ "suitable": reasons.is_empty(), "reasons": reasons }),
+    ))
 }
 
 #[derive(Serialize)]
@@ -62,8 +117,7 @@ pub async fn load_scenario(
             .as_secs()
     }));
 
-    let overrides = tank_scenarios::startup_defaults_for_scenario(&req.scenario_id)
-        .map_err(|e| ApiError::bad_request(e.to_string()))?;
+    let overrides = req.overrides()?;
     let tank_state = seeded_state_with_full_overrides(seed, &req.scenario_id, overrides)
         .map_err(|e| ApiError::bad_request(e.to_string()))?;
 

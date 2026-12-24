@@ -55,6 +55,9 @@ pub struct TankSnapshot {
     pub aeration_enabled: bool,
     pub aeration_intensity: f64,
     pub filter_cleanliness_index: f64,
+    pub shrimp_species_id: String,
+    pub shrimp_species_name: String,
+    pub saltwater_larvae_count: u32,
     pub total_shrimp_count: u32,
     pub adult_shrimp_count: u32,
     pub sub_adult_count: u32,
@@ -123,6 +126,12 @@ struct TankSnapshotRepr {
     aeration_enabled: bool,
     aeration_intensity: f64,
     filter_cleanliness_index: f64,
+    #[serde(default = "super::biology::default_shrimp_species_id")]
+    shrimp_species_id: String,
+    #[serde(default = "super::biology::default_shrimp_species_name")]
+    shrimp_species_name: String,
+    #[serde(default)]
+    saltwater_larvae_count: u32,
     #[serde(default)]
     total_shrimp_count: Option<u32>,
     adult_shrimp_count: u32,
@@ -192,6 +201,9 @@ impl From<TankSnapshotRepr> for TankSnapshot {
             aeration_enabled: value.aeration_enabled,
             aeration_intensity: value.aeration_intensity,
             filter_cleanliness_index: value.filter_cleanliness_index,
+            shrimp_species_id: value.shrimp_species_id,
+            shrimp_species_name: value.shrimp_species_name,
+            saltwater_larvae_count: value.saltwater_larvae_count,
             total_shrimp_count: value.total_shrimp_count.unwrap_or_else(|| {
                 value
                     .adult_shrimp_count
@@ -332,6 +344,9 @@ impl TankSnapshot {
             aeration_enabled: state.hardware.aeration.enabled,
             aeration_intensity: state.hardware.aeration.intensity,
             filter_cleanliness_index: state.hardware.filter.cleanliness_index,
+            shrimp_species_id: state.shrimp_params.species_id.clone(),
+            shrimp_species_name: state.shrimp_params.species_name.clone(),
+            saltwater_larvae_count: state.animal.saltwater_larvae_count(),
             total_shrimp_count: state.animal.total_count(),
             adult_shrimp_count: state.animal.adult.count,
             sub_adult_count: state.animal.sub_adult.count,
