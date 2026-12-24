@@ -383,13 +383,20 @@ impl Side {
             .unzip()
     }
 
-    /// Everything the hour under way applies, in order.
+    /// Everything the hour under way applies, in order. Nothing when this side
+    /// has stopped, and no rule when the engine will refuse one of them.
     pub fn waiting(&self) -> Vec<PlayerAction> {
-        let mut care = self.tank.queued_actions();
-        if self.stopped.is_none() {
-            care.extend(self.due().1);
+        if self.stopped.is_some() {
+            return Vec::new();
         }
-        care
+        let due = self.due().1;
+        if !due.is_empty() {
+            let mut trial = self.tank.fork();
+            if due.into_iter().all(|action| trial.queue(action).is_ok()) {
+                return trial.queued_actions();
+            }
+        }
+        self.tank.queued_actions()
     }
 
     fn step_hour(&mut self) -> Result<(), String> {

@@ -246,6 +246,7 @@ pub fn expected(tank: &Tank, care: &[PlayerAction]) -> TankSnapshot {
             };
         }
     }
+    view.berried_females_count = view.berried_females_count.min(view.adult_shrimp_count);
     view
 }
 
@@ -632,6 +633,21 @@ mod tests {
             super::shrimp(&view).berried,
             1,
             "one berried female always shows"
+        );
+    }
+
+    #[test]
+    fn only_adults_that_stay_carry_eggs() {
+        let mut save: serde_json::Value = serde_json::from_str(&tank().save().unwrap()).unwrap();
+        save["state"]["animal"]["berried_females_count"] = 3.into();
+        save["state"]["animal"]["egg_cohorts"] =
+            serde_json::json!([{ "count": 3, "progress_days": 1.0 }]);
+        let tank = Tank::load(&save.to_string()).unwrap();
+        assert_eq!(expected(&tank, &[]).berried_females_count, 3);
+        let after = expected(&tank, &[PlayerAction::RemoveShrimp { count: 9 }]);
+        assert_eq!(
+            (after.adult_shrimp_count, after.berried_females_count),
+            (1, 1)
         );
     }
 

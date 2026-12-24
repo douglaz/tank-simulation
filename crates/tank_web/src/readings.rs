@@ -493,7 +493,8 @@ pub(crate) fn vitals(tank: &Tank, scene: &Scene) -> Value {
 /// The state of the tank in a few words, then what stands out.
 pub(crate) fn headline(tank: &Tank, scene: &Scene) -> [String; 2] {
     let view = tank.snapshot();
-    let living = view.total_shrimp_count;
+    // As drawn, with any that were just added.
+    let living = scene.shrimp.drawn() + scene.shrimp.hidden;
     let list = |names: Vec<&str>| match names.as_slice() {
         [] => String::new(),
         [one] => (*one).to_owned(),
@@ -762,6 +763,7 @@ mod tests {
         let mut options = tank_scenarios::startup_defaults_for_scenario("medium_planted").unwrap();
         options.initial_adult_shrimp_count = Some(30);
         let colony = Tank::start("medium_planted", SimSeed(7), options).unwrap();
+        let few = std::mem::replace(&mut scene.shrimp, Scene::new(&colony).shrimp);
         assert_eq!(
             headline(&colony, &scene),
             [
@@ -769,6 +771,7 @@ mod tests {
                 "2 shrimp died in the last two days.".into()
             ]
         );
+        scene.shrimp = few;
         scene.stress = vec![Stress::Ammonia, Stress::LowOxygen];
         assert_eq!(
             headline(&tank, &scene),

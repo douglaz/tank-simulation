@@ -359,7 +359,6 @@ pub struct App {
     session: Option<Session>,
     playback: Playback,
     notice: Option<Notice>,
-    /// Source water for the one-tap water change.
     /// The water picked for changes, by side.
     source: [String; 2],
     message: Option<Result<String, String>>,
@@ -819,7 +818,17 @@ impl App {
             .sources()
             .map(|id| json!({ "id": id, "name": plain(id) }))
             .collect();
-        let notice = self.notice.as_ref().filter(|notice| notice.side == side);
+        // What waits on a stopped side never runs.
+        let stopped = comparison.is_some_and(|c| c.sides()[side].stopped().is_some());
+        let notice = self
+            .notice
+            .as_ref()
+            .filter(|notice| notice.side == side && !(stopped && notice.result.is_ok()));
+        let queued = if stopped {
+            Vec::new()
+        } else {
+            tank.queued_actions()
+        };
         json!({
             "stage": if comparison.is_some() { "compare" } else { "tank" },
             "follow": readings_follow(tank),
@@ -869,11 +878,7 @@ impl App {
                 .and_then(|notice| notice.text(tank, !self.playback.playing && remaining == 0))
                 .as_ref()
                 .map(outcome),
-            "queued": tank
-                .queued_actions()
-                .iter()
-                .map(ActionKind::describe)
-                .collect::<Vec<_>>(),
+            "queued": queued.iter().map(ActionKind::describe).collect::<Vec<_>>(),
             "source": preferred_source(Some(&self.source[side]), tank.sources()),
             "sources": sources,
             "panel": Self::panel(showing, side, &pairs, &tanks, comparison),
@@ -1264,6 +1269,51 @@ mod tests {
             tap(&mut app, 2),
             "Light on (lamp from 09:00). Readings follow at 20:00. Time is paused."
         );
+    }
+
+    #[test]
+    fn care_that_will_not_run_is_neither_drawn_nor_announced() {
+        let mut app = started("medium_planted");
+        run(&mut app, json!({ "do": "compare" }));
+        let before = view(&app, "")["scene"].clone();
+        let form = json!({ "kind": ActionKind::RemoveShrimp as usize, "value": "500" });
+        run(
+            &mut app,
+            json!({ "do": "rule", "side": 0, "form": form, "every": "1", "at": "7" }),
+        );
+        let shown = view(&app, "");
+        assert_eq!(shown["message"]["ok"], true);
+        assert_eq!(shown["scene"], before, "the engine will refuse this rule");
+        run(&mut app, json!({ "do": "quick", "side": 0, "index": 0 }));
+        assert_eq!(view(&app, "")["scene"]["fed"], 1.0);
+        speed(&mut app, 3_600);
+        tick(&mut app, 0.0);
+        tick(&mut app, 1_000.0);
+        let shown = view(&app, "");
+        assert_ne!(shown["sides"][0]["stopped"], Value::Null);
+        assert_eq!(shown["scene"], before, "a stopped side feeds no more");
+        assert_eq!(
+            (&shown["notice"], &shown["queued"]),
+            (&Value::Null, &json!([]))
+        );
+        run(&mut app, json!({ "do": "quick", "side": 0, "index": 0 }));
+        assert_eq!(view(&app, "")["notice"]["ok"], false);
+    }
+
+    #[test]
+    fn the_words_about_shrimp_agree_with_the_picture() {
+        let mut app = started("medium_planted");
+        let mut care = |kind: ActionKind, count: &str| {
+            let form = json!({ "kind": kind as usize, "value": count });
+            run(&mut app, json!({ "do": "care", "side": 0, "form": form }));
+            let shown = view(&app, "");
+            ["detail", "describe"].map(|name| {
+                let text = shown["sides"][0].get(name).unwrap_or(&shown[name]);
+                text.as_str().unwrap().contains("No shrimp")
+            })
+        };
+        assert_eq!(care(ActionKind::RemoveShrimp, "10"), [true; 2]);
+        assert_eq!(care(ActionKind::AddShrimp, "5"), [false; 2]);
     }
 
     #[test]

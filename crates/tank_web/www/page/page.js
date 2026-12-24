@@ -404,8 +404,10 @@ export function start(Bridge, drawing, report) {
     write($('pause').lastChild, stepping ? 'Stop' : 'Pause');
     for (const el of $('run').children)
       pressed(el, el.id === 'pause' ? !view.running : playing && Number(el.value) === speed);
-    reveal($('hint'), hinting);
-    mark($('run'), { 'aria-describedby': hinting ? 'hint' : null });
+    // It is true only while time runs.
+    const hint = hinting && playing;
+    reveal($('hint'), hint);
+    mark($('run'), { 'aria-describedby': hint ? 'hint' : null });
     reveal($('steps'), !playing);
     for (const el of $('steps').children) el.disabled = stepping;
 

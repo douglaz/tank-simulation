@@ -85,18 +85,14 @@ impl Tank {
     /// Start a tank at midnight and run it to its opening hour, where everything
     /// this page records about it begins.
     pub fn open(scenario: &str, seed: SimSeed, options: StartupOverrides) -> Result<Self, String> {
-        let Self {
-            mut engine,
-            equipment,
-            setup_water,
-            ..
-        } = Self::start(scenario, seed, options)?;
-        engine
-            .step_hours(equipment.opening_hour().into())
+        let mut tank = Self::start(scenario, seed, options)?;
+        let hours = tank.equipment.opening_hour().into();
+        tank.engine
+            .step_hours(hours)
             .map_err(|error| error.to_string())?;
         Ok(Self {
-            setup_water,
-            ..Self::new(engine)
+            setup_water: tank.setup_water,
+            ..Self::new(tank.engine)
         })
     }
 

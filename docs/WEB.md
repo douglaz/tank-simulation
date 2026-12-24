@@ -35,7 +35,7 @@ A recent browser with WebAssembly and WebGL 2 is required to see the tank.
 
 Setup asks **Which shrimp?**, then **Which tank?**. Press **Start**: the lamp
 comes on and time runs as in life. A hint beside the player buttons says how to
-speed it up, until this browser's first press of a speed button.
+speed it up while time runs, until this browser's first press of a speed button.
 
 - Pick one of six groups, or type a common or Latin name. Each card is a colour
   line, and one tap picks it with its species. A group shows six cards until you
