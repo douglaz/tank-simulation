@@ -240,7 +240,12 @@ fn the_bee_tank_opens_settled_and_new_water_meets_its_soil(
     let reasons = needs.suitability(22.0, water.gh_d(), water.kh_d(), start.water.ph);
     assert!(reasons.is_empty(), "{reasons:?}");
     let soil = &start.substrate_layers[0].acidity;
+    let fresh = |acidity: &tank_core::SoilAcidity| {
+        assert!((acidity.remaining_meq - 291.6).abs() < 1e-9);
+        acidity.calcium_mg
+    };
     assert!(soil.calcium_mg > 0.0 && soil.remaining_meq > 285.0);
+    assert!(soil.remaining_meq < 291.0, "the bed has met its water");
     let mut engine = tank_core::Engine::from_parts(start.clone(), vec![]);
     engine.step_hours(24)?;
     let next = engine.full_state();
@@ -254,7 +259,7 @@ fn the_bee_tank_opens_settled_and_new_water_meets_its_soil(
     relaid.substrate_preset = Some(StartupSubstratePreset::ActivePlantedWithCoarsePorous);
     for changed in [poured, relaid] {
         let state = seeded_state_with_full_overrides(SimSeed(42), "bee_tank", changed)?;
-        assert_eq!(state.substrate_layers[0].acidity.calcium_mg, 0.0);
+        assert!(fresh(&state.substrate_layers[0].acidity) < soil.calcium_mg);
     }
     Ok(())
 }

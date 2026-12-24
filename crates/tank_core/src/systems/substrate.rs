@@ -8,7 +8,7 @@ use crate::systems::microfauna::{
 };
 use crate::types::{
     algae_carbon_mg, compute_habitat_registry, find_habitat, HabitatEntry, HabitatKind, PlantGuild,
-    TankState, WaterState,
+    SoilAcidity, TankState, WaterState,
 };
 use crate::MG_N_PER_MEQ_AMMONIA;
 
@@ -182,15 +182,16 @@ pub fn step_substrate_cec_exchange(state: &mut TankState) -> SubstrateCecExchang
     output
 }
 
-/// Hourly exchange of base cations for soil protons. Each equivalent
-/// retained costs one equivalent of both soil acidity and water alkalinity.
+/// Hourly exchange of base cations for soil protons, in either direction. Each
+/// equivalent retained costs one equivalent of both soil acidity and water
+/// alkalinity, and each equivalent the soil gives back returns both. Returns the
+/// alkalinity the water lost, negative when it gained.
 pub(crate) fn step_substrate_acidity(state: &mut TankState) -> f64 {
-    // Soil exchange is limited by the carbonate equilibrium at this empirical
-    // pH target. The uptake rate represents transport into wetted granules.
-    const SOIL_TARGET_PH: f64 = 6.15;
-    const HOURLY_EXCESS_FRACTION: f64 = 0.20;
-    // Milligrams per milliequivalent of Ca²⁺, Mg²⁺, Na⁺ and K⁺.
-    const MG_PER_MEQ: [f64; 4] = [20.039, 12.1525, 22.98977, 39.0983];
+    // Soil exchange is limited by the carbonate equilibrium at this pH, the
+    // middle of the 6.0–6.5 that a shrimp soil is sold to hold (Dennerle Shrimp
+    // King Active Soil). The rate represents transport into wetted granules.
+    const SOIL_TARGET_PH: f64 = 6.25;
+    const HOURLY_EXCHANGE_FRACTION: f64 = 0.20;
 
     let volume_l = state.water_volume_l();
     if volume_l <= f64::EPSILON {
@@ -200,55 +201,73 @@ pub(crate) fn step_substrate_acidity(state: &mut TankState) -> f64 {
     let initial_alk = water.alkalinity_meq_total;
     for layer in &mut state.substrate_layers {
         let soil = &mut layer.acidity;
-        if soil.remaining_meq <= 0.0 {
-            continue;
-        }
         let alk = water.alkalinity_meq_total;
-        let target = alkalinity_meq_at_ph(water, SOIL_TARGET_PH, volume_l);
-        let available = [
+        let gap = alk - alkalinity_meq_at_ph(water, SOIL_TARGET_PH, volume_l);
+        let releasing = gap < 0.0;
+        let dissolved = [
             water.calcium_mg_total,
             water.magnesium_mg_total,
             water.sodium_mg_total,
             water.potassium_mg_total,
         ];
-        let cation_meq: f64 = available
+        let retained = [
+            soil.calcium_mg,
+            soil.magnesium_mg,
+            soil.sodium_mg,
+            soil.potassium_mg,
+        ];
+        let (source, limit) = if releasing {
+            let headroom = *crate::bounds::MASS_MG.end() - alk.max(soil.remaining_meq);
+            (retained, headroom)
+        } else {
+            (dissolved, soil.remaining_meq)
+        };
+        let cation_meq: f64 = source
             .iter()
-            .zip(MG_PER_MEQ)
+            .zip(SoilAcidity::MG_PER_MEQ)
             .map(|(mass, weight)| mass / weight)
             .sum();
-        let requested = ((alk - target).max(0.0) * HOURLY_EXCESS_FRACTION)
-            .min(soil.remaining_meq)
+        let requested = (gap.abs() * HOURLY_EXCHANGE_FRACTION)
+            .min(limit)
             .min(cation_meq);
         if requested <= 0.0 {
             continue;
         }
-        // Reuse the bicarbonate storage guard for a negative charge transfer.
-        let allowed = (-cap_cec_exchange(
-            water,
-            volume_l,
-            alk.max(soil.remaining_meq) * MG_N_PER_MEQ_AMMONIA,
-            -requested * MG_N_PER_MEQ_AMMONIA,
-        ) / MG_N_PER_MEQ_AMMONIA)
+        // Reuse the bicarbonate storage guard for the charge transfer.
+        let direction = if releasing { 1.0 } else { -1.0 };
+        let allowed = (direction
+            * cap_cec_exchange(
+                water,
+                volume_l,
+                alk.max(soil.remaining_meq) * MG_N_PER_MEQ_AMMONIA,
+                direction * requested * MG_N_PER_MEQ_AMMONIA,
+            )
+            / MG_N_PER_MEQ_AMMONIA)
             .min(requested);
-        let retained = [
-            &mut soil.calcium_mg,
-            &mut soil.magnesium_mg,
-            &mut soil.sodium_mg,
-            &mut soil.potassium_mg,
-        ];
         let ions = [
             &mut water.calcium_mg_total,
             &mut water.magnesium_mg_total,
             &mut water.sodium_mg_total,
             &mut water.potassium_mg_total,
         ];
+        let bound = [
+            &mut soil.calcium_mg,
+            &mut soil.magnesium_mg,
+            &mut soil.sodium_mg,
+            &mut soil.potassium_mg,
+        ];
+        let (from, to) = if releasing {
+            (bound, ions)
+        } else {
+            (ions, bound)
+        };
         let mut transfers = [0.0; 4];
-        for ((transfer, mass), bound) in transfers.iter_mut().zip(&ions).zip(&retained) {
-            let headroom = *crate::bounds::MASS_MG.end() - **bound;
-            let requested = (**mass * (allowed / cation_meq)).min(headroom);
+        for ((transfer, from), to) in transfers.iter_mut().zip(&from).zip(&to) {
+            let headroom = *crate::bounds::MASS_MG.end() - **to;
+            let requested = (**from * (allowed / cation_meq)).min(headroom);
             // At large inventories, share the coarser rounding grid and skip
             // unrepresentable transfers on either side of the exchange.
-            let scale = mass.max(**bound);
+            let scale = from.max(**to);
             *transfer = if precision_limited(scale, requested) {
                 let quantum = scale.next_up() - scale;
                 (requested / quantum).trunc() * quantum
@@ -256,19 +275,19 @@ pub(crate) fn step_substrate_acidity(state: &mut TankState) -> f64 {
                 requested
             };
         }
-        let captured_meq: f64 = transfers
+        let moved_meq: f64 = transfers
             .iter()
-            .zip(MG_PER_MEQ)
+            .zip(SoilAcidity::MG_PER_MEQ)
             .map(|(mass, weight)| mass / weight)
             .sum();
-        let remaining = (soil.remaining_meq - captured_meq).max(0.0);
-        let new_alk = (alk - captured_meq).max(0.0);
+        let remaining = (soil.remaining_meq + direction * moved_meq).max(0.0);
+        let new_alk = (alk + direction * moved_meq).max(0.0);
         if remaining == soil.remaining_meq || new_alk == alk {
             continue;
         }
-        for ((mass, bound), transfer) in ions.into_iter().zip(retained).zip(transfers) {
-            *mass -= transfer;
-            *bound += transfer;
+        for ((from, to), transfer) in from.into_iter().zip(to).zip(transfers) {
+            *from -= transfer;
+            *to += transfer;
         }
         soil.remaining_meq = remaining;
         water.alkalinity_meq_total = new_alk;
@@ -799,6 +818,29 @@ mod tests {
             before.dissolved_inorganic_carbon_mg_c_total
         );
         assert_eq!(super::step_substrate_acidity(&mut state), 0.0);
+    }
+
+    #[test]
+    fn soil_returns_retained_cations_to_water_below_its_ph() {
+        let mut state = TankState::seeded_example(SimSeed(42));
+        state.water.alkalinity_meq_total = 0.0;
+        let aged = super::step_substrate_acidity(&mut state);
+        assert_eq!(aged, 0.0, "a soil that holds nothing gives nothing back");
+
+        let soil = &mut state.substrate_layers[0].acidity;
+        (soil.remaining_meq, soil.calcium_mg) = (10.0, 1_000.0);
+        let calcium = state.water.calcium_mg_total + 1_000.0;
+        for _ in 0..200 {
+            super::step_substrate_acidity(&mut state);
+        }
+        let volume_l = state.water_volume_l();
+        super::resolve_carbonate_state(&mut state.water, volume_l);
+        let soil = &state.substrate_layers[0].acidity;
+        assert!((state.water.ph - 6.25).abs() < 0.01, "{}", state.water.ph);
+        assert!((state.water.calcium_mg_total + soil.calcium_mg - calcium).abs() < 1e-9);
+        let returned = (1_000.0 - soil.calcium_mg) / 20.039;
+        assert!((state.water.alkalinity_meq_total - returned).abs() < 1e-9);
+        assert!((soil.remaining_meq - 10.0 - returned).abs() < 1e-9);
     }
 
     #[test]

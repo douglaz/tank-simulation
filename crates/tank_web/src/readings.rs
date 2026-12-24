@@ -859,7 +859,6 @@ mod tests {
             hours != [0; 4]
         };
         let warned: Vec<_> = tank_data::shrimp_ids().iter().filter(warned).collect();
-        // The bee tank's soil lets pH fall below the tiger's range: tanksim-fwu5.
-        assert_eq!(warned, [&"caridina_mariae"]);
+        assert!(warned.is_empty(), "{warned:?}");
     }
 }

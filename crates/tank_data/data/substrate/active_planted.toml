@@ -10,6 +10,7 @@ nutrient_charge_mg_n_total = 60.0
 nutrient_charge_mg_p_total = 18.0
 exchangeable_ammonia_mg_n_total = 30.0
 exchange_acidity_meq_per_l = 48.0
+exchange_bases_meq_per_l = 99.0
 
 [provenance]
 source_title = "Starter preset pack"
@@ -49,3 +50,10 @@ unit = "meq/L of bulk substrate"
 source = "Heuristic acid share of a porous volcanic soil exchange capacity. ADA Aqua Soil instructions document KH and pH loss."
 confidence = "heuristic"
 valid_range = [24.0, 72.0]
+
+[param_meta.exchange_bases_meq_per_l]
+unit = "meq/L of bulk substrate"
+source = "The rest of the 147 meq/L exchange capacity behind exchange_acidity_meq_per_l. Cation shares: NSW Department of Primary Industries, Cation exchange capacity."
+confidence = "heuristic"
+valid_range = [75.0, 158.0]
+notes = """Calcium, magnesium, sodium and potassium that the soil gives back when nitrification takes the water below its resting pH."""

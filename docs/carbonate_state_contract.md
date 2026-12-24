@@ -177,8 +177,8 @@ After each solve:
 
 1. Water changes and scenario materialization write canonical totals (`DIC`, `alkalinity`, temperature, major ions) and then call the shared carbonate resolve helper instead of hand-setting pH or bicarbonate.
 2. Active soil exchanges waterborne base cations for acid before nitrification.
-   It reduces alkalinity by one equivalent per equivalent of cations retained
-   and leaves DIC untouched by the transfer. The carbonate cache is resolved
+   It reduces alkalinity by one equivalent per equivalent of cations retained,
+   returns both when the water is below the soil's resting pH, and leaves DIC untouched by the transfer. The carbonate cache is resolved
    after exchange. See [M18 soil acidity](REALISM_M18.md#active-soil-acidity).
 3. The nitrogen-cycle step consumes two alkalinity equivalents per mole of
 ammonia-N oxidized. It adds one equivalent per mole of DON mineralized to

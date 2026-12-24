@@ -219,6 +219,8 @@ pub struct SubstratePreset {
     pub exchangeable_ammonia_mg_n_total: f64,
     #[serde(default)]
     pub exchange_acidity_meq_per_l: f64,
+    #[serde(default)]
+    pub exchange_bases_meq_per_l: f64,
     pub provenance: Option<Provenance>,
 
     /// Per-parameter provenance metadata keyed by parameter name.
@@ -264,6 +266,7 @@ impl SubstratePreset {
                 "exchange_acidity_meq_per_l",
                 self.exchange_acidity_meq_per_l,
             ),
+            ("exchange_bases_meq_per_l", self.exchange_bases_meq_per_l),
             (
                 "cation_exchange_capacity_index",
                 self.cation_exchange_capacity_index,
@@ -306,6 +309,7 @@ impl ParamMetaPreset for SubstratePreset {
         match name {
             "depth_cm" => Some(self.depth_cm),
             "exchange_acidity_meq_per_l" => Some(self.exchange_acidity_meq_per_l),
+            "exchange_bases_meq_per_l" => Some(self.exchange_bases_meq_per_l),
             "cation_exchange_capacity_index" => Some(self.cation_exchange_capacity_index),
             "detritus_trapping_index" => Some(self.detritus_trapping_index),
             "colonizable_area_factor" => Some(self.colonizable_area_factor),

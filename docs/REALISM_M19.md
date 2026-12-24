@@ -56,7 +56,7 @@ page every hour. Lowest to highest readings:
 | Tank | Species | °C | pH | KH | GH |
 |---|---:|---|---|---|---|
 | Medium Planted | 9 | 24.7–25.0 | 7.27–8.76 | 3.7–4.0 | 5.8 |
-| Bee Tank | 9 | 22.0 | 5.50–6.29 | 0–0.1 | 4.7–4.9 |
+| Bee Tank | 9 | 22.0 | 5.90–6.59 | 0–0.1 | 4.7–5.2 |
 | Sulawesi Tank | 11 | 28.0 | 8.03–8.49 | 4.8–5.1 | 7.0 |
 
 Two species had a warning:
@@ -65,9 +65,37 @@ Two species had a warning:
   the widest guide gives [6 to 8.5][red-nose-guide]. Ryukyu rivers where it was
   collected read 7.2–7.7. The limit is now 8.5, like that of Typus, which lives
   in the same waters.
-- **Tiger**, for 692 hours, below its 5.8. The cause is the soil, which only ever
-  takes alkalinity and so lets nitrification pull the water to pH 5.5, the lowest
-  the model can show. The test names this species until the soil is corrected.
+- **Tiger**, for 692 hours, below its 5.8, with the bee tank at pH 5.50–6.29. The
+  soil was wrong, as the next section says, and not the tiger.
+
+## The bee tank's soil
+
+The soil only ever took alkalinity. Nitrification then pulled the water to
+pH 5.5, the lowest the model can show, and it stayed there. Keepers' ranges for
+tigers start at pH 6, so 5.8 is already generous. A soil sold for these shrimp
+is said to hold pH at about 6.0–6.5 by ion exchange ([Dennerle][dennerle]). Three things changed:
+
+- The exchange works both ways, as it does in real soil
+  ([Cornell][cornell]). Below its resting pH the soil gives back cations and
+  alkalinity, at the same 20% of the gap an hour.
+- Fresh soil starts with cations on its other sites. M18 put the whole capacity
+  at 147 meq/L or more and the acid part at 48, which leaves 99. Their mix is
+  80% calcium, 15% magnesium, 4% potassium and 1% sodium by charge, within the
+  shares wanted in a fertile soil.
+- The soil rests at pH 6.25, the middle of 6.0–6.5, instead of a guess of 6.15.
+
+| Bee Tank | Before | After |
+|---|---:|---:|
+| Daily mean pH over a year | 5.52–5.75 | 6.04–6.45 |
+| Bee shrimp, day 180, seeds 42 / 7 / 1001 | 95 / 131 / 127 | 131 / 134 / 118 |
+| Tiger shrimp, day 180 | 70 / 35 / 68 | 120 / 135 / 119 |
+| Rosettes, day 180 | 7.8 g | 8.1 g |
+| Total ammonia, day 90, mg N/L | 0.6–0.8 | 0.04 |
+
+Aged soil holds nothing to give back, so the other starting tanks are the same to
+the last digit. Neocaridina added on day 28 to Medium Planted on **fresh** soil
+number 59 / 25 / 67 on day 180 instead of 48 / 28 / 20. A bee tank saved before
+this change keeps its small store and can still fall to pH 5.5.
 
 ## Unknown shrimp in a save
 
@@ -94,13 +122,13 @@ time and the whole tank 1.4% more. The limit was 5%.
 
 ## Still open
 
-Two corrections are worked out and wait for a decision, because each moves
+One correction is worked out and waits for a decision, because it moves
 survival numbers that M18 set down:
 
 - **Food by size** (tanksim-3x5p). Demand by mass to the power 0.72 leaves
   Neocaridina unchanged, but two rows of the care table no longer hold.
-- **The bee tank's soil** (tanksim-fwu5). Exchange in both ways and a resting pH
-  of 6.25 end the tiger's warning, and Neocaridina on fresh soil change in number.
 
+[dennerle]: https://dennerle.com/en/products/shrimp-king-active-soil
+[cornell]: https://www.css.cornell.edu/courses/260/pH%202.pdf
 [red-nose-guide]: https://fishi-pedia.com/crustacea/caridina-gracilirostris
 [ph-drift]: https://doi.org/10.3389/fpls.2013.00140

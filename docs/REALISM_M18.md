@@ -120,7 +120,8 @@ exchangeable acidity. Aquasoil instructions document the direction of
 the KH and pH changes. [Pond soil chemistry][soil], [ADA aquasoil][ada].
 
 Each hour, up to 20% of the alkalinity above carbonate equilibrium at
-pH 6.15 can react. Waterborne Ca²⁺, Mg²⁺, Na⁺ and K⁺ exchange in proportion
+pH 6.25 can react. Since [M19](REALISM_M19.md#the-bee-tanks-soil) the soil also
+gives cations and alkalinity back when the water falls below that. Waterborne Ca²⁺, Mg²⁺, Na⁺ and K⁺ exchange in proportion
 to their available equivalents. Every equivalent captured is recorded
 as retained ion mass and consumes one equivalent of the remaining soil
 acidity and one equivalent of water alkalinity. DIC is conserved by the
@@ -129,13 +130,13 @@ gas exchange and biological budgets. The target and rate are heuristic
 properties of this bed model.
 
 In the Bee Tank, capacity starts at 291.6 meq. After one year on the
-remineralized RO water, the three runs retained 286.16–286.22 meq, with
-daily mean pH between 5.52 and 5.75. Weekly KH 4 tap-water changes used the
-same capacity in 238 days for each seed.
+remineralized RO water, the three runs held 310.7–311.0 meq, with daily mean pH
+between 6.04 and 6.45. Weekly KH 4 tap-water changes used the capacity in 280
+days for each seed.
 
 In Medium Planted, fresh soil lowered day-zero noon pH from 8.757 to
-6.904 across three seeds and GH from 5.81 to 3.57. At half capacity,
-all three beds spent the charge by day 84. The full and 1.5× beds still
+6.975 across three seeds and GH from 5.81 to 3.71. At half capacity,
+all three beds spent the charge by day 91. The full and 1.5× beds still
 had acidity at day 180.
 
 ### Fresh or aged soil
@@ -160,14 +161,16 @@ for seeds 42, 7 and 1001. The cause has two parts.
   `instability_ph_swing` is now 1.0, within a range of 0.5–2.0.
   [CO₂ and shrimp][co2-swing].
 
-With that change, shrimp added on day 28 number 48, 28 and 20 at day 180.
+With that change, shrimp added on day 28 number 59, 25 and 67 at day 180
+(48, 28 and 20 before the soil fix of M19).
 The colony stays smaller than on aged soil because GH near 3 is below the 4 it
 wants. Nitrite was not the cause: in this established tank it peaks below
 0.3 mg N/L.
 
 A new filter that cycles without shrimp on fresh soil still peaks near 7 mg N/L
 of nitrite in week 6 and clears by week 11, against 4.4 in week 4 on aged soil.
-Nitrification at pH 5.5 is slow in the model. This was left as it is.
+Nitrification at pH 5.5 is slow in the model. This was measured before M19 kept
+the soil from falling that low.
 
 The six [experiment reports](experiments) that hold shrimp were regenerated with
 the new swing. Their means moved within the spread between seeds: survival by
@@ -180,8 +183,8 @@ tank's own water. Neocaridina and Amano join the nano tank on day 60.
 
 | Species | Tank | Shrimp |
 |---|---|---:|
-| *C. logemanni* | Bee | 95 / 131 / 127 |
-| *C. mariae* | Bee | 70 / 35 / 68 |
+| *C. logemanni* | Bee | 131 / 134 / 118 |
+| *C. mariae* | Bee | 120 / 135 / 119 |
 | *C. dennerli* | Sulawesi | 61 / 71 / 67 |
 | *C. rubropunctata* | Medium planted | 205 / 179 / 190 |
 | *C. logemanni* | Bee, changed with hard water | 0 / 0 / 0 |
@@ -209,9 +212,9 @@ are, if anything, too slow. Low-light guides for tanks without added CO₂ name
 [low-light guide][low-light]. Stems chosen at setup still shrink in this water,
 and setup says so.
 
-Total ammonia stands near 0.6–0.8 mg N/L on day 90. Nitrification uses up
-alkalinity, and at pH 5.5 the water has almost none. At this pH and 22 °C about
-0.02% of it is free ammonia, far below the stress threshold. Real nitrification
+Total ammonia stands near 0.04 mg N/L on day 90. Nitrification uses up
+alkalinity, which the soil gives back since M19. Before that the water had almost
+none and held 0.6–0.8 mg N/L. Real nitrification
 also slows sharply in such water, though biofilms keep some of it going.
 [Nitrification in acid biofilms][acid-biofilm].
 

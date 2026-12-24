@@ -145,11 +145,14 @@ fn sweep(variants: usize, days: u32) -> usize {
                 }
             };
             let state = seeded_state_with_full_overrides(SimSeed(42), scenario, options).unwrap();
-            let mut charge_meq =
-                state.water.alkalinity_meq_total + inorganic_n_charge_meq(&state.water);
+            let (stored_charge, stored_mass) = soil_cations(&state);
+            let mut charge_meq = state.water.alkalinity_meq_total
+                + inorganic_n_charge_meq(&state.water)
+                + stored_charge;
             let mut carbon_mg = state.total_carbon();
             let extreme_load = case < variants && case % 4 == 2;
-            let mut conservative_ions_mg = major_ions_without_bicarbonate(&state.water);
+            let mut conservative_ions_mg =
+                major_ions_without_bicarbonate(&state.water) + stored_mass;
             let mut engine = Engine::from_parts(state, vec![]);
             reload(&engine);
             if extreme_load {

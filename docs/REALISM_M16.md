@@ -61,7 +61,7 @@ seeds 42, 7 and 1001. Relative growth uses `ln(final mass / initial mass) / days
 | Medium Planted stem | 5.40 | 7.82–7.86 | 9.55–9.58 | 0.97 | 0.00317–0.00318 |
 | Medium Planted rosette | 5.40 | 5.95–5.96 | 5.95–5.96 | 0.92 | 0.00054–0.00055 |
 | Warm Room stem | 3.24 | 4.54–4.55 | 5.68–5.69 | 0.96 | 0.00312–0.00313 |
-| Bee Tank rosette | 7.29 | 7.57–7.58 | 7.82–7.83 | 0.97 | 0.00039–0.00040 |
+| Bee Tank rosette | 7.29 | 7.74–7.75 | 8.14–8.15 | 0.97 | 0.00061–0.00062 |
 | Sulawesi Tank stem | 0.91 | 1.05 | 1.19 | 0.96 | 0.00146–0.00147 |
 
 Rates over 180 days in the starting tanks are below the short-term rates
