@@ -15,7 +15,7 @@ const STAGES = {
   male: { young: 0 },
   subAdult: { share: [0.4918, 0.6557], young: 0.35 },
   juvenile: { share: [0.2295, 0.4262], young: 0.85 },
-  body: { share: [0.6557, 0.918] }, // a dead one that nobody saw alive
+  unseen: { share: [0.6557, 0.918] }, // a dead one that nobody saw alive
 };
 // Body lengths of a stage, 1 = 10 cm.
 const sizes = (sp, stage) => {
@@ -23,8 +23,11 @@ const sizes = (sp, stage) => {
   const grown = (female[0] + female[1]) / 20;
   return adult ? adult.map((cm) => cm / 10) : STAGES[stage].share.map((share) => share * grown);
 };
-// A walk is this much faster than that of a cherry shrimp.
-const paceOf = (sp) => Math.sqrt(sizes(sp, 'female')[1] / sizes('neo', 'female')[1]);
+// Length of a grown female against that of a cherry shrimp.
+const statureOf = (sp) => {
+  const [grown, cherry] = [sp, 'neo'].map((sp) => sizes(sp, 'female'));
+  return (grown[0] + grown[1]) / (cherry[0] + cherry[1]);
+};
 
 const up = new V3(0, 1, 0);
 const heading = (a) => new V3(cos(a), 0, sin(a));
@@ -75,7 +78,7 @@ export class Herd {
       this.reshape(cast.mesh, cast.levels, [this.low ? simple : shrimpGeo(sp, kind), simple, simple], cast.shared);
       if (cast.eggs) this.reshape(cast.eggs, cast.clutch, [clutchGeo(sp)], { aAnim: cast.eggAnim });
     }
-    this.pace = paceOf(sp);
+    this.stature = statureOf(sp);
     for (const s of [...this.all, ...this.dead]) {
       this.grow(s);
       s.size = s.fullSize;
@@ -212,7 +215,7 @@ export class Herd {
   lay(from) {
     const { r } = this;
     const luck = from?.luck ?? r();
-    const size = from?.size ?? mix(...sizes(this.variety.sp, 'body'), luck);
+    const size = from?.size ?? mix(...sizes(this.variety.sp, 'unseen'), luck);
     const s = { size, luck, pos: new V3(), pale: 1, ph: r() * 50, seed: r(), young: from?.young ?? 0 };
     s.stage = from?.stage ?? 'male';
     const dir = heading(r() * TAU);
@@ -270,9 +273,13 @@ export class Herd {
         const dir = along.clone().multiplyScalar(r() < 0.5 ? 1 : -1);
         return { p: p.clone(), n: n.clone(), dir, perch: true };
       }
-    const spot = this.tryGround(me, near, GAP) ?? this.tryGround(me, null, GAP);
-    if (spot) return spot;
-    // A crowded floor: tread water until a place is free.
+    // Closer together before anyone leaves the floor.
+    for (const gap of [GAP, GAP, 0.36, 0.24]) {
+      const spot = this.tryGround(me, near, gap);
+      if (spot) return spot;
+      near = null;
+    }
+    // No room at all: tread water until a place is free.
     const { w, d, bed, fill } = this.box;
     let p;
     for (let i = 0; i < 20; i++) {
@@ -364,7 +371,7 @@ export class Herd {
           s.spot = stroll;
           s.u = 0;
           s.mode = 'walk';
-          s.seconds = stroll.p.distanceTo(s.pos) / (r.r(0.16, 0.28) * this.pace);
+          s.seconds = stroll.p.distanceTo(s.pos) / (r.r(0.16, 0.28) * Math.sqrt(this.stature));
         } else {
           this.swimTo(s, this.findSpot(s, pellet));
         }
