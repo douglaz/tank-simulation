@@ -84,5 +84,13 @@ Setup shows one line when stems are chosen for a tank whose water starts below
 KH 0.5: they shrink there and rosettes grow
 ([why](REALISM_M18.md#plants-and-ammonium-in-the-bee-tank)). No tank starts that way.
 
+## Gravel behind tiny shrimp
+
+A close-up of the 1.1 cm Harlequin showed flat edges on the gravel. The bed is
+now drawn in 36 cells instead of 3 strips. Grains stay where they were, cells out
+of sight are skipped, and the nearest cells use rounder grains. With both
+versions drawn in turn in one page, a close-up of the Harlequin takes 3.9% more
+time and the whole tank 1.4% more. The limit was 5%.
+
 [red-nose-guide]: https://fishi-pedia.com/crustacea/caridina-gracilirostris
 [ph-drift]: https://doi.org/10.3389/fpls.2013.00140
