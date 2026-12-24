@@ -172,6 +172,23 @@ fn extended_routine_care() -> Result<(), Box<dyn std::error::Error>> {
             "seed {seed}: count the hatch logged on the final daily update"
         );
     }
+    for seed in SEEDS {
+        let soft = caridina_care(seed, "bee_tank", "caridina_logemanni", None, 365)?;
+        let tap = caridina_care(
+            seed,
+            "bee_tank",
+            "caridina_logemanni",
+            Some("moderate"),
+            365,
+        )?;
+        eprintln!("M18 soil longevity {seed}: {soft:?}, KH 4: {tap:?}");
+        assert!(soft.soil_acidity_meq > 0.0 && soft.daily_ph.0 >= 5.5 && soft.daily_ph.1 <= 6.8);
+        assert!(
+            tap.soil_exhaustion_day
+                .is_some_and(|day| (28..365).contains(&day)),
+            "KH 4 must spend the soil exchange charge within months"
+        );
+    }
     Ok(())
 }
 
@@ -203,5 +220,182 @@ fn nano_stocked_early_with_heavier_feed_and_soft_water_loses_shrimp(
         "expected the early-stock colony to be lost by week four, got {end:?}"
     );
     run.finish()?;
+    Ok(())
+}
+#[derive(Debug)]
+struct CaridinaOutcome {
+    total: u32,
+    adults: u32,
+    adults_after_six_weeks: u32,
+    juveniles_hatched: u32,
+    larvae_hatched: u32,
+    larval_losses: u32,
+    daily_ph: (f64, f64),
+    peak_kh: f64,
+    soil_acidity_meq: f64,
+    soil_exhaustion_day: Option<u32>,
+    unsuitable: Vec<String>,
+}
+
+fn caridina_care(
+    seed: u64,
+    scenario: &str,
+    species: &str,
+    replacement: Option<&str>,
+    days: u32,
+) -> Result<CaridinaOutcome, Box<dyn std::error::Error>> {
+    let mut overrides = startup_defaults_for_scenario(scenario)?;
+    overrides.shrimp_profile_id = Some(species.into());
+    if let Some(water) = replacement {
+        overrides.source_water_profile_id = Some(water.into());
+    }
+    let unsuitable = tank_scenarios::startup_shrimp_suitability(scenario, overrides.clone())?;
+    let water = overrides.source_water_profile_id.clone().unwrap();
+    let mut run = HarnessRun::with_overrides(SimSeed(seed), scenario, overrides)?;
+    run.engine_mut().enable_budget_tracking();
+    let mut result = CaridinaOutcome {
+        total: 0,
+        adults: 0,
+        adults_after_six_weeks: 0,
+        juveniles_hatched: 0,
+        larvae_hatched: 0,
+        larval_losses: 0,
+        daily_ph: (f64::INFINITY, f64::NEG_INFINITY),
+        peak_kh: 0.0,
+        soil_acidity_meq: 0.0,
+        soil_exhaustion_day: None,
+        unsuitable,
+    };
+    let stock_day = if scenario == "nano_cycle" { 60 } else { 1 };
+    for day in 1..=days {
+        if scenario == "nano_cycle" && day == stock_day {
+            run.apply_action(PlayerAction::AddShrimp { count: 10 })?;
+        }
+        run.apply_action(PlayerAction::Feed { grams: 0.02 })?;
+        if day % 7 == 0 {
+            run.apply_action(PlayerAction::WaterChangePercent {
+                percent: 25.0,
+                source_profile_id: water.clone(),
+            })?;
+        }
+        let mut ph_sum = 0.0;
+        for _ in 0..24 {
+            result.juveniles_hatched += run.engine_mut().step_hour_with_hatches()?;
+            let state = run.engine().full_state();
+            ph_sum += state.water.ph;
+            result.peak_kh = result.peak_kh.max(state.concentrations().kh_d());
+        }
+        let state = run.engine().full_state();
+        result.soil_acidity_meq = state
+            .substrate_layers
+            .iter()
+            .map(|layer| layer.acidity.remaining_meq)
+            .sum();
+        if result.soil_acidity_meq < 1e-8 && scenario == "bee_tank" {
+            result.soil_exhaustion_day.get_or_insert(day);
+        }
+        if day == stock_day + 41 {
+            result.adults_after_six_weeks = state.animal.adult.count;
+        }
+        result.larvae_hatched += state.animal.saltwater_larvae[0];
+        result.larval_losses += u32::from(
+            state
+                .event_log
+                .iter()
+                .rev()
+                .take_while(|e| e.day == day)
+                .any(|e| {
+                    e.kind == EventKind::ShrimpLarvaeDied
+                        && e.cause_codes
+                            .contains(&tank_core::EventCause::SaltwaterRequired)
+                }),
+        );
+        let daily_ph = ph_sum / 24.0;
+        result.daily_ph.0 = result.daily_ph.0.min(daily_ph);
+        result.daily_ph.1 = result.daily_ph.1.max(daily_ph);
+    }
+    let end = run.engine().full_state();
+    result.adults = end.animal.adult.count;
+    result.total = end.animal.total_count();
+    run.finish()?;
+    Ok(result)
+}
+
+#[test]
+fn caridina_acceptance_matrix() -> Result<(), Box<dyn std::error::Error>> {
+    const BEE: &str = "caridina_logemanni";
+    const CARDINAL: &str = "caridina_dennerli";
+    const AMANO: &str = "caridina_multidentata";
+    const NEO: &str = "neocaridina_davidi";
+    let mut failures = Vec::new();
+    for seed in SEEDS {
+        let bee = caridina_care(seed, "bee_tank", BEE, None, 180)?;
+        let cardinal = caridina_care(seed, "sulawesi_tank", CARDINAL, None, 180)?;
+        for (scenario, species, water, result) in [
+            ("bee_tank", BEE, None, Some(&bee)),
+            ("bee_tank", "caridina_mariae", None, None),
+            ("sulawesi_tank", CARDINAL, None, Some(&cardinal)),
+            ("bee_tank", BEE, Some("hard_shrimp"), None),
+            ("sulawesi_tank", BEE, None, None),
+            ("bee_tank", CARDINAL, None, None),
+            ("nano_cycle", NEO, None, None),
+            ("medium_planted", NEO, None, None),
+            ("warm_room", NEO, None, None),
+            ("nano_cycle", AMANO, None, None),
+            ("medium_planted", AMANO, None, None),
+            ("warm_room", AMANO, None, None),
+        ] {
+            let observed;
+            let actual = if let Some(result) = result {
+                result
+            } else {
+                observed = caridina_care(seed, scenario, species, water, 180)?;
+                &observed
+            };
+            let ph_in = |min, max| actual.daily_ph.0 >= min && actual.daily_ph.1 <= max;
+            let holds = match (scenario, species, water) {
+                ("bee_tank", BEE | "caridina_mariae", None) => {
+                    actual.total > 10
+                        && actual.juveniles_hatched > 0
+                        && ph_in(5.5, 6.8)
+                        && actual.peak_kh < 2.0
+                }
+                ("sulawesi_tank", CARDINAL, _) => {
+                    actual.total >= 10
+                        && actual.total < bee.total
+                        && actual.juveniles_hatched < bee.juveniles_hatched
+                        && ph_in(7.6, 8.5)
+                }
+                ("bee_tank", BEE, Some(_)) => {
+                    actual.juveniles_hatched * 2 < bee.juveniles_hatched
+                        && actual
+                            .unsuitable
+                            .iter()
+                            .any(|reason| reason.starts_with("KH"))
+                }
+                ("sulawesi_tank", BEE, _) | ("bee_tank", CARDINAL, _) => {
+                    actual.total < 10 && !actual.unsuitable.is_empty()
+                }
+                (_, AMANO, _) => {
+                    let neo = caridina_care(seed, scenario, NEO, None, 180)?;
+                    actual.adults > 0
+                        && actual.adults_after_six_weeks >= neo.adults_after_six_weeks
+                        && actual.larvae_hatched > 0
+                        && actual.larval_losses > 0
+                        && actual.juveniles_hatched == 0
+                }
+                _ => {
+                    let initial = if scenario == "warm_room" { 5 } else { 10 };
+                    actual.total >= initial && actual.juveniles_hatched > 0
+                }
+            };
+            let label = format!("{scenario}/{species}/{water:?}/{seed}");
+            eprintln!("M18 {label} {actual:?}");
+            if !holds {
+                failures.push(label);
+            }
+        }
+    }
+    assert!(failures.is_empty(), "failed M18 rows: {failures:?}");
     Ok(())
 }
