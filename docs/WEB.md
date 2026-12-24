@@ -115,7 +115,7 @@ represents](SPECIES.md) lists the features each species is drawn with.
 | Shrimp | Up to 60, split across the stages in proportion; the rest are given as a number below the clock. Females, males, sub-adults and juveniles differ in size and build, and berried females carry eggs. |
 | Stress | Shrimp turn pale and slow when water crosses one of the model's stress thresholds: free ammonia above the species' threshold, effective nitrite hazard above 0.5 mg N/L, dissolved oxygen below 5 mg/L, water above 30 °C, or more than 4 °C below the species' optimal minimum. |
 | Dead shrimp | Up to six lie on the bed and fade over 48 simulated hours. The page counts routine deaths and molt injuries from changes in the living population, allowing for shrimp added, hatched and removed alive. Deaths before a load or a fork are not shown. |
-| Care | Food sinks and stays on the bed until 6 simulated hours after a feed; at 1 day/s and faster it lands at once. Fresh water streams in for 6 hours after a water change. At any speed a frame stops at the hour that brings one, so it is always seen. Loading a save recovers both from retained events. |
+| Care | Food sinks and stays on the bed until 6 simulated hours after a feed; in a step, or at 1 day/s and faster, it lands at once. Fresh water streams in for 6 hours after a water change. At any speed a frame stops at the hour that brings one, so it is always seen. Loading a save recovers both from retained events. |
 
 The seed places stones, wood, plants and grains, so the same tank looks the same
 after a reload. The drawing has its own random numbers and never touches the

@@ -187,9 +187,9 @@ export class TankView {
 
   // Show `scene` from the simulation. `key` names the tank it belongs to: another
   // tank appears at once instead of growing out of this one. `alive` lets things
-  // move; `steady` holds daylight while hours pass too fast to follow; `reduced`
-  // moves the view at once instead of gliding.
-  show(scene, { key, alive, steady, reduced = false }) {
+  // move; `steady` holds daylight while hours pass too fast to follow; `sinking`
+  // lets food fall instead of landing at once; `reduced` moves the view without gliding.
+  show(scene, { key, alive, steady, sinking = false, reduced = false }) {
     const size = [
       scene.size_cm,
       scene.fill_cm,
@@ -219,7 +219,7 @@ export class TankView {
     this.herd.sync(scene, still);
     if (this.eye.on && !this.herd.all.includes(this.eye.on)) this.follow(false);
     if (!still && before) {
-      if (scene.fed > before.fed) this.water.feed(steady);
+      if (scene.fed > before.fed) this.water.feed(!sinking);
     }
     if (still) this.rest();
     this.changed = true;

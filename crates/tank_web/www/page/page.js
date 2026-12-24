@@ -513,10 +513,12 @@ export function start(Bridge, drawing, report) {
     const stopped = stage === 'compare' && view.sides[side].stopped !== null;
     const alive = !reduced && (stage === 'setup' || (running && !stopped));
     const steady = playing && !stopped && speed >= STEADY_HOURS;
-    const now = JSON.stringify([key, alive, steady, reduced, scene]);
+    // Hours that pass in a step, or faster than a day a second, leave no time to watch food sink.
+    const sinking = playing && !steady;
+    const now = JSON.stringify([key, alive, steady, sinking, reduced, scene]);
     if (now === drawnKey) return;
     drawnKey = now;
-    tank.show(scene, { key, alive, steady, reduced });
+    tank.show(scene, { key, alive, steady, sinking, reduced });
   }
 
   let fitted = '';

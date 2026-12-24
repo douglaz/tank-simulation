@@ -514,7 +514,7 @@ const journeys = {
     const drawn = await page.get('T.frames');
     await page.run("$('#tank').focus()");
     await page.key('ArrowRight');
-    await page.until('T.tank.view.yaw !== 0 && !T.asked', 'the view to turn');
+    await page.until('T.tank.view.pan !== 0 && !T.asked', 'the view to turn');
     assert((await page.get('T.frames')) - drawn <= 3, 'the view turns without gliding');
     await page.fits('tank');
     await page.tap('Menu');
@@ -569,7 +569,7 @@ const journeys = {
       await broken.until(`/could not/.test($('#startup').textContent) && $('#startup').textContent`),
       /could not start/,
     );
-    broken.errors.length = 0;
+    broken.expected = /WebAssembly|wasm/i;
 
     const flat = await open({
       size: '412x915',
@@ -581,11 +581,7 @@ const journeys = {
     await flat.tap('Start');
     await flat.until('T.view.hour >= 2', 'time to run without a picture');
     await flat.shot('no-webgl');
-    assert(
-      flat.errors.every((text) => /WebGL context/.test(text)),
-      flat.errors.join(),
-    );
-    flat.errors.length = 0;
+    flat.expected = /WebGL context/;
 
     const lost = await open({ size: '1100x700' });
     await lost.drawn();
@@ -603,7 +599,7 @@ const journeys = {
       "/on purpose/.test($('#problem').textContent) && !$('#problem').hidden",
       'an error to show',
     );
-    lost.errors.length = 0;
+    lost.expected = /Context Lost|on purpose/i;
 
     const waiting = await late;
     assert.match(
@@ -641,7 +637,8 @@ async function worker() {
         pages.push(await openPage(browser, options));
         return pages.at(-1);
       });
-      for (const page of pages) assert.deepEqual(page.errors, [], 'console errors');
+      for (const { errors, expected } of pages)
+        assert.deepEqual(errors.filter((text) => !expected?.test(text)), [], 'console errors');
       console.log(`ok   ${name} ${((Date.now() - started) / 1000).toFixed(1)} s`);
     } catch (error) {
       failed++;
