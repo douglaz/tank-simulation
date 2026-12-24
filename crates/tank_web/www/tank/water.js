@@ -13,7 +13,6 @@ const WORLD = `varying vec3 w; varying vec2 v; void main(){ v = position.xy;
   w = (modelMatrix * vec4(position, 1.)).xyz; gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.); }`;
 
 const PELLETS = 40;
-const PELLET_SECONDS = 45;
 
 // Round sprites with a size and an opacity each.
 class Specks {
@@ -132,10 +131,6 @@ export class Water {
     this.rising = Array.from({ length: bubbles }, () => ({ on: false, p: new V3() }));
     this.drifting = Array.from({ length: specks }, () => [r(), r(), r(), r() * 20, r.r(0.008, 0.02)]);
     this.streaks = Array.from({ length: 48 }, () => [r(), r() * TAU, r()]);
-    this.drift = 0;
-    this.pour = 0;
-
-    this.pellets = [];
     const pellet = new THREE.CylinderGeometry(0.021, 0.021, 0.032, 8);
     const food = aquatic(new THREE.MeshStandardMaterial({ color: 0x9a5a22, roughness: 0.8 }));
     this.food = new THREE.InstancedMesh(pellet, food, PELLETS);
@@ -145,8 +140,8 @@ export class Water {
   }
 
   build(box, fit, ground) {
-    Object.assign(this, { box, ground, pellets: [] });
-    for (const b of this.rising) b.on = false;
+    Object.assign(this, { box, ground });
+    this.reset();
     const { w, d, fill } = box;
     const group = new THREE.Group();
     const add = (geometry, material, order) => {
@@ -295,15 +290,19 @@ export class Water {
     return this.pellets.filter((q) => q.rest && q.life > 2).map((q) => q.p);
   }
 
-  changeWater() {
-    this.pour = 1;
+  reset() {
+    this.pellets = [];
+    this.pour = this.drift = this.jetTime = 0;
+    this.jetLast = undefined;
+    for (const b of this.rising) b.on = false;
   }
 
-  move(dt, { air, flow, pearls, tips, murk }) {
+  move(dt, { air, flow, pearls, tips, murk, fed, waterChanged }) {
     const { r, box } = this;
     const { w, d, fill } = box;
     const t = shared.uTime.value;
-    this.pour = max(0, this.pour - dt / 4);
+    this.pour = waterChanged;
+    if (fed <= 0) this.pellets = [];
     for (const f of this.pellets) {
       f.life += dt;
       if (f.rest) continue;
@@ -312,11 +311,10 @@ export class Water {
       const y = this.ground.floor(f.p.x, f.p.z) + 0.018;
       if (f.p.y <= y) [f.p.y, f.rest] = [y, true];
     }
-    this.pellets = this.pellets.filter((f) => f.life < PELLET_SECONDS);
     this.poseFood();
 
     // Fresh water pours in opposite the outlet, dragging air down with it.
-    let due = [air * 95 * dt, pearls * 5.5 * dt, this.pour > 0.35 ? 150 * dt : 0];
+    const due = [air * 95 * dt, pearls * 5.5 * dt, 150 * this.pour * dt];
     this.rising.forEach((b, i) => {
       if (!b.on) {
         const kind = due.findIndex((n) => n > 0 && r() < min(1, n));
@@ -325,6 +323,7 @@ export class Water {
         b.on = true;
         b.turn = r() * 9;
         b.down = 0;
+        b.pour = kind === 2;
         if (kind === 0) {
           b.p.copy(this.source).add(new V3(r.r(-0.06, 0.06), 0, r.r(-0.06, 0.06)));
           [b.size, b.speed] = [r.r(0.028, 0.062), r.r(0.95, 1.35)];
@@ -335,6 +334,10 @@ export class Water {
           b.p.set(this.away * w * 0.3 + r.r(-0.1, 0.1), fill - 0.05, 0.1 * d + r.r(-0.1, 0.1));
           [b.size, b.speed, b.down] = [r.r(0.012, 0.04), r.r(0.5, 0.9), r.r(1.6, 3)];
         }
+      }
+      if (b.pour && !waterChanged) {
+        b.on = false;
+        return this.bubbles.set(i, 0, 0, 0, 0, 0);
       }
       b.p.y += (b.speed - b.down) * dt;
       b.down *= pow(0.25, dt);
@@ -390,9 +393,10 @@ export class Water {
     this.jet.flush();
   }
 
-  // A picture that does not move: food has landed and the air column stands.
-  still({ air, flow, murk, fed }) {
+  // A picture that does not move: food has landed and the air and water columns stand.
+  still({ air, flow, murk, fed, waterChanged }) {
     const { r } = this;
+    this.pour = waterChanged;
     if (fed > 0 && !this.pellets.length) this.feed();
     if (fed <= 0) this.pellets = [];
     for (const f of this.pellets) {
@@ -401,9 +405,19 @@ export class Water {
     }
     this.poseFood();
     const height = this.box.fill - this.source.y;
+    const airCount = Math.ceil(air * 70);
+    const waterCount = Math.ceil(waterChanged * 24);
     this.rising.forEach((b, i) => {
       b.on = false;
-      if (i >= air * 70) return this.bubbles.set(i, 0, 0, 0, 0, 0);
+      if (i >= airCount) {
+        if (i >= airCount + waterCount) return this.bubbles.set(i, 0, 0, 0, 0, 0);
+        const { w, d, fill } = this.box;
+        const depth = r.r(0.02, Math.min(0.9, fill * 0.45));
+        return this.bubbles.set(
+          i, this.away * (w * 0.3 - depth * 0.16) + r.r(-0.09, 0.09),
+          fill - depth, 0.1 * d + r.r(-0.1, 0.1), r.r(0.012, 0.04), 0.85,
+        );
+      }
       const k = i / (air * 70);
       const [x, z] = [r.r(-0.08, 0.08) * (1 + k), r.r(-0.08, 0.08) * (1 + k)];
       this.bubbles.set(
@@ -426,7 +440,7 @@ export class Water {
     this.pellets.forEach((f, i) => {
       o.position.copy(f.p);
       o.rotation.set(f.turn + (f.rest ? 0 : f.life), 1, f.turn);
-      o.scale.setScalar(clamp((PELLET_SECONDS - f.life) / 12));
+      o.scale.setScalar(1);
       o.updateMatrix();
       this.food.setMatrixAt(i, o.matrix);
     });

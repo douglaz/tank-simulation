@@ -162,23 +162,27 @@ async function openPage(browser, { size, path = '', reduced, before }) {
       await delay(40);
     }
   };
-  const press = async (x, y) => {
+  const press = async (x, y, during) => {
     if (touch) {
       await send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
+      await during?.();
       await send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
-    } else
-      for (const type of ['mousePressed', 'mouseReleased'])
-        await send('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount: 1 });
+    } else {
+      const mouse = (type) => send('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount: 1 });
+      await mouse('mousePressed');
+      await during?.();
+      await mouse('mouseReleased');
+    }
   };
   // Tap a control where it is drawn, so that one under something else fails.
-  const tap = async (name, box = 'body') => {
+  const tap = async (name, box = 'body', during) => {
     const end = Date.now() + 3000;
     let at;
     do {
       at = await find(name, box);
     } while (at === 'is disabled' && Date.now() < end);
     assert(Array.isArray(at), `“${name}” ${at}`);
-    await press(...at);
+    await press(...at, during);
     await until('window.tapped', `the tap on “${name}”`, 5000);
   };
   const find = (name, box) =>
@@ -216,9 +220,17 @@ async function openPage(browser, { size, path = '', reduced, before }) {
       const d = c.getImageData(0, 0, 96, 64).data, seen = new Set();
       for (let i = 0; i < d.length; i += 4) seen.add((d[i] >> 4) * 256 + (d[i + 1] >> 4) * 16 + (d[i + 2] >> 4));
       return seen.size;`);
-  const load = (text) =>
-    run(`const files = new DataTransfer(); files.items.add(new File([${JSON.stringify(text)}], 'save.json'));
-      $('#file').files = files.files; $('#file').dispatchEvent(new Event('change'));`);
+  const load = (text, delayed = false) =>
+    run(`if (${delayed}) {
+      const read = File.prototype.arrayBuffer;
+      File.prototype.arrayBuffer = function () {
+        File.prototype.arrayBuffer = read;
+        window.pendingRead = new Promise((ready) => window.releaseRead = ready).then(() => read.call(this));
+        return window.pendingRead;
+      };
+    }
+    const files = new DataTransfer(); files.items.add(new File([${JSON.stringify(text)}], 'save.json'));
+    $('#file').files = files.files; $('#file').dispatchEvent(new Event('change'));`);
   const saved = async (button) => {
     const known = new Set(await readdir(browser.files));
     await tap(button);
@@ -237,10 +249,10 @@ async function openPage(browser, { size, path = '', reduced, before }) {
   const fits = async (where) => {
     const wrong =
       await run(`const over = document.documentElement.scrollWidth > innerWidth ? ['the page scrolls sideways'] : [];
-      return over.concat(all('button, select, summary, input:not([type=checkbox])').flatMap((e) => {
+      return over.concat(all('button, select, summary, input:not([type=checkbox]), .switch').flatMap((e) => {
         const r = e.getBoundingClientRect(), bad = [];
         if (r.right > innerWidth + 1 || r.left < -1) bad.push(nameOf(e) + ' sticks out');
-        if (r.height < 43.5 || r.width < 40) bad.push(nameOf(e) + ' is ' + r.width.toFixed() + 'x' + r.height.toFixed());
+        if (r.height < 43.5 || r.width < 43.5) bad.push(nameOf(e) + ' is ' + r.width.toFixed() + 'x' + r.height.toFixed());
         return bad; }));`);
     assert.deepEqual(wrong, [], `${size} ${where}`);
   };
@@ -359,6 +371,7 @@ const journeys = {
     const cared = await page.snapshot();
     assert.equal(shrimpIn(cared), 15);
     assert(cared.food > 0, 'the food is drawn');
+    assert.equal(await page.get('T.tank.water.pour'), 1, 'the water change is drawn while paused');
     await page.step('+1 day', 24);
 
     // Every action of the form; the engine's texts name them.
@@ -401,7 +414,8 @@ const journeys = {
     const [then, state] = [await page.hour(), await page.get('JSON.stringify(T.view.scene)')];
     await page.step('+1 day', 24);
     await page.load(save.text);
-    await page.until(`T.view.day * 24 + T.view.hour === ${then}`, 'the save to load');
+    await page.until("T.view.message?.text === 'Save loaded.'", 'the save to load');
+    assert.equal(await page.hour(), then);
     assert.equal(await page.get('JSON.stringify(T.view.scene)'), state);
     await page.load('{"nonsense": 1}');
     await page.until("$('#message').dataset.ok === 'false'", 'a broken save to be refused');
@@ -435,7 +449,7 @@ const journeys = {
     assert.equal(await page.get('T.view.panel.length'), 1);
     await page.fits('rules');
     await page.tap('Close');
-    assert.equal(await page.get("$('#vitals .side b').textContent"), 'Fed daily');
+    assert.equal(await page.get("$('#vitals .side b').textContent"), 'A · Fed daily');
     await page.step('+7 days', 168);
     await page.fits('both tanks');
     await page.shot('sideways-both');
@@ -450,12 +464,32 @@ const journeys = {
     const save = await page.saved('Download comparison');
     await page.tap('History');
     assert((await page.get('document.querySelectorAll(\'.line[data-side="1"]\').length')) > 0);
+    await page.run("$('#panel svg[role=img]').focus()");
+    await page.key('ArrowLeft');
+    assert.match(await page.get("$('#panel [role=status]').textContent"), /near day/);
+    await page.load('{"broken": true}');
+    await page.until("T.view.message?.ok === false", 'a refused comparison load');
+    assert.equal(await page.get('T.view.side'), 1);
+    await page.tap('Dismiss message');
+    await page.tap('Close');
+    await page.load(save.text, true);
+    await page.tap('Feed', 'body', async () => {
+      await page.run('releaseRead(); await pendingRead; await new Promise(requestAnimationFrame);');
+      assert.equal(await page.get('T.view.side'), 1, 'the pending file waits for the tap');
+    });
+    assert.equal(await page.get('T.view.side'), 1);
+    assert.deepEqual(await page.get('T.view.queued'), ['Feed 0.02 g']);
     await page.tap('Summary');
     await page.tap('Keep B');
     assert.equal(await page.get('T.view.stage'), 'tank');
-    await page.load(save.text);
+    const comparison = JSON.parse(save.text);
+    comparison.sides[1].stopped = '<sample>';
+    await page.load(JSON.stringify(comparison));
     await page.until("T.view.stage === 'compare'", 'the comparison to load');
     assert.equal(await page.get('T.view.sides[0].name'), 'Fed daily');
+    await page.tap('B', '#pair');
+    assert.equal(await page.get("$('#say span').textContent"), '<sample>');
+    assert.equal(await page.get("!!document.querySelector('#say sample')"), false);
     return page;
   },
 

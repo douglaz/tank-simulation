@@ -209,6 +209,7 @@ export class TankView {
       this.rebuild();
     } else if (other) {
       this.herd.clear();
+      this.water.reset();
       this.follow(false);
     }
     this.plant(other);
@@ -217,7 +218,6 @@ export class TankView {
     if (this.eye.on && !this.herd.all.includes(this.eye.on)) this.follow(false);
     if (!still && before) {
       if (scene.fed > before.fed) this.water.feed();
-      if (scene.water_changed > before.water_changed) this.water.changeWater();
     }
     if (still) this.rest();
     this.changed = true;
@@ -225,7 +225,9 @@ export class TankView {
 
   // Put everything where it would come to rest.
   rest() {
-    this.water.still({ ...this.targets(), fed: this.state.fed });
+    this.water.still({
+      ...this.targets(), fed: this.state.fed, waterChanged: this.state.water_changed,
+    });
     this.herd.pose();
   }
 
@@ -472,18 +474,12 @@ export class TankView {
 
   // Start every shader at once, so that the driver compiles them side by side. One by
   // one, as a first frame would, takes seconds with an empty shader cache.
-  async compile() {
+  compile() {
     const { renderer } = this;
     this.compiled = false;
     renderer.setRenderTarget(this.composer.readBuffer);
-    // Without this extension the first frame waits for whatever is not ready.
-    const quiet = renderer.extensions.has('KHR_parallel_shader_compile');
-    const done = quiet ? renderer.compileAsync(this.scene, this.camera) : null;
-    if (!quiet) renderer.compile(this.scene, this.camera);
+    renderer.compile(this.scene, this.camera);
     renderer.setRenderTarget(null);
-    await done;
-    this.compiled = true;
-    this.changed = true;
   }
 
   // --- each frame -----------------------------------------------------------
@@ -492,9 +488,14 @@ export class TankView {
   // paused page can stop drawing until the next `show`.
   frame(dt) {
     if (!this.world) return false;
-    if (!this.compiled) {
-      if (this.compiled === undefined) this.compile();
+    if (this.compiled === undefined) {
+      this.compile();
       return true;
+    }
+    // Poll only while drawing. Losing the context or hiding the tab stops the poll.
+    if (!this.compiled) {
+      this.compiled = this.renderer.info.programs.every((program) => program.isReady());
+      if (!this.compiled) return true;
     }
     const work = performance.now();
     // Animals and bubbles need short steps; the view keeps up with a slow renderer.
@@ -531,6 +532,8 @@ export class TankView {
       this.water.move(dt, {
         ...now,
         flow: this.state.filter ?? 0,
+        fed: this.state.fed,
+        waterChanged: this.state.water_changed,
         pearls: now.day * clamp(now.grow * 4) * (this.steady ? 0 : 1),
         tips: this.planting.tips,
       });
@@ -648,6 +651,13 @@ export class TankView {
   }
 
   dispose() {
+    this.planting?.dispose();
+    this.water.mirror?.dispose();
+    this.causticTarget.dispose();
+    this.scrap.dispose();
+    for (const pass of this.composer.passes) pass.dispose();
+    this.composer.dispose();
+    shared.uCaustic.value = null;
     this.renderer.dispose();
   }
 }

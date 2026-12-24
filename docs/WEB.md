@@ -35,10 +35,11 @@ A recent browser with WebAssembly and WebGL 2 is required to see the tank.
 
 Pick one of three tanks and press **Start**. Time runs at once.
 
-**Size, water and equipment** holds every other choice: volume, substrate and
-its depth, source water, plants, stock, light, filter, heater, air, room
-temperature and the seed. The same seed, choices and timed care replay the same
-run. **Shrimp and stone** picks what the tank looks like. **Start a comparison**
+**Size, water and equipment** holds tank size, fill level, substrate, source
+water, plants, stock, light, filter, heater, air and the seed. The substrate
+choice sets the depth. The scenario sets room temperature, which you can
+change in **Care** after starting. The same seed, choices and timed care replay
+the same run. **Shrimp and stone** picks what the tank looks like. **Start a comparison**
 opens two copies of the tank, and **Load a save** opens a file. With a tank
 already open, **Start** reads **Replace your tank** and **Back to your tank**
 returns to it unchanged.
@@ -52,8 +53,8 @@ returns to it unchanged.
 - The clock's bar shows the hours of light, and the line below it says how the
   tank is doing: what stresses the shrimp, deaths in the last two days, failing
   plants, eggs, or readings outside their usual range.
-- The four readings at the top show temperature, pH, ammonia and oxygen on a
-  scale with the good range marked. Tap one for all readings.
+- The top readings show temperature, pH, total ammonia nitrogen and oxygen on
+  scales with the good range marked. Tap one for all readings.
 
 **Details** opens the tabs, and **Menu** (☰ on phones) opens saves, comparison,
 a new tank, motion, equipment, the seed and a description of the tank in words.
@@ -134,8 +135,9 @@ rendering.
 
 ## History and events
 
-Pick one of the charts, tap a legend entry to hide its line, and point at the
-chart to read values. History gets coarser as the tank ages and always includes
+Pick one of the charts and tap a legend entry to hide its line. Point at the
+chart or focus it and use the arrow keys to read earlier values. History gets
+coarser as the tank ages and always includes
 the current reading. It starts from the loaded tank's clock.
 
 The event log shows the engine's recent events, including hatches, failed
@@ -168,7 +170,7 @@ screen does the same with a new tank. Both open paused, so you can plan each
 side's care before pressing **Play**.
 
 The picture shows one side. The board at the top gives both sides' readings, and
-tapping a row shows that tank. The dock acts on the side shown.
+tapping a row shows that tank. The clock and dock follow the selected side.
 
 In the Care tab, choose the side, rename it (up to 12 characters) and use the
 usual fields:

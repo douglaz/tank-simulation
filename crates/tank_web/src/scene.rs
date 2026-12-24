@@ -269,14 +269,24 @@ fn plants(state: &TankState) -> Vec<Plant> {
             .process_params
             .plant_crowding_biomass_g_per_m2
             .max(1.0);
-    state
-        .plant_guilds
-        .iter()
-        .filter(|plant| plant.biomass_g > 0.0)
-        .map(|plant| Plant {
-            guild: plant.guild,
-            size: unit(plant.biomass_g / full_g.max(f64::MIN_POSITIVE)),
-            health: unit(plant.health_index),
+    [PlantGuild::FastStem, PlantGuild::RootFeedingRosette]
+        .into_iter()
+        .filter_map(|guild| {
+            let (biomass, health_weight) = state
+                .plant_guilds
+                .iter()
+                .filter(|plant| plant.guild == guild && plant.biomass_g > 0.0)
+                .fold((0.0, 0.0), |(biomass, health_weight), plant| {
+                    (
+                        biomass + plant.biomass_g,
+                        health_weight + plant.biomass_g * f64::from(unit(plant.health_index)),
+                    )
+                });
+            (biomass > 0.0).then(|| Plant {
+                guild,
+                size: unit(biomass / full_g.max(f64::MIN_POSITIVE)),
+                health: unit(health_weight / biomass),
+            })
         })
         .collect()
 }
@@ -517,8 +527,8 @@ mod tests {
         let mut state = tank.state().clone();
         let full_g = state.geometry.footprint_area_m2()
             * state.process_params.plant_crowding_biomass_g_per_m2;
-        let guild = |biomass_g, health_index| PlantGuildState {
-            guild: PlantGuild::FastStem,
+        let plant = |guild, biomass_g, health_index| PlantGuildState {
+            guild,
             biomass_g,
             health_index,
             crowding_index: 0.0,
@@ -527,16 +537,21 @@ mod tests {
             substrate_uptake_bias: None,
         };
         state.plant_guilds = vec![
-            guild(0.0, 1.0),
-            guild(full_g / 4.0, 1.0),
-            guild(full_g, 0.0),
-            guild(full_g * 3.0, 2.0),
+            plant(PlantGuild::RootFeedingRosette, 0.0, 1.0),
+            plant(PlantGuild::FastStem, full_g / 4.0, 1.0),
         ];
-        let plants = plants(&state);
-        assert_eq!(plants.len(), 3, "a guild with no biomass is not drawn");
-        assert!((plants[0].size - 0.25).abs() < 1e-6);
-        assert_eq!((plants[1].size, plants[1].health), (1.0, 0.0));
-        assert_eq!((plants[2].size, plants[2].health), (1.0, 1.0));
+        assert_eq!(
+            plants(&state).len(),
+            1,
+            "a guild with no biomass is not drawn"
+        );
+        assert_eq!(plants(&state)[0].size, 0.25);
+        state
+            .plant_guilds
+            .push(plant(PlantGuild::FastStem, 1.75 * full_g, 0.0));
+        let grouped = plants(&state);
+        assert_eq!(grouped.len(), 1);
+        assert_eq!((grouped[0].size, grouped[0].health), (1.0, 0.125));
     }
 
     #[test]
