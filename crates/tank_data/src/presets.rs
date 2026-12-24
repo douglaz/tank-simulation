@@ -1407,6 +1407,9 @@ pub struct ScenarioPreset {
     /// Whether active soil still holds its initial acid-form exchange charge.
     #[serde(default)]
     pub fresh_exchange_acidity: bool,
+    /// Whether the tank opens with its own water already in balance with its active soil.
+    #[serde(default)]
+    pub settled_on_soil: bool,
     #[serde(default)]
     pub hardscape_area_cm2: f64,
     #[serde(default)]

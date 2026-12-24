@@ -1,4 +1,4 @@
-use tank_core::{compute_habitat_registry, SimSeed};
+use tank_core::{compute_habitat_registry, SimSeed, SimulationEngine};
 use tank_scenarios::{
     load_named_scenario, seeded_state_with_full_overrides, startup_defaults_for_scenario,
     startup_shrimp_suitability, startup_tank_for_shrimp, ScenarioGeometryOverrides,
@@ -212,5 +212,34 @@ fn fresh_soil_warns_about_the_water_it_makes() -> Result<(), Box<dyn std::error:
     let reasons = startup_shrimp_suitability("medium_planted", setup)?;
     assert!(reasons.iter().any(|r| r.contains("GH 2.")), "{reasons:?}");
     assert!(reasons.iter().any(|r| r.contains("shock")), "{reasons:?}");
+    Ok(())
+}
+
+#[test]
+fn the_bee_tank_opens_settled_and_new_water_meets_its_soil(
+) -> Result<(), Box<dyn std::error::Error>> {
+    let setup = startup_defaults_for_scenario("bee_tank")?;
+    let start = seeded_state_with_full_overrides(SimSeed(42), "bee_tank", setup.clone())?;
+    let needs = &start.shrimp_params;
+    let water = start.concentrations();
+    let reasons = needs.suitability(22.0, water.gh_d(), water.kh_d(), start.water.ph);
+    assert!(reasons.is_empty(), "{reasons:?}");
+    let soil = &start.substrate_layers[0].acidity;
+    assert!(soil.calcium_mg > 0.0 && soil.remaining_meq > 285.0);
+    let mut engine = tank_core::Engine::from_parts(start.clone(), vec![]);
+    engine.step_hours(24)?;
+    let next = engine.full_state();
+    assert!((next.concentrations().gh_d() - water.gh_d()).abs() < 0.1);
+    assert!((next.concentrations().kh_d() - water.kh_d()).abs() < 0.1);
+
+    // Water that the person chose has not met the soil, and neither has the bed they lay.
+    let mut poured = setup.clone();
+    poured.source_water_profile_id = Some("moderate".into());
+    let mut relaid = setup;
+    relaid.substrate_preset = Some(StartupSubstratePreset::ActivePlantedWithCoarsePorous);
+    for changed in [poured, relaid] {
+        let state = seeded_state_with_full_overrides(SimSeed(42), "bee_tank", changed)?;
+        assert_eq!(state.substrate_layers[0].acidity.calcium_mg, 0.0);
+    }
     Ok(())
 }

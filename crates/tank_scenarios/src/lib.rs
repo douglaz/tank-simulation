@@ -2,8 +2,8 @@ use std::collections::BTreeMap;
 
 use tank_core::{
     compute_habitat_registry, AnimalState, FilterState, HabitatKind, MicrobeState, PlantGuild,
-    PlantGuildState, ProcessParams, SimMeta, SimSeed, SourceWaterProfile, SubstrateLayerState,
-    TankGeometry, TankState, WaterState,
+    PlantGuildState, ProcessParams, SimMeta, SimSeed, SimulationEngine, SourceWaterProfile,
+    SubstrateLayerState, TankGeometry, TankState, WaterState,
 };
 use tank_data::{load_scenario, ScenarioPreset};
 
@@ -403,6 +403,7 @@ pub fn seeded_state_with_full_overrides(
         scenario.fresh_exchange_acidity = fresh;
     }
     let fresh_exchange_acidity = scenario.fresh_exchange_acidity;
+    let settled = opens_settled(&scenario, &overrides);
     let plant_scale = scenario.initial_plant_biomass_scale;
     scenario.tank_length_cm *= overrides.geometry.size_scale;
     scenario.tank_width_cm *= overrides.geometry.size_scale;
@@ -442,6 +443,16 @@ pub fn seeded_state_with_full_overrides(
             layer.exchangeable_ammonia_mg_n_total *= area_scale;
         }
     }
+    if settled {
+        let after = settle_on_soil(&state).map_err(|error| tank_data::PresetError::Validation {
+            category: "scenarios",
+            id: scenario_id.to_string(),
+            message: error.to_string(),
+        })?;
+        state.water = after.water;
+        state.substrate_layers = after.substrate_layers;
+        state.reseed_stability_tracker();
+    }
 
     validate_scenario_state(state, scenario_id)
 }
@@ -476,7 +487,7 @@ pub fn startup_defaults_for_scenario(
     let (light_preset, heater_preset, aeration_enabled, initial_adult_shrimp_count) =
         match scenario_id {
             "bee_tank" => (
-                StartupLightPreset::Hours8,
+                StartupLightPreset::Hours10,
                 StartupHeaterPreset::Celsius22,
                 true,
                 10,
@@ -530,6 +541,7 @@ pub fn startup_shrimp_suitability(
     scenario_id: &str,
     overrides: StartupOverrides,
 ) -> Result<Vec<String>, tank_data::PresetError> {
+    let settled = opens_settled(&load_named_scenario(scenario_id)?, &overrides);
     let tank = seeded_state_with_full_overrides(SimSeed(0), scenario_id, overrides)?;
     let temperature = if tank.hardware.heater.enabled {
         tank.environment
@@ -541,29 +553,17 @@ pub fn startup_shrimp_suitability(
     let shrimp = tank.shrimp_params.clone();
     let water = tank.concentrations();
     let mut reasons = shrimp.suitability(temperature, water.gh_d(), water.kh_d(), tank.water.ph);
-    if tank
-        .substrate_layers
-        .iter()
-        .all(|layer| layer.acidity.remaining_meq <= 0.0)
-    {
+    let spent = |layer: &SubstrateLayerState| layer.acidity.remaining_meq <= 0.0;
+    if settled || tank.substrate_layers.iter().all(spent) {
         return Ok(reasons);
     }
 
-    let mut settled = tank.clone();
-    settled.animal = AnimalState::with_adults(0);
-    use tank_core::SimulationEngine;
-    let mut engine = tank_core::Engine::from_parts(settled, Vec::new());
-    if engine.step_hours(SOIL_SETTLING_HOURS).is_err() {
+    let Ok(later) = settle_on_soil(&tank) else {
         return Ok(reasons);
-    }
-    let after = engine.full_state().concentrations();
+    };
+    let after = later.concentrations();
     let label = |reason: &str| reason.split(' ').next().map(str::to_owned);
-    for reason in shrimp.suitability(
-        temperature,
-        after.gh_d(),
-        after.kh_d(),
-        engine.full_state().water.ph,
-    ) {
+    for reason in shrimp.suitability(temperature, after.gh_d(), after.kh_d(), later.water.ph) {
         if reasons.iter().all(|known| label(known) != label(&reason)) {
             reasons.push(format!("In two days on fresh active soil, {reason}"));
         }
@@ -597,6 +597,28 @@ pub fn startup_tank_for_shrimp(id: &str) -> Result<Option<&'static str>, tank_da
 
 /// Fresh soil takes up most of the carbonate hardness in this time.
 const SOIL_SETTLING_HOURS: u32 = 48;
+
+/// Whether a tank opens in balance with its active soil: an established one whose water and bed
+/// are still its own. Any other water has yet to meet the soil.
+fn opens_settled(scenario: &ScenarioPreset, overrides: &StartupOverrides) -> bool {
+    let water = overrides.source_water_profile_id.as_ref();
+    let bed = overrides.substrate_preset;
+    scenario.settled_on_soil
+        && overrides.fresh_exchange_acidity.unwrap_or(true)
+        && water.is_none_or(|id| *id == scenario.source_water_id)
+        && bed.is_none_or(|bed| {
+            StartupSubstratePreset::from_ids(&scenario.substrate_ids) == Some(bed)
+        })
+}
+
+/// The tank after its water has met its soil, before any shrimp moves in.
+fn settle_on_soil(tank: &TankState) -> Result<TankState, tank_core::SimError> {
+    let mut empty = tank.clone();
+    empty.animal = AnimalState::with_adults(0);
+    let mut engine = tank_core::Engine::from_parts(empty, Vec::new());
+    engine.step_hours(SOIL_SETTLING_HOURS)?;
+    Ok(engine.full_state().clone())
+}
 
 pub fn recommended_heater_max_watts(
     geometry: &TankGeometry,
@@ -733,12 +755,12 @@ fn materialize_scenario(
 
     if scenario
         .initial_plant_biomass_scale
-        .is_some_and(|scale| !(0.0..=1.0).contains(&scale))
+        .is_some_and(|scale| !(0.0..=2.0).contains(&scale))
     {
         return Err(tank_data::PresetError::Validation {
             category: "scenarios",
             id: scenario_id,
-            message: "initial plant biomass scale must be within 0..=1".into(),
+            message: "initial plant biomass scale must be within 0..=2".into(),
         });
     }
     // Geometry

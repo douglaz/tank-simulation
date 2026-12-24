@@ -6,10 +6,12 @@ use tank_harness::HarnessRun;
 use tank_scenarios::startup_defaults_for_scenario;
 
 const SEEDS: [u64; 3] = [42, 7, 1001];
-const STARTING_TANKS: [(&str, &[PlantGuild]); 3] = [
+const STARTING_TANKS: [(&str, &[PlantGuild]); 5] = [
     ("nano_cycle", &[FastStem]),
     ("medium_planted", &[FastStem, RootFeedingRosette]),
     ("warm_room", &[FastStem]),
+    ("bee_tank", &[RootFeedingRosette]),
+    ("sulawesi_tank", &[FastStem]),
 ];
 
 #[derive(Clone, Copy, Debug)]

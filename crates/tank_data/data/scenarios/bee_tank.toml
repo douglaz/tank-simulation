@@ -2,7 +2,7 @@ id = "bee_tank"
 name = "Bee Tank"
 source_water_id = "bee_ro"
 substrate_ids = ["active_planted"]
-plant_ids = ["fast_stem", "root_rosette"]
+plant_ids = ["root_rosette"]
 shrimp_profile_id = "caridina_logemanni"
 process_params_id = "default"
 tank_length_cm = 45.0
@@ -11,5 +11,19 @@ tank_height_cm = 28.0
 fill_height_cm = 25.0
 ambient_temp_c = 22.0
 fresh_exchange_acidity = true
+settled_on_soil = true
+# Rosettes also fill the floor that stems share in other tanks.
+initial_plant_biomass_scale = 2.0
 initial_adult_shrimp_count = 10
 nitrifier_inoculum_multiplier = 24.0
+
+[provenance]
+source_title = "Starter preset pack"
+source_year = 2026
+confidence = "medium"
+notes = """
+An established soft-water tank with 10 starting adults. At KH near zero the
+only dissolved carbon a leaf can use is CO2 near equilibrium with air, too
+little for fast stems, so the bed carries slow rosettes. The water starts in
+balance with the active soil.
+"""
