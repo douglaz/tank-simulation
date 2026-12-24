@@ -21,13 +21,18 @@
     </script>
   </head>
   <body data-stage="loading">
+    <div id="message" hidden>
+      <span tabindex="0"></span>
+      <button type="button" class="round" aria-label="Dismiss message">×</button>
+    </div>
     <main id="view">
       <canvas
         id="tank"
         role="img"
         aria-label="The tank. Drag or use the arrow keys to look around, plus and minus to zoom, and tap a shrimp to watch it up close."
         aria-describedby="describe"
-        tabindex="0"
+        aria-hidden="true"
+        tabindex="-1"
       ></canvas>
       <p id="describe" class="unseen"></p>
       <div id="flat" hidden>
@@ -77,15 +82,11 @@
 
     <section id="setup" aria-labelledby="setup-title" hidden></section>
 
-    <div id="message" hidden>
-      <span></span>
-      <button type="button" class="round" aria-label="Dismiss message">×</button>
-    </div>
     <div id="live" class="unseen" role="status"></div>
     <div id="alarm" class="unseen" role="alert"></div>
 
     <div id="problem" role="alert" hidden>
-      <span></span><button type="button" class="soft">Dismiss</button>
+      <span tabindex="0"></span><button type="button" class="soft">Dismiss</button>
     </div>
     <div id="startup" role="status" hidden></div>
     <noscript><div id="startup">Enable JavaScript to run Tank Simulation.</div></noscript>

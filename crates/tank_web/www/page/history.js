@@ -1,5 +1,5 @@
 // Charts of the past and the event log.
-import { button, fill, h, mark, pressed, reveal, write } from './dom.js';
+import { button, fill, h, mark, pressed, reveal, sideName, write } from './dom.js';
 
 const NS = 'http://www.w3.org/2000/svg';
 const s = (tag, attributes = {}) => {
@@ -47,20 +47,22 @@ export function historyPanel({ charts, refresh }) {
   let events = FIRST_EVENTS;
   let view = null;
   let at = null;
+  let atDay = null;
 
   const choose = h('div', { class: 'chips', role: 'group', 'aria-label': 'Chart' });
   charts.forEach(({ id, title }) =>
     choose.append(
       button(title, () => {
         chart = id;
-        at = null;
+        at = atDay = null;
         refresh();
       }),
     ),
   );
-  const svg = s('svg', { role: 'img', height: HEIGHT });
+  const svg = s('svg', { role: 'img', height: HEIGHT, tabindex: 0 });
   const legend = h('div', { class: 'legend' });
   const caption = h('p', { class: 'note' });
+  const inspection = h('p', { class: 'unseen', role: 'status' });
   const list = h('ol', { class: 'events' });
   const none = h('p', { class: 'note' }, 'No events yet.');
   const more = button(
@@ -71,7 +73,7 @@ export function historyPanel({ charts, refresh }) {
     },
     { class: 'soft wide' },
   );
-  const el = h('div', {}, choose, svg, legend, caption, h('h3', {}, 'Events'), list, none, more);
+  const el = h('div', {}, choose, svg, legend, caption, inspection, h('h3', {}, 'Events'), list, none, more);
 
   const draw = () => {
     if (!view) return;
@@ -113,15 +115,15 @@ export function historyPanel({ charts, refresh }) {
       }),
     );
     // The reading under the pointer, or the latest.
+    const day = atDay ?? (at === null ? null : first + ((at - LEFT) / (width - LEFT - RIGHT)) * (last - first));
     const place = sides.map(({ days }) => {
-      if (at === null) return days.length - 1;
-      const day = first + ((at - LEFT) / (width - LEFT - RIGHT)) * (last - first);
+      if (day === null) return days.length - 1;
       let best = 0;
       days.forEach((d, i) => Math.abs(d - day) < Math.abs(days[best] - day) && (best = i));
       return best;
     });
-    if (at !== null) {
-      const cross = x(sides[0].days[place[0]]).toFixed(1);
+    if (day !== null) {
+      const cross = x(Math.min(last, Math.max(first, day))).toFixed(1);
       parts.push(s('path', { class: 'cross', d: `M${cross} ${TOP}V${HEIGHT - BOTTOM}` }));
     }
     sides.forEach(({ days, lines }, side) =>
@@ -135,11 +137,14 @@ export function historyPanel({ charts, refresh }) {
     mark(svg, { viewBox: `0 0 ${width} ${HEIGHT}` });
 
     const value = (side, line) => plain(sides[side].lines[line][place[side]]);
+    const names = sides.map(({ name }, i) => sides.length > 1 ? sideName(name, i) : name);
     const summary = series.map((name, line) =>
-      sides.map((side, i) => `${side.name} ${name} ${value(i, line)}`.trim()).join(', '),
+      sides.map((_, i) => `${names[i]} ${name} ${value(i, line)}`.trim()).join(', '),
     );
-    const when = at === null ? 'now' : `on day ${tenth(sides[0].days[place[0]])}`;
-    mark(svg, { 'aria-label': `${title} chart, ${when}: ${summary.join('; ')} ${unit}`.trim() });
+    const when = day === null ? 'now' : `near day ${tenth(Math.min(last, Math.max(first, day)))}`;
+    const reading = `${title} chart, ${when}: ${summary.join('; ')} ${unit}`.trim();
+    mark(svg, { 'aria-label': reading });
+    write(inspection, atDay === null ? '' : reading);
     fill(
       legend,
       series,
@@ -161,14 +166,15 @@ export function historyPanel({ charts, refresh }) {
       },
     );
     const lines =
-      sides.length > 1 ? `${sides[0].name} solid, ${sides[1].name} dashed. Ticks mark care. ` : '';
+      sides.length > 1 ? `${names[0]} solid, ${names[1]} dashed. Ticks mark care. ` : '';
     write(
       caption,
-      `${lines}Values are for ${when === 'now' ? 'now' : when.slice(3)}. Point at the chart to read others.`,
+      `${lines}Values are ${when === 'now' ? 'current' : when}. Point or use arrow keys on the chart.`,
     );
   };
 
   const point = (event) => {
+    atDay = null;
     at = event.clientX - svg.getBoundingClientRect().left;
     draw();
   };
@@ -180,6 +186,20 @@ export function historyPanel({ charts, refresh }) {
   svg.addEventListener('pointerdown', point);
   svg.addEventListener('pointerleave', leave);
   svg.addEventListener('pointercancel', leave);
+  svg.addEventListener('keydown', (event) => {
+    if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+    event.preventDefault();
+    const days = [...new Set(view.sides.flatMap(({ days }) => days))].sort((a, b) => a - b);
+    const i = atDay === null ? days.length - 1 : days.findIndex((day) => day >= atDay);
+    const next = i + (event.key === 'ArrowLeft' ? -1 : 1);
+    atDay = days[Math.min(days.length - 1, Math.max(0, next))];
+    at = null;
+    draw();
+  });
+  svg.addEventListener('blur', () => {
+    atDay = null;
+    draw();
+  });
   new ResizeObserver(draw).observe(svg);
 
   const update = ({ panel }) => {

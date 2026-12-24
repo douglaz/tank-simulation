@@ -20,7 +20,7 @@ export function write(el, text) {
   if (el.textContent !== text) el.textContent = text;
 }
 
-// Set attributes; null or false removes one.
+// Set attributes. Null and undefined remove them.
 export function mark(el, attributes) {
   for (const [name, value] of Object.entries(attributes)) {
     if (value === null || value === undefined) el.removeAttribute(name);
@@ -42,6 +42,11 @@ export function fill(box, items, make, update) {
 }
 
 export const pressed = (el, on) => mark(el, { 'aria-pressed': !!on });
+
+export function sideName(name, index) {
+  const letter = index === 0 ? 'A' : 'B';
+  return name === letter ? name : `${letter} · ${name}`;
+}
 
 // A labelled select. `set(options, index)` fills it.
 export function picker(label, onpick) {

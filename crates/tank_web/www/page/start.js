@@ -13,11 +13,14 @@ export const report = (text) => {
     `${text} If the simulation stops responding, reload the page. ` +
     'In a hardened browser, allowing JavaScript JIT (optimizations) for this site may help.';
   problem.hidden = false;
+  problem.firstElementChild.scrollTop = 0;
 };
 problem.lastElementChild.addEventListener('click', () => {
   problem.hidden = true;
   // Hiding the focused button would drop the keyboard's place on the page.
-  $('tank').focus();
+  const fallback = [document.querySelector('#tank.on'), $('setup-title'), $('play')]
+    .find((el) => el?.checkVisibility());
+  fallback?.focus();
 });
 addEventListener('error', (event) => {
   // Browsers report this harmless layout notice as an error.

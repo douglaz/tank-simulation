@@ -1,9 +1,11 @@
 // What the side sheet can show, apart from charts and care.
-import { button, h, reveal, toggle, write } from './dom.js';
+import { button, h, reveal, sideName, toggle, write } from './dom.js';
 import { latin, onLook, plantCards, stoneCards, variety, varietyCards } from './look.js';
 import { readings } from './readings.js';
 
-const names = (view) => view.sides.map((side) => side.name);
+const names = (view) => view.sides.map(({ name }, index) =>
+  view.stage === 'compare' ? sideName(name, index) : name,
+);
 const heading = (text) => h('h3', {}, text);
 
 export function waterPanel() {
@@ -57,7 +59,7 @@ function keepButtons(act) {
   const update = (view) => {
     reveal(el, view.stage === 'compare');
     if (view.stage === 'compare')
-      view.sides.forEach(({ name }, side) => write(buttons[side], `Keep ${name}`));
+      view.sides.forEach(({ name }, side) => write(buttons[side], `Keep ${sideName(name, side)}`));
   };
   return { el, update };
 }
@@ -88,7 +90,7 @@ function downloads(download) {
   const update = (view) => {
     const paired = view.stage === 'compare';
     write(save, paired ? 'Download comparison' : 'Download save');
-    // Both files hold one hour for both sides.
+    // Wait for the running sides to share an hour.
     save.disabled = csv.disabled = paired && !view.synchronized;
     reveal(csv, paired);
   };

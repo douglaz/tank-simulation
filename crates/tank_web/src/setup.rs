@@ -115,8 +115,8 @@ impl Setup {
             "light" => options.light_preset = Some(at(&StartupLightPreset::ALL, index)?),
             "heater" => options.heater_preset = Some(at(&StartupHeaterPreset::ALL, index)?),
             "stock" => options.initial_adult_shrimp_count = Some(at(&STOCK, index)?),
-            "filter" => options.filter_enabled = Some(index > 0),
-            "aeration" => options.aeration_enabled = Some(index > 0),
+            "filter" => options.filter_enabled = Some(at(&[false, true], index)?),
+            "aeration" => options.aeration_enabled = Some(at(&[false, true], index)?),
             _ => return Err("No such choice.".into()),
         }
         Ok(())
@@ -210,11 +210,7 @@ mod tests {
                     let now = now.find(|c| c["id"] == id).unwrap();
                     assert_eq!(now["selected"], index, "{id}");
                 }
-                assert!(
-                    setup.choose(id, 99).is_err()
-                        || view["switches"][0]["id"] == id
-                        || view["switches"][1]["id"] == id
-                );
+                assert!(setup.choose(id, 99).is_err());
             }
         }
         for seed in ["", "-1", "1.5", "18446744073709551616"] {

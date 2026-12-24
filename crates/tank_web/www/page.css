@@ -664,6 +664,7 @@ h3 {
 }
 #tabs button {
   flex: 1 0 auto;
+  min-width: 2.75rem;
   padding-inline: 0.3rem;
 }
 #pair {
@@ -1061,6 +1062,8 @@ summary::after {
 #problem span {
   flex: 1;
   min-width: 0;
+  max-height: 36dvh;
+  overflow: auto;
   overflow-wrap: anywhere;
 }
 #problem {
@@ -1340,6 +1343,17 @@ summary::after {
     position: relative;
     inset: auto;
   }
+  #top {
+    overflow: clip;
+  }
+  body:not(.sheet, [data-stage='setup']) #message {
+    position: relative;
+    inset: auto;
+    width: auto;
+    max-width: none;
+    margin: 0.75rem;
+    transform: none;
+  }
   #bottom {
     margin-top: 45vh;
   }
@@ -1359,8 +1373,15 @@ summary::after {
   #vitals button {
     flex: 1 0 40%;
   }
-  #vitals[data-paired] {
-    overflow-x: auto;
+  #vitals .heads,
+  #vitals .side {
+    grid-template-columns: minmax(1.2rem, 1fr) repeat(4, minmax(0, 1.2fr));
+    gap: 0.125rem;
+    padding-inline: 0.3rem;
+  }
+  #vitals .heads span,
+  #vitals .side strong {
+    font-size: 0.75rem;
   }
   #dock button {
     flex: 1 0 30%;

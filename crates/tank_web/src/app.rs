@@ -84,6 +84,23 @@ impl Session {
         }
     }
 
+    fn check_side(&self, side: usize) -> Result<(), String> {
+        if side <= usize::from(matches!(self, Self::Compare(_))) {
+            Ok(())
+        } else {
+            Err("No such side.".into())
+        }
+    }
+
+    fn hours(&self) -> [u64; 2] {
+        match self {
+            Self::Tank(tank) => [tank.hour(); 2],
+            Self::Compare(comparison) => {
+                comparison.sides().each_ref().map(|side| side.tank().hour())
+            }
+        }
+    }
+
     fn remaining(&self) -> u32 {
         match self {
             Self::Tank(tank) => tank.remaining(),
@@ -119,7 +136,7 @@ impl Session {
                 .advance_slice(has_time)
                 .map_err(|error| (error.to_string(), true)),
             Self::Compare(comparison) => {
-                let stopped = comparison.advance_slice(has_time);
+                let stopped = comparison.advance_frame(has_time);
                 if stopped.is_empty() {
                     Ok(())
                 } else {
@@ -216,6 +233,7 @@ pub enum Command {
     },
     StopStep,
     Source {
+        side: usize,
         id: String,
     },
     Quick {
@@ -273,6 +291,7 @@ pub struct App {
     message: Option<Result<String, String>>,
     /// The newest file load. Any later action or load makes an older one stale.
     load: u32,
+    pending_load: Option<u32>,
 }
 
 impl App {
@@ -292,12 +311,13 @@ impl App {
             source: String::new(),
             message: None,
             load: 0,
+            pending_load: None,
         })
     }
 
     pub fn run(&mut self, command: Command) {
         if !matches!(command, Command::Dismiss) {
-            self.load += 1;
+            self.pending_load = None;
         }
         match self.apply(command) {
             Ok(Some(text)) => self.message = Some(Ok(text)),
@@ -363,22 +383,33 @@ impl App {
                 }
                 self.playback.speed = hours;
             }
+            Command::Step { hours } if !(1..=STEPS[2].0).contains(&hours) => {
+                return Err("A step must be 1 to 168 hours.".into());
+            }
             Command::Step { .. } if self.playback.playing || session.remaining() > 0 => {}
             Command::Step { hours } => {
                 self.message = None;
                 session.schedule(hours)?;
             }
             Command::StopStep => session.cancel(),
-            Command::Source { id } => {
-                self.source = preferred_source(Some(&id), session.tank(0).sources()).to_owned();
+            Command::Source { side, id } => {
+                session.check_side(side)?;
+                if !session.tank(side).sources().any(|source| source == id) {
+                    return Err(format!("Water source `{id}` is not in this tank."));
+                }
+                self.source = id;
             }
             Command::Quick { side, index } => {
+                session.check_side(side)?;
                 let quick = *QuickAction::ALL.get(index).ok_or("No such care action.")?;
-                let side = side.min(session.tanks().len() - 1);
                 let tank = session.tank(side);
                 // The other side may have offered different water.
                 let source = preferred_source(Some(&self.source), tank.sources()).to_owned();
-                let mut what = quick.label(&tank.planned_equipment()).to_string();
+                let planned = tank.planned_equipment();
+                if !quick.available(&planned) {
+                    return Err("This tank has no such equipment.".into());
+                }
+                let mut what = quick.label(&planned).to_string();
                 if quick == QuickAction::WaterChange {
                     what += &format!(" ({})", source.replace('_', " "));
                 }
@@ -402,6 +433,7 @@ impl App {
                 });
             }
             Command::Care { side, form } => {
+                session.check_side(side)?;
                 let action = form.build()?;
                 let label = form.kind()?.label();
                 told = Some(match session {
@@ -440,7 +472,6 @@ impl App {
                         every,
                         at,
                     } => {
-                        let day = comparison.snapshot().day;
                         let side = side_of(comparison, side)?;
                         let action = form.build()?;
                         told = Some(if let Some(index) = index {
@@ -449,6 +480,7 @@ impl App {
                             side.replace_rule(index, rule)?;
                             format!("Rule {} updated on {}.", index + 1, side.name)
                         } else {
+                            let day = side.tank().snapshot().day;
                             side.add_rule(Rule::new(action, &every, &at, day)?)?;
                             format!("Rule added to {}.", side.name)
                         });
@@ -508,7 +540,7 @@ impl App {
             return false;
         };
         let before = (session.remaining(), self.playback.playing);
-        let hours = session.tank(0).hour();
+        let hours = session.hours();
         let result = (|| {
             if session.remaining() == 0 {
                 if let Some(hours) = self.playback.due(now()) {
@@ -528,29 +560,37 @@ impl App {
         if session.remaining() == 0 && session.available_hours() == 0 {
             self.playback.playing = false;
         }
-        failed
-            || before != (session.remaining(), self.playback.playing)
-            || hours != session.tank(0).hour()
+        failed || before != (session.remaining(), self.playback.playing) || hours != session.hours()
     }
 
     /// Announce a file of `bytes`. Returns the token its contents come with, or
     /// none when it is too large to read.
     pub fn begin_load(&mut self, bytes: f64) -> Option<u32> {
-        self.load += 1;
+        self.pending_load = None;
+        if !bytes.is_finite() || bytes < 0.0 || bytes.fract() != 0.0 {
+            self.message = Some(Err("Invalid save file size.".into()));
+            return None;
+        }
         if bytes > MAX_FILE_BYTES as f64 {
             self.message = Some(Err("Save file is larger than 1 MiB.".into()));
             return None;
         }
-        Some(self.load)
+        self.load = self.load.wrapping_add(1);
+        self.pending_load = Some(self.load);
+        self.pending_load
     }
 
     /// Open a file's contents, unless something newer happened since it was picked.
-    pub fn finish_load(&mut self, token: u32, contents: Result<Vec<u8>, String>) -> bool {
-        if token != self.load {
-            return false;
+    pub fn finish_load(&mut self, token: u32, contents: Result<Vec<u8>, String>) -> Option<bool> {
+        if self.pending_load != Some(token) {
+            return None;
         }
+        self.pending_load = None;
         let loaded = contents
             .and_then(|bytes| {
+                if bytes.len() > MAX_FILE_BYTES {
+                    return Err("Save file is larger than 1 MiB.".into());
+                }
                 String::from_utf8(bytes).map_err(|_| "Save file must contain UTF-8 JSON.".into())
             })
             .and_then(|json| compare::load(&json));
@@ -561,20 +601,21 @@ impl App {
             }
             Err(error) => {
                 self.message = Some(Err(error));
-                return true;
+                return Some(false);
             }
         };
         self.open(session);
         self.message = Some(Ok(told.into()));
-        true
+        Some(true)
     }
 
     /// The tank's save, the comparison file, or with `csv` both histories.
     pub fn file(&mut self, csv: bool) -> Option<String> {
         let result = match &self.session {
             None => Err("No tank is running.".into()),
+            Some(Session::Tank(_)) if csv => Err("No comparison is running.".into()),
             Some(Session::Tank(tank)) => tank.save().map_err(|error| error.to_string()),
-            Some(Session::Compare(comparison)) if csv => Ok(comparison.csv()),
+            Some(Session::Compare(comparison)) if csv => comparison.csv_at_shared_hour(),
             Some(Session::Compare(comparison)) => comparison.save(),
         }
         .and_then(|text| {
@@ -641,7 +682,7 @@ impl App {
             Session::Tank(_) => None,
         };
         let remaining = session.remaining();
-        let clock = comparison.map_or(tank.snapshot(), Comparison::snapshot);
+        let clock = tank.snapshot();
         let planned = tank.planned_equipment();
         let sources: Vec<Value> = tank
             .sources()
@@ -915,26 +956,36 @@ mod tests {
         let save = app.file(false).unwrap().into_bytes();
         let first = app.begin_load(10.0).unwrap();
         let second = app.begin_load(10.0).unwrap();
-        assert!(!app.finish_load(first, Err("stale".into())));
-        assert!(app.finish_load(second, Ok(save.clone())));
+        assert_eq!(app.finish_load(first, Err("stale".into())), None);
+        assert_eq!(app.finish_load(second, Ok(save.clone())), Some(true));
+        assert_eq!(app.finish_load(second, Ok(save.clone())), None);
         assert_eq!(view(&app, "")["message"]["text"], "Save loaded.");
         assert_eq!(view(&app, "")["status"], "Paused");
 
         let pending = app.begin_load(10.0).unwrap();
         run(&mut app, json!({ "do": "dismiss" }));
         run(&mut app, json!({ "do": "play" }));
-        assert!(!app.finish_load(pending, Ok(save)));
+        assert_eq!(app.finish_load(pending, Ok(save)), None);
         assert_eq!(view(&app, "")["playing"], true);
 
         assert_eq!(app.begin_load(1024.0 * 1024.0 + 1.0), None);
         assert_eq!(view(&app, "")["message"]["ok"], false);
         let bad = app.begin_load(2.0).unwrap();
-        assert!(app.finish_load(bad, Ok(vec![0xff, 0xfe])));
+        assert_eq!(app.finish_load(bad, Ok(vec![0xff, 0xfe])), Some(false));
         assert_eq!(
             view(&app, "")["message"]["text"],
             "Save file must contain UTF-8 JSON."
         );
         assert_eq!(view(&app, "")["stage"], "tank", "a bad file keeps the tank");
+        let oversized = app.begin_load(2.0).unwrap();
+        assert_eq!(
+            app.finish_load(oversized, Ok(vec![b' '; MAX_FILE_BYTES + 1])),
+            Some(false)
+        );
+        assert!(view(&app, "")["message"]["text"]
+            .as_str()
+            .unwrap()
+            .contains("1 MiB"));
     }
 
     #[test]
@@ -966,6 +1017,9 @@ mod tests {
             shown["panel"][0]["text"],
             "Feed 0.1 g · every 2 days at 09:00 from day 0"
         );
+        run(&mut app, json!({ "do": "quick", "side": 2, "index": 0 }));
+        assert_eq!(app.view(&side_b(""))["message"]["text"], "No such side.");
+        assert_eq!(app.view(&side_b(""))["queued"], json!(["Feed 0.02 g"]));
         let mut edit = rule;
         edit["index"] = 0.into();
         edit["at"] = "24".into();
@@ -990,5 +1044,39 @@ mod tests {
             json!({ "do": "remove_rule", "side": 1, "index": 0 }),
         );
         assert_eq!(view(&app, "")["message"]["ok"], false);
+    }
+
+    #[test]
+    fn a_loaded_side_uses_its_own_water_and_shows_its_first_care_hour() {
+        let mut app = started("medium_planted");
+        run(&mut app, json!({ "do": "compare" }));
+        let mut file: Value = serde_json::from_str(&app.file(false).unwrap()).unwrap();
+        let catalog = &mut file["sides"][1]["save"]["state"]["source_water_catalog"];
+        catalog["b_only"] = catalog["moderate"].clone();
+        let bytes = serde_json::to_vec(&file).unwrap();
+        let token = app.begin_load(bytes.len() as f64).unwrap();
+        assert_eq!(app.finish_load(token, Ok(bytes)), Some(true));
+        let showing = Showing {
+            side: 1,
+            ..Showing::default()
+        };
+        run(
+            &mut app,
+            json!({ "do": "source", "side": 1, "id": "b_only" }),
+        );
+        run(&mut app, json!({ "do": "quick", "side": 1, "index": 3 }));
+        assert_eq!(
+            app.view(&showing)["queued"],
+            json!(["Water change 25 % · b only"])
+        );
+        run(&mut app, json!({ "do": "step", "hours": 24 }));
+        tick(&mut app, 0.0);
+        let view = app.view(&showing);
+        assert_eq!(view["hour"], 1);
+        assert_eq!(view["synchronized"], true);
+        assert_eq!(view["scene"]["water_changed"], 1.0);
+        tick(&mut app, 0.0);
+        assert_eq!(app.view(&showing)["hour"], 0);
+        assert_eq!(app.view(&showing)["day"], 1);
     }
 }

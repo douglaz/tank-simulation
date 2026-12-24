@@ -5,7 +5,7 @@ import { stoneCards, varietyCards } from './look.js';
 export function setupCard(box, { act, load }) {
   const tanks = h('div', { class: 'tanks', role: 'group', 'aria-label': 'Tank' });
   const title = h('h1', { id: 'setup-title', tabIndex: -1 }, 'Pick a tank');
-  const seed = h('input', { type: 'text', inputMode: 'numeric', autocomplete: 'off', id: 'seed' });
+  const seed = h('input', { type: 'text', inputMode: 'numeric', autocomplete: 'off', maxLength: 24, id: 'seed' });
   seed.addEventListener('change', () => act({ do: 'seed', text: seed.value }));
   const begin = (compare) => {
     if (document.activeElement === seed) act({ do: 'seed', text: seed.value });

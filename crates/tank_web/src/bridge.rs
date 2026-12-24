@@ -50,11 +50,11 @@ impl Bridge {
         self.0.begin_load(bytes)
     }
 
-    pub fn finish_load(&mut self, token: u32, bytes: Vec<u8>) -> bool {
+    pub fn finish_load(&mut self, token: u32, bytes: Vec<u8>) -> Option<bool> {
         self.0.finish_load(token, Ok(bytes))
     }
 
-    pub fn fail_load(&mut self, token: u32, error: String) -> bool {
+    pub fn fail_load(&mut self, token: u32, error: String) -> Option<bool> {
         self.0.finish_load(token, Err(error))
     }
 

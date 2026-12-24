@@ -1,5 +1,5 @@
 // The page around the tank: the engine's clock, the controls and what is open.
-import { button, fill, h, mark, pressed, reveal, write } from './dom.js';
+import { button, fill, h, mark, pressed, reveal, sideName, write } from './dom.js';
 import { carePanel } from './care.js';
 import { gestures } from './gestures.js';
 import { historyPanel } from './history.js';
@@ -61,6 +61,7 @@ export function start(Bridge, drawing, report) {
   const bridge = new Bridge(String(Math.floor(Math.random() * 2 ** 53)));
   const params = new URLSearchParams(location.search);
   const motion = matchMedia('(prefers-reduced-motion: reduce)');
+  const fullSheet = matchMedia('(max-width: 19.9em), (max-height: 20.5em)');
   let reduced = motion.matches;
   let view = null;
   let side = 0;
@@ -74,28 +75,29 @@ export function start(Bridge, drawing, report) {
 
   // --- commands -------------------------------------------------------------
 
-  const NEW_TANK = ['start', 'scenario', 'pick', 'seed', 'new_tank', 'back'];
+  const NEW_TANK = ['start', 'scenario', 'pick', 'seed', 'new_tank', 'back', 'compare', 'keep'];
 
   // Send a command. Returns what it told the user, if anything.
   function act(command) {
     const stage = view?.stage;
     bridge.run(JSON.stringify({ do: 'dismiss' }));
     bridge.run(JSON.stringify(command));
-    if (NEW_TANK.includes(command.do)) session++;
-    if (command.do === 'keep') side = 0;
-    refresh();
+    refresh(true, NEW_TANK.includes(command.do));
     if (view.stage !== stage) entered(stage);
     return view.message ?? { ok: true };
   }
 
   // Another screen: put the keyboard where its work starts.
   function entered(before) {
+    if (view.stage !== 'compare' && lastTab === 'compare') lastTab = 'water';
     if (view.stage === 'setup') {
       close();
       setup.focus();
     } else if (view.stage === 'compare' && innerWidth > NARROW) show('care');
     else if (before === 'setup') $('play').focus();
     else if (open === 'compare') show('water');
+    else if (open && (document.activeElement === document.body || !document.activeElement?.checkVisibility()))
+      $('sheet-title').focus();
     follow(false);
   }
 
@@ -113,26 +115,53 @@ export function start(Bridge, drawing, report) {
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 
+  // A ready file waits for a control click already in progress. The click
+  // can then supersede the file before it replaces the tank.
+  let pressing;
+  function endPress(press) {
+    clearTimeout(press.timer);
+    if (pressing === press) pressing = null;
+    press.release();
+  }
+  addEventListener('pointerdown', (event) => {
+    if (!event.isPrimary || event.button !== 0) return;
+    if (pressing) endPress(pressing);
+    const press = { id: event.pointerId };
+    press.done = new Promise((resolve) => { press.release = resolve; });
+    press.timer = setTimeout(() => endPress(press), 1000);
+    pressing = press;
+  }, true);
+  addEventListener('pointercancel', (event) => {
+    if (pressing?.id === event.pointerId) endPress(pressing);
+  }, true);
+  addEventListener('click', () => {
+    const press = pressing;
+    if (press) setTimeout(() => endPress(press), 0);
+  }, true);
+
   const load = () => $('file').click();
   $('file').addEventListener('change', async ({ target }) => {
     const [file] = target.files;
     if (!file) return;
-    const stage = view.stage;
-    const token = bridge.begin_load(file.size);
-    if (token !== undefined) {
-      let used;
-      try {
-        const bytes = new Uint8Array(await file.arrayBuffer());
-        used = bridge.finish_load(token, bytes);
-      } catch (error) {
-        used = bridge.fail_load(token, `Could not read the file. ${error.message}`);
-      }
-      if (used) session++;
-    }
-    // The same file can be picked again.
+    // Clear this selection now. An older read must not clear a newer selection.
     target.value = '';
-    side = 0;
-    refresh();
+    const token = bridge.begin_load(file.size);
+    if (token === undefined) {
+      refresh();
+      return;
+    }
+    const contents = await file.arrayBuffer().then(
+      (bytes) => new Uint8Array(bytes),
+      (error) => `Could not read the file. ${error.message}`,
+    );
+    while (pressing) await pressing.done;
+    const loaded = typeof contents === 'string'
+      ? bridge.fail_load(token, contents)
+      : bridge.finish_load(token, contents);
+    if (loaded === undefined) return;
+    const stage = view.stage;
+    if (loaded) side = 0;
+    refresh(true, loaded);
     if (view.stage !== stage) entered(stage);
   });
 
@@ -190,14 +219,21 @@ export function start(Bridge, drawing, report) {
     follow(false);
     $('tank').focus();
   });
-  $('message').lastElementChild.addEventListener('click', () => act({ do: 'dismiss' }));
+  const messageBox = $('message');
+  let messageOpener;
+  messageBox.addEventListener('focusin', (event) => {
+    if (!messageBox.contains(event.relatedTarget)) messageOpener = event.relatedTarget;
+  });
+  messageBox.lastElementChild.addEventListener('click', () => act({ do: 'dismiss' }));
 
   let noticeUntil = 0;
+  let noticeTimer = 0;
   function quick(index) {
     act({ do: 'quick', side, index });
     noticeUntil = performance.now() + NOTICE_MS;
     toast();
-    setTimeout(toast, NOTICE_MS + 50);
+    clearTimeout(noticeTimer);
+    noticeTimer = setTimeout(toast, NOTICE_MS + 50);
   }
 
   function show(panel) {
@@ -221,11 +257,13 @@ export function start(Bridge, drawing, report) {
     open = null;
     reveal($('sheet'), false);
     document.body.classList.remove('sheet');
-    if (opener?.isConnected && opener.checkVisibility()) opener.focus({ preventScroll: true });
     fit();
+    if (opener?.isConnected && opener.checkVisibility({ visibilityProperty: true }))
+      opener.focus({ preventScroll: true });
   }
 
   function choose(next) {
+    if (next === side) return;
     side = next;
     refresh();
   }
@@ -248,10 +286,14 @@ export function start(Bridge, drawing, report) {
   let textAt = 0;
   let textDue = false;
 
-  function refresh(text = true) {
+  function refresh(text = true, replace = false) {
     // Only readable refreshes need the open panel's rows.
     const panel = (text && open) || '';
     view = JSON.parse(bridge.view(JSON.stringify({ ...panels.history.showing(), panel, side })));
+    if (replace && view.message?.ok !== false) {
+      session++;
+      panels.care.reset();
+    }
     if (view.stage !== 'setup') side = view.side;
     drawTank();
     if (text) {
@@ -363,14 +405,14 @@ export function start(Bridge, drawing, report) {
     }
     sides.forEach(({ name, title, vitals, stopped }, index) => {
       const row = box.children[index + 1];
-      write(row.firstChild, name);
+      write(row.firstChild, sideName(name, index));
       vitals.forEach((cell, i) => {
         write(row.children[i + 1], cell.text);
         mark(row.children[i + 1], { 'data-grade': cell.grade });
       });
       pressed(row, index === side);
-      const values = vitals.map((cell) => `${cell.label} ${spoken(cell)}`).join(', ');
-      mark(row, { 'aria-label': `Show ${name}. ${stopped ? 'Stopped.' : title} ${values}` });
+      const values = vitals.map((cell) => `${cell.label} ${spoken(cell)} ${cell.unit}`.trim()).join(', ');
+      mark(row, { 'aria-label': `Show ${sideName(name, index)}. ${stopped ? 'Stopped.' : title} ${values}` });
     });
   }
 
@@ -396,7 +438,7 @@ export function start(Bridge, drawing, report) {
         view.sides,
         (index) => button('', () => choose(index)),
         (el, { name }, index) => {
-          write(el, name);
+          write(el, sideName(name, index));
           pressed(el, index === side);
         },
       );
@@ -407,16 +449,28 @@ export function start(Bridge, drawing, report) {
   let told = '';
   function drawMessage() {
     const { message } = view;
-    const box = $('message');
+    const box = messageBox;
+    const restoreFocus = !message && box.contains(document.activeElement);
     reveal(box, message);
+    if (restoreFocus) {
+      if (messageOpener?.checkVisibility()) messageOpener.focus();
+      else if (open) $('sheet-title').focus();
+      else if (view.stage === 'setup') setup.focus();
+      else $('play').focus();
+    }
     const key = message ? `${message.ok} ${message.text}` : '';
     if (key === told) return;
     told = key;
     clearTimeout(messageTimer);
-    if (!message) return;
+    if (!message) {
+      write($('alarm'), '');
+      return;
+    }
     write(box.firstElementChild, message.text);
+    box.firstElementChild.scrollTop = 0;
     mark(box, { 'data-ok': message.ok });
     if (message.ok) {
+      write($('alarm'), '');
       announce('message', message.text);
       messageTimer = setTimeout(() => {
         bridge.run('{"do":"dismiss"}');
@@ -456,8 +510,9 @@ export function start(Bridge, drawing, report) {
     if (!tank) return;
     const { scene, stage, running, playing, speed } = view;
     const key = `${session}:${stage === 'compare' ? side : 0}`;
-    const alive = !reduced && (stage === 'setup' || running);
-    const steady = playing && speed >= STEADY_HOURS;
+    const stopped = stage === 'compare' && view.sides[side].stopped !== null;
+    const alive = !reduced && (stage === 'setup' || (running && !stopped));
+    const steady = playing && !stopped && speed >= STEADY_HOURS;
     const now = JSON.stringify([key, alive, steady, scene]);
     if (now === drawnKey) return;
     drawnKey = now;
@@ -474,6 +529,11 @@ export function start(Bridge, drawing, report) {
     reveal($('flat'), true);
     reveal($('flat').lastElementChild, again);
     $('tank').classList.remove('on');
+    $('tank').tabIndex = -1;
+    $('tank').setAttribute('aria-hidden', 'true');
+    if (again && ($('tank') === document.activeElement || $('near').contains(document.activeElement)))
+      $('flat').lastElementChild.focus();
+    drawFollowed();
     refresh();
   }
 
@@ -488,9 +548,12 @@ export function start(Bridge, drawing, report) {
         if (tank !== fresh) return;
         report("The browser stopped the tank's graphics (WebGL context lost).");
         flat('The drawing has stopped. The simulation carries on.', true);
-      });
+      }, { once: true });
       fresh.setLook(look);
       tank = fresh;
+      canvas.tabIndex = 0;
+      canvas.removeAttribute('aria-hidden');
+      if ($('flat').contains(document.activeElement)) canvas.focus({ preventScroll: true });
       reveal($('flat'), false);
       lookAround(canvas);
       fit();
@@ -520,37 +583,40 @@ export function start(Bridge, drawing, report) {
     });
   onLook(() => {
     tank?.setLook(look);
-    drawFollowed(true);
+    drawFollowed();
     wake();
   });
 
   function follow(who) {
     tank?.follow(who);
-    drawFollowed(true);
+    drawFollowed();
     wake();
   }
 
   const STAGES = { female: 'female', male: 'male', subAdult: 'sub-adult', juvenile: 'juvenile' };
-  let followed = false;
-  function drawFollowed(always) {
+  let followed = '';
+  function drawFollowed() {
     const now = tank?.followed;
-    if (!always && !!now === followed) return;
-    followed = !!now;
+    const stage = now ? (now.berried ? 'female with eggs' : (STAGES[now.stage] ?? '')) : '';
+    const name = now ? variety().name : '';
+    const label = now ? `${name} ${stage}` : '';
+    if (label === followed) return;
+    followed = label;
     reveal($('near'), now);
-    document.body.classList.toggle('near', followed);
+    document.body.classList.toggle('near', !!now);
     if (!now) return;
-    const stage = now.berried ? 'female with eggs' : (STAGES[now.stage] ?? '');
-    const name = h('b', {}, variety().name);
-    $('near').firstElementChild.replaceChildren(name, ' ', h('i', {}, latin), stage && ` ${stage}`);
+    $('near').firstElementChild.replaceChildren(h('b', {}, name), ' ', h('i', {}, latin), stage && ` ${stage}`);
   }
 
   // Tell the drawing which edges the page covers.
   function fit() {
+    const covered = !!open && fullSheet.matches;
+    for (const id of ['view', 'top', 'bottom']) $(id).inert = covered;
     if (!tank) return;
     const [w, hgt] = [innerWidth, innerHeight];
     const edge = (id) => ($(id).hidden ? null : $(id).getBoundingClientRect());
-    const covered = view.stage === 'setup' ? $('setup') : open ? $('sheet') : null;
-    const cover = covered && { left: covered.offsetLeft, top: covered.offsetTop };
+    const covering = view.stage === 'setup' ? $('setup') : open ? $('sheet') : null;
+    const cover = covering && { left: covering.offsetLeft, top: covering.offsetTop };
     const beside = cover && cover.left > 0;
     const [top, bottom] = [edge('top'), view.stage === 'setup' ? null : edge('run')];
     const narrow = w <= NARROW;
@@ -571,6 +637,7 @@ export function start(Bridge, drawing, report) {
     fit();
     wake();
   });
+  fullSheet.addEventListener('change', fit);
 
   // --- time -----------------------------------------------------------------
 
@@ -598,13 +665,13 @@ export function start(Bridge, drawing, report) {
     else if (textDue && readable) refresh();
     const moving = tank?.frame(dt);
     if (tank && !tank.fresh) $('tank').classList.add('on');
-    drawFollowed(false);
+    drawFollowed();
     if (moving || view.running || textDue) wake();
     else before = 0;
   }
 
   refresh();
-  setup.focus();
+  if ($('problem').hidden) setup.focus();
   // Let the setup card appear before the drawing takes the main thread.
   requestAnimationFrame(() => setTimeout(raise, 0));
 

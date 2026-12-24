@@ -5,7 +5,7 @@ use tank_core::{EventSeverity, SimEvent, TankSnapshot, TankState};
 
 use crate::{
     app::hour_text,
-    compare::{Comparison, Metric, Side},
+    compare::{Comparison, Metric, Side, LETTERS},
     history::Reading,
     model::Tank,
     scene::{Scene, Stress},
@@ -169,7 +169,7 @@ const OXYGEN: Row = row(
 const VITALS: [(&str, usize, &str, Row); 4] = [
     ("Temp", 1, "°C", TEMPERATURE),
     ("pH", 1, "", PH),
-    ("Ammonia", 2, "mg/L", TAN),
+    ("TAN", 2, TAN.unit, TAN),
     ("Oxygen", 1, "mg/L", OXYGEN),
 ];
 
@@ -471,10 +471,7 @@ pub(crate) fn headline(tank: &Tank, scene: &Scene) -> [String; 2] {
         ];
     }
     if scene.plants.iter().any(|plant| plant.health < 0.4) {
-        return [
-            "Plants are failing.".into(),
-            "They lack light or food.".into(),
-        ];
+        return ["Plants are failing.".into(), "Plant health is low.".into()];
     }
     let outside: Vec<&str> = WATER
         .iter()
@@ -486,25 +483,25 @@ pub(crate) fn headline(tank: &Tank, scene: &Scene) -> [String; 2] {
         })
         .map(|row| row.label)
         .collect();
-    let title = if outside.is_empty() && deaths == 0 {
-        "All good."
+    let title = if !outside.is_empty() {
+        "Check water readings."
+    } else if deaths > 0 {
+        "Recent shrimp deaths."
     } else {
-        "No stress."
+        "Water readings in range."
     };
     let mut detail = Vec::new();
     if deaths > 0 {
         detail.push(format!("{deaths} shrimp died in the last two days."));
     }
     if living == 0 {
-        detail.push("No shrimp yet.".into());
+        detail.push("No shrimp in the tank.".into());
     } else if view.berried_females_count > 0 {
         let count = view.berried_females_count;
         detail.push(format!(
             "{count} shrimp {} eggs.",
             if count == 1 { "carries" } else { "carry" }
         ));
-    } else if outside.is_empty() {
-        detail.push("Water suits the shrimp.".into());
     }
     if !outside.is_empty() {
         detail.push(format!("Outside the usual range: {}.", list(outside)));
@@ -557,15 +554,24 @@ pub(crate) fn events(tanks: &[(&str, &Tank)], comparison: Option<&Comparison>) -
     let mut tagged: Vec<_> = comparison
         .sides()
         .iter()
-        .flat_map(|side| {
+        .enumerate()
+        .flat_map(|(index, side)| {
             side.events_since(comparison.start_hour())
-                .map(|event| (side.name.as_str(), event))
+                .map(move |event| (index, event))
         })
         .collect();
     tagged.sort_by_key(|(_, event)| std::cmp::Reverse(hour(event)));
     tagged
         .into_iter()
-        .map(|(tag, event)| line(tag, event))
+        .map(|(index, event)| {
+            let name = &comparison.sides()[index].name;
+            let letter = LETTERS[index];
+            if name == letter {
+                line(letter, event)
+            } else {
+                line(&format!("{letter} · {name}"), event)
+            }
+        })
         .collect()
 }
 
@@ -693,7 +699,7 @@ mod tests {
     fn the_headline_puts_stress_first() {
         let tank = tank("medium_planted");
         let mut scene = Scene::new(&tank);
-        assert_eq!(headline(&tank, &scene)[0], "All good.");
+        assert_eq!(headline(&tank, &scene)[0], "Water readings in range.");
         scene.recent_deaths = 2;
         assert_eq!(headline(&tank, &scene)[0], "Shrimp are dying.");
         let mut options = tank_scenarios::startup_defaults_for_scenario("medium_planted").unwrap();
@@ -702,8 +708,8 @@ mod tests {
         assert_eq!(
             headline(&colony, &scene),
             [
-                "No stress.".to_owned(),
-                "2 shrimp died in the last two days. Water suits the shrimp.".into()
+                "Recent shrimp deaths.".to_owned(),
+                "2 shrimp died in the last two days.".into()
             ]
         );
         scene.stress = vec![Stress::Ammonia, Stress::LowOxygen];

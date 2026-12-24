@@ -15,7 +15,7 @@ export function carePanel({ catalog, act, side }) {
   const amount = h('label', { class: 'field' }, caption, value, range);
   const source = picker('Source water', (index) => {
     form.source = view.sources[index].id;
-    act({ do: 'source', id: form.source });
+    act({ do: 'source', side: side(), id: form.source });
   });
   const enabled = toggle('Air pump on', () => {});
   const form = { source: '' };
@@ -128,8 +128,8 @@ export function carePanel({ catalog, act, side }) {
     if (shownSide !== next.side || !paired) editing = null;
     shownSide = next.side;
     view = next;
-    if (editing === null) form.source = view.source;
     if (editing !== null && editing >= view.panel.length) editing = null;
+    if (editing === null) form.source = view.source;
     for (const part of [name, plan, ruleBox]) reveal(part, paired);
     if (document.activeElement !== rename) rename.value = view.sides[view.side].name;
     draw();
@@ -167,5 +167,5 @@ export function carePanel({ catalog, act, side }) {
     reveal(noRules, !view.panel.length);
   };
   pick(0);
-  return { el, update };
+  return { el, update, reset: () => { editing = null; } };
 }
