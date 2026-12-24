@@ -413,9 +413,9 @@ const journeys = {
     await page.until("$('#time').textContent > '07:00:01'", 'time to run after Start');
     assert.equal(await page.get('nameOf(document.activeElement)'), 'Play in real time');
     // End everyone's meal, which can last longer than a slow renderer has.
-    const places = JSON.stringify(
-      await page.run('return T.tank.herd.all.map((s) => ((s.t = 0), s.pos.x));'),
-    );
+    const starts = await page.run('return T.tank.herd.all.map((s) => ((s.t = 0), s.pos.x));');
+    assert.equal(starts.length, 10);
+    const places = JSON.stringify(starts);
     await page.until(
       `T.view.running && T.tank.herd.all.some((s, i) => Math.abs(s.pos.x - ${places}[i]) > 0.02)`,
       'shrimp to move while time runs',
@@ -433,7 +433,9 @@ const journeys = {
     await page.until('!T.view.running && !T.asked', 'the page to rest while paused');
     const new_ = await page.snapshot();
     assert(new_.plants.stems > 0 && new_.plants.crypts > 0 && new_.plants.tufts > 0, 'plants are drawn');
-    assert.equal(shrimpIn(new_), 10);
+    // At these speeds days have gone by, and some may have died.
+    const living = () => page.get('T.view.scene.shrimp.adults + T.view.scene.shrimp.sub_adults + T.view.scene.shrimp.juveniles');
+    assert.equal(shrimpIn(new_), await living());
     assert((await page.colours()) > 60, 'the tank is not blank');
     await page.shot('desktop-tank');
 
@@ -458,7 +460,8 @@ const journeys = {
     await page.step('Skip 1 hour ahead', 1);
     assert.equal(await page.get('T.view.queued.length'), 0);
     const cared = await page.snapshot();
-    assert.equal(shrimpIn(cared), 15);
+    assert.equal(shrimpIn(cared), await living());
+    assert(shrimpIn(cared) > shrimpIn(new_), 'the new shrimp are drawn');
     assert(cared.food > 0, 'the food is drawn');
     assert.equal(await page.get('T.tank.water.pour'), 1, 'the water change is drawn while paused');
     await page.step('Skip 1 day ahead', 24);
