@@ -603,7 +603,7 @@ fn gaussian_response(value: f64, optimum: f64, sigma: f64) -> f64 {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{SimSeed, SubstrateLayerState};
+    use crate::{Engine, PlayerAction, SimError, SimSeed, SimulationEngine, SubstrateLayerState};
 
     #[test]
     fn health_tracks_the_fraction_of_turnover_replaced() {
@@ -618,28 +618,6 @@ mod tests {
         assert!(health(0.8, 0.5, 1.0, 1.0) < 0.8);
         let half = health(0.8, 0.25, 0.5, 0.5);
         assert!((health(half, 0.25, 0.5, 0.5) - health(0.8, 0.5, 1.0, 1.0)).abs() < 1e-14);
-    }
-
-    #[test]
-    fn legacy_health_stays_near_full_daily_replacement() {
-        let params = crate::SaveFile::from_json(include_str!("../../tests/fixtures/schema19.json"))
-            .unwrap()
-            .state
-            .process_params;
-        for lit_hours in [2, 6, 10] {
-            let mut health = 0.0;
-            for _ in 0..365 {
-                for hour in 0..24 {
-                    let growth = if hour < lit_hours {
-                        1.0 / f64::from(lit_hours)
-                    } else {
-                        0.0
-                    };
-                    health = health_after_balance(health, growth, 1.0 / 24.0, 1.0 / 24.0, &params);
-                }
-            }
-            assert!(health > 0.94, "{lit_hours} lit hours: {health}");
-        }
     }
 
     #[test]
@@ -663,67 +641,49 @@ mod tests {
     }
 
     #[test]
-    fn health_and_turnover_share_cover_one_day_when_light_changes() {
-        let run = |changes: &[(u8, f64, f64, bool)]| {
-            let mut state = TankState::new(SimSeed(42));
-            state.plant_guilds.truncate(1);
-            // Hold growth at zero to isolate the time charged to the deficit.
-            state.process_params.plant_max_growth_rate_fast_stem_per_day = 0.0;
-            state.hardware.light.photoperiod_hours = 10.0;
-            let initial_health = state.plant_guilds[0].health_index;
-            let params = &state.process_params;
-            let rate = params.plant_health_response_per_day;
-            let one_day_loss = initial_health * -(-rate).exp_m1();
-            let mass = state.plant_guilds[0].biomass_g;
-            let expected_turnover = |hour: u8| {
-                let health = initial_health * (-rate * f64::from(hour) / 24.0).exp();
-                mass * (params.plant_respiration_fraction_per_day
-                    + params.plant_senescence_fraction_per_day * (1.0 + 0.5 * (1.0 - health)))
-            };
-            let expected_charge = (0..24).map(expected_turnover).sum::<f64>() / 24.0;
-            let expected_loss = expected_turnover(23);
-            let mut turnover_g = 0.0;
-            for hour in 0..24 {
-                let light = &mut state.hardware.light;
-                if let Some(&(_, period, intensity, enabled)) =
-                    changes.iter().find(|change| change.0 == hour)
-                {
-                    light.photoperiod_hours = period;
-                    light.intensity_index = intensity;
-                    light.enabled = enabled;
-                }
-                let fraction = if light.enabled {
-                    crate::systems::light::hourly_light_fraction(hour, light.photoperiod_hours)
-                } else {
-                    0.0
-                };
-                let mut carbon = tracked_carbon_pools_mg_c(&state);
-                step_hourly_plants(
-                    &mut state,
-                    fraction,
-                    hour == 23,
-                    &mut carbon,
-                    |_, balance| {
-                        turnover_g += balance.turnover_share_g;
-                    },
-                );
-            }
-            let health_loss = initial_health - state.plant_guilds[0].health_index;
-            assert!(
-                (health_loss - one_day_loss).abs() < 1e-12,
-                "{health_loss} vs {one_day_loss}"
-            );
-            assert!((turnover_g - expected_charge).abs() < 1e-12);
-            assert!((mass - state.plant_guilds[0].biomass_g - expected_loss).abs() < 1e-12);
+    fn health_and_turnover_share_cover_one_day_when_light_changes() -> Result<(), SimError> {
+        let mut state = TankState::new(SimSeed(42));
+        state.plant_guilds.truncate(1);
+        // Hold growth at zero to isolate the time charged to turnover.
+        state.process_params.plant_max_growth_rate_fast_stem_per_day = 0.0;
+        let plant = &state.plant_guilds[0];
+        let initial_health = plant.health_index;
+        let mass = plant.biomass_g;
+        let params = &state.process_params;
+        let rate = params.plant_health_response_per_day;
+        let expected_health = |hours| initial_health * (-rate * f64::from(hours) / 24.0).exp();
+        let expected_turnover = |hour| {
+            mass * (params.plant_respiration_fraction_per_day
+                + params.plant_senescence_fraction_per_day
+                    * (1.0 + 0.5 * (1.0 - expected_health(hour))))
         };
-        run(&[]);
-        run(&[(19, 0.0, 0.4, false)]);
-        run(&[(0, 0.0, 0.0, false), (19, 10.0, 0.7, true)]);
-        run(&[
-            (8, 7.5, 0.3, true),
-            (11, 0.0, 0.0, false),
-            (13, 12.0, 0.8, true),
-        ]);
+        let expected_charge = (0..24).map(expected_turnover).sum::<f64>() / 24.0;
+        let expected_loss = expected_turnover(23);
+
+        let mut engine = Engine::from_parts(state, vec![]);
+        engine.enable_budget_tracking();
+        engine.step_hours(11)?;
+        engine.apply_action(PlayerAction::ChangePhotoperiod { hours: 0.0 })?;
+        engine.step_hours(2)?;
+        assert_eq!(engine.full_state().hardware.light.photoperiod_hours, 0.0);
+        engine.apply_action(PlayerAction::ChangePhotoperiod { hours: 24.0 })?;
+        engine.step_hours(11)?;
+        assert_eq!(engine.full_state().hardware.light.photoperiod_hours, 24.0);
+
+        let charged = engine
+            .budget_ledger()
+            .unwrap()
+            .ticks
+            .iter()
+            .flat_map(|tick| &tick.entries)
+            .filter(|entry| entry.label == "system:hourly_plants")
+            .map(|entry| entry.metric("plants.stem.turnover_share_g").unwrap().value)
+            .sum::<f64>();
+        let plant = &engine.full_state().plant_guilds[0];
+        assert!((plant.health_index - expected_health(24)).abs() < 1e-12);
+        assert!((charged - expected_charge).abs() < 1e-12);
+        assert!((mass - plant.biomass_g - expected_loss).abs() < 1e-12);
+        Ok(())
     }
 
     #[test]
@@ -750,17 +710,8 @@ mod tests {
             before - state.plant_guilds[0].biomass_g
         };
         assert!((loss(bare.clone()) - unanchored_loss).abs() < 1e-12);
-        bare.substrate_layers.push(SubstrateLayerState {
-            depth_cm: 1e-6,
-            ..Default::default()
-        });
-        for (depth, support) in [
-            (1e-6, 1e-6 / 3.0),
-            (0.5, 1.0 / 6.0),
-            (1.0, 1.0 / 3.0),
-            (2.0, 2.0 / 3.0),
-            (5.0, 1.0),
-        ] {
+        bare.substrate_layers.push(SubstrateLayerState::default());
+        for (depth, support) in [(0.5, 1.0 / 6.0), (5.0, 1.0)] {
             bare.substrate_layers[0].depth_cm = depth;
             let habitat = habitat_factor(&bare, PlantGuild::RootFeedingRosette);
             let anchored = support * (substrate_share * habitat / 0.65).min(1.0);

@@ -1,9 +1,9 @@
 use std::collections::BTreeMap;
 use tank_core::systems::chemistry::solve_carbonate_equilibrium;
 use tank_core::{
-    compute_habitat_registry, Engine, HabitatKind, MicrobeState, PlayerAction, ProcessParams,
-    SaveFile, SimError, SimSeed, SimulationEngine, SourceWaterProfile, TankState, APP_VERSION,
-    SCHEMA_VERSION,
+    compute_habitat_registry, Engine, HabitatKind, MicrobeState, PlantGuild, PlayerAction,
+    ProcessParams, SaveFile, SimError, SimSeed, SimulationEngine, SourceWaterProfile, TankState,
+    APP_VERSION, SCHEMA_VERSION,
 };
 
 // Loader fixtures can contain data the public exporter refuses to write.
@@ -1048,7 +1048,7 @@ fn cycling_fixture_pair_loads() -> Result<(), SimError> {
 #[test]
 fn resume_schema_19_with_pending_aeration() -> Result<(), SimError> {
     let original = include_str!("fixtures/schema19.json");
-    let stored: serde_json::Value = serde_json::from_str(original).unwrap();
+    let mut stored: serde_json::Value = serde_json::from_str(original).unwrap();
     let migrated = SaveFile::from_json(original)?;
     assert_eq!(
         serde_json::to_value(&migrated.state.event_log).unwrap(),
@@ -1114,7 +1114,22 @@ fn resume_schema_19_with_pending_aeration() -> Result<(), SimError> {
         "migrated schema 19 substrate layers must default to zero exchangeable NH4+"
     );
 
-    let mut engine = SaveFile::load_engine_json(include_str!("fixtures/schema19.json"))?;
+    for guild in stored["state"]["plant_guilds"].as_array_mut().unwrap() {
+        guild["health_index"] = 0.0.into();
+    }
+    let mut engine = SaveFile::load_engine_value(stored)?;
+    let plants = |engine: &Engine| -> Vec<_> {
+        let guilds = &engine.full_state().plant_guilds;
+        guilds.iter().map(|p| (p.guild, p.health_index)).collect()
+    };
+    let loaded = plants(&engine);
+    assert_eq!(
+        loaded,
+        [
+            (PlantGuild::FastStem, 0.0),
+            (PlantGuild::RootFeedingRosette, 0.0)
+        ]
+    );
     assert_eq!(engine.full_state().environment.hour_of_day, 13);
     assert_eq!(
         engine.queued_actions(),
@@ -1129,6 +1144,13 @@ fn resume_schema_19_with_pending_aeration() -> Result<(), SimError> {
     assert!(state.hardware.aeration.enabled);
     assert_eq!(state.hardware.aeration.intensity, 0.75);
     assert!(engine.queued_actions().is_empty());
+    engine.step_hours(23)?;
+    let recovered = plants(&engine);
+    assert_eq!(recovered.len(), loaded.len());
+    for ((guild, health), (before, _)) in recovered.into_iter().zip(loaded) {
+        assert_eq!(guild, before);
+        assert!(health > 0.0, "{guild:?} did not recover");
+    }
     Ok(())
 }
 

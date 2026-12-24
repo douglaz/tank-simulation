@@ -1,10 +1,16 @@
 use std::error::Error;
 
-use tank_core::{PlayerAction, SaveFile, SimSeed, SimulationEngine};
+use tank_core::PlantGuild::{FastStem, RootFeedingRosette};
+use tank_core::{PlantGuild, PlayerAction, SaveFile, SimSeed, SimulationEngine};
 use tank_harness::HarnessRun;
-use tank_scenarios::{default_scenario_ids, startup_defaults_for_scenario};
+use tank_scenarios::startup_defaults_for_scenario;
 
 const SEEDS: [u64; 3] = [42, 7, 1001];
+const STARTING_TANKS: [(&str, &[PlantGuild]); 3] = [
+    ("nano_cycle", &[FastStem]),
+    ("medium_planted", &[FastStem, RootFeedingRosette]),
+    ("warm_room", &[FastStem]),
+];
 
 #[derive(Clone, Copy, Debug)]
 enum Care {
@@ -16,6 +22,7 @@ enum Care {
 }
 
 struct Outcome {
+    guild: PlantGuild,
     initial_health: f64,
     initial_mass: f64,
     min_health: f64,
@@ -54,6 +61,11 @@ fn measure(
             params.insert("plant_health_recovery_per_day".into(), 0.03.into());
             params.insert("plant_health_decline_per_day".into(), 0.08.into());
             *run.engine_mut() = SaveFile::load_engine_value(save)?;
+            let loaded = run.engine().full_state();
+            assert_eq!(loaded.process_params.plant_health_response_per_day, 0.03);
+            for plant in &loaded.plant_guilds {
+                assert_eq!(plant.health_index, f64::from(health));
+            }
         }
         Care::Routine | Care::Unattended => {}
     }
@@ -64,6 +76,7 @@ fn measure(
         .plant_guilds
         .iter()
         .map(|guild| Outcome {
+            guild: guild.guild,
             initial_health: guild.health_index,
             initial_mass: guild.biomass_g,
             min_health: guild.health_index,
@@ -90,6 +103,13 @@ fn measure(
         for hour in 1..=24 {
             run.step_hours(1)?;
             let guilds = &run.engine().full_state().plant_guilds;
+            assert!(
+                guilds
+                    .iter()
+                    .map(|plant| plant.guild)
+                    .eq(outcomes.iter().map(|row| row.guild)),
+                "{scenario} {care:?} seed {seed}: plant guilds changed on day {day}, hour {hour}"
+            );
             peak_crowding = peak_crowding
                 .max(guilds.iter().map(|guild| guild.biomass_g).sum::<f64>() / capacity);
             for (guild, outcome) in guilds.iter().zip(&mut outcomes) {
@@ -106,10 +126,10 @@ fn measure(
             }
         }
     }
-    for (guild, row) in run.engine().full_state().plant_guilds.iter().zip(&outcomes) {
+    for row in &outcomes {
         eprintln!(
             "M16 | {scenario} | {source} | {care:?} | {seed} | {:?} | {days} |              {:.4} | {:.4} | {:.4} | {:.4} | {:.4} | {:.4} | {:.4} | {:.6}",
-            guild.guild, row.min_health, row.min_health_from_day_60, row.final_health,
+            row.guild, row.min_health, row.min_health_from_day_60, row.final_health,
             row.initial_mass, row.mass_day_90, row.final_mass, peak_crowding,
             (row.final_mass / row.initial_mass).ln() / f64::from(days),
         );
@@ -124,7 +144,7 @@ fn measure(
 fn starting_plants_survive_documented_care_and_startup() -> Result<(), Box<dyn Error>> {
     let mut failures = Vec::new();
     for seed in SEEDS {
-        for &scenario in default_scenario_ids() {
+        for (scenario, expected_guilds) in STARTING_TANKS {
             let unattended_days = if scenario == "nano_cycle" { 14 } else { 60 };
             let mut cases = vec![
                 (None, Care::Routine, 180),
@@ -138,10 +158,14 @@ fn starting_plants_survive_documented_care_and_startup() -> Result<(), Box<dyn E
                 );
             }
             for (water, care, days) in cases {
-                for (guild, row) in measure(seed, scenario, water, care, days)?
-                    .iter()
-                    .enumerate()
-                {
+                let rows = measure(seed, scenario, water, care, days)?;
+                assert_eq!(
+                    rows.len(),
+                    expected_guilds.len(),
+                    "{scenario} {care:?} seed {seed}"
+                );
+                for (row, &guild) in rows.iter().zip(expected_guilds) {
+                    assert_eq!(row.guild, guild, "{scenario} {care:?} seed {seed}");
                     let failed = match (water, care) {
                         (Some("ro_like"), _) => false,
                         (Some(_), _) => {
@@ -168,7 +192,7 @@ fn starting_plants_survive_documented_care_and_startup() -> Result<(), Box<dyn E
                     };
                     if failed {
                         failures.push(format!(
-                            "{scenario} {water:?} {care:?} seed {seed}, guild {guild}"
+                            "{scenario} {water:?} {care:?} seed {seed}, guild {guild:?}"
                         ));
                     }
                 }
@@ -183,9 +207,9 @@ fn starting_plants_survive_documented_care_and_startup() -> Result<(), Box<dyn E
 fn plant_health_and_mass_decline_without_resources_or_in_heat() -> Result<(), Box<dyn Error>> {
     let mut failures = Vec::new();
     for seed in SEEDS {
-        let cases = default_scenario_ids()
+        let cases = STARTING_TANKS
             .iter()
-            .map(|&scenario| (scenario, None, Care::Dark, 30))
+            .map(|&(scenario, _)| (scenario, None, Care::Dark, 30))
             .chain([
                 ("nano_cycle", Some("ro_like"), Care::Unattended, 90),
                 ("medium_planted", None, Care::Hot, 30),
