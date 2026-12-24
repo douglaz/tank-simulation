@@ -304,7 +304,7 @@ select {
   z-index: -1;
   inset: -4rem -2.6rem -1.4rem -4rem;
   border-radius: 2rem;
-  background: rgba(8, 10, 10, 0.82);
+  background: rgba(8, 10, 10, 0.85);
   filter: blur(1.7rem);
 }
 #vitals::before {
@@ -1271,7 +1271,7 @@ summary::after {
     font-size: 0.75rem;
   }
   #bottom {
-    grid-template: 'near near near' 'steps toast toast' 'run dock aside' / auto 1fr auto;
+    grid-template: 'toast toast toast' 'steps near near' 'run dock aside' / auto 1fr auto;
     gap: 0.5rem;
     padding: 0 0.75rem 0.6rem;
   }
@@ -1318,7 +1318,7 @@ summary::after {
 /* Small phones held sideways, or large text: the care buttons take the width. */
 @media (max-height: 32.5em) and (min-width: 37.51em) and (max-width: 50em) {
   #bottom {
-    grid-template: 'near near' 'steps toast' 'steps aside' 'run dock' / auto 1fr;
+    grid-template: 'toast toast' 'steps near' 'steps aside' 'run dock' / auto 1fr;
   }
   #dock {
     justify-self: end;

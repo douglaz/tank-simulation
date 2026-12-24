@@ -61,6 +61,22 @@ export class Ground {
     return max(this.soil(x, z), this.tops[this.cell(x, z)]);
   }
 
+  // Whether nothing solid stands between an animal at `p` and an eye at `eye`.
+  // The branch it stands on and single twigs do not count.
+  sees(p, eye) {
+    const { w, d } = this.box;
+    const way = eye.clone().sub(p);
+    const length = way.length();
+    let twigs = 0;
+    for (let at = 0.15; at < length; at += 0.04) {
+      const [x, y, z] = ['x', 'y', 'z'].map((axis) => p[axis] + (way[axis] * at) / length);
+      if (abs(x) > w / 2 || abs(z) > d / 2) return true;
+      if (this.floor(x, z) > y - 0.03) return false;
+      if (at > 0.3 && this.inWood(x, y, z) && ++twigs > 1) return false;
+    }
+    return true;
+  }
+
   onStone(x, z) {
     return this.tops[this.cell(x, z)] > this.soil(x, z) + 0.02;
   }

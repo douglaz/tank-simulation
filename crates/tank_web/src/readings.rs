@@ -462,11 +462,12 @@ pub(crate) fn headline(tank: &Tank, scene: &Scene) -> [String; 2] {
             ]
         };
     }
-    if scene.recent_deaths > 0 {
-        let count = scene.recent_deaths;
+    let deaths = scene.recent_deaths;
+    // A few deaths are ordinary in a large colony.
+    if deaths > 0 && deaths.saturating_mul(10) >= living {
         return [
             "Shrimp are dying.".into(),
-            format!("{count} died in the last two days."),
+            format!("{deaths} died in the last two days."),
         ];
     }
     if scene.plants.iter().any(|plant| plant.health < 0.4) {
@@ -485,12 +486,15 @@ pub(crate) fn headline(tank: &Tank, scene: &Scene) -> [String; 2] {
         })
         .map(|row| row.label)
         .collect();
-    let title = if outside.is_empty() {
+    let title = if outside.is_empty() && deaths == 0 {
         "All good."
     } else {
         "No stress."
     };
     let mut detail = Vec::new();
+    if deaths > 0 {
+        detail.push(format!("{deaths} shrimp died in the last two days."));
+    }
     if living == 0 {
         detail.push("No shrimp yet.".into());
     } else if view.berried_females_count > 0 {
@@ -692,6 +696,16 @@ mod tests {
         assert_eq!(headline(&tank, &scene)[0], "All good.");
         scene.recent_deaths = 2;
         assert_eq!(headline(&tank, &scene)[0], "Shrimp are dying.");
+        let mut options = tank_scenarios::startup_defaults_for_scenario("medium_planted").unwrap();
+        options.initial_adult_shrimp_count = Some(30);
+        let colony = Tank::start("medium_planted", SimSeed(7), options).unwrap();
+        assert_eq!(
+            headline(&colony, &scene),
+            [
+                "No stress.".to_owned(),
+                "2 shrimp died in the last two days. Water suits the shrimp.".into()
+            ]
+        );
         scene.stress = vec![Stress::Ammonia, Stress::LowOxygen];
         assert_eq!(
             headline(&tank, &scene),

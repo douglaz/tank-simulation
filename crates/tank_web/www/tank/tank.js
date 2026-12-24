@@ -38,6 +38,13 @@ const FAST_MS = 18;
 // Milliseconds a frame may spend on placing leaves.
 const GROW_MS = 3;
 const FIELD = 26;
+// How far a close-up stands from its shrimp, and where it looks from when something
+// is in the way: turned aside, then higher.
+const UP = new V3(0, 1, 0);
+const NEAR = 1.75;
+const WAYS = [0.17, 0.4, 0.65, 0.95]
+  .flatMap((up) => [0, 0.4, -0.4, 0.8, -0.8].map((turn) => ({ up, turn })))
+  .sort((a, b) => a.up + abs(a.turn) - b.up - abs(b.turn));
 
 const srgb = (rgb) => new THREE.Color().setRGB(...rgb.map((x) => x / 255), THREE.SRGBColorSpace);
 
@@ -79,7 +86,7 @@ export class TankView {
     this.now = { day: 1, murk: 0, algae: 0, flow: 0, air: 0, grow: 0 };
     this.view = { yaw: 0, pitch: 0.05, pan: 0, zoom: 1, near: 0 };
     this.aim = { yaw: 0, pitch: 0.05, pan: 0, zoom: 1 };
-    this.eye = { on: null, p: new V3(), side: new V3(0, 0, 1), lift: 0 };
+    this.eye = { on: null, p: new V3(), side: new V3(0, 0.3, 1), way: null };
     this.insets = { top: 0, bottom: 0, right: 0 };
     [this.width, this.height, this.ratio, this.mostRatio] = [1, 1, 1, 1];
     [this.ticks, this.slow, this.pace] = [0, 0, 0];
@@ -277,8 +284,11 @@ export class TankView {
     this.grown = null;
     this.growing = null;
     this.herd.enter(box, ground, wood.perches);
+    // How badly an animal at `p` is hidden from the front: by leaves, or worse by something solid.
     this.herd.covered = (p) =>
-      this.planting.hides(p) || [0.2, 0.4, 0.6].some((z) => ground.floor(p.x, p.z + z) > p.y + 0.08);
+      ground.sees(p, p.clone().add(new V3(0, 0.4, 1).multiplyScalar(NEAR)))
+        ? Number(this.planting.hides(p))
+        : 3;
     this.follow(false);
     if (this.state) {
       this.plant(true);
@@ -376,6 +386,7 @@ export class TankView {
   follow(who) {
     const target = who === true ? this.herd.showpiece() : who || null;
     this.eye.on = target;
+    this.eye.way = null;
     this.herd.star = target;
     if (target && this.view.near < 0.05) this.eye.p.copy(target.pos);
     if (target) this.aim.pitch = 0.05;
@@ -420,11 +431,11 @@ export class TankView {
     const target = new V3(view.pan, y, 0);
     if (view.near > 0.001) {
       const near = smooth(0, 1, view.near);
-      const far = (width < 700 && this.wide === false ? 2.6 : 1.75) / clamp(view.zoom, 0.8, 2);
+      const far = (width < 700 && this.wide === false ? 2.6 : NEAR) / clamp(view.zoom, 0.8, 2);
       const beside = eye.p
         .clone()
         .addScaledVector(eye.side, far)
-        .add(new V3(0, 0.3 + view.pitch, 0));
+        .add(new V3(0, view.pitch, 0));
       beside.x = clamp(beside.x, 0.2 - box.w / 2, box.w / 2 - 0.2);
       at.lerp(beside, near);
       at.y = min(at.y, mix(at.y, box.fill - 0.08, near));
@@ -434,6 +445,23 @@ export class TankView {
     camera.lookAt(target);
     camera.setViewOffset(width, height, insets.right / 2, (insets.bottom - insets.top) / 2, width, height);
     camera.updateMatrixWorld();
+  }
+
+  // From where to look at a shrimp: level with its side unless something hides it.
+  wayTo(s, at) {
+    const { eye, view, ground } = this;
+    const side = new V3(-s.dir.z, 0, s.dir.x);
+    if (side.z < 0) side.negate();
+    side.z = max(side.z, 0.75);
+    side.x += sin(view.yaw) * 1.4;
+    side.normalize();
+    const from = ({ up, turn }) => side.clone().applyAxisAngle(UP, turn).setY(up);
+    const clear = (way) => ground.sees(at, at.clone().addScaledVector(from(way), NEAR));
+    // Keep a way that still works, so that the view does not jump about.
+    if (!eye.way || !clear(eye.way)) eye.way = WAYS.find(clear) ?? WAYS.at(-1);
+    // Look down onto the bed, over the lawn, but level with a branch.
+    const low = s.pos.y < ground.soil(s.pos.x, s.pos.z) + 0.1 ? 0.2 : 0;
+    return from({ ...eye.way, up: max(eye.way.up, 0.17 + low) });
   }
 
   // --- each frame -----------------------------------------------------------
@@ -482,18 +510,13 @@ export class TankView {
     }
     if (eye.on) {
       const s = eye.on;
-      const side = new V3(-s.dir.z, 0, s.dir.x);
-      if (side.z < 0) side.negate();
-      side.z = max(side.z, 0.75);
-      side.x += sin(view.yaw) * 1.4;
       const at = s.pos.clone().add(new V3(0, 0.18 * s.size, 0));
-      if (at.distanceTo(eye.p) > 0.004) moving = true;
       const quick = this.alive ? min(1, dt * 3) : 1;
-      eye.side.lerp(side.normalize(), quick * 0.5).normalize();
+      const way = this.wayTo(s, at);
+      if (view.near < 0.05) eye.side.copy(way);
+      if (at.distanceTo(eye.p) + way.distanceTo(eye.side) > 0.004) moving = true;
+      eye.side.lerp(way, quick * 0.5);
       eye.p.lerp(at, quick);
-      // Look down onto the bed, over the lawn, but level with a branch.
-      const low = s.pos.y < this.ground.soil(s.pos.x, s.pos.z) + 0.1 ? 0.35 : 0;
-      eye.lift += (low - eye.lift) * quick * 0.5;
     }
     // Before drawing: a new size clears the canvas.
     this.adapt(dt * 1000);
