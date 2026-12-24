@@ -75,7 +75,9 @@ returns to it unchanged.
   Escape goes back.
 - The clock's bar shows the hours of light, and the line below it says how the
   tank is doing: what stresses the shrimp, deaths in the last two days, failing
-  plants, eggs, or readings outside their usual range.
+  plants, eggs, or readings outside their usual range. When pH alone is high
+  in a planted tank and does the shrimp no harm, it says that this is normal
+  ([why](REALISM_M19.md#midday-ph)).
 - The top readings show temperature, pH, total ammonia nitrogen and oxygen on
   scales with the good range marked. Tap one for all readings. The good ranges
   are those of the tank's species, also when a comparison holds two.

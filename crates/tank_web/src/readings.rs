@@ -490,6 +490,35 @@ pub(crate) fn vitals(tank: &Tank, scene: &Scene) -> Value {
         .collect()
 }
 
+/// Plants that cover less of the bed than this do not explain a high pH.
+const PLANTED: f32 = 0.05;
+
+/// The water readings to check, and whether pH is high only because of the plants.
+/// Lit plants without added CO₂ hold pH up at a normal KH. Shrimp bear it unless
+/// the model counts it as stress, so pH is then left out of the list.
+fn outside(tank: &Tank, scene: &Scene) -> (Vec<&'static str>, bool) {
+    let view = tank.snapshot();
+    let outside: Vec<&str> = WATER
+        .iter()
+        .filter(|row| {
+            let value = (row.value)(view);
+            row.band.zip(value).is_some_and(|((band, causes), value)| {
+                grade(value, &band(tank.state(), view), causes, &scene.stress) != "ok"
+            })
+        })
+        .map(|row| row.label)
+        .collect();
+    let plants_raise_ph = outside == [PH.label]
+        && !scene.stress.contains(&Stress::Water)
+        && view.ph > ph(tank.state(), view).good[1]
+        && scene.has_day
+        && scene.plants.iter().map(|plant| plant.size).sum::<f32>() >= PLANTED;
+    if plants_raise_ph {
+        return (Vec::new(), true);
+    }
+    (outside, false)
+}
+
 /// The state of the tank in a few words, then what stands out.
 pub(crate) fn headline(tank: &Tank, scene: &Scene) -> [String; 2] {
     let view = tank.snapshot();
@@ -521,20 +550,13 @@ pub(crate) fn headline(tank: &Tank, scene: &Scene) -> [String; 2] {
     if scene.plants.iter().any(|plant| plant.health < 0.4) {
         return ["Plants are failing.".into(), "Plant health is low.".into()];
     }
-    let outside: Vec<&str> = WATER
-        .iter()
-        .filter(|row| {
-            let value = (row.value)(view);
-            row.band.zip(value).is_some_and(|((band, causes), value)| {
-                grade(value, &band(tank.state(), view), causes, &scene.stress) != "ok"
-            })
-        })
-        .map(|row| row.label)
-        .collect();
+    let (outside, plants_raise_ph) = outside(tank, scene);
     let title = if !outside.is_empty() {
         "Check water readings."
     } else if deaths > 0 {
         "Recent shrimp deaths."
+    } else if plants_raise_ph {
+        "Plants are raising the pH."
     } else {
         "Water readings in range."
     };
@@ -553,6 +575,9 @@ pub(crate) fn headline(tank: &Tank, scene: &Scene) -> [String; 2] {
     }
     if !outside.is_empty() {
         detail.push(format!("Outside the usual range: {}.", list(outside)));
+    }
+    if plants_raise_ph {
+        detail.push("This is normal by day, and pH falls at night. No action is needed.".into());
     }
     [title.into(), detail.join(" ")]
 }
@@ -777,5 +802,21 @@ mod tests {
                 "Stress from free ammonia and low oxygen.".into()
             ]
         );
+    }
+
+    #[test]
+    fn a_planted_tank_is_not_asked_to_mend_its_midday_ph() {
+        let mut tank = tank("medium_planted");
+        while tank.snapshot().ph < 8.7 {
+            tank.step_hour().unwrap();
+        }
+        let mut scene = Scene::new(&tank);
+        let [title, detail] = headline(&tank, &scene);
+        assert_eq!(title, "Plants are raising the pH.");
+        assert!(detail.contains("No action is needed."), "{detail}");
+        let plants = std::mem::take(&mut scene.plants);
+        assert_eq!(headline(&tank, &scene)[0], "Check water readings.");
+        (scene.plants, scene.has_day) = (plants, false);
+        assert_eq!(headline(&tank, &scene)[0], "Check water readings.");
     }
 }

@@ -222,7 +222,8 @@ remains nearly constant. The spent-soil Medium Planted run reached about
 That mechanism can account for simulated pH near 8.8. The literature
 supports the direction and magnitude in pH-drift assays. There is no
 metered aquarium trace that confirms this exact peak for this setup.
-[Underwater photosynthesis and pH drift][ph-drift].
+[Underwater photosynthesis and pH drift][ph-drift]. M19 measured each flow
+behind the peak and kept it: see [Midday pH](REALISM_M19.md#midday-ph).
 
 [bee-paper]: https://www.mapress.com/zootaxa/2014/f/z03889p184f.pdf
 [bee-care]: https://www.garnelio.com/blogs/blog/garnelenhaltung-bienengarnelen-und-tigergarnelen
