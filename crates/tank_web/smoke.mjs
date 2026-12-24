@@ -335,7 +335,10 @@ const journeys = {
     await page.tap('Start');
     await page.until('T.view.hour >= 2', 'time to run after Start');
     assert.equal(await page.get('document.activeElement.id'), 'play');
-    const places = JSON.stringify(await page.get('T.tank.herd.all.map((s) => s.pos.x)'));
+    // End everyone's meal, which can last longer than a slow renderer has.
+    const places = JSON.stringify(
+      await page.run('return T.tank.herd.all.map((s) => ((s.t = 0), s.pos.x));'),
+    );
     await page.until(
       `T.view.running && T.tank.herd.all.some((s, i) => Math.abs(s.pos.x - ${places}[i]) > 0.02)`,
       'shrimp to move while time runs',
