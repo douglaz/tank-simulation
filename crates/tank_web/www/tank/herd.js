@@ -253,11 +253,12 @@ export class Herd {
     return null;
   }
 
-  // The shrimp being watched picks places in the open.
+  // Grown shrimp look for a place in the open, and the one being watched insists on it.
   findSpot(me, near = null) {
-    if (me !== this.star) return this.anySpot(me, near);
+    const watched = me === this.star;
+    if (!watched && (near || me.young)) return this.anySpot(me, near);
     let spot;
-    for (let i = 0; i < 30; i++) {
+    for (let i = 0; i < (watched ? 30 : 6); i++) {
       spot = this.anySpot(me, null);
       if (!spot.afloat && !this.covered(spot.p)) break;
     }

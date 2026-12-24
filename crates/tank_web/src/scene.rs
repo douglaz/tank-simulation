@@ -329,34 +329,13 @@ fn shrimp(view: &TankSnapshot) -> Shrimp {
     }
 }
 
-/// Split `cap` drawn shrimp across stages in proportion to their counts by
-/// largest remainder, giving every present stage at least one when possible.
-pub fn allocate(counts: [u32; 3], cap: u32) -> [u32; 3] {
-    let total: u64 = counts.iter().map(|&count| u64::from(count)).sum();
-    if total <= u64::from(cap) {
-        return counts;
-    }
-    let present = counts.iter().filter(|&&count| count > 0).count() as u32;
-    let mut drawn = counts.map(|count| u32::from(count > 0 && present <= cap));
-    let left = cap - drawn.iter().sum::<u32>();
-    let mut remainders = [0u64; 3];
-    for (index, &count) in counts.iter().enumerate() {
-        let share = u64::from(count) * u64::from(left);
-        let extra = (share / total) as u32;
-        drawn[index] += extra.min(count - drawn[index]);
-        remainders[index] = share % total;
-    }
-    let mut order = [0, 1, 2];
-    order.sort_by_key(|&index| std::cmp::Reverse(remainders[index]));
-    for index in order.into_iter().cycle().take(6) {
-        if drawn.iter().sum::<u32>() >= cap {
-            break;
-        }
-        if drawn[index] < counts[index] {
-            drawn[index] += 1;
-        }
-    }
-    drawn
+/// Split `cap` drawn shrimp across adults, sub-adults and juveniles. The older ones come first,
+/// because a hatchling is a few pixels long; the young keep up to a quarter of the places.
+pub fn allocate([adults, sub_adults, juveniles]: [u32; 3], cap: u32) -> [u32; 3] {
+    let take = |older: u32, younger: u32, room: u32| older.min(room - younger.min(room / 4));
+    let adults = take(adults, sub_adults.saturating_add(juveniles), cap);
+    let sub_adults = take(sub_adults, juveniles, cap - adults);
+    [adults, sub_adults, juveniles.min(cap - adults - sub_adults)]
 }
 
 fn dead(deaths: &[Deaths], hour: u64) -> Vec<Dead> {
@@ -575,11 +554,12 @@ mod tests {
         assert_eq!(allocate([3, 2, 1], 24), [3, 2, 1]);
         assert_eq!(allocate([24, 0, 0], 24), [24, 0, 0]);
         assert_eq!(allocate([25, 0, 0], 24), [24, 0, 0]);
-        // Every present stage keeps at least one, in proportion otherwise.
+        // Every adult of a young colony is drawn, and the young stay in sight among many adults.
+        assert_eq!(allocate([12, 2, 124], 60), [12, 2, 46]);
         assert_eq!(allocate([1000, 0, 1], 24), [23, 0, 1]);
-        assert_eq!(allocate([100, 100, 200], 24), [6, 6, 12]);
-        assert_eq!(allocate([10, 10, 10], 2), [1, 1, 0]);
-        assert_eq!(allocate([u32::MAX, u32::MAX, u32::MAX], 24), [8, 8, 8]);
+        assert_eq!(allocate([100, 100, 200], 24), [18, 5, 1]);
+        assert_eq!(allocate([10, 45, 10], 60), [10, 40, 10]);
+        assert_eq!(allocate([u32::MAX, u32::MAX, u32::MAX], 24), [18, 5, 1]);
 
         let mut view = tank().snapshot().clone();
         (
