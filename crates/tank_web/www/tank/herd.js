@@ -1,21 +1,30 @@
 // Living and dead shrimp: who is drawn, where each one stands, and how it moves.
 import * as THREE from 'three';
 import { V3, TAU, clamp, mix, smooth, rng } from './kit.js';
-import { clutchGeo, eggColor, eggMaterial, shrimpGeo, shrimpMaterial } from './shrimp.js';
-import { VARIETIES } from './species.js';
+import { clutchGeo, eggMaterial, shrimpGeo, shrimpMaterial } from './shrimp.js';
+import { SPECIES, VARIETIES } from './species.js';
 import { Swap } from './swap.js';
 const { sin, cos, PI, abs, min, max, hypot, floor } = Math;
 
 const MOST = 72; // 60 living, 6 dead and a few on their way out
 // Closest that two animals stand, as a share of their lengths together.
 const GAP = 0.5;
-// Body lengths, 1 = 10 cm, and how young each stage looks.
+// How young each stage looks. Adults are as long as their species says; the young, as a share of a grown female.
 const STAGES = {
-  female: { size: [0.28, 0.33], young: 0 },
-  male: { size: [0.22, 0.26], young: 0 },
-  subAdult: { size: [0.15, 0.2], young: 0.35 },
-  juvenile: { size: [0.07, 0.13], young: 0.85 },
+  female: { young: 0 },
+  male: { young: 0 },
+  subAdult: { share: [0.4918, 0.6557], young: 0.35 },
+  juvenile: { share: [0.2295, 0.4262], young: 0.85 },
+  body: { share: [0.6557, 0.918] }, // a dead one that nobody saw alive
 };
+// Body lengths of a stage, 1 = 10 cm.
+const sizes = (sp, stage) => {
+  const { female, [stage]: adult } = SPECIES[sp];
+  const grown = (female[0] + female[1]) / 20;
+  return adult ? adult.map((cm) => cm / 10) : STAGES[stage].share.map((share) => share * grown);
+};
+// A walk is this much faster than that of a cherry shrimp.
+const paceOf = (sp) => Math.sqrt(sizes(sp, 'female')[1] / sizes('neo', 'female')[1]);
 
 const up = new V3(0, 1, 0);
 const heading = (a) => new V3(cos(a), 0, sin(a));
@@ -28,7 +37,7 @@ export class Herd {
     this.dead = [];
     this.graves = [];
     this.skins = skins;
-    this.dress(VARIETIES[2]);
+    this.low = low;
     this.material = shrimpMaterial(skins);
     this.eggs = eggMaterial();
     this.swaps = [];
@@ -36,27 +45,59 @@ export class Herd {
     for (const kind of ['female', 'male']) {
       const attribute = (size) => new THREE.InstancedBufferAttribute(new Float32Array(MOST * size), size);
       const shared = { aAnim: attribute(4), aLook: attribute(4), aFade: attribute(2) };
-      const levels = [low, true, true].map((simple) => shrimpGeo(kind, simple));
-      levels[2] = levels[1];
-      const mesh = this.mesh(levels, shared, this.material);
+      const levels = [];
+      const mesh = this.mesh(levels, this.material);
       mesh.renderOrder = 2;
-      const cast = { mesh, ...shared };
+      const cast = { mesh, levels, shared, ...shared };
       if (kind === 'female') {
-        cast.eggs = this.mesh([clutchGeo(kind)], { aAnim: attribute(4) }, this.eggs);
-        cast.eggAnim = cast.eggs.geometry.attributes.aAnim;
+        cast.eggAnim = attribute(4);
+        cast.clutch = [];
+        cast.eggs = this.mesh(cast.clutch, this.eggs);
       }
       this.casts[kind] = cast;
     }
+    this.dress(VARIETIES[2]);
   }
 
   dress(variety) {
+    const { sp } = variety;
+    const same = sp === this.variety?.sp;
     this.variety = variety;
-    this.skins.paint(variety);
+    this.layers = { female: this.skins.paint(variety, 'female'), male: this.skins.paint(variety, 'male') };
+    this.eggs.color.set(variety.skin.eggs);
+    if (!same) this.embody(sp);
   }
 
-  mesh(levels, shared, material) {
+  // Another species: new shapes in the same instance buffers, and everyone at their new size and place.
+  embody(sp) {
+    for (const [kind, cast] of Object.entries(this.casts)) {
+      const simple = shrimpGeo(sp, kind, true);
+      this.reshape(cast.mesh, cast.levels, [this.low ? simple : shrimpGeo(sp, kind), simple, simple], cast.shared);
+      if (cast.eggs) this.reshape(cast.eggs, cast.clutch, [clutchGeo(sp)], { aAnim: cast.eggAnim });
+    }
+    this.pace = paceOf(sp);
+    for (const s of [...this.all, ...this.dead]) {
+      this.grow(s);
+      s.size = s.fullSize;
+    }
+    for (const s of this.all) {
+      s.spot = this.findSpot(s);
+      this.settle(s);
+    }
+  }
+
+  reshape(mesh, levels, shapes, shared) {
+    for (const g of new Set(levels)) {
+      for (const name in shared) g.deleteAttribute(name);
+      g.dispose();
+    }
+    levels.splice(0, levels.length, ...shapes);
     for (const g of levels) for (const name in shared) g.setAttribute(name, shared[name]);
-    const mesh = new THREE.InstancedMesh(levels[0], material, MOST);
+    mesh.geometry = levels[0];
+  }
+
+  mesh(levels, material) {
+    const mesh = new THREE.InstancedMesh(undefined, material, MOST);
     mesh.boundingSphere = new THREE.Sphere(new V3(), 60);
     mesh.castShadow = material === this.material;
     mesh.count = 0;
@@ -131,11 +172,14 @@ export class Herd {
   }
 
   become(s, stage) {
-    const [low, high] = STAGES[stage].size;
     s.stage = stage;
     s.berried = false; // `sync` gives the eggs to those who carry them now
-    s.fullSize = mix(low, high, s.luck);
     s.young = STAGES[stage].young;
+    this.grow(s);
+  }
+
+  grow(s) {
+    s.fullSize = mix(...sizes(this.variety.sp, s.stage), s.luck);
   }
 
   arrive(stage, still) {
@@ -167,8 +211,9 @@ export class Herd {
 
   lay(from) {
     const { r } = this;
-    const size = from?.size ?? r.r(0.2, 0.28);
-    const s = { size, pos: new V3(), pale: 1, ph: r() * 50, seed: r(), young: from?.young ?? 0 };
+    const luck = from?.luck ?? r();
+    const size = from?.size ?? mix(...sizes(this.variety.sp, 'body'), luck);
+    const s = { size, luck, pos: new V3(), pale: 1, ph: r() * 50, seed: r(), young: from?.young ?? 0 };
     s.stage = from?.stage ?? 'male';
     const dir = heading(r() * TAU);
     const near = from && !from.spot.perch ? from.pos : null;
@@ -319,7 +364,7 @@ export class Herd {
           s.spot = stroll;
           s.u = 0;
           s.mode = 'walk';
-          s.seconds = stroll.p.distanceTo(s.pos) / r.r(0.16, 0.28);
+          s.seconds = stroll.p.distanceTo(s.pos) / (r.r(0.16, 0.28) * this.pace);
         } else {
           this.swimTo(s, this.findSpot(s, pellet));
         }
@@ -357,7 +402,6 @@ export class Herd {
   // Write everyone into the instance buffers.
   pose() {
     const used = { female: 0, male: 0, eggs: 0 };
-    const variety = VARIETIES.indexOf(this.variety);
     const m = new THREE.Matrix4();
     const [x, y, z, at] = [new V3(), new V3(), new V3(), new V3()];
     for (const s of [...this.all, ...this.dead]) {
@@ -377,7 +421,7 @@ export class Herd {
       cast.mesh.setMatrixAt(i, m);
       cast.aAnim.setXYZW(i, s.ph, s.walk ?? 0, s.swim ?? 0, curl);
       const saddle = s.stage === 'female' && !s.lies && !s.berried && s.ripe;
-      cast.aLook.setXYZW(i, variety, saddle ? 1 : 0, s.young, s.seed);
+      cast.aLook.setXYZW(i, this.layers[kind], saddle ? 1 : 0, s.young, s.seed);
       cast.aFade.setXY(i, s.pale * (s.lies ? 1 : 0.62), s.opacity);
       if (s.berried) {
         const j = used.eggs++;
@@ -394,7 +438,6 @@ export class Herd {
     const { eggs, eggAnim } = this.casts.female;
     eggs.count = used.eggs;
     eggs.instanceMatrix.needsUpdate = eggAnim.needsUpdate = true;
-    this.eggs.color.setHex(eggColor(this.variety));
   }
 
   // The animal drawn nearest to a point on the screen, within its own size or a fingertip.
