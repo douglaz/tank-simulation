@@ -216,6 +216,8 @@ pub struct SubstratePreset {
     pub nutrient_charge_mg_p_total: f64,
     #[serde(default)]
     pub exchangeable_ammonia_mg_n_total: f64,
+    #[serde(default)]
+    pub exchange_acidity_meq_per_l: f64,
     pub provenance: Option<Provenance>,
 
     /// Per-parameter provenance metadata keyed by parameter name.
@@ -258,6 +260,10 @@ impl SubstratePreset {
         let fields: &[(&str, f64)] = &[
             ("depth_cm", self.depth_cm),
             (
+                "exchange_acidity_meq_per_l",
+                self.exchange_acidity_meq_per_l,
+            ),
+            (
                 "cation_exchange_capacity_index",
                 self.cation_exchange_capacity_index,
             ),
@@ -298,6 +304,7 @@ impl ParamMetaPreset for SubstratePreset {
     fn lookup_param_value(&self, name: &str) -> Option<f64> {
         match name {
             "depth_cm" => Some(self.depth_cm),
+            "exchange_acidity_meq_per_l" => Some(self.exchange_acidity_meq_per_l),
             "cation_exchange_capacity_index" => Some(self.cation_exchange_capacity_index),
             "detritus_trapping_index" => Some(self.detritus_trapping_index),
             "colonizable_area_factor" => Some(self.colonizable_area_factor),
@@ -1388,6 +1395,9 @@ pub struct ScenarioPreset {
     pub tank_height_cm: f64,
     pub fill_height_cm: f64,
     pub ambient_temp_c: f64,
+    /// Whether active soil still holds its initial acid-form exchange charge.
+    #[serde(default)]
+    pub fresh_exchange_acidity: bool,
     /// Multiplier on the starter inventory of active nitrifiers.
     #[serde(default)]
     pub nitrifier_inoculum_multiplier: Option<f64>,

@@ -212,6 +212,18 @@ fn carbonate_species_for_ph(dic_mol_per_l: f64, ph: f64, ka1: f64, ka2: f64) -> 
     (co2 * 1000.0, hco3 * 1000.0, co3 * 1000.0)
 }
 
+/// Alkalinity on the analytical carbonate branch at the given pH and DIC.
+pub(crate) fn alkalinity_meq_at_ph(water: &WaterState, ph: f64, volume_l: f64) -> f64 {
+    let dic_mol_per_l = water.dissolved_inorganic_carbon_mg_c_total / 12_000.0 / volume_l;
+    let (_, bicarbonate, carbonate) = carbonate_species_for_ph(
+        dic_mol_per_l,
+        ph,
+        10.0_f64.powf(-pka1(water.temperature_c)),
+        10.0_f64.powf(-PKA2),
+    );
+    (bicarbonate + 2.0 * carbonate) * volume_l
+}
+
 /// Return mmol/L at a prescribed pH and carbonate alkalinity (eq/L).
 fn carbonate_species_for_alkalinity_ph(
     alk_eq_per_l: f64,

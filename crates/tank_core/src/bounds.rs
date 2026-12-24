@@ -383,6 +383,23 @@ pub(crate) fn validate_state_bounds(state: &TankState) -> Result<(), SimError> {
                 0.0..=0.0,
             )?;
         }
+        let acidity_bounds = if layer.kind == crate::SubstrateKind::ActivePlanted {
+            MASS_MG
+        } else {
+            0.0..=0.0
+        };
+        for (field, value) in [
+            (
+                "substrate.acidity.remaining_meq",
+                layer.acidity.remaining_meq,
+            ),
+            ("substrate.acidity.calcium_mg", layer.acidity.calcium_mg),
+            ("substrate.acidity.magnesium_mg", layer.acidity.magnesium_mg),
+            ("substrate.acidity.sodium_mg", layer.acidity.sodium_mg),
+            ("substrate.acidity.potassium_mg", layer.acidity.potassium_mg),
+        ] {
+            check_range(field, value, acidity_bounds.clone())?;
+        }
         check_range(
             "substrate.colonizable_area_factor",
             layer.colonizable_area_factor,

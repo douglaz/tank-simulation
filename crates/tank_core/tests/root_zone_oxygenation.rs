@@ -26,6 +26,7 @@ fn make_rol_test_state(seed: SimSeed, rooted_biomass_g: f64) -> TankState {
         nutrient_store_mg_n_total: 100.0,
         nutrient_store_mg_p_total: 20.0,
         exchangeable_ammonia_mg_n_total: 0.0,
+        acidity: Default::default(),
         cation_exchange_capacity_index: 0.5,
         detritus_trapping_index: 0.3,
         low_oxygen_tendency_index: 0.5,

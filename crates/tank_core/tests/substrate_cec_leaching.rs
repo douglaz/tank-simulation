@@ -310,6 +310,7 @@ fn abiotic_substrate_tank(
         nutrient_store_mg_n_total: 0.0,
         nutrient_store_mg_p_total: 0.0,
         exchangeable_ammonia_mg_n_total: exchangeable_nh4_mg_n,
+        acidity: Default::default(),
         cation_exchange_capacity_index: cec,
         colonizable_area_factor: kind.default_colonizable_area_factor(),
         colonizable_area_cm2: footprint * 5.0 * kind.default_colonizable_area_factor(),

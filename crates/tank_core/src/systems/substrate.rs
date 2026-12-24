@@ -1,5 +1,6 @@
 use crate::systems::chemistry::{
-    bicarbonate_mass_upper_bound_mg, resolve_carbonate_state, CARBONATE_PH_MAX,
+    alkalinity_meq_at_ph, bicarbonate_mass_upper_bound_mg, resolve_carbonate_state,
+    CARBONATE_PH_MAX,
 };
 use crate::systems::microfauna::{
     microfauna_periphyton_accessibility, MICROFAUNA_DETRITUS_DAILY_FRACTION,
@@ -179,6 +180,88 @@ pub fn step_substrate_cec_exchange(state: &mut TankState) -> SubstrateCecExchang
     }
 
     output
+}
+
+/// Hourly exchange of base cations for soil protons. Each equivalent
+/// retained costs one equivalent of both soil acidity and water alkalinity.
+pub(crate) fn step_substrate_acidity(state: &mut TankState) -> f64 {
+    // Soil exchange is limited by the carbonate equilibrium at this empirical
+    // pH target. The uptake rate represents transport into wetted granules.
+    const SOIL_TARGET_PH: f64 = 6.15;
+    const HOURLY_EXCESS_FRACTION: f64 = 0.20;
+    // Milligrams per milliequivalent of Ca²⁺, Mg²⁺, Na⁺ and K⁺.
+    const MG_PER_MEQ: [f64; 4] = [20.039, 12.1525, 22.98977, 39.0983];
+
+    let volume_l = state.water_volume_l();
+    if volume_l <= f64::EPSILON {
+        return 0.0;
+    }
+    let water = &mut state.water;
+    let initial_alk = water.alkalinity_meq_total;
+    for layer in &mut state.substrate_layers {
+        let soil = &mut layer.acidity;
+        if soil.remaining_meq <= 0.0 {
+            continue;
+        }
+        let alk = water.alkalinity_meq_total;
+        let target = alkalinity_meq_at_ph(water, SOIL_TARGET_PH, volume_l);
+        let available = [
+            water.calcium_mg_total,
+            water.magnesium_mg_total,
+            water.sodium_mg_total,
+            water.potassium_mg_total,
+        ];
+        let cation_meq: f64 = available
+            .iter()
+            .zip(MG_PER_MEQ)
+            .map(|(mass, weight)| mass / weight)
+            .sum();
+        let requested = ((alk - target).max(0.0) * HOURLY_EXCESS_FRACTION)
+            .min(soil.remaining_meq)
+            .min(cation_meq);
+        if requested <= 0.0 {
+            continue;
+        }
+        // Reuse the bicarbonate storage guard for a negative charge transfer.
+        let allowed = -cap_cec_exchange(
+            water,
+            volume_l,
+            alk.max(soil.remaining_meq) * MG_N_PER_MEQ_AMMONIA,
+            -requested * MG_N_PER_MEQ_AMMONIA,
+        ) / MG_N_PER_MEQ_AMMONIA;
+        let retained = [
+            &mut soil.calcium_mg,
+            &mut soil.magnesium_mg,
+            &mut soil.sodium_mg,
+            &mut soil.potassium_mg,
+        ];
+        let ions = [
+            &mut water.calcium_mg_total,
+            &mut water.magnesium_mg_total,
+            &mut water.sodium_mg_total,
+            &mut water.potassium_mg_total,
+        ];
+        let mut captured_meq = 0.0;
+        for ((mass, bound), weight) in ions.into_iter().zip(retained).zip(MG_PER_MEQ) {
+            let headroom = *crate::bounds::MASS_MG.end() - *bound;
+            let transfer = (*mass * (allowed / cation_meq)).min(headroom);
+            // At large inventories, share the coarser rounding grid and skip
+            // unrepresentable transfers on either side of the exchange.
+            let scale = mass.max(*bound);
+            let transfer = if precision_limited(scale, transfer) {
+                let quantum = scale.next_up() - scale;
+                (transfer / quantum).trunc() * quantum
+            } else {
+                transfer
+            };
+            *mass -= transfer;
+            *bound += transfer;
+            captured_meq += transfer / weight;
+        }
+        soil.remaining_meq = (soil.remaining_meq - captured_meq).max(0.0);
+        water.alkalinity_meq_total = (alk - captured_meq).max(0.0);
+    }
+    initial_alk - water.alkalinity_meq_total
 }
 
 // Preserve the usual rounding of well-resolved fluxes. Use whole steps
@@ -639,6 +722,56 @@ mod tests {
 
     fn make_state() -> TankState {
         TankState::new(SimSeed(70_001))
+    }
+
+    #[test]
+    fn acid_exchange_retains_ions_and_balances_charge() {
+        let mut state = TankState::seeded_example(SimSeed(42));
+        state.substrate_layers[0].acidity.remaining_meq = 0.25;
+        let before = state.water.clone();
+        let spent = super::step_substrate_acidity(&mut state);
+        let captured = &state.substrate_layers[0].acidity;
+        assert!((spent - 0.25).abs() < 1e-10);
+        assert!(captured.remaining_meq < 1e-10);
+        let ions = [
+            (
+                before.calcium_mg_total,
+                state.water.calcium_mg_total,
+                captured.calcium_mg,
+                20.039,
+            ),
+            (
+                before.magnesium_mg_total,
+                state.water.magnesium_mg_total,
+                captured.magnesium_mg,
+                12.1525,
+            ),
+            (
+                before.sodium_mg_total,
+                state.water.sodium_mg_total,
+                captured.sodium_mg,
+                22.98977,
+            ),
+            (
+                before.potassium_mg_total,
+                state.water.potassium_mg_total,
+                captured.potassium_mg,
+                39.0983,
+            ),
+        ];
+        for (prior, after, bound, _) in ions {
+            assert!(bound > 0.0 && (prior - after - bound).abs() < 1e-10);
+        }
+        let released: f64 = ions
+            .into_iter()
+            .map(|(_, _, bound, weight)| bound / weight)
+            .sum();
+        assert!((released - spent).abs() < 1e-10);
+        assert_eq!(
+            state.water.dissolved_inorganic_carbon_mg_c_total,
+            before.dissolved_inorganic_carbon_mg_c_total
+        );
+        assert_eq!(super::step_substrate_acidity(&mut state), 0.0);
     }
 
     #[test]

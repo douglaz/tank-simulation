@@ -556,7 +556,11 @@ fn materialize_scenario(
     };
 
     // Substrate layers
-    let substrate_layers = build_substrate_layers(&geometry, &scenario.substrate_ids)?;
+    let substrate_layers = build_substrate_layers(
+        &geometry,
+        &scenario.substrate_ids,
+        scenario.fresh_exchange_acidity,
+    )?;
 
     // Source water profile for initial fill
     let source_water_preset = tank_data::load_source_water(&scenario.source_water_id)?;
@@ -679,7 +683,12 @@ fn apply_startup_overrides(
             .iter()
             .map(|id| (*id).to_string())
             .collect::<Vec<_>>();
-        state.substrate_layers = build_substrate_layers(&state.geometry, &substrate_ids)?;
+        let fresh_exchange_acidity = state
+            .substrate_layers
+            .iter()
+            .any(|layer| layer.acidity.remaining_meq > 0.0);
+        state.substrate_layers =
+            build_substrate_layers(&state.geometry, &substrate_ids, fresh_exchange_acidity)?;
     }
 
     if substrate_preset.is_some() || plant_selection.is_some() {
@@ -787,6 +796,7 @@ fn resolve_source_profile(
 fn build_substrate_layers(
     geometry: &TankGeometry,
     substrate_ids: &[String],
+    fresh_exchange_acidity: bool,
 ) -> Result<Vec<SubstrateLayerState>, tank_data::PresetError> {
     let mut substrate_layers = Vec::new();
     let footprint = geometry.footprint_area_cm2();
@@ -811,6 +821,14 @@ fn build_substrate_layers(
             nutrient_store_mg_n_total: sub_preset.nutrient_charge_mg_n_total,
             nutrient_store_mg_p_total: sub_preset.nutrient_charge_mg_p_total,
             exchangeable_ammonia_mg_n_total: sub_preset.exchangeable_ammonia_mg_n_total,
+            acidity: tank_core::SoilAcidity {
+                remaining_meq: if fresh_exchange_acidity {
+                    sub_preset.exchange_acidity_meq_per_l * footprint * sub_preset.depth_cm / 1000.0
+                } else {
+                    0.0
+                },
+                ..Default::default()
+            },
             cation_exchange_capacity_index: sub_preset.cation_exchange_capacity_index,
             detritus_trapping_index: sub_preset.detritus_trapping_index,
             colonizable_area_factor: sub_preset.colonizable_area_factor,

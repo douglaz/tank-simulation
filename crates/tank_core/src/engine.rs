@@ -600,7 +600,8 @@ impl Engine {
             "system:substrate_cec_exchange",
             |engine, stage_trace| {
                 let output = systems::substrate::step_substrate_cec_exchange(&mut engine.state);
-                if output.net_desorbed_mg_n != 0.0 {
+                let acidity_meq = systems::substrate::step_substrate_acidity(&mut engine.state);
+                if output.net_desorbed_mg_n != 0.0 || acidity_meq != 0.0 {
                     let volume_l = engine.state.water_volume_l();
                     systems::chemistry::resolve_carbonate_state(&mut engine.state.water, volume_l);
                 }
@@ -609,9 +610,16 @@ impl Engine {
                     output.net_desorbed_mg_n,
                     BudgetMetricUnit::Milligrams,
                 );
+                if acidity_meq > 0.0 {
+                    stage_trace.metric_with_unit(
+                        "substrate.exchange_acidity_spent_meq",
+                        acidity_meq,
+                        BudgetMetricUnit::MilliEquivalents,
+                    );
+                }
                 stage_trace.metric_with_unit(
                     "water.alkalinity_meq.delta",
-                    output.alkalinity_delta_meq,
+                    output.alkalinity_delta_meq - acidity_meq,
                     BudgetMetricUnit::MilliEquivalents,
                 );
             },
