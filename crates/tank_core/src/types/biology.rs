@@ -999,14 +999,17 @@ impl Default for ShrimpRuntimeParams {
 
 impl ShrimpRuntimeParams {
     /// The pH and KH to show as wanted. The Neocaridina profile leaves both
-    /// unbounded because the model gives them no effect on it, so it shows
-    /// the usual keeping ranges.
+    /// unbounded because the model gives them no effect on it. Each one left
+    /// so shows the usual keeping range.
     pub fn wanted_ph_and_kh(&self) -> [[f64; 2]; 2] {
-        if self.kh_max_d == f64::MAX {
-            [[6.5, 7.8], [2.0, 6.0]]
-        } else {
-            [[self.ph_min, self.ph_max], [self.kh_min_d, self.kh_max_d]]
+        let mut wanted = [[self.ph_min, self.ph_max], [self.kh_min_d, self.kh_max_d]];
+        if wanted[0] == [0.0, 14.0] {
+            wanted[0] = [6.5, 7.8];
         }
+        if wanted[1] == [0.0, f64::MAX] {
+            wanted[1] = [2.0, 6.0];
+        }
+        wanted
     }
 
     /// Plain-language reasons why the current water lies outside this profile.

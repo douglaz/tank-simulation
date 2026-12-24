@@ -80,7 +80,10 @@ function deck(label, make) {
     for (const item of items) if (!made.has(item.id)) made.set(item.id, make(item));
     if (key !== shown) {
       shown = key;
+      const focused = document.activeElement;
       el.replaceChildren(...items.map(({ id }) => made.get(id)));
+      // A card that moved keeps the focus.
+      if (el.contains(focused)) focused.focus();
     }
     for (const { id } of items) pressed(made.get(id), id === selected);
   };

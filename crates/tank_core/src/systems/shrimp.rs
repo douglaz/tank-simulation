@@ -1065,7 +1065,7 @@ fn egg_development(state: &mut TankState) -> Option<HatchOutput> {
         minerals: f_mineral,
         tan: f_tan,
         nitrite: f_no2,
-        water_chemistry: chemistry_hatch_support(state),
+        water_chemistry: chemistry_hatch_support(state.animal.daily_water_mismatch),
     };
     let hatch_rate = hatch_success(&params, hatch_factors);
     let effective_clutch_size = params.base_clutch_size;
@@ -1736,11 +1736,14 @@ pub fn water_mismatch(ph: f64, kh_d: f64, params: &ShrimpRuntimeParams) -> f64 {
     (ph_distance / 2.0 + kh_distance / 6.0).min(1.0)
 }
 
-fn chemistry_hatch_support(state: &TankState) -> f64 {
-    (1.0 - 2.0 * state.animal.daily_water_mismatch).max(0.0)
+fn chemistry_hatch_support(water_mismatch: f64) -> f64 {
+    (1.0 - 2.0 * water_mismatch).max(0.0)
 }
 
-fn reproductive_readiness_factors(state: &TankState) -> [(&'static str, f64); 9] {
+fn reproductive_readiness_factors(
+    state: &TankState,
+    water_mismatch: f64,
+) -> [(&'static str, f64); 9] {
     let chemistry = state.concentrations();
     let params = &state.shrimp_params;
 
@@ -1775,7 +1778,7 @@ fn reproductive_readiness_factors(state: &TankState) -> [(&'static str, f64); 9]
             "nitrite",
             no2_repro_factor(chemistry.nitrite_mg_n_per_l(), params),
         ),
-        ("pH/KH", chemistry_hatch_support(state)),
+        ("pH/KH", chemistry_hatch_support(water_mismatch)),
     ]
 }
 
@@ -1786,7 +1789,8 @@ fn combine_stressors(factors: &[f64]) -> f64 {
 }
 
 fn reproductive_readiness_target(state: &TankState) -> f64 {
-    combine_stressors(&reproductive_readiness_factors(state).map(|(_, factor)| factor))
+    let factors = reproductive_readiness_factors(state, state.animal.daily_water_mismatch);
+    combine_stressors(&factors.map(|(_, factor)| factor))
 }
 
 fn hatch_success(params: &ShrimpRuntimeParams, factors: HatchOutcomeFactors) -> f64 {
@@ -1804,8 +1808,14 @@ fn hatch_success(params: &ShrimpRuntimeParams, factors: HatchOutcomeFactors) -> 
 }
 
 /// Keep snapshot diagnostics and runtime readiness updates on the same factor set.
+/// The day's pH and KH total is cleared when the day closes, so this judges the current water.
 pub(crate) fn dominant_repro_suppression_label(state: &TankState) -> &'static str {
-    let (label, factor) = reproductive_readiness_factors(state)
+    let mismatch = water_mismatch(
+        state.water.ph,
+        state.concentrations().kh_d(),
+        &state.shrimp_params,
+    );
+    let (label, factor) = reproductive_readiness_factors(state, mismatch)
         .iter()
         .min_by(|a, b| a.1.partial_cmp(&b.1).unwrap_or(std::cmp::Ordering::Equal))
         .copied()

@@ -180,7 +180,7 @@ The chemistry labels follow the [unit policy](UNITS.md).
 ## Saves
 
 **Download save** keeps the tank, its seed and any queued care. **Load a save**
-accepts [save schema 21 and migrates schemas 19 and 20](API.md#save-compatibility).
+accepts [save schema 22 and migrates schemas 19 to 21](API.md#save-compatibility).
 A care or time action, or a setup button, cancels an older file load that is
 still pending. A refused file leaves the tank as it was.
 
@@ -274,7 +274,7 @@ hour, so not while one side is an hour behind mid-batch:
       "rules": [],
       "totals": { "peak_tan_mg_n_per_l": 0.11, "...": 0.0 },
       "stopped": null,
-      "save": { "schema_version": 21, "...": "a standard save" }
+      "save": { "schema_version": 22, "...": "a standard save" }
     },
     {
       "name": "B",

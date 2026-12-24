@@ -625,6 +625,13 @@ const journeys = {
     await tabTo('Show all');
     await page.key('Enter');
     assert.match(await page.get('nameOf(document.activeElement)'), /^Orange Sakura/, 'the first new card');
+    // Another pick from the short list drops the last one, which moves the picked card.
+    await page.key('Enter');
+    await page.run("$('.groups button').click()");
+    await tabTo('Wild type');
+    await page.key('Enter');
+    await page.until("!nameOf($('.picker .card')).startsWith('Orange')", 'the short list without the last pick');
+    assert.match(await page.get('nameOf(document.activeElement)'), /^Wild type/, 'the picked card');
     await tabTo('Warm room');
     await page.key('Enter');
     await tabTo('Start$');
