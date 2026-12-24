@@ -355,19 +355,17 @@ fn future_schema_is_too_new() {
     );
     assert!(error
         .to_string()
-        .contains("newer than supported version 20"));
+        .contains(&format!("newer than supported version {SCHEMA_VERSION}")));
 }
 
 #[test]
 fn invalid_schema_versions_have_specific_diagnostics() {
+    let overflow = format!("4294967296 is newer than supported version {SCHEMA_VERSION}");
     for (json, expected) in [
         ("{}", "missing field `schema_version`"),
         (r#"{"schema_version":"20"}"#, "must be an unsigned integer"),
         (r#"{"schema_version":20.5}"#, "must be an unsigned integer"),
-        (
-            r#"{"schema_version":4294967296}"#,
-            "4294967296 is newer than supported version 20",
-        ),
+        (r#"{"schema_version":4294967296}"#, overflow.as_str()),
     ] {
         let error = SaveFile::from_json(json).unwrap_err().to_string();
         assert!(error.contains("schema_version"), "{error}");
