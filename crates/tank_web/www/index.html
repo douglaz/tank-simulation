@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#0b0d0d" />
+    <meta
+      name="description"
+      content="Run a planted shrimp tank in the browser: water, plants, shrimp and their care."
+    />
+    <link rel="icon" href="data:," />
+    <title>Tank Simulation</title>
+    <link rel="stylesheet" href="page.css" />
+    <script type="importmap">
+      {
+        "imports": {
+          "three": "./vendor/three/three.module.min.js",
+          "three/addons/": "./vendor/three/addons/"
+        }
+      }
+    </script>
+  </head>
+  <body data-stage="loading">
+    <div id="message" hidden>
+      <span tabindex="0"></span>
+      <button type="button" class="round" aria-label="Dismiss message">×</button>
+    </div>
+    <main id="view">
+      <canvas
+        id="tank"
+        role="img"
+        aria-label="The tank. Drag or use the arrow keys to look around, plus and minus to zoom, and tap a shrimp to watch it up close."
+        aria-describedby="describe"
+        aria-hidden="true"
+        tabindex="-1"
+      ></canvas>
+      <p id="describe" class="unseen"></p>
+      <div id="flat" hidden>
+        <p></p>
+        <button type="button" class="soft" hidden>Draw the tank again</button>
+      </div>
+    </main>
+
+    <header id="top" hidden>
+      <div id="clock">
+        <h1><span id="date"></span> <i id="time"></i></h1>
+        <div id="day"><i></i><b></b></div>
+        <p id="say"><b></b> <span></span></p>
+        <p id="more" hidden></p>
+      </div>
+      <div id="vitals"></div>
+      <button type="button" id="menu-top" class="round" data-open="tank" aria-label="Menu"></button>
+    </header>
+
+    <footer id="bottom" hidden>
+      <div id="near" hidden>
+        <span></span>
+        <button type="button" id="whole">Whole tank</button>
+      </div>
+      <p id="toast" hidden></p>
+      <div id="steps" role="group" aria-label="Step time" hidden></div>
+      <div id="run">
+        <button type="button" id="play"></button>
+        <div id="speed" class="choice" role="group" aria-label="Speed"></div>
+      </div>
+      <div id="dock" role="group" aria-label="Care for the next hour"></div>
+      <div id="aside">
+        <button type="button" id="contrast" class="soft"></button>
+        <button type="button" class="soft" data-open="tank">Menu</button>
+      </div>
+    </footer>
+
+    <aside id="sheet" aria-labelledby="sheet-title" hidden>
+      <div class="top">
+        <h2 id="sheet-title" tabindex="-1"></h2>
+        <button type="button" id="shut" class="round" aria-label="Close">×</button>
+      </div>
+      <div id="tabs" class="choice" role="group" aria-label="Panels"></div>
+      <div id="pair" class="choice" role="group" aria-label="Tank shown"></div>
+      <div id="panel"></div>
+    </aside>
+
+    <section id="setup" aria-labelledby="setup-title" hidden></section>
+
+    <div id="live" class="unseen" role="status"></div>
+    <div id="alarm" class="unseen" role="alert"></div>
+
+    <div id="problem" role="alert" hidden>
+      <span tabindex="0"></span><button type="button" class="soft">Dismiss</button>
+    </div>
+    <div id="startup" role="status" hidden></div>
+    <noscript><div id="startup">Enable JavaScript to run Tank Simulation.</div></noscript>
+    <input id="file" type="file" accept=".json,application/json" hidden />
+    <script type="module" src="page/start.js"></script>
+  </body>
+</html>

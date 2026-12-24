@@ -1,0 +1,667 @@
+// The 3D tank: draws one scene from the simulation and lets the viewer look around. Units: 1 = 10 cm.
+import * as THREE from 'three';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { V3, clamp, mix, shared, smooth, tankBox } from './kit.js';
+import { Ground } from './ground.js';
+import { buildStones, buildWood, fitter } from './hardscape.js';
+import { Herd } from './herd.js';
+import { Planting, leafShapes, plantMaterials } from './plants.js';
+import { Room } from './room.js';
+import { Skins } from './shrimp.js';
+import { VARIETIES } from './species.js';
+import { buildSubstrate } from './substrate.js';
+import { Water } from './water.js';
+const { sin, cos, PI, abs, min, max, log, tan } = Math;
+
+const QUALITY = {
+  full: { shadow: 2048, mirror: 640, bloom: true, samples: 4, grains: 1, bubbles: 320, specks: 220 },
+  // For software rendering: every part is drawn, but small.
+  test: {
+    shadow: 512,
+    mirror: 0,
+    bloom: false,
+    samples: 0,
+    grains: 0.15,
+    bubbles: 60,
+    specks: 40,
+    low: true,
+  },
+};
+// Resolution follows the measured speed between these, in device-independent pixels.
+const LEAST_RATIO = 0.75;
+const SLOW_MS = 32;
+const FAST_MS = 18;
+// Milliseconds a frame may spend on placing leaves.
+const GROW_MS = 3;
+const FIELD = 26;
+// How far a close-up stands from its shrimp, and where it looks from when something
+// is in the way: turned aside, then higher.
+const UP = new V3(0, 1, 0);
+const NEAR = 1.75;
+const WAYS = [0.17, 0.4, 0.65, 0.95]
+  .flatMap((up) => [0, 0.4, -0.4, 0.8, -0.8].map((turn) => ({ up, turn })))
+  .sort((a, b) => a.up + abs(a.turn) - b.up - abs(b.turn));
+
+const srgb = (rgb) => new THREE.Color().setRGB(...rgb.map((x) => x / 255), THREE.SRGBColorSpace);
+
+export class TankView {
+  constructor(canvas, { quality = 'full' } = {}) {
+    this.q = QUALITY[quality] ?? QUALITY.full;
+    const renderer = new THREE.WebGLRenderer({
+      canvas,
+      antialias: false,
+      powerPreference: 'high-performance',
+    });
+    this.renderer = renderer;
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = this.q.low ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
+    renderer.shadowMap.autoUpdate = false;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.12;
+    this.scene = new THREE.Scene();
+    this.scene.background = new THREE.Color(0x0b0c0c);
+    this.camera = new THREE.PerspectiveCamera(FIELD, 1, 0.2, 60);
+    // Looks at nothing, so that a render with it only refreshes the shadows.
+    this.blind = new THREE.PerspectiveCamera(1, 1, 0.01, 0.02);
+    this.blind.position.y = 500;
+    this.blind.lookAt(0, 1000, 0);
+    this.scrap = new THREE.WebGLRenderTarget(1, 1);
+
+    this.addLights();
+    this.addCaustics();
+    this.room = new Room();
+    this.water = new Water(this.q);
+    this.herd = new Herd(new Skins(renderer), !!this.q.low);
+    this.herdSwaps = this.herd.swaps;
+    this.shapes = leafShapes();
+    this.leafMaterials = plantMaterials();
+    this.addPasses();
+
+    this.look = { stone: 'ryuoh' };
+    this.state = null;
+    this.now = { day: 1, murk: 0, algae: 0, flow: 0, air: 0, grow: 0 };
+    this.view = { yaw: 0, pitch: 0.05, pan: 0, zoom: 1, near: 0 };
+    this.aim = { yaw: 0, pitch: 0.05, pan: 0, zoom: 1 };
+    this.eye = { on: null, p: new V3(), side: new V3(0, 0.3, 1), way: null };
+    this.insets = { top: 0, bottom: 0, right: 0 };
+    [this.width, this.height, this.ratio, this.mostRatio] = [1, 1, 1, 1];
+    [this.ticks, this.slow, this.pace] = [0, 0, 0];
+  }
+
+  addLights() {
+    const sun = new THREE.DirectionalLight(0xfff4e4, 4.6);
+    sun.castShadow = true;
+    sun.shadow.mapSize.setScalar(this.q.shadow);
+    sun.shadow.bias = -0.0012;
+    sun.shadow.normalBias = 0.018;
+    sun.shadow.radius = 3;
+    const hemi = new THREE.HemisphereLight(0xcfe8ea, 0x3a2c1c, 0.75);
+    const front = new THREE.DirectionalLight(0xdfeeff, 0.35);
+    front.position.set(2, 2.5, 8);
+    this.scene.add(sun, sun.target, hemi, front);
+    Object.assign(this, { sun, hemi, front });
+    // Soft studio boxes, only seen in reflections.
+    const env = new THREE.Scene();
+    env.background = new THREE.Color(0.05, 0.055, 0.06);
+    const box = (x, y, z, w, h, color, strength) => {
+      const material = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide });
+      material.color.set(color).multiplyScalar(strength);
+      const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, h), material);
+      mesh.position.set(x, y, z);
+      mesh.lookAt(0, 0, 0);
+      env.add(mesh);
+    };
+    box(0, 8, 0, 9, 4, 0xfff6ea, 7);
+    box(-9, 3, 5, 3, 7, 0xcfe4ff, 1.4);
+    box(9, 2, 4, 2, 6, 0xffe2c0, 1.1);
+    box(0, 1, 10, 14, 2, 0x8fa4a8, 0.35);
+    const filter = new THREE.PMREMGenerator(this.renderer);
+    this.scene.environment = filter.fromScene(env, 0.03).texture;
+    filter.dispose();
+  }
+
+  // Tileable caustics, drawn once per frame into a small texture.
+  addCaustics() {
+    this.causticTarget = new THREE.WebGLRenderTarget(256, 256, {
+      wrapS: THREE.RepeatWrapping,
+      wrapT: THREE.RepeatWrapping,
+      generateMipmaps: true,
+      minFilter: THREE.LinearMipmapLinearFilter,
+      depthBuffer: false,
+    });
+    shared.uCaustic.value = this.causticTarget.texture;
+    const material = new THREE.ShaderMaterial({
+      uniforms: { uTime: shared.uTime },
+      depthTest: false,
+      vertexShader: 'varying vec2 v; void main(){ v = uv; gl_Position = vec4(position.xy, 0., 1.); }',
+      fragmentShader: `varying vec2 v; uniform float uTime;
+        void main(){ float t = uTime * .32 + 23.; vec2 p = mod(v * 6.28318, 6.28318) - 250.; vec2 i = p; float c = 1.;
+          for (int n = 0; n < 5; n++){ float q = t * (1. - 3.5 / float(n + 1));
+            i = p + vec2(cos(q - i.x) + sin(q + i.y), sin(q - i.y) + cos(q + i.x));
+            c += 1. / length(vec2(p.x / (sin(i.x + q) / .005), p.y / (cos(i.y + q) / .005))); }
+          c /= 5.; c = 1.17 - pow(c, 1.4); c = pow(abs(c), 7.); gl_FragColor = vec4(vec3(clamp(c, 0., 1.)), 1.); }`,
+    });
+    this.causticScene = new THREE.Scene();
+    this.causticScene.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), material));
+    this.flat = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+  }
+
+  addPasses() {
+    // Packed colour: half the memory traffic of half floats, which matters with four samples a pixel.
+    const target = new THREE.WebGLRenderTarget(4, 4, {
+      type: THREE.UnsignedInt101111Type,
+      format: THREE.RGBFormat,
+      samples: this.q.samples,
+    });
+    this.composer = new EffectComposer(this.renderer, target);
+    this.composer.addPass(new RenderPass(this.scene, this.camera));
+    if (this.q.bloom) {
+      this.bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.32, 0.7, 0.92);
+      this.composer.addPass(this.bloom);
+    }
+    const grade = {
+      uniforms: { tDiffuse: { value: null } },
+      vertexShader: 'varying vec2 v; void main(){ v = uv; gl_Position = vec4(position.xy, 0., 1.); }',
+      fragmentShader: `uniform sampler2D tDiffuse; varying vec2 v; void main(){ vec3 c = texture2D(tDiffuse, v).rgb;
+        vec2 q = v - .5; c *= 1. - .34 * smoothstep(.18, .75, dot(q, q) * 1.9);
+        c = mix(vec3(dot(c, vec3(.2126, .7152, .0722))), c, 1.12); gl_FragColor = vec4(max(c, 0.), 1.); }`,
+    };
+    this.composer.addPass(new ShaderPass(grade));
+    this.composer.addPass(new OutputPass());
+  }
+
+  // --- what to draw ---------------------------------------------------------
+
+  setLook({ variety, stone }) {
+    if (variety) this.herd.dress(VARIETIES.find((v) => v.id === variety) ?? this.herd.variety);
+    if (stone && stone !== this.look.stone) {
+      this.look.stone = stone;
+      if (this.box) this.rebuild();
+    }
+    this.changed = true;
+  }
+
+  // Show `scene` from the simulation. `key` names the tank it belongs to: another
+  // tank appears at once instead of growing out of this one. `alive` lets things
+  // move; `steady` holds daylight while hours pass too fast to follow; `sinking`
+  // lets food fall instead of landing at once; `reduced` moves the view without gliding.
+  show(scene, { key, alive, steady, sinking = false, reduced = false }) {
+    const size = [
+      scene.size_cm,
+      scene.fill_cm,
+      scene.substrate_cm,
+      scene.substrate,
+      scene.layout_seed,
+    ].join();
+    const other = key !== this.key;
+    const before = this.state;
+    this.state = scene;
+    this.alive = alive;
+    this.key = key;
+    this.steady = steady;
+    this.reduced = reduced;
+    if (size !== this.size) {
+      this.size = size;
+      this.layoutSeed = scene.layout_seed;
+      this.box = tankBox(scene.size_cm, scene.fill_cm, scene.substrate_cm);
+      this.rebuild();
+    } else if (other) {
+      this.herd.clear();
+      this.water.reset();
+      this.follow(false);
+    }
+    this.plant(other);
+    const still = !alive || other;
+    this.herd.sync(scene, still);
+    if (this.eye.on && !this.herd.all.includes(this.eye.on)) this.follow(false);
+    if (!still && before) {
+      if (scene.fed > before.fed) this.water.feed(!sinking);
+    }
+    if (still) this.rest();
+    this.changed = true;
+  }
+
+  // Put everything where it would come to rest.
+  rest() {
+    this.water.still({
+      ...this.targets(), fed: this.state.fed, waterChanged: this.state.water_changed,
+    });
+    this.herd.pose();
+  }
+
+  targets() {
+    const s = this.state;
+    const lit = this.steady ? s.has_day : s.lights_on;
+    return {
+      day: lit ? min(1, 0.6 + 0.57 * s.light) : 0,
+      murk: s.murk,
+      algae: s.glass_algae,
+      flow: s.filter ?? 0,
+      air: s.aeration ?? 0,
+      grow: max(0, ...s.plants.map((p) => p.size)),
+    };
+  }
+
+  rebuild() {
+    const { box, scene } = this;
+    if (this.world) {
+      this.planting.dispose();
+      this.world.remove(this.herd.group);
+      scene.remove(this.world);
+      this.world.traverse((o) => {
+        if (o.isInstancedMesh && o !== this.water.food) o.dispose();
+        if (o.geometry && o !== this.water.food && !o.isPoints) o.geometry.dispose();
+        if (o.isReflector) o.dispose();
+      });
+    }
+    const seed = this.layoutSeed;
+    const k = max(box.w / 6, box.h / 3.6, (box.d / 3) * 0.8);
+    this.reach = k;
+    shared.uBox.value.set(box.w / 2, box.fill, box.d / 2);
+    this.swaps = new Set();
+    const fit = fitter(box, seed & 1 ? -1 : 1);
+    const ground = new Ground(box);
+    this.ground = ground;
+    const world = new THREE.Group();
+    this.world = world;
+    world.add(this.room.build(box, k));
+    const wood = buildWood(ground, fit, !!this.q.low);
+    world.add(buildStones(this.look.stone, ground, fit, seed, !!this.q.low), wood.mesh);
+    world.add(buildSubstrate(this.state?.substrate, box, ground.soil, seed, this.q.grains, this.swaps));
+    world.add(this.water.build(box, fit, ground));
+    const leaves = new THREE.Group();
+    world.add(leaves, this.herd.group);
+    this.planting = new Planting({
+      box,
+      fit,
+      ground,
+      seed,
+      group: leaves,
+      shapes: this.shapes,
+      materials: this.leafMaterials,
+      swaps: this.swaps,
+    });
+    this.grown = null;
+    this.growing = null;
+    this.herd.enter(box, ground, wood.perches);
+    // How badly an animal at `p` is hidden from the front: by leaves, or worse by something solid.
+    const front = new V3(0, 0.4, 1).multiplyScalar(NEAR);
+    this.herd.covered = (p) =>
+      [-0.2, 0, 0.2].every((x) => ground.sees(p.clone().setX(p.x + x), p.clone().add(front)))
+        ? Number(this.planting.hides(p))
+        : 3;
+    this.follow(false);
+    if (this.state) {
+      this.plant(true);
+      this.herd.sync(this.state, true);
+      this.rest();
+    }
+    scene.add(world);
+
+    const { sun } = this;
+    sun.position.set(-0.9, 9, 2.4).multiplyScalar(max(1, k));
+    const far = sun.position.length();
+    const [x, y] = [box.w / 2 + 0.5, box.d / 2 + 1.1];
+    Object.assign(sun.shadow.camera, {
+      left: -x,
+      right: x,
+      top: y,
+      bottom: -y,
+      near: far - box.h - 1.5,
+      far: far + 1,
+    });
+    sun.shadow.camera.updateProjectionMatrix();
+    this.camera.far = 60 * max(1, k);
+    if (this.canvasSize) this.resize(...this.canvasSize);
+    this.fresh = true;
+  }
+
+  // Grow or shrink the plants towards the scene, a few leaves per frame.
+  plant(atOnce) {
+    const of = (guild) => {
+      const p = this.state.plants.find((p) => p.guild === guild);
+      return p ? { share: p.size, health: p.health } : null;
+    };
+    const next = { stems: of('FastStem'), rosettes: of('RootFeedingRosette') };
+    const moved = (a, b) =>
+      !a !== !b || (a && (abs(a.share - b.share) > 0.006 || abs(a.health - b.health) > 0.02));
+    const last = this.grown;
+    if (!atOnce && last && !moved(last.stems, next.stems) && !moved(last.rosettes, next.rosettes)) return;
+    if (!atOnce && this.growing) return;
+    this.grown = next;
+    this.growing = this.planting.grow(next);
+    if (atOnce || !last) {
+      while (!this.growing.next().done);
+      this.growing = null;
+    }
+  }
+
+  // --- the viewer -----------------------------------------------------------
+
+  // `insets` are the edges that the page covers. `ratio` is the most device pixels to draw per CSS pixel.
+  resize(width, height, insets, ratio) {
+    this.canvasSize = [width, height, insets, ratio];
+    Object.assign(this, { width, height, insets });
+    this.mostRatio = this.q.low ? min(ratio, 0.5) : ratio;
+    this.setRatio(clamp(this.ratio, LEAST_RATIO, this.mostRatio));
+  }
+
+  setRatio(ratio) {
+    const { width, height, camera } = this;
+    this.ratio = min(ratio, this.mostRatio);
+    this.renderer.setPixelRatio(this.ratio);
+    this.renderer.setSize(width, height, false);
+    this.composer.setPixelRatio(this.ratio);
+    this.composer.setSize(width, height);
+    this.bloom?.setSize((width * this.ratio) / 2, (height * this.ratio) / 2);
+    camera.aspect = width / height;
+    camera.updateProjectionMatrix();
+    this.water.setPixels((height * this.ratio) / (2 * tan((FIELD * PI) / 360)));
+    this.wide = width / height > 0.68;
+    this.changed = true;
+  }
+
+  turn(dx, dy) {
+    const { aim, view } = this;
+    aim.yaw = clamp(aim.yaw + dx, -0.62, 0.62);
+    aim.pitch = clamp(aim.pitch + dy, view.near > 0.5 ? -0.2 : -0.03, 0.42);
+  }
+
+  slide(dx) {
+    this.aim.pan += dx * this.box.w;
+  }
+
+  zoom(factor) {
+    this.aim.zoom = clamp(this.aim.zoom * factor, 0.8, 2.6);
+  }
+
+  home() {
+    this.aim = { yaw: 0, pitch: 0.05, pan: 0, zoom: 1 };
+  }
+
+  get panRoom() {
+    return this.panLimit > 0.01;
+  }
+
+  // Follow a shrimp from its side: the one given, or with `true` one in the open.
+  follow(who) {
+    const target = who === true ? this.herd.showpiece() : who || null;
+    this.eye.on = target;
+    this.eye.way = null;
+    this.herd.star = target;
+    if (target && this.view.near < 0.05) this.eye.p.copy(target.pos);
+    if (target) this.aim.pitch = 0.05;
+    this.changed = true;
+    return target;
+  }
+
+  get followed() {
+    const s = this.eye.on;
+    return s && { stage: s.stage, berried: s.berried, variety: this.herd.variety };
+  }
+
+  shrimpAt(x, y) {
+    const point = (p) => {
+      const q = p.clone().project(this.camera);
+      const at = { x: (q.x * 0.5 + 0.5) * this.width, y: (0.5 - q.y * 0.5) * this.height };
+      at.away = (o) => Math.hypot(at.x - o.x, at.y - o.y);
+      return at;
+    };
+    return this.herd.pick(x, y, point);
+  }
+
+  placeCamera() {
+    const { camera, view, aim, box, insets, width, height, eye } = this;
+    const k = this.reach;
+    const t = tan((FIELD * PI) / 360);
+    const top = box.h + 0.95 * k;
+    const bottom = -0.45 * k;
+    const free = max(120, height - insets.top - insets.bottom);
+    const needH = (top - bottom) * (this.wide ? 1 : 0.95);
+    const needW = this.wide ? box.w + 0.9 * k : max(box.w * 0.62, 0.9 * k);
+    const tall = (needH / (2 * t)) * (height / free);
+    const broad = (needW / (2 * t) / camera.aspect) * (width / (width - insets.right));
+    const distance = (this.wide ? max(tall, broad) : max(broad, tall * 0.55)) / view.zoom + box.d / 2;
+    const half = (distance - box.d / 2) * t * camera.aspect;
+    this.panLimit = max(0, box.w / 2 + 0.35 * k - half);
+    aim.pan = clamp(aim.pan, -this.panLimit, this.panLimit);
+    const middle = (top + bottom) / 2;
+    const y = view.zoom > 1.05 ? mix(middle, box.h * 0.42, clamp((view.zoom - 1) * 1.2)) : middle;
+    const flat = distance * cos(view.pitch);
+    const at = new V3(view.pan + sin(view.yaw) * flat, y + sin(view.pitch) * distance, cos(view.yaw) * flat);
+    const target = new V3(view.pan, y, 0);
+    if (view.near > 0.001) {
+      const near = smooth(0, 1, view.near);
+      const far = (width < 700 && this.wide === false ? 2.6 : NEAR) / clamp(view.zoom, 0.8, 2);
+      const beside = eye.p
+        .clone()
+        .addScaledVector(eye.side, far)
+        .add(new V3(0, view.pitch, 0));
+      beside.x = clamp(beside.x, 0.2 - box.w / 2, box.w / 2 - 0.2);
+      at.lerp(beside, near);
+      at.y = min(at.y, mix(at.y, box.fill - 0.08, near));
+      target.lerp(eye.p, near);
+    }
+    camera.position.copy(at);
+    camera.lookAt(target);
+    camera.setViewOffset(width, height, insets.right / 2, (insets.bottom - insets.top) / 2, width, height);
+    camera.updateMatrixWorld();
+  }
+
+  // From where to look at a shrimp: level with its side unless something hides it.
+  wayTo(s, at) {
+    const { eye, view, ground } = this;
+    const side = new V3(-s.dir.z, 0, s.dir.x);
+    if (side.z < 0) side.negate();
+    side.z = max(side.z, 0.75);
+    side.x += sin(view.yaw) * 1.4;
+    side.normalize();
+    const from = ({ up, turn }) => side.clone().applyAxisAngle(UP, turn).setY(up);
+    // Its head, middle and tail.
+    const parts = [0.45, 0, -0.45].map((along) => at.clone().addScaledVector(s.dir, along * s.size));
+    const clear = (way) => {
+      const stand = at.clone().addScaledVector(from(way), NEAR);
+      return parts.every((part) => ground.sees(part, stand));
+    };
+    // Keep a way that still works, so that the view does not jump about.
+    if (!eye.way || !clear(eye.way)) eye.way = WAYS.find(clear) ?? WAYS.at(-1);
+    // Look down onto the bed, over the lawn, but level with a branch.
+    const low = s.pos.y < ground.soil(s.pos.x, s.pos.z) + 0.1 ? 0.2 : 0;
+    return from({ ...eye.way, up: max(eye.way.up, 0.17 + low) });
+  }
+
+  // Start every shader at once, so that the driver compiles them side by side. One by
+  // one, as a first frame would, takes seconds with an empty shader cache.
+  compile() {
+    const { renderer } = this;
+    this.compiled = false;
+    renderer.setRenderTarget(this.composer.readBuffer);
+    renderer.compile(this.scene, this.camera);
+    renderer.setRenderTarget(null);
+  }
+
+  // --- each frame -----------------------------------------------------------
+
+  // Draw one frame. Returns false when nothing is left to change, so that a
+  // paused page can stop drawing until the next `show`.
+  frame(dt) {
+    if (!this.world) return false;
+    if (this.compiled === undefined) {
+      this.compile();
+      return true;
+    }
+    // Poll only while drawing. Losing the context or hiding the tab stops the poll.
+    if (!this.compiled) {
+      this.compiled = this.renderer.info.programs.every((program) => program.isReady());
+      if (!this.compiled) return true;
+    }
+    const work = performance.now();
+    // Animals and bubbles need short steps; the view keeps up with a slow renderer.
+    const glide = dt;
+    dt = min(dt, 0.05);
+    const { now, view, aim, eye } = this;
+    if (this.growing) {
+      while (performance.now() - work < GROW_MS)
+        if (this.growing.next().done) {
+          this.growing = null;
+          // The scene may have moved on meanwhile.
+          this.plant();
+          this.changed = true;
+          break;
+        }
+    }
+    let moving = !!this.growing || this.changed;
+    this.changed = false;
+    const toward = (from, to, name, rate, close) => {
+      const gap = to[name] - from[name];
+      if (this.reduced || abs(gap) < close) from[name] = to[name];
+      else {
+        from[name] += gap * min(1, glide * rate);
+        moving = true;
+      }
+    };
+    const goal = this.targets();
+    if (this.fresh || !this.alive) Object.assign(now, goal);
+    for (const name in goal) toward(now, goal, name, name === 'day' ? 4 : 2.2, 0.002);
+    for (const name in aim) toward(view, aim, name, 7, 0.0005);
+    toward(view, { near: eye.on ? 1 : 0 }, 'near', 2.6, 0.002);
+    if (this.alive) shared.uTime.value += dt;
+    this.light();
+    if (this.alive) {
+      this.herd.move(dt, this.water.resting);
+      this.water.move(dt, {
+        ...now,
+        flow: this.state.filter ?? 0,
+        fed: this.state.fed,
+        waterChanged: this.state.water_changed,
+        pearls: now.day * clamp(now.grow * 4) * (this.steady ? 0 : 1),
+        tips: this.planting.tips,
+      });
+      moving = true;
+    }
+    if (eye.on) {
+      const s = eye.on;
+      const at = s.pos.clone().add(new V3(0, 0.18 * s.size, 0));
+      const quick = this.alive ? min(1, dt * 3) : 1;
+      const way = this.wayTo(s, at);
+      if (view.near < 0.05) eye.side.copy(way);
+      if (at.distanceTo(eye.p) + way.distanceTo(eye.side) > 0.004) moving = true;
+      eye.side.lerp(way, this.reduced ? 1 : quick * 0.5);
+      eye.p.lerp(at, quick);
+    }
+    // Before drawing: a new size clears the canvas.
+    this.adapt(dt * 1000);
+    this.herd.close = view.near > 0.3;
+    this.herd.pose();
+    this.placeCamera();
+    this.draw(moving);
+    this.fresh = false;
+    return moving;
+  }
+
+  light() {
+    const { now, view } = this;
+    const { day, murk } = now;
+    shared.uDay.value = day;
+    shared.uMurk.value = murk;
+    // The page's murk is the haze through the whole width; clear water still has a little.
+    shared.uFog.value = (0.036 - log(1 - 0.82 * min(1, murk))) / this.box.d;
+    shared.uAlg.value = now.algae;
+    const swirl = this.water.pour;
+    shared.uFlow.value = this.alive ? 0.45 + 0.8 * now.flow + 1.6 * swirl : shared.uFlow.value;
+    this.water.stir.value = 0.45 + 0.8 * now.flow + 0.6 * now.air + swirl;
+    this.water.pipes.visible = this.state.filter !== null;
+    this.water.air.visible = this.state.aeration !== null;
+    this.water.film.visible = now.algae > 0.005;
+    this.water.lineMaterial.opacity = mix(0.12, 0.6, day);
+    this.room.uniforms.uGrow.value = clamp(now.grow * 3);
+    this.room.light(day);
+    const haze = srgb(this.state.murk_rgb).multiplyScalar(0.75);
+    shared.uWater.value
+      .setRGB(0.075, 0.215, 0.225)
+      .lerp(haze, clamp(murk * 1.3))
+      .multiplyScalar(mix(1, 0.8, murk))
+      .lerp(new THREE.Color(0.008, 0.022, 0.045), 1 - day);
+    // At night a dim lamp follows the close-up.
+    const lamp = view.near * (1 - day);
+    this.sun.intensity = mix(0.85, 5.2, day) + lamp * 0.8;
+    this.sun.color.setHSL(mix(0.6, 0.1, day), mix(0.6, 0.55, day), mix(0.7, 0.93, day));
+    this.hemi.intensity = 0.42 + lamp * 0.5;
+    this.hemi.color.setHSL(0.55, 0.45, mix(0.6, 0.85, day));
+    this.front.intensity = mix(0.16, 0.5, day) + lamp * 0.5;
+    this.scene.environmentIntensity = mix(0.07, 0.38, day);
+    shared.uCausticOn.value = mix(0.35, 1, day);
+  }
+
+  draw(moving) {
+    const { renderer, scene, water } = this;
+    const levels = [...this.swaps, ...this.herdSwaps];
+    // Shadows and the mirror take turns, each at half the frame rate.
+    const all = this.fresh || !moving || !this.alive;
+    const turn = this.ticks++ & 1;
+    for (const swap of levels) swap.simple();
+    if (all || turn) {
+      renderer.shadowMap.needsUpdate = true;
+      renderer.setRenderTarget(this.scrap);
+      renderer.render(scene, this.blind);
+    }
+    if (water.mirror && (all || !turn)) water.refresh.call(water.mirror, renderer, scene, this.camera);
+    for (const swap of levels) swap.view(this.camera.position);
+    renderer.setRenderTarget(this.causticTarget);
+    renderer.render(this.causticScene, this.flat);
+    renderer.setRenderTarget(null);
+    renderer.info.autoReset = false;
+    renderer.info.reset();
+    this.composer.render();
+  }
+
+  // Lower the resolution while frames come late, and raise it again when there is time to spare.
+  adapt(ms) {
+    if (this.q.low || !this.alive) return;
+    this.pace = this.pace ? mix(this.pace, ms, 0.06) : ms;
+    if (++this.slow < 45) return;
+    const { ratio } = this;
+    if (this.pace > SLOW_MS && ratio > LEAST_RATIO) this.setRatio(max(LEAST_RATIO, ratio * 0.88));
+    else if (this.pace < FAST_MS && ratio < this.mostRatio && this.slow > 600)
+      this.setRatio(min(this.mostRatio, ratio * 1.1));
+    else return;
+    this.slow = 0;
+  }
+
+  // What is on screen, for tests.
+  get snapshot() {
+    const { render } = this.renderer.info;
+    return {
+      size: [this.box.w, this.box.h, this.box.d].map((x) => +(x * 10).toFixed(1)),
+      fill: +(this.box.fill * 10).toFixed(1),
+      bed: +(this.box.bed * 10).toFixed(1),
+      substrate: this.state.substrate,
+      plants: { ...this.planting.drawn },
+      shrimp: this.herd.counts,
+      variety: this.herd.variety.id,
+      stone: this.look.stone,
+      food: this.water.pellets.length,
+      ...this.now,
+      near: this.view.near,
+      ratio: +this.ratio.toFixed(2),
+      pace: +this.pace.toFixed(1),
+      calls: render.calls,
+      triangles: render.triangles,
+    };
+  }
+
+  dispose() {
+    this.planting?.dispose();
+    this.water.mirror?.dispose();
+    this.causticTarget.dispose();
+    this.scrap.dispose();
+    for (const pass of this.composer.passes) pass.dispose();
+    this.composer.dispose();
+    shared.uCaustic.value = null;
+    this.renderer.dispose();
+  }
+}

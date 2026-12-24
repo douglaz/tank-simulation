@@ -15,6 +15,7 @@ use crate::{
     action::ActionKind,
     history::Reading,
     model::{AdvancedHour, Tank},
+    quick::{QuickAction, QuickResult},
 };
 
 pub const LETTERS: [&str; 2] = ["A", "B"];
@@ -328,6 +329,14 @@ impl Side {
         self.tank.queue(action)
     }
 
+    /// One tap of `quick`, as on a single tank.
+    pub fn queue_quick(&mut self, quick: QuickAction, source: &str) -> Result<QuickResult, String> {
+        if let Some(error) = &self.stopped {
+            return Err(format!("{} has stopped: {error}", self.name));
+        }
+        self.tank.queue_quick(quick, source)
+    }
+
     /// Add a rule at the end of the list, as the care form or a file supplies it.
     pub fn add_rule(&mut self, rule: Rule) -> Result<(), String> {
         if self.rules.len() >= MAX_RULES {
@@ -449,7 +458,7 @@ impl Comparison {
         self.sides.iter().filter(|side| side.stopped.is_none())
     }
 
-    /// The clock shown for the comparison: the furthest running side, or the furthest side once both stop.
+    /// The furthest running side, or the furthest side once both stop.
     pub fn snapshot(&self) -> &TankSnapshot {
         let lead = self.active().max_by_key(|side| side.tank.hour());
         let side = lead.or_else(|| self.sides.iter().max_by_key(|side| side.tank.hour()));
@@ -492,7 +501,15 @@ impl Comparison {
     }
 
     /// Check the frame deadline before each side's hour. Returns messages for sides that stopped.
-    pub fn advance_slice(&mut self, mut has_time: impl FnMut() -> bool) -> Vec<String> {
+    pub fn advance_slice(&mut self, has_time: impl FnMut() -> bool) -> Vec<String> {
+        self.advance(has_time, false)
+    }
+
+    pub(crate) fn advance_frame(&mut self, has_time: impl FnMut() -> bool) -> Vec<String> {
+        self.advance(has_time, true)
+    }
+
+    fn advance(&mut self, mut has_time: impl FnMut() -> bool, show_care: bool) -> Vec<String> {
         let before = [self.sides[0].tank.hour(), self.sides[1].tank.hour()];
         let mut stopped = Vec::new();
         loop {
@@ -507,9 +524,12 @@ impl Comparison {
                 break;
             }
             let side = &mut self.sides[index];
+            let cues = side.tank.care_cues();
             if let Err(error) = side.step_hour() {
                 stopped.push(format!("{} stopped: {error}", side.name));
                 side.stopped = Some(error);
+            } else if show_care && side.tank.care_cues() != cues {
+                break;
             }
         }
         for (side, hour) in self.sides.iter_mut().zip(before) {
@@ -561,6 +581,13 @@ impl Comparison {
             sides,
         })
         .map_err(|error| error.to_string())
+    }
+
+    pub fn csv_at_shared_hour(&self) -> Result<String, String> {
+        if !self.synchronized() {
+            return Err(UNSYNCHRONIZED.into());
+        }
+        Ok(self.csv())
     }
 
     fn load(json: &str) -> Result<Self, String> {

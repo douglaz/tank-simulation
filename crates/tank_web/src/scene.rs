@@ -2,9 +2,10 @@
 //!
 //! A [`Scene`] is a pure function of the engine state, its latest snapshot and
 //! the deaths the browser has seen, so it is testable without a browser. The
-//! [`Layout`] places plants, grains and shrimp from the tank seed with its own
-//! generator; nothing here touches the engine's random stream.
+//! page draws it and picks every position with its own generator; nothing here
+//! touches the engine's random stream.
 
+use serde::{Serialize, Serializer};
 use tank_core::{
     systems::{
         light::is_light_on,
@@ -19,18 +20,13 @@ use tank_core::{
 use crate::model::{Deaths, Tank};
 
 /// Most living shrimp drawn one by one; the rest are shown as a number.
-pub const MAX_DRAWN_SHRIMP: u32 = 24;
+pub const MAX_DRAWN_SHRIMP: u32 = 60;
 /// Most dead shrimp drawn at once.
 pub const MAX_DRAWN_DEAD: u32 = 6;
 /// Simulated hours a dead shrimp stays visible while it fades.
 pub const DEATH_CUE_HOURS: u64 = 48;
 /// Simulated hours sinking food or a fresh-water swirl stays visible after care.
 pub const CARE_CUE_HOURS: u64 = 6;
-/// Stems and rosettes placed per guild; their sizes follow the guild's biomass.
-pub const STEMS: usize = 6;
-pub const ROSETTES: usize = 3;
-/// Most suspended particles drawn in fully murky water.
-pub const MAX_PARTICLES: usize = 40;
 
 /// A shrimp stress the model is accumulating right now, by its own thresholds.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -40,6 +36,12 @@ pub enum Stress {
     LowOxygen,
     Heat,
     Cold,
+}
+
+impl Serialize for Stress {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_str(self.label())
+    }
 }
 
 impl Stress {
@@ -54,7 +56,7 @@ impl Stress {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
 pub struct Plant {
     pub guild: PlantGuild,
     /// Biomass as a share of the biomass at which the model's crowding index
@@ -66,9 +68,12 @@ pub struct Plant {
 }
 
 /// Living shrimp by stage as drawn, capped at [`MAX_DRAWN_SHRIMP`].
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize)]
 pub struct Shrimp {
     pub adults: u32,
+    /// Drawn adults shown as females. The model does not track sex, so this is
+    /// half of them, or every berried one when those are more.
+    pub females: u32,
     pub sub_adults: u32,
     pub juveniles: u32,
     /// Drawn adults that carry eggs.
@@ -84,22 +89,25 @@ impl Shrimp {
 }
 
 /// A dead shrimp on the substrate and how visible it still is, 0 to 1.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
 pub struct Dead {
     pub opacity: f32,
 }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct Scene {
-    pub seed: u64,
-    /// Tank length over height.
-    pub aspect: f32,
-    /// Water surface height as a fraction of the tank height.
-    pub water_level: f32,
+    /// Tells the page's own generator where to place things in this tank.
+    pub layout_seed: u32,
+    /// Tank length, width and height, cm.
+    pub size_cm: [f32; 3],
+    pub fill_cm: f32,
+    /// The top layer, which sets the bed's colour and grain.
     pub substrate: Option<SubstrateKind>,
-    /// Substrate depth as a fraction of the tank height.
-    pub substrate_depth: f32,
+    /// Combined depth of the substrate layers, cm.
+    pub substrate_cm: f32,
     pub lights_on: bool,
+    /// Whether the light comes on at any hour of the day.
+    pub has_day: bool,
     /// Light intensity index, 0 to 1.
     pub light: f32,
     /// Opacity of the haze seen through the tank's width, 0 to 1.
@@ -118,6 +126,8 @@ pub struct Scene {
     /// Deaths within the last [`DEATH_CUE_HOURS`], drawn or not.
     pub recent_deaths: u32,
     pub stress: Vec<Stress>,
+    /// Shrimp turn pale and slow while the model accumulates any stress.
+    pub sluggish: bool,
     /// Remaining visibility of food sinking after a feed, 0 to 1.
     pub fed: f32,
     /// Remaining visibility of the swirl after a water change, 0 to 1.
@@ -136,7 +146,6 @@ impl Scene {
 
     fn from_state(state: &TankState, view: &TankSnapshot, deaths: &[Deaths], seed: u64) -> Self {
         let geometry = &state.geometry;
-        let height = geometry.height_cm.max(f64::MIN_POSITIVE);
         let hour = u64::from(view.day) * 24 + u64::from(view.hour);
         let substrate_depth: f64 = state
             .substrate_layers
@@ -145,15 +154,18 @@ impl Scene {
             .sum();
         let light = &state.hardware.light;
         let (murk, murk_rgb) = haze(state);
+        let stress = stress(state, view);
         Self {
-            seed,
-            aspect: (geometry.length_cm / height).clamp(0.5, 4.0) as f32,
-            water_level: unit(geometry.fill_height_cm / height),
+            layout_seed: (seed ^ (seed >> 32)) as u32,
+            size_cm: [geometry.length_cm, geometry.width_cm, geometry.height_cm]
+                .map(|cm| cm as f32),
+            fill_cm: geometry.fill_height_cm as f32,
             substrate: state.substrate_layers.first().map(|layer| layer.kind),
-            substrate_depth: unit(substrate_depth / height),
+            substrate_cm: substrate_depth as f32,
             lights_on: light.enabled
                 && light.intensity_index > 0.0
                 && is_light_on(view.hour, light.photoperiod_hours),
+            has_day: light.enabled && light.intensity_index > 0.0 && light.photoperiod_hours > 0.0,
             light: unit(light.intensity_index),
             murk,
             murk_rgb,
@@ -171,15 +183,11 @@ impl Scene {
                 .iter()
                 .filter(|deaths| hour >= deaths.hour && hour - deaths.hour < DEATH_CUE_HOURS)
                 .fold(0, |total, deaths| total.saturating_add(deaths.count)),
-            stress: stress(state, view),
+            sluggish: !stress.is_empty(),
+            stress,
             fed: 0.0,
             water_changed: 0.0,
         }
-    }
-
-    /// Shrimp move slowly while the model is accumulating any stress.
-    pub fn sluggish(&self) -> bool {
-        !self.stress.is_empty()
     }
 }
 
@@ -261,14 +269,24 @@ fn plants(state: &TankState) -> Vec<Plant> {
             .process_params
             .plant_crowding_biomass_g_per_m2
             .max(1.0);
-    state
-        .plant_guilds
-        .iter()
-        .filter(|plant| plant.biomass_g > 0.0)
-        .map(|plant| Plant {
-            guild: plant.guild,
-            size: unit(plant.biomass_g / full_g.max(f64::MIN_POSITIVE)),
-            health: unit(plant.health_index),
+    [PlantGuild::FastStem, PlantGuild::RootFeedingRosette]
+        .into_iter()
+        .filter_map(|guild| {
+            let (biomass, health_weight) = state
+                .plant_guilds
+                .iter()
+                .filter(|plant| plant.guild == guild && plant.biomass_g > 0.0)
+                .fold((0.0, 0.0), |(biomass, health_weight), plant| {
+                    (
+                        biomass + plant.biomass_g,
+                        health_weight + plant.biomass_g * f64::from(unit(plant.health_index)),
+                    )
+                });
+            (biomass > 0.0).then(|| Plant {
+                guild,
+                size: unit(biomass / full_g.max(f64::MIN_POSITIVE)),
+                health: unit(health_weight / biomass),
+            })
         })
         .collect()
 }
@@ -291,6 +309,7 @@ fn shrimp(view: &TankSnapshot) -> Shrimp {
     let total = counts.iter().copied().fold(0u32, u32::saturating_add);
     Shrimp {
         adults,
+        females: adults.div_ceil(2).max(berried),
         sub_adults,
         juveniles,
         berried,
@@ -487,183 +506,6 @@ fn capitalized(text: &str) -> String {
         .unwrap_or_default()
 }
 
-/// A seeded generator for drawing positions, separate from the engine's.
-struct Positions(u64);
-
-impl Positions {
-    fn new(seed: u64, salt: u64) -> Self {
-        Self(seed ^ salt.wrapping_mul(0x9E37_79B9_7F4A_7C15))
-    }
-
-    /// SplitMix64.
-    fn next(&mut self) -> u64 {
-        self.0 = self.0.wrapping_add(0x9E37_79B9_7F4A_7C15);
-        let mut z = self.0;
-        z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
-        z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
-        z ^ (z >> 31)
-    }
-
-    /// Uniform in [0, 1).
-    fn unit(&mut self) -> f32 {
-        (self.next() >> 40) as f32 / (1u64 << 24) as f32
-    }
-
-    fn range(&mut self, low: f32, high: f32) -> f32 {
-        low + (high - low) * self.unit()
-    }
-}
-
-/// Where a stem or rosette stands, across the tank from 0 (left) to 1.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct PlantSpot {
-    pub x: f32,
-    /// Height or spread relative to the guild's size.
-    pub scale: f32,
-    pub phase: f32,
-}
-
-/// A shrimp's walk: around `home` by up to `range`, at its own pace.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct ShrimpSpot {
-    pub home: f32,
-    pub range: f32,
-    pub speed: f32,
-    pub phase: f32,
-    /// How far up a stem plant it perches, as a share of the stem's
-    /// height; 0 walks the substrate.
-    pub lift: f32,
-}
-
-/// A grain of substrate: position across 0 to 1, depth 0 (top) to 1, size 0 to 1 and shade 0 to 1.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Grain {
-    pub x: f32,
-    pub depth: f32,
-    pub size: f32,
-    pub shade: f32,
-}
-
-/// Seeded positions for everything that does not come from the model.
-#[derive(Clone, Debug, PartialEq)]
-pub struct Layout {
-    pub stems: [PlantSpot; STEMS],
-    pub rosettes: [PlantSpot; ROSETTES],
-    pub shrimp: [ShrimpSpot; MAX_DRAWN_SHRIMP as usize],
-    pub dead: [f32; MAX_DRAWN_DEAD as usize],
-    pub grains: Vec<Grain>,
-    /// Suspended particles: x and height 0 to 1 and drift phase.
-    pub particles: [[f32; 3]; MAX_PARTICLES],
-}
-
-impl Layout {
-    pub fn new(seed: u64) -> Self {
-        let mut plants = Positions::new(seed, 1);
-        let stems = std::array::from_fn(|index| PlantSpot {
-            x: (0.1 + 0.42 * index as f32 / (STEMS - 1) as f32 + plants.range(-0.03, 0.03))
-                .clamp(0.05, 0.6),
-            scale: plants.range(0.7, 1.0),
-            phase: plants.range(0.0, std::f32::consts::TAU),
-        });
-        let rosettes = std::array::from_fn(|index| PlantSpot {
-            x: 0.55 + 0.32 * index as f32 / (ROSETTES - 1) as f32 + plants.range(-0.04, 0.04),
-            scale: plants.range(0.75, 1.0),
-            phase: plants.range(0.0, std::f32::consts::TAU),
-        });
-        let mut walks = Positions::new(seed, 2);
-        let shrimp = std::array::from_fn(|_| ShrimpSpot {
-            home: walks.range(0.12, 0.88),
-            range: walks.range(0.03, 0.12),
-            speed: walks.range(0.15, 0.45),
-            phase: walks.range(0.0, std::f32::consts::TAU),
-            lift: if walks.unit() < 0.25 {
-                walks.range(0.15, 0.5)
-            } else {
-                0.0
-            },
-        });
-        let mut rest = Positions::new(seed, 3);
-        let dead = std::array::from_fn(|_| rest.range(0.15, 0.85));
-        let mut sand = Positions::new(seed, 4);
-        let grains = (0..90)
-            .map(|_| Grain {
-                x: sand.unit(),
-                depth: sand.unit(),
-                size: sand.unit(),
-                shade: sand.unit(),
-            })
-            .collect();
-        let mut drift = Positions::new(seed, 5);
-        let particles = std::array::from_fn(|_| [drift.unit(), drift.unit(), drift.unit()]);
-        Self {
-            stems,
-            rosettes,
-            shrimp,
-            dead,
-            grains,
-            particles,
-        }
-    }
-}
-
-/// The drawing's animation time. It runs only while the drawing moves, so
-/// motion resumes where it stopped. Double precision retains small steps
-/// in long sessions without resetting the phases.
-#[derive(Debug, Default, Clone, Copy, PartialEq)]
-pub struct Motion {
-    seconds: f64,
-    last: Option<f64>,
-}
-
-impl Motion {
-    /// The longest step taken at once, so a hidden tab or a slow frame does
-    /// not make the tank jump.
-    const MAX_STEP: f64 = 0.25;
-
-    /// Whether the drawing animates: only while playing and not reducing motion.
-    pub fn is_moving(reduce_motion: bool, playing: bool) -> bool {
-        !reduce_motion && playing
-    }
-
-    /// Advance to input time `now` (seconds) if `moving`, else hold still.
-    pub fn advance(&mut self, now: f64, moving: bool) {
-        if !moving {
-            self.last = None;
-            return;
-        }
-        if let Some(last) = self.last {
-            self.seconds += (now - last).clamp(0.0, Self::MAX_STEP);
-        }
-        self.last = Some(now);
-    }
-
-    pub fn seconds(&self) -> f64 {
-        self.seconds
-    }
-}
-
-/// Where a walking shrimp is at animation time `t` seconds: its position
-/// across the tank and whether it faces left. A paused clock holds it still.
-pub fn shrimp_pose(spot: &ShrimpSpot, t: f64, pace: f32) -> (f32, bool) {
-    let angle = f64::from(spot.phase) + t * f64::from(spot.speed * pace);
-    let (sine, cosine) = angle.sin_cos();
-    let x = (spot.home + spot.range * sine as f32).clamp(0.04, 0.96);
-    (x, cosine < 0.0)
-}
-
-pub fn surface_ripple(t: f64, x: f32) -> f32 {
-    (f64::from(x) * 40.0 + t * 2.0).sin() as f32
-}
-
-/// How far a food pellet has sunk, from 0 at the surface to 1 on the
-/// substrate. It follows the feed cue `fed` (1 in the hour of the feed,
-/// falling as simulated hours pass), spread by the pellet's `spread` (0 to 1),
-/// with a small bounded drift at animation time `t` seconds.
-pub fn pellet_fall(fed: f32, spread: f32, t: f64) -> f32 {
-    let drift = 0.02 * (t * 0.7 + f64::from(spread) * std::f64::consts::TAU).sin() as f32;
-    ((1.0 - fed) + 0.3 * spread + drift).clamp(0.0, 1.0)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -685,8 +527,8 @@ mod tests {
         let mut state = tank.state().clone();
         let full_g = state.geometry.footprint_area_m2()
             * state.process_params.plant_crowding_biomass_g_per_m2;
-        let guild = |biomass_g, health_index| PlantGuildState {
-            guild: PlantGuild::FastStem,
+        let plant = |guild, biomass_g, health_index| PlantGuildState {
+            guild,
             biomass_g,
             health_index,
             crowding_index: 0.0,
@@ -695,16 +537,21 @@ mod tests {
             substrate_uptake_bias: None,
         };
         state.plant_guilds = vec![
-            guild(0.0, 1.0),
-            guild(full_g / 4.0, 1.0),
-            guild(full_g, 0.0),
-            guild(full_g * 3.0, 2.0),
+            plant(PlantGuild::RootFeedingRosette, 0.0, 1.0),
+            plant(PlantGuild::FastStem, full_g / 4.0, 1.0),
         ];
-        let plants = plants(&state);
-        assert_eq!(plants.len(), 3, "a guild with no biomass is not drawn");
-        assert!((plants[0].size - 0.25).abs() < 1e-6);
-        assert_eq!((plants[1].size, plants[1].health), (1.0, 0.0));
-        assert_eq!((plants[2].size, plants[2].health), (1.0, 1.0));
+        assert_eq!(
+            plants(&state).len(),
+            1,
+            "a guild with no biomass is not drawn"
+        );
+        assert_eq!(plants(&state)[0].size, 0.25);
+        state
+            .plant_guilds
+            .push(plant(PlantGuild::FastStem, 1.75 * full_g, 0.0));
+        let grouped = plants(&state);
+        assert_eq!(grouped.len(), 1);
+        assert_eq!((grouped[0].size, grouped[0].health), (1.0, 0.125));
     }
 
     #[test]
@@ -723,19 +570,21 @@ mod tests {
             view.adult_shrimp_count,
             view.sub_adult_count,
             view.juveniles_count,
-        ) = (30, 0, 10);
-        view.berried_females_count = 3;
-        view.total_shrimp_count = 40;
+        ) = (60, 0, 20);
+        view.berried_females_count = 6;
+        view.total_shrimp_count = 80;
         let shrimp = shrimp(&view);
         assert_eq!(shrimp.drawn(), MAX_DRAWN_SHRIMP);
-        assert_eq!(shrimp.hidden, 16);
-        assert_eq!((shrimp.adults, shrimp.juveniles), (18, 6));
+        assert_eq!(shrimp.hidden, 20);
+        assert_eq!((shrimp.adults, shrimp.juveniles), (45, 15));
         assert_eq!(
-            shrimp.berried, 1,
-            "3 of 30 adults berried is 1.8 of 18 drawn"
+            (shrimp.berried, shrimp.females),
+            (4, 23),
+            "6 of 60 adults berried is 4.5 of 45 drawn"
         );
-        view.berried_females_count = 30;
-        assert_eq!(super::shrimp(&view).berried, 18);
+        view.berried_females_count = 60;
+        let shrimp = super::shrimp(&view);
+        assert_eq!((shrimp.berried, shrimp.females), (45, 45));
         view.berried_females_count = 1;
         assert_eq!(
             super::shrimp(&view).berried,
@@ -929,121 +778,6 @@ mod tests {
             tank.deaths().iter().all(|deaths| deaths.hour <= hour),
             "a shrimp removed alive is not a death"
         );
-    }
-
-    #[test]
-    fn pellets_sink_with_the_hours_since_the_feed_not_the_animation_clock() {
-        for spread in [0.0, 1.0] {
-            for t in [0.0, 20.0, 86_400.0] {
-                let fall = |elapsed| pellet_fall(fade(elapsed, CARE_CUE_HOURS), spread, t);
-                assert!((0.0..0.4).contains(&fall(0)), "fresh feed at t = {t}");
-                assert!((1..CARE_CUE_HOURS).all(|hour| fall(hour - 1) < fall(hour)));
-                assert!((0.8..=1.0).contains(&fall(CARE_CUE_HOURS - 1)));
-            }
-        }
-    }
-
-    #[test]
-    fn layout_is_seeded_and_poses_hold_still_on_a_paused_clock() {
-        assert_eq!(Layout::new(5), Layout::new(5));
-        assert_ne!(Layout::new(5), Layout::new(6));
-        let layout = Layout::new(5);
-        for spot in layout.shrimp {
-            let (x, _) = shrimp_pose(&spot, 0.0, 1.0);
-            assert_eq!(shrimp_pose(&spot, 0.0, 0.3), shrimp_pose(&spot, 0.0, 1.0));
-            assert!((0.04..=0.96).contains(&x));
-            let moved = (1..20).any(|t| shrimp_pose(&spot, f64::from(t), 1.0).0 != x);
-            assert!(moved, "a running clock moves every shrimp");
-        }
-    }
-
-    #[test]
-    fn motion_gate_runs_only_when_playing_without_reduced_motion() {
-        assert!(!Motion::is_moving(false, false));
-        assert!(Motion::is_moving(false, true));
-        assert!(!Motion::is_moving(true, false));
-        assert!(!Motion::is_moving(true, true));
-    }
-
-    #[test]
-    fn motion_freezes_on_pause_and_resumes_play_without_jumping() {
-        let mut motion = Motion::default();
-        // Paused frames hold the animation clock still even when motion is allowed.
-        for now in [10.0, 25.0, 60.0] {
-            motion.advance(now, Motion::is_moving(false, false));
-            assert_eq!(motion.seconds(), 0.0);
-        }
-        // Starting Play sets the baseline on the first frame, then advances smoothly.
-        motion.advance(60.5, Motion::is_moving(false, true));
-        assert_eq!(motion.seconds(), 0.0, "starting play does not jump");
-        motion.advance(60.55, Motion::is_moving(false, true));
-        assert!((motion.seconds() - 0.05).abs() < 1e-6);
-        motion.advance(60.60, Motion::is_moving(false, true));
-        assert!((motion.seconds() - 0.10).abs() < 1e-6);
-
-        // Pausing holds the clock still across long gaps.
-        for now in [60.65, 120.0, 300.0] {
-            motion.advance(now, Motion::is_moving(false, false));
-            assert!((motion.seconds() - 0.10).abs() < 1e-6);
-        }
-        // Resuming Play continues from the paused position without jumping.
-        motion.advance(300.2, Motion::is_moving(false, true));
-        assert!(
-            (motion.seconds() - 0.10).abs() < 1e-6,
-            "resuming play does not jump"
-        );
-        motion.advance(300.25, Motion::is_moving(false, true));
-        assert!((motion.seconds() - 0.15).abs() < 1e-6);
-
-        // Enabling Reduce motion while playing freezes motion too.
-        motion.advance(305.0, Motion::is_moving(true, true));
-        assert!((motion.seconds() - 0.15).abs() < 1e-6);
-        motion.advance(310.0, Motion::is_moving(false, true));
-        assert!((motion.seconds() - 0.15).abs() < 1e-6);
-        motion.advance(310.1, Motion::is_moving(false, true));
-        assert!((motion.seconds() - 0.25).abs() < 1e-6);
-    }
-
-    #[test]
-    fn motion_runs_only_while_moving_and_never_jumps() {
-        let mut motion = Motion::default();
-        motion.advance(100.0, true);
-        assert_eq!(
-            motion.seconds(),
-            0.0,
-            "the first frame only starts the clock"
-        );
-        motion.advance(100.5, true);
-        assert_eq!(
-            motion.seconds(),
-            0.25,
-            "a long frame moves at most a quarter second"
-        );
-        motion.advance(100.6, true);
-        assert!((motion.seconds() - 0.35).abs() < 1e-4);
-        motion.advance(500.0, false);
-        motion.advance(900.0, false);
-        assert!((motion.seconds() - 0.35).abs() < 1e-4, "held while still");
-        motion.advance(900.1, true);
-        assert!(
-            (motion.seconds() - 0.35).abs() < 1e-4,
-            "resumes without a jump"
-        );
-    }
-
-    #[test]
-    fn shrimp_and_ripple_move_smoothly_past_the_old_wrap_point() {
-        let spot = Layout::new(5).shrimp[0];
-        let mut motion = Motion {
-            seconds: 9_999.999,
-            last: Some(0.0),
-        };
-        let shrimp_before = shrimp_pose(&spot, motion.seconds(), 1.0).0;
-        let ripple_before = surface_ripple(motion.seconds(), 0.5);
-        motion.advance(0.002, true);
-        assert!(motion.seconds() > 10_000.0);
-        assert!((shrimp_pose(&spot, motion.seconds(), 1.0).0 - shrimp_before).abs() < 0.001);
-        assert!((surface_ripple(motion.seconds(), 0.5) - ripple_before).abs() < 0.005);
     }
 
     #[test]

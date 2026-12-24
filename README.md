@@ -12,7 +12,7 @@ over simulated hours and days.
 - Feed, exchange water, trim plants, siphon detritus, clean the filter, and
   stock or remove shrimp. Save and resume a seeded simulation or drive it
   through the local HTTP API.
-- Watch a live drawing of the tank in the browser go through day and night, and
+- Watch the tank in three dimensions in the browser, up to a single shrimp, and
   feed, stock, light and aerate it or change its water with one tap.
 - Compare two care plans in the browser: fork one tank, give each copy its
   own repeating care, and read the difference on shared charts and a summary.
@@ -25,7 +25,7 @@ scenarios check qualitative trends under synthetic conditions.
 
 ## Quick start
 
-Run a tank directly in a browser with WebAssembly. See the
+Run a tank directly in a browser with WebAssembly and WebGL 2. See the
 [browser interface guide](docs/WEB.md) for local and GitHub Pages builds.
 
 Use a recent Rust toolchain with Cargo, or enter the provided Nix development
@@ -61,6 +61,7 @@ Run reproducible seed and parameter studies with the
 
 ## Documentation
 
+- [Browser interface](docs/WEB.md) and [what its drawing represents](docs/SPECIES.md)
 - [HTTP API, controls and save compatibility](docs/API.md)
 - [Architecture, workspace map and archived design records](docs/ARCHITECTURE.md)
 - [Scientific scope and model contracts](docs/scientific_specs.md)
