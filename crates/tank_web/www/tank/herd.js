@@ -204,7 +204,18 @@ export class Herd {
     return null;
   }
 
+  // The shrimp being watched picks places in the open.
   findSpot(me, near = null) {
+    if (me !== this.star) return this.anySpot(me, near);
+    let spot;
+    for (let i = 0; i < 30; i++) {
+      spot = this.anySpot(me, null);
+      if (!spot.afloat && !this.covered(spot.p)) break;
+    }
+    return spot;
+  }
+
+  anySpot(me, near) {
     const { r } = this;
     if (!near && this.perches.length && r() < 0.36)
       for (let i = 0; i < 12; i++) {
@@ -279,7 +290,7 @@ export class Herd {
           break;
         }
       }
-      if (spot) return { ...spot, dir };
+      if (spot && !(s === this.star && this.covered(spot.p))) return { ...spot, dir };
     }
     return null;
   }
@@ -404,7 +415,8 @@ export class Herd {
       (s.young ? -3 : 0) +
       (s.spot.perch || this.ground.onStone(s.pos.x, s.pos.z) ? 2 : 0) +
       (s.stage === 'female' ? 1 : 0) +
-      (s.mode === 'graze' ? 1 : 0) +
+      (s.mode === 'graze' ? 1 : 0) -
+      (this.covered(s.pos) ? 4 : 0) +
       (s.pos.z / this.box.d) * 2.4 -
       abs(s.pos.x / this.box.w) +
       this.r() * 0.8;

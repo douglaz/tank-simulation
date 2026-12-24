@@ -79,7 +79,7 @@ export class TankView {
     this.now = { day: 1, murk: 0, algae: 0, flow: 0, air: 0, grow: 0 };
     this.view = { yaw: 0, pitch: 0.05, pan: 0, zoom: 1, near: 0 };
     this.aim = { yaw: 0, pitch: 0.05, pan: 0, zoom: 1 };
-    this.eye = { on: null, p: new V3(), side: new V3(0, 0, 1) };
+    this.eye = { on: null, p: new V3(), side: new V3(0, 0, 1), lift: 0 };
     this.insets = { top: 0, bottom: 0, right: 0 };
     [this.width, this.height, this.ratio, this.mostRatio] = [1, 1, 1, 1];
     [this.ticks, this.slow, this.pace] = [0, 0, 0];
@@ -277,6 +277,8 @@ export class TankView {
     this.grown = null;
     this.growing = null;
     this.herd.enter(box, ground, wood.perches);
+    this.herd.covered = (p) =>
+      this.planting.hides(p) || [0.2, 0.4, 0.6].some((z) => ground.floor(p.x, p.z + z) > p.y + 0.08);
     this.follow(false);
     if (this.state) {
       this.plant(true);
@@ -374,6 +376,7 @@ export class TankView {
   follow(who) {
     const target = who === true ? this.herd.showpiece() : who || null;
     this.eye.on = target;
+    this.herd.star = target;
     if (target && this.view.near < 0.05) this.eye.p.copy(target.pos);
     if (target) this.aim.pitch = 0.05;
     this.changed = true;
@@ -488,13 +491,17 @@ export class TankView {
       const quick = this.alive ? min(1, dt * 3) : 1;
       eye.side.lerp(side.normalize(), quick * 0.5).normalize();
       eye.p.lerp(at, quick);
+      // Look down onto the bed, over the lawn, but level with a branch.
+      const low = s.pos.y < this.ground.soil(s.pos.x, s.pos.z) + 0.1 ? 0.35 : 0;
+      eye.lift += (low - eye.lift) * quick * 0.5;
     }
+    // Before drawing: a new size clears the canvas.
+    this.adapt(dt * 1000);
     this.herd.close = view.near > 0.3;
     this.herd.pose();
     this.placeCamera();
     this.draw(moving);
     this.fresh = false;
-    this.adapt(dt * 1000);
     return moving;
   }
 

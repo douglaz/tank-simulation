@@ -137,7 +137,7 @@ export class Water {
 
     this.pellets = [];
     const pellet = new THREE.CylinderGeometry(0.021, 0.021, 0.032, 8);
-    const food = aquatic(new THREE.MeshStandardMaterial({ color: 0x6a3f1a, roughness: 0.8 }));
+    const food = aquatic(new THREE.MeshStandardMaterial({ color: 0x9a5a22, roughness: 0.8 }));
     this.food = new THREE.InstancedMesh(pellet, food, PELLETS);
     this.food.castShadow = true;
     this.food.frustumCulled = false;
@@ -283,8 +283,8 @@ export class Water {
     const { r } = this;
     const { w, d, fill } = this.box;
     const x = r.r(-0.18, 0.3) * w;
-    for (let i = 0; i < 7 && this.pellets.length < PELLETS; i++) {
-      const p = new V3(x + r.r(-0.06, 0.06) * w, fill - r() * 0.1, r.r(0.12, 0.4) * d);
+    for (let i = 0; i < 12 && this.pellets.length < PELLETS; i++) {
+      const p = new V3(x + r.r(-0.09, 0.09) * w, fill - r() * 0.35, r.r(0.12, 0.4) * d);
       p.x = clamp(p.x, 0.2 - w / 2, w / 2 - 0.2);
       this.pellets.push({ p, speed: r.r(0.42, 0.62), life: 0, turn: r() * 6, rest: false });
     }

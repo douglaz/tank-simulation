@@ -905,6 +905,8 @@ vObj = position - aPart.yzw * vEye; ${MOVE}`,
         '#include <color_fragment>',
         `vec2 su = vSkin; if (su.y < .69 && su.x > .1 && su.x < .86) su.x += (vLook.w - .5) * .012;
 vec4 sk = texture(uSkin, vec3(su, vLook.x)); sk.rgb *= sk.rgb; sk.rgb *= .88 + .24 * fract(vLook.w * 7.3);
+        // Clear tissue lets the light through instead of scattering it back white.
+        sk.rgb *= mix(.42, 1., smoothstep(.35, .92, sk.a));
         if (vEye > .5) { float r = length(vObj.xy) / .0185; vec3 iris = sk.rgb;
         sk.rgb = mix(iris * .25, iris, smoothstep(.30, .42, r));
         sk.rgb = mix(sk.rgb, iris * 1.6 + .10, smoothstep(.66, .86, r) * .65); }

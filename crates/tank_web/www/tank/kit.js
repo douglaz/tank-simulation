@@ -156,7 +156,9 @@ export function aquatic(
         float c1 = texture2D(uCaustic, cp).r, c2 = texture2D(uCaustic, cp * .73 + .37).r;
         float ca = (c1 * .65 + min(c1, c2) * 2.4) * 1.45 + .42;
         float on = step(vWp.y, uBox.y) * uCausticOn * ${caustic.toFixed(2)};
-        vec3 att = exp(-dep * vec3(.20, .055, .07) * (1. + uMurk * 2.5));
+        // Clear water takes the red out of the light, murky water all but its own colour.
+        vec3 own = uWater / max(max(uWater.r, uWater.g), max(uWater.b, 1e-4));
+        vec3 att = exp(-dep * mix(vec3(.20, .055, .07), .10 + .42 * (1. - own), clamp(uMurk * 1.6, 0., 1.)));
         vec3 k = mix(vec3(1.), ca * att, on);
         reflectedLight.directDiffuse *= k; reflectedLight.directSpecular *= k * .55;
         ${trans ? `reflectedLight.directDiffuse += diffuseColor.rgb * ${trans.toFixed(2)} * uDay * k * (.45 + .55 * smoothstep(0., 1.6, vTip));` : ''}
