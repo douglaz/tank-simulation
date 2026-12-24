@@ -11,7 +11,7 @@ use crate::{
     scene::{Scene, Stress},
 };
 
-/// A scale for one reading and the part of it that suits *Neocaridina davidi*.
+/// A scale for one reading and the part of it that suits the shrimp in the tank.
 struct Band {
     scale: [f64; 2],
     good: [f64; 2],
@@ -66,19 +66,18 @@ fn temperature(state: &TankState, _: &TankSnapshot) -> Band {
     }
 }
 
-/// The model has no pH stress of its own: this is the usual keeping range.
-fn ph(_: &TankState, _: &TankSnapshot) -> Band {
+fn ph(state: &TankState, _: &TankSnapshot) -> Band {
     Band {
         scale: [5.0, 9.0],
-        good: [6.5, 7.8],
+        good: state.shrimp_params.wanted_ph_and_kh()[0],
         severe: NEVER,
     }
 }
 
-fn kh(_: &TankState, _: &TankSnapshot) -> Band {
+fn kh(state: &TankState, _: &TankSnapshot) -> Band {
     Band {
         scale: [0.0, 12.0],
-        good: [2.0, 6.0],
+        good: state.shrimp_params.wanted_ph_and_kh()[1],
         severe: NEVER,
     }
 }
@@ -147,7 +146,7 @@ const PH: Row = row(
     |s| Some(s.ph),
     "Rises as plants take up CO₂. A steady value matters more than an exact one.",
 )
-.band(ph, &[]);
+.band(ph, &[Stress::Water]);
 const TAN: Row = row(
     "TAN",
     3,
@@ -208,7 +207,7 @@ const WATER: &[Row] = &[
         |s| Some(s.kh_d),
         "Keeps pH from dropping.",
     )
-    .band(kh, &[]),
+    .band(kh, &[Stress::Water]),
     row(
         "GH (Ca+Mg)",
         1,
@@ -385,7 +384,7 @@ fn grade(value: f64, band: &Band, causes: &[Stress], stress: &[Stress]) -> &'sta
     }
 }
 
-/// One reading for each of `tanks`, with its band drawn from the first.
+/// One reading of `tank`, graded by what its own shrimp need.
 fn cell(row: &Row, tank: &Tank, stress: &[Stress], decimals: usize) -> Value {
     let view = tank.snapshot();
     let value = (row.value)(view);
@@ -397,6 +396,15 @@ fn cell(row: &Row, tank: &Tank, stress: &[Stress], decimals: usize) -> Value {
         cell["grade"] = grade(value, &band, causes, stress).into();
         cell["at"] = place(value).into();
         cell["good"] = json!(band.good.map(place));
+        let [from, to] = band.good.map(|x| number(Some(x), 1).replace(".0", ""));
+        cell["wanted"] = if band.good[0] <= low {
+            format!("up to {to}")
+        } else if band.good[1] >= high {
+            format!("from {from}")
+        } else {
+            format!("{from}–{to}")
+        }
+        .into();
     }
     cell
 }
@@ -428,6 +436,40 @@ pub(crate) fn rows_of(panel: &str, tanks: &[(&Tank, &Scene)]) -> Value {
             line
         })
         .collect()
+}
+
+/// The species in `tank`: its names, what a beginner must know, and what it wants of the water
+/// next to what it has.
+pub(crate) fn species(tank: &Tank) -> Value {
+    let params = &tank.state().shrimp_params;
+    let mut notes = Vec::new();
+    if params.saltwater_development {
+        notes.push(
+            "Its young need salt water and will not survive here, so the colony cannot grow.",
+        );
+    }
+    if params.optimal_temp_min_c >= 26.0 {
+        notes.push("It needs warm water all year.");
+    }
+    if params.kh_max_d <= 4.0 {
+        notes.push("It needs soft water: plain tap water harms it.");
+    }
+    let wants: Vec<Value> = [TEMPERATURE, PH]
+        .iter()
+        .chain(WATER.iter().filter(|row| row.label.starts_with(['K', 'G'])))
+        .map(|row| {
+            let mut cell = cell(row, tank, &[], row.decimals.min(1));
+            cell["label"] = row.label.split(" (").next().into();
+            cell["unit"] = row.unit.into();
+            cell
+        })
+        .collect();
+    json!({
+        "id": params.species_id,
+        "name": params.species_name,
+        "notes": notes,
+        "wants": wants,
+    })
 }
 
 pub(crate) fn vitals(tank: &Tank, scene: &Scene) -> Value {

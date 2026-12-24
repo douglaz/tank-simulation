@@ -10,7 +10,7 @@ use tank_core::{
     systems::{
         light::is_light_on,
         shrimp::{
-            COLD_STRESS_MARGIN_C, HEAT_STRESS_ONSET_C, LOW_DO_STRESS_MG_PER_L,
+            water_mismatch, COLD_STRESS_MARGIN_C, HEAT_STRESS_ONSET_C, LOW_DO_STRESS_MG_PER_L,
             NITRITE_STRESS_HAZARD_MG_N_PER_L,
         },
     },
@@ -36,7 +36,11 @@ pub enum Stress {
     LowOxygen,
     Heat,
     Cold,
+    Water,
 }
+
+/// How far outside a species' pH and KH counts as a stress to act on, of the engine's 0 to 1.
+const UNSUITABLE_WATER: f64 = 0.25;
 
 impl Serialize for Stress {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
@@ -52,6 +56,7 @@ impl Stress {
             Self::LowOxygen => "low oxygen",
             Self::Heat => "heat",
             Self::Cold => "cold",
+            Self::Water => "unsuitable pH or KH",
         }
     }
 }
@@ -391,6 +396,10 @@ fn stress(state: &TankState, view: &TankSnapshot) -> Vec<Stress> {
         (
             view.water_temp_c < params.optimal_temp_min_c - COLD_STRESS_MARGIN_C,
             Stress::Cold,
+        ),
+        (
+            water_mismatch(view.ph, view.kh_d, params) > UNSUITABLE_WATER,
+            Stress::Water,
         ),
     ]
     .into_iter()

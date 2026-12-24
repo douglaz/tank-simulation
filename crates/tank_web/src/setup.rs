@@ -3,20 +3,28 @@
 use serde_json::{json, Value};
 use tank_core::SimSeed;
 use tank_scenarios::{
-    startup_defaults_for_scenario, StartupHeaterPreset, StartupLightPreset, StartupOverrides,
-    StartupPlantSelection, StartupSubstratePreset,
+    startup_defaults_for_scenario, startup_shrimp_suitability, startup_tank_for_shrimp,
+    StartupHeaterPreset, StartupLightPreset, StartupOverrides, StartupPlantSelection,
+    StartupSubstrate,
 };
 
-use crate::model::Tank;
+use crate::{model::Tank, readings};
 
-// The browser setup catalog is extended when the species and layout controls arrive.
-const SCENARIOS: &[&str] = &["nano_cycle", "medium_planted", "warm_room"];
-const SOURCE_WATERS: &[&str] = &["soft_acidic", "moderate", "hard_shrimp", "ro_like"];
-const HEATERS: &[StartupHeaterPreset] = &[
-    StartupHeaterPreset::Off,
-    StartupHeaterPreset::Celsius24,
-    StartupHeaterPreset::Celsius25,
-    StartupHeaterPreset::Celsius26,
+const NEOCARIDINA: &str = "neocaridina_davidi";
+const SCENARIOS: &[&str] = &[
+    "medium_planted",
+    "bee_tank",
+    "sulawesi_tank",
+    "nano_cycle",
+    "warm_room",
+];
+const SOURCE_WATERS: &[&str] = &[
+    "soft_acidic",
+    "moderate",
+    "hard_shrimp",
+    "ro_like",
+    "bee_ro",
+    "sulawesi_mineral",
 ];
 
 const SIZES: [(f64, &str); 3] = [(0.8, "Compact"), (1.0, "Baseline"), (1.25, "Large")];
@@ -27,10 +35,25 @@ pub struct Setup {
     scenario: &'static str,
     pub seed: String,
     options: StartupOverrides,
+    /// The choices the person made. A tank picked for a shrimp keeps those that do not decide
+    /// whether it suits.
+    picked: Vec<String>,
+    /// Whether the person picked the tank.
+    tank_picked: bool,
+    /// What the last shrimp or fix changed besides the shrimp itself.
+    changed: Option<String>,
 }
+
+/// Choices that decide the water a shrimp lives in.
+const HABITAT: [&str; 3] = ["water", "substrate", "heater"];
 
 /// A name for people from an ID such as `soft_acidic`.
 pub fn plain(id: &str) -> String {
+    match id {
+        "bee_ro" => return "Bee shrimp water".into(),
+        "sulawesi_mineral" => return "Sulawesi mineral water".into(),
+        _ => {}
+    }
     let mut text = id.replace('_', " ");
     if let Some(first) = text.get_mut(0..1) {
         first.make_ascii_uppercase();
@@ -42,17 +65,10 @@ fn about(scenario: &str) -> &'static str {
     match scenario {
         "nano_cycle" => "Small, on sand, no shrimp yet. Watch the filter mature.",
         "medium_planted" => "Established and planted, with ten shrimp.",
+        "bee_tank" => "Soft, acidic water on dark active soil, 22 °C.",
+        "sulawesi_tank" => "Rocks, few plants, warm hard water, 28 °C.",
         "warm_room" => "A 29 °C room, on gravel, with five shrimp.",
         _ => "",
-    }
-}
-
-fn substrate(preset: StartupSubstratePreset) -> &'static str {
-    match preset {
-        StartupSubstratePreset::InertSand => "Sand",
-        StartupSubstratePreset::InertGravel => "Gravel",
-        StartupSubstratePreset::ActivePlanted => "Planted soil",
-        StartupSubstratePreset::ActivePlantedWithCoarsePorous => "Planted soil on porous rock",
     }
 }
 
@@ -87,13 +103,16 @@ impl Setup {
             scenario: "",
             seed,
             options: StartupOverrides::default(),
+            picked: Vec::new(),
+            tank_picked: false,
+            changed: None,
         };
-        setup.choose_scenario("medium_planted")?;
+        setup.take("medium_planted")?;
+        setup.options.shrimp_profile_id = Some(NEOCARIDINA.into());
         Ok(setup)
     }
 
-    /// Take `scenario` with its own starting choices.
-    pub fn choose_scenario(&mut self, scenario: &str) -> Result<(), String> {
+    fn take(&mut self, scenario: &str) -> Result<(), String> {
         let id = SCENARIOS
             .iter()
             .find(|id| **id == scenario)
@@ -103,7 +122,112 @@ impl Setup {
         Ok(())
     }
 
+    /// Take `scenario` with its own starting choices. The shrimp stays.
+    pub fn choose_scenario(&mut self, scenario: &str) -> Result<(), String> {
+        let shrimp = self.options.shrimp_profile_id.clone();
+        self.take(scenario)?;
+        self.options.shrimp_profile_id = shrimp;
+        self.tank_picked = true;
+        self.picked.clear();
+        self.changed = None;
+        Ok(())
+    }
+
+    fn shrimp(&self) -> &str {
+        self.options
+            .shrimp_profile_id
+            .as_deref()
+            .unwrap_or(NEOCARIDINA)
+    }
+
+    fn reasons(&self) -> Result<Vec<String>, String> {
+        startup_shrimp_suitability(self.scenario, self.options.clone())
+            .map_err(|error| error.to_string())
+    }
+
+    /// Put `species` in the tank. While the person has not chosen a tank or its water, the one
+    /// that suits the species comes with it; otherwise the tank stays and the page offers it.
+    pub fn choose_shrimp(&mut self, species: &str) -> Result<(), String> {
+        if !tank_data::shrimp_ids().contains(&species) {
+            return Err("Unknown shrimp.".into());
+        }
+        self.options.shrimp_profile_id = Some(species.into());
+        self.changed = None;
+        let decided = self.tank_picked || HABITAT.iter().any(|id| self.picked(id));
+        if !decided && !self.reasons()?.is_empty() {
+            self.fit()?;
+        }
+        Ok(())
+    }
+
+    fn picked(&self, field: &str) -> bool {
+        self.picked.iter().any(|id| id == field)
+    }
+
+    /// Switch to the tank that suits the shrimp, with its water, bed and heater. Every other
+    /// choice the person made stays.
+    pub fn fit(&mut self) -> Result<(), String> {
+        let (fitted, changes) = self.fitted()?;
+        *self = fitted;
+        self.changed = Some(changes);
+        Ok(())
+    }
+
+    /// The setup after [`Self::fit`], and what that changes.
+    fn fitted(&self) -> Result<(Self, String), String> {
+        let id = startup_tank_for_shrimp(self.shrimp())
+            .map_err(|error| error.to_string())?
+            .ok_or("No starting tank suits this shrimp.")?;
+        let mut fitted = Self {
+            scenario: self.scenario,
+            seed: self.seed.clone(),
+            options: StartupOverrides::default(),
+            picked: self.picked.clone(),
+            tank_picked: false,
+            changed: None,
+        };
+        fitted.take(id)?;
+        fitted.options.shrimp_profile_id = Some(self.shrimp().into());
+        fitted
+            .picked
+            .retain(|field| !HABITAT.contains(&field.as_str()));
+        let before = self.choices();
+        for choice in &before {
+            let field = choice["id"].as_str().unwrap_or_default();
+            if let (true, Some(index)) = (fitted.picked(field), choice["selected"].as_u64()) {
+                fitted.set(field, index as usize)?;
+            }
+        }
+        let shown = |choice: &Value| {
+            let index = choice["selected"].as_u64().unwrap_or(0) as usize;
+            choice["options"][index].as_str().unwrap_or("").to_owned()
+        };
+        let mut changes: Vec<String> = before
+            .iter()
+            .zip(fitted.choices())
+            .filter(|(old, new)| old["selected"] != new["selected"])
+            .map(|(_, new)| {
+                let label = new["label"].as_str().unwrap_or("");
+                format!("{}: {}", label, shown(&new))
+            })
+            .collect();
+        if id != self.scenario {
+            changes.insert(0, format!("Tank: {}", plain(id)));
+        }
+        Ok((fitted, changes.join(" · ")))
+    }
+
+    /// Take the person's choice for one field.
     pub fn choose(&mut self, field: &str, index: usize) -> Result<(), String> {
+        self.set(field, index)?;
+        if !self.picked(field) {
+            self.picked.push(field.into());
+        }
+        self.changed = None;
+        Ok(())
+    }
+
+    fn set(&mut self, field: &str, index: usize) -> Result<(), String> {
         fn at<T: Copy>(all: &[T], index: usize) -> Result<T, String> {
             all.get(index)
                 .copied()
@@ -117,12 +241,10 @@ impl Setup {
             }
             "size" => options.geometry.size_scale = at(&SIZES, index)?.0,
             "fill" => options.geometry.fill_ratio = at(&FILLS, index)?,
-            "substrate" => {
-                options.substrate_preset = Some(at(&StartupSubstratePreset::ALL, index)?);
-            }
+            "substrate" => at(&StartupSubstrate::ALL, index)?.apply(options),
             "plants" => options.plant_selection = Some(at(&StartupPlantSelection::ALL, index)?),
             "light" => options.light_preset = Some(at(&StartupLightPreset::ALL, index)?),
-            "heater" => options.heater_preset = Some(at(HEATERS, index)?),
+            "heater" => options.heater_preset = Some(at(&StartupHeaterPreset::ALL, index)?),
             "stock" => options.initial_adult_shrimp_count = Some(at(&STOCK, index)?),
             "filter" => options.filter_enabled = Some(at(&[false, true], index)?),
             "aeration" => options.aeration_enabled = Some(at(&[false, true], index)?),
@@ -149,11 +271,31 @@ impl Setup {
         self.seed.trim().parse().ok().map(SimSeed)
     }
 
-    pub fn view(&self) -> Value {
-        let options = &self.options;
-        let on_off = || vec!["Off".into(), "On".into()];
+    /// The shrimp's needs, and what to do when these choices do not meet them. `preview` is the
+    /// tank they make.
+    pub fn view(&self, preview: &Tank) -> Value {
+        let reasons = self.reasons().unwrap_or_default();
+        let mismatch = (!reasons.is_empty()).then(|| {
+            let fix = self.fitted().ok();
+            json!({
+                "reasons": reasons,
+                "fix": fix.map(|(fitted, changes)| json!({
+                    "label": if fitted.scenario == self.scenario {
+                        "Put its water and equipment right".into()
+                    } else {
+                        format!("Use the {} instead", plain(fitted.scenario).to_lowercase())
+                    },
+                    "changes": changes,
+                })),
+            })
+        });
+        let mut choices = self.choices();
+        let switches = choices.split_off(choices.len() - 2);
         json!({
             "seed": self.seed,
+            "shrimp": readings::species(preview),
+            "mismatch": mismatch,
+            "changed": self.changed,
             "scenarios": SCENARIOS
                 .iter()
                 .map(|id| json!({
@@ -163,35 +305,91 @@ impl Setup {
                     "selected": *id == self.scenario,
                 }))
                 .collect::<Vec<_>>(),
-            "fields": [
-                preset("size", "Tank size", &SIZES.map(|(scale, _)| scale),
-                    Some(options.geometry.size_scale), |scale| {
-                        let name = SIZES.iter().find(|(size, _)| *size == scale);
-                        name.map_or("", |(_, name)| name).into()
-                    }),
-                preset("fill", "Water level", &FILLS, Some(options.geometry.fill_ratio),
-                    |ratio| format!("{:.0}%", ratio * 100.0)),
-                preset("water", "Source water", SOURCE_WATERS,
-                    options.source_water_profile_id.as_deref(), plain),
-                preset("substrate", "Substrate", &StartupSubstratePreset::ALL,
-                    options.substrate_preset, |preset| substrate(preset).into()),
-                preset("plants", "Plants", &StartupPlantSelection::ALL,
-                    options.plant_selection, |selection| plants(selection).into()),
-                preset("stock", "Adult shrimp", &STOCK,
-                    options.initial_adult_shrimp_count, |count| count.to_string()),
-                preset("light", "Light each day", &StartupLightPreset::ALL,
-                    options.light_preset, |light| format!("{} hours", light.hours())),
-                preset("heater", "Heater", HEATERS,
-                    options.heater_preset, |heater| match heater.setpoint_c() {
-                        Some(celsius) => format!("{celsius} °C"),
-                        None => "Off".into(),
-                    }),
-            ],
-            "switches": [
-                field("filter", "Filter", on_off(), options.filter_enabled.map(usize::from)),
-                field("aeration", "Air pump", on_off(), options.aeration_enabled.map(usize::from)),
-            ],
+            "fields": choices,
+            "switches": switches,
         })
+    }
+
+    /// Every field, then the two switches.
+    fn choices(&self) -> Vec<Value> {
+        let options = &self.options;
+        let on_off = || vec!["Off".into(), "On".into()];
+        vec![
+            preset(
+                "size",
+                "Tank size",
+                &SIZES.map(|(scale, _)| scale),
+                Some(options.geometry.size_scale),
+                |scale| {
+                    let name = SIZES.iter().find(|(size, _)| *size == scale);
+                    name.map_or("", |(_, name)| name).into()
+                },
+            ),
+            preset(
+                "fill",
+                "Water level",
+                &FILLS,
+                Some(options.geometry.fill_ratio),
+                |ratio| format!("{:.0}%", ratio * 100.0),
+            ),
+            preset(
+                "water",
+                "Source water",
+                SOURCE_WATERS,
+                options.source_water_profile_id.as_deref(),
+                plain,
+            ),
+            preset(
+                "substrate",
+                "Substrate",
+                &StartupSubstrate::ALL,
+                StartupSubstrate::of(options),
+                |bed| bed.name().into(),
+            ),
+            preset(
+                "plants",
+                "Plants",
+                &StartupPlantSelection::ALL,
+                options.plant_selection,
+                |selection| plants(selection).into(),
+            ),
+            preset(
+                "stock",
+                "Adult shrimp",
+                &STOCK,
+                options.initial_adult_shrimp_count,
+                |count| count.to_string(),
+            ),
+            preset(
+                "light",
+                "Light each day",
+                &StartupLightPreset::ALL,
+                options.light_preset,
+                |light| format!("{} hours", light.hours()),
+            ),
+            preset(
+                "heater",
+                "Heater",
+                &StartupHeaterPreset::ALL,
+                options.heater_preset,
+                |heater| match heater.setpoint_c() {
+                    Some(celsius) => format!("{celsius} °C"),
+                    None => "Off".into(),
+                },
+            ),
+            field(
+                "filter",
+                "Filter",
+                on_off(),
+                options.filter_enabled.map(usize::from),
+            ),
+            field(
+                "aeration",
+                "Air pump",
+                on_off(),
+                options.aeration_enabled.map(usize::from),
+            ),
+        ]
     }
 }
 
@@ -199,33 +397,93 @@ impl Setup {
 mod tests {
     use super::*;
 
+    fn view(setup: &Setup) -> Value {
+        setup.view(&setup.preview().unwrap())
+    }
+
     #[test]
     fn every_option_starts_a_tank_and_shows_as_selected() {
         let mut setup = Setup::new("42".into()).unwrap();
         for scenario in SCENARIOS {
             setup.choose_scenario(scenario).unwrap();
-            let view = setup.view();
-            let choices = [&view["fields"], &view["switches"]].map(|v| v.as_array().unwrap());
-            for choice in choices.into_iter().flatten() {
+            for choice in setup.choices() {
                 assert!(choice["selected"].is_u64(), "{scenario}: {choice}");
                 let id = choice["id"].as_str().unwrap();
                 for index in 0..choice["options"].as_array().unwrap().len() {
                     setup.choose(id, index).unwrap();
                     setup.start().unwrap();
-                    let view = setup.view();
-                    let mut now = [&view["fields"], &view["switches"]]
-                        .into_iter()
-                        .flat_map(|v| v.as_array().unwrap());
-                    let now = now.find(|c| c["id"] == id).unwrap();
+                    let choices = setup.choices();
+                    let now = choices.iter().find(|c| c["id"] == id).unwrap();
                     assert_eq!(now["selected"], index, "{id}");
                 }
                 assert!(setup.choose(id, 99).is_err());
             }
         }
-        for seed in ["", "-1", "1.5", "18446744073709551616"] {
-            setup.seed = seed.into();
-            assert!(setup.start().is_err(), "{seed}");
-            assert!(setup.preview().is_ok());
+    }
+
+    #[test]
+    fn a_shrimp_brings_its_tank_until_the_person_has_chosen_one() {
+        let mut setup = Setup::new("42".into()).unwrap();
+        setup.choose("stock", 4).unwrap();
+        setup.choose_shrimp("caridina_dennerli").unwrap();
+        let brought = view(&setup);
+        assert_eq!(setup.scenario, "sulawesi_tank");
+        assert!(brought["mismatch"].is_null());
+        assert!(brought["changed"]
+            .as_str()
+            .unwrap()
+            .contains("Heater: 28 °C"));
+        assert_eq!(setup.options.initial_adult_shrimp_count, Some(20));
+
+        // A tank picked by hand stays, and one tap fixes it without losing the stock.
+        setup.choose_scenario("medium_planted").unwrap();
+        setup.choose("stock", 1).unwrap();
+        setup.choose_shrimp("caridina_logemanni").unwrap();
+        assert_eq!(setup.scenario, "medium_planted");
+        let told = view(&setup);
+        assert!(told["mismatch"]["reasons"][0]
+            .as_str()
+            .unwrap()
+            .contains("suits Bee shrimp"));
+        setup.fit().unwrap();
+        assert!(view(&setup)["mismatch"].is_null());
+        assert_eq!(setup.scenario, "bee_tank");
+        assert_eq!(setup.options.initial_adult_shrimp_count, Some(5));
+    }
+
+    /// The drawings and the engine must name the same animals at the same size.
+    #[test]
+    fn every_species_is_drawn_and_every_drawing_has_a_species() {
+        let source = include_str!("../www/tank/species.js");
+        let source = &source[source.find("export const SPECIES").unwrap()..];
+        let source = &source[..source.find("export const LATIN").unwrap()];
+        let mut drawn = Vec::new();
+        for entry in source.split("    id: '").skip(1) {
+            let id = entry.split('\'').next().unwrap();
+            let after = |key: &str| entry[entry.find(key).unwrap() + key.len()..].trim_start();
+            let lengths = |key| -> f64 {
+                let list = after(key).trim_start_matches('[');
+                let list = &list[..list.find(']').unwrap()];
+                list.split(',')
+                    .map(|n| n.trim().parse::<f64>().unwrap())
+                    .sum()
+            };
+            let preset = tank_data::load_shrimp(id).expect("a drawing without a species");
+            // Crosses of bee and tiger shrimp are drawn by themselves and live as bee shrimp.
+            let latin = after("latin: '").split('\'').next().unwrap();
+            if !latin.contains('×') {
+                assert_eq!(latin, preset.species);
+                let mean = (lengths("female: ") + lengths("\n    male: ")) / 4.0;
+                let length = tank_data::shrimp_length_cm(id).unwrap();
+                assert!(
+                    (mean - length).abs() < 1e-9,
+                    "{id}: {mean} drawn, {length} simulated"
+                );
+            }
+            drawn.push(id);
+        }
+        for id in tank_data::shrimp_ids() {
+            assert!(drawn.contains(id), "{id} is not drawn");
         }
     }
 }

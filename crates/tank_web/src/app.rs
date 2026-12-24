@@ -211,6 +211,11 @@ pub enum Command {
     Scenario {
         id: String,
     },
+    Shrimp {
+        id: String,
+    },
+    /// Switch to the tank that suits the chosen shrimp.
+    Fit,
     Pick {
         field: String,
         index: usize,
@@ -333,6 +338,14 @@ impl App {
                 self.setup.choose_scenario(&id)?;
                 self.preview = self.setup.preview()?;
             }
+            Command::Shrimp { id } => {
+                self.setup.choose_shrimp(&id)?;
+                self.preview = self.setup.preview()?;
+            }
+            Command::Fit => {
+                self.setup.fit()?;
+                self.preview = self.setup.preview()?;
+            }
             Command::Pick { field, index } => {
                 self.setup.choose(&field, index)?;
                 self.preview = self.setup.preview()?;
@@ -411,7 +424,7 @@ impl App {
                 }
                 let mut what = quick.label(&planned).to_string();
                 if quick == QuickAction::WaterChange {
-                    what += &format!(" ({})", source.replace('_', " "));
+                    what += &format!(" ({})", plain(&source).to_lowercase());
                 }
                 let hour = tank.hour();
                 let result = match session {
@@ -663,7 +676,7 @@ impl App {
             scene.lights_on = true;
             return json!({
                 "stage": "setup",
-                "setup": self.setup.view(),
+                "setup": self.setup.view(&self.preview),
                 "hasTank": self.session.is_some(),
                 "message": message,
                 "scene": scene,
@@ -715,6 +728,7 @@ impl App {
                         "detail": detail,
                         "vitals": readings::vitals(tank, scene),
                         "stopped": stopped,
+                        "shrimp": readings::species(tank),
                         "hour": hour_text(tank.hour()),
                     })
                 })

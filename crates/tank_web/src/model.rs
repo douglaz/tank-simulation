@@ -2,7 +2,7 @@ use std::ops::Range;
 
 use tank_core::{
     Engine, EventKind, PlayerAction, SaveFile, SimError, SimEvent, SimSeed, SimulationEngine,
-    TankSnapshot, TankState, MAX_SIMULATION_DAY,
+    TankSnapshot, TankState, WaterState, MAX_SIMULATION_DAY,
 };
 use tank_scenarios::{seeded_state_with_full_overrides, StartupOverrides};
 
@@ -282,9 +282,25 @@ impl Tank {
     }
 
     /// The source water to select when this tank opens: its setup water, or
-    /// the usual default for a loaded one.
+    /// for a loaded one the usual default if it suits the shrimp, else one that does.
     pub fn opening_source(&self) -> &str {
-        preferred_source(self.setup_water.as_deref(), self.sources())
+        let usual = preferred_source(self.setup_water.as_deref(), self.sources());
+        let state = self.state();
+        let suits = |id: &&str| {
+            let water =
+                WaterState::from_source_profile_for_volume_l(&state.source_water_catalog[*id], 1.0);
+            let shrimp = &state.shrimp_params;
+            (shrimp.kh_min_d..=shrimp.kh_max_d).contains(&water.kh_d(1.0))
+        };
+        if self.setup_water.is_some() || suits(&usual) {
+            return usual;
+        }
+        // RO with bee salts holds the GH that nearly pure water lacks.
+        let sources: Vec<&str> = self.sources().filter(suits).collect();
+        let best = ["bee_ro", "sulawesi_mineral"]
+            .into_iter()
+            .find(|id| sources.contains(id));
+        best.or(sources.first().copied()).unwrap_or(usual)
     }
 
     pub fn seed(&self) -> SimSeed {
