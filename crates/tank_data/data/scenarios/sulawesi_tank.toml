@@ -1,0 +1,16 @@
+id = "sulawesi_tank"
+name = "Sulawesi Tank"
+source_water_id = "sulawesi_mineral"
+substrate_ids = ["inert_gravel"]
+plant_ids = ["fast_stem"]
+shrimp_profile_id = "caridina_dennerli"
+process_params_id = "default"
+tank_length_cm = 45.0
+tank_width_cm = 27.0
+tank_height_cm = 28.0
+fill_height_cm = 25.0
+ambient_temp_c = 28.0
+hardscape_area_cm2 = 600.0
+initial_adult_shrimp_count = 10
+initial_plant_biomass_scale = 0.25
+nitrifier_inoculum_multiplier = 24.0

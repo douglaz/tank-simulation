@@ -1,6 +1,6 @@
 // What the side sheet can show, apart from charts and care.
 import { button, h, reveal, sideName, toggle, write } from './dom.js';
-import { latin, onLook, plantCards, stoneCards, variety, varietyCards } from './look.js';
+import { lineCards, plantCards, shrimpCard, stoneCards } from './look.js';
 import { readings } from './readings.js';
 
 const names = (view) => view.sides.map(({ name }, index) =>
@@ -15,19 +15,34 @@ export function waterPanel() {
 
 export function shrimpPanel({ closeUp, canWatch }) {
   const rows = readings();
-  const title = h('p', { class: 'now' }, h('span'), ' ', h('i', {}, latin));
-  const note = h('p', { class: 'note' });
+  const needs = readings();
+  const who = shrimpCard();
+  const lines = lineCards();
   const watch = button('Watch one up close', closeUp, { class: 'strong' });
-  const dress = () => {
-    write(title.firstChild, variety().name);
-    write(note, `${variety().mark}.`);
-  };
-  onLook(dress);
-  dress();
-  const about = h('p', { class: 'note' }, 'Colour is only drawn, and this browser remembers it.');
-  const el = h('div', {}, title, note, watch, rows.el, heading('Variety'), about, varietyCards());
+  const about = h('p', { class: 'note' });
+  const el = h(
+    'div',
+    {},
+    who.el,
+    watch,
+    heading('What it wants'),
+    needs.el,
+    heading('In this tank'),
+    rows.el,
+    heading('Colour line'),
+    about,
+    lines.el,
+  );
   const update = (view) => {
+    const { shrimp } = view.sides[view.side];
     rows.update(view.panel, names(view));
+    who.update(view.look, shrimp);
+    needs.update(
+      shrimp.wants.map((cell) => ({ ...cell, note: `Wants ${cell.wanted}`, cells: [cell] })),
+      [''],
+    );
+    lines.update(view.look);
+    write(about, `Only drawn, and remembered by this browser. The tank keeps its species, ${shrimp.name}.`);
     const { adults, sub_adults, juveniles } = view.scene.shrimp;
     watch.disabled = !canWatch() || adults + sub_adults + juveniles === 0;
   };
@@ -37,6 +52,7 @@ export function shrimpPanel({ closeUp, canWatch }) {
 export function plantsPanel() {
   const rows = readings();
   const plants = plantCards();
+  const stone = stoneCards();
   const el = h(
     'div',
     {},
@@ -44,10 +60,11 @@ export function plantsPanel() {
     heading('Species in this tank'),
     plants.el,
     heading('Stone'),
-    ...stoneCards(),
+    stone.el,
   );
   const update = (view) => {
     rows.update(view.panel, names(view));
+    stone.update(view.look);
     plants.update(view.scene.plants.map((plant) => plant.guild));
   };
   return { el, update };

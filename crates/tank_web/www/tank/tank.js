@@ -12,7 +12,6 @@ import { Herd } from './herd.js';
 import { Planting, leafShapes, plantMaterials } from './plants.js';
 import { Room } from './room.js';
 import { Skins } from './shrimp.js';
-import { VARIETIES } from './species.js';
 import { buildSubstrate } from './substrate.js';
 import { Water } from './water.js';
 const { sin, cos, PI, abs, min, max, log, tan } = Math;
@@ -38,7 +37,7 @@ const FAST_MS = 18;
 // Milliseconds a frame may spend on placing leaves.
 const GROW_MS = 3;
 const FIELD = 26;
-// How far a close-up stands from its shrimp, and where it looks from when something
+// How far a close-up stands from a cherry shrimp, and where it looks from when something
 // is in the way: turned aside, then higher.
 const UP = new V3(0, 1, 0);
 const NEAR = 1.75;
@@ -81,7 +80,7 @@ export class TankView {
     this.leafMaterials = plantMaterials();
     this.addPasses();
 
-    this.look = { stone: 'ryuoh' };
+    this.look = { line: this.herd.variety, stone: 'ryuoh' };
     this.state = null;
     this.now = { day: 1, murk: 0, algae: 0, flow: 0, air: 0, grow: 0 };
     this.view = { yaw: 0, pitch: 0.05, pan: 0, zoom: 1, near: 0 };
@@ -176,28 +175,25 @@ export class TankView {
 
   // --- what to draw ---------------------------------------------------------
 
-  setLook({ variety, stone }) {
-    if (variety) this.herd.dress(VARIETIES.find((v) => v.id === variety) ?? this.herd.variety);
-    if (stone && stone !== this.look.stone) {
-      this.look.stone = stone;
-      if (this.box) this.rebuild();
-    }
-    this.changed = true;
-  }
-
   // Show `scene` from the simulation. `key` names the tank it belongs to: another
   // tank appears at once instead of growing out of this one. `alive` lets things
   // move; `steady` holds daylight while hours pass too fast to follow; `sinking`
   // lets food fall instead of landing at once; `reduced` moves the view without gliding.
-  show(scene, { key, alive, steady, sinking = false, reduced = false }) {
+  // `look` is the colour line and the stone, kept when it is left out.
+  show(scene, { key, alive, steady, sinking = false, reduced = false, look = this.look }) {
     const size = [
       scene.size_cm,
       scene.fill_cm,
       scene.substrate_cm,
       scene.substrate,
       scene.layout_seed,
+      scene.rocky,
+      look.stone,
     ].join();
     const other = key !== this.key;
+    if (other) this.herd.clear();
+    if (look.line !== this.look.line) this.herd.dress(look.line);
+    this.look = look;
     const before = this.state;
     this.state = scene;
     this.alive = alive;
@@ -269,8 +265,10 @@ export class TankView {
     const world = new THREE.Group();
     this.world = world;
     world.add(this.room.build(box, k));
-    const wood = buildWood(ground, fit, !!this.q.low);
-    world.add(buildStones(this.look.stone, ground, fit, seed, !!this.q.low), wood.mesh);
+    const rocky = !!this.state?.rocky;
+    const wood = rocky ? null : buildWood(ground, fit, !!this.q.low);
+    world.add(buildStones(this.look.stone, ground, fit, seed, !!this.q.low, rocky));
+    if (wood) world.add(wood.mesh);
     world.add(buildSubstrate(this.state?.substrate, box, ground.soil, seed, this.q.grains, this.swaps));
     world.add(this.water.build(box, fit, ground));
     const leaves = new THREE.Group();
@@ -279,6 +277,7 @@ export class TankView {
       box,
       fit,
       ground,
+      rocky,
       seed,
       group: leaves,
       shapes: this.shapes,
@@ -287,13 +286,14 @@ export class TankView {
     });
     this.grown = null;
     this.growing = null;
-    this.herd.enter(box, ground, wood.perches);
+    this.herd.enter(box, ground, wood?.perches ?? []);
     // How badly an animal at `p` is hidden from the front: by leaves, or worse by something solid.
-    const front = new V3(0, 0.4, 1).multiplyScalar(NEAR);
-    this.herd.covered = (p) =>
-      [-0.2, 0, 0.2].every((x) => ground.sees(p.clone().setX(p.x + x), p.clone().add(front)))
-        ? Number(this.planting.hides(p))
+    this.herd.covered = (p) => {
+      const front = new V3(0, 0.4, 1).multiplyScalar(this.near).add(p);
+      return [-0.2, 0, 0.2].every((x) => ground.sees(p.clone().setX(p.x + x), front))
+        ? Number(this.planting.hides(p, this.near))
         : 3;
+    };
     this.follow(false);
     if (this.state) {
       this.plant(true);
@@ -387,6 +387,11 @@ export class TankView {
     return this.panLimit > 0.01;
   }
 
+  // How far a close-up stands from this species, so that each fills the picture alike.
+  get near() {
+    return NEAR * this.herd.stature;
+  }
+
   // Follow a shrimp from its side: the one given, or with `true` one in the open.
   follow(who) {
     const target = who === true ? this.herd.showpiece() : who || null;
@@ -436,7 +441,7 @@ export class TankView {
     const target = new V3(view.pan, y, 0);
     if (view.near > 0.001) {
       const near = smooth(0, 1, view.near);
-      const far = (width < 700 && this.wide === false ? 2.6 : NEAR) / clamp(view.zoom, 0.8, 2);
+      const far = (this.near * (width < 700 && this.wide === false ? 1.5 : 1)) / clamp(view.zoom, 0.8, 2);
       const beside = eye.p
         .clone()
         .addScaledVector(eye.side, far)
@@ -464,7 +469,7 @@ export class TankView {
     // Its head, middle and tail.
     const parts = [0.45, 0, -0.45].map((along) => at.clone().addScaledVector(s.dir, along * s.size));
     const clear = (way) => {
-      const stand = at.clone().addScaledVector(from(way), NEAR);
+      const stand = at.clone().addScaledVector(from(way), this.near);
       return parts.every((part) => ground.sees(part, stand));
     };
     // Keep a way that still works, so that the view does not jump about.

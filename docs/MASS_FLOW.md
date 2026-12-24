@@ -75,6 +75,15 @@ alkalinity-inorganic-nitrogen charge balance. Fresh `active_planted` presets
 start with a finite `30 mg N` exchangeable charge that leaches and tapers to
 zero as it depletes.
 
+### Active-soil exchange acidity
+
+Available acid-form sites take up dissolved Ca²⁺, Mg²⁺, Na⁺ and K⁺.
+Each equivalent retained reduces water alkalinity and the remaining soil
+acidity by one equivalent, leaving DIC unchanged at exchange. Substrate
+ion inventories persist and partial water changes exchange only dissolved
+ions. Carbonate re-equilibrates before nitrification. See [M18](REALISM_M18.md)
+for the capacity and sensitivity.
+
 ## 5. Nitrifiers oxidize nitrogen and build biomass
 
 AOB oxidize TAN to nitrite, NOB oxidize nitrite to nitrate, and comammox
@@ -147,6 +156,10 @@ to the destination stage. Hatch recruits one configured clutch per successful,
 funded outcome and debits the corresponding juvenile tissue mass. Unfunded
 or failed clutches have no separate egg inventory because tissue is funded at
 hatch. Microfauna reserve has no independent decay or maintenance debit.
+
+Hatches in salt-dependent species first route adult reserves to larval
+tissue. Freshwater larval deaths route that tissue into fine detritus two
+days later. The hatchling inventory counts the occupied larval cohorts.
 
 ## Husbandry actions
 

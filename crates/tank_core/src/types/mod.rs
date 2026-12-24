@@ -56,7 +56,7 @@ pub use snapshot::{TankSnapshot, LEGACY_SNAPSHOT_CHEMISTRY_FIELD_ALIASES};
 pub use source_water::SourceWaterProfile;
 pub use state::{SimMeta, TankState};
 pub use substrate::{
-    SubstrateKind, SubstrateLayerState, SubstrateZone, SubstrateZoneGeometry,
+    SoilAcidity, SubstrateKind, SubstrateLayerState, SubstrateZone, SubstrateZoneGeometry,
     SubstrateZoneNutrientAvailability,
 };
 pub(crate) use water::concentration_from_total;

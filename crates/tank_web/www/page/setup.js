@@ -1,10 +1,21 @@
-// The first screen: pick a tank and start it. Everything else has a default.
-import { button, fill, h, picker, pressed, reveal, toggle, write } from './dom.js';
-import { stoneCards, varietyCards } from './look.js';
+// The first screen: which shrimp, in which tank. Everything else has a default.
+import { button, fill, h, mark, picker, pressed, reveal, toggle, write } from './dom.js';
+import { shrimpCard, shrimpPicker, stoneCards } from './look.js';
 
 export function setupCard(box, { act, load }) {
   const tanks = h('div', { class: 'tanks', role: 'group', 'aria-label': 'Tank' });
-  const title = h('h1', { id: 'setup-title', tabIndex: -1 }, 'Pick a tank');
+  const title = h('h1', { id: 'setup-title', tabIndex: -1 }, 'Which shrimp?');
+  const shrimp = shrimpPicker((id) => act({ do: 'shrimp', id }));
+  const who = shrimpCard();
+  const wants = h('p', { class: 'wants' });
+  // What does not suit the shrimp and the one way to put it right, or what was changed to suit it.
+  const reasons = h('ul');
+  const fixing = h('p', { class: 'note' });
+  const fix = button('', () => act({ do: 'fit' }), { class: 'strong' });
+  const unfit = h('b');
+  const mismatch = h('div', { class: 'unfit', role: 'status' }, unfit, reasons, fix, fixing);
+  const fitted = h('p', { class: 'fitted', role: 'status' });
+  const stone = stoneCards();
   const seed = h('input', { type: 'text', inputMode: 'numeric', autocomplete: 'off', maxLength: 24, id: 'seed' });
   seed.addEventListener('change', () => act({ do: 'seed', text: seed.value }));
   const begin = (compare) => {
@@ -28,26 +39,54 @@ export function setupCard(box, { act, load }) {
     seedField,
     h('p', { class: 'note' }, seedNote),
   );
-  const looks = h(
-    'details',
-    {},
-    h('summary', {}, 'Shrimp and stone'),
-    h('p', { class: 'note' }, 'These are only drawn, and this browser remembers them.'),
-    varietyCards(),
-    ...stoneCards(),
-  );
+  const looks = h('details', {}, h('summary', {}, 'Stone'), stone.el);
+  // Always in sight, with a word on whether this shrimp suits this tank.
+  const verdict = button('', () => (mismatch.hidden ? fitted : mismatch).scrollIntoView({ block: 'center' }), {
+    class: 'verdict',
+  });
   box.append(
     title,
+    shrimp.el,
+    who.el,
+    wants,
+    h('h2', {}, 'Which tank?'),
     tanks,
-    h('div', { class: 'go' }, start),
-    h('div', { class: 'pairing' }, compare, button('Load a save', load, { class: 'soft' })),
-    back,
+    mismatch,
+    fitted,
     options,
     looks,
+    h('div', { class: 'pairing' }, compare, button('Load a save', load, { class: 'soft' })),
+    back,
+    h('div', { class: 'go' }, verdict, start),
   );
 
-  const update = ({ setup, hasTank }) => {
+  const update = ({ setup, hasTank, look }) => {
     write(start, hasTank ? 'Replace your tank' : 'Start');
+    const { notes, wants: cells } = setup.shrimp;
+    shrimp.update(look);
+    who.update(look, { notes });
+    stone.update(look);
+    const ranges = cells.map(({ label, wanted }) => (label === 'Temperature' ? `${wanted} °C` : `${label} ${wanted}`));
+    write(wants, `Wants ${ranges.join(' · ')}`);
+    const bad = setup.mismatch;
+    const tank = setup.scenarios.find(({ selected }) => selected)?.name;
+    reveal(mismatch, bad);
+    if (bad) {
+      write(unfit, `${setup.shrimp.name} will not do well in this water`);
+      fill(reasons, bad.reasons, () => h('li'), write);
+      reveal(fix, bad.fix);
+      reveal(fixing, bad.fix);
+      if (bad.fix) {
+        write(fix, bad.fix.label);
+        write(fixing, `Changes ${bad.fix.changes}. You can also start as it is.`);
+      }
+    }
+    reveal(fitted, setup.changed);
+    if (setup.changed) write(fitted, `Changed to suit ${setup.shrimp.name}: ${setup.changed}.`);
+    const news = setup.changed ? `Now the ${tank}. See what changed` : `${look.line.name} · ${tank}`;
+    write(verdict, bad ? 'This water does not suit it. See why' : news);
+    mark(verdict, { 'data-bad': bad ? '' : null });
+    verdict.disabled = !bad && !setup.changed;
     reveal(back, hasTank);
     fill(
       tanks,

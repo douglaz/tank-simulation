@@ -71,6 +71,16 @@ impl SubstrateKind {
     }
 }
 
+/// Acid-form exchange sites and the cations retained after they release a proton.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+pub struct SoilAcidity {
+    pub remaining_meq: f64,
+    pub calcium_mg: f64,
+    pub magnesium_mg: f64,
+    pub sodium_mg: f64,
+    pub potassium_mg: f64,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct SubstrateLayerState {
     pub kind: SubstrateKind,
@@ -82,6 +92,7 @@ pub struct SubstrateLayerState {
     /// that leaches into low-TAN water and reversibly buffers TAN spikes via
     /// proton-ammonium exchange (Okamura & Wada 1984; Rosenfeld 1979).
     pub exchangeable_ammonia_mg_n_total: f64,
+    pub acidity: SoilAcidity,
     pub cation_exchange_capacity_index: f64,
     pub detritus_trapping_index: f64,
     /// Serialized source-of-truth multiplier for interstitial colonizable
@@ -365,6 +376,7 @@ impl Default for SubstrateLayerState {
             nutrient_store_mg_n_total: 0.0,
             nutrient_store_mg_p_total: 0.0,
             exchangeable_ammonia_mg_n_total: 0.0,
+            acidity: Default::default(),
             cation_exchange_capacity_index: 0.1,
             detritus_trapping_index: 0.3,
             colonizable_area_factor: 0.0,

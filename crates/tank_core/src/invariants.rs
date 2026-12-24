@@ -519,6 +519,45 @@ pub fn validate_shrimp_runtime_params(params: &ShrimpRuntimeParams) -> Result<()
         "shrimp_params.optimal_temp_max_c",
         params.optimal_temp_max_c,
     )?;
+    for (field, mass) in [
+        ("shrimp_params.juvenile_mass_g", params.juvenile_mass_g),
+        ("shrimp_params.sub_adult_mass_g", params.sub_adult_mass_g),
+        ("shrimp_params.adult_mass_g", params.adult_mass_g),
+    ] {
+        check_range(field, mass, 1e-9..=100.0)?;
+    }
+    check_strictly_increasing(
+        "shrimp_params.juvenile_mass_g",
+        params.juvenile_mass_g,
+        "shrimp_params.sub_adult_mass_g",
+        params.sub_adult_mass_g,
+    )?;
+    check_strictly_increasing(
+        "shrimp_params.sub_adult_mass_g",
+        params.sub_adult_mass_g,
+        "shrimp_params.adult_mass_g",
+        params.adult_mass_g,
+    )?;
+    for (low_name, low, high_name, high, max) in [
+        (
+            "shrimp_params.ph_min",
+            params.ph_min,
+            "shrimp_params.ph_max",
+            params.ph_max,
+            14.0,
+        ),
+        (
+            "shrimp_params.kh_min_d",
+            params.kh_min_d,
+            "shrimp_params.kh_max_d",
+            params.kh_max_d,
+            f64::MAX,
+        ),
+    ] {
+        check_range(low_name, low, 0.0..=max)?;
+        check_range(high_name, high, 0.0..=max)?;
+        check_strictly_increasing(low_name, low, high_name, high)?;
+    }
     check_non_negative("shrimp_params.gh_min_d", params.gh_min_d)?;
     check_non_negative("shrimp_params.gh_max_d", params.gh_max_d)?;
     check_strictly_increasing(
@@ -526,6 +565,11 @@ pub fn validate_shrimp_runtime_params(params: &ShrimpRuntimeParams) -> Result<()
         params.gh_min_d,
         "shrimp_params.gh_max_d",
         params.gh_max_d,
+    )?;
+    check_range(
+        "shrimp_params.base_mortality_factor",
+        params.base_mortality_factor,
+        0.0..=10.0,
     )?;
     check_unit_interval("shrimp_params.base_spawn_rate", params.base_spawn_rate)?;
     crate::bounds::check_range(

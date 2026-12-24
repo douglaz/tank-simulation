@@ -2,8 +2,8 @@ use std::collections::BTreeMap;
 
 use tank_core::{
     compute_habitat_registry, AnimalState, FilterState, HabitatKind, MicrobeState, PlantGuild,
-    PlantGuildState, ProcessParams, SimMeta, SimSeed, SourceWaterProfile, SubstrateLayerState,
-    TankGeometry, TankState, WaterState,
+    PlantGuildState, ProcessParams, SimMeta, SimSeed, SimulationEngine, SourceWaterProfile,
+    SubstrateLayerState, TankGeometry, TankState, WaterState,
 };
 use tank_data::{load_scenario, ScenarioPreset};
 
@@ -150,6 +150,56 @@ impl StartupSubstratePreset {
     }
 }
 
+/// A substrate as a person picks it: planted soil is either fresh or aged.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct StartupSubstrate {
+    pub preset: StartupSubstratePreset,
+    /// Fresh active soil still holds its exchange acidity; aged soil has spent it.
+    pub fresh: bool,
+}
+
+impl StartupSubstrate {
+    pub const ALL: [Self; 6] = [
+        Self::new(StartupSubstratePreset::InertSand, false),
+        Self::new(StartupSubstratePreset::InertGravel, false),
+        Self::new(StartupSubstratePreset::ActivePlanted, false),
+        Self::new(StartupSubstratePreset::ActivePlanted, true),
+        Self::new(StartupSubstratePreset::ActivePlantedWithCoarsePorous, false),
+        Self::new(StartupSubstratePreset::ActivePlantedWithCoarsePorous, true),
+    ];
+
+    const fn new(preset: StartupSubstratePreset, fresh: bool) -> Self {
+        Self { preset, fresh }
+    }
+
+    pub fn of(overrides: &StartupOverrides) -> Option<Self> {
+        Some(Self::new(
+            overrides.substrate_preset?,
+            overrides.fresh_exchange_acidity.unwrap_or(false),
+        ))
+    }
+
+    pub fn apply(self, overrides: &mut StartupOverrides) {
+        overrides.substrate_preset = Some(self.preset);
+        overrides.fresh_exchange_acidity = Some(self.fresh);
+    }
+
+    pub fn name(self) -> &'static str {
+        match (self.preset, self.fresh) {
+            (StartupSubstratePreset::InertSand, _) => "Sand",
+            (StartupSubstratePreset::InertGravel, _) => "Gravel",
+            (StartupSubstratePreset::ActivePlanted, false) => "Aged planted soil",
+            (StartupSubstratePreset::ActivePlanted, true) => "Fresh active soil",
+            (StartupSubstratePreset::ActivePlantedWithCoarsePorous, false) => {
+                "Aged planted soil on porous rock"
+            }
+            (StartupSubstratePreset::ActivePlantedWithCoarsePorous, true) => {
+                "Fresh active soil on porous rock"
+            }
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum StartupPlantSelection {
@@ -233,17 +283,28 @@ impl StartupLightPreset {
 #[serde(rename_all = "snake_case")]
 pub enum StartupHeaterPreset {
     Off,
+    Celsius22,
     Celsius24,
     Celsius25,
     Celsius26,
+    Celsius28,
 }
 
 impl StartupHeaterPreset {
-    pub const ALL: [Self; 4] = [Self::Off, Self::Celsius24, Self::Celsius25, Self::Celsius26];
+    pub const ALL: [Self; 6] = [
+        Self::Off,
+        Self::Celsius24,
+        Self::Celsius25,
+        Self::Celsius26,
+        Self::Celsius22,
+        Self::Celsius28,
+    ];
 
     pub fn label(self) -> &'static str {
         match self {
             Self::Off => "Off",
+            Self::Celsius22 => "22 C",
+            Self::Celsius28 => "28 C",
             Self::Celsius24 => "24 C",
             Self::Celsius25 => "25 C",
             Self::Celsius26 => "26 C",
@@ -253,6 +314,8 @@ impl StartupHeaterPreset {
     pub fn setpoint_c(self) -> Option<f64> {
         match self {
             Self::Off => None,
+            Self::Celsius22 => Some(22.0),
+            Self::Celsius28 => Some(28.0),
             Self::Celsius24 => Some(24.0),
             Self::Celsius25 => Some(25.0),
             Self::Celsius26 => Some(26.0),
@@ -264,6 +327,8 @@ impl StartupHeaterPreset {
 pub struct StartupOverrides {
     pub geometry: ScenarioGeometryOverrides,
     pub source_water_profile_id: Option<String>,
+    pub shrimp_profile_id: Option<String>,
+    pub fresh_exchange_acidity: Option<bool>,
     pub substrate_preset: Option<StartupSubstratePreset>,
     pub plant_selection: Option<StartupPlantSelection>,
     pub filter_enabled: Option<bool>,
@@ -284,6 +349,14 @@ pub struct StartupOverrides {
 
 pub fn default_scenario_ids() -> &'static [&'static str] {
     tank_data::scenario_ids()
+}
+
+pub fn startup_shrimp_ids() -> &'static [&'static str] {
+    tank_data::shrimp_ids()
+}
+
+pub fn startup_shrimp_profile(id: &str) -> Result<tank_data::ShrimpPreset, tank_data::PresetError> {
+    tank_data::load_shrimp(id)
 }
 
 pub fn startup_source_water_ids() -> &'static [&'static str] {
@@ -323,6 +396,15 @@ pub fn seeded_state_with_full_overrides(
         .transpose()?;
     let startup_media_area = media_area_override.or(scenario.filter_media_area_cm2.take());
     let scenario_source_water_id = scenario.source_water_id.clone();
+    if let Some(id) = &overrides.shrimp_profile_id {
+        scenario.shrimp_profile_id.clone_from(id);
+    }
+    if let Some(fresh) = overrides.fresh_exchange_acidity {
+        scenario.fresh_exchange_acidity = fresh;
+    }
+    let fresh_exchange_acidity = scenario.fresh_exchange_acidity;
+    let settled = opens_settled(&scenario, &overrides);
+    let plant_scale = scenario.initial_plant_biomass_scale;
     scenario.tank_length_cm *= overrides.geometry.size_scale;
     scenario.tank_width_cm *= overrides.geometry.size_scale;
     scenario.tank_height_cm *= overrides.geometry.size_scale;
@@ -335,8 +417,20 @@ pub fn seeded_state_with_full_overrides(
     // footprint should carry proportionally more nutrients.
     let area_scale = overrides.geometry.size_scale * overrides.geometry.size_scale;
 
+    scenario.hardscape_area_cm2 *= area_scale;
     let mut state = materialize_scenario(seed, scenario)?;
-    apply_startup_overrides(&mut state, &scenario_source_water_id, overrides)?;
+    apply_startup_overrides(
+        &mut state,
+        &scenario_source_water_id,
+        fresh_exchange_acidity,
+        overrides,
+    )?;
+    if let Some(scale) = plant_scale {
+        for plant in &mut state.plant_guilds {
+            plant.biomass_g *= scale;
+        }
+        state.refresh_habitat_registry();
+    }
     if let Some(area) = startup_media_area {
         let area = validate_filter_media_area_cm2(area, "scenarios", scenario_id)?;
         set_startup_filter_media_area(&mut state, area);
@@ -348,6 +442,16 @@ pub fn seeded_state_with_full_overrides(
             layer.nutrient_store_mg_p_total *= area_scale;
             layer.exchangeable_ammonia_mg_n_total *= area_scale;
         }
+    }
+    if settled {
+        let after = settle_on_soil(&state).map_err(|error| tank_data::PresetError::Validation {
+            category: "scenarios",
+            id: scenario_id.to_string(),
+            message: error.to_string(),
+        })?;
+        state.water = after.water;
+        state.substrate_layers = after.substrate_layers;
+        state.reseed_stability_tracker();
     }
 
     validate_scenario_state(state, scenario_id)
@@ -382,6 +486,18 @@ pub fn startup_defaults_for_scenario(
 
     let (light_preset, heater_preset, aeration_enabled, initial_adult_shrimp_count) =
         match scenario_id {
+            "bee_tank" => (
+                StartupLightPreset::Hours10,
+                StartupHeaterPreset::Celsius22,
+                true,
+                10,
+            ),
+            "sulawesi_tank" => (
+                StartupLightPreset::Hours6,
+                StartupHeaterPreset::Celsius28,
+                true,
+                10,
+            ),
             "medium_planted" => (
                 StartupLightPreset::Hours10,
                 StartupHeaterPreset::Celsius25,
@@ -405,6 +521,8 @@ pub fn startup_defaults_for_scenario(
     Ok(StartupOverrides {
         geometry: ScenarioGeometryOverrides::default(),
         source_water_profile_id: Some(scenario.source_water_id),
+        shrimp_profile_id: Some(scenario.shrimp_profile_id),
+        fresh_exchange_acidity: Some(scenario.fresh_exchange_acidity),
         substrate_preset: Some(substrate_preset),
         plant_selection: Some(plant_selection),
         filter_enabled: Some(true),
@@ -415,6 +533,91 @@ pub fn startup_defaults_for_scenario(
         initial_adult_shrimp_count: Some(initial_adult_shrimp_count),
         auto_stock_shrimp: false,
     })
+}
+
+/// Evaluate the selected water and expected maintained temperature at setup.
+/// Fresh active soil changes the water within days, so its settled values count too.
+pub fn startup_shrimp_suitability(
+    scenario_id: &str,
+    overrides: StartupOverrides,
+) -> Result<Vec<String>, tank_data::PresetError> {
+    let settled = opens_settled(&load_named_scenario(scenario_id)?, &overrides);
+    let tank = seeded_state_with_full_overrides(SimSeed(0), scenario_id, overrides)?;
+    let temperature = if tank.hardware.heater.enabled {
+        tank.environment
+            .ambient_temp_c
+            .max(tank.hardware.heater.setpoint_c)
+    } else {
+        tank.environment.ambient_temp_c
+    };
+    let shrimp = tank.shrimp_params.clone();
+    let water = tank.concentrations();
+    let mut reasons = shrimp.suitability(temperature, water.gh_d(), water.kh_d(), tank.water.ph);
+    let spent = |layer: &SubstrateLayerState| layer.acidity.remaining_meq <= 0.0;
+    if settled || tank.substrate_layers.iter().all(spent) {
+        return Ok(reasons);
+    }
+
+    let Ok(later) = settle_on_soil(&tank) else {
+        return Ok(reasons);
+    };
+    let after = later.concentrations();
+    let label = |reason: &str| reason.split(' ').next().map(str::to_owned);
+    for reason in shrimp.suitability(temperature, after.gh_d(), after.kh_d(), later.water.ph) {
+        if reasons.iter().all(|known| label(known) != label(&reason)) {
+            reasons.push(format!("In two days on fresh active soil, {reason}"));
+        }
+    }
+    if tank.animal.total_count() > 0
+        && water.kh_d() - after.kh_d() > shrimp.osmotic_shock_kh_scale_d
+    {
+        reasons.push(format!(
+            "Fresh active soil takes KH from {:.1} to {:.1} and GH from {:.1} to {:.1} in two days, \
+             a shock for shrimp that are already in the tank",
+            water.kh_d(),
+            after.kh_d(),
+            water.gh_d(),
+            after.gh_d()
+        ));
+    }
+    Ok(reasons)
+}
+
+/// The starting tank whose own water, soil and temperature suit a species.
+pub fn startup_tank_for_shrimp(id: &str) -> Result<Option<&'static str>, tank_data::PresetError> {
+    for scenario in ["medium_planted", "bee_tank", "sulawesi_tank"] {
+        let mut overrides = startup_defaults_for_scenario(scenario)?;
+        overrides.shrimp_profile_id = Some(id.into());
+        if startup_shrimp_suitability(scenario, overrides)?.is_empty() {
+            return Ok(Some(scenario));
+        }
+    }
+    Ok(None)
+}
+
+/// Fresh soil takes up most of the carbonate hardness in this time.
+const SOIL_SETTLING_HOURS: u32 = 48;
+
+/// Whether a tank opens in balance with its active soil: an established one whose water and bed
+/// are still its own. Any other water has yet to meet the soil.
+fn opens_settled(scenario: &ScenarioPreset, overrides: &StartupOverrides) -> bool {
+    let water = overrides.source_water_profile_id.as_ref();
+    let bed = overrides.substrate_preset;
+    scenario.settled_on_soil
+        && overrides.fresh_exchange_acidity.unwrap_or(true)
+        && water.is_none_or(|id| *id == scenario.source_water_id)
+        && bed.is_none_or(|bed| {
+            StartupSubstratePreset::from_ids(&scenario.substrate_ids) == Some(bed)
+        })
+}
+
+/// The tank after its water has met its soil, before any shrimp moves in.
+fn settle_on_soil(tank: &TankState) -> Result<TankState, tank_core::SimError> {
+    let mut empty = tank.clone();
+    empty.animal = AnimalState::with_adults(0);
+    let mut engine = tank_core::Engine::from_parts(empty, Vec::new());
+    engine.step_hours(SOIL_SETTLING_HOURS)?;
+    Ok(engine.full_state().clone())
 }
 
 pub fn recommended_heater_max_watts(
@@ -519,6 +722,13 @@ fn scale_hardware_to_geometry(state: &mut TankState, process_params: &ProcessPar
 /// - Process parameters come from the scenario's process params preset.
 pub fn seeded_state(seed: SimSeed, scenario_id: &str) -> Result<TankState, tank_data::PresetError> {
     let scenario = load_named_scenario(scenario_id)?;
+    if scenario.initial_adult_shrimp_count.is_some() {
+        return seeded_state_with_full_overrides(
+            seed,
+            scenario_id,
+            startup_defaults_for_scenario(scenario_id)?,
+        );
+    }
     validate_scenario_state(materialize_scenario(seed, scenario)?, scenario_id)
 }
 
@@ -543,6 +753,16 @@ fn materialize_scenario(
     let scenario_id = scenario.id.clone();
     let scenario_name = scenario.name.clone();
 
+    if scenario
+        .initial_plant_biomass_scale
+        .is_some_and(|scale| !(0.0..=2.0).contains(&scale))
+    {
+        return Err(tank_data::PresetError::Validation {
+            category: "scenarios",
+            id: scenario_id,
+            message: "initial plant biomass scale must be within 0..=2".into(),
+        });
+    }
     // Geometry
     let geometry = TankGeometry {
         length_cm: scenario.tank_length_cm,
@@ -552,11 +772,15 @@ fn materialize_scenario(
         glass_thickness_mm: 5.0,
         open_top: true,
         lid_exchange_factor: 0.25,
-        hardscape_area_cm2: 0.0,
+        hardscape_area_cm2: scenario.hardscape_area_cm2,
     };
 
     // Substrate layers
-    let substrate_layers = build_substrate_layers(&geometry, &scenario.substrate_ids)?;
+    let substrate_layers = build_substrate_layers(
+        &geometry,
+        &scenario.substrate_ids,
+        scenario.fresh_exchange_acidity,
+    )?;
 
     // Source water profile for initial fill
     let source_water_preset = tank_data::load_source_water(&scenario.source_water_id)?;
@@ -630,6 +854,9 @@ fn materialize_scenario(
     state.source_water_catalog = source_water_catalog;
     state.process_params = process_params;
     state.shrimp_params = shrimp_params;
+    if let Some(count) = scenario.initial_adult_shrimp_count {
+        state.animal = AnimalState::with_adults(count);
+    }
     if let Some(filter_media_area_cm2) = scenario.filter_media_area_cm2 {
         let area =
             validate_filter_media_area_cm2(filter_media_area_cm2, "scenarios", &scenario_id)?;
@@ -647,11 +874,14 @@ fn materialize_scenario(
 fn apply_startup_overrides(
     state: &mut TankState,
     scenario_source_water_id: &str,
+    fresh_exchange_acidity: bool,
     overrides: StartupOverrides,
 ) -> Result<(), tank_data::PresetError> {
     let StartupOverrides {
         geometry: _,
         source_water_profile_id,
+        shrimp_profile_id: _,
+        fresh_exchange_acidity: _,
         substrate_preset,
         plant_selection,
         filter_enabled,
@@ -679,7 +909,8 @@ fn apply_startup_overrides(
             .iter()
             .map(|id| (*id).to_string())
             .collect::<Vec<_>>();
-        state.substrate_layers = build_substrate_layers(&state.geometry, &substrate_ids)?;
+        state.substrate_layers =
+            build_substrate_layers(&state.geometry, &substrate_ids, fresh_exchange_acidity)?;
     }
 
     if substrate_preset.is_some() || plant_selection.is_some() {
@@ -756,7 +987,11 @@ fn apply_startup_overrides(
         // Conservative auto-stocking based on current filled water volume.
         let volume_l = state.water_volume_l();
         let density = recommended_auto_stock_adults_per_liter(volume_l);
-        let count = (volume_l * density).round().max(1.0) as u32;
+        let reference_mass = tank_core::ADULT_SHRIMP_BIOMASS_G;
+        let biomass_scale = reference_mass / state.shrimp_params.adult_mass_g;
+        let count = (volume_l * density * biomass_scale)
+            .round()
+            .clamp(1.0, f64::from(tank_core::MAX_SHRIMP)) as u32;
         state.animal = AnimalState::with_adults(count);
     }
 
@@ -787,6 +1022,7 @@ fn resolve_source_profile(
 fn build_substrate_layers(
     geometry: &TankGeometry,
     substrate_ids: &[String],
+    fresh_exchange_acidity: bool,
 ) -> Result<Vec<SubstrateLayerState>, tank_data::PresetError> {
     let mut substrate_layers = Vec::new();
     let footprint = geometry.footprint_area_cm2();
@@ -811,6 +1047,14 @@ fn build_substrate_layers(
             nutrient_store_mg_n_total: sub_preset.nutrient_charge_mg_n_total,
             nutrient_store_mg_p_total: sub_preset.nutrient_charge_mg_p_total,
             exchangeable_ammonia_mg_n_total: sub_preset.exchangeable_ammonia_mg_n_total,
+            acidity: tank_core::SoilAcidity {
+                remaining_meq: if fresh_exchange_acidity {
+                    sub_preset.exchange_acidity_meq_per_l * footprint * sub_preset.depth_cm / 1000.0
+                } else {
+                    0.0
+                },
+                ..Default::default()
+            },
             cation_exchange_capacity_index: sub_preset.cation_exchange_capacity_index,
             detritus_trapping_index: sub_preset.detritus_trapping_index,
             colonizable_area_factor: sub_preset.colonizable_area_factor,

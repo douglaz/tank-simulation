@@ -9,7 +9,7 @@ use crate::{
         BudgetDelta, BudgetEntry, BudgetLedger, BudgetMetric, BudgetMetricUnit,
         BudgetRecordingKind, BudgetSnapshot, BudgetTotals, ElementBudget, EventCause, EventKind,
         EventSeverity, HabitatKind, OrganicMass, PlayerAction, SimError, SimEvent, TankSnapshot,
-        TankState, TickBudgetRecord, ADULT_SHRIMP_BIOMASS_G, MAX_SHRIMP, MAX_SIMULATION_DAY,
+        TankState, TickBudgetRecord, MAX_SHRIMP, MAX_SIMULATION_DAY,
     },
 };
 
@@ -600,7 +600,8 @@ impl Engine {
             "system:substrate_cec_exchange",
             |engine, stage_trace| {
                 let output = systems::substrate::step_substrate_cec_exchange(&mut engine.state);
-                if output.net_desorbed_mg_n != 0.0 {
+                let acidity_meq = systems::substrate::step_substrate_acidity(&mut engine.state);
+                if output.net_desorbed_mg_n != 0.0 || acidity_meq != 0.0 {
                     let volume_l = engine.state.water_volume_l();
                     systems::chemistry::resolve_carbonate_state(&mut engine.state.water, volume_l);
                 }
@@ -609,9 +610,16 @@ impl Engine {
                     output.net_desorbed_mg_n,
                     BudgetMetricUnit::Milligrams,
                 );
+                if acidity_meq > 0.0 {
+                    stage_trace.metric_with_unit(
+                        "substrate.exchange_acidity_spent_meq",
+                        acidity_meq,
+                        BudgetMetricUnit::MilliEquivalents,
+                    );
+                }
                 stage_trace.metric_with_unit(
                     "water.alkalinity_meq.delta",
-                    output.alkalinity_delta_meq,
+                    output.alkalinity_delta_meq - acidity_meq,
                     BudgetMetricUnit::MilliEquivalents,
                 );
             },
@@ -894,6 +902,14 @@ impl Engine {
                 )
             });
             systems::shrimp::step_hourly_shrimp_stress(&mut engine.state);
+            let water_mismatch = engine.state.animal.daily_water_mismatch;
+            if water_mismatch > 0.0 {
+                stage_trace.metric_with_unit(
+                    "shrimp_stress.daily_water_mismatch",
+                    water_mismatch,
+                    BudgetMetricUnit::Unitless,
+                );
+            }
             if let Some(nitrite_diagnostics) = nitrite_diagnostics {
                 stage_trace.note(format!(
                     "shrimp_stress.nitrite_mg_n_per_l={:.6}",
@@ -1021,6 +1037,13 @@ impl Engine {
                     f64::from(hatch.juveniles_hatched),
                     BudgetMetricUnit::Unitless,
                 );
+                if hatch.larvae_hatched > 0 {
+                    stage_trace.metric_with_unit(
+                        "reproduction:larvae_hatched",
+                        f64::from(hatch.larvae_hatched),
+                        BudgetMetricUnit::Unitless,
+                    );
+                }
                 hatch.juveniles_hatched
             })
         });
@@ -1355,7 +1378,7 @@ impl Engine {
                 tracking_budget.then(|| {
                     BudgetDelta::organic_transfer(
                         OrganicMass::shrimp(
-                            f64::from(added_count) * ADULT_SHRIMP_BIOMASS_G,
+                            f64::from(added_count) * self.state.shrimp_params.adult_mass_g,
                             &self.state.shrimp_params,
                         ),
                         1.0,
@@ -1376,7 +1399,7 @@ impl Engine {
                 self.state.animal.clamp_berried_to_adults();
                 tracking_budget.then(|| {
                     let body = OrganicMass::shrimp(
-                        f64::from(removed_count) * ADULT_SHRIMP_BIOMASS_G,
+                        f64::from(removed_count) * self.state.shrimp_params.adult_mass_g,
                         &self.state.shrimp_params,
                     );
                     BudgetDelta::organic_transfer(body + reserve, -1.0)

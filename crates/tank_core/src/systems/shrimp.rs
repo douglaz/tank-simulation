@@ -2,8 +2,7 @@ use super::consumer::{route_food, FoodPartition, FoodRouting};
 use crate::systems::chemistry::{compute_nh3_mg_n_per_l, resolve_carbonate_state};
 use crate::types::{
     algae_detrital_mass_g, EggCohort, EventCause, EventKind, EventSeverity, HabitatKind,
-    OrganicMass, ShrimpRuntimeParams, TankState, ADULT_SHRIMP_BIOMASS_G, JUVENILE_SHRIMP_BIOMASS_G,
-    SUB_ADULT_SHRIMP_BIOMASS_G,
+    OrganicMass, ShrimpRuntimeParams, TankState,
 };
 const ROUTING_MASS_ASSERT_TOLERANCE_G: f64 = 1e-12;
 const DEATH_DETRITUS_FRACTION_TOLERANCE: f64 = 1e-9;
@@ -66,6 +65,7 @@ struct HatchOutcomeFactors {
     minerals: f64,
     tan: f64,
     nitrite: f64,
+    water_chemistry: f64,
 }
 
 #[derive(Default)]
@@ -79,6 +79,7 @@ pub(crate) struct HatchOutput {
     pub probability: f64,
     pub clutch_size: u32,
     pub juveniles_hatched: u32,
+    pub larvae_hatched: u32,
 }
 
 // ── Hourly ──────────────────────────────────────────────────────────────────
@@ -208,6 +209,9 @@ pub fn step_hourly_shrimp_stress(state: &mut TankState) {
     let do_mg_l = chemistry.do_mg_per_l();
     let (gh_d, kh_d, tds_mg_per_l) = state.water.osmotic_ionic_baselines(volume_l);
     let temp = state.water.temperature_c;
+    state.animal.daily_water_mismatch = (state.animal.daily_water_mismatch
+        + water_mismatch(state.water.ph, kh_d, params) / 24.0)
+        .min(1.0);
 
     // NH3 stress (stronger than TAN alone once unionized ammonia clears the
     // species-specific threshold).
@@ -281,6 +285,7 @@ pub fn step_daily_shrimp(state: &mut TankState) {
 
 /// Return the feeding-stage oxygen budget before any later stage runs.
 pub(crate) fn step_daily_shrimp_with_budget(state: &mut TankState) -> DailyShrimpOutput {
+    expire_freshwater_larvae(state);
     if state.animal.total_count() == 0 && state.animal.berried_females_count == 0 {
         reset_hourly_accumulators(state);
         return DailyShrimpOutput::default();
@@ -514,7 +519,8 @@ fn update_condition(state: &mut TankState) {
         + state.animal.hourly_heat_stress_accum
         + state.animal.hourly_cold_stress_accum
         + state.animal.hourly_instability_stress_accum
-        + state.animal.hourly_osmotic_stress_accum;
+        + state.animal.hourly_osmotic_stress_accum
+        + state.animal.daily_water_mismatch;
 
     let target = (combine_stressors(&[
         food_factor,
@@ -524,6 +530,7 @@ fn update_condition(state: &mut TankState) {
         temp_factor,
         gh_factor,
         instability_factor,
+        1.0 - state.animal.daily_water_mismatch,
     ]) - stress_penalty * params.condition_hourly_stress_penalty_weight)
         .clamp(0.0, 1.0);
 
@@ -587,7 +594,8 @@ fn update_molt_stress(state: &mut TankState) {
     let hourly_pressure = state.animal.hourly_heat_stress_accum
         + state.animal.hourly_cold_stress_accum
         + state.animal.hourly_instability_stress_accum
-        + state.animal.hourly_osmotic_stress_accum;
+        + state.animal.hourly_osmotic_stress_accum
+        + state.animal.daily_water_mismatch;
 
     // These pressure weights are sensitivity coefficients rather than a
     // normalized partition. Allowing them to sum above 1.0 lets overlapping
@@ -669,7 +677,7 @@ fn molt_cycle(state: &mut TankState) {
             state.animal.juvenile.reserve_g(),
             state.animal.juvenile.molt_timer_days,
             params.juvenile_molt_interval_days,
-            JUVENILE_SHRIMP_BIOMASS_G,
+            state.shrimp_params.juvenile_mass_g,
         ),
         (
             1usize,
@@ -678,7 +686,7 @@ fn molt_cycle(state: &mut TankState) {
             state.animal.sub_adult.reserve_g(),
             state.animal.sub_adult.molt_timer_days,
             params.sub_adult_molt_interval_days,
-            SUB_ADULT_SHRIMP_BIOMASS_G,
+            state.shrimp_params.sub_adult_mass_g,
         ),
         (
             2usize,
@@ -687,7 +695,7 @@ fn molt_cycle(state: &mut TankState) {
             state.animal.adult.reserve_g(),
             state.animal.adult.molt_timer_days,
             params.base_molt_interval_days,
-            ADULT_SHRIMP_BIOMASS_G,
+            state.shrimp_params.adult_mass_g,
         ),
     ];
 
@@ -740,7 +748,8 @@ fn molt_cycle(state: &mut TankState) {
                 * condition_factor
                 * instability_factor
                 * thermal_factor
-                * osmotic_factor)
+                * osmotic_factor
+                * (1.0 - 0.6 * state.animal.daily_water_mismatch))
                 .clamp(0.0, 1.0);
 
             if !critical_gh_deficit && success_score >= params.molt_success_threshold {
@@ -876,11 +885,12 @@ fn spawning(state: &mut TankState) {
     let params = &state.shrimp_params;
     let volume_l = state.water_volume_l();
     let density_per_l = if volume_l > f64::EPSILON {
-        f64::from(state.animal.total_count()) / volume_l
+        state.animal.crowding_units(params) / volume_l
     } else {
         0.0
     };
-    let density_factor = density_repro_factor(state.animal.total_count(), volume_l, params);
+    let density_factor =
+        density_repro_factor(state.animal.crowding_units(params), volume_l, params);
     // Readiness is smoothed over multiple days, but crowding should still cap
     // spawning immediately so sudden stock increases do not wait for the EMA
     // to catch up.
@@ -1055,6 +1065,7 @@ fn egg_development(state: &mut TankState) -> Option<HatchOutput> {
         minerals: f_mineral,
         tan: f_tan,
         nitrite: f_no2,
+        water_chemistry: chemistry_hatch_support(state.animal.daily_water_mismatch),
     };
     let hatch_rate = hatch_success(&params, hatch_factors);
     let effective_clutch_size = params.base_clutch_size;
@@ -1068,11 +1079,16 @@ fn egg_development(state: &mut TankState) -> Option<HatchOutput> {
 
     // Resolve in cohort order, leaving space for every funded clutch.
     let mut cohorts = std::mem::take(&mut state.animal.egg_cohorts);
+    let entrants = if params.saltwater_development {
+        state.animal.saltwater_larvae_count()
+    } else {
+        state.animal.total_count()
+    };
     let mut remaining_clutches = crate::MAX_SHRIMP
-        .saturating_sub(state.animal.total_count())
+        .saturating_sub(entrants)
         .checked_div(effective_clutch_size)
         .unwrap_or(0);
-    let clutch_biomass_g = f64::from(effective_clutch_size) * JUVENILE_SHRIMP_BIOMASS_G;
+    let clutch_biomass_g = f64::from(effective_clutch_size) * state.shrimp_params.juvenile_mass_g;
     // Price all ready cohorts against the same reserve and round the debit
     // once, so a subnormal cost cannot round away between cohorts.
     let mut available_reserve = state.animal.adult.reserve;
@@ -1116,7 +1132,7 @@ fn egg_development(state: &mut TankState) -> Option<HatchOutput> {
     let hatch_causes =
         hatch_outcome_causes(hatch_factors, temp, total_resource_limited > 0, &params);
 
-    // Successful hatches produce juveniles
+    let hatched = total_successful * effective_clutch_size;
     if total_successful > 0 {
         fund_biomass(
             &mut state.animal.adult.reserve,
@@ -1124,25 +1140,30 @@ fn egg_development(state: &mut TankState) -> Option<HatchOutput> {
             &params,
             total_successful,
         );
-        state.detritus.fine_detritus += state.animal.juvenile.receive_entrants(
-            total_successful * effective_clutch_size,
-            OrganicMass::default(),
-            state.animal.adult.condition_index,
-        );
+        if params.saltwater_development {
+            state.animal.saltwater_larvae[0] = hatched;
+        } else {
+            state.detritus.fine_detritus += state.animal.juvenile.receive_entrants(
+                hatched,
+                OrganicMass::default(),
+                state.animal.adult.condition_index,
+            );
+        }
 
+        let stage = if params.saltwater_development {
+            "larva(e)"
+        } else {
+            "juvenile(s)"
+        };
         let hatch_summary =
             if hatch_rate < PARTIAL_HATCH_DIAGNOSTIC_THRESHOLD && !hatch_causes.is_empty() {
                 format!(
-                    "{total_successful} clutch(es) hatched into {} juvenile(s) \
+                    "{total_successful} clutch(es) hatched into {hatched} {stage} \
                  (hatch rate {hatch_rate:.2}; limited by {})",
-                    total_successful * effective_clutch_size,
                     hatch_cause_summary(&hatch_causes)
                 )
             } else {
-                format!(
-                    "{total_successful} clutch(es) hatched into {} juvenile(s)",
-                    total_successful * effective_clutch_size
-                )
+                format!("{total_successful} clutch(es) hatched into {hatched} {stage}")
             };
         let hatch_event_causes =
             if hatch_rate < PARTIAL_HATCH_DIAGNOSTIC_THRESHOLD && !hatch_causes.is_empty() {
@@ -1190,8 +1211,33 @@ fn egg_development(state: &mut TankState) -> Option<HatchOutput> {
     (resolved_berried > 0).then_some(HatchOutput {
         probability: hatch_rate,
         clutch_size: effective_clutch_size,
-        juveniles_hatched: total_successful * effective_clutch_size,
+        juveniles_hatched: if params.saltwater_development {
+            0
+        } else {
+            hatched
+        },
+        larvae_hatched: if params.saltwater_development {
+            hatched
+        } else {
+            0
+        },
     })
+}
+
+fn expire_freshwater_larvae(state: &mut TankState) {
+    let [today, expired] = state.animal.saltwater_larvae;
+    state.animal.saltwater_larvae = [0, today];
+    if expired > 0 {
+        let wet_mass_g = f64::from(expired) * state.shrimp_params.juvenile_mass_g;
+        state.detritus.fine_detritus += OrganicMass::shrimp(wet_mass_g, &state.shrimp_params);
+        crate::systems::events::emit_once_per_day_pub(
+            state,
+            EventSeverity::Info,
+            EventKind::ShrimpLarvaeDied,
+            vec![EventCause::SaltwaterRequired],
+            format!("{expired} larvae died in freshwater. Their development requires saltwater."),
+        );
+    }
 }
 
 /// Adult condition governs readiness to spawn. Thresholds keep their historic
@@ -1240,7 +1286,8 @@ fn juvenile_to_subadult(state: &mut TankState) {
         (state.animal.juvenile.maturation_accum.floor() as u32).min(state.animal.juvenile.count);
     state.animal.juvenile.maturation_accum -= candidate_maturing as f64;
 
-    let growth_biomass_g = (SUB_ADULT_SHRIMP_BIOMASS_G - JUVENILE_SHRIMP_BIOMASS_G).max(0.0);
+    let growth_biomass_g =
+        (state.shrimp_params.sub_adult_mass_g - state.shrimp_params.juvenile_mass_g).max(0.0);
     let funded_maturing = fund_biomass(
         &mut state.animal.juvenile.reserve,
         growth_biomass_g,
@@ -1306,7 +1353,8 @@ fn subadult_to_adult(state: &mut TankState) {
         (state.animal.sub_adult.maturation_accum.floor() as u32).min(state.animal.sub_adult.count);
     state.animal.sub_adult.maturation_accum -= candidate_maturing as f64;
 
-    let growth_biomass_g = (ADULT_SHRIMP_BIOMASS_G - SUB_ADULT_SHRIMP_BIOMASS_G).max(0.0);
+    let growth_biomass_g =
+        (state.shrimp_params.adult_mass_g - state.shrimp_params.sub_adult_mass_g).max(0.0);
     let funded_maturing = fund_biomass(
         &mut state.animal.sub_adult.reserve,
         growth_biomass_g,
@@ -1396,7 +1444,8 @@ fn apply_mortality(state: &mut TankState, probabilities: MortalityProbabilities)
 }
 
 fn compute_mortality_probabilities(state: &TankState) -> MortalityProbabilities {
-    let base_rate = state.process_params.shrimp_base_mortality_per_day;
+    let base_rate = state.process_params.shrimp_base_mortality_per_day
+        * state.shrimp_params.base_mortality_factor;
     let stress_scale = state.process_params.shrimp_stress_mortality_scale;
 
     let pop_condition = state.animal.population_condition_index();
@@ -1451,9 +1500,9 @@ fn route_dead_shrimp_to_detritus(
     );
 
     // Route dead body biomass per stage
-    let dead_biomass_g = (f64::from(adult_deaths) * ADULT_SHRIMP_BIOMASS_G)
-        + (f64::from(sub_adult_deaths) * SUB_ADULT_SHRIMP_BIOMASS_G)
-        + (f64::from(juv_deaths) * JUVENILE_SHRIMP_BIOMASS_G);
+    let dead_biomass_g = (f64::from(adult_deaths) * state.shrimp_params.adult_mass_g)
+        + (f64::from(sub_adult_deaths) * state.shrimp_params.sub_adult_mass_g)
+        + (f64::from(juv_deaths) * state.shrimp_params.juvenile_mass_g);
     let bodies = OrganicMass::shrimp(dead_biomass_g, &state.shrimp_params);
     let reserves = state
         .animal
@@ -1674,12 +1723,27 @@ fn reset_hourly_accumulators(state: &mut TankState) {
     state.animal.hourly_cold_stress_accum = 0.0;
     state.animal.hourly_instability_stress_accum = 0.0;
     state.animal.hourly_osmotic_stress_accum = 0.0;
+    state.animal.daily_water_mismatch = 0.0;
     state.animal.daily_food_consumed_g = 0.0;
 }
 
 // ── Factor functions ────────────────────────────────────────────────────────
 
-fn reproductive_readiness_factors(state: &TankState) -> [(&'static str, f64); 8] {
+pub fn water_mismatch(ph: f64, kh_d: f64, params: &ShrimpRuntimeParams) -> f64 {
+    let outside = |value: f64, min: f64, max: f64| (min - value).max(value - max).max(0.0);
+    let ph_distance = outside(ph, params.ph_min, params.ph_max);
+    let kh_distance = outside(kh_d, params.kh_min_d, params.kh_max_d);
+    (ph_distance / 2.0 + kh_distance / 6.0).min(1.0)
+}
+
+fn chemistry_hatch_support(water_mismatch: f64) -> f64 {
+    (1.0 - 2.0 * water_mismatch).max(0.0)
+}
+
+fn reproductive_readiness_factors(
+    state: &TankState,
+    water_mismatch: f64,
+) -> [(&'static str, f64); 9] {
     let chemistry = state.concentrations();
     let params = &state.shrimp_params;
 
@@ -1703,13 +1767,18 @@ fn reproductive_readiness_factors(state: &TankState) -> [(&'static str, f64); 8]
         ),
         (
             "density",
-            density_repro_factor(state.animal.total_count(), chemistry.volume_l(), params),
+            density_repro_factor(
+                state.animal.crowding_units(params),
+                chemistry.volume_l(),
+                params,
+            ),
         ),
         ("tan", tan_repro_factor(chemistry.tan_mg_n_per_l(), params)),
         (
             "nitrite",
             no2_repro_factor(chemistry.nitrite_mg_n_per_l(), params),
         ),
+        ("pH/KH", chemistry_hatch_support(water_mismatch)),
     ]
 }
 
@@ -1720,7 +1789,8 @@ fn combine_stressors(factors: &[f64]) -> f64 {
 }
 
 fn reproductive_readiness_target(state: &TankState) -> f64 {
-    combine_stressors(&reproductive_readiness_factors(state).map(|(_, factor)| factor))
+    let factors = reproductive_readiness_factors(state, state.animal.daily_water_mismatch);
+    combine_stressors(&factors.map(|(_, factor)| factor))
 }
 
 fn hatch_success(params: &ShrimpRuntimeParams, factors: HatchOutcomeFactors) -> f64 {
@@ -1732,13 +1802,20 @@ fn hatch_success(params: &ShrimpRuntimeParams, factors: HatchOutcomeFactors) -> 
             factors.minerals,
             factors.tan,
             factors.nitrite,
+            factors.water_chemistry,
         ]))
     .clamp(0.0, 1.0)
 }
 
 /// Keep snapshot diagnostics and runtime readiness updates on the same factor set.
+/// The day's pH and KH total is cleared when the day closes, so this judges the current water.
 pub(crate) fn dominant_repro_suppression_label(state: &TankState) -> &'static str {
-    let (label, factor) = reproductive_readiness_factors(state)
+    let mismatch = water_mismatch(
+        state.water.ph,
+        state.concentrations().kh_d(),
+        &state.shrimp_params,
+    );
+    let (label, factor) = reproductive_readiness_factors(state, mismatch)
         .iter()
         .min_by(|a, b| a.1.partial_cmp(&b.1).unwrap_or(std::cmp::Ordering::Equal))
         .copied()
@@ -1810,11 +1887,11 @@ fn temp_condition_factor(temp: f64, params: &ShrimpRuntimeParams) -> f64 {
 /// Density-dependent per-capita reproduction suppression.
 /// Returns 1.0 below the threshold, then declines hyperbolically toward the
 /// half-suppression point.
-fn density_repro_factor(total_count: u32, volume_l: f64, params: &ShrimpRuntimeParams) -> f64 {
-    if volume_l <= f64::EPSILON || total_count == 0 {
+fn density_repro_factor(crowding_units: f64, volume_l: f64, params: &ShrimpRuntimeParams) -> f64 {
+    if volume_l <= f64::EPSILON || crowding_units == 0.0 {
         return 1.0;
     }
-    let density = f64::from(total_count) / volume_l;
+    let density = crowding_units / volume_l;
     if density <= params.density_repro_threshold_per_l {
         1.0
     } else {
@@ -1953,6 +2030,9 @@ fn hatch_outcome_causes(
     if factors.nitrite < HATCH_SEVERE_CAUSE_FACTOR_THRESHOLD {
         push_unique_cause(&mut causes, EventCause::HighNitrite);
     }
+    if factors.water_chemistry < HATCH_SEVERE_CAUSE_FACTOR_THRESHOLD {
+        push_unique_cause(&mut causes, EventCause::UnsuitableWater);
+    }
     if resource_limited {
         push_unique_cause(&mut causes, EventCause::Starvation);
     }
@@ -1994,6 +2074,9 @@ fn dominant_hatch_limiting_causes(
         candidates.push((EventCause::HighNitrite, factors.nitrite));
     }
 
+    if factors.water_chemistry <= HATCH_LIMITING_FACTOR_REPORT_THRESHOLD {
+        candidates.push((EventCause::UnsuitableWater, factors.water_chemistry));
+    }
     let Some(min_factor) = candidates
         .iter()
         .map(|(_, factor)| *factor)
@@ -2033,7 +2116,9 @@ fn hatch_cause_summary(causes: &[EventCause]) -> String {
             EventCause::Starvation => Some("low reserves"),
             EventCause::PoorCondition => Some("poor condition"),
             EventCause::MarginalFailure => Some("marginal conditions"),
+            EventCause::UnsuitableWater => Some("pH or KH outside the species range"),
             EventCause::RoutineAction
+            | EventCause::SaltwaterRequired
             | EventCause::Overfeeding
             | EventCause::WaterChange
             | EventCause::FilterMaintenance
@@ -2336,6 +2421,7 @@ mod tests {
                 minerals: 1.0,
                 tan,
                 nitrite,
+                water_chemistry: 1.0,
             };
             assert_close(hatch_success(&params, factors), 0.7 * minimum, 1e-12);
         }

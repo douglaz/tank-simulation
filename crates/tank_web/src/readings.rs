@@ -11,7 +11,7 @@ use crate::{
     scene::{Scene, Stress},
 };
 
-/// A scale for one reading and the part of it that suits *Neocaridina davidi*.
+/// A scale for one reading and the part of it that suits the shrimp in the tank.
 struct Band {
     scale: [f64; 2],
     good: [f64; 2],
@@ -66,19 +66,18 @@ fn temperature(state: &TankState, _: &TankSnapshot) -> Band {
     }
 }
 
-/// The model has no pH stress of its own: this is the usual keeping range.
-fn ph(_: &TankState, _: &TankSnapshot) -> Band {
+fn ph(state: &TankState, _: &TankSnapshot) -> Band {
     Band {
         scale: [5.0, 9.0],
-        good: [6.5, 7.8],
+        good: state.shrimp_params.wanted_ph_and_kh()[0],
         severe: NEVER,
     }
 }
 
-fn kh(_: &TankState, _: &TankSnapshot) -> Band {
+fn kh(state: &TankState, _: &TankSnapshot) -> Band {
     Band {
         scale: [0.0, 12.0],
-        good: [2.0, 6.0],
+        good: state.shrimp_params.wanted_ph_and_kh()[1],
         severe: NEVER,
     }
 }
@@ -127,7 +126,10 @@ fn nitrite(state: &TankState, _: &TankSnapshot) -> Band {
 fn oxygen(state: &TankState, _: &TankSnapshot) -> Band {
     Band {
         scale: [0.0, 12.0],
-        good: [state.shrimp_params.condition_do_reference_mg_l, 12.0],
+        good: [
+            state.shrimp_params.condition_do_reference_mg_l,
+            f64::INFINITY,
+        ],
         severe: NEVER,
     }
 }
@@ -147,7 +149,7 @@ const PH: Row = row(
     |s| Some(s.ph),
     "Rises as plants take up CO₂. A steady value matters more than an exact one.",
 )
-.band(ph, &[]);
+.band(ph, &[Stress::Water]);
 const TAN: Row = row(
     "TAN",
     3,
@@ -208,7 +210,7 @@ const WATER: &[Row] = &[
         |s| Some(s.kh_d),
         "Keeps pH from dropping.",
     )
-    .band(kh, &[]),
+    .band(kh, &[Stress::Water]),
     row(
         "GH (Ca+Mg)",
         1,
@@ -376,16 +378,19 @@ fn difference(a: Option<f64>, b: Option<f64>, decimals: usize) -> String {
 
 /// How a reading stands: in its usual range, outside it, or stressing shrimp now.
 fn grade(value: f64, band: &Band, causes: &[Stress], stress: &[Stress]) -> &'static str {
-    if value >= band.severe || causes.iter().any(|cause| stress.contains(cause)) {
+    let outside = value < band.good[0] || value > band.good[1];
+    // pH and KH share one cause, so only the one outside its range is to blame.
+    let blamed = |cause: &Stress| stress.contains(cause) && (outside || *cause != Stress::Water);
+    if value >= band.severe || causes.iter().any(blamed) {
         "act"
-    } else if value < band.good[0] || value > band.good[1] {
+    } else if outside {
         "watch"
     } else {
         "ok"
     }
 }
 
-/// One reading for each of `tanks`, with its band drawn from the first.
+/// One reading of `tank`, graded by what its own shrimp need.
 fn cell(row: &Row, tank: &Tank, stress: &[Stress], decimals: usize) -> Value {
     let view = tank.snapshot();
     let value = (row.value)(view);
@@ -397,6 +402,15 @@ fn cell(row: &Row, tank: &Tank, stress: &[Stress], decimals: usize) -> Value {
         cell["grade"] = grade(value, &band, causes, stress).into();
         cell["at"] = place(value).into();
         cell["good"] = json!(band.good.map(place));
+        let [from, to] = band.good.map(|x| number(Some(x), 1).replace(".0", ""));
+        cell["wanted"] = if band.good[0] <= 0.0 {
+            format!("up to {to}")
+        } else if band.good[1].is_infinite() {
+            format!("from {from}")
+        } else {
+            format!("{from}–{to}")
+        }
+        .into();
     }
     cell
 }
@@ -428,6 +442,40 @@ pub(crate) fn rows_of(panel: &str, tanks: &[(&Tank, &Scene)]) -> Value {
             line
         })
         .collect()
+}
+
+/// The species in `tank`: its names, what a beginner must know, and what it wants of the water
+/// next to what it has.
+pub(crate) fn species(tank: &Tank) -> Value {
+    let params = &tank.state().shrimp_params;
+    let mut notes = Vec::new();
+    if params.saltwater_development {
+        notes.push(
+            "Its young need salt water and will not survive here, so the colony cannot grow.",
+        );
+    }
+    if params.optimal_temp_min_c >= 26.0 {
+        notes.push("It needs warm water all year.");
+    }
+    if params.kh_max_d <= 4.0 {
+        notes.push("It needs soft water: plain tap water harms it.");
+    }
+    let wants: Vec<Value> = [TEMPERATURE, PH]
+        .iter()
+        .chain(WATER.iter().filter(|row| row.label.starts_with(['K', 'G'])))
+        .map(|row| {
+            let mut cell = cell(row, tank, &[], row.decimals.min(1));
+            cell["label"] = row.label.split(" (").next().into();
+            cell["unit"] = row.unit.into();
+            cell
+        })
+        .collect();
+    json!({
+        "id": params.species_id,
+        "name": params.species_name,
+        "notes": notes,
+        "wants": wants,
+    })
 }
 
 pub(crate) fn vitals(tank: &Tank, scene: &Scene) -> Value {
@@ -690,6 +738,15 @@ mod tests {
         assert_eq!(grade(0.25, &band, &causes, &[Stress::Ammonia]), "act");
         assert_eq!(grade(0.1, &band, &causes, &[Stress::Heat]), "ok");
         assert_eq!(grade(3.0, &band, &causes, &[]), "act");
+        // Water stress marks only the reading outside its range.
+        let water = [Stress::Water];
+        let band = Band {
+            good: [3.0, 5.0],
+            scale: [0.0, 12.0],
+            severe: NEVER,
+        };
+        assert_eq!(grade(8.0, &band, &water, &water), "act");
+        assert_eq!(grade(4.0, &band, &water, &water), "ok");
         // Without ammonia nothing is free, and the breeding limit stands.
         (view.tan_mg_n_per_l, view.nh3_mg_n_per_l) = (0.0, 0.0);
         assert_eq!(tan(state, &view).good[1], 1.0);

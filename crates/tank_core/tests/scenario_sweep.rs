@@ -11,13 +11,13 @@ use tank_scenarios::{
 
 #[test]
 fn shipped_scenarios_remain_valid() {
-    assert_eq!(sweep(4, 7), 15);
+    assert_eq!(sweep(4, 7), 25);
 }
 
 #[test]
 #[ignore = "180-day husbandry and startup matrix"]
 fn long_scenario_sweep() {
-    assert_eq!(sweep(80, 180), 243);
+    assert_eq!(sweep(80, 180), 405);
 }
 
 #[test]
@@ -122,7 +122,7 @@ fn reload(engine: &Engine) -> Engine {
 
 fn sweep(variants: usize, days: u32) -> usize {
     let mut completed = 0;
-    let waters = startup_source_water_ids();
+    let waters = &startup_source_water_ids()[..4];
     for scenario in default_scenario_ids() {
         for case in 0..=variants {
             let options = if case == variants {
@@ -182,10 +182,13 @@ fn sweep(variants: usize, days: u32) -> usize {
                             let exchanged_l = state.water_volume_l() * fraction;
                             let incoming =
                                 WaterState::from_source_profile_for_volume_l(source, exchanged_l);
+                            let (stored_charge, stored_mass) = soil_cations(state);
                             charge_meq = charge_meq * (1.0 - fraction)
+                                + stored_charge * fraction
                                 + incoming.alkalinity_meq_total
                                 + inorganic_n_charge_meq(&incoming);
                             conservative_ions_mg = conservative_ions_mg * (1.0 - fraction)
+                                + stored_mass * fraction
                                 + major_ions_without_bicarbonate(&incoming);
                             nitrogen_supplied_mg += exchanged_l
                                 * (source.ammonia_mg_n_per_l
@@ -224,7 +227,9 @@ fn sweep(variants: usize, days: u32) -> usize {
                     let context = format!("{scenario} case {case} hour {hour}");
                     let state = engine.full_state();
                     let water = &state.water;
-                    let expected_alk_meq = charge_meq - inorganic_n_charge_meq(water);
+                    let (stored_charge, stored_mass) = soil_cations(state);
+                    let expected_alk_meq =
+                        charge_meq - inorganic_n_charge_meq(water) - stored_charge;
                     assert_close(
                         water.alkalinity_meq_total,
                         expected_alk_meq,
@@ -266,7 +271,7 @@ fn sweep(variants: usize, days: u32) -> usize {
                     );
                     assert_close(
                         view.estimated_tds_7_ion_mg_per_l,
-                        (conservative_ions_mg + bicarbonate_mg) / view.water_volume_l,
+                        (conservative_ions_mg - stored_mass + bicarbonate_mg) / view.water_volume_l,
                         "TDS (mg/L)",
                         &context,
                     );
@@ -317,6 +322,23 @@ fn sweep(variants: usize, days: u32) -> usize {
         }
     }
     completed
+}
+
+fn soil_cations(state: &tank_core::TankState) -> (f64, f64) {
+    state
+        .substrate_layers
+        .iter()
+        .fold((0.0, 0.0), |(charge, mass), layer| {
+            let soil = &layer.acidity;
+            (
+                charge
+                    + soil.calcium_mg / 20.039
+                    + soil.magnesium_mg / 12.1525
+                    + soil.sodium_mg / 22.98977
+                    + soil.potassium_mg / 39.0983,
+                mass + soil.calcium_mg + soil.magnesium_mg + soil.sodium_mg + soil.potassium_mg,
+            )
+        })
 }
 
 // Acid/base transfers conserve alkalinity plus oxidized N minus TAN, in

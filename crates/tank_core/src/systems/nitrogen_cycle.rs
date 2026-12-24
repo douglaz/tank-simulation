@@ -2,9 +2,8 @@ use std::collections::BTreeMap;
 
 use crate::types::{
     concentration_from_total, find_habitat, live_biomass_carbon_mg, live_biomass_nitrogen_mg,
-    HabitatKind, ProcessParams, TankState, ADULT_SHRIMP_BIOMASS_G,
-    DENITRIFICATION_ALK_MEQ_PER_MG_N, JUVENILE_SHRIMP_BIOMASS_G, MICROBE_P_MG_PER_G_BIOMASS,
-    SUB_ADULT_SHRIMP_BIOMASS_G,
+    HabitatKind, ProcessParams, TankState, DENITRIFICATION_ALK_MEQ_PER_MG_N,
+    MICROBE_P_MG_PER_G_BIOMASS,
 };
 
 const SMALL_NEGATIVE_ROUNDING_TOLERANCE_MG: f64 = 1e-9;
@@ -1059,9 +1058,7 @@ pub fn update_daily_filter_clogging(state: &mut TankState) -> f64 {
     let detritus_pressure =
         (fine_detritus_g_l + (0.35 * particulate_detritus_g_l) + (0.25 * dissolved_residue_g_l))
             .clamp(0.0, 2.0);
-    let shrimp_biomass_g = (f64::from(state.animal.adult.count) * ADULT_SHRIMP_BIOMASS_G)
-        + (f64::from(state.animal.sub_adult.count) * SUB_ADULT_SHRIMP_BIOMASS_G)
-        + (f64::from(state.animal.juvenile.count) * JUVENILE_SHRIMP_BIOMASS_G);
+    let shrimp_biomass_g = state.animal.wet_biomass_g(&state.shrimp_params);
     let bioload_pressure = (shrimp_biomass_g / volume_l).clamp(0.0, 1.0);
 
     let cleanliness_before = state.hardware.filter.cleanliness_index.clamp(0.0, 1.0);

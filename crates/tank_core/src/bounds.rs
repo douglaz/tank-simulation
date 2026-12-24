@@ -324,6 +324,21 @@ pub(crate) fn validate_state_bounds(state: &TankState) -> Result<(), SimError> {
     ] {
         check_range(field, value, bounds)?;
     }
+    check_range(
+        "animal.daily_water_mismatch",
+        animal.daily_water_mismatch,
+        FRACTION,
+    )?;
+    let larvae_max = if state.shrimp_params.saltwater_development {
+        MAX_SHRIMP
+    } else {
+        0
+    };
+    check_range(
+        "animal.saltwater_larvae count",
+        f64::from(animal.saltwater_larvae_count()),
+        0.0..=f64::from(larvae_max),
+    )?;
     if animal.total_count() > MAX_SHRIMP {
         return Err(SimError::ShrimpCapacityExceeded);
     }
@@ -382,6 +397,23 @@ pub(crate) fn validate_state_bounds(state: &TankState) -> Result<(), SimError> {
                 layer.exchangeable_ammonia_mg_n_total,
                 0.0..=0.0,
             )?;
+        }
+        let acidity_bounds = if layer.kind == crate::SubstrateKind::ActivePlanted {
+            MASS_MG
+        } else {
+            0.0..=0.0
+        };
+        for (field, value) in [
+            (
+                "substrate.acidity.remaining_meq",
+                layer.acidity.remaining_meq,
+            ),
+            ("substrate.acidity.calcium_mg", layer.acidity.calcium_mg),
+            ("substrate.acidity.magnesium_mg", layer.acidity.magnesium_mg),
+            ("substrate.acidity.sodium_mg", layer.acidity.sodium_mg),
+            ("substrate.acidity.potassium_mg", layer.acidity.potassium_mg),
+        ] {
+            check_range(field, value, acidity_bounds.clone())?;
         }
         check_range(
             "substrate.colonizable_area_factor",

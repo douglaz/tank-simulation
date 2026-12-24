@@ -79,7 +79,7 @@ egg_drop_max_probability = 0.6
 egg_oxygen_reference_mg_l = 6.0
 reproductive_readiness_smoothing = 0.1
 instability_temp_swing_c = 3.0
-instability_ph_swing = 0.5
+instability_ph_swing = 1.0
 instability_gh_swing_d = 3.0
 instability_do_swing_mg_l = 3.0
 instability_rise_smoothing = 0.3
@@ -354,6 +354,18 @@ source = "Vrede, Andersen & Hessen (1999), Phosphorus distribution in three crus
 notes = "Percent-level dry-mass phosphorus in freshwater crustaceans is a cross-taxon proxy. At 1% P and a 20% dry fraction, wet tissue contains 2.0 mg P/g; no Neocaridina-specific value is assumed."
 
 # ── Osmotic shock and ionic acclimation ──────────────────────────────
+[param_meta.instability_ph_swing]
+unit = "pH units per day"
+confidence = "heuristic"
+source = "2Hr Aquarist, Keeping dwarf shrimp in planted tanks; inference from planted tanks with injected CO2"
+valid_range = [0.5, 2.0]
+notes = """\
+Change of pH between two midnights that counts as full instability. Planted \
+tanks with injected CO2 move by up to one pH unit within a day at constant GH \
+and KH, and dwarf shrimp breed in them. The former 0.5 held condition near \
+0.35 for months in water without carbonate, where a weekly water change alone \
+moves pH by 0.9."""
+
 [param_meta.osmotic_acclimation_tau_days]
 unit = "days"
 confidence = "heuristic"

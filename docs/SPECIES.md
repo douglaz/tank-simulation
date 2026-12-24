@@ -4,12 +4,13 @@ The browser draws shapes and patterns that a keeper can name on sight. This page
 records the features each drawing follows and where they come from. Hobby grades
 and trade names are conventions; sellers use them differently.
 
-None of this changes the simulation, which knows one shrimp species, two plant
-guilds and no stone.
+A species decides the biology: the [engine](REALISM_M18.md) has the same list, and
+takes each body mass from the length drawn here. Colour line and stone are only
+drawn. The engine knows two plant guilds and no stone.
 
 ## Shrimp
 
-All shrimp are *Neocaridina davidi*. They have a toothed rostrum, stalked eyes,
+Every shrimp has a rostrum, stalked eyes,
 one pair of short antennules with two whips each, one pair of long antennae with
 a broad scale, two pairs of short brush-tipped claws, three pairs of walking
 legs, five abdominal plates that overlap like tiles (the second overlaps both
@@ -18,8 +19,12 @@ tail fan.
 
 Females are larger, with a deeper body and a longer, wider second plate; males
 are slimmer. A ripe ovary shows as a yellow or green "saddle" behind the head,
-and berried females carry the clutch under the plates. Adults are drawn
-2.2–3.3 cm long from rostrum to tail fan.
+and berried females carry the clutch under the plates.
+
+### Neocaridina
+
+*Neocaridina davidi* has a toothed rostrum. Females are drawn 2.8–3.3 cm long from
+rostrum to tail fan, males 2.2–2.6 cm.
 
 Sources: [Sganga et al. 2016](https://mapress.com/zt/article/view/18489),
 [Shih et al. 2024](https://doi.org/10.6620/ZS.2024.63-18),
@@ -44,8 +49,145 @@ Sources: [Sganga et al. 2016](https://mapress.com/zt/article/view/18489),
 Sources: [garnelio, colour forms](https://www.garnelio.de/en/blog/shrimp/excursus-genetics-and-color-forms-of-necoaridina),
 [garnelio, rili](https://www.garnelio.de/en/blog/shrimp/rili-shrimp-colorful-neocaridinas).
 
-The drawing code also holds bee and tiger *Caridina* models. The page does not
-offer them, because the engine has no *Caridina*.
+### Caridina
+
+The page offers 51 *Caridina* colour lines of 28 species, in the groups of its setup
+screen. Lines bred from bee and tiger shrimp together are labelled as hybrids; the
+engine gives them the biology of *C. logemanni*.
+
+Every species has its own proportions, adult length by sex, rostrum, eggs and
+clutch. Lengths run from rostrum tip to tail fan. Papers give the carapace length,
+so for the species they describe the total was worked out from the drawn
+proportions; the other lengths are those that sellers give. Rostrum, antennular stalk and sixth segment are in carapace lengths;
+teeth are above/below the rostrum. "Estimated" lists what no source gave in
+numbers: it was judged from photographs or taken from a close relative. Species
+that carry hundreds of eggs or more are drawn with 130.
+
+| Species | Female, cm | Male, cm | Rostrum, teeth | Stalk | Sixth | Eggs, mm | Source | Estimated |
+|---|---|---|---|---|---|---|---|---|
+| *C. logemanni* | 2.4–2.8 | 1.9–2.2 | 0.37, 14/3 | 0.53 | 0.47 | 28 of 1.1 × 0.72 | KR14 | clutch size |
+| *C. mariae* | 2.6–3.1 | 2–2.4 | 0.36, 13/2 | 0.57 | 0.48 | 26 of 1.2 × 0.72 | KR14 | clutch size |
+| *C. logemanni* × *C. mariae* | 2.4–2.9 | 1.9–2.3 | 0.37, 13/2 | 0.55 | 0.48 | 24 of 1.15 × 0.72 | parents | all, between the parents |
+| *C. conghuensis* | 1.6–1.85 | 1.3–1.6 | 0.42, 12/3 | 0.53 | 0.48 | 14 of 1.15 × 0.75 | KR14 | clutch size |
+| *C. trifasciata* | 1.8–2 | 1.4–1.7 | 0.34, 12/2 | 0.55 | 0.44 | 18 of 1.1 × 0.7 | YC03 | stalk, egg size |
+| *C. venusta* | 2–2.4 | 1.5–1.8 | 0.17, 0/0 | 0.52 | 0.46 | 24 of 1 × 0.65 | WLL08 | stalk, sixth segment, eggs |
+| *C. serrata* | 2.2–2.6 | 1.8–2.1 | 0.32, 13/2 | 0.52 | 0.47 | 26 of 0.95 × 0.6 | SER | stalk, sixth segment, clutch size |
+| *C. cantonensis* | 2.3–3 | 1.8–2.2 | 0.36, 14/4 | 0.52 | 0.47 | 28 of 1.05 × 0.68 | CAN | stalk, sixth segment, clutch size |
+| *Caridina* sp., Vietnam | 2.3–2.7 | 1.8–2.1 | 0.34, 13/2 | 0.53 | 0.47 | 24 of 1.1 × 0.7 | photographs | all; undescribed species |
+| *C. rubropunctata* | 2.3–2.8 | 1.8–2.2 | 0.35, 13/2 | 0.53 | 0.47 | 22 of 1.1 × 0.7 | photographs | all but the length |
+| *C. haivanensis* | 3–3.5 | 2.3–2.7 | 0.2, 2/1 | 0.54 | 0.47 | 26 of 1.2 × 0.78 | HAI | stalk, sixth segment, clutch |
+| *C. dennerli* | 1.35–1.65 | 1–1.25 | 1.1, 19/8 | 1.15 | 0.6 | 11 of 1.1 × 0.6 | RC09 | – |
+| *C. striata* | 1.5–1.8 | 1.05–1.4 | 1.1, 15/7 | 1.05 | 0.6 | 26 of 0.85 × 0.5 | RC09 | – |
+| *C. woltereckae* | 1.5–1.9 | 1.2–1.4 | 1.3, 19/7 | 0.95 | 0.6 | 16 of 0.85 × 0.55 | RC09 | – |
+| *C. spongicola* | 1.1–1.35 | 0.9–1.05 | 1.2, 20/6 | 1 | 0.6 | 15 of 0.85 × 0.5 | RC09 | – |
+| *C. glaubrechti* | 1.4–1.6 | 1.1–1.3 | 1.1, 15/8 | 1 | 0.7 | 20 of 0.9 × 0.55 | RC09 | – |
+| *C. ensifera* | 2.7–3.2 | 2.1–2.6 | 2, 12/23 | 0.95 | 0.9 | 22 of 0.95 × 0.55 | RC09 | – |
+| *C. caerulea* | 2.25–2.75 | 1.8–2.1 | 2.2, 16/34 | 1 | 0.7 | 24 of 1 × 0.65 | RC09 | – |
+| *C. spinata* | 2.05–2.45 | 1.5–1.85 | 1.2, 17/9 | 0.95 | 0.6 | 24 of 1.05 × 0.65 | RC09 | – |
+| *C. loehae* | 1.15–1.3 | 1–1.1 | 0.8, 17/4 | 0.95 | 0.7 | 14 of 0.95 × 0.6 | RC09 | – |
+| *C. holthuisi* | 1.35–1.65 | 1.05–1.3 | 0.9, 20/5 | 0.9 | 0.6 | 22 of 0.9 × 0.55 | RC09 | – |
+| *C. profundicola* | 2.35–2.9 | 1.6–2.1 | 1.9, 19/20 | 0.95 | 0.8 | 55 of 0.8 × 0.5 | RC09 | – |
+| *C. multidentata* | 5–6 | 4–4.5 | 0.62, 22/9 | 0.6 | 0.6 | 130 of 0.6 × 0.38 | AMA | rostrum, stalk, sixth segment, eggs |
+| *C. gracilirostris* | 3.4–4 | 2.8–3.3 | 1.7, 8/24 | 0.8 | 0.9 | 130 of 0.4 × 0.25 | GRA | exact stalk and sixth segment, given only as minima |
+| *C.* cf. *babaulti* | 2.7–3.3 | 2–2.5 | 0.55, 19/5 | 0.7 | 0.62 | 25 of 0.95 × 0.56 | BAB | – |
+| *C.* cf. *serratirostris* | 2.6–3 | 2–2.5 | 0.48, 24/4 | 0.5 | 0.5 | 130 of 0.45 × 0.28 | SRR | eggs |
+| *C. typus* | 2.5–3.2 | 1.9–2.3 | 0.45, 0/3 | 0.62 | 0.55 | 130 of 0.45 × 0.28 | TYP | stalk, sixth segment, eggs |
+| *C. parvidentata* | 1.4–1.7 | 1.1–1.3 | 0.25, 2/0 | 0.6 | 0.55 | 18 of 0.9 × 0.6 | PAR | stalk, sixth segment, eggs |
+| *C. thambipillai* | 3.4–4 | 2.8–3.2 | 0.5, 18/4 | 0.6 | 0.55 | 130 of 0.45 × 0.28 | photographs | all but the length |
+
+| Line | Species | Marks drawn | Source |
+|---|---|---|---|
+| Crystal Red (`crs`) | C. logemanni | White fields behind the eyes, on segments 1–2 and 4–5 and before the fan; red between; banded legs | [garnelio](https://www.garnelio.de/en/products/super-crystal-red-garnele-caridina-logemanni) |
+| Crystal Black (`cbs`) | C. logemanni | The same in black: white dominates, tan speckles low on the carapace, orange-brown antennae and banded legs | [garnelio](https://www.garnelio.de/en/products/schwarz-weisse-bienengarnele-black-bee-k4-k6-caridina-logemanni) |
+| Wild bee (`bee`) | C. logemanni | Glassy freckled front; hind carapace and segments 3, 4 and 6 dark; weak white blotches behind the eyes and on 1, 2, 5; white marks on the outer tail fan | KR14 |
+| Snow White (`snow`) | C. logemanni | White, the abdomen flushed pink, no dark mark | [garnelio](https://www.garnelio.de/en/products/snow-white-bee-shrimp-golden-bee-shrimp-caridina-logemanni) |
+| Golden (`golden`) | C. logemanni | Even opaque cream to pale gold | [garnelio](https://www.garnelio.de/en/products/snow-white-bee-shrimp-golden-bee-shrimp-caridina-logemanni) |
+| King Kong (`kong`) | C. logemanni | Black to the legs; one small white saddle behind the carapace; white tips to the fan | [garnelio](https://www.garnelio.de/en/products/king-kong-garnele-shadow-garnele-taiwan-bee-caridina-sp) |
+| Panda (`panda`) | C. logemanni | Glossy black, legs included; white collar behind the eyes and two white belts | [garnelio](https://www.garnelio.de/en/products/black-panda-garnele-caridina-spec-black-panda-taiwan-bee-shadow-bee) |
+| Shadow Panda (`shadow`) | C. logemanni | As Panda, the white replaced by ice blue, blue showing through the black | [garnelio](https://www.garnelio.de/en/products/blue-panda-garnele-caridina-spec-blue-panda-taiwan-bee-shadow-bee) |
+| Wine Red (`wine`) | C. logemanni | Burgundy with darker streaks; white patch on the head, two white belts, white fan tips | [garnelio](https://www.garnelio.de/en/products/red-wine-garnele-caridina-spec-red-wine-taiwan-bee-shadow-bee) |
+| Red Ruby (`ruby`) | C. logemanni | Red all over but one small white saddle and the fan tips | [garnelio](https://www.garnelio.de/en/products/red-king-kong-garnele-caridina-sp) |
+| Blue Bolt (`bolt`) | C. logemanni | Blue all over, deeper on the carapace, paler and flecked behind it | [garnelio](https://www.garnelio.de/en/products/blue-bolt-garnele-taiwan-garnele-shadow-bee-caridina-sp) |
+| Tiger (`tiger`) | C. mariae | Glassy; a thin dark stripe on each segment and the hind carapace, a blotch low on the carapace, none on the fan | KR14; [garnelio](https://www.garnelio.de/en/products/tigergarnele-dnz-caridina-mariae) |
+| Super Tiger (`super`) | C. mariae | Fewer, broad black stripes; yellow to orange rostrum, stalks and tail fan | [garnelio](https://www.garnelio.de/en/products/super-tigergarnele-caridina-mariae) |
+| Red Tiger (`redtiger`) | C. mariae | Stripes bright red on a clear, slightly orange body | [garnelio](https://www.garnelio.de/en/products/rote-tigergarnele-caridina-mariae-red) |
+| Black Tiger (`blacktiger`) | C. mariae | Stripes merged into black, legs dark, eyes orange | [garnelio](https://www.garnelio.de/en/products/schwarze-tigergarnele-orange-eye-caridina-mariae-black) |
+| Blue Tiger (`bluetiger`) | C. mariae | Tiger stripes on see-through blue, yellowish fan, dark eyes | [garnelio](https://www.garnelio.de/en/products/blaue-tigergarnele-oe-caridina-mariae) (orange-eyed form) |
+| Orange Eye Blue Tiger (`oebt`) | C. mariae | Tiger stripes on dense blue, orange eyes | [garnelio](https://www.garnelio.de/en/products/blaue-tigergarnele-oe-caridina-mariae) |
+| Tangerine Tiger (`tangerine`) | C. mariae | Golden orange with a few thin broken stripes, dark eyes | [garnelio](https://www.garnelio.de/en/products/golden-tiger-shrimp-tangerine-tiger-orange-tiger-caridina-cantonensis) |
+| Fancy Tiger (`fancy`) | hybrid | White with black stripes that fork, legs ringed black and white, orange antennae and fan | [garnelio](https://www.garnelio.de/en/products/black-fancy-tiger-caridina-sp) |
+| Tibee (`tibee`) | hybrid | Smoky freckled head, white abdomen with black tiger stripes, orange fan | [garnelio](https://www.garnelio.de/en/products/schwarze-tigerbienengarnele-tibee-caridina-logemanni-x-mariae) |
+| Spotted Head Pinto (`pinto`) | hybrid | Black upper head with large white spots, freckled cheeks, mostly white abdomen | [garnelio](https://www.garnelio.de/en/products/spotted-head-bee-k12-k14-caridina-logemanni) |
+| Zebra Pinto (`zebra`) | hybrid | Black head and legs; a white bar on each segment that stops short of the lower edge | [garnelio](https://www.garnelio.de/en/products/schwarze-zebra-pinto-caridina-sp) |
+| Galaxy Pinto (`galaxy`) | hybrid | Black with fine white dots on the cheeks and a few white bars | TBS |
+| Galaxy Fishbone (`fishbone`) | hybrid | Galaxy cheeks, a white stripe down the back and ribs running from it | TBS; [garnelio](https://www.garnelio.de/en/products/red-galaxy-fishbone-caridina-sp) |
+| Conghuensis (`conghuensis`) | C. conghuensis | Blue-black; weak white hoops at the segment edges, marks on rostrum and fan; males paler | KR14; SF |
+| Trifasciata (`trifasciata`) | C. trifasciata | Clear; three dark blue bands: hind edge of the carapace, segment 3 (narrowing to a point) and segment 6 | YC03; KR14 |
+| Bumblebee (`venusta`) | C. venusta | White; dark rostrum, hind two thirds of the carapace, segment 3 with the front of 4, middle of the fan; spot behind the eye; no teeth | WLL08; KR14 |
+| Dalmatian (`serrata`) | C. serrata | Clear, small black dots all over, bluish shade on segment 3, orange fan | SER; [garnelio](https://www.garnelio.de/en/products/dalmatiner-garnele-caridina-serrata) |
+| Cantonensis (`cantonensis`) | C. cantonensis | Plain and glassy, rows of small dark spots low on the side, orange-brown fan | CAN; SF |
+| Raccoon Tiger (`raccoon`) | C. sp. (Vietnam) | Pale with white specks; four or five bold dark bars, broken into spots lower down | [garnelio](https://www.garnelio.de/en/products/raccoon-tigergarnele-caridina-sp) |
+| Vietnam Leopard (`leopard`) | C. rubropunctata | Even red-brown to black spots; orange rostrum, stalks and fan; white antennae | [garnelio](https://www.garnelio.de/en/products/vietnam-leopardgarnele-caridina-rubropunctata) |
+| Princess Bee (`princess`) | C. haivanensis | Freckled dark front, black back, white belts on segments 1, 2 and 5; very short rostrum with 0–3 teeth | HAI; [garnelio](https://www.garnelio.de/en/products/princess-bee-garnele-prinzessinengarnele-caridina-haivanensis) |
+| Cardinal (`dennerli`) | C. dennerli | Dark red to purple, small white dots, one larger dot on the back before the fan; bright white claws and wrists, white antennae and scales, white fan tips; dark red eggs | RC09 |
+| Red Line (`striata`) | C. striata | Red with six to eight fine white lines along the side, white dots on the back, white front legs | RC09 |
+| Towuti Harlequin (`woltereckae`) | C. woltereckae | Three red-brown bands on the carapace, two of them joined over the back; white belt; long white side stripe under a dark back | RC09 |
+| Harlequin (`spongicola`) | C. spongicola | The same plan in chocolate brown on white; white patch on segment 3, clear telson, brown rings on the white front legs | RC09 |
+| Red Orchid (`glaubrechti`) | C. glaubrechti | Brown-red under a fine white network, legs ringed, a clear white belt on segment 6 | RC09 |
+| Goldflake (`spinata`) | C. spinata | Crimson; yellow belts behind the carapace, on segments 2–3 and on 6; yellow cheek spot, claws and fan tips | RC09 |
+| Loehae (`loehae`) | C. loehae | Orange-red; white cross stripes behind the carapace, on segment 3 and on 6; tiny white specks, white fan tips | RC09 |
+| Matano Tiger (`holthuisi`) | C. holthuisi | Black-brown with a cream hoop on each segment, cream mottling on the carapace, ringed legs | RC09 |
+| Ensifera (`ensifera`) | C. ensifera | Glassy, a few white and brown dots, a red spot on each outer blade of the fan; rostrum twice the carapace | RC09 |
+| Blue Morph (`caerulea`) | C. caerulea | Clear orange-pink, blue rostrum and legs, a long blue patch on each inner blade of the fan | RC09 |
+| Profundicola (`profundicola`) | C. profundicola | Clear yellowish, two yellow belts on the abdomen; green eggs | RC09 |
+| Amano (`amano`) | C. multidentata | Glassy; rows of red-brown marks on the side, dashes in females and dots in males; pale line down the back | [garnelio](https://www.garnelio.de/en/products/amano-garnele-caridina-multidentata-yamato-garnele); AMA |
+| Red Nose (`rednose`) | C. gracilirostris | Clear, humped; long red rostrum that turns up; red line along the side, pale line down the back | GRA; [garnelio](https://www.garnelio.de/en/products/rote-nashorngarnele-caridina-gracilirostris) |
+| Green Babaulti (`babaulti`) | C. cf. babaulti | Yellow-green, see-through at the lower edge; yellow-green eggs | [garnelio](https://www.garnelio.de/en/products/giftgrune-zwerggarnele-caridina-cf-babaulti-green) |
+| Babaulti Stripes (`babstripes`) | C. cf. babaulti | A dark cross bar on each segment, dark patch on the hind carapace, orange eyes | [garnelio](https://www.garnelio.de/en/products/zebragarnele-streifengarnele-caridina-cf-babaulti-stripes) |
+| Ninja (`ninja`) | C. cf. serratirostris | Changes colour; drawn deep red to brown with one cream belt and cream marks on the head; dense small teeth | SRR; [garnelio](https://www.garnelio.de/en/products/ninja-garnele-caridina-serratirostris) |
+| Typus (`typus`) | C. typus | Brown speckles, sometimes a pale stripe down the back; no teeth on the upper edge of the rostrum | TYP; [garnelio](https://www.garnelio.de/en/products/australische-amanogarnele-caridina-typus) |
+| Malawa (`malawa`) | C. parvidentata | Small and clear, narrow dark and white hoops; 0–2 teeth | PAR; [garnelio](https://www.garnelio.de/en/products/sulawesi-algengarnele-inlandsgarnele-malawa-shrimp-caridina-pareparensis-parvidentata) |
+| Mandarin (`mandarin`) | C. thambipillai | Even bright orange, whitish antennules | [garnelio](https://www.garnelio.de/en/products/mandarinengarnele-caridina-thambipillai) |
+
+Close pairs, and what tells them apart in the drawing:
+
+- **Crystal Black, Panda, wild bee**: white dominates and the legs are banded; black
+  dominates and the legs are black; the front is glassy and freckled.
+- **Tiger, Super Tiger, Raccoon Tiger**: thin stripes; broad stripes with orange nose
+  and fan; four or five bars on a pale speckled body.
+- ***C. dennerli*, *C. spinata*, *C. glaubrechti***: white dots and white claws; yellow
+  belts and yellow claws; a white network and ringed legs.
+- **Wine Red, Bloody Mary, Painted Fire Red**: white belts on burgundy; dark wine red
+  without white; bright even red.
+
+Sources by code. HAI, TYP, PAR and TBS were read as search extracts, not in full.
+
+- KR14: [Klotz & von Rintelen 2014](https://doi.org/10.11646/zootaxa.3889.2.1)
+- YC03: [Yam & Cai 2003](https://zenodo.org/records/10081424), *C. trifasciata*
+- WLL08: [Wang, Liang & Li 2008](https://zenodo.org/records/6233604), *C. venusta*. KR14
+  reads the picture of their *C. maculata* as *C. venusta* too.
+- SER, CAN: treatments of [*C. serrata*](https://zenodo.org/records/5964620) and
+  [*C. cantonensis*](https://zenodo.org/records/10532428)
+- RC09: [von Rintelen & Cai 2009](https://zenodo.org/records/5342070), measures, colour
+  notes and photographs of all the lake species
+- GRA: [Cai & Ng 2007](https://doi.org/10.1080/00222930701458754) and the
+  [group diagnosis](https://zenodo.org/records/4336316), *C. gracilirostris*
+- BAB: [*C. babaulti*](https://zenodo.org/records/5930524); the trade form is larger
+- SRR: [group diagnosis](https://zenodo.org/records/4336314) of *C. serratirostris*
+- HAI: description of [*C. haivanensis*](https://vjs.ac.vn/index.php/vjbio/article/view/717)
+- TYP, PAR: treatments of
+  [*C. typus*](https://treatment.plazi.org/GgServer/html/03D487FE6B4A5571FDE9778BFDEF83B3) and
+  [*C. parvidentata*](https://tb.plazi.org/GgServer/html/03E987C4FF9FFFE0FE701379FD94FA8C)
+- AMA: [garnelio on the Amano shrimp](https://www.garnelio.de/en/more/blog/shrimp/amano-shrimps-in-the-aquarium)
+  and [photographs](https://www.inaturalist.org/observations/98090789)
+- SF: [Seriously Fish](https://www.seriouslyfish.com/articles/new-shrimp-from-hong-kong-and-southern-china)
+- TBS: [breeder guide to Taiwan bee lines](https://www.taiwanbeeshrimp.co.uk/taiwan-bee-shrimp-genetics-explained-from-crystal-reds-to-galaxy-fishbones/)
+
+Not drawn: *Paracaridina zijinica*, sold as "Camouflage Tiger" or *C. meridionalis*,
+is not a *Caridina*.
+
+`img/caridina.webp` holds a picture of each line, in the order of `VARIETIES`
+without the Neocaridina, on a grid of 6 columns by 9 rows.
 
 ## Plants (submerged forms)
 

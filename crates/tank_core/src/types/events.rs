@@ -29,6 +29,7 @@ pub enum EventKind {
     StabilityImproving,
     ShrimpDied,
     MoltSucceeded,
+    ShrimpLarvaeDied,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -57,6 +58,8 @@ pub enum EventCause {
     MarginalFailure,
     PlantTrimming,
     RoutineMortality,
+    SaltwaterRequired,
+    UnsuitableWater,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]

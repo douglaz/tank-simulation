@@ -2,11 +2,13 @@
 
 Tank Simulation is a deterministic freshwater planted-aquarium simulator
 written in Rust. Start a tank, change its equipment and care schedule, and
-watch the water, plants, microbes and *Neocaridina davidi* shrimp respond
+watch the water, plants, microbes and shrimp respond
 over simulated hours and days.
 
-- Choose a fishless nano tank, a planted tank or a warm-room tank. Configure
+- Choose a nano, planted, bee, Sulawesi or warm-room tank. Configure
   geometry, source water, substrate, plants, lighting, heater, filter and aeration.
+- Choose Neocaridina or one of 28 Caridina species, and see whether the tank
+  suits it before you start.
 - Follow nitrogen cycling, carbonate chemistry, dissolved oxygen, plant and
   algae growth, and shrimp development from hatch through adulthood.
 - Feed, exchange water, trim plants, siphon detritus, clean the filter, and
@@ -70,6 +72,7 @@ Run reproducible seed and parameter studies with the
 - [Deferred biological mechanisms, evidence and calibration (M9)](docs/REALISM_M9.md)
 - [Buffered CO₂ exchange against a refined reference (M11)](docs/REALISM_M11.md)
 - [Plant survival, growth and turnover (M16)](docs/REALISM_M16.md)
+- [Caridina species, water suitability and active-soil acidity (M18)](docs/REALISM_M18.md)
 - [Empirical data and measured comparison errors](docs/EMPIRICAL_DATA.md)
 - [Validation scenarios, calibration reports and extended checks](docs/validation_scenarios.md)
 

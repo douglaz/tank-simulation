@@ -33,13 +33,36 @@ A recent browser with WebAssembly and WebGL 2 is required to see the tank.
 
 ## First screen
 
-Pick one of three tanks and press **Start**. Time runs at once.
+Setup asks **Which shrimp?**, then **Which tank?**. Press **Start** and time runs
+at once.
+
+- Pick one of six groups, or type a common or Latin name. Each card is a colour
+  line, and one tap picks it with its species. A group shows six cards until you
+  ask for all.
+- Below the cards are the adult size, the water the species wants and what a
+  beginner should know. The young of Amano and four others need salt water, so
+  those colonies do not grow.
+- While you have picked neither a tank nor its water, bed or heater, the tank
+  that suits the shrimp comes with it, and the page lists what that changed.
+- A tank you picked stays. When it does not suit the shrimp, the engine's reasons
+  appear with one button that switches to a fitting tank and names every change.
+  You can also start as it is.
+
+| Tank | Made for |
+|---|---|
+| Medium planted | Neocaridina, Amano and most others. Aged planted soil, 25 °C. |
+| Bee tank | Bee, tiger and stream species. Soft water in balance with its active soil, rosettes, 22 °C. |
+| Sulawesi tank | Lake species. Rocks, few plants, warm hard water, 28 °C. |
+| Nano cycle | Watching a filter mature, without shrimp at first. |
+| Warm room | A 29 °C room. |
+
+One tank holds one species, fixed once it starts.
 
 **Size, water and equipment** holds tank size, fill level, substrate, source
 water, plants, stock, light, filter, heater, air and the seed. The substrate
-choice sets the depth. The scenario sets room temperature, which you can
+choice sets the depth and whether planted soil is fresh or aged. The scenario sets room temperature, which you can
 change in **Care** after starting. The same seed, choices and timed care replay
-the same run. **Shrimp and stone** picks what the tank looks like. **Start a comparison**
+the same run. **Stone** picks what the rocks look like. **Start a comparison**
 opens two copies of the tank, and **Load a save** opens a file. With a tank
 already open, **Start** reads **Replace your tank** and **Back to your tank**
 returns to it unchanged.
@@ -48,13 +71,16 @@ returns to it unchanged.
 
 - Drag to look around, pinch or turn the wheel to zoom.
 - Tap a shrimp to watch it up close, or use **Watch one up close** in the Shrimp
-  tab. The label gives its variety, Latin name and stage. **Whole tank** or
+  tab. The label gives its colour line, Latin name and stage. **Whole tank** or
   Escape goes back.
 - The clock's bar shows the hours of light, and the line below it says how the
   tank is doing: what stresses the shrimp, deaths in the last two days, failing
   plants, eggs, or readings outside their usual range.
 - The top readings show temperature, pH, total ammonia nitrogen and oxygen on
-  scales with the good range marked. Tap one for all readings.
+  scales with the good range marked. Tap one for all readings. The good ranges
+  are those of the tank's species, also when a comparison holds two.
+- The **Shrimp** tab sets what the species wants beside the present water, and
+  switches between the colour lines of that species.
 
 **Details** opens the tabs, and **Menu** (☰ on phones) opens saves, comparison,
 a new tank, motion, equipment, the seed and a description of the tank in words.
@@ -112,8 +138,8 @@ represents](SPECIES.md) lists the features each species is drawn with.
 | Day and night | The lamp follows the photoperiod, centred on noon, and its intensity. At 1 day/s and faster the lamp stays on, so that days do not flicker. |
 | Filter | Glass pipes whose outflow slows as the filter clogs. Absent when the filter is off. |
 | Air | An air stone with rising bubbles while air is on, more of them at higher intensity. |
-| Shrimp | Up to 60, split across the stages in proportion; the rest are given as a number below the clock. Females, males, sub-adults and juveniles differ in size and build, and berried females carry eggs. |
-| Stress | Shrimp turn pale and slow when water crosses one of the model's stress thresholds: free ammonia above the species' threshold, effective nitrite hazard above 0.5 mg N/L, dissolved oxygen below 5 mg/L, water above 30 °C, or more than 4 °C below the species' optimal minimum. |
+| Shrimp | Up to 60, grown ones first, with up to a quarter of the places kept for the young; the rest are given as a number below the clock. Females, males, sub-adults and juveniles differ in size and build, and berried females carry eggs. |
+| Stress | Shrimp turn pale and slow when water crosses one of the model's stress thresholds: free ammonia above the species' threshold, effective nitrite hazard above 0.5 mg N/L, dissolved oxygen below 5 mg/L, water above 30 °C, or more than 4 °C below the species' optimal minimum. For a *Caridina*, pH or KH well outside its range counts too. |
 | Dead shrimp | Up to six lie on the bed and fade over 48 simulated hours. The page counts routine deaths and molt injuries from changes in the living population, allowing for shrimp added, hatched and removed alive. Deaths before a load or a fork are not shown. |
 | Care | Food sinks and stays on the bed until 6 simulated hours after a feed; in a step, or at 1 day/s and faster, it lands at once. Fresh water streams in for 6 hours after a water change. At any speed a frame stops at the hour that brings one, so it is always seen. Loading a save recovers both from retained events. |
 
@@ -121,8 +147,14 @@ The seed places stones, wood, plants and grains, so the same tank looks the same
 after a reload. The drawing has its own random numbers and never touches the
 simulation's.
 
-The variety and the stone are only drawn. Neither changes the simulation, and
-neither is in a save: the browser remembers them for this page.
+The colour line and the stone are only drawn. Neither changes the simulation, and
+neither is in a save: the browser remembers one line for each species and one
+stone for each kind of tank. A save brings its species, drawn as that species'
+first line when this browser has no choice for it. A tank with much hardscape, as
+the Sulawesi tank, is drawn as a rocky lake bed without driftwood.
+
+A close-up stands as far back as the species is long, so a 1.2 cm Harlequin and a
+6 cm Amano fill the picture alike.
 
 **Reduce motion** in the menu starts on when the browser asks for reduced motion
 (`prefers-reduced-motion`). The picture then changes only when the tank or the view does, without gliding.
@@ -148,7 +180,7 @@ The chemistry labels follow the [unit policy](UNITS.md).
 ## Saves
 
 **Download save** keeps the tank, its seed and any queued care. **Load a save**
-accepts [save schema 21 and migrates schemas 19 and 20](API.md#save-compatibility).
+accepts [save schema 22 and migrates schemas 19 to 21](API.md#save-compatibility).
 A care or time action, or a setup button, cancels an older file load that is
 still pending. A refused file leaves the tank as it was.
 
@@ -242,7 +274,7 @@ hour, so not while one side is an hour behind mid-batch:
       "rules": [],
       "totals": { "peak_tan_mg_n_per_l": 0.11, "...": 0.0 },
       "stopped": null,
-      "save": { "schema_version": 21, "...": "a standard save" }
+      "save": { "schema_version": 22, "...": "a standard save" }
     },
     {
       "name": "B",

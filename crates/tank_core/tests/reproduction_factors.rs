@@ -1644,3 +1644,24 @@ fn test_snapshot_uses_runtime_suppression_labels() {
         "snapshot should surface GH/mineral suppression when low GH is the dominant limiter"
     );
 }
+
+/// The day's mismatch total is cleared at midnight. The label must not go with it.
+#[test]
+fn unsuitable_ph_and_kh_stay_named_after_the_day_closes() -> Result<(), SimError> {
+    let mut state = breeding_fixture(SimSeed(8018));
+    state.shrimp_params.ph_max = 5.0;
+    state.shrimp_params.kh_max_d = 1.0;
+    let mut engine = Engine::from_parts(state, vec![]);
+    run_days(&mut engine, 1)?;
+    assert_eq!(engine.full_state().animal.daily_water_mismatch, 0.0);
+    assert_eq!(engine.snapshot().repro_dominant_suppression, "pH/KH");
+    Ok(())
+}
+
+#[test]
+fn a_ph_range_is_shown_as_set_when_kh_has_none() {
+    let mut params = breeding_fixture(SimSeed(8019)).shrimp_params;
+    assert_eq!(params.wanted_ph_and_kh(), [[6.5, 7.8], [2.0, 6.0]]);
+    (params.ph_min, params.ph_max) = (5.5, 6.8);
+    assert_eq!(params.wanted_ph_and_kh(), [[5.5, 6.8], [2.0, 6.0]]);
+}

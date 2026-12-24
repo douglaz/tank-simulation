@@ -11,7 +11,7 @@ use crate::{
 
 /// Current save schema. When adding support for a previous schema after a
 /// version bump, transform its JSON to the current shape before deserializing.
-pub const SCHEMA_VERSION: u32 = 21;
+pub const SCHEMA_VERSION: u32 = 22;
 /// Oldest save schema accepted and migrated to [`SCHEMA_VERSION`] on load.
 pub const MIN_SUPPORTED_SCHEMA_VERSION: u32 = 19;
 pub const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -150,6 +150,9 @@ impl SaveFile {
         }
         if version <= 20 {
             migrate_schema_20_to_21(&mut value);
+        }
+        if version <= 21 {
+            migrate_schema_21_to_22(&mut value);
         }
 
         serde_path_to_error::deserialize(value)
@@ -336,6 +339,49 @@ fn migrate_schema_20_to_21(value: &mut Value) {
     value["schema_version"] = Value::from(21);
 }
 
+fn migrate_schema_21_to_22(value: &mut Value) {
+    let defaults = serde_json::to_value(crate::ShrimpRuntimeParams::default())
+        .expect("default shrimp parameters serialize");
+    if let Some(params) = value
+        .pointer_mut("/state/shrimp_params")
+        .and_then(Value::as_object_mut)
+    {
+        for field in [
+            "species_id",
+            "species_name",
+            "adult_mass_g",
+            "sub_adult_mass_g",
+            "juvenile_mass_g",
+            "ph_min",
+            "ph_max",
+            "kh_min_d",
+            "kh_max_d",
+            "saltwater_development",
+            "base_mortality_factor",
+        ] {
+            params.insert(field.into(), defaults[field].clone());
+        }
+    }
+    if let Some(animal) = value
+        .pointer_mut("/state/animal")
+        .and_then(Value::as_object_mut)
+    {
+        animal.insert("daily_water_mismatch".into(), Value::from(0.0));
+        animal.insert("saltwater_larvae".into(), serde_json::json!([0, 0]));
+    }
+    if let Some(layers) = value
+        .pointer_mut("/state/substrate_layers")
+        .and_then(Value::as_array_mut)
+    {
+        let spent =
+            serde_json::to_value(crate::SoilAcidity::default()).expect("spent soil serializes");
+        for layer in layers.iter_mut().filter_map(Value::as_object_mut) {
+            layer.insert("acidity".into(), spent.clone());
+        }
+    }
+    value["schema_version"] = Value::from(22);
+}
+
 fn compute_water_ionic_baselines_from_json(value: &Value) -> (f64, f64, f64) {
     let Some(geometry) = value
         .pointer("/state/geometry")
@@ -351,9 +397,12 @@ fn compute_water_ionic_baselines_from_json(value: &Value) -> (f64, f64, f64) {
     };
     let substrate_depth_cm: f64 = value
         .pointer("/state/substrate_layers")
-        .and_then(|v| serde_json::from_value::<Vec<crate::SubstrateLayerState>>(v.clone()).ok())
-        .map(|layers| layers.iter().map(|layer| layer.depth_cm.max(0.0)).sum())
-        .unwrap_or(0.0);
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(|layer| layer.get("depth_cm").and_then(Value::as_f64))
+        .map(|depth| depth.max(0.0))
+        .sum();
     let volume_l = geometry
         .water_volume_l_with_substrate_depth(substrate_depth_cm)
         .max(0.0);

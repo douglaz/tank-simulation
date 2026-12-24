@@ -183,6 +183,12 @@ const GROUPS = [
   [-2.7, -0.2, 0.2, 0.3, 10, 0.52, 'ludwigia'],
   [2.74, -0.12, 0.18, 0.28, 15, 0.42, 'rotala'],
 ];
+// A few stems between the rocks of a lake.
+const LAKE_GROUPS = [
+  [-0.2, -1, 0.3, 0.16, 26, 0.62, 'hygrophila'],
+  [0.95, -1.05, 0.18, 0.12, 16, 0.42, 'rotala'],
+  [-1.85, 0.12, 0.12, 0.1, 12, 0.3, 'rotala'],
+];
 // Cryptocoryne: place, leaf length, brown form. The first ones are drawn in the smallest tanks too.
 const CRYPTS = [
   [-0.42, -0.62, 1.1, false],
@@ -261,21 +267,21 @@ class Leaves {
 }
 
 export class Planting {
-  constructor({ box, fit, ground, seed, group, shapes, materials, swaps }) {
+  constructor({ box, fit, ground, rocky, seed, group, shapes, materials, swaps }) {
     Object.assign(this, { box, fit, ground, group, shapes, materials, swaps });
     this.meshes = new Map();
     this.tips = [];
     this.drawn = { stems: 0, crypts: 0, tufts: 0, leaves: 0 };
-    this.layOut(seed);
+    this.layOut(seed, rocky ? LAKE_GROUPS : GROUPS);
   }
 
   // Every plant that could ever stand here, in the order in which they appear.
-  layOut(seed) {
+  layOut(seed, groups) {
     const { box, fit, ground } = this;
     const area = (box.w * box.d) / 18;
     const r = rng(seed ^ 404);
     const wall = [box.w / 2 - 0.12, box.d / 2 - 0.1];
-    this.stems = GROUPS.map(([cx, cz, sx, sz, n, tall, species], g) => {
+    this.stems = groups.map(([cx, cz, sx, sz, n, tall, species], g) => {
       const total = max(2, n * area);
       const list = [];
       for (let i = 0; i < total * 1.35; i++) {
@@ -312,13 +318,13 @@ export class Planting {
     }
   }
 
-  // Whether leaves stand between the front glass and an animal at `p`.
-  hides(p) {
-    const near = ({ x, y, z }, wide) =>
-      abs(x - p.x) < wide && z > p.z - 0.12 && z < p.z + 1.1 && y > p.y - 0.35;
+  // Whether leaves stand between an animal at `p` and an eye `far` in front of it.
+  hides(p, far) {
+    const near = ({ x, y, z }, wide, tall) =>
+      abs(x - p.x) < wide && z > p.z - 0.12 && z < p.z + 0.63 * far && y > p.y - tall;
     return (
-      this.tufts.slice(0, this.drawn.tufts).some(({ at }) => near(at, 0.32)) ||
-      (this.drawn.crypts > 0 && this.crypts.some((plant) => near(plant, 0.5))) ||
+      this.tufts.slice(0, this.drawn.tufts).some(({ at }) => near(at, 0.32, 0.35)) ||
+      (this.drawn.crypts > 0 && this.crypts.some((plant) => near(plant, 0.5, 0.8 * plant.size))) ||
       (this.drawn.stems > 0 && p.z < -0.15 * this.box.d)
     );
   }
@@ -345,7 +351,9 @@ export class Planting {
           const age = smooth(-0.3, 5, count - i);
           const plant = list[i];
           const tallest = this.box.fill - plant.y - 0.1;
-          const h = min(plant.reach * this.fit.column * height(stems.share) * age, tallest);
+          const grown = min(plant.reach * this.fit.column * height(stems.share) * age, tallest);
+          // While the guild lives, a cutting of it stands in each group.
+          const h = i ? grown : max(grown, 0.16);
           if (h < 0.1) continue;
           drawn.stems++;
           this.stem(put, species, plant, h, stems.health, tips);

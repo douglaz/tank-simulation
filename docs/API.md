@@ -17,6 +17,8 @@ Routes include the following.
 - `POST /time/step`
 - `GET /scenarios`
 - `POST /scenarios/load`
+- `POST /scenarios/suitability`
+- `GET /shrimp`
 - `GET /source-water`
 - `GET /state`
 - `GET /save`
@@ -28,6 +30,30 @@ value's unit. `GET /state` exposes potassium as `water.potassium_mg_total`,
 and source-water profiles use `potassium_mg_per_l`. Full state also includes
 each stored organic vector (`n_mg`, `c_mg`, `p_mg`) and the compatibility
 gram views. Those views count N+C and exclude P.
+
+## Shrimp setup
+
+`GET /shrimp` lists the engine profiles with `id`, common `name`, scientific
+`species`, and `saltwater_development`. The catalog includes one biology
+profile per species or documented trade identification. A tank has a single
+profile and keeps it in its save.
+
+`POST /scenarios/load` accepts `scenario_id` and optional `seed`,
+`shrimp_profile_id`, `source_water_profile_id`, and `fresh_exchange_acidity`.
+Omitted values use the scenario template. Use the same JSON with
+`POST /scenarios/suitability` to preview the chosen water and maintained
+temperature. It returns `suitable` and a `reasons` array of plain messages.
+The preview leaves the current tank and queued actions intact.
+
+The `bee_tank` and `sulawesi_tank` templates start with ten adults. The water
+of `bee_tank` starts in balance with its active soil unless the request names
+other source water or sets `fresh_exchange_acidity` to false.
+`/snapshot` and `/snapshot/biology` include `shrimp_species_id`,
+`shrimp_species_name` and `saltwater_larvae_count`. Larvae have a separate
+capacity of 10,000 and are excluded from the adult, sub-adult and juvenile
+counts. A `ShrimpHatched` event distinguishes larvae from juveniles in its
+summary. `ShrimpLarvaeDied` uses the `SaltwaterRequired` cause. Sustained
+pH or KH stress can add `UnsuitableWater` to hatch diagnostics.
 
 ## Input limits
 
@@ -69,8 +95,8 @@ budget-ledger or stage-trace endpoint.
 
 ## Save compatibility
 
-`GET /save` writes schema 21. The API, browser and TUI accept schema 21 and
-migrate schema 19 and 20 saves on load. Older (< 19) and newer (> 21) saves are
+`GET /save` writes schema 22. The API, browser and TUI migrate schema 19–21 saves
+on load. Older (< 19) and newer (> 22) saves are
 refused with an error that names the supported version. A missing or invalid
 version produces an error naming `schema_version`. Migrating a schema 19 save
 populates the M9 biological parameter defaults, initializes shrimp ionic
@@ -79,7 +105,11 @@ acclimation baselines (`acclimated_gh_d`, `acclimated_kh_d`,
 shock occurs on load, and sets `exchangeable_ammonia_mg_n_total` to `0.0` on
 existing substrate layers. Both older schemas migrate the saved plant recovery
 rate to `plant_health_response_per_day`, which controls health in both directions.
-The separate decline rate is discarded.
+The separate decline rate is discarded. Migration to schema 22 uses Neocaridina
+identity, original stage masses and inactive pH and KH limits. It also sets
+larval counts, chronic water stress and soil exchange acidity to zero.
+Soil acidity is separate from the existing exchangeable ammonium pool.
+A save keeps the `instability_ph_swing` it was written with.
 JSON and in-memory save loaders check raw ranges before rebuilding habitats.
 Both reject pH outside 5.5–9.0, out-of-range indices and habitat exposures,
 negative bicarbonate, and per-habitat algae or decomposer biomass outside
@@ -93,8 +123,7 @@ carbonate equilibrium would put bicarbonate above the storage ceiling.
 `GET /snapshot` also surfaces `shrimp_osmotic_stress_index` (`0–1`) alongside
 `shrimp_molt_stress_index` and `shrimp_condition_index`.
 
-Schema 19 readers reject schema 20 saves. Schema 20 readers reject schema 21
-saves. Current readers preserve positive
+Readers require a supported schema version. Current readers preserve positive
 decomposer stock at trace scale and use a glass pool if no habitat clears
 the allocation cutoff.
 

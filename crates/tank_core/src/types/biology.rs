@@ -187,6 +187,10 @@ pub struct AnimalState {
     pub hourly_instability_stress_accum: f64,
     /// Hourly acute osmotic shock accumulator, reset after daily processing.
     pub hourly_osmotic_stress_accum: f64,
+    /// Sum of hourly pH and KH mismatch divided by 24.
+    pub daily_water_mismatch: f64,
+    /// Salt-dependent larvae hatched today and yesterday, in that order.
+    pub saltwater_larvae: [u32; 2],
     /// Current normalized acute osmotic stress index in [0, 1], derived hourly
     /// from mismatch between current water and shrimp ionic acclimation state.
     pub osmotic_stress_index: f64,
@@ -228,10 +232,21 @@ pub const DEFAULT_SHRIMP_BODY_CARBON_MG_PER_G_WET_MASS: f64 = 172.41379310344828
 /// Stored in TankState for deterministic save/load.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct ShrimpRuntimeParams {
+    pub species_id: String,
+    pub species_name: String,
+    pub adult_mass_g: f64,
+    pub sub_adult_mass_g: f64,
+    pub juvenile_mass_g: f64,
     pub optimal_temp_min_c: f64,
     pub optimal_temp_max_c: f64,
     pub gh_min_d: f64,
     pub gh_max_d: f64,
+    pub ph_min: f64,
+    pub ph_max: f64,
+    pub kh_min_d: f64,
+    pub kh_max_d: f64,
+    pub saltwater_development: bool,
+    pub base_mortality_factor: f64,
     pub base_spawn_rate: f64,
     pub egg_duration_days: u32,
     pub hatch_success_base: f64,
@@ -832,6 +847,8 @@ impl Default for AnimalState {
             hourly_cold_stress_accum: 0.0,
             hourly_instability_stress_accum: 0.0,
             hourly_osmotic_stress_accum: 0.0,
+            daily_water_mismatch: 0.0,
+            saltwater_larvae: [0; 2],
             osmotic_stress_index: 0.0,
             acclimated_gh_d: 7.0,
             acclimated_kh_d: 4.0,
@@ -847,13 +864,44 @@ impl Default for AnimalState {
     }
 }
 
+pub(super) fn default_shrimp_species_id() -> String {
+    "neocaridina_davidi".into()
+}
+
+pub(super) fn default_shrimp_species_name() -> String {
+    "Neocaridina davidi".into()
+}
+
+fn default_adult_mass_g() -> f64 {
+    super::ADULT_SHRIMP_BIOMASS_G
+}
+
+fn default_sub_adult_mass_g() -> f64 {
+    super::SUB_ADULT_SHRIMP_BIOMASS_G
+}
+
+fn default_juvenile_mass_g() -> f64 {
+    super::JUVENILE_SHRIMP_BIOMASS_G
+}
+
 impl Default for ShrimpRuntimeParams {
     fn default() -> Self {
         Self {
+            species_id: default_shrimp_species_id(),
+            species_name: default_shrimp_species_name(),
+            adult_mass_g: default_adult_mass_g(),
+            sub_adult_mass_g: default_sub_adult_mass_g(),
+            juvenile_mass_g: default_juvenile_mass_g(),
             optimal_temp_min_c: 22.0,
             optimal_temp_max_c: 26.0,
             gh_min_d: 5.0,
             gh_max_d: 10.0,
+            ph_min: 0.0,
+            ph_max: 14.0,
+            kh_min_d: 0.0,
+            kh_max_d: f64::MAX,
+            saltwater_development: false,
+            base_mortality_factor: 1.0,
             base_spawn_rate: 0.15,
             egg_duration_days: 21,
             hatch_success_base: 0.7,
@@ -950,6 +998,51 @@ impl Default for ShrimpRuntimeParams {
 }
 
 impl ShrimpRuntimeParams {
+    /// The pH and KH to show as wanted. The Neocaridina profile leaves both
+    /// unbounded because the model gives them no effect on it. Each one left
+    /// so shows the usual keeping range.
+    pub fn wanted_ph_and_kh(&self) -> [[f64; 2]; 2] {
+        let mut wanted = [[self.ph_min, self.ph_max], [self.kh_min_d, self.kh_max_d]];
+        if wanted[0] == [0.0, 14.0] {
+            wanted[0] = [6.5, 7.8];
+        }
+        if wanted[1] == [0.0, f64::MAX] {
+            wanted[1] = [2.0, 6.0];
+        }
+        wanted
+    }
+
+    /// Plain-language reasons why the current water lies outside this profile.
+    pub fn suitability(&self, temp_c: f64, gh_d: f64, kh_d: f64, ph: f64) -> Vec<String> {
+        [
+            (
+                "Temperature",
+                temp_c,
+                self.optimal_temp_min_c,
+                self.optimal_temp_max_c,
+                " °C",
+            ),
+            ("GH", gh_d, self.gh_min_d, self.gh_max_d, ""),
+            ("KH", kh_d, self.kh_min_d, self.kh_max_d, ""),
+            ("pH", ph, self.ph_min, self.ph_max, ""),
+        ]
+        .into_iter()
+        .filter_map(|(label, value, min, max, unit)| {
+            let relation = if value < min {
+                "below"
+            } else if value > max {
+                "above"
+            } else {
+                return None;
+            };
+            Some(format!(
+                "{label} {value:.1}{unit} is {relation} the {min}–{max}{unit} that suits {}",
+                self.species_name
+            ))
+        })
+        .collect()
+    }
+
     /// Splits the legacy total maturation period into juvenile and sub-adult
     /// stage durations while preserving the default 30:20 ratio.
     pub fn split_legacy_total_maturation_days(total_days: f64) -> (f64, f64) {
@@ -1235,7 +1328,7 @@ fn default_instability_temp_swing_c() -> f64 {
 }
 
 fn default_instability_ph_swing() -> f64 {
-    0.5
+    1.0
 }
 
 fn default_instability_gh_swing_d() -> f64 {
@@ -1363,6 +1456,27 @@ impl AnimalState {
             .count
             .saturating_add(self.sub_adult.count)
             .saturating_add(self.juvenile.count)
+    }
+
+    pub fn wet_biomass_g(&self, params: &ShrimpRuntimeParams) -> f64 {
+        f64::from(self.adult.count) * params.adult_mass_g
+            + f64::from(self.sub_adult.count) * params.sub_adult_mass_g
+            + f64::from(self.juvenile.count) * params.juvenile_mass_g
+            + f64::from(self.saltwater_larvae_count()) * params.juvenile_mass_g
+    }
+
+    pub fn saltwater_larvae_count(&self) -> u32 {
+        self.saltwater_larvae[0].saturating_add(self.saltwater_larvae[1])
+    }
+
+    /// Crowding units for reproduction and resource competition. The reference
+    /// unit is one adult Neocaridina. Its existing count curve is retained.
+    pub(crate) fn crowding_units(&self, params: &ShrimpRuntimeParams) -> f64 {
+        if params.species_id == "neocaridina_davidi" {
+            f64::from(self.total_count())
+        } else {
+            self.wet_biomass_g(params) / super::ADULT_SHRIMP_BIOMASS_G
+        }
     }
 
     /// Feeding demand units used by shrimp grazing and reserve routing.

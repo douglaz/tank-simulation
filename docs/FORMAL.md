@@ -42,21 +42,21 @@ the Rust source is maintained by review.
 
 | Lean declarations | Rust function and lines | Meaning and hypotheses |
 |---|---|---|
-| [Carbonate](../formal/TankSim/Carbonate.lean) · `largerRoot`, **`quadratic`** | `chemistry.rs:245–254` · `larger_quadratic_root` | For a positive leading coefficient and negative constant, the discriminant is positive, the second root is negative and the selected root is the unique positive zero. The rationalized expression equals the textbook expression even outside the switch region. |
-| **`carbonate`** | `chemistry.rs:419–480` · `solve_carbonate_equilibrium_outcome` | Substitute molar DIC and alkalinity with 0 < Alk < 2 DIC and both dissociation constants positive. After the volume, DIC and alkalinity guards, the selected root before pH conversion is the textbook positive root. |
+| [Carbonate](../formal/TankSim/Carbonate.lean) · `largerRoot`, **`quadratic`** | `chemistry.rs:254–263` · `larger_quadratic_root` | For a positive leading coefficient and negative constant, the discriminant is positive, the second root is negative and the selected root is the unique positive zero. The rationalized expression equals the textbook expression even outside the switch region. |
+| **`carbonate`** | `chemistry.rs:428–489` · `solve_carbonate_equilibrium_outcome` | Substitute molar DIC and alkalinity with 0 < Alk < 2 DIC and both dissociation constants positive. After the volume, DIC and alkalinity guards, the selected root before pH conversion is the textbook positive root. |
 | [Food](../formal/TankSim/Food.lean) · `support`, `Routing`, `routeFood`, **`food_error`**, **`food_error_bound`**, **`food_conserves`** | `consumer.rs:31–75` · `route_food` | P balances exactly. For N and C the signed excess of fine detritus, retention and water credits over ingestion is the oxygen-supported assimilated amount times (growth + excretion + respiration − 1). Exact balance follows for unit sums. Both N releases go to TAN, C goes to DOC and DIC, and all unretained assimilated P goes to phosphate. |
-| [Nitrifier](../formal/TankSim/Nitrifier.lean) · `nG`, `cG`, `pG` | `types/budget.rs:24–31,216,861–874,953–974` · `live_biomass_nitrogen_mg`, `live_biomass_carbon_mg` | Fixed mg/g from a 20% organic fraction by mass, an N:C mass ratio of 0.16 and 7.4 mg P/g. |
-| `eps`, `Step`, `nutrientGrowth`, `resolve`, `Fits`, **`resolve_fits`** | `nitrogen_cycle.rs:689–707,729–792` · `carbon_limited_live_growth_g`, `resolve_nitrifier_step` | Given nonnegative C and P, a ceiling between zero and source N and an effective yield with logistic scaling already applied, both outputs are nonnegative. Oxidation stays below the ceiling and leaves enough N for growth. Growth fits C and P. Includes the direct maximum of yield, nutrient and negligible-growth limits and the final N clamp. |
-| `limit`, **`limit_bounds`** | `nitrogen_cycle.rs:385–397,442–454,506–512` · `nitrogen_substep` | A nonnegative rate ceiling and budget give a nonnegative capped rate whose debit fits. Zero cost leaves the ceiling unchanged. |
-| `charge`, `limitCharge`, **`scaled_fits`** | `nitrogen_cycle.rs:710–727` · `limit_tan_charge` | With nonnegative alkalinity, scaling oxidation and growth by the same fraction preserves feasibility and fits the combined charge. |
-| `nitrify`, **`five_budgets`** | `nitrogen_cycle.rs:371–533` · `nitrogen_substep` | Nonnegative potential, stocks and oxygen cost imply feasibility for N, DIC, phosphate, oxygen and alkalinity together. The NOB instance has zero oxidation and uptake charges. |
-| [Substep](../formal/TankSim/Substep.lean) · `Mass`, `Mass.ok`, `transfer`, **`transfer_ok`**, `particles` | `types/budget.rs:153–173` · `OrganicMass::take_fraction` and `nitrogen_cycle.rs:179–194` | Leach before dissolution. Fractions in [0,1] preserve nonnegative source and destination N/C/P. |
-| `Pools`, `Pools.Ok`, `total` | `types/budget.rs:494–820` · phosphorus, nitrogen and carbon budget components | Count each changed pool once, including cumulative N₂ export. Oxygen and alkalinity have separate nonnegativity checks. |
-| `Decomposition`, `Decomposition.Valid`, `mineralize`, **`mineralize_ok`** | `nitrogen_cycle.rs:258–321,663–687,813–901` · `nitrogen_substep`, `constrained_live_growth_g`, `remove_weighted_biomass` | Consumption fits dissolved stocks, nonnegative growth fits consumed DON/DOC and available P, and actual decay lies between zero and post-growth stock. Residuals, biomass and credits stay nonnegative. |
-| `Rates`, `Rates.ok`, `guild`, `spend`, **`spend_ok`** | `nitrogen_cycle.rs:327–533,794–811` · `nitrogen_substep`, `consume_live_growth_inputs_from_pool`, `consume_microbe_phosphate` | Apply the five budgets to the current nonnegative pools and source, with nonnegative potential and oxygen cost. |
-| `aobStep`, `comStep`, `nobStep`, **`guilds_ok`** | `nitrogen_cycle.rs:371–533,541–557,635–641` · `nitrogen_substep` | AOB, comammox then NOB preserve nonnegativity in sequence. |
-| `Decay`, `Decay.valid`, `recycle`, `ratio`, `exportN`, `denitrify`, **`finish_ok`** | `nitrogen_cycle.rs:541–641,813–824` · `nitrogen_substep`, `route_live_biomass_to_dissolved_organics` | Each decay is nonnegative and bounded by the corresponding post-growth guild stock. Nitrate and DOC cap export. N₂ leaves the water, DOC becomes DIC, and remaining stocks stay nonnegative. |
-| `cascade`, `nitrogenSubstep`, **`nitrogen_substep`** | `nitrogen_cycle.rs:166–661` · `nitrogen_substep` | With synchronized decomposer stocks, the above substep premises and nonnegative starting pools, all three totals are unchanged and every represented pool remains nonnegative. |
+| [Nitrifier](../formal/TankSim/Nitrifier.lean) · `nG`, `cG`, `pG` | `types/budget.rs:24–31,216,854–867,946–967` · `live_biomass_nitrogen_mg`, `live_biomass_carbon_mg` | Fixed mg/g from a 20% organic fraction by mass, an N:C mass ratio of 0.16 and 7.4 mg P/g. |
+| `eps`, `Step`, `nutrientGrowth`, `resolve`, `Fits`, **`resolve_fits`** | `nitrogen_cycle.rs:688–706,728–791` · `carbon_limited_live_growth_g`, `resolve_nitrifier_step` | Given nonnegative C and P, a ceiling between zero and source N and an effective yield with logistic scaling already applied, both outputs are nonnegative. Oxidation stays below the ceiling and leaves enough N for growth. Growth fits C and P. Includes the direct maximum of yield, nutrient and negligible-growth limits and the final N clamp. |
+| `limit`, **`limit_bounds`** | `nitrogen_cycle.rs:384–396,441–453,505–511` · `nitrogen_substep` | A nonnegative rate ceiling and budget give a nonnegative capped rate whose debit fits. Zero cost leaves the ceiling unchanged. |
+| `charge`, `limitCharge`, **`scaled_fits`** | `nitrogen_cycle.rs:709–726` · `limit_tan_charge` | With nonnegative alkalinity, scaling oxidation and growth by the same fraction preserves feasibility and fits the combined charge. |
+| `nitrify`, **`five_budgets`** | `nitrogen_cycle.rs:370–532` · `nitrogen_substep` | Nonnegative potential, stocks and oxygen cost imply feasibility for N, DIC, phosphate, oxygen and alkalinity together. The NOB instance has zero oxidation and uptake charges. |
+| [Substep](../formal/TankSim/Substep.lean) · `Mass`, `Mass.ok`, `transfer`, **`transfer_ok`**, `particles` | `types/budget.rs:153–173` · `OrganicMass::take_fraction` and `nitrogen_cycle.rs:178–193` | Leach before dissolution. Fractions in [0,1] preserve nonnegative source and destination N/C/P. |
+| `Pools`, `Pools.Ok`, `total` | `types/budget.rs:496–813` · phosphorus, nitrogen and carbon budget components | Count each changed pool once, including cumulative N₂ export. Oxygen and alkalinity have separate nonnegativity checks. |
+| `Decomposition`, `Decomposition.Valid`, `mineralize`, **`mineralize_ok`** | `nitrogen_cycle.rs:257–320,662–686,812–900` · `nitrogen_substep`, `constrained_live_growth_g`, `remove_weighted_biomass` | Consumption fits dissolved stocks, nonnegative growth fits consumed DON/DOC and available P, and actual decay lies between zero and post-growth stock. Residuals, biomass and credits stay nonnegative. |
+| `Rates`, `Rates.ok`, `guild`, `spend`, **`spend_ok`** | `nitrogen_cycle.rs:326–532,793–810` · `nitrogen_substep`, `consume_live_growth_inputs_from_pool`, `consume_microbe_phosphate` | Apply the five budgets to the current nonnegative pools and source, with nonnegative potential and oxygen cost. |
+| `aobStep`, `comStep`, `nobStep`, **`guilds_ok`** | `nitrogen_cycle.rs:370–532,540–556,634–640` · `nitrogen_substep` | AOB, comammox then NOB preserve nonnegativity in sequence. |
+| `Decay`, `Decay.valid`, `recycle`, `ratio`, `exportN`, `denitrify`, **`finish_ok`** | `nitrogen_cycle.rs:540–640,812–823` · `nitrogen_substep`, `route_live_biomass_to_dissolved_organics` | Each decay is nonnegative and bounded by the corresponding post-growth guild stock. Nitrate and DOC cap export. N₂ leaves the water, DOC becomes DIC, and remaining stocks stay nonnegative. |
+| `cascade`, `nitrogenSubstep`, **`nitrogen_substep`** | `nitrogen_cycle.rs:165–660` · `nitrogen_substep` | With synchronized decomposer stocks, the above substep premises and nonnegative starting pools, all three totals are unchanged and every represented pool remains nonnegative. |
 
 ## Boundaries of the transcription
 
@@ -72,8 +72,8 @@ the Rust source is maintained by review.
   **Synchronization precondition.** At entry, `decomposer_biomass_g` must
   equal the sum of `decomposer_by_habitat`. The proof uses that one stock
   and assumes the distributed growth sums to the credited growth. Rust
-  reads the aggregate at `nitrogen_cycle.rs:208` and recomputes it from
-  the habitats at line 321. Engine construction and loads refresh the
+  reads the aggregate at `nitrogen_cycle.rs:207` and recomputes it from
+  the habitats at line 320. Engine construction and loads refresh the
   registry. Filter cleaning and each substep resynchronize the sum.
   For ordinary stocks `set_decomposer_total` retains the requested target,
   so summing rounded shares can differ by floating-point roundoff until
@@ -95,7 +95,7 @@ the Rust source is maintained by review.
   carbon as the demand basis and valid fractions in [0,1] so the Rust
   fraction clamps are identities. Only destination increments are summed.
   Rust accepts a computed share sum within 10⁻⁹ of one without normalization
-  (`invariants.rs:468–481,498–503,993–999`). For nonnegative assimilated
+  (`invariants.rs:468–481,498–503,1037–1043`). For nonnegative assimilated
   mass A and exact share sum S, the absolute discrepancy is at most
   A × |S − 1|, hence at most A × 10⁻⁹ if the same tolerance holds over
   the reals. The theorem excludes subsequent growth and oxygen/charge balance.
@@ -103,7 +103,7 @@ the Rust source is maintained by review.
   quadratic after the volume, negligible-DIC and negligible-alkalinity guards.
   Passing those guards alone does not imply the strict regime. At Alk = 2 DIC,
   c = 0 and the roots are zero and negative. Rust takes the no-positive-root
-  fallback (`chemistry.rs:481–483`). The identity explains why the near-cancellation branch can divide by
+  fallback (`chemistry.rs:490–492`). The identity explains why the near-cancellation branch can divide by
   √Δ + b. It gives no floating-point error bound. Temperature conversion,
   fallbacks, pH limits, species projections and gas exchange are outside it.
 

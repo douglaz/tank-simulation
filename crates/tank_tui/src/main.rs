@@ -19,8 +19,9 @@ use ratatui::{
 use tank_core::{SaveFile, SimSeed, TankGeometry};
 use tank_scenarios::{
     load_named_scenario, seeded_state_with_full_overrides, startup_defaults_for_scenario,
+    startup_shrimp_ids, startup_shrimp_profile, startup_shrimp_suitability,
     startup_source_water_ids, StartupHeaterPreset, StartupLightPreset, StartupOverrides,
-    StartupPlantSelection, StartupSubstratePreset,
+    StartupPlantSelection, StartupSubstrate,
 };
 use tank_tui::{
     api_client::ApiClient,
@@ -153,12 +154,13 @@ enum SelectionField {
     Light,
     Heater,
     Aeration,
+    ShrimpSpecies,
     ShrimpCount,
     Launch,
 }
 
 impl SelectionField {
-    const ALL: [Self; 12] = [
+    const ALL: [Self; 13] = [
         Self::Scenario,
         Self::Size,
         Self::Fill,
@@ -169,6 +171,7 @@ impl SelectionField {
         Self::Light,
         Self::Heater,
         Self::Aeration,
+        Self::ShrimpSpecies,
         Self::ShrimpCount,
         Self::Launch,
     ];
@@ -196,12 +199,13 @@ struct StartupSelection {
     size_index: usize,
     fill_index: usize,
     source_water_id: String,
-    substrate_preset: StartupSubstratePreset,
+    substrate: StartupSubstrate,
     plant_selection: StartupPlantSelection,
     filter_enabled: bool,
     light_preset: StartupLightPreset,
     heater_preset: StartupHeaterPreset,
     aeration_enabled: bool,
+    shrimp_id: &'static str,
     initial_shrimp_count: u32,
     field: SelectionField,
 }
@@ -213,12 +217,13 @@ impl Default for StartupSelection {
             size_index: 1,
             fill_index: 1,
             source_water_id: String::new(),
-            substrate_preset: StartupSubstratePreset::InertSand,
+            substrate: StartupSubstrate::ALL[0],
             plant_selection: StartupPlantSelection::FastStemOnly,
             filter_enabled: true,
             light_preset: StartupLightPreset::Hours8,
             heater_preset: StartupHeaterPreset::Off,
             aeration_enabled: false,
+            shrimp_id: startup_shrimp_ids()[0],
             initial_shrimp_count: 0,
             field: SelectionField::Scenario,
         };
@@ -260,12 +265,10 @@ impl StartupSelection {
             format!("failed to load startup defaults for {}", self.scenario_id())
         })?;
 
+        self.substrate = StartupSubstrate::of(&defaults).unwrap_or(StartupSubstrate::ALL[0]);
         self.source_water_id = defaults
             .source_water_profile_id
             .unwrap_or_else(|| "moderate".to_string());
-        self.substrate_preset = defaults
-            .substrate_preset
-            .unwrap_or(StartupSubstratePreset::InertSand);
         self.plant_selection = defaults
             .plant_selection
             .unwrap_or(StartupPlantSelection::FastStemOnly);
@@ -273,6 +276,11 @@ impl StartupSelection {
         self.light_preset = defaults.light_preset.unwrap_or(StartupLightPreset::Hours8);
         self.heater_preset = defaults.heater_preset.unwrap_or(StartupHeaterPreset::Off);
         self.aeration_enabled = defaults.aeration_enabled.unwrap_or(false);
+        self.shrimp_id = startup_shrimp_ids()
+            .iter()
+            .copied()
+            .find(|id| Some(*id) == defaults.shrimp_profile_id.as_deref())
+            .unwrap_or(startup_shrimp_ids()[0]);
         self.initial_shrimp_count = defaults.initial_adult_shrimp_count.unwrap_or(0);
         Ok(())
     }
@@ -289,7 +297,9 @@ impl StartupSelection {
                 fill_ratio: self.fill_preset().fill_ratio,
             },
             source_water_profile_id: Some(self.source_water_id.clone()),
-            substrate_preset: Some(self.substrate_preset),
+            shrimp_profile_id: Some(self.shrimp_id.into()),
+            substrate_preset: Some(self.substrate.preset),
+            fresh_exchange_acidity: Some(self.substrate.fresh),
             plant_selection: Some(self.plant_selection),
             filter_enabled: Some(self.filter_enabled),
             light_preset: Some(self.light_preset),
@@ -369,11 +379,7 @@ impl StartupSelection {
                 self.source_water_id = options[next_index].to_string();
             }
             SelectionField::Substrate => {
-                cycle_choice(
-                    &mut self.substrate_preset,
-                    &StartupSubstratePreset::ALL,
-                    false,
-                );
+                cycle_choice(&mut self.substrate, &StartupSubstrate::ALL, false);
             }
             SelectionField::Plants => {
                 cycle_choice(
@@ -390,6 +396,9 @@ impl StartupSelection {
                 cycle_choice(&mut self.heater_preset, &StartupHeaterPreset::ALL, false);
             }
             SelectionField::Aeration => self.aeration_enabled = !self.aeration_enabled,
+            SelectionField::ShrimpSpecies => {
+                cycle_choice(&mut self.shrimp_id, startup_shrimp_ids(), false);
+            }
             SelectionField::ShrimpCount => {
                 cycle_choice(
                     &mut self.initial_shrimp_count,
@@ -425,11 +434,7 @@ impl StartupSelection {
                 self.source_water_id = options[next_index].to_string();
             }
             SelectionField::Substrate => {
-                cycle_choice(
-                    &mut self.substrate_preset,
-                    &StartupSubstratePreset::ALL,
-                    true,
-                );
+                cycle_choice(&mut self.substrate, &StartupSubstrate::ALL, true);
             }
             SelectionField::Plants => {
                 cycle_choice(&mut self.plant_selection, &StartupPlantSelection::ALL, true);
@@ -442,6 +447,9 @@ impl StartupSelection {
                 cycle_choice(&mut self.heater_preset, &StartupHeaterPreset::ALL, true);
             }
             SelectionField::Aeration => self.aeration_enabled = !self.aeration_enabled,
+            SelectionField::ShrimpSpecies => {
+                cycle_choice(&mut self.shrimp_id, startup_shrimp_ids(), true);
+            }
             SelectionField::ShrimpCount => {
                 cycle_choice(&mut self.initial_shrimp_count, &STARTUP_SHRIMP_COUNTS, true);
             }
@@ -533,7 +541,7 @@ fn render_startup(frame: &mut Frame<'_>, selection: &StartupSelection) {
         startup_item(
             selection.field == SelectionField::Substrate,
             "Substrate",
-            selection.substrate_preset.label().to_string(),
+            selection.substrate.name().to_string(),
         ),
         startup_item(
             selection.field == SelectionField::Plants,
@@ -561,6 +569,13 @@ fn render_startup(frame: &mut Frame<'_>, selection: &StartupSelection) {
             on_off(selection.aeration_enabled).to_string(),
         ),
         startup_item(
+            selection.field == SelectionField::ShrimpSpecies,
+            "Shrimp species",
+            startup_shrimp_profile(selection.shrimp_id)
+                .map(|profile| format!("{} ({})", profile.name, profile.species))
+                .unwrap_or_else(|_| selection.shrimp_id.into()),
+        ),
+        startup_item(
             selection.field == SelectionField::ShrimpCount,
             "Initial shrimp",
             selection.initial_shrimp_count.to_string(),
@@ -578,7 +593,7 @@ fn render_startup(frame: &mut Frame<'_>, selection: &StartupSelection) {
     );
     frame.render_widget(options, body[0]);
 
-    let summary = scenario
+    let mut summary = scenario
         .map(|item| {
             let geometry = selection.effective_geometry(
                 item.tank_length_cm,
@@ -588,7 +603,7 @@ fn render_startup(frame: &mut Frame<'_>, selection: &StartupSelection) {
             );
             let gross_volume_l = geometry.gross_water_volume_l();
             let net_volume_l = geometry
-                .water_volume_l_with_substrate_depth(selection.substrate_preset.total_depth_cm());
+                .water_volume_l_with_substrate_depth(selection.substrate.preset.total_depth_cm());
             vec![
                 Line::from(format!("Scenario template {} ({})", item.name, item.id)),
                 Line::from(format!("Ambient {:.1} C", item.ambient_temp_c)),
@@ -609,7 +624,7 @@ fn render_startup(frame: &mut Frame<'_>, selection: &StartupSelection) {
                     source_water_label(&selection.source_water_id),
                     selection.source_water_id
                 )),
-                Line::from(format!("Substrate {}", selection.substrate_preset.label())),
+                Line::from(format!("Substrate {}", selection.substrate.name())),
                 Line::from(format!("Plants {}", selection.plant_selection.label())),
                 Line::from(format!("Filter {}", on_off(selection.filter_enabled))),
                 Line::from(format!(
@@ -622,10 +637,18 @@ fn render_startup(frame: &mut Frame<'_>, selection: &StartupSelection) {
                     "Initial shrimp {} adults",
                     selection.initial_shrimp_count
                 )),
-                Line::from("Changing Scenario resets all override fields to that template."),
             ]
         })
         .unwrap_or_else(|| vec![Line::from("Scenario details unavailable")]);
+    match startup_shrimp_suitability(selection.scenario_id(), selection.startup_overrides()) {
+        Ok(reasons) if reasons.is_empty() => {
+            summary.insert(0, Line::from("Water suits the selected shrimp."))
+        }
+        Ok(reasons) => {
+            summary.splice(0..0, reasons.into_iter().map(Line::from));
+        }
+        Err(error) => summary.insert(0, Line::from(error.to_string())),
+    }
     let summary_widget = Paragraph::new(summary)
         .block(
             Block::default()

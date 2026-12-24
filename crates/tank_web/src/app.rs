@@ -211,6 +211,11 @@ pub enum Command {
     Scenario {
         id: String,
     },
+    Shrimp {
+        id: String,
+    },
+    /// Switch to the tank that suits the chosen shrimp.
+    Fit,
     Pick {
         field: String,
         index: usize,
@@ -287,7 +292,8 @@ pub struct App {
     playback: Playback,
     notice: Option<Notice>,
     /// Source water for the one-tap water change.
-    source: String,
+    /// The water picked for changes, by side.
+    source: [String; 2],
     message: Option<Result<String, String>>,
     /// The newest file load. Any later action or load makes an older one stale.
     load: u32,
@@ -308,7 +314,7 @@ impl App {
                 next_ms: 0.0,
             },
             notice: None,
-            source: String::new(),
+            source: Default::default(),
             message: None,
             load: 0,
             pending_load: None,
@@ -331,6 +337,14 @@ impl App {
         match command {
             Command::Scenario { id } => {
                 self.setup.choose_scenario(&id)?;
+                self.preview = self.setup.preview()?;
+            }
+            Command::Shrimp { id } => {
+                self.setup.choose_shrimp(&id)?;
+                self.preview = self.setup.preview()?;
+            }
+            Command::Fit => {
+                self.setup.fit()?;
                 self.preview = self.setup.preview()?;
             }
             Command::Pick { field, index } => {
@@ -397,21 +411,21 @@ impl App {
                 if !session.tank(side).sources().any(|source| source == id) {
                     return Err(format!("Water source `{id}` is not in this tank."));
                 }
-                self.source = id;
+                self.source[side] = id;
             }
             Command::Quick { side, index } => {
                 session.check_side(side)?;
                 let quick = *QuickAction::ALL.get(index).ok_or("No such care action.")?;
                 let tank = session.tank(side);
                 // The other side may have offered different water.
-                let source = preferred_source(Some(&self.source), tank.sources()).to_owned();
+                let source = preferred_source(Some(&self.source[side]), tank.sources()).to_owned();
                 let planned = tank.planned_equipment();
                 if !quick.available(&planned) {
                     return Err("This tank has no such equipment.".into());
                 }
                 let mut what = quick.label(&planned).to_string();
                 if quick == QuickAction::WaterChange {
-                    what += &format!(" ({})", source.replace('_', " "));
+                    what += &format!(" ({})", plain(&source).to_lowercase());
                 }
                 let hour = tank.hour();
                 let result = match session {
@@ -458,6 +472,7 @@ impl App {
                     "Comparison started at {}. Give each side its own care.",
                     hour_text(tank.hour())
                 ));
+                self.source[1] = self.source[0].clone();
                 self.session = Some(Session::Compare(Comparison::fork(tank)));
             }
             command => {
@@ -512,8 +527,7 @@ impl App {
                             unreachable!()
                         };
                         let kept = comparison.keep(side);
-                        self.source =
-                            preferred_source(Some(&self.source), kept.sources()).to_owned();
+                        self.source.swap(0, side);
                         self.session = Some(Session::Tank(Box::new(kept)));
                     }
                     _ => return Err("No such command.".into()),
@@ -525,7 +539,7 @@ impl App {
 
     /// Show `session` paused.
     fn open(&mut self, session: Session) {
-        self.source = session.tank(0).opening_source().to_owned();
+        self.source = [0, 1].map(|side| session.tank(side).opening_source().to_owned());
         self.session = Some(session);
         self.show_setup = false;
         self.playback.playing = false;
@@ -663,7 +677,7 @@ impl App {
             scene.lights_on = true;
             return json!({
                 "stage": "setup",
-                "setup": self.setup.view(),
+                "setup": self.setup.view(&self.preview),
                 "hasTank": self.session.is_some(),
                 "message": message,
                 "scene": scene,
@@ -715,6 +729,7 @@ impl App {
                         "detail": detail,
                         "vitals": readings::vitals(tank, scene),
                         "stopped": stopped,
+                        "shrimp": readings::species(tank),
                         "hour": hour_text(tank.hour()),
                     })
                 })
@@ -742,7 +757,7 @@ impl App {
                 .iter()
                 .map(ActionKind::describe)
                 .collect::<Vec<_>>(),
-            "source": preferred_source(Some(&self.source), tank.sources()),
+            "source": preferred_source(Some(&self.source[side]), tank.sources()),
             "sources": sources,
             "panel": Self::panel(showing, side, &pairs, &tanks, comparison),
         })
@@ -1044,6 +1059,48 @@ mod tests {
             json!({ "do": "remove_rule", "side": 1, "index": 0 }),
         );
         assert_eq!(view(&app, "")["message"]["ok"], false);
+    }
+
+    #[test]
+    fn a_loaded_tank_offers_every_water_and_each_side_opens_with_its_own() {
+        let mut app = started("medium_planted");
+        run(&mut app, json!({ "do": "compare" }));
+        let mut file: Value = serde_json::from_str(&app.file(false).unwrap()).unwrap();
+        let shrimp = [
+            ("caridina_dennerli", "sulawesi_mineral"),
+            ("caridina_logemanni", "bee_ro"),
+        ];
+        for (side, (id, _)) in shrimp.iter().enumerate() {
+            let mut options =
+                tank_scenarios::startup_defaults_for_scenario("medium_planted").unwrap();
+            options.shrimp_profile_id = Some((*id).into());
+            let tank = Tank::start("medium_planted", tank_core::SimSeed(42), options).unwrap();
+            file["sides"][side]["save"] = serde_json::from_str(&tank.save().unwrap()).unwrap();
+        }
+        let bytes = serde_json::to_vec(&file).unwrap();
+        let token = app.begin_load(bytes.len() as f64).unwrap();
+        assert_eq!(app.finish_load(token, Ok(bytes)), Some(true));
+        for (side, (_, water)) in shrimp.iter().enumerate() {
+            let shown = app.view(&Showing {
+                side,
+                ..Showing::default()
+            });
+            assert_eq!(shown["source"], *water);
+            let offered = shown["sources"].as_array().unwrap();
+            assert!(offered.iter().any(|source| source["id"] == "bee_ro"));
+        }
+        // Picking water for one side leaves the other alone.
+        run(
+            &mut app,
+            json!({ "do": "source", "side": 0, "id": "moderate" }),
+        );
+        let side_b = Showing {
+            side: 1,
+            ..Showing::default()
+        };
+        assert_eq!(app.view(&side_b)["source"], "bee_ro");
+        run(&mut app, json!({ "do": "keep", "side": 1 }));
+        assert_eq!(view(&app, "")["source"], "bee_ro");
     }
 
     #[test]

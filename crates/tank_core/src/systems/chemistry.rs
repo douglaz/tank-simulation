@@ -1,7 +1,4 @@
-use crate::types::{
-    BudgetDelta, ElementBudget, TankState, WaterState, ADULT_SHRIMP_BIOMASS_G,
-    JUVENILE_SHRIMP_BIOMASS_G, SUB_ADULT_SHRIMP_BIOMASS_G,
-};
+use crate::types::{BudgetDelta, ElementBudget, TankState, WaterState};
 use tracing::debug;
 
 // ---------------------------------------------------------------------------
@@ -213,6 +210,18 @@ fn carbonate_species_for_ph(dic_mol_per_l: f64, ph: f64, ka1: f64, ka2: f64) -> 
     let hco3 = dic_mol_per_l * ka1 * h / denom;
     let co3 = dic_mol_per_l * ka1 * ka2 / denom;
     (co2 * 1000.0, hco3 * 1000.0, co3 * 1000.0)
+}
+
+/// Alkalinity on the analytical carbonate branch at the given pH and DIC.
+pub(crate) fn alkalinity_meq_at_ph(water: &WaterState, ph: f64, volume_l: f64) -> f64 {
+    let dic_mol_per_l = water.dissolved_inorganic_carbon_mg_c_total / 12_000.0 / volume_l;
+    let (_, bicarbonate, carbonate) = carbonate_species_for_ph(
+        dic_mol_per_l,
+        ph,
+        10.0_f64.powf(-pka1(water.temperature_c)),
+        10.0_f64.powf(-PKA2),
+    );
+    (bicarbonate + 2.0 * carbonate) * volume_l
 }
 
 /// Return mmol/L at a prescribed pH and carbonate alkalinity (eq/L).
@@ -716,9 +725,7 @@ pub(crate) fn respiring_biomass_g(state: &TankState) -> f64 {
         + state.microbe.ammonia_oxidizer_biomass_g
         + state.microbe.nitrite_oxidizer_biomass_g
         + state.microbe.comammox_biomass_g;
-    let shrimp_biomass_g = (f64::from(state.animal.adult.count) * ADULT_SHRIMP_BIOMASS_G)
-        + (f64::from(state.animal.sub_adult.count) * SUB_ADULT_SHRIMP_BIOMASS_G)
-        + (f64::from(state.animal.juvenile.count) * JUVENILE_SHRIMP_BIOMASS_G);
+    let shrimp_biomass_g = state.animal.wet_biomass_g(&state.shrimp_params);
 
     plant_biomass_g + algae_biomass_g + microbe_biomass_g + shrimp_biomass_g
 }

@@ -491,6 +491,8 @@ impl BudgetLedger {
 }
 
 /// Elemental P inventory in mg across water, substrate, tissue and organic pools.
+// The hatchling body components include saltwater larvae at the same
+// per-animal mass. Their counts never enter the freshwater juvenile cohort.
 pub fn phosphorus_budget_components(state: &TankState) -> [BudgetComponent; 16] {
     [
         BudgetComponent {
@@ -540,19 +542,20 @@ pub fn phosphorus_budget_components(state: &TankState) -> [BudgetComponent; 16] 
         BudgetComponent {
             label: "animal.adult.body",
             amount_mg: f64::from(state.animal.adult.count)
-                * ADULT_SHRIMP_BIOMASS_G
+                * state.shrimp_params.adult_mass_g
                 * state.shrimp_params.body_phosphorus_mg_per_g_wet_mass,
         },
         BudgetComponent {
             label: "animal.sub_adult.body",
             amount_mg: f64::from(state.animal.sub_adult.count)
-                * SUB_ADULT_SHRIMP_BIOMASS_G
+                * state.shrimp_params.sub_adult_mass_g
                 * state.shrimp_params.body_phosphorus_mg_per_g_wet_mass,
         },
         BudgetComponent {
             label: "animal.juvenile.body",
-            amount_mg: f64::from(state.animal.juvenile.count)
-                * JUVENILE_SHRIMP_BIOMASS_G
+            amount_mg: f64::from(
+                state.animal.juvenile.count + state.animal.saltwater_larvae_count(),
+            ) * state.shrimp_params.juvenile_mass_g
                 * state.shrimp_params.body_phosphorus_mg_per_g_wet_mass,
         },
         BudgetComponent {
@@ -665,28 +668,23 @@ pub fn nitrogen_budget_components(state: &TankState) -> [BudgetComponent; 21] {
         },
         BudgetComponent {
             label: "animal.adult.count",
-            amount_mg: shrimp_nitrogen_mg(
-                state.animal.adult.count,
-                0,
-                0,
+            amount_mg: shrimp_body_nitrogen_mg(
+                f64::from(state.animal.adult.count) * state.shrimp_params.adult_mass_g,
                 state.shrimp_params.body_nitrogen_mg_per_g_wet_mass,
             ),
         },
         BudgetComponent {
             label: "animal.sub_adult.count",
-            amount_mg: shrimp_nitrogen_mg(
-                0,
-                state.animal.sub_adult.count,
-                0,
+            amount_mg: shrimp_body_nitrogen_mg(
+                f64::from(state.animal.sub_adult.count) * state.shrimp_params.sub_adult_mass_g,
                 state.shrimp_params.body_nitrogen_mg_per_g_wet_mass,
             ),
         },
         BudgetComponent {
             label: "animal.juvenile.count",
-            amount_mg: shrimp_nitrogen_mg(
-                0,
-                0,
-                state.animal.juvenile.count,
+            amount_mg: shrimp_body_nitrogen_mg(
+                f64::from(state.animal.juvenile.count + state.animal.saltwater_larvae_count())
+                    * state.shrimp_params.juvenile_mass_g,
                 state.shrimp_params.body_nitrogen_mg_per_g_wet_mass,
             ),
         },
@@ -774,28 +772,23 @@ pub fn carbon_budget_components(state: &TankState) -> [BudgetComponent; 16] {
         },
         BudgetComponent {
             label: "animal.adult.count",
-            amount_mg: shrimp_carbon_mg(
-                state.animal.adult.count,
-                0,
-                0,
+            amount_mg: shrimp_body_carbon_mg(
+                f64::from(state.animal.adult.count) * state.shrimp_params.adult_mass_g,
                 state.shrimp_params.body_carbon_mg_per_g_wet_mass,
             ),
         },
         BudgetComponent {
             label: "animal.sub_adult.count",
-            amount_mg: shrimp_carbon_mg(
-                0,
-                state.animal.sub_adult.count,
-                0,
+            amount_mg: shrimp_body_carbon_mg(
+                f64::from(state.animal.sub_adult.count) * state.shrimp_params.sub_adult_mass_g,
                 state.shrimp_params.body_carbon_mg_per_g_wet_mass,
             ),
         },
         BudgetComponent {
             label: "animal.juvenile.count",
-            amount_mg: shrimp_carbon_mg(
-                0,
-                0,
-                state.animal.juvenile.count,
+            amount_mg: shrimp_body_carbon_mg(
+                f64::from(state.animal.juvenile.count + state.animal.saltwater_larvae_count())
+                    * state.shrimp_params.juvenile_mass_g,
                 state.shrimp_params.body_carbon_mg_per_g_wet_mass,
             ),
         },

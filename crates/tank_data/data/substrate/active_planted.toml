@@ -9,6 +9,7 @@ grazing_surface_index = 0.6
 nutrient_charge_mg_n_total = 60.0
 nutrient_charge_mg_p_total = 18.0
 exchangeable_ammonia_mg_n_total = 30.0
+exchange_acidity_meq_per_l = 48.0
 
 [provenance]
 source_title = "Starter preset pack"
@@ -42,3 +43,9 @@ notes = """\
 Initial finite exchangeable NH4+ pool held on fresh active planted aquasoil \
 CEC sites. Desorbs into low-TAN water over the first 2–4 weeks with \
 mass- and charge-conserving stoichiometry and tapers to zero once depleted."""
+
+[param_meta.exchange_acidity_meq_per_l]
+unit = "meq/L of bulk substrate"
+source = "Heuristic acid share of a porous volcanic soil exchange capacity. ADA Aqua Soil instructions document KH and pH loss."
+confidence = "heuristic"
+valid_range = [24.0, 72.0]
