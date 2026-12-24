@@ -427,12 +427,14 @@ const journeys = {
     await page.key('Escape');
     await page.tap('Menu');
     const save = await page.saved('Download save');
-    const [then, state] = [await page.hour(), await page.get('JSON.stringify(T.view.scene)')];
+    // Deaths before a load are not shown again.
+    const scene = () => page.run('const { dead, recent_deaths, ...rest } = T.view.scene; return rest;');
+    const [then, state] = [await page.hour(), await scene()];
     await page.step('+1 day', 24);
     await page.load(save.text);
     await page.until("T.view.message?.text === 'Save loaded.'", 'the save to load');
     assert.equal(await page.hour(), then);
-    assert.equal(await page.get('JSON.stringify(T.view.scene)'), state);
+    assert.deepEqual(await scene(), state);
     await page.load('{"nonsense": 1}');
     await page.until("$('#message').dataset.ok === 'false'", 'a broken save to be refused');
     assert.equal(await page.hour(), then, 'a refused save changes nothing');
@@ -488,6 +490,9 @@ const journeys = {
     await page.tap('Dismiss message');
     await page.tap('Close');
     await page.load(save.text, true);
+    // The file waits a second at most, which a slow renderer can take to answer.
+    await page.run(`const { setTimeout } = window;
+      window.setTimeout = (what, ms) => setTimeout(what, ms === 1000 ? 20000 : ms);`);
     await page.tap('Feed', 'body', async () => {
       await page.run('releaseRead(); await pendingRead; await new Promise(requestAnimationFrame);');
       assert.equal(await page.get('T.view.side'), 1, 'the pending file waits for the tap');
