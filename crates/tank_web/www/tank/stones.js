@@ -24,6 +24,9 @@ const worley = (x, y, z) => {
   return sqrt(a);
 };
 
+// A crease rounded to a width the mesh can carry: sharper ones turn into saw teeth along the outline.
+const crease = (n, soft) => 1 + soft - sqrt(n * n + soft * soft);
+
 const balls = new Map();
 function ball(detail) {
   if (!balls.has(detail)) {
@@ -57,13 +60,13 @@ export function stoneGeo(type, seed, low = false) {
       // folded, bedded limestone: knife ridges and gullies along one lean
       const a = v.y * 1.0 + v.x * lean,
         w = fbm(v.x * 1.6, v.y * 1.6, v.z * 1.6 + seed, 3) * 1.1,
-        b = 1 - abs(noise(a * 3.4 + w * 2, v.z * 1.5 + seed, v.x * 0.9)),
-        c = 1 - abs(noise(a * 8 + w * 4, v.z * 3.2, seed + v.x * 2.4));
+        b = crease(noise(a * 3.4 + w * 2, v.z * 1.5 + seed, v.x * 0.9), 0.08),
+        c = crease(noise(a * 8 + w * 4, v.z * 3.2, seed + v.x * 2.4), 0.16);
       k =
         1 +
         0.34 * (pow(b, 2.2) - 0.55) +
         0.13 * (pow(c, 2) - 0.5) +
-        0.05 * fbm(v.x * 12, v.y * 12, v.z * 12, 2);
+        0.04 * noise(v.x * 9, v.y * 9, v.z * 9);
       s = clamp(0.25 + 0.55 * pow(b, 2) + 0.35 * pow(c, 2));
     } else if (type === 'ohko') {
       // weathered claystone: overlapping scoops with thin walls between them
@@ -113,14 +116,14 @@ export function paintStone(type, g, shade, seed, ground) {
 export function stoneMaterial(type) {
   const H = {
     ryuoh:
-      'float a = p.y * 1.0 + p.x * .7; float w = n3(p * 3.) * 1.5; return .55 * (1. - abs(n3(vec3(a * 11. + w * 2., p.z * 6., p.x * 4.)) * 2. - 1.)) + .25 * (1. - abs(n3(p * 34.) * 2. - 1.)) + .16 * (1. - abs(n3(p * 78.) * 2. - 1.)) + .07 * n3(p * 190.);',
-    ohko: 'float d = wl(p * 9.); return -.8 * smoothstep(.5, .1, d) + .30 * n3(p * 40.) + .15 * (1. - abs(n3(p * 62.) * 2. - 1.)) + .09 * n3(p * 170.);',
-    lava: 'return -1.0 * smoothstep(.46, .20, wl(p * 16.)) - .7 * smoothstep(.44, .2, wl(p * 41.)) + .3 * n3(p * 70.);',
+      'float a = p.y * 1.0 + p.x * .7; float w = n3(p * 3.) * 1.5; return .55 * (1. - abs(n3(vec3(a * 11. + w * 2., p.z * 6., p.x * 4.)) * 2. - 1.)) + .30 * fine(65., .5, 1. - abs(n3(vec3(a * 30. + w * 5., p.z * 13., p.x * 8.)) * 2. - 1.)) + .10 * fine(140., .5, 1. - abs(n3(vec3(a * 70. + w * 9., p.z * 34., p.x * 22.)) * 2. - 1.)) + .07 * fine(190., .5, n3(p * 190.));',
+    ohko: 'float d = wl(p * 9.); return -.8 * smoothstep(.5, .1, d) + .30 * n3(p * 14.) - .22 * fine(24., .25, smoothstep(.45, .1, wl(p * 24.))) + .06 * fine(170., .5, n3(p * 170.));',
+    lava: 'return -1.0 * smoothstep(.46, .20, wl(p * 16.)) - .7 * fine(41., .2, smoothstep(.44, .2, wl(p * 41.))) + .3 * fine(70., .5, n3(p * 70.));',
   }[type];
   const col = {
     ryuoh:
-      'diffuseColor.rgb *= mix(.45, 1.22, smoothstep(.35, .95, relief)) * mix(.82, 1.16, n3(vWp * 150.)); vec3 vq = vWp * 2.1 + vec3(n3(vWp * 5.), n3(vWp * 5. + 9.), 0.) * .9; float v1 = abs(n3(vq + 3.) - .5), v2 = abs(n3(vWp * 6.5 + vec3(n3(vWp * 11.)) * .8 + 17.) - .5); float vn = smoothstep(.016, .004, v1) + smoothstep(.012, .003, v2) * smoothstep(.45, .62, n3(vWp * 2.6 + 40.)) * .8; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.62, .62, .58), clamp(vn, 0., 1.) * .85);',
-    ohko: 'diffuseColor.rgb *= mix(.42, 1.12, smoothstep(-.6, .45, relief)) * mix(.80, 1.12, n3(vWp * 130.));',
+      'diffuseColor.rgb *= mix(.45, 1.22, smoothstep(.35, .95, relief)) * mix(.82, 1.16, fine(150., .5, n3(vWp * 150.))); vec3 vq = vWp * 2.1 + vec3(n3(vWp * 5.), n3(vWp * 5. + 9.), 0.) * .9; float v1 = abs(n3(vq + 3.) - .5), v2 = abs(n3(vWp * 6.5 + vec3(n3(vWp * 11.)) * .8 + 17.) - .5); float vn = smoothstep(.016, .004, v1) + smoothstep(.012, .003, v2) * smoothstep(.45, .62, n3(vWp * 2.6 + 40.)) * .8; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.62, .62, .58), clamp(vn, 0., 1.) * .85);',
+    ohko: 'diffuseColor.rgb *= mix(.42, 1.12, smoothstep(-.6, .45, relief)) * mix(.80, 1.12, fine(130., .5, n3(vWp * 130.)));',
     lava: 'diffuseColor.rgb *= mix(.22, 1.15, smoothstep(-1.1, .1, relief));',
   }[type];
   const m = aquatic(
@@ -149,10 +152,12 @@ export function stoneMaterial(type) {
     float wl(vec3 p){ vec3 i = floor(p), f = fract(p); float d = 9.;
     for (int x = -1; x < 2; x++) for (int y = -1; y < 2; y++) for (int z = -1; z < 2; z++){ vec3 g = vec3(x, y, z), o = g + vec3(h3(i + g), h3(i + g + 57.), h3(i + g + 113.)) - f;
     d = min(d, dot(o, o)); } return sqrt(d); }
+    // Detail of f cells a unit gives way to its average before a cell is smaller than a few pixels.
+    float px; float fine(float f, float mean, float v){ return mix(v, mean, smoothstep(.12, .38, f * px)); }
     float ht(vec3 p){ ${H} }
     uniform float uAlg, uTime, uDay`,
       )
-      .replace('#include <color_fragment>', `#include <color_fragment>\n float relief = ht(vWp); ${col}`)
+      .replace('#include <color_fragment>', `#include <color_fragment>\n px = max(length(dFdx(vWp)), length(dFdy(vWp))); float relief = ht(vWp); ${col}`)
       .replace(
         '#include <normal_fragment_maps>',
         // Close up the slope is measured exactly; far away the difference between pixels is enough.
