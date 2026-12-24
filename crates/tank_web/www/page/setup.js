@@ -66,7 +66,8 @@ export function setupCard(box, { act, load }) {
     shrimp.update(look);
     who.update(look, { notes });
     stone.update(look);
-    write(wants, `Wants ${cells.map(({ label, wanted }) => (label === 'Temperature' ? `${wanted} °C` : `${label} ${wanted}`)).join(' · ')}`);
+    const ranges = cells.map(({ label, wanted }) => (label === 'Temperature' ? `${wanted} °C` : `${label} ${wanted}`));
+    write(wants, `Wants ${ranges.join(' · ')}`);
     const bad = setup.mismatch;
     const tank = setup.scenarios.find(({ selected }) => selected)?.name;
     reveal(mismatch, bad);
@@ -82,7 +83,8 @@ export function setupCard(box, { act, load }) {
     }
     reveal(fitted, setup.changed);
     if (setup.changed) write(fitted, `Changed to suit ${setup.shrimp.name}: ${setup.changed}.`);
-    write(verdict, bad ? 'This water does not suit it. See why' : setup.changed ? `Now the ${tank}. See what changed` : `${look.line.name} · ${tank}`);
+    const news = setup.changed ? `Now the ${tank}. See what changed` : `${look.line.name} · ${tank}`;
+    write(verdict, bad ? 'This water does not suit it. See why' : news);
     mark(verdict, { 'data-bad': bad ? '' : null });
     verdict.disabled = !bad && !setup.changed;
     reveal(back, hasTank);

@@ -1,5 +1,5 @@
 // The colour line and the stone to draw. They belong to this browser, not to the save.
-import { button, h, pressed, reveal, write } from './dom.js';
+import { button, fill, h, pressed, reveal, write } from './dom.js';
 import { GROUPS, PLANTS, SPECIES, STONES, VARIETIES } from '../tank/species.js';
 
 const KEY = 'tank-look';
@@ -36,7 +36,8 @@ const FITTING = { planted: 'ryuoh', soft: 'ohko', lake: 'lava' };
 export function lookOf(species, rocky) {
   const lines = linesOf(species);
   const usual = species === SPECIES.neo.id ? 'sakura' : lines[0]?.id;
-  const line = lines.find(({ id }) => id === chosen.lines[species]) ?? LINES.find(({ id }) => id === usual) ?? LINES[0];
+  const named = (wanted) => LINES.find(({ id }) => id === wanted);
+  const line = lines.find(({ id }) => id === chosen.lines[species]) ?? named(usual) ?? LINES[0];
   const kind = rocky ? 'lake' : ['bee', 'tiger', 'stream'].includes(line.group) ? 'soft' : 'planted';
   const stone = stones.includes(chosen.stones[kind]) ? chosen.stones[kind] : FITTING[kind];
   return { line, kind, stone };
@@ -137,14 +138,16 @@ export function shrimpPicker(pick) {
     cards.update(shown, look.line.id);
     for (const el of groups.children) pressed(el, !words.length && el.value === group);
     const rest = found.length - shown.length;
-    write(note, !words.length ? '' : found.length ? (rest ? `${rest} more. Type more of the name.` : '') : 'No shrimp by that name.');
-    reveal(note, note.textContent);
+    const told = found.length ? rest && `${rest} more. Type more of the name.` : 'No shrimp by that name.';
+    reveal(note, words.length && told);
+    write(note, note.hidden ? '' : told);
     write(more, `Show all ${found.length}`);
     reveal(more, rest && !words.length);
   }
 
   const update = (next) => {
-    if (next.line.species !== look?.line.species && !search.value) [group, all] = [next.line.group, all && group === next.line.group];
+    const { species, group: its } = next.line;
+    if (species !== look?.line.species && !search.value) [group, all] = [its, all && group === its];
     look = next;
     draw();
   };
@@ -163,7 +166,7 @@ export function shrimpCard() {
     const { female, male } = SPECIES[line.sp];
     const span = (cm) => cm.map((x) => x.toFixed(1)).join('–');
     write(about, `${line.mark}. Females ${span(female)} cm, males ${span(male)} cm.`);
-    if (notes.textContent !== told.join('')) notes.replaceChildren(...told.map((text) => h('p', { class: 'warn' }, text)));
+    fill(notes, told, () => h('p', { class: 'warn' }), write);
   };
   return { el: h('div', { class: 'who' }, title, about, notes), update };
 }
@@ -171,7 +174,9 @@ export function shrimpCard() {
 export function stoneCards() {
   const note = h('p', { class: 'note' });
   let kind = 'planted';
-  const { el, update } = deck('Stone', (stone) => card(stone, stone.picture(), () => choose('stones', kind, stone.id)));
+  const { el, update } = deck('Stone', (stone) =>
+    card(stone, stone.picture(), () => choose('stones', kind, stone.id)),
+  );
   const items = stones.map((id, index) => ({
     id,
     name: STONES[id].name,

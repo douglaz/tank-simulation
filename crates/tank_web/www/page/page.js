@@ -517,7 +517,7 @@ export function start(Bridge, drawing, report) {
     const steady = playing && !stopped && speed >= STEADY_HOURS;
     // Hours that pass in a step, or faster than a day a second, leave no time to watch food sink.
     const sinking = playing && !steady;
-    const now = JSON.stringify([key, alive, steady, sinking, reduced, look, scene]);
+    const now = JSON.stringify([key, alive, steady, sinking, reduced, look.line.id, look.stone, scene]);
     if (now === drawnKey) return;
     drawnKey = now;
     tank.show(scene, { key, alive, steady, sinking, reduced, look });

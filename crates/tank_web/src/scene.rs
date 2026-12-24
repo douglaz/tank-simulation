@@ -172,7 +172,8 @@ impl Scene {
             fill_cm: geometry.fill_height_cm as f32,
             substrate: state.substrate_layers.first().map(|layer| layer.kind),
             substrate_cm: substrate_depth as f32,
-            rocky: geometry.hardscape_area_cm2 > ROCKY_SHARE * geometry.length_cm * geometry.width_cm,
+            rocky: geometry.hardscape_area_cm2
+                > ROCKY_SHARE * geometry.length_cm * geometry.width_cm,
             lights_on: light.enabled
                 && light.intensity_index > 0.0
                 && is_light_on(view.hour, light.photoperiod_hours),
