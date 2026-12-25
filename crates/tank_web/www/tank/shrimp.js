@@ -966,9 +966,11 @@ export function shrimpMaterial(skins) {
       trans: 0.05,
       caustic: 0.6,
       vertPars:
-        'attribute vec4 aPart, aAnim, aLook; attribute vec2 aFade; attribute float aThin; varying vec2 vSkin, vFade; varying vec4 vLook; varying float vThin, vEye; varying vec3 vObj;',
+        'attribute vec4 aPart, aAnim, aLook; attribute vec2 aFade; attribute float aThin; varying vec2 vSkin, vFade; varying vec4 vLook; varying float vThin, vEye, vFar; varying vec3 vObj;',
       extraVert: `vSkin = uv; vLook = aLook; vFade = aFade; vThin = aThin; vEye = aPart.x > 5.5 && aPart.x < 6.5 ? 1. : 0.;
-vObj = position - aPart.yzw * vEye; ${MOVE}`,
+vObj = position - aPart.yzw * vEye;
+// From 0 close up to 1 where the whole tank is in view: how many body lengths away the shrimp is.
+vFar = smoothstep(12., 30., distance(cameraPosition, instanceMatrix[3].xyz) / length(instanceMatrix[0].xyz)); ${MOVE}`,
     },
   );
   const f = m.onBeforeCompile;
@@ -978,7 +980,7 @@ vObj = position - aPart.yzw * vEye; ${MOVE}`,
     s.fragmentShader = s.fragmentShader
       .replace(
         'varying float vTip;',
-        'varying float vTip; varying vec2 vSkin, vFade; varying vec4 vLook; varying float vThin, vEye; varying vec3 vObj; uniform sampler2DArray uSkin;',
+        'varying float vTip; varying vec2 vSkin, vFade; varying vec4 vLook; varying float vThin, vEye, vFar; varying vec3 vObj; uniform sampler2DArray uSkin;',
       )
       .replace(
         '#include <clipping_planes_fragment>',
@@ -987,9 +989,12 @@ vObj = position - aPart.yzw * vEye; ${MOVE}`,
       .replace(
         '#include <color_fragment>',
         `vec2 su = vSkin; if (su.y < .69 && su.x > .1 && su.x < .86) su.x += (vLook.w - .5) * .012;
-vec4 sk = texture(uSkin, vec3(su, vLook.x)); sk.rgb *= sk.rgb; sk.rgb *= .88 + .24 * fract(vLook.w * 7.3);
-        // Clear tissue lets the light through instead of scattering it back white.
-        sk.rgb *= mix(.42, 1., smoothstep(.35, .92, sk.a));
+vec4 sk = texture(uSkin, vec3(su, vLook.x), -1.5 * vFar); sk.rgb *= sk.rgb; sk.rgb *= .88 + .24 * fract(vLook.w * 7.3);
+        // Clear tissue lets most of the light through instead of scattering it back white.
+        float dense = smoothstep(.35, .92, sk.a);
+        float glassy = (1. - vEye) * (1. - dense) * step(vSkin.y, .77) * step(vSkin.x, .88 + step(.7, vSkin.y));
+        vec3 tint = sk.rgb / max(max(sk.r, sk.g), max(sk.b, .05));
+        sk.rgb *= mix(mix(.42, .65, glassy * vFar), 1., dense);
         if (vEye > .5) { float r = length(vObj.xy) / vThin; vec3 iris = sk.rgb;
         sk.rgb = mix(iris * .25, iris, smoothstep(.30, .42, r));
         sk.rgb = mix(sk.rgb, iris * 1.6 + .10, smoothstep(.66, .86, r) * .65); }
@@ -1001,7 +1006,13 @@ vec4 sk = texture(uSkin, vec3(su, vLook.x)); sk.rgb *= sk.rgb; sk.rgb *= .88 + .
       )
       .replace(
         '#include <opaque_fragment>',
-        'float rim_ = pow(1. - abs(dot(normalize(vViewPosition), normal)), 3.); diffuseColor.a = max(diffuseColor.a, rim_ * .55) * vFade.y;\n#include <opaque_fragment>',
+        `float rim_ = pow(1. - abs(dot(normalize(vViewPosition), normal)), 3.);
+        diffuseColor.a = max(diffuseColor.a, rim_ * .55) * vFade.y;
+        // The lamp above lights a clear back from inside, in its own colour. The limit keeps the body see-through.
+        float back = max(0., dot(normal, normalize((viewMatrix * vec4(0., 1., 0., 0.)).xyz)));
+        vec3 lamp = reflectedLight.directDiffuse / max(diffuseColor.rgb, vec3(.03)) * mix(.3, 2.5, vFar) * back;
+        outgoingLight += glassy * tint * lamp / (1. + lamp / .6);
+        #include <opaque_fragment>`,
       );
   };
   m.customProgramCacheKey = () => 'shrimp';
