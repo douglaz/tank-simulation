@@ -935,7 +935,7 @@ impl App {
                 "label": quick.label(&shown),
                 "available": quick.available(&shown),
                 "on": match quick {
-                    QuickAction::Glass(_) => Some(tank.waits(quick)),
+                    QuickAction::Glass(_) => Some(!stopped && tank.waits(quick)),
                     _ => quick.is_on(&shown),
                 },
             })),
@@ -1508,11 +1508,18 @@ mod tests {
         let told = view(&app, "")["message"].clone();
         assert!(told["text"].as_str().unwrap().contains("but not given"));
         assert_eq!(told["ok"], false);
+        const PANE: usize = 5;
+        run(&mut app, json!({ "do": "quick", "side": 0, "index": PANE }));
+        assert_eq!(view(&app, "")["quick"][PANE]["on"], true);
         speed(&mut app, 3_600);
         tick(&mut app, 0.0);
         tick(&mut app, 1_000.0);
         let shown = view(&app, "");
         assert_ne!(shown["sides"][0]["stopped"], Value::Null);
+        assert_eq!(
+            shown["quick"][PANE]["on"], false,
+            "no more than in the list"
+        );
         assert_eq!(shown["scene"], before, "a stopped side feeds no more");
         assert_eq!(
             (&shown["notice"], &shown["queued"]),

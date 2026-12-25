@@ -822,6 +822,16 @@ const journeys = {
       blades.step(moves, climber, 1 / 60, food);
       delete moves.haven;
       seen.freed &&= climber.mode === 'swim';
+      // Nor does a leaf that jumps carry off who is about to land on it.
+      const jumps = leaves[0], tip = { key: jumps.key, t: 0.8, yaw: 0, roll: 0 }, aim = { ...blades.pose(jumps, tip, climber.size), leaf: tip, path: [] };
+      climber.leaf = null;
+      climber.pos.copy(aim.p).addScaledVector(aim.n, 0.3 * climber.size);
+      moves.launch(climber, aim);
+      const here = climber.pos.clone();
+      jumps.at.x += 3 * climber.size;
+      moves.swim(climber, 1 / 60);
+      jumps.at.x -= 3 * climber.size;
+      seen.kept = climber.pos.distanceTo(here) < 0.1 * climber.size && climber.afloat;
       // Food decides: the same shrimp on clean and on green panes, and below still, old water.
       seen.long = {}; // standing on the back and on the front pane, for whatever reason
       const wiped = { hard: [0.01, 1.5, 1.5, 1.5, 1.5] };
@@ -846,7 +856,7 @@ const journeys = {
     assert(seen.swims > 0.002 && seen.swims < 0.06, `too much or too little in the water: ${said}`);
     assert(seen.glass > 0.1 && seen.glass < 0.22 && seen.wood > 0.1, `not spread over the tank: ${said}`);
     assert(seen.front <= 3 && seen.lit > 0.55 * seen.onWood && seen.offers === 300 && seen.offered > 0.72, `not where the light and the keeper's cloth leave food: ${said}`);
-    assert(seen.held && seen.out && seen.freed && seen.walk < 100, `moved in a pause, or stuck for good: ${said}`);
+    assert(seen.held && seen.out && seen.freed && seen.kept && seen.walk < 100, `moved in a pause, or stuck for good: ${said}`);
     assert(seen.up && seen.down && seen.landed && !seen.squeezed && seen.sway < 0.1, `not on leaves, or not with them: ${said}`);
     assert(seen.deep < 0.02 && seen.off < 0.12, `in or off something solid: ${said}`);
     assert(seen.bark > 0.8, `wood turned inside out: ${said}`);
