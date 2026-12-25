@@ -1417,7 +1417,7 @@ mod tests {
     }
 
     #[test]
-    fn care_in_two_hours_running_counts_twice() {
+    fn care_in_two_hours_running_is_told_apart() {
         let mut app = started("medium_planted");
         run(&mut app, json!({ "do": "compare" }));
         for (kind, at) in [(0, "7"), (0, "8"), (1, "8"), (1, "9")] {
@@ -1433,7 +1433,15 @@ mod tests {
             }
             given.push(view(&app, "")["scene"]["given"].clone());
         }
-        assert_eq!(json!(given), json!([[1, 0], [2, 1], [2, 2], [2, 2]]));
+        assert_eq!(
+            json!(given),
+            json!([
+                [[8, 1], [null, 0]],
+                [[9, 1], [9, 1]],
+                [[9, 0], [10, 1]],
+                [[9, 0], [10, 0]]
+            ])
+        );
     }
 
     #[test]

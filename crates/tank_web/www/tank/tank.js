@@ -216,7 +216,7 @@ export class TankView {
     this.herd.sync(scene, still);
     if (this.eye.on && !this.herd.all.includes(this.eye.on)) this.follow(false);
     if (!other && before) {
-      const [fed, changed] = scene.given.map((n, i) => n > before.given[i]);
+      const [fed, changed] = scene.given.map(([at, n], i) => at > before.given[i][0] || n > before.given[i][1]);
       if (fed) this.water.feed(still || !sinking);
       if (changed) this.water.poured = 0;
     }

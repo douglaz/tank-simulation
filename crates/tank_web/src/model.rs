@@ -25,13 +25,11 @@ pub(crate) struct AdvancedHour {
     pub hatched: u32,
 }
 
-/// First reading that shows the most recent feed and water change, and how many
-/// of each ran here.
+/// First reading that shows the most recent feed and water change.
 #[derive(Clone, Copy, Default, PartialEq)]
 pub(crate) struct CareCues {
     pub fed: Option<u64>,
     pub water_changed: Option<u64>,
-    pub given: [u32; 2],
 }
 
 impl CareCues {
@@ -47,7 +45,6 @@ impl CareCues {
         Self {
             fed: latest(EventKind::Feeding),
             water_changed: latest(EventKind::WaterChanged),
-            given: [0; 2],
         }
     }
 }
@@ -424,13 +421,9 @@ impl Tank {
             match action {
                 PlayerAction::AddShrimp { count } => added = added.saturating_add(*count),
                 PlayerAction::RemoveShrimp { count } => removed = removed.saturating_add(*count),
-                PlayerAction::Feed { grams } if *grams > 0.0 => {
-                    care_cues.fed = Some(hour);
-                    care_cues.given[0] += 1;
-                }
+                PlayerAction::Feed { grams } if *grams > 0.0 => care_cues.fed = Some(hour),
                 PlayerAction::WaterChangePercent { percent, .. } if *percent > 0.0 => {
                     care_cues.water_changed = Some(hour);
-                    care_cues.given[1] += 1;
                 }
                 _ => {}
             }
