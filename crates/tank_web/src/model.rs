@@ -1,8 +1,8 @@
 use std::{collections::VecDeque, ops::Range};
 
 use tank_core::{
-    systems::light::is_light_on, Engine, EventKind, PlayerAction, SaveFile, SimError, SimEvent,
-    SimSeed, SimulationEngine, TankSnapshot, TankState, WaterState, MAX_SIMULATION_DAY,
+    systems::light::hourly_light_fraction, Engine, EventKind, PlayerAction, SaveFile, SimError,
+    SimEvent, SimSeed, SimulationEngine, TankSnapshot, TankState, WaterState, MAX_SIMULATION_DAY,
 };
 use tank_scenarios::{seeded_state_with_full_overrides, StartupOverrides};
 
@@ -58,7 +58,7 @@ struct Toggles {
     queued: Vec<(QuickAction, Range<usize>)>,
 }
 
-/// The water at the end of an hour, and whether the lamp was on during it.
+/// The water at the end of an hour, and whether the lamp was on during any of it.
 #[derive(Clone, Copy)]
 pub(crate) struct PastHour {
     pub ph: f64,
@@ -415,7 +415,7 @@ impl Tank {
             kh_d: self.state().concentrations().kh_d(),
             lit: light.enabled
                 && light.intensity_index > 0.0
-                && is_light_on(((hour - 1) % 24) as u8, light.photoperiod_hours),
+                && hourly_light_fraction(((hour - 1) % 24) as u8, light.photoperiod_hours) > 0.0,
         };
         self.last_day.push_back(past);
         self.record_deaths(reading.hour, before, added, removed, hatched);

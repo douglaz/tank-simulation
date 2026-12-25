@@ -191,7 +191,7 @@ stays at 22.
 ## Stems in very soft water
 
 Setup shows one line when stems are chosen for a tank whose water starts below
-KH 0.5: they are likely to shrink there and rosettes cope better
+KH 0.5: they may shrink there and rosettes cope better
 ([why](REALISM_M18.md#plants-and-ammonium-in-the-bee-tank)). No tank starts that way.
 
 ## Gravel behind tiny shrimp

@@ -883,6 +883,23 @@ mod tests {
     }
 
     #[test]
+    fn an_hour_with_some_light_is_not_dark() {
+        let mut tank = tank("medium_planted");
+        // The lamp comes on at 06:45.
+        let hours = 10.5;
+        tank.queue(PlayerAction::ChangePhotoperiod { hours })
+            .unwrap();
+        for _ in 0..24 {
+            tank.step_hour().unwrap();
+        }
+        let lit: Vec<bool> = tank.last_day().iter().map(|hour| hour.lit).collect();
+        assert_eq!(
+            lit,
+            (0..24).map(|h| (6..18).contains(&h)).collect::<Vec<_>>()
+        );
+    }
+
+    #[test]
     fn the_ph_line_does_not_speak_of_day_at_night() {
         for species in ["neocaridina_davidi", "caridina_cf_babaulti"] {
             let day = &four_days("medium_planted", "moderate", species)[72..];

@@ -37,7 +37,7 @@ pub fn is_light_on(hour_of_day: u8, photoperiod_hours: f64) -> bool {
 }
 
 /// Fraction of the given hour covered by the photoperiod centered on noon.
-pub(crate) fn hourly_light_fraction(hour_of_day: u8, photoperiod_hours: f64) -> f64 {
+pub fn hourly_light_fraction(hour_of_day: u8, photoperiod_hours: f64) -> f64 {
     let hour_start = f64::from(hour_of_day % 24);
     let start = 12.0 - photoperiod_hours / 2.0;
     let end = 12.0 + photoperiod_hours / 2.0;
