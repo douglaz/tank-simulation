@@ -715,7 +715,7 @@ const journeys = {
       e.selectedIndex = [...e.options].findIndex(({ text }) => text === 'Stem plants');
       e.dispatchEvent(new Event('change', { bubbles: true }));`);
     await page.until("!$('#plant-note').hidden", 'the note about stems');
-    assert.match(await note(), /Stem plants shrink in water this soft/);
+    assert.match(await note(), /Stem plants are likely to shrink in water this soft/);
     await page.fits('stems');
     for (const tank of ['Nano cycle', 'Warm room', 'Bee tank', 'Sulawesi tank', 'Medium planted']) {
       await page.tap(tank);

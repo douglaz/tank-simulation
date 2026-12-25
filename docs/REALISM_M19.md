@@ -69,9 +69,11 @@ Medium Planted reaches pH 8.76 at midday on KH 4 water. **This is right for the
 tank, so the model and the preset stay.** The page now says that plants raise
 the pH and that no action is needed. It says so only when pH is the one reading
 out of range, it is high, the tank has lit plants, and the model counts no water
-stress. A shrimp with a pH limit must also have had a pH within it, and none that
-stresses it, in the last 24 hours. Otherwise the water is wrong for it, plants or
-not, and the page asks to check the readings. For Neocaridina, on which the model
+stress. For a shrimp with a pH limit, the water must also have been within it when
+the light last came on, and at no hour of the last 24 bad enough to stress it.
+Otherwise the water is wrong for it, plants or not, and the page asks to check the
+readings. It does so after a save is loaded too, until a night has passed, because a
+save holds no past readings (tanksim-78ej). For Neocaridina, on which the model
 gives pH no effect, the page says at night that the KH of the water holds pH up.
 The reading keeps its range and its mark.
 
@@ -116,7 +118,8 @@ source found gives a logged pH curve for an aquarium like this one.
 
 A test keeps each of the 29 species for 30 days in the tank that setup picks for
 it, with 0.02 g of food a day and a 25% water change each week, and reads the
-page every hour. Lowest to highest readings:
+page every hour. No reading may ask for a check and no stress may show, ammonia,
+nitrite and oxygen included. Lowest to highest readings:
 
 | Tank | Species | °C | pH | KH | GH |
 |---|---:|---|---|---|---|
@@ -188,7 +191,7 @@ stays at 22.
 ## Stems in very soft water
 
 Setup shows one line when stems are chosen for a tank whose water starts below
-KH 0.5: they shrink there and rosettes grow
+KH 0.5: they are likely to shrink there and rosettes cope better
 ([why](REALISM_M18.md#plants-and-ammonium-in-the-bee-tank)). No tank starts that way.
 
 ## Gravel behind tiny shrimp
@@ -196,8 +199,8 @@ KH 0.5: they shrink there and rosettes grow
 A close-up of the 1.1 cm Harlequin showed flat edges on the gravel. The bed is
 now drawn in 36 cells instead of 3 strips. Grains stay where they were, cells out
 of sight are skipped, and the nearest cells use rounder grains. With both
-versions drawn in turn in one page, a close-up of the Harlequin takes 3.9% more
-time and the whole tank 1.4% more. The limit was 5%.
+versions drawn in turn in one page, a close-up of the Harlequin takes 4.2% more
+time and the whole tank 2.9% more. The limit was 5%.
 
 [dennerle]: https://dennerle.com/en/products/shrimp-king-active-soil
 [cornell]: https://www.css.cornell.edu/courses/260/pH%202.pdf

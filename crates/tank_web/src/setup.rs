@@ -315,7 +315,7 @@ impl Setup {
                 .collect::<Vec<_>>(),
             "fields": choices,
             "plant_note": starved
-                .then_some("Stem plants shrink in water this soft. Rosettes grow in it."),
+                .then_some("Stem plants are likely to shrink in water this soft. Rosettes cope better."),
             "switches": switches,
         })
     }

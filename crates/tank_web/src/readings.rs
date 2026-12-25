@@ -499,24 +499,21 @@ pub(crate) fn vitals(tank: &Tank, scene: &Scene) -> Value {
 const PLANTED: f32 = 0.05;
 
 /// What to say of a pH that is high only because lit plants take up CO₂.
-const BY_DAY: [&str; 2] = [
-    "Plants are raising the pH.",
-    "This is normal by day, and pH falls at night. No action is needed.",
-];
-const AFTER_DARK: [&str; 2] = [
-    "Plants raised the pH by day.",
-    "It falls at night. No action is needed.",
-];
+const BY_DAY: &str = "Plants are raising the pH.";
+const AFTER_DARK: &str = "Plants raised the pH by day.";
+const COMES_BACK: &str = "It was in range before the light last came on. No action is needed.";
+const HARMLESS: &str =
+    "This is normal under light and does these shrimp no harm. No action is needed.";
 /// For shrimp on which the model gives pH no effect, when the KH alone holds it high.
 const HELD_BY_KH: [&str; 2] = [
     "pH is above the usual range.",
-    "Plants raise it by day, and the KH of this water holds it up at night. \
+    "Plants raise it under light, and the KH of this water holds it up. \
      These shrimp bear it. No action is needed.",
 ];
 
 /// The water readings to check. When pH is the only one, it is high and that is
-/// normal for this tank, what to say of it instead. A shrimp with a pH limit must
-/// have had a pH within it, and none that stresses it, in the last 24 hours.
+/// normal for this tank, what to say of it instead. In the last 24 hours, a shrimp
+/// with a pH limit must have had water within it in the dark, and none that stresses it.
 fn outside(tank: &Tank, scene: &Scene) -> (Vec<&'static str>, Option<[&'static str; 2]>) {
     let (state, view) = (tank.state(), tank.snapshot());
     let outside: Vec<&str> = WATER
@@ -529,25 +526,32 @@ fn outside(tank: &Tank, scene: &Scene) -> (Vec<&'static str>, Option<[&'static s
         })
         .map(|row| row.label)
         .collect();
-    let top = ph(state, view).good[1];
+    let [low, top] = ph(state, view).good;
     let raised = outside == [PH.label]
         && !scene.stress.contains(&Stress::Water)
         && view.ph > top
         && scene.has_day
         && scene.plants.iter().map(|plant| plant.size).sum::<f32>() >= PLANTED;
-    let mismatch = |ph| water_mismatch(ph, view.kh_d, &state.shrimp_params);
-    let no_limit = mismatch(view.ph) == 0.0;
+    let mismatch = |ph, kh_d| water_mismatch(ph, kh_d, &state.shrimp_params);
+    let no_limit = mismatch(view.ph, view.kh_d) == 0.0;
     let comes_back = || {
-        tank.day_ph().any(|ph| ph <= top)
-            && tank.day_ph().all(|ph| mismatch(ph) <= UNSUITABLE_WATER)
+        let day = tank.last_day();
+        let mut nights_end = day.iter().zip(day.iter().skip(1)).rev();
+        nights_end
+            .find(|(hour, next)| !hour.lit && next.lit)
+            .is_some_and(|(hour, _)| (low..=top).contains(&hour.ph))
+            && day
+                .iter()
+                .all(|hour| mismatch(hour.ph, hour.kh_d) <= UNSUITABLE_WATER)
     };
     if !raised || !(no_limit || comes_back()) {
         return (outside, None);
     }
     let said = match (scene.lights_on, no_limit) {
-        (true, _) => BY_DAY,
+        (true, true) => [BY_DAY, HARMLESS],
+        (true, false) => [BY_DAY, COMES_BACK],
         (false, true) => HELD_BY_KH,
-        (false, false) => AFTER_DARK,
+        (false, false) => [AFTER_DARK, COMES_BACK],
     };
     (Vec::new(), Some(said))
 }
@@ -853,8 +857,8 @@ mod tests {
         assert_eq!(headline(&tank, &scene)[0], "Check water readings.");
     }
 
-    /// Every headline of the fourth day, with whether the lamp was on.
-    fn fourth_day(scenario: &str, water: &str, species: &str) -> Vec<(bool, [String; 2])> {
+    /// Every headline of the first four days, with whether the lamp was on.
+    fn four_days(scenario: &str, water: &str, species: &str) -> Vec<(bool, [String; 2])> {
         let mut options = tank_scenarios::startup_defaults_for_scenario(scenario).unwrap();
         options.shrimp_profile_id = Some(species.into());
         options.source_water_profile_id = Some(water.into());
@@ -865,24 +869,23 @@ mod tests {
                 let scene = Scene::new(&tank);
                 (scene.lights_on, headline(&tank, &scene))
             })
-            .skip(72)
             .collect()
     }
 
     #[test]
     fn plants_do_not_excuse_a_ph_that_never_comes_back() {
         // KH 2.5 water holds pH near 7.8 all night, above the 7.5 that this shrimp bears.
-        for (_, [title, detail]) in
-            fourth_day("medium_planted", "soft_acidic", "caridina_cantonensis")
-        {
-            assert!(!detail.contains("No action is needed."), "{title} {detail}");
-        }
+        let days = four_days("medium_planted", "soft_acidic", "caridina_cantonensis");
+        let excused: Vec<_> = (0..days.len())
+            .filter(|hour| days[*hour].1[1].contains("No action is needed."))
+            .collect();
+        assert!(excused.is_empty(), "{excused:?}");
     }
 
     #[test]
     fn the_ph_line_does_not_speak_of_day_at_night() {
         for species in ["neocaridina_davidi", "caridina_cf_babaulti"] {
-            let day = fourth_day("medium_planted", "moderate", species);
+            let day = &four_days("medium_planted", "moderate", species)[72..];
             let said = |lit, title: &str| {
                 day.iter()
                     .any(|(on, [said, _])| *on == lit && said == title)
@@ -905,7 +908,7 @@ mod tests {
             let mut tank = Tank::start(home, SimSeed(42), options).unwrap();
             let water = tank.opening_source().to_owned();
             let mut range = [[f64::MAX, f64::MIN]; 4];
-            let mut hours = [0; 4];
+            let mut warnings = Vec::new();
             for hour in 0..30 * 24 {
                 if hour % 24 == 0 {
                     tank.queue(PlayerAction::Feed { grams: 0.02 }).unwrap();
@@ -918,15 +921,17 @@ mod tests {
                     tank.queue(change).unwrap();
                 }
                 tank.step_hour().unwrap();
-                let (outside, _) = outside(&tank, &Scene::new(&tank));
+                let scene = Scene::new(&tank);
+                let (outside, _) = outside(&tank, &scene);
+                warnings.extend(outside.iter().map(|label| (*label, hour)));
+                warnings.extend(scene.stress.iter().map(|stress| (stress.label(), hour)));
                 for (i, row) in rows.iter().enumerate() {
                     let value = (row.value)(tank.snapshot()).unwrap();
                     range[i] = [range[i][0].min(value), range[i][1].max(value)];
-                    hours[i] += u32::from(outside.contains(&row.label));
                 }
             }
-            println!("{id} | {home} | {range:.2?} | {hours:?}");
-            hours != [0; 4]
+            println!("{id} | {home} | {range:.2?} | {warnings:?}");
+            !warnings.is_empty()
         };
         let warned: Vec<_> = tank_data::shrimp_ids().iter().filter(warned).collect();
         assert!(warned.is_empty(), "{warned:?}");
