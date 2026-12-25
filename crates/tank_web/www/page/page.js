@@ -728,7 +728,8 @@ export function start(Bridge, drawing, report) {
     const changed = bridge.tick();
     const readable = performance.now() - textAt >= TEXT_MS;
     if (changed) refresh(readable || !view.running);
-    else if (textDue && readable) refresh();
+    // A lamp, of either side, goes on or off between two hours too.
+    else if ((textDue && readable) || view.switch?.some((at, i) => at && bridge.clock(i) >= at)) refresh();
     else if (view.running && performance.now() - clockAt >= TEXT_MS) drawClock();
     const moving = tank?.frame(dt);
     if (tank && !tank.fresh) $('tank').classList.add('on');

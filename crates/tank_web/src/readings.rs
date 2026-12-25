@@ -553,11 +553,11 @@ fn outside(tank: &Tank, scene: &Scene) -> (Vec<&'static str>, Option<[&'static s
     if !raised || !(no_limit || day.iter().all(bearable)) {
         return (outside, None);
     }
-    // The night ends where the next hour is lit, the one under way included.
+    // The night ends where the next hour is lit, or where the lamp came on in the one under way.
     let next = day.iter().skip(1).map(|hour| hour.lit);
     let came_back = day
         .iter()
-        .zip(next.chain([lamp.lit_at(view.hour)]))
+        .zip(next.chain([lamp.lit_at(scene.clock_s)]))
         .filter(|(hour, lit)| !hour.lit && *lit)
         .last()
         .map(|(hour, _)| (low..=top).contains(&hour.ph));
@@ -568,7 +568,7 @@ fn outside(tank: &Tank, scene: &Scene) -> (Vec<&'static str>, Option<[&'static s
         _ => return (outside, None),
     }
     let said = [
-        if lamp.lit_at(view.hour) {
+        if lamp.lit_at(scene.clock_s) {
             BY_DAY
         } else {
             AFTER_DARK
@@ -881,7 +881,7 @@ mod tests {
         scene.plants = plants;
         // A tap on the lamp changes the picture at once, and this line with the readings.
         let off = PlayerAction::ChangePhotoperiod { hours: 0.0 };
-        scene = Scene::with_care(&tank, std::slice::from_ref(&off));
+        scene = Scene::with_care(&tank, std::slice::from_ref(&off), scene.clock_s);
         assert!(!scene.lights_on);
         assert_eq!(headline(&tank, &scene)[0], "Plants are raising the pH.");
         tank.queue(off).unwrap();

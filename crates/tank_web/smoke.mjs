@@ -377,7 +377,11 @@ const journeys = {
     assert.match(await page.get("$('.fitted').textContent"), /Changed to suit Harlequin: Tank: Sulawesi tank/);
     await page.tap('Replace your tank');
     await page.tap('Pause');
-    assert.deepEqual(await look(), ['spongicola', 'lava', 'InertGravel']);
+    assert.deepEqual(await look(), ['spongicola', 'lava', 'DarkGravel']);
+    // Dark lines keep the pale gravel, on which they show.
+    await page.run(`const { VARIETIES } = await import('./tank/species.js');
+      T.tank.show(T.view.scene, { key: 'pale', look: { stone: 'lava', line: VARIETIES.find(({ id }) => id === 'holthuisi') } });`);
+    assert.deepEqual(await look(), ['holthuisi', 'lava', 'InertGravel']);
     await page.shot('species-lake');
     await page.load(save.text);
     await page.until("T.view.message?.text === 'Save loaded.'", 'the save to load');
@@ -396,7 +400,7 @@ const journeys = {
       return JSON.stringify({ ...lake, sides: [lake.sides[0], planted.sides[1]] });`);
     await page.load(pair);
     await page.until("T.view.message?.text === 'Comparison loaded.'", 'the comparison to load');
-    assert.deepEqual(await look(), ['dennerli', 'lava', 'InertGravel']);
+    assert.deepEqual(await look(), ['dennerli', 'lava', 'DarkGravel']);
     await page.tap('Show B');
     assert.deepEqual(await look(), ['amano', 'ryuoh', 'ActivePlanted']);
     const [a, b] = await page.get('T.view.sides.map(({ shrimp }) => shrimp.wants[1].wanted)');
@@ -594,6 +598,175 @@ const journeys = {
     const minutes = await page.get("$('#time').textContent");
     await page.step('Skip ahead, +1 hour', 1);
     assert.equal(await page.get("$('#time').textContent.slice(3)"), minutes.slice(3), 'a step keeps the minutes');
+    // The lamp follows the bar to the minute, between two hours of the engine.
+    await page.run(`const kind = JSON.parse(T.bridge.constructor.catalog()).care.findIndex((c) => /photoperiod/i.test(c.label));
+      const from = (T.bridge.clock(0) % 86400) / 3600 + 4 / 3600;
+      T.act({ do: 'care', side: 0, form: { kind, value: String(24 - 2 * from) } }); T.act({ do: 'speed', rate: 1 });`);
+    await page.until('T.tank.now.day > 0.5', 'the lamp to follow the bar', 30000);
+    const [clock, [from]] = await page.get('[T.bridge.clock(0) % 86400, T.view.lit]');
+    assert(clock >= from * 3600 && clock < 10 * 3600, `lit at ${clock} s, light from ${from} h`);
+  },
+
+  // In the close-up, leaves and twigs give way, and the view goes round what stays in front.
+  async close(open) {
+    const page = await open({ size: '900x600' });
+    await page.drawn();
+    await page.tap('Start');
+    await page.tap('Pause');
+    const [wood, leaf, stayed, mirrored] = await page.run(`
+      const THREE = await import('three'), { shared } = await import('./tank/kit.js'), { Swap } = await import('./tank/swap.js');
+      const { tank } = T, { renderer, camera, ground, eye, world } = tank, frame = tank.frame.bind(tank);
+      const [s] = tank.herd.all.filter(({ stage }) => stage === 'female').sort((a, b) => a.pos.y - b.pos.y);
+      tank.frame = () => false;
+      // Move on, and draw only the last frames: each takes long without a graphics card.
+      const draw = tank.draw.bind(tank);
+      const run = (frames, drawn = 0) => {
+        for (let i = frames; i > 0; i--) {
+          tank.draw = i > drawn ? () => {} : draw;
+          frame(0.05);
+        }
+      };
+      tank.alive = true;
+      tank.follow(s);
+      run(60);
+      // The shrimp with something held before the lens: how much of the change is left when that gives way.
+      const { samples } = tank.q, target = new THREE.WebGLRenderTarget(240, 160, { samples });
+      const middle = tank.middle(s), { x, y } = middle.clone().project(camera);
+      const left = (material) => {
+        const held = new THREE.Mesh(new THREE.PlaneGeometry(0.2, 0.2), material);
+        held.position.lerpVectors(camera.position, middle, 0.6);
+        held.quaternion.copy(camera.quaternion);
+        world.add(held);
+        const { geometry } = held, swap = new Swap(held, [geometry, geometry], new THREE.Box3().setFromObject(held));
+        tank.swaps.add(swap);
+        const [free, given, taken] = [[false, 1], [true, 1], [true, 0]].map(([visible, near]) => {
+          [held.visible, shared.uWatch.value.w] = [visible, near];
+          draw(false);
+          renderer.setRenderTarget(target);
+          renderer.render(tank.scene, camera);
+          renderer.setRenderTarget(null);
+          const pixels = new Uint8Array(144);
+          renderer.readRenderTargetPixels(target, x * 120 + 117, y * 80 + 77, 6, 6, pixels);
+          return pixels;
+        });
+        world.remove(held);
+        tank.swaps.delete(swap);
+        const apart = (a) => a.reduce((sum, value, i) => sum + Math.abs(value - free[i]), 0);
+        // Unless it hides something, there is nothing to give way.
+        return apart(taken) > 0 ? apart(given) / apart(taken) : 1;
+      };
+      const trunk = [...tank.swaps].find(({ mesh }) => mesh.parent === world);
+      // Without a root of its own the leaf would sway out of the picture.
+      shared.uFlow.value = 0;
+      const [wood, leaf] = [trunk.plain, tank.leafMaterials.crypt].map(left);
+      // A twig comes in front: the view stays for a moment, and then goes round it.
+      const { way } = eye, stayed = [];
+      let first;
+      ground.crossed = (p, from) => Number(from.clone().sub(p).angleTo((first ??= from.clone().sub(p))) < 0.3);
+      for (const frames of [4, 20]) {
+        run(frames);
+        stayed.push(eye.way === way);
+      }
+      // The water's surface is drawn from below only while the picture shows it.
+      const { water } = tank, { refresh } = water, mirrored = [];
+      let times;
+      water.refresh = function (...rest) { times++; refresh.apply(this, rest); };
+      for (const spot of [s, false]) {
+        tank.follow(spot);
+        run(60);
+        times = 0;
+        run(4, 4);
+        mirrored.push(times > 0 === (!spot && ${gpu}));
+      }
+      return [wood, leaf, stayed, mirrored];`);
+    assert(wood < 0.1 && leaf < 0.1, `wood hides ${wood} and a leaf ${leaf} of the shrimp`);
+    assert.deepEqual(stayed, [true, false], 'a twig in front');
+    assert.deepEqual(mirrored, [true, true], 'mirrored in the whole tank, not below it');
+  },
+
+  // Shrimp walk on whatever holds them, the glass included, and swim now and then, without a jump or a hop.
+  async moves(open) {
+    const page = await open({ size: '900x600' });
+    await page.drawn();
+    await page.run(`T.act({ do: 'seed', text: '42' });`);
+    await page.tap('Start');
+    await page.until('T.tank.alive', 'the shrimp to start');
+    await page.tap('Pause');
+    await page.until('!T.tank.alive', 'the pause to reach the shrimp');
+    const seen = await page.run(`
+      const { rng, V3 } = await import('./tank/kit.js'), { GLASS, WOOD } = await import('./tank/ground.js');
+      const { herd, ground, world, swaps } = T.tank, was = new Map();
+      T.tank.frame = () => false;
+      herd.clear();
+      herd.r = rng(5);
+      herd.moves.calm = 30;
+      const shrimp = { adults: 40, females: 20, sub_adults: 5, juveniles: 15, berried: 5 };
+      herd.sync({ ...T.view.scene, shrimp, dead: [] }, true);
+      const seen = { speed: 0, jolt: 0, turn: 0, dart: 0, deep: 0, off: 0, swims: 0, glass: 0, front: 0, wood: 0, onWood: 0, lit: 0, offers: 0, offered: 0, bark: 0 };
+      const most = (what, value) => (seen[what] = Math.max(seen[what], value));
+      const before = ({ mode, what, n }) => mode !== 'swim' && what === GLASS && n.z < -0.75;
+      for (let i = 0; i < 3600; i++) {
+        herd.move(1 / 60, []);
+        for (const s of herd.all) {
+          const { size, mode, pos, dir, n, foot, what } = s, old = was.get(s);
+          const now = { pos: pos.clone(), dir: dir.clone(), n: n.clone(), mode, v: new V3() };
+          was.set(s, now);
+          const water = mode === 'swim' || mode === 'dart';
+          for (const [name, yes] of [['swims', water], ['glass', !water && what === GLASS], ['wood', !water && what === WOOD]])
+            seen[name] += yes / 3600 / herd.all.length;
+          if (!water) most('off', Math.abs(ground.near(...foot)) / size);
+          for (const x of [-0.4, -0.2, 0, 0.2, 0.4]) {
+            const at = pos.clone().addScaledVector(dir, x * size).addScaledVector(n, 0.2 * size);
+            // The tail bends out of the way.
+            if (x >= -0.2 || Math.abs(s.flex) < 0.1) most('deep', -ground.near(...at) / size);
+          }
+          if (!old) continue;
+          now.v.subVectors(pos, old.pos).multiplyScalar(60 / size);
+          const dart = mode === 'dart' || old.mode === 'dart';
+          most(dart ? 'dart' : 'speed', now.v.length());
+          if (!dart && i > 1) most('jolt', now.v.distanceTo(old.v) * 60);
+          most('turn', Math.max(dir.angleTo(old.dir), n.angleTo(old.n)) * 60);
+        }
+      }
+      // The way out of the drawn wood is the way out of what the shrimp feel.
+      const { position: P, normal: N } = [...swaps].find(({ mesh }) => mesh.parent === world).mesh.geometry.attributes;
+      for (let i = 0; i < P.count; i++) {
+        const [p, n] = [P, N].map((a) => new V3().fromBufferAttribute(a, i));
+        const [out, into] = [0.04, -0.04].map((far) => ground.solid(...p.clone().addScaledVector(n, far)));
+        seen.bark += (out > into) / P.count;
+      }
+      // Most of the places that a shrimp is offered on wood are in the light.
+      for (let i = 0; i < 60000 && seen.offers < 300; i++) {
+        const spot = herd.moves.spot(herd.all[0], 'wood');
+        if (spot) [seen.offers, seen.offered] = [seen.offers + 1, seen.offered + (spot.n.y > 0) / 300];
+      }
+      // A pause holds a swimmer where it is and as large as it is, and one that finds no way on foot swims away.
+      const { moves } = herd, { leg, haven, room } = moves;
+      const [s, goal] = herd.all.map((o) => [o, o.mode === 'graze' && moves.haven(o)]).find(([, to]) => to);
+      moves.launch(s, goal);
+      for (let i = 0; i < 30; i++) herd.move(1 / 60, []);
+      const at = s.pos.clone(), size = (s.size *= 0.9);
+      T.tank.show({ ...T.view.scene, shrimp, dead: [] }, { key: T.tank.key, alive: false, steady: false });
+      seen.held = herd.all.includes(s) && s.mode === 'swim' && s.pos.distanceTo(at) === 0 && s.size === size;
+      moves.leg = (o, ...rest) => o !== s && leg.call(moves, o, ...rest);
+      moves.room = (o, ...rest) => o !== s && room.call(moves, o, ...rest);
+      moves.haven = (o, ...rest) => (o === s && o.mode !== 'swim' ? null : haven.call(moves, o, ...rest));
+      for (let i = 0; i < 12000; i++) {
+        herd.move(1 / 20, []);
+        if (i === 600) at.copy(s.pos);
+        seen.out ||= i > 600 && s.pos.distanceTo(at) > s.size;
+        most('front', herd.all.filter(before).length);
+        for (const { mode, what, n } of herd.all) if (mode !== 'swim' && what === WOOD) [seen.onWood, seen.lit] = [seen.onWood + 1, seen.lit + (n.y > 0)];
+      }
+      return seen;`);
+    const said = JSON.stringify(seen);
+    assert(seen.speed < 4 && seen.jolt < 90 && seen.turn < 6 && seen.dart < 12, `a jump: ${said}`);
+    assert(seen.swims > 0.002 && seen.swims < 0.06, `too much or too little in the water: ${said}`);
+    assert(seen.glass > 0.1 && seen.glass < 0.22 && seen.wood > 0.1, `not spread over the tank: ${said}`);
+    assert(seen.front <= 3 && seen.lit > 0.55 * seen.onWood && seen.offers === 300 && seen.offered > 0.72, `not where the light and the keeper's cloth leave food: ${said}`);
+    assert(seen.held && seen.out, `moved in a pause, or stuck for good: ${said}`);
+    assert(seen.deep < 0.02 && seen.off < 0.12, `in or off something solid: ${said}`);
+    assert(seen.bark > 0.8, `wood turned inside out: ${said}`);
   },
 
   // Two tanks with different care, on a phone held sideways.

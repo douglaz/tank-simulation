@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { V3, clamp, mix, smooth, rng, fbm, ridge, aquatic, normalTex, tube, tint } from './kit.js';
 import { paintStone, stoneGeo, stoneMaterial } from './stones.js';
-const { sin, cos, abs, min, max, pow } = Math;
+const { sin, cos, min, max, pow } = Math;
 
 // Bed height and water level of the tank the layouts were drawn in.
 const BED = 0.56;
@@ -152,14 +152,11 @@ const TRUNKS = [
 
 let woodMaterial;
 
-// Returns the driftwood and the places on top of it where a shrimp can stand.
-export function buildWood(ground, fit, low) {
+export function buildWood(ground, fit, low, samples) {
   const { box } = ground;
   const geometries = [];
-  const perches = [];
   const roof = box.fill - 0.12;
   const wall = box.d / 2 - 0.15;
-  const ray = new THREE.Raycaster();
 
   function branch(points, r0, r1, seed, twigs, depth) {
     const r = rng(seed);
@@ -170,26 +167,14 @@ export function buildWood(ground, fit, low) {
       0.22 * (ridge(cos(a) * 1.4 + seed, l * 0.9, sin(a) * 1.4, 3) - 0.55) +
       0.1 * sin(a * 3 + l * 2.2 + seed) +
       (q > 0.09 ? 0.16 * pow(clamp(cos(a * 2 + l * 1.3)), 3) : 0);
-    const g = tube(points, radius, r0 > 0.09 ? (low ? 14 : 22) : 9, bark);
+    const g = tube(points, radius, r0 > 0.09 ? (low ? 14 : 22) : 9, bark, true);
     tint(g, (c, x, y, z) => {
       const k = clamp(0.5 + fbm(x * 5, y * 5, z * 5 + seed, 4) * 1.2);
-      c.setRGB(mix(0.085, 0.36, k), mix(0.044, 0.205, k), mix(0.022, 0.105, k));
+      c.setRGB(mix(0.06, 0.24, k), mix(0.024, 0.105, k), mix(0.008, 0.036, k));
     });
     geometries.push(g);
     ground.addWood(g);
     const curve = new THREE.CatmullRomCurve3(points, false, 'centripetal');
-    const probe = new THREE.Mesh(g);
-    for (let i = 2; i <= 30; i++) {
-      const t = i / 31;
-      const p = curve.getPointAt(t);
-      const along = curve.getTangentAt(t);
-      if (p.y > box.fill - 0.25 || abs(along.y) > 0.8 || radius(t) < 0.03) continue;
-      // The bark is uneven, so look for its surface from just above.
-      const n = new V3(0, 1, 0).addScaledVector(along, -along.y).normalize();
-      ray.set(p.addScaledVector(n, radius(t) * 3), n.clone().negate());
-      const [hit] = ray.intersectObject(probe);
-      if (hit) perches.push({ p: hit.point, along, n });
-    }
     for (let i = 0; i < twigs; i++) {
       const t = r.r(0.3, 0.92);
       const from = curve.getPointAt(t);
@@ -204,7 +189,9 @@ export function buildWood(ground, fit, low) {
       for (let j = 1; j <= 4; j++) {
         d.add(new V3(fit.flip * r.r(-0.35, 0.35), r.r(-0.22, 0.3), r.r(-0.3, 0.3))).normalize();
         c = c.clone().addScaledVector(d, length / 4);
-        c.y = min(c.y, max(from.y, roof));
+        // Below the water's surface it bends down again.
+        const over = c.y - max(from.y, roof);
+        if (over > 0) [c.y, d.y] = [c.y - 2 * over, -d.y];
         c.z = clamp(c.z, -wall, wall);
         c.x = clamp(c.x, 0.15 - box.w / 2, box.w / 2 - 0.15);
         twig.push(c);
@@ -218,22 +205,30 @@ export function buildWood(ground, fit, low) {
     branch(fitted, r0 * fit.size, r1 * fit.size, seed, low ? min(twigs, 2) : twigs, 0);
   }
 
-  woodMaterial ??= aquatic(
-    new THREE.MeshStandardMaterial({
-      vertexColors: true,
-      roughness: 0.82,
-      normalMap: normalTex(
-        256,
-        (u, v) =>
-          ridge(u * 9 + fbm(v * 3, u * 2, 1) * 1.2, v * 1.6, 4, 4) * 1.1 + fbm(u * 22, v * 6, 2, 2) * 0.3,
-        6,
-        [1, 1.1],
-      ),
-      normalScale: new THREE.Vector2(1.1, 1.1),
-      envMapIntensity: 0.35,
-    }),
-  );
+  if (!woodMaterial) {
+    const normalMap = normalTex(
+      256,
+      (u, v) =>
+        ridge(u * 9 + fbm(v * 3, u * 2, 1) * 1.2, v * 1.6, 4, 4) * 1.1 + fbm(u * 22, v * 6, 2, 2) * 0.3,
+      6,
+      [1, 1.1],
+    );
+    const make = (giveWay) =>
+      aquatic(
+        new THREE.MeshStandardMaterial({
+          vertexColors: true,
+          roughness: 0.82,
+          normalMap,
+          normalScale: new THREE.Vector2(1.1, 1.1),
+          envMapIntensity: 0.35,
+          alphaToCoverage: giveWay > 0,
+        }),
+        // No wider than the shrimp, or the wood that it clings to would fade too.
+        { giveWay, reach: 0.5 },
+      );
+    woodMaterial = Object.assign(make(null), { open: make(samples) });
+  }
   const mesh = new THREE.Mesh(mergeGeometries(geometries), woodMaterial);
   mesh.castShadow = mesh.receiveShadow = true;
-  return { mesh, perches };
+  return mesh;
 }

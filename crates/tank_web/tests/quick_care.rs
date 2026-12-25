@@ -25,7 +25,7 @@ fn untap(tank: &mut Tank, quick: QuickAction) {
 
 fn status(tank: &Tank) -> String {
     tank.equipment()
-        .status(&tank.planned_equipment(), tank.snapshot().hour)
+        .status(&tank.planned_equipment(), tank.hour() as f64 * 3_600.0)
 }
 
 /// Tap `quick` and return what that one tap queued, before running it.

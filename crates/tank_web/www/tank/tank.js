@@ -6,13 +6,15 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { V3, clamp, mix, shared, smooth, tankBox } from './kit.js';
-import { Ground } from './ground.js';
+import { Ground, SOLID } from './ground.js';
 import { buildStones, buildWood, fitter } from './hardscape.js';
 import { Herd } from './herd.js';
 import { Planting, leafShapes, plantMaterials } from './plants.js';
 import { Room } from './room.js';
 import { Skins } from './shrimp.js';
+import { SPECIES } from './species.js';
 import { buildSubstrate } from './substrate.js';
+import { Swap } from './swap.js';
 import { Water } from './water.js';
 const { sin, cos, PI, abs, min, max, log, tan } = Math;
 
@@ -37,13 +39,16 @@ const FAST_MS = 18;
 // Milliseconds a frame may spend on placing leaves.
 const GROW_MS = 3;
 const FIELD = 26;
-// How far a close-up stands from a cherry shrimp, and where it looks from when something
-// is in the way: turned aside, then higher.
 const UP = new V3(0, 1, 0);
+// How far a close-up stands from a cherry shrimp.
 const NEAR = 1.75;
-const WAYS = [0.17, 0.4, 0.65, 0.95]
+// Seconds that a twig may stay in front before the view goes round it.
+const TWIG_S = 0.4;
+// Where it looks from: a little down, over the lawn or the bark in front. When something is in
+// the way, higher, turned aside or, for one that hangs under a branch, from below.
+const WAYS = [-0.2, 0.37, 0.65, 0.95]
   .flatMap((up) => [0, 0.4, -0.4, 0.8, -0.8].map((turn) => ({ up, turn })))
-  .sort((a, b) => a.up + abs(a.turn) - b.up - abs(b.turn));
+  .sort((a, b) => abs(a.up - 0.3) + abs(a.turn) - abs(b.up - 0.3) - abs(b.turn));
 
 const srgb = (rgb) => new THREE.Color().setRGB(...rgb.map((x) => x / 255), THREE.SRGBColorSpace);
 
@@ -77,7 +82,7 @@ export class TankView {
     this.herd = new Herd(new Skins(renderer), !!this.q.low);
     this.herdSwaps = this.herd.swaps;
     this.shapes = leafShapes();
-    this.leafMaterials = plantMaterials();
+    this.leafMaterials = plantMaterials(this.q.samples);
     this.addPasses();
 
     this.look = { line: this.herd.variety, stone: 'ryuoh' };
@@ -85,7 +90,7 @@ export class TankView {
     this.now = { day: 1, murk: 0, algae: 0, flow: 0, air: 0, grow: 0 };
     this.view = { yaw: 0, pitch: 0.05, pan: 0, zoom: 1, near: 0 };
     this.aim = { yaw: 0, pitch: 0.05, pan: 0, zoom: 1 };
-    this.eye = { on: null, p: new V3(), side: new V3(0, 0.3, 1), way: null };
+    this.eye = { on: null, p: new V3(), side: new V3(0, 0.3, 1), way: null, crossed: 0, gap: new V3() };
     this.insets = { top: 0, bottom: 0, right: 0 };
     [this.width, this.height, this.ratio, this.mostRatio] = [1, 1, 1, 1];
     [this.ticks, this.slow, this.pace] = [0, 0, 0];
@@ -182,11 +187,14 @@ export class TankView {
   // `look` is the colour line and the stone, kept when it is left out. With `dawn` the
   // lamp of a tank that just started comes on.
   show(scene, { key, alive, steady, sinking = false, reduced = false, look = this.look, dawn = false }) {
+    // The engine's gravel has no colour. Clear shrimp show on black gravel, and dark lines on pale.
+    const dark = scene.rocky && scene.substrate === 'InertGravel' && !SPECIES[look.line.sp].pale;
+    this.substrate = dark ? 'DarkGravel' : scene.substrate;
     const size = [
       scene.size_cm,
       scene.fill_cm,
       scene.substrate_cm,
-      scene.substrate,
+      this.substrate,
       scene.layout_seed,
       scene.rocky,
       look.stone,
@@ -213,7 +221,8 @@ export class TankView {
     }
     this.plant(other);
     const still = !alive || other;
-    this.herd.sync(scene, still);
+    // A pause holds swimmers where they are.
+    this.herd.sync(scene, still, reduced || other);
     if (this.eye.on && !this.herd.all.includes(this.eye.on)) this.follow(false);
     if (!other && before) {
       const [fed, changed] = scene.given.map(([at, n], i) => at > before.given[i][0] || n > before.given[i][1]);
@@ -270,10 +279,13 @@ export class TankView {
     this.world = world;
     world.add(this.room.build(box, k));
     const rocky = !!this.state?.rocky;
-    const wood = rocky ? null : buildWood(ground, fit, !!this.q.low);
+    const wood = rocky ? null : buildWood(ground, fit, !!this.q.low, this.q.samples);
     world.add(buildStones(this.look.stone, ground, fit, seed, !!this.q.low, rocky));
-    if (wood) world.add(wood.mesh);
-    world.add(buildSubstrate(this.state?.substrate, box, ground.soil, seed, this.q.grains, this.swaps));
+    if (wood) {
+      world.add(wood);
+      this.swaps.add(new Swap(wood, [wood.geometry, wood.geometry], new THREE.Box3().setFromObject(wood)));
+    }
+    world.add(buildSubstrate(this.substrate, box, ground.soil, seed, this.q.grains, this.swaps));
     world.add(this.water.build(box, fit, ground));
     const leaves = new THREE.Group();
     world.add(leaves, this.herd.group);
@@ -290,11 +302,12 @@ export class TankView {
     });
     this.grown = null;
     this.growing = null;
-    this.herd.enter(box, ground, wood?.perches ?? []);
-    // How badly an animal at `p` is hidden from the front: by leaves, or worse by something solid.
-    this.herd.covered = (p) => {
+    this.herd.enter(box, ground);
+    // How badly an animal in a place is hidden from the front: by leaves, or worse by something solid.
+    this.herd.covered = ({ p, n, dir }, size) => {
       const front = new V3(0, 0.4, 1).multiplyScalar(this.near).add(p);
-      return [-0.2, 0, 0.2].every((x) => ground.sees(p.clone().setX(p.x + x), front))
+      const part = (x) => p.clone().addScaledVector(dir, x * size).addScaledVector(n, 0.2 * size);
+      return [-0.4, 0, 0.4].every((x) => ground.sees(part(x), front))
         ? Number(this.planting.hides(p, this.near))
         : 3;
     };
@@ -399,13 +412,20 @@ export class TankView {
   // Follow a shrimp from its side: the one given, or with `true` one in the open.
   follow(who) {
     const target = who === true ? this.herd.showpiece() : who || null;
+    // From one shrimp to the next, the gap in the leaves glides along.
+    if (target) this.eye.gap.copy(shared.uWatch.value).sub(this.middle(target)).multiplyScalar(Number(this.view.near > 0.05));
     this.eye.on = target;
     this.eye.way = null;
     this.herd.star = target;
-    if (target && this.view.near < 0.05) this.eye.p.copy(target.pos);
+    if (target && this.view.near < 0.05) this.eye.p.copy(this.middle(target));
     if (target) this.aim.pitch = 0.05;
     this.changed = true;
     return target;
+  }
+
+  // The middle of a shrimp's body.
+  middle(s) {
+    return s.pos.clone().addScaledVector(s.n, 0.18 * s.size);
   }
 
   get followed() {
@@ -461,26 +481,37 @@ export class TankView {
     camera.updateMatrixWorld();
   }
 
-  // From where to look at a shrimp: level with its side unless something hides it.
-  wayTo(s, at) {
+  // From where to look at a shrimp: from its side unless something hides it.
+  wayTo(s, at, dt) {
     const { eye, view, ground } = this;
-    const side = new V3(-s.dir.z, 0, s.dir.x);
+    const side = new V3().crossVectors(s.dir, s.n);
     if (side.z < 0) side.negate();
-    side.z = max(side.z, 0.75);
+    // On a wall or the side of a branch, from where its back is, but never from behind the tank.
+    const lean = 1.3 * (1 - abs(s.n.y));
+    side.set(side.x + lean * s.n.x, 0, max(side.z + lean * max(s.n.z, 0), 0.75));
     side.x += sin(view.yaw) * 1.4;
     side.normalize();
     const from = ({ up, turn }) => side.clone().applyAxisAngle(UP, turn).setY(up);
-    // Its head, middle and tail.
-    const parts = [0.45, 0, -0.45].map((along) => at.clone().addScaledVector(s.dir, along * s.size));
-    const clear = (way) => {
+    // From its head to its tail.
+    const parts = [0.45, 0.22, 0, -0.22, -0.45].map((along) => at.clone().addScaledVector(s.dir, along * s.size));
+    const crossed = (way) => {
       const stand = at.clone().addScaledVector(from(way), this.near);
-      return parts.every((part) => ground.sees(part, stand));
+      // Neither with the lens against a trunk, nor through the bark or stone under its feet.
+      const close = ground.solid(stand.x, stand.y, stand.z) < 0.25 * this.near ? 3 : 0;
+      const below = s.swim < 0.5 && ground.solid(s.foot.x, s.foot.y, s.foot.z) < 0.05 && from(way).dot(s.n) < 0.1 ? 3 : 0;
+      return parts.reduce((sum, part) => sum + ground.crossed(part, stand), close + below);
     };
-    // Keep a way that still works, so that the view does not jump about.
-    if (!eye.way || !clear(eye.way)) eye.way = WAYS.find(clear) ?? WAYS.at(-1);
-    // Look down onto the bed, over the lawn, but level with a branch.
-    const low = s.pos.y < ground.soil(s.pos.x, s.pos.z) + 0.1 ? 0.2 : 0;
-    return from({ ...eye.way, up: max(eye.way.up, 0.17 + low) });
+    // Keep a way that still works, so that the view does not jump about: go round a twig only
+    // when it stays in front, and to where fewer cross.
+    const now = eye.way ? crossed(eye.way) : Infinity;
+    eye.crossed = now ? eye.crossed + dt : 0;
+    if (!eye.way || eye.crossed > (now < SOLID ? TWIG_S : TWIG_S / 4)) {
+      eye.crossed = 0;
+      const [best, twigs] = WAYS.map((way) => [way, crossed(way)]).reduce((a, b) => (b[1] < a[1] ? b : a));
+      // With no way free, from above.
+      if (twigs < now) eye.way = twigs < SOLID * parts.length ? best : WAYS.at(-1);
+    }
+    return from(eye.way);
   }
 
   // Start every shader at once, so that the driver compiles them side by side. One by
@@ -489,6 +520,11 @@ export class TankView {
     const { renderer } = this;
     this.compiled = false;
     renderer.setRenderTarget(this.composer.readBuffer);
+    // What gives way in the close-up too.
+    const swaps = [...this.swaps].filter(({ plain }) => plain.open);
+    for (const { mesh, plain } of swaps) mesh.material = plain.open;
+    renderer.compile(this.scene, this.camera);
+    for (const { mesh, plain } of swaps) mesh.material = plain;
     renderer.compile(this.scene, this.camera);
     renderer.setRenderTarget(null);
   }
@@ -509,7 +545,7 @@ export class TankView {
       if (!this.compiled) return true;
     }
     const work = performance.now();
-    // Animals and bubbles need short steps; the view keeps up with a slow renderer.
+    // Bubbles need short steps; the animals and the view keep up with a slow renderer.
     const glide = dt;
     dt = min(dt, 0.05);
     const { now, view, aim, eye } = this;
@@ -544,7 +580,7 @@ export class TankView {
     if (this.alive) shared.uTime.value += dt;
     this.light();
     if (this.alive) {
-      this.herd.move(dt, this.water.resting);
+      this.herd.move(glide, this.water.resting, this.water.pouring);
       this.water.move(dt, {
         ...now,
         flow: this.state.filter ?? 0,
@@ -557,14 +593,22 @@ export class TankView {
     }
     if (eye.on) {
       const s = eye.on;
-      const at = s.pos.clone().add(new V3(0, 0.18 * s.size, 0));
-      const quick = this.alive ? min(1, dt * 3) : 1;
-      const way = this.wayTo(s, at);
+      const at = this.middle(s);
+      const quick = this.alive ? min(1, glide * 3) : 1;
+      const way = this.wayTo(s, at, this.alive ? glide : Infinity);
       if (view.near < 0.05) eye.side.copy(way);
-      if (at.distanceTo(eye.p) + way.distanceTo(eye.side) > 0.004) moving = true;
-      eye.side.lerp(way, this.reduced ? 1 : quick * 0.5);
+      const round = way.distanceTo(eye.side);
+      if (at.distanceTo(eye.p) + round > 0.004) moving = true;
+      eye.side.lerp(way, this.reduced ? 1 : min(quick * 0.5, this.alive ? glide / max(round, 0.01) : 1));
+      // To the other side it swings round the shrimp, not through it.
+      if (eye.side.length() < 0.8) eye.side.setLength(0.8);
       eye.p.lerp(at, quick);
+      eye.gap.multiplyScalar(this.reduced ? 0 : 1 - min(1, glide * 4));
+      if (eye.gap.length() > 0.004) moving = true;
+      shared.uWatch.value.copy(this.middle(s).add(eye.gap));
+      shared.uAlong.value.copy(s.dir).multiplyScalar(s.size / 2);
     }
+    shared.uWatch.value.w = view.near;
     // Before drawing: a new size clears the canvas.
     this.adapt(dt * 1000);
     this.herd.close = view.near > 0.3;
@@ -621,8 +665,15 @@ export class TankView {
       renderer.setRenderTarget(this.scrap);
       renderer.render(scene, this.blind);
     }
-    if (water.mirror && (all || !turn)) water.refresh.call(water.mirror, renderer, scene, this.camera);
-    for (const swap of levels) swap.view(this.camera.position);
+    // Nothing to mirror while the water's surface is out of the picture, as in most close-ups.
+    const { projectionMatrix, matrixWorldInverse } = this.camera;
+    const sight = new THREE.Frustum().setFromProjectionMatrix(projectionMatrix.clone().multiply(matrixWorldInverse));
+    const mirrors = !!water.mirror && sight.intersectsBox(new THREE.Box3().setFromObject(water.mirror));
+    if (mirrors && (all || !turn || !this.mirrors)) water.refresh.call(water.mirror, renderer, scene, this.camera);
+    this.mirrors = mirrors;
+    const { uWatch, uAlong } = shared;
+    for (const swap of levels)
+      swap.view(this.camera.position, uWatch.value.w > 0 && uWatch.value, uAlong.value.length() * 2);
     renderer.setRenderTarget(this.causticTarget);
     renderer.render(this.causticScene, this.flat);
     renderer.setRenderTarget(null);
@@ -651,7 +702,7 @@ export class TankView {
       size: [this.box.w, this.box.h, this.box.d].map((x) => +(x * 10).toFixed(1)),
       fill: +(this.box.fill * 10).toFixed(1),
       bed: +(this.box.bed * 10).toFixed(1),
-      substrate: this.state.substrate,
+      substrate: this.substrate,
       plants: { ...this.planting.drawn },
       shrimp: this.herd.counts,
       variety: this.herd.variety.id,

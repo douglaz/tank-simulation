@@ -264,6 +264,34 @@ fn applied_care_stays_visible_after_event_log_eviction() {
     }
 }
 
+/// Ramps whose edges are expressions. Each rises for every value that its names take: widths are
+/// above zero, and the bare pairs are arguments, checked as numbers where a skin gives them.
+const RISING: [&str; 23] = [
+    "a, b",
+    "lo, hi",
+    "from, to",
+    "r * .55, r",
+    "r * .7, r * 1.3",
+    "h * .5, h * 1.4",
+    "h * .65, h * 1.35",
+    "h * .7, h * 1.3",
+    "thick * .75, thick * 1.25",
+    "cover - .10, cover + .10",
+    "share - .12, share + .12",
+    "top - .5, top + .35",
+    "a - soft, a + soft",
+    "b - soft, b + soft",
+    "a - .006, a + .006",
+    "b - .006, b + .006",
+    "a - .03, a + .03",
+    "b - .03, b + .03",
+    "b - .025, b + .025",
+    "b - .04, b + .04",
+    "a - .04, a + .04",
+    "uBox.x * .5, uBox.x",
+    "1. - uAlg * 1.05, 1.5 - uAlg * .7",
+];
+
 /// GLSL leaves `smoothstep` undefined unless its first edge is below its second.
 #[test]
 fn shader_ramps_rise() {
@@ -272,15 +300,33 @@ fn shader_ramps_rise() {
     for file in std::fs::read_dir(folder).unwrap() {
         let path = file.unwrap().path();
         let text = std::fs::read_to_string(&path).unwrap();
-        // In a shader `smoothstep(a, b, …)`, in the skins `['smoothstep', a, b, …]`.
-        for call in ["smoothstep", "'fall'", "'along'", "'until'"] {
+        // In a shader `smoothstep(a, b, …)`, in the skins `['smoothstep', a, b, …]`. The number says
+        // how many arguments stand before the edges.
+        for (call, before) in [
+            ("smoothstep", 0),
+            ("'fall'", 0),
+            ("'along'", 0),
+            ("'until'", 0),
+            ("'hem'", 0),
+            ("'worn'", 2),
+            ("'cloud'", 2),
+            ("'fleck'", 2),
+        ] {
             for rest in text.split(call).skip(1) {
-                let mut edges = rest.trim_start_matches(['(', '\'', ',', ' ']).split(',');
-                let mut edge = || edges.next()?.trim().parse::<f64>().ok();
-                if let (Some(low), Some(high)) = (edge(), edge()) {
-                    assert!(low < high, "{call} {low}, {high} in {}", path.display());
-                    ramps += 1;
+                let mut edges = rest
+                    .trim_start_matches(['(', '\'', ',', ' '])
+                    .split([',', ']', ')']);
+                let mut edge = || edges.next().unwrap_or_default().trim();
+                for _ in 0..before {
+                    edge();
                 }
+                let [low, high] = [edge(), edge()];
+                let rises = match (low.parse::<f64>(), high.parse::<f64>()) {
+                    (Ok(low), Ok(high)) => low < high,
+                    _ => RISING.contains(&format!("{low}, {high}").as_str()),
+                };
+                assert!(rises, "{call} {low}, {high} in {}", path.display());
+                ramps += 1;
             }
         }
     }

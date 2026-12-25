@@ -144,14 +144,16 @@ if (under) outgoingLight = mix(outgoingLight, L0 * vec3(1.45, .85, .80), .6); }`
   tenellum: `${COMMON} outgoingLight = L0 * (1. + .22 * (1. - smoothstep(.0, .35, x)));`,
   stalk: '',
 };
-export function plantMaterials() {
-  const out = {};
-  for (const k in FRAG) {
+
+// Each material has another one, `open`, that leaves the watched shrimp free.
+export function plantMaterials(samples) {
+  const make = (k, giveWay) => {
     const m = aquatic(
         new THREE.MeshStandardMaterial({
           roughness: k === 'crypt' ? 0.36 : 0.48,
           side: THREE.DoubleSide,
           envMapIntensity: 0.35,
+          alphaToCoverage: giveWay > 0,
         }),
         {
           sway: true,
@@ -159,6 +161,7 @@ export function plantMaterials() {
           vertPars: 'varying vec2 vUvL;',
           extraVert: 'vUvL = uv;',
           extraFrag: `{ ${FRAG[k]} }`,
+          giveWay,
         },
       ),
       f = m.onBeforeCompile;
@@ -169,8 +172,10 @@ export function plantMaterials() {
         'varying float vTip; varying vec2 vUvL;',
       );
     };
-    out[k] = m;
-  }
+    return m;
+  };
+  const out = {};
+  for (const k in FRAG) out[k] = Object.assign(make(k, null), { open: make(k, samples) });
   return out;
 }
 
@@ -292,7 +297,7 @@ export class Planting {
         const reach = tall * (1.08 - 0.4 * k * k) * r.r(0.82, 1.08);
         const lean = [r.r(-0.1, 0.1) - 0.03 * Math.sign(fit.x(cx)), r.r(-0.02, 0.12)];
         const y = ground.soil(x, z);
-        if (ground.onStone(x, z) || ground.inWood(x, y + 0.1, z)) continue;
+        if (ground.onStone(x, z) || ground.solid(x, y + 0.1, z) < 0.02) continue;
         list.push({ x, y, z, reach, lean, seed: g * 1000 + i });
       }
       return { species, total, list };
