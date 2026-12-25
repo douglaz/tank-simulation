@@ -41,77 +41,97 @@ export class Ground {
   }
 
   // Add a closed shape to the field. Every node near it learns its nearest point, and whether it is inside.
+  // This runs before the first picture, so it goes through plain numbers without making any objects.
   addSolid(geometry, what) {
     const { h, away, nodesX: X, nodesY: Y, nodesZ: Z } = this;
     const [left, back] = [-this.box.w / 2, -this.box.d / 2];
-    const points = surfacePoints(geometry, h * 0.7);
-    const span = (o, origin, most) => {
-      let [low, high] = [Infinity, -Infinity];
-      for (let i = o; i < points.length; i += 3) [low, high] = [min(low, points[i]), max(high, points[i])];
-      return [clamp(floor((low - origin) / h) - BAND, 0, most), clamp(ceil((high - origin) / h) + BAND, -1, most - 1)];
-    };
-    const [[x0, x1], [y0, y1], [z0, z1]] = [span(0, left, X), span(1, 0, Y), span(2, back, Z)];
+    const P = geometry.attributes.position.array;
+    const I = geometry.index.array;
+    geometry.computeBoundingBox();
+    const { min: low, max: high } = geometry.boundingBox;
+    const span = (from, to, most) => [clamp(floor(from / h) - BAND, 0, most), clamp(ceil(to / h) + BAND, -1, most - 1)];
+    const [x0, x1] = span(low.x - left, high.x - left, X);
+    const [y0, y1] = span(low.y, high.y, Y);
+    const [z0, z1] = span(low.z - back, high.z - back, Z);
     const [nx, ny, nz] = [x1 - x0 + 1, y1 - y0 + 1, z1 - z0 + 1];
     if (min(nx, ny, nz) < 1) return;
-    const nearest = new Int32Array(nx * ny * nz).fill(-1);
-    const far = new Float32Array(nx * ny * nz).fill(Infinity);
-    // Offer the node at (i, j, k) the point `o`.
-    const offer = (i, j, k, o) => {
-      const dx = left + (i + x0) * h - points[o];
-      const dy = (j + y0) * h - points[o + 1];
-      const dz = back + (k + z0) * h - points[o + 2];
-      const q = dx * dx + dy * dy + dz * dz;
-      const c = i + nx * (j + ny * k);
-      if (q >= far[c]) return;
-      far[c] = q;
-      nearest[c] = o;
-    };
-    for (let o = 0; o < points.length; o += 3) {
-      const a = round((points[o] - left) / h) - x0;
-      const b = round(points[o + 1] / h) - y0;
-      const c = round((points[o + 2] - back) / h) - z0;
-      for (let k = max(0, c - 1); k <= min(nz - 1, c + 1); k++)
-        for (let j = max(0, b - 1); j <= min(ny - 1, b + 1); j++)
-          for (let i = max(0, a - 1); i <= min(nx - 1, a + 1); i++) offer(i, j, k, o);
-    }
-    // Once forwards and once back, each node asks its neighbours.
+    // For each node within the band the square of its distance to the nearest point, and that point.
+    const deep = BAND * h;
+    const far = new Float64Array(nx * ny * nz).fill(Infinity); // rounded, news would go round for ever
+    const near = new Float32Array(far.length * 3);
+    const [ox, oy, oz] = [left + x0 * h, y0 * h, back + z0 * h];
     const [down, behind] = [nx, nx * ny];
-    for (const way of [1, -1])
-      for (let q = 0; q < far.length; q++) {
-        const c = way > 0 ? q : far.length - 1 - q;
-        const i = c % nx;
-        const j = floor(c / down) % ny;
-        const k = floor(c / behind);
-        if (way > 0 ? i > 0 : i < nx - 1) if (nearest[c - way] >= 0) offer(i, j, k, nearest[c - way]);
-        if (way > 0 ? j > 0 : j < ny - 1) if (nearest[c - way * down] >= 0) offer(i, j, k, nearest[c - way * down]);
-        if (way > 0 ? k > 0 : k < nz - 1) if (nearest[c - way * behind] >= 0) offer(i, j, k, nearest[c - way * behind]);
-      }
+    // Nodes that learned of a nearer point and have not told their neighbours yet.
+    let news = [];
+    const tell = (a, b, c, x, y, z) => {
+      if (a < 0 || b < 0 || c < 0 || a >= nx || b >= ny || c >= nz) return;
+      const q = (ox + a * h - x) ** 2 + (oy + b * h - y) ** 2 + (oz + c * h - z) ** 2;
+      const node = a + down * b + behind * c;
+      if (!(q < far[node] && q < deep * deep)) return;
+      far[node] = q;
+      near[node * 3] = x;
+      near[node * 3 + 1] = y;
+      near[node * 3 + 2] = z;
+      news.push(node);
+    };
+    const offer = (x, y, z) => tell(round((x - ox) / h), round((y - oy) / h), round((z - oz) / h), x, y, z);
+    for (let i = 0; i < P.length; i += 3) offer(P[i], P[i + 1], P[i + 2]);
     // A line along each row of nodes goes in and out of the shape: `turns` is how often it went in at a node.
-    const turns = new Int8Array(nx * ny * nz);
+    const turns = new Int8Array(far.length);
     const nudge = 1e-3 * h;
-    eachTriangle(geometry, (P, a, b, c) => {
-      const [ay, by, cy] = [P[a + 1], P[b + 1], P[c + 1]];
-      const [az, bz, cz] = [P[a + 2], P[b + 2], P[c + 2]];
+    const [ny0, nz0] = [oy + nudge, oz + nudge];
+    for (let t = 0; t < I.length; t += 3) {
+      const a = I[t] * 3;
+      const b = I[t + 1] * 3;
+      const c = I[t + 2] * 3;
+      const ax = P[a], ay = P[a + 1], az = P[a + 2];
+      const bx = P[b], by = P[b + 1], bz = P[b + 2];
+      const cx = P[c], cy = P[c + 1], cz = P[c + 2];
+      if (max(abs(ax - cx), abs(ay - cy), abs(az - cz), abs(bx - cx), abs(by - cy), abs(bz - cz)) > 0.6 * h)
+        offer((ax + bx + cx) / 3, (ay + by + cy) / 3, (az + bz + cz) / 3);
+      const top = min(floor((max(ay, by, cy) - ny0) / h), ny - 1);
+      const first = max(ceil((min(ay, by, cy) - ny0) / h), 0);
+      if (first > top) continue;
+      const last = min(floor((max(az, bz, cz) - nz0) / h), nz - 1);
       const area = (by - ay) * (cz - az) - (bz - az) * (cy - ay);
-      const last = floor((max(az, bz, cz) - back - nudge) / h) - z0;
-      const top = floor((max(ay, by, cy) - nudge) / h) - y0;
-      for (let k = ceil((min(az, bz, cz) - back - nudge) / h) - z0; k <= last; k++)
-        for (let j = ceil((min(ay, by, cy) - nudge) / h) - y0; j <= top; j++) {
-          if (min(j, k) < 0 || j >= ny || k >= nz) continue;
-          const [y, z] = [(j + y0) * h + nudge, back + (k + z0) * h + nudge];
+      const start = max(ceil((min(az, bz, cz) - nz0) / h), 0);
+      if (start > last) continue;
+      for (let k = start; k <= last; k++)
+        for (let j = first; j <= top; j++) {
+          const [y, z] = [ny0 + j * h, nz0 + k * h];
           const u = ((by - y) * (cz - z) - (bz - z) * (cy - y)) / area;
           const v = ((cy - y) * (az - z) - (cz - z) * (ay - y)) / area;
           if (!(min(u, v, 1 - u - v) >= 0)) continue;
-          const i = max(0, ceil((u * P[a] + v * P[b] + (1 - u - v) * P[c] - left) / h) - x0);
-          if (i < nx) turns[i + nx * (j + ny * k)] -= area > 0 ? 1 : -1;
+          const i = max(0, ceil((u * ax + v * bx + (1 - u - v) * cx - ox) / h));
+          if (i < nx) turns[i + down * j + behind * k] -= area > 0 ? 1 : -1;
         }
-    });
+    }
+    while (news.length) {
+      const last = news;
+      news = [];
+      for (const node of last) {
+        const i = node % nx;
+        const j = floor(node / down) % ny;
+        const k = floor(node / behind);
+        const x = near[node * 3];
+        const y = near[node * 3 + 1];
+        const z = near[node * 3 + 2];
+        tell(i - 1, j, k, x, y, z);
+        tell(i + 1, j, k, x, y, z);
+        tell(i, j - 1, k, x, y, z);
+        tell(i, j + 1, k, x, y, z);
+        tell(i, j, k - 1, x, y, z);
+        tell(i, j, k + 1, x, y, z);
+      }
+    }
     let inside = 0;
     for (let c = 0; c < far.length; c++) {
-      inside = (c % nx ? inside : 0) + turns[c];
-      const node = (c % nx) + x0 + X * ((floor(c / down) % ny) + y0 + Y * (floor(c / behind) + z0));
-      const value = (inside > 0 ? -1 : 1) * sqrt(far[c]);
-      if (nearest[c] >= 0 && value < away[node]) [away[node], this.what[node]] = [value, what];
+      const i = c % nx;
+      inside = (i ? inside : 0) + turns[c];
+      const node = i + x0 + X * ((floor(c / down) % ny) + y0 + Y * (floor(c / behind) + z0));
+      // Beyond the band all that counts is on which side it is.
+      const value = inside > 0 ? -min(sqrt(far[c]), deep) : sqrt(far[c]);
+      if (value < away[node]) [away[node], this.what[node]] = [value, what];
     }
   }
 
@@ -232,21 +252,4 @@ export class Ground {
   onStone(x, z) {
     return this.tops[this.cell(x, z)] > this.soil(x, z) + 0.02;
   }
-}
-
-// Call `visit` with the positions of a shape and where in them the corners of each triangle start.
-function eachTriangle({ index, attributes: { position } }, visit) {
-  const count = index ? index.count : position.count;
-  const corner = (i) => (index ? index.getX(i) : i) * 3;
-  for (let i = 0; i < count; i += 3) visit(position.array, corner(i), corner(i + 1), corner(i + 2));
-}
-
-// Points of a shape, three numbers a point, no further than about `gap` apart.
-function surfacePoints(geometry, gap) {
-  const out = Array.from(geometry.attributes.position.array);
-  eachTriangle(geometry, (P, a, b, c) => {
-    const long = max(...[a, b].map((q) => (P[q] - P[c]) ** 2 + (P[q + 1] - P[c + 1]) ** 2 + (P[q + 2] - P[c + 2]) ** 2));
-    if (long > gap * gap) for (const o of [0, 1, 2]) out.push((P[a + o] + P[b + o] + P[c + o]) / 3);
-  });
-  return out;
 }
