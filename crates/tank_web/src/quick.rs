@@ -101,16 +101,18 @@ impl Equipment {
         self.light_on() && is_light_on(hour_of_day, self.photoperiod_h.now)
     }
 
-    /// The hours of the day at which the light goes on and off, if it does.
-    pub fn lit_hours(&self) -> Option<[u8; 2]> {
-        let lit = |hour: &u8| self.lit_at(*hour);
-        Some([(0..24).find(lit)?, (0..24).rfind(lit)? + 1])
+    /// When the light goes on and off, in hours of the day, if it does. As the
+    /// engine has it: centred on noon.
+    pub fn lit_hours(&self) -> Option<[f64; 2]> {
+        let half = self.photoperiod_h.now.min(24.0) / 2.0;
+        self.light_on().then_some([12.0 - half, 12.0 + half])
     }
 
     /// The hour at which a new tank opens: its first lit one.
     pub fn opening_hour(&self) -> u8 {
-        self.lit_hours()
-            .map_or(DARK_OPENING_HOUR, |[first, _]| first)
+        (0..24)
+            .find(|&hour| self.lit_at(hour))
+            .unwrap_or(DARK_OPENING_HOUR)
     }
 
     pub(crate) fn light_intensity(&self) -> f64 {
@@ -184,8 +186,13 @@ impl QuickAction {
         }
     }
 
-    pub(crate) fn is_toggle(self) -> bool {
-        matches!(self, Self::Light | Self::Air)
+    /// Whether what this toggles is on in `equipment`.
+    pub(crate) fn is_on(self, equipment: &Equipment) -> Option<bool> {
+        match self {
+            Self::Light => Some(equipment.light_on()),
+            Self::Air => Some(equipment.air_on()),
+            _ => None,
+        }
     }
 
     /// The toggle for the equipment that `action` sets.

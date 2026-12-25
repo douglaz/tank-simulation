@@ -116,6 +116,7 @@ export function start(Bridge, drawing, report) {
         : 'tank-save.json';
     const url = URL.createObjectURL(new Blob([text], { type: csv ? 'text/csv' : 'application/json' }));
     h('a', { href: url, download: name }).click();
+    act({ do: 'downloaded' });
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 
@@ -377,7 +378,8 @@ export function start(Bridge, drawing, report) {
       lit.style.right = `${100 - (view.lit[1] / 24) * 100}%`;
     }
     hand.style.left = `${(((at % DAY) / DAY) * 100).toFixed(2)}%`;
-    const light = view.lit ? `Light from ${view.lit[0]}:00 to ${view.lit[1]}:00` : 'Light off all day';
+    const [on, off] = (view.lit ?? []).map((h) => Math.round(h * 60)).map((m) => `${two(m / 60)}:${two(m % 60)}`);
+    const light = view.lit ? `Light from ${on} to ${off}` : 'Light off all day';
     mark($('day'), { role: 'img', 'aria-label': `${light}, now ${time}` });
   }
 
@@ -541,11 +543,11 @@ export function start(Bridge, drawing, report) {
 
   // The last tap and what it did, or when the readings follow the care given so far.
   function toast() {
-    const { notice, queued = [], running, speed } = view;
+    const { notice, following = [], running, speed } = view;
     const recent = notice && performance.now() < noticeUntil;
-    const list = queued.length > 3 ? `${queued.length} actions` : queued.join(', ');
+    const list = following.length > 3 ? `${following.length} actions` : following.join(', ');
     const slow = !running || speed < HOUR;
-    const waiting = slow && queued.length ? `Readings follow at ${view.follow}: ${list}` : '';
+    const waiting = slow && view.follow && following.length ? `Readings follow at ${view.follow}: ${list}` : '';
     const text = recent ? notice.text : waiting;
     reveal($('toast'), text && view.stage !== 'setup');
     if (!text) return;

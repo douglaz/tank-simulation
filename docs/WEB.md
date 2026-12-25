@@ -74,11 +74,12 @@ returns to it unchanged.
 - Tap a shrimp to watch it up close, or use **Watch one up close** in the Shrimp
   tab. The label gives its colour line, Latin name and stage. **Whole tank** or
   Escape goes back.
-- The clock's bar shows the hours of light, and the line below it says how the
+- The clock's bar shows the hours of light to the minute, and the line below it says how the
   tank is doing: what stresses the shrimp, deaths in the last two days, failing
   plants, eggs, or readings outside their usual range. When plants alone take pH
   above the range and it was back within it when the light last came on, or does the
-  shrimp no harm, it says that no action is needed. The planted tank opens with
+  shrimp no harm, it says that no action is needed. A save holds no past readings,
+  so after a load the page says that it will show within a day. The planted tank opens with
   such a pH, because CO₂ has left its water overnight
   ([why](REALISM_M19.md#midday-ph)).
 - The top readings show temperature, pH, total ammonia nitrogen and oxygen on
@@ -116,7 +117,8 @@ the skip and keeps the hours already done.
 
 The engine runs whole hours, each when the clock has used it up. The minutes in
 between belong to the page: they carry on through a pause, a skip or another
-speed, and the clock never goes back. A hidden tab stops time, with no catching
+speed, and the clock never goes back. The clock of a comparison side that stops stays
+where it was. A hidden tab stops time, with no catching
 up, and a frame that takes longer than a second counts as one second.
 
 Each frame starts simulated hours within a 5 ms slice. An hour runs to
@@ -252,7 +254,10 @@ Before each simulated hour a side applies its one-off actions in the order
 they were queued, then each rule due at that hour in list order. A rule is due
 when the clock reads its hour on its start day or a whole number of intervals
 later. In real time the picture shows a rule's care at its hour, and the readings
-follow an hour later.
+follow an hour later. When the engine will refuse a rule of the hour under way, the
+picture shows no care for that hour, and a tap says which rule will stop the side.
+**Light** and **Air** show what a rule of the hour sets, and a tap says when such a
+rule overrules it.
 
 Both sides advance to the same hour and share the frame slice. The side that is
 behind runs its next hour first, so the clocks differ by at most one hour

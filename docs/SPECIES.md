@@ -21,6 +21,17 @@ Females are larger, with a deeper body and a longer, wider second plate; males
 are slimmer. A ripe ovary shows as a yellow or green "saddle" behind the head,
 and berried females carry the clutch under the plates.
 
+Clear tissue is not invisible. It throws back a little of the lamp's light wherever
+muscle meets blood, and the thicker the body, the more adds up
+([Bagge et al. 2017](https://doi.org/10.1242/jeb.162362)). So a clear shrimp under a
+lamp shows a pale back in its own tint, and what lies behind its flank shows
+through. The effect is drawn more strongly the more body lengths away the shrimp
+is, where dark stripes also keep their darkness instead of blurring into the body:
+a screen has too few pixels, and too little range of light, for what an eye finds
+in a real tank. The light on the back fades with the lamp at night, and a dead body,
+no longer clear, does not have it. No shrimp glows, has an outline or is drawn larger
+than life.
+
 ### Neocaridina
 
 *Neocaridina davidi* has a toothed rostrum. Females are drawn 2.8–3.3 cm long from

@@ -13,7 +13,7 @@ use crate::{
     app::hour_text,
     compare::{Comparison, Metric, Side, LETTERS},
     history::Reading,
-    model::Tank,
+    model::{PastHour, Tank},
     scene::{Scene, Stress, UNSUITABLE_WATER},
 };
 
@@ -506,6 +506,11 @@ const PLANTED: f32 = 0.05;
 const BY_DAY: &str = "Plants are raising the pH.";
 const AFTER_DARK: &str = "Plants raised the pH by day.";
 const COMES_BACK: &str = "It was in range before the light last came on. No action is needed.";
+/// For shrimp with a pH limit in a tank whose last night did not run here, as after a load.
+const UNKNOWN: [&str; 2] = [
+    "The pH is high now.",
+    "Plants raise it while the light is on. By this time tomorrow it will show whether it comes back into range.",
+];
 const HARMLESS: &str =
     "This is normal under light and does these shrimp no harm. No action is needed.";
 /// For shrimp on which the model gives pH no effect, while the water holds at least the CO₂
@@ -543,18 +548,24 @@ fn outside(tank: &Tank, scene: &Scene) -> (Vec<&'static str>, Option<[&'static s
     if high && no_limit && co2 >= co2_sat_mg_c_per_l(view.water_temp_c) {
         return (Vec::new(), Some(HELD_BY_KH));
     }
-    let comes_back = || {
-        let day = tank.last_day();
-        let mut nights_end = day.iter().zip(day.iter().skip(1)).rev();
-        nights_end
-            .find(|(hour, next)| !hour.lit && next.lit)
-            .is_some_and(|(hour, _)| (low..=top).contains(&hour.ph))
-            && day
-                .iter()
-                .all(|hour| mismatch(hour.ph, hour.kh_d) <= UNSUITABLE_WATER)
-    };
-    if !raised || !(no_limit || comes_back()) {
+    let day = tank.last_day();
+    let bearable = |hour: &PastHour| mismatch(hour.ph, hour.kh_d) <= UNSUITABLE_WATER;
+    if !raised || !(no_limit || day.iter().all(bearable)) {
         return (outside, None);
+    }
+    // The night ends where the next hour is lit, the one under way included.
+    let next = day.iter().skip(1).map(|hour| hour.lit);
+    let came_back = day
+        .iter()
+        .zip(next.chain([lamp.lit_at(view.hour)]))
+        .filter(|(hour, lit)| !hour.lit && *lit)
+        .last()
+        .map(|(hour, _)| (low..=top).contains(&hour.ph));
+    match came_back {
+        _ if no_limit => {}
+        Some(true) => {}
+        None if day.len() < 24 => return (Vec::new(), Some(UNKNOWN)),
+        _ => return (outside, None),
     }
     let said = [
         if lamp.lit_at(view.hour) {
@@ -934,6 +945,46 @@ mod tests {
             assert!(said(true, "Plants are raising the pH."), "{species}");
             assert!(!said(false, "Plants are raising the pH."), "{species}");
             assert!(!said(false, "Check water readings."), "{species}");
+        }
+    }
+
+    #[test]
+    fn a_loaded_tank_does_not_claim_to_know_the_last_night() {
+        let mut options = tank_scenarios::startup_defaults_for_scenario("medium_planted").unwrap();
+        options.shrimp_profile_id = Some("caridina_cf_babaulti".into());
+        let mut tank = Tank::open("medium_planted", SimSeed(42), options).unwrap();
+        let said = |tank: &Tank| headline(tank, &Scene::new(tank));
+        // A new tank has had its night.
+        for day in [0, 4] {
+            while tank.hour() < day * 24 + 12 {
+                tank.step_hour().unwrap();
+            }
+            assert_eq!(said(&tank)[0], BY_DAY, "day {day}");
+        }
+        let mut loaded = Tank::load(&tank.save().unwrap()).unwrap();
+        let [title, detail] = said(&loaded);
+        assert_eq!(title, UNKNOWN[0]);
+        assert!(detail.ends_with(UNKNOWN[1]), "{detail}");
+        for _ in 0..24 {
+            loaded.step_hour().unwrap();
+        }
+        assert_eq!(said(&loaded)[0], BY_DAY);
+        // After two hours of dark the pH is still high when the light comes on at 01:00.
+        // Without any dark it takes the full day to tell.
+        for (hours, known) in [(22.0, 13), (24.0, 24)] {
+            let action = PlayerAction::ChangePhotoperiod { hours };
+            loaded.queue(action).unwrap();
+            for _ in 0..48 {
+                loaded.step_hour().unwrap();
+            }
+            loaded = Tank::load(&loaded.save().unwrap()).unwrap();
+            for hour in 0..=24 {
+                let expected = [UNKNOWN[0], "Check water readings."][usize::from(hour >= known)];
+                assert_eq!(said(&loaded)[0], expected, "{hours} h, after {hour} hours");
+                if hour < 24 {
+                    loaded.step_hour().unwrap();
+                }
+            }
         }
     }
 

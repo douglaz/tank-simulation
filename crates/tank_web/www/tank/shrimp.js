@@ -828,7 +828,7 @@ const TERMS = `varying vec2 v; float u, w, x, e, e2, lt; int seg; vec2 q; vec4 s
     for (int x = -1; x <= 1; x++) for (int y = -1; y <= 1; y++){ vec2 g = vec2(x, y), o = vec2(h1(i + g), h1(i + g + 31.7));
     float q = length(g + o - f); if (q < d){ d = q; id = h1(i + g + 5.3); } } return vec2(d, id); }
     float dots(vec2 q, float scale, float r, float keep){ vec2 c = cell(q * scale);
-    return smoothstep(r, r * .55, c.x) * step(1. - keep, c.y); }
+    return (1. - smoothstep(r * .55, r, c.x)) * step(1. - keep, c.y); }
     const vec4 CLEAR = vec4(.60, .64, .56, .17);
     void where(){ if (u < .36){ seg = 0; lt = clamp((u - .06) / .30, 0., 1.);
     } else if (u < .76){ float s = (u - .36) / .08; seg = int(s) + 1; lt = fract(s);
@@ -837,9 +837,9 @@ const TERMS = `varying vec2 v; float u, w, x, e, e2, lt; int seg; vec2 q; vec4 s
     // Covers. Dense pigment: cell texture, freckles, gold specks along the back, thinner towards the free edges.
     vec4 solid(vec3 c, vec3 dark, float cover, float gold){ float m = fb(q * 26.), f = fb(q * 90. + 3.);
     vec2 ce = cell(q * 150.); vec3 k = mix(dark, c, smoothstep(.2, .62, m * .6 + f * .4));
-    k *= .90 + .22 * smoothstep(.6, .1, ce.x);
+    k *= .90 + .22 * (1. - smoothstep(.1, .6, ce.x));
       k = mix(k, dark * .6, dots(q + 4., 85., .16, .16) * .55);
-      k = mix(k, min(vec3(1.), c * 1.5 + vec3(.22, .13, .05)), dots(q + 1.7, 120., .22, .55 * smoothstep(.62, .05, w)) * gold);
+      k = mix(k, min(vec3(1.), c * 1.5 + vec3(.22, .13, .05)), dots(q + 1.7, 120., .22, .55 * (1. - smoothstep(.05, .62, w))) * gold);
       k = mix(k, vec3(.9, .82, .7), dots(q + 8., 46., .10, .22 * smoothstep(.55, .95, w)) * gold);
       float gap = smoothstep(cover - .10, cover + .10, fb(q * 15. + 9.) * .75 + fb(q * 60.) * .25 + .12 * smoothstep(.6, 1., w));
       return mix(vec4(k, .96), vec4(mix(CLEAR.rgb, c, .35), .30), gap); }
@@ -857,38 +857,40 @@ const TERMS = `varying vec2 v; float u, w, x, e, e2, lt; int seg; vec2 q; vec4 s
     // Places, 0 to 1.
     float dots(float f, float r, float keep, float o){ return dots(q + o, f, r, keep); }
     float back(float h){ return exp(-pow(w / h, 2.)); }
-    float spine(float h){ return smoothstep(h * 1.3, h * .7, w + e * .05); }
-    float flank(float a, float b){ return smoothstep(a - .03, a + .03, w + e * .06) * smoothstep(b + .03, b - .03, w + e * .06); }
+    float spine(float h){ return 1. - smoothstep(h * .7, h * 1.3, w + e * .05); }
+    float flank(float a, float b){ return smoothstep(a - .03, a + .03, w + e * .06) * (1. - smoothstep(b - .03, b + .03, w + e * .06)); }
     float along(float a, float b, float k, float k2){ return smoothstep(a, b, u + e * k + e2 * k2); }
     float on(float a, float b){ return step(a - .5, float(seg)) * step(float(seg), b + .5); }
     float band(float a, float b, float soft, float wave){ float x = u + (e * .035 + e2 * .03) * wave;
-      return smoothstep(a - soft, a + soft, x) * smoothstep(b + soft, b - soft, x); }
+      return smoothstep(a - soft, a + soft, x) * (1. - smoothstep(b - soft, b + soft, x)); }
     float band(float a, float b){ return band(a, b, .007, 1.); }
     // A band that leans: its lower part lies further back.
     float slant(float a, float b, float lean){ float x = u + (w - .4) * lean + e * .03 + e2 * .02;
-      return smoothstep(a - .006, a + .006, x) * smoothstep(b + .006, b - .006, x); }
+      return smoothstep(a - .006, a + .006, x) * (1. - smoothstep(b - .006, b + .006, x)); }
     // One stripe on each segment from \`a\` to \`b\`.
     float bars(float a, float b, float at, float thick, float lean, float wave){
-      return on(a, b) * smoothstep(thick * 1.25, thick * .75, abs(lt - at + (w - .4) * lean + e * wave)); }
+      return on(a, b) * (1. - smoothstep(thick * .75, thick * 1.25, abs(lt - at + (w - .4) * lean + e * wave))); }
+    float until(float a, float b, float k, float k2){ return 1. - along(a, b, k, k2); }
+    float fall(float a, float b, float x){ return 1. - smoothstep(a, b, x); }
     float hem(float a, float b, float wave){ return on(1., 6.) * smoothstep(a, b, lt + e * wave); }
     float worn(float f, float o, float a, float b, float k){ return 1. - smoothstep(a, b, fb(q * f + o)) * k; }
     float cloud(float f, float o, float a, float b){ return smoothstep(a, b, fb(q * f + o)); }
-    float net(float f, float o, float h){ return smoothstep(h * 1.4, h * .5, abs(fb(q * f + o) - .5)); }
-    float spot(float a, float b, float ra, float rb){ return smoothstep(1.15, .85, length(vec2((u - a) / ra, (w - b) / rb)) + e * .6); }
+    float net(float f, float o, float h){ return 1. - smoothstep(h * .5, h * 1.4, abs(fb(q * f + o) - .5)); }
+    float spot(float a, float b, float ra, float rb){ return 1. - smoothstep(.85, 1.15, length(vec2((u - a) / ra, (w - b) / rb)) + e * .6); }
     // Lengthwise lines, \`n\` from back to lower edge.
-    float lines(float n, float h, float wave){ return smoothstep(h * 1.35, h * .65, abs(fract(w * n + e2 * wave) - .5)); }
+    float lines(float n, float h, float wave){ return 1. - smoothstep(h * .65, h * 1.35, abs(fract(w * n + e2 * wave) - .5)); }
     // Rows of dashes, or of dots when \`len\` is 0: \`n\` rows, \`f\` marks along the body, sizes in body lengths.
     float rows(float n, float f, float len, float r){ float i = floor(w * n), a = u * f + h1(vec2(i, 3.7)), k = floor(a), j = h1(vec2(k, i + 9.));
       vec2 p = vec2((fract(a) - .5 + (j - .5) * .3) / f, (fract(w * n) - .5 + (h1(vec2(i, k)) - .5) * .35) / n * .24);
-      return smoothstep(r * 1.3, r * .7, length(vec2(max(0., abs(p.x) - len * (.5 + j)), p.y))) * step(.1, j); }
+      return (1. - smoothstep(r * .7, r * 1.3, length(vec2(max(0., abs(p.x) - len * (.5 + j)), p.y)))) * step(.1, j); }
     // Tail fan: blade 0 telson, 1 inner, 2 outer, below 0 all of them. Rostrum: from its root to its tip.
     float fan(float n, float a, float b){ float k = w < .3 ? 0. : w < .62 ? 1. : 2.;
-      return float(seg == 7) * (n < 0. ? 1. : 1. - step(.5, abs(k - n))) * smoothstep(a - .04, a + .04, lt + e * .1) * smoothstep(b + .025, b - .025, lt); }
-    float nose(float a, float b){ float x = 1. - u / .06; return step(u, .06) * smoothstep(a - .04, a + .04, x) * smoothstep(b + .04, b - .04, x); }
+      return float(seg == 7) * (n < 0. ? 1. : 1. - step(.5, abs(k - n))) * smoothstep(a - .04, a + .04, lt + e * .1) * (1. - smoothstep(b - .025, b + .025, lt)); }
+    float nose(float a, float b){ float x = 1. - u / .06; return step(u, .06) * smoothstep(a - .04, a + .04, x) * (1. - smoothstep(b - .04, b + .04, x)); }
     // Limbs: patches, rings and a stretch.
     float fleck(float f, float o, float a, float b){ return smoothstep(a, b, fb(vec2(x * f, o))); }
-    float rings(float n, float share, float o){ float p = abs(fract(x * n + o) - .5) * 2.; return smoothstep(share + .12, share - .12, p); }
-    float reach(float a, float b){ return smoothstep(a - .03, a + .03, x) * smoothstep(b + .03, b - .03, x); }
+    float rings(float n, float share, float o){ float p = abs(fract(x * n + o) - .5) * 2.; return 1. - smoothstep(share - .12, share + .12, p); }
+    float reach(float a, float b){ return smoothstep(a - .03, a + .03, x) * (1. - smoothstep(b - .03, b + .03, x)); }
 
     vec4 lay(vec4 c, vec4 p, float m){ return mix(c, p, clamp(m, 0., 1.)); }
     vec4 lay(vec4 c, vec3 p, float m){ return vec4(mix(c.rgb, p, clamp(m, 0., 1.)), c.a); }
@@ -966,9 +968,11 @@ export function shrimpMaterial(skins) {
       trans: 0.05,
       caustic: 0.6,
       vertPars:
-        'attribute vec4 aPart, aAnim, aLook; attribute vec2 aFade; attribute float aThin; varying vec2 vSkin, vFade; varying vec4 vLook; varying float vThin, vEye; varying vec3 vObj;',
+        'attribute vec4 aPart, aAnim, aLook; attribute vec2 aFade; attribute float aThin; varying vec2 vSkin, vFade; varying vec4 vLook; varying float vThin, vEye, vFar; varying vec3 vObj;',
       extraVert: `vSkin = uv; vLook = aLook; vFade = aFade; vThin = aThin; vEye = aPart.x > 5.5 && aPart.x < 6.5 ? 1. : 0.;
-vObj = position - aPart.yzw * vEye; ${MOVE}`,
+vObj = position - aPart.yzw * vEye;
+// From 0 close up to 1 where the whole tank is in view: how many body lengths away the shrimp is.
+vFar = smoothstep(12., 30., distance(cameraPosition, instanceMatrix[3].xyz) / length(instanceMatrix[0].xyz)); ${MOVE}`,
     },
   );
   const f = m.onBeforeCompile;
@@ -978,7 +982,7 @@ vObj = position - aPart.yzw * vEye; ${MOVE}`,
     s.fragmentShader = s.fragmentShader
       .replace(
         'varying float vTip;',
-        'varying float vTip; varying vec2 vSkin, vFade; varying vec4 vLook; varying float vThin, vEye; varying vec3 vObj; uniform sampler2DArray uSkin;',
+        'varying float vTip; varying vec2 vSkin, vFade; varying vec4 vLook; varying float vThin, vEye, vFar; varying vec3 vObj; uniform sampler2DArray uSkin;',
       )
       .replace(
         '#include <clipping_planes_fragment>',
@@ -987,9 +991,13 @@ vObj = position - aPart.yzw * vEye; ${MOVE}`,
       .replace(
         '#include <color_fragment>',
         `vec2 su = vSkin; if (su.y < .69 && su.x > .1 && su.x < .86) su.x += (vLook.w - .5) * .012;
-vec4 sk = texture(uSkin, vec3(su, vLook.x)); sk.rgb *= sk.rgb; sk.rgb *= .88 + .24 * fract(vLook.w * 7.3);
-        // Clear tissue lets the light through instead of scattering it back white.
-        sk.rgb *= mix(.42, 1., smoothstep(.35, .92, sk.a));
+vec4 sk = texture(uSkin, vec3(su, vLook.x), -1.5 * vFar); sk.rgb *= sk.rgb; sk.rgb *= .88 + .24 * fract(vLook.w * 7.3);
+        // Clear tissue lets most of the light through instead of scattering it back white.
+        float dense = smoothstep(.35, .92, sk.a);
+        // A dead body is no longer clear.
+        float glassy = (1. - vEye) * (1. - dense) * step(vFade.x, .9) * step(vSkin.y, .77) * step(vSkin.x, .88 + step(.7, vSkin.y));
+        vec3 tint = sk.rgb / max(max(sk.r, sk.g), max(sk.b, .05));
+        sk.rgb *= mix(mix(.42, .65, glassy * vFar), 1., dense);
         if (vEye > .5) { float r = length(vObj.xy) / vThin; vec3 iris = sk.rgb;
         sk.rgb = mix(iris * .25, iris, smoothstep(.30, .42, r));
         sk.rgb = mix(sk.rgb, iris * 1.6 + .10, smoothstep(.66, .86, r) * .65); }
@@ -1001,7 +1009,14 @@ vec4 sk = texture(uSkin, vec3(su, vLook.x)); sk.rgb *= sk.rgb; sk.rgb *= .88 + .
       )
       .replace(
         '#include <opaque_fragment>',
-        'float rim_ = pow(1. - abs(dot(normalize(vViewPosition), normal)), 3.); diffuseColor.a = max(diffuseColor.a, rim_ * .55) * vFade.y;\n#include <opaque_fragment>',
+        `float rim_ = pow(max(0., 1. - abs(dot(normalize(vViewPosition), normal))), 3.);
+        diffuseColor.a = max(diffuseColor.a, rim_ * .55) * vFade.y;
+        // The lamp above lights a clear back from inside, in its own colour. The limit keeps the body see-through,
+        // and falls with the lamp so that none shines at night.
+        float back = max(0., dot(normal, normalize((viewMatrix * vec4(0., 1., 0., 0.)).xyz)));
+        vec3 lamp = reflectedLight.directDiffuse / max(diffuseColor.rgb, vec3(.03)) * mix(.3, 2.5, vFar) * back;
+        outgoingLight += glassy * tint * lamp / (1. + lamp / mix(.1, .6, uDay));
+        #include <opaque_fragment>`,
       );
   };
   m.customProgramCacheKey = () => 'shrimp';

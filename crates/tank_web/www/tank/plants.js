@@ -122,26 +122,26 @@ export const leafShapes = () => ({
 const COMMON =
   'float b = vUvL.y, x = abs(vUvL.x - .5) * 2.; bool under = gl_FrontFacing; vec3 L0 = outgoingLight; float aa = clamp(1.6 - fwidth(b) * 14., 0., 1.);';
 const FRAG = {
-  rotala: `${COMMON} outgoingLight = mix(L0, L0 * vec3(1.35, 1.2, 1.25), smoothstep(.22, .0, x) * .8);
+  rotala: `${COMMON} outgoingLight = mix(L0, L0 * vec3(1.35, 1.2, 1.25), (1. - smoothstep(.0, .22, x)) * .8);
 if (under) outgoingLight *= vec3(1.18, .82, .92);`,
   ludwigia: `${COMMON} float f = abs(fract(b * 7. - x * 1.5) - .5);
-float vn = smoothstep(.40, .5, f) * smoothstep(1., .5, x) * aa; float l = dot(L0, vec3(.4, .5, .1));
+float vn = smoothstep(.40, .5, f) * (1. - smoothstep(.5, 1., x)) * aa; float l = dot(L0, vec3(.4, .5, .1));
 if (under) outgoingLight = mix(L0, l * vec3(1.9, .42, .50), .85);
-outgoingLight = mix(outgoingLight, outgoingLight * 1.35 + vec3(.012, .004, .002), max(smoothstep(.12, .0, x), vn * .45));`,
+outgoingLight = mix(outgoingLight, outgoingLight * 1.35 + vec3(.012, .004, .002), max((1. - smoothstep(.0, .12, x)), vn * .45));`,
   hygrophila: `${COMMON} float f = abs(fract(b * 9. - x * 1.2) - .5);
-float vn = smoothstep(.40, .5, f) * smoothstep(1., .4, x) * aa;
-outgoingLight = mix(L0, L0 * 1.45 + vec3(.012, .016, .004), max(smoothstep(.13, .02, x), vn * .40));
+float vn = smoothstep(.40, .5, f) * (1. - smoothstep(.4, 1., x)) * aa;
+outgoingLight = mix(L0, L0 * 1.45 + vec3(.012, .016, .004), max((1. - smoothstep(.02, .13, x)), vn * .40));
 if (under) outgoingLight = mix(outgoingLight, vec3(dot(L0, vec3(.33))) * vec3(.98, 1.12, .75), .35);`,
   // Side veins that start at the base and meet at the tip, a blistered blade and uneven dark cross-bars.
   crypt: `${COMMON}
-if (b < 0.) outgoingLight = L0 * vec3(1.6, .72, .62); else { float v = smoothstep(.10, .02, x) + (smoothstep(.055, .0, abs(x - .34)) + smoothstep(.05, .0, abs(x - .64)) * .8) * aa * .6;
+if (b < 0.) outgoingLight = L0 * vec3(1.6, .72, .62); else { float v = (1. - smoothstep(.02, .10, x)) + ((1. - smoothstep(.0, .055, abs(x - .34))) + (1. - smoothstep(.0, .05, abs(x - .64))) * .8) * aa * .6;
 float q = vUvL.x * 5. + vWp.x * 9., k = b * 26. + sin(q) * .9;
 float bul = (.5 + .5 * sin(k * 1.9)) * (.5 + .5 * cos(x * 18.));
 float bar = smoothstep(.15, .75, sin(k + sin(b * 9. + vWp.z * 7.) * 1.6) * .6 + .5 * sin(vUvL.x * 13. + b * 31.));
 outgoingLight = L0 * mix(1.10, .56, bar * .75 * smoothstep(.08, .2, x)) * (1. + .22 * (bul - .4) * aa);
 outgoingLight = mix(outgoingLight, L0 * vec3(1.5, 1.25, 1.1), clamp(v, 0., 1.) * .62);
 if (under) outgoingLight = mix(outgoingLight, L0 * vec3(1.45, .85, .80), .6); }`,
-  tenellum: `${COMMON} outgoingLight = L0 * (1. + .22 * smoothstep(.35, .0, x));`,
+  tenellum: `${COMMON} outgoingLight = L0 * (1. + .22 * (1. - smoothstep(.0, .35, x)));`,
   stalk: '',
 };
 export function plantMaterials() {

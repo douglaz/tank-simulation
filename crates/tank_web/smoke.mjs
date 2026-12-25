@@ -562,6 +562,7 @@ const journeys = {
     await page.drawn();
     await page.tap('Start');
     await page.until('T.tank.snapshot.day > 0.9', 'the lamp to come on', 60000);
+    assert.match(await page.get("$('#day').getAttribute('aria-label')"), /^Light from 07:00 to 17:00, now 07:/);
     // Software drawing can take seconds for one frame.
     const soon = gpu ? 1000 : 20000;
     for (const [name, sign] of [
@@ -581,9 +582,14 @@ const journeys = {
     }
     assert.equal(await page.hour(), 7, 'the engine has not run yet');
     assert.match(await page.get("$('#describe').textContent"), /lights off.*15 shrimp.*Food sinking.*Fresh water/);
+    // Each hour has its frame, but at an hour a second slow drawing can hide one from `until`.
+    await page.run(`const look = () => {
+      if (T.view.hour !== 8) return requestAnimationFrame(look);
+      named('Pause').click();
+      window.ran = true;
+    }; look();`);
     await page.tap('Fast forward, 1 hour/s');
-    await page.until('T.view.hour === 8', 'the hour to run');
-    await page.tap('Pause');
+    await page.until('window.ran', 'the hour to run');
     assert.deepEqual(await page.get('[T.view.queued.length, T.tank.herd.all.length, T.tank.snapshot.food]'), [0, 15, 24]);
     const minutes = await page.get("$('#time').textContent");
     await page.step('Skip ahead, +1 hour', 1);
