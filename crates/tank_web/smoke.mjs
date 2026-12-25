@@ -683,6 +683,61 @@ const journeys = {
     assert.deepEqual(mirrored, [true, true], 'mirrored in the whole tank, not below it');
   },
 
+  // Shrimp walk on whatever holds them, the glass included, and swim now and then, without a jump or a hop.
+  async moves(open) {
+    const page = await open({ size: '900x600' });
+    await page.drawn();
+    await page.tap('Start');
+    await page.tap('Pause');
+    const seen = await page.run(`
+      const { rng, V3 } = await import('./tank/kit.js'), { GLASS, WOOD } = await import('./tank/ground.js');
+      const { herd, ground, world, swaps } = T.tank, was = new Map();
+      T.tank.frame = () => false;
+      herd.clear();
+      herd.r = rng(5);
+      const shrimp = { adults: 40, females: 20, sub_adults: 5, juveniles: 15, berried: 5 };
+      herd.sync({ ...T.view.scene, shrimp, dead: [] }, true);
+      const seen = { speed: 0, jolt: 0, turn: 0, dart: 0, deep: 0, off: 0, swims: 0, glass: 0, wood: 0, bark: 0 };
+      const most = (what, value) => (seen[what] = Math.max(seen[what], value));
+      for (let i = 0; i < 3600; i++) {
+        herd.move(1 / 60, []);
+        for (const s of herd.all) {
+          const { size, mode, pos, dir, n, foot, what } = s, old = was.get(s);
+          const now = { pos: pos.clone(), dir: dir.clone(), n: n.clone(), mode, v: new V3() };
+          was.set(s, now);
+          const water = mode === 'swim' || mode === 'dart';
+          for (const [name, yes] of [['swims', water], ['glass', !water && what === GLASS], ['wood', !water && what === WOOD]])
+            seen[name] += yes / 3600 / herd.all.length;
+          if (!water) most('off', Math.abs(ground.near(...foot)) / size);
+          for (const x of [-0.4, -0.2, 0, 0.2, 0.4]) {
+            const at = pos.clone().addScaledVector(dir, x * size).addScaledVector(n, 0.2 * size);
+            // The tail bends out of the way.
+            if (x >= -0.2 || Math.abs(s.flex) < 0.1) most('deep', -ground.near(...at) / size);
+          }
+          if (!old) continue;
+          now.v.subVectors(pos, old.pos).multiplyScalar(60 / size);
+          const dart = mode === 'dart' || old.mode === 'dart';
+          most(dart ? 'dart' : 'speed', now.v.length());
+          if (!dart && i > 1) most('jolt', now.v.distanceTo(old.v) * 60);
+          most('turn', Math.max(dir.angleTo(old.dir), n.angleTo(old.n)) * 60);
+        }
+      }
+      // The way out of the drawn wood is the way out of what the shrimp feel.
+      const { position: P, normal: N } = [...swaps].find(({ mesh }) => mesh.parent === world).mesh.geometry.attributes;
+      for (let i = 0; i < P.count; i++) {
+        const [p, n] = [P, N].map((a) => new V3().fromBufferAttribute(a, i));
+        const [out, into] = [0.04, -0.04].map((far) => ground.solid(...p.clone().addScaledVector(n, far)));
+        seen.bark += (out > into) / P.count;
+      }
+      return seen;`);
+    const said = JSON.stringify(seen);
+    assert(seen.speed < 4 && seen.jolt < 90 && seen.turn < 6 && seen.dart < 12, `a jump: ${said}`);
+    assert(seen.swims > 0.002 && seen.swims < 0.06, `too much or too little in the water: ${said}`);
+    assert(seen.glass > 0.1 && seen.glass < 0.22 && seen.wood > 0.1, `not spread over the tank: ${said}`);
+    assert(seen.deep < 0.02 && seen.off < 0.12, `in or off something solid: ${said}`);
+    assert(seen.bark > 0.8, `wood turned inside out: ${said}`);
+  },
+
   // Two tanks with different care, on a phone held sideways.
   async sideways(open) {
     const page = await open({ size: '844x390' });

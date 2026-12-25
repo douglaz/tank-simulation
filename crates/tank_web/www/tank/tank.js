@@ -281,9 +281,8 @@ export class TankView {
     const wood = rocky ? null : buildWood(ground, fit, !!this.q.low, this.q.samples);
     world.add(buildStones(this.look.stone, ground, fit, seed, !!this.q.low, rocky));
     if (wood) {
-      const { mesh } = wood;
-      world.add(mesh);
-      this.swaps.add(new Swap(mesh, [mesh.geometry, mesh.geometry], new THREE.Box3().setFromObject(mesh)));
+      world.add(wood);
+      this.swaps.add(new Swap(wood, [wood.geometry, wood.geometry], new THREE.Box3().setFromObject(wood)));
     }
     world.add(buildSubstrate(this.substrate, box, ground.soil, seed, this.q.grains, this.swaps));
     world.add(this.water.build(box, fit, ground));
@@ -302,11 +301,12 @@ export class TankView {
     });
     this.grown = null;
     this.growing = null;
-    this.herd.enter(box, ground, wood?.perches ?? []);
-    // How badly an animal at `p` is hidden from the front: by leaves, or worse by something solid.
-    this.herd.covered = (p) => {
+    this.herd.enter(box, ground);
+    // How badly an animal in a place is hidden from the front: by leaves, or worse by something solid.
+    this.herd.covered = ({ p, n, dir }, size) => {
       const front = new V3(0, 0.4, 1).multiplyScalar(this.near).add(p);
-      return [-0.2, 0, 0.2].every((x) => ground.sees(p.clone().setX(p.x + x), front))
+      const part = (x) => p.clone().addScaledVector(dir, x * size).addScaledVector(n, 0.2 * size);
+      return [-0.4, 0, 0.4].every((x) => ground.sees(part(x), front))
         ? Number(this.planting.hides(p, this.near))
         : 3;
     };
@@ -416,7 +416,7 @@ export class TankView {
     this.eye.on = target;
     this.eye.way = null;
     this.herd.star = target;
-    if (target && this.view.near < 0.05) this.eye.p.copy(target.pos);
+    if (target && this.view.near < 0.05) this.eye.p.copy(this.middle(target));
     if (target) this.aim.pitch = 0.05;
     this.changed = true;
     return target;
@@ -483,9 +483,11 @@ export class TankView {
   // From where to look at a shrimp: from its side unless something hides it.
   wayTo(s, at, dt) {
     const { eye, view, ground } = this;
-    const side = new V3(-s.dir.z, 0, s.dir.x);
+    const side = new V3().crossVectors(s.dir, s.n);
     if (side.z < 0) side.negate();
-    side.z = max(side.z, 0.75);
+    // On a wall or the side of a branch, from where its back is, but never from behind the tank.
+    const lean = 1.3 * (1 - abs(s.n.y));
+    side.set(side.x + lean * s.n.x, 0, max(side.z + lean * max(s.n.z, 0), 0.75));
     side.x += sin(view.yaw) * 1.4;
     side.normalize();
     const from = ({ up, turn }) => side.clone().applyAxisAngle(UP, turn).setY(up);
@@ -493,7 +495,10 @@ export class TankView {
     const parts = [0.45, 0.22, 0, -0.22, -0.45].map((along) => at.clone().addScaledVector(s.dir, along * s.size));
     const crossed = (way) => {
       const stand = at.clone().addScaledVector(from(way), this.near);
-      return parts.reduce((sum, part) => sum + ground.crossed(part, stand), 0);
+      // Neither with the lens against a trunk, nor through the bark or stone under its feet.
+      const close = ground.solid(stand.x, stand.y, stand.z) < 0.25 * this.near ? 3 : 0;
+      const below = s.swim < 0.5 && ground.solid(s.foot.x, s.foot.y, s.foot.z) < 0.05 && from(way).dot(s.n) < 0.1 ? 3 : 0;
+      return parts.reduce((sum, part) => sum + ground.crossed(part, stand), close + below);
     };
     // Keep a way that still works, so that the view does not jump about: go round a twig only
     // when it stays in front, and to where fewer cross.
@@ -574,7 +579,7 @@ export class TankView {
     if (this.alive) shared.uTime.value += dt;
     this.light();
     if (this.alive) {
-      this.herd.move(dt, this.water.resting);
+      this.herd.move(dt, this.water.resting, this.water.pouring);
       this.water.move(dt, {
         ...now,
         flow: this.state.filter ?? 0,
@@ -587,7 +592,7 @@ export class TankView {
     }
     if (eye.on) {
       const s = eye.on;
-      const at = s.pos.clone().add(new V3(0, 0.18 * s.size, 0));
+      const at = this.middle(s);
       const quick = this.alive ? min(1, dt * 3) : 1;
       const way = this.wayTo(s, at, this.alive ? dt : Infinity);
       if (view.near < 0.05) eye.side.copy(way);

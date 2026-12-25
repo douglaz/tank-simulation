@@ -380,6 +380,31 @@ export function shrimpGeo(sp, kind, low = false) {
     );
   }
 
+  // The underside, for whoever looks at it through the glass: breast plates between the legs, then a belly in rings.
+  const under = (from, to, at, u, part) =>
+    add(
+      grid(low ? 4 : 8, 6, (t, v, o) => {
+        const d = mix(from, to, t),
+          q = v * 2 - 1,
+          [y, w] = at(d, t);
+        o[0] = X(d);
+        o[1] = y + 0.01 * q * q;
+        o[2] = q * w;
+        o[3] = mix(u[0] + 0.002, u[1] - 0.002, t);
+        o[4] = V_BODY * (0.9 - 0.2 * (1 - abs(q)));
+      }),
+      part,
+      1,
+    );
+  const breast = (d, t) => {
+    const [, bot, w] = curveAt(S.car, d);
+    return [bot + 0.012 + 0.004 * sin(t * 5 * TAU), w * 0.6];
+  };
+  under(C0 + 0.03, C1, breast, U.car, [0, 0, 0, 0]);
+  S.abd.forEach(([d0, d1, , , w0, w1, bot], i) =>
+    under(d0, d1 + 0.004, (d, t) => [mix(line(d), bot, 0.7) - 0.006 * sin(PI * t), mix(w0, w1, t) * 0.86], U.seg(i), (x) => [0, 0, bend(x), 0]),
+  );
+
   // Flat parts: telson, uropods, antennal scales, swimmerets.
   const blade = (base, dir, side, len, wid, prof, part, uvf, ribs = 0.25, n = 7) => {
     const D = new V3(...dir).normalize(),
@@ -718,7 +743,7 @@ export function shrimpGeo(sp, kind, low = false) {
           0.034 - i * 0.003,
           (t) => pow(sin(PI * clamp(t * 0.8 + 0.1)), 0.6),
           (x, py) => [4, i * 0.8, clamp((yy - py) / L), s],
-          () => [0.9, ROW.organ],
+          (t) => [mix(0.35, 0.6, t), ROW.scale],
           0.3,
           6,
         );
@@ -934,24 +959,35 @@ function program(skin, seed) {
       gl_FragColor = vec4(sqrt(clamp(c.rgb, 0., 1.)), c.a); }`;
 }
 
-// aAnim: phase, walking, swimming, tail curl. aLook: layer of the skin texture, ripe ovary, youth (0 adult, 1 newborn), seed.
-// aFade: how pale, 0 to 1, and opacity.
-const MOVE = `{ float k = aPart.x, t = uTime, w = aAnim.y, sw = aAnim.z, ph = aAnim.x;
-  if (k > .5 && k < 1.5) { float a = t * 7.5 + aPart.y + ph;
-  transformed.x += aPart.z * (w * .045 * sin(a)) - sw * aPart.z * .06;
-  transformed.y += aPart.z * (w * .03 * max(0., cos(a)) + sw * .055); }
+// aAnim: phase, walking, swimming, tail curl. aGait: how far the cycle of the legs or the swimmerets is, 0 to 1, and the
+// ground that passes under the legs in one cycle: ahead, aside and by turning. aLook: layer of the skin texture, ripe
+// ovary, youth (0 adult, 1 newborn), seed. aFade: how pale, 0 to 1, and opacity.
+// The tail bends round from the fourth plate on: down for a curl above zero, up below it. `c` is the share of the way.
+const BEND = `void bend(inout vec3 p, float c, float curl){ float s = .5 * c, k = 1.6 * curl, a = k * s, h = p.y - .25;
+  bool flat_ = abs(a) < .01; float along = flat_ ? 1. : sin(a) / a, down = flat_ ? a * .5 : (1. - cos(a)) / a;
+  p.x += s - s * along - h * sin(a); p.y += h * (cos(a) - 1.) - s * down; }`;
+// A foot stands still on the ground for this share of a cycle, then swings ahead.
+export const STANCE = 0.66;
+const MOVE = `{ float k = aPart.x, t = uTime, w = aAnim.y, sw = aAnim.z, ph = aAnim.x, fold = smoothstep(.35, 1., sw);
+  if (k > .5 && k < 1.5) { float a = fract(aGait.x + aPart.y / 6.28318), on = a / ${STANCE}, off = (a - ${STANCE}) / ${(1 - STANCE).toFixed(2)};
+  float at = off < 0. ? .5 - on : smoothstep(0., 1., off) - .5;
+  vec2 foot = vec2(position.x, position.z) - vec2(.2, 0.), go = aGait.yz + aGait.w * vec2(foot.y, -foot.x);
+  transformed.xz += aPart.z * go * ${STANCE} * at * (1. - fold);
+  transformed.y += aPart.z * (.05 * w * sin(3.14159 * clamp(off, 0., 1.)) + fold * .085);
+  transformed.x -= fold * aPart.z * .07; transformed.z *= 1. - fold * aPart.z * .45; }
   else if (k > 1.5 && k < 2.5) { float r2 = aPart.z * aPart.z;
   transformed.y += r2 * .08 * sin(t * 1.6 + aPart.y + ph + aPart.w);
   transformed.z += r2 * .10 * sin(t * 1.1 + aPart.y * 2. + ph * 1.3); transformed.x -= sw * aPart.z * .14; }
-  else if (k > 2.5 && k < 3.5) { float a = t * 6.5 + aPart.y + ph;
-  transformed.x += aPart.z * .022 * sin(a) * (1. - sw);
-  transformed.y += aPart.z * (.024 * max(0., sin(a * 1.13)) + sw * .05); }
-  else if (k > 3.5 && k < 4.5) { transformed.x += aPart.z * (.007 + sw * .03) * sin(t * (4. + sw * 10.) - aPart.y * 1.3 + ph);
-  }
+  else if (k > 2.5 && k < 3.5) { float a = t * 6.5 + aPart.y + ph, busy = .35 + .65 * smoothstep(-.5, .3, sin(t * .5 + ph * 2.));
+  transformed.x += aPart.z * .022 * busy * sin(a) * (1. - fold);
+  transformed.y += aPart.z * (.024 * busy * max(0., sin(a * 1.13)) + fold * .05); }
+  else if (k > 3.5 && k < 4.5) { float beat = sin(6.28318 * aGait.x + aPart.y * 1.3), rest = 1. - smoothstep(0., .3, sw);
+  transformed.x += aPart.z * ((.012 + .034 * sw) * beat * (1. - rest) - .034 * rest + .003 * sin(t * 1.3 + aPart.y + ph));
+  transformed.y += aPart.z * (.024 * rest + .012 * sw * max(0., beat)); }
   else if (k > 4.5 && k < 5.5) { transformed.z += aPart.w * aPart.y * aPart.z * sw * .035; }
   else if (k > 6.5 && aLook.y < .5) transformed = vec3(.2, .27, 0.);
   float c = k < .5 ? aPart.z : k > 3.5 && k < 5.5 ? aThin - 1. : 0.;
-  transformed.y -= aAnim.w * .20 * c * c; transformed.x += aAnim.w * .06 * c * c; }`;
+  if (c > 0.) bend(transformed, c, aAnim.w); }`;
 export function shrimpMaterial(skins) {
   const m = aquatic(
     new THREE.MeshPhysicalMaterial({
@@ -968,7 +1004,7 @@ export function shrimpMaterial(skins) {
       trans: 0.05,
       caustic: 0.6,
       vertPars:
-        'attribute vec4 aPart, aAnim, aLook; attribute vec2 aFade; attribute float aThin; varying vec2 vSkin, vFade; varying vec4 vLook; varying float vThin, vEye, vFar; varying vec3 vObj;',
+        `attribute vec4 aPart, aAnim, aGait, aLook; attribute vec2 aFade; attribute float aThin; varying vec2 vSkin, vFade; varying vec4 vLook; varying float vThin, vEye, vFar; varying vec3 vObj; ${BEND}`,
       extraVert: `vSkin = uv; vLook = aLook; vFade = aFade; vThin = aThin; vEye = aPart.x > 5.5 && aPart.x < 6.5 ? 1. : 0.;
 vObj = position - aPart.yzw * vEye;
 // From 0 close up to 1 where the whole tank is in view: how many body lengths away the shrimp is.
@@ -1016,7 +1052,10 @@ vec4 sk = texture(uSkin, vec3(su, vLook.x), -1.5 * vFar); sk.rgb *= sk.rgb; sk.r
         float back = max(0., dot(normal, normalize((viewMatrix * vec4(0., 1., 0., 0.)).xyz)));
         vec3 lamp = reflectedLight.directDiffuse / max(diffuseColor.rgb, vec3(.03)) * mix(.3, 2.5, vFar) * back;
         outgoingLight += glassy * tint * lamp / (1. + lamp / mix(.1, .6, uDay));
-        #include <opaque_fragment>`,
+        #include <opaque_fragment>
+        // Some drivers now and then hand a pixel of a moving leg no number at all, which the glow would spread over the
+        // whole picture as a black flash.
+        if (!(gl_FragColor.r + gl_FragColor.g + gl_FragColor.b < 1e6)) discard;`,
       );
   };
   m.customProgramCacheKey = () => 'shrimp';
@@ -1028,9 +1067,9 @@ export function eggMaterial() {
     {
       trans: 0.25,
       caustic: 0.7,
-      vertPars: 'attribute vec4 aAnim; attribute float aBend;',
+      vertPars: `attribute vec4 aAnim; attribute float aBend; ${BEND}`,
       extraVert:
-        'transformed.y -= aAnim.w * .20 * aBend * aBend; transformed.x += .003 * sin(uTime * 4. + position.x * 40. + aAnim.x);',
+        'if (aBend > 0.) bend(transformed, aBend, aAnim.w); transformed.x += .003 * sin(uTime * 4. + position.x * 40. + aAnim.x);',
     },
   );
   m.customProgramCacheKey = () => 'eggs';

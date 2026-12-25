@@ -2,6 +2,7 @@
 // bubbles, drifting specks, food, and the filter's glass pipes.
 import * as THREE from 'three';
 import { Reflector } from 'three/addons/objects/Reflector.js';
+import { PIPE } from './ground.js';
 import { V3, TAU, aquatic, clamp, mix, rng, shared, tube } from './kit.js';
 const { sin, cos, PI, max, min, pow, floor } = Math;
 
@@ -221,7 +222,10 @@ export class Water {
       line.map((p) => new V3(...p)),
       () => 0.018,
       8,
+      null,
+      true,
     );
+    ground.addSolid(hose, PIPE);
     this.air.add(stone, new THREE.Mesh(hose, this.glassMaterial));
     this.source = new V3(x, y + 0.12, z);
     group.add(this.air, this.bubbles.points, this.specks.points, this.jet.points, this.food);
@@ -230,6 +234,7 @@ export class Water {
 
   // Lily pipe outlet and intake, hung over the left or right rim.
   buildPipes(fit, group) {
+    const { ground } = this;
     const { w, d, h, fill } = this.box;
     const pipes = new THREE.Group();
     const k = clamp(fit.size, 0.45, 1.3);
@@ -239,6 +244,11 @@ export class Water {
       const mesh = new THREE.Mesh(geometry, this.glassMaterial);
       mesh.renderOrder = 6;
       pipes.add(mesh);
+    };
+    // Shrimp keep off them.
+    const solid = (path, radius) => {
+      ground.addSolid(tube(path, () => radius, 9, null, true), PIPE);
+      add(tube(path, () => radius, 18));
     };
     const over = (z, down) => [
       [0.28, h - 0.9 * k, z],
@@ -254,7 +264,7 @@ export class Water {
       [-0.24, mouth + 0.12 * k, -0.35],
       [-0.4, mouth, -0.35],
     ]);
-    add(tube(outlet.map(at), () => 0.062 * k, 18));
+    solid(outlet.map(at), 0.062 * k);
     const lip = Array.from({ length: 14 }, (_, i) => {
       const t = i / 13;
       return new THREE.Vector2((0.06 + 0.19 * pow(t, 2.2)) * k, t * 0.42 * k);
@@ -268,7 +278,7 @@ export class Water {
       [-0.17, h - 0.6 * k, -0.95],
       [-0.17, foot, -0.95],
     ]);
-    add(tube(intake.map(at), () => 0.055 * k, 18));
+    solid(intake.map(at), 0.055 * k);
     group.add(pipes);
     return pipes;
   }
@@ -296,6 +306,11 @@ export class Water {
   // Food on the bottom that a shrimp can walk to.
   get resting() {
     return this.pellets.filter((q) => q.rest && q.life > 2).map((q) => q.p);
+  }
+
+  // Where fresh water comes in, while it does.
+  get pouring() {
+    return this.pour > 0 ? { x: this.away * this.box.w * 0.3, z: 0.1 * this.box.d } : null;
   }
 
   reset() {

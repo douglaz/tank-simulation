@@ -187,8 +187,36 @@ stone for each kind of tank. A save brings its species, drawn as that species'
 first line when this browser has no choice for it. A tank with much hardscape, as
 the Sulawesi tank, is drawn as a rocky lake bed without driftwood.
 
+### How shrimp move
+
+Shrimp move in real time at every clock speed. They spend most of the day on their feet: the front
+claws pick, the body shifts by a step or two or turns on the spot, and now and then the animal
+walks a few body lengths. Everything solid is ground to them: the bed, stones, wood on all sides,
+all four panes, and the underside of the water's surface. They walk from one to the next where they
+meet. They keep off the filter pipes and do not stand on leaves. The legs keep time with the ground they cover. About one in six is on the glass, few of them young.
+
+Swimming is the exception. The swimmerets beat, the legs fold, and the water slows every start,
+turn and stop; the animal comes down feet first on any surface. A tail flip backwards is rarer still:
+it needs a cause, such as a bump or fresh water poured in. Males swim more than females and berried
+females least, the young stay low, and stressed shrimp do less and do it slower. Food draws them on
+foot when it is near, and by a slow swim when it is not. The drawing decides all of this; the engine
+does not know where a shrimp is.
+
+| What | Drawn as | Taken from |
+|---|---|---|
+| Share of the day spent swimming | About 2 to 3%, males most, berried females least | 1.7% by day in *N. davidi*: males 2.6%, females 1.5%, berried 0.8% ([Nauplius 31, 2023](https://www.scielo.br/j/nau/a/PwFWjsCR64qPNSfGgYPK3xv/?lang=en)) |
+| Swimming | About 1 to 2 body lengths a second, body nearly level with the head a little up, swimmerets beating 3 to 6 times a second in a wave from back to front | Films of *Neocaridina* and [metachronal swimming](https://en.wikipedia.org/wiki/Metachronal_swimming) |
+| Walking | 0.2 to 0.8 body lengths a second, in stretches with pauses | Films of *Neocaridina* in planted tanks |
+| Tail flip | Up to 10 body lengths a second for under a tenth of a second, then a glide | First flip of *N. denticulata* at 0.3 m/s ([Zoological Science 25, 2008](https://doi.org/10.2108/zsj.25.355)), and of a caridean prawn in about 30 ms ([Daniel and Meyhöfer 1989](https://journals.biologists.com/jeb/article/143/1/245/5919/Size-Limits-in-Escape-Locomotion-of-Carridean)) |
+
+Kept without food, the shrimp of the *N. davidi* study also spent nine tenths of the day in shelter.
+The drawing keeps more of them in view.
+
+### Up close
+
 A close-up stands as far back as the species is long, so a 1.2 cm Harlequin and a
-6 cm Amano fill the picture alike. It looks down a little over the lawn or the bark. When stone
+6 cm Amano fill the picture alike. It looks down a little over the lawn or the bark, and along the
+glass or the wood at a shrimp that clings to it; one on the front pane shows its underside. When stone
 or a branch hides the shrimp, or a twig stays in front of it, the view glides round or higher to
 where less is in the way. Leaves and twigs between the lens and the watched shrimp are left out, softly
 towards the edge; those behind it and beside it stay.
@@ -401,7 +429,7 @@ It serves the bundle over loopback and drives it with real mouse, touch and key
 events at 1440×860, 1100×700, 915×412, 412×915, 360×780, 360×740 and 844×390.
 Each journey runs in its own browser: a single tank through every care action,
 save and chart; the player buttons at four sizes and care in real time; setup
-options, looks and the close-up on a phone; a comparison on a phone held
+options, looks and the close-up on a phone; a minute of shrimp on the move; a comparison on a phone held
 sideways; reduced motion; the keyboard alone; the note about stems in very soft
 water; and the faults listed under
 [Build and run locally](#build-and-run-locally). A tap fails when something

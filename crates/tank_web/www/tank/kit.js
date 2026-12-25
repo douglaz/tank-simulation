@@ -254,8 +254,8 @@ export function normalTex(size, h, strength, repeat) {
 }
 
 // --- geometry helpers ------------------------------------------------------
-// A tube along points with a radius function; keeps a stable frame.
-export function tube(pts, radius, radial = 8, bump = null) {
+// A tube along points with a radius function; keeps a stable frame. Its ends are open unless `closed`.
+export function tube(pts, radius, radial = 8, bump = null, closed = false) {
   const curve = new THREE.CatmullRomCurve3(pts, false, 'centripetal'),
     n = max(3, Math.round((curve.getLength() * 26) / max(0.4, radius(0) * 7))) | 0;
   const p = [],
@@ -280,6 +280,8 @@ export function tube(pts, radius, radial = 8, bump = null) {
       }
     }
   }
+  const end = n * (radial + 1);
+  for (let j = 2; closed && j < radial; j++) idx.push(0, j, j - 1, end, end + j - 1, end + j);
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3));
   g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
