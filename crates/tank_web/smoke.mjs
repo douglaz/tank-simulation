@@ -613,10 +613,10 @@ const journeys = {
     await page.drawn();
     await page.tap('Start');
     await page.tap('Pause');
-    const [wood, leaf, stayed] = await page.run(`
+    const [wood, leaf, stayed, mirrored] = await page.run(`
       const THREE = await import('three'), { shared } = await import('./tank/kit.js'), { Swap } = await import('./tank/swap.js');
       const { tank } = T, { renderer, camera, ground, eye, world } = tank, frame = tank.frame.bind(tank);
-      const s = tank.herd.all.find(({ stage }) => stage === 'female');
+      const [s] = tank.herd.all.filter(({ stage }) => stage === 'female').sort((a, b) => a.pos.y - b.pos.y);
       tank.frame = () => false;
       const run = (frames) => { for (let i = 0; i < frames; i++) frame(0.05); };
       tank.alive = true;
@@ -652,15 +652,28 @@ const journeys = {
       shared.uFlow.value = 0;
       const [wood, leaf] = [trunk.plain, tank.leafMaterials.crypt].map(left);
       // A twig comes in front: the view stays for a moment, and then goes round it.
-      const { way } = eye, now = camera.position.clone().sub(eye.p), stayed = [];
-      ground.crossed = (p, from) => Number(from.clone().sub(p).angleTo(now) < 0.3);
+      const { way } = eye, stayed = [];
+      let first;
+      ground.crossed = (p, from) => Number(from.clone().sub(p).angleTo((first ??= from.clone().sub(p))) < 0.3);
       for (const frames of [4, 20]) {
         run(frames);
         stayed.push(eye.way === way);
       }
-      return [wood, leaf, stayed];`);
+      // The water's surface is drawn from below only while the picture shows it.
+      const { water } = tank, { refresh } = water, mirrored = [];
+      let times;
+      water.refresh = function (...rest) { times++; refresh.apply(this, rest); };
+      for (const spot of [s, false]) {
+        tank.follow(spot);
+        run(60);
+        times = 0;
+        run(4);
+        mirrored.push(times > 0 === (!spot && !!water.mirror));
+      }
+      return [wood, leaf, stayed, mirrored];`);
     assert(wood < 0.1 && leaf < 0.1, `wood hides ${wood} and a leaf ${leaf} of the shrimp`);
     assert.deepEqual(stayed, [true, false], 'a twig in front');
+    assert.deepEqual(mirrored, [true, true], 'mirrored in the whole tank, not below it');
   },
 
   // Two tanks with different care, on a phone held sideways.

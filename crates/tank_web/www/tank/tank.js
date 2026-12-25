@@ -657,7 +657,12 @@ export class TankView {
       renderer.setRenderTarget(this.scrap);
       renderer.render(scene, this.blind);
     }
-    if (water.mirror && (all || !turn)) water.refresh.call(water.mirror, renderer, scene, this.camera);
+    // Nothing to mirror while the water's surface is out of the picture, as in most close-ups.
+    const { projectionMatrix, matrixWorldInverse } = this.camera;
+    const sight = new THREE.Frustum().setFromProjectionMatrix(projectionMatrix.clone().multiply(matrixWorldInverse));
+    const mirrors = !!water.mirror && sight.intersectsBox(new THREE.Box3().setFromObject(water.mirror));
+    if (mirrors && (all || !turn || !this.mirrors)) water.refresh.call(water.mirror, renderer, scene, this.camera);
+    this.mirrors = mirrors;
     const { uWatch, uAlong } = shared;
     for (const swap of levels)
       swap.view(this.camera.position, uWatch.value.w > 0 && uWatch.value, uAlong.value.length() * 2);
