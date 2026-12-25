@@ -53,6 +53,8 @@ struct Playback {
     /// Seconds past the tank's hour, while hours are still running and once they
     /// are done. They are the same when none are.
     into_s: [f64; 2],
+    /// The same for each side as last shown, where it stays when that side stops.
+    shown_s: [f64; 2],
 }
 
 impl Playback {
@@ -62,6 +64,7 @@ impl Playback {
             speed: SPEEDS[0].0,
             last_ms: None,
             into_s: [0.0; 2],
+            shown_s: [0.0; 2],
         }
     }
 
@@ -605,7 +608,7 @@ impl App {
                             side_of(comparison, side)?.name
                         ));
                         self.playback.playing = false;
-                        self.playback.hold();
+                        self.playback.into_s = [self.into_s(side); 2];
                         self.notice = None;
                         let Some(Session::Compare(comparison)) = self.session.take() else {
                             unreachable!()
@@ -633,15 +636,20 @@ impl App {
 
     /// Seconds since day 0, 00:00 on the clock of `side`, never earlier than before.
     pub fn clock(&self, side: usize) -> f64 {
-        let Some(session) = &self.session else {
-            return 0.0;
-        };
-        let into_s = match session {
+        let hour = |session: &Session| session.tank(side).hour() as f64;
+        self.session.as_ref().map_or(0.0, hour) * HOUR_S + self.into_s(side)
+    }
+
+    /// Seconds past the hour of `side`.
+    fn into_s(&self, side: usize) -> f64 {
+        match &self.session {
+            None => 0.0,
             // Its clock stopped with it.
-            Session::Compare(comparison) if comparison.sides()[side].stopped().is_some() => 0.0,
-            _ => self.playback.into_s[usize::from(!session.is_behind(side))],
-        };
-        session.tank(side).hour() as f64 * HOUR_S + into_s
+            Some(Session::Compare(comparison)) if comparison.sides()[side].stopped().is_some() => {
+                self.playback.shown_s[side]
+            }
+            Some(session) => self.playback.into_s[usize::from(!session.is_behind(side))],
+        }
     }
 
     /// No time passes until the next tick, such as while the tab is hidden.
@@ -652,6 +660,7 @@ impl App {
     /// Run the hours that are due, for as long as a frame allows. Returns
     /// whether the page has something new to show.
     pub fn tick(&mut self, now: impl Fn() -> f64) -> bool {
+        self.playback.shown_s = [0, 1].map(|side| self.into_s(side));
         let Some(session) = self.session.as_mut().filter(|_| !self.show_setup) else {
             return false;
         };
@@ -1097,6 +1106,33 @@ mod tests {
             }
             assert!(cut > 20, "{cut} batches were cut short");
         }
+    }
+
+    /// A comparison whose side A cannot run its first hour.
+    fn failing() -> App {
+        let mut app = started("medium_planted");
+        run(&mut app, json!({ "do": "compare" }));
+        let form = json!({ "kind": ActionKind::RemoveShrimp as usize, "value": "500" });
+        run(
+            &mut app,
+            json!({ "do": "rule", "side": 0, "form": form, "every": "1", "at": "7" }),
+        );
+        app
+    }
+
+    #[test]
+    fn a_side_that_stops_keeps_the_clock_it_showed() {
+        let mut app = failing();
+        speed(&mut app, 1);
+        for second in 0..=3_600 {
+            let before = app.clock(0);
+            tick(&mut app, f64::from(second) * 1_000.0);
+            assert!(app.clock(0) >= before, "{} after {before}", app.clock(0));
+        }
+        assert_ne!(view(&app, "")["sides"][0]["stopped"], Value::Null);
+        assert_eq!([0, 1].map(|side| app.clock(side)), [28_799.0, 28_800.0]);
+        run(&mut app, json!({ "do": "keep", "side": 0 }));
+        assert_eq!(app.clock(0), 28_799.0);
     }
 
     #[test]

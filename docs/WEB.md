@@ -116,7 +116,8 @@ the skip and keeps the hours already done.
 
 The engine runs whole hours, each when the clock has used it up. The minutes in
 between belong to the page: they carry on through a pause, a skip or another
-speed, and the clock never goes back. A hidden tab stops time, with no catching
+speed, and the clock never goes back. The clock of a comparison side that stops stays
+where it was. A hidden tab stops time, with no catching
 up, and a frame that takes longer than a second counts as one second.
 
 Each frame starts simulated hours within a 5 ms slice. An hour runs to
