@@ -20,6 +20,8 @@ const STAY = 30;
 const TOLL = 4;
 // Who walks stops where it is at least this share as good as the best that it saw on the way.
 const PICKY = 0.6;
+// It turns round where the next step is worth less than this share of the last one, as at the edge of a wiped pane.
+const CLIFF = 0.35;
 // Share of the pauses that end in a swim where there is nothing to graze. It falls to the usual share at half of what the
 // colony finds on average.
 const HUNGRY = 0.2;
@@ -183,6 +185,11 @@ export class Moves {
     return me.young ? 1 : 1 / (1 + (spot.what === GLASS ? 0.5 : 1) * this.herd.covered(spot, me.size));
   }
 
+  // Whether the food all but ends on the way from `at` to `next`.
+  poorer(me, next, at) {
+    return this.appeal(me, next) < CLIFF * this.appeal(me, at);
+  }
+
   // --- on their feet ----------------------------------------------------------
 
   // Walk ahead in thought from where `s` stands, until its body or the others leave no room.
@@ -193,6 +200,7 @@ export class Moves {
     while (at && far < length) {
       const next = this.stand(at.foot.clone().addScaledVector(at.dir, step), at.dir, s.size);
       if (!next || next.n.dot(at.n) < 0.2) break;
+      if (!s.fed && this.poorer(s, next, at)) break;
       if (!this.herd.free(next.p, s, GAP * 1.04, at.p)) break;
       at = next;
       far += step;
@@ -254,7 +262,7 @@ export class Moves {
       // Feet that would leap on to something else, or slide back, find no hold.
       const gone = next && side.copy(next.foot).sub(s.foot);
       const leap = next && (gone.length() > 2 * go.length() + 0.004 * s.size || gone.dot(go) < 0.2 * go.lengthSq());
-      const room = next && !leap && next.n.dot(s.n) > 0.1 && this.room(s, next.p);
+      const room = next && !leap && next.n.dot(s.n) > 0.1 && !(s.mode === 'graze' && this.poorer(s, next, s.over ?? s)) && this.room(s, next.p);
       if (!room) {
         for (const v of ['vf', 'vs', 'spin']) s[v] *= 0.7;
         s.act = null;
@@ -380,7 +388,7 @@ export class Moves {
     if (!s.penned) s.camp = s.foot.clone();
     const swimmers = herd.all.reduce((sum, o) => sum + (o.mode === 'swim' && !o.poured), 0);
     // From a leaf only where it is broad: around the stalks there is no room.
-    if (swimmers < max(1, herd.all.length / 20) && !(s.leaf?.t < 0.5)) {
+    if (swimmers < max(1, herd.all.length / 20) && !(s.leaf?.t < 0.5 && s.penned < 8)) {
       const usual = s.berried ? SWIMS.berried : SWIMS[s.stage];
       const found = herd.all.reduce((sum, o) => sum + o.found, 0) / herd.all.length;
       const urge = found ? mix(HUNGRY, usual, clamp((2 * s.found) / found)) : usual;
@@ -484,6 +492,13 @@ export class Moves {
     const { herd } = this;
     const { size, goal } = s;
     s.age += dt;
+    // The leaf that it swims to sways, and close by the same water carries the shrimp along.
+    const blade = goal.leaf && herd.blades.get(goal.leaf.key, size);
+    if (blade) {
+      const pose = herd.blades.pose(blade, goal.leaf, size);
+      s.pos.addScaledVector(side.subVectors(pose.p, goal.p), smooth(1, 0.3, goal.p.distanceTo(s.pos) / size));
+      Object.assign(goal, pose);
+    }
     // How far it still has to go, and for how long that has not become less.
     let left = 0;
     for (let i = 0; i <= s.path.length; i++) left += (s.path[i] ?? goal.p).distanceTo(s.path[i - 1] ?? s.pos) / size;

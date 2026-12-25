@@ -73,12 +73,11 @@ export class Blades {
   }
 
   // Whether a body has room there: some leaves lie against wood, or reach through a pane.
-  // The tail bends out of the way.
+  // The tail bends out of the way, as far as it can.
   fits({ p, dir, n, curl, room }, size) {
     return [-0.45, -0.2, 0, 0.2, 0.45].every((x) => {
-      if (x < -0.3 && abs(curl) > 0.1) return true;
       const at = p.clone().addScaledVector(dir, x * size).addScaledVector(n, 0.2 * size);
-      return this.ground.near(at.x, at.y, at.z) > room * size;
+      return this.ground.near(at.x, at.y, at.z) > (x < -0.3 ? room - 0.23 * abs(curl) : room) * size;
     });
   }
 
@@ -113,14 +112,15 @@ export class Blades {
     return best;
   }
 
-  // From the bed at the root of a leaf up to its blade.
+  // From the bed at the root of a leaf up to its blade, if there is room to turn that way.
   mount(s, key, r) {
     const blade = this.get(key, s.size);
     if (!blade) return;
     const t = (-RUNUP * s.size) / blade.len;
     const { dir, n } = this.pose(blade, { t, yaw: 0, roll: 0 }, s.size);
     const yaw = atan2(s.dir.dot(dir.clone().cross(n)), s.dir.dot(dir));
-    s.leaf = { key, t, yaw, roll: 0, to: { t: r.r(...BLADE), yaw: 0, roll: 0 } };
+    const leaf = { key, t, yaw, roll: 0, to: { t: r.r(...BLADE), yaw: 0, roll: 0 } };
+    if (this.fits(this.pose(blade, leaf, s.size), s.size)) s.leaf = leaf;
   }
 
   // Another place on the leaf, now and then its other side, or down the stalk to the bed, tail first.
@@ -129,7 +129,8 @@ export class Blades {
     const blade = this.get(key, s.size);
     const down = r() < 0.4 && roll < 1 && blade && this.climbs(blade, s.size);
     const goal = down ? -1 : r.r(...BLADE);
-    const over = !down && r() < 0.2 ? PI - roll : roll;
+    // Only the blade has an edge to walk round.
+    const over = t > BLADE[0] && !down && r() < 0.2 ? PI - roll : roll;
     s.leaf.to = { t: goal, yaw: !down && goal < t ? PI : 0, roll: over > 1 ? PI : 0 };
     s.act = null;
   }
@@ -145,6 +146,15 @@ export class Blades {
     return true;
   }
 
+  // Stand on the bed again. False when there is no hold.
+  leave(moves, s) {
+    const ground = moves.stand(s.foot, s.dir, s.size);
+    if (!ground) return false;
+    Object.assign(s, { leaf: null, what: ground.what, over: ground, loose: 1.5, vf: 0, vs: 0, spin: 0, stuck: 0, legs: 2, rest: 0 });
+    s.foot.copy(ground.foot);
+    return true;
+  }
+
   // One frame on a leaf that sways: turn, go along it or round its edge, and stay with it.
   step(moves, s, dt, food) {
     const { r } = moves;
@@ -156,31 +166,33 @@ export class Blades {
     const { to } = leaf;
     const next = { ...leaf };
     let speed = 0;
+    // Slower where the way bends, until the body has turned.
+    const pace = 0.35 * clamp(1.1 - 7 * (leaf.behind ?? 0), 0.15, 1);
     if (to) {
       const foot = -(RUNUP * s.size) / blade.len;
       const end = max(to.t, foot);
       const off = atan2(sin(to.yaw - leaf.yaw), cos(to.yaw - leaf.yaw));
       next.yaw += clamp(off, -1.2 * dt, 1.2 * dt);
       if (abs(off) < 0.3 && leaf.t > BLADE[0] - 0.05) next.roll = toward(leaf.roll, to.roll, 0.5 * dt);
-      if (abs(off) < 0.3 && next.roll === to.roll) next.t = toward(leaf.t, end, (0.35 * s.size * dt) / blade.len);
-      speed = 0.15 * min(1, abs(off)) + (next.t !== leaf.t ? 0.35 : 0) + (next.roll !== leaf.roll ? 0.2 : 0);
+      if (abs(off) < 0.3 && next.roll === to.roll) next.t = toward(leaf.t, end, (pace * s.size * dt) / blade.len);
+      speed = 0.15 * min(1, abs(off)) + (next.t !== leaf.t ? pace : 0) + (next.roll !== leaf.roll ? 0.2 : 0);
       if (next.t === end && next.roll === to.roll && abs(off) < 0.05) {
         leaf.to = null;
-        const ground = to.t < 0 && moves.stand(s.foot, s.dir, s.size);
-        if (ground) {
-          Object.assign(s, { leaf: null, what: ground.what, over: ground, loose: 1.5, vf: 0, vs: 0, spin: 0, legs: 2, rest: 0 });
-          s.foot.copy(ground.foot);
-          return;
-        }
+        if (to.t < 0 && this.leave(moves, s)) return;
         moves.graze(s);
       }
-    } else if (s.t < 0) return moves.decide(s, food);
+    } else {
+      // The leaf sways against something: it has had enough of this one.
+      if (s.penned < 8 && !this.fits({ ...this.pose(blade, leaf, s.size), room: 0.05 }, s.size)) [s.penned, s.t, s.camp] = [8, 0, s.foot.clone()];
+      if (s.t < 0) return moves.decide(s, food);
+    }
     let pose = this.pose(blade, next, s.size);
     if (speed && !(this.fits(pose, s.size) && moves.room(s, pose.p))) {
       speed = 0;
       pose = this.pose(blade, leaf, s.size);
       // Someone or something is in the way for long: it stays where it is.
       if ((s.stuck += dt) > 3) {
+        if (leaf.t <= 0 && this.leave(moves, s)) return;
         moves.graze(s);
         [leaf.to, s.stuck, s.t] = [null, 0, r.r(2, 8)];
       }
@@ -188,10 +200,10 @@ export class Blades {
     s.step = (s.step + (speed / STRIDE) * dt) % 1;
     s.walk += (smooth(0.01, 0.06, speed) - s.walk) * min(1, dt * 9);
     [to?.t < 0 ? -STRIDE : STRIDE, 0, 0].forEach((v, i) => (s.stride[i] += (v - s.stride[i]) * min(1, dt * 10)));
-    moves.turn(s, attitude(turned, pose.dir, pose.n), dt, 2);
+    leaf.behind = moves.turn(s, attitude(turned, pose.dir, pose.n), dt, 2);
     s.foot.copy(pose.foot);
     s.what = leaf.t < 0 ? BED : LEAF;
-    s.flex = toward(s.flex, pose.curl, dt);
+    s.flex = toward(s.flex, pose.curl, dt * 3);
     s.lift = 0;
     // It catches up softly with where the leaf has it.
     const wanted = pose.p.sub(s.pos).multiplyScalar(7).clampLength(0, 0.8 * s.size);

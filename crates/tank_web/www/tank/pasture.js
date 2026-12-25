@@ -20,7 +20,6 @@ export class Pasture {
   constructor(box) {
     this.box = box;
     this.size = [box.w, box.fill, box.d].map((x) => ceil(x / PATCH) + 1);
-    this.time = 0;
     this.rest();
     this.sow({ hard: 0, bed: 0, film: 0, leaves: 0, bare: 0 });
   }
@@ -35,6 +34,7 @@ export class Pasture {
 
   // Nothing is grazed yet.
   rest() {
+    this.time = 0;
     this.eaten = new Float32Array(this.size[0] * this.size[1] * this.size[2]);
     this.since = new Float32Array(this.eaten.length);
   }

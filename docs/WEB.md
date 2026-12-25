@@ -265,10 +265,11 @@ These numbers are choices, not measurements; they are named at the top of `www/t
 | Power by which worth counts | 2 |
 | Swim that halves the draw of a place | 7.5 body lengths |
 | A grazed patch | 40% as good; most of that is made up in 4 minutes |
+| A step that a shrimp on foot does not take, as on to the front pane, which the keeper wipes | To under 35% of the worth it stands on |
 
-With 60 shrimp in the Medium planted tank after three months, about one in six is on the glass and as many on leaves.
-On green panes it is one in three, and one in a hundred, passing by, where nothing grows. Under a still, old
-surface it is one in six.
+With 60 shrimp in the Medium planted tank after three months, about one in five is on the glass and one in seven on
+leaves. On green panes it is two in five, and hardly ever one where nothing grows. Under a still, old surface it is
+one in five.
 
 When days pass or the side of a comparison changes, shrimp set out from where they are. A tank that opens or
 loads starts with everyone where its food would have them.
