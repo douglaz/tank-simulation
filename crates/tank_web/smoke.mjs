@@ -700,14 +700,16 @@ const journeys = {
       // The same walk in every run: leaves sway by these, and food changes by the hour.
       [shared.uTime.value, shared.uFlow.value] = [0, 1];
       const over = (grams) => Array(5).fill(grams);
-      const food = { ...T.view.scene.food, hard: over(0.23), leaves: 0.58, bed: 0.14, film: 0 };
+      // The front pane is all but wiped, the others are not.
+      const food = { ...T.view.scene.food, hard: over(0.23).with(0, 0.023), leaves: 0.58, bed: 0.14, film: 0 };
       herd.clear();
       herd.r = rng(5);
       herd.moves.calm = 30;
       const shrimp = { adults: 40, females: 20, sub_adults: 5, juveniles: 15, berried: 5 };
       herd.sync({ ...T.view.scene, shrimp, dead: [], food }, true);
-      const seen = { speed: 0, jolt: 0, turn: 0, dart: 0, deep: 0, off: 0, swims: 0, glass: 0, wood: 0, onWood: 0, lit: 0, offers: 0, offered: 0, bark: 0, sway: 0, up: 0, down: 0, walk: 0, squeezed: 0, landed: 0 };
+      const seen = { speed: 0, jolt: 0, turn: 0, dart: 0, deep: 0, off: 0, swims: 0, glass: 0, front: 0, wood: 0, onWood: 0, lit: 0, offers: 0, offered: 0, bark: 0, sway: 0, up: 0, down: 0, walk: 0, squeezed: 0, landed: 0 };
       const most = (what, value) => (seen[what] = Math.max(seen[what], value));
+      const before = ({ mode, what, n }) => mode !== 'swim' && what === GLASS && n.z < -0.75;
       for (let i = 0; i < 3600; i++) {
         shared.uTime.value += 1 / 60;
         herd.move(1 / 60, []);
@@ -764,6 +766,7 @@ const journeys = {
         herd.all.forEach((o, k) => o.mode === 'walk' && stood[k] !== !!o.leaf && seen[o.leaf ? 'up' : 'down']++);
         if (i === 600) at.copy(s.pos);
         seen.out ||= i > 600 && s.pos.distanceTo(at) > s.size;
+        most('front', herd.all.filter(before).length);
         for (const { mode, what, n } of herd.all) if (mode !== 'swim' && what === WOOD) [seen.onWood, seen.lit] = [seen.onWood + 1, seen.lit + (n.y > 0)];
       }
       // Every walk that starts on a leaf's stalk comes to an end.
@@ -820,7 +823,7 @@ const journeys = {
     assert(seen.speed < 4 && seen.jolt < 90 && seen.turn < 6 && seen.dart < 12, `a jump: ${said}`);
     assert(seen.swims > 0.002 && seen.swims < 0.06, `too much or too little in the water: ${said}`);
     assert(seen.glass > 0.1 && seen.glass < 0.22 && seen.wood > 0.1, `not spread over the tank: ${said}`);
-    assert(seen.lit > 0.55 * seen.onWood && seen.offers === 300 && seen.offered > 0.72, `not where the light leaves food: ${said}`);
+    assert(seen.front <= 3 && seen.lit > 0.55 * seen.onWood && seen.offers === 300 && seen.offered > 0.72, `not where the light and the keeper's cloth leave food: ${said}`);
     assert(seen.held && seen.out && seen.walk < 100, `moved in a pause, or stuck for good: ${said}`);
     assert(seen.up && seen.down && seen.landed && !seen.squeezed && seen.sway < 0.1, `not on leaves, or not with them: ${said}`);
     assert(seen.deep < 0.02 && seen.off < 0.12, `in or off something solid: ${said}`);
