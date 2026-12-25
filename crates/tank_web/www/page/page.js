@@ -14,16 +14,17 @@ const TEXT_MS = 120;
 const NOTICE_MS = 4500;
 const MESSAGE_MS = 6000;
 // Hours pass too fast to follow day and night from this speed on.
-const STEADY_HOURS = 24;
+const [HOUR, DAY] = [3600, 86400];
 // Up to this width the sheet covers the controls or rises from the bottom.
 const NARROW = 980;
 
-const icon = (paths) => `<svg viewBox="0 0 24 24" aria-hidden="true">${paths}</svg>`;
-const ICONS = {
-  play: '<path d="M7 4l13 8-13 8z"/>',
-  pause: '<path d="M6 4h4v16H6zM14 4h4v16h-4z"/>',
-  menu: '<path d="M5 7h14M5 12h14M5 17h14"/>',
-};
+const icon = (paths, width = 24) => `<svg viewBox="0 0 ${width} 24" aria-hidden="true">${paths}</svg>`;
+const MENU = icon('<path d="M5 7h14M5 12h14M5 17h14"/>');
+// The signs of cassette and music players.
+const PAUSE = icon('<path d="M2 4h5v16H2zM11 4h5v16h-5z"/>', 18);
+const SKIP = icon('<path d="M2 4l12 8-12 8zM16 4h3v16h-3z"/>', 21);
+const forward = (n) =>
+  icon(Array.from({ length: n }, (_, i) => `<path d="M${2 + i * 11} 4l11 8-11 8z"/>`).join(''), 4 + n * 11);
 const DOCK = [
   [
     'Feed',
@@ -75,6 +76,8 @@ export function start(Bridge, drawing, report) {
 
   // --- commands -------------------------------------------------------------
 
+  // The tank just started, so its lamp comes on instead of being on.
+  let dawn = false;
   const NEW_TANK = ['start', 'shrimp', 'fit', 'scenario', 'pick', 'seed', 'new_tank', 'back', 'compare', 'keep'];
 
   // Send a command. Returns what it told the user, if anything.
@@ -82,6 +85,7 @@ export function start(Bridge, drawing, report) {
     const stage = view?.stage;
     bridge.run(JSON.stringify({ do: 'dismiss' }));
     bridge.run(JSON.stringify(command));
+    dawn = command.do === 'start';
     refresh(true, NEW_TANK.includes(command.do));
     if (view.stage !== stage) entered(stage);
     return view.message ?? { ok: true };
@@ -195,20 +199,48 @@ export function start(Bridge, drawing, report) {
   motion.addEventListener('change', () => setReduced(motion.matches));
   document.body.classList.toggle('still', reduced);
 
-  $('play').addEventListener('click', () => act({ do: view.playing || view.stepping ? 'pause' : 'play' }));
-  catalog.speeds.forEach(({ hours, label }) =>
-    $('speed').append(button(label, () => act({ do: 'speed', hours }), { value: hours })),
-  );
-  catalog.steps.forEach(({ hours, label }) =>
-    $('steps').append(button(label, () => act({ do: 'step', hours }), { class: 'soft' })),
-  );
+  // The hint about speed stays until this browser's first press of a speed button.
+  const HINT = 'tank-speed-known';
+  let hinting = true;
+  try {
+    hinting = !localStorage.getItem(HINT);
+  } catch {
+    /* Without storage it comes back after a reload. */
+  }
+  $('hint').innerHTML = `Time runs as in life. To speed it up, press <b>${forward(2)} ${catalog.speeds[1].label}</b>.`;
+  function speed(rate) {
+    if (hinting) {
+      hinting = false;
+      try {
+        localStorage.setItem(HINT, 'yes');
+      } catch {
+        /* As above. */
+      }
+    }
+    act({ do: 'speed', rate });
+  }
+
+  // A sign with its caption below.
+  const player = (box, sign, { label, name }, onclick, props) => {
+    const el = button('', onclick, { title: name, 'aria-label': name, ...props });
+    el.innerHTML = sign;
+    el.append(h('span', {}, label));
+    $(box).append(el);
+  };
+  player('run', PAUSE, { label: 'Pause', name: 'Pause' }, () => act({ do: 'pause' }), { id: 'pause' });
+  catalog.speeds.forEach((item, index) => {
+    const { rate } = item;
+    const props = index ? {} : { id: 'play' };
+    player('run', forward(index + 1), item, () => speed(rate), { value: rate, ...props });
+  });
+  for (const item of catalog.steps) player('steps', SKIP, item, () => act({ do: 'step', hours: item.hours }));
   DOCK.forEach(([name, paths], index) => {
     const el = button('', () => (index < 5 ? quick(index) : open ? close() : show(lastTab)));
     el.innerHTML = icon(paths);
     el.append(h('span', {}, name));
     $('dock').append(el);
   });
-  $('menu-top').innerHTML = icon(ICONS.menu);
+  $('menu-top').innerHTML = MENU;
   for (const el of document.querySelectorAll('[data-open]'))
     el.addEventListener('click', () => (open === el.dataset.open ? close() : show(el.dataset.open)));
   $('contrast').addEventListener('click', () =>
@@ -273,12 +305,21 @@ export function start(Bridge, drawing, report) {
       if (open) close();
       else follow(false);
     }
+    // Space on the player button in force has nothing else to do.
     const free =
-      event.target === document.body || event.target === $('tank') || event.target === $('sheet-title');
-    if (event.key === ' ' && free && view.stage !== 'setup') {
-      event.preventDefault();
-      $('play').click();
-    }
+      [document.body, $('tank'), $('sheet-title')].includes(event.target) ||
+      event.target.matches('#run [aria-pressed=true]');
+    if (event.key !== ' ' || !free || view.stage === 'setup') return;
+    event.preventDefault();
+    if (event.repeat) return;
+    spaced = true;
+    act({ do: view.running ? 'pause' : 'play' });
+  });
+  // Some browsers press the focused button when Space comes up.
+  let spaced = false;
+  addEventListener('keyup', (event) => {
+    if (event.key === ' ' && spaced) event.preventDefault();
+    spaced = false;
   });
 
   // --- drawing the page from the engine's view ------------------------------
@@ -315,22 +356,36 @@ export function start(Bridge, drawing, report) {
     wake();
   }
 
-  function drawControls() {
-    const { sides, scene, playing, stepping, stage, speed } = view;
-    const paired = stage === 'compare';
-    const now = sides[side];
-    write($('date'), `Day ${view.day}`);
-    write($('time'), `${String(view.hour).padStart(2, '0')}:00`);
-    document.title = `${view.clock} · Tank Simulation`;
+  // The clock runs on between the engine's hours, which `view` follows.
+  let clockAt = 0;
+  function drawClock() {
+    clockAt = performance.now();
+    const at = bridge.clock(side);
+    const two = (n) => String(Math.floor(n)).padStart(2, '0');
+    const [day, hour] = [`Day ${Math.floor(at / DAY)}`, two((at % DAY) / HOUR)];
+    const time = `${hour}:${two((at % HOUR) / 60)}`;
+    write($('date'), day);
+    write($('time').firstChild, time);
+    write($('time').lastChild, view.speed < 60 ? `:${two(at % 60)}` : '');
+    // A tab's name need not count minutes that nobody can read.
+    const title = `${day} · ${view.playing && view.speed >= HOUR ? `${hour}:00` : time} · Tank Simulation`;
+    if (document.title !== title) document.title = title;
     const [lit, hand] = $('day').children;
     reveal(lit, view.lit);
     if (view.lit) {
       lit.style.left = `${(view.lit[0] / 24) * 100}%`;
       lit.style.right = `${100 - (view.lit[1] / 24) * 100}%`;
     }
-    hand.style.left = `${(view.hour / 24) * 100}%`;
+    hand.style.left = `${(((at % DAY) / DAY) * 100).toFixed(2)}%`;
     const light = view.lit ? `Light from ${view.lit[0]}:00 to ${view.lit[1]}:00` : 'Light off all day';
-    mark($('day'), { role: 'img', 'aria-label': `${light}, now ${view.hour}:00` });
+    mark($('day'), { role: 'img', 'aria-label': `${light}, now ${time}` });
+  }
+
+  function drawControls() {
+    const { sides, scene, playing, stepping, stage, speed } = view;
+    const paired = stage === 'compare';
+    const now = sides[side];
+    drawClock();
     const [title, detail] = now.stopped ? [`Stopped at ${now.hour}.`, now.stopped] : [now.title, now.detail];
     write($('say').firstElementChild, title);
     write($('say').lastElementChild, detail);
@@ -343,13 +398,16 @@ export function start(Bridge, drawing, report) {
     if (paired) drawPair(sides);
     else drawVitals(now.vitals);
 
-    if ($('play').dataset.icon !== String(view.running)) {
-      $('play').dataset.icon = view.running;
-      $('play').innerHTML = icon(view.running ? ICONS.pause : ICONS.play);
-    }
-    const doing = stepping ? `Stop. ${view.status}` : playing ? 'Pause' : 'Play';
-    mark($('play'), { 'aria-label': doing, title: doing });
-    for (const el of $('speed').children) pressed(el, Number(el.value) === speed);
+    // While hours are skipped, Pause stops them.
+    const doing = stepping ? `Stop. ${view.status}` : 'Pause';
+    mark($('pause'), { 'aria-label': doing, title: doing });
+    write($('pause').lastChild, stepping ? 'Stop' : 'Pause');
+    for (const el of $('run').children)
+      pressed(el, el.id === 'pause' ? !view.running : playing && Number(el.value) === speed);
+    // It is true only while time runs.
+    const hint = hinting && playing;
+    reveal($('hint'), hint);
+    mark($('run'), { 'aria-describedby': hint ? 'hint' : null });
     reveal($('steps'), !playing);
     for (const el of $('steps').children) el.disabled = stepping;
 
@@ -481,12 +539,13 @@ export function start(Bridge, drawing, report) {
     } else write($('alarm'), message.text);
   }
 
-  // The last tap and what it did, or while paused what waits for the next hour.
+  // The last tap and what it did, or when the readings follow the care given so far.
   function toast() {
-    const { notice, queued = [], running } = view;
+    const { notice, queued = [], running, speed } = view;
     const recent = notice && performance.now() < noticeUntil;
     const list = queued.length > 3 ? `${queued.length} actions` : queued.join(', ');
-    const waiting = !running && queued.length ? `Next hour: ${list}` : '';
+    const slow = !running || speed < HOUR;
+    const waiting = slow && queued.length ? `Readings follow at ${view.follow}: ${list}` : '';
     const text = recent ? notice.text : waiting;
     reveal($('toast'), text && view.stage !== 'setup');
     if (!text) return;
@@ -514,13 +573,14 @@ export function start(Bridge, drawing, report) {
     const key = `${session}:${stage === 'compare' ? side : 0}`;
     const stopped = stage === 'compare' && view.sides[side].stopped !== null;
     const alive = !reduced && (stage === 'setup' || (running && !stopped));
-    const steady = playing && !stopped && speed >= STEADY_HOURS;
+    const steady = playing && !stopped && speed >= DAY;
     // Hours that pass in a step, or faster than a day a second, leave no time to watch food sink.
     const sinking = playing && !steady;
     const now = JSON.stringify([key, alive, steady, sinking, reduced, look.line.id, look.stone, scene]);
     if (now === drawnKey) return;
     drawnKey = now;
-    tank.show(scene, { key, alive, steady, sinking, reduced, look });
+    tank.show(scene, { key, alive, steady, sinking, reduced, look, dawn });
+    dawn = false;
     drawFollowed();
   }
 
@@ -621,11 +681,13 @@ export function start(Bridge, drawing, report) {
     const beside = cover && cover.left > 0;
     const [top, bottom] = [edge('top'), view.stage === 'setup' ? null : edge('run')];
     const narrow = w <= NARROW;
+    // The player above the dock covers more than one row does.
+    const stacked = bottom && edge('dock').top >= bottom.bottom;
     const insets = {
       top: narrow && top && hgt > 520 ? Math.min(top.bottom, hgt * 0.3) : 20,
       right: beside ? w - cover.left : 0,
       bottom:
-        cover && !beside ? hgt - cover.top : bottom ? (narrow ? Math.max(0, hgt - bottom.top) : 62) : 20,
+        cover && !beside ? hgt - cover.top : bottom ? (narrow || stacked ? Math.max(0, hgt - bottom.top) : 62) : 20,
     };
     const ratio = Math.min(devicePixelRatio || 1, narrow ? 1.75 : 2);
     const now = JSON.stringify([w, hgt, insets, ratio]);
@@ -650,6 +712,7 @@ export function start(Bridge, drawing, report) {
     requestAnimationFrame(frame);
   }
   document.addEventListener('visibilitychange', () => {
+    bridge.rest();
     before = 0;
     wake();
   });
@@ -664,6 +727,7 @@ export function start(Bridge, drawing, report) {
     const readable = performance.now() - textAt >= TEXT_MS;
     if (changed) refresh(readable || !view.running);
     else if (textDue && readable) refresh();
+    else if (view.running && performance.now() - clockAt >= TEXT_MS) drawClock();
     const moving = tank?.frame(dt);
     if (tank && !tank.fresh) $('tank').classList.add('on');
     drawFollowed();

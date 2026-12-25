@@ -13,6 +13,9 @@ const WORLD = `varying vec3 w; varying vec2 v; void main(){ v = position.xy;
   w = (modelMatrix * vec4(position, 1.)).xyz; gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.); }`;
 
 const PELLETS = 40;
+const MEAL = 12;
+// Seconds that a water change pours before it ebbs away. In real time its hours are too long to pour through.
+const POUR_S = 30;
 
 // Round sprites with a size and an opacity each.
 class Specks {
@@ -280,7 +283,9 @@ export class Water {
     const { r } = this;
     const { w, d, fill } = this.box;
     const x = r.r(-0.18, 0.3) * w;
-    for (let i = 0; i < 12 && this.pellets.length < PELLETS; i++) {
+    // The oldest food makes room.
+    this.pellets.splice(0, this.pellets.length + MEAL - PELLETS);
+    for (let i = 0; i < MEAL; i++) {
       const p = new V3(x + r.r(-0.09, 0.09) * w, fill - r() * 0.35, r.r(0.12, 0.4) * d);
       p.x = clamp(p.x, 0.2 - w / 2, w / 2 - 0.2);
       if (atOnce) p.y = this.ground.floor(p.x, p.z) + 0.018;
@@ -295,7 +300,7 @@ export class Water {
 
   reset() {
     this.pellets = [];
-    this.pour = this.drift = this.jetTime = 0;
+    this.pour = this.poured = this.drift = this.jetTime = 0;
     this.jetLast = undefined;
     for (const b of this.rising) b.on = false;
   }
@@ -304,7 +309,8 @@ export class Water {
     const { r, box } = this;
     const { w, d, fill } = box;
     const t = shared.uTime.value;
-    this.pour = waterChanged;
+    this.poured += dt;
+    this.pour = waterChanged * this.ebb;
     if (fed <= 0) this.pellets = [];
     for (const f of this.pellets) {
       f.life += dt;
@@ -340,7 +346,7 @@ export class Water {
           [b.size, b.speed, b.down] = [r.r(0.012, 0.04), r.r(0.5, 0.9), r.r(1.6, 3)];
         }
       }
-      if (b.pour && !waterChanged) {
+      if (b.pour && !this.pour) {
         b.on = false;
         return this.bubbles.set(i, 0, 0, 0, 0, 0);
       }
@@ -398,10 +404,14 @@ export class Water {
     this.jet.flush();
   }
 
+  get ebb() {
+    return clamp((POUR_S - this.poured) / 4);
+  }
+
   // A picture that does not move: food has landed and the air and water columns stand.
   still({ air, flow, murk, fed, waterChanged }) {
     const { r } = this;
-    this.pour = waterChanged;
+    this.pour = waterChanged * this.ebb;
     if (fed > 0 && !this.pellets.length) this.feed();
     if (fed <= 0) this.pellets = [];
     for (const f of this.pellets) {
@@ -411,7 +421,7 @@ export class Water {
     this.poseFood();
     const height = this.box.fill - this.source.y;
     const airCount = Math.ceil(air * 70);
-    const waterCount = Math.ceil(waterChanged * 24);
+    const waterCount = Math.ceil(this.pour * 24);
     this.rising.forEach((b, i) => {
       b.on = false;
       if (i >= airCount) {

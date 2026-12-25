@@ -2,7 +2,11 @@
 
 use serde_json::{json, Value};
 use tank_core::{
-    systems::shrimp::water_mismatch, EventSeverity, SimEvent, TankSnapshot, TankState,
+    systems::{
+        chemistry::{co2_sat_mg_c_per_l, tracked_molecular_co2_mg_c},
+        shrimp::water_mismatch,
+    },
+    EventSeverity, SimEvent, TankSnapshot, TankState,
 };
 
 use crate::{
@@ -504,11 +508,11 @@ const AFTER_DARK: &str = "Plants raised the pH by day.";
 const COMES_BACK: &str = "It was in range before the light last came on. No action is needed.";
 const HARMLESS: &str =
     "This is normal under light and does these shrimp no harm. No action is needed.";
-/// For shrimp on which the model gives pH no effect, when the KH alone holds it high.
+/// For shrimp on which the model gives pH no effect, while the water holds at least the CO₂
+/// that room air gives it: in balance with the air, KH alone would hold the pH this high.
 const HELD_BY_KH: [&str; 2] = [
-    "pH is above the usual range.",
-    "Plants raise it under light, and the KH of this water holds it up. \
-     These shrimp bear it. No action is needed.",
+    "A high pH is normal here.",
+    "The KH of this water holds it up. These shrimp bear it. No action is needed.",
 ];
 
 /// The water readings to check. When pH is the only one, it is high and that is
@@ -526,14 +530,19 @@ fn outside(tank: &Tank, scene: &Scene) -> (Vec<&'static str>, Option<[&'static s
         })
         .map(|row| row.label)
         .collect();
+    // As the readings knew it, and not as a tap has just set it.
+    let lamp = tank.equipment();
     let [low, top] = ph(state, view).good;
-    let raised = outside == [PH.label]
-        && !scene.stress.contains(&Stress::Water)
-        && view.ph > top
-        && scene.has_day
+    let high = outside == [PH.label] && !scene.stress.contains(&Stress::Water) && view.ph > top;
+    let raised = high
+        && lamp.light_on()
         && scene.plants.iter().map(|plant| plant.size).sum::<f32>() >= PLANTED;
     let mismatch = |ph, kh_d| water_mismatch(ph, kh_d, &state.shrimp_params);
     let no_limit = mismatch(view.ph, view.kh_d) == 0.0;
+    let co2 = tracked_molecular_co2_mg_c(state) / state.water_volume_l();
+    if high && no_limit && co2 >= co2_sat_mg_c_per_l(view.water_temp_c) {
+        return (Vec::new(), Some(HELD_BY_KH));
+    }
     let comes_back = || {
         let day = tank.last_day();
         let mut nights_end = day.iter().zip(day.iter().skip(1)).rev();
@@ -547,19 +556,22 @@ fn outside(tank: &Tank, scene: &Scene) -> (Vec<&'static str>, Option<[&'static s
     if !raised || !(no_limit || comes_back()) {
         return (outside, None);
     }
-    let said = match (scene.lights_on, no_limit) {
-        (true, true) => [BY_DAY, HARMLESS],
-        (true, false) => [BY_DAY, COMES_BACK],
-        (false, true) => HELD_BY_KH,
-        (false, false) => [AFTER_DARK, COMES_BACK],
-    };
+    let said = [
+        if lamp.lit_at(view.hour) {
+            BY_DAY
+        } else {
+            AFTER_DARK
+        },
+        if no_limit { HARMLESS } else { COMES_BACK },
+    ];
     (Vec::new(), Some(said))
 }
 
 /// The state of the tank in a few words, then what stands out.
 pub(crate) fn headline(tank: &Tank, scene: &Scene) -> [String; 2] {
     let view = tank.snapshot();
-    let living = view.total_shrimp_count;
+    // As drawn, with any that were just added.
+    let living = scene.shrimp.drawn() + scene.shrimp.hidden;
     let list = |names: Vec<&str>| match names.as_slice() {
         [] => String::new(),
         [one] => (*one).to_owned(),
@@ -824,6 +836,7 @@ mod tests {
         let mut options = tank_scenarios::startup_defaults_for_scenario("medium_planted").unwrap();
         options.initial_adult_shrimp_count = Some(30);
         let colony = Tank::start("medium_planted", SimSeed(7), options).unwrap();
+        let few = std::mem::replace(&mut scene.shrimp, Scene::new(&colony).shrimp);
         assert_eq!(
             headline(&colony, &scene),
             [
@@ -831,6 +844,7 @@ mod tests {
                 "2 shrimp died in the last two days.".into()
             ]
         );
+        scene.shrimp = few;
         scene.stress = vec![Stress::Ammonia, Stress::LowOxygen];
         assert_eq!(
             headline(&tank, &scene),
@@ -853,8 +867,18 @@ mod tests {
         assert!(detail.contains("No action is needed."), "{detail}");
         let plants = std::mem::take(&mut scene.plants);
         assert_eq!(headline(&tank, &scene)[0], "Check water readings.");
-        (scene.plants, scene.has_day) = (plants, false);
-        assert_eq!(headline(&tank, &scene)[0], "Check water readings.");
+        scene.plants = plants;
+        // A tap on the lamp changes the picture at once, and this line with the readings.
+        let off = PlayerAction::ChangePhotoperiod { hours: 0.0 };
+        scene = Scene::with_care(&tank, std::slice::from_ref(&off));
+        assert!(!scene.lights_on);
+        assert_eq!(headline(&tank, &scene)[0], "Plants are raising the pH.");
+        tank.queue(off).unwrap();
+        tank.step_hour().unwrap();
+        assert_eq!(
+            headline(&tank, &Scene::new(&tank))[0],
+            "Check water readings."
+        );
     }
 
     /// Every headline of the first four days, with whether the lamp was on.
@@ -910,6 +934,33 @@ mod tests {
             assert!(said(true, "Plants are raising the pH."), "{species}");
             assert!(!said(false, "Plants are raising the pH."), "{species}");
             assert!(!said(false, "Check water readings."), "{species}");
+        }
+    }
+
+    #[test]
+    fn a_new_tank_opens_without_a_needless_water_warning() {
+        let opened = |scenario: &str, species: Option<&str>| {
+            let mut options = tank_scenarios::startup_defaults_for_scenario(scenario).unwrap();
+            if species.is_some() {
+                options.shrimp_profile_id = species.map(Into::into);
+            }
+            let tank = Tank::open(scenario, SimSeed(42), options).unwrap();
+            headline(&tank, &Scene::new(&tank))
+        };
+        assert_eq!(opened("medium_planted", None)[0], HELD_BY_KH[0]);
+        // Soft water and a hot room are worth a warning.
+        for (scenario, reading) in [("nano_cycle", "GH"), ("warm_room", "Temperature")] {
+            let [title, detail] = opened(scenario, None);
+            assert_eq!(title, "Check water readings.");
+            assert!(detail.contains(reading), "{detail}");
+        }
+        for id in tank_data::shrimp_ids() {
+            let home = tank_scenarios::startup_tank_for_shrimp(id)
+                .unwrap()
+                .unwrap();
+            let said = opened(home, Some(id));
+            let calm = [HELD_BY_KH[0], "Water readings in range."];
+            assert!(calm.contains(&said[0].as_str()), "{id} in {home}: {said:?}");
         }
     }
 

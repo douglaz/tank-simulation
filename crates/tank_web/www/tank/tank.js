@@ -179,8 +179,9 @@ export class TankView {
   // tank appears at once instead of growing out of this one. `alive` lets things
   // move; `steady` holds daylight while hours pass too fast to follow; `sinking`
   // lets food fall instead of landing at once; `reduced` moves the view without gliding.
-  // `look` is the colour line and the stone, kept when it is left out.
-  show(scene, { key, alive, steady, sinking = false, reduced = false, look = this.look }) {
+  // `look` is the colour line and the stone, kept when it is left out. With `dawn` the
+  // lamp of a tank that just started comes on.
+  show(scene, { key, alive, steady, sinking = false, reduced = false, look = this.look, dawn = false }) {
     const size = [
       scene.size_cm,
       scene.fill_cm,
@@ -214,10 +215,14 @@ export class TankView {
     const still = !alive || other;
     this.herd.sync(scene, still);
     if (this.eye.on && !this.herd.all.includes(this.eye.on)) this.follow(false);
-    if (!still && before) {
-      if (scene.fed > before.fed) this.water.feed(!sinking);
+    if (!other && before) {
+      // More of the same care counts too, while the last still shows in full.
+      const [fed, changed] = scene.waiting.map((n, i) => n > before.waiting[i]);
+      if (fed || scene.fed > before.fed) this.water.feed(still || !sinking);
+      if (changed || scene.water_changed > before.water_changed) this.water.poured = 0;
     }
     if (still) this.rest();
+    if (dawn && alive && !reduced) [this.now.day, this.dawn] = [0, true];
     this.changed = true;
   }
 
@@ -510,7 +515,9 @@ export class TankView {
     dt = min(dt, 0.05);
     const { now, view, aim, eye } = this;
     if (this.growing) {
-      while (performance.now() - work < GROW_MS)
+      // A slow renderer gives a tenth of its frame, so that growth ends in as little time.
+      const most = max(GROW_MS, glide * 100);
+      while (performance.now() - work < most)
         if (this.growing.next().done) {
           this.growing = null;
           // The scene may have moved on meanwhile.
@@ -531,7 +538,8 @@ export class TankView {
     };
     const goal = this.targets();
     if (this.fresh || !this.alive) Object.assign(now, goal);
-    for (const name in goal) toward(now, goal, name, name === 'day' ? 4 : 2.2, 0.002);
+    if (now.day >= goal.day) this.dawn = false;
+    for (const name in goal) toward(now, goal, name, name !== 'day' ? 2.2 : this.dawn ? 1.3 : 4, 0.002);
     for (const name in aim) toward(view, aim, name, 7, 0.0005);
     toward(view, { near: eye.on ? 1 : 0 }, 'near', 2.6, 0.002);
     if (this.alive) shared.uTime.value += dt;

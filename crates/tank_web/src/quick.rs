@@ -8,6 +8,8 @@ const WATER_PERCENT: f64 = 25.0;
 const DEFAULT_PHOTOPERIOD_H: f64 = 8.0;
 const DEFAULT_LIGHT: f64 = 0.70;
 const DEFAULT_AIR: f64 = 0.40;
+/// When a tank without light opens.
+const DARK_OPENING_HOUR: u8 = 8;
 
 /// The source water to select for a tank that offers `sources`: `preferred`
 /// when it is among them, else `moderate`, else the first.
@@ -94,37 +96,51 @@ impl Equipment {
         self.has_light && self.photoperiod_h.is_on() && self.light.is_on()
     }
 
+    /// Whether the lamp shines during `hour_of_day`.
+    pub fn lit_at(&self, hour_of_day: u8) -> bool {
+        self.light_on() && is_light_on(hour_of_day, self.photoperiod_h.now)
+    }
+
     /// The hours of the day at which the light goes on and off, if it does.
     pub fn lit_hours(&self) -> Option<[u8; 2]> {
-        let lit = |hour: &u8| self.light_on() && is_light_on(*hour, self.photoperiod_h.now);
+        let lit = |hour: &u8| self.lit_at(*hour);
         Some([(0..24).find(lit)?, (0..24).rfind(lit)? + 1])
+    }
+
+    /// The hour at which a new tank opens: its first lit one.
+    pub fn opening_hour(&self) -> u8 {
+        self.lit_hours()
+            .map_or(DARK_OPENING_HOUR, |[first, _]| first)
+    }
+
+    pub(crate) fn light_intensity(&self) -> f64 {
+        self.light.now
     }
 
     pub fn air_on(&self) -> bool {
         self.air.is_on()
     }
 
-    /// Short text such as "Light: night (8h/d) · Air: off", with any change
-    /// that `planned` makes at the next hour.
+    pub(crate) fn air_intensity(&self) -> f64 {
+        self.air.now
+    }
+
+    /// Short text such as "Light: night (8h/d) · Air: off" for the `planned`
+    /// equipment, which says where the readings still lag behind it.
     pub fn status(&self, planned: &Self, hour_of_day: u8) -> String {
-        let hours = self.photoperiod_h.now;
-        let light = if !self.light_on() {
+        let light = if !planned.light_on() {
             "off".into()
-        } else if is_light_on(hour_of_day, hours) {
+        } else if planned.lit_at(hour_of_day) {
             "on".into()
         } else {
-            format!("night ({hours}h/d)")
+            format!("night ({}h/d)", planned.photoperiod_h.now)
         };
-        let air = if self.air_on() { "on" } else { "off" };
-        let next = |now: bool, planned: bool| match (now, planned) {
-            (true, false) => ", off next hour",
-            (false, true) => ", on next hour",
-            _ => "",
-        };
+        let air = if planned.air_on() { "on" } else { "off" };
+        let lag = |same: bool| if same { "" } else { ", readings follow" };
         format!(
             "Light: {light}{} · Air: {air}{}",
-            next(self.light_on(), planned.light_on()),
-            next(self.air_on(), planned.air_on()),
+            lag(self.light_on() == planned.light_on()),
+            lag(self.air_on() == planned.air_on()),
         )
     }
 }

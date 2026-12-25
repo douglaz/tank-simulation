@@ -5,6 +5,7 @@
 
 use serde::Deserialize;
 use serde_json::{json, Value};
+use tank_core::PlayerAction;
 
 use crate::{
     action::ActionKind,
@@ -12,13 +13,27 @@ use crate::{
     model::Tank,
     quick::{preferred_source, QuickAction, QuickResult},
     readings,
-    scene::{describe, Scene},
+    scene::{describe, expected, Scene},
     setup::{plain, Setup},
 };
 
-const SPEEDS: [(u32, &str); 3] = [(1, "1 hour/s"), (24, "1 day/s"), (168, "7 days/s")];
-const STEPS: [(u32, &str); 3] = [(1, "+1 hour"), (24, "+1 day"), (168, "+7 days")];
-const BATCH_MS: f64 = 1_000.0;
+/// Simulated seconds a second, the caption and what a screen reader says, which holds the caption
+/// so that a voice command can name the button.
+const SPEEDS: [(u32, &str, &str); 4] = [
+    (1, "Real time", "Play in real time"),
+    (3_600, "1 hour/s", "Fast forward, 1 hour/s"),
+    (86_400, "1 day/s", "Fast forward, 1 day/s"),
+    (604_800, "7 days/s", "Fast forward, 7 days/s"),
+];
+/// Hours, the caption and what a screen reader says.
+const STEPS: [(u32, &str, &str); 3] = [
+    (1, "+1 hour", "Skip ahead, +1 hour"),
+    (24, "+1 day", "Skip ahead, +1 day"),
+    (168, "+7 days", "Skip ahead, +7 days"),
+];
+const HOUR_S: f64 = 3_600.0;
+/// Most time that passes in one frame, however slow it was.
+const MOST_MS: f64 = 1_000.0;
 /// No hour starts after this much of a frame, so that a slice never holds one up.
 const FRAME_BUDGET_MS: f64 = 5.0;
 const MAX_FILE_BYTES: usize = 1024 * 1024;
@@ -28,26 +43,52 @@ pub fn hour_text(hour: u64) -> String {
     format!("Day {} · {:02}:00", hour / 24, hour % 24)
 }
 
-/// Whether time runs on its own, and when the next second's hours are due.
+/// The clock between the engine's whole hours, and how fast it runs.
 struct Playback {
     playing: bool,
+    /// Simulated seconds a second.
     speed: u32,
-    next_ms: f64,
+    /// When time last passed, or none before the first frame that plays.
+    last_ms: Option<f64>,
+    /// Seconds past the tank's hour, while hours are still running and once they
+    /// are done. They are the same when none are.
+    into_s: [f64; 2],
 }
 
 impl Playback {
-    /// Start playing, with the first hours due at once.
-    fn play(&mut self) {
-        self.playing = true;
-        self.next_ms = 0.0;
+    fn new() -> Self {
+        Self {
+            playing: false,
+            speed: SPEEDS[0].0,
+            last_ms: None,
+            into_s: [0.0; 2],
+        }
     }
 
-    /// The hours to schedule at `now_ms`, at most once a second and only while playing.
-    fn due(&mut self, now_ms: f64) -> Option<u32> {
-        (self.playing && now_ms >= self.next_ms).then(|| {
-            self.next_ms = now_ms + BATCH_MS;
-            self.speed
-        })
+    fn play(&mut self) {
+        self.playing = true;
+        self.last_ms = None;
+    }
+
+    /// Let time pass until `now_ms`. Returns the hours that are over with it.
+    fn pass(&mut self, now_ms: f64) -> u32 {
+        let last_ms = self.last_ms.replace(now_ms).unwrap_or(now_ms);
+        let passed_ms = (now_ms - last_ms).clamp(0.0, MOST_MS);
+        let into_s = self.into_s[1] + passed_ms / 1_000.0 * f64::from(self.speed);
+        let hours = (into_s / HOUR_S).floor();
+        self.into_s[1] = (into_s - hours * HOUR_S).max(0.0);
+        hours as u32
+    }
+
+    /// The hours that were running are done.
+    fn settle(&mut self) {
+        self.into_s[0] = self.into_s[1];
+    }
+
+    /// The hours that were still to run no longer will. The clock stays where it
+    /// is, never earlier than what it showed.
+    fn hold(&mut self) {
+        self.into_s = [self.into_s[0].max(self.into_s[1]); 2];
     }
 
     fn status(&self, remaining: u32) -> String {
@@ -115,6 +156,31 @@ impl Session {
         }
     }
 
+    /// Whether the tank shown has hours of the batch left to run.
+    fn is_behind(&self, side: usize) -> bool {
+        match self {
+            Self::Tank(tank) => tank.remaining() > 0,
+            Self::Compare(comparison) => comparison.is_behind(side),
+        }
+    }
+
+    /// Care that the hour under way applies to the tank of `side`, in order.
+    fn waiting(&self, side: usize) -> Vec<PlayerAction> {
+        match self {
+            Self::Tank(tank) => tank.queued_actions(),
+            Self::Compare(comparison) => comparison.sides()[side].waiting(),
+        }
+    }
+
+    /// Why time cannot run on, if it cannot.
+    fn check_clock(&mut self) -> Result<(), String> {
+        if self.remaining() == 0 && self.available_hours() == 0 {
+            // Scheduling names the reason.
+            self.schedule(1)?;
+        }
+        Ok(())
+    }
+
     fn schedule(&mut self, hours: u32) -> Result<(), String> {
         match self {
             Self::Tank(tank) => tank.schedule(hours).map_err(|error| error.to_string()),
@@ -157,7 +223,7 @@ struct Notice {
 }
 
 impl Notice {
-    fn text(&self, tank: &Tank, playing: bool) -> Option<Result<String, String>> {
+    fn text(&self, tank: &Tank, still: bool) -> Option<Result<String, String>> {
         let waiting = self.hour == tank.hour();
         Some(match &self.result {
             Ok((QuickResult::Queued, what)) if waiting => {
@@ -165,12 +231,9 @@ impl Notice {
                     0 | 1 => String::new(),
                     queued => format!(" ({queued} waiting)"),
                 };
-                let hint = if playing {
-                    ""
-                } else {
-                    " Press Play to run it."
-                };
-                Ok(format!("{what}: queued for the next hour{queued}.{hint}"))
+                let hint = if still { " Time is paused." } else { "" };
+                let at = readings_follow(tank);
+                Ok(format!("{what}. Readings follow at {at}{queued}.{hint}"))
             }
             Ok((QuickResult::TakenBack, what)) if waiting => Ok(format!("{what}: undone.")),
             Ok((QuickResult::Queued, what)) => {
@@ -180,6 +243,11 @@ impl Notice {
             Ok((QuickResult::TakenBack, _)) | Err(_) => return None,
         })
     }
+}
+
+/// When the hour under way ends and the engine runs it.
+fn readings_follow(tank: &Tank) -> String {
+    format!("{:02}:00", (tank.hour() + 1) % 24)
 }
 
 /// A care action as the form holds it. The engine owns validation.
@@ -199,7 +267,7 @@ impl CareForm {
         kind.ok_or_else(|| "No such care action.".into())
     }
 
-    fn build(&self) -> Result<tank_core::PlayerAction, String> {
+    fn build(&self) -> Result<PlayerAction, String> {
         self.kind()?.build(&self.value, &self.source, self.enabled)
     }
 }
@@ -228,15 +296,16 @@ pub enum Command {
     },
     NewTank,
     Back,
+    /// Run on at the last speed.
     Play,
     Pause,
+    /// Run at `rate` simulated seconds a second.
     Speed {
-        hours: u32,
+        rate: u32,
     },
     Step {
         hours: u32,
     },
-    StopStep,
     Source {
         side: usize,
         id: String,
@@ -291,7 +360,6 @@ pub struct App {
     session: Option<Session>,
     playback: Playback,
     notice: Option<Notice>,
-    /// Source water for the one-tap water change.
     /// The water picked for changes, by side.
     source: [String; 2],
     message: Option<Result<String, String>>,
@@ -308,11 +376,7 @@ impl App {
             setup,
             show_setup: true,
             session: None,
-            playback: Playback {
-                playing: false,
-                speed: 1,
-                next_ms: 0.0,
-            },
+            playback: Playback::new(),
             notice: None,
             source: Default::default(),
             message: None,
@@ -378,24 +442,37 @@ impl App {
                 self.show_setup = true;
                 self.playback.playing = false;
                 session.cancel();
+                self.playback.hold();
                 self.message = None;
             }
             Command::Back => {
                 self.show_setup = false;
                 self.message = None;
             }
-            // Play waits for a manual step to end.
-            Command::Play if self.playback.playing || session.remaining() > 0 => {}
-            Command::Play => self.playback.play(),
+            Command::Play if self.playback.playing => {}
+            // The rest of a manual step comes first.
+            Command::Play => {
+                session.check_clock()?;
+                self.playback.play();
+            }
+            Command::Speed { rate } => {
+                if !SPEEDS.iter().any(|(speed, ..)| *speed == rate) {
+                    return Err("No such speed.".into());
+                }
+                session.check_clock()?;
+                if !self.playback.playing {
+                    self.playback.play();
+                } else if rate != self.playback.speed {
+                    // Hours of the old speed still to run would delay the new one.
+                    session.cancel();
+                    self.playback.hold();
+                }
+                self.playback.speed = rate;
+            }
             Command::Pause => {
                 self.playback.playing = false;
                 session.cancel();
-            }
-            Command::Speed { hours } => {
-                if !SPEEDS.iter().any(|(speed, _)| *speed == hours) {
-                    return Err("No such speed.".into());
-                }
-                self.playback.speed = hours;
+                self.playback.hold();
             }
             Command::Step { hours } if !(1..=STEPS[2].0).contains(&hours) => {
                 return Err("A step must be 1 to 168 hours.".into());
@@ -405,7 +482,6 @@ impl App {
                 self.message = None;
                 session.schedule(hours)?;
             }
-            Command::StopStep => session.cancel(),
             Command::Source { side, id } => {
                 session.check_side(side)?;
                 if !session.tank(side).sources().any(|source| source == id) {
@@ -424,6 +500,7 @@ impl App {
                     return Err("This tank has no such equipment.".into());
                 }
                 let mut what = quick.label(&planned).to_string();
+                let hour_of_day = tank.snapshot().hour;
                 if quick == QuickAction::WaterChange {
                     what += &format!(" ({})", plain(&source).to_lowercase());
                 }
@@ -434,11 +511,14 @@ impl App {
                         comparison.side_mut(side).queue_quick(quick, &source)
                     }
                 };
+                let planned = session.tank(side).planned_equipment();
                 if result == Ok(QuickResult::TakenBack) {
                     // Name the tap that no longer waits, which the button offers again.
-                    what = quick
-                        .label(&session.tank(side).planned_equipment())
-                        .to_string();
+                    what = quick.label(&planned).to_string();
+                } else if quick == QuickAction::Light && !planned.lit_at(hour_of_day) {
+                    if let Some([from, _]) = planned.lit_hours() {
+                        what += &format!(" (lamp from {from:02}:00)");
+                    }
                 }
                 self.notice = Some(Notice {
                     side,
@@ -450,23 +530,26 @@ impl App {
                 session.check_side(side)?;
                 let action = form.build()?;
                 let label = form.kind()?.label();
-                told = Some(match session {
+                let on = match session {
                     Session::Tank(tank) => {
                         tank.queue(action)?;
-                        format!("{label} queued for the next hour.")
+                        String::new()
                     }
                     Session::Compare(comparison) => {
                         let side = side_of(comparison, side)?;
                         side.queue(action)?;
-                        format!("{label} queued on {} for the next hour.", side.name)
+                        format!(" on {}", side.name)
                     }
-                });
+                };
+                let at = readings_follow(session.tank(side));
+                told = Some(format!("{label} queued{on}. Readings follow at {at}."));
             }
             Command::Compare => {
                 let Session::Tank(tank) = session else {
                     return Err("A comparison is already running.".into());
                 };
                 self.playback.playing = false;
+                self.playback.hold();
                 self.notice = None;
                 told = Some(format!(
                     "Comparison started at {}. Give each side its own care.",
@@ -522,6 +605,7 @@ impl App {
                             side_of(comparison, side)?.name
                         ));
                         self.playback.playing = false;
+                        self.playback.hold();
                         self.notice = None;
                         let Some(Session::Compare(comparison)) = self.session.take() else {
                             unreachable!()
@@ -537,14 +621,32 @@ impl App {
         Ok(told)
     }
 
-    /// Show `session` paused.
+    /// Show `session` paused at its hour, to run in real time.
     fn open(&mut self, session: Session) {
         self.source = [0, 1].map(|side| session.tank(side).opening_source().to_owned());
         self.session = Some(session);
         self.show_setup = false;
-        self.playback.playing = false;
+        self.playback = Playback::new();
         self.notice = None;
         self.message = None;
+    }
+
+    /// Seconds since day 0, 00:00 on the clock of `side`, never earlier than before.
+    pub fn clock(&self, side: usize) -> f64 {
+        let Some(session) = &self.session else {
+            return 0.0;
+        };
+        let into_s = match session {
+            // Its clock stopped with it.
+            Session::Compare(comparison) if comparison.sides()[side].stopped().is_some() => 0.0,
+            _ => self.playback.into_s[usize::from(!session.is_behind(side))],
+        };
+        session.tank(side).hour() as f64 * HOUR_S + into_s
+    }
+
+    /// No time passes until the next tick, such as while the tab is hidden.
+    pub fn rest(&mut self) {
+        self.playback.last_ms = None;
     }
 
     /// Run the hours that are due, for as long as a frame allows. Returns
@@ -556,8 +658,9 @@ impl App {
         let before = (session.remaining(), self.playback.playing);
         let hours = session.hours();
         let result = (|| {
-            if session.remaining() == 0 {
-                if let Some(hours) = self.playback.due(now()) {
+            if self.playback.playing && session.remaining() == 0 {
+                let hours = self.playback.pass(now());
+                if hours > 0 {
                     session.schedule(hours).map_err(|error| (error, true))?;
                 }
             }
@@ -568,8 +671,12 @@ impl App {
         if let Err((error, pause)) = result {
             if pause {
                 self.playback.playing = false;
+                self.playback.hold();
             }
             self.message = Some(Err(error));
+        }
+        if session.remaining() == 0 {
+            self.playback.settle();
         }
         if session.remaining() == 0 && session.available_hours() == 0 {
             self.playback.playing = false;
@@ -650,8 +757,12 @@ impl App {
     /// Fixed lists that the page builds its controls from.
     pub fn catalog() -> Value {
         json!({
-            "speeds": SPEEDS.map(|(hours, label)| json!({ "hours": hours, "label": label })),
-            "steps": STEPS.map(|(hours, label)| json!({ "hours": hours, "label": label })),
+            "speeds": SPEEDS.map(|(rate, label, name)| json!({
+                "rate": rate, "label": label, "name": name,
+            })),
+            "steps": STEPS.map(|(hours, label, name)| json!({
+                "hours": hours, "label": label, "name": name,
+            })),
             "care": ActionKind::ALL.map(|kind| {
                 let (field, initial, range) = kind.field();
                 json!({
@@ -672,9 +783,7 @@ impl App {
     pub fn view(&self, showing: &Showing) -> Value {
         let message = self.message.as_ref().map(outcome);
         let Some(session) = self.session.as_ref().filter(|_| !self.show_setup) else {
-            let mut scene = Scene::new(&self.preview);
-            // Tanks start at midnight; show the choices by daylight.
-            scene.lights_on = true;
+            let scene = Scene::new(&self.preview);
             return json!({
                 "stage": "setup",
                 "setup": self.setup.view(&self.preview),
@@ -689,7 +798,14 @@ impl App {
         let tanks = session.tanks();
         let side = showing.side.min(tanks.len() - 1);
         let tank = tanks[side].1;
-        let scenes: Vec<Scene> = tanks.iter().map(|(_, tank)| Scene::new(tank)).collect();
+        // The picture shows care at once; the readings follow with the hour.
+        let waiting: Vec<Vec<PlayerAction>> =
+            (0..tanks.len()).map(|side| session.waiting(side)).collect();
+        let scenes: Vec<Scene> = tanks
+            .iter()
+            .zip(&waiting)
+            .map(|((_, tank), care)| Scene::with_care(tank, care))
+            .collect();
         let pairs: Vec<(&Tank, &Scene)> = tanks.iter().map(|t| t.1).zip(&scenes).collect();
         let comparison = match session {
             Session::Compare(comparison) => Some(comparison),
@@ -698,14 +814,25 @@ impl App {
         let remaining = session.remaining();
         let clock = tank.snapshot();
         let planned = tank.planned_equipment();
+        let shown = tank.equipment_after(&waiting[side]);
         let sources: Vec<Value> = tank
             .sources()
             .map(|id| json!({ "id": id, "name": plain(id) }))
             .collect();
-        let notice = self.notice.as_ref().filter(|notice| notice.side == side);
+        // What waits on a stopped side never runs.
+        let stopped = comparison.is_some_and(|c| c.sides()[side].stopped().is_some());
+        let notice = self
+            .notice
+            .as_ref()
+            .filter(|notice| notice.side == side && !(stopped && notice.result.is_ok()));
+        let queued = if stopped {
+            Vec::new()
+        } else {
+            tank.queued_actions()
+        };
         json!({
             "stage": if comparison.is_some() { "compare" } else { "tank" },
-            "clock": hour_text(u64::from(clock.day) * 24 + u64::from(clock.hour)),
+            "follow": readings_follow(tank),
             "hour": clock.hour,
             "day": clock.day,
             "playing": self.playback.playing,
@@ -736,7 +863,7 @@ impl App {
                 .collect::<Vec<_>>(),
             "synchronized": comparison.is_none_or(Comparison::synchronized),
             "scene": scenes[side],
-            "describe": describe(&scenes[side], tank.snapshot()),
+            "describe": describe(&scenes[side], &expected(tank, &waiting[side])),
             "quick": QuickAction::ALL.map(|quick| json!({
                 "label": quick.label(&planned),
                 "available": quick.available(&planned),
@@ -746,17 +873,13 @@ impl App {
                     _ => None,
                 },
             })),
-            "lit": tank.equipment().lit_hours(),
-            "equipment": tank.equipment().status(&planned, tank.snapshot().hour),
+            "lit": shown.lit_hours(),
+            "equipment": tank.equipment().status(&shown, clock.hour),
             "notice": notice
-                .and_then(|notice| notice.text(tank, self.playback.playing))
+                .and_then(|notice| notice.text(tank, !self.playback.playing && remaining == 0))
                 .as_ref()
                 .map(outcome),
-            "queued": tank
-                .queued_actions()
-                .iter()
-                .map(ActionKind::describe)
-                .collect::<Vec<_>>(),
+            "queued": queued.iter().map(ActionKind::describe).collect::<Vec<_>>(),
             "source": preferred_source(Some(&self.source[side]), tank.sources()),
             "sources": sources,
             "panel": Self::panel(showing, side, &pairs, &tanks, comparison),
@@ -792,10 +915,10 @@ impl App {
                 .map(|rule| {
                     let (kind, value) = ActionKind::split(&rule.action);
                     let (source, enabled) = match &rule.action {
-                        tank_core::PlayerAction::WaterChangePercent {
+                        PlayerAction::WaterChangePercent {
                             source_profile_id, ..
                         } => (source_profile_id.as_str(), true),
-                        tank_core::PlayerAction::ChangeAeration { enabled, .. } => ("", *enabled),
+                        PlayerAction::ChangeAeration { enabled, .. } => ("", *enabled),
                         _ => ("", true),
                     };
                     json!({
@@ -869,25 +992,216 @@ mod tests {
         app.session.as_ref().unwrap().tank(0).hour()
     }
 
+    /// What the clock of side A shows, in minutes since day 0, 00:00.
+    fn minutes(app: &App) -> f64 {
+        app.clock(0) / 60.0
+    }
+
+    fn speed(app: &mut App, rate: u32) {
+        run(app, json!({ "do": "speed", "rate": rate }));
+    }
+
     #[test]
-    fn a_started_tank_plays_a_batch_a_second_until_paused() {
+    fn a_tank_starts_in_real_time_and_the_clock_never_goes_back() {
         let mut app = App::new("7".into()).unwrap();
         tick(&mut app, 0.0);
         assert_eq!(view(&app, "")["stage"], "setup");
         run(&mut app, json!({ "do": "start", "compare": false }));
-        assert_eq!(view(&app, "")["status"], "Playing");
+        let shown = view(&app, "");
+        assert_eq!(
+            (&shown["status"], &shown["speed"]),
+            (&json!("Playing"), &json!(1))
+        );
+        let mut now = 5_000.0;
+        let mut last = app.clock(0);
+        let mut pass = |app: &mut App, seconds: u32| {
+            for _ in 0..seconds * 4 {
+                now += 250.0;
+                tick(app, now);
+                assert!(app.clock(0) >= last, "{} after {last}", app.clock(0));
+                last = app.clock(0);
+            }
+        };
         tick(&mut app, 5_000.0);
-        tick(&mut app, 5_999.0);
-        assert_eq!(hour(&app), 1);
-        run(&mut app, json!({ "do": "speed", "hours": 168 }));
-        tick(&mut app, 6_000.0);
-        assert_eq!(hour(&app), 169);
+        assert_eq!(minutes(&app), 7.0 * 60.0, "the first hour is not due yet");
+        pass(&mut app, 1_800);
+        assert_eq!((hour(&app), minutes(&app)), (7, 7.5 * 60.0));
+        // Faster from where the clock is, and slower again.
+        speed(&mut app, 3_600);
+        pass(&mut app, 1);
+        assert_eq!((hour(&app), minutes(&app)), (8, 8.5 * 60.0));
+        speed(&mut app, 604_800);
+        pass(&mut app, 1);
+        assert_eq!((hour(&app), minutes(&app)), (176, 176.5 * 60.0));
+        speed(&mut app, 1);
+        pass(&mut app, 60);
+        assert_eq!((hour(&app), minutes(&app)), (176, 176.5 * 60.0 + 1.0));
+        // A pause and a step keep the minutes, and Play goes on at the last speed.
         run(&mut app, json!({ "do": "pause" }));
-        tick(&mut app, 9_000.0);
-        assert_eq!(hour(&app), 169);
+        pass(&mut app, 60);
+        run(&mut app, json!({ "do": "step", "hours": 1 }));
+        pass(&mut app, 1);
+        assert_eq!((hour(&app), minutes(&app)), (177, 177.5 * 60.0 + 1.0));
         run(&mut app, json!({ "do": "play" }));
-        tick(&mut app, 9_001.0);
-        assert_eq!(hour(&app), 337, "Play waits for nothing");
+        pass(&mut app, 60);
+        assert!((minutes(&app) - (177.5 * 60.0 + 2.0)).abs() < 0.01);
+        assert_eq!(view(&app, "")["speed"], 1);
+        // A hidden tab is not caught up with, and a slow frame only for a second.
+        let shown = app.clock(0);
+        app.rest();
+        tick(&mut app, 1.0e9);
+        assert_eq!(app.clock(0), shown);
+        tick(&mut app, 2.0e9);
+        assert_eq!(app.clock(0), shown + 1.0);
+        speed(&mut app, 2);
+        assert_eq!(view(&app, "")["message"]["text"], "No such speed.");
+    }
+
+    #[test]
+    fn the_clock_never_goes_back_when_a_batch_is_cut_short() {
+        for compare in [false, true] {
+            let mut app = App::new("7".into()).unwrap();
+            run(&mut app, json!({ "do": "start", "compare": compare }));
+            let clocks = |app: &App| [0, usize::from(compare)].map(|side| app.clock(side));
+            let mut last = clocks(&app);
+            let (mut now, mut random, mut cut) = (0.0, 7u32, 0);
+            for _ in 0..500 {
+                random = random.wrapping_mul(1_103_515_245).wrapping_add(12_345);
+                let (pick, more) = (random >> 16 & 7, random >> 19);
+                let busy = app.session.as_ref().unwrap().remaining() > 0;
+                cut += u32::from(busy && pick < 2);
+                match pick {
+                    0 => run(&mut app, json!({ "do": "pause" })),
+                    1 => speed(&mut app, SPEEDS[more as usize % 4].0),
+                    2 => run(&mut app, json!({ "do": "step", "hours": 24 })),
+                    3 => speed(&mut app, 604_800),
+                    _ => {
+                        // Up to 40 ms later, with time for none to four hours.
+                        now += f64::from(more % 40);
+                        let looks = Cell::new(0);
+                        app.tick(|| {
+                            looks.set(looks.get() + 1);
+                            now + if looks.get() > 2 + more % 4 {
+                                10.0
+                            } else {
+                                0.0
+                            }
+                        });
+                    }
+                }
+                let shown = clocks(&app);
+                for (now, last) in shown.iter().zip(last) {
+                    assert!(now + 1e-6 >= last, "{now} after {last}, {compare} {pick}");
+                }
+                last = shown;
+            }
+            assert!(cut > 20, "{cut} batches were cut short");
+        }
+    }
+
+    #[test]
+    fn every_new_tank_opens_at_its_first_lit_hour_as_the_engine_alone_reaches_it() {
+        use tank_core::{Engine, SaveFile, SimSeed, SimulationEngine};
+        for (scenario, opens) in [
+            ("medium_planted", 7),
+            ("bee_tank", 7),
+            ("sulawesi_tank", 9),
+            ("nano_cycle", 9),
+            ("warm_room", 8),
+        ] {
+            let mut app = App::new("7".into()).unwrap();
+            run(&mut app, json!({ "do": "scenario", "id": scenario }));
+            let preview = view(&app, "");
+            assert_eq!(preview["scene"]["lights_on"], true, "{scenario}");
+            run(&mut app, json!({ "do": "start", "compare": false }));
+            assert_eq!(hour(&app), opens, "{scenario}");
+            let shown = view(&app, "history");
+            assert_eq!(shown["scene"], preview["scene"], "{scenario}");
+            assert_eq!(shown["describe"], preview["describe"]);
+            assert_eq!(
+                shown["panel"]["sides"][0]["days"].as_array().unwrap().len(),
+                1,
+                "the graph starts here"
+            );
+            let options = tank_scenarios::startup_defaults_for_scenario(scenario).unwrap();
+            let state = tank_scenarios::seeded_state_with_full_overrides(
+                SimSeed(7),
+                scenario,
+                tank_scenarios::StartupOverrides {
+                    shrimp_profile_id: Some("neocaridina_davidi".into()),
+                    ..options
+                },
+            )
+            .unwrap();
+            let mut engine = Engine::from_parts(state, vec![]);
+            engine.step_hours(opens as u32).unwrap();
+            let alone = SaveFile::from_engine(&engine).unwrap().to_json().unwrap();
+            assert_eq!(app.file(false).unwrap(), alone, "{scenario}");
+
+            // A comparison started at once counts from the same hour.
+            run(&mut app, json!({ "do": "start", "compare": true }));
+            let file: Value = serde_json::from_str(&app.file(false).unwrap()).unwrap();
+            assert_eq!(file["start_hour"], opens);
+            assert_eq!(app.file(true).unwrap().lines().count(), 3);
+        }
+    }
+
+    #[test]
+    fn care_shows_at_once_in_real_time_and_counts_as_at_any_other_speed() {
+        // The same taps, half an hour of the clock apart, at both speeds.
+        let taps = [
+            Some(0),
+            Some(1),
+            Some(2),
+            Some(3),
+            Some(4),
+            Some(0),
+            Some(2),
+            None,
+            Some(4),
+        ];
+        let [slow, fast] = [1, 3_600].map(|rate| {
+            let mut app = App::new("7".into()).unwrap();
+            run(&mut app, json!({ "do": "start", "compare": true }));
+            speed(&mut app, rate);
+            let half_hour = 1_800_000.0 / f64::from(rate);
+            let mut now = 0.0;
+            tick(&mut app, now);
+            for index in taps {
+                let before = view(&app, "")["scene"].clone();
+                if let Some(index) = index {
+                    run(
+                        &mut app,
+                        json!({ "do": "quick", "side": 0, "index": index }),
+                    );
+                    let shown = view(&app, "");
+                    assert_ne!(shown["scene"], before, "tap {index} shows");
+                    let text = shown["notice"]["text"].as_str().unwrap();
+                    let follow = shown["follow"].as_str().unwrap();
+                    assert!(
+                        text.contains(&format!("Readings follow at {follow}")),
+                        "{text}"
+                    );
+                }
+                for _ in 0..(half_hour / 500.0) as u32 {
+                    now += 500.0;
+                    tick(&mut app, now);
+                }
+            }
+            for _ in 0..(half_hour / 500.0) as u32 {
+                now += 500.0;
+                tick(&mut app, now);
+            }
+            assert_eq!(hour(&app), 12);
+            app.file(false).unwrap()
+        });
+        assert_eq!(slow, fast);
+        let file: Value = serde_json::from_str(&slow).unwrap();
+        let totals = &file["sides"][0]["totals"];
+        assert_eq!(
+            (&totals["food_added_g"], &totals["shrimp_entrants"]),
+            (&json!(0.04), &json!(15))
+        );
     }
 
     #[test]
@@ -901,17 +1215,23 @@ mod tests {
             clock.set(clock.get() + 2.0);
             clock.get()
         });
-        let ran = hour(&app);
+        let ran = hour(&app) - 9;
         assert!((1..=3).contains(&ran), "{ran}");
         assert_eq!(
             view(&app, "")["status"],
             format!("Running · {} h left", 24 - ran)
         );
-        run(&mut app, json!({ "do": "play" }));
         run(&mut app, json!({ "do": "step", "hours": 168 }));
         assert_eq!(view(&app, "")["playing"], false);
-        run(&mut app, json!({ "do": "stop_step" }));
+        run(&mut app, json!({ "do": "pause" }));
         assert_eq!(view(&app, "")["status"], "Paused");
+        assert_eq!(hour(&app), 9 + ran, "a stopped step keeps the hours done");
+        // Play and a speed first let the step end.
+        run(&mut app, json!({ "do": "step", "hours": 24 }));
+        speed(&mut app, 3_600);
+        tick(&mut app, 0.0);
+        assert_eq!(hour(&app), 33 + ran);
+        assert_eq!(view(&app, "")["status"], "Playing");
     }
 
     #[test]
@@ -924,32 +1244,87 @@ mod tests {
         };
         assert_eq!(
             tap(&mut app, 0),
-            "Feed 0.02 g: queued for the next hour. Press Play to run it."
+            "Feed 0.02 g. Readings follow at 10:00. Time is paused."
         );
         assert_eq!(
             tap(&mut app, 3),
-            "25% water change (soft acidic): queued for the next hour (2 waiting). Press Play to run it."
+            "25% water change (soft acidic). Readings follow at 10:00 (2 waiting). Time is paused."
         );
-        run(&mut app, json!({ "do": "play" }));
+        speed(&mut app, 3_600);
+        let off = "Light off. Readings follow at 10:00 (3 waiting).";
+        assert_eq!(tap(&mut app, 2), off);
+        let shown = view(&app, "");
+        assert_eq!(shown["equipment"], "Light: off, readings follow · Air: off");
         assert_eq!(
-            tap(&mut app, 2),
-            "Light off: queued for the next hour (3 waiting)."
-        );
-        assert_eq!(
-            view(&app, "")["equipment"],
-            "Light: night (6h/d), off next hour · Air: off"
+            (&shown["scene"]["lights_on"], &shown["lit"]),
+            (&json!(false), &Value::Null)
         );
         assert_eq!(tap(&mut app, 2), "Light off: undone.");
         assert_eq!(view(&app, "")["queued"].as_array().unwrap().len(), 2);
-        assert_eq!(
-            tap(&mut app, 2),
-            "Light off: queued for the next hour (3 waiting)."
-        );
+        assert_eq!(view(&app, "")["scene"]["lights_on"], true);
+        assert_eq!(tap(&mut app, 2), off);
         tick(&mut app, 0.0);
+        tick(&mut app, 1_000.0);
         let shown = view(&app, "");
-        assert_eq!(shown["notice"]["text"], "Light off: done at Day 0 · 00:00.");
+        assert_eq!(shown["notice"]["text"], "Light off: done at Day 0 · 09:00.");
         assert_eq!(shown["quick"][2]["label"], "Light on");
         assert_eq!(shown["queued"], json!([]));
+        // After dark a tap says when the lamp comes on.
+        run(&mut app, json!({ "do": "pause" }));
+        run(&mut app, json!({ "do": "step", "hours": 9 }));
+        tick(&mut app, 0.0);
+        assert_eq!(
+            tap(&mut app, 2),
+            "Light on (lamp from 09:00). Readings follow at 20:00. Time is paused."
+        );
+    }
+
+    #[test]
+    fn care_that_will_not_run_is_neither_drawn_nor_announced() {
+        let mut app = started("medium_planted");
+        run(&mut app, json!({ "do": "compare" }));
+        let before = view(&app, "")["scene"].clone();
+        let mut rule = |kind: ActionKind, value: &str| {
+            let form = json!({ "kind": kind as usize, "value": value });
+            run(
+                &mut app,
+                json!({ "do": "rule", "side": 0, "form": form, "every": "1", "at": "7" }),
+            );
+            view(&app, "")["scene"].clone()
+        };
+        assert_eq!(rule(ActionKind::Feed, "0.1")["fed"], 1.0, "due this hour");
+        let refused = rule(ActionKind::RemoveShrimp, "500");
+        assert_eq!(refused, before, "the engine will refuse the whole hour");
+        run(&mut app, json!({ "do": "quick", "side": 0, "index": 0 }));
+        assert_eq!(view(&app, "")["scene"]["fed"], 1.0);
+        speed(&mut app, 3_600);
+        tick(&mut app, 0.0);
+        tick(&mut app, 1_000.0);
+        let shown = view(&app, "");
+        assert_ne!(shown["sides"][0]["stopped"], Value::Null);
+        assert_eq!(shown["scene"], before, "a stopped side feeds no more");
+        assert_eq!(
+            (&shown["notice"], &shown["queued"]),
+            (&Value::Null, &json!([]))
+        );
+        run(&mut app, json!({ "do": "quick", "side": 0, "index": 0 }));
+        assert_eq!(view(&app, "")["notice"]["ok"], false);
+    }
+
+    #[test]
+    fn the_words_about_shrimp_agree_with_the_picture() {
+        let mut app = started("medium_planted");
+        let mut care = |kind: ActionKind, count: &str| {
+            let form = json!({ "kind": kind as usize, "value": count });
+            run(&mut app, json!({ "do": "care", "side": 0, "form": form }));
+            let shown = view(&app, "");
+            ["detail", "describe"].map(|name| {
+                let text = shown["sides"][0].get(name).unwrap_or(&shown[name]);
+                text.as_str().unwrap().contains("No shrimp")
+            })
+        };
+        assert_eq!(care(ActionKind::RemoveShrimp, "10"), [true; 2]);
+        assert_eq!(care(ActionKind::AddShrimp, "5"), [false; 2]);
     }
 
     #[test]
@@ -961,6 +1336,8 @@ mod tests {
         let shown = view(&app, "");
         assert_eq!(shown["notice"]["ok"], false);
         assert_eq!(shown["queued"].as_array().unwrap().len(), 1);
+        run(&mut app, json!({ "do": "pause" }));
+        run(&mut app, json!({ "do": "step", "hours": 1 }));
         tick(&mut app, 0.0);
         assert_eq!(view(&app, "")["notice"], Value::Null);
     }
@@ -1074,7 +1451,7 @@ mod tests {
             let mut options =
                 tank_scenarios::startup_defaults_for_scenario("medium_planted").unwrap();
             options.shrimp_profile_id = Some((*id).into());
-            let tank = Tank::start("medium_planted", tank_core::SimSeed(42), options).unwrap();
+            let tank = Tank::open("medium_planted", tank_core::SimSeed(42), options).unwrap();
             file["sides"][side]["save"] = serde_json::from_str(&tank.save().unwrap()).unwrap();
         }
         let bytes = serde_json::to_vec(&file).unwrap();
@@ -1129,11 +1506,11 @@ mod tests {
         run(&mut app, json!({ "do": "step", "hours": 24 }));
         tick(&mut app, 0.0);
         let view = app.view(&showing);
-        assert_eq!(view["hour"], 1);
+        assert_eq!(view["hour"], 8);
         assert_eq!(view["synchronized"], true);
         assert_eq!(view["scene"]["water_changed"], 1.0);
         tick(&mut app, 0.0);
-        assert_eq!(app.view(&showing)["hour"], 0);
+        assert_eq!(app.view(&showing)["hour"], 7);
         assert_eq!(app.view(&showing)["day"], 1);
     }
 }

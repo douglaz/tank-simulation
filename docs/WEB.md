@@ -33,8 +33,9 @@ A recent browser with WebAssembly and WebGL 2 is required to see the tank.
 
 ## First screen
 
-Setup asks **Which shrimp?**, then **Which tank?**. Press **Start** and time runs
-at once.
+Setup asks **Which shrimp?**, then **Which tank?**. Press **Start**: the lamp
+comes on and time runs as in life. A hint beside the player buttons says how to
+speed it up while time runs, until this browser's first press of a speed button.
 
 - Pick one of six groups, or type a common or Latin name. Each card is a colour
   line, and one tap picks it with its species. A group shows six cards until you
@@ -77,7 +78,8 @@ returns to it unchanged.
   tank is doing: what stresses the shrimp, deaths in the last two days, failing
   plants, eggs, or readings outside their usual range. When plants alone take pH
   above the range and it was back within it when the light last came on, or does the
-  shrimp no harm, it says that no action is needed
+  shrimp no harm, it says that no action is needed. The planted tank opens with
+  such a pH, because CO₂ has left its water overnight
   ([why](REALISM_M19.md#midday-ph)).
 - The top readings show temperature, pH, total ammonia nitrogen and oxygen on
   scales with the good range marked. Tap one for all readings. The good ranges
@@ -90,22 +92,46 @@ a new tank, motion, equipment, the seed and a description of the tank in words.
 
 ## Time
 
-The speed starts at **1 hour/s**, slow enough to watch day turn to night and
-care take effect. Change it to **1 day/s** or **7 days/s** at any time; the page
-keeps it for every tank until you reload. A loaded save or a comparison waits
-for **Play**. While paused, step 1 hour, 1 day or 7 days, and press the round
-button to stop a step and keep the hours already done.
+A new tank opens in the morning, at the first hour of its own light, or at 08:00
+without light. The engine still runs it from day 0, 00:00 up to there, so the tank
+is the one the [API](API.md) gives with the same seed. Charts and a comparison
+begin at the opening hour.
+
+Time then runs in real time: one second is one second. The buttons carry the
+signs of a cassette or music player, and the one in force is lit.
+
+| Button | Speed |
+|---|---|
+| Two bars | Paused |
+| One triangle | Real time |
+| Two triangles | 1 hour a second |
+| Three triangles | 1 day a second |
+| Four triangles | 7 days a second |
+
+Pressing a speed while paused starts time at that speed, and Space pauses and
+goes on at the last one. Every tank opens in real time; a loaded save or a
+comparison waits for a speed button. While paused, the buttons with a triangle
+and a bar skip 1 hour, 1 day or 7 days. **Pause** then reads **Stop**, which ends
+the skip and keeps the hours already done.
+
+The engine runs whole hours, each when the clock has used it up. The minutes in
+between belong to the page: they carry on through a pause, a skip or another
+speed, and the clock never goes back. A hidden tab stops time, with no catching
+up, and a frame that takes longer than a second counts as one second.
 
 Each frame starts simulated hours within a 5 ms slice. An hour runs to
 completion and can take longer: the slowest one measured in release WebAssembly
-over 360-day runs of all three tanks took 5.7 ms. Time stops at the
-simulation's clock limit.
+over 360-day runs of all three tanks took 5.7 ms. At high speeds the clock waits
+for the engine. Time stops at the simulation's clock limit.
 
 ## Care
 
-The dock queues one action for the next simulated hour:
+The picture shows each tap on the dock at once, at any speed. The readings follow
+when the engine runs the hour under way, which in real time can take up to an
+hour. The care counts from the start of that hour, once, and the result is the
+same at every speed.
 
-| Button | What a tap queues |
+| Button | What a tap gives |
 |---|---|
 | **Feed** | One small feed, 0.02 g. |
 | **Shrimp** | Five adult shrimp. |
@@ -113,15 +139,18 @@ The dock queues one action for the next simulated hour:
 | **Water** | A 25% water change with the source water selected in the Care tab. |
 | **Air** | Off disables aeration. On restores the last intensity above zero, or 0.40. |
 
-A line above the dock confirms the tap and, while paused, lists what waits for
-the next hour. Tapping Light or Air again before the hour runs takes the first
+A line above the dock confirms the tap and says when the readings follow, such as
+"Readings follow at 09:00". In real time and while paused it stays until then.
+Tapping Light or Air again before the hour runs takes the first
 tap back and leaves every setting as it was, a custom photoperiod or zero
 intensity included. Two things end this undo: loading a save, and queueing a
 newer setting for the same light or air in the Care tab. The next tap then
 toggles what is queued instead. A save keeps the air intensity while air is
 off, but not the photoperiod of a light that is off.
 
-The **Care** tab has every action with its full range. The selected source water
+The **Care** tab has every action with its full range. Feeding, water, shrimp,
+light and air show at once from there too; trimming, cleaning and temperatures
+show with the readings. The selected source water
 starts as the one picked at setup. A loaded save starts with `moderate`, or the
 first source in its catalog when it has no `moderate`.
 
@@ -144,7 +173,7 @@ represents](SPECIES.md) lists the features each species is drawn with.
 | Shrimp | Up to 60, grown ones first, with up to a quarter of the places kept for the young; the rest are given as a number below the clock. Females, males, sub-adults and juveniles differ in size and build, and berried females carry eggs. |
 | Stress | Shrimp turn pale and slow when water crosses one of the model's stress thresholds: free ammonia above the species' threshold, effective nitrite hazard above 0.5 mg N/L, dissolved oxygen below 5 mg/L, water above 30 °C, or more than 4 °C below the species' optimal minimum. For a *Caridina*, pH or KH well outside its range counts too. |
 | Dead shrimp | Up to six lie on the bed and fade over 48 simulated hours. The page counts routine deaths and molt injuries from changes in the living population, allowing for shrimp added, hatched and removed alive. Deaths before a load or a fork are not shown. |
-| Care | Food sinks and stays on the bed until 6 simulated hours after a feed; in a step, or at 1 day/s and faster, it lands at once. Fresh water streams in for 6 hours after a water change. At any speed a frame stops at the hour that brings one, so it is always seen. Loading a save recovers both from retained events. |
+| Care | Food sinks and stays on the bed until 6 simulated hours after a feed; in a skip, or at 1 day/s and faster, it lands at once. Fresh water streams in for 6 hours after a water change, at most 30 seconds of watching. At any speed a frame stops at the hour that brings one, so it is always seen. Loading a save recovers both from retained events. |
 
 The seed places stones, wood, plants and grains, so the same tank looks the same
 after a reload. The drawing has its own random numbers and never touches the
@@ -182,7 +211,9 @@ The chemistry labels follow the [unit policy](UNITS.md).
 
 ## Saves
 
-**Download save** keeps the tank, its seed and any queued care. **Load a save**
+**Download save** keeps the tank, its seed and any care that waits for the hour,
+but whole hours only: a tank saved at 08:37 opens at 08:00 with that care still
+waiting. **Load a save**
 accepts [save schema 22 and migrates schemas 19 to 21](API.md#save-compatibility).
 A care or time action, or a setup button, cancels an older file load that is
 still pending. A refused file leaves the tank as it was.
@@ -202,7 +233,7 @@ Ask "what if I did X instead of Y?" by running two copies of one tank. **Compare
 forks the open tank into sides **A** and **B**, with the same state, seed,
 random-number position and queued care. **Start a comparison** on the first
 screen does the same with a new tank. Both open paused, so you can plan each
-side's care before pressing **Play**.
+side's care before pressing a speed.
 
 The picture shows one side. The board at the top gives both sides' readings, and
 tapping a row shows that tank. The clock and dock follow the selected side.
@@ -210,7 +241,8 @@ tapping a row shows that tank. The clock and dock follow the selected side.
 In the Care tab, choose the side, rename it (up to 12 characters) and use the
 usual fields:
 
-- **Queue for next hour** applies the action once, as in a single tank.
+- **Queue for next hour** gives the care once, with the hour under way, as in a
+  single tank.
 - **Add rule** repeats it every N days (1–365) at hour H (0–23), starting on
   the current day. A side holds up to 12 rules. **Edit** loads a rule back
   into the fields for **Update rule**; **Remove** deletes it. Rules can change
@@ -219,7 +251,8 @@ usual fields:
 Before each simulated hour a side applies its one-off actions in the order
 they were queued, then each rule due at that hour in list order. A rule is due
 when the clock reads its hour on its start day or a whole number of intervals
-later.
+later. In real time the picture shows a rule's care at its hour, and the readings
+follow an hour later.
 
 Both sides advance to the same hour and share the frame slice. The side that is
 behind runs its next hour first, so the clocks differ by at most one hour
@@ -325,9 +358,9 @@ coarser as the comparison ages.
 ## Keyboard, screen readers and text size
 
 Every control is a native button, field or switch with a name, in reading order.
-Space plays or pauses, and Escape closes the sheet or leaves the close-up. With
-the tank focused, the arrow keys look around, **+** and **-** zoom and **0**
-resets the view. The tank has a text description that follows the simulation,
+Space pauses and goes on, unless another button has the focus, and Escape closes
+the sheet or leaves the close-up. With the tank focused, the arrow keys look
+around, **+** and **-** zoom and **0** resets the view. The tank has a text description that follows the simulation,
 and results of care, saves and errors are announced through live regions.
 
 The page uses the browser's own text size. Up to twice the usual size everything
@@ -357,14 +390,15 @@ nix shell --inputs-from . nixpkgs#chromium nixpkgs#nodejs \
 ```
 
 It serves the bundle over loopback and drives it with real mouse, touch and key
-events at 1440×860, 1100×700, 412×915, 360×780 and 844×390. Each journey runs in
-its own browser: a single tank through every care action, save and chart; setup
+events at 1440×860, 1100×700, 915×412, 412×915, 360×780, 360×740 and 844×390.
+Each journey runs in its own browser: a single tank through every care action,
+save and chart; the player buttons at four sizes and care in real time; setup
 options, looks and the close-up on a phone; a comparison on a phone held
 sideways; reduced motion; the keyboard alone; the note about stems in very soft
 water; and the faults listed under
 [Build and run locally](#build-and-run-locally). A tap fails when something
-covers the control, a screen fails when it scrolls sideways or a control is
-under 44 px, and every journey fails on console errors.
+covers the control, a screen fails when it scrolls sideways, its parts overlap or
+a control is under 44 px, and every journey fails on console errors.
 
 Pass journey names to run only those. `--gpu` uses the graphics card through
 Vulkan and the full picture instead of software rendering.
