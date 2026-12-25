@@ -266,7 +266,7 @@ fn applied_care_stays_visible_after_event_log_eviction() {
 
 /// Ramps whose edges are expressions. Each rises for every value that its names take: widths are
 /// above zero, and the bare pairs are arguments, checked as numbers where a skin gives them.
-const RISING: [&str; 23] = [
+const RISING: [&str; 21] = [
     "a, b",
     "lo, hi",
     "from, to",
@@ -288,8 +288,6 @@ const RISING: [&str; 23] = [
     "b - .025, b + .025",
     "b - .04, b + .04",
     "a - .04, a + .04",
-    "uBox.x * .5, uBox.x",
-    "1. - uAlg * 1.05, 1.5 - uAlg * .7",
 ];
 
 /// GLSL leaves `smoothstep` undefined unless its first edge is below its second.

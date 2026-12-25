@@ -132,10 +132,7 @@ export function stoneMaterial(type) {
       roughness: type === 'ryuoh' ? 0.72 : 0.95,
       envMapIntensity: type === 'ryuoh' ? 0.4 : 0.18,
     }),
-    {
-      extraFrag:
-        'outgoingLight = mix(outgoingLight, outgoingLight * vec3(.46, .80, .33), uAlg * smoothstep(.1, .9, .5 + .5 * sin(vWp.x * 9. + sin(vWp.z * 7.) * 2.) * cos(vWp.y * 6.)));',
-    },
+    { grows: true },
   );
   const f = m.onBeforeCompile;
   m.onBeforeCompile = (s) => {
@@ -155,7 +152,7 @@ export function stoneMaterial(type) {
     // Detail of f cells a unit gives way to its average before a cell is smaller than a few pixels.
     float px; float fine(float f, float mean, float v){ return mix(v, mean, smoothstep(.12, .38, f * px)); }
     float ht(vec3 p){ ${H} }
-    uniform float uAlg, uTime, uDay`,
+    uniform float uTime, uDay`,
       )
       .replace('#include <color_fragment>', `#include <color_fragment>\n px = max(length(dFdx(vWp)), length(dFdy(vWp))); float relief = ht(vWp); ${col}`)
       .replace(

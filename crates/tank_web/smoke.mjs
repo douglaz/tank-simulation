@@ -694,8 +694,8 @@ const journeys = {
     await page.tap('Pause');
     await page.until('!T.tank.alive', 'the pause to reach the shrimp');
     const seen = await page.run(`
-      const { rng, V3 } = await import('./tank/kit.js'), { GLASS, WOOD } = await import('./tank/ground.js');
-      const { herd, ground, world, swaps } = T.tank, was = new Map();
+      const { rng, V3 } = await import('./tank/kit.js'), { FILM, GLASS, WOOD } = await import('./tank/ground.js');
+      const { herd, ground, world, swaps } = T.tank, was = new Map(), { food } = T.view.scene;
       T.tank.frame = () => false;
       herd.clear();
       herd.r = rng(5);
@@ -737,8 +737,8 @@ const journeys = {
       }
       // Most of the places that a shrimp is offered on wood are in the light.
       for (let i = 0; i < 60000 && seen.offers < 300; i++) {
-        const spot = herd.moves.spot(herd.all[0], 'wood');
-        if (spot) [seen.offers, seen.offered] = [seen.offers + 1, seen.offered + (spot.n.y > 0) / 300];
+        const spot = herd.moves.spot(herd.all[0]);
+        if (spot?.what === WOOD) [seen.offers, seen.offered] = [seen.offers + 1, seen.offered + (spot.n.y > 0) / 300];
       }
       // A pause holds a swimmer where it is and as large as it is, and one that finds no way on foot swims away.
       const { moves } = herd, { leg, haven, room } = moves;
@@ -758,8 +758,20 @@ const journeys = {
         most('front', herd.all.filter(before).length);
         for (const { mode, what, n } of herd.all) if (mode !== 'swim' && what === WOOD) [seen.onWood, seen.lit] = [seen.onWood + 1, seen.lit + (n.y > 0)];
       }
+      // Food decides: the same shrimp on clean and on green panes, and below still, old water.
+      for (const [name, more] of [['clean', { hard: 0 }], ['green', { hard: 1.5 }], ['filmed', { film: 0.6 }]]) {
+        herd.clear();
+        herd.sync({ ...T.view.scene, shrimp, dead: [], food: { ...food, ...more } }, true);
+        seen[name] = 0;
+        for (let i = 0; i < 2400; i++) {
+          herd.move(1 / 20, []);
+          const there = ({ mode, what }) => mode === 'graze' && what === (name === 'filmed' ? FILM : GLASS);
+          seen[name] += herd.all.filter((s) => there(s) && s.eats > 0.5).length / 2400 / herd.all.length;
+        }
+      }
       return seen;`);
     const said = JSON.stringify(seen);
+    assert(seen.clean < 0.001 && seen.green > 0.15 && seen.filmed > 0.06, `not where their food is: ${said}`);
     assert(seen.speed < 4 && seen.jolt < 90 && seen.turn < 6 && seen.dart < 12, `a jump: ${said}`);
     assert(seen.swims > 0.002 && seen.swims < 0.06, `too much or too little in the water: ${said}`);
     assert(seen.glass > 0.1 && seen.glass < 0.22 && seen.wood > 0.1, `not spread over the tank: ${said}`);
@@ -798,8 +810,16 @@ const journeys = {
     await page.step('Skip ahead, +7 days', 168);
     await page.fits('both tanks');
     await page.shot('sideways-both');
+    // The shrimp of the other side set out from where these are.
+    await page.run(`const { tank } = T, { show, herd } = tank;
+      tank.show = (...now) => {
+        const was = herd.all.map((s) => [s, s.pos.clone()]);
+        show.apply(tank, now);
+        window.kept ??= was.filter(([s, p]) => herd.all.includes(s) && s.pos.distanceTo(p) === 0).length / was.length;
+      };`);
     await page.tap('Show B');
     assert.equal(await page.get('T.view.side'), 1);
+    assert((await page.get('window.kept')) > 0.8, 'the shrimp leapt when the side was switched');
     const [a, b] = await page.get('T.view.sides.map((s) => JSON.stringify(s.vitals))');
     assert.notEqual(a, b, 'different care gives different readings');
     await page.tap('Summary');

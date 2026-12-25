@@ -963,7 +963,7 @@ function program(skin, seed) {
 
 // aAnim: phase, walking, swimming, tail curl. aGait: how far the cycle of the legs or the swimmerets is, 0 to 1, and the
 // ground that passes under the legs in one cycle: ahead, aside and by turning. aLook: layer of the skin texture, ripe
-// ovary, youth (0 adult, 1 newborn), seed. aFade: how pale, 0 to 1, and opacity.
+// ovary, youth (0 adult, 1 newborn), seed. aFade: how pale, 0 to 1, opacity, and how busily the claws pick.
 // The tail bends round from the fourth plate on: down for a curl above zero, up below it. `c` is the share of the way.
 const BEND = `void bend(inout vec3 p, float c, float curl){ float s = .5 * c, k = 1.6 * curl, a = k * s, h = p.y - .25;
   bool flat_ = abs(a) < .01; float along = flat_ ? 1. : sin(a) / a, down = flat_ ? a * .5 : (1. - cos(a)) / a;
@@ -980,7 +980,7 @@ const MOVE = `{ float k = aPart.x, t = uTime, w = aAnim.y, sw = aAnim.z, ph = aA
   else if (k > 1.5 && k < 2.5) { float r2 = aPart.z * aPart.z;
   transformed.y += r2 * .08 * sin(t * 1.6 + aPart.y + ph + aPart.w);
   transformed.z += r2 * .10 * sin(t * 1.1 + aPart.y * 2. + ph * 1.3); transformed.x -= sw * aPart.z * .14; }
-  else if (k > 2.5 && k < 3.5) { float a = t * 6.5 + aPart.y + ph, busy = .35 + .65 * smoothstep(-.5, .3, sin(t * .5 + ph * 2.));
+  else if (k > 2.5 && k < 3.5) { float a = t * 6.5 + aPart.y + ph, busy = aFade.z * (.35 + .65 * smoothstep(-.5, .3, sin(t * .5 + ph * 2.)));
   transformed.x += aPart.z * .022 * busy * sin(a) * (1. - fold);
   transformed.y += aPart.z * (.024 * busy * max(0., sin(a * 1.13)) + fold * .05); }
   else if (k > 3.5 && k < 4.5) { float beat = sin(6.28318 * aGait.x + aPart.y * 1.3), rest = 1. - smoothstep(0., .3, sw);
@@ -1006,8 +1006,8 @@ export function shrimpMaterial(skins) {
       trans: 0.05,
       caustic: 0.6,
       vertPars:
-        `attribute vec4 aPart, aAnim, aGait, aLook; attribute vec2 aFade; attribute float aThin; varying vec2 vSkin, vFade; varying vec4 vLook; varying float vThin, vEye, vFar; varying vec3 vObj; ${BEND}`,
-      extraVert: `vSkin = uv; vLook = aLook; vFade = aFade; vThin = aThin; vEye = aPart.x > 5.5 && aPart.x < 6.5 ? 1. : 0.;
+        `attribute vec4 aPart, aAnim, aGait, aLook; attribute vec3 aFade; attribute float aThin; varying vec2 vSkin, vFade; varying vec4 vLook; varying float vThin, vEye, vFar; varying vec3 vObj; ${BEND}`,
+      extraVert: `vSkin = uv; vLook = aLook; vFade = aFade.xy; vThin = aThin; vEye = aPart.x > 5.5 && aPart.x < 6.5 ? 1. : 0.;
 vObj = position - aPart.yzw * vEye;
 // From 0 close up to 1 where the whole tank is in view: how many body lengths away the shrimp is.
 vFar = smoothstep(12., 30., distance(cameraPosition, instanceMatrix[3].xyz) / length(instanceMatrix[0].xyz)); ${MOVE}`,

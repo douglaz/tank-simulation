@@ -224,7 +224,7 @@ export function buildWood(ground, fit, low, samples) {
           alphaToCoverage: giveWay > 0,
         }),
         // No wider than the shrimp, or the wood that it clings to would fade too.
-        { giveWay, reach: 0.5 },
+        { giveWay, reach: 0.5, grows: true },
       );
     woodMaterial = Object.assign(make(null), { open: make(samples) });
   }

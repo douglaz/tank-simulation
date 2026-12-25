@@ -13,12 +13,16 @@ const STRIDE = 0.16;
 const FEEL = 0.2;
 // Closest that two animals stand, as a share of their lengths together.
 export const GAP = 0.54;
-// How the colony spreads: least and most share of it on wood and on the glass, and most of those there on the front pane.
-const SPREAD = { wood: [0.12, 0.34], glass: [0.13, 0.195] };
-const FRONT = 0.25;
-// How much the upper, lit side of wood draws those who walk on it.
-const LIT = 0.2;
-const REALM = { [BED]: 'floor', [STONE]: 'floor', [WOOD]: 'wood', [GLASS]: 'glass', [FILM]: 'glass' };
+// Choices of the drawing, explained in docs/WEB.md. How much more a place twice as good draws, as a power.
+const KEEN = 2;
+// Seconds of a stay that pay for a swim, and what each body length of the way costs.
+const STAY = 30;
+const TOLL = 4;
+// Who walks stops where it is at least this share as good as the best that it saw on the way.
+const PICKY = 0.6;
+// Share of the pauses that end in a swim where there is nothing to graze. It falls to the usual share at half of what the
+// colony finds on average.
+const HUNGRY = 0.2;
 // Share of the pauses between walks that end in a swim. Males look for females; eggs weigh the berried down.
 const SWIMS = { female: 0.06, berried: 0.025, male: 0.1, subAdult: 0.05, juvenile: 0.025 };
 // Seconds before a shrimp may be startled again, anywhere in the tank.
@@ -26,7 +30,6 @@ const CALM = [80, 200];
 
 // Along the middle of the body from head to tail, seen from the middle of the feet.
 const SPINE = [[0.46, 0.27], [0.3, 0.22], [0.15, 0.2], [0, 0.2], [-0.15, 0.2], [-0.3, 0.2], [-0.45, 0.2]];
-const onFront = ({ what, n }) => what === GLASS && n.z < -0.7;
 const STILL = { vf: 0, vs: 0, spin: 0 };
 const up = new V3(0, 1, 0);
 const heading = (a) => new V3(cos(a), 0, sin(a));
@@ -97,7 +100,10 @@ export class Moves {
     s.pos.copy(spot.p);
     Object.assign(s, { what: spot.what, lift: spot.lift, flex: spot.curl, swim: spot.afloat ? 1 : 0, goal: null, act: null });
     Object.assign(s, { walk: 0, vf: 0, vs: 0, spin: 0, whirl: 0, step: this.r(), stuck: 0, legs: 0, loose: 0, mode: 'graze' });
-    Object.assign(s, { rest: s.ph % 4, afloat: false, poured: false });
+    Object.assign(s, { rest: s.ph % 4, afloat: false, poured: false, hope: 0, meal: false });
+    s.found = spot.afloat ? 0 : this.appeal(s, spot);
+    s.eats = Number(s.found > 0);
+    s.bare = !s.found;
     s.t = this.r.r(0, 30);
     s.over = spot.afloat ? null : spot;
     s.vel = new V3();
@@ -105,82 +111,70 @@ export class Moves {
     if (spot.afloat) this.hover(s, spot);
   }
 
-  // A place of the given realm that is free, or null.
-  spot(me, realm, near = null, gap = GAP) {
+  // A place drawn by what is worth grazing there, each patch of the surfaces within `me`'s means, or null when that one is
+  // taken or holds nobody. `near` keeps it by food on the floor, and `on` to the floor.
+  spot(me, { near = null, gap = GAP, on = null } = {}) {
     const { r, herd } = this;
     const { box, ground } = herd;
-    const { w, d, fill } = box;
-    const { size } = me;
-    let foot;
-    let dir = heading(r() * TAU);
-    if (realm === 'floor') {
-      const spread = near ? r.r(0.05, 0.5) : 0;
-      const turn = r() * TAU;
-      const x = near ? near.x + cos(turn) * spread : r.r(-0.48, 0.48) * w;
-      const z = near ? near.z + sin(turn) * spread : mix(-0.2, 0.48, r() ** 0.7) * d;
-      if (abs(x) > w / 2 - 0.02 || abs(z) > d / 2 - 0.02) return null;
-      foot = new V3(x, ground.floor(x, z), z);
-    } else if (realm === 'wood') {
-      if (!ground.bark.length) return null;
-      foot = ground.bark[floor(r() * ground.bark.length)].clone();
-      dir = new V3(r.r(-1, 1), r.r(-1, 1), r.r(-1, 1)).normalize();
-    } else {
-      // Low and high alike, at any angle; now and then under the water's surface.
-      const y = mix(box.bed, fill, r.r(0.12, 0.97));
-      const front = this.count.front < this.roomInFront && r() < 0.2;
-      const pane = front ? 0 : w + r() * (w + 2 * d);
-      const [x, z] = [r.r(-0.47, 0.47) * w, r.r(-0.47, 0.47) * d];
-      if (r() < 0.06 && this.count.film < this.roomOnFilm) foot = new V3(x, fill, z);
-      else foot = pane < 2 * w ? new V3(x, y, pane < w ? d / 2 : -d / 2) : new V3(pane < 2 * w + d ? w / 2 : -w / 2, y, z);
-      dir = new V3(r.r(-1, 1), r.r(-1, 1), r.r(-1, 1)).normalize();
+    const { w, d, fill, bed } = box;
+    const pane = fill - bed;
+    const areas = [0.68 * w * d, on ? 0 : ground.barkArea, on ? 0 : 2 * (w + d) * pane, on ? 0 : w * d];
+    const all = areas.reduce((a, b) => a + b);
+    // The best that there is sets the scale, so that a poor tank takes no longer to search.
+    const { best } = herd.pasture;
+    for (let i = 0; i < 60; i++) {
+      let k = r() * all;
+      const kind = areas.findIndex((area) => (k -= area) < 0);
+      let foot;
+      let n = up;
+      let dir = heading(r() * TAU);
+      if (kind <= 0) {
+        const spread = near ? r.r(0.05, 0.5) : 0;
+        const turn = r() * TAU;
+        const x = near ? near.x + cos(turn) * spread : r.r(-0.48, 0.48) * w;
+        const z = near ? near.z + sin(turn) * spread : mix(-0.2, 0.48, r() ** 0.7) * d;
+        if (abs(x) > w / 2 - 0.02 || abs(z) > d / 2 - 0.02) continue;
+        foot = new V3(x, ground.floor(x, z), z);
+      } else {
+        dir = new V3(r.r(-1, 1), r.r(-1, 1), r.r(-1, 1)).normalize();
+        if (kind === 1) {
+          foot = ground.bark[floor(r() * ground.bark.length)].clone();
+          n = ground.hold(foot, FEEL * me.size);
+          if (!n) continue;
+        } else if (kind === 2) {
+          const y = mix(bed, fill, r.r(0.03, 0.97));
+          const at = r() * (w + d) * 2;
+          const [x, z] = [r.r(-0.47, 0.47) * w, r.r(-0.47, 0.47) * d];
+          const wall = at < 2 * w ? new V3(0, 0, at < w ? 1 : -1) : new V3(at < 2 * w + d ? 1 : -1, 0, 0);
+          foot = new V3(wall.x ? (wall.x * w) / 2 : x, y, wall.z ? (wall.z * d) / 2 : z);
+          n = wall.negate();
+        } else {
+          foot = new V3(r.r(-0.47, 0.47) * w, fill, r.r(-0.47, 0.47) * d);
+          n = new V3(0, -1, 0);
+        }
+      }
+      // By given food, and where nothing grows at all, the floor is as good as any.
+      const what = kind <= 0 ? (ground.onStone(foot.x, foot.z) ? STONE : BED) : [WOOD, GLASS, FILM][kind - 1];
+      const drawn = best ? (this.appeal(me, { foot, n, what }) / best) ** KEEN : Number(kind <= 0);
+      if (!on && r() > drawn) continue;
+      const spot = this.stand(foot, dir, me.size);
+      if (!spot || (kind > 0 && spot.what !== what)) return null;
+      return herd.free(spot.p, me, gap) ? spot : null;
     }
-    const spot = this.stand(foot, dir, size);
-    if (!spot || REALM[spot.what] !== realm) return null;
-    // What they graze grows in the light: fewer cling to the shaded lower half of wood.
-    if (realm === 'wood' && r() > mix(0.2, 1, smooth(-0.4, 0.3, spot.n.y))) return null;
-    return herd.free(spot.p, me, gap) ? spot : null;
+    return null;
   }
 
-  // How many stand on, or are on their way to, wood and the glass.
-  census() {
-    const count = { floor: 0, wood: 0, glass: 0, film: 0, front: 0 };
-    for (const s of this.herd.all) {
-      count[REALM[s.what]]++;
-      if (s.what === FILM) count.film++;
-      if (onFront(s.goal ?? s)) count.front++;
-    }
-    return count;
+  // What a place is worth to `me`: the food there, and for the young how low it is, for few of them climb the glass.
+  appeal(me, spot) {
+    const worth = this.herd.pasture.worth(spot);
+    if (!worth || me.young < 0.5) return worth;
+    return worth * mix(1, 0.2, clamp(spot.foot.y / this.herd.box.fill)) * (spot.what === GLASS || spot.what === FILM ? 0.4 : 1);
   }
 
-  get roomOnFilm() {
-    return max(1, this.herd.all.length / 30);
-  }
-
-  get roomInFront() {
-    return max(1, floor(FRONT * this.count.glass));
-  }
-
-  // Whether `s` may go on to `spot`, so that the colony stays spread over the tank. Few of the young climb the glass.
-  welcome(s, spot) {
-    const { what } = spot;
-    if (onFront(spot) && !onFront(s) && this.count.front >= this.roomInFront) return false;
-    const [from, to] = [REALM[s.what], REALM[what]];
-    if (what === FILM && s.what !== FILM && (s.young || this.count.film >= this.roomOnFilm)) return false;
-    if (from === to) return true;
-    const all = this.herd.all.length;
-    const [least, most] = [SPREAD[from]?.[0] ?? 0, SPREAD[to]?.[1] ?? 1];
-    if (to === 'glass' && s.young > 0.5 && !s.bold) return false;
-    return this.count[from] - 1 >= floor(least * all) && this.count[to] + 1 <= max(1, floor(most * all));
-  }
-
-  // The realm that wants one more, or the floor.
-  wanted(me) {
-    const { r, herd } = this;
-    const { all, ground } = herd;
-    const few = (realm, share) => this.count[realm] < floor(share * all.length + r());
-    if (r() < (me.young > 0.5 ? 0.3 : 1) && few('glass', 0.165)) return 'glass';
-    if (ground.bark.length && few('wood', 0.24) && r() < 0.7) return 'wood';
-    return 'floor';
+  // How much of the draw of a place is left for the grown, who keep to the open. The panes at the back and the sides
+  // are for everyone, plants before them or not.
+  open(me, spot) {
+    return me.young ? 1 : 1 / (1 + (spot.what === GLASS ? 0.5 : 1) * this.herd.covered(spot, me.size));
   }
 
   // --- on their feet ----------------------------------------------------------
@@ -192,7 +186,7 @@ export class Moves {
     let far = 0;
     while (at && far < length) {
       const next = this.stand(at.foot.clone().addScaledVector(at.dir, step), at.dir, s.size);
-      if (!next || next.n.dot(at.n) < 0.2 || !this.welcome(s, next)) break;
+      if (!next || next.n.dot(at.n) < 0.2) break;
       if (!this.herd.free(next.p, s, GAP * 1.04, at.p)) break;
       at = next;
       far += step;
@@ -200,11 +194,12 @@ export class Moves {
     return at && { ...at, far };
   }
 
-  // Choose the next stretch: mostly onwards, to food or cover when that is wanted.
+  // Choose the next stretch: mostly onwards, to where there is more to graze, to given food or to cover.
   leg(s, food) {
     const { r, herd } = this;
     const length = r.r(0.7, 2.6) * s.size;
     let best = null;
+    s.hope = 0;
     for (const turn of [0, 0.5, -0.5, 1.2, -1.2, 2.1, -2.1, 3]) {
       const dir = s.dir.clone().applyAxisAngle(s.n, turn + r.r(-0.3, 0.3));
       const way = this.scout(s, dir, length);
@@ -214,7 +209,9 @@ export class Moves {
       else if (s.young > 0.5) score -= (way.p.y / herd.box.fill) * 1.5;
       // The grown keep to the open, above all the one that is watched.
       else score -= herd.covered(way, s.size) * (s === herd.star ? 1 : 0.4);
-      if (way.what === WOOD) score += LIT * way.n.y;
+      const appeal = this.appeal(s, way);
+      s.hope = max(s.hope, appeal);
+      if (!food && herd.pasture.best) score += (KEEN * appeal) / herd.pasture.best;
       if (!best || score > best.score) best = { ...way, score };
     }
     if (best) s.act = { to: best.foot, pace: r.r(0.16, 0.5) * (r() < 0.12 ? 1.6 : 1), t: 14 };
@@ -251,7 +248,7 @@ export class Moves {
       // Feet that would leap on to something else, or slide back, find no hold.
       const gone = next && side.copy(next.foot).sub(s.foot);
       const leap = next && (gone.length() > 2 * go.length() + 0.004 * s.size || gone.dot(go) < 0.2 * go.lengthSq());
-      const room = next && !leap && next.n.dot(s.n) > 0.1 && this.welcome(s, next) && this.room(s, next.p);
+      const room = next && !leap && next.n.dot(s.n) > 0.1 && this.room(s, next.p);
       if (!room) {
         for (const v of ['vf', 'vs', 'spin']) s[v] *= 0.7;
         s.act = null;
@@ -335,19 +332,29 @@ export class Moves {
       if ((act.t -= dt) < 0) s.act = null;
     } else if ((s.rest -= dt) < 0) {
       if (s.mode === 'walk') {
-        if (s.legs-- <= 0 || s.stuck > 5 || !this.leg(s, s.fed)) this.graze(s);
+        if ((s.legs-- <= 0 && this.content(s)) || s.stuck > 5 || !this.leg(s, s.fed)) this.graze(s);
       } else if (s.t > 0) this.fidget(s);
     }
     if (s.mode === 'graze' && s.t < 0) this.decide(s, food);
     if (s.mode !== 'swim') this.tread(s, dt, ask);
   }
 
+  // Whether it may as well stop here, after a few more steps at most.
+  content(s) {
+    return !!s.fed || s.legs < -4 || this.appeal(s, s) > PICKY * s.hope;
+  }
+
+  // Stay the longer the more there is, or look around and go on where there is nothing.
   graze(s) {
-    const { r } = this;
+    const { r, herd } = this;
+    const { pasture } = herd;
+    s.found = this.appeal(s, s);
     s.mode = 'graze';
     s.act = null;
-    s.t = s.fed ? r.r(8, 25) : r.r(9, 48);
-    s.rest = r.r(0.5, 4);
+    s.meal = !!s.fed;
+    s.bare = !s.meal && !s.found;
+    s.t = s.fed ? r.r(8, 25) : s.bare ? r.r(0.5, 3) : r.r(9, 48) * mix(0.9, 2.6, clamp(s.found / pasture.best));
+    s.rest = s.bare ? 9 : r.r(0.5, 4);
     s.fed = null;
   }
 
@@ -362,7 +369,9 @@ export class Moves {
     if (!s.penned) s.camp = s.foot.clone();
     const swimmers = herd.all.reduce((sum, o) => sum + (o.mode === 'swim' && !o.poured), 0);
     if (swimmers < max(1, herd.all.length / 20)) {
-      const urge = s.berried ? SWIMS.berried : SWIMS[s.stage];
+      const usual = s.berried ? SWIMS.berried : SWIMS[s.stage];
+      const found = herd.all.reduce((sum, o) => sum + o.found, 0) / herd.all.length;
+      const urge = found ? mix(HUNGRY, usual, clamp((2 * s.found) / found)) : usual;
       // Who found no way on foot, time and again, swims out.
       const penned = s.penned > 7;
       if ((far > 5 && r() < 0.6) || r() < urge || penned) {
@@ -374,29 +383,27 @@ export class Moves {
     s.mode = 'walk';
     s.stuck = 0;
     s.fed = nearest;
-    s.bold = r() < 0.25;
     s.legs = nearest ? ceil(far) + 2 : floor(r.r(1, 6));
     s.rest = 0;
   }
 
   // --- in the water -------------------------------------------------------------
 
-  // Where a swim from `s` can lead: open water all the way, room to land, not too far.
+  // Where a swim from `s` can lead: open water all the way, room to land, and worth the way.
   haven(s, near = null, gap = GAP) {
     const { r, herd } = this;
     let best = null;
-    this.count[REALM[s.what]]--;
     for (let i = 0; i < 16; i++) {
-      const spot = this.spot(s, near ? 'floor' : this.wanted(s), near, gap);
-      if (!spot || !this.welcome(s, spot)) continue;
+      const spot = this.spot(s, { near, gap, on: near && 'floor' });
+      if (!spot) continue;
       const far = spot.p.distanceTo(s.pos) / s.size;
       if (!near && far < 3) continue;
       const path = this.route(s, spot);
       if (!path) continue;
-      const score = abs(far - r.r(4, 11)) + (s.young ? 0 : (spot.what === GLASS ? 1 : 3) * herd.covered(spot, s.size));
-      if (!best || score < best.score) best = { ...spot, path, gap, score };
+      // Drawn by lot, each with the share that it deserves.
+      const score = r() ** ((STAY + TOLL * far) / (STAY * this.open(s, spot)));
+      if (!best || score > best.score) best = { ...spot, path, gap, score };
     }
-    this.count[REALM[s.what]]++;
     return best;
   }
 
@@ -604,7 +611,8 @@ export class Moves {
   // `pour` is where fresh water comes in, or null.
   step(dt, food, pour) {
     const { herd, r } = this;
-    this.count = this.census();
+    const { pasture } = herd;
+    pasture.time += dt;
     this.calm -= dt;
     if (pour && !this.pouring) {
       const near = herd.all.filter((s) => hypot(s.pos.x - pour.x, s.pos.z - pour.z) < 1 && r() < 0.3);
@@ -613,15 +621,16 @@ export class Moves {
     this.pouring = !!pour;
     const slow = herd.sluggish ? 0.4 : 1;
     for (const s of herd.all) {
-      const { what } = s;
-      const front = onFront(s.goal ?? s);
       if (s.mode === 'dart') this.flee(s, dt);
       else if (s.mode === 'swim') this.swim(s, dt * (herd.sluggish ? 0.6 : 1));
       else this.walk(s, dt * slow, food);
-      this.count.front += onFront(s.goal ?? s) - front;
-      if (s.what === what) continue;
-      this.count[REALM[what]]--;
-      this.count[REALM[s.what]]++;
+      const eats = (s.mode === 'graze' && s.meal) || (s.mode !== 'swim' && s.mode !== 'dart' && this.appeal(s, s) > 0);
+      if (s.mode === 'graze') {
+        if (eats) pasture.graze(s.foot, dt);
+        // What it grazed is gone, with the tank's days or by the keeper's hand: it leaves before long.
+        else if (!s.bare) [s.bare, s.t] = [true, min(s.t, r.r(0, 20))];
+      }
+      s.eats = toward(s.eats, Number(eats), dt * 3);
     }
   }
 }

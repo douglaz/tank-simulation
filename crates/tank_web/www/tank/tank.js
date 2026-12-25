@@ -200,7 +200,9 @@ export class TankView {
       look.stone,
     ].join();
     const other = key !== this.key;
-    if (other) this.herd.clear();
+    // The other side of a comparison: its shrimp start where these are, and move to where their food is.
+    const aside = other && !reduced && size === this.size && key.split(':')[0] === this.key.split(':')[0];
+    if (other && !aside) this.herd.clear();
     if (look.line !== this.look.line) this.herd.dress(look.line);
     this.look = look;
     const before = this.state;
@@ -215,14 +217,14 @@ export class TankView {
       this.box = tankBox(scene.size_cm, scene.fill_cm, scene.substrate_cm);
       this.rebuild();
     } else if (other) {
-      this.herd.clear();
+      if (!aside) this.herd.clear();
       this.water.reset();
       this.follow(false);
     }
     this.plant(other);
     const still = !alive || other;
     // A pause holds swimmers where they are.
-    this.herd.sync(scene, still, reduced || other);
+    this.herd.sync(scene, still, reduced || (other && !aside));
     if (this.eye.on && !this.herd.all.includes(this.eye.on)) this.follow(false);
     if (!other && before) {
       const [fed, changed] = scene.given.map(([at, n], i) => at > before.given[i][0] || n > before.given[i][1]);

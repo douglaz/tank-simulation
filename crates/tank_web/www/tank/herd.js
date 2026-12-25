@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { V3, TAU, clamp, mix, rng } from './kit.js';
 import { GLASS, STONE, WOOD } from './ground.js';
 import { GAP, Moves } from './moves.js';
+import { Pasture } from './pasture.js';
 import { clutchGeo, eggMaterial, shrimpGeo, shrimpMaterial } from './shrimp.js';
 import { SPECIES, VARIETIES } from './species.js';
 import { Swap } from './swap.js';
@@ -48,7 +49,7 @@ export class Herd {
     this.casts = {};
     for (const kind of ['female', 'male']) {
       const attribute = (size) => new THREE.InstancedBufferAttribute(new Float32Array(MOST * size), size);
-      const shared = { aAnim: attribute(4), aGait: attribute(4), aLook: attribute(4), aFade: attribute(2) };
+      const shared = { aAnim: attribute(4), aGait: attribute(4), aLook: attribute(4), aFade: attribute(3) };
       const levels = [];
       const mesh = this.mesh(levels, this.material);
       mesh.renderOrder = 2;
@@ -112,7 +113,7 @@ export class Herd {
 
   // Move into a new tank. Everyone is placed again on the next `sync`.
   enter(box, ground) {
-    Object.assign(this, { box, ground });
+    Object.assign(this, { box, ground, pasture: new Pasture(box) });
     this.clear();
   }
 
@@ -120,6 +121,7 @@ export class Herd {
     this.all = [];
     this.dead = [];
     this.graves = [];
+    this.pasture?.rest();
   }
 
   get counts() {
@@ -137,6 +139,7 @@ export class Herd {
   // Draw the counts in `scene`. With `still`, everyone new is simply in place; with `landed`, swimmers too.
   sync(scene, still, landed = still) {
     const { adults, females, sub_adults, juveniles, berried } = scene.shrimp;
+    this.pasture.sow(scene.food);
     const wanted = { female: females, male: adults - females, subAdult: sub_adults, juvenile: juveniles };
     const kept = { female: [], male: [], subAdult: [], juvenile: [] };
     for (const s of this.all) kept[s.stage].push(s);
@@ -169,7 +172,9 @@ export class Herd {
     while (this.dead.length < scene.dead.length) this.dead.push(this.lay(this.graves.pop()));
     this.dead.forEach((s, i) => (s.opacity = scene.dead[i].opacity));
     this.graves = [];
-    if (still) for (const s of this.all) this.settle(s, !landed || s.afloat ? null : s.mode === 'dart' ? this.findSpot(s) : s.goal, landed);
+    // Nobody is left where the days have taken the food.
+    const lost = (s) => s.mode === 'dart' || (s.mode !== 'swim' && !s.found !== !this.moves.appeal(s, s));
+    if (still) for (const s of this.all) this.settle(s, !landed || s.afloat ? null : lost(s) ? this.findSpot(s) : s.goal, landed);
   }
 
   become(s, stage) {
@@ -253,25 +258,23 @@ export class Herd {
 
   tryGround(me, near, gap) {
     for (let i = 0; i < 26; i++) {
-      const spot = this.moves.spot(me, 'floor', near, gap);
+      const spot = this.moves.spot(me, { near, gap, on: 'floor' });
       if (spot) return spot;
     }
     return null;
   }
 
-  // A place for a newcomer. Grown shrimp look for one in the open, and the one being watched insists on it.
+  // A place for a newcomer, drawn as those are that a swim leads to. The one being watched insists on an open one.
   findSpot(me) {
     const { r, moves } = this;
     const watched = me === this.star;
     let spot;
-    moves.count = moves.census();
-    const realm = moves.wanted(me);
-    for (let i = 0; i < (watched ? 60 : me.young ? 12 : 24); i++) {
-      const next = moves.spot(me, realm);
+    for (let i = 0; i < (watched ? 60 : 24); i++) {
+      const next = moves.spot(me);
       if (!next) continue;
       spot = next;
-      // The panes at the back and the sides are for everyone, plants before them or not.
-      if (me.young || (!watched && next.what === GLASS && r() < 0.5) || !this.covered(next, me.size)) return next;
+      const open = moves.open(me, next);
+      if (watched ? open === 1 : r() < open) return next;
     }
     if (spot) return spot;
     // Closer together before anyone leaves the floor.
@@ -329,7 +332,7 @@ export class Herd {
       cast.aGait.setXYZW(i, s.step ?? 0, ...(s.stride ?? [0, 0, 0]));
       const saddle = s.stage === 'female' && !s.lies && !s.berried && s.ripe;
       cast.aLook.setXYZW(i, this.layers[kind], saddle ? 1 : 0, s.young, s.seed);
-      cast.aFade.setXY(i, s.pale * (s.lies ? 1 : 0.62), s.opacity);
+      cast.aFade.setXYZ(i, s.pale * (s.lies ? 1 : 0.62), s.opacity, s.eats ?? 0);
       if (s.berried) {
         const j = used.eggs++;
         cast.eggs.setMatrixAt(j, m);

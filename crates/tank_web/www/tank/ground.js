@@ -11,6 +11,7 @@ export const [BED, STONE, WOOD, PIPE, GLASS, FILM] = [0, 1, 2, 3, 4, 5];
 // Most nodes of the field, and how many nodes from a surface it is exact.
 const NODES = 1.2e6;
 const BAND = 4;
+const BARK = 0.004;
 
 export class Ground {
   constructor(box) {
@@ -20,6 +21,7 @@ export class Ground {
     this.nz = ceil(box.d / CELL);
     this.tops = new Float32Array(this.nx * this.nz).fill(-1);
     this.bark = [];
+    this.barkArea = 0;
     this.fill();
   }
 
@@ -219,8 +221,15 @@ export class Ground {
 
   addWood(geometry) {
     const P = geometry.attributes.position;
-    // Places to look for a hold.
-    for (let i = 0; i < P.count; i += 5) this.bark.push(new V3().fromBufferAttribute(P, i));
+    const { array: I } = geometry.index;
+    const [a, b, c] = [new V3(), new V3(), new V3()];
+    // Places to look for a hold, one for each patch of bark of the same size.
+    for (let t = 0; t < I.length; t += 3) {
+      [a, b, c].forEach((v, k) => v.fromBufferAttribute(P, I[t + k]));
+      const before = floor(this.barkArea / BARK);
+      this.barkArea += b.sub(a).cross(c.sub(a)).length() / 2;
+      if (floor(this.barkArea / BARK) > before) this.bark.push(a.clone());
+    }
     this.addSolid(geometry, WOOD);
   }
 

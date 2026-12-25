@@ -168,7 +168,7 @@ represents](SPECIES.md) lists the features each species is drawn with.
 | Substrate | The combined depth of the layers. The top layer sets the colour and grain: sand, gravel, active planted soil or coarse porous rock. Gravel is pale, or black in a rocky tank of clear shrimp ([why](SPECIES.md#gravel-and-wood)). |
 | Plants | Stem plants (*Rotala*, *Ludwigia*, *Hygrophila*) and rosettes (*Cryptocoryne*, *Helanthium*). Their number and size grow with the guild's biomass, up to the size drawn when the plant crowding index reaches 1. They yellow and brown as the guild's health index falls. A guild without biomass is not drawn. |
 | Water | Haze from the model's light extinction above clear water. Suspended algae tint it green, dissolved organics amber and fine detritus grey-brown. |
-| Glass algae | A green film on the glass, from the share of the glass periphyton capacity in use. |
+| Glass algae | Green patches on the panes, stones and wood, as dense as the share of the glass periphyton capacity in use. They are thicker near the lamp and on upper sides, and thin on the front pane, which a keeper wipes. Biofilm is not visible, so shrimp may graze glass that looks clean. |
 | Day and night | The lamp follows the photoperiod, centred on noon, to the minute, and its intensity. It starts to fade at that minute and takes about a second of real time, so at 1 hour/s the picture is some simulated minutes behind. The engine counts the lit part of each hour when it runs that hour, so the readings follow then. At 1 day/s and faster the lamp stays on, so that days do not flicker. |
 | Filter | Glass pipes whose outflow slows as the filter clogs. Absent when the filter is off. |
 | Air | An air stone with rising bubbles while air is on, more of them at higher intensity. |
@@ -194,12 +194,7 @@ claws pick, the body shifts by a step or two or turns on the spot, and now and t
 walks a few body lengths. Everything solid is ground to them: the bed, stones, wood on all sides,
 all four panes, and the underside of the water's surface. They walk from one to the next where they
 meet. They keep off the filter pipes and do not stand on leaves. The legs keep time with the ground
-they cover. About one in six is on the glass, few of them young.
-
-They live on biofilm, and algae in it grow with the light: on glass slides under water, more light alone
-gave more ([Santos and Rodrigues 2021](https://www.scielo.br/j/alb/a/vwq6Ts5GXTtDPbvWbGX3nsB/?lang=en)).
-So about two in three of those on wood graze its upper, lit half, and the drawing aims for at most one in four of those on the glass
-on the front pane, which keepers wipe; when few are on the glass, one may still be there. The shares are chosen for the drawing, not measured in a tank.
+they cover. Few of the young climb the glass.
 
 Swimming is the exception. The swimmerets beat, the legs fold, and the water slows every start,
 turn and stop; the animal comes down feet first on any surface. A tail flip backwards is rarer still:
@@ -217,6 +212,58 @@ does not know where a shrimp is.
 
 Kept without food, the shrimp of the *N. davidi* study also spent nine tenths of the day in shelter.
 The drawing keeps more of them in view.
+
+### Where shrimp graze
+
+Shrimp are where their food is. For each kind of surface the picture takes from the engine how many
+grams of algae, biofilm and fine detritus a shrimp can reach on a square metre:
+
+| Surface | Food |
+|---|---|
+| Panes, stones and wood | Algae and biofilm on glass and hardscape, which the engine keeps as one amount |
+| Bed | What grows on its grains, as far as the engine lets shrimp graze them, on the top layer of grains, and a fifth of the fine detritus |
+| Under the water's surface | A film that is **an estimate made for the drawing**; the engine has none |
+
+The film grows with the days that the tank has run and with the organics dissolved in the water, and only
+where the water is calm. Air breaks it up, and so does the filter from two fifths of the strongest drawn outflow.
+The starting tanks run a strong filter, so a film shows only in one set up with the filter off and no air. That it
+grows from dissolved organics and is torn by moving water follows from lakes and seas: the skin of lakes
+holds more organic carbon than the water below ([mountain lakes](https://europepmc.org/article/PMC/PMC2955963),
+[Lake Baikal](https://europepmc.org/article/PMC/PMC6266163)), and the skin of the sea collapses in
+[strong wind](https://bg.copernicus.org/articles/23/2101/2026/bg-23-2101-2026.html). No source was found for its
+growth in an aquarium or for how much shrimp eat of it. The 1 g/m² at most, the 14 days, the 1 mg/L of
+carbon at which it is half as thick and the outflow that ends it are choices.
+
+A shrimp that has grazed its patch walks on to where there is more, or swims to a place drawn by lot. In that lot
+a place counts by how fast the shrimp would eat there, squared, and less the farther away it is. It eats at half its
+full speed at 1 g/m² and [never faster than it can](https://en.wikipedia.org/wiki/Functional_response). It stays
+longer where there is more, and sets out sooner from a place much poorer than what the others have
+found ([marginal value theorem](https://en.wikipedia.org/wiki/Marginal_value_theorem)). A patch that was just grazed
+draws less for some minutes. Where there is next to nothing, below 0.03 g/m², shrimp pass but do not pick or stay.
+Given food comes first for as long as it lies there.
+
+Animals of this kind do follow their food: shrimp of their family gathered within five minutes on stones rich in
+algae ([Pringle 1996](https://pringlelab.ecology.uga.edu/wp-content/uploads/2013/12/Pringle-1996-Freshwater-Biology.pdf)),
+and grazing catfish were six to seven times as dense where algae grew about seven times as fast
+([Power 1987](https://ib.berkeley.edu/labs/power/publications/Power_1987_PredatorAvoidance.pdf)). *Neocaridina* graze
+biofilm ([UF/IFAS](https://ask.ifas.ufl.edu/publication/IN1301/pdf)), and more light alone gives more algae on
+glass ([Santos and Rodrigues 2021](https://www.scielo.br/j/alb/a/vwq6Ts5GXTtDPbvWbGX3nsB/?lang=en)).
+
+These numbers are choices, not measurements; they are named at the top of `www/tank/pasture.js` and `moves.js`:
+
+| Choice | Value |
+|---|---|
+| Food at which a shrimp eats half as fast as it can | 1 g/m² |
+| Worth of food to one hanging under a surface, or on an upright one, against one that stands | 0.16 and 0.22 |
+| Power by which worth counts | 2 |
+| Swim that halves the draw of a place | 7.5 body lengths |
+| A grazed patch | 40% as good; most of that is made up in 4 minutes |
+
+With 60 shrimp in the Medium planted tank about one in five is on the glass after three months, two in five when
+the panes are green, and one in a hundred, passing by, when nothing grows there. Under a still, old surface it is one in five.
+
+When days pass or the side of a comparison changes, shrimp set out from where they are. A tank that opens or
+loads starts with everyone where its food would have them.
 
 ### Up close
 
