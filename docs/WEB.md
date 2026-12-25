@@ -227,6 +227,9 @@ grams of algae, biofilm and fine detritus a shrimp can reach on a square metre:
 | Broad leaves | What grows on plant surfaces, as far as the engine lets shrimp reach it |
 | Under the water's surface | A film that is **an estimate made for the drawing**; the engine has none |
 
+In the engine the algae on the glass of a stocked tank fade within about a week and stay close to nothing, so what
+its shrimp graze there is mostly biofilm, which the picture does not show.
+
 The film grows with the days that the tank has run and with the organics dissolved in the water, and only
 where the water is calm. Air breaks it up, and so does the filter from two fifths of the strongest drawn outflow.
 The starting tanks run a strong filter, so a film shows only in one set up with the filter off and no air. That it
