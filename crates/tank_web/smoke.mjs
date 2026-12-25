@@ -618,7 +618,14 @@ const journeys = {
       const { tank } = T, { renderer, camera, ground, eye, world } = tank, frame = tank.frame.bind(tank);
       const [s] = tank.herd.all.filter(({ stage }) => stage === 'female').sort((a, b) => a.pos.y - b.pos.y);
       tank.frame = () => false;
-      const run = (frames) => { for (let i = 0; i < frames; i++) frame(0.05); };
+      // Move on, and draw only the last frames: each takes long without a graphics card.
+      const draw = tank.draw.bind(tank);
+      const run = (frames, drawn = 0) => {
+        for (let i = frames; i > 0; i--) {
+          tank.draw = i > drawn ? () => {} : draw;
+          frame(0.05);
+        }
+      };
       tank.alive = true;
       tank.follow(s);
       run(60);
@@ -634,7 +641,7 @@ const journeys = {
         tank.swaps.add(swap);
         const [free, given, taken] = [[false, 1], [true, 1], [true, 0]].map(([visible, near]) => {
           [held.visible, shared.uWatch.value.w] = [visible, near];
-          tank.draw(false);
+          draw(false);
           renderer.setRenderTarget(target);
           renderer.render(tank.scene, camera);
           renderer.setRenderTarget(null);
@@ -667,7 +674,7 @@ const journeys = {
         tank.follow(spot);
         run(60);
         times = 0;
-        run(4);
+        run(4, 4);
         mirrored.push(times > 0 === (!spot && !!water.mirror));
       }
       return [wood, leaf, stayed, mirrored];`);
