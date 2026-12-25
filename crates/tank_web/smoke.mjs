@@ -614,7 +614,7 @@ const journeys = {
     await page.tap('Start');
     await page.tap('Pause');
     const [wood, leaf, stayed] = await page.run(`
-      const THREE = await import('three'), { shared } = await import('./tank/kit.js');
+      const THREE = await import('three'), { shared } = await import('./tank/kit.js'), { Swap } = await import('./tank/swap.js');
       const { tank } = T, { renderer, camera, ground, eye, world } = tank, frame = tank.frame.bind(tank);
       const s = tank.herd.all.find(({ stage }) => stage === 'female');
       tank.frame = () => false;
@@ -630,8 +630,11 @@ const journeys = {
         held.position.lerpVectors(camera.position, middle, 0.6);
         held.quaternion.copy(camera.quaternion);
         world.add(held);
+        const { geometry } = held, swap = new Swap(held, [geometry, geometry], new THREE.Box3().setFromObject(held));
+        tank.swaps.add(swap);
         const [free, given, taken] = [[false, 1], [true, 1], [true, 0]].map(([visible, near]) => {
           [held.visible, shared.uWatch.value.w] = [visible, near];
+          tank.draw(false);
           renderer.setRenderTarget(target);
           renderer.render(tank.scene, camera);
           renderer.setRenderTarget(null);
@@ -640,13 +643,14 @@ const journeys = {
           return pixels;
         });
         world.remove(held);
+        tank.swaps.delete(swap);
         const apart = (a) => a.reduce((sum, value, i) => sum + Math.abs(value - free[i]), 0);
         return apart(given) / apart(taken);
       };
-      const trunk = world.children.find(({ geometry, material }) => geometry?.attributes.color && material.normalMap);
+      const trunk = [...tank.swaps].find(({ mesh }) => mesh.parent === world);
       // Without a root of its own the leaf would sway out of the picture.
       shared.uFlow.value = 0;
-      const [wood, leaf] = [trunk.material, tank.leafMaterials.crypt].map(left);
+      const [wood, leaf] = [trunk.plain, tank.leafMaterials.crypt].map(left);
       // A twig comes in front: the view stays for a moment, and then goes round it.
       const { way } = eye, now = camera.position.clone().sub(eye.p), stayed = [];
       ground.crossed = (p, from) => Number(from.clone().sub(p).angleTo(now) < 0.3);

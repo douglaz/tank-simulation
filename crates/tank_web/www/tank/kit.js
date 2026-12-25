@@ -194,7 +194,7 @@ export function aquatic(
       }`,
       );
   };
-  mat.customProgramCacheKey = () => [sway, trans, extraVert, extraFrag, vertPars, caustic].join('|');
+  mat.customProgramCacheKey = () => [sway, trans, extraVert, extraFrag, vertPars, caustic, giveWay].join('|');
   return mat;
 }
 

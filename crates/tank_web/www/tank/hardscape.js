@@ -218,23 +218,28 @@ export function buildWood(ground, fit, low, samples) {
     branch(fitted, r0 * fit.size, r1 * fit.size, seed, low ? min(twigs, 2) : twigs, 0);
   }
 
-  woodMaterial ??= aquatic(
-    new THREE.MeshStandardMaterial({
-      vertexColors: true,
-      roughness: 0.82,
-      normalMap: normalTex(
-        256,
-        (u, v) =>
-          ridge(u * 9 + fbm(v * 3, u * 2, 1) * 1.2, v * 1.6, 4, 4) * 1.1 + fbm(u * 22, v * 6, 2, 2) * 0.3,
-        6,
-        [1, 1.1],
-      ),
-      normalScale: new THREE.Vector2(1.1, 1.1),
-      envMapIntensity: 0.35,
-      alphaToCoverage: samples > 0,
-    }),
-    { giveWay: samples },
-  );
+  if (!woodMaterial) {
+    const normalMap = normalTex(
+      256,
+      (u, v) =>
+        ridge(u * 9 + fbm(v * 3, u * 2, 1) * 1.2, v * 1.6, 4, 4) * 1.1 + fbm(u * 22, v * 6, 2, 2) * 0.3,
+      6,
+      [1, 1.1],
+    );
+    const make = (giveWay) =>
+      aquatic(
+        new THREE.MeshStandardMaterial({
+          vertexColors: true,
+          roughness: 0.82,
+          normalMap,
+          normalScale: new THREE.Vector2(1.1, 1.1),
+          envMapIntensity: 0.35,
+          alphaToCoverage: giveWay > 0,
+        }),
+        { giveWay },
+      );
+    woodMaterial = Object.assign(make(null), { open: make(samples) });
+  }
   const mesh = new THREE.Mesh(mergeGeometries(geometries), woodMaterial);
   mesh.castShadow = mesh.receiveShadow = true;
   return { mesh, perches };

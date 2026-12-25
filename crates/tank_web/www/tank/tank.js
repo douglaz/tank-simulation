@@ -14,6 +14,7 @@ import { Room } from './room.js';
 import { Skins } from './shrimp.js';
 import { SPECIES } from './species.js';
 import { buildSubstrate } from './substrate.js';
+import { Swap } from './swap.js';
 import { Water } from './water.js';
 const { sin, cos, PI, abs, min, max, log, tan } = Math;
 
@@ -279,7 +280,11 @@ export class TankView {
     const rocky = !!this.state?.rocky;
     const wood = rocky ? null : buildWood(ground, fit, !!this.q.low, this.q.samples);
     world.add(buildStones(this.look.stone, ground, fit, seed, !!this.q.low, rocky));
-    if (wood) world.add(wood.mesh);
+    if (wood) {
+      const { mesh } = wood;
+      world.add(mesh);
+      this.swaps.add(new Swap(mesh, [mesh.geometry, mesh.geometry], new THREE.Box3().setFromObject(mesh)));
+    }
     world.add(buildSubstrate(this.substrate, box, ground.soil, seed, this.q.grains, this.swaps));
     world.add(this.water.build(box, fit, ground));
     const leaves = new THREE.Group();
@@ -509,6 +514,11 @@ export class TankView {
     const { renderer } = this;
     this.compiled = false;
     renderer.setRenderTarget(this.composer.readBuffer);
+    // What gives way in the close-up too.
+    const swaps = [...this.swaps].filter(({ plain }) => plain.open);
+    for (const { mesh, plain } of swaps) mesh.material = plain.open;
+    renderer.compile(this.scene, this.camera);
+    for (const { mesh, plain } of swaps) mesh.material = plain;
     renderer.compile(this.scene, this.camera);
     renderer.setRenderTarget(null);
   }
@@ -647,13 +657,10 @@ export class TankView {
       renderer.setRenderTarget(this.scrap);
       renderer.render(scene, this.blind);
     }
-    if (water.mirror && (all || !turn)) {
-      const { w } = shared.uWatch.value;
-      shared.uWatch.value.w = 0;
-      water.refresh.call(water.mirror, renderer, scene, this.camera);
-      shared.uWatch.value.w = w;
-    }
-    for (const swap of levels) swap.view(this.camera.position);
+    if (water.mirror && (all || !turn)) water.refresh.call(water.mirror, renderer, scene, this.camera);
+    const { uWatch, uAlong } = shared;
+    for (const swap of levels)
+      swap.view(this.camera.position, uWatch.value.w > 0 && uWatch.value, uAlong.value.length() * 2);
     renderer.setRenderTarget(this.causticTarget);
     renderer.render(this.causticScene, this.flat);
     renderer.setRenderTarget(null);

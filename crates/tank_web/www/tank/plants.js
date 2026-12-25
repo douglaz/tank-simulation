@@ -144,15 +144,16 @@ if (under) outgoingLight = mix(outgoingLight, L0 * vec3(1.45, .85, .80), .6); }`
   tenellum: `${COMMON} outgoingLight = L0 * (1. + .22 * (1. - smoothstep(.0, .35, x)));`,
   stalk: '',
 };
+
+// Each material has another one, `open`, that leaves the watched shrimp free.
 export function plantMaterials(samples) {
-  const out = {};
-  for (const k in FRAG) {
+  const make = (k, giveWay) => {
     const m = aquatic(
         new THREE.MeshStandardMaterial({
           roughness: k === 'crypt' ? 0.36 : 0.48,
           side: THREE.DoubleSide,
           envMapIntensity: 0.35,
-          alphaToCoverage: samples > 0,
+          alphaToCoverage: giveWay > 0,
         }),
         {
           sway: true,
@@ -160,7 +161,7 @@ export function plantMaterials(samples) {
           vertPars: 'varying vec2 vUvL;',
           extraVert: 'vUvL = uv;',
           extraFrag: `{ ${FRAG[k]} }`,
-          giveWay: samples,
+          giveWay,
         },
       ),
       f = m.onBeforeCompile;
@@ -171,8 +172,10 @@ export function plantMaterials(samples) {
         'varying float vTip; varying vec2 vUvL;',
       );
     };
-    out[k] = m;
-  }
+    return m;
+  };
+  const out = {};
+  for (const k in FRAG) out[k] = Object.assign(make(k, null), { open: make(k, samples) });
   return out;
 }
 
