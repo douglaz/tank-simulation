@@ -112,9 +112,19 @@ export class Herd {
   }
 
   // Move into a new tank. Everyone is placed again on the next `sync`.
-  enter(box, ground) {
-    Object.assign(this, { box, ground, pasture: new Pasture(box) });
+  enter(box, ground, planting) {
+    Object.assign(this, { box, ground, planting, pasture: new Pasture(box) });
     this.clear();
+  }
+
+  // The broad leaves as they are drawn now.
+  get blades() {
+    return this.planting.blades;
+  }
+
+  // Leaves have grown or gone while nobody moves: whoever stands on one stays with it, or finds another place.
+  regrown() {
+    for (const s of this.all) if (s.leaf && !this.blades.cling(s)) this.settle(s, this.findSpot(s));
   }
 
   clear() {
@@ -139,7 +149,7 @@ export class Herd {
   // Draw the counts in `scene`. With `still`, everyone new is simply in place; with `landed`, swimmers too.
   sync(scene, still, landed = still) {
     const { adults, females, sub_adults, juveniles, berried } = scene.shrimp;
-    this.pasture.sow(scene.food);
+    this.pasture.sow(scene.food, this.blades.area > 0);
     const wanted = { female: females, male: adults - females, subAdult: sub_adults, juvenile: juveniles };
     const kept = { female: [], male: [], subAdult: [], juvenile: [] };
     for (const s of this.all) kept[s.stage].push(s);
@@ -175,6 +185,7 @@ export class Herd {
     // Nobody is left where the days have taken the food.
     const lost = (s) => s.mode === 'dart' || (s.mode !== 'swim' && !s.found !== !this.moves.appeal(s, s));
     if (still) for (const s of this.all) this.settle(s, !landed || s.afloat ? null : lost(s) ? this.findSpot(s) : s.goal, landed);
+    if (still) this.regrown();
   }
 
   become(s, stage) {

@@ -694,7 +694,7 @@ const journeys = {
     await page.tap('Pause');
     await page.until('!T.tank.alive', 'the pause to reach the shrimp');
     const seen = await page.run(`
-      const { rng, V3 } = await import('./tank/kit.js'), { FILM, GLASS, WOOD } = await import('./tank/ground.js');
+      const { rng, shared, V3 } = await import('./tank/kit.js'), { FILM, GLASS, WOOD } = await import('./tank/ground.js');
       const { herd, ground, world, swaps } = T.tank, was = new Map(), { food } = T.view.scene;
       T.tank.frame = () => false;
       herd.clear();
@@ -702,10 +702,11 @@ const journeys = {
       herd.moves.calm = 30;
       const shrimp = { adults: 40, females: 20, sub_adults: 5, juveniles: 15, berried: 5 };
       herd.sync({ ...T.view.scene, shrimp, dead: [] }, true);
-      const seen = { speed: 0, jolt: 0, turn: 0, dart: 0, deep: 0, off: 0, swims: 0, glass: 0, front: 0, wood: 0, onWood: 0, lit: 0, offers: 0, offered: 0, bark: 0 };
+      const seen = { speed: 0, jolt: 0, turn: 0, dart: 0, deep: 0, off: 0, swims: 0, glass: 0, front: 0, wood: 0, onWood: 0, lit: 0, offers: 0, offered: 0, bark: 0, sway: 0, up: 0, down: 0 };
       const most = (what, value) => (seen[what] = Math.max(seen[what], value));
       const before = ({ mode, what, n }) => mode !== 'swim' && what === GLASS && n.z < -0.75;
       for (let i = 0; i < 3600; i++) {
+        shared.uTime.value += 1 / 60;
         herd.move(1 / 60, []);
         for (const s of herd.all) {
           const { size, mode, pos, dir, n, foot, what } = s, old = was.get(s);
@@ -714,7 +715,10 @@ const journeys = {
           const water = mode === 'swim' || mode === 'dart';
           for (const [name, yes] of [['swims', water], ['glass', !water && what === GLASS], ['wood', !water && what === WOOD]])
             seen[name] += yes / 3600 / herd.all.length;
-          if (!water) most('off', Math.abs(ground.near(...foot)) / size);
+          const blade = s.leaf && herd.blades.get(s.leaf.key, size);
+          if (!water && !blade) most('off', Math.abs(ground.near(...foot)) / size);
+          // Whoever stands on a leaf stays with it while it sways.
+          if (blade && !s.leaf.to) most('sway', herd.blades.pose(blade, s.leaf, size).p.distanceTo(pos) / size);
           for (const x of [-0.4, -0.2, 0, 0.2, 0.4]) {
             const at = pos.clone().addScaledVector(dir, x * size).addScaledVector(n, 0.2 * size);
             // The tail bends out of the way.
@@ -752,7 +756,9 @@ const journeys = {
       moves.room = (o, ...rest) => o !== s && room.call(moves, o, ...rest);
       moves.haven = (o, ...rest) => (o === s && o.mode !== 'swim' ? null : haven.call(moves, o, ...rest));
       for (let i = 0; i < 12000; i++) {
+        const stood = herd.all.map((o) => !!o.leaf);
         herd.move(1 / 20, []);
+        herd.all.forEach((o, k) => o.mode === 'walk' && stood[k] !== !!o.leaf && seen[o.leaf ? 'up' : 'down']++);
         if (i === 600) at.copy(s.pos);
         seen.out ||= i > 600 && s.pos.distanceTo(at) > s.size;
         most('front', herd.all.filter(before).length);
@@ -777,6 +783,7 @@ const journeys = {
     assert(seen.glass > 0.1 && seen.glass < 0.22 && seen.wood > 0.1, `not spread over the tank: ${said}`);
     assert(seen.front <= 3 && seen.lit > 0.55 * seen.onWood && seen.offers === 300 && seen.offered > 0.72, `not where the light and the keeper's cloth leave food: ${said}`);
     assert(seen.held && seen.out, `moved in a pause, or stuck for good: ${said}`);
+    assert(seen.up && seen.down && seen.sway < 0.1, `not on leaves, or not with them: ${said}`);
     assert(seen.deep < 0.02 && seen.off < 0.12, `in or off something solid: ${said}`);
     assert(seen.bark > 0.8, `wood turned inside out: ${said}`);
   },

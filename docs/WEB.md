@@ -193,7 +193,9 @@ Shrimp move in real time at every clock speed. They spend most of the day on the
 claws pick, the body shifts by a step or two or turns on the spot, and now and then the animal
 walks a few body lengths. Everything solid is ground to them: the bed, stones, wood on all sides,
 all four panes, and the underside of the water's surface. They walk from one to the next where they
-meet. They keep off the filter pipes and do not stand on leaves. The legs keep time with the ground
+meet. They keep off the filter pipes. Of leaves they use the broad ones of rosettes: they climb the stalk
+from the bed or land on the blade, stand on its upper or lower side while it sways, walk round its edge, and back down
+or swim off. Leaves that lie against wood or reach a pane stay empty, and so do those too small for the shrimp. The legs keep time with the ground
 they cover. Few of the young climb the glass.
 
 Swimming is the exception. The swimmerets beat, the legs fold, and the water slows every start,
@@ -222,6 +224,7 @@ grams of algae, biofilm and fine detritus a shrimp can reach on a square metre:
 |---|---|
 | Panes, stones and wood | Algae and biofilm on glass and hardscape, which the engine keeps as one amount |
 | Bed | What grows on its grains, as far as the engine lets shrimp graze them, on the top layer of grains, and a fifth of the fine detritus |
+| Broad leaves | What grows on plant surfaces, as far as the engine lets shrimp reach it |
 | Under the water's surface | A film that is **an estimate made for the drawing**; the engine has none |
 
 The film grows with the days that the tank has run and with the organics dissolved in the water, and only
@@ -255,12 +258,14 @@ These numbers are choices, not measurements; they are named at the top of `www/t
 |---|---|
 | Food at which a shrimp eats half as fast as it can | 1 g/m² |
 | Worth of food to one hanging under a surface, or on an upright one, against one that stands | 0.16 and 0.22 |
+| The same for a leaf, narrow and never still | 0.35 of its worth |
 | Power by which worth counts | 2 |
 | Swim that halves the draw of a place | 7.5 body lengths |
 | A grazed patch | 40% as good; most of that is made up in 4 minutes |
 
-With 60 shrimp in the Medium planted tank about one in five is on the glass after three months, two in five when
-the panes are green, and one in a hundred, passing by, when nothing grows there. Under a still, old surface it is one in five.
+With 60 shrimp in the Medium planted tank after three months, about one in six is on the glass and as many on leaves.
+On green panes it is one in three, and one in a hundred, passing by, where nothing grows. Under a still, old
+surface it is one in six.
 
 When days pass or the side of a comparison changes, shrimp set out from where they are. A tank that opens or
 loads starts with everyone where its food would have them.

@@ -1,6 +1,7 @@
 // Five aquarium plants in their underwater form, with real leaf sizes, leaf arrangement and veins. 1 unit = 10 cm.
 import * as THREE from 'three';
 import { V3, TAU, clamp, mix, smooth, rng, noise, aquatic } from './kit.js';
+import { Blades } from './blades.js';
 import { Swap } from './swap.js';
 const { sin, cos, PI, abs, min, max, pow, sqrt, exp, floor, ceil, round } = Math;
 
@@ -276,6 +277,7 @@ export class Planting {
     Object.assign(this, { box, fit, ground, group, shapes, materials, swaps });
     this.meshes = new Map();
     this.tips = [];
+    this.blades = new Blades([], ground, shapes.crypt[0]);
     this.drawn = { stems: 0, crypts: 0, tufts: 0, leaves: 0 };
     this.layOut(seed, rocky ? LAKE_GROUPS : GROUPS);
   }
@@ -339,6 +341,7 @@ export class Planting {
   *grow({ stems, rosettes }) {
     const leaves = new Map();
     const tips = [];
+    const blades = [];
     const drawn = { stems: 0, crypts: 0, tufts: 0, leaves: 0 };
     const put = (kind, root) => {
       o.updateMatrix();
@@ -370,7 +373,7 @@ export class Planting {
     if (rosettes) {
       const grown = fullness(rosettes.share);
       for (const plant of this.crypts) {
-        this.crypt(put, plant, grown, rosettes.health);
+        this.crypt(put, plant, grown, rosettes.health, blades);
         drawn.crypts++;
         yield;
       }
@@ -385,6 +388,7 @@ export class Planting {
     yield;
     this.show(leaves);
     this.tips = tips;
+    this.blades = new Blades(blades, this.ground, this.shapes.crypt[0]);
     this.drawn = drawn;
   }
 
@@ -446,7 +450,7 @@ export class Planting {
     if (r() < 0.6) tips.push(at(h));
   }
 
-  crypt(put, { x, y, z, size, isBrown, seed }, grown, health) {
+  crypt(put, { x, y, z, size, isBrown, seed }, grown, health, blades) {
     const r = rng(seed * 31 + 5);
     const n = round(mix(5, 18, min(1, grown)));
     const root = [x, y, z, 0];
@@ -467,6 +471,8 @@ export class Planting {
       c.multiplyScalar(bright);
       ail(c, health, luck * mix(0.6, 1.2, 1 - k));
       put('crypt', root);
+      // Shrimp stand on those that lean out from the middle.
+      if (tilt > 0.3) blades.push({ key: seed * 32 + i, at: o.position.clone(), turn: o.quaternion.clone(), len: length, wide: 0.2 * length * width, root });
     }
   }
 

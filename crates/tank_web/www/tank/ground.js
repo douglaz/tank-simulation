@@ -7,7 +7,7 @@ const CELL = 0.04;
 // What stone or a thick branch counts against single twigs.
 export const SOLID = 100;
 // What a shrimp can meet. It keeps its feet off pipes.
-export const [BED, STONE, WOOD, PIPE, GLASS, FILM] = [0, 1, 2, 3, 4, 5];
+export const [BED, STONE, WOOD, PIPE, GLASS, FILM, LEAF] = [0, 1, 2, 3, 4, 5, 6];
 // Most nodes of the field, and how many nodes from a surface it is exact.
 const NODES = 1.2e6;
 const BAND = 4;

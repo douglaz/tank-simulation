@@ -1,12 +1,14 @@
 // What there is to graze, and where: the scene's grams for each kind of surface, spread over it as algae grow.
 import { clamp, growth, mix } from './kit.js';
-import { BED, FILM, GLASS, STONE, WOOD } from './ground.js';
+import { BED, FILM, GLASS, LEAF, STONE, WOOD } from './ground.js';
 const { exp, ceil, floor, max, min } = Math;
 
 // Choices of the drawing, explained in docs/WEB.md. Food at which a shrimp eats half as fast as it can, g/m².
 const HALF = 1;
 // What food is worth to one that hangs under a surface or on a pane, against one that stands.
 const [HANGING, CLINGING] = [0.16, 0.22];
+// The same for a leaf, narrow and never still.
+const SWAYING = 0.35;
 // How much of a patch is left to one that comes right after another, and seconds until it is good again.
 const LEFT = 0.4;
 const REGROWN = 240;
@@ -23,12 +25,12 @@ export class Pasture {
     this.sow({ hard: 0, bed: 0, film: 0, leaves: 0, bare: 0 });
   }
 
-  sow(food) {
+  sow(food, leafy = false) {
     this.food = food;
     const most = (grams, hold) => (grams > food.bare ? (grams / (grams + HALF)) * hold : 0);
     // What the best places in this tank are worth.
-    this.best = max(most(food.bed, 1), most(food.hard * 3, 1), most(food.film, HANGING));
-    this.kinds = { [BED]: food.bed, [STONE]: food.hard, [WOOD]: food.hard, [GLASS]: food.hard, [FILM]: food.film };
+    this.best = max(most(food.bed, 1), most(food.hard * 3, 1), most(food.film, HANGING), leafy ? most(food.leaves, SWAYING) : 0);
+    this.kinds = { [BED]: food.bed, [STONE]: food.hard, [WOOD]: food.hard, [GLASS]: food.hard, [LEAF]: food.leaves, [FILM]: food.film };
   }
 
   // Nothing is grazed yet.
@@ -47,7 +49,7 @@ export class Pasture {
   // Grams per m² at a point of a surface. On the bed and below the water's surface it lies evenly.
   at(foot, n, what) {
     const food = this.kinds[what] ?? 0;
-    return what === BED || what === FILM ? food : food * growth(foot, n, this.box);
+    return what === BED || what === FILM || what === LEAF ? food : food * growth(foot, n, this.box);
   }
 
   // How far a patch is grazed down, 0 to 1.
@@ -68,6 +70,6 @@ export class Pasture {
     if (!(food > this.food.bare)) return 0;
     const left = food * (1 - (1 - LEFT) * this.grazed(foot));
     const hold = n.y < 0 ? mix(CLINGING, HANGING, -n.y) : mix(CLINGING, 1, n.y);
-    return (left / (left + HALF)) * hold;
+    return (left / (left + HALF)) * hold * (what === LEAF ? SWAYING : 1);
   }
 }

@@ -304,7 +304,7 @@ export class TankView {
     });
     this.grown = null;
     this.growing = null;
-    this.herd.enter(box, ground);
+    this.herd.enter(box, ground, this.planting);
     // How badly an animal in a place is hidden from the front: by leaves, or worse by something solid.
     this.herd.covered = ({ p, n, dir }, size) => {
       const front = new V3(0, 0.4, 1).multiplyScalar(this.near).add(p);
@@ -559,6 +559,7 @@ export class TankView {
           this.growing = null;
           // The scene may have moved on meanwhile.
           this.plant();
+          if (!this.alive) this.herd.regrown();
           this.changed = true;
           break;
         }

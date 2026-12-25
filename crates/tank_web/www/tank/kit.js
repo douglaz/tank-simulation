@@ -130,6 +130,16 @@ const GIVE_WAY = (samples, reach) => `if (uWatch.w > 0.) {
   float grid = fract(52.9829 * fract(dot(gl_FragCoord.xy, vec2(.06711, .00584))));
   ${samples ? 'diffuseColor.a = clamp(1. - gap + (grid - .5) * .25 * step(.001, gap), 0., 1.); if (diffuseColor.a < .1) discard;' : 'if (gap > grid) discard;'} }`;
 
+// Where the water has moved point `p` of a plant rooted at `root`, as the shader below does it.
+export function sway(p, [x, y, z, w]) {
+  const [t, flow] = [shared.uTime.value, shared.uFlow.value];
+  const h = max(0, p.y - y);
+  const ph = x * 1.7 + z * 2.3 + w;
+  p.x += flow * h * (0.035 * sin(t * 0.9 + ph + h * 1.1) + 0.018 * sin(t * 2.1 + ph * 1.7 + h * 2));
+  p.z += flow * h * 0.022 * sin(t * 1.1 + ph * 1.3 + h);
+  return p;
+}
+
 // Water tint, caustics and leaf translucency on any standard material. With `giveWay`, the samples of a pixel,
 // it leaves the watched shrimp free. On what `grows`, algae do.
 export function aquatic(
