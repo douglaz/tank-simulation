@@ -407,7 +407,7 @@ export const VARIETIES = [
     id: 'dream', sp: 'neo', name: 'Blue Dream', mark: 'Dense dark blue',
     skin: {
       ...cool,
-      base: ['solid', [0.01, 0.052, 0.235], [0.003, 0.014, 0.075], 0.8, 0.25],
+      base: ['solid', [0.01, 0.052, 0.235], [0.003, 0.014, 0.075], 0.95, 0.25],
       marks: [[[0.004, 0.01, 0.04], ['cloud', 13, 5, 0.52, 0.7], 0.7]],
       pig: [0.01, 0.05, 0.2],
       cover: 0.8,
@@ -428,7 +428,7 @@ export const VARIETIES = [
     id: 'black', sp: 'neo', name: 'Black Rose', mark: 'Solid black to the legs',
     skin: {
       ...cool,
-      base: ['solid', [0.03, 0.024, 0.026], [0.008, 0.007, 0.009], 0.78, 0.22],
+      base: ['solid', [0.03, 0.024, 0.026], [0.008, 0.007, 0.009], 0.95, 0.22],
       pig: [0.03, 0.025, 0.03],
       cover: 0.8,
     },

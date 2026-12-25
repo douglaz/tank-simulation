@@ -398,12 +398,14 @@ export function shrimpGeo(sp, kind, low = false) {
     );
   const breast = (d, t) => {
     const [, bot, w] = curveAt(S.car, d);
-    return [bot + 0.012 + 0.004 * sin(t * 5 * TAU), w * 0.6];
+    return [bot + 0.004 + 0.004 * sin(t * 5 * TAU), w * 0.6];
   };
-  under(C0 + 0.03, C1, breast, U.car, [0, 0, 0, 0]);
+  under(C0 + 0.03, C1 + 0.02, breast, U.car, [0, 0, 0, 0]);
   S.abd.forEach(([d0, d1, , , w0, w1, bot], i) =>
     under(d0, d1 + 0.004, (d, t) => [mix(line(d), bot, 0.7) - 0.006 * sin(PI * t), mix(w0, w1, t) * 0.86], U.seg(i), (x) => [0, 0, bend(x), 0]),
   );
+  const [t0, t1, , , w0, w1, b0, b1] = S.six;
+  under(t0, t1, (d, t) => [mix(b0, b1, t), mix(w0, w1, t) * 0.4], U.six, (x) => [0, 0, bend(x), 0]);
 
   // Flat parts: telson, uropods, antennal scales, swimmerets.
   const blade = (base, dir, side, len, wid, prof, part, uvf, ribs = 0.25, n = 7) => {
