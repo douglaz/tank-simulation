@@ -5,13 +5,21 @@ import { aquatic, canvasTex, clamp, fbm, mix, rng } from './kit.js';
 import { Swap } from './swap.js';
 const { PI, floor, min, pow } = Math;
 
-// Grain radius, two ends of the colour range, colour of the body, grains per 18 square units, roundness.
+// Grain radius, two ends of the colour range, grains per 18 square units, roundness, and how much light
+// is left between the grains.
 const KINDS = {
   ActivePlanted: { r: [0.017, 0.034], from: [0.03, 0.018, 0.011], to: [0.125, 0.073, 0.044], n: 15000 },
   CoarsePorous: { r: [0.036, 0.064], from: [0.05, 0.026, 0.02], to: [0.2, 0.105, 0.075], n: 6500 },
   InertGravel: { r: [0.024, 0.046], from: [0.1, 0.085, 0.07], to: [0.46, 0.41, 0.34], n: 10000, round: true },
   // The same inert gravel in black basalt, sold for shrimp in finer grains.
-  DarkGravel: { r: [0.01, 0.02], from: [0.012, 0.012, 0.013], to: [0.075, 0.072, 0.07], n: 18000, round: true },
+  DarkGravel: {
+    r: [0.012, 0.022],
+    from: [0.012, 0.012, 0.013],
+    to: [0.075, 0.072, 0.07],
+    n: 18000,
+    round: true,
+    gap: 0.12,
+  },
   InertSand: { r: [0.004, 0.009], from: [0.3, 0.235, 0.155], to: [0.52, 0.43, 0.31], n: 15000, round: true },
 };
 const CHUNKS = 3;
@@ -21,13 +29,13 @@ const CELLS = [9, 4];
 const materials = {};
 function materialsFor(kind) {
   return (materials[kind] ??= (() => {
-    const { from, to, round } = KINDS[kind];
+    const { from, to, round, gap = 1 } = KINDS[kind];
     const srgb = (x) => 255 * pow(x, 1 / 2.2);
     const speckle = canvasTex(
       128,
       (u, v) => {
         const k = clamp(0.35 + fbm(u * 40, v * 40, 2, 2) * 1.1);
-        return from.map((low, i) => srgb(mix(low, to[i], k * 0.8)));
+        return from.map((low, i) => srgb(gap * mix(low, to[i], k * 0.8)));
       },
       { srgb: true, repeat: [1.7, 1.7] },
     );
