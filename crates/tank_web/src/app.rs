@@ -348,6 +348,8 @@ pub enum Command {
     Keep {
         side: usize,
     },
+    /// The browser has taken the file that [`App::file`] gave.
+    Downloaded,
     Dismiss,
 }
 
@@ -396,7 +398,7 @@ impl App {
     }
 
     pub fn run(&mut self, command: Command) {
-        if !matches!(command, Command::Dismiss) {
+        if !matches!(command, Command::Dismiss | Command::Downloaded) {
             self.pending_load = None;
         }
         match self.apply(command) {
@@ -438,6 +440,7 @@ impl App {
                     self.playback.play();
                 }
             }
+            Command::Downloaded => return Ok(Some("Download started.".into())),
             Command::Dismiss => self.message = None,
             command => return self.apply_to_session(command),
         }
@@ -781,12 +784,8 @@ impl App {
                 Ok(text)
             }
         });
-        let (text, message) = match result {
-            Ok(text) => (Some(text), Ok("Download started.".into())),
-            Err(error) => (None, Err(error)),
-        };
-        self.message = Some(message);
-        text
+        self.message = result.as_ref().err().cloned().map(Err);
+        result.ok()
     }
 
     /// Fixed lists that the page builds its controls from.
@@ -1472,8 +1471,11 @@ mod tests {
     fn only_the_newest_file_opens_and_any_action_cancels_it() {
         let mut app = started("nano_cycle");
         let save = app.file(false).unwrap().into_bytes();
+        assert_eq!(view(&app, "")["message"], Value::Null, "not asked for yet");
         let first = app.begin_load(10.0).unwrap();
         let second = app.begin_load(10.0).unwrap();
+        run(&mut app, json!({ "do": "downloaded" }));
+        assert_eq!(view(&app, "")["message"]["text"], "Download started.");
         assert_eq!(app.finish_load(first, Err("stale".into())), None);
         assert_eq!(app.finish_load(second, Ok(save.clone())), Some(true));
         assert_eq!(app.finish_load(second, Ok(save.clone())), None);

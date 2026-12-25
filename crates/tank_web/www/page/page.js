@@ -116,6 +116,7 @@ export function start(Bridge, drawing, report) {
         : 'tank-save.json';
     const url = URL.createObjectURL(new Blob([text], { type: csv ? 'text/csv' : 'application/json' }));
     h('a', { href: url, download: name }).click();
+    act({ do: 'downloaded' });
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 
