@@ -217,3 +217,18 @@ without the Neocaridina, on a grid of 6 columns by 9 rows.
 | Ryuoh (sold as Seiryu) | Slate grey limestone, sharp folds, white calcite veins | [aquasabi](https://www.aquasabi.com/aquascaping-wiki/aquascaping/types-of-hardscape), [terrariumtribe](https://terrariumtribe.com/seiryu-stone/) |
 | Ohko (dragon stone) | Ochre claystone eroded into scooped pits | same |
 | Lava rock | Rust to black, full of gas pores | same |
+
+## Gravel and wood
+
+The engine's inert gravel has a chemistry but no colour. In the rocky lake tank it is drawn
+as the black gravel sold for Sulawesi shrimp, on which clear shrimp show. Species with a dark
+colour line, such as *Neocaridina*, bee and tiger shrimp, *C. conghuensis* and *C. holthuisi*,
+keep the pale gravel, because their dark lines would vanish on black. `pale` in `species.js`
+marks them. The rule goes by species, so another colour line never changes the ground, and
+everywhere else gravel is pale. What colour the floor of the lakes has where each species
+lives is not known here: the black gravel stands for a keeper's tank.
+
+| Ground | Features | Sources |
+|---|---|---|
+| Black gravel | Rounded black grains without hardness or colour given off. Sold in grains of 0.7–1.2 mm; drawn coarser, at 2–4 mm, to show as gravel in the whole tank | [aquasabi](https://www.aquasabi.de/Dennerle-Nano-Garnelenkies-Sulawesi-schwarz-2-kg), [atz-shop](https://www.atz-shop.ch/Dennerle-Nano-Garnelenkies-07-12mm-Sulawesi-schwarz-2kg) |
+| Driftwood | Dense Malaysian driftwood: dark brown with streaks of black and a furrowed surface | [Buce Plant](https://buceplant.com/products/malaysian-driftwood), [Bantam Earth](https://bantam.earth/malaysian-driftwood/) |

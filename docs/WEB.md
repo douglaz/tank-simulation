@@ -165,7 +165,7 @@ represents](SPECIES.md) lists the features each species is drawn with.
 | Cue | What it shows |
 |---|---|
 | Tank | Length, width and height from the geometry, and water up to the fill height. |
-| Substrate | The combined depth of the layers. The top layer sets the colour and grain: sand, gravel, active planted soil or coarse porous rock. |
+| Substrate | The combined depth of the layers. The top layer sets the colour and grain: sand, gravel, active planted soil or coarse porous rock. Gravel is pale, or black in a rocky tank of clear shrimp ([why](SPECIES.md#gravel-and-wood)). |
 | Plants | Stem plants (*Rotala*, *Ludwigia*, *Hygrophila*) and rosettes (*Cryptocoryne*, *Helanthium*). Their number and size grow with the guild's biomass, up to the size drawn when the plant crowding index reaches 1. They yellow and brown as the guild's health index falls. A guild without biomass is not drawn. |
 | Water | Haze from the model's light extinction above clear water. Suspended algae tint it green, dissolved organics amber and fine detritus grey-brown. |
 | Glass algae | A green film on the glass, from the share of the glass periphyton capacity in use. |

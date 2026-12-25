@@ -7,6 +7,7 @@
 // Teeth stand above (`teeth`) and below (`under`), none on the last `bare` share. The rostrum tip lies
 // `rise` rostrum lengths above its root, and its middle sags by `dip`. `deep`, `wide`, `limb` and `blade`
 // scale the body, its limbs and the height of the rostrum; `hump` lifts the third plate; `eye` is a radius.
+// `pale` species have dark lines, which would be lost on black gravel.
 const lake = { deep: 0.88, wide: 0.86, limb: 0.82, eye: 0.0205, blade: 0.7, hump: 0.012 };
 export const GROUPS = {
   neo: 'Neocaridina',
@@ -18,14 +19,14 @@ export const GROUPS = {
 };
 export const SPECIES = {
   neo: {
-    id: 'neocaridina_davidi', group: 'neo',
+    id: 'neocaridina_davidi', group: 'neo', pale: true,
     latin: 'Neocaridina davidi',
     female: [2.8, 3.3],
     male: [2.2, 2.6],
     eggs: [34, 0.953, 0.7015],
   },
   bee: {
-    id: 'caridina_logemanni', group: 'bee',
+    id: 'caridina_logemanni', group: 'bee', pale: true,
     latin: 'Caridina logemanni',
     female: [2.4, 2.8],
     male: [1.9, 2.2],
@@ -33,7 +34,7 @@ export const SPECIES = {
     body: { rostrum: 0.37, rise: -0.2, teeth: 14, under: 3, stalk: 0.53, six: 0.47 },
   },
   tiger: {
-    id: 'caridina_mariae', group: 'tiger',
+    id: 'caridina_mariae', group: 'tiger', pale: true,
     latin: 'Caridina mariae',
     female: [2.6, 3.1],
     male: [2, 2.4],
@@ -41,7 +42,7 @@ export const SPECIES = {
     body: { rostrum: 0.36, rise: -0.2, teeth: 13, under: 2, stalk: 0.57, six: 0.48, deep: 0.97, wide: 0.95 },
   },
   hybrid: {
-    id: 'caridina_logemanni', group: 'tiger',
+    id: 'caridina_logemanni', group: 'tiger', pale: true,
     latin: 'Caridina logemanni × C. mariae',
     female: [2.4, 2.9],
     male: [1.9, 2.3],
@@ -49,7 +50,7 @@ export const SPECIES = {
     body: { rostrum: 0.37, rise: -0.2, teeth: 13, under: 2, stalk: 0.55, six: 0.48 },
   },
   conghuensis: {
-    id: 'caridina_conghuensis', group: 'stream',
+    id: 'caridina_conghuensis', group: 'stream', pale: true,
     latin: 'Caridina conghuensis',
     female: [1.6, 1.85],
     male: [1.3, 1.6],
@@ -105,7 +106,7 @@ export const SPECIES = {
     body: { rostrum: 0.35, rise: -0.15, teeth: 13, under: 2, stalk: 0.53, six: 0.47 },
   },
   haivanensis: {
-    id: 'caridina_haivanensis', group: 'stream',
+    id: 'caridina_haivanensis', group: 'stream', pale: true,
     latin: 'Caridina haivanensis',
     female: [3, 3.5],
     male: [2.3, 2.7],
@@ -185,7 +186,7 @@ export const SPECIES = {
     body: { ...lake, rostrum: 0.8, rise: -0.04, dip: 0.02, teeth: 17, under: 4, stalk: 0.95, six: 0.7, eye: 0.022 },
   },
   holthuisi: {
-    id: 'caridina_holthuisi', group: 'lake',
+    id: 'caridina_holthuisi', group: 'lake', pale: true,
     latin: 'Caridina holthuisi',
     female: [1.35, 1.65],
     male: [1.05, 1.3],
@@ -225,7 +226,7 @@ export const SPECIES = {
     body: { rostrum: 0.55, rise: 0, dip: 0.03, teeth: 19, under: 5, stalk: 0.7, six: 0.62, deep: 0.94, wide: 0.92 },
   },
   serratirostris: {
-    id: 'caridina_cf_serratirostris', group: 'other',
+    id: 'caridina_cf_serratirostris', group: 'other', pale: true,
     latin: 'Caridina cf. serratirostris',
     female: [2.6, 3],
     male: [2, 2.5],

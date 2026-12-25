@@ -12,6 +12,7 @@ import { Herd } from './herd.js';
 import { Planting, leafShapes, plantMaterials } from './plants.js';
 import { Room } from './room.js';
 import { Skins } from './shrimp.js';
+import { SPECIES } from './species.js';
 import { buildSubstrate } from './substrate.js';
 import { Water } from './water.js';
 const { sin, cos, PI, abs, min, max, log, tan } = Math;
@@ -185,11 +186,14 @@ export class TankView {
   // `look` is the colour line and the stone, kept when it is left out. With `dawn` the
   // lamp of a tank that just started comes on.
   show(scene, { key, alive, steady, sinking = false, reduced = false, look = this.look, dawn = false }) {
+    // The engine's gravel has no colour. Clear shrimp show on black gravel, and dark lines on pale.
+    const dark = scene.rocky && scene.substrate === 'InertGravel' && !SPECIES[look.line.sp].pale;
+    this.substrate = dark ? 'DarkGravel' : scene.substrate;
     const size = [
       scene.size_cm,
       scene.fill_cm,
       scene.substrate_cm,
-      scene.substrate,
+      this.substrate,
       scene.layout_seed,
       scene.rocky,
       look.stone,
@@ -276,7 +280,7 @@ export class TankView {
     const wood = rocky ? null : buildWood(ground, fit, !!this.q.low, this.q.samples);
     world.add(buildStones(this.look.stone, ground, fit, seed, !!this.q.low, rocky));
     if (wood) world.add(wood.mesh);
-    world.add(buildSubstrate(this.state?.substrate, box, ground.soil, seed, this.q.grains, this.swaps));
+    world.add(buildSubstrate(this.substrate, box, ground.soil, seed, this.q.grains, this.swaps));
     world.add(this.water.build(box, fit, ground));
     const leaves = new THREE.Group();
     world.add(leaves, this.herd.group);
@@ -678,7 +682,7 @@ export class TankView {
       size: [this.box.w, this.box.h, this.box.d].map((x) => +(x * 10).toFixed(1)),
       fill: +(this.box.fill * 10).toFixed(1),
       bed: +(this.box.bed * 10).toFixed(1),
-      substrate: this.state.substrate,
+      substrate: this.substrate,
       plants: { ...this.planting.drawn },
       shrimp: this.herd.counts,
       variety: this.herd.variety.id,

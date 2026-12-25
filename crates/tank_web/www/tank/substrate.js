@@ -10,6 +10,8 @@ const KINDS = {
   ActivePlanted: { r: [0.017, 0.034], from: [0.03, 0.018, 0.011], to: [0.125, 0.073, 0.044], n: 15000 },
   CoarsePorous: { r: [0.036, 0.064], from: [0.05, 0.026, 0.02], to: [0.2, 0.105, 0.075], n: 6500 },
   InertGravel: { r: [0.024, 0.046], from: [0.1, 0.085, 0.07], to: [0.46, 0.41, 0.34], n: 10000, round: true },
+  // The same inert gravel in black basalt, sold for shrimp in finer grains.
+  DarkGravel: { r: [0.01, 0.02], from: [0.012, 0.012, 0.013], to: [0.075, 0.072, 0.07], n: 18000, round: true },
   InertSand: { r: [0.004, 0.009], from: [0.3, 0.235, 0.155], to: [0.52, 0.43, 0.31], n: 15000, round: true },
 };
 const CHUNKS = 3;
@@ -142,7 +144,7 @@ export function buildSubstrate(kind, box, soil, seed, density, swaps) {
     group.add(mesh);
     const swap = new Swap(mesh, shapes, reach);
     // Sand is too small to show its edges.
-    if (kind === 'InertGravel') swap.fine = FINE;
+    if (look.round && kind !== 'InertSand') swap.fine = FINE;
     // Grains are too small to matter in reflections, and cast no shadows.
     swap.hide = true;
     swaps.add(swap);

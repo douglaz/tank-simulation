@@ -173,7 +173,7 @@ export function buildWood(ground, fit, low, samples) {
     const g = tube(points, radius, r0 > 0.09 ? (low ? 14 : 22) : 9, bark);
     tint(g, (c, x, y, z) => {
       const k = clamp(0.5 + fbm(x * 5, y * 5, z * 5 + seed, 4) * 1.2);
-      c.setRGB(mix(0.085, 0.36, k), mix(0.044, 0.205, k), mix(0.022, 0.105, k));
+      c.setRGB(mix(0.06, 0.24, k), mix(0.024, 0.105, k), mix(0.008, 0.036, k));
     });
     geometries.push(g);
     ground.addWood(g);

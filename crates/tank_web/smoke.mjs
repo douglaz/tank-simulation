@@ -377,7 +377,11 @@ const journeys = {
     assert.match(await page.get("$('.fitted').textContent"), /Changed to suit Harlequin: Tank: Sulawesi tank/);
     await page.tap('Replace your tank');
     await page.tap('Pause');
-    assert.deepEqual(await look(), ['spongicola', 'lava', 'InertGravel']);
+    assert.deepEqual(await look(), ['spongicola', 'lava', 'DarkGravel']);
+    // Dark lines keep the pale gravel, on which they show.
+    await page.run(`const { VARIETIES } = await import('./tank/species.js');
+      T.tank.show(T.view.scene, { key: 'pale', look: { stone: 'lava', line: VARIETIES.find(({ id }) => id === 'holthuisi') } });`);
+    assert.deepEqual(await look(), ['holthuisi', 'lava', 'InertGravel']);
     await page.shot('species-lake');
     await page.load(save.text);
     await page.until("T.view.message?.text === 'Save loaded.'", 'the save to load');
@@ -396,7 +400,7 @@ const journeys = {
       return JSON.stringify({ ...lake, sides: [lake.sides[0], planted.sides[1]] });`);
     await page.load(pair);
     await page.until("T.view.message?.text === 'Comparison loaded.'", 'the comparison to load');
-    assert.deepEqual(await look(), ['dennerli', 'lava', 'InertGravel']);
+    assert.deepEqual(await look(), ['dennerli', 'lava', 'DarkGravel']);
     await page.tap('Show B');
     assert.deepEqual(await look(), ['amano', 'ryuoh', 'ActivePlanted']);
     const [a, b] = await page.get('T.view.sides.map(({ shrimp }) => shrimp.wants[1].wanted)');
