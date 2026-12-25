@@ -113,7 +113,7 @@ const GIVE_WAY = (samples, reach) => `if (uWatch.w > 0.) {
   // Where the line of sight through this point passes the shrimp, measured from its body.
   vec3 p = (at / max(z, .001) - to) * far, a = uAlong - to * dot(uAlong, to);
   p -= a * clamp(dot(p, a) / max(dot(a, a), 1e-6), -1., 1.);
-  float gap = uWatch.w * (1. - smoothstep(${(0.4 * reach).toFixed(2)}, ${reach.toFixed(2)}, length(p) / s)) * smoothstep(.15, .5, (far - z) / s);
+  float gap = uWatch.w * (1. - smoothstep(.4, 1., length(p) / (s * ${reach.toFixed(2)}))) * smoothstep(.15, .5, (far - z) / s);
   float grid = fract(52.9829 * fract(dot(gl_FragCoord.xy, vec2(.06711, .00584))));
   ${samples ? 'diffuseColor.a = clamp(1. - gap + (grid - .5) * .25 * step(.001, gap), 0., 1.); if (diffuseColor.a < .1) discard;' : 'if (gap > grid) discard;'} }`;
 
