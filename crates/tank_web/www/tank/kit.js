@@ -276,7 +276,7 @@ export function tube(pts, radius, radial = 8, bump = null) {
       uv.push(j / radial, t * L);
       if (i && j) {
         const c = i * (radial + 1) + j;
-        idx.push(c, c - radial - 2, c - 1, c, c - radial - 1, c - radial - 2);
+        idx.push(c, c - 1, c - radial - 2, c, c - radial - 2, c - radial - 1);
       }
     }
   }
