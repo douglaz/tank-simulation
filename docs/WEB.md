@@ -74,7 +74,7 @@ returns to it unchanged.
 - Tap a shrimp to watch it up close, or use **Watch one up close** in the Shrimp
   tab. The label gives its colour line, Latin name and stage. **Whole tank** or
   Escape goes back.
-- The clock's bar shows the hours of light, and the line below it says how the
+- The clock's bar shows the hours of light to the minute, and the line below it says how the
   tank is doing: what stresses the shrimp, deaths in the last two days, failing
   plants, eggs, or readings outside their usual range. When plants alone take pH
   above the range and it was back within it when the light last came on, or does the

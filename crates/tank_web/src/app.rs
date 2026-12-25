@@ -528,7 +528,8 @@ impl App {
                     what = quick.label(&planned).to_string();
                 } else if quick == QuickAction::Light && !planned.lit_at(hour_of_day) {
                     if let Some([from, _]) = planned.lit_hours() {
-                        what += &format!(" (lamp from {from:02}:00)");
+                        let minutes = (from * 60.0).round() as u32;
+                        what += &format!(" (lamp from {:02}:{:02})", minutes / 60, minutes % 60);
                     }
                 }
                 let refused = session.waiting(side).err();
@@ -1333,6 +1334,16 @@ mod tests {
             tap(&mut app, 2),
             "Light on (lamp from 09:00). Readings follow at 20:00. Time is paused."
         );
+        // The hours of light are the engine's, to the minute.
+        for (hours, lit) in [
+            ("0.5", [11.75, 12.25]),
+            ("8.5", [7.75, 16.25]),
+            ("24", [0.0, 24.0]),
+        ] {
+            let form = json!({ "kind": ActionKind::Photoperiod as usize, "value": hours });
+            run(&mut app, json!({ "do": "care", "side": 0, "form": form }));
+            assert_eq!(view(&app, "")["lit"], json!(lit));
+        }
     }
 
     #[test]

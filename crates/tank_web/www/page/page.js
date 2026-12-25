@@ -377,7 +377,8 @@ export function start(Bridge, drawing, report) {
       lit.style.right = `${100 - (view.lit[1] / 24) * 100}%`;
     }
     hand.style.left = `${(((at % DAY) / DAY) * 100).toFixed(2)}%`;
-    const light = view.lit ? `Light from ${view.lit[0]}:00 to ${view.lit[1]}:00` : 'Light off all day';
+    const [on, off] = (view.lit ?? []).map((h) => Math.round(h * 60)).map((m) => `${two(m / 60)}:${two(m % 60)}`);
+    const light = view.lit ? `Light from ${on} to ${off}` : 'Light off all day';
     mark($('day'), { role: 'img', 'aria-label': `${light}, now ${time}` });
   }
 

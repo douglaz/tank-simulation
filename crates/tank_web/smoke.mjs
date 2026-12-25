@@ -562,6 +562,7 @@ const journeys = {
     await page.drawn();
     await page.tap('Start');
     await page.until('T.tank.snapshot.day > 0.9', 'the lamp to come on', 60000);
+    assert.match(await page.get("$('#day').getAttribute('aria-label')"), /^Light from 07:00 to 17:00, now 07:/);
     // Software drawing can take seconds for one frame.
     const soon = gpu ? 1000 : 20000;
     for (const [name, sign] of [
