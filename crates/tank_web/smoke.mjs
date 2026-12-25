@@ -687,6 +687,7 @@ const journeys = {
   async moves(open) {
     const page = await open({ size: '900x600' });
     await page.drawn();
+    await page.run(`T.act({ do: 'seed', text: '42' });`);
     await page.tap('Start');
     await page.tap('Pause');
     const seen = await page.run(`
@@ -695,9 +696,10 @@ const journeys = {
       T.tank.frame = () => false;
       herd.clear();
       herd.r = rng(5);
+      herd.moves.calm = 30;
       const shrimp = { adults: 40, females: 20, sub_adults: 5, juveniles: 15, berried: 5 };
       herd.sync({ ...T.view.scene, shrimp, dead: [] }, true);
-      const seen = { speed: 0, jolt: 0, turn: 0, dart: 0, deep: 0, off: 0, swims: 0, glass: 0, front: 0, wood: 0, lit: 0, bark: 0 };
+      const seen = { speed: 0, jolt: 0, turn: 0, dart: 0, deep: 0, off: 0, swims: 0, glass: 0, front: 0, wood: 0, onWood: 0, lit: 0, offered: 0, bark: 0 };
       const most = (what, value) => (seen[what] = Math.max(seen[what], value));
       const before = ({ mode, what, n }) => mode !== 'swim' && what === GLASS && n.z < -0.75;
       for (let i = 0; i < 3600; i++) {
@@ -707,7 +709,7 @@ const journeys = {
           const now = { pos: pos.clone(), dir: dir.clone(), n: n.clone(), mode, v: new V3() };
           was.set(s, now);
           const water = mode === 'swim' || mode === 'dart';
-          for (const [name, yes] of [['swims', water], ['glass', !water && what === GLASS], ['wood', !water && what === WOOD], ['lit', !water && what === WOOD && n.y > 0]])
+          for (const [name, yes] of [['swims', water], ['glass', !water && what === GLASS], ['wood', !water && what === WOOD]])
             seen[name] += yes / 3600 / herd.all.length;
           if (!water) most('off', Math.abs(ground.near(...foot)) / size);
           for (const x of [-0.4, -0.2, 0, 0.2, 0.4]) {
@@ -730,6 +732,11 @@ const journeys = {
         const [out, into] = [0.04, -0.04].map((far) => ground.solid(...p.clone().addScaledVector(n, far)));
         seen.bark += (out > into) / P.count;
       }
+      // Most of the places that a shrimp is offered on wood are in the light.
+      for (let left = 300; left; ) {
+        const spot = herd.moves.spot(herd.all[0], 'wood');
+        if (spot) [left, seen.offered] = [left - 1, seen.offered + (spot.n.y > 0) / 300];
+      }
       // A pause holds a swimmer where it is, and one that finds no way on foot swims out.
       const { moves } = herd, { leg, haven, room } = moves;
       const [s, goal] = herd.all.map((o) => [o, o.mode === 'graze' && moves.haven(o)]).find(([, to]) => to);
@@ -746,13 +753,14 @@ const journeys = {
         herd.move(1 / 20, []);
         seen.out ||= i > 600 && swims();
         most('front', herd.all.filter(before).length);
+        for (const { mode, what, n } of herd.all) if (mode !== 'swim' && what === WOOD) [seen.onWood, seen.lit] = [seen.onWood + 1, seen.lit + (n.y > 0)];
       }
       return seen;`);
     const said = JSON.stringify(seen);
     assert(seen.speed < 4 && seen.jolt < 90 && seen.turn < 6 && seen.dart < 12, `a jump: ${said}`);
     assert(seen.swims > 0.002 && seen.swims < 0.06, `too much or too little in the water: ${said}`);
     assert(seen.glass > 0.1 && seen.glass < 0.22 && seen.wood > 0.1, `not spread over the tank: ${said}`);
-    assert(seen.front <= 3 && seen.lit > 0.55 * seen.wood, `not where the light and the keeper's cloth leave food: ${said}`);
+    assert(seen.front <= 3 && seen.lit > 0.55 * seen.onWood && seen.offered > 0.72, `not where the light and the keeper's cloth leave food: ${said}`);
     assert(seen.held && seen.out, `moved in a pause, or stuck for good: ${said}`);
     assert(seen.deep < 0.02 && seen.off < 0.12, `in or off something solid: ${said}`);
     assert(seen.bark > 0.8, `wood turned inside out: ${said}`);
