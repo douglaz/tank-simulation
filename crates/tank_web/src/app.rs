@@ -3,6 +3,8 @@
 //! The page sends [`Command`]s as JSON, calls [`App::tick`] every frame and
 //! draws [`App::view`]. Nothing here needs a browser.
 
+use std::mem::discriminant;
+
 use serde::Deserialize;
 use serde_json::{json, Value};
 use tank_core::PlayerAction;
@@ -866,11 +868,19 @@ impl App {
         } else {
             tank.queued_actions()
         };
-        // A rule of this hour runs after the taps, so a switch that it sets too waits for nothing.
+        // A rule of this hour runs after the taps. A tap waits for nothing when the rule sets the
+        // same value, or keeps off by another value what the tap would switch on.
         let rules = waiting[side].get(queued.len()..).unwrap_or_default();
-        let ruled: Vec<_> = rules.iter().filter_map(QuickAction::toggle_for).collect();
+        let ruled = tank.equipment_after(rules);
         let following = queued.iter().filter(|action| {
-            QuickAction::toggle_for(action).is_none_or(|switch| !ruled.contains(&switch))
+            let same = |rule: &PlayerAction| discriminant(rule) == discriminant(*action);
+            QuickAction::toggle_for(action).is_none_or(|switch| {
+                let kept_off = rules
+                    .iter()
+                    .any(|rule| QuickAction::toggle_for(rule) == Some(switch))
+                    && [&ruled, &shown].map(|e| switch.is_on(e)) == [Some(false); 2];
+                !kept_off && !rules.iter().any(same)
+            })
         });
         json!({
             "stage": if comparison.is_some() { "compare" } else { "tank" },
@@ -1462,6 +1472,20 @@ mod tests {
             let text = view(&app, "")["notice"]["text"].clone();
             assert_eq!(text, format!("{tap}: undone."));
         }
+    }
+
+    #[test]
+    fn a_tap_that_a_rule_of_the_same_switch_leaves_in_effect_is_promised() {
+        let mut app = started("medium_planted");
+        run(&mut app, json!({ "do": "compare" }));
+        let form = json!({ "kind": ActionKind::LightIntensity as usize, "value": "0.5" });
+        let rule = json!({ "do": "rule", "side": 0, "form": form, "every": "1", "at": "7" });
+        run(&mut app, rule);
+        run(&mut app, json!({ "do": "quick", "side": 0, "index": 2 }));
+        let after = view(&app, "");
+        assert_eq!(after["notice"]["ok"], true);
+        assert_eq!(after["quick"][2]["on"], false);
+        assert_eq!(after["following"], json!(["Photoperiod 0 h"]));
     }
 
     #[test]
