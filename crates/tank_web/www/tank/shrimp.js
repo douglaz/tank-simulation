@@ -994,7 +994,8 @@ vFar = smoothstep(12., 30., distance(cameraPosition, instanceMatrix[3].xyz) / le
 vec4 sk = texture(uSkin, vec3(su, vLook.x), -1.5 * vFar); sk.rgb *= sk.rgb; sk.rgb *= .88 + .24 * fract(vLook.w * 7.3);
         // Clear tissue lets most of the light through instead of scattering it back white.
         float dense = smoothstep(.35, .92, sk.a);
-        float glassy = (1. - vEye) * (1. - dense) * step(vSkin.y, .77) * step(vSkin.x, .88 + step(.7, vSkin.y));
+        // A dead body is no longer clear.
+        float glassy = (1. - vEye) * (1. - dense) * step(vFade.x, .9) * step(vSkin.y, .77) * step(vSkin.x, .88 + step(.7, vSkin.y));
         vec3 tint = sk.rgb / max(max(sk.r, sk.g), max(sk.b, .05));
         sk.rgb *= mix(mix(.42, .65, glassy * vFar), 1., dense);
         if (vEye > .5) { float r = length(vObj.xy) / vThin; vec3 iris = sk.rgb;
@@ -1008,12 +1009,13 @@ vec4 sk = texture(uSkin, vec3(su, vLook.x), -1.5 * vFar); sk.rgb *= sk.rgb; sk.r
       )
       .replace(
         '#include <opaque_fragment>',
-        `float rim_ = pow(1. - abs(dot(normalize(vViewPosition), normal)), 3.);
+        `float rim_ = pow(max(0., 1. - abs(dot(normalize(vViewPosition), normal))), 3.);
         diffuseColor.a = max(diffuseColor.a, rim_ * .55) * vFade.y;
-        // The lamp above lights a clear back from inside, in its own colour. The limit keeps the body see-through.
+        // The lamp above lights a clear back from inside, in its own colour. The limit keeps the body see-through,
+        // and falls with the lamp so that none shines at night.
         float back = max(0., dot(normal, normalize((viewMatrix * vec4(0., 1., 0., 0.)).xyz)));
         vec3 lamp = reflectedLight.directDiffuse / max(diffuseColor.rgb, vec3(.03)) * mix(.3, 2.5, vFar) * back;
-        outgoingLight += glassy * tint * lamp / (1. + lamp / .6);
+        outgoingLight += glassy * tint * lamp / (1. + lamp / mix(.1, .6, uDay));
         #include <opaque_fragment>`,
       );
   };

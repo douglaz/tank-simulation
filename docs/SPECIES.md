@@ -28,7 +28,9 @@ lamp shows a pale back in its own tint, and what lies behind its flank shows
 through. The effect is drawn more strongly the more body lengths away the shrimp
 is, where dark stripes also keep their darkness instead of blurring into the body:
 a screen has too few pixels, and too little range of light, for what an eye finds
-in a real tank. No shrimp glows, has an outline or is drawn larger than life.
+in a real tank. The light on the back fades with the lamp at night, and a dead body,
+no longer clear, does not have it. No shrimp glows, has an outline or is drawn larger
+than life.
 
 ### Neocaridina
 
