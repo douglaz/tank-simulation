@@ -30,6 +30,7 @@ pub enum EventKind {
     ShrimpDied,
     MoltSucceeded,
     ShrimpLarvaeDied,
+    GlassCleaned,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]

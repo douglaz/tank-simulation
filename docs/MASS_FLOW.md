@@ -170,6 +170,7 @@ days later. The hatchling inventory counts the occupied larval cohorts.
 | `TrimPlantsAndRemove { fraction }` | Export the removed plant tissue. |
 | `SiphonDetritus { fraction }` | Export the selected fraction of coarse particulates and fine detritus. |
 | `CleanFilter { intensity }` | With an enabled filter and nonzero intensity, improve cleanliness, reduce microbial biomass and return the removed N/C/P to DOC, DON and phosphate. |
+| `CleanGlass { pane, fraction }` | Move the fraction of algae and decomposers on the front, back, left or right pane, or on all four, to fine detritus with their N/C/P. Hardscape keeps its growth, and 0.01 g/m² of decomposers stay on the glass. |
 | `WaterChangePercent { percent, source_profile_id }` | Export the removed volume's proportion of dissolved pools and suspended algae; import dissolved material from the selected source profile. |
 | `AddShrimp { count }` | Import adult body composition at the adult wet mass. Any reserve displaced from an empty stage becomes fine detritus. |
 | `RemoveShrimp { count }` | Export adult bodies and their proportional reserve. |

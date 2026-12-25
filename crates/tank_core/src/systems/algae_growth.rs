@@ -199,7 +199,6 @@ fn step_algae(state: &mut TankState, lit_share: f64, day_share: f64, carbon_mg: 
     let respiration_frac = state.process_params.algae_respiration_fraction_per_day;
 
     // Aggregate accumulators across all habitats.
-    let mut _total_periphyton_gross_growth_g = 0.0_f64;
     let mut total_periphyton_loss_g = 0.0_f64;
     let mut total_periphyton_capacity_g = 0.0_f64;
 
@@ -207,51 +206,54 @@ fn step_algae(state: &mut TankState, lit_share: f64, day_share: f64, carbon_mg: 
     let habitat_keys: Vec<HabitatKind> =
         state.algae.periphyton_by_habitat.keys().copied().collect();
 
-    for kind in &habitat_keys {
-        let habitat = find_habitat(&state.habitat_registry, *kind);
-        let (area_cm2, habitat_light) = match habitat {
-            Some(h) => (h.colonizable_area_cm2, h.light_exposure),
-            None => continue,
+    // The panes and the hardscape draw on the water as one surface, in proportion to their growth,
+    // so that none of them is served first when nutrients run out.
+    for group in habitat_keys.chunk_by(|a, b| a.is_hard() && b.is_hard()) {
+        let area_m2 = |kind: &HabitatKind| {
+            find_habitat(&state.habitat_registry, *kind)
+                .map_or(0.0, |habitat| habitat.colonizable_area_cm2 / 10_000.0)
         };
+        let group_area_m2: f64 = group.iter().map(area_m2).sum();
+        let mut gross_growth_g = 0.0;
+        let mut habitats = Vec::with_capacity(group.len());
+        for kind in group {
+            let Some(habitat) = find_habitat(&state.habitat_registry, *kind) else {
+                continue;
+            };
+            let current_g = state.algae.periphyton_by_habitat[kind];
+            let habitat_area_m2 = area_m2(kind).max(0.0);
+            let habitat_capacity_g = habitat_area_m2 * capacity_g_per_m2;
+            total_periphyton_capacity_g += habitat_capacity_g;
 
-        let current_g = state
-            .algae
-            .periphyton_by_habitat
-            .get(kind)
-            .copied()
-            .unwrap_or(0.0);
-        let habitat_area_m2 = area_cm2 / 10_000.0;
-        let habitat_capacity_g = habitat_area_m2.max(0.0) * capacity_g_per_m2;
-        total_periphyton_capacity_g += habitat_capacity_g;
+            // Per-habitat light factor: the habitat's structural light exposure
+            // replaces the column-average factor used for suspended algae.
+            let habitat_light_factor = half_saturation(
+                habitat.light_exposure
+                    * (state.hardware.light.photoperiod_hours / 9.0).clamp(0.0, 1.0),
+                state.process_params.algae_light_half_saturation,
+            );
+            let surface_cap_factor = if habitat_capacity_g <= f64::EPSILON {
+                0.0
+            } else {
+                (1.0 - (current_g / habitat_capacity_g)).clamp(0.0, 1.0)
+            };
 
-        // Per-habitat light factor: the habitat's structural light exposure
-        // replaces the column-average factor used for suspended algae.
-        let habitat_light_factor = half_saturation(
-            habitat_light * (state.hardware.light.photoperiod_hours / 9.0).clamp(0.0, 1.0),
-            state.process_params.algae_light_half_saturation,
-        );
+            // Spores settle on at least 10 cm² of a group, which its members share by area.
+            let seeded_m2 =
+                habitat_area_m2.max(0.001 * habitat_area_m2 / group_area_m2.max(f64::MIN_POSITIVE));
+            let growth_g = current_g.max(0.01 * seeded_m2)
+                * max_growth
+                * habitat_light_factor
+                * lit_share
+                * plant_shading
+                * temp_factor
+                * nutrient_factor
+                * surface_cap_factor;
+            gross_growth_g += growth_g;
+            habitats.push((*kind, current_g, habitat_capacity_g, growth_g));
+        }
 
-        let surface_cap_factor = if habitat_capacity_g <= f64::EPSILON {
-            0.0
-        } else {
-            (1.0 - (current_g / habitat_capacity_g)).clamp(0.0, 1.0)
-        };
-
-        let seed_g = current_g.max(0.01 * habitat_area_m2.max(0.001));
-        let gross_growth_g = seed_g
-            * max_growth
-            * habitat_light_factor
-            * lit_share
-            * plant_shading
-            * temp_factor
-            * nutrient_factor
-            * surface_cap_factor;
-        _total_periphyton_gross_growth_g += gross_growth_g;
-
-        let respiration_g = current_g * respiration_frac * day_share;
-        let grazing_g = current_g * 0.06 * microfauna_grazing * day_share;
-
-        // Nutrient consumption for this habitat's growth.
+        // Nutrient consumption for the group's growth.
         let (hab_nh3_removed, hab_no3_removed, hab_p_removed) = consume_algae_nutrients(
             state,
             gross_growth_g * ALGAE_N_MG_PER_G_BIOMASS,
@@ -312,16 +314,20 @@ fn step_algae(state: &mut TankState, lit_share: f64, day_share: f64, carbon_mg: 
             algae_carbon_mg(realized_growth_g),
         );
 
-        let available_after_growth = (current_g + realized_growth_g).max(0.0);
-        let realized_loss_g = (respiration_g + grazing_g)
-            .max(0.0)
-            .min(available_after_growth);
-        let post_loss_g = (available_after_growth - realized_loss_g).max(0.0);
-        let excess_g = (post_loss_g - habitat_capacity_g.max(0.0)).max(0.0) * day_share;
-        let new_g = (post_loss_g - excess_g).max(0.0);
+        for (kind, current_g, habitat_capacity_g, growth_g) in habitats {
+            let respiration_g = current_g * respiration_frac * day_share;
+            let grazing_g = current_g * 0.06 * microfauna_grazing * day_share;
+            let available_after_growth = (current_g + growth_g * cap_frac).max(0.0);
+            let realized_loss_g = (respiration_g + grazing_g)
+                .max(0.0)
+                .min(available_after_growth);
+            let post_loss_g = (available_after_growth - realized_loss_g).max(0.0);
+            let excess_g = (post_loss_g - habitat_capacity_g).max(0.0) * day_share;
+            let new_g = (post_loss_g - excess_g).max(0.0);
 
-        total_periphyton_loss_g += realized_loss_g + excess_g;
-        state.algae.periphyton_by_habitat.insert(*kind, new_g);
+            total_periphyton_loss_g += realized_loss_g + excess_g;
+            state.algae.periphyton_by_habitat.insert(kind, new_g);
+        }
     }
 
     // Sync total from per-habitat pools.

@@ -94,7 +94,9 @@ fn handle_actions_input(app: &mut TuiApp, code: KeyCode) {
             let target = app.action_form.selected_action();
             let message = if matches!(
                 target,
-                ActionKind::WaterChangePercent | ActionKind::ChangeAeration
+                ActionKind::WaterChangePercent
+                    | ActionKind::CleanGlass
+                    | ActionKind::ChangeAeration
             ) {
                 "Use [ ] or t for non-numeric fields"
             } else {

@@ -60,7 +60,7 @@ fn full_registry_serialization_round_trip() -> Result<(), Box<dyn std::error::Er
     let registry = &state.habitat_registry;
     assert_eq!(
         registry.len(),
-        5,
+        HabitatKind::ALL.len(),
         "registry should have one entry per HabitatKind"
     );
 
@@ -104,17 +104,13 @@ fn filter_media_area_zero_when_disabled() -> Result<(), Box<dyn std::error::Erro
 }
 
 #[test]
-fn glass_hardscape_area_equals_wall_plus_hardscape() -> Result<(), Box<dyn std::error::Error>> {
+fn each_pane_and_the_hardscape_have_their_own_area() -> Result<(), Box<dyn std::error::Error>> {
     let mut state = default_state();
     state.geometry.hardscape_area_cm2 = 500.0;
-    let expected = state.geometry.wall_area_cm2() + 500.0;
     let registry = compute_habitat_registry(&state);
-    let entry = find(&registry, HabitatKind::GlassHardscape);
-    assert!(
-        (entry.colonizable_area_cm2 - expected).abs() < 0.01,
-        "GlassHardscape area should equal wall + hardscape: expected {expected}, got {}",
-        entry.colonizable_area_cm2
-    );
+    let areas = HabitatKind::HARD.map(|kind| find(&registry, kind).colonizable_area_cm2);
+    // 40 cm long, 25 cm wide, filled to 22 cm.
+    assert_eq!(areas, [880.0, 880.0, 550.0, 550.0, 500.0]);
     Ok(())
 }
 
@@ -309,7 +305,7 @@ fn higher_flow_increases_flow_exposure() -> Result<(), Box<dyn std::error::Error
     high_flow.hardware.filter.flow_lph = 400.0;
     let high_reg = compute_habitat_registry(&high_flow);
 
-    for kind in [HabitatKind::FilterMedia, HabitatKind::GlassHardscape] {
+    for kind in [HabitatKind::FilterMedia, HabitatKind::BackGlass] {
         let low_entry = find(&low_reg, kind);
         let high_entry = find(&high_reg, kind);
         assert!(
@@ -335,7 +331,7 @@ fn aeration_boosts_oxygen_exposure() -> Result<(), Box<dyn std::error::Error>> {
 
     for kind in [
         HabitatKind::FilterMedia,
-        HabitatKind::GlassHardscape,
+        HabitatKind::BackGlass,
         HabitatKind::PlantSurfaces,
         HabitatKind::SubstrateSurface,
     ] {
@@ -381,7 +377,7 @@ fn light_intensity_affects_exposure() -> Result<(), Box<dyn std::error::Error>> 
     bright.hardware.light.intensity_index = 0.9;
     let bright_reg = compute_habitat_registry(&bright);
 
-    for kind in [HabitatKind::GlassHardscape, HabitatKind::PlantSurfaces] {
+    for kind in [HabitatKind::BackGlass, HabitatKind::PlantSurfaces] {
         let dark_entry = find(&dark_reg, kind);
         let bright_entry = find(&bright_reg, kind);
         assert!(
@@ -441,11 +437,11 @@ fn plant_crowding_reduces_light_exposure() -> Result<(), Box<dyn std::error::Err
     let sparse_reg = compute_habitat_registry(&sparse);
     let dense_reg = compute_habitat_registry(&dense);
 
-    let sparse_light = find(&sparse_reg, HabitatKind::GlassHardscape).light_exposure;
-    let dense_light = find(&dense_reg, HabitatKind::GlassHardscape).light_exposure;
+    let sparse_light = find(&sparse_reg, HabitatKind::BackGlass).light_exposure;
+    let dense_light = find(&dense_reg, HabitatKind::BackGlass).light_exposure;
     assert!(
         dense_light < sparse_light,
-        "crowding should reduce GlassHardscape light: sparse={sparse_light}, dense={dense_light}"
+        "crowding should reduce the light on the glass: sparse={sparse_light}, dense={dense_light}"
     );
     Ok(())
 }
@@ -580,8 +576,8 @@ fn all_modifiers_bounded_under_extreme_inputs() -> Result<(), Box<dyn std::error
 
         assert_eq!(
             registry.len(),
-            5,
-            "scenario '{name}': registry should always have 5 entries"
+            HabitatKind::ALL.len(),
+            "scenario '{name}': every kind needs its entry"
         );
 
         for entry in &registry {
@@ -679,7 +675,7 @@ fn trim_action_hourly_step_keeps_stored_registry_current() -> Result<(), tank_co
         substrate_uptake_bias: None,
     }];
     state.refresh_habitat_registry();
-    let light_before = find(&state.habitat_registry, HabitatKind::GlassHardscape).light_exposure;
+    let light_before = find(&state.habitat_registry, HabitatKind::BackGlass).light_exposure;
 
     let mut engine = Engine::from_parts(state, vec![]);
     engine.apply_action(PlayerAction::TrimPlantsAndRemove { fraction: 0.5 })?;
@@ -696,7 +692,7 @@ fn trim_action_hourly_step_keeps_stored_registry_current() -> Result<(), tank_co
     );
     let light_after = find(
         &engine.full_state().habitat_registry,
-        HabitatKind::GlassHardscape,
+        HabitatKind::BackGlass,
     )
     .light_exposure;
     assert!(
@@ -723,7 +719,7 @@ fn light_action_hourly_step_keeps_stored_registry_current() -> Result<(), tank_c
     state.hardware.light.enabled = true;
     state.hardware.light.intensity_index = 0.2;
     state.refresh_habitat_registry();
-    let light_before = find(&state.habitat_registry, HabitatKind::GlassHardscape).light_exposure;
+    let light_before = find(&state.habitat_registry, HabitatKind::BackGlass).light_exposure;
 
     let mut engine = Engine::from_parts(state, vec![]);
     engine.apply_action(PlayerAction::ChangeLightIntensity {
@@ -737,7 +733,7 @@ fn light_action_hourly_step_keeps_stored_registry_current() -> Result<(), tank_c
     );
     let light_after = find(
         &engine.full_state().habitat_registry,
-        HabitatKind::GlassHardscape,
+        HabitatKind::BackGlass,
     )
     .light_exposure;
     assert!(
@@ -823,8 +819,8 @@ fn larger_tank_produces_larger_wall_and_substrate_areas() -> Result<(), Box<dyn 
     large.water = WaterState::default_for_volume_l(large.water_volume_l());
     let large_reg = compute_habitat_registry(&large);
 
-    let small_glass = find(&small_reg, HabitatKind::GlassHardscape).colonizable_area_cm2;
-    let large_glass = find(&large_reg, HabitatKind::GlassHardscape).colonizable_area_cm2;
+    let small_glass = find(&small_reg, HabitatKind::BackGlass).colonizable_area_cm2;
+    let large_glass = find(&large_reg, HabitatKind::BackGlass).colonizable_area_cm2;
     assert!(
         large_glass > small_glass,
         "larger tank should have more glass area: small={small_glass}, large={large_glass}"

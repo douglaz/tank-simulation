@@ -9,14 +9,24 @@ const FAST_STEM_SPECIFIC_LEAF_AREA_CM2_PER_G: f64 = 40.0;
 /// Specific leaf area for RootFeedingRosette guild (cm² per gram).
 const ROOT_ROSETTE_SPECIFIC_LEAF_AREA_CM2_PER_G: f64 = 25.0;
 
+/// Stands for the stones and wood of a tank whose geometry counts none, taken from the back pane:
+/// what they would carry stays known when a keeper scrapes the glass.
+const LEAST_HARDSCAPE_CM2: f64 = 0.01;
+
 /// Ecological zones where biofilm can colonize, decomposition can occur,
 /// or redox conditions differ from the bulk water column.
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum HabitatKind {
     /// Biological filter media inside the filter housing.
     FilterMedia,
-    /// Glass walls and any hardscape (rocks, driftwood) in the tank.
-    GlassHardscape,
+    /// The pane towards the viewer, `length_cm` wide.
+    FrontGlass,
+    BackGlass,
+    /// The pane at the viewer's left hand, `width_cm` wide.
+    LeftGlass,
+    RightGlass,
+    /// Rocks and driftwood.
+    Hardscape,
     /// Living plant leaf and stem surfaces available for epiphytic colonization.
     PlantSurfaces,
     /// The top surface of the substrate bed (tank footprint when substrate is present).
@@ -27,13 +37,71 @@ pub enum HabitatKind {
 
 impl HabitatKind {
     /// All habitat kinds in canonical order.
-    pub const ALL: [HabitatKind; 5] = [
+    pub const ALL: [HabitatKind; 9] = [
         HabitatKind::FilterMedia,
-        HabitatKind::GlassHardscape,
+        HabitatKind::FrontGlass,
+        HabitatKind::BackGlass,
+        HabitatKind::LeftGlass,
+        HabitatKind::RightGlass,
+        HabitatKind::Hardscape,
         HabitatKind::PlantSurfaces,
         HabitatKind::SubstrateSurface,
         HabitatKind::SubstrateDeep,
     ];
+
+    /// The panes and the hardscape. They are one kind of surface in one kind of place, so what
+    /// happens on them must not depend on how the area is divided.
+    pub const HARD: [HabitatKind; 5] = [
+        HabitatKind::FrontGlass,
+        HabitatKind::BackGlass,
+        HabitatKind::LeftGlass,
+        HabitatKind::RightGlass,
+        HabitatKind::Hardscape,
+    ];
+
+    pub fn is_hard(self) -> bool {
+        Self::HARD.contains(&self)
+    }
+}
+
+/// A pane that a keeper cleans, or all four.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+pub enum GlassPane {
+    Front,
+    Back,
+    Left,
+    Right,
+    All,
+}
+
+impl GlassPane {
+    pub const ALL: [GlassPane; 5] = [
+        GlassPane::Front,
+        GlassPane::Back,
+        GlassPane::Left,
+        GlassPane::Right,
+        GlassPane::All,
+    ];
+
+    pub fn habitats(self) -> &'static [HabitatKind] {
+        static HARD: [HabitatKind; 5] = HabitatKind::HARD;
+        match self {
+            Self::All => &HARD[..4],
+            pane => &HARD[pane as usize..=pane as usize],
+        }
+    }
+}
+
+impl std::fmt::Display for GlassPane {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(match self {
+            Self::Front => "front pane",
+            Self::Back => "back pane",
+            Self::Left => "left pane",
+            Self::Right => "right pane",
+            Self::All => "all panes",
+        })
+    }
 }
 
 /// A single habitat entry describing colonizable area and normalized
@@ -112,7 +180,11 @@ pub fn compute_habitat_registry(state: &TankState) -> Vec<HabitatEntry> {
         .map(|&kind| {
             let (area, flow, oxygen, light) = match kind {
                 HabitatKind::FilterMedia => compute_filter_media(state, &env),
-                HabitatKind::GlassHardscape => compute_glass_hardscape(state, &env),
+                HabitatKind::FrontGlass
+                | HabitatKind::BackGlass
+                | HabitatKind::LeftGlass
+                | HabitatKind::RightGlass
+                | HabitatKind::Hardscape => compute_hard_surface(state, kind, &env),
                 HabitatKind::PlantSurfaces => compute_plant_surfaces(state, &env),
                 HabitatKind::SubstrateSurface => compute_substrate_surface(state, &env),
                 HabitatKind::SubstrateDeep => compute_substrate_deep(state, &env),
@@ -131,6 +203,12 @@ pub fn compute_habitat_registry(state: &TankState) -> Vec<HabitatEntry> {
 /// Look up a single habitat entry by kind from a registry slice.
 pub fn find_habitat(registry: &[HabitatEntry], kind: HabitatKind) -> Option<&HabitatEntry> {
     registry.iter().find(|h| h.kind == kind)
+}
+
+/// Colonizable area of each pane and of the hardscape, in the order of [`HabitatKind::HARD`].
+pub(crate) fn hard_areas_cm2(registry: &[HabitatEntry]) -> [f64; HabitatKind::HARD.len()] {
+    HabitatKind::HARD
+        .map(|kind| find_habitat(registry, kind).map_or(0.0, |entry| entry.colonizable_area_cm2))
 }
 
 // ---------------------------------------------------------------------------
@@ -161,8 +239,20 @@ fn compute_filter_media(state: &TankState, env: &HabitatEnv) -> (f64, f64, f64, 
     (area, flow, oxygen, light)
 }
 
-fn compute_glass_hardscape(state: &TankState, env: &HabitatEnv) -> (f64, f64, f64, f64) {
-    let area = state.geometry.wall_area_cm2() + state.geometry.hardscape_area_cm2;
+fn compute_hard_surface(
+    state: &TankState,
+    kind: HabitatKind,
+    env: &HabitatEnv,
+) -> (f64, f64, f64, f64) {
+    let geometry = &state.geometry;
+    let long = geometry.length_cm * geometry.fill_height_cm;
+    let stand_in = (LEAST_HARDSCAPE_CM2 - geometry.hardscape_area_cm2).clamp(0.0, long.max(0.0));
+    let area = match kind {
+        HabitatKind::Hardscape => geometry.hardscape_area_cm2 + stand_in,
+        HabitatKind::BackGlass => long - stand_in,
+        HabitatKind::FrontGlass => long,
+        _ => geometry.width_cm * geometry.fill_height_cm,
+    };
 
     let flow = 0.15 + 0.45 * env.normalized_flow;
     let oxygen = 0.6 + 0.25 * env.aeration_boost + 0.1 * env.normalized_flow;

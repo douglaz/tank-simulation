@@ -89,17 +89,17 @@ export function bedOf(box) {
 }
 
 // --- algae ----------------------------------------------------------------
-// How thick algae grow at a point, about 1 on average over the back and the sides: in patches, more in the light near the
-// top and on upper sides, and little on the front pane, which the keeper wipes. `growth` and GROWTH are the same.
-export const growth = ({ x, y, z }, n, { fill, d }) => {
+// How thick algae grow at a point, about 1 on average over the panes: in patches, and more in the light near the top and
+// on upper sides. `growth` and GROWTH are the same.
+export const growth = ({ x, y, z }, n, { fill }) => {
   const patch = 0.5 + 0.5 * sin(x * 5 + 1.6 * sin(z * 3.7 + y * 1.8)) * sin(y * 4.3 + 1.4 * sin(x * 3 - z * 2.7) + 0.9);
   const light = mix(0.4, 1, clamp(y / fill)) * mix(0.25, 1, smooth(-0.6, 0.6, n.y));
-  return 4.5 * patch * light * (n.z < -0.7 && d / 2 - z < 0.1 ? 0.1 : 1);
+  return 4.5 * patch * light;
 };
 export const GROWTH = `float growth(vec3 p, vec3 n) {
   float patch_ = .5 + .5 * sin(p.x * 5. + 1.6 * sin(p.z * 3.7 + p.y * 1.8)) * sin(p.y * 4.3 + 1.4 * sin(p.x * 3. - p.z * 2.7) + .9);
   float light = mix(.4, 1., clamp(p.y / uBox.y, 0., 1.)) * mix(.25, 1., smoothstep(-.6, .6, n.y));
-  return 4.5 * patch_ * light * (n.z < -.7 && uBox.z - p.z < .1 ? .1 : 1.); }`;
+  return 4.5 * patch_ * light; }`;
 
 // --- shared underwater shading -------------------------------------------
 export const shared = {
@@ -111,7 +111,8 @@ export const shared = {
   uWater: { value: new THREE.Color(0.3, 0.56, 0.56) },
   uCausticOn: { value: 1 },
   uFlow: { value: 1 },
-  uAlg: { value: 0 },
+  uAlg: { value: 0 }, // on stones and wood
+  uPanes: { value: new THREE.Vector4() }, // on the front, back, left and right pane
   uBox: { value: new V3(3, 3.24, 1.5) }, // half length, water level, half width
   uWatch: { value: new THREE.Vector4() }, // the shrimp in the close-up, and how far leaves give way to it
   uAlong: { value: new V3() }, // from its middle to its head

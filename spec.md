@@ -979,6 +979,7 @@ pub enum PlayerAction {
     TrimPlants { fraction: f32 },
     SiphonDetritus { fraction: f32 },
     CleanFilter { intensity: f32 },
+    CleanGlass { pane: GlassPane, fraction: f32 },
     AddShrimp { count: u32 },
     RemoveShrimp { count: u32 },
     ChangePhotoperiod { hours: f32 },
@@ -1390,7 +1391,7 @@ The following concepts were added after the original v0.1 spec was written. Each
 
 **Carbonate equilibrium** — canonical state is DIC + alkalinity + temperature. A closed-form quadratic solver derives CO2(aq), HCO3-, CO3--, and pH each chemistry step, replacing the section 10.5 log-linear fallback. Contract and derivation: [docs/carbonate_state_contract.md](docs/carbonate_state_contract.md).
 
-**Habitat registry** — five ecological zones (FilterMedia, GlassHardscape, PlantSurfaces, SubstrateSurface, SubstrateDeep) with colonizable area and exposure modifiers derived from geometry, hardware, and plant biomass. This addresses the section 10.2 biofilter capacity concern and the section 2.3 "habitatized ecology" goal. Implementation: `crates/tank_core/src/types/habitat.rs`.
+**Habitat registry** — nine ecological zones (FilterMedia, one for each pane, Hardscape, PlantSurfaces, SubstrateSurface, SubstrateDeep) with colonizable area and exposure modifiers derived from geometry, hardware, and plant biomass. This addresses the section 10.2 biofilter capacity concern and the section 2.3 "habitatized ecology" goal. Implementation: `crates/tank_core/src/types/habitat.rs`.
 
 **Stage-structured shrimp** — the flat `ShrimpPopulationState` from section 8.11 has been replaced by a three-stage model (Juvenile, Sub-adult, Adult) with per-stage reserves, condition, maturation accumulator, molt cycle, and reproduction mechanics. Contract: [docs/shrimp_state_contract.md](docs/shrimp_state_contract.md).
 

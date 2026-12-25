@@ -409,6 +409,10 @@ fn actions_for(case: usize, hour: u32, waters: &[&str]) -> Vec<PlayerAction> {
         actions.extend([
             PlayerAction::TrimPlantsAndLeaveCuttings { fraction: 1.0 },
             PlayerAction::CleanFilter { intensity: 1.0 },
+            PlayerAction::CleanGlass {
+                pane: tank_core::GlassPane::All,
+                fraction: 1.0,
+            },
             PlayerAction::ChangeAmbientTemperature { target_c: 8.0 },
             PlayerAction::ChangeAeration {
                 enabled: false,

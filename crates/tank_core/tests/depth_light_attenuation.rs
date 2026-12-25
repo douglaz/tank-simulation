@@ -65,12 +65,12 @@ fn habitat_glass_light_lower_in_deeper_tank() {
     let shallow_glass = shallow
         .habitat_registry
         .iter()
-        .find(|h| h.kind == tank_core::HabitatKind::GlassHardscape)
+        .find(|h| h.kind == tank_core::HabitatKind::BackGlass)
         .unwrap();
     let deep_glass = deep
         .habitat_registry
         .iter()
-        .find(|h| h.kind == tank_core::HabitatKind::GlassHardscape)
+        .find(|h| h.kind == tank_core::HabitatKind::BackGlass)
         .unwrap();
 
     assert!(

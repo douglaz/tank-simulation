@@ -1073,7 +1073,6 @@ mod tests {
         without_microfauna.detritus.fine_detritus = crate::OrganicMass::from_grams(3.0, 0.16);
         without_microfauna.algae.periphyton_by_habitat = BTreeMap::from([
             (HabitatKind::SubstrateSurface, 10.0),
-            (HabitatKind::GlassHardscape, 0.0),
             (HabitatKind::PlantSurfaces, 0.0),
             (HabitatKind::FilterMedia, 0.0),
         ]);

@@ -1,5 +1,6 @@
 use std::collections::BTreeMap;
 
+use crate::types::habitat::hard_areas_cm2;
 use crate::types::{
     concentration_from_total, find_habitat, live_biomass_carbon_mg, live_biomass_nitrogen_mg,
     HabitatKind, ProcessParams, TankState, DENITRIFICATION_ALK_MEQ_PER_MG_N,
@@ -309,6 +310,14 @@ fn nitrogen_substep(
         for (&kind, current) in &mut state.microbe.decomposer_by_habitat {
             let fraction = habitat_effective[kind as usize] / total_effective_biomass;
             *current = (*current + decomp_growth * fraction).max(0.0);
+        }
+    }
+    // A crowded surface loses more of each gram. On the panes and the hardscape what counts is how
+    // thick it lies: each weighs as all of them would, were they as overgrown as this one.
+    let areas = hard_areas_cm2(&state.habitat_registry);
+    for (kind, area) in HabitatKind::HARD.into_iter().zip(areas) {
+        if area > 0.0 {
+            habitat_effective[kind as usize] *= areas.iter().sum::<f64>() / area;
         }
     }
     let actual_decomp_decay = remove_weighted_biomass(
@@ -1136,10 +1145,11 @@ mod tests {
         let e = f64::EPSILON;
         let mut pools = BTreeMap::from([
             (HabitatKind::FilterMedia, 1.5 * e),
-            (HabitatKind::GlassHardscape, 0.5 * e),
+            (HabitatKind::FrontGlass, 0.5 * e),
         ]);
-        let removed =
-            remove_weighted_biomass(&mut pools, 2.0 * e, &[1.5 * e, 0.5 * e, 0.0, 0.0, 0.0]);
+        let mut weights = [0.0; HabitatKind::ALL.len()];
+        weights[..2].copy_from_slice(&[1.5 * e, 0.5 * e]);
+        let removed = remove_weighted_biomass(&mut pools, 2.0 * e, &weights);
         assert_eq!(removed + pools.values().sum::<f64>(), 2.0 * e);
     }
 

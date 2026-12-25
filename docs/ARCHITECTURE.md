@@ -20,15 +20,20 @@ Canonical state is DIC (mg C total) + alkalinity (meq total) + temperature. A cl
 
 ### Habitat registry
 
-Five ecological zones, each with colonizable area and normalized exposure modifiers (flow, oxygen, light):
+Nine ecological zones, each with colonizable area and normalized exposure modifiers (flow, oxygen, light):
 
 | Zone | Description |
 |------|-------------|
 | FilterMedia | Biological filter media inside the filter housing |
-| GlassHardscape | Glass walls and hardscape surfaces |
+| FrontGlass, BackGlass, LeftGlass, RightGlass | One pane each |
+| Hardscape | Rocks and driftwood |
 | PlantSurfaces | Living plant leaf and stem surfaces |
 | SubstrateSurface | Top surface of the substrate bed (oxic zone) |
 | SubstrateDeep | Internal grain surfaces within the substrate column (suboxic) |
+
+The panes and the hardscape share one environment and one set of rules, and nothing that happens on them depends on
+how their area is divided: a tank in which nobody cleans a pane runs as if they were one surface. A geometry without
+hardscape counts 0.01 cm² of the back pane as such, which keeps what the drawn stones carry when the glass is cleaned.
 
 Areas are derived from geometry, hardware, and plant biomass. Exposure modifiers respond to filter flow, aeration, clogging, light intensity, and substrate properties. Implemented in `crates/tank_core/src/types/habitat.rs`.
 
@@ -48,8 +53,8 @@ and particulate feed in queue order. A failed advance rolls back its water,
 biology, clock, queue, budget ledger and tick traces. The HTTP API also
 checks the compact save size before committing the advance.
 
-The [API reference](API.md#save-compatibility) describes schema 22 (with
-automatic migration from schemas 19 to 21), and how to recover from a blocked advance.
+The [API reference](API.md#save-compatibility) describes schema 23 (with
+automatic migration from schemas 19 to 22), and how to recover from a blocked advance.
 
 ## Workspace layout
 

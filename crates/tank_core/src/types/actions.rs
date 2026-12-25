@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
-use super::MAX_SIMULATION_DAY;
+use super::{GlassPane, MAX_SIMULATION_DAY};
 
 pub const MAX_SHRIMP: u32 = 10_000;
 pub const MAX_FEED_GRAMS: f64 = 100.0;
@@ -28,6 +28,11 @@ pub enum PlayerAction {
     },
     CleanFilter {
         intensity: f64,
+    },
+    /// Scrape algae and biofilm off a pane. They settle as fine detritus.
+    CleanGlass {
+        pane: GlassPane,
+        fraction: f64,
     },
     AddShrimp {
         count: u32,
@@ -152,7 +157,8 @@ impl PlayerAction {
             }
             Self::TrimPlantsAndRemove { fraction }
             | Self::TrimPlantsAndLeaveCuttings { fraction }
-            | Self::SiphonDetritus { fraction } => validate_fraction("fraction", *fraction),
+            | Self::SiphonDetritus { fraction }
+            | Self::CleanGlass { fraction, .. } => validate_fraction("fraction", *fraction),
             Self::CleanFilter { intensity } => validate_fraction("intensity", *intensity),
             Self::AddShrimp { count } if *count > MAX_SHRIMP => {
                 Err(SimError::ShrimpCapacityExceeded)
@@ -188,6 +194,7 @@ impl PlayerAction {
             Self::TrimPlantsAndRemove { .. }
                 | Self::TrimPlantsAndLeaveCuttings { .. }
                 | Self::CleanFilter { .. }
+                | Self::CleanGlass { .. }
                 | Self::ChangeLightIntensity { .. }
                 | Self::ChangeAeration { .. }
         )

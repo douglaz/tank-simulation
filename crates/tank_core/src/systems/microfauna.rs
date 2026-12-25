@@ -120,7 +120,11 @@ pub(crate) fn microfauna_periphyton_accessibility(
     kind: HabitatKind,
 ) -> f64 {
     match kind {
-        HabitatKind::GlassHardscape => 1.0,
+        HabitatKind::FrontGlass
+        | HabitatKind::BackGlass
+        | HabitatKind::LeftGlass
+        | HabitatKind::RightGlass
+        | HabitatKind::Hardscape => 1.0,
         HabitatKind::SubstrateSurface => substrate_surface_access.clamp(0.0, 1.0),
         HabitatKind::PlantSurfaces => 0.7,
         HabitatKind::FilterMedia => 0.15,

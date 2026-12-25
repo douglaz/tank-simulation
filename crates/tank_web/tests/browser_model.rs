@@ -1,6 +1,6 @@
 use tank_core::{
-    Engine, EventCause, EventKind, EventSeverity, PlayerAction, SaveFile, SimError, SimEvent,
-    SimSeed, SimulationEngine, MAX_SIMULATION_DAY,
+    Engine, EventCause, EventKind, EventSeverity, GlassPane, PlayerAction, SaveFile, SimError,
+    SimEvent, SimSeed, SimulationEngine, MAX_SIMULATION_DAY,
 };
 use tank_scenarios::{seeded_state_with_full_overrides, startup_defaults_for_scenario};
 use tank_web::{
@@ -14,14 +14,16 @@ use tank_web::{
 fn builds_and_checks_care_actions() {
     use ActionKind::*;
     assert_eq!(
-        WaterChange.build("25", "hard_shrimp", false).unwrap(),
+        WaterChange
+            .build("25", "hard_shrimp", false, GlassPane::Front)
+            .unwrap(),
         PlayerAction::WaterChangePercent {
             percent: 25.0,
             source_profile_id: "hard_shrimp".into()
         }
     );
     assert_eq!(
-        Aeration.build("0.4", "", false).unwrap(),
+        Aeration.build("0.4", "", false, GlassPane::Front).unwrap(),
         PlayerAction::ChangeAeration {
             enabled: false,
             intensity: 0.4
@@ -29,7 +31,8 @@ fn builds_and_checks_care_actions() {
     );
     for kind in ActionKind::ALL {
         assert!(
-            kind.build(kind.field().1, "moderate", true).is_ok(),
+            kind.build(kind.field().1, "moderate", true, GlassPane::Left)
+                .is_ok(),
             "{}",
             kind.label()
         );
@@ -41,9 +44,11 @@ fn builds_and_checks_care_actions() {
         (Ambient, "41"),
         (Photoperiod, "NaN"),
         (WaterChange, "-1"),
+        (CleanGlass, "1.1"),
     ] {
         assert!(
-            kind.build(input, "moderate", true).is_err(),
+            kind.build(input, "moderate", true, GlassPane::Left)
+                .is_err(),
             "{}",
             kind.label()
         );

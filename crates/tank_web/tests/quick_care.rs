@@ -1,4 +1,4 @@
-use tank_core::{PlayerAction, SimSeed};
+use tank_core::{GlassPane, PlayerAction, SimSeed};
 use tank_scenarios::startup_defaults_for_scenario;
 use tank_web::{
     compare::Comparison,
@@ -309,4 +309,29 @@ fn a_saved_tank_without_a_working_light_cannot_switch_it_on() {
     );
     assert!(!QuickAction::Light.available(&plan));
     assert!(QuickAction::Air.available(&plan));
+}
+
+#[test]
+fn a_second_tap_on_a_pane_takes_back_that_pane_only() {
+    use QuickAction::{Feed, Glass, Light};
+    let mut tank = tank("medium_planted");
+    let clean = |pane| PlayerAction::CleanGlass {
+        pane,
+        fraction: 1.0,
+    };
+    let (front, all) = (Glass(GlassPane::Front), Glass(GlassPane::All));
+    assert_eq!(tap(&mut tank, front), [clean(GlassPane::Front)]);
+    tap(&mut tank, Feed);
+    tap(&mut tank, Light);
+    assert_eq!(tap(&mut tank, all), [clean(GlassPane::All)]);
+    untap(&mut tank, front);
+    untap(&mut tank, Light);
+    let left = [PlayerAction::Feed { grams: 0.02 }, clean(GlassPane::All)];
+    assert_eq!(tank.queued_actions(), left);
+    let shown = Scene::with_care(&tank, &left, 0.0).glass;
+    assert_eq!(shown, ["clean"; 4]);
+    tank.step_hour().unwrap();
+    assert_eq!(Scene::new(&tank).glass, shown);
+    // The hour is over: a new tap wipes again.
+    assert_eq!(tap(&mut tank, all), [clean(GlassPane::All)]);
 }

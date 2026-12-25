@@ -1,7 +1,7 @@
 // What there is to graze, and where: the scene's grams for each kind of surface, spread over it as algae grow.
 import { clamp, growth, mix } from './kit.js';
 import { BED, FILM, GLASS, LEAF, STONE, WOOD } from './ground.js';
-const { exp, ceil, floor, max, min } = Math;
+const { abs, exp, ceil, floor, max, min } = Math;
 
 // Choices of the drawing, explained in docs/WEB.md. Food at which a shrimp eats half as fast as it can, g/m².
 const HALF = 1;
@@ -21,15 +21,16 @@ export class Pasture {
     this.box = box;
     this.size = [box.w, box.fill, box.d].map((x) => ceil(x / PATCH) + 1);
     this.rest();
-    this.sow({ hard: 0, bed: 0, film: 0, leaves: 0, bare: 0 });
+    this.sow({ hard: [0, 0, 0, 0, 0], bed: 0, film: 0, leaves: 0, bare: 0 });
   }
 
   sow(food, leafy = false) {
     this.food = food;
     const most = (grams, hold) => (grams > food.bare ? (grams / (grams + HALF)) * hold : 0);
     // What the best places in this tank are worth.
-    this.best = max(most(food.bed, 1), most(food.hard * 3, 1), most(food.film, HANGING), leafy ? most(food.leaves, SWAYING) : 0);
-    this.kinds = { [BED]: food.bed, [STONE]: food.hard, [WOOD]: food.hard, [GLASS]: food.hard, [LEAF]: food.leaves, [FILM]: food.film };
+    const [rock, panes] = [food.hard[4], max(...food.hard.slice(0, 4))];
+    this.best = max(most(food.bed, 1), most(rock * 3, 1), most(panes * 3, CLINGING), most(food.film, HANGING), leafy ? most(food.leaves, SWAYING) : 0);
+    this.kinds = { [BED]: food.bed, [STONE]: rock, [WOOD]: rock, [LEAF]: food.leaves, [FILM]: food.film };
   }
 
   // Nothing is grazed yet.
@@ -48,6 +49,11 @@ export class Pasture {
 
   // Grams per m² at a point of a surface. On the bed and below the water's surface it lies evenly.
   at(foot, n, what) {
+    if (what === GLASS) {
+      // Each pane has its own: the front, the back, the left and the right one, by the way out of it.
+      const pane = abs(n.z) > abs(n.x) ? Number(n.z > 0) : 2 + Number(n.x < 0);
+      return this.food.hard[pane] * growth(foot, n, this.box);
+    }
     const food = this.kinds[what] ?? 0;
     return what === BED || what === FILM || what === LEAF ? food : food * growth(foot, n, this.box);
   }

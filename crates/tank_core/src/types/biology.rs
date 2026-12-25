@@ -44,7 +44,7 @@ pub struct AlgaeState {
     pub periphyton_biomass_g: f64,
     pub nuisance_index: f64,
     /// Per-habitat periphyton biomass pools (grams).
-    /// Habitats with meaningful periphyton: GlassHardscape, PlantSurfaces,
+    /// Habitats with meaningful periphyton: the panes, Hardscape, PlantSurfaces,
     /// SubstrateSurface. FilterMedia carries minimal periphyton (dark).
     /// SubstrateDeep carries none (no light).
     pub periphyton_by_habitat: BTreeMap<HabitatKind, f64>,
@@ -62,7 +62,7 @@ pub struct MicrobeState {
     /// Per-habitat decomposer biomass pools (grams).
     /// Decomposers thrive in FilterMedia (high flow/O2), SubstrateSurface
     /// (detritus processing), SubstrateDeep (anaerobic/suboxic).
-    /// GlassHardscape and PlantSurfaces carry modest decomposer biofilm.
+    /// The panes, Hardscape and PlantSurfaces carry modest decomposer biofilm.
     pub decomposer_by_habitat: BTreeMap<HabitatKind, f64>,
     /// Denitrifier community activity index (0.0–1.0).
     /// Represents the maturation of the anaerobic microbial community in
@@ -555,11 +555,7 @@ impl AlgaeState {
             }
         } else if total_g > f64::EPSILON && !self.periphyton_by_habitat.is_empty() {
             // Map is zeroed out; distribute uniformly across existing keys.
-            let n = self.periphyton_by_habitat.len() as f64;
-            let share = total_g / n;
-            for biomass in self.periphyton_by_habitat.values_mut() {
-                *biomass = share;
-            }
+            share_equally(&mut self.periphyton_by_habitat, total_g);
         }
         self.periphyton_biomass_g = total_g;
     }
@@ -615,10 +611,7 @@ impl MicrobeState {
                 *biomass *= scale;
             }
         } else if total_g >= 0.0 && !self.decomposer_by_habitat.is_empty() {
-            let share = total_g / self.decomposer_by_habitat.len() as f64;
-            for biomass in self.decomposer_by_habitat.values_mut() {
-                *biomass = share;
-            }
+            share_equally(&mut self.decomposer_by_habitat, total_g);
         }
         // Keep the caller's total for ordinary stocks. Registry refresh uses
         // it as the target when rescaling the rounded habitat shares.
@@ -653,7 +646,7 @@ impl MicrobeState {
                 .keys()
                 .next()
                 .copied()
-                .unwrap_or(HabitatKind::GlassHardscape);
+                .unwrap_or(HabitatKind::BackGlass);
             self.decomposer_by_habitat.insert(kind, total_g);
             self.decomposer_biomass_g = total_g;
         }
@@ -682,6 +675,30 @@ impl MicrobeState {
             decomposer_habitat_affinity,
         );
         self.finish_decomposer_allocation(self.decomposer_biomass_g);
+    }
+}
+
+/// Lay what grows on the panes and the hardscape over `areas`, in the order of
+/// [`HabitatKind::HARD`], as thick on each.
+pub(super) fn spread_evenly(pools: &mut BTreeMap<HabitatKind, f64>, areas: &[f64]) {
+    let total_g: f64 = HabitatKind::HARD
+        .iter()
+        .filter_map(|kind| pools.get(kind))
+        .sum();
+    let area: f64 = areas.iter().sum();
+    if total_g > 0.0 && area > 0.0 {
+        for (kind, share) in HabitatKind::HARD.into_iter().zip(areas) {
+            pools.insert(kind, total_g * (share / area));
+        }
+    }
+}
+
+/// Give every habitat in `pools` the same amount, with the panes and the hardscape as one.
+fn share_equally(pools: &mut BTreeMap<HabitatKind, f64>, total_g: f64) {
+    let hard = pools.keys().filter(|kind| kind.is_hard()).count();
+    let share = total_g / (pools.len() - hard + usize::from(hard > 0)) as f64;
+    for (kind, biomass) in pools {
+        *biomass = share / if kind.is_hard() { hard as f64 } else { 1.0 };
     }
 }
 
@@ -787,8 +804,9 @@ impl Default for AlgaeState {
     fn default() -> Self {
         // Default habitat distribution for 0.2 g total periphyton:
         // mostly on glass (lit), some on substrate surface, trace elsewhere.
+        // The first registry spreads what is on glass over the panes.
         let periphyton_by_habitat = BTreeMap::from([
-            (HabitatKind::GlassHardscape, 0.10),
+            (HabitatKind::BackGlass, 0.10),
             (HabitatKind::SubstrateSurface, 0.06),
             (HabitatKind::PlantSurfaces, 0.03),
             (HabitatKind::FilterMedia, 0.01),
@@ -810,7 +828,7 @@ impl Default for MicrobeState {
             (HabitatKind::FilterMedia, 0.04),
             (HabitatKind::SubstrateSurface, 0.03),
             (HabitatKind::SubstrateDeep, 0.015),
-            (HabitatKind::GlassHardscape, 0.01),
+            (HabitatKind::BackGlass, 0.01),
             (HabitatKind::PlantSurfaces, 0.005),
         ]);
         Self {

@@ -87,7 +87,7 @@ export class TankView {
 
     this.look = { line: this.herd.variety, stone: 'ryuoh' };
     this.state = null;
-    this.now = { day: 1, murk: 0, algae: 0, flow: 0, air: 0, grow: 0 };
+    this.now = { day: 1, murk: 0, flow: 0, air: 0, grow: 0 };
     this.view = { yaw: 0, pitch: 0.05, pan: 0, zoom: 1, near: 0 };
     this.aim = { yaw: 0, pitch: 0.05, pan: 0, zoom: 1 };
     this.eye = { on: null, p: new V3(), side: new V3(0, 0.3, 1), way: null, crossed: 0, gap: new V3() };
@@ -247,10 +247,11 @@ export class TankView {
   targets() {
     const s = this.state;
     const lit = this.steady ? s.has_day : s.lights_on;
+    const [front, back, left, right, rock] = s.algae;
     return {
       day: lit ? min(1, 0.6 + 0.57 * s.light) : 0,
       murk: s.murk,
-      algae: s.glass_algae,
+      ...{ front, back, left, right, rock },
       flow: s.filter ?? 0,
       air: s.aeration ?? 0,
       grow: max(0, ...s.plants.map((p) => p.size)),
@@ -629,13 +630,14 @@ export class TankView {
     shared.uMurk.value = murk;
     // The page's murk is the haze through the whole width; clear water still has a little.
     shared.uFog.value = (0.036 - log(1 - 0.82 * min(1, murk))) / this.box.d;
-    shared.uAlg.value = now.algae;
+    shared.uAlg.value = now.rock;
+    shared.uPanes.value.set(now.front, now.back, now.left, now.right);
     const swirl = this.water.pour;
     shared.uFlow.value = this.alive ? 0.45 + 0.8 * now.flow + 1.6 * swirl : shared.uFlow.value;
     this.water.stir.value = 0.45 + 0.8 * now.flow + 0.6 * now.air + swirl;
     this.water.pipes.visible = this.state.filter !== null;
     this.water.air.visible = this.state.aeration !== null;
-    this.water.film.visible = now.algae > 0.005;
+    this.water.film.visible = max(now.front, now.back, now.left, now.right) > 0.005;
     this.water.lineMaterial.opacity = mix(0.12, 0.6, day);
     this.room.uniforms.uGrow.value = clamp(now.grow * 3);
     this.room.light(day);

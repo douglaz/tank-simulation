@@ -581,6 +581,10 @@ fn maintenance_events_distinguish_routine_inputs_from_problems() {
         vec![
             PlayerAction::Feed { grams: 0.0 },
             PlayerAction::CleanFilter { intensity: 0.0 },
+            PlayerAction::CleanGlass {
+                pane: tank_core::GlassPane::All,
+                fraction: 0.0,
+            },
             PlayerAction::Feed { grams: 0.01 },
             PlayerAction::WaterChangePercent {
                 percent: 10.0,

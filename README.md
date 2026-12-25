@@ -11,11 +11,11 @@ over simulated hours and days.
   suits it before you start.
 - Follow nitrogen cycling, carbonate chemistry, dissolved oxygen, plant and
   algae growth, and shrimp development from hatch through adulthood.
-- Feed, exchange water, trim plants, siphon detritus, clean the filter, and
-  stock or remove shrimp. Save and resume a seeded simulation or drive it
+- Feed, exchange water, trim plants, siphon detritus, clean the filter and each
+  pane of glass, and stock or remove shrimp. Save and resume a seeded simulation or drive it
   through the local HTTP API.
 - Watch the tank in three dimensions in the browser, up to a single shrimp, and
-  feed, stock, light and aerate it or change its water with one tap.
+  feed, stock, light and aerate it, change its water or clean its glass by a tap.
 - Compare two care plans in the browser: fork one tank, give each copy its
   own repeating care, and read the difference on shared charts and a summary.
 

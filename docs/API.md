@@ -95,8 +95,8 @@ budget-ledger or stage-trace endpoint.
 
 ## Save compatibility
 
-`GET /save` writes schema 22. The API, browser and TUI migrate schema 19–21 saves
-on load. Older (< 19) and newer (> 22) saves are
+`GET /save` writes schema 23. The API, browser and TUI migrate schema 19–22 saves
+on load. Older (< 19) and newer (> 23) saves are
 refused with an error that names the supported version. A missing or invalid
 version produces an error naming `schema_version`. Migrating a schema 19 save
 populates the M9 biological parameter defaults, initializes shrimp ionic
@@ -109,6 +109,8 @@ The separate decline rate is discarded. Migration to schema 22 uses Neocaridina
 identity, original stage masses and inactive pH and KH limits. It also sets
 larval counts, chronic water stress and soil exchange acidity to zero.
 Soil acidity is separate from the existing exchangeable ammonium pool.
+Up to schema 22 the glass and the hardscape were one habitat, `GlassHardscape`. Migration to schema 23 divides its
+algae and decomposers among `FrontGlass`, `BackGlass`, `LeftGlass`, `RightGlass` and `Hardscape` by area.
 A save keeps the `instability_ph_swing` it was written with.
 JSON and in-memory save loaders check raw ranges before rebuilding habitats.
 Both reject pH outside 5.5–9.0, out-of-range indices and habitat exposures,
@@ -159,6 +161,7 @@ The current action model supports:
 - plant trimming
 - detritus siphoning
 - filter cleaning
+- glass cleaning, of one pane or all four: `{"CleanGlass": {"pane": "Front", "fraction": 1.0}}`
 - shrimp add/remove
 - photoperiod changes
 - light intensity changes
