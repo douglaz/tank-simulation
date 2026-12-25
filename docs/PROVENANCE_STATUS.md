@@ -215,7 +215,9 @@ capacity. Other substrate indices and nutrient-charge fields are still pending a
 The packaged intake target is 0.0055 g of periphyton-equivalent biomass per
 adult feeding unit per day, down from 0.010 g. The heuristic sensitivity range
 is 0.0044–0.0066 g. This sets the existing food routing demand relative to the
-available periphyton and fine detritus.
+available periphyton and fine detritus. Other species multiply it by their
+relative adult mass to the power 0.72 (Glazier 2005, doi:10.1017/S1464793105006834:
+0.718 ± 0.056 across 29 decapods).
 
 New recruits begin at 0.0002 g wet body mass, with an observed mean of
 0.00015–0.00020 g across the two experiments. Subsequent stage transitions

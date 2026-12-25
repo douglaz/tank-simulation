@@ -220,6 +220,34 @@ fn every_shrimp_has_a_starting_tank_that_suits_it() -> Result<(), Box<dyn std::e
 }
 
 #[test]
+fn large_shrimp_eat_more_and_small_ones_less_than_neocaridina(
+) -> Result<(), Box<dyn std::error::Error>> {
+    // The largest species, the reference and the smallest, with demand as a multiple of the
+    // reference. The first day's reserve is a fixed share of what they ate.
+    let mut stored = Vec::new();
+    for (id, demand) in [
+        ("caridina_multidentata", 3.51),
+        ("neocaridina_davidi", 1.0),
+        ("caridina_spongicola", 0.141),
+    ] {
+        let mut setup = startup_defaults_for_scenario("medium_planted")?;
+        setup.shrimp_profile_id = Some(id.into());
+        setup.initial_adult_shrimp_count = Some(10);
+        let state = seeded_state_with_full_overrides(SimSeed(42), "medium_planted", setup)?;
+        let units = state.animal.feeding_units(&state.shrimp_params);
+        assert!((units / 10.0 / demand - 1.0).abs() < 0.01, "{id}: {units}");
+        let mut engine = tank_core::Engine::from_parts(state, vec![]);
+        engine.step_hours(24)?;
+        stored.push(engine.full_state().animal.total_reserve_g());
+    }
+    assert!(
+        stored[0] > 1.5 * stored[1] && stored[1] > 5.0 * stored[2],
+        "{stored:?}"
+    );
+    Ok(())
+}
+
+#[test]
 fn fresh_soil_warns_about_the_water_it_makes() -> Result<(), Box<dyn std::error::Error>> {
     let mut setup = startup_defaults_for_scenario("medium_planted")?;
     assert!(startup_shrimp_suitability("medium_planted", setup.clone())?.is_empty());
@@ -240,7 +268,12 @@ fn the_bee_tank_opens_settled_and_new_water_meets_its_soil(
     let reasons = needs.suitability(22.0, water.gh_d(), water.kh_d(), start.water.ph);
     assert!(reasons.is_empty(), "{reasons:?}");
     let soil = &start.substrate_layers[0].acidity;
+    let fresh = |acidity: &tank_core::SoilAcidity| {
+        assert!((acidity.remaining_meq - 291.6).abs() < 1e-9);
+        acidity.calcium_mg
+    };
     assert!(soil.calcium_mg > 0.0 && soil.remaining_meq > 285.0);
+    assert!(soil.remaining_meq < 291.0, "the bed has met its water");
     let mut engine = tank_core::Engine::from_parts(start.clone(), vec![]);
     engine.step_hours(24)?;
     let next = engine.full_state();
@@ -254,7 +287,7 @@ fn the_bee_tank_opens_settled_and_new_water_meets_its_soil(
     relaid.substrate_preset = Some(StartupSubstratePreset::ActivePlantedWithCoarsePorous);
     for changed in [poured, relaid] {
         let state = seeded_state_with_full_overrides(SimSeed(42), "bee_tank", changed)?;
-        assert_eq!(state.substrate_layers[0].acidity.calcium_mg, 0.0);
+        assert!(fresh(&state.substrate_layers[0].acidity) < soil.calcium_mg);
     }
     Ok(())
 }

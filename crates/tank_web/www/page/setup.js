@@ -26,6 +26,7 @@ export function setupCard(box, { act, load }) {
   const compare = button('Start a comparison', () => begin(true), { class: 'soft' });
   const back = button('Back to your tank', () => act({ do: 'back' }), { class: 'soft wide' });
   const fields = h('div', { class: 'fields' });
+  const plantNote = h('p', { class: 'note', role: 'status', id: 'plant-note' });
   const switches = h('div', { class: 'fields' });
   const pickers = new Map();
   const seedField = h('label', { class: 'field' }, h('span', {}, 'Seed'), seed);
@@ -35,6 +36,7 @@ export function setupCard(box, { act, load }) {
     {},
     h('summary', {}, 'Size, water and equipment'),
     fields,
+    plantNote,
     switches,
     seedField,
     h('p', { class: 'note' }, seedNote),
@@ -113,6 +115,8 @@ export function setupCard(box, { act, load }) {
       }
       pickers.get(id).set(options, selected ?? -1);
     }
+    reveal(plantNote, setup.plant_note);
+    if (setup.plant_note) write(plantNote, setup.plant_note);
     for (const { id, label, selected } of setup.switches) {
       if (!pickers.has(id)) {
         const made = toggle(label, (on) => act({ do: 'pick', field: id, index: Number(on) }));

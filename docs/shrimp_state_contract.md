@@ -7,7 +7,12 @@ clutches at a given incubation progress. There is no separate egg biomass.
 
 ## Feeding and development
 
-Stage counts and feeding weights determine each cohort's food demand.
+Stage counts and feeding weights determine each cohort's food demand. The
+demand of an adult follows its wet mass to the power 0.72, relative to an adult
+Neocaridina, so an Amano wants 3.5 times as much and a Harlequin a seventh.
+The reserve a molt needs per gram, the pace at which condition changes and the
+daily chance to die of hunger follow the metabolic rate per gram, mass to the
+power −0.28. See [M19 food by size](REALISM_M19.md#food-by-size).
 Shrimp draw from available periphyton and fine detritus. Respiratory oxygen
 limits assimilation, and the retained material enters that stage's reserve as
 an explicit nitrogen, carbon and phosphorus vector. When juveniles or

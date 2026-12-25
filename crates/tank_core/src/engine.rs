@@ -610,7 +610,7 @@ impl Engine {
                     output.net_desorbed_mg_n,
                     BudgetMetricUnit::Milligrams,
                 );
-                if acidity_meq > 0.0 {
+                if acidity_meq != 0.0 {
                     stage_trace.metric_with_unit(
                         "substrate.exchange_acidity_spent_meq",
                         acidity_meq,

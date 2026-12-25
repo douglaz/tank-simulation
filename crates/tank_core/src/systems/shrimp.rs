@@ -369,7 +369,7 @@ fn shrimp_grazing_access_factor(state: &TankState) -> f64 {
 }
 
 fn shrimp_target_food_route_g(state: &TankState) -> f64 {
-    let total_feeding_units = state.animal.feeding_units();
+    let total_feeding_units = state.animal.feeding_units(&state.shrimp_params);
     if total_feeding_units <= f64::EPSILON {
         return 0.0;
     }
@@ -393,7 +393,7 @@ fn shrimp_periphyton_accessibility(substrate_surface_access: f64, kind: HabitatK
 }
 
 fn shrimp_feeding(state: &mut TankState) -> FoodRouting {
-    let total_feeding_units = state.animal.feeding_units();
+    let total_feeding_units = state.animal.feeding_units(&state.shrimp_params);
 
     if total_feeding_units <= f64::EPSILON {
         state.animal.daily_food_consumed_g = 0.0;
@@ -534,7 +534,11 @@ fn update_condition(state: &mut TankState) {
     ]) - stress_penalty * params.condition_hourly_stress_penalty_weight)
         .clamp(0.0, 1.0);
 
-    let smoothing = state.process_params.shrimp_condition_smoothing;
+    // A body lasts as long as its mass against its metabolic rate, so a large
+    // species wastes, recovers and dies of hunger more slowly than a small one.
+    let smoothing = (state.process_params.shrimp_condition_smoothing
+        * params.metabolic_scale_per_gram())
+    .min(1.0);
 
     // Apply to each stage's condition independently.
     state.animal.adult.condition_index += smoothing * (target - state.animal.adult.condition_index);
@@ -1457,7 +1461,7 @@ fn compute_mortality_probabilities(state: &TankState) -> MortalityProbabilities 
         + state.animal.hourly_osmotic_stress_accum
         + (state.animal.molt_stress_index - state.shrimp_params.molt_stress_mortality_threshold)
             .max(0.0)
-        + (0.5 - pop_condition).max(0.0);
+        + (0.5 - pop_condition).max(0.0) * state.shrimp_params.metabolic_scale_per_gram();
 
     let adult = (base_rate + stress_total * stress_scale).clamp(0.0, 0.5);
     let sub_adult = (base_rate
@@ -2190,8 +2194,9 @@ fn molt_condition_breakdown(
     }
 
     let reserve_per_shrimp_g = reserve_g / f64::from(count);
-    let reserve_target_g =
-        OrganicMass::shrimp(wet_biomass_g, params).dry_mass_g() * params.molt_reserve_fraction;
+    let reserve_target_g = OrganicMass::shrimp(wet_biomass_g, params).dry_mass_g()
+        * params.molt_reserve_fraction
+        * params.metabolic_scale_per_gram();
     let reserve_factor = if reserve_target_g > 0.0 {
         (reserve_per_shrimp_g / reserve_target_g).clamp(params.molt_reserve_factor_floor, 1.0)
     } else {
@@ -2472,7 +2477,7 @@ mod tests {
         state.animal.adult.count = 10;
 
         let grazing_access_factor = shrimp_grazing_access_factor(&state);
-        let total_feeding_units = state.animal.feeding_units();
+        let total_feeding_units = state.animal.feeding_units(&state.shrimp_params);
         let expected_periphyton_biomass_removed = total_feeding_units
             * state
                 .process_params

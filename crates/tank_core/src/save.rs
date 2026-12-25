@@ -61,6 +61,7 @@ impl SaveFile {
     pub fn from_engine(engine: &Engine) -> Result<Self, SimError> {
         engine.validate_save_inputs()?;
         let state = engine.full_state();
+        check_species(state)?;
         validate_stored_state(state)?;
         Ok(Self::capture(state.clone(), engine.queued_actions()))
     }
@@ -182,8 +183,21 @@ fn parse_json(json: &str) -> Result<Value, SimError> {
 }
 
 fn validate_loaded_state(state: &TankState) -> Result<(), SimError> {
+    check_species(state)?;
     validate_stored_state(state)?;
     validate_configuration(state)
+}
+
+fn check_species(state: &TankState) -> Result<(), SimError> {
+    let id = state.shrimp_params.species_id.as_str();
+    if crate::SHRIMP_SPECIES_IDS.contains(&id) {
+        return Ok(());
+    }
+    Err(SimError::Deserialization(if id.trim().is_empty() {
+        "`state.shrimp_params.species_id` is blank".into()
+    } else {
+        format!("`state.shrimp_params.species_id` is `{id}`, which is not a known shrimp")
+    }))
 }
 
 fn rebuild_loaded_habitats(state: &mut TankState) {

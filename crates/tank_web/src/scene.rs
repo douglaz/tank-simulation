@@ -43,7 +43,7 @@ pub enum Stress {
 }
 
 /// How far outside a species' pH and KH counts as a stress to act on, of the engine's 0 to 1.
-const UNSUITABLE_WATER: f64 = 0.25;
+pub(crate) const UNSUITABLE_WATER: f64 = 0.25;
 
 impl Serialize for Stress {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {

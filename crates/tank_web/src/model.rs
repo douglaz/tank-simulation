@@ -1,8 +1,8 @@
-use std::ops::Range;
+use std::{collections::VecDeque, ops::Range};
 
 use tank_core::{
-    Engine, EventKind, PlayerAction, SaveFile, SimError, SimEvent, SimSeed, SimulationEngine,
-    TankSnapshot, TankState, WaterState, MAX_SIMULATION_DAY,
+    systems::light::hourly_light_fraction, Engine, EventKind, PlayerAction, SaveFile, SimError,
+    SimEvent, SimSeed, SimulationEngine, TankSnapshot, TankState, WaterState, MAX_SIMULATION_DAY,
 };
 use tank_scenarios::{seeded_state_with_full_overrides, StartupOverrides};
 
@@ -58,10 +58,20 @@ struct Toggles {
     queued: Vec<(QuickAction, Range<usize>)>,
 }
 
+/// The water at the end of an hour, and whether the lamp was on during any of it.
+#[derive(Clone, Copy)]
+pub(crate) struct PastHour {
+    pub ph: f64,
+    pub kh_d: f64,
+    pub lit: bool,
+}
+
 pub struct Tank {
     engine: Engine,
     view: TankSnapshot,
     history: History,
+    /// The last 24 hours that ran here at most, oldest first.
+    last_day: VecDeque<PastHour>,
     remaining: u32,
     deaths: Vec<Deaths>,
     care_cues: CareCues,
@@ -103,6 +113,7 @@ impl Tank {
         fork.care_cues = self.care_cues;
         fork.equipment = self.equipment;
         fork.toggles = self.toggles.clone();
+        fork.last_day.clone_from(&self.last_day);
         fork.setup_water.clone_from(&self.setup_water);
         fork
     }
@@ -117,6 +128,7 @@ impl Tank {
             engine,
             view,
             history,
+            last_day: VecDeque::new(),
             remaining: 0,
             deaths: Vec::new(),
             care_cues,
@@ -278,6 +290,10 @@ impl Tank {
         planned
     }
 
+    pub(crate) fn last_day(&self) -> &VecDeque<PastHour> {
+        &self.last_day
+    }
+
     pub fn history(&self) -> &History {
         &self.history
     }
@@ -408,6 +424,18 @@ impl Tank {
         self.toggles = None;
         let reading = Reading::from(self.state());
         self.history.record(reading);
+        if self.last_day.len() == 24 {
+            self.last_day.pop_front();
+        }
+        let light = &self.state().hardware.light;
+        let past = PastHour {
+            ph: self.state().water.ph,
+            kh_d: self.state().concentrations().kh_d(),
+            lit: light.enabled
+                && light.intensity_index > 0.0
+                && hourly_light_fraction(((hour - 1) % 24) as u8, light.photoperiod_hours) > 0.0,
+        };
+        self.last_day.push_back(past);
         self.record_deaths(reading.hour, before, added, removed, hatched);
         Ok(AdvancedHour {
             applied,

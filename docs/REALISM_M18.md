@@ -26,7 +26,7 @@ consistent with Sulawesi remineralization practice. [Bee shrimp description][bee
 | Stream | 18–25 | 3–8 / 0–3 | 5.5–7.5 | .00016 | 32 / 24 | Working band and reproduction within *C. trifasciata* keeper ranges. Mass is heuristic. [Three-striped shrimp care][three] |
 | Lake | 27–30 | 5–8 / 3–6 | 7.6–8.5 | .00022 | 26 / 12 | Field temperature anchors the band. GH and KH follow keeper water. Wet masses, clutch and timing are heuristic. [Sulawesi revision][lake-paper], [Sulawesi remineralizer][sulawesi-salt] |
 | Amano | 20–29 | 3–15 / 0–11 | 6–9 | .000008 | 34 / 2,400 | Lab results establish salt-dependent larvae and large clutches. Fixed clutch and timing are representative heuristics. The wide adult water band expresses tolerance. Baseline mortality uses a heuristic 0.4 multiplier for longer lifespan. [Breeding experiment][ohara], [Amano care][amano], [Lifespan guidance][lifespan] |
-| Red Nose | 23–28 | 4–14 / 0–8 | 6.5–8.2 | .000012 | 28 / 350 | Laboratory larviculture anchors salt dependence. Adult band, wet masses, clutch and timing are heuristic. [Red Nose larviculture][red-nose] |
+| Red Nose | 23–28 | 4–14 / 0–8 | 6.5–8.5 | .000012 | 28 / 350 | Laboratory larviculture anchors salt dependence. Adult band, wet masses, clutch and timing are heuristic. The upper pH is from a guide. [Red Nose larviculture][red-nose], [guide][red-nose-guide] |
 | Green | 21–27 | 4–10 / 0–5 | 6–8.3 | .00012 | 24 / 24 | Aquarium reports support freshwater recruitment for the traded green form. Guides give pH up to 7.8 for Babaulti and 8.5 for Malawa. Aerated water at KH 4 settles near 8.3, so the limit is set there. Numeric ranges and timings are provisional. [Green Babaulti care][green], [Babaulti][babaulti-care] and [Malawa][malawa-care] guides, [dwarf blue larviculture][blue] |
 | Ninja | 22–28 | 4–14 / 0–9 | 6.5–8.3 | .000010 | 27 / 250 | Lab results for identified *C. serratirostris* inform the trade identification. Numeric settings are heuristic. [Ninja larval study][ninja] |
 | Leopard | 17–25 | 5.5–15 / 3–8 | 6.5–8.4 | .00016 | 32 / 24 | Seller range for *C. rubropunctata*. Sellers give pH up to 7.5, but aerated water at their KH settles near 8 to 8.5, so the limit is raised to agree with it. Reproduction borrows Stream. [Seller guide][leopard] |
@@ -120,7 +120,8 @@ exchangeable acidity. Aquasoil instructions document the direction of
 the KH and pH changes. [Pond soil chemistry][soil], [ADA aquasoil][ada].
 
 Each hour, up to 20% of the alkalinity above carbonate equilibrium at
-pH 6.15 can react. Waterborne Ca²⁺, Mg²⁺, Na⁺ and K⁺ exchange in proportion
+pH 6.25 can react. Since [M19](REALISM_M19.md#the-bee-tanks-soil) the soil also
+gives cations and alkalinity back when the water falls below that. Waterborne Ca²⁺, Mg²⁺, Na⁺ and K⁺ exchange in proportion
 to their available equivalents. Every equivalent captured is recorded
 as retained ion mass and consumes one equivalent of the remaining soil
 acidity and one equivalent of water alkalinity. DIC is conserved by the
@@ -129,13 +130,13 @@ gas exchange and biological budgets. The target and rate are heuristic
 properties of this bed model.
 
 In the Bee Tank, capacity starts at 291.6 meq. After one year on the
-remineralized RO water, the three runs retained 286.16–286.22 meq, with
-daily mean pH between 5.52 and 5.75. Weekly KH 4 tap-water changes used the
-same capacity in 238 days for each seed.
+remineralized RO water, the three runs held 310.6–310.8 meq, with daily mean pH
+between 6.04 and 6.45. Weekly KH 4 tap-water changes used the capacity in 280
+days for each seed.
 
 In Medium Planted, fresh soil lowered day-zero noon pH from 8.757 to
-6.904 across three seeds and GH from 5.81 to 3.57. At half capacity,
-all three beds spent the charge by day 84. The full and 1.5× beds still
+6.975 across three seeds and GH from 5.81 to 3.71. At half capacity,
+all three beds spent the charge by day 91. The full and 1.5× beds still
 had acidity at day 180.
 
 ### Fresh or aged soil
@@ -149,25 +150,28 @@ Choose other water or another bed and the water meets the soil after the start.
 Neocaridina first died out on fresh soil in Medium Planted: 0 at day 180
 for seeds 42, 7 and 1001. The cause has two parts.
 
-- **The first day.** Fresh soil takes KH from 4 to 0.3 and GH from 5.8 to 2.9
+- **The first day.** Fresh soil takes KH from 4 to 0.5 and GH from 5.8 to 3.1
   within a day. Shrimp already in the tank meet that as an osmotic shock, and
   6 or 7 of 10 die in two weeks. Keepers wait for the soil to settle before they
   stock, so the model keeps this and setup warns about it.
-- **Every week after.** A 25% change with KH 4 water lifts pH by about 0.9, and
-  the soil pulls it back over three days. The engine counted a swing of 0.5 pH a
+- **Every week after.** A 25% change with KH 4 water lifted pH by about 0.9, and
+  the soil pulled it back over three days. The engine counted a swing of 0.5 pH a
   day as full instability, which held condition near 0.36 for months. Planted
   tanks with CO₂ swing by up to one unit a day with healthy shrimp, so
   `instability_ph_swing` is now 1.0, within a range of 0.5–2.0.
   [CO₂ and shrimp][co2-swing].
 
-With that change, shrimp added on day 28 number 48, 28 and 20 at day 180.
+With that change, shrimp added on day 28 number 59, 25 and 67 at day 180
+(48, 28 and 20 before the soil fix of M19, which
+[says why](REALISM_M19.md#the-bee-tanks-soil)).
 The colony stays smaller than on aged soil because GH near 3 is below the 4 it
 wants. Nitrite was not the cause: in this established tank it peaks below
 0.3 mg N/L.
 
 A new filter that cycles without shrimp on fresh soil still peaks near 7 mg N/L
 of nitrite in week 6 and clears by week 11, against 4.4 in week 4 on aged soil.
-Nitrification at pH 5.5 is slow in the model. This was left as it is.
+Nitrification at pH 5.5 is slow in the model. Both peaks were measured before
+[M19](REALISM_M19.md#the-bee-tanks-soil) kept the soil from falling that low.
 
 The six [experiment reports](experiments) that hold shrimp were regenerated with
 the new swing. Their means moved within the spread between seeds: survival by
@@ -176,22 +180,24 @@ about 0.01, final nitrate by less than 1%. Every calibration rating is unchanged
 ### Day-180 shrimp
 
 Three seeds (42, 7, 1001) with daily feeding and a weekly 25% change of the
-tank's own water. Neocaridina and Amano join the nano tank on day 60.
+tank's own water. Neocaridina and Amano join the nano tank on day 60. The counts
+include [food by size](REALISM_M19.md#food-by-size) and
+[the bee tank's soil](REALISM_M19.md#the-bee-tanks-soil) of M19.
 
 | Species | Tank | Shrimp |
 |---|---|---:|
-| *C. logemanni* | Bee | 95 / 131 / 127 |
-| *C. mariae* | Bee | 70 / 35 / 68 |
-| *C. dennerli* | Sulawesi | 61 / 71 / 67 |
-| *C. rubropunctata* | Medium planted | 205 / 179 / 190 |
+| *C. logemanni* | Bee | 138 / 154 / 131 |
+| *C. mariae* | Bee | 120 / 132 / 121 |
+| *C. dennerli* | Sulawesi | 135 / 122 / 164 |
+| *C. rubropunctata* | Medium planted | 222 / 210 / 218 |
 | *C. logemanni* | Bee, changed with hard water | 0 / 0 / 0 |
 | *C. logemanni* | Sulawesi | 0 / 0 / 0 |
 | *C. dennerli* | Bee | 0 / 0 / 0 |
 | *N. davidi* | Nano | 93 / 67 / 67 |
 | *N. davidi* | Medium planted | 270 / 253 / 291 |
 | *N. davidi* | Warm room | 65 / 62 / 68 |
-| *C. multidentata*, no young | Nano | 6 / 8 / 6 |
-| *C. multidentata*, no young | Medium planted | 9 / 7 / 8 |
+| *C. multidentata*, no young | Nano | 6 / 2 / 6 |
+| *C. multidentata*, no young | Medium planted | 8 / 7 / 8 |
 | *C. multidentata*, no young | Warm room | 5 / 3 / 4 |
 
 ### Plants and ammonium in the Bee Tank
@@ -206,11 +212,12 @@ Plants of soft water are known to be limited by CO₂, and rooted rosettes there
 take much of it from the bed. The model has no such supply, so its rosettes
 are, if anything, too slow. Low-light guides for tanks without added CO₂ name
 *Cryptocoryne* and similar slow plants. [Sediment CO₂][sediment-co2],
-[low-light guide][low-light]. Stems chosen at setup still shrink in this water.
+[low-light guide][low-light]. Stems chosen at setup still shrink in this water,
+and setup says so.
 
-Total ammonia stands near 0.6–0.8 mg N/L on day 90. Nitrification uses up
-alkalinity, and at pH 5.5 the water has almost none. At this pH and 22 °C about
-0.02% of it is free ammonia, far below the stress threshold. Real nitrification
+Total ammonia stands near 0.04 mg N/L on day 90. Nitrification uses up
+alkalinity, which the soil gives back since M19. Before that the water had almost
+none and held 0.6–0.8 mg N/L. Real nitrification
 also slows sharply in such water, though biofilms keep some of it going.
 [Nitrification in acid biofilms][acid-biofilm].
 
@@ -222,7 +229,8 @@ remains nearly constant. The spent-soil Medium Planted run reached about
 That mechanism can account for simulated pH near 8.8. The literature
 supports the direction and magnitude in pH-drift assays. There is no
 metered aquarium trace that confirms this exact peak for this setup.
-[Underwater photosynthesis and pH drift][ph-drift].
+[Underwater photosynthesis and pH drift][ph-drift]. M19 measured each flow
+behind the peak and kept it: see [Midday pH](REALISM_M19.md#midday-ph).
 
 [bee-paper]: https://www.mapress.com/zootaxa/2014/f/z03889p184f.pdf
 [bee-care]: https://www.garnelio.com/blogs/blog/garnelenhaltung-bienengarnelen-und-tigergarnelen
@@ -235,6 +243,7 @@ metered aquarium trace that confirms this exact peak for this setup.
 [amano]: https://www.garnelio.de/en/blogs/blog/amanogarnelen-im-aquarium
 [lifespan]: https://www.voaontario.ca/domestic-pets/aquarium/aquatic-shrimp
 [red-nose]: https://onlinelibrary.wiley.com/doi/abs/10.1111/j.1749-7345.2006.00025.x
+[red-nose-guide]: https://fishi-pedia.com/crustacea/caridina-gracilirostris
 [green]: https://www.garnelio.de/en/giftgruene-zwerggarnele-caridinia-babaulti-var.-green
 [babaulti-care]: https://aqualibs.com/aquarium-shrimps/caridina-babaulti-green-babaulti-shrimp/
 [malawa-care]: https://aqualibs.com/aquarium-shrimps/caridina-pareparensis-parvidentata-malawa-shrimp-1776729701/

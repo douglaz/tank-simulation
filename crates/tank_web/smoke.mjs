@@ -810,6 +810,25 @@ const journeys = {
     );
     await waiting.until("$('#startup').hidden", 'a slow start to end');
   },
+
+  // Stems starve in the bee tank's soft water, and no tank starts that way.
+  async stems(open) {
+    const page = await open({ size: '412x915' });
+    await page.drawn();
+    const note = () => page.get("$('#plant-note').hidden ? '' : $('#plant-note').textContent");
+    await page.tap('Size, water and equipment');
+    await page.tap('Bee tank');
+    await page.run(`const e = $('#setup select[data-id=plants]');
+      e.selectedIndex = [...e.options].findIndex(({ text }) => text === 'Stem plants');
+      e.dispatchEvent(new Event('change', { bubbles: true }));`);
+    await page.until("!$('#plant-note').hidden", 'the note about stems');
+    assert.match(await note(), /Stem plants may shrink in water this soft/);
+    await page.fits('stems');
+    for (const tank of ['Nano cycle', 'Warm room', 'Bee tank', 'Sulawesi tank', 'Medium planted']) {
+      await page.tap(tank);
+      assert.equal(await note(), '', tank);
+    }
+  },
 };
 
 // --- running them -----------------------------------------------------------
