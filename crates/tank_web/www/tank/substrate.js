@@ -1,7 +1,7 @@
 // The bed: a smooth body with loose grains on top and against the front glass.
 import * as THREE from 'three';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
-import { V3, aquatic, canvasTex, clamp, fbm, mix, rng } from './kit.js';
+import { aquatic, canvasTex, clamp, fbm, mix, rng } from './kit.js';
 import { Swap } from './swap.js';
 const { PI, floor, min, pow } = Math;
 
@@ -13,6 +13,8 @@ const KINDS = {
   InertSand: { r: [0.004, 0.009], from: [0.3, 0.235, 0.155], to: [0.52, 0.43, 0.31], n: 15000, round: true },
 };
 const CHUNKS = 3;
+// The bed is drawn in cells, along and across, so that a close-up draws only those in sight.
+const CELLS = [9, 4];
 
 const materials = {};
 function materialsFor(kind) {
@@ -53,6 +55,7 @@ const flake = mergeVertices(
   new THREE.OctahedronGeometry(1.1).deleteAttribute('uv').deleteAttribute('normal'),
 );
 flake.computeVertexNormals();
+const FINE = [pebble(3), pebble(2)];
 const SHAPES = { round: [pebble(1), pebble(0), flake], rough: [pebble(0), flake, flake] };
 
 export function buildSubstrate(kind, box, soil, seed, density, swaps) {
@@ -99,10 +102,11 @@ export function buildSubstrate(kind, box, soil, seed, density, swaps) {
   const shapes = SHAPES[look.round ? 'round' : 'rough'];
   const o = new THREE.Object3D();
   const c = new THREE.Color();
+  const cells = Array.from({ length: CELLS[0] * CELLS[1] }, () => []);
+  const cellOf = (at, size, count) => clamp(floor((at / size + 0.5) * count), 0, count - 1);
   for (let chunk = 0; chunk < CHUNKS; chunk++) {
     const each = floor(n / CHUNKS);
     const left = (chunk / CHUNKS - 0.5) * w;
-    const mesh = new THREE.InstancedMesh(shapes[0], grain, each);
     for (let i = 0; i < each; i++) {
       const s = r.r(...look.r);
       const x = clamp(left + (r() * w) / CHUNKS, 0.02 - w / 2, w / 2 - 0.02);
@@ -119,16 +123,26 @@ export function buildSubstrate(kind, box, soil, seed, density, swaps) {
       o.scale.set(s * r.r(0.85, 1.2), s * r.r(0.75, 1), s * r.r(0.85, 1.2));
       o.rotation.set(r() * 6, r() * 6, r() * 6);
       o.updateMatrix();
-      mesh.setMatrixAt(i, o.matrix);
       const k = pow(r(), 1.6);
-      mesh.setColorAt(i, c.setRGB(...look.from.map((low, j) => mix(low, look.to[j], k))));
+      const colour = c.setRGB(...look.from.map((low, j) => mix(low, look.to[j], k))).clone();
+      cells[cellOf(x, w, CELLS[0]) * CELLS[1] + cellOf(z, d, CELLS[1])].push([o.matrix.clone(), colour]);
     }
-    const centre = new V3(left + w / CHUNKS / 2, box.bed, 0);
-    mesh.boundingSphere = new THREE.Sphere(centre, Math.hypot(w / CHUNKS / 2, box.bed, d / 2) + 0.1);
+  }
+  for (const grains of cells.filter((cell) => cell.length)) {
+    const mesh = new THREE.InstancedMesh(shapes[0], grain, grains.length);
+    const reach = new THREE.Box3();
+    grains.forEach(([matrix, colour], i) => {
+      mesh.setMatrixAt(i, matrix);
+      mesh.setColorAt(i, colour);
+      reach.expandByPoint(o.position.setFromMatrixPosition(matrix));
+    });
+    reach.expandByScalar(look.r[1] * 1.3);
+    mesh.boundingSphere = reach.getBoundingSphere(new THREE.Sphere());
     mesh.receiveShadow = true;
     group.add(mesh);
-    const reach = new V3(w / CHUNKS, 2 * box.bed + 0.1, d);
-    const swap = new Swap(mesh, shapes, new THREE.Box3().setFromCenterAndSize(centre, reach));
+    const swap = new Swap(mesh, shapes, reach);
+    // Sand is too small to show its edges.
+    if (kind === 'InertGravel') swap.fine = FINE;
     // Grains are too small to matter in reflections, and cast no shadows.
     swap.hide = true;
     swaps.add(swap);

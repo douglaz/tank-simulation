@@ -221,6 +221,10 @@ pub fn shrimp_length_cm(id: &str) -> Option<f64> {
     Some(species.length_cm)
 }
 
+pub fn shrimp_ids() -> &'static [&'static str] {
+    tank_core::SHRIMP_SPECIES_IDS
+}
+
 macro_rules! caridina_catalog {
     ($(($id:literal, $name:literal, $latin:literal, $profile:literal, $length:literal)),+ $(,)?) => {
         const CARIDINA: &[CaridinaSpecies] = &[
@@ -228,10 +232,6 @@ macro_rules! caridina_catalog {
                 id: $id, name: $name, latin: $latin, profile: $profile, length_cm: $length,
             }),+
         ];
-
-        pub fn shrimp_ids() -> &'static [&'static str] {
-            &["neocaridina_davidi", $($id),+]
-        }
     };
 }
 
@@ -574,5 +574,14 @@ valid_range = [0.1, 5.0]
             .1
             .is_empty());
         Ok(())
+    }
+
+    #[test]
+    fn the_catalog_and_the_species_a_save_may_hold_are_the_same() {
+        let catalog = CARIDINA.iter().map(|species| species.id);
+        assert!(["neocaridina_davidi"]
+            .into_iter()
+            .chain(catalog)
+            .eq(shrimp_ids().iter().copied()));
     }
 }

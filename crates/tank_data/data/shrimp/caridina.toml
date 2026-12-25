@@ -146,7 +146,7 @@ notes = "Temperature and observed reproduction anchor the broad adult profile an
 
 [red_nose]
 ph_min = 6.5
-ph_max = 8.2
+ph_max = 8.5
 kh_min_d = 0.0
 kh_max_d = 8.0
 saltwater_development = true
@@ -167,7 +167,7 @@ subadult_to_adult_days = 42.0
 source_title = "Heerbrandt and Lin 2006, Larviculture of Red Front Shrimp"
 source_url = "https://onlinelibrary.wiley.com/doi/abs/10.1111/j.1749-7345.2006.00025.x"
 confidence = "heuristic"
-notes = "Salinity dependence is measured. The representative clutch, freshwater band and fixed timings are heuristic."
+notes = "Salinity dependence is measured. The representative clutch, freshwater band and fixed timings are heuristic. The upper pH is that of the Fishipedia guide, 6 to 8.5."
 
 [green]
 ph_min = 6.0

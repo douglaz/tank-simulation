@@ -75,7 +75,10 @@ returns to it unchanged.
   Escape goes back.
 - The clock's bar shows the hours of light, and the line below it says how the
   tank is doing: what stresses the shrimp, deaths in the last two days, failing
-  plants, eggs, or readings outside their usual range.
+  plants, eggs, or readings outside their usual range. When plants alone take pH
+  above the range and it was back within it when the light last came on, or does the
+  shrimp no harm, it says that no action is needed
+  ([why](REALISM_M19.md#midday-ph)).
 - The top readings show temperature, pH, total ammonia nitrogen and oxygen on
   scales with the good range marked. Tap one for all readings. The good ranges
   are those of the tank's species, also when a comparison holds two.
@@ -357,7 +360,8 @@ It serves the bundle over loopback and drives it with real mouse, touch and key
 events at 1440×860, 1100×700, 412×915, 360×780 and 844×390. Each journey runs in
 its own browser: a single tank through every care action, save and chart; setup
 options, looks and the close-up on a phone; a comparison on a phone held
-sideways; reduced motion; the keyboard alone; and the faults listed under
+sideways; reduced motion; the keyboard alone; the note about stems in very soft
+water; and the faults listed under
 [Build and run locally](#build-and-run-locally). A tap fails when something
 covers the control, a screen fails when it scrolls sideways or a control is
 under 44 px, and every journey fails on console errors.

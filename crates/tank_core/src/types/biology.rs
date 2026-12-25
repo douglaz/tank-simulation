@@ -224,6 +224,12 @@ pub struct AnimalState {
 pub(crate) const ADULT_FEEDING_WEIGHT: f64 = 1.0;
 pub(crate) const SUB_ADULT_FEEDING_WEIGHT: f64 = 0.67;
 pub(crate) const JUVENILE_FEEDING_WEIGHT: f64 = 0.3;
+/// How feeding demand and the reserve for a molt grow with adult body mass
+/// from one species to another.
+///
+/// Glazier (2005), doi:10.1017/S1464793105006834, Table 1: metabolic rate grows with body
+/// mass to the power 0.718 ± 0.056 (95% limits), the mean within 29 decapod species.
+const METABOLIC_MASS_EXPONENT: f64 = 0.72;
 
 pub const DEFAULT_SHRIMP_BODY_NITROGEN_MG_PER_G_WET_MASS: f64 = 27.586206896551722;
 pub const DEFAULT_SHRIMP_BODY_CARBON_MG_PER_G_WET_MASS: f64 = 172.41379310344828;
@@ -864,6 +870,39 @@ impl Default for AnimalState {
     }
 }
 
+/// Every shrimp the simulation has a profile for. A save of any other is rejected.
+pub const SHRIMP_SPECIES_IDS: &[&str] = &[
+    "neocaridina_davidi",
+    "caridina_logemanni",
+    "caridina_mariae",
+    "caridina_conghuensis",
+    "caridina_trifasciata",
+    "caridina_venusta",
+    "caridina_serrata",
+    "caridina_cantonensis",
+    "caridina_sp_raccoon_tiger",
+    "caridina_rubropunctata",
+    "caridina_haivanensis",
+    "caridina_dennerli",
+    "caridina_striata",
+    "caridina_woltereckae",
+    "caridina_spongicola",
+    "caridina_glaubrechti",
+    "caridina_ensifera",
+    "caridina_spinata",
+    "caridina_loehae",
+    "caridina_holthuisi",
+    "caridina_profundicola",
+    "caridina_caerulea",
+    "caridina_multidentata",
+    "caridina_gracilirostris",
+    "caridina_cf_babaulti",
+    "caridina_cf_serratirostris",
+    "caridina_typus",
+    "caridina_parvidentata",
+    "caridina_thambipillai",
+];
+
 pub(super) fn default_shrimp_species_id() -> String {
     "neocaridina_davidi".into()
 }
@@ -998,6 +1037,20 @@ impl Default for ShrimpRuntimeParams {
 }
 
 impl ShrimpRuntimeParams {
+    fn relative_mass(&self) -> f64 {
+        self.adult_mass_g / super::ADULT_SHRIMP_BIOMASS_G
+    }
+
+    /// Metabolic rate of an adult, as a multiple of an adult Neocaridina's.
+    pub(crate) fn metabolic_scale(&self) -> f64 {
+        self.relative_mass().powf(METABOLIC_MASS_EXPONENT)
+    }
+
+    /// Metabolic rate per gram, as a multiple of Neocaridina's. Small species burn more.
+    pub(crate) fn metabolic_scale_per_gram(&self) -> f64 {
+        self.relative_mass().powf(METABOLIC_MASS_EXPONENT - 1.0)
+    }
+
     /// The pH and KH to show as wanted. The Neocaridina profile leaves both
     /// unbounded because the model gives them no effect on it. Each one left
     /// so shows the usual keeping range.
@@ -1479,11 +1532,13 @@ impl AnimalState {
         }
     }
 
-    /// Feeding demand units used by shrimp grazing and reserve routing.
-    pub fn feeding_units(&self) -> f64 {
-        f64::from(self.adult.count) * ADULT_FEEDING_WEIGHT
+    /// Feeding demand in adult Neocaridina. A stage's weight is its share of an
+    /// adult's demand, and that demand follows the metabolic rate of its mass.
+    pub fn feeding_units(&self, params: &ShrimpRuntimeParams) -> f64 {
+        let animals = f64::from(self.adult.count) * ADULT_FEEDING_WEIGHT
             + f64::from(self.sub_adult.count) * SUB_ADULT_FEEDING_WEIGHT
-            + f64::from(self.juvenile.count) * JUVENILE_FEEDING_WEIGHT
+            + f64::from(self.juvenile.count) * JUVENILE_FEEDING_WEIGHT;
+        animals * params.metabolic_scale()
     }
 
     /// Total organic reserve across all stages (grams).

@@ -81,6 +81,25 @@ pub struct SoilAcidity {
     pub potassium_mg: f64,
 }
 
+impl SoilAcidity {
+    /// Milligrams per milliequivalent of Ca²⁺, Mg²⁺, Na⁺ and K⁺.
+    pub(crate) const MG_PER_MEQ: [f64; 4] = [20.039, 12.1525, 22.98977, 39.0983];
+
+    /// A soil that has met no water yet: its acid sites, and the cations on the
+    /// rest of its sites in the shares wanted in a fertile soil (NSW DPI: Ca
+    /// 65–80%, Mg 10–15%, K 1–5%), the remainder sodium.
+    pub fn fresh(acid_meq: f64, base_meq: f64) -> Self {
+        let [calcium, magnesium, sodium, potassium] = Self::MG_PER_MEQ;
+        Self {
+            remaining_meq: acid_meq,
+            calcium_mg: 0.80 * base_meq * calcium,
+            magnesium_mg: 0.15 * base_meq * magnesium,
+            sodium_mg: 0.01 * base_meq * sodium,
+            potassium_mg: 0.04 * base_meq * potassium,
+        }
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct SubstrateLayerState {
     pub kind: SubstrateKind,
