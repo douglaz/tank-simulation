@@ -329,12 +329,15 @@ impl Side {
         self.tank.queue(action)
     }
 
-    /// One tap of `quick`, as on a single tank.
+    /// One tap of `quick`, as on a single tank. A toggle switches what a rule due
+    /// this hour sets.
     pub fn queue_quick(&mut self, quick: QuickAction, source: &str) -> Result<QuickResult, String> {
         if let Some(error) = &self.stopped {
             return Err(format!("{} has stopped: {error}", self.name));
         }
-        self.tank.queue_quick(quick, source)
+        let care = self.waiting().unwrap_or_default();
+        let planned = self.tank.equipment_after(&care);
+        self.tank.queue_quick_from(quick, source, &planned)
     }
 
     /// Add a rule at the end of the list, as the care form or a file supplies it.

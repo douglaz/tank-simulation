@@ -184,8 +184,13 @@ impl QuickAction {
         }
     }
 
-    pub(crate) fn is_toggle(self) -> bool {
-        matches!(self, Self::Light | Self::Air)
+    /// Whether what this toggles is on in `equipment`.
+    pub(crate) fn is_on(self, equipment: &Equipment) -> Option<bool> {
+        match self {
+            Self::Light => Some(equipment.light_on()),
+            Self::Air => Some(equipment.air_on()),
+            _ => None,
+        }
     }
 
     /// The toggle for the equipment that `action` sets.

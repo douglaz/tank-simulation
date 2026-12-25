@@ -11,7 +11,7 @@ use crate::{
     action::ActionKind,
     compare::{self, Comparison, Loaded, Rule, LETTERS, MAX_NAME_CHARS, MAX_RULES},
     model::Tank,
-    quick::{preferred_source, QuickAction, QuickResult},
+    quick::{preferred_source, Equipment, QuickAction, QuickResult},
     readings,
     scene::{describe, expected, Scene},
     setup::{plain, Setup},
@@ -174,6 +174,12 @@ impl Session {
             Self::Tank(tank) => Ok(tank.queued_actions()),
             Self::Compare(comparison) => comparison.sides()[side].waiting(),
         }
+    }
+
+    /// The equipment as the picture shows it, with the care that waits.
+    fn shown_equipment(&self, side: usize) -> Equipment {
+        let care = self.waiting(side).unwrap_or_default();
+        self.tank(side).equipment_after(&care)
     }
 
     /// Why time cannot run on, if it cannot.
@@ -499,7 +505,7 @@ impl App {
                 let tank = session.tank(side);
                 // The other side may have offered different water.
                 let source = preferred_source(Some(&self.source[side]), tank.sources()).to_owned();
-                let planned = tank.planned_equipment();
+                let planned = session.shown_equipment(side);
                 if !quick.available(&planned) {
                     return Err("This tank has no such equipment.".into());
                 }
@@ -515,7 +521,8 @@ impl App {
                         comparison.side_mut(side).queue_quick(quick, &source)
                     }
                 };
-                let planned = session.tank(side).planned_equipment();
+                let was_on = quick.is_on(&planned);
+                let planned = session.shown_equipment(side);
                 if result == Ok(QuickResult::TakenBack) {
                     // Name the tap that no longer waits, which the button offers again.
                     what = quick.label(&planned).to_string();
@@ -528,6 +535,11 @@ impl App {
                 let result = match (result, refused) {
                     (Ok(QuickResult::Queued), Some(why)) => {
                         Err(format!("{what}: not given. {why}"))
+                    }
+                    (Ok(QuickResult::Queued), None)
+                        if was_on.is_some() && was_on == quick.is_on(&planned) =>
+                    {
+                        Err(format!("{what}: overruled by a rule due this hour."))
                     }
                     (result, _) => result.map(|result| (result, what)),
                 };
@@ -615,7 +627,7 @@ impl App {
                             side_of(comparison, side)?.name
                         ));
                         self.playback.playing = false;
-                        self.playback.into_s = [self.into_s(side); 2];
+                        self.playback.into_s = [self.past_hour_s(side); 2];
                         self.notice = None;
                         let Some(Session::Compare(comparison)) = self.session.take() else {
                             unreachable!()
@@ -644,11 +656,11 @@ impl App {
     /// Seconds since day 0, 00:00 on the clock of `side`, never earlier than before.
     pub fn clock(&self, side: usize) -> f64 {
         let hour = |session: &Session| session.tank(side).hour() as f64;
-        self.session.as_ref().map_or(0.0, hour) * HOUR_S + self.into_s(side)
+        self.session.as_ref().map_or(0.0, hour) * HOUR_S + self.past_hour_s(side)
     }
 
     /// Seconds past the hour of `side`.
-    fn into_s(&self, side: usize) -> f64 {
+    fn past_hour_s(&self, side: usize) -> f64 {
         match &self.session {
             None => 0.0,
             // Its clock stopped with it.
@@ -667,7 +679,7 @@ impl App {
     /// Run the hours that are due, for as long as a frame allows. Returns
     /// whether the page has something new to show.
     pub fn tick(&mut self, now: impl Fn() -> f64) -> bool {
-        self.playback.shown_s = [0, 1].map(|side| self.into_s(side));
+        self.playback.shown_s = [0, 1].map(|side| self.past_hour_s(side));
         let Some(session) = self.session.as_mut().filter(|_| !self.show_setup) else {
             return false;
         };
@@ -838,7 +850,6 @@ impl App {
         };
         let remaining = session.remaining();
         let clock = tank.snapshot();
-        let planned = tank.planned_equipment();
         let shown = tank.equipment_after(&waiting[side]);
         let sources: Vec<Value> = tank
             .sources()
@@ -887,13 +898,9 @@ impl App {
             "scene": scenes[side],
             "describe": describe(&scenes[side], &expected(tank, &waiting[side])),
             "quick": QuickAction::ALL.map(|quick| json!({
-                "label": quick.label(&planned),
-                "available": quick.available(&planned),
-                "on": match quick {
-                    QuickAction::Light => Some(planned.light_on()),
-                    QuickAction::Air => Some(planned.air_on()),
-                    _ => None,
-                },
+                "label": quick.label(&shown),
+                "available": quick.available(&shown),
+                "on": quick.is_on(&shown),
             })),
             "lit": shown.lit_hours(),
             "equipment": tank.equipment().status(&shown, clock.hour),
@@ -1365,6 +1372,38 @@ mod tests {
         );
         run(&mut app, json!({ "do": "quick", "side": 0, "index": 0 }));
         assert_eq!(view(&app, "")["notice"]["ok"], false);
+    }
+
+    #[test]
+    fn a_switch_follows_a_rule_due_this_hour_and_a_tap_says_when_it_is_overruled() {
+        for (kind, value, index, tap) in [
+            (ActionKind::Aeration, "0.4", 4, "Air off"),
+            (ActionKind::Photoperiod, "0", 2, "Light on"),
+        ] {
+            let mut app = started("medium_planted");
+            run(&mut app, json!({ "do": "compare" }));
+            let form = json!({ "kind": kind as usize, "value": value, "enabled": true });
+            let rule = json!({ "do": "rule", "side": 0, "form": form, "every": "1", "at": "7" });
+            run(&mut app, rule);
+            let quick = json!({ "do": "quick", "side": 0, "index": index });
+            let shown = view(&app, "");
+            let on = shown["quick"][index]["on"].clone();
+            assert_eq!(on, index == 4);
+            assert_eq!(shown["quick"][index]["label"], tap);
+            run(&mut app, quick.clone());
+            let after = view(&app, "");
+            assert_eq!(
+                after["notice"],
+                json!({ "ok": false, "text": format!("{tap}: overruled by a rule due this hour.") })
+            );
+            assert_eq!(
+                (&after["quick"][index]["on"], &after["scene"]),
+                (&on, &shown["scene"])
+            );
+            run(&mut app, quick);
+            let text = view(&app, "")["notice"]["text"].clone();
+            assert_eq!(text, format!("{tap}: undone."));
+        }
     }
 
     #[test]

@@ -163,12 +163,22 @@ impl Tank {
     /// A second tap of a toggle in the same hour takes the first back instead,
     /// so settings that only the first tap would replace stay as they were.
     pub fn queue_quick(&mut self, quick: QuickAction, source: &str) -> Result<QuickResult, String> {
+        self.queue_quick_from(quick, source, &self.planned_equipment())
+    }
+
+    /// The same with the equipment as `planned`, which a toggle switches.
+    pub(crate) fn queue_quick_from(
+        &mut self,
+        quick: QuickAction,
+        source: &str,
+        planned: &Equipment,
+    ) -> Result<QuickResult, String> {
         if self.take_back(quick)? {
             return Ok(QuickResult::TakenBack);
         }
-        let before = quick.is_toggle().then(|| self.engine.clone());
+        let before = quick.is_on(planned).is_some().then(|| self.engine.clone());
         let start = self.engine.queued_actions().len();
-        for action in quick.actions(&self.planned_equipment(), source) {
+        for action in quick.actions(planned, source) {
             self.queue(action)?;
         }
         if let Some(before) = before {
