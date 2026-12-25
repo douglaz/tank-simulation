@@ -864,11 +864,14 @@ const journeys = {
       assert((await page.get("$('#dock').getBoundingClientRect().height")) <= tall, 'the choice covers more of the tank');
       const before = await algae();
       assert(before.every((share) => share > 0.05));
+      // The note gives way to a lasting line after some seconds, which a slow renderer may take for one frame.
+      await page.run(`window.said = []; new MutationObserver(() => said.push($('#toast').textContent))
+        .observe($('#toast'), { childList: true, characterData: true, subtree: true });`);
       await page.tap('Left, light green', '#panes');
       await page.until('T.tank.now.left === 0 && !T.asked', 'the wiped pane to look clean');
       assert.deepEqual(await algae(), before.with(2, 0));
       assert.match(await page.get("$('#describe').textContent"), /Front, back and right panes: light green. Left pane: clean/);
-      assert.match(await page.get("$('#toast').textContent"), /Clean left pane. Readings follow at/);
+      assert.match((await page.get('said')).join(), /Clean left pane. Readings follow at/);
       assert.equal(await page.get("named('Left, clean').getAttribute('aria-pressed')"), 'true');
       if (reduced === undefined || size === '412x915') await page.shot(`glass-${size}`);
       await page.tap('Left, clean', '#panes');
