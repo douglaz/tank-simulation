@@ -583,6 +583,9 @@ fn outside(tank: &Tank, scene: &Scene) -> (Vec<&'static str>, Option<[&'static s
     (Vec::new(), Some(said))
 }
 
+/// Share of the capacity of the front pane at which algae hide about half of the shrimp behind it.
+const HIDING: f32 = 0.3;
+
 /// The state of the tank in a few words, then what stands out.
 pub(crate) fn headline(tank: &Tank, scene: &Scene) -> [String; 2] {
     let view = tank.snapshot();
@@ -643,6 +646,10 @@ pub(crate) fn headline(tank: &Tank, scene: &Scene) -> [String; 2] {
     }
     if let Some([_, why]) = high_ph {
         detail.push(why.into());
+    }
+    if scene.algae[0] >= HIDING {
+        detail
+            .push("Algae on the front pane hide the tank. Clean it with the Glass button.".into());
     }
     [title.into(), detail.join(" ")]
 }
@@ -840,6 +847,21 @@ mod tests {
         // Without ammonia nothing is free, and the breeding limit stands.
         (view.tan_mg_n_per_l, view.nh3_mg_n_per_l) = (0.0, 0.0);
         assert_eq!(tan(state, &view).good[1], 1.0);
+    }
+
+    #[test]
+    fn a_front_pane_that_hides_the_shrimp_asks_for_the_glass_button() {
+        let tank = tank("medium_planted");
+        let mut scene = Scene::new(&tank);
+        let mut told = |algae| {
+            scene.algae = algae;
+            headline(&tank, &scene)[1].contains("Clean it with the Glass button.")
+        };
+        assert!(told([0.31, 0.0, 0.0, 0.0, 0.0]));
+        assert!(
+            !told([0.29, 1.0, 1.0, 1.0, 1.0]),
+            "only the front pane hides"
+        );
     }
 
     #[test]
