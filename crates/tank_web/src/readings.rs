@@ -509,7 +509,7 @@ const COMES_BACK: &str = "It was in range before the light last came on. No acti
 const HARMLESS: &str =
     "This is normal under light and does these shrimp no harm. No action is needed.";
 /// For shrimp on which the model gives pH no effect, while the water holds at least the CO₂
-/// that room air gives it: plants have taken none out, and KH alone explains the pH.
+/// that room air gives it: in balance with the air, KH alone would hold the pH this high.
 const HELD_BY_KH: [&str; 2] = [
     "A high pH is normal here.",
     "The KH of this water holds it up. These shrimp bear it. No action is needed.",
@@ -530,10 +530,12 @@ fn outside(tank: &Tank, scene: &Scene) -> (Vec<&'static str>, Option<[&'static s
         })
         .map(|row| row.label)
         .collect();
+    // As the readings knew it, and not as a tap has just set it.
+    let lamp = tank.equipment();
     let [low, top] = ph(state, view).good;
     let high = outside == [PH.label] && !scene.stress.contains(&Stress::Water) && view.ph > top;
     let raised = high
-        && scene.has_day
+        && lamp.light_on()
         && scene.plants.iter().map(|plant| plant.size).sum::<f32>() >= PLANTED;
     let mismatch = |ph, kh_d| water_mismatch(ph, kh_d, &state.shrimp_params);
     let no_limit = mismatch(view.ph, view.kh_d) == 0.0;
@@ -555,7 +557,11 @@ fn outside(tank: &Tank, scene: &Scene) -> (Vec<&'static str>, Option<[&'static s
         return (outside, None);
     }
     let said = [
-        if scene.lights_on { BY_DAY } else { AFTER_DARK },
+        if lamp.lit_at(view.hour) {
+            BY_DAY
+        } else {
+            AFTER_DARK
+        },
         if no_limit { HARMLESS } else { COMES_BACK },
     ];
     (Vec::new(), Some(said))
@@ -861,8 +867,18 @@ mod tests {
         assert!(detail.contains("No action is needed."), "{detail}");
         let plants = std::mem::take(&mut scene.plants);
         assert_eq!(headline(&tank, &scene)[0], "Check water readings.");
-        (scene.plants, scene.has_day) = (plants, false);
-        assert_eq!(headline(&tank, &scene)[0], "Check water readings.");
+        scene.plants = plants;
+        // A tap on the lamp changes the picture at once, and this line with the readings.
+        let off = PlayerAction::ChangePhotoperiod { hours: 0.0 };
+        scene = Scene::with_care(&tank, std::slice::from_ref(&off));
+        assert!(!scene.lights_on);
+        assert_eq!(headline(&tank, &scene)[0], "Plants are raising the pH.");
+        tank.queue(off).unwrap();
+        tank.step_hour().unwrap();
+        assert_eq!(
+            headline(&tank, &Scene::new(&tank))[0],
+            "Check water readings."
+        );
     }
 
     /// Every headline of the first four days, with whether the lamp was on.

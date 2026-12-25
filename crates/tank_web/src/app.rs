@@ -17,18 +17,19 @@ use crate::{
     setup::{plain, Setup},
 };
 
-/// Simulated seconds a second, the caption and what a screen reader says.
+/// Simulated seconds a second, the caption and what a screen reader says, which holds the caption
+/// so that a voice command can name the button.
 const SPEEDS: [(u32, &str, &str); 4] = [
     (1, "Real time", "Play in real time"),
-    (3_600, "1 hour/s", "Fast forward, 1 hour per second"),
-    (86_400, "1 day/s", "Fast forward, 1 day per second"),
-    (604_800, "7 days/s", "Fast forward, 7 days per second"),
+    (3_600, "1 hour/s", "Fast forward, 1 hour/s"),
+    (86_400, "1 day/s", "Fast forward, 1 day/s"),
+    (604_800, "7 days/s", "Fast forward, 7 days/s"),
 ];
 /// Hours, the caption and what a screen reader says.
 const STEPS: [(u32, &str, &str); 3] = [
-    (1, "+1 hour", "Skip 1 hour ahead"),
-    (24, "+1 day", "Skip 1 day ahead"),
-    (168, "+7 days", "Skip 7 days ahead"),
+    (1, "+1 hour", "Skip ahead, +1 hour"),
+    (24, "+1 day", "Skip ahead, +1 day"),
+    (168, "+7 days", "Skip ahead, +7 days"),
 ];
 const HOUR_S: f64 = 3_600.0;
 /// Most time that passes in one frame, however slow it was.

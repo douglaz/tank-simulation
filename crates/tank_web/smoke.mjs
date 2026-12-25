@@ -422,8 +422,8 @@ const journeys = {
     );
     for (const pace of ['1 day', '7 days', '1 hour']) {
       const from = await page.hour();
-      await page.tap(`Fast forward, ${pace} per second`);
-      assert.equal(await page.inForce(), `Fast forward, ${pace} per second`);
+      await page.tap(`Fast forward, ${pace}/s`);
+      assert.equal(await page.inForce(), `Fast forward, ${pace}/s`);
       await page.until(`T.view.day * 24 + T.view.hour > ${from}`, `time to run at ${pace} per second`);
     }
     await page.tap('Play in real time');
@@ -457,14 +457,14 @@ const journeys = {
       await page.tap(name);
       assert.equal(await page.get('T.view.queued.length'), before, `${name} is taken back`);
     }
-    await page.step('Skip 1 hour ahead', 1);
+    await page.step('Skip ahead, +1 hour', 1);
     assert.equal(await page.get('T.view.queued.length'), 0);
     const cared = await page.snapshot();
     assert.equal(shrimpIn(cared), await living());
     assert(shrimpIn(cared) > shrimpIn(new_), 'the new shrimp are drawn');
     assert(cared.food > 0, 'the food is drawn');
     assert.equal(await page.get('T.tank.water.pour'), 1, 'the water change is drawn while paused');
-    await page.step('Skip 1 day ahead', 24);
+    await page.step('Skip ahead, +1 day', 24);
     // Females that lose their eggs may be drawn as males next.
     await page.run(`const { scene } = T.view;
       for (const n of [4, 2]) { T.tank.show({ ...scene, shrimp: { ...scene.shrimp, adults: 4, females: n, berried: n } },
@@ -500,7 +500,7 @@ const journeys = {
       assert((await page.get("$('#panel').textContent.length")) > 80, tab);
       await page.fits(tab);
     }
-    await page.step('Skip 7 days ahead', 168);
+    await page.step('Skip ahead, +7 days', 168);
     for (const chart of await page.get("[...$('.chips').children].map(nameOf)")) {
       await page.tap(chart, '#panel');
       assert(await page.get("all('#panel .line').every((l) => !/NaN/.test(l.outerHTML))"));
@@ -515,7 +515,7 @@ const journeys = {
     // Deaths before a load are not shown again.
     const scene = () => page.run('const { dead, recent_deaths, ...rest } = T.view.scene; return rest;');
     const [then, state] = [await page.hour(), await scene()];
-    await page.step('Skip 1 day ahead', 24);
+    await page.step('Skip ahead, +1 day', 24);
     await page.load(save.text);
     await page.until("T.view.message?.text === 'Save loaded.'", 'the save to load');
     assert.equal(await page.hour(), then);
@@ -542,8 +542,8 @@ const journeys = {
       await page.fits('with the hint');
       await page.tap('Pause');
       assert.equal(await hinted(), false, 'time does not run');
-      await page.tap('Fast forward, 1 hour per second');
-      assert.equal(await page.inForce(), 'Fast forward, 1 hour per second', 'a speed starts time');
+      await page.tap('Fast forward, 1 hour/s');
+      assert.equal(await page.inForce(), 'Fast forward, 1 hour/s', 'a speed starts time');
       const key = "getComputedStyle($('#run [aria-pressed=true]'))";
       assert.notEqual(await page.get(`${key}.color`), 'rgb(244, 241, 232)');
       assert.equal(await page.get(`${key}.backgroundColor`), 'rgb(244, 241, 232)', 'clear under the pointer too');
@@ -581,12 +581,12 @@ const journeys = {
     }
     assert.equal(await page.hour(), 7, 'the engine has not run yet');
     assert.match(await page.get("$('#describe').textContent"), /lights off.*15 shrimp.*Food sinking.*Fresh water/);
-    await page.tap('Fast forward, 1 hour per second');
+    await page.tap('Fast forward, 1 hour/s');
     await page.until('T.view.hour === 8', 'the hour to run');
     await page.tap('Pause');
     assert.deepEqual(await page.get('[T.view.queued.length, T.tank.herd.all.length, T.tank.snapshot.food]'), [0, 15, 24]);
     const minutes = await page.get("$('#time').textContent");
-    await page.step('Skip 1 hour ahead', 1);
+    await page.step('Skip ahead, +1 hour', 1);
     assert.equal(await page.get("$('#time').textContent.slice(3)"), minutes.slice(3), 'a step keeps the minutes');
   },
 
@@ -616,7 +616,7 @@ const journeys = {
     await page.fits('rules');
     await page.tap('Close');
     assert.equal(await page.get("$('#vitals .side b').textContent"), 'A · Fed daily');
-    await page.step('Skip 7 days ahead', 168);
+    await page.step('Skip ahead, +7 days', 168);
     await page.fits('both tanks');
     await page.shot('sideways-both');
     await page.tap('Show B');
@@ -674,7 +674,7 @@ const journeys = {
     await delay(400);
     assert.equal(await page.get('T.frames'), frames, 'nothing is drawn at rest');
     assert.equal(await page.shot(), picture);
-    await page.step('Skip 1 day ahead', 24);
+    await page.step('Skip ahead, +1 day', 24);
     await page.until('!T.asked', 'the page to rest again');
     assert.notEqual(await page.shot(), picture);
     const drawn = await page.get('T.frames');
@@ -730,19 +730,19 @@ const journeys = {
       assert((await page.inForce()).startsWith(name));
     }
     // Space on the button in force pauses, and then goes on at its speed.
-    for (const name of ['Pause', 'Fast forward, 7 days per second', 'Pause']) {
+    for (const name of ['Pause', 'Fast forward, 7 days/s', 'Pause']) {
       await page.key(' ', 'Space');
       assert.equal(await page.inForce(), name);
     }
     await page.run('document.activeElement.blur()');
     await page.key(' ', 'Space');
-    assert.equal(await page.inForce(), 'Fast forward, 7 days per second');
+    assert.equal(await page.inForce(), 'Fast forward, 7 days/s');
     await tabTo('Pause');
     await page.key('Enter');
     assert.equal(await page.inForce(), 'Pause');
     const from = await page.hour();
     await page.run("$('#tank').focus()");
-    await tabTo('Skip 1 hour');
+    await tabTo('Skip ahead, +1 hour');
     await page.key('Enter');
     await page.until(`T.view.day * 24 + T.view.hour === ${from + 1}`, 'the hour to be skipped');
     await tabTo('Details');
@@ -780,7 +780,7 @@ const journeys = {
     assert.match(await flat.until("!$('#flat').hidden && $('#flat').textContent"), /needs WebGL 2/);
     await flat.tap('Start');
     await flat.until("$('#time').textContent > '07:00:01'", 'time to run without a picture');
-    await flat.tap('Fast forward, 1 hour per second');
+    await flat.tap('Fast forward, 1 hour/s');
     await flat.until('T.view.hour >= 8', 'the engine to run without a picture');
     await flat.shot('no-webgl');
     flat.expected = /WebGL context/;
