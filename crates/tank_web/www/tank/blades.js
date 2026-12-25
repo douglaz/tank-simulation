@@ -164,7 +164,7 @@ export class Blades {
     const gone = !blade || this.pose(blade, leaf, s.size).p.distanceTo(s.pos) > 1.5 * s.size;
     const goal = gone && moves.haven(s);
     if (goal) return moves.launch(s, goal);
-    if (!blade) return moves.hover(s, { p: s.pos.clone().addScaledVector(s.n, 0.3 * s.size), n: up.clone(), dir: s.dir.clone(), curl: 0 });
+    if (gone) return moves.hover(s, { p: s.pos.clone().addScaledVector(s.n, 0.3 * s.size), n: up.clone(), dir: s.dir.clone(), curl: 0 });
     const { to } = leaf;
     const next = { ...leaf };
     let speed = 0;

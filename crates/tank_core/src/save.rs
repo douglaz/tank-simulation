@@ -156,7 +156,7 @@ impl SaveFile {
             migrate_schema_21_to_22(&mut value);
         }
         if version <= 22 {
-            migrate_schema_22_to_23(&mut value);
+            migrate_schema_22_to_23(&mut value)?;
         }
 
         serde_path_to_error::deserialize(value)
@@ -401,16 +401,21 @@ fn migrate_schema_21_to_22(value: &mut Value) {
 
 /// Until schema 22 glass and hardscape were one habitat. Its stock moves to one pane as it is, for
 /// the usual checks, and the loader spreads it by area because the registry has no other pane.
-fn migrate_schema_22_to_23(value: &mut Value) {
+/// A file that holds both names is refused, for one stock would hide the other from the checks.
+fn migrate_schema_22_to_23(value: &mut Value) -> Result<(), SimError> {
     const OLD: &str = "GlassHardscape";
     const PANE: &str = "BackGlass";
     for pools in [
         "/state/algae/periphyton_by_habitat",
         "/state/microbe/decomposer_by_habitat",
     ] {
-        if let Some(pools) = value.pointer_mut(pools).and_then(Value::as_object_mut) {
-            if let Some(stock) = pools.remove(OLD) {
-                pools.insert(PANE.into(), stock);
+        if let Some(stocks) = value.pointer_mut(pools).and_then(Value::as_object_mut) {
+            if let Some(stock) = stocks.remove(OLD) {
+                if stocks.insert(PANE.into(), stock).is_some() {
+                    return Err(SimError::Deserialization(format!(
+                        "{pools} holds both {OLD} and {PANE}"
+                    )));
+                }
             }
         }
     }
@@ -425,6 +430,7 @@ fn migrate_schema_22_to_23(value: &mut Value) {
         }
     }
     value["schema_version"] = Value::from(23);
+    Ok(())
 }
 
 fn compute_water_ionic_baselines_from_json(value: &Value) -> (f64, f64, f64) {

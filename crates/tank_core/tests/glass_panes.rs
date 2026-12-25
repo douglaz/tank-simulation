@@ -237,9 +237,16 @@ fn older_saves_divide_their_glass_by_area() {
     }
     old["state"]["algae"]["periphyton_by_habitat"]["GlassHardscape"] = 2e6.into();
     assert!(matches!(
-        SaveFile::from_value(old),
+        SaveFile::from_value(old.clone()),
         Err(SimError::InvariantViolation { value: 2e6, .. })
     ));
+    old["state"]["algae"]["periphyton_by_habitat"]["GlassHardscape"] = 1.0.into();
+    old["state"]["algae"]["periphyton_by_habitat"]["BackGlass"] = 2e6.into();
+    let refused = SaveFile::from_value(old).unwrap_err().to_string();
+    assert!(
+        refused.contains("both GlassHardscape and BackGlass"),
+        "{refused}"
+    );
 }
 
 #[test]

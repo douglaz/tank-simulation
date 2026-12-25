@@ -243,7 +243,7 @@ begin to come back within the month.
 
 The film grows with the days that the tank has run and with the organics dissolved in the water, and only
 where the water is calm. Air breaks it up, and so does the filter from two fifths of the strongest drawn outflow.
-The starting tanks run a strong filter, so a film shows only in one set up with the filter off and no air. That it
+The starting tanks run a strong filter, so a film shows only with no air and a filter that is off or badly clogged. That it
 grows from dissolved organics and is torn by moving water follows from lakes and seas: the skin of lakes
 holds more organic carbon than the water below ([mountain lakes](https://europepmc.org/article/PMC/PMC2955963),
 [Lake Baikal](https://europepmc.org/article/PMC/PMC6266163)), and the skin of the sea collapses in
@@ -283,7 +283,7 @@ leaves. On green panes it is one in two, and hardly ever one where nothing grows
 one in four.
 
 When days pass or the side of a comparison changes, shrimp set out from where they are. A tank that opens or
-loads starts with everyone where its food would have them.
+loads starts with everyone where its food would have them, and so does the other side when the device asks for less motion.
 
 ### Up close
 

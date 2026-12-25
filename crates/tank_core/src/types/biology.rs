@@ -3,6 +3,7 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 
 use super::OrganicMass;
+use crate::invariants::MAX_ORGANIC_GRAMS;
 use crate::types::habitat::HabitatKind;
 use crate::types::substrate::SubstrateLayerState;
 
@@ -679,14 +680,18 @@ impl MicrobeState {
 }
 
 /// Lay what grows on the panes and the hardscape over `areas`, in the order of
-/// [`HabitatKind::HARD`], as thick on each.
+/// [`HabitatKind::HARD`], as thick on each. A stock out of range stays as it is, for the checks to find.
 pub(super) fn spread_evenly(pools: &mut BTreeMap<HabitatKind, f64>, areas: &[f64]) {
     let total_g: f64 = HabitatKind::HARD
         .iter()
         .filter_map(|kind| pools.get(kind))
         .sum();
     let area: f64 = areas.iter().sum();
-    if total_g > 0.0 && area > 0.0 {
+    let sound = HabitatKind::HARD
+        .iter()
+        .filter_map(|kind| pools.get(kind))
+        .all(|biomass| (0.0..=MAX_ORGANIC_GRAMS).contains(biomass));
+    if sound && total_g > 0.0 && area > 0.0 {
         for (kind, share) in HabitatKind::HARD.into_iter().zip(areas) {
             pools.insert(kind, total_g * (share / area));
         }

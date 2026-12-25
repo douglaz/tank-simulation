@@ -110,7 +110,8 @@ identity, original stage masses and inactive pH and KH limits. It also sets
 larval counts, chronic water stress and soil exchange acidity to zero.
 Soil acidity is separate from the existing exchangeable ammonium pool.
 Up to schema 22 the glass and the hardscape were one habitat, `GlassHardscape`. Migration to schema 23 divides its
-algae and decomposers among `FrontGlass`, `BackGlass`, `LeftGlass`, `RightGlass` and `Hardscape` by area.
+algae and decomposers among `FrontGlass`, `BackGlass`, `LeftGlass`, `RightGlass` and `Hardscape` by area, and
+refuses a file that holds a stock under both `GlassHardscape` and `BackGlass`.
 A save keeps the `instability_ph_swing` it was written with.
 JSON and in-memory save loaders check raw ranges before rebuilding habitats.
 Both reject pH outside 5.5–9.0, out-of-range indices and habitat exposures,

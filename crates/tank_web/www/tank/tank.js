@@ -230,6 +230,9 @@ export class TankView {
       const [fed, changed] = scene.given.map(([at, n], i) => at > before.given[i][0] || n > before.given[i][1]);
       if (fed) this.water.feed(still || !sinking);
       if (changed) this.water.poured = 0;
+      // Algae grow in slowly, but a wipe takes them at once.
+      const { now } = this, goal = this.targets();
+      for (const pane of ['front', 'back', 'left', 'right']) if (now[pane] > goal[pane]) now[pane] = goal[pane];
     }
     if (still) this.rest();
     if (dawn && alive && !reduced) [this.now.day, this.dawn] = [0, true];

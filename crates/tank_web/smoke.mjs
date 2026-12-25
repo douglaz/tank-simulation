@@ -814,6 +814,14 @@ const journeys = {
       climber.pos.y += 3 * climber.size;
       blades.step(moves, climber, 1 / 60, food);
       seen.freed &&= climber.mode === 'swim';
+      // Also when it sees nowhere to go yet.
+      Object.assign(climber, { mode: 'graze', leaf: { key: leaves[0].key, t: 0.8, yaw: 0, roll: 0 } });
+      blades.cling(climber);
+      climber.pos.y += 3 * climber.size;
+      moves.haven = () => null;
+      blades.step(moves, climber, 1 / 60, food);
+      delete moves.haven;
+      seen.freed &&= climber.mode === 'swim';
       // Food decides: the same shrimp on clean and on green panes, and below still, old water.
       seen.long = {}; // standing on the back and on the front pane, for whatever reason
       const wiped = { hard: [0.01, 1.5, 1.5, 1.5, 1.5] };
@@ -898,6 +906,12 @@ const journeys = {
     assert.deepEqual([await at(), await page.get('T.view.queued.join()')], ['Back, clean', 'Clean glass 1 · back pane']);
     await page.key('Escape');
     assert.equal(await at(), 'Clean glass');
+    // A pane wiped while time runs is clean in the next picture too.
+    assert.deepEqual(await page.run(`const { tank } = T, { key, state } = tank;
+      tank.show({ ...state, algae: [1, 1, 1, 1, 1] }, { key, alive: false });
+      tank.frame(0);
+      tank.show({ ...state, algae: [0, 1, 1, 1, 1] }, { key, alive: true });
+      return [tank.now.front, tank.now.back];`), [0, 1]);
   },
 
   // Two tanks with different care, on a phone held sideways.

@@ -1358,6 +1358,13 @@ fn loaders_reject_oversized_habitat_biomass_before_reconstruction() -> Result<()
             expected
         );
         assert_eq!(save.clone().into_engine().unwrap_err(), expected);
+        // Nor does a new save of a tank whose size changed hide it by spreading it over the panes.
+        let mut resized = save.state.clone();
+        resized.geometry.length_cm += 1.0;
+        assert_eq!(
+            SaveFile::new(resized, vec![]).to_json().unwrap_err(),
+            expected
+        );
         save.state.microbe.decomposer_by_habitat = BTreeMap::from([(HabitatKind::BackGlass, 0.05)]);
         save.state.algae.periphyton_by_habitat = BTreeMap::from([(HabitatKind::BackGlass, 2e6)]);
     }
