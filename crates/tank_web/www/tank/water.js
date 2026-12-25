@@ -51,8 +51,8 @@ class Specks {
 }
 
 const BUBBLE = `float rim = smoothstep(.55, .95, r) * (1. - smoothstep(.95, 1., r));
-  float hi = smoothstep(.34, .0, length(q - vec2(-.3, -.38)));
-  float lo = smoothstep(.45, .1, length(q - vec2(.25, .4))) * .3;
+  float hi = (1. - smoothstep(.0, .34, length(q - vec2(-.3, -.38))));
+  float lo = (1. - smoothstep(.1, .45, length(q - vec2(.25, .4)))) * .3;
   gl_FragColor = vec4(mix(vec3(.25, .32, .4), vec3(.9, 1., .98), uDay) * (rim * .75 + hi * 1.5 + lo + .10),
     vA * (rim * .8 + hi + lo + .10));`;
 const SPECK = 'gl_FragColor = vec4(mix(vec3(.12, .2, .3), vec3(.85, 1., .92), uDay), vA * (1. - r) * .55);';
@@ -72,7 +72,7 @@ export class Water {
         void main(){ vec2 g = rip(w.xz, uTime); vec3 n = normalize(vec3(g.x * .05, 1., g.y * .05));
           vec3 v = normalize(cameraPosition - w); float f = .03 + .97 * pow(1. - max(0., dot(n, v)), 5.);
           vec3 r = reflect(-v, n);
-          float l = smoothstep(.25, .0, abs(r.z / max(.05, r.y) * 1.1 + w.z)) * smoothstep(3., 2., abs(w.x + r.x));
+          float l = (1. - smoothstep(.0, .25, abs(r.z / max(.05, r.y) * 1.1 + w.z))) * (1. - smoothstep(2., 3., abs(w.x + r.x)));
           vec3 c = mix(vec3(.02, .03, .05), vec3(.55, .62, .6), uDay) + l * uDay * 5.;
           gl_FragColor = vec4(c, clamp(f * 1.1 + l * .3, 0., .9)); }`,
     });
@@ -111,7 +111,7 @@ export class Water {
         float h(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
         float n(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f);
           return mix(mix(h(i), h(i + vec2(1, 0)), f.x), mix(h(i + vec2(0, 1)), h(i + 1.), f.x), f.y); }
-        void main(){ float e = smoothstep(uBox.x * .5, uBox.x, abs(w.x)) + smoothstep(.41, .04, w.y / uBox.y) * .8;
+        void main(){ float e = smoothstep(uBox.x * .5, uBox.x, abs(w.x)) + (1. - smoothstep(.04, .41, w.y / uBox.y)) * .8;
           vec2 p = w.xy + 40.; float k = n(p * 3.) * .5 + n(p * 9.) * .3 + n(p * 31.) * .2;
           float a = smoothstep(1. - uAlg * 1.05, 1.5 - uAlg * .7, k * .8 + e * .55 + uAlg * .25) * uAlg;
           gl_FragColor = vec4(vec3(.070, .125, .022) * mix(.12, 1., uDay), a * .80); }`,

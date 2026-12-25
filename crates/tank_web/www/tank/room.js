@@ -47,7 +47,7 @@ export class Room {
       void main(){ float k = p.z / uBox.z * .5 + .5;
         vec3 c = mix(vec3(.030, .135, .150), vec3(.012, .060, .070), k) * mix(.6, 1.15, p.y / uBox.y);
         float top = uBox.y * (.3 + .5 * n(vec2(p.z * 2.3, 1.)) * (1. - k * .6)) * uGrow;
-        float leaf = smoothstep(top + .35, top - .5, p.y) * min(1., uGrow * 2.)
+        float leaf = (1. - smoothstep(top - .5, top + .35, p.y)) * min(1., uGrow * 2.)
           * (.55 + .45 * n(vec2(p.z * 16. + sin(p.y * 3. + uTime * .5) * .15, p.y * 9.)));
         c = mix(c, vec3(.050, .115, .026) * mix(.5, 1.5, p.y / 2.6), leaf * .85);
         c = mix(vec3(.004, .010, .018), c, uDay);

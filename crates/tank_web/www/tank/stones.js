@@ -117,12 +117,12 @@ export function stoneMaterial(type) {
   const H = {
     ryuoh:
       'float a = p.y * 1.0 + p.x * .7; float w = n3(p * 3.) * 1.5; return .55 * (1. - abs(n3(vec3(a * 11. + w * 2., p.z * 6., p.x * 4.)) * 2. - 1.)) + .30 * fine(65., .5, 1. - abs(n3(vec3(a * 30. + w * 5., p.z * 13., p.x * 8.)) * 2. - 1.)) + .10 * fine(140., .5, 1. - abs(n3(vec3(a * 70. + w * 9., p.z * 34., p.x * 22.)) * 2. - 1.)) + .07 * fine(190., .5, n3(p * 190.));',
-    ohko: 'float d = wl(p * 9.); return -.8 * smoothstep(.5, .1, d) + .30 * n3(p * 14.) - .22 * fine(24., .25, smoothstep(.45, .1, wl(p * 24.))) + .06 * fine(170., .5, n3(p * 170.));',
-    lava: 'return -1.0 * smoothstep(.46, .20, wl(p * 16.)) - .7 * fine(41., .2, smoothstep(.44, .2, wl(p * 41.))) + .3 * fine(70., .5, n3(p * 70.));',
+    ohko: 'float d = wl(p * 9.); return -.8 * (1. - smoothstep(.1, .5, d)) + .30 * n3(p * 14.) - .22 * fine(24., .25, (1. - smoothstep(.1, .45, wl(p * 24.)))) + .06 * fine(170., .5, n3(p * 170.));',
+    lava: 'return -1.0 * (1. - smoothstep(.20, .46, wl(p * 16.))) - .7 * fine(41., .2, (1. - smoothstep(.2, .44, wl(p * 41.)))) + .3 * fine(70., .5, n3(p * 70.));',
   }[type];
   const col = {
     ryuoh:
-      'diffuseColor.rgb *= mix(.45, 1.22, smoothstep(.35, .95, relief)) * mix(.82, 1.16, fine(150., .5, n3(vWp * 150.))); vec3 vq = vWp * 2.1 + vec3(n3(vWp * 5.), n3(vWp * 5. + 9.), 0.) * .9; float v1 = abs(n3(vq + 3.) - .5), v2 = abs(n3(vWp * 6.5 + vec3(n3(vWp * 11.)) * .8 + 17.) - .5); float vn = smoothstep(.016, .004, v1) + smoothstep(.012, .003, v2) * smoothstep(.45, .62, n3(vWp * 2.6 + 40.)) * .8; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.62, .62, .58), clamp(vn, 0., 1.) * .85);',
+      'diffuseColor.rgb *= mix(.45, 1.22, smoothstep(.35, .95, relief)) * mix(.82, 1.16, fine(150., .5, n3(vWp * 150.))); vec3 vq = vWp * 2.1 + vec3(n3(vWp * 5.), n3(vWp * 5. + 9.), 0.) * .9; float v1 = abs(n3(vq + 3.) - .5), v2 = abs(n3(vWp * 6.5 + vec3(n3(vWp * 11.)) * .8 + 17.) - .5); float vn = (1. - smoothstep(.004, .016, v1)) + (1. - smoothstep(.003, .012, v2)) * smoothstep(.45, .62, n3(vWp * 2.6 + 40.)) * .8; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.62, .62, .58), clamp(vn, 0., 1.) * .85);',
     ohko: 'diffuseColor.rgb *= mix(.42, 1.12, smoothstep(-.6, .45, relief)) * mix(.80, 1.12, fine(130., .5, n3(vWp * 130.)));',
     lava: 'diffuseColor.rgb *= mix(.22, 1.15, smoothstep(-1.1, .1, relief));',
   }[type];

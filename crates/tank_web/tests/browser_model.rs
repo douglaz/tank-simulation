@@ -263,3 +263,26 @@ fn applied_care_stays_visible_after_event_log_eviction() {
         fork.step_hour().unwrap();
     }
 }
+
+/// GLSL leaves `smoothstep` undefined unless its first edge is below its second.
+#[test]
+fn shader_ramps_rise() {
+    let folder = concat!(env!("CARGO_MANIFEST_DIR"), "/www/tank");
+    let mut ramps = 0;
+    for file in std::fs::read_dir(folder).unwrap() {
+        let path = file.unwrap().path();
+        let text = std::fs::read_to_string(&path).unwrap();
+        // In a shader `smoothstep(a, b, …)`, in the skins `['smoothstep', a, b, …]`.
+        for call in ["smoothstep", "'fall'", "'along'", "'until'"] {
+            for rest in text.split(call).skip(1) {
+                let mut edges = rest.trim_start_matches(['(', '\'', ',', ' ']).split(',');
+                let mut edge = || edges.next()?.trim().parse::<f64>().ok();
+                if let (Some(low), Some(high)) = (edge(), edge()) {
+                    assert!(low < high, "{call} {low}, {high} in {}", path.display());
+                    ramps += 1;
+                }
+            }
+        }
+    }
+    assert!(ramps > 60, "{ramps}");
+}
