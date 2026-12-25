@@ -543,11 +543,11 @@ export function start(Bridge, drawing, report) {
 
   // The last tap and what it did, or when the readings follow the care given so far.
   function toast() {
-    const { notice, queued = [], running, speed } = view;
+    const { notice, following = [], running, speed } = view;
     const recent = notice && performance.now() < noticeUntil;
-    const list = queued.length > 3 ? `${queued.length} actions` : queued.join(', ');
+    const list = following.length > 3 ? `${following.length} actions` : following.join(', ');
     const slow = !running || speed < HOUR;
-    const waiting = slow && view.follow && queued.length ? `Readings follow at ${view.follow}: ${list}` : '';
+    const waiting = slow && view.follow && following.length ? `Readings follow at ${view.follow}: ${list}` : '';
     const text = recent ? notice.text : waiting;
     reveal($('toast'), text && view.stage !== 'setup');
     if (!text) return;

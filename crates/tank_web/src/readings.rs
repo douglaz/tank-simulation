@@ -509,7 +509,7 @@ const COMES_BACK: &str = "It was in range before the light last came on. No acti
 /// For shrimp with a pH limit in a tank whose last night did not run here, as after a load.
 const UNKNOWN: [&str; 2] = [
     "The pH is high now.",
-    "Plants raise it while the light is on. A full day here will show whether it comes back into range.",
+    "Plants raise it while the light is on. By this time tomorrow it will show whether it comes back into range.",
 ];
 const HARMLESS: &str =
     "This is normal under light and does these shrimp no harm. No action is needed.";

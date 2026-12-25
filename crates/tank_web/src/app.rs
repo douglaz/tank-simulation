@@ -866,6 +866,12 @@ impl App {
         } else {
             tank.queued_actions()
         };
+        // A rule of this hour runs after the taps, so a switch that it sets too waits for nothing.
+        let rules = waiting[side].get(queued.len()..).unwrap_or_default();
+        let ruled: Vec<_> = rules.iter().filter_map(QuickAction::toggle_for).collect();
+        let following = queued.iter().filter(|action| {
+            QuickAction::toggle_for(action).is_none_or(|switch| !ruled.contains(&switch))
+        });
         json!({
             "stage": if comparison.is_some() { "compare" } else { "tank" },
             "follow": follow,
@@ -912,6 +918,7 @@ impl App {
                 .as_ref()
                 .map(outcome),
             "queued": queued.iter().map(ActionKind::describe).collect::<Vec<_>>(),
+            "following": following.map(ActionKind::describe).collect::<Vec<_>>(),
             "source": preferred_source(Some(&self.source[side]), tank.sources()),
             "sources": sources,
             "panel": Self::panel(showing, side, &pairs, &tanks, comparison),
@@ -1446,6 +1453,11 @@ mod tests {
                 (&on, &shown["scene"])
             );
             assert_eq!(after["queued"], json!([queued]));
+            assert_eq!(
+                after["following"],
+                json!([]),
+                "no promise once the notice goes"
+            );
             run(&mut app, quick);
             let text = view(&app, "")["notice"]["text"].clone();
             assert_eq!(text, format!("{tap}: undone."));
