@@ -253,7 +253,8 @@ Before each simulated hour a side applies its one-off actions in the order
 they were queued, then each rule due at that hour in list order. A rule is due
 when the clock reads its hour on its start day or a whole number of intervals
 later. In real time the picture shows a rule's care at its hour, and the readings
-follow an hour later.
+follow an hour later. When the engine will refuse a rule of the hour under way, the
+picture shows no care for that hour, and a tap says which rule will stop the side.
 
 Both sides advance to the same hour and share the frame slice. The side that is
 behind runs its next hour first, so the clocks differ by at most one hour

@@ -545,7 +545,7 @@ export function start(Bridge, drawing, report) {
     const recent = notice && performance.now() < noticeUntil;
     const list = queued.length > 3 ? `${queued.length} actions` : queued.join(', ');
     const slow = !running || speed < HOUR;
-    const waiting = slow && queued.length ? `Readings follow at ${view.follow}: ${list}` : '';
+    const waiting = slow && view.follow && queued.length ? `Readings follow at ${view.follow}: ${list}` : '';
     const text = recent ? notice.text : waiting;
     reveal($('toast'), text && view.stage !== 'setup');
     if (!text) return;

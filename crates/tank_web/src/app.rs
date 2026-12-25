@@ -167,10 +167,11 @@ impl Session {
         }
     }
 
-    /// Care that the hour under way applies to the tank of `side`, in order.
-    fn waiting(&self, side: usize) -> Vec<PlayerAction> {
+    /// Care that the hour under way applies to the tank of `side`, in order, or
+    /// why that hour will fail.
+    fn waiting(&self, side: usize) -> Result<Vec<PlayerAction>, String> {
         match self {
-            Self::Tank(tank) => tank.queued_actions(),
+            Self::Tank(tank) => Ok(tank.queued_actions()),
             Self::Compare(comparison) => comparison.sides()[side].waiting(),
         }
     }
@@ -523,11 +524,14 @@ impl App {
                         what += &format!(" (lamp from {from:02}:00)");
                     }
                 }
-                self.notice = Some(Notice {
-                    side,
-                    result: result.map(|result| (result, what)),
-                    hour,
-                });
+                let refused = session.waiting(side).err();
+                let result = match (result, refused) {
+                    (Ok(QuickResult::Queued), Some(why)) => {
+                        Err(format!("{what}: not given. {why}"))
+                    }
+                    (result, _) => result.map(|result| (result, what)),
+                };
+                self.notice = Some(Notice { side, result, hour });
             }
             Command::Care { side, form } => {
                 session.check_side(side)?;
@@ -544,6 +548,9 @@ impl App {
                         format!(" on {}", side.name)
                     }
                 };
+                session
+                    .waiting(side)
+                    .map_err(|why| format!("{label} queued{on}, but not given. {why}"))?;
                 let at = readings_follow(session.tank(side));
                 told = Some(format!("{label} queued{on}. Readings follow at {at}."));
             }
@@ -681,6 +688,12 @@ impl App {
             if pause {
                 self.playback.playing = false;
                 self.playback.hold();
+            } else {
+                // What a tap on the side that stopped waited for no longer runs.
+                self.notice.take_if(|notice| {
+                    matches!(session, Session::Compare(comparison)
+                        if comparison.sides()[notice.side].stopped().is_some())
+                });
             }
             self.message = Some(Err(error));
         }
@@ -807,9 +820,12 @@ impl App {
         let tanks = session.tanks();
         let side = showing.side.min(tanks.len() - 1);
         let tank = tanks[side].1;
-        // The picture shows care at once; the readings follow with the hour.
+        // The picture shows care at once; the readings follow with the hour. An
+        // hour that will fail gives none.
+        let waiting: Vec<_> = (0..tanks.len()).map(|side| session.waiting(side)).collect();
+        let follow = waiting[side].is_ok().then(|| readings_follow(tank));
         let waiting: Vec<Vec<PlayerAction>> =
-            (0..tanks.len()).map(|side| session.waiting(side)).collect();
+            waiting.into_iter().map(Result::unwrap_or_default).collect();
         let scenes: Vec<Scene> = tanks
             .iter()
             .zip(&waiting)
@@ -830,10 +846,7 @@ impl App {
             .collect();
         // What waits on a stopped side never runs.
         let stopped = comparison.is_some_and(|c| c.sides()[side].stopped().is_some());
-        let notice = self
-            .notice
-            .as_ref()
-            .filter(|notice| notice.side == side && !(stopped && notice.result.is_ok()));
+        let notice = self.notice.as_ref().filter(|notice| notice.side == side);
         let queued = if stopped {
             Vec::new()
         } else {
@@ -841,7 +854,7 @@ impl App {
         };
         json!({
             "stage": if comparison.is_some() { "compare" } else { "tank" },
-            "follow": readings_follow(tank),
+            "follow": follow,
             "hour": clock.hour,
             "day": clock.day,
             "playing": self.playback.playing,
@@ -1332,7 +1345,14 @@ mod tests {
         let refused = rule(ActionKind::RemoveShrimp, "500");
         assert_eq!(refused, before, "the engine will refuse the whole hour");
         run(&mut app, json!({ "do": "quick", "side": 0, "index": 0 }));
-        assert_eq!(view(&app, "")["scene"]["fed"], 1.0);
+        let shown = view(&app, "");
+        let text = shown["notice"]["text"].as_str().unwrap();
+        assert!(text.contains("Rule 2 (Remove shrimp) will stop"), "{text}");
+        assert_eq!(
+            (&shown["scene"], &shown["follow"]),
+            (&before, &Value::Null),
+            "food that the hour will not give is not promised"
+        );
         speed(&mut app, 3_600);
         tick(&mut app, 0.0);
         tick(&mut app, 1_000.0);

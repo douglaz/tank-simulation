@@ -383,20 +383,25 @@ impl Side {
             .unzip()
     }
 
-    /// Everything the hour under way applies, in order. Nothing when this side
-    /// has stopped, and no rule when the engine will refuse one of them.
-    pub fn waiting(&self) -> Vec<PlayerAction> {
+    /// Everything the hour under way applies, in order, or which rule the engine
+    /// will refuse. Nothing when this side has stopped.
+    pub fn waiting(&self) -> Result<Vec<PlayerAction>, String> {
         if self.stopped.is_some() {
-            return Vec::new();
+            return Ok(Vec::new());
         }
-        let due = self.due().1;
-        if !due.is_empty() {
-            let mut trial = self.tank.fork();
-            if due.into_iter().all(|action| trial.queue(action).is_ok()) {
-                return trial.queued_actions();
-            }
+        let (numbers, due) = self.due();
+        if due.is_empty() {
+            return Ok(self.tank.queued_actions());
         }
-        self.tank.queued_actions()
+        let mut trial = self.tank.fork();
+        for (number, action) in numbers.into_iter().zip(due) {
+            let label = ActionKind::split(&action).0.label();
+            trial.queue(action).map_err(|error| {
+                let (name, at) = (&self.name, (self.tank.hour() + 1) % 24);
+                format!("Rule {number} ({label}) will stop {name} at {at:02}:00: {error}.")
+            })?;
+        }
+        Ok(trial.queued_actions())
     }
 
     fn step_hour(&mut self) -> Result<(), String> {
