@@ -175,7 +175,7 @@ physical checks after scaling and substrate displacement.
 | `osmotic_stress_response_scale` | 1/day | 0–10 | Heuristic, acute osmotic stress response |
 | `osmotic_molt_risk_weight` | Multiplier | 0–1 | Heuristic, acute osmotic molt-failure weight |
 | `algae_max_growth_rate_per_day` | 1/day | 0.1–0.5 | Reynolds 2006 and Eppley 1972 |
-| `periphyton_max_growth_rate_per_day` | 1/day | 0.08–0.30 | Heuristic, Borchardt 1996 and Stevenson et al. 1996 |
+| `periphyton_max_growth_rate_per_day` | 1/day | 0.25–0.60 | Schmidt et al. 2019 |
 | `shrimp_base_mortality_per_day` | 1/day | 0–1 | Default process mortality heuristic |
 | `shrimp_stress_mortality_scale` | Multiplier | 0–1 | Default process stress mortality heuristic |
 | `hatch_success_base` | Fraction | 0–1 | Neocaridina hatch ceiling heuristic |

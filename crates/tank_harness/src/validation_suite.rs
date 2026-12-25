@@ -1289,7 +1289,10 @@ fn vs07_arms(seed: SimSeed) -> Result<(HarnessRun, HarnessRun), Box<dyn Error>> 
         state.microbe.decomposer_biomass_g = 8.0;
         state.detritus.fine_detritus = tank_core::OrganicMass::feed(2.0, &state.process_params);
         state.microfauna.population_index = 0.8;
-        state.algae.set_periphyton_total(4.0);
+        // Only one arm has a bed for algae to grow on. Without attached algae the arms differ in
+        // denitrification alone.
+        state.algae.set_periphyton_total(0.0);
+        state.process_params.periphyton_max_growth_rate_per_day = 0.0;
         state.algae.suspended_biomass_g = 0.4;
     };
 

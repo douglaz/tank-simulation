@@ -499,17 +499,18 @@ pub(crate) fn vitals(tank: &Tank, scene: &Scene) -> Value {
         .collect()
 }
 
-/// Plants that cover less of the bed than this do not explain a high pH.
+/// Where plants cover less of the bed than this, together with the share that algae have of their
+/// capacity on the greenest surface, they do not explain a high pH.
 const PLANTED: f32 = 0.05;
 
-/// What to say of a pH that is high only because lit plants take up CO₂.
-const BY_DAY: &str = "Plants are raising the pH.";
-const AFTER_DARK: &str = "Plants raised the pH by day.";
+/// What to say of a pH that is high only because lit plants and algae take up carbon.
+const BY_DAY: &str = "Plants and algae are raising the pH.";
+const AFTER_DARK: &str = "Plants and algae raised the pH by day.";
 const COMES_BACK: &str = "It was in range before the light last came on. No action is needed.";
 /// For shrimp with a pH limit in a tank whose last night did not run here, as after a load.
 const UNKNOWN: [&str; 2] = [
     "The pH is high now.",
-    "Plants raise it while the light is on. By this time tomorrow it will show whether it comes back into range.",
+    "Plants and algae raise it while the light is on. By this time tomorrow it will show whether it comes back into range.",
 ];
 const HARMLESS: &str =
     "This is normal under light and does these shrimp no harm. No action is needed.";
@@ -539,9 +540,13 @@ fn outside(tank: &Tank, scene: &Scene) -> (Vec<&'static str>, Option<[&'static s
     let lamp = tank.equipment();
     let [low, top] = ph(state, view).good;
     let high = outside == [PH.label] && !scene.stress.contains(&Stress::Water) && view.ph > top;
-    let raised = high
-        && lamp.light_on()
-        && scene.plants.iter().map(|plant| plant.size).sum::<f32>() >= PLANTED;
+    let plants: f32 = scene.plants.iter().map(|plant| plant.size).sum();
+    let green = plants
+        + scene
+            .algae
+            .iter()
+            .fold(0.0_f32, |most, &share| most.max(share));
+    let raised = high && lamp.light_on() && green >= PLANTED;
     let mismatch = |ph, kh_d| water_mismatch(ph, kh_d, &state.shrimp_params);
     let no_limit = mismatch(view.ph, view.kh_d) == 0.0;
     let co2 = tracked_molecular_co2_mg_c(state) / state.water_volume_l();
@@ -874,16 +879,20 @@ mod tests {
         }
         let mut scene = Scene::new(&tank);
         let [title, detail] = headline(&tank, &scene);
-        assert_eq!(title, "Plants are raising the pH.");
+        assert_eq!(title, "Plants and algae are raising the pH.");
         assert!(detail.contains("No action is needed."), "{detail}");
-        let plants = std::mem::take(&mut scene.plants);
+        (scene.plants, scene.algae) = (Vec::new(), [0.0; 5]);
         assert_eq!(headline(&tank, &scene)[0], "Check water readings.");
-        scene.plants = plants;
+        scene.algae = [0.1; 5];
+        assert_eq!(headline(&tank, &scene)[0], BY_DAY);
         // A tap on the lamp changes the picture at once, and this line with the readings.
         let off = PlayerAction::ChangePhotoperiod { hours: 0.0 };
         scene = Scene::with_care(&tank, std::slice::from_ref(&off), scene.clock_s);
         assert!(!scene.lights_on);
-        assert_eq!(headline(&tank, &scene)[0], "Plants are raising the pH.");
+        assert_eq!(
+            headline(&tank, &scene)[0],
+            "Plants and algae are raising the pH."
+        );
         tank.queue(off).unwrap();
         tank.step_hour().unwrap();
         assert_eq!(
@@ -942,8 +951,14 @@ mod tests {
                 day.iter()
                     .any(|(on, [said, _])| *on == lit && said == title)
             };
-            assert!(said(true, "Plants are raising the pH."), "{species}");
-            assert!(!said(false, "Plants are raising the pH."), "{species}");
+            assert!(
+                said(true, "Plants and algae are raising the pH."),
+                "{species}"
+            );
+            assert!(
+                !said(false, "Plants and algae are raising the pH."),
+                "{species}"
+            );
             assert!(!said(false, "Check water readings."), "{species}");
         }
     }

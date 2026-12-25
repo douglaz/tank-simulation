@@ -3,6 +3,9 @@ use tank_harness::HarnessRun;
 use tank_scenarios::startup_defaults_for_scenario;
 
 const SEEDS: [u64; 3] = [42, 7, 1001];
+/// Widest daily pH swing of ordinary ponds, from a dawn at 7.5 to the recommended upper limit of 9.0.
+/// The sources are in `docs/experiments/nitrogen-startup-evaluation.md`, under the pH limit amendment.
+const WIDEST_PH_SWING: f64 = 1.5;
 
 #[derive(Default)]
 struct Outcome {
@@ -120,7 +123,7 @@ fn routine_care_cycles_and_supports_recruitment() -> Result<(), Box<dyn std::err
             );
             assert!(
                 cool.min_daily_swing > 1e-5
-                    && cool.max_daily_swing < 1.2
+                    && cool.max_daily_swing < WIDEST_PH_SWING
                     && cool.ceiling_hours < 12,
                 "{scenario}, seed {seed}: min_swing={}, max_swing={}, ceiling_hours={}",
                 cool.min_daily_swing,
@@ -159,7 +162,7 @@ fn extended_routine_care() -> Result<(), Box<dyn std::error::Error>> {
         assert!(
             planted.ceiling_hours < 12
                 && planted.min_daily_swing > 1e-5
-                && planted.max_daily_swing < 1.2,
+                && planted.max_daily_swing < WIDEST_PH_SWING,
             "seed {seed}"
         );
         assert!(
