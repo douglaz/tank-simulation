@@ -189,7 +189,9 @@ export function buildWood(ground, fit, low, samples) {
       for (let j = 1; j <= 4; j++) {
         d.add(new V3(fit.flip * r.r(-0.35, 0.35), r.r(-0.22, 0.3), r.r(-0.3, 0.3))).normalize();
         c = c.clone().addScaledVector(d, length / 4);
-        c.y = min(c.y, max(from.y, roof));
+        // Below the water's surface it bends down again.
+        const over = c.y - max(from.y, roof);
+        if (over > 0) [c.y, d.y] = [c.y - 2 * over, -d.y];
         c.z = clamp(c.z, -wall, wall);
         c.x = clamp(c.x, 0.15 - box.w / 2, box.w / 2 - 0.15);
         twig.push(c);
@@ -221,7 +223,8 @@ export function buildWood(ground, fit, low, samples) {
           envMapIntensity: 0.35,
           alphaToCoverage: giveWay > 0,
         }),
-        { giveWay },
+        // No wider than the shrimp, or the wood that it clings to would fade too.
+        { giveWay, reach: 0.5 },
       );
     woodMaterial = Object.assign(make(null), { open: make(samples) });
   }

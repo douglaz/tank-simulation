@@ -45,10 +45,10 @@ const NEAR = 1.75;
 // Seconds that a twig may stay in front before the view goes round it.
 const TWIG_S = 0.4;
 // Where it looks from: a little down, over the lawn or the bark in front. When something is in
-// the way, higher or turned aside.
-const WAYS = [0.37, 0.65, 0.95]
+// the way, higher, turned aside or, for one that hangs under a branch, from below.
+const WAYS = [-0.2, 0.37, 0.65, 0.95]
   .flatMap((up) => [0, 0.4, -0.4, 0.8, -0.8].map((turn) => ({ up, turn })))
-  .sort((a, b) => a.up + abs(a.turn) - b.up - abs(b.turn));
+  .sort((a, b) => abs(a.up - 0.3) + abs(a.turn) - abs(b.up - 0.3) - abs(b.turn));
 
 const srgb = (rgb) => new THREE.Color().setRGB(...rgb.map((x) => x / 255), THREE.SRGBColorSpace);
 
@@ -221,7 +221,8 @@ export class TankView {
     }
     this.plant(other);
     const still = !alive || other;
-    this.herd.sync(scene, still);
+    // A pause holds swimmers where they are.
+    this.herd.sync(scene, still, reduced || other);
     if (this.eye.on && !this.herd.all.includes(this.eye.on)) this.follow(false);
     if (!other && before) {
       const [fed, changed] = scene.given.map(([at, n], i) => at > before.given[i][0] || n > before.given[i][1]);
@@ -544,7 +545,7 @@ export class TankView {
       if (!this.compiled) return true;
     }
     const work = performance.now();
-    // Animals and bubbles need short steps; the view keeps up with a slow renderer.
+    // Bubbles need short steps; the animals and the view keep up with a slow renderer.
     const glide = dt;
     dt = min(dt, 0.05);
     const { now, view, aim, eye } = this;
@@ -579,7 +580,7 @@ export class TankView {
     if (this.alive) shared.uTime.value += dt;
     this.light();
     if (this.alive) {
-      this.herd.move(dt, this.water.resting, this.water.pouring);
+      this.herd.move(glide, this.water.resting, this.water.pouring);
       this.water.move(dt, {
         ...now,
         flow: this.state.filter ?? 0,
@@ -593,12 +594,14 @@ export class TankView {
     if (eye.on) {
       const s = eye.on;
       const at = this.middle(s);
-      const quick = this.alive ? min(1, dt * 3) : 1;
-      const way = this.wayTo(s, at, this.alive ? dt : Infinity);
+      const quick = this.alive ? min(1, glide * 3) : 1;
+      const way = this.wayTo(s, at, this.alive ? glide : Infinity);
       if (view.near < 0.05) eye.side.copy(way);
       const round = way.distanceTo(eye.side);
       if (at.distanceTo(eye.p) + round > 0.004) moving = true;
-      eye.side.lerp(way, this.reduced ? 1 : min(quick * 0.5, this.alive ? dt / max(round, 0.01) : 1));
+      eye.side.lerp(way, this.reduced ? 1 : min(quick * 0.5, this.alive ? glide / max(round, 0.01) : 1));
+      // To the other side it swings round the shrimp, not through it.
+      if (eye.side.length() < 0.8) eye.side.setLength(0.8);
       eye.p.lerp(at, quick);
       eye.gap.multiplyScalar(this.reduced ? 0 : 1 - min(1, glide * 4));
       if (eye.gap.length() > 0.004) moving = true;
