@@ -723,7 +723,7 @@ fn periphyton_habitat_affinity(entry: &super::habitat::HabitatEntry) -> f64 {
 /// Ecological affinity weight for decomposer colonization of a habitat.
 /// Decomposers are flow- and oxygen-driven: they thrive on filter media
 /// and substrate surfaces where organic matter accumulates.
-fn decomposer_habitat_affinity(entry: &super::habitat::HabitatEntry) -> f64 {
+pub(crate) fn decomposer_habitat_affinity(entry: &super::habitat::HabitatEntry) -> f64 {
     // Weighted combination: flow and oxygen promote aerobic decomposers.
     // SubstrateDeep gets a baseline for anaerobic decomposers even at low O2.
     let o2_factor = entry.oxygen_exposure + 0.05;
