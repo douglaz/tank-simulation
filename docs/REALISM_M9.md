@@ -37,7 +37,8 @@ where:
 - Hourly plant growth draws first from molecular CO₂(aq) and then from the
   guild's accessible HCO₃⁻ share, debiting total tracked DIC without altering
   alkalinity (`ΔAlk = 0` for photosynthetic carbon fixation at constant
-  charge [5]). Algae remain restricted to molecular CO₂(aq) on hourly steps.
+  charge [5]). Drifting algae remain restricted to molecular CO₂(aq) on hourly
+  steps. Attached algae have used bicarbonate too [since M24](REALISM_M24.md#bicarbonate).
 
 ### Experiment and sensitivity (`plant-carbon-guilds`)
 

@@ -184,7 +184,8 @@ Concentrations are in mg N/L. Nitrite rises above 0.1 again after day 56.04
 in both refined runs. The runner records the first downward crossing.
 The five-to-nine-week window checks that crossing under this schedule
 across all 48 runs. It is a regression check for the modeled response
-to weekly care.
+to weekly care. [Since M24](REALISM_M24.md#clearance) the metric counts from the
+highest nitrite and reads the fall below 0.2.
 
 To reproduce the comparison, copy [the cycling manifest](../experiments/biofilter-cycling.toml)
 for each of 1, 4 and 8 substeps. Set `nitrogen_substeps` at the top level

@@ -174,7 +174,7 @@ represents](SPECIES.md) lists the features each species is drawn with.
 | Substrate | The combined depth of the layers. The top layer sets the colour and grain: sand, gravel, active planted soil or coarse porous rock. Gravel is pale, or black in a rocky tank of clear shrimp ([why](SPECIES.md#gravel-and-wood)). |
 | Plants | Stem plants (*Rotala*, *Ludwigia*, *Hygrophila*) and rosettes (*Cryptocoryne*, *Helanthium*). Their number and size grow with the guild's biomass, up to the size drawn when the plant crowding index reaches 1. They yellow and brown as the guild's health index falls. A guild without biomass is not drawn. |
 | Water | Haze from the model's light extinction above clear water. Suspended algae tint it green, dissolved organics amber and fine detritus grey-brown. |
-| Glass algae | Green patches on each pane, and on stones and wood, as dense as the share of its own periphyton capacity in use. They are thicker near the lamp and on upper sides. The front pane greens like the others and veils the tank until someone cleans it; a cleaned pane is clean at once, also in a pause and with less motion. Biofilm is not visible, so shrimp may graze glass that looks clean. |
+| Glass algae | Green patches on each pane, and on stones and wood, as dense as the share of its own periphyton capacity in use. They are thicker near the lamp and on upper sides. The front pane greens like the others and veils the tank until someone cleans it. From three tenths of the capacity, where about half of the shrimp no longer stand out, the line at the tank says so and names the Glass button. A cleaned pane is clean at once, also in a pause and with less motion. Biofilm is not visible, so shrimp may graze glass that looks clean. |
 | Day and night | The lamp follows the photoperiod, centred on noon, to the minute, and its intensity. It starts to fade at that minute and takes about a second of real time, so at 1 hour/s the picture is some simulated minutes behind. The engine counts the lit part of each hour when it runs that hour, so the readings follow then. At 1 day/s and faster the lamp stays on, so that days do not flicker. |
 | Filter | Glass pipes whose outflow slows as the filter clogs. Absent when the filter is off. |
 | Air | An air stone with rising bubbles while air is on, more of them at higher intensity. |
@@ -233,13 +233,12 @@ grams of algae, biofilm and fine detritus a shrimp can reach on a square metre:
 | Broad leaves | What grows on plant surfaces, as far as the engine lets shrimp reach it |
 | Under the water's surface | A film that is **an estimate made for the drawing**; the engine has none |
 
-In the engine the algae on the glass of a stocked tank fade within about a week and stay close to nothing, so what
-its shrimp graze there is mostly biofilm, which the picture does not show.
+In the engine the glass greens over in weeks and shrimp keep it at a tenth to a half of what it would hold without
+them ([measures](REALISM_M24.md)). Shrimp also graze biofilm there, which the picture does not show.
 
 A pane that was just cleaned has nothing for them: those on it move on at their usual pace, few come, and one may
-still pass. It grows over from the trace that a wipe leaves. In the Medium planted tank after three months it holds
-a tenth of its neighbours' biofilm after a week, a quarter after a month and as much after half a year, and shrimp
-begin to come back within the month.
+still pass. Biofilm settles on it from the water. In the Medium planted tank after three months it holds two fifths
+of its neighbours' biofilm after a week and as much after six weeks. Algae follow within two to three months.
 
 The film grows with the days that the tank has run and with the organics dissolved in the water, and only
 where the water is calm. Air breaks it up, and so does the filter from two fifths of the strongest drawn outflow.
@@ -278,9 +277,10 @@ These numbers are choices, not measurements; they are named at the top of `www/t
 | A grazed patch | 40% as good; most of that is made up in 4 minutes |
 | A step that a shrimp on foot does not take, as on to a pane that was just cleaned | To under 35% of the worth it stands on |
 
-With 60 shrimp in the Medium planted tank after three months, about three in ten are on the glass and one in eight on
-leaves. On green panes it is one in two, and hardly ever one where nothing grows. Under a still, old surface it is
-one in four.
+With 60 shrimp in the Medium planted tank after three months, about half are on the bed, two in ten on stones and
+wood, as many on the glass and one in forty on leaves. On green panes it is one in three, and hardly ever one where
+nothing grows. Under a still, old surface it is one in forty. When the engine left algae on leaves alone, before
+[M24](REALISM_M24.md), one in eight sat there.
 
 When days pass or the side of a comparison changes, shrimp set out from where they are. A tank that opens or
 loads starts with everyone where its food would have them, and so does the other side when the device asks for less motion.

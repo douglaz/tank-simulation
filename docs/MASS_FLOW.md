@@ -100,12 +100,16 @@ to its layer. TAN oxidation and associated nitrifier growth share the buffer
 available for both charges. Producer ammonium uptake also stops when the
 available charge is spent. The maturity display follows the proportion of
 occupied nitrifier capacity. Oxidation uses guild biomass directly.
+New decomposers settle on every surface by its area, flow and oxygen, wherever
+they grew, so clean glass films over ([biofilm](REALISM_M24.md#biofilm)).
 Denitrification consumes nitrate and DOC, produces DIC and
 alkalinity, and records exported N₂.
 
 ## 6. Consumers partition ingested food
 
-Shrimp and microfauna ingest periphyton and fine detritus. The default
+Shrimp and microfauna ingest periphyton and fine detritus. Shrimp graze each
+surface by how thick its algae lie and leave what lies too close to it
+([grazing](REALISM_M24.md#grazing)). The default
 potential assimilation is 50% of intake. The assimilated fraction has
 70% respiration, 10% excretion, and 20% retention. The oxygen budget sets
 the attainable fraction of that potential intake by comparing available O₂
@@ -143,8 +147,10 @@ activity is oxygen-modulated, with background demand as its lumped O₂ cost.
 
 ## 8. Algal production and turnover
 
-Algae draw water-column N and P and DIC. Suspended algae and attached
-periphyton share one composition. Grazing routes consumed periphyton through
+Algae draw water-column N and P and DIC. In each hour the plants take their
+carbon first. Suspended algae get molecular CO₂(aq) only, attached algae also
+HCO₃⁻, with the taper by pH that plants have. The two share one composition.
+Grazing routes consumed periphyton through
 consumer partitions. Other biomass loss enters fine detritus.
 
 ## 9. Mortality, hatch and stage transitions
