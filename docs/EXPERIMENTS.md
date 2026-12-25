@@ -79,6 +79,7 @@ its arguments. For example, `action = { Feed = { grams = 0.02 } }`.
 | `WaterChangePercent` | `percent`, 0–100 percent, and `source_profile_id`, a source-water preset ID |
 | `TrimPlantsAndRemove`, `TrimPlantsAndLeaveCuttings`, `SiphonDetritus` | `fraction`, 0–1 |
 | `CleanFilter` | `intensity`, 0–1 |
+| `CleanGlass` | `pane`, one of `Front`, `Back`, `Left`, `Right` and `All`, and `fraction`, 0–1 |
 | `AddShrimp`, `RemoveShrimp` | `count`, nonnegative whole adults, subject to engine stock and capacity checks |
 | `ChangePhotoperiod` | `hours`, 0–24 hours |
 | `ChangeLightIntensity` | `intensity_index`, 0–1 |

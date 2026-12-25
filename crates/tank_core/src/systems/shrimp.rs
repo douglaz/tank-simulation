@@ -384,7 +384,11 @@ fn shrimp_target_food_route_g(state: &TankState) -> f64 {
 
 fn shrimp_periphyton_accessibility(substrate_surface_access: f64, kind: HabitatKind) -> f64 {
     match kind {
-        HabitatKind::GlassHardscape => 1.0,
+        HabitatKind::FrontGlass
+        | HabitatKind::BackGlass
+        | HabitatKind::LeftGlass
+        | HabitatKind::RightGlass
+        | HabitatKind::Hardscape => 1.0,
         HabitatKind::SubstrateSurface => substrate_surface_access.clamp(0.0, 1.0),
         HabitatKind::PlantSurfaces => 0.45,
         HabitatKind::FilterMedia => 0.05,

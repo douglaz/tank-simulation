@@ -1363,6 +1363,23 @@ impl Engine {
                 );
                 None
             }
+            PlayerAction::CleanGlass { pane, fraction } => {
+                if fraction == 0.0 {
+                    return None;
+                }
+                let scraped_g = self.state.clean_glass(pane, fraction);
+                self.push_event(
+                    EventSeverity::Info,
+                    EventKind::GlassCleaned,
+                    vec![EventCause::RoutineAction],
+                    format!(
+                        "Glass cleaned: {pane} ({:.0}%), {:.3} g settling as fine detritus",
+                        fraction * 100.0,
+                        scraped_g,
+                    ),
+                );
+                None
+            }
             PlayerAction::AddShrimp { count } => {
                 let was_empty = self.state.animal.total_count() == 0;
                 let added_count = count.min(u32::MAX - self.state.animal.adult.count);
@@ -1486,6 +1503,7 @@ fn action_budget_label(action: &PlayerAction) -> &'static str {
         PlayerAction::TrimPlantsAndLeaveCuttings { .. } => "action:trim_plants_and_leave_cuttings",
         PlayerAction::SiphonDetritus { .. } => "action:siphon_detritus",
         PlayerAction::CleanFilter { .. } => "action:clean_filter",
+        PlayerAction::CleanGlass { .. } => "action:clean_glass",
         PlayerAction::AddShrimp { .. } => "action:add_shrimp",
         PlayerAction::RemoveShrimp { .. } => "action:remove_shrimp",
         PlayerAction::ChangePhotoperiod { .. } => "action:change_photoperiod",
@@ -1553,7 +1571,11 @@ fn filter_cleaning_decomposer_setback_factor(kind: HabitatKind) -> f64 {
     match kind {
         HabitatKind::FilterMedia => 1.0,
         HabitatKind::SubstrateSurface => 0.2,
-        HabitatKind::GlassHardscape => 0.05,
+        HabitatKind::FrontGlass
+        | HabitatKind::BackGlass
+        | HabitatKind::LeftGlass
+        | HabitatKind::RightGlass
+        | HabitatKind::Hardscape => 0.05,
         HabitatKind::PlantSurfaces => 0.05,
         HabitatKind::SubstrateDeep => 0.0,
     }

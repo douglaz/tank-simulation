@@ -1,6 +1,6 @@
 //! One-tap care for the Overview, and the light and air settings it toggles.
 
-use tank_core::{PlayerAction, TankState};
+use tank_core::{GlassPane, PlayerAction, TankState};
 
 pub(crate) const HOUR_S: f64 = 3_600.0;
 const DAY_S: f64 = 24.0 * HOUR_S;
@@ -167,23 +167,30 @@ pub enum QuickAction {
     Light,
     WaterChange,
     Air,
+    /// Scrape a pane clean.
+    Glass(GlassPane),
 }
 
 /// What a tap did.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum QuickResult {
     Queued,
-    /// The same toggle was still waiting for the next hour and no longer is.
+    /// The same tap was still waiting for the next hour and no longer is.
     TakenBack,
 }
 
 impl QuickAction {
-    pub const ALL: [Self; 5] = [
+    pub const ALL: [Self; 10] = [
         Self::Feed,
         Self::AddShrimp,
         Self::Light,
         Self::WaterChange,
         Self::Air,
+        Self::Glass(GlassPane::Front),
+        Self::Glass(GlassPane::Back),
+        Self::Glass(GlassPane::Left),
+        Self::Glass(GlassPane::Right),
+        Self::Glass(GlassPane::All),
     ];
 
     /// The button text; a toggle names what a tap does to `planned`.
@@ -196,7 +203,17 @@ impl QuickAction {
             Self::WaterChange => "25% water change",
             Self::Air if planned.air_on() => "Air off",
             Self::Air => "Air on",
+            Self::Glass(GlassPane::Front) => "Clean front pane",
+            Self::Glass(GlassPane::Back) => "Clean back pane",
+            Self::Glass(GlassPane::Left) => "Clean left pane",
+            Self::Glass(GlassPane::Right) => "Clean right pane",
+            Self::Glass(GlassPane::All) => "Clean all panes",
         }
+    }
+
+    /// Whether a second tap within the hour takes the first back.
+    pub(crate) fn undoable(self) -> bool {
+        matches!(self, Self::Light | Self::Air | Self::Glass(_))
     }
 
     /// Whether what this toggles is on in `equipment`.
@@ -253,6 +270,10 @@ impl QuickAction {
             Self::Air => vec![PlayerAction::ChangeAeration {
                 enabled: !planned.air_on(),
                 intensity: planned.air.last_on,
+            }],
+            Self::Glass(pane) => vec![PlayerAction::CleanGlass {
+                pane,
+                fraction: 1.0,
             }],
         }
     }

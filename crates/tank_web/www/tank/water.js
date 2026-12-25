@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { Reflector } from 'three/addons/objects/Reflector.js';
 import { PIPE } from './ground.js';
-import { V3, TAU, aquatic, clamp, mix, rng, shared, tube } from './kit.js';
+import { GROWTH, V3, TAU, aquatic, clamp, mix, rng, shared, tube } from './kit.js';
 const { sin, cos, PI, max, min, pow, floor } = Math;
 
 const RIPPLE = `uniform float uStir; vec2 rip(vec2 p, float t){ vec2 g = vec2(0.); float a = 1.;
@@ -103,19 +103,24 @@ export class Water {
           s = pow(s / 6. * 2.1, 1.7);
           gl_FragColor = vec4(vec3(.60, 1., .88) * s * uDay * (.055 + uMurk * .28), 1.); }`,
     });
+    // Algae on the panes, where `growth` puts them; from the back and the sides seen through the water.
     this.filmMaterial = new THREE.ShaderMaterial({
       transparent: true,
       depthWrite: false,
+      side: THREE.DoubleSide,
       uniforms,
-      vertexShader: WORLD,
-      fragmentShader: `varying vec3 w; uniform float uAlg, uDay; uniform vec3 uBox;
+      vertexShader: `varying vec3 w, n; void main(){ n = normal; w = (modelMatrix * vec4(position, 1.)).xyz;
+        gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.); }`,
+      fragmentShader: `varying vec3 w, n; uniform float uDay, uFog; uniform vec4 uPanes; uniform vec3 uBox, uWater; ${GROWTH}
         float h(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
-        float n(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f);
+        float grain(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f);
           return mix(mix(h(i), h(i + vec2(1, 0)), f.x), mix(h(i + vec2(0, 1)), h(i + 1.), f.x), f.y); }
-        void main(){ float e = smoothstep(uBox.x * .5, uBox.x, abs(w.x)) + (1. - smoothstep(.04, .41, w.y / uBox.y)) * .8;
-          vec2 p = w.xy + 40.; float k = n(p * 3.) * .5 + n(p * 9.) * .3 + n(p * 31.) * .2;
-          float a = smoothstep(1. - uAlg * 1.05, 1.5 - uAlg * .7, k * .8 + e * .55 + uAlg * .25) * uAlg;
-          gl_FragColor = vec4(vec3(.070, .125, .022) * mix(.12, 1., uDay), a * .80); }`,
+        void main(){ vec2 p = vec2(w.x + w.z, w.y) + 40.; float k = grain(p * 9.) * .6 + grain(p * 31.) * .4;
+          float grown = dot(uPanes, step(.5, vec4(-n.z, n.z, n.x, -n.x)));
+          float a = 1. - exp(-1.6 * grown * growth(w, n) * mix(.5, 1.5, k));
+          vec3 rd = w - cameraPosition; float far = length(rd) * clamp(1. - (uBox.z - cameraPosition.z) / min(-1e-4, rd.z), 0., 1.);
+          vec3 c = mix(vec3(.070, .125, .022) * mix(.12, 1., uDay), uWater, 1. - exp(-far * uFog));
+          gl_FragColor = vec4(c, a * .85); }`,
     });
     this.glassMaterial = new THREE.MeshStandardMaterial({
       color: 0xb9d6cf,
@@ -200,8 +205,16 @@ export class Water {
     add(new THREE.BoxGeometry(w, 0.022, 0.012), this.lineMaterial, 13).position.set(0, fill, d / 2 - 0.005);
     this.shafts = add(new THREE.PlaneGeometry(w, fill), this.shaftMaterial, 11);
     this.shafts.position.set(0, fill / 2, d / 2 - 0.02);
-    this.film = add(new THREE.PlaneGeometry(w, fill), this.filmMaterial, 14);
-    this.film.position.set(0, fill / 2, d / 2 + 0.002);
+    // Each pane faces the water.
+    const pane = (wide, turn, x, z) => new THREE.PlaneGeometry(wide, fill).rotateY(turn).translate(x, fill / 2, z);
+    this.film = new THREE.Group();
+    this.film.add(
+      add(pane(w, 0, 0, 0.003 - d / 2), this.filmMaterial, 1),
+      add(pane(d, PI / 2, 0.006 - w / 2, 0), this.filmMaterial, 1),
+      add(pane(d, -PI / 2, w / 2 - 0.006, 0), this.filmMaterial, 1),
+      add(pane(w, PI, 0, d / 2 + 0.002), this.filmMaterial, 14),
+    );
+    group.add(this.film);
 
     this.pipes = this.buildPipes(fit, group);
     // An air stone in the far corner from the filter, with its line up the glass.

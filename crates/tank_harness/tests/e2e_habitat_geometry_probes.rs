@@ -927,7 +927,7 @@ fn run_probe_habitat_fouling_glass_vs_filter_with_suffix(
         state
             .algae
             .periphyton_by_habitat
-            .get(&HabitatKind::GlassHardscape)
+            .get(&HabitatKind::BackGlass)
             .copied()
             .unwrap_or(0.0)
     };

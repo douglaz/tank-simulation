@@ -39,7 +39,7 @@ pub use budget::{
 pub use environment::{EnvironmentState, MAX_SIMULATION_DAY};
 pub use events::{EventCause, EventKind, EventSeverity, SimEvent};
 pub use geometry::TankGeometry;
-pub use habitat::{compute_habitat_registry, find_habitat, HabitatEntry, HabitatKind};
+pub use habitat::{compute_habitat_registry, find_habitat, GlassPane, HabitatEntry, HabitatKind};
 pub use hardware::{
     AerationState, FilterHardware, FilterState, HardwareState, HeaterState, LightState,
 };

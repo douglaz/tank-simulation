@@ -18,6 +18,7 @@ export function carePanel({ catalog, act, side }) {
     act({ do: 'source', side: side(), id: form.source });
   });
   const enabled = toggle('Air pump on', () => {});
+  const pane = picker('Pane', () => {});
   const form = { source: '' };
 
   const pick = (index) => {
@@ -30,6 +31,7 @@ export function carePanel({ catalog, act, side }) {
     write(range, hint);
     value.value = initial;
     enabled.input.checked = true;
+    pane.set(catalog.panes, 0);
     draw();
   };
   const read = () => ({
@@ -37,6 +39,7 @@ export function carePanel({ catalog, act, side }) {
     value: value.value,
     source: form.source,
     enabled: enabled.input.checked,
+    pane: pane.select.selectedIndex,
   });
 
   const queue = h('button', { type: 'submit', class: 'strong' }, 'Queue for next hour');
@@ -78,6 +81,7 @@ export function carePanel({ catalog, act, side }) {
     amount,
     source.el,
     enabled.el,
+    pane.el,
     queue,
     plan,
     h('h3', {}, 'Waiting for the hour'),
@@ -101,6 +105,7 @@ export function carePanel({ catalog, act, side }) {
     value.value = rule.form.value;
     if (rule.form.source) form.source = rule.form.source;
     enabled.input.checked = rule.form.enabled;
+    pane.select.selectedIndex = rule.form.pane;
     every.value = rule.every;
     at.value = rule.at;
     draw();
@@ -111,6 +116,7 @@ export function carePanel({ catalog, act, side }) {
     const chosen = catalog.care[kind.select.selectedIndex];
     reveal(source.el, chosen.source);
     reveal(enabled.el, chosen.switch);
+    reveal(pane.el, chosen.glass);
     write(add, editing === null ? 'Add rule' : `Update rule ${editing + 1}`);
     reveal(cancel, editing !== null);
     if (!view) return;

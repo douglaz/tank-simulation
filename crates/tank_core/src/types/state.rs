@@ -5,12 +5,16 @@ use serde::{Deserialize, Serialize};
 use crate::rng::{SimRng, SimSeed};
 
 use super::{
-    AlgaeState, AnimalState, BudgetTotals, ConcentrationView, DetritusState, EnvironmentState,
-    FilterState, HabitatEntry, HardwareState, MicrobeState, MicrofaunaState, PlantGuild,
-    PlantGuildState, ProcessParams, ShrimpRuntimeParams, SimEvent, SourceWaterProfile,
-    StabilityTracker, SubstrateKind, SubstrateLayerState, SubstrateZone, SubstrateZoneGeometry,
-    SubstrateZoneNutrientAvailability, TankGeometry, WaterState,
+    find_habitat, AlgaeState, AnimalState, BudgetTotals, ConcentrationView, DetritusState,
+    EnvironmentState, FilterState, GlassPane, HabitatEntry, HabitatKind, HardwareState,
+    MicrobeState, MicrofaunaState, OrganicMass, PlantGuild, PlantGuildState, ProcessParams,
+    ShrimpRuntimeParams, SimEvent, SourceWaterProfile, StabilityTracker, SubstrateKind,
+    SubstrateLayerState, SubstrateZone, SubstrateZoneGeometry, SubstrateZoneNutrientAvailability,
+    TankGeometry, WaterState,
 };
+
+/// Biofilm that no wipe gets off the glass, too thin for a shrimp to stop at.
+const BIOFILM_LEFT_G_PER_M2: f64 = 0.01;
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Default)]
 pub struct SimMeta {
@@ -392,7 +396,19 @@ impl TankState {
             layer.colonizable_area_factor = layer.resolved_colonizable_area_factor();
             layer.colonizable_area_cm2 = layer.derived_colonizable_area_cm2(footprint_area_cm2);
         }
+        let before = super::habitat::hard_areas_cm2(&self.habitat_registry);
         self.habitat_registry = super::habitat::compute_habitat_registry(self);
+        let areas = super::habitat::hard_areas_cm2(&self.habitat_registry);
+        // A new tank, another geometry or a save from before the panes were apart: what grows on
+        // glass and hardscape covers the surfaces that there are now evenly.
+        if before
+            .iter()
+            .zip(&areas)
+            .any(|(a, b)| (a - b).abs() > 1e-9 * b)
+        {
+            super::biology::spread_evenly(&mut self.algae.periphyton_by_habitat, &areas);
+            super::biology::spread_evenly(&mut self.microbe.decomposer_by_habitat, &areas);
+        }
     }
 
     pub fn refresh_habitat_registry(&mut self) {
@@ -400,6 +416,34 @@ impl TankState {
 
         // Reconcile per-habitat pools against the refreshed registry.
         self.ensure_habitat_pools();
+    }
+
+    /// Scrape `fraction` of the algae and biofilm off `pane`. Returns the grams that settle as fine
+    /// detritus. A thorough wipe takes every alga, for spores settle on clean glass, but leaves a
+    /// trace of biofilm, which only grows from what is there.
+    pub fn clean_glass(&mut self, pane: GlassPane, fraction: f64) -> f64 {
+        let registry = &self.habitat_registry;
+        let scrape = |pools: &mut BTreeMap<HabitatKind, f64>, trace_g_per_m2: f64| -> f64 {
+            let off = pane.habitats().iter().filter_map(|kind| {
+                let biomass = pools.get_mut(kind)?;
+                let area_m2 = find_habitat(registry, *kind)?.colonizable_area_cm2 / 10_000.0;
+                let most = (*biomass - trace_g_per_m2 * area_m2).max(0.0);
+                let removed = (*biomass * fraction).min(most);
+                *biomass -= removed;
+                Some(removed)
+            });
+            off.sum()
+        };
+        let algae = scrape(&mut self.algae.periphyton_by_habitat, 0.0);
+        let biofilm = scrape(
+            &mut self.microbe.decomposer_by_habitat,
+            BIOFILM_LEFT_G_PER_M2,
+        );
+        self.algae.sync_periphyton_total();
+        self.microbe.sync_decomposer_total();
+        let settled = OrganicMass::algae(algae) + OrganicMass::microbe(biofilm);
+        self.detritus.fine_detritus += settled;
+        settled.dry_mass_g()
     }
 
     /// Normalize per-habitat biomass maps against the current habitat registry.

@@ -2,7 +2,7 @@ use ratatui::{
     prelude::*,
     widgets::{Block, Borders, List, ListItem, Paragraph},
 };
-use tank_core::PlayerAction;
+use tank_core::{GlassPane, PlayerAction};
 
 use crate::TuiApp;
 
@@ -14,6 +14,7 @@ pub enum ActionKind {
     TrimPlantsAndLeaveCuttings,
     SiphonDetritus,
     CleanFilter,
+    CleanGlass,
     AddShrimp,
     RemoveShrimp,
     ChangePhotoperiod,
@@ -24,13 +25,14 @@ pub enum ActionKind {
 }
 
 impl ActionKind {
-    pub const ALL: [Self; 13] = [
+    pub const ALL: [Self; 14] = [
         Self::Feed,
         Self::WaterChangePercent,
         Self::TrimPlantsAndRemove,
         Self::TrimPlantsAndLeaveCuttings,
         Self::SiphonDetritus,
         Self::CleanFilter,
+        Self::CleanGlass,
         Self::AddShrimp,
         Self::RemoveShrimp,
         Self::ChangePhotoperiod,
@@ -48,6 +50,7 @@ impl ActionKind {
             Self::TrimPlantsAndLeaveCuttings => "Trim & leave",
             Self::SiphonDetritus => "Siphon detritus",
             Self::CleanFilter => "Clean filter",
+            Self::CleanGlass => "Clean glass",
             Self::AddShrimp => "Add shrimp",
             Self::RemoveShrimp => "Remove shrimp",
             Self::ChangePhotoperiod => "Photoperiod",
@@ -60,7 +63,7 @@ impl ActionKind {
 
     fn field_count(self) -> usize {
         match self {
-            Self::WaterChangePercent | Self::ChangeAeration => 2,
+            Self::WaterChangePercent | Self::CleanGlass | Self::ChangeAeration => 2,
             _ => 1,
         }
     }
@@ -78,6 +81,8 @@ pub struct ActionFormState {
     trim_leave_fraction: String,
     siphon_fraction: String,
     clean_filter_intensity: String,
+    glass_fraction: String,
+    glass_pane_index: usize,
     add_shrimp_count: String,
     remove_shrimp_count: String,
     photoperiod_hours: String,
@@ -119,6 +124,8 @@ impl ActionFormState {
             trim_leave_fraction: "0.25".to_string(),
             siphon_fraction: "0.30".to_string(),
             clean_filter_intensity: "0.50".to_string(),
+            glass_fraction: "1.0".to_string(),
+            glass_pane_index: 0,
             add_shrimp_count: "5".to_string(),
             remove_shrimp_count: "2".to_string(),
             photoperiod_hours: "8.0".to_string(),
@@ -199,6 +206,18 @@ impl ActionFormState {
                 value: self.clean_filter_intensity.clone(),
                 hint: "0.0 to 1.0",
             }],
+            ActionKind::CleanGlass => vec![
+                ActionFieldView {
+                    label: "fraction".to_string(),
+                    value: self.glass_fraction.clone(),
+                    hint: "0.0 to 1.0 (to detritus)",
+                },
+                ActionFieldView {
+                    label: "glass".to_string(),
+                    value: GlassPane::ALL[self.glass_pane_index].to_string(),
+                    hint: "[ / ] cycle pane",
+                },
+            ],
             ActionKind::AddShrimp => vec![ActionFieldView {
                 label: "count".to_string(),
                 value: self.add_shrimp_count.clone(),
@@ -276,14 +295,15 @@ impl ActionFormState {
             return false;
         }
 
-        let count = self.source_water_ids.len();
-        if count == 0 {
-            return true;
-        }
-        if forward {
-            self.water_change_source_index = (self.water_change_source_index + 1) % count;
-        } else {
-            self.water_change_source_index = (self.water_change_source_index + count - 1) % count;
+        let (index, count) = match self.selected_action() {
+            ActionKind::CleanGlass => (&mut self.glass_pane_index, GlassPane::ALL.len()),
+            _ => (
+                &mut self.water_change_source_index,
+                self.source_water_ids.len(),
+            ),
+        };
+        if count > 0 {
+            *index = (*index + if forward { 1 } else { count - 1 }) % count;
         }
         true
     }
@@ -361,6 +381,10 @@ impl ActionFormState {
             ActionKind::CleanFilter => PlayerAction::CleanFilter {
                 intensity: parse_f64("intensity", &self.clean_filter_intensity)?,
             },
+            ActionKind::CleanGlass => PlayerAction::CleanGlass {
+                pane: GlassPane::ALL[self.glass_pane_index],
+                fraction: parse_f64("fraction", &self.glass_fraction)?,
+            },
             ActionKind::AddShrimp => PlayerAction::AddShrimp {
                 count: parse_u32("count", &self.add_shrimp_count)?,
             },
@@ -392,7 +416,7 @@ impl ActionFormState {
 
     fn current_field_kind(&self) -> FieldKind {
         match (self.selected_action(), self.selected_field) {
-            (ActionKind::WaterChangePercent, 1) => FieldKind::Choice,
+            (ActionKind::WaterChangePercent | ActionKind::CleanGlass, 1) => FieldKind::Choice,
             (ActionKind::ChangeAeration, 0) => FieldKind::Toggle,
             (ActionKind::AddShrimp, 0) | (ActionKind::RemoveShrimp, 0) => {
                 FieldKind::Numeric { integer_only: true }
@@ -416,6 +440,7 @@ impl ActionFormState {
             (ActionKind::TrimPlantsAndLeaveCuttings, 0) => &mut self.trim_leave_fraction,
             (ActionKind::SiphonDetritus, 0) => &mut self.siphon_fraction,
             (ActionKind::CleanFilter, 0) => &mut self.clean_filter_intensity,
+            (ActionKind::CleanGlass, 0) => &mut self.glass_fraction,
             (ActionKind::AddShrimp, 0) => &mut self.add_shrimp_count,
             (ActionKind::RemoveShrimp, 0) => &mut self.remove_shrimp_count,
             (ActionKind::ChangePhotoperiod, 0) => &mut self.photoperiod_hours,
@@ -499,7 +524,7 @@ pub fn render(frame: &mut Frame<'_>, area: Rect, app: &TuiApp) {
     let help = Paragraph::new(vec![
         Line::from("Up/Down change action  Left/Right change field"),
         Line::from("Type digits or '.' to edit numeric fields  Backspace deletes"),
-        Line::from("[ and ] cycle source water  t toggles booleans  Enter queues action"),
+        Line::from("[ and ] cycle source water or pane  t toggles booleans  Enter queues action"),
     ])
     .block(Block::default().title("Controls").borders(Borders::ALL))
     .wrap(ratatui::widgets::Wrap { trim: true });
@@ -540,6 +565,22 @@ mod tests {
                 percent: 25.0,
                 source_profile_id: "hard_shrimp".to_string(),
             }
+        );
+    }
+
+    #[test]
+    fn builds_a_wipe_of_the_chosen_pane() {
+        let mut form = ActionFormState::default();
+        select_action(&mut form, ActionKind::CleanGlass);
+        form.select_next_field();
+        form.cycle_choice(false);
+        form.cycle_choice(false);
+        assert_eq!(
+            form.submit(),
+            Ok(PlayerAction::CleanGlass {
+                pane: GlassPane::Right,
+                fraction: 1.0
+            })
         );
     }
 

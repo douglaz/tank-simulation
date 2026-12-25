@@ -88,6 +88,19 @@ export function bedOf(box) {
   };
 }
 
+// --- algae ----------------------------------------------------------------
+// How thick algae grow at a point, about 1 on average over the panes: in patches, and more in the light near the top and
+// on upper sides. `growth` and GROWTH are the same.
+export const growth = ({ x, y, z }, n, { fill }) => {
+  const patch = 0.5 + 0.5 * sin(x * 5 + 1.6 * sin(z * 3.7 + y * 1.8)) * sin(y * 4.3 + 1.4 * sin(x * 3 - z * 2.7) + 0.9);
+  const light = mix(0.4, 1, clamp(y / fill)) * mix(0.25, 1, smooth(-0.6, 0.6, n.y));
+  return 4.5 * patch * light;
+};
+export const GROWTH = `float growth(vec3 p, vec3 n) {
+  float patch_ = .5 + .5 * sin(p.x * 5. + 1.6 * sin(p.z * 3.7 + p.y * 1.8)) * sin(p.y * 4.3 + 1.4 * sin(p.x * 3. - p.z * 2.7) + .9);
+  float light = mix(.4, 1., clamp(p.y / uBox.y, 0., 1.)) * mix(.25, 1., smoothstep(-.6, .6, n.y));
+  return 4.5 * patch_ * light; }`;
+
 // --- shared underwater shading -------------------------------------------
 export const shared = {
   uTime: { value: 0 },
@@ -98,7 +111,8 @@ export const shared = {
   uWater: { value: new THREE.Color(0.3, 0.56, 0.56) },
   uCausticOn: { value: 1 },
   uFlow: { value: 1 },
-  uAlg: { value: 0 },
+  uAlg: { value: 0 }, // on stones and wood
+  uPanes: { value: new THREE.Vector4() }, // on the front, back, left and right pane
   uBox: { value: new V3(3, 3.24, 1.5) }, // half length, water level, half width
   uWatch: { value: new THREE.Vector4() }, // the shrimp in the close-up, and how far leaves give way to it
   uAlong: { value: new V3() }, // from its middle to its head
@@ -117,11 +131,21 @@ const GIVE_WAY = (samples, reach) => `if (uWatch.w > 0.) {
   float grid = fract(52.9829 * fract(dot(gl_FragCoord.xy, vec2(.06711, .00584))));
   ${samples ? 'diffuseColor.a = clamp(1. - gap + (grid - .5) * .25 * step(.001, gap), 0., 1.); if (diffuseColor.a < .1) discard;' : 'if (gap > grid) discard;'} }`;
 
+// Where the water has moved point `p` of a plant rooted at `root`, as the shader below does it.
+export function sway(p, [x, y, z, w]) {
+  const [t, flow] = [shared.uTime.value, shared.uFlow.value];
+  const h = max(0, p.y - y);
+  const ph = x * 1.7 + z * 2.3 + w;
+  p.x += flow * h * (0.035 * sin(t * 0.9 + ph + h * 1.1) + 0.018 * sin(t * 2.1 + ph * 1.7 + h * 2));
+  p.z += flow * h * 0.022 * sin(t * 1.1 + ph * 1.3 + h);
+  return p;
+}
+
 // Water tint, caustics and leaf translucency on any standard material. With `giveWay`, the samples of a pixel,
-// it leaves the watched shrimp free.
+// it leaves the watched shrimp free. On what `grows`, algae do.
 export function aquatic(
   mat,
-  { sway = false, trans = 0, extraVert = '', extraFrag = '', vertPars = '', caustic = 1, giveWay = null, reach = 1 } = {},
+  { sway = false, trans = 0, extraVert = '', extraFrag = '', vertPars = '', caustic = 1, giveWay = null, reach = 1, grows = false } = {},
 ) {
   mat.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, shared);
@@ -162,7 +186,8 @@ export function aquatic(
         '#include <common>',
         `#include <common>
       uniform float uTime, uDay, uMurk, uFog, uCausticOn; uniform vec3 uWater, uBox; uniform sampler2D uCaustic;
-      varying vec3 vWp; varying float vTip; ${giveWay === null ? '' : 'uniform vec4 uWatch; uniform vec3 uAlong;'}`,
+      varying vec3 vWp; varying float vTip; ${giveWay === null ? '' : 'uniform vec4 uWatch; uniform vec3 uAlong;'}
+      ${grows ? `uniform float uAlg; ${GROWTH}` : ''}`,
       )
       .replace(
         '#include <lights_fragment_end>',
@@ -183,6 +208,7 @@ export function aquatic(
       .replace(
         '#include <opaque_fragment>',
         `
+      ${grows ? 'if (uAlg > .005) outgoingLight = mix(outgoingLight, outgoingLight * vec3(.46, .80, .33) + vec3(.004, .010, .001) * uDay, 1. - exp(-2.5 * uAlg * growth(vWp, inverseTransformDirection(normal, viewMatrix))));' : ''}
       ${extraFrag} ${giveWay === null ? '' : GIVE_WAY(giveWay, reach)}
       #include <opaque_fragment>
       if (vWp.y < uBox.y + .02) {
@@ -194,7 +220,7 @@ export function aquatic(
       }`,
       );
   };
-  mat.customProgramCacheKey = () => [sway, trans, extraVert, extraFrag, vertPars, caustic, giveWay, reach].join('|');
+  mat.customProgramCacheKey = () => [sway, trans, extraVert, extraFrag, vertPars, caustic, giveWay, reach, grows].join('|');
   return mat;
 }
 

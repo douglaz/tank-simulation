@@ -44,10 +44,17 @@ const DOCK = [
     '<circle cx="9" cy="17" r="3"/><circle cx="15.500" cy="11" r="2.300"/><circle cx="10" cy="6" r="1.700"/>',
   ],
   [
+    'Glass',
+    '<path d="M4 4h11v16H4z"/><path d="M7 8l3-1M7 12l2-.7"/><path d="M20.500 6v14M12.500 11.500h6v5h-6z" fill="#141918"/>',
+  ],
+  [
     'Details',
     '<path d="M5 7h14M5 12h14M5 17h14"/><circle cx="9" cy="7" r="1.800" fill="#141918"/><circle cx="15" cy="12" r="1.800" fill="#141918"/><circle cx="8" cy="17" r="1.800" fill="#141918"/>',
   ],
 ];
+// Of `view.quick`, the taps with a button of their own. Those for the panes follow.
+const TAPS = 5;
+const TICK = icon('<path d="M5 12.500l4.500 4.500L19 7.500"/>');
 const TABS = [
   ['compare', 'Summary'],
   ['water', 'Water'],
@@ -94,6 +101,7 @@ export function start(Bridge, drawing, report) {
   // Another screen: put the keyboard where its work starts.
   function entered(before) {
     if (view.stage !== 'compare' && lastTab === 'compare') lastTab = 'water';
+    choosePane(false);
     if (view.stage === 'setup') {
       close();
       setup.focus();
@@ -236,11 +244,30 @@ export function start(Bridge, drawing, report) {
   });
   for (const item of catalog.steps) player('steps', SKIP, item, () => act({ do: 'step', hours: item.hours }));
   DOCK.forEach(([name, paths], index) => {
-    const el = button('', () => (index < 5 ? quick(index) : open ? close() : show(lastTab)));
+    const el = button('', () => (index < TAPS ? quick(index) : index === TAPS ? choosePane(true) : open ? close() : show(lastTab)));
     el.innerHTML = icon(paths);
     el.append(h('span', {}, name));
-    $('dock').append(el);
+    $('care').append(el);
   });
+  const glass = $('care').children[TAPS];
+  mark(glass, { 'aria-label': 'Clean glass', title: 'Clean glass', 'aria-expanded': false });
+  catalog.panes.forEach((name, index) => {
+    $('panes').append(button('', () => quick(TAPS + index)));
+    $('panes').lastElementChild.append(h('b', {}, name), h('span'));
+  });
+  $('panes').append(button('', () => choosePane(false)));
+  $('panes').lastElementChild.innerHTML = TICK;
+  $('panes').lastElementChild.append(h('span', {}, 'Done'));
+
+  // The panes take the place of the care buttons, so that they cover no more of the tank.
+  function choosePane(on) {
+    if ($('panes').hidden === !on) return;
+    const held = $('dock').contains(document.activeElement);
+    reveal($('panes'), on);
+    reveal($('care'), !on);
+    if (held) (on ? $('panes').firstElementChild : glass).focus();
+    fit();
+  }
   $('menu-top').innerHTML = MENU;
   for (const el of document.querySelectorAll('[data-open]'))
     el.addEventListener('click', () => (open === el.dataset.open ? close() : show(el.dataset.open)));
@@ -303,7 +330,8 @@ export function start(Bridge, drawing, report) {
 
   addEventListener('keydown', (event) => {
     if (event.key === 'Escape') {
-      if (open) close();
+      if (!$('panes').hidden && (!open || $('panes').contains(document.activeElement))) choosePane(false);
+      else if (open) close();
       else follow(false);
     }
     // Space on the player button in force has nothing else to do.
@@ -413,13 +441,21 @@ export function start(Bridge, drawing, report) {
     reveal($('steps'), !playing);
     for (const el of $('steps').children) el.disabled = stepping;
 
-    view.quick.forEach(({ label, available, on }, index) => {
-      const el = $('dock').children[index];
+    view.quick.slice(0, TAPS).forEach(({ label, available, on }, index) => {
+      const el = $('care').children[index];
       el.disabled = !available;
       const name = on === null ? label : DOCK[index][0];
       mark(el, { 'aria-label': name, title: label, 'aria-pressed': on === null ? null : on });
     });
-    mark($('dock').lastElementChild, { 'aria-expanded': !!open });
+    const [first, ...others] = scene.glass;
+    view.quick.slice(TAPS).forEach(({ label, on }, index) => {
+      const el = $('panes').children[index];
+      const all = others.every((words) => words === first) ? first : 'mixed';
+      const words = scene.glass[index] ?? all;
+      write(el.lastChild, words);
+      mark(el, { 'aria-label': `${catalog.panes[index]}, ${words}`, title: label, 'aria-pressed': on });
+    });
+    mark($('care').lastElementChild, { 'aria-expanded': !!open });
     write($('contrast'), paired ? 'Summary' : 'Compare');
     for (const el of document.querySelectorAll('[data-open]')) mark(el, { 'aria-expanded': open === 'tank' });
     toast();

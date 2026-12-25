@@ -5,8 +5,11 @@
 //! page draws it and picks every position with its own generator; nothing here
 //! touches the engine's random stream.
 
+use std::borrow::Cow;
+
 use serde::{Serialize, Serializer};
 use tank_core::{
+    find_habitat,
     systems::shrimp::{
         water_mismatch, COLD_STRESS_MARGIN_C, HEAT_STRESS_ONSET_C, LOW_DO_STRESS_MG_PER_L,
         NITRITE_STRESS_HAZARD_MG_N_PER_L,
@@ -30,6 +33,34 @@ pub const CARE_CUE_HOURS: u64 = 6;
 
 /// Hardscape surface, as a share of the floor, from which a tank is drawn strewn with rocks.
 const ROCKY_SHARE: f64 = 0.25;
+
+/// Shares of what grows on a surface that the engine lets shrimp eat, from its
+/// `shrimp_periphyton_accessibility` and `shrimp_feeding`: all on glass and hardscape, less on
+/// leaves, on the bed by how well its grains can be grazed, and a part of the fine detritus.
+const LEAF_ACCESS: f64 = 0.45;
+const BED_ACCESS: [f64; 2] = [0.4, 0.6];
+const DETRITUS_ACCESS: f64 = 0.2;
+/// Upper halves of close-packed round grains against the floor below them, π/√3. The engine
+/// spreads what grows in the bed over every grain in it, and shrimp walk on the top ones only.
+const GRAIN_TOPS: f64 = 1.8;
+/// Food too thin for a shrimp to stop at, g/m². A choice for the drawing.
+const BARE_G_PER_M2: f64 = 0.03;
+
+/// The film on the water's surface is not in the engine. This estimate for the drawing grows to
+/// `FILM_G_PER_M2` with the days that the tank has run and the organics dissolved in its water, and
+/// is gone at a filter outflow of `FILM_FLOW`, of the 0 to 1 that is drawn, or with air on.
+const FILM_G_PER_M2: f64 = 1.0;
+const FILM_DAYS: f64 = 14.0;
+const FILM_DOC_MG_PER_L: f64 = 1.0;
+const FILM_FLOW: f64 = 0.4;
+/// The film, g/m², from which about one shrimp in ten is under it, enough to say so.
+const TELLING_FILM: f32 = 0.2;
+/// How much more than its average grows where most does on the glass: `growth` in `www/tank/kit.js`.
+const MOST_GROWTH_ON_GLASS: f64 = 2.8;
+/// Share of the periphyton capacity from which algae on a surface show as green.
+const GREEN: f32 = 0.05;
+/// Algae and biofilm, g/m², that make more than a thin film. A choice for the words.
+const THICK_FILM_G_PER_M2: f64 = 1.0;
 
 /// A shrimp stress the model is accumulating right now, by its own thresholds.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -73,6 +104,20 @@ pub struct Plant {
     pub size: f32,
     /// The guild's health index, 0 to 1.
     pub health: f32,
+}
+
+/// What a shrimp finds to graze, dry grams of algae, biofilm and detritus within its reach per m²
+/// of each kind of surface.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize)]
+pub struct Food {
+    /// Each pane, then stones and wood, in the order of [`HabitatKind::HARD`].
+    pub hard: [f32; 5],
+    pub leaves: f32,
+    pub bed: f32,
+    /// Under the water's surface, an estimate of the drawing.
+    pub film: f32,
+    /// Where there is less, nobody stops.
+    pub bare: f32,
 }
 
 /// Living shrimp by stage as drawn, capped at [`MAX_DRAWN_SHRIMP`].
@@ -127,8 +172,12 @@ pub struct Scene {
     pub murk: f32,
     /// Haze colour from the shares of algae, dissolved organics and detritus.
     pub murk_rgb: [u8; 3],
-    /// Fraction of the glass periphyton capacity in use, 0 to 1.
-    pub glass_algae: f32,
+    /// Fraction of the periphyton capacity in use, 0 to 1, on each pane and on stones and wood, in
+    /// the order of [`HabitatKind::HARD`].
+    pub algae: [f32; 5],
+    /// How overgrown each pane is, in words for its algae and biofilm together.
+    pub glass: [&'static str; 4],
+    pub food: Food,
     pub plants: Vec<Plant>,
     /// Filter outflow strength 0 to 1, or `None` when the filter is off.
     pub filter: Option<f32>,
@@ -157,10 +206,16 @@ impl Scene {
 
     /// The tank as it looks at `clock_s`, in the hour under way, once the keeper has
     /// given `care`, which the engine applies with that hour. Only what a hand changes at once differs:
-    /// food, new water, shrimp, light and air.
+    /// food, new water, shrimp, light, air and clean glass.
     pub fn with_care(tank: &Tank, care: &[PlayerAction], clock_s: f64) -> Self {
+        let mut state = Cow::Borrowed(tank.state());
+        for action in care {
+            if let PlayerAction::CleanGlass { pane, fraction } = *action {
+                state.to_mut().clean_glass(pane, fraction);
+            }
+        }
         let mut scene = Self::from_state(
-            tank.state(),
+            &state,
             &expected(tank, care),
             &tank.equipment_after(care),
             tank.deaths(),
@@ -205,6 +260,10 @@ impl Scene {
             .sum();
         let (murk, murk_rgb) = haze(state);
         let stress = stress(state, view);
+        let filter = state.hardware.filter.enabled.then(|| {
+            let turnover = state.hardware.filter.flow_lph / state.water_volume_l().max(1.0);
+            unit(turnover / 10.0) * unit(state.hardware.filter.cleanliness_index).max(0.15)
+        });
         Self {
             layout_seed: (seed ^ (seed >> 32)) as u32,
             size_cm: [geometry.length_cm, geometry.width_cm, geometry.height_cm]
@@ -220,12 +279,11 @@ impl Scene {
             light: unit(equipment.light_intensity()),
             murk,
             murk_rgb,
-            glass_algae: glass_algae(state),
+            algae: HabitatKind::HARD.map(|kind| green(state, kind)),
+            glass: std::array::from_fn(|pane| overgrown(state, HabitatKind::HARD[pane])),
+            food: food(state, filter, equipment.air_on()),
             plants: plants(state),
-            filter: state.hardware.filter.enabled.then(|| {
-                let turnover = state.hardware.filter.flow_lph / state.water_volume_l().max(1.0);
-                unit(turnover / 10.0) * unit(state.hardware.filter.cleanliness_index).max(0.15)
-            }),
+            filter,
             aeration: equipment.air_on().then(|| unit(equipment.air_intensity())),
             shrimp: shrimp(view),
             dead: dead(deaths, hour),
@@ -305,26 +363,82 @@ fn haze(state: &TankState) -> (f32, [u8; 3]) {
     (unit(murk), rgb.map(|value| value.round() as u8))
 }
 
-fn glass_algae(state: &TankState) -> f32 {
-    let Some(glass) = state
-        .habitat_registry
-        .iter()
-        .find(|entry| entry.kind == HabitatKind::GlassHardscape)
-    else {
-        return 0.0;
-    };
-    let capacity_g =
-        glass.colonizable_area_cm2 / 10_000.0 * state.process_params.periphyton_capacity_g_per_m2;
-    let biomass_g = state
-        .algae
-        .periphyton_by_habitat
-        .get(&HabitatKind::GlassHardscape)
-        .copied()
-        .unwrap_or(0.0);
-    if capacity_g > 0.0 {
-        unit(biomass_g / capacity_g)
+/// Dry grams of algae and of biofilm on each m² of a kind of surface.
+fn grown(state: &TankState, kind: HabitatKind) -> [f64; 2] {
+    let area_m2 = find_habitat(&state.habitat_registry, kind)
+        .map_or(0.0, |habitat| habitat.colonizable_area_cm2 / 10_000.0);
+    [
+        &state.algae.periphyton_by_habitat,
+        &state.microbe.decomposer_by_habitat,
+    ]
+    .map(|pools| match pools.get(&kind) {
+        Some(biomass_g) if area_m2 > 0.0 => biomass_g / area_m2,
+        _ => 0.0,
+    })
+}
+
+/// Share of the periphyton capacity in use.
+fn green(state: &TankState, kind: HabitatKind) -> f32 {
+    let capacity = state.process_params.periphyton_capacity_g_per_m2;
+    if capacity > 0.0 {
+        unit(grown(state, kind)[0] / capacity)
     } else {
         0.0
+    }
+}
+
+fn overgrown(state: &TankState, kind: HabitatKind) -> &'static str {
+    let grams: f64 = grown(state, kind).iter().sum();
+    if grams * MOST_GROWTH_ON_GLASS <= BARE_G_PER_M2 {
+        "clean"
+    } else if green(state, kind) >= GREEN {
+        match grams / state.process_params.periphyton_capacity_g_per_m2 {
+            share if share < 0.2 => "light green",
+            share if share < 0.6 => "green",
+            _ => "thick green",
+        }
+    } else if grams < THICK_FILM_G_PER_M2 {
+        "thin film"
+    } else {
+        "thick film"
+    }
+}
+
+/// Food per area of each kind of surface. Only the film is not the engine's.
+fn food(state: &TankState, filter: Option<f32>, air: bool) -> Food {
+    let grown = |kind| grown(state, kind).iter().sum::<f64>();
+    let hard = HabitatKind::HARD.map(grown);
+    let grains = if state.substrate_depth_cm() > 0.0 {
+        let access = BED_ACCESS[0]
+            + BED_ACCESS[1] * state.avg_substrate_index(|layer| layer.grazing_surface_index);
+        GRAIN_TOPS * access.clamp(0.0, 1.0) * grown(HabitatKind::SubstrateSurface)
+    } else {
+        // A bare floor, which the engine does not count, is as untouched as the stones on it.
+        hard[4]
+    };
+    let detritus = DETRITUS_ACCESS * state.detritus.fine_detritus_g_total()
+        / state.geometry.footprint_area_m2().max(f64::MIN_POSITIVE);
+    let days = f64::from(state.environment.day);
+    let doc = state.doc_mg_c_per_l();
+    let calm = if air {
+        0.0
+    } else {
+        (1.0 - f64::from(filter.unwrap_or(0.0)) / FILM_FLOW).max(0.0)
+    };
+    let film = calm * (1.0 - (-days / FILM_DAYS).exp()) * doc / (doc + FILM_DOC_MG_PER_L);
+    let g = |value: f64| {
+        if value.is_finite() {
+            value.max(0.0) as f32
+        } else {
+            0.0
+        }
+    };
+    Food {
+        hard: hard.map(g),
+        leaves: g(LEAF_ACCESS * grown(HabitatKind::PlantSurfaces)),
+        bed: g(grains + detritus),
+        film: g(FILM_G_PER_M2 * film),
+        bare: BARE_G_PER_M2 as f32,
     }
 }
 
@@ -489,13 +603,24 @@ pub fn describe(scene: &Scene, view: &TankSnapshot) -> String {
             )
         });
     }
-    if scene.glass_algae >= 1.0 {
-        parts.push("Glass algae is at or above its modeled capacity.".into());
-    } else if scene.glass_algae >= 0.05 {
-        parts.push(format!(
-            "Glass algae is at {:.0}% of its modeled capacity.",
-            (scene.glass_algae * 100.0).floor()
-        ));
+    for (panes, words) in by_pane(&scene.glass) {
+        parts.push(match panes {
+            Some(panes) => format!("{}: {words}.", capitalized(&panes)),
+            None => format!("Glass: {words}."),
+        });
+    }
+    let used: [f32; 4] = std::array::from_fn(|pane| (scene.algae[pane] * 100.0).floor());
+    for (panes, percent) in by_pane(&used) {
+        let on = panes.map_or(String::new(), |panes| format!(" on the {panes}"));
+        if percent >= 100.0 {
+            parts.push(format!(
+                "Glass algae is at or above its modeled capacity{on}."
+            ));
+        } else if percent >= GREEN * 100.0 {
+            parts.push(format!(
+                "Glass algae is at {percent:.0}% of its modeled capacity{on}."
+            ));
+        }
     }
     let mut equipment = Vec::new();
     if scene.filter.is_some() {
@@ -527,6 +652,35 @@ pub fn describe(scene: &Scene, view: &TankSnapshot) -> String {
         }
         parts.push(text + ".");
     }
+    if total > 0 {
+        let Food { bed, film, .. } = scene.food;
+        // None grazes a clean pane. Of the others only those as rich as the bed are worth telling.
+        let grazed: [_; 4] = std::array::from_fn(|pane| match scene.glass[pane] {
+            "clean" => Some(false),
+            _ => (scene.food.hard[pane] >= bed).then_some(true),
+        });
+        for (panes, grazed) in by_pane(&grazed) {
+            let (panes, are) = match panes {
+                Some(panes) if panes.ends_with('s') => (panes, "are"),
+                Some(panes) => (panes, "is"),
+                None => ("glass".into(), "is"),
+            };
+            match grazed {
+                Some(true) => {
+                    parts.push(format!("Shrimp graze algae and biofilm on the {panes}."));
+                }
+                Some(false) => {
+                    parts.push(format!(
+                        "No shrimp graze on the {panes}, which {are} clean."
+                    ));
+                }
+                None => {}
+            }
+        }
+        if film >= TELLING_FILM {
+            parts.push("Shrimp graze the film under the water's surface.".into());
+        }
+    }
     if !scene.stress.is_empty() {
         let causes: Vec<_> = scene.stress.iter().map(|stress| stress.label()).collect();
         parts.push(if total > 0 {
@@ -550,6 +704,28 @@ pub fn describe(scene: &Scene, view: &TankSnapshot) -> String {
     parts.join(" ")
 }
 
+/// The panes with the same value together, such as "back and left panes", or `None` for all four.
+fn by_pane<T: Copy + PartialEq>(values: &[T; 4]) -> Vec<(Option<String>, T)> {
+    let mut groups: Vec<(Vec<&str>, T)> = Vec::new();
+    for (name, &value) in ["front", "back", "left", "right"].into_iter().zip(values) {
+        match groups.iter_mut().find(|(_, other)| *other == value) {
+            Some((names, _)) => names.push(name),
+            None => groups.push((vec![name], value)),
+        }
+    }
+    let told = |names: Vec<&str>| match names.split_last() {
+        Some((_, [])) => Some(format!("{} pane", names[0])),
+        Some((last, more)) if names.len() < 4 => {
+            Some(format!("{} and {last} panes", more.join(", ")))
+        }
+        _ => None,
+    };
+    groups
+        .into_iter()
+        .map(|(names, value)| (told(names), value))
+        .collect()
+}
+
 fn capitalized(text: &str) -> String {
     let mut chars = text.chars();
     chars
@@ -561,7 +737,7 @@ fn capitalized(text: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use tank_core::{PlantGuildState, SimSeed, SimulationEngine};
+    use tank_core::{GlassPane, PlantGuildState, SimSeed, SimulationEngine};
 
     fn tank() -> crate::model::Tank {
         let options = tank_scenarios::startup_defaults_for_scenario("medium_planted").unwrap();
@@ -731,25 +907,106 @@ mod tests {
         assert!(bloom.murk > 0.8, "{}", bloom.murk);
         assert_eq!(bloom.murk_rgb, [92, 150, 58]);
 
-        state
-            .algae
-            .periphyton_by_habitat
-            .insert(HabitatKind::GlassHardscape, 0.0);
-        assert_eq!(glass_algae(&state), 0.0);
-        let glass = state
-            .habitat_registry
-            .iter()
-            .find(|entry| entry.kind == HabitatKind::GlassHardscape)
-            .unwrap();
-        let capacity = glass.colonizable_area_cm2 / 10_000.0
-            * state.process_params.periphyton_capacity_g_per_m2;
-        for (biomass, expected) in [(capacity / 2.0, 0.5), (capacity * 2.0, 1.0)] {
-            state
-                .algae
-                .periphyton_by_habitat
-                .insert(HabitatKind::GlassHardscape, biomass);
-            assert!((glass_algae(&state) - expected).abs() < 1e-6);
+        // Each pane shows its own algae, and says how much covers it, seen or not.
+        let area_m2 = |kind| {
+            let habitat = find_habitat(&state.habitat_registry, kind).unwrap();
+            habitat.colonizable_area_cm2 / 10_000.0
+        };
+        let areas = HabitatKind::HARD.map(area_m2);
+        for (i, [algae, film]) in [[0.0, 0.01], [0.0, 0.1], [3.0, 0.1], [12.0, 0.1], [0.3, 0.0]]
+            .into_iter()
+            .enumerate()
+        {
+            for (pools, grams) in [
+                (&mut state.algae.periphyton_by_habitat, algae),
+                (&mut state.microbe.decomposer_by_habitat, film),
+            ] {
+                pools.insert(HabitatKind::HARD[i], grams * areas[i]);
+            }
         }
+        let scene = scene_of(&state);
+        for (shown, expected) in scene.algae.iter().zip([0.0, 0.0, 0.5, 1.0, 0.05]) {
+            assert!((shown - expected).abs() < 1e-6, "{:?}", scene.algae);
+        }
+        assert_eq!(scene.glass, ["clean", "thin film", "green", "thick green"]);
+        let text = describe(&scene, tank.snapshot());
+        for said in [
+            "Front pane: clean. Back pane: thin film. Left pane: green.",
+            "Glass algae is at 50% of its modeled capacity on the left pane.",
+            "Glass algae is at or above its modeled capacity on the right pane.",
+            "No shrimp graze on the front pane, which is clean.",
+        ] {
+            assert!(text.contains(said), "{text}");
+        }
+    }
+
+    #[test]
+    fn the_picture_shows_a_wiped_pane_at_once_and_the_stones_as_they_were() {
+        let tank = tank();
+        let [before, after] = [vec![], vec![GlassPane::Left]].map(|panes| {
+            let care = panes.into_iter().map(|pane| PlayerAction::CleanGlass {
+                pane,
+                fraction: 1.0,
+            });
+            Scene::with_care(&tank, &care.collect::<Vec<_>>(), 0.0)
+        });
+        assert!(before.algae[2] > 0.02 && after.algae[2] == 0.0);
+        assert!((after.food.hard[2] - 0.01).abs() < 1e-6);
+        for i in [0, 1, 3, 4] {
+            assert_eq!(
+                (before.algae[i], before.food.hard[i]),
+                (after.algae[i], after.food.hard[i])
+            );
+        }
+        assert_eq!(
+            after.glass,
+            ["thin film", "thin film", "clean", "thin film"]
+        );
+        assert!(
+            before.food.hard[4] > 0.1,
+            "stones the engine does not count"
+        );
+        assert!(after.food.bed > before.food.bed, "what came off settles");
+    }
+
+    #[test]
+    fn food_follows_the_engine_and_the_film_needs_still_old_water() {
+        let mut state = tank().state().clone();
+        let before = scene_of(&state).food;
+        let algae = &mut state.algae.periphyton_by_habitat;
+        *algae.entry(HabitatKind::BackGlass).or_default() += 1.0;
+        let after = scene_of(&state).food;
+        let area_m2 = find_habitat(&state.habitat_registry, HabitatKind::BackGlass)
+            .unwrap()
+            .colonizable_area_cm2 as f32
+            / 10_000.0;
+        assert!((after.hard[1] - before.hard[1] - 1.0 / area_m2).abs() < 1e-5);
+        assert_eq!(after.hard[0], before.hard[0]);
+        assert_eq!((after.leaves, after.bed), (before.leaves, before.bed));
+        state.algae.periphyton_by_habitat.clear();
+        state.microbe.decomposer_by_habitat.clear();
+        state.detritus = Default::default();
+        let none = scene_of(&state).food;
+        assert_eq!((none.hard, none.leaves, none.bed), ([0.0; 5], 0.0, 0.0));
+
+        let mut film = |day, flow_lph: f64, air| {
+            state.environment.day = day;
+            state.hardware.filter.enabled = flow_lph > 0.0;
+            state.hardware.filter.flow_lph = flow_lph;
+            state.hardware.aeration.enabled = air;
+            state.hardware.aeration.intensity = 0.35;
+            state.water.dissolved_organic_carbon_mg_c_total = 2.0 * state.water_volume_l();
+            scene_of(&state).food.film
+        };
+        let strong = 10.0 * tank().state().water_volume_l();
+        assert_eq!(film(0, 0.0, false), 0.0, "new water has no film");
+        assert!(film(90, 0.0, false) > 0.6);
+        assert!(
+            film(90, strong / 10.0, false) > 0.3,
+            "a weak filter leaves one"
+        );
+        assert_eq!(film(90, strong, false), 0.0, "a strong filter breaks it up");
+        assert_eq!(film(90, 0.0, true), 0.0, "so does air");
     }
 
     #[test]
@@ -886,24 +1143,46 @@ mod tests {
             text.contains("Stem plants healthy, biomass at or above the crowding level."),
             "{text}"
         );
-        quiet.glass_algae = 0.42;
+        quiet.algae = [0.42; 5];
         let text = describe(&quiet, &view);
         assert!(
             text.contains("Glass algae is at 42% of its modeled capacity."),
             "{text}"
         );
-        quiet.glass_algae = 0.999;
+        quiet.algae = [0.999; 5];
         let text = describe(&quiet, &view);
         assert!(
             text.contains("Glass algae is at 99% of its modeled capacity."),
             "{text}"
         );
-        quiet.glass_algae = 1.0;
+        quiet.algae = [1.0; 5];
         let text = describe(&quiet, &view);
         assert!(
             text.contains("Glass algae is at or above its modeled capacity."),
             "{text}"
         );
+        for (hard, film, shrimp, said) in [
+            (0.0, 0.0, 9, "No shrimp graze on the glass, which is clean."),
+            (0.5, 0.0, 9, "Shrimp graze algae and biofilm on the glass."),
+            (
+                0.1,
+                0.5,
+                9,
+                "Shrimp graze the film under the water's surface.",
+            ),
+            (0.5, 0.5, 0, "No shrimp."),
+        ] {
+            quiet.glass = [if hard > 0.0 { "thin film" } else { "clean" }; 4];
+            (quiet.food.hard, quiet.food.bed, quiet.food.film) = ([hard; 5], 0.3, film);
+            view.total_shrimp_count = shrimp;
+            let text = describe(&quiet, &view);
+            assert!(text.contains(said), "{text}");
+            assert_eq!(
+                text.matches("graze").count(),
+                usize::from(shrimp > 0),
+                "{text}"
+            );
+        }
         quiet.stress = vec![Stress::LowOxygen];
         quiet.dead = vec![Dead { opacity: 1.0 }; MAX_DRAWN_DEAD as usize];
         quiet.recent_deaths = 11;

@@ -87,7 +87,7 @@ export class TankView {
 
     this.look = { line: this.herd.variety, stone: 'ryuoh' };
     this.state = null;
-    this.now = { day: 1, murk: 0, algae: 0, flow: 0, air: 0, grow: 0 };
+    this.now = { day: 1, murk: 0, flow: 0, air: 0, grow: 0 };
     this.view = { yaw: 0, pitch: 0.05, pan: 0, zoom: 1, near: 0 };
     this.aim = { yaw: 0, pitch: 0.05, pan: 0, zoom: 1 };
     this.eye = { on: null, p: new V3(), side: new V3(0, 0.3, 1), way: null, crossed: 0, gap: new V3() };
@@ -200,7 +200,9 @@ export class TankView {
       look.stone,
     ].join();
     const other = key !== this.key;
-    if (other) this.herd.clear();
+    // The other side of a comparison: its shrimp start where these are, and move to where their food is.
+    const aside = other && !reduced && size === this.size && key.split(':')[0] === this.key.split(':')[0];
+    if (other && !aside) this.herd.clear();
     if (look.line !== this.look.line) this.herd.dress(look.line);
     this.look = look;
     const before = this.state;
@@ -215,19 +217,22 @@ export class TankView {
       this.box = tankBox(scene.size_cm, scene.fill_cm, scene.substrate_cm);
       this.rebuild();
     } else if (other) {
-      this.herd.clear();
+      if (!aside) this.herd.clear();
       this.water.reset();
       this.follow(false);
     }
     this.plant(other);
     const still = !alive || other;
     // A pause holds swimmers where they are.
-    this.herd.sync(scene, still, reduced || other);
+    this.herd.sync(scene, still, reduced || (other && !aside));
     if (this.eye.on && !this.herd.all.includes(this.eye.on)) this.follow(false);
     if (!other && before) {
       const [fed, changed] = scene.given.map(([at, n], i) => at > before.given[i][0] || n > before.given[i][1]);
       if (fed) this.water.feed(still || !sinking);
       if (changed) this.water.poured = 0;
+      // Algae grow in slowly, but a wipe takes them at once.
+      const { now } = this, goal = this.targets();
+      for (const pane of ['front', 'back', 'left', 'right']) if (now[pane] > goal[pane]) now[pane] = goal[pane];
     }
     if (still) this.rest();
     if (dawn && alive && !reduced) [this.now.day, this.dawn] = [0, true];
@@ -245,10 +250,11 @@ export class TankView {
   targets() {
     const s = this.state;
     const lit = this.steady ? s.has_day : s.lights_on;
+    const [front, back, left, right, rock] = s.algae;
     return {
       day: lit ? min(1, 0.6 + 0.57 * s.light) : 0,
       murk: s.murk,
-      algae: s.glass_algae,
+      ...{ front, back, left, right, rock },
       flow: s.filter ?? 0,
       air: s.aeration ?? 0,
       grow: max(0, ...s.plants.map((p) => p.size)),
@@ -302,7 +308,7 @@ export class TankView {
     });
     this.grown = null;
     this.growing = null;
-    this.herd.enter(box, ground);
+    this.herd.enter(box, ground, this.planting);
     // How badly an animal in a place is hidden from the front: by leaves, or worse by something solid.
     this.herd.covered = ({ p, n, dir }, size) => {
       const front = new V3(0, 0.4, 1).multiplyScalar(this.near).add(p);
@@ -557,6 +563,7 @@ export class TankView {
           this.growing = null;
           // The scene may have moved on meanwhile.
           this.plant();
+          if (!this.alive) this.herd.regrown();
           this.changed = true;
           break;
         }
@@ -626,13 +633,14 @@ export class TankView {
     shared.uMurk.value = murk;
     // The page's murk is the haze through the whole width; clear water still has a little.
     shared.uFog.value = (0.036 - log(1 - 0.82 * min(1, murk))) / this.box.d;
-    shared.uAlg.value = now.algae;
+    shared.uAlg.value = now.rock;
+    shared.uPanes.value.set(now.front, now.back, now.left, now.right);
     const swirl = this.water.pour;
     shared.uFlow.value = this.alive ? 0.45 + 0.8 * now.flow + 1.6 * swirl : shared.uFlow.value;
     this.water.stir.value = 0.45 + 0.8 * now.flow + 0.6 * now.air + swirl;
     this.water.pipes.visible = this.state.filter !== null;
     this.water.air.visible = this.state.aeration !== null;
-    this.water.film.visible = now.algae > 0.005;
+    this.water.film.visible = max(now.front, now.back, now.left, now.right) > 0.005;
     this.water.lineMaterial.opacity = mix(0.12, 0.6, day);
     this.room.uniforms.uGrow.value = clamp(now.grow * 3);
     this.room.light(day);

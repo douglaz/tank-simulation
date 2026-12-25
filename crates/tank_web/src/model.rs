@@ -49,12 +49,12 @@ impl CareCues {
     }
 }
 
-/// Light and Air taps still in the queue, which a second tap takes back.
+/// Light, Air and glass taps still in the queue, which a second tap takes back.
 #[derive(Clone)]
 struct Toggles {
     /// The engine before the first of them, whose queue starts the current one.
     before: Engine,
-    /// Each toggle and where its actions sit in the queue, in queue order.
+    /// Each tap and where its actions sit in the queue, in queue order.
     queued: Vec<(QuickAction, Range<usize>)>,
 }
 
@@ -160,7 +160,7 @@ impl Tank {
     }
 
     /// Queue what one tap of `quick` does, drawing any new water from `source`.
-    /// A second tap of a toggle in the same hour takes the first back instead,
+    /// A second tap of a toggle or a pane in the same hour takes the first back instead,
     /// so settings that only the first tap would replace stay as they were.
     pub fn queue_quick(&mut self, quick: QuickAction, source: &str) -> Result<QuickResult, String> {
         self.queue_quick_from(quick, source, &self.planned_equipment())
@@ -176,7 +176,7 @@ impl Tank {
         if self.take_back(quick)? {
             return Ok(QuickResult::TakenBack);
         }
-        let before = quick.is_on(planned).is_some().then(|| self.engine.clone());
+        let before = quick.undoable().then(|| self.engine.clone());
         let start = self.engine.queued_actions().len();
         for action in quick.actions(planned, source) {
             self.queue(action)?;
@@ -192,6 +192,12 @@ impl Tank {
                 .push((quick, start..end));
         }
         Ok(QuickResult::Queued)
+    }
+
+    /// Whether a second tap of `quick` would take a first one back.
+    pub(crate) fn waits(&self, quick: QuickAction) -> bool {
+        let taps = self.toggles.iter().flat_map(|toggles| &toggles.queued);
+        taps.into_iter().any(|(tap, _)| *tap == quick)
     }
 
     /// Remove the actions of an earlier tap of `quick` from the queue, keeping

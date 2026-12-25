@@ -1345,7 +1345,7 @@ fn rejects_corrupt_pools_before_rebuilding_derived_state() {
 fn loaders_reject_oversized_habitat_biomass_before_reconstruction() -> Result<(), SimError> {
     let mut state = TankState::new(SimSeed(42));
     state.microbe.decomposer_biomass_g = 0.1;
-    state.microbe.decomposer_by_habitat = BTreeMap::from([(HabitatKind::GlassHardscape, 2e6)]);
+    state.microbe.decomposer_by_habitat = BTreeMap::from([(HabitatKind::BackGlass, 2e6)]);
     state.algae.periphyton_biomass_g = 0.1;
     let mut save = SaveFile::new(state, vec![]);
     for field in [
@@ -1358,12 +1358,17 @@ fn loaders_reject_oversized_habitat_biomass_before_reconstruction() -> Result<()
             expected
         );
         assert_eq!(save.clone().into_engine().unwrap_err(), expected);
-        save.state.microbe.decomposer_by_habitat =
-            BTreeMap::from([(HabitatKind::GlassHardscape, 0.05)]);
-        save.state.algae.periphyton_by_habitat =
-            BTreeMap::from([(HabitatKind::GlassHardscape, 2e6)]);
+        // Nor does a new save of a tank whose size changed hide it by spreading it over the panes.
+        let mut resized = save.state.clone();
+        resized.geometry.length_cm += 1.0;
+        assert_eq!(
+            SaveFile::new(resized, vec![]).to_json().unwrap_err(),
+            expected
+        );
+        save.state.microbe.decomposer_by_habitat = BTreeMap::from([(HabitatKind::BackGlass, 0.05)]);
+        save.state.algae.periphyton_by_habitat = BTreeMap::from([(HabitatKind::BackGlass, 2e6)]);
     }
-    save.state.algae.periphyton_by_habitat = BTreeMap::from([(HabitatKind::GlassHardscape, 0.2)]);
+    save.state.algae.periphyton_by_habitat = BTreeMap::from([(HabitatKind::BackGlass, 0.2)]);
     for loaded in [
         SaveFile::load_engine_json(&save.to_json()?)?,
         save.into_engine()?,
@@ -1476,7 +1481,7 @@ fn save_load_keeps_exact_subnormal_decomposer_totals() -> Result<(), SimError> {
         state.hardware.filter.enabled = false;
         state.microbe.decomposer_biomass_g = total;
         state.microbe.decomposer_by_habitat = BTreeMap::from([
-            (HabitatKind::GlassHardscape, f64::from_bits(pools[0])),
+            (HabitatKind::BackGlass, f64::from_bits(pools[0])),
             (HabitatKind::PlantSurfaces, f64::from_bits(pools[1])),
             (HabitatKind::FilterMedia, f64::from_bits(pools[2])),
         ]);
@@ -1507,7 +1512,7 @@ fn save_load_keeps_decomposers_when_all_habitat_weights_are_tiny() -> Result<(),
     state.hardware.filter.enabled = false;
     state.hardware.aeration.enabled = false;
     state.microbe.decomposer_biomass_g = 0.1;
-    state.microbe.decomposer_by_habitat = BTreeMap::from([(HabitatKind::GlassHardscape, 0.1)]);
+    state.microbe.decomposer_by_habitat = BTreeMap::from([(HabitatKind::BackGlass, 0.1)]);
 
     let save = SaveFile::new(state, vec![]);
     let loaded = SaveFile::load_engine_json(&save.to_json()?)?;
@@ -1515,13 +1520,13 @@ fn save_load_keeps_decomposers_when_all_habitat_weights_are_tiny() -> Result<(),
     assert_eq!(microbe.decomposer_biomass_g, 0.1);
     assert_eq!(
         microbe.decomposer_by_habitat,
-        BTreeMap::from([(HabitatKind::GlassHardscape, 0.1)])
+        BTreeMap::from([(HabitatKind::BackGlass, 0.1)])
     );
     Ok(())
 }
 
 #[test]
-fn schema_22_preserves_caridina_and_ages_legacy_soil() {
+fn current_saves_preserve_caridina_and_schema_21_ages_soil() {
     let state = tank_scenarios::seeded_state(SimSeed(42), "bee_tank").unwrap();
     let mut engine = Engine::from_parts(state, vec![]);
     engine.step_hours(24).unwrap();
@@ -1543,7 +1548,7 @@ fn schema_22_preserves_caridina_and_ages_legacy_soil() {
     // An older save never held a species, so what stands there does not matter.
     legacy["schema_version"] = 21.into();
     let legacy = SaveFile::from_value(legacy).unwrap();
-    assert_eq!(legacy.schema_version, 22);
+    assert_eq!(legacy.schema_version, SCHEMA_VERSION);
     assert_eq!(legacy.state.shrimp_params.species_id, "neocaridina_davidi");
     assert_eq!(legacy.state.substrate_layers[0].acidity, Default::default());
     assert!(legacy

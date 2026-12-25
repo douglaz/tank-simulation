@@ -694,18 +694,24 @@ const journeys = {
     await page.tap('Pause');
     await page.until('!T.tank.alive', 'the pause to reach the shrimp');
     const seen = await page.run(`
-      const { rng, V3 } = await import('./tank/kit.js'), { GLASS, WOOD } = await import('./tank/ground.js');
+      const { rng, shared, V3 } = await import('./tank/kit.js'), { FILM, GLASS, WOOD } = await import('./tank/ground.js');
       const { herd, ground, world, swaps } = T.tank, was = new Map();
       T.tank.frame = () => false;
+      // The same walk in every run: leaves sway by these, and food changes by the hour.
+      [shared.uTime.value, shared.uFlow.value] = [0, 1];
+      const over = (grams) => Array(5).fill(grams);
+      // The front pane is all but wiped, the others are not.
+      const food = { ...T.view.scene.food, hard: over(0.23).with(0, 0.023), leaves: 0.58, bed: 0.14, film: 0 };
       herd.clear();
       herd.r = rng(5);
       herd.moves.calm = 30;
       const shrimp = { adults: 40, females: 20, sub_adults: 5, juveniles: 15, berried: 5 };
-      herd.sync({ ...T.view.scene, shrimp, dead: [] }, true);
-      const seen = { speed: 0, jolt: 0, turn: 0, dart: 0, deep: 0, off: 0, swims: 0, glass: 0, front: 0, wood: 0, onWood: 0, lit: 0, offers: 0, offered: 0, bark: 0 };
+      herd.sync({ ...T.view.scene, shrimp, dead: [], food }, true);
+      const seen = { speed: 0, jolt: 0, turn: 0, dart: 0, deep: 0, off: 0, swims: 0, glass: 0, front: 0, wood: 0, onWood: 0, lit: 0, offers: 0, offered: 0, bark: 0, sway: 0, up: 0, down: 0, walk: 0, squeezed: 0, landed: 0 };
       const most = (what, value) => (seen[what] = Math.max(seen[what], value));
       const before = ({ mode, what, n }) => mode !== 'swim' && what === GLASS && n.z < -0.75;
       for (let i = 0; i < 3600; i++) {
+        shared.uTime.value += 1 / 60;
         herd.move(1 / 60, []);
         for (const s of herd.all) {
           const { size, mode, pos, dir, n, foot, what } = s, old = was.get(s);
@@ -714,7 +720,10 @@ const journeys = {
           const water = mode === 'swim' || mode === 'dart';
           for (const [name, yes] of [['swims', water], ['glass', !water && what === GLASS], ['wood', !water && what === WOOD]])
             seen[name] += yes / 3600 / herd.all.length;
-          if (!water) most('off', Math.abs(ground.near(...foot)) / size);
+          const blade = s.leaf && herd.blades.get(s.leaf.key, size);
+          if (!water && !blade) most('off', Math.abs(ground.near(...foot)) / size);
+          // Whoever stands on a leaf stays with it while it sways.
+          if (blade && !s.leaf.to) most('sway', herd.blades.pose(blade, s.leaf, size).p.distanceTo(pos) / size);
           for (const x of [-0.4, -0.2, 0, 0.2, 0.4]) {
             const at = pos.clone().addScaledVector(dir, x * size).addScaledVector(n, 0.2 * size);
             // The tail bends out of the way.
@@ -737,8 +746,8 @@ const journeys = {
       }
       // Most of the places that a shrimp is offered on wood are in the light.
       for (let i = 0; i < 60000 && seen.offers < 300; i++) {
-        const spot = herd.moves.spot(herd.all[0], 'wood');
-        if (spot) [seen.offers, seen.offered] = [seen.offers + 1, seen.offered + (spot.n.y > 0) / 300];
+        const spot = herd.moves.spot(herd.all[0]);
+        if (spot?.what === WOOD) [seen.offers, seen.offered] = [seen.offers + 1, seen.offered + (spot.n.y > 0) / 300];
       }
       // A pause holds a swimmer where it is and as large as it is, and one that finds no way on foot swims away.
       const { moves } = herd, { leg, haven, room } = moves;
@@ -746,27 +755,163 @@ const journeys = {
       moves.launch(s, goal);
       for (let i = 0; i < 30; i++) herd.move(1 / 60, []);
       const at = s.pos.clone(), size = (s.size *= 0.9);
-      T.tank.show({ ...T.view.scene, shrimp, dead: [] }, { key: T.tank.key, alive: false, steady: false });
+      T.tank.show({ ...T.view.scene, shrimp, dead: [], food }, { key: T.tank.key, alive: false, steady: false });
       seen.held = herd.all.includes(s) && s.mode === 'swim' && s.pos.distanceTo(at) === 0 && s.size === size;
       moves.leg = (o, ...rest) => o !== s && leg.call(moves, o, ...rest);
       moves.room = (o, ...rest) => o !== s && room.call(moves, o, ...rest);
       moves.haven = (o, ...rest) => (o === s && o.mode !== 'swim' ? null : haven.call(moves, o, ...rest));
       for (let i = 0; i < 12000; i++) {
+        const stood = herd.all.map((o) => !!o.leaf);
         herd.move(1 / 20, []);
+        herd.all.forEach((o, k) => o.mode === 'walk' && stood[k] !== !!o.leaf && seen[o.leaf ? 'up' : 'down']++);
         if (i === 600) at.copy(s.pos);
         seen.out ||= i > 600 && s.pos.distanceTo(at) > s.size;
         most('front', herd.all.filter(before).length);
         for (const { mode, what, n } of herd.all) if (mode !== 'swim' && what === WOOD) [seen.onWood, seen.lit] = [seen.onWood + 1, seen.lit + (n.y > 0)];
       }
+      // Every walk that starts on a leaf's stalk comes to an end.
+      const { blades } = herd, on = (o) => blades.list.find(({ key }) => blades.get(key, o.size) && blades.climbs(blades.get(key, o.size), o.size));
+      const climber = herd.all.find((o) => o !== s && on(o)), { key } = on(climber);
+      for (let i = 0; i < 40; i++) {
+        climber.leaf = { key, t: 0.3, yaw: 0, roll: 0 };
+        climber.mode = 'walk';
+        blades.cling(climber);
+        blades.wander(climber, herd.r);
+        let steps = 0;
+        while (climber.leaf?.to && steps < 2400) steps += 1, blades.step(moves, climber, 1 / 20, food);
+        most('walk', steps / 20);
+      }
+      // Whoever steps on to a leaf has room there, and whoever swims to one lands where it has swayed to.
+      const leaves = blades.list.filter(({ key }) => blades.get(key, climber.size) && blades.climbs(blades.get(key, climber.size), climber.size));
+      for (const blade of leaves) {
+        for (let a = 0; a < 6; a++) {
+          climber.leaf = null;
+          climber.dir.set(Math.cos(a), 0, Math.sin(a));
+          blades.mount(climber, blade.key, herd.r);
+          seen.squeezed += !!climber.leaf && !blades.fits(blades.pose(blade, climber.leaf, climber.size), climber.size);
+        }
+        const leaf = { key: blade.key, t: 0.8, yaw: 0, roll: 0 }, goal = { ...blades.pose(blade, leaf, climber.size), leaf, path: [] };
+        if (!blades.fits(goal, climber.size) || !herd.free(goal.p, climber, 0.54)) continue;
+        climber.pos.copy(goal.p).addScaledVector(goal.n, 2 * climber.size);
+        moves.launch(climber, goal);
+        for (let i = 0; i < 600 && climber.goal === goal; i++) {
+          shared.uTime.value += 1 / 60;
+          moves.swim(climber, 1 / 60);
+        }
+        if (climber.leaf === leaf) [seen.landed, seen.sway] = [seen.landed + 1, Math.max(seen.sway, blades.pose(blade, leaf, climber.size).p.distanceTo(climber.pos) / climber.size)];
+      }
+      // One that is held off its place looks for another, and so does one whose leaf jumps away as the plant grows.
+      const home = moves.haven(climber);
+      moves.launch(climber, home);
+      for (let i = 0; i < 600 && climber.goal === home; i++) {
+        climber.path = [];
+        climber.pos.copy(home.p).addScaledVector(home.n, 0.33 * climber.size);
+        moves.swim(climber, 1 / 60);
+      }
+      seen.freed = climber.goal !== home;
+      Object.assign(climber, { mode: 'graze', leaf: { key: leaves[0].key, t: 0.8, yaw: 0, roll: 0 } });
+      blades.cling(climber);
+      climber.pos.y += 3 * climber.size;
+      blades.step(moves, climber, 1 / 60, food);
+      seen.freed &&= climber.mode === 'swim';
+      // Also when it sees nowhere to go yet.
+      Object.assign(climber, { mode: 'graze', leaf: { key: leaves[0].key, t: 0.8, yaw: 0, roll: 0 } });
+      blades.cling(climber);
+      climber.pos.y += 3 * climber.size;
+      moves.haven = () => null;
+      blades.step(moves, climber, 1 / 60, food);
+      delete moves.haven;
+      seen.freed &&= climber.mode === 'swim';
+      // Food decides: the same shrimp on clean and on green panes, and below still, old water.
+      seen.long = {}; // standing on the back and on the front pane, for whatever reason
+      const wiped = { hard: [0.01, 1.5, 1.5, 1.5, 1.5] };
+      for (const [name, more] of [['clean', { hard: over(0) }], ['green', { hard: over(1.5) }], ['filmed', { film: 0.6 }], ['wiped', wiped]]) {
+        herd.clear();
+        herd.sync({ ...T.view.scene, shrimp, dead: [], food: { ...food, ...more } }, true);
+        [seen[name], seen.long[name]] = [0, [0, 0]];
+        for (let i = 0; i < 2400; i++) {
+          herd.move(1 / 20, []);
+          const there = ({ mode, what }) => mode === 'graze' && what === (name === 'filmed' ? FILM : GLASS);
+          seen[name] += herd.all.filter((s) => there(s) && s.eats > 0.5).length / 2400 / herd.all.length;
+          for (const { mode, what, n } of herd.all)
+            if (mode !== 'swim' && what === GLASS && Math.abs(n.z) > 0.75) seen.long[name][Number(n.z < 0)]++;
+        }
+      }
       return seen;`);
     const said = JSON.stringify(seen);
+    assert(seen.clean < 0.001 && seen.green > 0.15 && seen.filmed > 0.06, `not where their food is: ${said}`);
+    const front = ([back, front]) => front / back;
+    assert(front(seen.long.green) > 0.4 && front(seen.long.wiped) < 0.2, `a wiped pane does not empty: ${said}`);
     assert(seen.speed < 4 && seen.jolt < 90 && seen.turn < 6 && seen.dart < 12, `a jump: ${said}`);
     assert(seen.swims > 0.002 && seen.swims < 0.06, `too much or too little in the water: ${said}`);
     assert(seen.glass > 0.1 && seen.glass < 0.22 && seen.wood > 0.1, `not spread over the tank: ${said}`);
     assert(seen.front <= 3 && seen.lit > 0.55 * seen.onWood && seen.offers === 300 && seen.offered > 0.72, `not where the light and the keeper's cloth leave food: ${said}`);
-    assert(seen.held && seen.out, `moved in a pause, or stuck for good: ${said}`);
+    assert(seen.held && seen.out && seen.freed && seen.walk < 100, `moved in a pause, or stuck for good: ${said}`);
+    assert(seen.up && seen.down && seen.landed && !seen.squeezed && seen.sway < 0.1, `not on leaves, or not with them: ${said}`);
     assert(seen.deep < 0.02 && seen.off < 0.12, `in or off something solid: ${said}`);
     assert(seen.bark > 0.8, `wood turned inside out: ${said}`);
+  },
+
+  // A keeper wipes one pane by its button: it looks clean at once, the others stay, and a second tap takes it back.
+  async glass(open) {
+    for (const [size, reduced] of [['1440x860'], ['412x915', true], ['915x412'], ['360x740']]) {
+      const page = await open({ size, reduced });
+      await page.drawn();
+      await page.tap('Nano cycle');
+      await page.tap('Start');
+      await page.tap('Pause');
+      await page.until('!T.tank.fresh && !T.tank.alive && T.tank.now.front === T.tank.targets().front', 'the paused tank to be drawn');
+      const algae = () => page.get('[T.tank.now.front, T.tank.now.back, T.tank.now.left, T.tank.now.right, T.tank.now.rock]');
+      const tall = await page.get("$('#dock').getBoundingClientRect().height");
+      await page.tap('Clean glass');
+      assert.deepEqual(await page.get("all('#panes button').map(nameOf)"), [
+        ...['Front', 'Back', 'Left', 'Right', 'All'].map((name) => `${name}, light green`),
+        'Done',
+      ]);
+      await page.fits('panes');
+      assert((await page.get("$('#dock').getBoundingClientRect().height")) <= tall, 'the choice covers more of the tank');
+      const before = await algae();
+      assert(before.every((share) => share > 0.05));
+      // The note gives way to a lasting line after some seconds, which a slow renderer may take for one frame.
+      await page.run(`window.said = []; new MutationObserver(() => said.push($('#toast').textContent))
+        .observe($('#toast'), { childList: true, characterData: true, subtree: true });`);
+      await page.tap('Left, light green', '#panes');
+      await page.until('T.tank.now.left === 0 && !T.asked', 'the wiped pane to look clean');
+      assert.deepEqual(await algae(), before.with(2, 0));
+      assert.match(await page.get("$('#describe').textContent"), /Front, back and right panes: light green. Left pane: clean/);
+      assert.match((await page.get('said')).join(), /Clean left pane. Readings follow at/);
+      assert.equal(await page.get("named('Left, clean').getAttribute('aria-pressed')"), 'true');
+      if (reduced === undefined || size === '412x915') await page.shot(`glass-${size}`);
+      await page.tap('Left, clean', '#panes');
+      assert.deepEqual([await page.get('T.view.queued.length'), await page.get("nameOf($('#panes').children[2])")], [0, 'Left, light green']);
+      await page.tap('Left, light green', '#panes');
+      await page.tap('Done', '#panes');
+      await page.step('Skip ahead, +1 hour', 1);
+      const { glass, algae: [front, , left] } = await page.get('T.view.scene');
+      assert.deepEqual([glass, left < 0.01 && front > 0.05], [['light green', 'light green', 'clean', 'light green'], true]);
+      await page.close();
+    }
+
+    // By keyboard, and back to where it started.
+    const page = await open({ size: '1100x700' });
+    await page.drawn();
+    await page.tap('Start');
+    await page.tap('Pause');
+    const at = () => page.get('nameOf(document.activeElement)');
+    await page.run("named('Clean glass').focus()");
+    await page.key('Enter');
+    assert.equal(await at(), 'Front, thin film');
+    await page.key('Tab');
+    await page.key('Enter');
+    assert.deepEqual([await at(), await page.get('T.view.queued.join()')], ['Back, clean', 'Clean glass 1 · back pane']);
+    await page.key('Escape');
+    assert.equal(await at(), 'Clean glass');
+    // A pane wiped while time runs is clean in the next picture too.
+    assert.deepEqual(await page.run(`const { tank } = T, { key, state } = tank;
+      tank.show({ ...state, algae: [1, 1, 1, 1, 1] }, { key, alive: false });
+      tank.frame(0);
+      tank.show({ ...state, algae: [0, 1, 1, 1, 1] }, { key, alive: true });
+      return [tank.now.front, tank.now.back];`), [0, 1]);
   },
 
   // Two tanks with different care, on a phone held sideways.
@@ -798,8 +943,16 @@ const journeys = {
     await page.step('Skip ahead, +7 days', 168);
     await page.fits('both tanks');
     await page.shot('sideways-both');
+    // The shrimp of the other side set out from where these are.
+    await page.run(`const { tank } = T, { show, herd } = tank;
+      tank.show = (...now) => {
+        const was = herd.all.map((s) => [s, s.pos.clone()]);
+        show.apply(tank, now);
+        window.kept ??= was.filter(([s, p]) => herd.all.includes(s) && s.pos.distanceTo(p) === 0).length / was.length;
+      };`);
     await page.tap('Show B');
     assert.equal(await page.get('T.view.side'), 1);
+    assert((await page.get('window.kept')) > 0.8, 'the shrimp leapt when the side was switched');
     const [a, b] = await page.get('T.view.sides.map((s) => JSON.stringify(s.vitals))');
     assert.notEqual(a, b, 'different care gives different readings');
     await page.tap('Summary');

@@ -1,4 +1,4 @@
-use tank_core::PlayerAction;
+use tank_core::{GlassPane, PlayerAction};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ActionKind {
@@ -8,6 +8,7 @@ pub enum ActionKind {
     TrimAndLeave,
     Siphon,
     CleanFilter,
+    CleanGlass,
     AddShrimp,
     RemoveShrimp,
     Photoperiod,
@@ -18,13 +19,14 @@ pub enum ActionKind {
 }
 
 impl ActionKind {
-    pub const ALL: [Self; 13] = [
+    pub const ALL: [Self; 14] = [
         Self::Feed,
         Self::WaterChange,
         Self::TrimAndRemove,
         Self::TrimAndLeave,
         Self::Siphon,
         Self::CleanFilter,
+        Self::CleanGlass,
         Self::AddShrimp,
         Self::RemoveShrimp,
         Self::Photoperiod,
@@ -42,6 +44,7 @@ impl ActionKind {
             Self::TrimAndLeave => "Trim & leave",
             Self::Siphon => "Siphon detritus",
             Self::CleanFilter => "Clean filter",
+            Self::CleanGlass => "Clean glass",
             Self::AddShrimp => "Add shrimp",
             Self::RemoveShrimp => "Remove shrimp",
             Self::Photoperiod => "Photoperiod",
@@ -61,6 +64,7 @@ impl ActionKind {
             Self::TrimAndLeave => ("Fraction", "0.25", "0–1, to detritus"),
             Self::Siphon => ("Fraction", "0.30", "0–1"),
             Self::CleanFilter => ("Intensity", "0.50", "0–1"),
+            Self::CleanGlass => ("Fraction", "1.0", "0–1, to detritus"),
             Self::AddShrimp => ("Count", "5", "Whole number, 0–10,000"),
             Self::RemoveShrimp => ("Count", "2", "Whole number, up to available stock"),
             Self::Photoperiod => ("Hours", "8.0", "0–24 h"),
@@ -81,6 +85,7 @@ impl ActionKind {
             TrimPlantsAndLeaveCuttings { fraction } => (Self::TrimAndLeave, *fraction),
             SiphonDetritus { fraction } => (Self::Siphon, *fraction),
             CleanFilter { intensity } => (Self::CleanFilter, *intensity),
+            CleanGlass { fraction, .. } => (Self::CleanGlass, *fraction),
             AddShrimp { count } => return (Self::AddShrimp, count.to_string()),
             RemoveShrimp { count } => return (Self::RemoveShrimp, count.to_string()),
             ChangePhotoperiod { hours } => (Self::Photoperiod, *hours),
@@ -108,12 +113,19 @@ impl ActionKind {
                 source_profile_id, ..
             } => text += &format!(" · {}", source_profile_id.replace('_', " ")),
             PlayerAction::ChangeAeration { enabled: false, .. } => text += " · off",
+            PlayerAction::CleanGlass { pane, .. } => text += &format!(" · {pane}"),
             _ => {}
         }
         text
     }
 
-    pub fn build(self, input: &str, source: &str, enabled: bool) -> Result<PlayerAction, String> {
+    pub fn build(
+        self,
+        input: &str,
+        source: &str,
+        enabled: bool,
+        pane: GlassPane,
+    ) -> Result<PlayerAction, String> {
         let label = self.field().0;
         let input = input.trim();
         let number = || {
@@ -143,6 +155,10 @@ impl ActionKind {
             },
             Self::CleanFilter => PlayerAction::CleanFilter {
                 intensity: number()?,
+            },
+            Self::CleanGlass => PlayerAction::CleanGlass {
+                pane,
+                fraction: number()?,
             },
             Self::AddShrimp => PlayerAction::AddShrimp { count: count()? },
             Self::RemoveShrimp => PlayerAction::RemoveShrimp { count: count()? },

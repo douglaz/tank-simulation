@@ -75,7 +75,7 @@ fn test_periphyton_split_by_habitat() -> Result<(), tank_core::SimError> {
         state
             .algae
             .periphyton_by_habitat
-            .contains_key(&HabitatKind::GlassHardscape),
+            .contains_key(&HabitatKind::BackGlass),
         "glass should have periphyton pool"
     );
     assert!(
@@ -94,7 +94,7 @@ fn test_periphyton_split_by_habitat() -> Result<(), tank_core::SimError> {
     );
 
     // Each pool is independent (different values).
-    let glass = state.algae.periphyton_by_habitat[&HabitatKind::GlassHardscape];
+    let glass = state.algae.periphyton_by_habitat[&HabitatKind::BackGlass];
     let substrate = state.algae.periphyton_by_habitat[&HabitatKind::SubstrateSurface];
     assert!(glass > 0.0, "glass periphyton should be positive");
     assert!(substrate > 0.0, "substrate periphyton should be positive");
@@ -166,7 +166,7 @@ fn test_habitat_growth_rate_differs() -> Result<(), tank_core::SimError> {
     let algae = &engine.full_state().algae;
     let glass = algae
         .periphyton_by_habitat
-        .get(&HabitatKind::GlassHardscape)
+        .get(&HabitatKind::BackGlass)
         .copied()
         .unwrap_or(0.0);
     let filter = algae
@@ -237,7 +237,7 @@ fn test_grazing_targets_habitat_periphyton() -> Result<(), tank_core::SimError> 
     // Start exposed and protected habitats at equal biomass so accessibility,
     // not starting abundance, determines which habitats lose more.
     state.algae.periphyton_by_habitat = BTreeMap::from([
-        (HabitatKind::GlassHardscape, 1.0),
+        (HabitatKind::BackGlass, 1.0),
         (HabitatKind::SubstrateSurface, 1.0),
         (HabitatKind::PlantSurfaces, 1.0),
         (HabitatKind::FilterMedia, 1.0),
@@ -253,7 +253,7 @@ fn test_grazing_targets_habitat_periphyton() -> Result<(), tank_core::SimError> 
     state.process_params.periphyton_max_growth_rate_per_day = 0.0;
 
     let total_before = state.algae.periphyton_biomass_g;
-    let glass_before = state.algae.periphyton_by_habitat[&HabitatKind::GlassHardscape];
+    let glass_before = state.algae.periphyton_by_habitat[&HabitatKind::BackGlass];
     let substrate_before = state.algae.periphyton_by_habitat[&HabitatKind::SubstrateSurface];
     let filter_before = state.algae.periphyton_by_habitat[&HabitatKind::FilterMedia];
 
@@ -264,7 +264,7 @@ fn test_grazing_targets_habitat_periphyton() -> Result<(), tank_core::SimError> 
     let total_after = algae.periphyton_biomass_g;
     let glass_after = algae
         .periphyton_by_habitat
-        .get(&HabitatKind::GlassHardscape)
+        .get(&HabitatKind::BackGlass)
         .copied()
         .unwrap_or(0.0);
     let substrate_after = algae
@@ -314,7 +314,7 @@ fn test_grazing_targets_habitat_periphyton() -> Result<(), tank_core::SimError> 
 fn test_microfauna_grazing_prefers_accessible_habitats() -> Result<(), tank_core::SimError> {
     let mut state = growth_state(SimSeed(5011));
     state.algae.periphyton_by_habitat = BTreeMap::from([
-        (HabitatKind::GlassHardscape, 1.0),
+        (HabitatKind::BackGlass, 1.0),
         (HabitatKind::SubstrateSurface, 1.0),
         (HabitatKind::PlantSurfaces, 1.0),
         (HabitatKind::FilterMedia, 1.0),
@@ -328,7 +328,7 @@ fn test_microfauna_grazing_prefers_accessible_habitats() -> Result<(), tank_core
     state.hardware.light.enabled = false;
     state.process_params.periphyton_max_growth_rate_per_day = 0.0;
 
-    let glass_before = state.algae.periphyton_by_habitat[&HabitatKind::GlassHardscape];
+    let glass_before = state.algae.periphyton_by_habitat[&HabitatKind::BackGlass];
     let substrate_before = state.algae.periphyton_by_habitat[&HabitatKind::SubstrateSurface];
     let filter_before = state.algae.periphyton_by_habitat[&HabitatKind::FilterMedia];
 
@@ -339,7 +339,7 @@ fn test_microfauna_grazing_prefers_accessible_habitats() -> Result<(), tank_core
     let glass_loss = glass_before
         - algae
             .periphyton_by_habitat
-            .get(&HabitatKind::GlassHardscape)
+            .get(&HabitatKind::BackGlass)
             .copied()
             .unwrap_or(0.0);
     let substrate_loss = substrate_before
@@ -376,7 +376,7 @@ fn test_save_load_habitat_pools() -> Result<(), tank_core::SimError> {
 
     // Set specific per-habitat values.
     state.algae.periphyton_by_habitat = BTreeMap::from([
-        (HabitatKind::GlassHardscape, 0.5),
+        (HabitatKind::BackGlass, 0.5),
         (HabitatKind::SubstrateSurface, 0.3),
         (HabitatKind::PlantSurfaces, 0.15),
         (HabitatKind::FilterMedia, 0.02),
@@ -387,7 +387,7 @@ fn test_save_load_habitat_pools() -> Result<(), tank_core::SimError> {
         (HabitatKind::FilterMedia, 0.04),
         (HabitatKind::SubstrateSurface, 0.03),
         (HabitatKind::SubstrateDeep, 0.02),
-        (HabitatKind::GlassHardscape, 0.005),
+        (HabitatKind::BackGlass, 0.005),
         (HabitatKind::PlantSurfaces, 0.003),
     ]);
     state.microbe.sync_decomposer_total();
@@ -485,7 +485,7 @@ fn test_decomposer_filter_media_exceeds_glass() -> Result<(), tank_core::SimErro
         .unwrap_or(0.0);
     let glass = microbe
         .decomposer_by_habitat
-        .get(&HabitatKind::GlassHardscape)
+        .get(&HabitatKind::BackGlass)
         .copied()
         .unwrap_or(0.0);
 
@@ -522,7 +522,7 @@ fn test_200hr_lit_surface_periphyton_preference() -> Result<(), tank_core::SimEr
     let algae = &engine.full_state().algae;
     let glass = algae
         .periphyton_by_habitat
-        .get(&HabitatKind::GlassHardscape)
+        .get(&HabitatKind::BackGlass)
         .copied()
         .unwrap_or(0.0);
     let substrate = algae
@@ -578,7 +578,7 @@ fn test_refresh_habitat_registry_redistributes_removed_habitats() -> Result<(), 
 {
     let mut state = growth_state(SimSeed(5012));
     state.algae.periphyton_by_habitat = BTreeMap::from([
-        (HabitatKind::GlassHardscape, 0.4),
+        (HabitatKind::BackGlass, 0.4),
         (HabitatKind::SubstrateSurface, 0.3),
         (HabitatKind::PlantSurfaces, 0.2),
         (HabitatKind::FilterMedia, 0.1),
@@ -588,7 +588,7 @@ fn test_refresh_habitat_registry_redistributes_removed_habitats() -> Result<(), 
         (HabitatKind::FilterMedia, 0.05),
         (HabitatKind::SubstrateSurface, 0.03),
         (HabitatKind::SubstrateDeep, 0.02),
-        (HabitatKind::GlassHardscape, 0.01),
+        (HabitatKind::BackGlass, 0.01),
     ]);
     state.microbe.sync_decomposer_total();
 
@@ -601,21 +601,19 @@ fn test_refresh_habitat_registry_redistributes_removed_habitats() -> Result<(), 
     state.hardware.filter.media_area_cm2 = 0.0;
     state.refresh_habitat_registry();
 
-    assert_eq!(state.algae.periphyton_by_habitat.len(), 1);
-    assert_eq!(state.microbe.decomposer_by_habitat.len(), 1);
-    assert!(
-        (state.algae.periphyton_by_habitat[&HabitatKind::GlassHardscape] - periphyton_total_before)
-            .abs()
-            < 1e-10,
-        "all periphyton should be redistributed onto the remaining glass habitat"
-    );
-    assert!(
-        (state.microbe.decomposer_by_habitat[&HabitatKind::GlassHardscape]
-            - decomposer_total_before)
-            .abs()
-            < 1e-10,
-        "all decomposers should be redistributed onto the remaining glass habitat"
-    );
+    for (pools, before) in [
+        (&state.algae.periphyton_by_habitat, periphyton_total_before),
+        (
+            &state.microbe.decomposer_by_habitat,
+            decomposer_total_before,
+        ),
+    ] {
+        assert!(pools.keys().all(|kind| kind.is_hard()), "{pools:?}");
+        assert!(
+            (pools.values().sum::<f64>() - before).abs() < 1e-10,
+            "everything should be redistributed onto the remaining glass"
+        );
+    }
     Ok(())
 }
 
@@ -629,7 +627,7 @@ fn test_habitat_split_conservation() -> Result<(), tank_core::SimError> {
 
     // Set known totals.
     state.algae.periphyton_by_habitat = BTreeMap::from([
-        (HabitatKind::GlassHardscape, 0.4),
+        (HabitatKind::BackGlass, 0.4),
         (HabitatKind::SubstrateSurface, 0.3),
         (HabitatKind::PlantSurfaces, 0.2),
         (HabitatKind::FilterMedia, 0.08),
@@ -642,7 +640,7 @@ fn test_habitat_split_conservation() -> Result<(), tank_core::SimError> {
         (HabitatKind::FilterMedia, 0.05),
         (HabitatKind::SubstrateSurface, 0.03),
         (HabitatKind::SubstrateDeep, 0.01),
-        (HabitatKind::GlassHardscape, 0.005),
+        (HabitatKind::BackGlass, 0.005),
         (HabitatKind::PlantSurfaces, 0.005),
     ]);
     state.microbe.sync_decomposer_total();
@@ -685,7 +683,7 @@ fn test_decomposer_decay_conserved_when_do_zero_and_habitats_uneven(
     state.microbe.comammox_biomass_g = 0.0;
     state.microbe.decomposer_by_habitat = BTreeMap::from([
         (HabitatKind::FilterMedia, 0.19),
-        (HabitatKind::GlassHardscape, 0.01),
+        (HabitatKind::BackGlass, 0.01),
     ]);
     state.microbe.sync_decomposer_total();
 
@@ -695,7 +693,7 @@ fn test_decomposer_decay_conserved_when_do_zero_and_habitats_uneven(
     let don_before = state.water.dissolved_organic_nitrogen_mg_n_total;
     let total_before = state.microbe.decomposer_biomass_g;
     let filter_before = state.microbe.decomposer_by_habitat[&HabitatKind::FilterMedia];
-    let glass_before = state.microbe.decomposer_by_habitat[&HabitatKind::GlassHardscape];
+    let glass_before = state.microbe.decomposer_by_habitat[&HabitatKind::BackGlass];
 
     let mut engine = Engine::from_parts(state, vec![]);
     engine.step_hours(1)?;
@@ -713,7 +711,7 @@ fn test_decomposer_decay_conserved_when_do_zero_and_habitats_uneven(
         - after
             .microbe
             .decomposer_by_habitat
-            .get(&HabitatKind::GlassHardscape)
+            .get(&HabitatKind::BackGlass)
             .copied()
             .unwrap_or(0.0);
 
@@ -771,7 +769,7 @@ fn test_filter_cleaning_focuses_decomposer_setback_on_filter_media(
     state.microbe.decomposer_by_habitat = BTreeMap::from([
         (HabitatKind::FilterMedia, 0.30),
         (HabitatKind::SubstrateSurface, 0.20),
-        (HabitatKind::GlassHardscape, 0.10),
+        (HabitatKind::BackGlass, 0.10),
         (HabitatKind::PlantSurfaces, 0.08),
         (HabitatKind::SubstrateDeep, 0.06),
     ]);
@@ -787,7 +785,7 @@ fn test_filter_cleaning_focuses_decomposer_setback_on_filter_media(
     let total_before = before.microbe.decomposer_biomass_g;
     let filter_before = before.microbe.decomposer_by_habitat[&HabitatKind::FilterMedia];
     let surface_before = before.microbe.decomposer_by_habitat[&HabitatKind::SubstrateSurface];
-    let glass_before = before.microbe.decomposer_by_habitat[&HabitatKind::GlassHardscape];
+    let glass_before = before.microbe.decomposer_by_habitat[&HabitatKind::BackGlass];
     let deep_before = *before
         .microbe
         .decomposer_by_habitat
@@ -803,8 +801,7 @@ fn test_filter_cleaning_focuses_decomposer_setback_on_filter_media(
         filter_before - after.microbe.decomposer_by_habitat[&HabitatKind::FilterMedia];
     let surface_loss =
         surface_before - after.microbe.decomposer_by_habitat[&HabitatKind::SubstrateSurface];
-    let glass_loss =
-        glass_before - after.microbe.decomposer_by_habitat[&HabitatKind::GlassHardscape];
+    let glass_loss = glass_before - after.microbe.decomposer_by_habitat[&HabitatKind::BackGlass];
 
     assert!(
         (after.microbe.decomposer_by_habitat[&HabitatKind::FilterMedia] - (filter_before * 0.6))

@@ -11,7 +11,7 @@ use crate::{
 
 /// Current save schema. When adding support for a previous schema after a
 /// version bump, transform its JSON to the current shape before deserializing.
-pub const SCHEMA_VERSION: u32 = 22;
+pub const SCHEMA_VERSION: u32 = 23;
 /// Oldest save schema accepted and migrated to [`SCHEMA_VERSION`] on load.
 pub const MIN_SUPPORTED_SCHEMA_VERSION: u32 = 19;
 pub const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -154,6 +154,9 @@ impl SaveFile {
         }
         if version <= 21 {
             migrate_schema_21_to_22(&mut value);
+        }
+        if version <= 22 {
+            migrate_schema_22_to_23(&mut value)?;
         }
 
         serde_path_to_error::deserialize(value)
@@ -396,6 +399,40 @@ fn migrate_schema_21_to_22(value: &mut Value) {
     value["schema_version"] = Value::from(22);
 }
 
+/// Until schema 22 glass and hardscape were one habitat. Its stock moves to one pane as it is, for
+/// the usual checks, and the loader spreads it by area because the registry has no other pane.
+/// A file that holds both names is refused, for one stock would hide the other from the checks.
+fn migrate_schema_22_to_23(value: &mut Value) -> Result<(), SimError> {
+    const OLD: &str = "GlassHardscape";
+    const PANE: &str = "BackGlass";
+    for pools in [
+        "/state/algae/periphyton_by_habitat",
+        "/state/microbe/decomposer_by_habitat",
+    ] {
+        if let Some(stocks) = value.pointer_mut(pools).and_then(Value::as_object_mut) {
+            if let Some(stock) = stocks.remove(OLD) {
+                if stocks.insert(PANE.into(), stock).is_some() {
+                    return Err(SimError::Deserialization(format!(
+                        "{pools} holds both {OLD} and {PANE}"
+                    )));
+                }
+            }
+        }
+    }
+    if let Some(registry) = value
+        .pointer_mut("/state/habitat_registry")
+        .and_then(Value::as_array_mut)
+    {
+        for entry in registry {
+            if entry["kind"] == OLD {
+                entry["kind"] = PANE.into();
+            }
+        }
+    }
+    value["schema_version"] = Value::from(23);
+    Ok(())
+}
+
 fn compute_water_ionic_baselines_from_json(value: &Value) -> (f64, f64, f64) {
     let Some(geometry) = value
         .pointer("/state/geometry")
@@ -469,7 +506,7 @@ mod tests {
         state.microbe.decomposer_biomass_g = 1e6;
         state.microbe.decomposer_by_habitat = BTreeMap::from([
             (HabitatKind::FilterMedia, 999_993.0),
-            (HabitatKind::GlassHardscape, 7.0),
+            (HabitatKind::BackGlass, 7.0),
         ]);
         state
     }

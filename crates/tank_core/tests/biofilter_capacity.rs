@@ -205,7 +205,7 @@ fn test_habitat_modifiers_applied_correctly() -> Result<(), Box<dyn std::error::
             light_exposure: 0.0,
         },
         HabitatEntry {
-            kind: HabitatKind::GlassHardscape,
+            kind: HabitatKind::BackGlass,
             colonizable_area_cm2: 50.0,
             flow_exposure: 0.4,
             oxygen_exposure: 0.5,

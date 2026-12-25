@@ -137,6 +137,14 @@ impl OrganicMass {
         }
     }
 
+    pub fn microbe(biomass_g: f64) -> Self {
+        Self {
+            n_mg: live_biomass_nitrogen_mg(biomass_g, MICROBE_N_TO_C_RATIO),
+            c_mg: live_biomass_carbon_mg(biomass_g, MICROBE_N_TO_C_RATIO),
+            p_mg: biomass_g.max(0.0) * MICROBE_P_MG_PER_G_BIOMASS,
+        }
+    }
+
     pub fn shrimp(biomass_g: f64, params: &super::ShrimpRuntimeParams) -> Self {
         Self {
             n_mg: shrimp_body_nitrogen_mg(biomass_g, params.body_nitrogen_mg_per_g_wet_mass),

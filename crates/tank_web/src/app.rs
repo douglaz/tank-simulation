@@ -7,7 +7,7 @@ use std::mem::discriminant;
 
 use serde::Deserialize;
 use serde_json::{json, Value};
-use tank_core::PlayerAction;
+use tank_core::{GlassPane, PlayerAction};
 
 use crate::{
     action::ActionKind,
@@ -270,6 +270,9 @@ pub struct CareForm {
     source: String,
     #[serde(default)]
     enabled: bool,
+    /// Which of [`GlassPane::ALL`].
+    #[serde(default)]
+    pane: usize,
 }
 
 impl CareForm {
@@ -279,7 +282,9 @@ impl CareForm {
     }
 
     fn build(&self) -> Result<PlayerAction, String> {
-        self.kind()?.build(&self.value, &self.source, self.enabled)
+        let pane = *GlassPane::ALL.get(self.pane).ok_or("No such pane.")?;
+        self.kind()?
+            .build(&self.value, &self.source, self.enabled, pane)
     }
 }
 
@@ -810,8 +815,10 @@ impl App {
                     "range": range,
                     "source": kind == ActionKind::WaterChange,
                     "switch": kind == ActionKind::Aeration,
+                    "glass": kind == ActionKind::CleanGlass,
                 })
             }),
+            "panes": GlassPane::ALL.map(|pane| format!("{pane:?}")),
             "charts": readings::CHARTS.map(|(id, title, ..)| json!({ "id": id, "title": title })),
             "nameChars": MAX_NAME_CHARS,
             "maxRules": MAX_RULES,
@@ -927,7 +934,10 @@ impl App {
             "quick": QuickAction::ALL.map(|quick| json!({
                 "label": quick.label(&shown),
                 "available": quick.available(&shown),
-                "on": quick.is_on(&shown),
+                "on": match quick {
+                    QuickAction::Glass(_) => Some(tank.waits(quick)),
+                    _ => quick.is_on(&shown),
+                },
             })),
             "lit": shown.lit_hours(),
             "switch": switches,
@@ -972,6 +982,10 @@ impl App {
                 .iter()
                 .map(|rule| {
                     let (kind, value) = ActionKind::split(&rule.action);
+                    let pane = match rule.action {
+                        PlayerAction::CleanGlass { pane, .. } => pane,
+                        _ => GlassPane::Front,
+                    };
                     let (source, enabled) = match &rule.action {
                         PlayerAction::WaterChangePercent {
                             source_profile_id, ..
@@ -986,6 +1000,7 @@ impl App {
                             "value": value,
                             "source": source,
                             "enabled": enabled,
+                            "pane": pane as usize,
                         },
                         "every": rule.every_days,
                         "at": rule.at_hour,

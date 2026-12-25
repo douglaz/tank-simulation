@@ -573,6 +573,17 @@ select {
   border-radius: 20px;
   background: var(--panel);
 }
+#dock > div {
+  display: flex;
+  flex: 1;
+  gap: 2px;
+}
+#panes button {
+  line-height: 1.15;
+}
+#panes button > span {
+  color: var(--soft);
+}
 #dock button {
   display: grid;
   align-content: center;
@@ -1526,7 +1537,7 @@ summary::after {
     line-height: 1.2;
   }
   #vitals,
-  #dock,
+  #dock > div,
   #near {
     flex-wrap: wrap;
   }
