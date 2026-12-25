@@ -1407,6 +1407,26 @@ mod tests {
     }
 
     #[test]
+    fn care_in_two_hours_running_counts_twice() {
+        let mut app = started("medium_planted");
+        run(&mut app, json!({ "do": "compare" }));
+        for (kind, at) in [(0, "7"), (0, "8"), (1, "8"), (1, "9")] {
+            let form = json!({ "kind": kind, "value": "1", "source": "moderate" });
+            let rule = json!({ "do": "rule", "side": 0, "form": form, "every": "1", "at": at });
+            run(&mut app, rule);
+        }
+        let mut given = vec![view(&app, "")["scene"]["given"].clone()];
+        for _ in 0..3 {
+            run(&mut app, json!({ "do": "step", "hours": 1 }));
+            while app.session.as_ref().unwrap().remaining() > 0 {
+                tick(&mut app, 0.0);
+            }
+            given.push(view(&app, "")["scene"]["given"].clone());
+        }
+        assert_eq!(json!(given), json!([[1, 0], [2, 1], [2, 2], [2, 2]]));
+    }
+
+    #[test]
     fn the_words_about_shrimp_agree_with_the_picture() {
         let mut app = started("medium_planted");
         let mut care = |kind: ActionKind, count: &str| {

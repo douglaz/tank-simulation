@@ -142,9 +142,9 @@ pub struct Scene {
     pub fed: f32,
     /// Remaining visibility of the swirl after a water change, 0 to 1.
     pub water_changed: f32,
-    /// Feeds and water changes shown before their hour has run, so that the
-    /// drawing can tell each new one from the last.
-    pub waiting: [u32; 2],
+    /// Feeds and water changes so far, with those whose hour has not run yet, so
+    /// that the drawing can tell each new one from the last.
+    pub given: [u32; 2],
 }
 
 impl Scene {
@@ -166,15 +166,16 @@ impl Scene {
         let cues = tank.care_cues();
         scene.fed = care_visibility(cues.fed, tank.hour());
         scene.water_changed = care_visibility(cues.water_changed, tank.hour());
+        scene.given = cues.given;
         for action in care {
             match action {
                 PlayerAction::Feed { grams } if *grams > 0.0 => {
                     scene.fed = 1.0;
-                    scene.waiting[0] += 1;
+                    scene.given[0] += 1;
                 }
                 PlayerAction::WaterChangePercent { percent, .. } if *percent > 0.0 => {
                     scene.water_changed = 1.0;
-                    scene.waiting[1] += 1;
+                    scene.given[1] += 1;
                 }
                 _ => {}
             }
@@ -229,7 +230,7 @@ impl Scene {
             stress,
             fed: 0.0,
             water_changed: 0.0,
-            waiting: [0; 2],
+            given: [0; 2],
         }
     }
 }

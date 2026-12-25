@@ -216,10 +216,9 @@ export class TankView {
     this.herd.sync(scene, still);
     if (this.eye.on && !this.herd.all.includes(this.eye.on)) this.follow(false);
     if (!other && before) {
-      // More of the same care counts too, while the last still shows in full.
-      const [fed, changed] = scene.waiting.map((n, i) => n > before.waiting[i]);
-      if (fed || scene.fed > before.fed) this.water.feed(still || !sinking);
-      if (changed || scene.water_changed > before.water_changed) this.water.poured = 0;
+      const [fed, changed] = scene.given.map((n, i) => n > before.given[i]);
+      if (fed) this.water.feed(still || !sinking);
+      if (changed) this.water.poured = 0;
     }
     if (still) this.rest();
     if (dawn && alive && !reduced) [this.now.day, this.dawn] = [0, true];
