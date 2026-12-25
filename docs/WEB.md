@@ -169,7 +169,7 @@ represents](SPECIES.md) lists the features each species is drawn with.
 | Plants | Stem plants (*Rotala*, *Ludwigia*, *Hygrophila*) and rosettes (*Cryptocoryne*, *Helanthium*). Their number and size grow with the guild's biomass, up to the size drawn when the plant crowding index reaches 1. They yellow and brown as the guild's health index falls. A guild without biomass is not drawn. |
 | Water | Haze from the model's light extinction above clear water. Suspended algae tint it green, dissolved organics amber and fine detritus grey-brown. |
 | Glass algae | A green film on the glass, from the share of the glass periphyton capacity in use. |
-| Day and night | The lamp follows the photoperiod, centred on noon, to the minute, and its intensity. The engine counts the lit part of each hour when it runs that hour, so the readings follow then. At 1 day/s and faster the lamp stays on, so that days do not flicker. |
+| Day and night | The lamp follows the photoperiod, centred on noon, to the minute, and its intensity. It fades on and off within a second. The engine counts the lit part of each hour when it runs that hour, so the readings follow then. At 1 day/s and faster the lamp stays on, so that days do not flicker. |
 | Filter | Glass pipes whose outflow slows as the filter clogs. Absent when the filter is off. |
 | Air | An air stone with rising bubbles while air is on, more of them at higher intensity. |
 | Shrimp | Up to 60, grown ones first, with up to a quarter of the places kept for the young; the rest are given as a number below the clock. Females, males, sub-adults and juveniles differ in size and build, and berried females carry eggs. |
@@ -198,8 +198,8 @@ they cover. About one in six is on the glass, few of them young.
 
 They live on biofilm, and algae in it grow with the light: on glass slides under water, more light alone
 gave more ([Santos and Rodrigues 2021](https://www.scielo.br/j/alb/a/vwq6Ts5GXTtDPbvWbGX3nsB/?lang=en)).
-So about two in three of those on wood graze its upper, lit half, and at most one in four of those on the glass
-is on the front pane, which keepers wipe. The shares are chosen for the drawing, not measured in a tank.
+So about two in three of those on wood graze its upper, lit half, and the drawing aims for at most one in four of those on the glass
+on the front pane, which keepers wipe; when few are on the glass, one may still be there. The shares are chosen for the drawing, not measured in a tank.
 
 Swimming is the exception. The swimmerets beat, the legs fold, and the water slows every start,
 turn and stop; the animal comes down feet first on any surface. A tail flip backwards is rarer still:

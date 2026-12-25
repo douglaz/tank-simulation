@@ -97,6 +97,7 @@ export class Moves {
     s.pos.copy(spot.p);
     Object.assign(s, { what: spot.what, lift: spot.lift, flex: spot.curl, swim: spot.afloat ? 1 : 0, goal: null, act: null });
     Object.assign(s, { walk: 0, vf: 0, vs: 0, spin: 0, whirl: 0, step: this.r(), stuck: 0, legs: 0, loose: 0, mode: 'graze' });
+    Object.assign(s, { rest: s.ph % 4, afloat: false, poured: false });
     s.t = this.r.r(0, 30);
     s.over = spot.afloat ? null : spot;
     s.vel = new V3();
@@ -449,7 +450,7 @@ export class Moves {
   // Tread water at `spot` until a place is free.
   hover(s, spot) {
     Object.assign(s, { mode: 'swim', goal: { ...spot }, what: BED, path: [], cruise: 0.6, idle: 0, age: 0, afloat: true, sinks: false });
-    Object.assign(s, { act: null, penned: 0, vf: 0, vs: 0, spin: 0 });
+    Object.assign(s, { act: null, penned: 0, vf: 0, vs: 0, spin: 0, left: Infinity, late: 0, touching: 0 });
     s.vel.set(0, 0, 0);
   }
 
@@ -613,9 +614,11 @@ export class Moves {
     const slow = herd.sluggish ? 0.4 : 1;
     for (const s of herd.all) {
       const { what } = s;
+      const front = onFront(s.goal ?? s);
       if (s.mode === 'dart') this.flee(s, dt);
       else if (s.mode === 'swim') this.swim(s, dt * (herd.sluggish ? 0.6 : 1));
       else this.walk(s, dt * slow, food);
+      this.count.front += onFront(s.goal ?? s) - front;
       if (s.what === what) continue;
       this.count[REALM[what]]--;
       this.count[REALM[s.what]]++;

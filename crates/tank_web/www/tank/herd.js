@@ -169,7 +169,7 @@ export class Herd {
     while (this.dead.length < scene.dead.length) this.dead.push(this.lay(this.graves.pop()));
     this.dead.forEach((s, i) => (s.opacity = scene.dead[i].opacity));
     this.graves = [];
-    if (still) for (const s of this.all) this.settle(s, !landed || s.afloat ? null : s.mode === 'dart' ? this.findSpot(s) : s.goal);
+    if (still) for (const s of this.all) this.settle(s, !landed || s.afloat ? null : s.mode === 'dart' ? this.findSpot(s) : s.goal, landed);
   }
 
   become(s, stage) {
@@ -197,14 +197,19 @@ export class Herd {
     } else if (!spot.afloat) {
       // Bought shrimp are released at the surface and swim down.
       const { w, d, fill } = this.box;
-      const p = new V3(spot.p.x + r.r(-0.4, 0.4), fill - 0.5 * s.size, spot.p.z + r.r(-0.3, 0.3));
-      p.x = clamp(p.x, 0.3 - w / 2, w / 2 - 0.3);
-      p.z = clamp(p.z, 0.3 - d / 2, d / 2 - 0.3);
       s.dir.copy(heading(r() * TAU));
       s.n.copy(up);
-      s.pos.copy(p);
       Object.assign(s, { mode: 'swim', swim: 1, flex: 0, poured: true });
-      this.moves.launch(s, { ...spot, path: this.moves.route(s, spot) ?? [] });
+      let path = null;
+      for (let i = 0; i < 8 && !path; i++) {
+        s.pos.set(spot.p.x + r.r(-0.4, 0.4), fill - 0.5 * s.size, spot.p.z + r.r(-0.3, 0.3));
+        s.pos.x = clamp(s.pos.x, 0.3 - w / 2, w / 2 - 0.3);
+        s.pos.z = clamp(s.pos.z, 0.3 - d / 2, d / 2 - 0.3);
+        path = this.moves.route(s, spot);
+      }
+      // Something is in the way: it treads water and looks for another place.
+      if (path) this.moves.launch(s, { ...spot, path });
+      else this.moves.hover(s, { p: s.pos.clone(), n: up.clone(), dir: s.dir.clone(), curl: 0 });
       s.cruise = r.r(0.8, 1.4);
     }
     return s;
@@ -281,9 +286,9 @@ export class Herd {
     return { p, foot: p.clone(), n: up.clone(), dir: heading(r() * TAU), curl: 0, lift: 0, what: 0, afloat: true };
   }
 
-  // Everyone in place at once, at `spot` or where they stand.
-  settle(s, spot = null) {
-    s.size = s.fullSize;
+  // In place at once, at `spot` or where it stands; one that is not `grown` goes on growing later.
+  settle(s, spot = null, grown = true) {
+    if (grown) s.size = s.fullSize;
     if (spot) this.moves.place(s, spot);
     s.pale = this.sluggish ? 1 : 0;
   }

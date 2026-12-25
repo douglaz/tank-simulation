@@ -675,7 +675,7 @@ const journeys = {
         run(60);
         times = 0;
         run(4, 4);
-        mirrored.push(times > 0 === (!spot && !!water.mirror));
+        mirrored.push(times > 0 === (!spot && ${gpu}));
       }
       return [wood, leaf, stayed, mirrored];`);
     assert(wood < 0.1 && leaf < 0.1, `wood hides ${wood} and a leaf ${leaf} of the shrimp`);
@@ -699,7 +699,7 @@ const journeys = {
       herd.moves.calm = 30;
       const shrimp = { adults: 40, females: 20, sub_adults: 5, juveniles: 15, berried: 5 };
       herd.sync({ ...T.view.scene, shrimp, dead: [] }, true);
-      const seen = { speed: 0, jolt: 0, turn: 0, dart: 0, deep: 0, off: 0, swims: 0, glass: 0, front: 0, wood: 0, onWood: 0, lit: 0, offered: 0, bark: 0 };
+      const seen = { speed: 0, jolt: 0, turn: 0, dart: 0, deep: 0, off: 0, swims: 0, glass: 0, front: 0, wood: 0, onWood: 0, lit: 0, offers: 0, offered: 0, bark: 0 };
       const most = (what, value) => (seen[what] = Math.max(seen[what], value));
       const before = ({ mode, what, n }) => mode !== 'swim' && what === GLASS && n.z < -0.75;
       for (let i = 0; i < 3600; i++) {
@@ -733,25 +733,25 @@ const journeys = {
         seen.bark += (out > into) / P.count;
       }
       // Most of the places that a shrimp is offered on wood are in the light.
-      for (let left = 300; left; ) {
+      for (let i = 0; i < 60000 && seen.offers < 300; i++) {
         const spot = herd.moves.spot(herd.all[0], 'wood');
-        if (spot) [left, seen.offered] = [left - 1, seen.offered + (spot.n.y > 0) / 300];
+        if (spot) [seen.offers, seen.offered] = [seen.offers + 1, seen.offered + (spot.n.y > 0) / 300];
       }
-      // A pause holds a swimmer where it is, and one that finds no way on foot swims out.
+      // A pause holds a swimmer where it is and as large as it is, and one that finds no way on foot swims away.
       const { moves } = herd, { leg, haven, room } = moves;
       const [s, goal] = herd.all.map((o) => [o, o.mode === 'graze' && moves.haven(o)]).find(([, to]) => to);
       moves.launch(s, goal);
       for (let i = 0; i < 30; i++) herd.move(1 / 60, []);
-      const at = s.pos.clone();
-      herd.sync({ ...T.view.scene, shrimp, dead: [] }, true, false);
-      seen.held = s.pos.distanceTo(at) === 0;
+      const at = s.pos.clone(), size = (s.size *= 0.9);
+      T.tank.show({ ...T.view.scene, shrimp, dead: [] }, { key: T.tank.key, alive: false, steady: false });
+      seen.held = herd.all.includes(s) && s.mode === 'swim' && s.pos.distanceTo(at) === 0 && s.size === size;
       moves.leg = (o, ...rest) => o !== s && leg.call(moves, o, ...rest);
       moves.room = (o, ...rest) => o !== s && room.call(moves, o, ...rest);
       moves.haven = (o, ...rest) => (o === s && o.mode !== 'swim' ? null : haven.call(moves, o, ...rest));
-      const swims = () => s.mode === 'swim';
       for (let i = 0; i < 12000; i++) {
         herd.move(1 / 20, []);
-        seen.out ||= i > 600 && swims();
+        if (i === 600) at.copy(s.pos);
+        seen.out ||= i > 600 && s.pos.distanceTo(at) > s.size;
         most('front', herd.all.filter(before).length);
         for (const { mode, what, n } of herd.all) if (mode !== 'swim' && what === WOOD) [seen.onWood, seen.lit] = [seen.onWood + 1, seen.lit + (n.y > 0)];
       }
@@ -760,7 +760,7 @@ const journeys = {
     assert(seen.speed < 4 && seen.jolt < 90 && seen.turn < 6 && seen.dart < 12, `a jump: ${said}`);
     assert(seen.swims > 0.002 && seen.swims < 0.06, `too much or too little in the water: ${said}`);
     assert(seen.glass > 0.1 && seen.glass < 0.22 && seen.wood > 0.1, `not spread over the tank: ${said}`);
-    assert(seen.front <= 3 && seen.lit > 0.55 * seen.onWood && seen.offered > 0.72, `not where the light and the keeper's cloth leave food: ${said}`);
+    assert(seen.front <= 3 && seen.lit > 0.55 * seen.onWood && seen.offers === 300 && seen.offered > 0.72, `not where the light and the keeper's cloth leave food: ${said}`);
     assert(seen.held && seen.out, `moved in a pause, or stuck for good: ${said}`);
     assert(seen.deep < 0.02 && seen.off < 0.12, `in or off something solid: ${said}`);
     assert(seen.bark > 0.8, `wood turned inside out: ${said}`);
