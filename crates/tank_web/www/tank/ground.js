@@ -172,7 +172,7 @@ export class Ground {
   // Corners and edges come out rounded, so that whoever walks over them turns bit by bit.
   hold(p, e) {
     const n = new V3();
-    for (let i = 0; i < 3; i++) {
+    for (let i = 0; i < 8; i++) {
       const { x, y, z } = p;
       const [a, b] = [this.near(x + e, y, z), this.near(x - e, y, z)];
       const [c, d] = [this.near(x, y + e, z), this.near(x, y - e, z)];
@@ -183,9 +183,9 @@ export class Ground {
       n.divideScalar(slope);
       const off = (a + b + c + d + f + g) / 6 / slope;
       p.addScaledVector(n, -clamp(off, -2 * e, 2 * e));
-      if (abs(off) < 0.02 * e) break;
+      if (abs(off) < 0.05 * e) return n;
     }
-    return n;
+    return null; // too far from anything
   }
 
   // Whether a body `wide` across gets from `a` to `b` through open water.

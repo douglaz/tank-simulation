@@ -1228,6 +1228,18 @@ mod tests {
         assert_eq!(app.finish_load(token, Ok(save.into_bytes())), Some(true));
         assert_eq!(lamp_changes(&mut app, 0, 5_000), noon, "after a load");
 
+        // A rule changes the light at 12:00: from then on it lasts from 09:30 to 14:30.
+        let mut app = started("medium_planted");
+        run(&mut app, json!({ "do": "compare" }));
+        let form = json!({ "kind": ActionKind::Photoperiod as usize, "value": "5" });
+        let rule = json!({ "do": "rule", "side": 0, "form": form, "every": "1", "at": "12" });
+        run(&mut app, rule);
+        assert_eq!(
+            lamp_changes(&mut app, 0, 30_000),
+            [(870.0, false)],
+            "by a rule"
+        );
+
         // Both sides, one of which stops at 16:59:59: dark if its light ended at 16:45, else lit.
         for (hours, left) in [("9.5", vec![(1_005.0, false)]), ("10", vec![])] {
             for (side, all) in [(0, left.clone()), (1, vec![(1_020.0, false)])] {

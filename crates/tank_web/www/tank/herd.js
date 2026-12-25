@@ -134,8 +134,8 @@ export class Herd {
     };
   }
 
-  // Draw the counts in `scene`. With `still`, everyone new is simply in place.
-  sync(scene, still) {
+  // Draw the counts in `scene`. With `still`, everyone new is simply in place; with `landed`, swimmers too.
+  sync(scene, still, landed = still) {
     const { adults, females, sub_adults, juveniles, berried } = scene.shrimp;
     const wanted = { female: females, male: adults - females, subAdult: sub_adults, juvenile: juveniles };
     const kept = { female: [], male: [], subAdult: [], juvenile: [] };
@@ -169,7 +169,7 @@ export class Herd {
     while (this.dead.length < scene.dead.length) this.dead.push(this.lay(this.graves.pop()));
     this.dead.forEach((s, i) => (s.opacity = scene.dead[i].opacity));
     this.graves = [];
-    if (still) for (const s of this.all) this.settle(s, s.mode === 'dart' ? this.findSpot(s) : s.afloat ? null : s.goal);
+    if (still) for (const s of this.all) this.settle(s, !landed || s.afloat ? null : s.mode === 'dart' ? this.findSpot(s) : s.goal);
   }
 
   become(s, stage) {
@@ -227,15 +227,23 @@ export class Herd {
     return s;
   }
 
-  // Whether nobody else stands, or is about to stand, within reach of `p`.
-  free(p, me, gap) {
+  // Whether nobody else stands, or is about to stand, within reach of `p`. Who comes `from` nearer to them may pass.
+  free(p, me, gap, from = null) {
+    return !this.inWay(p, me, gap, from);
+  }
+
+  inWay(p, me, gap, from) {
     for (const list of [this.all, this.dead])
       for (const s of list) {
         if (s === me) continue;
         const reach = gap * (s.size + me.size);
-        if (s.pos.distanceTo(p) < reach || (s.goal && s.goal.p.distanceTo(p) < reach)) return false;
+        const near = (at) => {
+          const far = at.distanceTo(p);
+          return far < reach && !(from && far > at.distanceTo(from) - 1e-6);
+        };
+        if (near(s.pos) || (s.goal && near(s.goal.p))) return s;
       }
-    return true;
+    return null;
   }
 
   tryGround(me, near, gap) {

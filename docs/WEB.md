@@ -193,7 +193,13 @@ Shrimp move in real time at every clock speed. They spend most of the day on the
 claws pick, the body shifts by a step or two or turns on the spot, and now and then the animal
 walks a few body lengths. Everything solid is ground to them: the bed, stones, wood on all sides,
 all four panes, and the underside of the water's surface. They walk from one to the next where they
-meet. They keep off the filter pipes and do not stand on leaves. The legs keep time with the ground they cover. About one in six is on the glass, few of them young.
+meet. They keep off the filter pipes and do not stand on leaves. The legs keep time with the ground
+they cover. About one in six is on the glass, few of them young.
+
+They live on biofilm, and algae in it grow with the light: on glass slides under water, more light alone
+gave more ([Santos and Rodrigues 2021](https://www.scielo.br/j/alb/a/vwq6Ts5GXTtDPbvWbGX3nsB/?lang=en)).
+So about two in three of those on wood graze its upper, lit half, and at most one in four of those on the glass
+is on the front pane, which keepers wipe. The shares are chosen for the drawing, not measured in a tank.
 
 Swimming is the exception. The swimmerets beat, the legs fold, and the water slows every start,
 turn and stop; the animal comes down feet first on any surface. A tail flip backwards is rarer still:
@@ -204,7 +210,7 @@ does not know where a shrimp is.
 
 | What | Drawn as | Taken from |
 |---|---|---|
-| Share of the day spent swimming | About 2 to 3%, males most, berried females least | 1.7% by day in *N. davidi*: males 2.6%, females 1.5%, berried 0.8% ([Nauplius 31, 2023](https://www.scielo.br/j/nau/a/PwFWjsCR64qPNSfGgYPK3xv/?lang=en)) |
+| Share of the day spent swimming | About 3%, males most, berried females least | 1.7% by day in *N. davidi*: males 2.6%, females 1.5%, berried 0.8% ([Nauplius 31, 2023](https://www.scielo.br/j/nau/a/PwFWjsCR64qPNSfGgYPK3xv/?lang=en)) |
 | Swimming | About 1 to 2 body lengths a second, body nearly level with the head a little up, swimmerets beating 3 to 6 times a second in a wave from back to front | Films of *Neocaridina* and [metachronal swimming](https://en.wikipedia.org/wiki/Metachronal_swimming) |
 | Walking | 0.2 to 0.8 body lengths a second, in stretches with pauses | Films of *Neocaridina* in planted tanks |
 | Tail flip | Up to 10 body lengths a second for under a tenth of a second, then a glide | First flip of *N. denticulata* at 0.3 m/s ([Zoological Science 25, 2008](https://doi.org/10.2108/zsj.25.355)), and of a caridean prawn in about 30 ms ([Daniel and Meyhöfer 1989](https://journals.biologists.com/jeb/article/143/1/245/5919/Size-Limits-in-Escape-Locomotion-of-Carridean)) |
@@ -217,8 +223,8 @@ The drawing keeps more of them in view.
 A close-up stands as far back as the species is long, so a 1.2 cm Harlequin and a
 6 cm Amano fill the picture alike. It looks down a little over the lawn or the bark, and along the
 glass or the wood at a shrimp that clings to it; one on the front pane shows its underside. When stone
-or a branch hides the shrimp, or a twig stays in front of it, the view glides round or higher to
-where less is in the way. Leaves and twigs between the lens and the watched shrimp are left out, softly
+or a branch hides the shrimp, or a twig stays in front of it, the view glides round, higher or, for one
+under a branch, lower to where less is in the way. Leaves and twigs between the lens and the watched shrimp are left out, softly
 towards the edge; those behind it and beside it stay.
 
 **Reduce motion** in the menu starts on when the browser asks for reduced motion

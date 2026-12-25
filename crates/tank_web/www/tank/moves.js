@@ -13,16 +13,20 @@ const STRIDE = 0.16;
 const FEEL = 0.2;
 // Closest that two animals stand, as a share of their lengths together.
 export const GAP = 0.54;
-// How the colony spreads: least and most share of it on wood and on the glass.
+// How the colony spreads: least and most share of it on wood and on the glass, and most of those there on the front pane.
 const SPREAD = { wood: [0.12, 0.34], glass: [0.13, 0.195] };
+const FRONT = 0.25;
+// How much the upper, lit side of wood draws those who walk on it.
+const LIT = 0.2;
 const REALM = { [BED]: 'floor', [STONE]: 'floor', [WOOD]: 'wood', [GLASS]: 'glass', [FILM]: 'glass' };
 // Share of the pauses between walks that end in a swim. Males look for females; eggs weigh the berried down.
-const SWIMS = { female: 0.08, berried: 0.035, male: 0.14, subAdult: 0.07, juvenile: 0.03 };
+const SWIMS = { female: 0.06, berried: 0.025, male: 0.1, subAdult: 0.05, juvenile: 0.025 };
 // Seconds before a shrimp may be startled again, anywhere in the tank.
 const CALM = [80, 200];
 
 // Along the middle of the body from head to tail, seen from the middle of the feet.
 const SPINE = [[0.46, 0.27], [0.3, 0.22], [0.15, 0.2], [0, 0.2], [-0.15, 0.2], [-0.3, 0.2], [-0.45, 0.2]];
+const onFront = ({ what, n }) => what === GLASS && n.z < -0.7;
 const STILL = { vf: 0, vs: 0, spin: 0 };
 const up = new V3(0, 1, 0);
 const heading = (a) => new V3(cos(a), 0, sin(a));
@@ -122,33 +126,45 @@ export class Moves {
     } else {
       // Low and high alike, at any angle; now and then under the water's surface.
       const y = mix(box.bed, fill, r.r(0.12, 0.97));
-      const pane = r() * (w + d) * 2;
+      const front = this.count.front < this.roomInFront && r() < 0.2;
+      const pane = front ? 0 : w + r() * (w + 2 * d);
       const [x, z] = [r.r(-0.47, 0.47) * w, r.r(-0.47, 0.47) * d];
-      if (r() < 0.06) foot = new V3(x, fill, z);
+      if (r() < 0.06 && this.count.film < this.roomOnFilm) foot = new V3(x, fill, z);
       else foot = pane < 2 * w ? new V3(x, y, pane < w ? d / 2 : -d / 2) : new V3(pane < 2 * w + d ? w / 2 : -w / 2, y, z);
       dir = new V3(r.r(-1, 1), r.r(-1, 1), r.r(-1, 1)).normalize();
     }
     const spot = this.stand(foot, dir, size);
     if (!spot || REALM[spot.what] !== realm) return null;
-    // Few hang from the underside of wood.
-    if (realm === 'wood' && r() > 0.15 + smooth(-0.7, 0.3, spot.n.y)) return null;
+    // What they graze grows in the light: fewer cling to the shaded lower half of wood.
+    if (realm === 'wood' && r() > mix(0.2, 1, smooth(-0.4, 0.3, spot.n.y))) return null;
     return herd.free(spot.p, me, gap) ? spot : null;
   }
 
   // How many stand on, or are on their way to, wood and the glass.
   census() {
-    const count = { floor: 0, wood: 0, glass: 0, film: 0 };
+    const count = { floor: 0, wood: 0, glass: 0, film: 0, front: 0 };
     for (const s of this.herd.all) {
       count[REALM[s.what]]++;
       if (s.what === FILM) count.film++;
+      if (onFront(s.goal ?? s)) count.front++;
     }
     return count;
   }
 
-  // Whether `s` may go on to `what`, so that the colony stays spread over the tank. Few of the young climb the glass.
-  welcome(s, what) {
+  get roomOnFilm() {
+    return max(1, this.herd.all.length / 30);
+  }
+
+  get roomInFront() {
+    return max(1, floor(FRONT * this.count.glass));
+  }
+
+  // Whether `s` may go on to `spot`, so that the colony stays spread over the tank. Few of the young climb the glass.
+  welcome(s, spot) {
+    const { what } = spot;
+    if (onFront(spot) && !onFront(s) && this.count.front >= this.roomInFront) return false;
     const [from, to] = [REALM[s.what], REALM[what]];
-    if (what === FILM && s.what !== FILM && (s.young || this.count.film > max(1, this.herd.all.length / 30))) return false;
+    if (what === FILM && s.what !== FILM && (s.young || this.count.film >= this.roomOnFilm)) return false;
     if (from === to) return true;
     const all = this.herd.all.length;
     const [least, most] = [SPREAD[from]?.[0] ?? 0, SPREAD[to]?.[1] ?? 1];
@@ -175,8 +191,8 @@ export class Moves {
     let far = 0;
     while (at && far < length) {
       const next = this.stand(at.foot.clone().addScaledVector(at.dir, step), at.dir, s.size);
-      if (!next || next.n.dot(at.n) < 0.2 || !this.welcome(s, next.what)) break;
-      if (!this.herd.free(next.p, s, GAP * 1.04)) break;
+      if (!next || next.n.dot(at.n) < 0.2 || !this.welcome(s, next)) break;
+      if (!this.herd.free(next.p, s, GAP * 1.04, at.p)) break;
       at = next;
       far += step;
     }
@@ -188,15 +204,16 @@ export class Moves {
     const { r, herd } = this;
     const length = r.r(0.7, 2.6) * s.size;
     let best = null;
-    for (const turn of [0, 0.5, -0.5, 1.2, -1.2, 2.4]) {
+    for (const turn of [0, 0.5, -0.5, 1.2, -1.2, 2.1, -2.1, 3]) {
       const dir = s.dir.clone().applyAxisAngle(s.n, turn + r.r(-0.3, 0.3));
       const way = this.scout(s, dir, length);
-      if (!way || way.far < 0.4 * s.size) continue;
+      if (!way || way.far < 0.3 * s.size) continue;
       let score = way.far / length + r() * 0.9 - abs(turn) * 0.16;
       if (food) score -= (way.foot.distanceTo(food) / s.size) * 1.5;
       else if (s.young > 0.5) score -= (way.p.y / herd.box.fill) * 1.5;
       // The grown keep to the open, above all the one that is watched.
       else score -= herd.covered(way, s.size) * (s === herd.star ? 1 : 0.4);
+      if (way.what === WOOD) score += LIT * way.n.y;
       if (!best || score > best.score) best = { ...way, score };
     }
     if (best) s.act = { to: best.foot, pace: r.r(0.16, 0.5) * (r() < 0.12 ? 1.6 : 1), t: 14 };
@@ -233,7 +250,7 @@ export class Moves {
       // Feet that would leap on to something else, or slide back, find no hold.
       const gone = next && side.copy(next.foot).sub(s.foot);
       const leap = next && (gone.length() > 2 * go.length() + 0.004 * s.size || gone.dot(go) < 0.2 * go.lengthSq());
-      const room = next && !leap && next.n.dot(s.n) > 0.1 && this.room(s, next.p);
+      const room = next && !leap && next.n.dot(s.n) > 0.1 && this.welcome(s, next) && this.room(s, next.p);
       if (!room) {
         for (const v of ['vf', 'vs', 'spin']) s[v] *= 0.7;
         s.act = null;
@@ -271,18 +288,9 @@ export class Moves {
 
   // Whether `s` may take its middle to `p`: never closer to anyone than it already is within reach of them.
   room(s, p) {
-    for (const list of [this.herd.all, this.herd.dead])
-      for (const o of list) {
-        if (o === s) continue;
-        const reach = GAP * (s.size + o.size);
-        for (const at of o.goal ? [o.pos, o.goal.p] : [o.pos]) {
-          const d = at.distanceTo(p);
-          if (d >= reach || d >= at.distanceTo(s.pos) - 1e-6) continue;
-          this.bump(s, o);
-          return false;
-        }
-      }
-    return true;
+    const other = this.herd.inWay(p, s, GAP * 0.9, s.pos);
+    if (other) this.bump(s, other);
+    return !other;
   }
 
   // How freely `s` can go on: it slows down before it reaches someone ahead.
@@ -348,12 +356,18 @@ export class Moves {
     const nearest = food.length && !s.sated ? food.reduce((a, b) => (s.foot.distanceTo(b) < s.foot.distanceTo(a) ? b : a)) : null;
     s.sated = !!nearest;
     const far = nearest ? s.foot.distanceTo(nearest) / s.size : 0;
+    // How often it set out and came no further than half its length.
+    s.penned = s.camp?.distanceTo(s.foot) < 0.5 * s.size ? s.penned + 1 : 0;
+    if (!s.penned) s.camp = s.foot.clone();
     const swimmers = herd.all.reduce((sum, o) => sum + (o.mode === 'swim' && !o.poured), 0);
     if (swimmers < max(1, herd.all.length / 20)) {
       const urge = s.berried ? SWIMS.berried : SWIMS[s.stage];
-      if ((far > 5 && r() < 0.6) || r() < urge * (s.stuck > 5 ? 3 : 1)) {
+      // Who found no way on foot, time and again, swims out.
+      const penned = s.penned > 7;
+      if ((far > 5 && r() < 0.6) || r() < urge || penned) {
         const goal = this.haven(s, far > 5 ? nearest : null);
         if (goal) return this.launch(s, goal);
+        if (penned) return this.hover(s, { p: s.pos.clone().addScaledVector(s.n, 0.3 * s.size), n: up.clone(), dir: s.dir.clone(), curl: 0 });
       }
     }
     s.mode = 'walk';
@@ -367,19 +381,19 @@ export class Moves {
   // --- in the water -------------------------------------------------------------
 
   // Where a swim from `s` can lead: open water all the way, room to land, not too far.
-  haven(s, near = null) {
+  haven(s, near = null, gap = GAP) {
     const { r, herd } = this;
     let best = null;
     this.count[REALM[s.what]]--;
     for (let i = 0; i < 16; i++) {
-      const spot = this.spot(s, near ? 'floor' : this.wanted(s), near);
-      if (!spot || !this.welcome(s, spot.what)) continue;
+      const spot = this.spot(s, near ? 'floor' : this.wanted(s), near, gap);
+      if (!spot || !this.welcome(s, spot)) continue;
       const far = spot.p.distanceTo(s.pos) / s.size;
       if (!near && far < 3) continue;
       const path = this.route(s, spot);
       if (!path) continue;
       const score = abs(far - r.r(4, 11)) + (s.young ? 0 : (spot.what === GLASS ? 1 : 3) * herd.covered(spot, s.size));
-      if (!best || score < best.score) best = { ...spot, path, score };
+      if (!best || score < best.score) best = { ...spot, path, gap, score };
     }
     this.count[REALM[s.what]]++;
     return best;
@@ -392,10 +406,10 @@ export class Moves {
     // Twigs are as thin for the young as for the rest.
     const wide = max(0.24 * size, 0.03);
     const lid = (p) => ((p.y = min(p.y, box.fill - 0.45 * size)), p);
-    const last = lid(spot.p.clone().addScaledVector(spot.n, 0.75 * size));
+    const last = lid(spot.p.clone().addScaledVector(spot.n, max(0.75 * size, 1.2 * wide)));
     const first = lid(s.pos.clone().addScaledVector(s.n, (s.mode === 'graze' ? 0.6 : 0.05) * size));
     // Out of a nook first.
-    const tight = 0.3 * size - ground.near(first.x, first.y, first.z);
+    const tight = max(0.3 * size, 1.1 * wide) - ground.near(first.x, first.y, first.z);
     const out = tight > 0 && ground.hold(first.clone(), 0.1 * size);
     if (out) first.addScaledVector(out, tight);
     if (!ground.clear(last, last, wide)) return null;
@@ -422,11 +436,12 @@ export class Moves {
     s.sinks = sinking;
     s.cruise = sinking ? r.r(0.6, 0.85) : r.r(1.1, 2) * (s.stage === 'male' ? 1.15 : 1) * (s.berried ? 0.8 : 1);
     s.idle = r() < 0.25 ? r.r(0.8, 2.2) : 0;
-    s.age = s.touching = 0;
+    s.age = s.touching = s.late = 0;
+    s.left = Infinity;
     // Of the ways it could stand there, the one that takes the least turning.
     const swimming = goal.p.clone().sub(s.pos).normalize();
     const ways = [0, 0.8, -0.8, 1.6, -1.6, 2.4, -2.4, PI].map((a) => this.stand(goal.foot, goal.dir.clone().applyAxisAngle(goal.n, a), s.size));
-    const fit = ways.filter((way) => way && way.p.distanceTo(goal.p) < s.size && this.herd.free(way.p, s, GAP));
+    const fit = ways.filter((way) => way && way.p.distanceTo(goal.p) < s.size && this.herd.free(way.p, s, goal.gap ?? GAP));
     const turn = (way) => way.dir.dot(swimming) + 0.4 * abs(way.n.y < 0.5 ? way.dir.y : 0) + r() * 0.7;
     if (fit.length) Object.assign(goal, fit.map((way) => [turn(way), way]).sort((a, b) => b[0] - a[0])[0][1]);
   }
@@ -434,20 +449,33 @@ export class Moves {
   // Tread water at `spot` until a place is free.
   hover(s, spot) {
     Object.assign(s, { mode: 'swim', goal: { ...spot }, what: BED, path: [], cruise: 0.6, idle: 0, age: 0, afloat: true, sinks: false });
+    Object.assign(s, { act: null, penned: 0, vf: 0, vs: 0, spin: 0 });
+    s.vel.set(0, 0, 0);
   }
 
   swim(s, dt) {
     const { herd } = this;
     const { size, goal } = s;
     s.age += dt;
+    // How far it still has to go, and for how long that has not become less.
+    let left = 0;
+    for (let i = 0; i <= s.path.length; i++) left += (s.path[i] ?? goal.p).distanceTo(s.path[i - 1] ?? s.pos) / size;
+    [s.left, s.late] = left < s.left - 0.05 ? [left, 0] : [s.left, s.late + dt];
     // A place that someone took meanwhile, a way that is blocked, or no place yet: look for another now and then.
-    const stalled = s.path.length && s.age > 3 && !(s.idle > 0) && s.vel.length() < 0.2 * size;
-    const lost = s.afloat ? floor(s.age) % 3 === 0 : stalled || !herd.free(goal.p, s, GAP * 0.96);
+    const stalled = s.late > 2.5 && left > 0.4;
+    const lost = s.afloat ? floor(s.age) % 3 === 0 : stalled || !herd.free(goal.p, s, (goal.gap ?? GAP) * 0.96);
     if (lost && floor(s.age * 2) !== floor((s.age - dt) * 2)) {
-      const other = this.haven(s);
+      // In a crowd it settles closer to the others after a while.
+      const other = this.haven(s, null, s.age > 60 ? 0.3 : s.age > 12 ? 0.42 : GAP);
       if (other) {
         s.afloat = false;
         this.launch(s, other);
+      } else if (s.afloat) {
+        // Out of a nook, bit by bit, to where the water is open.
+        const { r } = this;
+        const p = s.pos.clone().add(new V3(r.r(-1, 1), r.r(-1, 1), r.r(-1, 1)).multiplyScalar(size));
+        const open = (q) => herd.ground.near(q.x, q.y, q.z);
+        if (open(p) > open(s.pos)) goal.p.copy(p);
       }
     }
     const last = !s.path.length;
@@ -455,8 +483,6 @@ export class Moves {
     const to = at.clone().sub(s.pos);
     const far = to.length() / size;
     if (!last && far < (s.path.length > 1 ? 0.55 : 0.3)) s.path.shift();
-    let left = far;
-    for (let i = 0; i < s.path.length; i++) left += (s.path[i + 1] ?? s.goal.p).distanceTo(s.path[i]) / size;
     to.normalize();
     // Never quite straight.
     const weave = 0.13 * min(1, far * 0.6);
@@ -474,7 +500,7 @@ export class Moves {
     const near = last && !s.afloat ? smooth(1.05, 0.4, far) : 0;
     const steep = clamp(s.vel.y / (s.vel.length() + 0.25 * size), -1, 1);
     const pitch = clamp(steep * 0.75 + 0.16, -0.65, 0.7);
-    const nose = far > 0.5 && level ? level : ahead;
+    const nose = far > 0.5 && level && !last ? level : ahead;
     const dir = nose.clone().multiplyScalar(cos(pitch)).addScaledVector(up, sin(pitch));
     const n = nose.clone().multiplyScalar(-sin(pitch)).addScaledVector(up, cos(pitch));
     attitude(q0, dir, n);
@@ -491,7 +517,7 @@ export class Moves {
       if (o !== s && gap < reach) push.addScaledVector(s.pos.clone().sub(o.pos), (settling * (1 - gap / reach) * 24 * size) / max(gap, 0.01));
     }
     s.vel.addScaledVector(push.clampLength(0, 5 * size), dt);
-    this.drift(s, dt, max(0.12, 0.015 / size) * min(1, s.age) * settling);
+    this.drift(s, dt, max(0.12, 0.015 / size) * min(1, 0.4 + s.age) * settling);
     s.swim = toward(s.swim, last && far < 0.6 && !s.afloat ? 0 : s.sinks ? 0.45 : 1, dt * 2.2);
     s.walk = toward(s.walk, 0, dt * 4);
     s.flex = toward(s.flex, last ? s.goal.curl * near : 0, dt * 1.2);
@@ -510,7 +536,7 @@ export class Moves {
       const lacks = berth * size - ground.near(p.x, p.y, p.z);
       const out = lacks > 0 && ground.hold(p, 0.1 * size);
       if (!out) continue;
-      s.vel.addScaledVector(out, (lacks * 90 - 9 * min(0, s.vel.dot(out))) * dt);
+      s.vel.addScaledVector(out, (lacks * 160 - 9 * min(0, s.vel.dot(out))) * dt);
       s.pos.addScaledVector(out, clamp(lacks - berth * size, 0, 0.4 * size * dt));
     }
   }
@@ -543,7 +569,7 @@ export class Moves {
     for (const turn of [0, 0.5, -0.5, 1, -1]) {
       const way = s.dir.clone().applyAxisAngle(s.n, turn).multiplyScalar(-0.8).addScaledVector(s.n, 0.6).normalize();
       const from = s.pos.clone().addScaledVector(s.n, 0.25 * s.size);
-      if (!ground.clear(from.clone().addScaledVector(way, 0.2 * s.size), from.clone().addScaledVector(way, 3.2 * s.size), 0.2 * s.size)) continue;
+      if (!ground.clear(from.clone().addScaledVector(way, 0.2 * s.size), from.clone().addScaledVector(way, 3.8 * s.size), 0.2 * s.size)) continue;
       Object.assign(s, { mode: 'dart', age: 0, flip: way, act: null, vf: 0, vs: 0, spin: 0, peak: r.r(8, 10) });
       s.vel.set(0, 0, 0);
       this.calm = r.r(...CALM);
