@@ -852,6 +852,7 @@ const journeys = {
       await page.tap('Nano cycle');
       await page.tap('Start');
       await page.tap('Pause');
+      await page.until('!T.tank.fresh && !T.tank.alive && T.tank.now.front === T.tank.targets().front', 'the paused tank to be drawn');
       const algae = () => page.get('[T.tank.now.front, T.tank.now.back, T.tank.now.left, T.tank.now.right, T.tank.now.rock]');
       const tall = await page.get("$('#dock').getBoundingClientRect().height");
       await page.tap('Clean glass');
