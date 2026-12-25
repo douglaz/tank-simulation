@@ -78,7 +78,8 @@ returns to it unchanged.
   tank is doing: what stresses the shrimp, deaths in the last two days, failing
   plants, eggs, or readings outside their usual range. When plants alone take pH
   above the range and it was back within it when the light last came on, or does the
-  shrimp no harm, it says that no action is needed. The planted tank opens with
+  shrimp no harm, it says that no action is needed. A save holds no past readings,
+  so after a load the page says that a full day has to show it. The planted tank opens with
   such a pH, because CO₂ has left its water overnight
   ([why](REALISM_M19.md#midday-ph)).
 - The top readings show temperature, pH, total ammonia nitrogen and oxygen on

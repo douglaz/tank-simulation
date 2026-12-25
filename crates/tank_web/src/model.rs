@@ -99,12 +99,12 @@ impl Tank {
     /// this page records about it begins.
     pub fn open(scenario: &str, seed: SimSeed, options: StartupOverrides) -> Result<Self, String> {
         let mut tank = Self::start(scenario, seed, options)?;
-        let hours = tank.equipment.opening_hour().into();
-        tank.engine
-            .step_hours(hours)
-            .map_err(|error| error.to_string())?;
+        for _ in 0..tank.equipment.opening_hour() {
+            tank.advance_hour().map_err(|error| error.to_string())?;
+        }
         Ok(Self {
             setup_water: tank.setup_water,
+            last_day: tank.last_day,
             ..Self::new(tank.engine)
         })
     }
