@@ -731,13 +731,15 @@ const journeys = {
         seen.bark += (out > into) / P.count;
       }
       // A pause holds a swimmer where it is, and one that finds no way on foot swims out.
-      const [s] = herd.all, { moves } = herd, { leg, haven } = moves;
-      moves.launch(s, moves.haven(s));
+      const { moves } = herd, { leg, haven, room } = moves;
+      const [s, goal] = herd.all.map((o) => [o, o.mode === 'graze' && moves.haven(o)]).find(([, to]) => to);
+      moves.launch(s, goal);
       for (let i = 0; i < 30; i++) herd.move(1 / 60, []);
       const at = s.pos.clone();
       herd.sync({ ...T.view.scene, shrimp, dead: [] }, true, false);
       seen.held = s.pos.distanceTo(at) === 0;
       moves.leg = (o, ...rest) => o !== s && leg.call(moves, o, ...rest);
+      moves.room = (o, ...rest) => o !== s && room.call(moves, o, ...rest);
       moves.haven = (o, ...rest) => (o === s && o.mode !== 'swim' ? null : haven.call(moves, o, ...rest));
       const swims = () => s.mode === 'swim';
       for (let i = 0; i < 12000; i++) {
