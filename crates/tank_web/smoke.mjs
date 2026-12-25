@@ -742,7 +742,7 @@ const journeys = {
     assert.equal(await page.inForce(), 'Pause');
     const from = await page.hour();
     await page.run("$('#tank').focus()");
-    await tabTo('Skip ahead, +1 hour');
+    await tabTo('Skip ahead');
     await page.key('Enter');
     await page.until(`T.view.day * 24 + T.view.hour === ${from + 1}`, 'the hour to be skipped');
     await tabTo('Details');
