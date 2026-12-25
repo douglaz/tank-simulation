@@ -529,7 +529,10 @@ impl App {
                 if result == Ok(QuickResult::TakenBack) {
                     // Name the tap that no longer waits, which the button offers again.
                     what = quick.label(&planned).to_string();
-                } else if quick == QuickAction::Light && !planned.lit_at(hour_of_day) {
+                } else if quick == QuickAction::Light
+                    && was_on == Some(false)
+                    && !planned.lit_at(hour_of_day)
+                {
                     if let Some([from, _]) = planned.lit_hours() {
                         let minutes = (from * 60.0).round() as u32;
                         what += &format!(" (lamp from {:02}:{:02})", minutes / 60, minutes % 60);
@@ -1370,6 +1373,11 @@ mod tests {
             (&before, &Value::Null),
             "food that the hour will not give is not promised"
         );
+        let form = json!({ "kind": ActionKind::Feed as usize, "value": "0.1" });
+        run(&mut app, json!({ "do": "care", "side": 0, "form": form }));
+        let told = view(&app, "")["message"].clone();
+        assert!(told["text"].as_str().unwrap().contains("but not given"));
+        assert_eq!(told["ok"], false);
         speed(&mut app, 3_600);
         tick(&mut app, 0.0);
         tick(&mut app, 1_000.0);
@@ -1386,9 +1394,36 @@ mod tests {
 
     #[test]
     fn a_switch_follows_a_rule_due_this_hour_and_a_tap_says_when_it_is_overruled() {
-        for (kind, value, index, tap) in [
-            (ActionKind::Aeration, "0.4", 4, "Air off"),
-            (ActionKind::Photoperiod, "0", 2, "Light on"),
+        for (kind, value, index, tap, queued) in [
+            (
+                ActionKind::Aeration,
+                "0.4",
+                4,
+                "Air off",
+                "Aeration 0.4 · off",
+            ),
+            (
+                ActionKind::Photoperiod,
+                "0",
+                2,
+                "Light on",
+                "Photoperiod 10 h",
+            ),
+            (
+                ActionKind::LightIntensity,
+                "0",
+                2,
+                "Light on",
+                "Light intensity 0.7",
+            ),
+            // Not lit yet at this hour, which only a tap on "Light on" would add.
+            (
+                ActionKind::Photoperiod,
+                "1",
+                2,
+                "Light off",
+                "Photoperiod 0 h",
+            ),
         ] {
             let mut app = started("medium_planted");
             run(&mut app, json!({ "do": "compare" }));
@@ -1398,7 +1433,7 @@ mod tests {
             let quick = json!({ "do": "quick", "side": 0, "index": index });
             let shown = view(&app, "");
             let on = shown["quick"][index]["on"].clone();
-            assert_eq!(on, index == 4);
+            assert_eq!(on, tap.ends_with("off"));
             assert_eq!(shown["quick"][index]["label"], tap);
             run(&mut app, quick.clone());
             let after = view(&app, "");
@@ -1410,6 +1445,7 @@ mod tests {
                 (&after["quick"][index]["on"], &after["scene"]),
                 (&on, &shown["scene"])
             );
+            assert_eq!(after["queued"], json!([queued]));
             run(&mut app, quick);
             let text = view(&app, "")["notice"]["text"].clone();
             assert_eq!(text, format!("{tap}: undone."));
@@ -1420,7 +1456,7 @@ mod tests {
     fn care_in_two_hours_running_is_told_apart() {
         let mut app = started("medium_planted");
         run(&mut app, json!({ "do": "compare" }));
-        for (kind, at) in [(0, "7"), (0, "8"), (1, "8"), (1, "9")] {
+        for (kind, at) in [(0, "7"), (0, "7"), (0, "8"), (1, "8"), (1, "9")] {
             let form = json!({ "kind": kind, "value": "1", "source": "moderate" });
             let rule = json!({ "do": "rule", "side": 0, "form": form, "every": "1", "at": at });
             run(&mut app, rule);
@@ -1436,7 +1472,7 @@ mod tests {
         assert_eq!(
             json!(given),
             json!([
-                [[8, 1], [null, 0]],
+                [[8, 2], [null, 0]],
                 [[9, 1], [9, 1]],
                 [[9, 0], [10, 1]],
                 [[9, 0], [10, 0]]
