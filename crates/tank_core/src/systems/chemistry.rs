@@ -756,7 +756,7 @@ impl Default for ProducerCarbonBudget {
 }
 
 impl ProducerCarbonBudget {
-    /// Carbon available to a plant guild with the given effective bicarbonate
+    /// Carbon available to a producer with the given effective bicarbonate
     /// utilization efficiency (0 = strict CO₂(aq) user, 1 = full HCO₃⁻ access).
     pub(crate) fn accessible_mg_c(self, effective_bicarbonate_efficiency: f64) -> f64 {
         let eff = effective_bicarbonate_efficiency.clamp(0.0, 1.0);
@@ -798,14 +798,14 @@ pub fn tracked_molecular_co2_mg_c(state: &TankState) -> f64 {
     tracked_carbon_pools_mg_c(state).co2_aq_mg_c
 }
 
-/// Debits inorganic carbon assimilated by plant growth from free CO₂(aq)
-/// first, then from bicarbonate (HCO₃⁻) when the guild's bicarbonate access
+/// Debits inorganic carbon assimilated by plants or algae from free CO₂(aq)
+/// first, then from bicarbonate (HCO₃⁻) when the producer's bicarbonate access
 /// covers the remainder.
 ///
 /// Both CO₂ fixation (`CO₂ + H₂O → CH₂O + O₂`) and electroneutral HCO₃⁻
 /// fixation (`HCO₃⁻ + H₂O → CH₂O + O₂ + OH⁻`, Brewer & Goldman 1976) reduce
 /// DIC by 1 mol C per mol fixed while conserving total alkalinity (`ΔAlk = 0`).
-pub(super) fn consume_plant_growth_carbon(
+pub(super) fn consume_producer_carbon(
     state: &mut TankState,
     budget: &mut ProducerCarbonBudget,
     used_mg: f64,
@@ -815,16 +815,6 @@ pub(super) fn consume_plant_growth_carbon(
     let hco3_used = (used_mg - co2_used).min(budget.hco3_mg_c.max(0.0));
     budget.co2_aq_mg_c = (budget.co2_aq_mg_c - co2_used).max(0.0);
     budget.hco3_mg_c = (budget.hco3_mg_c - hco3_used).max(0.0);
-    state.water.dissolved_inorganic_carbon_mg_c_total =
-        (state.water.dissolved_inorganic_carbon_mg_c_total - used_mg).max(0.0);
-}
-
-pub(super) fn consume_growth_carbon(
-    state: &mut TankState,
-    remaining_carbon_mg: &mut f64,
-    used_mg: f64,
-) {
-    *remaining_carbon_mg = (*remaining_carbon_mg - used_mg).max(0.0);
     state.water.dissolved_inorganic_carbon_mg_c_total =
         (state.water.dissolved_inorganic_carbon_mg_c_total - used_mg).max(0.0);
 }

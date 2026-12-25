@@ -484,6 +484,7 @@ fn algae_size_independence_different_geometries() {
         state.water.nitrate_mg_n_total = 1.5 * volume_l;
         state.water.phosphate_mg_p_total = 0.2 * volume_l;
         state.water.dissolved_inorganic_carbon_mg_c_total = 20.0 * volume_l;
+        state.water.alkalinity_meq_total = 1.5 * volume_l;
         state
     };
 
@@ -783,6 +784,30 @@ fn hourly_producers_share_tracked_molecular_co2_at_the_ph_ceiling(
         "used {used} of {dic} mg C"
     );
     Ok(())
+}
+
+#[test]
+fn attached_algae_go_on_with_bicarbonate_where_co2_is_gone() {
+    // Drifting ones do not: nothing in the model settles or filters them.
+    let grown = |alkalinity: f64| {
+        let mut state = base_growth_state(SimSeed(8101));
+        let volume = state.water_volume_l();
+        state.water.dissolved_inorganic_carbon_mg_c_total = 20.0 * volume;
+        state.water.alkalinity_meq_total = alkalinity * volume;
+        state.algae.suspended_biomass_g = 1.0;
+        state.algae.set_periphyton_total(1.0);
+        // So little CO₂ that it covers next to nothing of what they would take.
+        state.process_params.algae_max_growth_rate_per_day = 50.0;
+        state.process_params.periphyton_max_growth_rate_per_day = 50.0;
+        step_daily_algae(&mut state);
+        [
+            state.algae.periphyton_biomass_g,
+            state.algae.suspended_biomass_g,
+        ]
+    };
+    let [near_8_5, at_ceiling] = [grown(1.69), grown(2.6)];
+    assert!(near_8_5[0] > 1.5 && near_8_5[1] < 1.1, "{near_8_5:?}");
+    assert!(at_ceiling[0] < 1.1, "{at_ceiling:?}");
 }
 
 #[test]
