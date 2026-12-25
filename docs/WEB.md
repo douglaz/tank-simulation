@@ -188,7 +188,10 @@ first line when this browser has no choice for it. A tank with much hardscape, a
 the Sulawesi tank, is drawn as a rocky lake bed without driftwood.
 
 A close-up stands as far back as the species is long, so a 1.2 cm Harlequin and a
-6 cm Amano fill the picture alike.
+6 cm Amano fill the picture alike. It looks down a little over the lawn or the bark. When stone
+or a branch hides the shrimp, or a twig stays in front of it, the view glides round or higher to
+where less is in the way. Leaves and twigs between the lens and the watched shrimp are left out, softly
+towards the edge; those behind it and beside it stay.
 
 **Reduce motion** in the menu starts on when the browser asks for reduced motion
 (`prefers-reduced-motion`). The picture then changes only when the tank or the view does, without gliding.

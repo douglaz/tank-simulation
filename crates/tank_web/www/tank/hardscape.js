@@ -153,7 +153,7 @@ const TRUNKS = [
 let woodMaterial;
 
 // Returns the driftwood and the places on top of it where a shrimp can stand.
-export function buildWood(ground, fit, low) {
+export function buildWood(ground, fit, low, samples) {
   const { box } = ground;
   const geometries = [];
   const perches = [];
@@ -231,7 +231,9 @@ export function buildWood(ground, fit, low) {
       ),
       normalScale: new THREE.Vector2(1.1, 1.1),
       envMapIntensity: 0.35,
+      alphaToCoverage: samples > 0,
     }),
+    { giveWay: samples },
   );
   const mesh = new THREE.Mesh(mergeGeometries(geometries), woodMaterial);
   mesh.castShadow = mesh.receiveShadow = true;

@@ -4,6 +4,8 @@ const { abs, max, floor, ceil } = Math;
 
 const CELL = 0.04;
 const VOXEL = 0.06;
+// What stone or a thick branch counts against single twigs.
+export const SOLID = 100;
 
 export class Ground {
   constructor(box) {
@@ -64,17 +66,23 @@ export class Ground {
   // Whether nothing solid stands between an animal at `p` and an eye at `eye`.
   // The branch it stands on and single twigs do not count.
   sees(p, eye) {
+    return this.crossed(p, eye) < 2;
+  }
+
+  // What crosses that view: 1 for a twig, `SOLID` for stone or a thick branch.
+  crossed(p, eye) {
     const { w, d } = this.box;
     const way = eye.clone().sub(p);
     const length = way.length();
     let twigs = 0;
     for (let at = 0.15; at < length; at += 0.04) {
-      const [x, y, z] = ['x', 'y', 'z'].map((axis) => p[axis] + (way[axis] * at) / length);
-      if (abs(x) > w / 2 || abs(z) > d / 2) return true;
-      if (this.floor(x, z) > y - 0.03) return false;
-      if (at > 0.3 && this.inWood(x, y, z) && ++twigs > 1) return false;
+      const share = at / length;
+      const [x, y, z] = [p.x + way.x * share, p.y + way.y * share, p.z + way.z * share];
+      if (abs(x) > w / 2 || abs(z) > d / 2) break;
+      if (this.floor(x, z) > y - 0.03) return SOLID;
+      if (at > 0.3 && this.inWood(x, y, z) && ++twigs > 1) return SOLID;
     }
-    return true;
+    return twigs;
   }
 
   onStone(x, z) {

@@ -100,12 +100,28 @@ export const shared = {
   uFlow: { value: 1 },
   uAlg: { value: 0 },
   uBox: { value: new V3(3, 3.24, 1.5) }, // half length, water level, half width
+  uWatch: { value: new THREE.Vector4() }, // the shrimp in the close-up, and how far leaves give way to it
+  uAlong: { value: new V3() }, // from its middle to its head
 };
 
-// Water tint, caustics and leaf translucency on any standard material.
+// Leaves and twigs between the lens and the watched shrimp are left out, softly towards the edge, as if the lens had
+// been pushed in past them. Those behind it, beside it and at its feet stay. Without samples to share a pixel
+// between a leaf and what is behind it, a pattern of whole pixels does it.
+const GIVE_WAY = (samples) => `if (uWatch.w > 0.) {
+  vec3 to = uWatch.xyz - cameraPosition, at = vWp - cameraPosition; float far = length(to); to /= far;
+  float z = dot(at, to), s = length(uAlong);
+  // Where the line of sight through this point passes the shrimp, measured from its body.
+  vec3 p = (at / max(z, .001) - to) * far, a = uAlong - to * dot(uAlong, to);
+  p -= a * clamp(dot(p, a) / max(dot(a, a), 1e-6), -1., 1.);
+  float gap = uWatch.w * (1. - smoothstep(.4, 1., length(p) / s)) * smoothstep(.15, .5, (far - z) / s);
+  float grid = fract(52.9829 * fract(dot(gl_FragCoord.xy, vec2(.06711, .00584))));
+  ${samples ? 'diffuseColor.a = clamp(1. - gap + (grid - .5) * .25 * step(.001, gap), 0., 1.); if (diffuseColor.a < .1) discard;' : 'if (gap > grid) discard;'} }`;
+
+// Water tint, caustics and leaf translucency on any standard material. With `giveWay`, the samples of a pixel,
+// it leaves the watched shrimp free.
 export function aquatic(
   mat,
-  { sway = false, trans = 0, extraVert = '', extraFrag = '', vertPars = '', caustic = 1 } = {},
+  { sway = false, trans = 0, extraVert = '', extraFrag = '', vertPars = '', caustic = 1, giveWay = null } = {},
 ) {
   mat.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, shared);
@@ -146,7 +162,7 @@ export function aquatic(
         '#include <common>',
         `#include <common>
       uniform float uTime, uDay, uMurk, uFog, uCausticOn; uniform vec3 uWater, uBox; uniform sampler2D uCaustic;
-      varying vec3 vWp; varying float vTip;`,
+      varying vec3 vWp; varying float vTip; ${giveWay === null ? '' : 'uniform vec4 uWatch; uniform vec3 uAlong;'}`,
       )
       .replace(
         '#include <lights_fragment_end>',
@@ -167,7 +183,7 @@ export function aquatic(
       .replace(
         '#include <opaque_fragment>',
         `
-      ${extraFrag}
+      ${extraFrag} ${giveWay === null ? '' : GIVE_WAY(giveWay)}
       #include <opaque_fragment>
       if (vWp.y < uBox.y + .02) {
         vec3 rd = vWp - cameraPosition; float L = length(rd);

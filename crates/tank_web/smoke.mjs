@@ -603,6 +603,58 @@ const journeys = {
     assert(clock >= from * 3600 && clock < 10 * 3600, `lit at ${clock} s, light from ${from} h`);
   },
 
+  // In the close-up, leaves and twigs give way, and the view goes round what stays in front.
+  async close(open) {
+    const page = await open({ size: '900x600' });
+    await page.drawn();
+    await page.tap('Start');
+    await page.tap('Pause');
+    const [wood, leaf, stayed] = await page.run(`
+      const THREE = await import('three'), { shared } = await import('./tank/kit.js');
+      const { tank } = T, { renderer, camera, ground, eye, world } = tank, frame = tank.frame.bind(tank);
+      const s = tank.herd.all.find(({ stage }) => stage === 'female');
+      tank.frame = () => false;
+      const run = (frames) => { for (let i = 0; i < frames; i++) frame(0.05); };
+      tank.alive = true;
+      tank.follow(s);
+      run(60);
+      // The shrimp with something held before the lens: how much of the change is left when that gives way.
+      const { samples } = tank.q, target = new THREE.WebGLRenderTarget(240, 160, { samples });
+      const middle = tank.middle(s), { x, y } = middle.clone().project(camera);
+      const left = (material) => {
+        const held = new THREE.Mesh(new THREE.PlaneGeometry(0.2, 0.2), material);
+        held.position.lerpVectors(camera.position, middle, 0.6);
+        held.quaternion.copy(camera.quaternion);
+        world.add(held);
+        const [free, given, taken] = [[false, 1], [true, 1], [true, 0]].map(([visible, near]) => {
+          [held.visible, shared.uWatch.value.w] = [visible, near];
+          renderer.setRenderTarget(target);
+          renderer.render(tank.scene, camera);
+          renderer.setRenderTarget(null);
+          const pixels = new Uint8Array(144);
+          renderer.readRenderTargetPixels(target, x * 120 + 117, y * 80 + 77, 6, 6, pixels);
+          return pixels;
+        });
+        world.remove(held);
+        const apart = (a) => a.reduce((sum, value, i) => sum + Math.abs(value - free[i]), 0);
+        return apart(given) / apart(taken);
+      };
+      const trunk = world.children.find(({ geometry, material }) => geometry?.attributes.color && material.normalMap);
+      // Without a root of its own the leaf would sway out of the picture.
+      shared.uFlow.value = 0;
+      const [wood, leaf] = [trunk.material, tank.leafMaterials.crypt].map(left);
+      // A twig comes in front: the view stays for a moment, and then goes round it.
+      const { way } = eye, now = camera.position.clone().sub(eye.p), stayed = [];
+      ground.crossed = (p, from) => Number(from.clone().sub(p).angleTo(now) < 0.3);
+      for (const frames of [4, 20]) {
+        run(frames);
+        stayed.push(eye.way === way);
+      }
+      return [wood, leaf, stayed];`);
+    assert(wood < 0.1 && leaf < 0.1, `wood hides ${wood} and a leaf ${leaf} of the shrimp`);
+    assert.deepEqual(stayed, [true, false], 'a twig in front');
+  },
+
   // Two tanks with different care, on a phone held sideways.
   async sideways(open) {
     const page = await open({ size: '844x390' });

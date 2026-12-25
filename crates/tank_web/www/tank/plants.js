@@ -144,7 +144,7 @@ if (under) outgoingLight = mix(outgoingLight, L0 * vec3(1.45, .85, .80), .6); }`
   tenellum: `${COMMON} outgoingLight = L0 * (1. + .22 * (1. - smoothstep(.0, .35, x)));`,
   stalk: '',
 };
-export function plantMaterials() {
+export function plantMaterials(samples) {
   const out = {};
   for (const k in FRAG) {
     const m = aquatic(
@@ -152,6 +152,7 @@ export function plantMaterials() {
           roughness: k === 'crypt' ? 0.36 : 0.48,
           side: THREE.DoubleSide,
           envMapIntensity: 0.35,
+          alphaToCoverage: samples > 0,
         }),
         {
           sway: true,
@@ -159,6 +160,7 @@ export function plantMaterials() {
           vertPars: 'varying vec2 vUvL;',
           extraVert: 'vUvL = uv;',
           extraFrag: `{ ${FRAG[k]} }`,
+          giveWay: samples,
         },
       ),
       f = m.onBeforeCompile;
