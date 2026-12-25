@@ -313,7 +313,8 @@ fn shader_ramps_rise() {
             ("'fleck'", 2),
         ] {
             for rest in text.split(call).skip(1) {
-                let mut edges = rest.trim_start_matches(['(', '\'', ',', ' '])
+                let mut edges = rest
+                    .trim_start_matches(['(', '\'', ',', ' '])
                     .split([',', ']', ')']);
                 let mut edge = || edges.next().unwrap_or_default().trim();
                 for _ in 0..before {

@@ -169,7 +169,7 @@ represents](SPECIES.md) lists the features each species is drawn with.
 | Plants | Stem plants (*Rotala*, *Ludwigia*, *Hygrophila*) and rosettes (*Cryptocoryne*, *Helanthium*). Their number and size grow with the guild's biomass, up to the size drawn when the plant crowding index reaches 1. They yellow and brown as the guild's health index falls. A guild without biomass is not drawn. |
 | Water | Haze from the model's light extinction above clear water. Suspended algae tint it green, dissolved organics amber and fine detritus grey-brown. |
 | Glass algae | A green film on the glass, from the share of the glass periphyton capacity in use. |
-| Day and night | The lamp follows the photoperiod, centred on noon, and its intensity. At 1 day/s and faster the lamp stays on, so that days do not flicker. |
+| Day and night | The lamp follows the photoperiod, centred on noon, to the minute, and its intensity. The engine counts the lit part of each hour when it runs that hour, so the readings follow then. At 1 day/s and faster the lamp stays on, so that days do not flicker. |
 | Filter | Glass pipes whose outflow slows as the filter clogs. Absent when the filter is off. |
 | Air | An air stone with rising bubbles while air is on, more of them at higher intensity. |
 | Shrimp | Up to 60, grown ones first, with up to a quarter of the places kept for the young; the rest are given as a number below the clock. Females, males, sub-adults and juveniles differ in size and build, and berried females carry eggs. |

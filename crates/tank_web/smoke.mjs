@@ -594,6 +594,13 @@ const journeys = {
     const minutes = await page.get("$('#time').textContent");
     await page.step('Skip ahead, +1 hour', 1);
     assert.equal(await page.get("$('#time').textContent.slice(3)"), minutes.slice(3), 'a step keeps the minutes');
+    // The lamp follows the bar to the minute, between two hours of the engine.
+    await page.run(`const kind = JSON.parse(T.bridge.constructor.catalog()).care.findIndex((c) => /photoperiod/i.test(c.label));
+      const from = (T.bridge.clock(0) % 86400) / 3600 + 4 / 3600;
+      T.act({ do: 'care', side: 0, form: { kind, value: String(24 - 2 * from) } }); T.act({ do: 'speed', rate: 1 });`);
+    await page.until('T.tank.now.day > 0.5', 'the lamp to follow the bar', 30000);
+    const [clock, [from]] = await page.get('[T.bridge.clock(0) % 86400, T.view.lit]');
+    assert(clock >= from * 3600 && clock < 10 * 3600, `lit at ${clock} s, light from ${from} h`);
   },
 
   // Two tanks with different care, on a phone held sideways.

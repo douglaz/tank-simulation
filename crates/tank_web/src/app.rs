@@ -13,7 +13,7 @@ use crate::{
     action::ActionKind,
     compare::{self, Comparison, Loaded, Rule, LETTERS, MAX_NAME_CHARS, MAX_RULES},
     model::Tank,
-    quick::{preferred_source, Equipment, QuickAction, QuickResult},
+    quick::{preferred_source, Equipment, QuickAction, QuickResult, HOUR_S},
     readings,
     scene::{describe, expected, Scene},
     setup::{plain, Setup},
@@ -33,7 +33,6 @@ const STEPS: [(u32, &str, &str); 3] = [
     (24, "+1 day", "Skip ahead, +1 day"),
     (168, "+7 days", "Skip ahead, +7 days"),
 ];
-const HOUR_S: f64 = 3_600.0;
 /// Most time that passes in one frame, however slow it was.
 const MOST_MS: f64 = 1_000.0;
 /// No hour starts after this much of a frame, so that a slice never holds one up.
@@ -450,6 +449,7 @@ impl App {
     }
 
     fn apply_to_session(&mut self, command: Command) -> Result<Option<String>, String> {
+        let clocks = [0, 1].map(|side| self.clock(side));
         let session = self.session.as_mut().ok_or("No tank is running.")?;
         let mut told = None;
         match command {
@@ -515,7 +515,6 @@ impl App {
                     return Err("This tank has no such equipment.".into());
                 }
                 let mut what = quick.label(&planned).to_string();
-                let hour_of_day = tank.snapshot().hour;
                 if quick == QuickAction::WaterChange {
                     what += &format!(" ({})", plain(&source).to_lowercase());
                 }
@@ -533,7 +532,7 @@ impl App {
                     what = quick.label(&planned).to_string();
                 } else if quick == QuickAction::Light
                     && was_on == Some(false)
-                    && !planned.lit_at(hour_of_day)
+                    && !planned.lit_at(clocks[side])
                 {
                     if let Some([from, _]) = planned.lit_hours() {
                         let minutes = (from * 60.0).round() as u32;
@@ -846,7 +845,8 @@ impl App {
         let scenes: Vec<Scene> = tanks
             .iter()
             .zip(&waiting)
-            .map(|((_, tank), care)| Scene::with_care(tank, care))
+            .enumerate()
+            .map(|(side, ((_, tank), care))| Scene::with_care(tank, care, self.clock(side)))
             .collect();
         let pairs: Vec<(&Tank, &Scene)> = tanks.iter().map(|t| t.1).zip(&scenes).collect();
         let comparison = match session {
@@ -922,7 +922,8 @@ impl App {
                 "on": quick.is_on(&shown),
             })),
             "lit": shown.lit_hours(),
-            "equipment": tank.equipment().status(&shown, clock.hour),
+            "switch": shown.next_switch(self.clock(side)),
+            "equipment": tank.equipment().status(&shown, self.clock(side)),
             "notice": notice
                 .and_then(|notice| notice.text(tank, !self.playback.playing && remaining == 0))
                 .as_ref()
@@ -1173,6 +1174,75 @@ mod tests {
         assert_eq!([0, 1].map(|side| app.clock(side)), [28_799.0, 28_800.0]);
         run(&mut app, json!({ "do": "keep", "side": 0 }));
         assert_eq!(app.clock(0), 28_799.0);
+    }
+
+    /// Let time run for `seconds` as in life and look at `side` when the page does: at each hour, and
+    /// when the lamp is due to change. Returns the minute of the day of each change, and what it did.
+    fn lamp_changes(app: &mut App, side: usize, seconds: u32) -> Vec<(f64, bool)> {
+        let look = |app: &App| {
+            let showing = Showing {
+                side,
+                ..Showing::default()
+            };
+            let shown = app.view(&showing);
+            let words = shown["describe"].as_str().unwrap().contains("lights on");
+            let lit = shown["scene"]["lights_on"].as_bool().unwrap();
+            assert_eq!(lit, words, "the description says what the picture shows");
+            (lit, shown["switch"].as_f64().unwrap_or(f64::INFINITY))
+        };
+        speed(app, 1);
+        let (mut lit, mut due) = look(app);
+        let mut changes = vec![];
+        for second in 0..=seconds {
+            let hour = app.tick(|| f64::from(second) * 1_000.0);
+            if hour || app.clock(side) >= due {
+                let was = std::mem::replace(&mut lit, look(app).0);
+                due = look(app).1;
+                if lit != was {
+                    changes.push((app.clock(side) / 60.0 % 1_440.0, lit));
+                }
+            }
+        }
+        changes
+    }
+
+    #[test]
+    fn the_lamp_goes_on_and_off_at_the_minute_that_the_bar_shows() {
+        let photoperiod = |app: &mut App, side: usize, hours: &str| {
+            let form = json!({ "kind": ActionKind::Photoperiod as usize, "value": hours });
+            run(app, json!({ "do": "care", "side": side, "form": form }));
+        };
+        let skip = |app: &mut App, hours: u32| {
+            run(app, json!({ "do": "step", "hours": hours }));
+            tick(app, 0.0);
+        };
+        // Half an hour of light lies in no hour's middle.
+        let mut app = started("medium_planted");
+        run(&mut app, json!({ "do": "pause" }));
+        photoperiod(&mut app, 0, "0.5");
+        skip(&mut app, 4);
+        let save = app.file(false).unwrap();
+        let noon = [(705.0, true), (735.0, false)];
+        assert_eq!(lamp_changes(&mut app, 0, 5_000), noon);
+        let token = app.begin_load(1.0).unwrap();
+        assert_eq!(app.finish_load(token, Ok(save.into_bytes())), Some(true));
+        assert_eq!(lamp_changes(&mut app, 0, 5_000), noon, "after a load");
+
+        // Both sides, one of which stops at 16:59:59: dark if its light ended at 16:45, else lit.
+        for (hours, left) in [("9.5", vec![(1_005.0, false)]), ("10", vec![])] {
+            for (side, all) in [(0, left.clone()), (1, vec![(1_020.0, false)])] {
+                let mut app = started("medium_planted");
+                run(&mut app, json!({ "do": "compare" }));
+                photoperiod(&mut app, 0, hours);
+                skip(&mut app, 9);
+                let form = json!({ "kind": ActionKind::RemoveShrimp as usize, "value": "500" });
+                let rule =
+                    json!({ "do": "rule", "side": 0, "form": form, "every": "1", "at": "16" });
+                run(&mut app, rule);
+                assert_eq!(lamp_changes(&mut app, side, 4_000), all, "{hours} {side}");
+                assert_ne!(view(&app, "")["sides"][0]["stopped"], Value::Null);
+            }
+        }
     }
 
     #[test]

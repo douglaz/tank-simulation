@@ -16,7 +16,7 @@ use tank_core::{
 
 use crate::{
     model::{Deaths, Tank},
-    quick::Equipment,
+    quick::{Equipment, HOUR_S},
 };
 
 /// Most living shrimp drawn one by one; the rest are shown as a number.
@@ -115,6 +115,9 @@ pub struct Scene {
     pub substrate_cm: f32,
     /// Whether rock takes up so much of the tank that it is a lake bed, not a planted tank.
     pub rocky: bool,
+    /// Seconds since day 0, 00:00 at which the tank looks like this. The lamp follows it to the minute.
+    #[serde(skip)]
+    pub clock_s: f64,
     pub lights_on: bool,
     /// Whether the light comes on at any hour of the day.
     pub has_day: bool,
@@ -149,19 +152,20 @@ pub struct Scene {
 
 impl Scene {
     pub fn new(tank: &Tank) -> Self {
-        Self::with_care(tank, &[])
+        Self::with_care(tank, &[], tank.hour() as f64 * HOUR_S)
     }
 
-    /// The tank as it looks once the keeper has given `care`, which the engine
-    /// applies with the hour under way. Only what a hand changes at once differs:
+    /// The tank as it looks at `clock_s`, in the hour under way, once the keeper has
+    /// given `care`, which the engine applies with that hour. Only what a hand changes at once differs:
     /// food, new water, shrimp, light and air.
-    pub fn with_care(tank: &Tank, care: &[PlayerAction]) -> Self {
+    pub fn with_care(tank: &Tank, care: &[PlayerAction], clock_s: f64) -> Self {
         let mut scene = Self::from_state(
             tank.state(),
             &expected(tank, care),
             &tank.equipment_after(care),
             tank.deaths(),
             tank.seed().0,
+            clock_s,
         );
         let cues = tank.care_cues();
         scene.fed = care_visibility(cues.fed, tank.hour());
@@ -190,6 +194,7 @@ impl Scene {
         equipment: &Equipment,
         deaths: &[Deaths],
         seed: u64,
+        clock_s: f64,
     ) -> Self {
         let geometry = &state.geometry;
         let hour = u64::from(view.day) * 24 + u64::from(view.hour);
@@ -209,7 +214,8 @@ impl Scene {
             substrate_cm: substrate_depth as f32,
             rocky: geometry.hardscape_area_cm2
                 > ROCKY_SHARE * geometry.length_cm * geometry.width_cm,
-            lights_on: equipment.lit_at(view.hour),
+            clock_s,
+            lights_on: equipment.lit_at(clock_s),
             has_day: equipment.light_on(),
             light: unit(equipment.light_intensity()),
             murk,
@@ -444,10 +450,12 @@ fn stress(state: &TankState, view: &TankSnapshot) -> Vec<Stress> {
 
 /// What a sighted keeper reads from the drawing, as sentences for speech.
 pub fn describe(scene: &Scene, view: &TankSnapshot) -> String {
+    let minutes = (scene.clock_s / 60.0) as u64;
     let mut parts = vec![format!(
-        "Day {}, {:02}:00, lights {}.",
-        view.day,
-        view.hour,
+        "Day {}, {:02}:{:02}, lights {}.",
+        minutes / 1440,
+        minutes / 60 % 24,
+        minutes % 60,
         if scene.lights_on { "on" } else { "off" }
     )];
     parts.push(
@@ -562,7 +570,8 @@ mod tests {
 
     fn scene_of(state: &TankState) -> Scene {
         let view = tank_core::Engine::from_parts(state.clone(), vec![]).snapshot();
-        Scene::from_state(state, &view, &Equipment::new(state), &[], 7)
+        let clock_s = (f64::from(view.day) * 24.0 + f64::from(view.hour)) * HOUR_S;
+        Scene::from_state(state, &view, &Equipment::new(state), &[], 7, clock_s)
     }
 
     #[test]
@@ -770,7 +779,7 @@ mod tests {
         let tank = tank();
         let mut view = tank.snapshot().clone();
         (view.day, view.hour) = (6, 3);
-        let scene = Scene::from_state(tank.state(), &view, tank.equipment(), &deaths, 7);
+        let scene = Scene::from_state(tank.state(), &view, tank.equipment(), &deaths, 7, 0.0);
         assert_eq!(scene.recent_deaths, 11, "the count is not capped");
     }
 

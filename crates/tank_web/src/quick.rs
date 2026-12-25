@@ -1,7 +1,9 @@
 //! One-tap care for the Overview, and the light and air settings it toggles.
 
-use tank_core::{systems::light::is_light_on, PlayerAction, TankState};
+use tank_core::{PlayerAction, TankState};
 
+pub(crate) const HOUR_S: f64 = 3_600.0;
+const DAY_S: f64 = 24.0 * HOUR_S;
 const FEED_G: f64 = 0.02;
 const SHRIMP: u32 = 5;
 const WATER_PERCENT: f64 = 25.0;
@@ -96,9 +98,20 @@ impl Equipment {
         self.has_light && self.photoperiod_h.is_on() && self.light.is_on()
     }
 
-    /// Whether the lamp shines during `hour_of_day`.
-    pub fn lit_at(&self, hour_of_day: u8) -> bool {
-        self.light_on() && is_light_on(hour_of_day, self.photoperiod_h.now)
+    /// Whether the lamp shines at `clock_s`, in seconds since day 0, 00:00.
+    pub fn lit_at(&self, clock_s: f64) -> bool {
+        self.lit_hours()
+            .is_some_and(|[on, off]| (on * HOUR_S..off * HOUR_S).contains(&(clock_s % DAY_S)))
+    }
+
+    /// When the lamp next goes on or off after `clock_s`, if it ever does.
+    pub fn next_switch(&self, clock_s: f64) -> Option<f64> {
+        let [on, off] = self.lit_hours().filter(|[on, _]| *on > 0.0)?;
+        let midnight = clock_s - clock_s % DAY_S;
+        [on, off, on + 24.0]
+            .map(|hour| midnight + hour * HOUR_S)
+            .into_iter()
+            .find(|&at| at > clock_s)
     }
 
     /// When the light goes on and off, in hours of the day, if it does. As the
@@ -111,7 +124,7 @@ impl Equipment {
     /// The hour at which a new tank opens: its first lit one.
     pub fn opening_hour(&self) -> u8 {
         (0..24)
-            .find(|&hour| self.lit_at(hour))
+            .find(|&hour| self.lit_at(f64::from(hour) * HOUR_S))
             .unwrap_or(DARK_OPENING_HOUR)
     }
 
@@ -129,10 +142,10 @@ impl Equipment {
 
     /// Short text such as "Light: night (8h/d) · Air: off" for the `planned`
     /// equipment, which says where the readings still lag behind it.
-    pub fn status(&self, planned: &Self, hour_of_day: u8) -> String {
+    pub fn status(&self, planned: &Self, clock_s: f64) -> String {
         let light = if !planned.light_on() {
             "off".into()
-        } else if planned.lit_at(hour_of_day) {
+        } else if planned.lit_at(clock_s) {
             "on".into()
         } else {
             format!("night ({}h/d)", planned.photoperiod_h.now)
