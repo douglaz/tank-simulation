@@ -689,7 +689,9 @@ const journeys = {
     await page.drawn();
     await page.run(`T.act({ do: 'seed', text: '42' });`);
     await page.tap('Start');
+    await page.until('T.tank.alive', 'the shrimp to start');
     await page.tap('Pause');
+    await page.until('!T.tank.alive', 'the pause to reach the shrimp');
     const seen = await page.run(`
       const { rng, V3 } = await import('./tank/kit.js'), { GLASS, WOOD } = await import('./tank/ground.js');
       const { herd, ground, world, swaps } = T.tank, was = new Map();
