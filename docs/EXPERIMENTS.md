@@ -198,7 +198,7 @@ the last requested day.
 |---|---|
 | `peak_tan_mg_n_per_l` | Highest total ammonia nitrogen, mg N/L |
 | `peak_nitrite_mg_n_per_l` | Highest nitrite, mg N/L |
-| `nitrite_clearance_day` | First hourly reading below 0.1 mg N/L after reaching that threshold, as a fractional day. Dilution can cause the crossing and later readings can rise above the threshold again. Missing if there is no downward crossing. |
+| `nitrite_clearance_day` | First hourly reading below 0.2 mg N/L after the highest nitrite of the run, as a fractional day. Missing if nitrite never reaches 0.2 or never falls below it again. |
 | `final_nitrate_mg_n_per_l` | Final nitrate, mg N/L |
 | `nitrate_exposure_mg_n_day_per_l`, `nitrite_exposure_mg_n_day_per_l` | Concentration integrated as the sum of end-of-hour readings divided by 24, mg N·day/L |
 | `min_do_mg_per_l` | Minimum dissolved oxygen, mg O₂/L |

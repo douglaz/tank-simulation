@@ -4,6 +4,9 @@ use serde::Serialize;
 use tank_core::engine::tracked_tick_budget_residuals;
 use tank_core::{PlayerAction, TankSnapshot, TankState, TickBudgetRecord};
 
+/// Nitrite below which a tank has cleared it, the level the start-up comparison reads falls at.
+const CLEAR_OF_NITRITE_MG_N_PER_L: f64 = 0.2;
+
 macro_rules! metrics {
     ($( $variant:ident => $key:literal ),+ $(,)?) => {
         #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, serde::Deserialize, Serialize)]
@@ -111,7 +114,6 @@ pub(super) struct Observations {
     max_ph: f64,
     min_co2: f64,
     max_co2: f64,
-    saw_nitrite_threshold: bool,
     nitrite_clearance_hour: Option<u32>,
     nitrate_hour_sum: f64,
     nitrite_hour_sum: f64,
@@ -129,7 +131,6 @@ impl Default for Observations {
             max_ph: f64::NEG_INFINITY,
             min_co2: f64::INFINITY,
             max_co2: f64::NEG_INFINITY,
-            saw_nitrite_threshold: false,
             nitrite_clearance_hour: None,
             nitrate_hour_sum: 0.0,
             nitrite_hour_sum: 0.0,
@@ -140,7 +141,6 @@ impl Default for Observations {
 impl Observations {
     pub(super) fn observe(&mut self, hour: u32, snapshot: &TankSnapshot) {
         self.peak_tan = self.peak_tan.max(snapshot.tan_mg_n_per_l);
-        self.peak_nitrite = self.peak_nitrite.max(snapshot.nitrite_mg_n_per_l);
         self.peak_osmotic_stress = self
             .peak_osmotic_stress
             .max(snapshot.shrimp_osmotic_stress_index);
@@ -151,10 +151,15 @@ impl Observations {
         let co2 = co2_mg_c_per_l(snapshot);
         self.min_co2 = self.min_co2.min(co2);
         self.max_co2 = self.max_co2.max(co2);
-        if snapshot.nitrite_mg_n_per_l >= 0.1 {
-            self.saw_nitrite_threshold = true;
-        } else if self.saw_nitrite_threshold && self.nitrite_clearance_hour.is_none() {
-            self.nitrite_clearance_hour = Some(hour);
+        // Water changes dilute nitrite below any threshold on its way up, so count from its peak.
+        let nitrite = snapshot.nitrite_mg_n_per_l;
+        if nitrite > self.peak_nitrite {
+            self.peak_nitrite = nitrite;
+            self.nitrite_clearance_hour = None;
+        } else if self.peak_nitrite >= CLEAR_OF_NITRITE_MG_N_PER_L
+            && nitrite < CLEAR_OF_NITRITE_MG_N_PER_L
+        {
+            self.nitrite_clearance_hour.get_or_insert(hour);
         }
         if hour > 0 {
             self.nitrate_hour_sum += snapshot.nitrate_mg_n_per_l;
