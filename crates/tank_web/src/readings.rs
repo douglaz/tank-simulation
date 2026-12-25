@@ -954,11 +954,13 @@ mod tests {
         options.shrimp_profile_id = Some("caridina_cf_babaulti".into());
         let mut tank = Tank::open("medium_planted", SimSeed(42), options).unwrap();
         let said = |tank: &Tank| headline(tank, &Scene::new(tank));
-        assert_ne!(said(&tank)[0], UNKNOWN[0], "a new tank has had its night");
-        while tank.hour() < 4 * 24 + 12 {
-            tank.step_hour().unwrap();
+        // A new tank has had its night.
+        for day in [0, 4] {
+            while tank.hour() < day * 24 + 12 {
+                tank.step_hour().unwrap();
+            }
+            assert_eq!(said(&tank)[0], BY_DAY, "day {day}");
         }
-        assert_eq!(said(&tank)[0], BY_DAY);
         let mut loaded = Tank::load(&tank.save().unwrap()).unwrap();
         let [title, detail] = said(&loaded);
         assert_eq!(title, UNKNOWN[0]);
@@ -967,6 +969,23 @@ mod tests {
             loaded.step_hour().unwrap();
         }
         assert_eq!(said(&loaded)[0], BY_DAY);
+        // After two hours of dark the pH is still high when the light comes on at 01:00.
+        // Without any dark it takes the full day to tell.
+        for (hours, known) in [(22.0, 13), (24.0, 24)] {
+            let action = PlayerAction::ChangePhotoperiod { hours };
+            loaded.queue(action).unwrap();
+            for _ in 0..48 {
+                loaded.step_hour().unwrap();
+            }
+            loaded = Tank::load(&loaded.save().unwrap()).unwrap();
+            for hour in 0..=24 {
+                let expected = [UNKNOWN[0], "Check water readings."][usize::from(hour >= known)];
+                assert_eq!(said(&loaded)[0], expected, "{hours} h, after {hour} hours");
+                if hour < 24 {
+                    loaded.step_hour().unwrap();
+                }
+            }
+        }
     }
 
     #[test]
