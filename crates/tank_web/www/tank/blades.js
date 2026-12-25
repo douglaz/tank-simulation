@@ -160,7 +160,9 @@ export class Blades {
     const { r } = moves;
     const { leaf } = s;
     const blade = this.get(leaf.key, s.size);
-    const goal = !blade && moves.haven(s);
+    // As the plant grows or is trimmed its leaf may go, or jump away by lengths.
+    const gone = !blade || this.pose(blade, leaf, s.size).p.distanceTo(s.pos) > 1.5 * s.size;
+    const goal = gone && moves.haven(s);
     if (goal) return moves.launch(s, goal);
     if (!blade) return moves.hover(s, { p: s.pos.clone().addScaledVector(s.n, 0.3 * s.size), n: up.clone(), dir: s.dir.clone(), curl: 0 });
     const { to } = leaf;

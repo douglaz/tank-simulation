@@ -27,6 +27,8 @@ const CLIFF = 0.35;
 const HUNGRY = 0.2;
 // Share of the pauses between walks that end in a swim. Males look for females; eggs weigh the berried down.
 const SWIMS = { female: 0.06, berried: 0.025, male: 0.1, subAdult: 0.05, juvenile: 0.025 };
+// Body lengths from its place within which a swimmer touches down. Held off for longer, it looks for another place.
+const TOUCH = 0.25;
 // Seconds before a shrimp may be startled again, anywhere in the tank.
 const CALM = [80, 200];
 
@@ -504,7 +506,7 @@ export class Moves {
     for (let i = 0; i <= s.path.length; i++) left += (s.path[i] ?? goal.p).distanceTo(s.path[i - 1] ?? s.pos) / size;
     [s.left, s.late] = left < s.left - 0.05 ? [left, 0] : [s.left, s.late + dt];
     // A place that someone took meanwhile, a way that is blocked, or no place yet: look for another now and then.
-    const stalled = s.late > 2.5 && left > 0.4;
+    const stalled = s.late > 2.5 && left > TOUCH;
     const lost = s.afloat ? floor(s.age) % 3 === 0 : stalled || !herd.free(goal.p, s, (goal.gap ?? GAP) * 0.96);
     if (lost && floor(s.age * 2) !== floor((s.age - dt) * 2)) {
       // In a crowd it settles closer to the others after a while.
@@ -564,7 +566,7 @@ export class Moves {
     s.walk = toward(s.walk, 0, dt * 4);
     s.flex = toward(s.flex, last ? s.goal.curl * near : 0, dt * 1.2);
     s.step = (s.step + dt * mix(3, 6, min(1, s.vel.length() / size / 2))) % 1;
-    if (!last || s.afloat || far > 0.25) s.touching = 0;
+    if (!last || s.afloat || far > TOUCH) s.touching = 0;
     else if ((s.touching += dt) > 1.5 || (far < 0.08 && off < 0.2)) this.land(s);
   }
 

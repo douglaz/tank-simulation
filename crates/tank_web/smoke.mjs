@@ -800,6 +800,20 @@ const journeys = {
         }
         if (climber.leaf === leaf) [seen.landed, seen.sway] = [seen.landed + 1, Math.max(seen.sway, blades.pose(blade, leaf, climber.size).p.distanceTo(climber.pos) / climber.size)];
       }
+      // One that is held off its place looks for another, and so does one whose leaf jumps away as the plant grows.
+      const home = moves.haven(climber);
+      moves.launch(climber, home);
+      for (let i = 0; i < 600 && climber.goal === home; i++) {
+        climber.path = [];
+        climber.pos.copy(home.p).addScaledVector(home.n, 0.33 * climber.size);
+        moves.swim(climber, 1 / 60);
+      }
+      seen.freed = climber.goal !== home;
+      Object.assign(climber, { mode: 'graze', leaf: { key: leaves[0].key, t: 0.8, yaw: 0, roll: 0 } });
+      blades.cling(climber);
+      climber.pos.y += 3 * climber.size;
+      blades.step(moves, climber, 1 / 60, food);
+      seen.freed &&= climber.mode === 'swim';
       // Food decides: the same shrimp on clean and on green panes, and below still, old water.
       seen.long = {}; // standing on the back and on the front pane, for whatever reason
       const wiped = { hard: [0.01, 1.5, 1.5, 1.5, 1.5] };
@@ -824,7 +838,7 @@ const journeys = {
     assert(seen.swims > 0.002 && seen.swims < 0.06, `too much or too little in the water: ${said}`);
     assert(seen.glass > 0.1 && seen.glass < 0.22 && seen.wood > 0.1, `not spread over the tank: ${said}`);
     assert(seen.front <= 3 && seen.lit > 0.55 * seen.onWood && seen.offers === 300 && seen.offered > 0.72, `not where the light and the keeper's cloth leave food: ${said}`);
-    assert(seen.held && seen.out && seen.walk < 100, `moved in a pause, or stuck for good: ${said}`);
+    assert(seen.held && seen.out && seen.freed && seen.walk < 100, `moved in a pause, or stuck for good: ${said}`);
     assert(seen.up && seen.down && seen.landed && !seen.squeezed && seen.sway < 0.1, `not on leaves, or not with them: ${said}`);
     assert(seen.deep < 0.02 && seen.off < 0.12, `in or off something solid: ${said}`);
     assert(seen.bark > 0.8, `wood turned inside out: ${said}`);
