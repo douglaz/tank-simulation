@@ -652,7 +652,8 @@ const journeys = {
         world.remove(held);
         tank.swaps.delete(swap);
         const apart = (a) => a.reduce((sum, value, i) => sum + Math.abs(value - free[i]), 0);
-        return apart(given) / apart(taken);
+        // Unless it hides something, there is nothing to give way.
+        return apart(taken) > 0 ? apart(given) / apart(taken) : 1;
       };
       const trunk = [...tank.swaps].find(({ mesh }) => mesh.parent === world);
       // Without a root of its own the leaf would sway out of the picture.

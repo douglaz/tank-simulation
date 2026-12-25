@@ -860,8 +860,16 @@ impl App {
             .sources()
             .map(|id| json!({ "id": id, "name": plain(id) }))
             .collect();
-        // What waits on a stopped side never runs.
-        let stopped = comparison.is_some_and(|c| c.sides()[side].stopped().is_some());
+        // What waits on a stopped side never runs, and its lamp stays as it is.
+        let stopped = |side: usize| comparison.is_some_and(|c| c.sides()[side].stopped().is_some());
+        let next_switch = |side: usize| {
+            let equipment = tanks[side].1.equipment_after(&waiting[side]);
+            equipment
+                .next_switch(self.clock(side))
+                .filter(|_| !stopped(side))
+        };
+        let switches: Vec<Option<f64>> = (0..tanks.len()).map(next_switch).collect();
+        let stopped = stopped(side);
         let notice = self.notice.as_ref().filter(|notice| notice.side == side);
         let queued = if stopped {
             Vec::new()
@@ -922,7 +930,7 @@ impl App {
                 "on": quick.is_on(&shown),
             })),
             "lit": shown.lit_hours(),
-            "switch": shown.next_switch(self.clock(side)),
+            "switch": switches,
             "equipment": tank.equipment().status(&shown, self.clock(side)),
             "notice": notice
                 .and_then(|notice| notice.text(tank, !self.playback.playing && remaining == 0))
@@ -1188,7 +1196,7 @@ mod tests {
             let words = shown["describe"].as_str().unwrap().contains("lights on");
             let lit = shown["scene"]["lights_on"].as_bool().unwrap();
             assert_eq!(lit, words, "the description says what the picture shows");
-            (lit, shown["switch"].as_f64().unwrap_or(f64::INFINITY))
+            (lit, shown["switch"][side].as_f64().unwrap_or(f64::INFINITY))
         };
         speed(app, 1);
         let (mut lit, mut due) = look(app);
@@ -1251,8 +1259,16 @@ mod tests {
                 let rule =
                     json!({ "do": "rule", "side": 0, "form": form, "every": "1", "at": "16" });
                 run(&mut app, rule);
+                // Whichever side is shown, the page knows when either lamp changes.
+                let ends = 720.0 + 30.0 * hours.parse::<f64>().unwrap();
+                assert_eq!(
+                    view(&app, "")["switch"],
+                    json!([ends * 60.0, 61_200.0]),
+                    "{hours}"
+                );
                 assert_eq!(lamp_changes(&mut app, side, 4_000), all, "{hours} {side}");
                 assert_ne!(view(&app, "")["sides"][0]["stopped"], Value::Null);
+                assert_eq!(view(&app, "")["switch"][0], Value::Null, "it stands still");
             }
         }
     }
