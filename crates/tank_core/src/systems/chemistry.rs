@@ -794,7 +794,7 @@ pub(crate) fn tracked_carbon_pools_mg_c(state: &TankState) -> ProducerCarbonBudg
 }
 
 /// Molecular CO₂ in the tracked DIC pool, expressed as whole-tank mg C.
-pub(crate) fn tracked_molecular_co2_mg_c(state: &TankState) -> f64 {
+pub fn tracked_molecular_co2_mg_c(state: &TankState) -> f64 {
     tracked_carbon_pools_mg_c(state).co2_aq_mg_c
 }
 
