@@ -582,9 +582,14 @@ const journeys = {
     }
     assert.equal(await page.hour(), 7, 'the engine has not run yet');
     assert.match(await page.get("$('#describe').textContent"), /lights off.*15 shrimp.*Food sinking.*Fresh water/);
+    // Each hour has its frame, but at an hour a second slow drawing can hide one from `until`.
+    await page.run(`const look = () => {
+      if (T.view.hour !== 8) return requestAnimationFrame(look);
+      named('Pause').click();
+      window.ran = true;
+    }; look();`);
     await page.tap('Fast forward, 1 hour/s');
-    await page.until('T.view.hour === 8', 'the hour to run');
-    await page.tap('Pause');
+    await page.until('window.ran', 'the hour to run');
     assert.deepEqual(await page.get('[T.view.queued.length, T.tank.herd.all.length, T.tank.snapshot.food]'), [0, 15, 24]);
     const minutes = await page.get("$('#time').textContent");
     await page.step('Skip ahead, +1 hour', 1);
