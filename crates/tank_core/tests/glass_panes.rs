@@ -475,6 +475,8 @@ fn wiping_every_cell_is_wiping_the_pane_in_any_order_and_only_once() {
     let state = overgrown();
     let front = |part| wipe(GlassPane::Front, part, 1.0);
     let (upper, lower) = (GlassPart::UpperHalf, GlassPart::LowerHalf);
+    let middle = GlassPart::Middle.cells();
+    assert!(middle.share() == 0.25 && middle.has(8, 5) && middle.has(23, 14));
     let whole = after(&state, &[front(GlassPart::Whole)], 24 * 20);
     let halves = after(&state, &[front(upper), front(lower)], 24 * 20);
     assert!(halves.full_state().glass_patches.is_empty());
