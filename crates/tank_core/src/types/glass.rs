@@ -111,7 +111,7 @@ impl std::fmt::Display for GlassPart {
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq)]
 #[serde(from = "Kept")]
 pub struct GlassPatch {
-    pub cells: GlassCells,
+    pub(crate) cells: GlassCells,
     /// How thick the algae lie, as a multiple of the mean of the pane.
     pub algae: f64,
     /// The same of the biofilm.
@@ -153,6 +153,11 @@ impl GlassPatch {
             biofilm,
             share: cells.share(),
         }
+    }
+
+    /// They are set once, with the share that they cover.
+    pub fn cells(&self) -> &GlassCells {
+        &self.cells
     }
 
     pub fn share(&self) -> f64 {

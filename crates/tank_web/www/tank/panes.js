@@ -81,17 +81,12 @@ export class Panes {
     return left;
   }
 
-  // Wipe `cells` of the front pane in the picture, ahead of the engine. Returns those that were not clean.
+  // Wipe `cells` of the front pane in the picture, ahead of the engine.
   wipe(cells) {
-    const fresh = cells.map((bits, row) => {
-      for (let column = 0; column < COLUMNS; column++) if (!this.goal[(row * COLUMNS + column) * 4]) bits &= ~(1 << column);
-      return bits >>> 0;
-    });
     this.each(0, (i, column, row) => {
       if (has(cells, column, row)) this.now[i] = this.goal[i] = 0;
     });
     this.paint();
-    return fresh.some(Boolean) ? fresh : null;
   }
 
   paint() {

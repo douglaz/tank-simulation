@@ -377,7 +377,7 @@ fn at(state: &TankState, column: usize, row: usize) -> [f64; 2] {
     let front = HabitatKind::FrontGlass;
     let patch = state.glass_patches.get(&front).and_then(|patches| {
         let mut patches = patches.iter();
-        patches.find(|patch| patch.cells.has(column, row))
+        patches.find(|patch| patch.cells().has(column, row))
     });
     let [algae, biofilm] = patch.map_or([1.0; 2], |patch| [patch.algae, patch.biofilm]);
     [

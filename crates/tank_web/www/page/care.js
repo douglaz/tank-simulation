@@ -96,7 +96,7 @@ export function carePanel({ catalog, act, side }) {
 
   function submit(event) {
     event.preventDefault();
-    act({ do: 'care', side: side(), form: read() });
+    act({ do: 'care', side: side(), form: read(), index: editing });
   }
   function stop() {
     editing = null;
@@ -110,7 +110,8 @@ export function carePanel({ catalog, act, side }) {
     if (rule.form.source) form.source = rule.form.source;
     enabled.input.checked = rule.form.enabled;
     pane.select.selectedIndex = rule.form.pane;
-    part.select.selectedIndex = rule.form.part;
+    // A rule from a file may clean cells that have no name. They stay unless a part is chosen.
+    part.set(rule.form.part < catalog.parts.length ? catalog.parts : [...catalog.parts, 'As rubbed'], rule.form.part);
     every.value = rule.every;
     at.value = rule.at;
     draw();
@@ -119,6 +120,7 @@ export function carePanel({ catalog, act, side }) {
 
   function draw() {
     const chosen = catalog.care[kind.select.selectedIndex];
+    if (editing === null) part.set(catalog.parts, part.select.selectedIndex % catalog.parts.length);
     reveal(source.el, chosen.source);
     reveal(enabled.el, chosen.switch);
     reveal(pane.el, chosen.glass);

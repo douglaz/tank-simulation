@@ -58,6 +58,8 @@ const layoutOf = (scene, look, substrate) =>
   [scene.size_cm, scene.fill_cm, scene.substrate_cm, substrate, scene.layout_seed, scene.rocky, look.stone].join();
 
 export class TankView {
+  static worlds = 0; // built so far, by any view
+
   // A view with the world of `scene` built, before the rest of the scene is known. It lets the page work between two
   // pieces. While there is `time` it also draws once, unseen and small, so that no shader is left for the first frame.
   static async ahead(canvas, options, scene, time) {
@@ -127,7 +129,6 @@ export class TankView {
     this.look = { line: this.herd.variety, stone: 'ryuoh' };
     this.state = null;
     this.key = '';
-    this.worlds = 0; // built so far
     this.now = { day: 1, murk: 0, flow: 0, air: 0, grow: 0 };
     this.view = { yaw: 0, pitch: 0.05, pan: 0, zoom: 1, near: 0 };
     this.aim = { yaw: 0, pitch: 0.05, pan: 0, zoom: 1 };
@@ -304,7 +305,7 @@ export class TankView {
   lay(scene) {
     this.substrate ??= scene.substrate;
     this.size = layoutOf(scene, this.look, this.substrate);
-    this.worlds++;
+    TankView.worlds++;
     this.layoutSeed = scene.layout_seed;
     this.rocky = scene.rocky;
     this.box = tankBox(scene.size_cm, scene.fill_cm, scene.substrate_cm);
@@ -505,8 +506,9 @@ export class TankView {
     return this.herd.pick(x, y, point);
   }
 
-  // Wipe the front pane between two points of the screen, at once in the picture. Returns the cells that the
-  // engine has yet to wipe, or null when the stroke met none.
+  // Wipe the front pane between two points of the screen, at once in the picture. Returns the cells for the engine, or
+  // null when the stroke met none. Those that look clean count too: biofilm may be left there, and another wipe that
+  // cleaned them may be taken back.
   rub(from, to) {
     const { camera, box, width, height } = this;
     const [a, b] = [from, to].map(({ x, y }) => {
@@ -515,7 +517,10 @@ export class TankView {
       return far > 0 ? way.multiplyScalar(far).add(camera.position) : null;
     });
     this.changed = true;
-    return a && b ? this.panes.wipe(stroke(a, b, box)) : null;
+    const cells = a && b ? stroke(a, b, box) : [];
+    if (!cells.some(Boolean)) return null;
+    this.panes.wipe(cells);
+    return cells;
   }
 
   placeCamera() {
@@ -722,7 +727,7 @@ export class TankView {
     this.water.stir.value = 0.45 + 0.8 * now.flow + 0.6 * now.air + swirl;
     this.water.pipes.visible = this.state.filter !== null;
     this.water.air.visible = this.state.aeration !== null;
-    this.water.film.visible = max(now.front, now.back, now.left, now.right) > 0.005;
+    this.water.film.visible = shared.uUneven.value || max(now.front, now.back, now.left, now.right) > 0.005;
     this.water.lineMaterial.opacity = mix(0.12, 0.6, day);
     this.room.uniforms.uGrow.value = clamp(now.grow * 3);
     this.room.light(day);

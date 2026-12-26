@@ -246,7 +246,11 @@ impl Tank {
         };
         let mut care = self.queued_actions();
         if let PlayerAction::CleanGlass { part, .. } = &mut care[place] {
-            *part = GlassPart::Cells(part.cells().or(&cells));
+            let all = part.cells().or(&cells);
+            if all == part.cells() {
+                return Ok(());
+            }
+            *part = GlassPart::Cells(all);
         }
         let before = &self.toggles.as_ref().expect("a rubbing waits").before;
         self.engine = with_queue(before, care.drain(before.queued_actions().len()..))?;

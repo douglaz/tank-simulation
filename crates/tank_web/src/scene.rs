@@ -417,7 +417,7 @@ fn patches(state: &TankState, kind: HabitatKind) -> Vec<Patch> {
     let patch = |patch: &GlassPatch| {
         let grown = [patch.algae * algae, patch.biofilm * biofilm];
         Patch {
-            cells: patch.cells,
+            cells: *patch.cells(),
             algae: used(state, grown[0]),
             words: overgrown(state, grown),
             food: finite(grown.iter().sum()),

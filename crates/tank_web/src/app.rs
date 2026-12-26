@@ -281,7 +281,7 @@ pub struct CareForm {
     /// Which of [`GlassPane::ALL`].
     #[serde(default)]
     pane: usize,
-    /// Which of [`GlassPart::NAMED`].
+    /// Which of [`GlassPart::NAMED`], or after them the cells of the rule under edit.
     #[serde(default)]
     part: usize,
 }
@@ -292,12 +292,18 @@ impl CareForm {
         kind.ok_or_else(|| "No such care action.".into())
     }
 
-    fn build(&self) -> Result<PlayerAction, String> {
+    fn build(&self, edited: Option<&PlayerAction>) -> Result<PlayerAction, String> {
+        let part = match edited {
+            Some(PlayerAction::CleanGlass { part, .. }) if self.part == GlassPart::NAMED.len() => {
+                *part
+            }
+            _ => part_at(self.part)?,
+        };
         self.kind()?.build(
             &self.value,
             &self.source,
             self.enabled,
-            (pane_at(self.pane)?, part_at(self.part)?),
+            (pane_at(self.pane)?, part),
         )
     }
 }
@@ -374,6 +380,9 @@ pub enum Command {
     Care {
         side: usize,
         form: CareForm,
+        /// The rule under edit, whose cells the form may name.
+        #[serde(default)]
+        index: Option<usize>,
     },
     Rule {
         side: usize,
@@ -625,9 +634,14 @@ impl App {
                 };
                 self.notice = Some(Notice { side, result, hour });
             }
-            Command::Care { side, form } => {
+            Command::Care { side, form, index } => {
                 session.check_side(side)?;
-                let action = form.build()?;
+                let action = form.build(match session {
+                    Session::Tank(_) => None,
+                    Session::Compare(comparison) => index
+                        .and_then(|index| comparison.sides()[side].rules.get(index))
+                        .map(|rule| &rule.action),
+                })?;
                 let label = form.kind()?.label();
                 let on = match session {
                     Session::Tank(tank) => {
@@ -673,7 +687,8 @@ impl App {
                         at,
                     } => {
                         let side = side_of(comparison, side)?;
-                        let action = form.build()?;
+                        let edited = index.and_then(|index| side.rules.get(index));
+                        let action = form.build(edited.map(|rule| &rule.action))?;
                         told = Some(if let Some(index) = index {
                             let from_day = side.rules.get(index).ok_or("No such rule.")?.from_day;
                             let rule = Rule::new(action, &every, &at, from_day)?;
@@ -1056,7 +1071,7 @@ impl App {
                         PlayerAction::CleanGlass { pane, part, .. } => (pane, part),
                         _ => (GlassPane::Front, GlassPart::Whole),
                     };
-                    // Only a file can hold a rule that rubs. Edited, it cleans a part with a name.
+                    // Only a file can hold a rule that rubs. Its cells come after the parts with a name.
                     let part = GlassPart::NAMED.iter().position(|named| *named == part);
                     let (source, enabled) = match &rule.action {
                         PlayerAction::WaterChangePercent {
@@ -1073,7 +1088,7 @@ impl App {
                             "source": source,
                             "enabled": enabled,
                             "pane": pane as usize,
-                            "part": part.unwrap_or(0),
+                            "part": part.unwrap_or(GlassPart::NAMED.len()),
                         },
                         "every": rule.every_days,
                         "at": rule.at_hour,
@@ -1848,6 +1863,44 @@ mod tests {
             .as_str()
             .unwrap()
             .contains("1 MiB"));
+    }
+
+    #[test]
+    fn a_rule_that_rubs_keeps_its_cells_in_the_form() {
+        let mut app = started("medium_planted");
+        run(&mut app, json!({ "do": "compare" }));
+        let form = json!({ "kind": 0, "value": "0.1" });
+        run(
+            &mut app,
+            json!({ "do": "rule", "side": 0, "form": form, "every": "2", "at": "9" }),
+        );
+        let side = |app: &mut App, act: &dyn Fn(&mut compare::Side)| match &mut app.session {
+            Some(Session::Compare(comparison)) => act(comparison.side_mut(0)),
+            _ => panic!("no comparison"),
+        };
+        // Only a file may hold one.
+        let rubs = PlayerAction::CleanGlass {
+            pane: GlassPane::Front,
+            fraction: 1.0,
+            part: GlassPart::Cells(GlassPart::Middle.cells()),
+        };
+        side(&mut app, &|side| side.rules[0].action = rubs.clone());
+        let form = &view(&app, "care")["panel"][0]["form"];
+        run(
+            &mut app,
+            json!({ "do": "care", "side": 0, "index": 0, "form": form }),
+        );
+        run(
+            &mut app,
+            json!({ "do": "rule", "side": 0, "index": 0, "form": form, "every": "3", "at": "9" }),
+        );
+        side(&mut app, &|side| {
+            assert_eq!(side.tank().queued_actions(), std::slice::from_ref(&rubs));
+            assert_eq!(
+                (side.rules[0].every_days, &side.rules[0].action),
+                (3, &rubs)
+            );
+        });
     }
 
     #[test]

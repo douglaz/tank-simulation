@@ -304,7 +304,7 @@ const journeys = {
   async phone(open) {
     const page = await open({ size: '412x915' });
     await page.drawn();
-    assert.equal(await page.get('T.tank.worlds'), 1, 'the world built ahead is not that of the first tank');
+    assert.equal(await page.get('T.tank.constructor.worlds'), 1, 'the world built ahead is not that of the first tank');
     // The page names every module, so that nothing waits for a chain of them, and no other. What a link names always
     // loads, so the imports in the files tell which ones are used.
     const links = await page.get("$$('head link[rel=modulepreload]').map((e) => e.getAttribute('href')).sort()");
@@ -963,12 +963,19 @@ const journeys = {
       assert.deepEqual([await page.get('T.view.queued'), await page.get('T.view.scene.patches[0]')], [[], []]);
       await page.drag(from, to);
       await page.until('T.view.queued.length === 1', 'the rubbing after the one taken back');
+      // The hour turns while rubbing stays on: a stroke inside what was rubbed before is a new wipe.
+      for (const off of [-30, 30]) await page.drag(from.with(1, from[1] + off), to.with(1, to[1] + off));
+      await page.tap('Fast forward, 1 hour/s');
+      await page.until('!T.view.queued.length', 'the hour to turn');
+      await page.tap('Pause');
+      await page.drag([from[0] + 40, from[1]], [to[0] - 40, to[1]]);
+      await page.until('T.view.queued.length === 1', 'the stroke in the next hour');
       await page.tap('Done', '#rub');
       await page.drag(from, to);
       assert.notDeepEqual(await yaw(), view, 'the view does not turn again');
       assert.equal(await page.get('T.view.queued.length'), 1);
       await page.step('Skip ahead, +1 hour', 1);
-      assert(await page.get('T.view.scene.patches[0].length === 2 && !T.view.queued.length'));
+      assert(await page.get('T.view.scene.patches[0].length > 1 && !T.view.queued.length'));
       await page.close();
     }
     // The same by keyboard, with a part by its name.
@@ -983,6 +990,15 @@ const journeys = {
     await page.run("named('Front', '#panes').focus()");
     await page.key('Enter');
     assert.deepEqual(await page.get('T.view.queued'), ['Clean glass 1 · front pane, upper half']);
+    // A rubbing takes all that it passes, also where that wipe came first: it stays clean when the wipe is taken back.
+    await page.tap('Rub', '#parts');
+    await page.drag([550, 200], [550, 420]);
+    await page.until('T.view.queued.length === 2', 'the rubbing after the upper half');
+    await page.tap('Upper half', '#parts');
+    await page.tap('Front', '#panes');
+    await page.until('T.view.queued.length === 1', 'the upper half to be taken back');
+    const rubbed = await page.get('T.view.scene.patches[0].find((p) => p.algae === 0).cells.map(Boolean)');
+    assert(rubbed.slice(0, 10).some(Boolean) && rubbed.slice(10).some(Boolean), `only a part of the stroke is clean: ${rubbed}`);
     await page.key('Escape');
     assert.equal(await page.get('nameOf(document.activeElement)'), 'Clean glass');
   },
@@ -1126,9 +1142,19 @@ const journeys = {
     assert.equal(await page.get('T.view.stage'), 'tank');
     const comparison = JSON.parse(save.text);
     comparison.sides[1].stopped = '<sample>';
+    comparison.sides[0].rules[0].action = { CleanGlass: { pane: 'Front', fraction: 1, part: { Cells: Array(20).fill(255) } } };
     await page.load(JSON.stringify(comparison));
     await page.until("T.view.stage === 'compare'", 'the comparison to load');
     assert.equal(await page.get('T.view.sides[0].name'), 'Fed daily');
+    // A rule that rubs keeps its cells while its days are edited.
+    await page.tap('Care');
+    await page.tap('Edit rule 1');
+    await page.tap('Queue for next hour');
+    assert.deepEqual(await page.get('T.view.queued'), ['Clean glass 1 · front pane, 25% of it rubbed']);
+    await page.type('Every … days (1–365)', '3');
+    await page.tap('Update rule 1');
+    assert.match(await page.get("$('.rules li span').textContent"), /front pane, 25% of it rubbed · every 3 days/);
+    assert.equal(await page.get("all('#panel option').some((o) => o.textContent === 'As rubbed')"), false);
     await page.tap('B', '#pair');
     assert.equal(await page.get("$('#say span').textContent"), '<sample>');
     assert.equal(await page.get("!!document.querySelector('#say sample')"), false);
