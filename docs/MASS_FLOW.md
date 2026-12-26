@@ -174,9 +174,8 @@ Shrimp mortality returns body N/C/P plus what the dead had in
 store and their share of the meal to fine detritus. Stage promotions debit the N/C/P mass increment
 from the source reserve and carry what the brood stored beyond it
 to the destination stage. Hatch recruits one configured clutch per successful,
-funded outcome and debits the corresponding juvenile tissue mass. Unfunded
-or failed clutches have no separate egg inventory because tissue is funded at
-hatch. Microfauna reserve has no independent decay or maintenance debit.
+funded outcome and debits the corresponding juvenile tissue mass. Eggs stay in the
+adult reserve until then. Those that are dropped or fail go from it to fine detritus. Microfauna reserve has no independent decay or maintenance debit.
 
 Hatches in salt-dependent species first route adult reserves to larval
 tissue. Freshwater larval deaths route that tissue into fine detritus two

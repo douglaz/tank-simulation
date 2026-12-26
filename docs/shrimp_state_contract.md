@@ -4,7 +4,7 @@ A tank models one shrimp species in juvenile, sub-adult and adult cohorts.
 Species identity and materialized parameters persist in schema 26. Each stage stores its count, condition, molt timer,
 reserve and `ages`: its broods, each with a count, the days of the stage it has behind it and the body toward the next
 stage that each of them has in store. The stores are parts of the reserve. An egg cohort stores the number of females carrying
-clutches at a given incubation progress. There is no separate egg biomass.
+clutches at a given incubation progress. Until they hatch, the eggs are part of the adult reserve.
 
 ## Feeding and development
 
@@ -26,9 +26,8 @@ A brood advances once it has lived the days of its stage and stored that increas
 A brood that finds less than its upkeep [dies of hunger](REALISM_M27.md#hunger) over time, the small first.
 Each profile supplies wet mass per stage for stock, growth, mortality, oxygen
 demand and the N/C/P ledger. Neocaridina uses 0.0002 g for a hatchling, 0.08 g
-for a sub-adult and 0.12 g for an adult. Caridina crowding uses total wet
-biomass divided by the wet mass of one adult Neocaridina. The Neocaridina
-crowding curve retains its historic count input.
+for a sub-adult and 0.12 g for an adult. The young weigh that and what they have in store since.
+Crowding is the wet mass of the colony over that of one adult Neocaridina.
 
 ## Molting and reproduction
 
@@ -41,12 +40,15 @@ outstanding. A critical hardness deficit can force failure even at high
 condition. The model uses water hardness and mineral concentrations as
 signals and does not debit shell mineral mass.
 
+Each stage is in the condition of its own food and of the water that all share. Hunger alone takes condition to 0.5
+at the lowest, and only below that does bad condition kill.
+
 Adult condition, food and the other applicable limiting factors govern
 spawning readiness. Incubating clutches use a separate set of water and
 temperature factors. The Neocaridina profile uses a 21-day incubation duration
-and 25 juveniles per funded clutch. The adult reserve pays the body N/C/P
-cost when the eggs hatch. Failed or unfunded clutches add no egg material
-to the tank.
+and 25 juveniles per clutch. Females are half of the adults, and their half of the adult reserve must hold the body
+N/C/P of the eggs that they carry and of those that they lay; otherwise they [wait](REALISM_M27.md#eggs). The
+reserve pays when the eggs hatch, are dropped or fail. Lost eggs become fine detritus.
 
 Hourly pH and KH distance from the species band accumulates over the day.
 That exposure lowers condition, molt success and hatching gradually. It is

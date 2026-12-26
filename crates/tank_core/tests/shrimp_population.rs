@@ -136,13 +136,18 @@ fn females_lay_what_they_have_eaten_for_and_lost_eggs_rot() {
     assert_eq!(laid(4.1).animal.berried_females_count, 2);
     assert_eq!(laid(20.0).animal.berried_females_count, 5);
 
-    let mut state = laid(4.1);
-    for _ in 0..4 {
-        step_daily_shrimp(&mut state);
+    // None hatches on the last day, or all are dropped on the next.
+    for (days, swing_c) in [(4, 0.0), (1, 100.0)] {
+        let mut state = laid(4.1);
+        state.shrimp_params.egg_drop_max_probability = 1.0;
+        state.stability_tracker.last_temp_swing_c = swing_c;
+        for _ in 0..days {
+            step_daily_shrimp(&mut state);
+        }
+        assert_eq!(state.animal.total_count(), 10);
+        let left = OrganicMass::shrimp(2.1 * clutch_g, &state.shrimp_params);
+        assert_close(state.animal.adult.reserve.n_mg, left.n_mg, 1e-9);
     }
-    assert_eq!(state.animal.total_count(), 10);
-    let left = OrganicMass::shrimp(2.1 * clutch_g, &state.shrimp_params);
-    assert_close(state.animal.adult.reserve.n_mg, left.n_mg, 1e-9);
 }
 
 #[test]

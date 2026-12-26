@@ -228,6 +228,8 @@ they are 36 and 24, together 60 (range 45–90); until M27 they were 18 and 12.
 | `WEIGHT_KEEPING` | 0.3 | 0.2–0.5 | choice | Lets a hatchling without food last about ten days. Pantaleão et al. (2015): half are past saving after 9 to 16 |
 | `BODY_TO_BURN` | 0.5 | 0.4–0.6 | choice | |
 | `DAYS_OF_HUNGER` in `systems/shrimp.rs` | 3 | | choice | Food on every other day counts like half of it every day |
+| `DEADLY_CONDITION` in `systems/shrimp.rs` | 0.5 | | choice | The condition from which it killed before. Hunger alone stops there, since it has its own chance to kill |
+| `FEMALES` in `systems/shrimp.rs` | 0.5 | | choice | An even sex ratio, as before |
 
 New recruits begin at 0.0002 g wet body mass, with an observed mean of
 0.00015–0.00020 g across the two experiments. Subsequent stage transitions

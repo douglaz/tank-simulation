@@ -771,7 +771,8 @@ mod tests {
         let mut comparison = Comparison::fork(&tank);
         let side = comparison.side_mut(0);
         let volume_l = tank.snapshot().water_volume_l;
-        let outcome = (0..30 * 24)
+        // Nobody feeds them, so it takes weeks until a female has eaten enough for a clutch.
+        let outcome = (0..60 * 24)
             .map(|_| side.tank.advance_hour_with(&[]).unwrap())
             .find(|outcome| outcome.hatched > 0)
             .expect("stocked tank should hatch a clutch");
