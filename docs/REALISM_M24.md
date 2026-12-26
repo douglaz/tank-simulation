@@ -105,7 +105,7 @@ the same as before, to within two shrimp.
 
 ## Growth
 
-The old maximum of 0.15 a day had no source of its own. It lay just above what attached algae lose, so they faded
+The old maximum of 0.15 a day was a guess, set below that of drifting algae. It lay just above what attached algae lose, so they faded
 even without shrimp. Schmidt et al. (2019) measured 0.424 and 0.441 a day in streams by ash-free mass
 ([doi:10.1111/1752-1688.12797](https://doi.org/10.1111/1752-1688.12797)), 0.25 to 0.44 over their range. It is
 now 0.43, before light, temperature, nutrients and room limit it.
@@ -250,4 +250,7 @@ much per area, and fewer sit on leaves:
 - Plants shade attached algae twice (tanksim-ltif).
 - What a species of shrimp can scrape. All graze alike but for their size.
 
-A save from before M24 loads as it was. Its glass greens from then on.
+## Saves
+
+The format is the same. A save carries the growth rate it was made with, so a tank from before M24 loads and its
+glass stays nearly bare: at most 0.05 g/m² after another 180 days with shrimp. Start a new one for green glass.
