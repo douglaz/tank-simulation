@@ -5,7 +5,7 @@
 //! page draws it and picks every position with its own generator; nothing here
 //! touches the engine's random stream.
 
-use std::borrow::Cow;
+use std::{borrow::Cow, iter::repeat_n};
 
 use serde::{Serialize, Serializer};
 use tank_core::{
@@ -14,8 +14,8 @@ use tank_core::{
         water_mismatch, COLD_STRESS_MARGIN_C, HEAT_STRESS_ONSET_C, LOW_DO_STRESS_MG_PER_L,
         NITRITE_STRESS_HAZARD_MG_N_PER_L,
     },
-    EventCause, GlassCells, GlassPatch, HabitatKind, PlantGuild, PlayerAction, SubstrateKind,
-    TankSnapshot, TankState,
+    EventCause, GlassCells, GlassPatch, HabitatKind, PlantGuild, PlayerAction, StageCohort,
+    SubstrateKind, TankSnapshot, TankState,
 };
 
 use crate::{
@@ -197,6 +197,8 @@ pub struct Scene {
     /// Aeration intensity 0 to 1, or `None` when aeration is off.
     pub aeration: Option<f32>,
     pub shrimp: Shrimp,
+    /// Body lengths of the sub-adults and juveniles drawn, as shares of a grown one's, the longest first.
+    pub young: [Vec<f32>; 2],
     pub dead: Vec<Dead>,
     /// Deaths within the last [`DEATH_CUE_HOURS`], drawn or not.
     pub recent_deaths: u32,
@@ -286,6 +288,7 @@ impl Scene {
             .sum();
         let (murk, murk_rgb) = haze(state);
         let stress = stress(state, view);
+        let (shrimp, params) = (shrimp(view), &state.shrimp_params);
         let filter = state.hardware.filter.enabled.then(|| {
             let turnover = state.hardware.filter.flow_lph / state.water_volume_l().max(1.0);
             unit(turnover / 10.0) * unit(state.hardware.filter.cleanliness_index).max(0.15)
@@ -314,7 +317,20 @@ impl Scene {
             plants: plants(state),
             filter,
             aeration: equipment.air_on().then(|| unit(equipment.air_intensity())),
-            shrimp: shrimp(view),
+            shrimp,
+            young: [
+                (
+                    &state.animal.sub_adult,
+                    params.sub_adult_mass_g,
+                    shrimp.sub_adults,
+                ),
+                (
+                    &state.animal.juvenile,
+                    params.juvenile_mass_g,
+                    shrimp.juveniles,
+                ),
+            ]
+            .map(|(stage, from_g, drawn)| lengths(stage, from_g, params.adult_mass_g, drawn)),
             dead: dead(deaths, hour),
             recent_deaths: deaths
                 .iter()
@@ -551,6 +567,24 @@ fn shrimp(view: &TankSnapshot) -> Shrimp {
         berried,
         hidden: total - (adults + sub_adults + juveniles),
     }
+}
+
+/// Lengths of `drawn` shrimp picked evenly from a stage that begins at the body `from_g`. A body of the same
+/// shape is as long as the cube root of its mass.
+fn lengths(stage: &StageCohort, from_g: f64, adult_g: f64, drawn: u32) -> Vec<f32> {
+    let mut broods: Vec<_> = stage.ages.iter().collect();
+    broods.sort_by(|a, b| b.stored_g.total_cmp(&a.stored_g));
+    (0..u64::from(drawn))
+        .map(|i| {
+            let place = (2 * i + 1) * u64::from(stage.count) / (2 * u64::from(drawn));
+            let stored_g = broods
+                .iter()
+                .flat_map(|brood| repeat_n(brood.stored_g, brood.count as usize))
+                .nth(place as usize)
+                .unwrap_or(0.0);
+            unit(((from_g + stored_g) / adult_g).cbrt())
+        })
+        .collect()
 }
 
 /// Split `cap` drawn shrimp across adults, sub-adults and juveniles. The older ones come first,
@@ -806,7 +840,7 @@ fn capitalized(text: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use tank_core::{GlassPane, PlantGuildState, SimSeed, SimulationEngine};
+    use tank_core::{AgeGroup, GlassPane, PlantGuildState, SimSeed, SimulationEngine};
 
     fn tank() -> crate::model::Tank {
         let options = tank_scenarios::startup_defaults_for_scenario("medium_planted").unwrap();
@@ -890,6 +924,33 @@ mod tests {
             1,
             "one berried female always shows"
         );
+    }
+
+    #[test]
+    fn the_young_are_as_long_as_their_broods_have_grown() {
+        let brood = |count, stored_g| AgeGroup {
+            count,
+            days: 0.0,
+            stored_g,
+        };
+        let mut stage = StageCohort {
+            count: 40,
+            ages: vec![brood(30, 0.0), brood(10, 0.0598)],
+            ..tank().state().animal.juvenile.clone()
+        };
+        let drawn = |stage: &StageCohort, drawn| lengths(stage, 0.0002, 0.12, drawn);
+        // 60 mg of a grown 120 is 0.794 of its length, and a hatchling of 0.2 mg is 0.119.
+        let near = |lengths: Vec<f32>, expected: &[f32]| {
+            assert_eq!(lengths.len(), expected.len());
+            for (length, expected) in lengths.iter().zip(expected) {
+                assert!((length - expected).abs() < 1e-3, "{lengths:?}");
+            }
+        };
+        near(drawn(&stage, 4), &[0.794, 0.119, 0.119, 0.119]);
+        assert!(drawn(&stage, 40)[..10].iter().all(|length| *length > 0.7));
+        // Those in no brood have just begun the stage.
+        stage.ages.clear();
+        near(drawn(&stage, 2), &[0.119, 0.119]);
     }
 
     #[test]

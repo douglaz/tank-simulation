@@ -10,21 +10,20 @@ import { Swap } from './swap.js';
 const { sin, cos, abs, min, max, hypot } = Math;
 
 const MOST = 72; // 60 living, 6 dead and a few on their way out
-// How young each stage looks. Adults are as long as their species says; the young, as a share of a grown female.
+// How young each stage looks. Adults are as long as their species says. The young have a share of a grown male's
+// length, by the body of their brood, and females grow on from there.
 const STAGES = {
   female: { young: 0 },
   male: { young: 0 },
-  // Two thirds of a grown body, which is 0.87 of its length, halfway between the sexes.
-  subAdult: { share: [0.72, 0.84], young: 0.35 },
-  juvenile: { share: [0.2295, 0.4262], young: 0.85 },
-  unseen: { share: [0.6557, 0.918] }, // a dead one that nobody saw alive
+  subAdult: { young: 0.35 },
+  juvenile: { young: 0.85 },
 };
-// Body lengths of a stage, 1 = 10 cm.
-const sizes = (sp, stage) => {
-  const { female, [stage]: adult } = SPECIES[sp];
-  const grown = (female[0] + female[1]) / 20;
-  return adult ? adult.map((cm) => cm / 10) : STAGES[stage].share.map((share) => share * grown);
-};
+const YOUNG = ['subAdult', 'juvenile'];
+const UNSEEN = [0.6557, 0.918]; // a dead one that nobody saw alive, as shares of a grown female
+// Growth that is no reason to draw another animal: who is this much longer than its brood stays as it is.
+const SAME = 1.05;
+// Body lengths of the grown, 1 = 10 cm.
+const sizes = (sp, sex) => SPECIES[sp][sex].map((cm) => cm / 10);
 // Length of a grown female against that of a cherry shrimp.
 const statureOf = (sp) => {
   const [grown, cherry] = [sp, 'neo'].map((sp) => sizes(sp, 'female'));
@@ -154,6 +153,8 @@ export class Herd {
     const wanted = { female: females, male: adults - females, subAdult: sub_adults, juvenile: juveniles };
     const kept = { female: [], male: [], subAdult: [], juvenile: [] };
     for (const s of this.all) kept[s.stage].push(s);
+    // The longest grow up first.
+    for (const stage of YOUNG) kept[stage].sort((a, b) => b.share - a.share);
     // Young grow into the next stage before anyone leaves or arrives.
     for (const [from, to] of [
       ['subAdult', 'female'],
@@ -169,7 +170,8 @@ export class Herd {
         this.become(s, to);
         kept[to].push(s);
       }
-    for (const stage in wanted) {
+    YOUNG.forEach((stage, i) => (kept[stage] = this.raise(stage, kept[stage], scene.young[i], still)));
+    for (const stage of ['female', 'male']) {
       for (const s of kept[stage].splice(wanted[stage])) this.graves.push(s);
       while (kept[stage].length < wanted[stage]) kept[stage].push(this.arrive(stage, still));
     }
@@ -189,6 +191,20 @@ export class Herd {
     if (still) this.regrown();
   }
 
+  // Give each length to the longest animal that has not outgrown it, so that everyone grows and nobody shrinks.
+  raise(stage, animals, lengths, still) {
+    const raised = lengths.map((share) => {
+      const at = animals.findIndex((s) => s.share <= share * SAME);
+      if (at < 0) return this.arrive(stage, still, share);
+      const [s] = animals.splice(at, 1);
+      s.share = max(s.share, share);
+      this.grow(s);
+      return s;
+    });
+    this.graves.push(...animals);
+    return raised;
+  }
+
   become(s, stage) {
     s.stage = stage;
     s.berried = false; // `sync` gives the eggs to those who carry them now
@@ -197,12 +213,13 @@ export class Herd {
   }
 
   grow(s) {
-    s.fullSize = mix(...sizes(this.variety.sp, s.stage), s.luck);
+    const sex = s.stage === 'female' ? 'female' : 'male';
+    s.fullSize = mix(...sizes(this.variety.sp, sex), s.luck) * (s.young ? s.share : 1);
   }
 
-  arrive(stage, still) {
+  arrive(stage, still, share = 1) {
     const { r } = this;
-    const s = { luck: r(), seed: r(), ph: r() * 50, ripe: r() < 0.5, opacity: 1, pale: 0, pos: new V3(), berried: false };
+    const s = { share, luck: r(), seed: r(), ph: r() * 50, ripe: r() < 0.5, opacity: 1, pale: 0, pos: new V3(), berried: false };
     this.become(s, stage);
     s.size = s.fullSize;
     const spot = this.findSpot(s);
@@ -235,7 +252,8 @@ export class Herd {
   lay(from) {
     const { r } = this;
     const luck = from?.luck ?? r();
-    const size = from?.size ?? mix(...sizes(this.variety.sp, 'unseen'), luck);
+    const [least, most] = sizes(this.variety.sp, 'female');
+    const size = from?.size ?? (mix(...UNSEEN, luck) * (least + most)) / 2;
     const s = { size, luck, pos: new V3(), pale: 1, ph: r() * 50, seed: r(), young: from?.young ?? 0 };
     s.stage = from?.stage ?? 'male';
     const dir = heading(r() * TAU);

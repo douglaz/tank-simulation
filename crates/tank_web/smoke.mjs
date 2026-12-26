@@ -716,6 +716,24 @@ const journeys = {
     assert.deepEqual(mirrored, [true, true], 'mirrored in the whole tank, not below it');
   },
 
+  // The young are as long as their brood has grown, and nobody jumps on the day it becomes a sub-adult.
+  async young(open) {
+    const page = await open({ size: '900x600' });
+    await page.drawn();
+    const [born, grown, older, crowd] = await page.run(`const { herd } = T.tank;
+      const lengths = ([sub_adults, juveniles]) => {
+        const shrimp = { adults: 0, females: 0, berried: 0, sub_adults: sub_adults.length, juveniles: juveniles.length };
+        herd.sync({ ...T.view.scene, shrimp, young: [sub_adults, juveniles], dead: [] }, true);
+        return herd.all.map((s) => [s.seed, s.size]).sort((a, b) => b[1] - a[1]);
+      };
+      herd.clear();
+      return [[[], [0.2, 0.12]], [[], [0.874, 0.12]], [[0.874], [0.12]], [[0.874], [0.3, 0.12, 0.12]]].map(lengths);`);
+    assert(Math.abs(grown[0][1] / born[0][1] - 0.874 / 0.2) < 1e-6, 'it is drawn as long as it has grown');
+    assert.equal(grown[0][0], born[0][0], 'the same one has grown');
+    assert.deepEqual(older, grown, 'nobody changes on the day it becomes a sub-adult');
+    assert(crowd[1][1] > 2 * crowd[2][1], 'the largest brood is the longest');
+  },
+
   // Shrimp walk on whatever holds them, the glass included, and swim now and then, without a jump or a hop.
   async moves(open) {
     const page = await open({ size: '900x600' });
@@ -739,7 +757,8 @@ const journeys = {
       herd.r = rng(5);
       herd.moves.calm = 30;
       const shrimp = { adults: 40, females: 20, sub_adults: 5, juveniles: 15, berried: 5 };
-      herd.sync({ ...T.view.scene, shrimp, dead: [], food }, true);
+      const young = [Array(5).fill(0.9), Array(15).fill(0.4)];
+      herd.sync({ ...T.view.scene, shrimp, young, dead: [], food }, true);
       const seen = { speed: 0, jolt: 0, turn: 0, dart: 0, deep: 0, off: 0, swims: 0, glass: 0, front: 0, wood: 0, onWood: 0, lit: 0, offers: 0, offered: 0, bark: 0, sway: 0, up: 0, down: 0, walk: 0, squeezed: 0, landed: 0 };
       const most = (what, value) => (seen[what] = Math.max(seen[what], value));
       const before = ({ mode, what, n }) => mode !== 'swim' && what === GLASS && n.z < -0.75;
@@ -787,7 +806,7 @@ const journeys = {
       moves.launch(s, goal);
       for (let i = 0; i < 30; i++) herd.move(1 / 60, []);
       const at = s.pos.clone(), size = (s.size *= 0.9);
-      T.tank.show({ ...T.view.scene, shrimp, dead: [], food }, { key: T.tank.key, alive: false, steady: false });
+      T.tank.show({ ...T.view.scene, shrimp, young, dead: [], food }, { key: T.tank.key, alive: false, steady: false });
       seen.held = herd.all.includes(s) && s.mode === 'swim' && s.pos.distanceTo(at) === 0 && s.size === size;
       moves.leg = (o, ...rest) => o !== s && leg.call(moves, o, ...rest);
       moves.room = (o, ...rest) => o !== s && room.call(moves, o, ...rest);
@@ -923,7 +942,7 @@ const journeys = {
       await page.run(`const { tank } = T, { show } = tank;
         tank.show = ({ algae: [front, ...others], patches: [parts, ...more], ...scene }, how) => show.call(tank, { ...scene,
           algae: [0.6, ...others], patches: [parts.map((p) => ({ ...p, algae: (p.algae * 0.6) / front })), ...more],
-          shrimp: { ...scene.shrimp, females: 0, adults: 0, sub_adults: 0, juveniles: 0 } }, how);
+          shrimp: { ...scene.shrimp, females: 0, adults: 0, sub_adults: 0, juveniles: 0 }, young: [[], []] }, how);
         tank.show(tank.state, { key: tank.key, alive: false }); tank.frame(0);`);
       const middle = await page.get(`(() => { const { left, right, top, bottom } = $('#tank').getBoundingClientRect();
         return { x: (left + right) / 2, y: (top + bottom) / 2 - 40, wide: Math.min(right - left, 900) }; })()`);
