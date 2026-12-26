@@ -67,6 +67,8 @@ pub struct Diet {
     counts: [u32; 3],
     /// Full appetite of each stage.
     appetite: [f64; 3],
+    /// What each stage gets of it.
+    eaten: [f64; 3],
     /// The part of it that is upkeep.
     upkeep: f64,
     /// What each stage keeps of its food.
@@ -367,6 +369,18 @@ impl AnimalState {
         self.diet_now(params, 0.0).full() * params.metabolic_scale()
     }
 
+    /// The share of its full appetite that each stage ate in the last days. Nobody goes hungry in an empty one.
+    pub(crate) fn satiation(&self, params: &ShrimpRuntimeParams) -> [f64; 3] {
+        let diet = self.diet_now(params, 0.0);
+        std::array::from_fn(|i| {
+            if diet.appetite[i] > 0.0 {
+                diet.eaten[i] / diet.appetite[i]
+            } else {
+                1.0
+            }
+        })
+    }
+
     /// Give the broods what their stages have kept since the last time.
     pub(crate) fn share_out(&mut self, params: &ShrimpRuntimeParams, share: f64) {
         self.sub_adult.fit_ages();
@@ -465,6 +479,7 @@ impl AnimalState {
         diet.fed = self.fed;
         for one in &diet.eaters {
             diet.appetite[one.stage] += one.count * one.full.total();
+            diet.eaten[one.stage] += one.count * one.eaten;
             diet.upkeep += one.count * one.full.upkeep;
             diet.kept[one.stage] += one.count * one.full.kept(share, one.eaten);
         }

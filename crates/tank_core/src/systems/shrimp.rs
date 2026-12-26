@@ -21,6 +21,9 @@ const GRAZING_RESIDUE_G_PER_M2: f64 = 0.4;
 /// Days over which a full or an empty gut tells in what the body keeps, so that food on every other day
 /// grows as much as half of it every day. A choice: the stores of a shrimp last it for some days.
 const DAYS_OF_HUNGER: f64 = 3.0;
+/// Condition below which shrimp die of it. Hunger alone does not lower it further, since a body that goes for
+/// upkeep has its own chance to die.
+const DEADLY_CONDITION: f64 = 0.5;
 const DEATH_DETRITUS_FRACTION_TOLERANCE: f64 = 1e-9;
 const DETERMINISTIC_CARRY_LIMIT: f64 = 1.0;
 const PARTIAL_HATCH_DIAGNOSTIC_THRESHOLD: f64 = 0.8;
@@ -400,10 +403,6 @@ fn shrimp_grazing_access_factor(state: &TankState) -> f64 {
     0.5 + (0.5 * state.avg_substrate_index(|layer| layer.grazing_surface_index))
 }
 
-fn shrimp_target_food_route_g(state: &TankState) -> f64 {
-    full_appetite_route_g(state) * shrimp_grazing_access_factor(state)
-}
-
 fn shrimp_periphyton_accessibility(substrate_surface_access: f64, kind: HabitatKind) -> f64 {
     match kind {
         HabitatKind::FrontGlass
@@ -459,12 +458,8 @@ fn graze_surfaces(state: &mut TankState, demand_g: f64, substrate_surface_access
     eaten_g
 }
 
-/// What the colony eats in a day at full appetite, on the routing basis of `daily_food_consumed_g`.
-fn full_appetite_route_g(state: &TankState) -> f64 {
-    food_route_g(state, state.animal.feeding_units(&state.shrimp_params))
-}
-
-/// The same as it was planned at the last midnight, before what they ate since made them larger.
+/// What the colony eats in a day at full appetite, on the routing basis of `daily_food_consumed_g`, as it was
+/// planned at the last midnight, before what they ate since made them larger.
 fn planned_route_g(state: &TankState) -> f64 {
     let units = state.animal.diet.full() * state.shrimp_params.metabolic_scale();
     food_route_g(state, units)
@@ -625,15 +620,11 @@ fn update_condition(state: &mut TankState) {
     let gh_d = chemistry.gh_d();
     let params = &state.shrimp_params;
 
-    // Compute population-level food factor using the same access-adjusted
-    // routing target as shrimp_feeding().
-    let target_food_g = shrimp_target_food_route_g(state);
-    let food_factor = if target_food_g > f64::EPSILON {
-        let satiation = (state.animal.daily_food_consumed_g / target_food_g).clamp(0.0, 1.0);
-        0.4 + (0.6 * satiation)
-    } else {
-        1.0
-    };
+    // Each stage by its own food, against what it can reach of its appetite.
+    let within_reach = shrimp_grazing_access_factor(state);
+    let food_factors = state.animal.satiation(params).map(|share| {
+        DEADLY_CONDITION + (1.0 - DEADLY_CONDITION) * (share / within_reach).clamp(0.0, 1.0)
+    });
     let do_factor = (do_mg_l / params.condition_do_reference_mg_l.max(0.01)).clamp(0.0, 1.0);
     let nh3_factor = (1.0 - nh3_mg_l * params.condition_nh3_sensitivity).clamp(0.0, 1.0);
     let nitrite_diagnostics = compute_nitrite_stress_diagnostics(
@@ -657,8 +648,7 @@ fn update_condition(state: &mut TankState) {
         + state.animal.hourly_osmotic_stress_accum
         + state.animal.daily_water_mismatch;
 
-    let target = (combine_stressors(&[
-        food_factor,
+    let water_factor = combine_stressors(&[
         do_factor,
         nh3_factor,
         nitrite_factor,
@@ -666,8 +656,8 @@ fn update_condition(state: &mut TankState) {
         gh_factor,
         instability_factor,
         1.0 - state.animal.daily_water_mismatch,
-    ]) - stress_penalty * params.condition_hourly_stress_penalty_weight)
-        .clamp(0.0, 1.0);
+    ]);
+    let penalty = stress_penalty * params.condition_hourly_stress_penalty_weight;
 
     // A body lasts as long as its mass against its metabolic rate, so a large
     // species wastes, recovers and dies of hunger more slowly than a small one.
@@ -675,17 +665,19 @@ fn update_condition(state: &mut TankState) {
         * params.metabolic_scale_per_gram())
     .min(1.0);
 
-    // Apply to each stage's condition independently.
-    state.animal.adult.condition_index += smoothing * (target - state.animal.adult.condition_index);
-    state.animal.adult.condition_index = state.animal.adult.condition_index.clamp(0.0, 1.0);
-
-    state.animal.sub_adult.condition_index +=
-        smoothing * (target - state.animal.sub_adult.condition_index);
-    state.animal.sub_adult.condition_index = state.animal.sub_adult.condition_index.clamp(0.0, 1.0);
-
-    state.animal.juvenile.condition_index +=
-        smoothing * (target - state.animal.juvenile.condition_index);
-    state.animal.juvenile.condition_index = state.animal.juvenile.condition_index.clamp(0.0, 1.0);
+    let animal = &mut state.animal;
+    for (stage, food_factor) in [
+        &mut animal.adult,
+        &mut animal.sub_adult,
+        &mut animal.juvenile,
+    ]
+    .into_iter()
+    .zip(food_factors)
+    {
+        let target = (food_factor.min(water_factor) - penalty).clamp(0.0, 1.0);
+        let condition = &mut stage.condition_index;
+        *condition = (*condition + smoothing * (target - *condition)).clamp(0.0, 1.0);
+    }
 }
 
 fn update_molt_stress(state: &mut TankState) {
@@ -1534,7 +1526,6 @@ fn compute_mortality_probabilities(state: &TankState) -> MortalityProbabilities 
         * state.shrimp_params.base_mortality_factor;
     let stress_scale = state.process_params.shrimp_stress_mortality_scale;
 
-    let pop_condition = state.animal.population_condition_index();
     let stress_total = state.animal.hourly_nh3_stress_accum
         + state.animal.hourly_nitrite_stress_accum
         + state.animal.hourly_low_do_stress_accum
@@ -1542,21 +1533,23 @@ fn compute_mortality_probabilities(state: &TankState) -> MortalityProbabilities 
         + state.animal.hourly_cold_stress_accum
         + state.animal.hourly_osmotic_stress_accum
         + (state.animal.molt_stress_index - state.shrimp_params.molt_stress_mortality_threshold)
-            .max(0.0)
-        + (0.5 - pop_condition).max(0.0) * state.shrimp_params.metabolic_scale_per_gram();
-
-    let adult = (base_rate + stress_total * stress_scale).clamp(0.0, 0.5);
-    let sub_adult = (base_rate
-        + stress_total * stress_scale * state.shrimp_params.sub_adult_sensitivity)
-        .clamp(0.0, 0.5);
-    let juvenile = (base_rate
-        + stress_total * stress_scale * state.shrimp_params.juvenile_sensitivity)
-        .clamp(0.0, 0.5);
+            .max(0.0);
+    let probability = |stage: &StageCohort, sensitivity: f64| {
+        let wasted = (DEADLY_CONDITION - stage.condition_index).max(0.0)
+            * state.shrimp_params.metabolic_scale_per_gram();
+        (base_rate + (stress_total + wasted) * stress_scale * sensitivity).clamp(0.0, 0.5)
+    };
 
     MortalityProbabilities {
-        adult,
-        sub_adult,
-        juvenile,
+        adult: probability(&state.animal.adult, 1.0),
+        sub_adult: probability(
+            &state.animal.sub_adult,
+            state.shrimp_params.sub_adult_sensitivity,
+        ),
+        juvenile: probability(
+            &state.animal.juvenile,
+            state.shrimp_params.juvenile_sensitivity,
+        ),
     }
 }
 
@@ -2293,12 +2286,12 @@ fn molt_condition_breakdown(
 mod tests {
     use super::{
         compute_effective_nitrite_hazard, compute_mortality_probabilities, compute_nh3_mg_n_per_l,
-        digest_shrimp, refresh_carbonate_state, shrimp_feeding, shrimp_target_food_route_g,
-        step_daily_shrimp, step_hourly_shrimp_stress, temp_condition_factor, update_condition,
-        update_molt_stress,
+        digest_shrimp, food_route_g, refresh_carbonate_state, shrimp_feeding,
+        shrimp_grazing_access_factor, step_daily_shrimp, step_hourly_shrimp_stress,
+        temp_condition_factor, update_condition, update_molt_stress,
     };
     use super::{graze_surfaces, GRAZING_HALF_SATURATION_G_PER_M2, GRAZING_RESIDUE_G_PER_M2};
-    use super::{EventCause, EventKind, EventSeverity};
+    use super::{EventCause, EventKind, EventSeverity, DEADLY_CONDITION};
     use crate::types::{find_habitat, HabitatKind};
     use crate::{algae_detrital_mass_g, SimSeed, TankState, WaterState};
 
@@ -2614,7 +2607,8 @@ mod tests {
             layer.grazing_surface_index = 1.0;
         }
 
-        let max_daily_intake_route_g = shrimp_target_food_route_g(&state);
+        let max_daily_intake_route_g =
+            food_route_g(&state, state.animal.feeding_units(&state.shrimp_params));
 
         shrimp_feeding(&mut state);
 
@@ -2668,12 +2662,9 @@ mod tests {
         refresh_carbonate_state(&mut full_access);
         full_access.reseed_stability_tracker();
 
-        low_access.animal.daily_food_consumed_g = shrimp_target_food_route_g(&low_access);
-        full_access.animal.daily_food_consumed_g = shrimp_target_food_route_g(&full_access);
-        assert!(
-            full_access.animal.daily_food_consumed_g > low_access.animal.daily_food_consumed_g,
-            "test setup expects the accessible ration to differ by grazing access"
-        );
+        low_access.animal.fed.found = shrimp_grazing_access_factor(&low_access);
+        full_access.animal.fed.found = shrimp_grazing_access_factor(&full_access);
+        assert!(full_access.animal.fed.found > low_access.animal.fed.found);
 
         update_condition(&mut low_access);
         update_condition(&mut full_access);
@@ -2686,6 +2677,35 @@ mod tests {
     }
 
     #[test]
+    fn each_stage_is_in_the_condition_of_its_own_food_and_hunger_is_counted_once() {
+        let mut state = TankState::new(SimSeed(10_005));
+        state.animal.adult.count = 5;
+        state.animal.juvenile.count = 200;
+        state.process_params.shrimp_condition_smoothing = 1.0;
+        let mut fed = state.clone();
+        update_condition(&mut fed);
+        // Enough for the adults and not a crumb for the young.
+        state.animal.fed.given = 5.0 / state.animal.feeding_units(&state.shrimp_params);
+        state.animal.fed.found = 0.0;
+        update_condition(&mut state);
+        let [hungry, fed] = [state, fed].map(|state| {
+            let deaths = compute_mortality_probabilities(&state);
+            let of = |stage: &crate::StageCohort| stage.condition_index;
+            (
+                of(&state.animal.adult),
+                of(&state.animal.juvenile),
+                deaths.juvenile,
+            )
+        });
+        assert_eq!(hungry.0, fed.0);
+        assert!(
+            hungry.1 == DEADLY_CONDITION && fed.1 > hungry.1,
+            "{hungry:?} {fed:?}"
+        );
+        assert_eq!(hungry.2, fed.2);
+    }
+
+    #[test]
     fn test_condition_environment_reference_and_sensitivities_are_named_parameters() {
         let mut do_strict = carbonate_condition_test_state();
         do_strict.animal.sub_adult.count = 0;
@@ -2695,7 +2715,6 @@ mod tests {
         do_strict.water.dissolved_oxygen_mg_total = 4.0 * do_strict.water_volume_l();
         do_strict.water.ammonia_total_mg_n_total = 0.0;
         do_strict.water.nitrite_mg_n_total = 0.0;
-        do_strict.animal.daily_food_consumed_g = shrimp_target_food_route_g(&do_strict);
         do_strict.shrimp_params.condition_do_reference_mg_l = 8.0;
 
         let mut do_relaxed = do_strict.clone();
@@ -2717,7 +2736,6 @@ mod tests {
         nh3_strict.water.dissolved_oxygen_mg_total = 8.0 * nh3_strict.water_volume_l();
         nh3_strict.water.ammonia_total_mg_n_total = 2.0 * nh3_strict.water_volume_l();
         nh3_strict.water.nitrite_mg_n_total = 0.0;
-        nh3_strict.animal.daily_food_consumed_g = shrimp_target_food_route_g(&nh3_strict);
         nh3_strict.shrimp_params.condition_nh3_sensitivity = 6.0;
 
         let mut nh3_relaxed = nh3_strict.clone();
@@ -2740,7 +2758,6 @@ mod tests {
         nitrite_strict.water.ammonia_total_mg_n_total = 0.0;
         nitrite_strict.water.nitrite_mg_n_total = 1.0 * nitrite_strict.water_volume_l();
         nitrite_strict.water.chloride_mg_total = 0.0;
-        nitrite_strict.animal.daily_food_consumed_g = shrimp_target_food_route_g(&nitrite_strict);
         nitrite_strict.shrimp_params.condition_nitrite_sensitivity = 1.0;
 
         let mut nitrite_relaxed = nitrite_strict.clone();
@@ -2766,7 +2783,6 @@ mod tests {
         low_weight.water.dissolved_oxygen_mg_total = 8.0 * low_weight.water_volume_l();
         low_weight.water.ammonia_total_mg_n_total = 0.0;
         low_weight.water.nitrite_mg_n_total = 0.0;
-        low_weight.animal.daily_food_consumed_g = shrimp_target_food_route_g(&low_weight);
         low_weight.animal.hourly_nh3_stress_accum = 0.2;
         low_weight.animal.hourly_nitrite_stress_accum = 0.1;
         low_weight.animal.hourly_low_do_stress_accum = 0.15;
