@@ -18,6 +18,13 @@ const ADULT_KEPT: f64 = 0.2;
 /// Wieser (1994), doi:10.1111/j.1469-185X.1994.tb01484.x: a partial efficiency of 0.75 in animals as a
 /// whole.
 const GROWTH_EFFICIENCY: f64 = 0.75;
+/// Share of what a grown shrimp of its size eats that only keeps it at its weight. Growth and eggs come
+/// from what it finds beyond.
+///
+/// A choice, range 0.2 to 0.5. With it a hatchling without food lasts ten days on average. Half of the
+/// young *Neocaridina davidi* were past saving after 16 days without food from hatching, and after 9 from
+/// their third stage on (Pantaleão et al. 2015, J. Crustacean Biology 35, 676).
+const WEIGHT_KEEPING: f64 = 0.3;
 /// Days of a stage that feed no growth. Its first meal comes a day after it begins, and what is eaten on
 /// the last day is digested on the next.
 const DAYS_WITHOUT_GROWTH: f64 = 2.0;
@@ -108,10 +115,12 @@ impl Appetite {
         self.upkeep + self.growth
     }
 
-    /// What is kept of the food `eaten` if upkeep keeps `share` of its own.
+    /// What is kept of the food `eaten` if upkeep keeps `share` of its own. It rises evenly from none at the food that
+    /// keeps the weight.
     fn kept(self, share: f64, eaten: f64) -> f64 {
         let full = self.upkeep * share + self.growth * GROWTH_EFFICIENCY;
-        full * (eaten / self.total()).min(1.0)
+        let first = self.upkeep * WEIGHT_KEEPING;
+        full * ((eaten - first) / (self.total() - first)).clamp(0.0, 1.0)
     }
 }
 
