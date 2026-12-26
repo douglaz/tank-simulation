@@ -129,6 +129,14 @@ impl Session {
         }
     }
 
+    /// The tank for care by hand.
+    fn running(&mut self, side: usize) -> Result<&mut Tank, String> {
+        match self {
+            Self::Tank(tank) => Ok(tank),
+            Self::Compare(comparison) => comparison.side_mut(side).running(),
+        }
+    }
+
     fn check_side(&self, side: usize) -> Result<(), String> {
         if side <= usize::from(matches!(self, Self::Compare(_))) {
             Ok(())
@@ -285,18 +293,22 @@ impl CareForm {
     }
 
     fn build(&self) -> Result<PlayerAction, String> {
-        let pane = *GlassPane::ALL.get(self.pane).ok_or("No such pane.")?;
         self.kind()?.build(
             &self.value,
             &self.source,
             self.enabled,
-            (pane, named(self.part)?),
+            (pane_at(self.pane)?, part_at(self.part)?),
         )
     }
 }
 
+fn pane_at(index: usize) -> Result<GlassPane, String> {
+    let pane = GlassPane::ALL.get(index).copied();
+    pane.ok_or_else(|| "No such pane.".into())
+}
+
 /// The part of a pane at `index` of [`GlassPart::NAMED`].
-fn named(index: usize) -> Result<GlassPart, String> {
+fn part_at(index: usize) -> Result<GlassPart, String> {
     let part = GlassPart::NAMED.get(index).copied();
     part.ok_or_else(|| "No such part of a pane.".into())
 }
@@ -547,26 +559,18 @@ impl App {
                 again,
             } => {
                 session.check_side(side)?;
-                let pane = *GlassPane::ALL.get(pane).ok_or("No such pane.")?;
+                let pane = pane_at(pane)?;
                 let hour = session.tank(side).hour();
-                let result = match session {
-                    Session::Tank(tank) => tank.rub(pane, cells, again),
-                    Session::Compare(comparison) => {
-                        comparison.side_mut(side).rub(pane, cells, again)
-                    }
-                };
+                let tank = session.running(side);
+                let result = tank.and_then(|tank| tank.rub(pane, cells, again));
                 let result = result.map(|()| (QuickResult::Queued, format!("Rubbing {pane}")));
                 self.notice = Some(Notice { side, result, hour });
             }
             Command::Unrub { side, pane } => {
                 session.check_side(side)?;
-                let pane = *GlassPane::ALL.get(pane).ok_or("No such pane.")?;
+                let pane = pane_at(pane)?;
                 let hour = session.tank(side).hour();
-                let taken = match session {
-                    Session::Tank(tank) => tank.take_back(QuickAction::Rub(pane)),
-                    Session::Compare(comparison) => comparison.side_mut(side).unrub(pane),
-                }?;
-                if taken {
+                if session.running(side)?.take_back(QuickAction::Rub(pane))? {
                     let result = Ok((QuickResult::TakenBack, format!("Rubbing {pane}")));
                     self.notice = Some(Notice { side, result, hour });
                 }
@@ -574,7 +578,7 @@ impl App {
             Command::Quick { side, index, part } => {
                 session.check_side(side)?;
                 let quick = QuickAction::ALL.get(index).ok_or("No such care action.")?;
-                let quick = quick.with_part(named(part)?);
+                let quick = quick.with_part(part_at(part)?);
                 let tank = session.tank(side);
                 // The other side may have offered different water.
                 let source = preferred_source(Some(&self.source[side]), tank.sources()).to_owned();
@@ -941,7 +945,7 @@ impl App {
         };
         let switches: Vec<Option<f64>> = (0..tanks.len()).map(next_switch).collect();
         let stopped = stopped(side);
-        let part = named(showing.part).unwrap_or_default();
+        let part = part_at(showing.part).unwrap_or_default();
         let notice = self.notice.as_ref().filter(|notice| notice.side == side);
         let queued = if stopped {
             Vec::new()

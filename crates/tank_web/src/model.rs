@@ -85,6 +85,20 @@ pub struct Tank {
     setup_water: Option<String>,
 }
 
+/// `before` with `care` queued after its own.
+fn with_queue(
+    before: &Engine,
+    care: impl IntoIterator<Item = PlayerAction>,
+) -> Result<Engine, String> {
+    let mut engine = before.clone();
+    for action in care {
+        engine
+            .apply_action(action)
+            .map_err(|error| error.to_string())?;
+    }
+    Ok(engine)
+}
+
 impl Tank {
     pub fn start(scenario: &str, seed: SimSeed, options: StartupOverrides) -> Result<Self, String> {
         let setup_water = options.source_water_profile_id.clone();
@@ -235,13 +249,7 @@ impl Tank {
             *part = GlassPart::Cells(part.cells().or(&cells));
         }
         let before = &self.toggles.as_ref().expect("a rubbing waits").before;
-        let mut engine = before.clone();
-        for action in care.drain(before.queued_actions().len()..) {
-            engine
-                .apply_action(action)
-                .map_err(|error| error.to_string())?;
-        }
-        self.engine = engine;
+        self.engine = with_queue(before, care.drain(before.queued_actions().len()..))?;
         Ok(())
     }
 
@@ -261,16 +269,10 @@ impl Tank {
             return Ok(false);
         };
         let taken = toggles.queued[index].1.clone();
-        let mut engine = toggles.before.clone();
-        let kept = engine.queued_actions().len();
-        for (place, action) in self.engine.queued_actions().into_iter().enumerate() {
-            if place >= kept && !taken.contains(&place) {
-                engine
-                    .apply_action(action)
-                    .map_err(|error| error.to_string())?;
-            }
-        }
-        self.engine = engine;
+        let kept = toggles.before.queued_actions().len();
+        let care = self.engine.queued_actions().into_iter().enumerate();
+        let care = care.filter(|(place, _)| *place >= kept && !taken.contains(place));
+        self.engine = with_queue(&toggles.before, care.map(|(_, action)| action))?;
         toggles.queued.remove(index);
         for (_, places) in &mut toggles.queued[index..] {
             *places = places.start - taken.len()..places.end - taken.len();
