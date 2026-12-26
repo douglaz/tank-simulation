@@ -684,7 +684,8 @@ const journeys = {
       // Without a root of its own the leaf would sway out of the picture.
       shared.uFlow.value = 0;
       const [wood, leaf] = [trunk.plain, tank.leafMaterials.crypt].map(left);
-      // A twig comes in front: the view stays for a moment, and then goes round it.
+      // A twig comes in front of a shrimp that stands still: the view stays for a moment, and then goes round it.
+      tank.herd.move = () => {};
       const { way } = eye, stayed = [];
       let first;
       ground.crossed = (p, from) => Number(from.clone().sub(p).angleTo((first ??= from.clone().sub(p))) < 0.3);
@@ -692,6 +693,7 @@ const journeys = {
         run(frames);
         stayed.push(eye.way === way);
       }
+      delete tank.herd.move;
       // The water's surface is drawn from below only while the picture shows it.
       const { water } = tank, { refresh } = water, mirrored = [];
       let times;
