@@ -2,7 +2,7 @@ use ratatui::{
     prelude::*,
     widgets::{Block, Borders, List, ListItem, Paragraph},
 };
-use tank_core::{GlassPane, PlayerAction};
+use tank_core::{GlassPane, GlassPart, PlayerAction};
 
 use crate::TuiApp;
 
@@ -63,7 +63,8 @@ impl ActionKind {
 
     fn field_count(self) -> usize {
         match self {
-            Self::WaterChangePercent | Self::CleanGlass | Self::ChangeAeration => 2,
+            Self::CleanGlass => 3,
+            Self::WaterChangePercent | Self::ChangeAeration => 2,
             _ => 1,
         }
     }
@@ -83,6 +84,7 @@ pub struct ActionFormState {
     clean_filter_intensity: String,
     glass_fraction: String,
     glass_pane_index: usize,
+    glass_part_index: usize,
     add_shrimp_count: String,
     remove_shrimp_count: String,
     photoperiod_hours: String,
@@ -126,6 +128,7 @@ impl ActionFormState {
             clean_filter_intensity: "0.50".to_string(),
             glass_fraction: "1.0".to_string(),
             glass_pane_index: 0,
+            glass_part_index: 0,
             add_shrimp_count: "5".to_string(),
             remove_shrimp_count: "2".to_string(),
             photoperiod_hours: "8.0".to_string(),
@@ -217,6 +220,11 @@ impl ActionFormState {
                     value: GlassPane::ALL[self.glass_pane_index].to_string(),
                     hint: "[ / ] cycle pane",
                 },
+                ActionFieldView {
+                    label: "part".to_string(),
+                    value: GlassPart::NAMED[self.glass_part_index].to_string(),
+                    hint: "[ / ] cycle part of the pane",
+                },
             ],
             ActionKind::AddShrimp => vec![ActionFieldView {
                 label: "count".to_string(),
@@ -296,6 +304,9 @@ impl ActionFormState {
         }
 
         let (index, count) = match self.selected_action() {
+            ActionKind::CleanGlass if self.selected_field == 2 => {
+                (&mut self.glass_part_index, GlassPart::NAMED.len())
+            }
             ActionKind::CleanGlass => (&mut self.glass_pane_index, GlassPane::ALL.len()),
             _ => (
                 &mut self.water_change_source_index,
@@ -384,6 +395,7 @@ impl ActionFormState {
             ActionKind::CleanGlass => PlayerAction::CleanGlass {
                 pane: GlassPane::ALL[self.glass_pane_index],
                 fraction: parse_f64("fraction", &self.glass_fraction)?,
+                part: GlassPart::NAMED[self.glass_part_index],
             },
             ActionKind::AddShrimp => PlayerAction::AddShrimp {
                 count: parse_u32("count", &self.add_shrimp_count)?,
@@ -416,7 +428,9 @@ impl ActionFormState {
 
     fn current_field_kind(&self) -> FieldKind {
         match (self.selected_action(), self.selected_field) {
-            (ActionKind::WaterChangePercent | ActionKind::CleanGlass, 1) => FieldKind::Choice,
+            (ActionKind::WaterChangePercent, 1) | (ActionKind::CleanGlass, 1 | 2) => {
+                FieldKind::Choice
+            }
             (ActionKind::ChangeAeration, 0) => FieldKind::Toggle,
             (ActionKind::AddShrimp, 0) | (ActionKind::RemoveShrimp, 0) => {
                 FieldKind::Numeric { integer_only: true }
@@ -569,17 +583,20 @@ mod tests {
     }
 
     #[test]
-    fn builds_a_wipe_of_the_chosen_pane() {
+    fn builds_a_wipe_of_the_chosen_part_of_a_pane() {
         let mut form = ActionFormState::default();
         select_action(&mut form, ActionKind::CleanGlass);
         form.select_next_field();
         form.cycle_choice(false);
         form.cycle_choice(false);
+        form.select_next_field();
+        form.cycle_choice(true);
         assert_eq!(
             form.submit(),
             Ok(PlayerAction::CleanGlass {
                 pane: GlassPane::Right,
-                fraction: 1.0
+                fraction: 1.0,
+                part: GlassPart::Middle,
             })
         );
     }

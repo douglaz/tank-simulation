@@ -7,7 +7,7 @@ use std::mem::discriminant;
 
 use serde::Deserialize;
 use serde_json::{json, Value};
-use tank_core::{GlassPane, PlayerAction};
+use tank_core::{GlassCells, GlassPane, GlassPart, PlayerAction};
 
 use crate::{
     action::ActionKind,
@@ -273,6 +273,9 @@ pub struct CareForm {
     /// Which of [`GlassPane::ALL`].
     #[serde(default)]
     pane: usize,
+    /// Which of [`GlassPart::NAMED`].
+    #[serde(default)]
+    part: usize,
 }
 
 impl CareForm {
@@ -283,9 +286,19 @@ impl CareForm {
 
     fn build(&self) -> Result<PlayerAction, String> {
         let pane = *GlassPane::ALL.get(self.pane).ok_or("No such pane.")?;
-        self.kind()?
-            .build(&self.value, &self.source, self.enabled, pane)
+        self.kind()?.build(
+            &self.value,
+            &self.source,
+            self.enabled,
+            (pane, named(self.part)?),
+        )
     }
+}
+
+/// The part of a pane at `index` of [`GlassPart::NAMED`].
+fn named(index: usize) -> Result<GlassPart, String> {
+    let part = GlassPart::NAMED.get(index).copied();
+    part.ok_or_else(|| "No such part of a pane.".into())
 }
 
 /// Everything the page can ask for.
@@ -329,6 +342,22 @@ pub enum Command {
     Quick {
         side: usize,
         index: usize,
+        /// Which of [`GlassPart::NAMED`] a tap on a pane cleans.
+        #[serde(default)]
+        part: usize,
+    },
+    /// Wipe the cells that the pointer passed on one of [`GlassPane::ALL`].
+    Rub {
+        side: usize,
+        pane: usize,
+        cells: GlassCells,
+        /// Whether they go on with the rubbing before, which stays one care action.
+        again: bool,
+    },
+    /// Take the last rubbing of a pane back, if the hour has not run it.
+    Unrub {
+        side: usize,
+        pane: usize,
     },
     Care {
         side: usize,
@@ -365,6 +394,8 @@ pub enum Command {
 pub struct Showing {
     panel: String,
     side: usize,
+    /// Which of [`GlassPart::NAMED`] the pane buttons clean.
+    part: usize,
     chart: String,
     /// Most events to list.
     events: usize,
@@ -509,9 +540,41 @@ impl App {
                 }
                 self.source[side] = id;
             }
-            Command::Quick { side, index } => {
+            Command::Rub {
+                side,
+                pane,
+                cells,
+                again,
+            } => {
                 session.check_side(side)?;
-                let quick = *QuickAction::ALL.get(index).ok_or("No such care action.")?;
+                let pane = *GlassPane::ALL.get(pane).ok_or("No such pane.")?;
+                let hour = session.tank(side).hour();
+                let result = match session {
+                    Session::Tank(tank) => tank.rub(pane, cells, again),
+                    Session::Compare(comparison) => {
+                        comparison.side_mut(side).rub(pane, cells, again)
+                    }
+                };
+                let result = result.map(|()| (QuickResult::Queued, format!("Rubbing {pane}")));
+                self.notice = Some(Notice { side, result, hour });
+            }
+            Command::Unrub { side, pane } => {
+                session.check_side(side)?;
+                let pane = *GlassPane::ALL.get(pane).ok_or("No such pane.")?;
+                let hour = session.tank(side).hour();
+                let taken = match session {
+                    Session::Tank(tank) => tank.take_back(QuickAction::Rub(pane)),
+                    Session::Compare(comparison) => comparison.side_mut(side).unrub(pane),
+                }?;
+                if taken {
+                    let result = Ok((QuickResult::TakenBack, format!("Rubbing {pane}")));
+                    self.notice = Some(Notice { side, result, hour });
+                }
+            }
+            Command::Quick { side, index, part } => {
+                session.check_side(side)?;
+                let quick = QuickAction::ALL.get(index).ok_or("No such care action.")?;
+                let quick = quick.with_part(named(part)?);
                 let tank = session.tank(side);
                 // The other side may have offered different water.
                 let source = preferred_source(Some(&self.source[side]), tank.sources()).to_owned();
@@ -819,6 +882,7 @@ impl App {
                 })
             }),
             "panes": GlassPane::ALL.map(|pane| format!("{pane:?}")),
+            "parts": GlassPart::NAMED.map(|part| plain(&part.to_string())),
             "charts": readings::CHARTS.map(|(id, title, ..)| json!({ "id": id, "title": title })),
             "nameChars": MAX_NAME_CHARS,
             "maxRules": MAX_RULES,
@@ -877,6 +941,7 @@ impl App {
         };
         let switches: Vec<Option<f64>> = (0..tanks.len()).map(next_switch).collect();
         let stopped = stopped(side);
+        let part = named(showing.part).unwrap_or_default();
         let notice = self.notice.as_ref().filter(|notice| notice.side == side);
         let queued = if stopped {
             Vec::new()
@@ -931,11 +996,12 @@ impl App {
             "synchronized": comparison.is_none_or(Comparison::synchronized),
             "scene": scenes[side],
             "describe": describe(&scenes[side], &expected(tank, &waiting[side])),
-            "quick": QuickAction::ALL.map(|quick| json!({
+            "rubbed": GlassPane::ALL.map(|pane| !stopped && tank.waits(QuickAction::Rub(pane))),
+            "quick": QuickAction::ALL.map(|quick| quick.with_part(part)).map(|quick| json!({
                 "label": quick.label(&shown),
                 "available": quick.available(&shown),
                 "on": match quick {
-                    QuickAction::Glass(_) => Some(!stopped && tank.waits(quick)),
+                    QuickAction::Glass(..) => Some(!stopped && tank.waits(quick)),
                     _ => quick.is_on(&shown),
                 },
             })),
@@ -982,10 +1048,12 @@ impl App {
                 .iter()
                 .map(|rule| {
                     let (kind, value) = ActionKind::split(&rule.action);
-                    let pane = match rule.action {
-                        PlayerAction::CleanGlass { pane, .. } => pane,
-                        _ => GlassPane::Front,
+                    let (pane, part) = match rule.action {
+                        PlayerAction::CleanGlass { pane, part, .. } => (pane, part),
+                        _ => (GlassPane::Front, GlassPart::Whole),
                     };
+                    // Only a file can hold a rule that rubs. Edited, it cleans a part with a name.
+                    let part = GlassPart::NAMED.iter().position(|named| *named == part);
                     let (source, enabled) = match &rule.action {
                         PlayerAction::WaterChangePercent {
                             source_profile_id, ..
@@ -1001,6 +1069,7 @@ impl App {
                             "source": source,
                             "enabled": enabled,
                             "pane": pane as usize,
+                            "part": part.unwrap_or(0),
                         },
                         "every": rule.every_days,
                         "at": rule.at_hour,
@@ -1072,6 +1141,75 @@ mod tests {
 
     fn speed(app: &mut App, rate: u32) {
         run(app, json!({ "do": "speed", "rate": rate }));
+    }
+
+    /// The column of cells at `column` of a pane.
+    fn column(column: u32) -> Vec<u32> {
+        vec![1 << column; tank_core::GLASS_ROWS]
+    }
+
+    #[test]
+    fn one_rubbing_is_one_action_until_the_hour_turns_and_can_be_taken_back() {
+        let mut app = started("nano_cycle");
+        run(&mut app, json!({ "do": "pause" }));
+        run(&mut app, json!({ "do": "compare" }));
+        let rub = |app: &mut App, at, again| {
+            let cells = column(at);
+            let stroke =
+                json!({ "do": "rub", "side": 1, "pane": 0, "cells": cells, "again": again });
+            run(app, stroke);
+        };
+        let shown = |app: &App| {
+            let view = app.view(&Showing {
+                side: 1,
+                ..Showing::default()
+            });
+            (view["queued"].clone(), view["scene"]["patches"][0].clone())
+        };
+        rub(&mut app, 3, false);
+        run(&mut app, json!({ "do": "quick", "side": 1, "index": 0 }));
+        rub(&mut app, 4, true);
+        let one = json!(["Clean glass 1 · front pane, 6% of it rubbed", "Feed 0.02 g"]);
+        let (queued, patches) = shown(&app);
+        assert_eq!(queued, one);
+        assert_eq!(patches[0]["cells"], json!(vec![0b11000; 20]));
+        assert!(patches[0]["algae"] == 0.0 && patches[1]["algae"].as_f64() > Some(0.05));
+        assert_eq!(view(&app, "")["scene"]["patches"][0], json!([]), "side A");
+        // Another rubbing in the same hour is another entry, and the one that goes first.
+        rub(&mut app, 9, false);
+        assert_eq!(shown(&app).0.as_array().unwrap().len(), 3);
+        run(&mut app, json!({ "do": "unrub", "side": 1, "pane": 0 }));
+        assert_eq!(shown(&app).0, one);
+        run(&mut app, json!({ "do": "step", "hours": 1 }));
+        tick(&mut app, 0.0);
+        let (queued, patches) = shown(&app);
+        assert_eq!(
+            (queued, patches[0]["cells"].clone()),
+            (json!([]), json!(vec![0b11000; 20]))
+        );
+        assert!(patches[0]["food"].as_f64() < Some(0.2), "{patches}");
+        rub(&mut app, 5, true);
+        assert_eq!(shown(&app).0.as_array().unwrap().len(), 1);
+        run(&mut app, json!({ "do": "unrub", "side": 1, "pane": 0 }));
+        assert_eq!(shown(&app).0, json!([]));
+        // The same with a part by name, which a screen reader hears.
+        run(
+            &mut app,
+            json!({ "do": "quick", "side": 1, "index": 5, "part": 2 }),
+        );
+        let shown = app.view(&Showing {
+            side: 1,
+            ..Showing::default()
+        });
+        assert_eq!(
+            shown["queued"],
+            json!(["Clean glass 1 · front pane, upper half"])
+        );
+        let told = shown["describe"].as_str().unwrap();
+        assert!(
+            told.contains("Of the front pane ") && told.contains("% clean"),
+            "{told}"
+        );
     }
 
     #[test]

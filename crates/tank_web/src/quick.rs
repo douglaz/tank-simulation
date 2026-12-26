@@ -1,6 +1,6 @@
 //! One-tap care for the Overview, and the light and air settings it toggles.
 
-use tank_core::{GlassPane, PlayerAction, TankState};
+use tank_core::{GlassPane, GlassPart, PlayerAction, TankState};
 
 pub(crate) const HOUR_S: f64 = 3_600.0;
 const DAY_S: f64 = 24.0 * HOUR_S;
@@ -167,8 +167,10 @@ pub enum QuickAction {
     Light,
     WaterChange,
     Air,
-    /// Scrape a pane clean.
-    Glass(GlassPane),
+    /// Scrape a pane, or a part of it, clean.
+    Glass(GlassPane, GlassPart),
+    /// Rub a pane clean where the pointer went.
+    Rub(GlassPane),
 }
 
 /// What a tap did.
@@ -186,16 +188,19 @@ impl QuickAction {
         Self::Light,
         Self::WaterChange,
         Self::Air,
-        Self::Glass(GlassPane::Front),
-        Self::Glass(GlassPane::Back),
-        Self::Glass(GlassPane::Left),
-        Self::Glass(GlassPane::Right),
-        Self::Glass(GlassPane::All),
+        Self::Glass(GlassPane::Front, GlassPart::Whole),
+        Self::Glass(GlassPane::Back, GlassPart::Whole),
+        Self::Glass(GlassPane::Left, GlassPart::Whole),
+        Self::Glass(GlassPane::Right, GlassPart::Whole),
+        Self::Glass(GlassPane::All, GlassPart::Whole),
     ];
 
     /// The button text; a toggle names what a tap does to `planned`.
-    pub fn label(self, planned: &Equipment) -> &'static str {
-        match self {
+    pub fn label(self, planned: &Equipment) -> String {
+        let text = match self {
+            Self::Glass(pane, GlassPart::Whole) => return format!("Clean {pane}"),
+            Self::Glass(pane, part) => return format!("Clean {part} of {pane}"),
+            Self::Rub(pane) => return format!("Rub {pane}"),
             Self::Feed => "Feed 0.02 g",
             Self::AddShrimp => "+5 shrimp",
             Self::Light if planned.light_on() => "Light off",
@@ -203,17 +208,21 @@ impl QuickAction {
             Self::WaterChange => "25% water change",
             Self::Air if planned.air_on() => "Air off",
             Self::Air => "Air on",
-            Self::Glass(GlassPane::Front) => "Clean front pane",
-            Self::Glass(GlassPane::Back) => "Clean back pane",
-            Self::Glass(GlassPane::Left) => "Clean left pane",
-            Self::Glass(GlassPane::Right) => "Clean right pane",
-            Self::Glass(GlassPane::All) => "Clean all panes",
+        };
+        text.into()
+    }
+
+    /// The same on `part` of the pane, if this cleans one.
+    pub fn with_part(self, part: GlassPart) -> Self {
+        match self {
+            Self::Glass(pane, _) => Self::Glass(pane, part),
+            other => other,
         }
     }
 
     /// Whether a second tap within the hour takes the first back.
     pub(crate) fn undoable(self) -> bool {
-        matches!(self, Self::Light | Self::Air | Self::Glass(_))
+        matches!(self, Self::Light | Self::Air | Self::Glass(..))
     }
 
     /// Whether what this toggles is on in `equipment`.
@@ -271,10 +280,13 @@ impl QuickAction {
                 enabled: !planned.air_on(),
                 intensity: planned.air.last_on,
             }],
-            Self::Glass(pane) => vec![PlayerAction::CleanGlass {
+            Self::Glass(pane, part) => vec![PlayerAction::CleanGlass {
                 pane,
                 fraction: 1.0,
+                part,
             }],
+            // Its strokes come with [`crate::model::Tank::rub`].
+            Self::Rub(_) => Vec::new(),
         }
     }
 }

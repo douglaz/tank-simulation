@@ -140,7 +140,7 @@ same at every speed.
 | **Light** | Off sets the photoperiod to 0 h. On restores the last photoperiod and intensity above zero, or 8 h and 0.70 when the tank has none to return to. |
 | **Water** | A 25% water change with the source water selected in the Care tab. |
 | **Air** | Off disables aeration. On restores the last intensity above zero, or 0.40. |
-| **Glass** | Opens the choice of a pane: Front, Back, Left, Right or All, each with how overgrown it is. A tap on one scrapes all algae and nearly all biofilm off it. **Done** or Escape brings the other buttons back. |
+| **Glass** | Opens the choice of a pane: Front, Back, Left, Right or All, each with how overgrown it is. A tap on one scrapes all algae and nearly all biofilm off it. The row above chooses the part: Whole, Middle, Upper half, Lower half, or Rub. **Done** or Escape brings the other buttons back. |
 
 What is scraped off settles as fine detritus, which a siphon removes, and stones and wood keep what grows on
 them. The Care tab cleans a pane by any fraction. How overgrown a pane is counts algae and biofilm together:
@@ -161,6 +161,18 @@ light, air and clean glass show at once from there too; trimming, the filter and
 show with the readings. The selected source water
 starts as the one picked at setup. A loaded save starts with `moderate`, or the
 first source in its catalog when it has no `moderate`.
+
+### Rub a part of the front pane
+
+**Rub** wipes the front pane where a finger or the mouse passes over it. The dock says that rubbing is on, and the view
+does not turn meanwhile; two fingers still zoom. The glass clears in the next picture, along the stroke, as wide as a
+scraper of 5 cm in the tank. **Undo** takes the rubbing back and **Done** or Escape ends it. All strokes until then, or
+until the hour turns, are one care action, "Clean glass 1 · front pane, 22% of it rubbed".
+
+The other three panes are cleaned whole or by a named part. The view turns by 35° at most, so the side panes are always
+seen nearly edge-on, and plants stand before the back pane. The named parts do the same from the keyboard and
+with a screen reader, on every pane, and the Care tab has them too. The description of the tank gives how much of a
+pane is clean and how much is green. [What grows back and where shrimp go](REALISM_M25.md).
 
 ## What the picture shows
 
@@ -427,7 +439,7 @@ hour, so not while one side is an hour behind mid-batch:
       "rules": [],
       "totals": { "peak_tan_mg_n_per_l": 0.11, "...": 0.0 },
       "stopped": null,
-      "save": { "schema_version": 23, "...": "a standard save" }
+      "save": { "schema_version": 24, "...": "a standard save" }
     },
     {
       "name": "B",

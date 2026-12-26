@@ -1,9 +1,9 @@
 use std::{collections::VecDeque, ops::Range};
 
 use tank_core::{
-    systems::light::hourly_light_fraction, Engine, EventKind, HabitatKind, PlayerAction, SaveFile,
-    SimError, SimEvent, SimSeed, SimulationEngine, TankSnapshot, TankState, WaterState,
-    MAX_SIMULATION_DAY,
+    systems::light::hourly_light_fraction, Engine, EventKind, GlassCells, GlassPane, GlassPart,
+    HabitatKind, PlayerAction, SaveFile, SimError, SimEvent, SimSeed, SimulationEngine,
+    TankSnapshot, TankState, WaterState, MAX_SIMULATION_DAY,
 };
 use tank_scenarios::{seeded_state_with_full_overrides, StartupOverrides};
 
@@ -51,7 +51,7 @@ impl CareCues {
     }
 }
 
-/// Light, Air and glass taps still in the queue, which a second tap takes back.
+/// Light, Air and glass taps still in the queue, which a second tap takes back, and rubbings.
 #[derive(Clone)]
 struct Toggles {
     /// The engine before the first of them, whose queue starts the current one.
@@ -184,22 +184,65 @@ impl Tank {
         if self.take_back(quick)? {
             return Ok(QuickResult::TakenBack);
         }
-        let before = quick.undoable().then(|| self.engine.clone());
-        let start = self.engine.queued_actions().len();
-        for action in quick.actions(planned, source) {
-            self.queue(action)?;
-        }
-        if let Some(before) = before {
-            let end = self.engine.queued_actions().len();
-            self.toggles
-                .get_or_insert_with(|| Toggles {
-                    before,
-                    queued: Vec::new(),
-                })
-                .queued
-                .push((quick, start..end));
+        let actions = quick.actions(planned, source);
+        if quick.undoable() {
+            self.queue_undoable(quick, actions)?;
+        } else {
+            for action in actions {
+                self.queue(action)?;
+            }
         }
         Ok(QuickResult::Queued)
+    }
+
+    fn queue_undoable(
+        &mut self,
+        quick: QuickAction,
+        actions: Vec<PlayerAction>,
+    ) -> Result<(), String> {
+        let before = self.engine.clone();
+        let start = self.engine.queued_actions().len();
+        for action in actions {
+            self.queue(action)?;
+        }
+        let end = self.engine.queued_actions().len();
+        self.toggles
+            .get_or_insert_with(|| Toggles {
+                before,
+                queued: Vec::new(),
+            })
+            .queued
+            .push((quick, start..end));
+        Ok(())
+    }
+
+    /// Wipe `cells` of `pane`. With `again` they join the last rubbing of this pane that waits for the
+    /// hour, so that one rubbing is one care action however many strokes it takes.
+    pub fn rub(&mut self, pane: GlassPane, cells: GlassCells, again: bool) -> Result<(), String> {
+        let quick = QuickAction::Rub(pane);
+        let wipe = |cells| PlayerAction::CleanGlass {
+            pane,
+            fraction: 1.0,
+            part: GlassPart::Cells(cells),
+        };
+        let last = self.toggles.iter().flat_map(|toggles| &toggles.queued);
+        let last = last.rev().find(|(tap, _)| again && *tap == quick);
+        let Some(place) = last.map(|(_, places)| places.start) else {
+            return self.queue_undoable(quick, vec![wipe(cells)]);
+        };
+        let mut care = self.queued_actions();
+        if let PlayerAction::CleanGlass { part, .. } = &mut care[place] {
+            *part = GlassPart::Cells(part.cells().or(&cells));
+        }
+        let before = &self.toggles.as_ref().expect("a rubbing waits").before;
+        let mut engine = before.clone();
+        for action in care.drain(before.queued_actions().len()..) {
+            engine
+                .apply_action(action)
+                .map_err(|error| error.to_string())?;
+        }
+        self.engine = engine;
+        Ok(())
     }
 
     /// Whether a second tap of `quick` would take a first one back.
@@ -210,11 +253,11 @@ impl Tank {
 
     /// Remove the actions of an earlier tap of `quick` from the queue, keeping
     /// every other action in order. Returns whether there was such a tap.
-    fn take_back(&mut self, quick: QuickAction) -> Result<bool, String> {
+    pub(crate) fn take_back(&mut self, quick: QuickAction) -> Result<bool, String> {
         let Some(toggles) = &mut self.toggles else {
             return Ok(false);
         };
-        let Some(index) = toggles.queued.iter().position(|(tap, _)| *tap == quick) else {
+        let Some(index) = toggles.queued.iter().rposition(|(tap, _)| *tap == quick) else {
             return Ok(false);
         };
         let taken = toggles.queued[index].1.clone();
@@ -444,7 +487,7 @@ impl Tank {
                 PlayerAction::WaterChangePercent { percent, .. } if *percent > 0.0 => {
                     care_cues.water_changed = Some(hour);
                 }
-                PlayerAction::CleanGlass { pane, fraction } if *fraction > 0.0 => {
+                PlayerAction::CleanGlass { pane, fraction, .. } if *fraction > 0.0 => {
                     wiped |= pane.habitats().contains(&HabitatKind::FrontGlass);
                 }
                 _ => {}

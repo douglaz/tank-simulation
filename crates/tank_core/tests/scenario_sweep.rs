@@ -412,6 +412,7 @@ fn actions_for(case: usize, hour: u32, waters: &[&str]) -> Vec<PlayerAction> {
             PlayerAction::CleanGlass {
                 pane: tank_core::GlassPane::All,
                 fraction: 1.0,
+                part: tank_core::GlassPart::Middle,
             },
             PlayerAction::ChangeAmbientTemperature { target_c: 8.0 },
             PlayerAction::ChangeAeration {

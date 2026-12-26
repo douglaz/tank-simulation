@@ -1,8 +1,9 @@
 use super::consumer::{route_food, FoodPartition, FoodRouting};
 use crate::systems::chemistry::{compute_nh3_mg_n_per_l, resolve_carbonate_state};
+use crate::types::glass::{algae_surfaces, store_algae};
 use crate::types::{
-    algae_detrital_mass_g, find_habitat, EggCohort, EventCause, EventKind, EventSeverity,
-    HabitatKind, OrganicMass, ShrimpRuntimeParams, TankState,
+    algae_detrital_mass_g, EggCohort, EventCause, EventKind, EventSeverity, HabitatKind,
+    OrganicMass, ShrimpRuntimeParams, TankState,
 };
 const ROUTING_MASS_ASSERT_TOLERANCE_G: f64 = 1e-12;
 /// Periphyton within reach at which shrimp feed at half their full rate, g of biomass per m².
@@ -416,27 +417,34 @@ fn shrimp_periphyton_accessibility(substrate_surface_access: f64, kind: HabitatK
 /// scraped bare.
 fn graze_surfaces(state: &mut TankState, demand_g: f64, substrate_surface_access: f64) -> f64 {
     // Food within reach on each surface, in g, and the surface in m².
-    let mut surfaces = Vec::with_capacity(HabitatKind::ALL.len());
+    let mut surfaces = algae_surfaces(
+        &state.algae.periphyton_by_habitat,
+        &state.glass_patches,
+        &state.habitat_registry,
+    );
+    let mut grazed = Vec::with_capacity(surfaces.len());
     let mut total_g = 0.0;
-    for (&kind, &biomass_g) in &state.algae.periphyton_by_habitat {
-        let area_m2 = find_habitat(&state.habitat_registry, kind)
-            .map_or(0.0, |habitat| habitat.colonizable_area_cm2 / 10_000.0);
-        let loose_g = (biomass_g - GRAZING_RESIDUE_G_PER_M2 * area_m2).max(0.0);
-        let food_g = loose_g * shrimp_periphyton_accessibility(substrate_surface_access, kind);
+    for surface in &mut surfaces {
+        let loose_g = (surface.algae_g - GRAZING_RESIDUE_G_PER_M2 * surface.area_m2).max(0.0);
+        let food_g =
+            loose_g * shrimp_periphyton_accessibility(substrate_surface_access, surface.kind);
         if food_g > 0.0 {
-            surfaces.push((kind, food_g, area_m2));
+            grazed.push((surface, food_g));
             total_g += food_g;
         }
     }
     let mut eaten_g = 0.0;
-    for (kind, food_g, area_m2) in surfaces {
-        let gain = food_g / (food_g + GRAZING_HALF_SATURATION_G_PER_M2 * area_m2);
+    for (surface, food_g) in grazed {
+        let gain = food_g / (food_g + GRAZING_HALF_SATURATION_G_PER_M2 * surface.area_m2);
         let taken_g = (demand_g * food_g / total_g * gain).min(food_g * 0.5);
-        if let Some(biomass_g) = state.algae.periphyton_by_habitat.get_mut(&kind) {
-            *biomass_g -= taken_g;
-        }
+        surface.algae_g -= taken_g;
         eaten_g += taken_g;
     }
+    store_algae(
+        &mut state.algae.periphyton_by_habitat,
+        &mut state.glass_patches,
+        &surfaces,
+    );
     state.algae.sync_periphyton_total();
     eaten_g
 }

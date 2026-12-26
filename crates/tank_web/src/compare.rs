@@ -9,7 +9,10 @@ use std::collections::VecDeque;
 
 use serde::{de::IgnoredAny, Deserialize, Serialize};
 use serde_json::value::RawValue;
-use tank_core::{PlayerAction, SimError, SimEvent, TankSnapshot, MAX_SHRIMP, MAX_SIMULATION_DAY};
+use tank_core::{
+    GlassCells, GlassPane, PlayerAction, SimError, SimEvent, TankSnapshot, MAX_SHRIMP,
+    MAX_SIMULATION_DAY,
+};
 
 use crate::{
     action::ActionKind,
@@ -338,6 +341,19 @@ impl Side {
         let care = self.waiting().unwrap_or_default();
         let planned = self.tank.equipment_after(&care);
         self.tank.queue_quick_from(quick, source, &planned)
+    }
+
+    /// Rub a pane, as on a single tank.
+    pub fn rub(&mut self, pane: GlassPane, cells: GlassCells, again: bool) -> Result<(), String> {
+        if let Some(error) = &self.stopped {
+            return Err(format!("{} has stopped: {error}", self.name));
+        }
+        self.tank.rub(pane, cells, again)
+    }
+
+    /// Take the last rubbing of `pane` back, if it still waits.
+    pub(crate) fn unrub(&mut self, pane: GlassPane) -> Result<bool, String> {
+        self.tank.take_back(QuickAction::Rub(pane))
     }
 
     /// Add a rule at the end of the list, as the care form or a file supplies it.

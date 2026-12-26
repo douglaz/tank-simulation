@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
-use super::{GlassPane, MAX_SIMULATION_DAY};
+use super::{GlassCells, GlassPane, GlassPart, MAX_SIMULATION_DAY};
 
 pub const MAX_SHRIMP: u32 = 10_000;
 pub const MAX_FEED_GRAMS: f64 = 100.0;
@@ -33,6 +33,9 @@ pub enum PlayerAction {
     CleanGlass {
         pane: GlassPane,
         fraction: f64,
+        /// All of the pane if it is left out.
+        #[serde(default, skip_serializing_if = "GlassPart::is_whole")]
+        part: GlassPart,
     },
     AddShrimp {
         count: u32,
@@ -86,6 +89,8 @@ pub enum SimError {
     ShrimpCapacityExceeded,
     #[error("simulation clock ends at day {MAX_SIMULATION_DAY}, hour 23")]
     ClockExhausted,
+    #[error("CleanGlass.part has no cell of the pane")]
+    EmptyGlassPart,
     #[error("source profile id must not be empty")]
     EmptySourceProfileId,
     #[error("invariant violation for `{field}` with value {value}")]
@@ -157,8 +162,14 @@ impl PlayerAction {
             }
             Self::TrimPlantsAndRemove { fraction }
             | Self::TrimPlantsAndLeaveCuttings { fraction }
-            | Self::SiphonDetritus { fraction }
-            | Self::CleanGlass { fraction, .. } => validate_fraction("fraction", *fraction),
+            | Self::SiphonDetritus { fraction } => validate_fraction("fraction", *fraction),
+            Self::CleanGlass { fraction, part, .. } => {
+                validate_fraction("fraction", *fraction)?;
+                if part.cells() == GlassCells::NONE {
+                    return Err(SimError::EmptyGlassPart);
+                }
+                Ok(())
+            }
             Self::CleanFilter { intensity } => validate_fraction("intensity", *intensity),
             Self::AddShrimp { count } if *count > MAX_SHRIMP => {
                 Err(SimError::ShrimpCapacityExceeded)

@@ -879,6 +879,7 @@ mod tests {
         let wipe = |pane| PlayerAction::CleanGlass {
             pane,
             fraction: 0.1,
+            part: tank_core::GlassPart::Whole,
         };
         let mut tank = with_front(&tank("medium_planted"), 0.31);
         assert!(told(&tank, &[]));
@@ -956,6 +957,7 @@ mod tests {
         let wipe = PlayerAction::CleanGlass {
             pane: GlassPane::Front,
             fraction: 1.0,
+            part: tank_core::GlassPart::Whole,
         };
         scene = Scene::with_care(&mossy, &[wipe], scene.clock_s);
         scene.plants.clear();

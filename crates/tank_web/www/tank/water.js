@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { Reflector } from 'three/addons/objects/Reflector.js';
 import { PIPE } from './ground.js';
+import { LIE } from './panes.js';
 import { GROWTH, V3, TAU, aquatic, clamp, mix, rng, shared, tube } from './kit.js';
 const { sin, cos, PI, max, min, pow, floor } = Math;
 
@@ -111,12 +112,13 @@ export class Water {
       uniforms,
       vertexShader: `varying vec3 w, n; void main(){ n = normal; w = (modelMatrix * vec4(position, 1.)).xyz;
         gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.); }`,
-      fragmentShader: `varying vec3 w, n; uniform float uDay, uFog; uniform vec4 uPanes; uniform vec3 uBox, uWater; ${GROWTH}
+      fragmentShader: `varying vec3 w, n; uniform float uDay, uFog; uniform vec4 uPanes; uniform vec3 uBox, uWater; ${GROWTH} ${LIE}
         float h(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
         float grain(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f);
           return mix(mix(h(i), h(i + vec2(1, 0)), f.x), mix(h(i + vec2(0, 1)), h(i + 1.), f.x), f.y); }
         void main(){ vec2 p = vec2(w.x + w.z, w.y) + 40.; float k = grain(p * 9.) * .6 + grain(p * 31.) * .4;
-          float grown = dot(uPanes, step(.5, vec4(-n.z, n.z, n.x, -n.x)));
+          vec2 at = vec2((abs(n.z) > .5 ? w.x / uBox.x : w.z / uBox.z) * .5 + .5, 1. - w.y / uBox.y);
+          float grown = dot(uPanes * lie(at), step(.5, vec4(-n.z, n.z, n.x, -n.x)));
           float a = 1. - exp(-1.6 * grown * growth(w, n) * mix(.5, 1.5, k));
           vec3 rd = w - cameraPosition; float far = length(rd) * clamp(1. - (uBox.z - cameraPosition.z) / min(-1e-4, rd.z), 0., 1.);
           vec3 c = mix(vec3(.070, .125, .022) * mix(.12, 1., uDay), uWater, 1. - exp(-far * uFog));

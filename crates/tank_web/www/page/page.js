@@ -55,6 +55,8 @@ const DOCK = [
 // Of `view.quick`, the taps with a button of their own. Those for the panes follow.
 const TAPS = 5;
 const TICK = icon('<path d="M5 12.500l4.500 4.500L19 7.500"/>');
+const UNDO = icon('<path d="M9 5L4.500 9.500 9 14"/><path d="M5 9.500h9a5 5 0 0 1 0 10h-3"/>');
+const RUBBING = 'Rubbing is on. Drag over the front pane to wipe it.';
 const TABS = [
   ['compare', 'Summary'],
   ['water', 'Water'],
@@ -255,16 +257,61 @@ export function start(Bridge, drawing, report) {
     $('panes').append(button('', () => quick(TAPS + index)));
     $('panes').lastElementChild.append(h('b', {}, name), h('span'));
   });
-  $('panes').append(button('', () => choosePane(false)));
-  $('panes').lastElementChild.innerHTML = TICK;
-  $('panes').lastElementChild.append(h('span', {}, 'Done'));
+  const done = () => {
+    const el = button('', () => choosePane(false));
+    el.innerHTML = TICK;
+    el.append(h('span', {}, 'Done'));
+    return el;
+  };
+  $('panes').append(done());
+  // What the pane buttons clean, one of the catalog's parts, or after them rubbing by hand.
+  let part = 0;
+  const RUB = catalog.parts.length;
+  [...catalog.parts, 'Rub'].forEach((name, index) => $('parts').append(button(name, () => choosePart(index))));
+  const undo = button('', () => {
+    act({ do: 'unrub', side, pane: 0 });
+    again = false;
+  });
+  undo.innerHTML = UNDO;
+  undo.append(h('span', {}, 'Undo'));
+  $('rub').append(undo, done());
+
+  function choosePart(index) {
+    part = index;
+    again = false;
+    const rubbing = part === RUB && !$('parts').hidden;
+    const held = $('dock').contains(document.activeElement);
+    document.body.classList.toggle('glass', !$('parts').hidden);
+    document.body.classList.toggle('rubbing', rubbing);
+    reveal($('rub'), rubbing);
+    reveal($('panes'), !rubbing && !$('parts').hidden);
+    write($('rub').firstElementChild, rubbing ? RUBBING : '');
+    if (held && rubbing) $('rub').lastElementChild.focus();
+    refresh();
+    fit();
+  }
+
+  // Whether the next stroke goes on with the rubbing before, which is one care action.
+  let again = false;
+  function rubGlass(from, to) {
+    const cells = tank?.rub(from, to);
+    // The picture is ahead of the last scene, which stands if the engine refuses the stroke.
+    drawnKey = '';
+    wake();
+    if (!cells) return;
+    bridge.run(JSON.stringify({ do: 'rub', side, pane: 0, cells, again }));
+    again = true;
+    // The picture is ahead. The words and the shrimp follow with the next readable refresh.
+    textDue = true;
+  }
 
   // The panes take the place of the care buttons, so that they cover no more of the tank.
   function choosePane(on) {
-    if ($('panes').hidden === !on) return;
-    const held = $('dock').contains(document.activeElement);
-    reveal($('panes'), on);
+    if ($('parts').hidden === !on) return;
+    const held = $('dock').contains(document.activeElement) || $('parts').contains(document.activeElement);
+    reveal($('parts'), on);
     reveal($('care'), !on);
+    choosePart(0);
     if (held) (on ? $('panes').firstElementChild : glass).focus();
     fit();
   }
@@ -289,7 +336,7 @@ export function start(Bridge, drawing, report) {
   let noticeUntil = 0;
   let noticeTimer = 0;
   function quick(index) {
-    act({ do: 'quick', side, index });
+    act({ do: 'quick', side, index, part: part % RUB });
     noticeUntil = performance.now() + NOTICE_MS;
     toast();
     clearTimeout(noticeTimer);
@@ -325,12 +372,13 @@ export function start(Bridge, drawing, report) {
   function choose(next) {
     if (next === side) return;
     side = next;
+    again = false;
     refresh();
   }
 
   addEventListener('keydown', (event) => {
     if (event.key === 'Escape') {
-      if (!$('panes').hidden && (!open || $('panes').contains(document.activeElement))) choosePane(false);
+      if (!$('parts').hidden && (!open || $('bottom').contains(document.activeElement))) choosePane(false);
       else if (open) close();
       else follow(false);
     }
@@ -359,7 +407,7 @@ export function start(Bridge, drawing, report) {
   function refresh(text = true, replace = false) {
     // Only readable refreshes need the open panel's rows.
     const panel = (text && open) || '';
-    view = JSON.parse(bridge.view(JSON.stringify({ ...panels.history.showing(), panel, side })));
+    view = JSON.parse(bridge.view(JSON.stringify({ ...panels.history.showing(), panel, side, part: part % RUB })));
     if (replace && view.message?.ok !== false) {
       session++;
       panels.care.reset();
@@ -438,7 +486,7 @@ export function start(Bridge, drawing, report) {
     const hint = hinting && playing;
     reveal($('hint'), hint);
     mark($('run'), { 'aria-describedby': hint ? 'hint' : null });
-    reveal($('steps'), !playing);
+    reveal($('steps'), !playing && $('parts').hidden);
     for (const el of $('steps').children) el.disabled = stepping;
 
     view.quick.slice(0, TAPS).forEach(({ label, available, on }, index) => {
@@ -455,6 +503,8 @@ export function start(Bridge, drawing, report) {
       write(el.lastChild, words);
       mark(el, { 'aria-label': `${catalog.panes[index]}, ${words}`, title: label, 'aria-pressed': on });
     });
+    [...$('parts').children].forEach((el, index) => pressed(el, index === part));
+    undo.disabled = !view.rubbed[0];
     mark($('care').lastElementChild, { 'aria-expanded': !!open });
     write($('contrast'), paired ? 'Summary' : 'Compare');
     for (const el of document.querySelectorAll('[data-open]')) mark(el, { 'aria-expanded': open === 'tank' });
@@ -678,6 +728,7 @@ export function start(Bridge, drawing, report) {
     gestures(canvas, {
       tank: () => tank,
       moved: () => wake(),
+      rub: () => (document.body.classList.contains('rubbing') ? rubGlass : null),
       tap: (x, y) => {
         const shrimp = tank?.shrimpAt(x, y);
         if (shrimp) follow(shrimp);

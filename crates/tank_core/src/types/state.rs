@@ -5,12 +5,12 @@ use serde::{Deserialize, Serialize};
 use crate::rng::{SimRng, SimSeed};
 
 use super::{
-    find_habitat, AlgaeState, AnimalState, BudgetTotals, ConcentrationView, DetritusState,
-    EnvironmentState, FilterState, GlassPane, HabitatEntry, HabitatKind, HardwareState,
-    MicrobeState, MicrofaunaState, OrganicMass, PlantGuild, PlantGuildState, ProcessParams,
-    ShrimpRuntimeParams, SimEvent, SourceWaterProfile, StabilityTracker, SubstrateKind,
-    SubstrateLayerState, SubstrateZone, SubstrateZoneGeometry, SubstrateZoneNutrientAvailability,
-    TankGeometry, WaterState,
+    find_habitat, glass, AlgaeState, AnimalState, BudgetTotals, ConcentrationView, DetritusState,
+    EnvironmentState, FilterState, GlassCells, GlassPane, GlassPart, GlassPatches, HabitatEntry,
+    HabitatKind, HardwareState, MicrobeState, MicrofaunaState, OrganicMass, PlantGuild,
+    PlantGuildState, ProcessParams, ShrimpRuntimeParams, SimEvent, SourceWaterProfile,
+    StabilityTracker, SubstrateKind, SubstrateLayerState, SubstrateZone, SubstrateZoneGeometry,
+    SubstrateZoneNutrientAvailability, TankGeometry, WaterState,
 };
 
 /// Biofilm that no wipe gets off the glass, too thin for a shrimp to stop at.
@@ -56,6 +56,8 @@ pub struct TankState {
     /// via denitrification (mg N). This is an explicit export pathway in
     /// the nitrogen budget — not recycled, not unexplained loss.
     pub cumulative_n2_export_mg_n: f64,
+    /// How the growth lies on panes that were cleaned in part. Empty while every pane is even.
+    pub glass_patches: GlassPatches,
 }
 
 impl TankState {
@@ -109,6 +111,7 @@ impl TankState {
             stability_tracker: StabilityTracker::default(),
             habitat_registry: Vec::new(),
             cumulative_n2_export_mg_n: 0.0,
+            glass_patches: GlassPatches::new(),
         };
         // Seed stability baseline from the freshly built water state so the
         // first daily update does not register a false chemistry swing.
@@ -408,6 +411,7 @@ impl TankState {
         {
             super::biology::spread_evenly(&mut self.algae.periphyton_by_habitat, &areas);
             super::biology::spread_evenly(&mut self.microbe.decomposer_by_habitat, &areas);
+            self.glass_patches.clear();
         }
     }
 
@@ -418,25 +422,58 @@ impl TankState {
         self.ensure_habitat_pools();
     }
 
-    /// Scrape `fraction` of the algae and biofilm off `pane`. Returns the grams that settle as fine
-    /// detritus. A thorough wipe takes every alga, for spores settle on clean glass, but leaves a
-    /// trace of biofilm, which only grows from what is there.
-    pub fn clean_glass(&mut self, pane: GlassPane, fraction: f64) -> f64 {
+    /// Scrape `fraction` of the algae and biofilm off `part` of `pane`. Returns the grams that settle
+    /// as fine detritus. A thorough wipe takes every alga, for spores settle on clean glass, but
+    /// leaves a trace of biofilm, which only grows from what is there.
+    pub fn clean_glass(&mut self, pane: GlassPane, part: &GlassPart, fraction: f64) -> f64 {
+        let wiped = part.cells();
+        for kind in pane.habitats() {
+            if wiped != GlassCells::ALL || self.glass_patches.contains_key(kind) {
+                glass::split(self.glass_patches.entry(*kind).or_default(), &wiped);
+            }
+        }
+        let patches = &mut self.glass_patches;
         let registry = &self.habitat_registry;
-        let scrape = |pools: &mut BTreeMap<HabitatKind, f64>, trace_g_per_m2: f64| -> f64 {
+        let mut scrape = |pools: &mut BTreeMap<HabitatKind, f64>, layer, trace_g_per_m2: f64| {
             let off = pane.habitats().iter().filter_map(|kind| {
                 let biomass = pools.get_mut(kind)?;
                 let area_m2 = find_habitat(registry, *kind)?.colonizable_area_cm2 / 10_000.0;
-                let most = (*biomass - trace_g_per_m2 * area_m2).max(0.0);
-                let removed = (*biomass * fraction).min(most);
-                *biomass -= removed;
+                let scraped = |grams: f64, area_m2: f64| {
+                    let most = (grams - trace_g_per_m2 * area_m2).max(0.0);
+                    (grams * fraction).min(most)
+                };
+                let Some(patches) = patches.get_mut(kind) else {
+                    let removed = scraped(*biomass, area_m2);
+                    *biomass -= removed;
+                    return Some(removed);
+                };
+                let (mut left, mut removed) = (0.0, 0.0);
+                for patch in patches.iter_mut() {
+                    let share = patch.share();
+                    let grams = *biomass * share * *patch.layer(layer);
+                    let off = if patch.cells.without(&wiped) == GlassCells::NONE {
+                        scraped(grams, area_m2 * share)
+                    } else {
+                        0.0
+                    };
+                    *patch.layer(layer) = (grams - off) / share;
+                    left += grams - off;
+                    removed += off;
+                }
+                glass::scale_to_mean(patches, layer);
+                *biomass = left;
                 Some(removed)
             });
-            off.sum()
+            off.sum::<f64>()
         };
-        let algae = scrape(&mut self.algae.periphyton_by_habitat, 0.0);
+        let algae = scrape(
+            &mut self.algae.periphyton_by_habitat,
+            glass::Layer::Algae,
+            0.0,
+        );
         let biofilm = scrape(
             &mut self.microbe.decomposer_by_habitat,
+            glass::Layer::Biofilm,
             BIOFILM_LEFT_G_PER_M2,
         );
         self.algae.sync_periphyton_total();
@@ -444,6 +481,30 @@ impl TankState {
         let settled = OrganicMass::algae(algae) + OrganicMass::microbe(biofilm);
         self.detritus.fine_detritus += settled;
         settled.dry_mass_g()
+    }
+
+    /// Join the patches of each pane that have grown alike, and forget those of an even pane.
+    pub(crate) fn join_glass_patches(&mut self) {
+        let registry = &self.habitat_registry;
+        let mean = |pools: &BTreeMap<HabitatKind, f64>, kind: HabitatKind| {
+            let area_m2 =
+                find_habitat(registry, kind).map_or(0.0, |entry| entry.colonizable_area_cm2 / 1e4);
+            pools.get(&kind).copied().unwrap_or(0.0) / area_m2.max(f64::MIN_POSITIVE)
+        };
+        // They grow alike over days.
+        let midnight = self.environment.hour_of_day == 0;
+        let many = |patches: &Vec<_>| patches.len() > glass::MAX_GLASS_PATCHES;
+        if !midnight && !self.glass_patches.values().any(many) {
+            return;
+        }
+        self.glass_patches.retain(|&kind, patches| {
+            glass::join_alike(
+                patches,
+                mean(&self.algae.periphyton_by_habitat, kind),
+                mean(&self.microbe.decomposer_by_habitat, kind),
+            );
+            !patches.is_empty()
+        });
     }
 
     /// Normalize per-habitat biomass maps against the current habitat registry.

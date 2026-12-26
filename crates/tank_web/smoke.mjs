@@ -174,6 +174,23 @@ async function openPage(browser, { size, path = '', reduced, before }) {
       await mouse('mouseReleased');
     }
   };
+  // Drag from one point to another in one jump, with the pointer that this page has.
+  const drag = async ([x, y], [toX, toY]) => {
+    const at = { touch: (x, y) => ({ touchPoints: [{ x, y }] }), mouse: (x, y) => ({ x, y, button: 'left', buttons: 1, clickCount: 1 }) };
+    const move = (type, name) => (x, y) => send(`Input.dispatch${type === 'touch' ? 'Touch' : 'Mouse'}Event`, { type: name, ...at[type](x, y) });
+    if (touch) {
+      await move('touch', 'touchStart')(x, y);
+      await move('touch', 'touchMove')(toX, toY);
+      // At rest before it lifts: a tap straight after a flick does not count in the browser.
+      await run('await new Promise((ready) => setTimeout(ready, 100))');
+      await move('touch', 'touchMove')(toX, toY);
+      await send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    } else {
+      await move('mouse', 'mousePressed')(x, y);
+      await move('mouse', 'mouseMoved')(toX, toY);
+      await move('mouse', 'mouseReleased')(toX, toY);
+    }
+  };
   // Tap a control where it is drawn, so that one under something else fails.
   const tap = async (name, box = 'body', during) => {
     const end = Date.now() + 20000;
@@ -272,7 +289,7 @@ async function openPage(browser, { size, path = '', reduced, before }) {
   await send('Page.navigate', { url: `${base}${path}?quality=${gpu ? 'full' : 'test'}` });
   const close = () => browser.send('Target.closeTarget', { targetId });
   return {
-    ...{ run, get, until, tap, type, pick, key, press, shot, colours, load, saved, fits, drawn, hour, step, inForce },
+    ...{ run, get, until, tap, drag, type, pick, key, press, shot, colours, load, saved, fits, drawn, hour, step, inForce },
     ...{ errors, send, close, snapshot: () => get('T.tank.snapshot') },
   };
 }
@@ -870,6 +887,78 @@ const journeys = {
     assert(seen.up && seen.down && seen.landed && !seen.squeezed && seen.sway < 0.1, `not on leaves, or not with them: ${said}`);
     assert(seen.deep < 0.02 && seen.off < 0.12, `in or off something solid: ${said}`);
     assert(seen.bark > 0.8, `wood turned inside out: ${said}`);
+  },
+
+  // A keeper rubs the front pane with the mouse or a finger. The glass clears along the stroke in the next picture and
+  // the view stays, one rubbing is one care action, and after it a drag looks around again.
+  async rub(open) {
+    for (const size of ['1440x860', '412x915', '360x740']) {
+      const page = await open({ size });
+      await page.drawn();
+      await page.tap('Nano cycle');
+      await page.tap('Start');
+      await page.tap('Pause');
+      await page.until('!T.tank.fresh && !T.asked && T.tank.now.front === T.tank.targets().front', 'the paused tank to be drawn');
+      // Nothing but the glass may differ between two pictures: strong algae, and nobody on the way.
+      await page.run(`const { tank } = T, { show } = tank;
+        tank.show = ({ algae: [front, ...others], patches: [parts, ...more], ...scene }, how) => show.call(tank, { ...scene,
+          algae: [0.6, ...others], patches: [parts.map((p) => ({ ...p, algae: (p.algae * 0.6) / front })), ...more],
+          shrimp: { ...scene.shrimp, females: 0, adults: 0, sub_adults: 0, juveniles: 0 } }, how);
+        tank.show(tank.state, { key: tank.key, alive: false }); tank.frame(0);`);
+      const middle = await page.get(`(() => { const { left, right, top, bottom } = $('#tank').getBoundingClientRect();
+        return { x: (left + right) / 2, y: (top + bottom) / 2 - 40, wide: Math.min(right - left, 900) }; })()`);
+      const [from, to] = [-0.2, 0.2].map((x) => [middle.x + x * middle.wide, middle.y]);
+      // How green the picture is, on the stroke and well above it.
+      const green = () => page.run(`const { tank } = T; tank.changed = true; tank.frame(0);
+        const c = new OffscreenCanvas(${size.replace('x', ', ')}).getContext('2d'); c.drawImage(tank.renderer.domElement, 0, 0, ${size.replace('x', ', ')});
+        return [${middle.y}, ${middle.y - 90}].map((y) => { const d = c.getImageData(${from[0] + 30}, y - 4, ${to[0] - from[0] - 60}, 8).data;
+          let sum = 0; for (let i = 0; i < d.length; i += 4) sum += d[i + 1] - d[i + 2]; return sum / d.length * 4; });`);
+      const yaw = () => page.get('[T.tank.aim.yaw, T.tank.aim.pan]');
+      const view = await yaw();
+      await page.tap('Clean glass');
+      await page.tap('Rub', '#parts');
+      assert.match(await page.get("$('#rub p').textContent"), /Rubbing is on/);
+      await page.fits('rubbing');
+      const before = await green();
+      // Two points far apart, as of a fast swipe.
+      const cells = () => page.get(`(T.view.scene.patches[0].find((p) => p.algae === 0)?.cells ?? []).map((row) => row.toString(2).padStart(32, '0'))`);
+      await page.drag(from, to);
+      const after = await green();
+      assert(before[0] - after[0] > 4 && before[0] - after[0] > 4 * Math.abs(before[1] - after[1]), `${size}: ${before} to ${after}`);
+      await page.until('T.view.queued.length === 1', 'the rubbing among the care');
+      const rows = (await cells()).filter((row) => row.includes('1'));
+      assert(rows.length >= 2 && rows.every((row) => /^0*1{5,}0*$/.test(row)), `a stroke with gaps: ${rows}`);
+      await page.drag(from.with(1, from[1] + 60), to.with(1, to[1] + 60));
+      await page.until('T.view.scene.patches[0].find((p) => p.algae === 0).cells.filter(Boolean).length > 3', 'the second stroke');
+      assert.deepEqual([await page.get('T.view.queued.length'), await yaw()], [1, view]);
+      if (size !== '360x740') await page.shot(`rub-${size}`);
+      await page.tap('Undo', '#rub');
+      await page.until('T.tank.panes.now.every((x) => x === 1)', 'the glass to be as before the rubbing');
+      assert.deepEqual([await page.get('T.view.queued'), await page.get('T.view.scene.patches[0]')], [[], []]);
+      await page.drag(from, to);
+      await page.until('T.view.queued.length === 1', 'the rubbing after the one taken back');
+      await page.tap('Done', '#rub');
+      await page.drag(from, to);
+      assert.notDeepEqual(await yaw(), view, 'the view does not turn again');
+      assert.equal(await page.get('T.view.queued.length'), 1);
+      await page.step('Skip ahead, +1 hour', 1);
+      assert(await page.get('T.view.scene.patches[0].length === 2 && !T.view.queued.length'));
+      await page.close();
+    }
+    // The same by keyboard, with a part by its name.
+    const page = await open({ size: '1100x700' });
+    await page.drawn();
+    await page.tap('Start');
+    await page.tap('Pause');
+    await page.run("named('Clean glass').focus()");
+    await page.key('Enter');
+    await page.run("named('Upper half').focus()");
+    await page.key('Enter');
+    await page.run("named('Front', '#panes').focus()");
+    await page.key('Enter');
+    assert.deepEqual(await page.get('T.view.queued'), ['Clean glass 1 · front pane, upper half']);
+    await page.key('Escape');
+    assert.equal(await page.get('nameOf(document.activeElement)'), 'Clean glass');
   },
 
   // A keeper wipes one pane by its button: it looks clean at once, the others stay, and a second tap takes it back.

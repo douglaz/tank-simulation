@@ -14,7 +14,8 @@ use tank_core::{
         water_mismatch, COLD_STRESS_MARGIN_C, HEAT_STRESS_ONSET_C, LOW_DO_STRESS_MG_PER_L,
         NITRITE_STRESS_HAZARD_MG_N_PER_L,
     },
-    HabitatKind, PlantGuild, PlayerAction, SubstrateKind, TankSnapshot, TankState,
+    GlassCells, GlassPatch, HabitatKind, PlantGuild, PlayerAction, SubstrateKind, TankSnapshot,
+    TankState,
 };
 
 use crate::{
@@ -120,6 +121,16 @@ pub struct Food {
     pub bare: f32,
 }
 
+/// Cells of a pane that carry the same growth.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
+pub struct Patch {
+    pub cells: GlassCells,
+    /// As [`Scene::algae`] and [`Scene::glass`] have it for a whole pane, and [`Food::hard`].
+    pub algae: f32,
+    pub words: &'static str,
+    pub food: f32,
+}
+
 /// Living shrimp by stage as drawn, capped at [`MAX_DRAWN_SHRIMP`].
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize)]
 pub struct Shrimp {
@@ -177,6 +188,8 @@ pub struct Scene {
     pub algae: [f32; 5],
     /// How overgrown each pane is, in words for its algae and biofilm together.
     pub glass: [&'static str; 4],
+    /// How the growth lies on each pane that was cleaned in part, or nothing for an even one.
+    pub patches: [Vec<Patch>; 4],
     pub food: Food,
     pub plants: Vec<Plant>,
     /// Filter outflow strength 0 to 1, or `None` when the filter is off.
@@ -210,8 +223,13 @@ impl Scene {
     pub fn with_care(tank: &Tank, care: &[PlayerAction], clock_s: f64) -> Self {
         let mut state = Cow::Borrowed(tank.state());
         for action in care {
-            if let PlayerAction::CleanGlass { pane, fraction } = *action {
-                state.to_mut().clean_glass(pane, fraction);
+            if let PlayerAction::CleanGlass {
+                pane,
+                fraction,
+                part,
+            } = action
+            {
+                state.to_mut().clean_glass(*pane, part, *fraction);
             }
         }
         let mut scene = Self::from_state(
@@ -280,7 +298,10 @@ impl Scene {
             murk,
             murk_rgb,
             algae: HabitatKind::HARD.map(|kind| green(state, kind)),
-            glass: std::array::from_fn(|pane| overgrown(state, HabitatKind::HARD[pane])),
+            glass: std::array::from_fn(|pane| {
+                overgrown(state, grown(state, HabitatKind::HARD[pane]))
+            }),
+            patches: std::array::from_fn(|pane| patches(state, HabitatKind::HARD[pane])),
             food: food(state, filter, equipment.air_on()),
             plants: plants(state),
             filter,
@@ -377,21 +398,40 @@ fn grown(state: &TankState, kind: HabitatKind) -> [f64; 2] {
     })
 }
 
-/// Share of the periphyton capacity in use.
-pub(crate) fn green(state: &TankState, kind: HabitatKind) -> f32 {
+/// Share of the periphyton capacity that `algae` use.
+fn used(state: &TankState, algae: f64) -> f32 {
     let capacity = state.process_params.periphyton_capacity_g_per_m2;
     if capacity > 0.0 {
-        unit(grown(state, kind)[0] / capacity)
+        unit(algae / capacity)
     } else {
         0.0
     }
 }
 
-fn overgrown(state: &TankState, kind: HabitatKind) -> &'static str {
-    let grams: f64 = grown(state, kind).iter().sum();
+pub(crate) fn green(state: &TankState, kind: HabitatKind) -> f32 {
+    used(state, grown(state, kind)[0])
+}
+
+fn patches(state: &TankState, kind: HabitatKind) -> Vec<Patch> {
+    let [algae, biofilm] = grown(state, kind);
+    let patch = |patch: &GlassPatch| {
+        let grown = [patch.algae * algae, patch.biofilm * biofilm];
+        Patch {
+            cells: patch.cells,
+            algae: used(state, grown[0]),
+            words: overgrown(state, grown),
+            food: finite(grown.iter().sum()),
+        }
+    };
+    let patches = state.glass_patches.get(&kind);
+    patches.into_iter().flatten().map(patch).collect()
+}
+
+fn overgrown(state: &TankState, grown: [f64; 2]) -> &'static str {
+    let grams: f64 = grown.iter().sum();
     if grams * MOST_GROWTH_ON_GLASS <= BARE_G_PER_M2 {
         "clean"
-    } else if green(state, kind) >= GREEN {
+    } else if used(state, grown[0]) >= GREEN {
         match grams / state.process_params.periphyton_capacity_g_per_m2 {
             share if share < 0.2 => "light green",
             share if share < 0.6 => "green",
@@ -426,19 +466,20 @@ fn food(state: &TankState, filter: Option<f32>, air: bool) -> Food {
         (1.0 - f64::from(filter.unwrap_or(0.0)) / FILM_FLOW).max(0.0)
     };
     let film = calm * (1.0 - (-days / FILM_DAYS).exp()) * doc / (doc + FILM_DOC_MG_PER_L);
-    let g = |value: f64| {
-        if value.is_finite() {
-            value.max(0.0) as f32
-        } else {
-            0.0
-        }
-    };
     Food {
-        hard: hard.map(g),
-        leaves: g(LEAF_ACCESS * grown(HabitatKind::PlantSurfaces)),
-        bed: g(grains + detritus),
-        film: g(FILM_G_PER_M2 * film),
+        hard: hard.map(finite),
+        leaves: finite(LEAF_ACCESS * grown(HabitatKind::PlantSurfaces)),
+        bed: finite(grains + detritus),
+        film: finite(FILM_G_PER_M2 * film),
         bare: BARE_G_PER_M2 as f32,
+    }
+}
+
+fn finite(value: f64) -> f32 {
+    if value.is_finite() {
+        value.max(0.0) as f32
+    } else {
+        0.0
     }
 }
 
@@ -608,6 +649,23 @@ pub fn describe(scene: &Scene, view: &TankSnapshot) -> String {
             Some(panes) => format!("{}: {words}.", capitalized(&panes)),
             None => format!("Glass: {words}."),
         });
+    }
+    for (name, patches) in ["front", "back", "left", "right"]
+        .iter()
+        .zip(&scene.patches)
+    {
+        let mut shares: Vec<(&str, f64)> = Vec::new();
+        for Patch { words, cells, .. } in patches {
+            match shares.iter_mut().find(|(other, _)| other == words) {
+                Some((_, share)) => *share += cells.share(),
+                None => shares.push((words, cells.share())),
+            }
+        }
+        if shares.len() > 1 {
+            let told = |(words, share): &(&str, f64)| format!("{:.0}% {words}", share * 100.0);
+            let told: Vec<_> = shares.iter().map(told).collect();
+            parts.push(format!("Of the {name} pane {}.", told.join(", ")));
+        }
     }
     let used: [f32; 4] = std::array::from_fn(|pane| (scene.algae[pane] * 100.0).floor());
     for (panes, percent) in by_pane(&used) {
@@ -947,6 +1005,7 @@ mod tests {
             let care = panes.into_iter().map(|pane| PlayerAction::CleanGlass {
                 pane,
                 fraction: 1.0,
+                part: tank_core::GlassPart::Whole,
             });
             Scene::with_care(&tank, &care.collect::<Vec<_>>(), 0.0)
         });

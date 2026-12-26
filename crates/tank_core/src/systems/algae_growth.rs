@@ -5,7 +5,11 @@ use crate::{
     },
     systems::events,
     systems::plant_growth::bicarbonate_ph_taper,
-    types::{algae_carbon_mg, find_habitat, HabitatKind, TankState, ALGAE_N_MG_PER_G_BIOMASS},
+    types::{
+        algae_carbon_mg, find_habitat,
+        glass::{algae_surfaces, store_algae},
+        TankState, ALGAE_N_MG_PER_G_BIOMASS,
+    },
 };
 
 /// Carbon, as CO₂, at which attached algae grow at half their full rate, mg C/L (17 µM).
@@ -229,26 +233,26 @@ fn step_algae(
     let mut total_periphyton_loss_g = 0.0_f64;
     let mut total_periphyton_capacity_g = 0.0_f64;
 
-    // Snapshot current per-habitat biomass (we mutate the map in-place below).
-    let habitat_keys: Vec<HabitatKind> =
-        state.algae.periphyton_by_habitat.keys().copied().collect();
+    // A pane that was cleaned in part counts as one surface per patch, for growth bends with how
+    // thick it lies.
+    let mut surfaces = algae_surfaces(
+        &state.algae.periphyton_by_habitat,
+        &state.glass_patches,
+        &state.habitat_registry,
+    );
 
     // The panes and the hardscape draw on the water as one surface, in proportion to their growth,
     // so that none of them is served first when nutrients run out.
-    for group in habitat_keys.chunk_by(|a, b| a.is_hard() && b.is_hard()) {
-        let area_m2 = |kind: &HabitatKind| {
-            find_habitat(&state.habitat_registry, *kind)
-                .map_or(0.0, |habitat| habitat.colonizable_area_cm2 / 10_000.0)
-        };
-        let group_area_m2: f64 = group.iter().map(area_m2).sum();
+    for group in surfaces.chunk_by_mut(|a, b| a.kind.is_hard() && b.kind.is_hard()) {
+        let group_area_m2: f64 = group.iter().map(|surface| surface.area_m2).sum();
         let mut gross_growth_g = 0.0;
         let mut habitats = Vec::with_capacity(group.len());
-        for kind in group {
-            let Some(habitat) = find_habitat(&state.habitat_registry, *kind) else {
+        for surface in group {
+            let Some(habitat) = find_habitat(&state.habitat_registry, surface.kind) else {
                 continue;
             };
-            let current_g = state.algae.periphyton_by_habitat[kind];
-            let habitat_area_m2 = area_m2(kind).max(0.0);
+            let current_g = surface.algae_g;
+            let habitat_area_m2 = surface.area_m2.max(0.0);
             let habitat_capacity_g = habitat_area_m2 * capacity_g_per_m2;
             total_periphyton_capacity_g += habitat_capacity_g;
 
@@ -277,7 +281,7 @@ fn step_algae(
                 * nutrient_factor.min(attached_carbon_factor)
                 * surface_cap_factor;
             gross_growth_g += growth_g;
-            habitats.push((*kind, current_g, habitat_capacity_g, growth_g));
+            habitats.push((surface, current_g, habitat_capacity_g, growth_g));
         }
 
         // Nutrient consumption for the group's growth.
@@ -337,7 +341,7 @@ fn step_algae(
         // DIC consumption.
         consume_producer_carbon(state, carbon, algae_carbon_mg(realized_growth_g));
 
-        for (kind, current_g, habitat_capacity_g, growth_g) in habitats {
+        for (surface, current_g, habitat_capacity_g, growth_g) in habitats {
             let respiration_g = current_g * respiration_frac * day_share;
             let grazing_g = current_g * 0.06 * microfauna_grazing * day_share;
             let available_after_growth = (current_g + growth_g * cap_frac).max(0.0);
@@ -349,10 +353,15 @@ fn step_algae(
             let new_g = (post_loss_g - excess_g).max(0.0);
 
             total_periphyton_loss_g += realized_loss_g + excess_g;
-            state.algae.periphyton_by_habitat.insert(kind, new_g);
+            surface.algae_g = new_g;
         }
     }
 
+    store_algae(
+        &mut state.algae.periphyton_by_habitat,
+        &mut state.glass_patches,
+        &surfaces,
+    );
     // Sync total from per-habitat pools.
     state.algae.sync_periphyton_total();
     route_algae_loss_to_fine_detritus(state, total_periphyton_loss_g);

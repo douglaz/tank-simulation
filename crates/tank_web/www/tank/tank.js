@@ -9,6 +9,7 @@ import { V3, clamp, mix, shared, smooth, tankBox } from './kit.js';
 import { Ground, SOLID } from './ground.js';
 import { buildStones, buildWood, fitter } from './hardscape.js';
 import { Herd } from './herd.js';
+import { Panes, stroke } from './panes.js';
 import { Planting, leafShapes, plantMaterials } from './plants.js';
 import { Room } from './room.js';
 import { Skins } from './shrimp.js';
@@ -79,6 +80,7 @@ export class TankView {
     this.addCaustics();
     this.room = new Room();
     this.water = new Water(this.q);
+    this.panes = new Panes();
     this.herd = new Herd(new Skins(renderer), !!this.q.low);
     this.herdSwaps = this.herd.swaps;
     this.shapes = leafShapes();
@@ -221,6 +223,7 @@ export class TankView {
       this.water.reset();
       this.follow(false);
     }
+    this.panes.aim(scene);
     this.plant(other);
     const still = !alive || other;
     // A pause holds swimmers where they are.
@@ -233,7 +236,9 @@ export class TankView {
       // Algae grow in slowly, but a wipe takes them at once, also while they still come in.
       const { now } = this, goal = this.targets();
       ['front', 'back', 'left', 'right'].forEach((pane, i) => {
-        if (now[pane] > goal[pane] || scene.algae[i] < before.algae[i]) now[pane] = goal[pane];
+        if (now[pane] <= goal[pane] && scene.algae[i] >= before.algae[i]) return;
+        now[pane] = goal[pane];
+        this.panes.step(1, i);
       });
     }
     if (still) this.rest();
@@ -451,6 +456,19 @@ export class TankView {
     return this.herd.pick(x, y, point);
   }
 
+  // Wipe the front pane between two points of the screen, at once in the picture. Returns the cells that the
+  // engine has yet to wipe, or null when the stroke met none.
+  rub(from, to) {
+    const { camera, box, width, height } = this;
+    const [a, b] = [from, to].map(({ x, y }) => {
+      const way = new V3((x / width) * 2 - 1, 1 - (y / height) * 2, 0.5).unproject(camera).sub(camera.position);
+      const far = (box.d / 2 - camera.position.z) / way.z;
+      return far > 0 ? way.multiplyScalar(far).add(camera.position) : null;
+    });
+    this.changed = true;
+    return a && b ? this.panes.wipe(stroke(a, b, box)) : null;
+  }
+
   placeCamera() {
     const { camera, view, aim, box, insets, width, height, eye } = this;
     const k = this.reach;
@@ -582,6 +600,7 @@ export class TankView {
     };
     const goal = this.targets();
     if (this.fresh || !this.alive) Object.assign(now, goal);
+    if (this.panes.step(this.fresh || !this.alive || this.reduced ? 1 : min(1, glide * 2.2))) moving = true;
     if (now.day >= goal.day) this.dawn = false;
     for (const name in goal) toward(now, goal, name, name !== 'day' ? 2.2 : this.dawn ? 1.3 : 4, 0.002);
     for (const name in aim) toward(view, aim, name, 7, 0.0005);

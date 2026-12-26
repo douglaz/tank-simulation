@@ -113,6 +113,8 @@ export const shared = {
   uFlow: { value: 1 },
   uAlg: { value: 0 }, // on stones and wood
   uPanes: { value: new THREE.Vector4() }, // on the front, back, left and right pane
+  uCells: { value: null }, // how they lie there: see panes.js
+  uUneven: { value: false },
   uBox: { value: new V3(3, 3.24, 1.5) }, // half length, water level, half width
   uWatch: { value: new THREE.Vector4() }, // the shrimp in the close-up, and how far leaves give way to it
   uAlong: { value: new V3() }, // from its middle to its head
