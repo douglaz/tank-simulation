@@ -1,6 +1,6 @@
 use tank_core::{
-    EggCohort, Engine, EventCause, EventKind, PlayerAction, ProcessParams, SimSeed,
-    SimulationEngine, TankState,
+    invariants::MAX_EVENT_LOG_ENTRIES, EggCohort, Engine, EventCause, EventKind, GlassPane,
+    PlayerAction, ProcessParams, SimError, SimSeed, SimulationEngine, TankState,
 };
 
 fn threshold_state(seed: SimSeed) -> TankState {
@@ -586,6 +586,7 @@ fn maintenance_events_distinguish_routine_inputs_from_problems() {
             PlayerAction::CleanGlass {
                 pane: tank_core::GlassPane::All,
                 fraction: 0.0,
+                part: tank_core::GlassPart::Whole,
             },
             PlayerAction::Feed { grams: 0.01 },
             PlayerAction::WaterChangePercent {
@@ -601,4 +602,29 @@ fn maintenance_events_distinguish_routine_inputs_from_problems() {
     assert_eq!(events[0].cause_codes, vec![EventCause::RoutineAction]);
     assert_eq!(events[1].kind, EventKind::WaterChanged);
     assert_eq!(events[1].cause_codes, vec![EventCause::WaterChange]);
+}
+
+#[test]
+fn hours_that_are_refused_leave_a_full_log_as_it_was() -> Result<(), SimError> {
+    let mut engine = Engine::new(SimSeed(42));
+    let wipe = PlayerAction::CleanGlass {
+        pane: GlassPane::Front,
+        fraction: 0.1,
+        part: tank_core::GlassPart::Whole,
+    };
+    while engine.full_state().event_log.len() < MAX_EVENT_LOG_ENTRIES {
+        engine.apply_action(wipe.clone())?;
+        engine.step_hours(1)?;
+    }
+    engine.apply_action(wipe)?;
+    let before = engine.clone();
+    let refused = engine.step_hours_checked(1, |ran: &Engine| {
+        let log = &ran.full_state().event_log;
+        assert_eq!(log.len(), MAX_EVENT_LOG_ENTRIES);
+        assert_ne!(log, &before.full_state().event_log);
+        Err::<(), _>(SimError::EmptyGlassPart)
+    });
+    assert_eq!(refused, Err(SimError::EmptyGlassPart));
+    assert!(engine == before);
+    Ok(())
 }

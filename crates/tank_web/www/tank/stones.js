@@ -1,6 +1,5 @@
 // Aquarium stones a keeper can tell apart: Ryuoh (sold as Seiryu), Ohko (dragon stone) and lava rock.
 import * as THREE from 'three';
-import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { V3, clamp, mix, smooth, rng, hash3, noise, fbm, ridge, aquatic, shared, tint } from './kit.js';
 const { sin, cos, abs, min, max, pow, sqrt, floor } = Math;
 
@@ -27,11 +26,20 @@ const worley = (x, y, z) => {
 // A crease rounded to a width the mesh can carry: sharper ones turn into saw teeth along the outline.
 const crease = (n, soft) => 1 + soft - sqrt(n * n + soft * soft);
 
+// A ball whose triangles share their corners. Its corners lie further apart than 1e-4.
 const balls = new Map();
 function ball(detail) {
   if (!balls.has(detail)) {
-    const g = new THREE.IcosahedronGeometry(1, detail).deleteAttribute('normal').deleteAttribute('uv');
-    balls.set(detail, mergeVertices(g, 1e-4));
+    const { array: P } = new THREE.IcosahedronGeometry(1, detail).attributes.position;
+    const [seen, corners] = [new Map(), []];
+    const index = Array.from({ length: P.length / 3 }, (_, i) => {
+      const [x, y, z] = [P[i * 3], P[i * 3 + 1], P[i * 3 + 2]];
+      const key = (floor(x * 1e4 + 0.5) * 32768 + floor(y * 1e4 + 0.5)) * 32768 + floor(z * 1e4 + 0.5);
+      if (!seen.has(key)) seen.set(key, corners.push(x, y, z) / 3 - 1);
+      return seen.get(key);
+    });
+    const g = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(corners, 3));
+    balls.set(detail, g.setIndex(index));
   }
   return balls.get(detail).clone();
 }

@@ -149,7 +149,7 @@ export class Herd {
   // Draw the counts in `scene`. With `still`, everyone new is simply in place; with `landed`, swimmers too.
   sync(scene, still, landed = still) {
     const { adults, females, sub_adults, juveniles, berried } = scene.shrimp;
-    this.pasture.sow(scene.food, this.blades.area > 0);
+    this.pasture.sow(scene.food, this.blades.area > 0, scene.patches);
     const wanted = { female: females, male: adults - females, subAdult: sub_adults, juvenile: juveniles };
     const kept = { female: [], male: [], subAdult: [], juvenile: [] };
     for (const s of this.all) kept[s.stage].push(s);

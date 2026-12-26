@@ -31,6 +31,11 @@ addEventListener('unhandledrejection', (event) => {
   report(`Something went wrong: ${event.reason?.message || event.reason || 'unknown error'}.`);
 });
 
+// The shape of the tank that setup opens with, Medium planted, as the engine will give it.
+const FIRST = { size_cm: [60, 30, 36], fill_cm: 32, substrate_cm: 9, substrate: 'ActivePlanted', rocky: false };
+const HEAD_START_MS = 250;
+const quality = new URLSearchParams(location.search).get('quality') ?? 'full';
+
 // Browsers can turn WebAssembly off, for example with JavaScript optimizations disabled.
 const wasm = (() => {
   try {
@@ -57,11 +62,29 @@ if (!wasm) {
     10000,
   );
   try {
-    // The drawing loads beside the engine. Without it the page still works.
-    const drawing = import('../tank/tank.js').catch((error) => ({ error }));
-    const [engine, { start }] = await Promise.all([import('../tank_web.js'), import('./page.js')]);
-    await engine.default();
-    start(engine.Bridge, drawing, report);
+    let loading = true;
+    // The largest file comes behind the many small ones, for the drawing has work to do meanwhile.
+    const page = import('./page.js');
+    const engine = Promise.all([import('../tank_web.js'), page]).then(async ([module]) => {
+      await module.default();
+      loading = false;
+      return module;
+    });
+    // The drawing loads beside the engine, and while that takes long it builds the tank that setup opens with. Another
+    // tank would be built when the engine asks for it. Without the drawing the page still works.
+    const seed = Math.floor(Math.random() * 2 ** 53);
+    const drawing = import('../tank/tank.js')
+      .then(async ({ TankView }) => {
+        // An engine that is there first shows its setup card before the drawing takes the main thread.
+        const wait = new Promise((ready) => setTimeout(ready, HEAD_START_MS));
+        await Promise.race([wait, engine.then(() => new Promise((ready) => requestAnimationFrame(() => requestAnimationFrame(ready))))]);
+        const first = { ...FIRST, layout_seed: ((seed % 2 ** 32) ^ (seed / 2 ** 32)) >>> 0 };
+        const view = TankView.ahead($('tank'), { quality }, first, () => loading);
+        return view.then((first) => ({ TankView, first }), (error) => ({ TankView, error }));
+      })
+      .catch((error) => ({ error }));
+    const [{ Bridge }, { start }] = await Promise.all([engine, page]);
+    start(Bridge, seed, quality, drawing, report);
     startup.hidden = true;
   } catch (error) {
     show(`Tank Simulation could not start. ${error}`);

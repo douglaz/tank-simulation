@@ -19,6 +19,7 @@ export function carePanel({ catalog, act, side }) {
   });
   const enabled = toggle('Air pump on', () => {});
   const pane = picker('Pane', () => {});
+  const part = picker('Part of the pane', () => {});
   const form = { source: '' };
 
   const pick = (index) => {
@@ -32,6 +33,7 @@ export function carePanel({ catalog, act, side }) {
     value.value = initial;
     enabled.input.checked = true;
     pane.set(catalog.panes, 0);
+    part.set(catalog.parts, 0);
     draw();
   };
   const read = () => ({
@@ -40,6 +42,7 @@ export function carePanel({ catalog, act, side }) {
     source: form.source,
     enabled: enabled.input.checked,
     pane: pane.select.selectedIndex,
+    part: part.select.selectedIndex,
   });
 
   const queue = h('button', { type: 'submit', class: 'strong' }, 'Queue for next hour');
@@ -82,6 +85,7 @@ export function carePanel({ catalog, act, side }) {
     source.el,
     enabled.el,
     pane.el,
+    part.el,
     queue,
     plan,
     h('h3', {}, 'Waiting for the hour'),
@@ -92,7 +96,7 @@ export function carePanel({ catalog, act, side }) {
 
   function submit(event) {
     event.preventDefault();
-    act({ do: 'care', side: side(), form: read() });
+    act({ do: 'care', side: side(), form: read(), index: editing });
   }
   function stop() {
     editing = null;
@@ -106,6 +110,8 @@ export function carePanel({ catalog, act, side }) {
     if (rule.form.source) form.source = rule.form.source;
     enabled.input.checked = rule.form.enabled;
     pane.select.selectedIndex = rule.form.pane;
+    // A rule from a file may clean cells that have no name. They stay unless a part is chosen.
+    part.set(rule.form.part < catalog.parts.length ? catalog.parts : [...catalog.parts, 'As rubbed'], rule.form.part);
     every.value = rule.every;
     at.value = rule.at;
     draw();
@@ -114,9 +120,11 @@ export function carePanel({ catalog, act, side }) {
 
   function draw() {
     const chosen = catalog.care[kind.select.selectedIndex];
+    if (editing === null) part.set(catalog.parts, part.select.selectedIndex % catalog.parts.length);
     reveal(source.el, chosen.source);
     reveal(enabled.el, chosen.switch);
     reveal(pane.el, chosen.glass);
+    reveal(part.el, chosen.glass);
     write(add, editing === null ? 'Add rule' : `Update rule ${editing + 1}`);
     reveal(cancel, editing !== null);
     if (!view) return;

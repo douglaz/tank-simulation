@@ -1,4 +1,4 @@
-use tank_core::{GlassPane, PlayerAction};
+use tank_core::{GlassPane, GlassPart, PlayerAction};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ActionKind {
@@ -113,7 +113,12 @@ impl ActionKind {
                 source_profile_id, ..
             } => text += &format!(" · {}", source_profile_id.replace('_', " ")),
             PlayerAction::ChangeAeration { enabled: false, .. } => text += " · off",
-            PlayerAction::CleanGlass { pane, .. } => text += &format!(" · {pane}"),
+            PlayerAction::CleanGlass { pane, part, .. } => {
+                text += &format!(" · {pane}");
+                if !part.is_whole() {
+                    text += &format!(", {part}");
+                }
+            }
             _ => {}
         }
         text
@@ -124,7 +129,7 @@ impl ActionKind {
         input: &str,
         source: &str,
         enabled: bool,
-        pane: GlassPane,
+        (pane, part): (GlassPane, GlassPart),
     ) -> Result<PlayerAction, String> {
         let label = self.field().0;
         let input = input.trim();
@@ -159,6 +164,7 @@ impl ActionKind {
             Self::CleanGlass => PlayerAction::CleanGlass {
                 pane,
                 fraction: number()?,
+                part,
             },
             Self::AddShrimp => PlayerAction::AddShrimp { count: count()? },
             Self::RemoveShrimp => PlayerAction::RemoveShrimp { count: count()? },

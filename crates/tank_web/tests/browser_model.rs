@@ -1,6 +1,6 @@
 use tank_core::{
-    Engine, EventCause, EventKind, EventSeverity, GlassPane, PlayerAction, SaveFile, SimError,
-    SimEvent, SimSeed, SimulationEngine, MAX_SIMULATION_DAY,
+    Engine, EventCause, EventKind, EventSeverity, GlassPane, GlassPart, PlayerAction, SaveFile,
+    SimError, SimEvent, SimSeed, SimulationEngine, MAX_SIMULATION_DAY,
 };
 use tank_scenarios::{seeded_state_with_full_overrides, startup_defaults_for_scenario};
 use tank_web::{
@@ -15,7 +15,12 @@ fn builds_and_checks_care_actions() {
     use ActionKind::*;
     assert_eq!(
         WaterChange
-            .build("25", "hard_shrimp", false, GlassPane::Front)
+            .build(
+                "25",
+                "hard_shrimp",
+                false,
+                (GlassPane::Front, GlassPart::Whole)
+            )
             .unwrap(),
         PlayerAction::WaterChangePercent {
             percent: 25.0,
@@ -23,7 +28,9 @@ fn builds_and_checks_care_actions() {
         }
     );
     assert_eq!(
-        Aeration.build("0.4", "", false, GlassPane::Front).unwrap(),
+        Aeration
+            .build("0.4", "", false, (GlassPane::Front, GlassPart::Whole))
+            .unwrap(),
         PlayerAction::ChangeAeration {
             enabled: false,
             intensity: 0.4
@@ -31,8 +38,13 @@ fn builds_and_checks_care_actions() {
     );
     for kind in ActionKind::ALL {
         assert!(
-            kind.build(kind.field().1, "moderate", true, GlassPane::Left)
-                .is_ok(),
+            kind.build(
+                kind.field().1,
+                "moderate",
+                true,
+                (GlassPane::Left, GlassPart::Whole)
+            )
+            .is_ok(),
             "{}",
             kind.label()
         );
@@ -47,7 +59,7 @@ fn builds_and_checks_care_actions() {
         (CleanGlass, "1.1"),
     ] {
         assert!(
-            kind.build(input, "moderate", true, GlassPane::Left)
+            kind.build(input, "moderate", true, (GlassPane::Left, GlassPart::Whole))
                 .is_err(),
             "{}",
             kind.label()

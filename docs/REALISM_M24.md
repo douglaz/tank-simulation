@@ -23,7 +23,8 @@ eight pairs had been tried, because plants had to keep [the mass they start with
   in the Warm Room, where 36 become 118. The Bee Tank stays as it was.
 - **Plants grow less** where the algae share their carbon and light: 14.6 g instead of 17 in Medium
   Planted after a year, 4.6 instead of 7 in the Warm Room. Under routine care they still grow.
-- **A wiped pane films over within weeks**, and algae follow after three months or more.
+- **A wiped pane films over within weeks**, and algae follow after three months or more. So does a
+  [part that was wiped](REALISM_M25.md).
 - **The line at the tank** names the Glass button once algae cover three tenths of the front pane,
   and does so on through the night, when the day's grazing takes a little back.
 

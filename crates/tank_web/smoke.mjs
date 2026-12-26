@@ -5,7 +5,7 @@ import { spawn } from 'node:child_process';
 import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { availableParallelism, tmpdir } from 'node:os';
-import { extname, join, resolve, sep } from 'node:path';
+import { extname, join, relative, resolve, sep } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 
 const words = process.argv.slice(2);
@@ -174,6 +174,23 @@ async function openPage(browser, { size, path = '', reduced, before }) {
       await mouse('mouseReleased');
     }
   };
+  // Drag from one point to another in one jump, with the pointer that this page has.
+  const drag = async ([x, y], [toX, toY]) => {
+    const at = { touch: (x, y) => ({ touchPoints: [{ x, y }] }), mouse: (x, y) => ({ x, y, button: 'left', buttons: 1, clickCount: 1 }) };
+    const move = (type, name) => (x, y) => send(`Input.dispatch${type === 'touch' ? 'Touch' : 'Mouse'}Event`, { type: name, ...at[type](x, y) });
+    if (touch) {
+      await move('touch', 'touchStart')(x, y);
+      await move('touch', 'touchMove')(toX, toY);
+      // At rest before it lifts: a tap straight after a flick does not count in the browser.
+      await run('await new Promise((ready) => setTimeout(ready, 100))');
+      await move('touch', 'touchMove')(toX, toY);
+      await send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    } else {
+      await move('mouse', 'mousePressed')(x, y);
+      await move('mouse', 'mouseMoved')(toX, toY);
+      await move('mouse', 'mouseReleased')(toX, toY);
+    }
+  };
   // Tap a control where it is drawn, so that one under something else fails.
   const tap = async (name, box = 'body', during) => {
     const end = Date.now() + 20000;
@@ -272,7 +289,7 @@ async function openPage(browser, { size, path = '', reduced, before }) {
   await send('Page.navigate', { url: `${base}${path}?quality=${gpu ? 'full' : 'test'}` });
   const close = () => browser.send('Target.closeTarget', { targetId });
   return {
-    ...{ run, get, until, tap, type, pick, key, press, shot, colours, load, saved, fits, drawn, hour, step, inForce },
+    ...{ run, get, until, tap, drag, type, pick, key, press, shot, colours, load, saved, fits, drawn, hour, step, inForce },
     ...{ errors, send, close, snapshot: () => get('T.tank.snapshot') },
   };
 }
@@ -287,6 +304,18 @@ const journeys = {
   async phone(open) {
     const page = await open({ size: '412x915' });
     await page.drawn();
+    assert.equal(await page.get('T.tank.constructor.worlds'), 1, 'the world built ahead is not that of the first tank');
+    // The page names every module, so that nothing waits for a chain of them, and no other. What a link names always
+    // loads, so the imports in the files tell which ones are used.
+    const links = await page.get("$$('head link[rel=modulepreload]').map((e) => e.getAttribute('href')).sort()");
+    const { imports } = JSON.parse(await page.get("$('script[type=importmap]').textContent"));
+    const used = new Set(['page/start.js']);
+    for (const name of used)
+      for (const [, , to] of (await readFile(join(root, name), 'utf8')).matchAll(/\b(?:from|import)\s*\(?\s*(['"])([^'"\s]+\.js|three)\1/g)) {
+        const mapped = Object.entries(imports).find(([from]) => (from.endsWith('/') ? to.startsWith(from) : to === from));
+        used.add(relative(root, mapped ? join(root, mapped[1], to.slice(mapped[0].length)) : resolve(root, name, '..', to)));
+      }
+    assert.deepEqual(links, [...used].slice(1).sort());
     await page.tap('Size, water and equipment');
     await page.type('Seed', '77');
     let last = (await page.snapshot()).size;
@@ -659,7 +688,8 @@ const journeys = {
       // Without a root of its own the leaf would sway out of the picture.
       shared.uFlow.value = 0;
       const [wood, leaf] = [trunk.plain, tank.leafMaterials.crypt].map(left);
-      // A twig comes in front: the view stays for a moment, and then goes round it.
+      // A twig comes in front of a shrimp that stands still: the view stays for a moment, and then goes round it.
+      tank.herd.move = () => {};
       const { way } = eye, stayed = [];
       let first;
       ground.crossed = (p, from) => Number(from.clone().sub(p).angleTo((first ??= from.clone().sub(p))) < 0.3);
@@ -667,7 +697,9 @@ const journeys = {
         run(frames);
         stayed.push(eye.way === way);
       }
-      // The water's surface is drawn from below only while the picture shows it.
+      // The water's surface is drawn from below only while the picture shows it, so not beside a
+      // shrimp low in the tank. From high above one, as round a twig, it can be in the picture.
+      tank.wayTo = () => new THREE.Vector3(0, 0.37, 1);
       const { water } = tank, { refresh } = water, mirrored = [];
       let times;
       water.refresh = function (...rest) { times++; refresh.apply(this, rest); };
@@ -693,7 +725,8 @@ const journeys = {
     await page.until('T.tank.alive', 'the shrimp to start');
     await page.tap('Pause');
     await page.until('!T.tank.alive', 'the pause to reach the shrimp');
-    const seen = await page.run(`
+    // In two calls, for on a busy machine one would take longer than an answer may.
+    await page.run(`
       const { rng, shared, V3 } = await import('./tank/kit.js'), { FILM, GLASS, WOOD } = await import('./tank/ground.js');
       const { herd, ground, world, swaps } = T.tank, was = new Map();
       T.tank.frame = () => false;
@@ -831,6 +864,10 @@ const journeys = {
       moves.swim(climber, 1 / 60);
       jumps.at.x -= 3 * climber.size;
       seen.kept = climber.pos.distanceTo(here) < 0.1 * climber.size && climber.afloat;
+      window.walked = { seen, shrimp, food, over };`);
+    const seen = await page.run(`
+      const { rng } = await import('./tank/kit.js'), { FILM, GLASS, WOOD } = await import('./tank/ground.js');
+      const { herd } = T.tank, { seen, shrimp, food, over } = window.walked;
       // Food decides: the same shrimp on clean and on green panes, and below still, old water.
       seen.long = {}; // standing on the back and on the front pane, for whatever reason
       const wiped = { hard: [0.01, 1.5, 1.5, 1.5, 1.5] };
@@ -870,6 +907,101 @@ const journeys = {
     assert(seen.up && seen.down && seen.landed && !seen.squeezed && seen.sway < 0.1, `not on leaves, or not with them: ${said}`);
     assert(seen.deep < 0.02 && seen.off < 0.12, `in or off something solid: ${said}`);
     assert(seen.bark > 0.8, `wood turned inside out: ${said}`);
+  },
+
+  // A keeper rubs the front pane with the mouse or a finger. The glass clears along the stroke in the next picture and
+  // the view stays, one rubbing is one care action, and after it a drag looks around again.
+  async rub(open) {
+    for (const size of ['1440x860', '412x915', '360x740']) {
+      const page = await open({ size });
+      await page.drawn();
+      await page.tap('Nano cycle');
+      await page.tap('Start');
+      await page.tap('Pause');
+      await page.until('!T.tank.fresh && !T.asked && T.tank.now.front === T.tank.targets().front', 'the paused tank to be drawn');
+      // Nothing but the glass may differ between two pictures: strong algae, and nobody on the way.
+      await page.run(`const { tank } = T, { show } = tank;
+        tank.show = ({ algae: [front, ...others], patches: [parts, ...more], ...scene }, how) => show.call(tank, { ...scene,
+          algae: [0.6, ...others], patches: [parts.map((p) => ({ ...p, algae: (p.algae * 0.6) / front })), ...more],
+          shrimp: { ...scene.shrimp, females: 0, adults: 0, sub_adults: 0, juveniles: 0 } }, how);
+        tank.show(tank.state, { key: tank.key, alive: false }); tank.frame(0);`);
+      const middle = await page.get(`(() => { const { left, right, top, bottom } = $('#tank').getBoundingClientRect();
+        return { x: (left + right) / 2, y: (top + bottom) / 2 - 40, wide: Math.min(right - left, 900) }; })()`);
+      const [from, to] = [-0.2, 0.2].map((x) => [middle.x + x * middle.wide, middle.y]);
+      // How green the picture is, on the stroke and well above it.
+      const green = () => page.run(`const { tank } = T; tank.changed = true; tank.frame(0);
+        const c = new OffscreenCanvas(${size.replace('x', ', ')}).getContext('2d'); c.drawImage(tank.renderer.domElement, 0, 0, ${size.replace('x', ', ')});
+        return [${middle.y}, ${middle.y - 90}].map((y) => { const d = c.getImageData(${from[0] + 30}, y - 4, ${to[0] - from[0] - 60}, 8).data;
+          let sum = 0; for (let i = 0; i < d.length; i += 4) sum += d[i + 1] - d[i + 2]; return sum / d.length * 4; });`);
+      const yaw = () => page.get('[T.tank.aim.yaw, T.tank.aim.pan]');
+      const view = await yaw();
+      await page.tap('Clean glass');
+      await page.tap('Rub', '#parts');
+      assert.match(await page.get("$('#rub p').textContent"), /Rubbing is on/);
+      await page.fits('rubbing');
+      const before = await green();
+      // Two points far apart, as of a fast swipe.
+      const cells = () => page.get(`(T.view.scene.patches[0].find((p) => p.algae === 0)?.cells ?? []).map((row) => row.toString(2).padStart(32, '0'))`);
+      await page.drag(from, to);
+      const after = await green();
+      assert(before[0] - after[0] > 4 && before[0] - after[0] > 4 * Math.abs(before[1] - after[1]), `${size}: ${before} to ${after}`);
+      await page.until('T.view.queued.length === 1', 'the rubbing among the care');
+      const rows = (await cells()).filter((row) => row.includes('1'));
+      assert(rows.length >= 2 && rows.every((row) => /^0*1{5,}0*$/.test(row)), `a stroke with gaps: ${rows}`);
+      await page.drag(from.with(1, from[1] + 60), to.with(1, to[1] + 60));
+      await page.until('T.view.scene.patches[0].find((p) => p.algae === 0).cells.filter(Boolean).length > 3', 'the second stroke');
+      assert.deepEqual([await page.get('T.view.queued.length'), await yaw()], [1, view]);
+      if (size !== '360x740') await page.shot(`rub-${size}`);
+      // A finger that stays after two of them zoomed neither wipes nor turns the view.
+      await page.run(`const canvas = $('#tank'), { setPointerCapture } = canvas;
+        canvas.setPointerCapture = () => {};
+        const go = (type, pointerId, x) => canvas.dispatchEvent(new PointerEvent('pointer' + type, { pointerId, clientX: x, clientY: ${middle.y} }));
+        go('down', 8, 100); go('down', 9, 200); go('move', 9, 220); go('move', 9, 200); go('up', 9, 200); go('move', 8, 160); go('up', 8, 160);
+        canvas.setPointerCapture = setPointerCapture;`);
+      assert.deepEqual([await page.get('T.view.queued.length'), await yaw()], [1, view], 'after a pinch');
+      await page.tap('Undo', '#rub');
+      await page.until('T.tank.panes.now.every((x) => x === 1)', 'the glass to be as before the rubbing');
+      assert.deepEqual([await page.get('T.view.queued'), await page.get('T.view.scene.patches[0]')], [[], []]);
+      await page.drag(from, to);
+      await page.until('T.view.queued.length === 1', 'the rubbing after the one taken back');
+      // The hour turns while rubbing stays on: a stroke inside what was rubbed before is a new wipe.
+      for (const off of [-30, 30]) await page.drag(from.with(1, from[1] + off), to.with(1, to[1] + off));
+      await page.tap('Fast forward, 1 hour/s');
+      await page.until('!T.view.queued.length', 'the hour to turn');
+      await page.tap('Pause');
+      await page.drag([from[0] + 40, from[1]], [to[0] - 40, to[1]]);
+      await page.until('T.view.queued.length === 1', 'the stroke in the next hour');
+      await page.tap('Done', '#rub');
+      await page.drag(from, to);
+      assert.notDeepEqual(await yaw(), view, 'the view does not turn again');
+      assert.equal(await page.get('T.view.queued.length'), 1);
+      await page.step('Skip ahead, +1 hour', 1);
+      assert(await page.get('T.view.scene.patches[0].length > 1 && !T.view.queued.length'));
+      await page.close();
+    }
+    // The same by keyboard, with a part by its name.
+    const page = await open({ size: '1100x700' });
+    await page.drawn();
+    await page.tap('Start');
+    await page.tap('Pause');
+    await page.run("named('Clean glass').focus()");
+    await page.key('Enter');
+    await page.run("named('Upper half').focus()");
+    await page.key('Enter');
+    await page.run("named('Front', '#panes').focus()");
+    await page.key('Enter');
+    assert.deepEqual(await page.get('T.view.queued'), ['Clean glass 1 · front pane, upper half']);
+    // A rubbing takes all that it passes, also where that wipe came first: it stays clean when the wipe is taken back.
+    await page.tap('Rub', '#parts');
+    await page.drag([550, 200], [550, 420]);
+    await page.until('T.view.queued.length === 2', 'the rubbing after the upper half');
+    await page.tap('Upper half', '#parts');
+    await page.tap('Front', '#panes');
+    await page.until('T.view.queued.length === 1', 'the upper half to be taken back');
+    const rubbed = await page.get('T.view.scene.patches[0].find((p) => p.algae === 0).cells.map(Boolean)');
+    assert(rubbed.slice(0, 10).some(Boolean) && rubbed.slice(10).some(Boolean), `only a part of the stroke is clean: ${rubbed}`);
+    await page.key('Escape');
+    assert.equal(await page.get('nameOf(document.activeElement)'), 'Clean glass');
   },
 
   // A keeper wipes one pane by its button: it looks clean at once, the others stay, and a second tap takes it back.
@@ -1011,12 +1143,31 @@ const journeys = {
     assert.equal(await page.get('T.view.stage'), 'tank');
     const comparison = JSON.parse(save.text);
     comparison.sides[1].stopped = '<sample>';
+    comparison.sides[0].rules[0].action = { CleanGlass: { pane: 'Front', fraction: 1, part: { Cells: Array(20).fill(255) } } };
     await page.load(JSON.stringify(comparison));
     await page.until("T.view.stage === 'compare'", 'the comparison to load');
     assert.equal(await page.get('T.view.sides[0].name'), 'Fed daily');
+    // A rule that rubs keeps its cells while its days are edited.
+    await page.tap('Care');
+    await page.tap('Edit rule 1');
+    await page.tap('Queue for next hour');
+    assert.deepEqual(await page.get('T.view.queued'), ['Clean glass 1 · front pane, 25% of it rubbed']);
+    await page.type('Every … days (1–365)', '3');
+    await page.tap('Update rule 1');
+    assert.match(await page.get("$('.rules li span').textContent"), /front pane, 25% of it rubbed · every 3 days/);
+    assert.equal(await page.get("all('#panel option').some((o) => o.textContent === 'As rubbed')"), false);
     await page.tap('B', '#pair');
     assert.equal(await page.get("$('#say span').textContent"), '<sample>');
     assert.equal(await page.get("!!document.querySelector('#say sample')"), false);
+    // A stroke on the side that has stopped clears the glass in the picture, and the engine's refusal brings it back.
+    await page.run("$('#shut').click()");
+    await page.tap('Clean glass');
+    await page.tap('Rub', '#parts');
+    await page.run(`const { panes } = T.tank, { wipe } = panes;
+      panes.wipe = (cells) => { const fresh = wipe.call(panes, cells); window.cleared = Math.min(...panes.now); return fresh; };`);
+    const [wide, high] = await page.get('[innerWidth, innerHeight]');
+    await page.drag([wide * 0.4, high * 0.4], [wide * 0.6, high * 0.4]);
+    await page.until('window.cleared === 0 && T.tank.panes.now.every((x) => x === 1)', 'the refused stroke to go');
   },
 
   // With reduced motion the picture changes only when the tank does.
@@ -1143,7 +1294,20 @@ const journeys = {
     await flat.shot('no-webgl');
     flat.expected = /WebGL context/;
 
-    const lost = await open({ size: '1100x700' });
+    // The graphics go once while the page still loads, and once more while it runs.
+    const lost = await open({
+      size: '1100x700',
+      before: `const get = HTMLCanvasElement.prototype.getContext;
+        HTMLCanvasElement.prototype.getContext = function (...of) {
+          const context = get.apply(this, of);
+          if (/webgl/.test(of[0]) && !globalThis.gone) {
+            globalThis.gone = context.getExtension('WEBGL_lose_context');
+            setTimeout(() => gone.loseContext());
+          }
+          return context; };`,
+    });
+    await lost.until("/stopped/.test($('#flat').textContent) && !$('#flat').hidden", 'the message about the early loss');
+    await lost.tap('Draw the tank again');
     await lost.drawn();
     await lost.tap('Start');
     await lost.tap('Pause');
@@ -1159,7 +1323,7 @@ const journeys = {
       "/on purpose/.test($('#problem').textContent) && !$('#problem').hidden",
       'an error to show',
     );
-    lost.expected = /Context Lost|on purpose/i;
+    lost.expected = /Context Lost|on purpose|graphics stopped/i;
 
     const waiting = await late;
     assert.match(

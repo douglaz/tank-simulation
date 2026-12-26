@@ -76,7 +76,7 @@ Save files serialize `TankState`, so the canonical persisted chemistry remains t
 
 Policy for save/schema work:
 
-- `SaveFile.state.water.*` remains total-based and basis-explicit. The loader writes [schema 23 and migrates schemas 19 to 22](API.md#save-compatibility).
+- `SaveFile.state.water.*` remains total-based and basis-explicit. The loader writes [schema 24 and migrates schemas 19 to 23](API.md#save-compatibility).
 - Shrimp ionic acclimation baselines (`acclimated_gh_d`, `acclimated_kh_d`, `acclimated_tds_mg_per_l`) are persisted in concentration/hardness units matching `gh_d`, `kh_d`, and `osmotic_tds_mg_per_l` (alkalinity-equivalent 7-ion TDS) so acclimation tracks ambient ionic strength independently of tank volume.
 - Concentrations are re-derived from saved totals and saved geometry on load or snapshot projection.
 - Review changes to serialized snapshot or API field names against the public unit contract.

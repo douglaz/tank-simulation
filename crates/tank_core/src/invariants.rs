@@ -1,6 +1,6 @@
 use crate::bounds::check_range;
 use crate::systems::chemistry::{CARBONATE_PH_MAX, CARBONATE_PH_MIN};
-use crate::types::{ShrimpRuntimeParams, SimError, TankState, MAX_SHRIMP};
+use crate::types::{glass, ShrimpRuntimeParams, SimError, TankState, MAX_SHRIMP};
 
 pub(crate) const MAX_ORGANIC_GRAMS: f64 = 1.0e6;
 // Schema 19 uses a separate limit for the juvenile reserve.
@@ -170,6 +170,7 @@ pub(crate) fn validate_mutable_state(state: &TankState) -> Result<(), SimError> 
             0.0..=MAX_ORGANIC_GRAMS,
         )?;
     }
+    glass::validate(&state.glass_patches)?;
     for layer in &state.substrate_layers {
         check_non_negative("substrate.colonizable_area_cm2", layer.colonizable_area_cm2)?;
     }

@@ -1,4 +1,4 @@
-use tank_core::{GlassPane, PlayerAction, SimSeed};
+use tank_core::{GlassPane, GlassPart, PlayerAction, SimSeed};
 use tank_scenarios::startup_defaults_for_scenario;
 use tank_web::{
     compare::Comparison,
@@ -318,8 +318,10 @@ fn a_second_tap_on_a_pane_takes_back_that_pane_only() {
     let clean = |pane| PlayerAction::CleanGlass {
         pane,
         fraction: 1.0,
+        part: GlassPart::Whole,
     };
-    let (front, all) = (Glass(GlassPane::Front), Glass(GlassPane::All));
+    let whole = |pane| Glass(pane, GlassPart::Whole);
+    let (front, all) = (whole(GlassPane::Front), whole(GlassPane::All));
     assert_eq!(tap(&mut tank, front), [clean(GlassPane::Front)]);
     tap(&mut tank, Feed);
     tap(&mut tank, Light);

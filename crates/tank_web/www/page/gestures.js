@@ -1,12 +1,16 @@
 // Look around the tank: drag to turn or slide, pinch or wheel to zoom, tap to
-// pick a shrimp, and the same from the keyboard.
+// pick a shrimp, and the same from the keyboard. While `rub` gives a function, one
+// pointer rubs the glass instead of turning the view.
 const TAP_PX = 8;
 
-export function gestures(canvas, { tank, tap, moved }) {
+export function gestures(canvas, { tank, tap, moved, rub }) {
   const down = new Map();
   let travel = 0;
   let spread = 0;
   let pinched = false;
+  // Where a stroke goes on from.
+  let stroke = null;
+  const point = ({ clientX: x, clientY: y }) => ({ x, y });
 
   const move = (act) => {
     if (!tank()) return;
@@ -26,6 +30,7 @@ export function gestures(canvas, { tank, tap, moved }) {
     if (!down.size) [travel, pinched] = [0, false];
     down.set(event.pointerId, event);
     spread = 0;
+    stroke = down.size === 1 && rub() ? point(event) : null;
   });
   canvas.addEventListener('pointermove', (event) => {
     const last = down.get(event.pointerId);
@@ -33,7 +38,16 @@ export function gestures(canvas, { tank, tap, moved }) {
     down.set(event.pointerId, event);
     const [dx, dy] = [event.clientX - last.clientX, event.clientY - last.clientY];
     travel += Math.abs(dx) + Math.abs(dy);
-    if (down.size === 1) return drag(dx, dy);
+    if (stroke && down.size === 1) {
+      // The first finger of two may move a little before the second comes down.
+      if (travel < TAP_PX) return;
+      rub()?.(stroke, point(event));
+      stroke = point(event);
+      return;
+    }
+    // The finger that stays after a pinch does not turn the view while rubbing is on.
+    if (down.size === 1) return rub() ? undefined : drag(dx, dy);
+    stroke = null;
     pinched = true;
     const [a, b] = [...down.values()];
     const apart = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
@@ -44,7 +58,9 @@ export function gestures(canvas, { tank, tap, moved }) {
     if (!down.delete(event.pointerId)) return;
     spread = 0;
     if (event.type === 'pointerup' && !down.size && !pinched && travel < TAP_PX)
-      tap(event.clientX, event.clientY);
+      if (stroke) rub()?.(stroke, point(event));
+      else tap(event.clientX, event.clientY);
+    if (!down.size) stroke = null;
   };
   canvas.addEventListener('pointerup', up);
   canvas.addEventListener('pointercancel', up);

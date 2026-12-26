@@ -19,6 +19,48 @@
         }
       }
     </script>
+    <!-- Every module, so that none waits for the one that asks for it. -->
+    <link rel="modulepreload" href="page/page.js" />
+    <link rel="modulepreload" href="page/dom.js" />
+    <link rel="modulepreload" href="page/care.js" />
+    <link rel="modulepreload" href="page/gestures.js" />
+    <link rel="modulepreload" href="page/history.js" />
+    <link rel="modulepreload" href="page/look.js" />
+    <link rel="modulepreload" href="page/panels.js" />
+    <link rel="modulepreload" href="page/readings.js" />
+    <link rel="modulepreload" href="page/setup.js" />
+    <link rel="modulepreload" href="tank_web.js" />
+    <link rel="modulepreload" href="vendor/three/three.core.min.js" />
+    <link rel="modulepreload" href="vendor/three/three.module.min.js" />
+    <link rel="modulepreload" href="vendor/three/addons/postprocessing/EffectComposer.js" />
+    <link rel="modulepreload" href="vendor/three/addons/shaders/CopyShader.js" />
+    <link rel="modulepreload" href="vendor/three/addons/postprocessing/ShaderPass.js" />
+    <link rel="modulepreload" href="vendor/three/addons/postprocessing/Pass.js" />
+    <link rel="modulepreload" href="vendor/three/addons/postprocessing/MaskPass.js" />
+    <link rel="modulepreload" href="vendor/three/addons/postprocessing/RenderPass.js" />
+    <link rel="modulepreload" href="vendor/three/addons/postprocessing/UnrealBloomPass.js" />
+    <link rel="modulepreload" href="vendor/three/addons/shaders/LuminosityHighPassShader.js" />
+    <link rel="modulepreload" href="vendor/three/addons/postprocessing/OutputPass.js" />
+    <link rel="modulepreload" href="vendor/three/addons/shaders/OutputShader.js" />
+    <link rel="modulepreload" href="vendor/three/addons/utils/BufferGeometryUtils.js" />
+    <link rel="modulepreload" href="vendor/three/addons/objects/Reflector.js" />
+    <link rel="modulepreload" href="tank/tank.js" />
+    <link rel="modulepreload" href="tank/kit.js" />
+    <link rel="modulepreload" href="tank/ground.js" />
+    <link rel="modulepreload" href="tank/hardscape.js" />
+    <link rel="modulepreload" href="tank/stones.js" />
+    <link rel="modulepreload" href="tank/herd.js" />
+    <link rel="modulepreload" href="tank/moves.js" />
+    <link rel="modulepreload" href="tank/pasture.js" />
+    <link rel="modulepreload" href="tank/panes.js" />
+    <link rel="modulepreload" href="tank/shrimp.js" />
+    <link rel="modulepreload" href="tank/species.js" />
+    <link rel="modulepreload" href="tank/swap.js" />
+    <link rel="modulepreload" href="tank/plants.js" />
+    <link rel="modulepreload" href="tank/blades.js" />
+    <link rel="modulepreload" href="tank/room.js" />
+    <link rel="modulepreload" href="tank/substrate.js" />
+    <link rel="modulepreload" href="tank/water.js" />
   </head>
   <body data-stage="loading">
     <div id="message" hidden>
@@ -60,10 +102,12 @@
       <p id="toast" hidden></p>
       <p id="hint" hidden></p>
       <div id="steps" role="group" aria-label="Skip ahead" hidden></div>
+      <div id="parts" class="choice" role="group" aria-label="Clean which part" hidden></div>
       <div id="run" role="group" aria-label="Speed of time"></div>
       <div id="dock">
         <div id="care" role="group" aria-label="Care"></div>
         <div id="panes" role="group" aria-label="Clean which pane" hidden></div>
+        <div id="rub" role="group" aria-label="Rub the glass" hidden><p role="status"></p></div>
       </div>
       <div id="aside">
         <button type="button" id="contrast" class="soft"></button>

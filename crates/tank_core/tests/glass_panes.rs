@@ -3,8 +3,8 @@
 use std::collections::BTreeMap;
 
 use tank_core::{
-    find_habitat, systems, Engine, EventKind, GlassPane, HabitatKind, PlayerAction, SaveFile,
-    SimError, SimSeed, SimulationEngine, TankState,
+    find_habitat, systems, Engine, EventKind, GlassCells, GlassPane, GlassPart, HabitatKind,
+    PlayerAction, SaveFile, SimError, SimSeed, SimulationEngine, TankState, GLASS_ROWS,
 };
 
 type Pools = BTreeMap<HabitatKind, f64>;
@@ -14,6 +14,14 @@ fn stocked(hardscape_cm2: f64) -> TankState {
     state.geometry.hardscape_area_cm2 = hardscape_cm2;
     state.refresh_habitat_registry();
     state
+}
+
+fn wipe(pane: GlassPane, part: GlassPart, fraction: f64) -> PlayerAction {
+    PlayerAction::CleanGlass {
+        pane,
+        fraction,
+        part,
+    }
 }
 
 fn hard(pools: &Pools) -> f64 {
@@ -168,7 +176,7 @@ fn a_cleaned_pane_films_over_within_six_weeks() {
     let (pane, fraction) = (GlassPane::Front, 1.0);
     engine.step_hours(60 * 24).unwrap();
     engine
-        .apply_action(PlayerAction::CleanGlass { pane, fraction })
+        .apply_action(wipe(pane, GlassPart::Whole, fraction))
         .unwrap();
     let mut share = |days: u32| {
         engine.step_hours(days * 24).unwrap();
@@ -203,7 +211,7 @@ fn cleaning_takes_from_that_pane_only_and_keeps_every_element() {
         cleaned.enable_budget_tracking();
         let fraction = 0.75;
         cleaned
-            .apply_action(PlayerAction::CleanGlass { pane, fraction })
+            .apply_action(wipe(pane, GlassPart::Whole, fraction))
             .unwrap();
         for engine in [&mut left_alone, &mut cleaned] {
             engine.step_hours(1).unwrap();
@@ -269,10 +277,7 @@ fn a_scraped_pane_grows_over_again() {
             + state.microbe.decomposer_by_habitat[&HabitatKind::LeftGlass]
     };
     engine
-        .apply_action(PlayerAction::CleanGlass {
-            pane: GlassPane::All,
-            fraction: 1.0,
-        })
+        .apply_action(wipe(GlassPane::All, GlassPart::Whole, 1.0))
         .unwrap();
     engine.step_hours(1).unwrap();
     let bare = film(&engine);
@@ -325,10 +330,7 @@ fn older_saves_divide_their_glass_by_area() {
 #[test]
 fn a_save_keeps_one_pane_clean_and_bad_care_is_refused() {
     let mut engine = Engine::from_parts(stocked(500.0), vec![]);
-    let clean = |fraction| PlayerAction::CleanGlass {
-        pane: GlassPane::Right,
-        fraction,
-    };
+    let clean = |fraction| wipe(GlassPane::Right, GlassPart::Whole, fraction);
     for value in [-0.1, 1.1] {
         assert_eq!(
             engine.apply_action(clean(value)),
@@ -350,4 +352,243 @@ fn a_save_keeps_one_pane_clean_and_bad_care_is_refused() {
     let json = SaveFile::from_engine(&engine).unwrap().to_json().unwrap();
     let loaded = SaveFile::load_engine_json(&json).unwrap();
     assert_eq!(&loaded.full_state().algae.periphyton_by_habitat, pools);
+}
+
+/// A tank whose panes are thick with algae and biofilm.
+fn overgrown() -> TankState {
+    let mut state = stocked(500.0);
+    state.algae.set_periphyton_total(4.0);
+    state.microbe.set_decomposer_total(2.0);
+    state
+}
+
+/// The engine after `care` and `hours`.
+fn after(state: &TankState, care: &[PlayerAction], hours: u32) -> Engine {
+    let mut engine = Engine::from_parts(state.clone(), vec![]);
+    for action in care {
+        engine.apply_action(action.clone()).unwrap();
+    }
+    engine.step_hours(hours).unwrap();
+    engine
+}
+
+/// Algae and biofilm in g/m² on one cell of the front pane.
+fn at(state: &TankState, column: usize, row: usize) -> [f64; 2] {
+    let front = HabitatKind::FrontGlass;
+    let patch = state.glass_patches.get(&front).and_then(|patches| {
+        let mut patches = patches.iter();
+        patches.find(|patch| patch.cells().has(column, row))
+    });
+    let [algae, biofilm] = patch.map_or([1.0; 2], |patch| [patch.algae, patch.biofilm]);
+    [
+        algae * thick(state, &state.algae.periphyton_by_habitat, front),
+        biofilm * thick(state, &state.microbe.decomposer_by_habitat, front),
+    ]
+}
+
+/// The figures are from the commit before panes could be cleaned in part, 4d06787. An engine change
+/// that is meant to move results takes new ones.
+#[test]
+fn a_tank_that_is_never_wiped_in_part_runs_as_before() {
+    let mut state = stocked(500.0);
+    state.animal.adult.count = 20;
+    let mut engine = Engine::from_parts(state, vec![]);
+    for day in 0..90 {
+        engine
+            .apply_action(PlayerAction::Feed { grams: 0.02 })
+            .unwrap();
+        if day == 45 {
+            engine
+                .apply_action(wipe(GlassPane::Front, GlassPart::Whole, 1.0))
+                .unwrap();
+        }
+        engine.step_hours(24).unwrap();
+    }
+    let state = engine.full_state();
+    let front = HabitatKind::FrontGlass;
+    assert_eq!(
+        [
+            state.algae.periphyton_by_habitat[&front],
+            state.microbe.decomposer_by_habitat[&front],
+            state.water.nitrate_mg_n_total,
+            state.water.ph,
+        ],
+        [
+            0.0066210576473374584,
+            0.030501265874807143,
+            478.25777802441223,
+            7.849680128559997
+        ]
+    );
+}
+
+/// Everything that is counted in both states agrees to `within` of it.
+fn same(a: &TankState, b: &TankState, within: f64) {
+    let read = |state: &TankState| {
+        let mut all = vec![
+            state.water.nitrate_mg_n_total,
+            state.water.phosphate_mg_p_total,
+            state.detritus.fine_detritus.p_mg,
+        ];
+        all.extend(state.algae.periphyton_by_habitat.values());
+        all.extend(state.microbe.decomposer_by_habitat.values());
+        all.extend((0..GLASS_ROWS).flat_map(|row| at(state, row, row)));
+        all
+    };
+    for (i, (a, b)) in read(a).into_iter().zip(read(b)).enumerate() {
+        assert!((a - b).abs() <= within * b.abs() + 1e-12, "{i}: {a} {b}");
+    }
+}
+
+/// The bend of growth, grazing and crowding with thickness: a pane in two patches fares as two
+/// panes would. The left pane is as large as each half and is wiped as a whole.
+#[test]
+fn a_wiped_half_fares_as_a_wiped_pane_of_its_size() {
+    let mut state = overgrown();
+    state.geometry.width_cm = state.geometry.length_cm / 2.0;
+    state.refresh_habitat_registry();
+    state.animal.adult.count = 20;
+    let care = [
+        wipe(GlassPane::Front, GlassPart::UpperHalf, 1.0),
+        wipe(GlassPane::Left, GlassPart::Whole, 1.0),
+    ];
+    let mut engine = after(&state, &care, 1);
+    for day in 0..60 {
+        let state = engine.full_state();
+        let pools = [
+            &state.algae.periphyton_by_habitat,
+            &state.microbe.decomposer_by_habitat,
+        ];
+        for (row, pane) in [(0, HabitatKind::LeftGlass), (19, HabitatKind::RightGlass)] {
+            for (half, pools) in at(state, 5, row).into_iter().zip(pools) {
+                let pane = thick(state, pools, pane);
+                let off = (half - pane).abs();
+                assert!(off <= 0.01 * pane + 1e-6, "{day} {row}: {half} {pane}");
+            }
+        }
+        engine.step_hours(24).unwrap();
+    }
+}
+
+#[test]
+fn wiping_every_cell_is_wiping_the_pane_in_any_order_and_only_once() {
+    let state = overgrown();
+    let front = |part| wipe(GlassPane::Front, part, 1.0);
+    let (upper, lower) = (GlassPart::UpperHalf, GlassPart::LowerHalf);
+    let middle = GlassPart::Middle.cells();
+    assert!(middle.share() == 0.25 && middle.has(8, 5) && middle.has(23, 14));
+    let whole = after(&state, &[front(GlassPart::Whole)], 24 * 20);
+    let halves = after(&state, &[front(upper), front(lower)], 24 * 20);
+    assert!(halves.full_state().glass_patches.is_empty());
+    same(halves.full_state(), whole.full_state(), 1e-9);
+
+    let rubbed = GlassPart::Cells(GlassCells([0xff0; GLASS_ROWS]));
+    let once = after(&state, &[front(upper), front(rubbed)], 24 * 20);
+    let turned = after(
+        &state,
+        &[front(rubbed), front(upper), front(rubbed)],
+        24 * 20,
+    );
+    assert!(!once.full_state().glass_patches.is_empty());
+    same(turned.full_state(), once.full_state(), 1e-9);
+
+    let mut wiped = state.clone();
+    assert!(wiped.clean_glass(GlassPane::Front, &rubbed, 1.0) > 0.0);
+    assert!(wiped.clean_glass(GlassPane::Front, &rubbed, 1.0) < 1e-12);
+
+    // Care may name any cells any number of times in an hour. Eight strokes that cross in every way
+    // divide the pane into 256 parts, and it still ends in few patches, which a wipe over all evens.
+    let crossing = |bit: usize| {
+        GlassCells(std::array::from_fn(|row| {
+            (0..32).fold(0, |cells, column| {
+                cells | u32::from((row * 32 + column) >> bit & 1 == 1) << column
+            })
+        }))
+    };
+    let mut crossed = state;
+    for bit in 0..8 {
+        crossed.clean_glass(GlassPane::Front, &GlassPart::Cells(crossing(bit)), 0.3);
+        let patches = &crossed.glass_patches[&HabitatKind::FrontGlass];
+        assert!(patches.len() <= 12, "{}", patches.len());
+    }
+    crossed.clean_glass(GlassPane::Front, &GlassPart::Whole, 1.0);
+    for (one, other) in at(&crossed, 5, 5).into_iter().zip(at(&crossed, 20, 15)) {
+        assert!((one - other).abs() < 1e-12, "{one} {other}");
+    }
+}
+
+#[test]
+fn a_year_of_daily_rubbing_keeps_every_element_and_a_small_save() {
+    let mut state = overgrown();
+    state.animal.adult.count = 10;
+    let mut engine = Engine::from_parts(state, vec![]);
+    for day in 0..365 {
+        let cells = GlassCells(std::array::from_fn(|row| {
+            0x3ff_u32.rotate_left(day * 7) * u32::from((row as u32 + day) % 20 < 9)
+        }));
+        for action in [
+            PlayerAction::Feed { grams: 0.02 },
+            wipe(GlassPane::Front, GlassPart::Cells(cells), 1.0),
+        ] {
+            engine.apply_action(action).unwrap();
+        }
+        // A debug build refuses an hour in which N, P or C is made or lost.
+        engine.step_hours(24).unwrap();
+    }
+    let patches = &engine.full_state().glass_patches[&HabitatKind::FrontGlass];
+    assert!((3..=6).contains(&patches.len()), "{}", patches.len());
+    let size = |state: TankState| SaveFile::new(state, vec![]).to_json_pretty().unwrap().len();
+    let mut even = engine.full_state().clone();
+    even.glass_patches.clear();
+    let grown = size(engine.full_state().clone()) - size(even);
+    assert!(grown < 5_000, "{grown} bytes");
+
+    engine.step_hours(24 * 365).unwrap();
+    assert!(engine.full_state().glass_patches.is_empty(), "even again");
+}
+
+#[test]
+fn a_save_keeps_a_part_clean_and_refuses_patches_that_do_not_fit() {
+    let mut care = vec![wipe(GlassPane::Front, GlassPart::Middle, 1.0)];
+    let mut engine = after(&overgrown(), &care, 30);
+    care = vec![wipe(GlassPane::Back, GlassPart::LowerHalf, 0.5)];
+    engine.apply_action(care[0].clone()).unwrap();
+    let json = SaveFile::from_engine(&engine).unwrap().to_json().unwrap();
+    let mut loaded = SaveFile::load_engine_json(&json).unwrap();
+    for engine in [&mut engine, &mut loaded] {
+        engine.step_hours(24 * 5).unwrap();
+    }
+    assert_eq!(loaded.full_state(), engine.full_state());
+
+    let good: serde_json::Value = serde_json::from_str(&json).unwrap();
+    assert!(SaveFile::from_value(good.clone()).is_ok());
+    let front = "/state/glass_patches/FrontGlass";
+    let first = good.pointer(&format!("{front}/0")).unwrap().clone();
+    let twice = serde_json::json!({
+        "cells": vec![u32::MAX; 20], "algae": 0.5, "biofilm": 0.5,
+    });
+    let empty = serde_json::json!(vec![0_u32; 20]);
+    for (path, bad) in [
+        ("", serde_json::json!([])),
+        ("", vec![first.clone(); 2].into()),
+        ("", vec![twice; 2].into()),
+        ("", vec![first; 700].into()),
+        ("/0/cells", empty.clone()),
+        ("/0/cells", serde_json::json!(vec![1_u32; 19])),
+        ("/0/cells/3", serde_json::json!(4_294_967_296_u64)),
+        ("/0/algae", serde_json::json!(-1.0)),
+        ("/0/algae", serde_json::json!(1e300)),
+        ("/1/biofilm", serde_json::json!(5.0)),
+    ] {
+        let mut save = good.clone();
+        *save.pointer_mut(&format!("{front}{path}")).unwrap() = bad;
+        assert!(SaveFile::from_value(save).is_err(), "{path}");
+    }
+    let mut save = good.clone();
+    let patches = save.pointer_mut(front).unwrap().take();
+    save["state"]["glass_patches"] = serde_json::json!({ "Hardscape": patches });
+    assert!(SaveFile::from_value(save).is_err());
+    let part = GlassPart::Cells(GlassCells::NONE);
+    let refused = engine.apply_action(wipe(GlassPane::Front, part, 1.0));
+    assert_eq!(refused, Err(SimError::EmptyGlassPart));
 }

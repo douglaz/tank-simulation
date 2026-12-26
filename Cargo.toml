@@ -10,6 +10,13 @@ members = [
 ]
 resolver = "2"
 
+# The engine for the browser: a fifth less to download, and a year of a tank takes a third longer than at `release`.
+[profile.web]
+inherits = "release"
+opt-level = "s"
+lto = "fat"
+codegen-units = 1
+
 [workspace.package]
 edition = "2021"
 version = "0.1.0"

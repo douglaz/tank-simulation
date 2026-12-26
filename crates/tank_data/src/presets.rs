@@ -1023,7 +1023,7 @@ fn default_algae_max_growth() -> f64 {
     0.2
 }
 fn default_periphyton_max_growth() -> f64 {
-    0.15
+    ProcessParams::default().periphyton_max_growth_rate_per_day
 }
 fn default_algae_respiration_fraction() -> f64 {
     0.03
@@ -1961,6 +1961,7 @@ k_wall_w_per_m2_k = 5.0
                     || name.starts_with("nob_")
                     || name.starts_with("comammox_")
                     || name.starts_with("plant_health_")
+                    || name.starts_with("periphyton_")
                     || name.as_str() == "shrimp_periphyton_grazing_g_per_shrimp_per_day"
             })
             .cloned()

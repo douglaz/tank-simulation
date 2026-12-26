@@ -34,6 +34,8 @@ Nine ecological zones, each with colonizable area and normalized exposure modifi
 The panes and the hardscape share one environment and one set of rules, and nothing that happens on them depends on
 how their area is divided: a tank in which nobody cleans a pane runs as if they were one surface. A geometry without
 hardscape counts 0.01 cm² of the back pane as such, which keeps what the drawn stones carry when the glass is cleaned.
+A pane that was cleaned in part also has [patches](REALISM_M25.md#the-state) that say how its stock lies. They live in
+`crates/tank_core/src/types/glass.rs` and go once the pane is even again.
 
 Areas are derived from geometry, hardware, and plant biomass. Exposure modifiers respond to filter flow, aeration, clogging, light intensity, and substrate properties. Implemented in `crates/tank_core/src/types/habitat.rs`.
 
@@ -53,8 +55,8 @@ and particulate feed in queue order. A failed advance rolls back its water,
 biology, clock, queue, budget ledger and tick traces. The HTTP API also
 checks the compact save size before committing the advance.
 
-The [API reference](API.md#save-compatibility) describes schema 23 (with
-automatic migration from schemas 19 to 22), and how to recover from a blocked advance.
+The [API reference](API.md#save-compatibility) describes schema 24 (with
+automatic migration from schemas 19 to 23), and how to recover from a blocked advance.
 
 ## Workspace layout
 

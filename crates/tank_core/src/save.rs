@@ -11,7 +11,7 @@ use crate::{
 
 /// Current save schema. When adding support for a previous schema after a
 /// version bump, transform its JSON to the current shape before deserializing.
-pub const SCHEMA_VERSION: u32 = 23;
+pub const SCHEMA_VERSION: u32 = 24;
 /// Oldest save schema accepted and migrated to [`SCHEMA_VERSION`] on load.
 pub const MIN_SUPPORTED_SCHEMA_VERSION: u32 = 19;
 pub const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -157,6 +157,9 @@ impl SaveFile {
         }
         if version <= 22 {
             migrate_schema_22_to_23(&mut value)?;
+        }
+        if version <= 23 {
+            migrate_schema_23_to_24(&mut value);
         }
 
         serde_path_to_error::deserialize(value)
@@ -431,6 +434,12 @@ fn migrate_schema_22_to_23(value: &mut Value) -> Result<(), SimError> {
     }
     value["schema_version"] = Value::from(23);
     Ok(())
+}
+
+/// Until schema 23 a pane was always even.
+fn migrate_schema_23_to_24(value: &mut Value) {
+    value["state"]["glass_patches"] = serde_json::json!({});
+    value["schema_version"] = Value::from(24);
 }
 
 fn compute_water_ionic_baselines_from_json(value: &Value) -> (f64, f64, f64) {

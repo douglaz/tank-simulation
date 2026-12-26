@@ -95,11 +95,11 @@ budget-ledger or stage-trace endpoint.
 
 ## Save compatibility
 
-`GET /save` writes schema 23. The API, browser and TUI migrate schema 19–22 saves
-on load. Older (< 19) and newer (> 23) saves are
+`GET /save` writes schema 24. The API, browser and TUI migrate schema 19–23 saves
+on load. Older (< 19) and newer (> 24) saves are
 refused with an error that names the supported version. A missing or invalid
-version produces an error naming `schema_version`. A terminal older than the
-API cannot back a tank up for that reason, so upgrade the two together. Migrating a schema 19 save
+version produces an error naming `schema_version`. A terminal that knows
+only an older schema than the API writes cannot back a tank up for that reason, so upgrade the two together. Migrating a schema 19 save
 populates the M9 biological parameter defaults, initializes shrimp ionic
 acclimation baselines (`acclimated_gh_d`, `acclimated_kh_d`,
 `acclimated_tds_mg_per_l`) from the loaded tank's water so no spurious osmotic
@@ -113,6 +113,10 @@ Soil acidity is separate from the existing exchangeable ammonium pool.
 Up to schema 22 the glass and the hardscape were one habitat, `GlassHardscape`. Migration to schema 23 divides its
 algae and decomposers among `FrontGlass`, `BackGlass`, `LeftGlass`, `RightGlass` and `Hardscape` by area, and
 refuses a file that holds a stock under both `GlassHardscape` and `BackGlass`.
+Schema 24 adds `glass_patches`, empty in older saves and wherever each pane is even. For a pane that was
+[cleaned in part](REALISM_M25.md#the-state) it holds 2 to 6 patches, each with its `cells`, 20 numbers of 32 bits, and
+with `algae` and `biofilm` as multiples of the pane's mean. The patches of a pane must cover each cell once, and their
+means must be 1.
 A save keeps the `instability_ph_swing` it was written with.
 JSON and in-memory save loaders check raw ranges before rebuilding habitats.
 Both reject pH outside 5.5–9.0, out-of-range indices and habitat exposures,
@@ -163,7 +167,10 @@ The current action model supports:
 - plant trimming
 - detritus siphoning
 - filter cleaning
-- glass cleaning, of one pane or all four: `{"CleanGlass": {"pane": "Front", "fraction": 1.0}}`
+- glass cleaning, of one pane or all four: `{"CleanGlass": {"pane": "Front", "fraction": 1.0}}`. `part` limits it to
+  `"Middle"` (half the width and half the height), `"UpperHalf"`, `"LowerHalf"` or `{"Cells": [...]}`: 20 numbers, one
+  per row from the water line to the bottom, whose 32 bits are the columns. The lowest bit is at the left end of the
+  tank on the front and back pane, and at the back on the left and right one. No cells at all are refused.
 - shrimp add/remove
 - photoperiod changes
 - light intensity changes

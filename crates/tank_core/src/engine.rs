@@ -1,7 +1,10 @@
 use std::collections::VecDeque;
 
 use crate::{
-    invariants::{enforce_mutable_invariants, validate_configuration, MAX_ORGANIC_GRAMS},
+    invariants::{
+        enforce_mutable_invariants, validate_configuration, MAX_EVENT_LOG_ENTRIES,
+        MAX_ORGANIC_GRAMS,
+    },
     rng::SimSeed,
     systems,
     tracing::{PoolSnapshot, SimTracer, SystemTraceEntry, TickTraceBuilder, Verbosity},
@@ -503,6 +506,13 @@ impl Engine {
         }
         self.validate_save_inputs()?;
 
+        // An hour only adds to the log. It is set aside, so that the way back needs no copy of it.
+        let mut log = match self.tracer {
+            None => std::mem::take(&mut self.state.event_log),
+            Some(_) => Vec::new(),
+        };
+        let logged = log.len();
+        let mut dropped = Vec::new();
         let initial = (
             self.state.clone(),
             self.queued_actions.clone(),
@@ -525,6 +535,10 @@ impl Engine {
                     traces.push(trace);
                 }
             }
+            log.append(&mut self.state.event_log);
+            let excess = log.len().saturating_sub(MAX_EVENT_LOG_ENTRIES);
+            dropped.extend(log.drain(..excess));
+            self.state.event_log = std::mem::take(&mut log);
             check(self).map(|value| (value, hatches))
         })();
         if result.is_ok() {
@@ -534,12 +548,17 @@ impl Engine {
                 }
             }
         } else {
+            // In this order whether an hour failed or the check refused them all.
+            dropped.append(&mut log);
+            dropped.append(&mut self.state.event_log);
+            dropped.truncate(logged);
             (
                 self.state,
                 self.queued_actions,
                 self.pending,
                 self.pending_do_floor_debt_mg,
             ) = initial;
+            self.state.event_log.append(&mut dropped);
             if let Some(ledger) = &mut self.budget_ledger {
                 ledger.ticks.truncate(ledger_len);
             }
@@ -956,6 +975,7 @@ impl Engine {
         if self.state.environment.hour_of_day != 0 {
             self.state.refresh_habitat_registry();
         }
+        self.state.join_glass_patches();
 
         self.maybe_record_stage(&mut ctx, "system:invariants", |engine, stage_trace| {
             engine.enforce_boundary_invariants()?;
@@ -1363,17 +1383,26 @@ impl Engine {
                 );
                 None
             }
-            PlayerAction::CleanGlass { pane, fraction } => {
+            PlayerAction::CleanGlass {
+                pane,
+                fraction,
+                part,
+            } => {
                 if fraction == 0.0 {
                     return None;
                 }
-                let scraped_g = self.state.clean_glass(pane, fraction);
+                let scraped_g = self.state.clean_glass(pane, &part, fraction);
+                let place = if part.is_whole() {
+                    pane.to_string()
+                } else {
+                    format!("{pane}, {part}")
+                };
                 self.push_event(
                     EventSeverity::Info,
                     EventKind::GlassCleaned,
                     vec![EventCause::RoutineAction],
                     format!(
-                        "Glass cleaned: {pane} ({:.0}%), {:.3} g settling as fine detritus",
+                        "Glass cleaned: {place} ({:.0}%), {:.3} g settling as fine detritus",
                         fraction * 100.0,
                         scraped_g,
                     ),

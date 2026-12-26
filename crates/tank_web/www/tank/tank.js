@@ -7,8 +7,9 @@ import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { V3, clamp, mix, shared, smooth, tankBox } from './kit.js';
 import { Ground, SOLID } from './ground.js';
-import { buildStones, buildWood, fitter } from './hardscape.js';
+import { buildStones, buildWood, fitter, shapeStones } from './hardscape.js';
 import { Herd } from './herd.js';
+import { Panes, stroke } from './panes.js';
 import { Planting, leafShapes, plantMaterials } from './plants.js';
 import { Room } from './room.js';
 import { Skins } from './shrimp.js';
@@ -52,7 +53,46 @@ const WAYS = [-0.2, 0.37, 0.65, 0.95]
 
 const srgb = (rgb) => new THREE.Color().setRGB(...rgb.map((x) => x / 255), THREE.SRGBColorSpace);
 
+// What sets the shape of the world: another one is built when it changes.
+const layoutOf = (scene, look, substrate) =>
+  [scene.size_cm, scene.fill_cm, scene.substrate_cm, substrate, scene.layout_seed, scene.rocky, look.stone].join();
+
 export class TankView {
+  static worlds = 0; // built so far, by any view
+
+  // A view with the world of `scene` built, before the rest of the scene is known. It lets the page work between two
+  // pieces. While there is `time` it also draws once, unseen and small, so that no shader is left for the first frame.
+  static async ahead(canvas, options, scene, time) {
+    const rest = () => new Promise((ready) => setTimeout(ready, 0));
+    const view = new TankView(canvas, options);
+    // The driver works on the shaders while the shapes are cut. Plants come with the scene, but theirs are known.
+    const leaves = new THREE.Group();
+    for (const [kind, material] of Object.entries(view.leafMaterials))
+      for (const each of [material, material.open]) {
+        const leaf = new THREE.InstancedMesh(view.shapes[kind][0], each, 1);
+        leaf.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(3), 3);
+        leaf.castShadow = leaf.receiveShadow = true;
+        leaves.add(leaf);
+      }
+    view.scene.add(leaves);
+    view.lay(scene);
+    for (const _ of view.build()) {
+      view.compile();
+      await rest();
+    }
+    view.compile();
+    const done = view.fence();
+    while (time() && !(view.ready && done())) await rest();
+    if (time()) {
+      view.placeCamera();
+      view.draw(true);
+    }
+    view.scene.remove(leaves);
+    for (const leaf of leaves.children) leaf.dispose();
+    [view.compiled, view.ticks] = [undefined, 0];
+    return view;
+  }
+
   constructor(canvas, { quality = 'full' } = {}) {
     this.q = QUALITY[quality] ?? QUALITY.full;
     const renderer = new THREE.WebGLRenderer({
@@ -79,6 +119,7 @@ export class TankView {
     this.addCaustics();
     this.room = new Room();
     this.water = new Water(this.q);
+    this.panes = new Panes();
     this.herd = new Herd(new Skins(renderer), !!this.q.low);
     this.herdSwaps = this.herd.swaps;
     this.shapes = leafShapes();
@@ -87,6 +128,7 @@ export class TankView {
 
     this.look = { line: this.herd.variety, stone: 'ryuoh' };
     this.state = null;
+    this.key = '';
     this.now = { day: 1, murk: 0, flow: 0, air: 0, grow: 0 };
     this.view = { yaw: 0, pitch: 0.05, pan: 0, zoom: 1, near: 0 };
     this.aim = { yaw: 0, pitch: 0.05, pan: 0, zoom: 1 };
@@ -190,15 +232,7 @@ export class TankView {
     // The engine's gravel has no colour. Clear shrimp show on black gravel, and dark lines on pale.
     const dark = scene.rocky && scene.substrate === 'InertGravel' && !SPECIES[look.line.sp].pale;
     this.substrate = dark ? 'DarkGravel' : scene.substrate;
-    const size = [
-      scene.size_cm,
-      scene.fill_cm,
-      scene.substrate_cm,
-      this.substrate,
-      scene.layout_seed,
-      scene.rocky,
-      look.stone,
-    ].join();
+    const size = layoutOf(scene, look, this.substrate);
     const other = key !== this.key;
     // The other side of a comparison: its shrimp start where these are, and move to where their food is.
     const aside = other && !reduced && size === this.size && key.split(':')[0] === this.key.split(':')[0];
@@ -211,16 +245,18 @@ export class TankView {
     this.key = key;
     this.steady = steady;
     this.reduced = reduced;
-    if (size !== this.size) {
-      this.size = size;
-      this.layoutSeed = scene.layout_seed;
-      this.box = tankBox(scene.size_cm, scene.fill_cm, scene.substrate_cm);
-      this.rebuild();
+    if (size !== this.size || !before) {
+      if (size !== this.size) {
+        this.lay(scene);
+        for (const _ of this.build());
+      }
+      this.settle();
     } else if (other) {
       if (!aside) this.herd.clear();
       this.water.reset();
       this.follow(false);
     }
+    this.panes.aim(scene);
     this.plant(other);
     const still = !alive || other;
     // A pause holds swimmers where they are.
@@ -233,7 +269,9 @@ export class TankView {
       // Algae grow in slowly, but a wipe takes them at once, also while they still come in.
       const { now } = this, goal = this.targets();
       ['front', 'back', 'left', 'right'].forEach((pane, i) => {
-        if (now[pane] > goal[pane] || scene.algae[i] < before.algae[i]) now[pane] = goal[pane];
+        if (now[pane] <= goal[pane] && scene.algae[i] >= before.algae[i]) return;
+        now[pane] = goal[pane];
+        this.panes.step(1, i);
       });
     }
     if (still) this.rest();
@@ -263,8 +301,19 @@ export class TankView {
     };
   }
 
-  rebuild() {
-    const { box, scene } = this;
+  // Take the measures of the world that `build` makes.
+  lay(scene) {
+    this.substrate ??= scene.substrate;
+    this.size = layoutOf(scene, this.look, this.substrate);
+    TankView.worlds++;
+    this.layoutSeed = scene.layout_seed;
+    this.rocky = scene.rocky;
+    this.box = tankBox(scene.size_cm, scene.fill_cm, scene.substrate_cm);
+  }
+
+  // Build the world piece by piece. Everything that lives in it comes with `settle`.
+  *build() {
+    const { box, scene, rocky } = this;
     if (this.world) {
       this.planting.dispose();
       this.world.remove(this.herd.group);
@@ -285,16 +334,22 @@ export class TankView {
     this.ground = ground;
     const world = new THREE.Group();
     this.world = world;
+    scene.add(world);
     world.add(this.room.build(box, k));
-    const rocky = !!this.state?.rocky;
+    yield;
     const wood = rocky ? null : buildWood(ground, fit, !!this.q.low, this.q.samples);
+    yield;
+    yield* shapeStones(this.look.stone, !!this.q.low, rocky);
     world.add(buildStones(this.look.stone, ground, fit, seed, !!this.q.low, rocky));
+    yield;
     if (wood) {
       world.add(wood);
       this.swaps.add(new Swap(wood, [wood.geometry, wood.geometry], new THREE.Box3().setFromObject(wood)));
     }
     world.add(buildSubstrate(this.substrate, box, ground.soil, seed, this.q.grains, this.swaps));
+    yield;
     world.add(this.water.build(box, fit, ground));
+    yield;
     const leaves = new THREE.Group();
     world.add(leaves, this.herd.group);
     this.planting = new Planting({
@@ -320,12 +375,6 @@ export class TankView {
         : 3;
     };
     this.follow(false);
-    if (this.state) {
-      this.plant(true);
-      this.herd.sync(this.state, true);
-      this.rest();
-    }
-    scene.add(world);
 
     const { sun } = this;
     sun.position.set(-0.9, 9, 2.4).multiplyScalar(max(1, k));
@@ -343,6 +392,12 @@ export class TankView {
     this.camera.far = 60 * max(1, k);
     if (this.canvasSize) this.resize(...this.canvasSize);
     this.fresh = true;
+  }
+
+  settle() {
+    this.plant(true);
+    this.herd.sync(this.state, true);
+    this.rest();
   }
 
   // Grow or shrink the plants towards the scene, a few leaves per frame.
@@ -451,6 +506,23 @@ export class TankView {
     return this.herd.pick(x, y, point);
   }
 
+  // Wipe the front pane between two points of the screen, at once in the picture. Returns the cells for the engine, or
+  // null when the stroke met none. Those that look clean count too: biofilm may be left there, and another wipe that
+  // cleaned them may be taken back.
+  rub(from, to) {
+    const { camera, box, width, height } = this;
+    const [a, b] = [from, to].map(({ x, y }) => {
+      const way = new V3((x / width) * 2 - 1, 1 - (y / height) * 2, 0.5).unproject(camera).sub(camera.position);
+      const far = (box.d / 2 - camera.position.z) / way.z;
+      return far > 0 ? way.multiplyScalar(far).add(camera.position) : null;
+    });
+    this.changed = true;
+    const cells = a && b ? stroke(a, b, box) : [];
+    if (!cells.some(Boolean)) return null;
+    this.panes.wipe(cells);
+    return cells;
+  }
+
   placeCamera() {
     const { camera, view, aim, box, insets, width, height, eye } = this;
     const k = this.reach;
@@ -537,19 +609,31 @@ export class TankView {
     renderer.setRenderTarget(null);
   }
 
+  // Tells when the driver has done all that it was asked up to now.
+  fence() {
+    const gl = this.renderer.getContext();
+    const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+    gl.flush();
+    return () => gl.getSyncParameter(sync, gl.SYNC_STATUS) !== gl.UNSIGNALED;
+  }
+
+  get ready() {
+    return this.renderer.info.programs.every((program) => program.isReady());
+  }
+
   // --- each frame -----------------------------------------------------------
 
   // Draw one frame. Returns false when nothing is left to change, so that a
   // paused page can stop drawing until the next `show`.
   frame(dt) {
-    if (!this.world) return false;
+    if (!this.state) return false;
     if (this.compiled === undefined) {
       this.compile();
       return true;
     }
     // Poll only while drawing. Losing the context or hiding the tab stops the poll.
     if (!this.compiled) {
-      this.compiled = this.renderer.info.programs.every((program) => program.isReady());
+      this.compiled = this.ready;
       if (!this.compiled) return true;
     }
     const work = performance.now();
@@ -582,6 +666,7 @@ export class TankView {
     };
     const goal = this.targets();
     if (this.fresh || !this.alive) Object.assign(now, goal);
+    if (this.panes.step(this.fresh || !this.alive || this.reduced ? 1 : min(1, glide * 2.2))) moving = true;
     if (now.day >= goal.day) this.dawn = false;
     for (const name in goal) toward(now, goal, name, name !== 'day' ? 2.2 : this.dawn ? 1.3 : 4, 0.002);
     for (const name in aim) toward(view, aim, name, 7, 0.0005);
@@ -642,7 +727,7 @@ export class TankView {
     this.water.stir.value = 0.45 + 0.8 * now.flow + 0.6 * now.air + swirl;
     this.water.pipes.visible = this.state.filter !== null;
     this.water.air.visible = this.state.aeration !== null;
-    this.water.film.visible = max(now.front, now.back, now.left, now.right) > 0.005;
+    this.water.film.visible = shared.uUneven.value || max(now.front, now.back, now.left, now.right) > 0.005;
     this.water.lineMaterial.opacity = mix(0.12, 0.6, day);
     this.room.uniforms.uGrow.value = clamp(now.grow * 3);
     this.room.light(day);
