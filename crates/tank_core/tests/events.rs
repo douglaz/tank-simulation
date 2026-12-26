@@ -628,3 +628,16 @@ fn hours_that_are_refused_leave_a_full_log_as_it_was() -> Result<(), SimError> {
     assert!(engine == before);
     Ok(())
 }
+
+#[test]
+fn hours_do_not_run_on_a_log_that_no_save_would_hold() -> Result<(), SimError> {
+    let mut engine = Engine::from_parts(threshold_state(SimSeed(5000)), vec![]);
+    engine.step_hours(1)?;
+    let mut state = engine.full_state().clone();
+    state.event_log[0].hour = 24;
+    let mut engine = Engine::from_parts(state, vec![]);
+    let before = engine.clone();
+    assert!(engine.step_hours(1).is_err());
+    assert!(engine == before);
+    Ok(())
+}

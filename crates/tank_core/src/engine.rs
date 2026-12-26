@@ -505,6 +505,7 @@ impl Engine {
             return Err(SimError::ClockExhausted.into());
         }
         self.validate_save_inputs()?;
+        crate::bounds::validate_events(&self.state)?;
 
         // An hour only adds to the log. It is set aside, so that the way back needs no copy of it.
         let mut log = match self.tracer {

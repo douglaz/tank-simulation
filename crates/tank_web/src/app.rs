@@ -572,7 +572,11 @@ impl App {
                 let hour = session.tank(side).hour();
                 let tank = session.running(side);
                 let result = tank.and_then(|tank| tank.rub(pane, cells, again));
-                let result = result.map(|()| (QuickResult::Queued, format!("Rubbing {pane}")));
+                let what = format!("Rubbing {pane}");
+                let result = result.and_then(|()| match session.waiting(side) {
+                    Ok(_) => Ok((QuickResult::Queued, what)),
+                    Err(why) => Err(format!("{what}: not given. {why}")),
+                });
                 self.notice = Some(Notice { side, result, hour });
             }
             Command::Unrub { side, pane } => {
@@ -1665,6 +1669,14 @@ mod tests {
         let told = view(&app, "")["message"].clone();
         assert!(told["text"].as_str().unwrap().contains("but not given"));
         assert_eq!(told["ok"], false);
+        let cells = column(3);
+        run(
+            &mut app,
+            json!({ "do": "rub", "side": 0, "pane": 0, "cells": cells, "again": false }),
+        );
+        let told = view(&app, "")["notice"]["text"].clone();
+        assert!(told.as_str().unwrap().contains("not given"), "{told}");
+        run(&mut app, json!({ "do": "unrub", "side": 0, "pane": 0 }));
         const PANE: usize = 5;
         run(&mut app, json!({ "do": "quick", "side": 0, "index": PANE }));
         assert_eq!(view(&app, "")["quick"][PANE]["on"], true);

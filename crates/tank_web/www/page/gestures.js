@@ -59,7 +59,8 @@ export function gestures(canvas, { tank, tap, moved, rub }) {
     spread = 0;
     if (event.type === 'pointerup' && !down.size && !pinched && travel < TAP_PX)
       if (stroke) rub()?.(stroke, point(event));
-      else tap(event.clientX, event.clientY);
+      // Two fingers that touch without a move are no stroke, and choose no shrimp while rubbing is on.
+      else if (!rub()) tap(event.clientX, event.clientY);
     if (!down.size) stroke = null;
   };
   canvas.addEventListener('pointerup', up);

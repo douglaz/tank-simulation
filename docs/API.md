@@ -113,7 +113,8 @@ Soil acidity is separate from the existing exchangeable ammonium pool.
 Up to schema 22 the glass and the hardscape were one habitat, `GlassHardscape`. Migration to schema 23 divides its
 algae and decomposers among `FrontGlass`, `BackGlass`, `LeftGlass`, `RightGlass` and `Hardscape` by area, and
 refuses a file that holds a stock under both `GlassHardscape` and `BackGlass`.
-Schema 24 adds `glass_patches`, empty in older saves and wherever each pane is even. For a pane that was
+Schema 24 adds `glass_patches`, empty in older saves. A pane without an entry is even; one that has grown even may keep
+its patches until the next midnight. For a pane that was
 [cleaned in part](REALISM_M25.md#the-state) it holds 2 to 6 patches, each with its `cells`, 20 numbers of 32 bits, and
 with `algae` and `biofilm` as multiples of the pane's mean. The patches of a pane must cover each cell once, and their
 means must be 1.
