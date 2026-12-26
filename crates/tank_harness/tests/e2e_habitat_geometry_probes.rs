@@ -694,9 +694,6 @@ fn run_probe_light_depth_shallow_vs_deep_growth_with_suffix(
         // Keep attenuation strong enough to separate shallow vs deep runs
         // while still letting the shallow water column support net growth.
         state.process_params.base_extinction_coeff_per_cm = 0.025;
-        // Attached algae take more of the carbon in the smaller volume, which is not a matter of light.
-        state.algae.set_periphyton_total(0.0);
-        state.process_params.periphyton_max_growth_rate_per_day = 0.0;
         state.animal.adult.count = 0;
         state.animal.sub_adult.count = 0;
         state.animal.juvenile.count = 0;

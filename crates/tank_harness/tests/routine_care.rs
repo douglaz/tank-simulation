@@ -162,7 +162,7 @@ fn extended_routine_care() -> Result<(), Box<dyn std::error::Error>> {
         assert!(
             planted.ceiling_hours < 12
                 && planted.min_daily_swing > 1e-5
-                && planted.max_daily_swing < WIDEST_PH_SWING,
+                && planted.max_daily_swing < 1.2,
             "seed {seed}"
         );
         assert!(

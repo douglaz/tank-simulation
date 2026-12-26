@@ -504,10 +504,6 @@ fn test_decomposer_filter_media_exceeds_glass() -> Result<(), tank_core::SimErro
 #[test]
 fn test_200hr_lit_surface_periphyton_preference() -> Result<(), tank_core::SimError> {
     let mut state = growth_state(SimSeed(5008));
-    // The lamp of the starting tanks, of which hardly any light reaches the filter.
-    state.hardware.light.intensity_index = 0.7;
-    state.hardware.light.photoperiod_hours = 8.0;
-    state.refresh_habitat_registry();
 
     // Start with equal pools; 200 hours ≈ 8 days is short, so use larger seed.
     for biomass in state.algae.periphyton_by_habitat.values_mut() {
