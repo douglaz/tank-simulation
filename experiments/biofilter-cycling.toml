@@ -36,8 +36,8 @@ metric = "peak_nitrite_mg_n_per_l"
 
 [[metrics]]
 metric = "nitrite_clearance_day"
-# Keep the first downward crossing in the five-to-nine-week window.
-expected = [35.0, 63.0]
+# A cycle that is a week too fast or too slow leaves this window: docs/REALISM_M24.md, "Clearance".
+expected = [35.0, 55.0]
 
 [[metrics]]
 metric = "final_nitrate_mg_n_per_l"

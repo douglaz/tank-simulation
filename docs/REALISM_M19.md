@@ -61,7 +61,8 @@ their results were seen. They hold with and without each change:
 
 With both changes, cardinals and bee shrimp are level by day 180. The rule holds
 by one shrimp, less than the spread between seeds, so it no longer shows that
-cardinals grow more slowly. They still hatch fewer young.
+cardinals grow more slowly. They still hatch fewer young. [Since M24](REALISM_M24.md#shrimp)
+the two are 178.5 / 172.8, and the rule no longer holds.
 
 ## Midday pH
 
