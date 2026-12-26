@@ -946,6 +946,7 @@ const journeys = {
       const after = await green();
       assert(before[0] - after[0] > 4 && before[0] - after[0] > 4 * Math.abs(before[1] - after[1]), `${size}: ${before} to ${after}`);
       await page.until('T.view.queued.length === 1', 'the rubbing among the care');
+      assert.doesNotMatch(await page.get("$('#toast').hidden ? '' : $('#toast').textContent"), /Rubbing/);
       const rows = (await cells()).filter((row) => row.includes('1'));
       assert(rows.length >= 2 && rows.every((row) => /^0*1{5,}0*$/.test(row)), `a stroke with gaps: ${rows}`);
       await page.drag(from.with(1, from[1] + 60), to.with(1, to[1] + 60));
@@ -1172,6 +1173,8 @@ const journeys = {
     const [wide, high] = await page.get('[innerWidth, innerHeight]');
     await page.drag([wide * 0.4, high * 0.4], [wide * 0.6, high * 0.4]);
     await page.until('window.cleared === 0 && T.tank.panes.now.every((x) => x === 1)', 'the refused stroke to go');
+    await page.until("!$('#toast').hidden && $('#toast').dataset.ok === 'false'", 'the reason for the refusal');
+    assert.equal(await page.get("$('#toast').textContent"), 'B has stopped: <sample>');
   },
 
   // With reduced motion the picture changes only when the tank does.
