@@ -697,8 +697,9 @@ const journeys = {
         run(frames);
         stayed.push(eye.way === way);
       }
-      delete tank.herd.move;
-      // The water's surface is drawn from below only while the picture shows it.
+      // The water's surface is drawn from below only while the picture shows it, so not beside a
+      // shrimp low in the tank. From high above one, as round a twig, it can be in the picture.
+      tank.wayTo = () => new THREE.Vector3(0, 0.37, 1);
       const { water } = tank, { refresh } = water, mirrored = [];
       let times;
       water.refresh = function (...rest) { times++; refresh.apply(this, rest); };
