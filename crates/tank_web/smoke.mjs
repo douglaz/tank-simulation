@@ -718,8 +718,7 @@ const journeys = {
           const now = { pos: pos.clone(), dir: dir.clone(), n: n.clone(), mode, v: new V3() };
           was.set(s, now);
           const water = mode === 'swim' || mode === 'dart';
-          for (const [name, yes] of [['swims', water], ['glass', !water && what === GLASS], ['wood', !water && what === WOOD]])
-            seen[name] += yes / 3600 / herd.all.length;
+          seen.swims += water / 3600 / herd.all.length;
           const blade = s.leaf && herd.blades.get(s.leaf.key, size);
           if (!water && !blade) most('off', Math.abs(ground.near(...foot)) / size);
           // Whoever stands on a leaf stays with it while it sways.
@@ -847,6 +846,17 @@ const journeys = {
             if (mode !== 'swim' && what === GLASS && Math.abs(n.z) > 0.75) seen.long[name][Number(n.z < 0)]++;
         }
       }
+      // They spread over the tank where leaves have as much food as stones and wood. One walk alone says little.
+      for (let walk = 1; walk <= 8; walk++) {
+        herd.clear();
+        herd.r = rng(walk);
+        herd.sync({ ...T.view.scene, shrimp, dead: [], food: { ...food, leaves: 0.23 } }, true);
+        for (let i = 0; i < 1200; i++) {
+          herd.move(1 / 20, []);
+          for (const { mode, what } of herd.all)
+            if (mode !== 'swim' && mode !== 'dart') for (const [name, kind] of [['glass', GLASS], ['wood', WOOD]]) seen[name] += (what === kind) / 9600 / herd.all.length;
+        }
+      }
       return seen;`);
     const said = JSON.stringify(seen);
     assert(seen.clean < 0.001 && seen.green > 0.15 && seen.filmed > 0.06, `not where their food is: ${said}`);
@@ -953,12 +963,12 @@ const journeys = {
     await page.step('Skip ahead, +7 days', 168);
     await page.fits('both tanks');
     await page.shot('sideways-both');
-    // The shrimp of the other side set out from where these are.
+    // The shrimp of the other side set out from where these are, or go along with the leaf that they stand on.
     await page.run(`const { tank } = T, { show, herd } = tank;
       tank.show = (...now) => {
         const was = herd.all.map((s) => [s, s.pos.clone()]);
         show.apply(tank, now);
-        window.kept ??= was.filter(([s, p]) => herd.all.includes(s) && s.pos.distanceTo(p) === 0).length / was.length;
+        window.kept ??= was.filter(([s, p]) => herd.all.includes(s) && s.pos.distanceTo(p) < 0.1 * s.size).length / was.length;
       };`);
     await page.tap('Show B');
     assert.equal(await page.get('T.view.side'), 1);
