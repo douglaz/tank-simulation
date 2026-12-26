@@ -210,9 +210,9 @@ pub(super) static PARAMETERS: &[Parameter] = &[
     state!(
         process_params.periphyton_max_growth_rate_per_day,
         "1/day",
-        0.08,
-        0.30,
-        "Default process preset: heuristic, Borchardt 1996 and Stevenson et al. 1996"
+        0.25,
+        0.60,
+        "Default process preset: Schmidt et al. 2019"
     ),
     state!(
         process_params.shrimp_base_mortality_per_day,

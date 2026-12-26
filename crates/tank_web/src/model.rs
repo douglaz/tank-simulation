@@ -1,15 +1,16 @@
 use std::{collections::VecDeque, ops::Range};
 
 use tank_core::{
-    systems::light::hourly_light_fraction, Engine, EventKind, PlayerAction, SaveFile, SimError,
-    SimEvent, SimSeed, SimulationEngine, TankSnapshot, TankState, WaterState, MAX_SIMULATION_DAY,
+    systems::light::hourly_light_fraction, Engine, EventKind, HabitatKind, PlayerAction, SaveFile,
+    SimError, SimEvent, SimSeed, SimulationEngine, TankSnapshot, TankState, WaterState,
+    MAX_SIMULATION_DAY,
 };
 use tank_scenarios::{seeded_state_with_full_overrides, StartupOverrides};
 
 use crate::{
     history::{History, Reading},
     quick::{preferred_source, Equipment, QuickAction, QuickResult},
-    scene::DEATH_CUE_HOURS,
+    scene::{green, DEATH_CUE_HOURS},
 };
 
 /// Shrimp that died during the hour ending at `hour`, hours since day 0, 00:00.
@@ -58,11 +59,12 @@ struct Toggles {
     queued: Vec<(QuickAction, Range<usize>)>,
 }
 
-/// The water at the end of an hour, and whether the lamp was on during any of it.
+/// The water at the end of an hour, how green the front pane was, and whether the lamp was on during any of it.
 #[derive(Clone, Copy)]
 pub(crate) struct PastHour {
     pub ph: f64,
     pub kh_d: f64,
+    pub front: f32,
     pub lit: bool,
 }
 
@@ -418,7 +420,7 @@ impl Tank {
     fn advance_hour(&mut self) -> Result<AdvancedHour, SimError> {
         let before = self.state().animal.total_count();
         let hour = self.hour() + 1;
-        let (mut added, mut removed) = (0u32, 0u32);
+        let (mut added, mut removed, mut wiped) = (0u32, 0u32, false);
         let mut care_cues = self.care_cues;
         let mut equipment = self.equipment;
         let applied = self.queued_actions();
@@ -430,6 +432,9 @@ impl Tank {
                 PlayerAction::Feed { grams } if *grams > 0.0 => care_cues.fed = Some(hour),
                 PlayerAction::WaterChangePercent { percent, .. } if *percent > 0.0 => {
                     care_cues.water_changed = Some(hour);
+                }
+                PlayerAction::CleanGlass { pane, fraction } if *fraction > 0.0 => {
+                    wiped |= pane.habitats().contains(&HabitatKind::FrontGlass);
                 }
                 _ => {}
             }
@@ -443,10 +448,15 @@ impl Tank {
         if self.last_day.len() == 24 {
             self.last_day.pop_front();
         }
+        if wiped {
+            // What was on the pane before says nothing of it now.
+            self.last_day.iter_mut().for_each(|hour| hour.front = 0.0);
+        }
         let light = &self.state().hardware.light;
         let past = PastHour {
             ph: self.state().water.ph,
             kh_d: self.state().concentrations().kh_d(),
+            front: green(self.state(), HabitatKind::FrontGlass),
             lit: light.enabled
                 && light.intensity_index > 0.0
                 && hourly_light_fraction(((hour - 1) % 24) as u8, light.photoperiod_hours) > 0.0,

@@ -7,8 +7,6 @@ const { abs, exp, ceil, floor, max, min } = Math;
 const HALF = 1;
 // What food is worth to one that hangs under a surface or on a pane, against one that stands.
 const [HANGING, CLINGING] = [0.16, 0.22];
-// The same for a leaf, narrow and never still.
-const SWAYING = 0.35;
 // How much of a patch is left to one that comes right after another, and seconds until it is good again.
 const LEFT = 0.4;
 const REGROWN = 240;
@@ -29,7 +27,7 @@ export class Pasture {
     const most = (grams, hold) => (grams > food.bare ? (grams / (grams + HALF)) * hold : 0);
     // What the best places in this tank are worth.
     const [rock, panes] = [food.hard[4], max(...food.hard.slice(0, 4))];
-    this.best = max(most(food.bed, 1), most(rock * 3, 1), most(panes * 3, CLINGING), most(food.film, HANGING), leafy ? most(food.leaves, SWAYING) : 0);
+    this.best = max(most(food.bed, 1), most(rock * 3, 1), most(panes * 3, CLINGING), most(food.film, HANGING), leafy ? most(food.leaves, 1) : 0);
     this.kinds = { [BED]: food.bed, [STONE]: rock, [WOOD]: rock, [LEAF]: food.leaves, [FILM]: food.film };
   }
 
@@ -76,6 +74,6 @@ export class Pasture {
     if (!(food > this.food.bare)) return 0;
     const left = food * (1 - (1 - LEFT) * this.grazed(foot));
     const hold = n.y < 0 ? mix(CLINGING, HANGING, -n.y) : mix(CLINGING, 1, n.y);
-    return (left / (left + HALF)) * hold * (what === LEAF ? SWAYING : 1);
+    return (left / (left + HALF)) * hold;
   }
 }

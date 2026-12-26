@@ -98,7 +98,8 @@ budget-ledger or stage-trace endpoint.
 `GET /save` writes schema 23. The API, browser and TUI migrate schema 19–22 saves
 on load. Older (< 19) and newer (> 23) saves are
 refused with an error that names the supported version. A missing or invalid
-version produces an error naming `schema_version`. Migrating a schema 19 save
+version produces an error naming `schema_version`. A terminal older than the
+API cannot back a tank up for that reason, so upgrade the two together. Migrating a schema 19 save
 populates the M9 biological parameter defaults, initializes shrimp ionic
 acclimation baselines (`acclimated_gh_d`, `acclimated_kh_d`,
 `acclimated_tds_mg_per_l`) from the loaded tank's water so no spurious osmotic

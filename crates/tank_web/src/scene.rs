@@ -53,7 +53,7 @@ const FILM_G_PER_M2: f64 = 1.0;
 const FILM_DAYS: f64 = 14.0;
 const FILM_DOC_MG_PER_L: f64 = 1.0;
 const FILM_FLOW: f64 = 0.4;
-/// The film, g/m², from which about one shrimp in ten is under it, enough to say so.
+/// The film, g/m², from which now and then a shrimp grazes it, enough to say so.
 const TELLING_FILM: f32 = 0.2;
 /// How much more than its average grows where most does on the glass: `growth` in `www/tank/kit.js`.
 const MOST_GROWTH_ON_GLASS: f64 = 2.8;
@@ -378,7 +378,7 @@ fn grown(state: &TankState, kind: HabitatKind) -> [f64; 2] {
 }
 
 /// Share of the periphyton capacity in use.
-fn green(state: &TankState, kind: HabitatKind) -> f32 {
+pub(crate) fn green(state: &TankState, kind: HabitatKind) -> f32 {
     let capacity = state.process_params.periphyton_capacity_g_per_m2;
     if capacity > 0.0 {
         unit(grown(state, kind)[0] / capacity)

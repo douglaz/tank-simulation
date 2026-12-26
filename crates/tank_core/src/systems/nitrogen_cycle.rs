@@ -1,5 +1,6 @@
 use std::collections::BTreeMap;
 
+use crate::types::biology::decomposer_habitat_affinity;
 use crate::types::habitat::hard_areas_cm2;
 use crate::types::{
     concentration_from_total, find_habitat, live_biomass_carbon_mg, live_biomass_nitrogen_mg,
@@ -302,14 +303,27 @@ fn nitrogen_substep(
     );
     let decomp_decay = substep_rate(pp.decomposer_decay_rate_per_hour) * decomposer_biomass;
 
-    // Distribute growth back to per-habitat pools proportionally to each
-    // habitat's effective contribution. Decay is then removed using the same
-    // weights, but routed according to the biomass actually removed so low-DO
-    // edge cases stay mass-conservative.
+    // Cells that divide drift with the water and settle on every surface by its area, flow and
+    // oxygen, as the first stock of a tank does, so clean glass films over from all the others and
+    // not only from what is left on it. Decay is then removed by what each habitat holds, but routed
+    // according to the biomass actually removed so low-DO edge cases stay mass-conservative.
     if total_effective_biomass > f64::EPSILON {
+        let mut settling = [0.0; HabitatKind::ALL.len()];
+        for habitat in &state.habitat_registry {
+            if state
+                .microbe
+                .decomposer_by_habitat
+                .contains_key(&habitat.kind)
+            {
+                settling[habitat.kind as usize] = decomposer_habitat_affinity(habitat).max(0.0);
+            }
+        }
+        let mut total: f64 = settling.iter().sum();
+        if total <= f64::EPSILON {
+            (settling, total) = (habitat_effective, total_effective_biomass);
+        }
         for (&kind, current) in &mut state.microbe.decomposer_by_habitat {
-            let fraction = habitat_effective[kind as usize] / total_effective_biomass;
-            *current = (*current + decomp_growth * fraction).max(0.0);
+            *current = (*current + decomp_growth * (settling[kind as usize] / total)).max(0.0);
         }
     }
     // A crowded surface loses more of each gram. On the panes and the hardscape what counts is how

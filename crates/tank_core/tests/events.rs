@@ -324,6 +324,8 @@ fn shrimp_hatched_event_reports_limiting_causes_when_suppressed() -> Result<(), 
     state.water.alkalinity_meq_total = 10.0 * volume_l;
     state.water.dissolved_inorganic_carbon_mg_c_total = 5.0 * volume_l;
     state.hardware.aeration.enabled = false;
+    // In the dark no algae add oxygen.
+    state.hardware.light.photoperiod_hours = 0.0;
     state.process_params = ProcessParams {
         reaeration_kla_base: 0.0,
         aeration_kla_boost: 0.0,

@@ -29,6 +29,8 @@ const HUNGRY = 0.2;
 const SWIMS = { female: 0.06, berried: 0.025, male: 0.1, subAdult: 0.05, juvenile: 0.025 };
 // Body lengths from its place within which a swimmer touches down. Held off for longer, it looks for another place.
 const TOUCH = 0.25;
+// Most body lengths that a leaf sways in one frame. One that is further off has jumped.
+const SWAY = 0.3;
 // Seconds before a shrimp may be startled again, anywhere in the tank.
 const CALM = [80, 200];
 
@@ -495,11 +497,17 @@ export class Moves {
     const { size, goal } = s;
     s.age += dt;
     // The leaf that it swims to sways, and close by the same water carries the shrimp along.
-    const blade = goal.leaf && herd.blades.get(goal.leaf.key, size);
-    if (blade) {
-      const pose = herd.blades.pose(blade, goal.leaf, size);
-      s.pos.addScaledVector(side.subVectors(pose.p, goal.p), smooth(1, 0.3, goal.p.distanceTo(s.pos) / size));
-      Object.assign(goal, pose);
+    if (goal.leaf) {
+      const blade = herd.blades.get(goal.leaf.key, size);
+      const pose = blade && herd.blades.pose(blade, goal.leaf, size);
+      if (pose && side.subVectors(pose.p, goal.p).length() < SWAY * size) {
+        s.pos.addScaledVector(side, smooth(1, 0.3, goal.p.distanceTo(s.pos) / size));
+        Object.assign(goal, pose);
+      } else {
+        // As the plant grew or was trimmed the leaf went, or jumped away: it stays here until it finds another place.
+        Object.assign(goal, { p: s.pos.clone(), leaf: null });
+        [s.afloat, s.path] = [true, []];
+      }
     }
     // How far it still has to go, and for how long that has not become less.
     let left = 0;

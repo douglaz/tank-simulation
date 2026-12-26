@@ -110,6 +110,78 @@ fn dividing_a_surface_changes_nothing() {
     }
 }
 
+/// Grams per m² of `pools` on `kind`.
+fn thick(state: &TankState, pools: &Pools, kind: HabitatKind) -> f64 {
+    let habitat = find_habitat(&state.habitat_registry, kind).unwrap();
+    pools[&kind] / habitat.colonizable_area_cm2 * 10_000.0
+}
+
+/// A year on a pinch of food a day and a weekly water change: glass algae, g/m², every 30 days.
+fn year_on_the_glass(shrimp: u32, lamp: f64) -> Vec<f64> {
+    let mut state = stocked(0.0);
+    state.animal.adult.count = shrimp;
+    state.hardware.light.intensity_index = lamp;
+    let mut engine = Engine::from_parts(state, vec![]);
+    let mut glass = Vec::new();
+    let change = PlayerAction::WaterChangePercent {
+        percent: 25.0,
+        source_profile_id: "moderate".into(),
+    };
+    for day in 1..=360 {
+        let feed = PlayerAction::Feed { grams: 0.02 };
+        engine.apply_action(feed).unwrap();
+        if day % 7 == 0 {
+            engine.apply_action(change.clone()).unwrap();
+        }
+        engine.step_hours(24).unwrap();
+        if day % 30 == 0 {
+            let state = engine.full_state();
+            let pools = &state.algae.periphyton_by_habitat;
+            glass.push(thick(state, pools, HabitatKind::FrontGlass));
+        }
+    }
+    glass
+}
+
+#[test]
+fn shrimp_keep_the_glass_down_to_a_tenth_to_a_half_and_never_bare() {
+    // Moulton et al. (2012), doi:10.1071/MF12063: 2 to 10 times as much periphyton without shrimp.
+    let ungrazed = year_on_the_glass(0, 0.7);
+    let grazed = year_on_the_glass(10, 0.7);
+    let dim = year_on_the_glass(10, 0.35);
+    // The page draws 6 g/m² as fully green.
+    assert!(ungrazed[2] > 1.5, "green within three months: {ungrazed:?}");
+    for day_90_on in 2..12 {
+        let share = grazed[day_90_on] / ungrazed[day_90_on];
+        assert!((0.1..0.5).contains(&share), "{grazed:?} {ungrazed:?}");
+    }
+    // Light tells while the glass greens. Later the shrimp hold it near what they cannot scrape off.
+    assert!(dim[0] < 0.8 * grazed[0], "{dim:?} {grazed:?}");
+}
+
+#[test]
+fn a_cleaned_pane_films_over_within_six_weeks() {
+    // Ash-free mass on glass slides peaked on day 42 of a rainy season (Casartelli et al. 2016).
+    let mut state = stocked(0.0);
+    state.microbe.set_decomposer_total(1.0);
+    let mut engine = Engine::from_parts(state, vec![]);
+    let (pane, fraction) = (GlassPane::Front, 1.0);
+    engine.step_hours(60 * 24).unwrap();
+    engine
+        .apply_action(PlayerAction::CleanGlass { pane, fraction })
+        .unwrap();
+    let mut share = |days: u32| {
+        engine.step_hours(days * 24).unwrap();
+        let state = engine.full_state();
+        let film = [HabitatKind::FrontGlass, HabitatKind::BackGlass]
+            .map(|kind| thick(state, &state.microbe.decomposer_by_habitat, kind));
+        film[0] / film[1]
+    };
+    let [week, six_weeks] = [share(7), share(35)];
+    assert!((0.2..0.7).contains(&week), "{week}");
+    assert!(six_weeks > 0.9, "{six_weeks}");
+}
+
 #[test]
 fn cleaning_takes_from_that_pane_only_and_keeps_every_element() {
     let mut state = stocked(1500.0);
@@ -169,8 +241,9 @@ fn cleaning_takes_from_that_pane_only_and_keeps_every_element() {
                 } else {
                     1.0
                 };
+                // What the scrapings feed settles on every surface, a few µg an hour.
                 assert!(
-                    (now[kind] - grown * left).abs() <= 2e-3 * grown,
+                    (now[kind] - grown * left).abs() <= 2e-3 * grown + 1e-5,
                     "{pane}, {kind:?}: {} of {grown}",
                     now[kind]
                 );

@@ -23,78 +23,78 @@ Scenario `medium_planted`, 60 days, 3 seeds per configuration.
 
 | Configuration | Metric | Seeds with value | Mean | Min | Max | Population SD |
 |---:|:---|---:|---:|---:|---:|---:|
-| 0 | final_plant_biomass_g | 3 | 4.915279e0 | 4.915279e0 | 4.915279e0 | 0.000000e0 |
-| 0 | final_algae_biomass_g | 3 | 4.720257e-1 | 4.720257e-1 | 4.720257e-1 | 0.000000e0 |
-| 0 | ph_range | 3 | 1.503079e0 | 1.503079e0 | 1.503079e0 | 0.000000e0 |
-| 0 | final_alkalinity_meq_per_l | 3 | 9.179566e-7 | 9.179566e-7 | 9.179566e-7 | 0.000000e0 |
-| 0 | final_nitrate_mg_n_per_l | 3 | 1.813004e0 | 1.813004e0 | 1.813004e0 | 0.000000e0 |
-| 0 | max_budget_residual_mg | 3 | 1.720624e-12 | 1.720624e-12 | 1.720624e-12 | 0.000000e0 |
-| 1 | final_plant_biomass_g | 3 | 9.495310e0 | 9.495310e0 | 9.495310e0 | 0.000000e0 |
-| 1 | final_algae_biomass_g | 3 | 7.350370e-2 | 7.350370e-2 | 7.350370e-2 | 0.000000e0 |
-| 1 | ph_range | 3 | 2.046997e0 | 2.046997e0 | 2.046997e0 | 0.000000e0 |
-| 1 | final_alkalinity_meq_per_l | 3 | 6.846843e-1 | 6.846843e-1 | 6.846843e-1 | 0.000000e0 |
-| 1 | final_nitrate_mg_n_per_l | 3 | 2.878469e0 | 2.878469e0 | 2.878469e0 | 0.000000e0 |
-| 1 | max_budget_residual_mg | 3 | 3.098188e-12 | 3.098188e-12 | 3.098188e-12 | 0.000000e0 |
-| 2 | final_plant_biomass_g | 3 | 9.821050e0 | 9.821050e0 | 9.821050e0 | 0.000000e0 |
-| 2 | final_algae_biomass_g | 3 | 7.289425e-2 | 7.289425e-2 | 7.289425e-2 | 0.000000e0 |
-| 2 | ph_range | 3 | 1.655815e0 | 1.655815e0 | 1.655815e0 | 0.000000e0 |
-| 2 | final_alkalinity_meq_per_l | 3 | 1.223759e0 | 1.223759e0 | 1.223759e0 | 0.000000e0 |
-| 2 | final_nitrate_mg_n_per_l | 3 | 7.832935e0 | 7.832935e0 | 7.832935e0 | 0.000000e0 |
-| 2 | max_budget_residual_mg | 3 | 3.485656e-12 | 3.485656e-12 | 3.485656e-12 | 0.000000e0 |
-| 3 | final_plant_biomass_g | 3 | 9.379808e0 | 9.379808e0 | 9.379808e0 | 0.000000e0 |
-| 3 | final_algae_biomass_g | 3 | 2.630595e-1 | 2.630595e-1 | 2.630595e-1 | 0.000000e0 |
-| 3 | ph_range | 3 | 1.141250e0 | 1.141250e0 | 1.141250e0 | 0.000000e0 |
-| 3 | final_alkalinity_meq_per_l | 3 | 2.653598e0 | 2.653598e0 | 2.653598e0 | 0.000000e0 |
-| 3 | final_nitrate_mg_n_per_l | 3 | 1.080490e1 | 1.080490e1 | 1.080490e1 | 0.000000e0 |
-| 3 | max_budget_residual_mg | 3 | 3.754108e-12 | 3.754108e-12 | 3.754108e-12 | 0.000000e0 |
-| 4 | final_plant_biomass_g | 3 | 6.102017e0 | 6.102017e0 | 6.102017e0 | 0.000000e0 |
-| 4 | final_algae_biomass_g | 3 | 4.558999e-1 | 4.558999e-1 | 4.558999e-1 | 0.000000e0 |
-| 4 | ph_range | 3 | 1.355307e0 | 1.355307e0 | 1.355307e0 | 0.000000e0 |
-| 4 | final_alkalinity_meq_per_l | 3 | 7.895733e-7 | 7.895733e-7 | 7.895733e-7 | 0.000000e0 |
-| 4 | final_nitrate_mg_n_per_l | 3 | 1.812579e0 | 1.812579e0 | 1.812579e0 | 0.000000e0 |
-| 4 | max_budget_residual_mg | 3 | 1.727507e-12 | 1.727507e-12 | 1.727507e-12 | 0.000000e0 |
-| 5 | final_plant_biomass_g | 3 | 7.726080e0 | 7.726080e0 | 7.726080e0 | 0.000000e0 |
-| 5 | final_algae_biomass_g | 3 | 4.332037e-1 | 4.332037e-1 | 4.332037e-1 | 0.000000e0 |
-| 5 | ph_range | 3 | 1.685121e0 | 1.685121e0 | 1.685121e0 | 0.000000e0 |
-| 5 | final_alkalinity_meq_per_l | 3 | 6.536109e-1 | 6.536109e-1 | 6.536109e-1 | 0.000000e0 |
-| 5 | final_nitrate_mg_n_per_l | 3 | 3.319490e0 | 3.319490e0 | 3.319490e0 | 0.000000e0 |
-| 5 | max_budget_residual_mg | 3 | 1.763645e-12 | 1.763645e-12 | 1.763645e-12 | 0.000000e0 |
-| 6 | final_plant_biomass_g | 3 | 8.223976e0 | 8.223976e0 | 8.223976e0 | 0.000000e0 |
-| 6 | final_algae_biomass_g | 3 | 5.020083e-1 | 5.020083e-1 | 5.020083e-1 | 0.000000e0 |
-| 6 | ph_range | 3 | 1.484011e0 | 1.484011e0 | 1.484011e0 | 0.000000e0 |
-| 6 | final_alkalinity_meq_per_l | 3 | 1.201608e0 | 1.201608e0 | 1.201608e0 | 0.000000e0 |
-| 6 | final_nitrate_mg_n_per_l | 3 | 8.149324e0 | 8.149324e0 | 8.149324e0 | 0.000000e0 |
-| 6 | max_budget_residual_mg | 3 | 4.489076e-12 | 4.489076e-12 | 4.489076e-12 | 0.000000e0 |
-| 7 | final_plant_biomass_g | 3 | 8.318344e0 | 8.318344e0 | 8.318344e0 | 0.000000e0 |
-| 7 | final_algae_biomass_g | 3 | 5.213068e-1 | 5.213068e-1 | 5.213068e-1 | 0.000000e0 |
-| 7 | ph_range | 3 | 1.079689e0 | 1.079689e0 | 1.079689e0 | 0.000000e0 |
-| 7 | final_alkalinity_meq_per_l | 3 | 2.632630e0 | 2.632630e0 | 2.632630e0 | 0.000000e0 |
-| 7 | final_nitrate_mg_n_per_l | 3 | 1.110205e1 | 1.110205e1 | 1.110205e1 | 0.000000e0 |
-| 7 | max_budget_residual_mg | 3 | 3.573031e-12 | 3.573031e-12 | 3.573031e-12 | 0.000000e0 |
-| 8 | final_plant_biomass_g | 3 | 1.031312e1 | 1.031312e1 | 1.031312e1 | 0.000000e0 |
-| 8 | final_algae_biomass_g | 3 | 3.804766e-1 | 3.804766e-1 | 3.804766e-1 | 0.000000e0 |
-| 8 | ph_range | 3 | 1.638113e0 | 1.638113e0 | 1.638113e0 | 0.000000e0 |
-| 8 | final_alkalinity_meq_per_l | 3 | 8.110765e-7 | 8.110765e-7 | 8.110765e-7 | 0.000000e0 |
-| 8 | final_nitrate_mg_n_per_l | 3 | 1.985113e0 | 1.985113e0 | 1.985113e0 | 0.000000e0 |
-| 8 | max_budget_residual_mg | 3 | 4.072132e-12 | 4.072132e-12 | 4.072132e-12 | 0.000000e0 |
-| 9 | final_plant_biomass_g | 3 | 1.437237e1 | 1.437237e1 | 1.437237e1 | 0.000000e0 |
-| 9 | final_algae_biomass_g | 3 | 7.346056e-2 | 7.346056e-2 | 7.346056e-2 | 0.000000e0 |
-| 9 | ph_range | 3 | 2.021097e0 | 2.021097e0 | 2.021097e0 | 0.000000e0 |
-| 9 | final_alkalinity_meq_per_l | 3 | 6.625260e-1 | 6.625260e-1 | 6.625260e-1 | 0.000000e0 |
-| 9 | final_nitrate_mg_n_per_l | 3 | 3.197172e0 | 3.197172e0 | 3.197172e0 | 0.000000e0 |
-| 9 | max_budget_residual_mg | 3 | 3.929135e-12 | 3.929135e-12 | 3.929135e-12 | 0.000000e0 |
-| 10 | final_plant_biomass_g | 3 | 1.464201e1 | 1.464201e1 | 1.464201e1 | 0.000000e0 |
-| 10 | final_algae_biomass_g | 3 | 7.036252e-2 | 7.036252e-2 | 7.036252e-2 | 0.000000e0 |
-| 10 | ph_range | 3 | 1.643853e0 | 1.643853e0 | 1.643853e0 | 0.000000e0 |
-| 10 | final_alkalinity_meq_per_l | 3 | 1.202704e0 | 1.202704e0 | 1.202704e0 | 0.000000e0 |
-| 10 | final_nitrate_mg_n_per_l | 3 | 8.136773e0 | 8.136773e0 | 8.136773e0 | 0.000000e0 |
-| 10 | max_budget_residual_mg | 3 | 4.565459e-12 | 4.565459e-12 | 4.565459e-12 | 0.000000e0 |
-| 11 | final_plant_biomass_g | 3 | 1.439330e1 | 1.439330e1 | 1.439330e1 | 0.000000e0 |
-| 11 | final_algae_biomass_g | 3 | 2.127315e-1 | 2.127315e-1 | 2.127315e-1 | 0.000000e0 |
-| 11 | ph_range | 3 | 1.177217e0 | 1.177217e0 | 1.177217e0 | 0.000000e0 |
-| 11 | final_alkalinity_meq_per_l | 3 | 2.633515e0 | 2.633515e0 | 2.633515e0 | 0.000000e0 |
-| 11 | final_nitrate_mg_n_per_l | 3 | 1.109594e1 | 1.109594e1 | 1.109594e1 | 0.000000e0 |
-| 11 | max_budget_residual_mg | 3 | 4.453216e-12 | 4.453216e-12 | 4.453216e-12 | 0.000000e0 |
+| 0 | final_plant_biomass_g | 3 | 4.859237e0 | 4.859237e0 | 4.859237e0 | 0.000000e0 |
+| 0 | final_algae_biomass_g | 3 | 9.139486e-1 | 9.139486e-1 | 9.139486e-1 | 0.000000e0 |
+| 0 | ph_range | 3 | 1.505638e0 | 1.505638e0 | 1.505638e0 | 0.000000e0 |
+| 0 | final_alkalinity_meq_per_l | 3 | 3.363950e-6 | 3.363950e-6 | 3.363950e-6 | 0.000000e0 |
+| 0 | final_nitrate_mg_n_per_l | 3 | 1.727897e0 | 1.727897e0 | 1.727897e0 | 0.000000e0 |
+| 0 | max_budget_residual_mg | 3 | 2.585709e-12 | 2.585709e-12 | 2.585709e-12 | 0.000000e0 |
+| 1 | final_plant_biomass_g | 3 | 8.709779e0 | 8.709779e0 | 8.709779e0 | 0.000000e0 |
+| 1 | final_algae_biomass_g | 3 | 1.467752e0 | 1.467752e0 | 1.467752e0 | 0.000000e0 |
+| 1 | ph_range | 3 | 2.102996e0 | 2.102996e0 | 2.102996e0 | 0.000000e0 |
+| 1 | final_alkalinity_meq_per_l | 3 | 7.134825e-1 | 7.134825e-1 | 7.134825e-1 | 0.000000e0 |
+| 1 | final_nitrate_mg_n_per_l | 3 | 2.471803e0 | 2.471803e0 | 2.471803e0 | 0.000000e0 |
+| 1 | max_budget_residual_mg | 3 | 3.424816e-12 | 3.424816e-12 | 3.424816e-12 | 0.000000e0 |
+| 2 | final_plant_biomass_g | 3 | 8.903204e0 | 8.903204e0 | 8.903204e0 | 0.000000e0 |
+| 2 | final_algae_biomass_g | 3 | 1.630860e0 | 1.630860e0 | 1.630860e0 | 0.000000e0 |
+| 2 | ph_range | 3 | 1.695126e0 | 1.695126e0 | 1.695126e0 | 0.000000e0 |
+| 2 | final_alkalinity_meq_per_l | 3 | 1.253559e0 | 1.253559e0 | 1.253559e0 | 0.000000e0 |
+| 2 | final_nitrate_mg_n_per_l | 3 | 7.412084e0 | 7.412084e0 | 7.412084e0 | 0.000000e0 |
+| 2 | max_budget_residual_mg | 3 | 4.442224e-12 | 4.442224e-12 | 4.442224e-12 | 0.000000e0 |
+| 3 | final_plant_biomass_g | 3 | 8.628565e0 | 8.628565e0 | 8.628565e0 | 0.000000e0 |
+| 3 | final_algae_biomass_g | 3 | 1.466906e0 | 1.466906e0 | 1.466906e0 | 0.000000e0 |
+| 3 | ph_range | 3 | 1.146588e0 | 1.146588e0 | 1.146588e0 | 0.000000e0 |
+| 3 | final_alkalinity_meq_per_l | 3 | 2.676604e0 | 2.676604e0 | 2.676604e0 | 0.000000e0 |
+| 3 | final_nitrate_mg_n_per_l | 3 | 1.047852e1 | 1.047852e1 | 1.047852e1 | 0.000000e0 |
+| 3 | max_budget_residual_mg | 3 | 3.623324e-12 | 3.623324e-12 | 3.623324e-12 | 0.000000e0 |
+| 4 | final_plant_biomass_g | 3 | 6.061903e0 | 6.061903e0 | 6.061903e0 | 0.000000e0 |
+| 4 | final_algae_biomass_g | 3 | 8.434518e-1 | 8.434518e-1 | 8.434518e-1 | 0.000000e0 |
+| 4 | ph_range | 3 | 1.357844e0 | 1.357844e0 | 1.357844e0 | 0.000000e0 |
+| 4 | final_alkalinity_meq_per_l | 3 | 2.794304e-6 | 2.794304e-6 | 2.794304e-6 | 0.000000e0 |
+| 4 | final_nitrate_mg_n_per_l | 3 | 1.703673e0 | 1.703673e0 | 1.703673e0 | 0.000000e0 |
+| 4 | max_budget_residual_mg | 3 | 2.297273e-12 | 2.297273e-12 | 2.297273e-12 | 0.000000e0 |
+| 5 | final_plant_biomass_g | 3 | 7.601398e0 | 7.601398e0 | 7.601398e0 | 0.000000e0 |
+| 5 | final_algae_biomass_g | 3 | 2.132291e0 | 2.132291e0 | 2.132291e0 | 0.000000e0 |
+| 5 | ph_range | 3 | 1.883926e0 | 1.883926e0 | 1.883926e0 | 0.000000e0 |
+| 5 | final_alkalinity_meq_per_l | 3 | 7.079843e-1 | 7.079843e-1 | 7.079843e-1 | 0.000000e0 |
+| 5 | final_nitrate_mg_n_per_l | 3 | 2.561192e0 | 2.561192e0 | 2.561192e0 | 0.000000e0 |
+| 5 | max_budget_residual_mg | 3 | 2.824851e-12 | 2.824851e-12 | 2.824851e-12 | 0.000000e0 |
+| 6 | final_plant_biomass_g | 3 | 7.954838e0 | 7.954838e0 | 7.954838e0 | 0.000000e0 |
+| 6 | final_algae_biomass_g | 3 | 2.491516e0 | 2.491516e0 | 2.491516e0 | 0.000000e0 |
+| 6 | ph_range | 3 | 1.588690e0 | 1.588690e0 | 1.588690e0 | 0.000000e0 |
+| 6 | final_alkalinity_meq_per_l | 3 | 1.257888e0 | 1.257888e0 | 1.257888e0 | 0.000000e0 |
+| 6 | final_nitrate_mg_n_per_l | 3 | 7.363215e0 | 7.363215e0 | 7.363215e0 | 0.000000e0 |
+| 6 | max_budget_residual_mg | 3 | 3.760992e-12 | 3.760992e-12 | 3.760992e-12 | 0.000000e0 |
+| 7 | final_plant_biomass_g | 3 | 8.019912e0 | 8.019912e0 | 8.019912e0 | 0.000000e0 |
+| 7 | final_algae_biomass_g | 3 | 2.523193e0 | 2.523193e0 | 2.523193e0 | 0.000000e0 |
+| 7 | ph_range | 3 | 1.122942e0 | 1.122942e0 | 1.122942e0 | 0.000000e0 |
+| 7 | final_alkalinity_meq_per_l | 3 | 2.687934e0 | 2.687934e0 | 2.687934e0 | 0.000000e0 |
+| 7 | final_nitrate_mg_n_per_l | 3 | 1.033116e1 | 1.033116e1 | 1.033116e1 | 0.000000e0 |
+| 7 | max_budget_residual_mg | 3 | 3.907874e-12 | 3.907874e-12 | 3.907874e-12 | 0.000000e0 |
+| 8 | final_plant_biomass_g | 3 | 1.026937e1 | 1.026937e1 | 1.026937e1 | 0.000000e0 |
+| 8 | final_algae_biomass_g | 3 | 6.299407e-1 | 6.299407e-1 | 6.299407e-1 | 0.000000e0 |
+| 8 | ph_range | 3 | 1.640753e0 | 1.640753e0 | 1.640753e0 | 0.000000e0 |
+| 8 | final_alkalinity_meq_per_l | 3 | 1.898596e-6 | 1.898596e-6 | 1.898596e-6 | 0.000000e0 |
+| 8 | final_nitrate_mg_n_per_l | 3 | 1.947514e0 | 1.947514e0 | 1.947514e0 | 0.000000e0 |
+| 8 | max_budget_residual_mg | 3 | 3.241685e-12 | 3.241685e-12 | 3.241685e-12 | 0.000000e0 |
+| 9 | final_plant_biomass_g | 3 | 1.373246e1 | 1.373246e1 | 1.373246e1 | 0.000000e0 |
+| 9 | final_algae_biomass_g | 3 | 1.278888e0 | 1.278888e0 | 1.278888e0 | 0.000000e0 |
+| 9 | ph_range | 3 | 2.074082e0 | 2.074082e0 | 2.074082e0 | 0.000000e0 |
+| 9 | final_alkalinity_meq_per_l | 3 | 6.837563e-1 | 6.837563e-1 | 6.837563e-1 | 0.000000e0 |
+| 9 | final_nitrate_mg_n_per_l | 3 | 2.890300e0 | 2.890300e0 | 2.890300e0 | 0.000000e0 |
+| 9 | max_budget_residual_mg | 3 | 3.963496e-12 | 3.963496e-12 | 3.963496e-12 | 0.000000e0 |
+| 10 | final_plant_biomass_g | 3 | 1.392114e1 | 1.392114e1 | 1.392114e1 | 0.000000e0 |
+| 10 | final_algae_biomass_g | 3 | 1.365793e0 | 1.365793e0 | 1.365793e0 | 0.000000e0 |
+| 10 | ph_range | 3 | 1.674413e0 | 1.674413e0 | 1.674413e0 | 0.000000e0 |
+| 10 | final_alkalinity_meq_per_l | 3 | 1.223361e0 | 1.223361e0 | 1.223361e0 | 0.000000e0 |
+| 10 | final_nitrate_mg_n_per_l | 3 | 7.837480e0 | 7.837480e0 | 7.837480e0 | 0.000000e0 |
+| 10 | max_budget_residual_mg | 3 | 4.237721e-12 | 4.237721e-12 | 4.237721e-12 | 0.000000e0 |
+| 11 | final_plant_biomass_g | 3 | 1.385410e1 | 1.385410e1 | 1.385410e1 | 0.000000e0 |
+| 11 | final_algae_biomass_g | 3 | 1.172989e0 | 1.172989e0 | 1.172989e0 | 0.000000e0 |
+| 11 | ph_range | 3 | 1.180118e0 | 1.180118e0 | 1.180118e0 | 0.000000e0 |
+| 11 | final_alkalinity_meq_per_l | 3 | 2.647754e0 | 2.647754e0 | 2.647754e0 | 0.000000e0 |
+| 11 | final_nitrate_mg_n_per_l | 3 | 1.088783e1 | 1.088783e1 | 1.088783e1 | 0.000000e0 |
+| 11 | max_budget_residual_mg | 3 | 3.583689e-12 | 3.583689e-12 | 3.583689e-12 | 0.000000e0 |
 
 ## bicarbonate_sensitivity
 
@@ -108,91 +108,93 @@ Scenario `medium_planted`, 60 days, 3 seeds per configuration.
 
 | Configuration | Metric | Seeds with value | Mean | Min | Max | Population SD |
 |---:|:---|---:|---:|---:|---:|---:|
-| 12 | final_plant_biomass_g | 3 | 1.464201e1 | 1.464201e1 | 1.464201e1 | 0.000000e0 |
-| 12 | final_algae_biomass_g | 3 | 7.036252e-2 | 7.036252e-2 | 7.036252e-2 | 0.000000e0 |
-| 12 | ph_range | 3 | 1.643853e0 | 1.643853e0 | 1.643853e0 | 0.000000e0 |
-| 12 | final_alkalinity_meq_per_l | 3 | 1.202704e0 | 1.202704e0 | 1.202704e0 | 0.000000e0 |
-| 12 | final_nitrate_mg_n_per_l | 3 | 8.136773e0 | 8.136773e0 | 8.136773e0 | 0.000000e0 |
-| 12 | max_budget_residual_mg | 3 | 4.565459e-12 | 4.565459e-12 | 4.565459e-12 | 0.000000e0 |
-| 13 | final_plant_biomass_g | 3 | 1.427404e1 | 1.427404e1 | 1.427404e1 | 0.000000e0 |
-| 13 | final_algae_biomass_g | 3 | 8.411571e-2 | 8.411571e-2 | 8.411571e-2 | 0.000000e0 |
-| 13 | ph_range | 3 | 1.618425e0 | 1.618425e0 | 1.618425e0 | 0.000000e0 |
-| 13 | final_alkalinity_meq_per_l | 3 | 1.197514e0 | 1.197514e0 | 1.197514e0 | 0.000000e0 |
-| 13 | final_nitrate_mg_n_per_l | 3 | 8.211872e0 | 8.211872e0 | 8.211872e0 | 0.000000e0 |
-| 13 | max_budget_residual_mg | 3 | 3.852030e-12 | 3.852030e-12 | 3.852030e-12 | 0.000000e0 |
-| 14 | final_plant_biomass_g | 3 | 1.476772e1 | 1.476772e1 | 1.476772e1 | 0.000000e0 |
-| 14 | final_algae_biomass_g | 3 | 6.952580e-2 | 6.952580e-2 | 6.952580e-2 | 0.000000e0 |
-| 14 | ph_range | 3 | 1.668735e0 | 1.668735e0 | 1.668735e0 | 0.000000e0 |
-| 14 | final_alkalinity_meq_per_l | 3 | 1.204153e0 | 1.204153e0 | 1.204153e0 | 0.000000e0 |
-| 14 | final_nitrate_mg_n_per_l | 3 | 8.115338e0 | 8.115338e0 | 8.115338e0 | 0.000000e0 |
-| 14 | max_budget_residual_mg | 3 | 3.695710e-12 | 3.695710e-12 | 3.695710e-12 | 0.000000e0 |
-| 15 | final_plant_biomass_g | 3 | 1.457846e1 | 1.457846e1 | 1.457846e1 | 0.000000e0 |
-| 15 | final_algae_biomass_g | 3 | 6.793945e-2 | 6.793945e-2 | 6.793945e-2 | 0.000000e0 |
-| 15 | ph_range | 3 | 1.643893e0 | 1.643893e0 | 1.643893e0 | 0.000000e0 |
-| 15 | final_alkalinity_meq_per_l | 3 | 1.199234e0 | 1.199234e0 | 1.199234e0 | 0.000000e0 |
-| 15 | final_nitrate_mg_n_per_l | 3 | 8.178555e0 | 8.178555e0 | 8.178555e0 | 0.000000e0 |
-| 15 | max_budget_residual_mg | 3 | 4.435952e-12 | 4.435952e-12 | 4.435952e-12 | 0.000000e0 |
-| 16 | final_plant_biomass_g | 3 | 1.467557e1 | 1.467557e1 | 1.467557e1 | 0.000000e0 |
-| 16 | final_algae_biomass_g | 3 | 7.238790e-2 | 7.238790e-2 | 7.238790e-2 | 0.000000e0 |
-| 16 | ph_range | 3 | 1.644618e0 | 1.644618e0 | 1.644618e0 | 0.000000e0 |
-| 16 | final_alkalinity_meq_per_l | 3 | 1.205938e0 | 1.205938e0 | 1.205938e0 | 0.000000e0 |
-| 16 | final_nitrate_mg_n_per_l | 3 | 8.091771e0 | 8.091771e0 | 8.091771e0 | 0.000000e0 |
-| 16 | max_budget_residual_mg | 3 | 4.446665e-12 | 4.446665e-12 | 4.446665e-12 | 0.000000e0 |
+| 12 | final_plant_biomass_g | 3 | 1.392114e1 | 1.392114e1 | 1.392114e1 | 0.000000e0 |
+| 12 | final_algae_biomass_g | 3 | 1.365793e0 | 1.365793e0 | 1.365793e0 | 0.000000e0 |
+| 12 | ph_range | 3 | 1.674413e0 | 1.674413e0 | 1.674413e0 | 0.000000e0 |
+| 12 | final_alkalinity_meq_per_l | 3 | 1.223361e0 | 1.223361e0 | 1.223361e0 | 0.000000e0 |
+| 12 | final_nitrate_mg_n_per_l | 3 | 7.837480e0 | 7.837480e0 | 7.837480e0 | 0.000000e0 |
+| 12 | max_budget_residual_mg | 3 | 4.237721e-12 | 4.237721e-12 | 4.237721e-12 | 0.000000e0 |
+| 13 | final_plant_biomass_g | 3 | 1.350420e1 | 1.350420e1 | 1.350420e1 | 0.000000e0 |
+| 13 | final_algae_biomass_g | 3 | 1.670653e0 | 1.670653e0 | 1.670653e0 | 0.000000e0 |
+| 13 | ph_range | 3 | 1.647102e0 | 1.647102e0 | 1.647102e0 | 0.000000e0 |
+| 13 | final_alkalinity_meq_per_l | 3 | 1.225097e0 | 1.225097e0 | 1.225097e0 | 0.000000e0 |
+| 13 | final_nitrate_mg_n_per_l | 3 | 7.815413e0 | 7.815413e0 | 7.815413e0 | 0.000000e0 |
+| 13 | max_budget_residual_mg | 3 | 3.771317e-12 | 3.771317e-12 | 3.771317e-12 | 0.000000e0 |
+| 14 | final_plant_biomass_g | 3 | 1.413981e1 | 1.413981e1 | 1.413981e1 | 0.000000e0 |
+| 14 | final_algae_biomass_g | 3 | 1.165439e0 | 1.165439e0 | 1.165439e0 | 0.000000e0 |
+| 14 | ph_range | 3 | 1.690320e0 | 1.690320e0 | 1.690320e0 | 0.000000e0 |
+| 14 | final_alkalinity_meq_per_l | 3 | 1.221518e0 | 1.221518e0 | 1.221518e0 | 0.000000e0 |
+| 14 | final_nitrate_mg_n_per_l | 3 | 7.862424e0 | 7.862424e0 | 7.862424e0 | 0.000000e0 |
+| 14 | max_budget_residual_mg | 3 | 3.741896e-12 | 3.741896e-12 | 3.741896e-12 | 0.000000e0 |
+| 15 | final_plant_biomass_g | 3 | 1.380775e1 | 1.380775e1 | 1.380775e1 | 0.000000e0 |
+| 15 | final_algae_biomass_g | 3 | 1.416182e0 | 1.416182e0 | 1.416182e0 | 0.000000e0 |
+| 15 | ph_range | 3 | 1.673461e0 | 1.673461e0 | 1.673461e0 | 0.000000e0 |
+| 15 | final_alkalinity_meq_per_l | 3 | 1.225005e0 | 1.225005e0 | 1.225005e0 | 0.000000e0 |
+| 15 | final_nitrate_mg_n_per_l | 3 | 7.813314e0 | 7.813314e0 | 7.813314e0 | 0.000000e0 |
+| 15 | max_budget_residual_mg | 3 | 4.390044e-12 | 4.390044e-12 | 4.390044e-12 | 0.000000e0 |
+| 16 | final_plant_biomass_g | 3 | 1.398718e1 | 1.398718e1 | 1.398718e1 | 0.000000e0 |
+| 16 | final_algae_biomass_g | 3 | 1.330085e0 | 1.330085e0 | 1.330085e0 | 0.000000e0 |
+| 16 | ph_range | 3 | 1.680491e0 | 1.680491e0 | 1.680491e0 | 0.000000e0 |
+| 16 | final_alkalinity_meq_per_l | 3 | 1.224405e0 | 1.224405e0 | 1.224405e0 | 0.000000e0 |
+| 16 | final_nitrate_mg_n_per_l | 3 | 7.827435e0 | 7.827435e0 | 7.827435e0 | 0.000000e0 |
+| 16 | max_budget_residual_mg | 3 | 3.589795e-12 | 3.589795e-12 | 3.589795e-12 | 0.000000e0 |
 
 ### Sensitivity of `final_plant_biomass_g`
 
 | Parameter | Change (%) | Normalized effect | Mean paired change | Baseline seed SD | Variant seed SD | Paired-change SD | Paired seeds |
 |:---|---:|---:|---:|---:|---:|---:|---:|
-| `plant_bicarbonate_efficiency_fast_stem` | -50.0000 | 5.026225e-2 | -3.679701e-1 | 0.000000e0 | 0.000000e0 | 0.000000e0 | 3 |
-| `plant_bicarbonate_efficiency_fast_stem` | +50.0000 | 1.717142e-2 | 1.257120e-1 | 0.000000e0 | 0.000000e0 | 0.000000e0 | 3 |
-| `plant_bicarbonate_efficiency_root_rosette` | -50.0000 | 8.679429e-3 | -6.354213e-2 | 0.000000e0 | 0.000000e0 | 0.000000e0 | 3 |
-| `plant_bicarbonate_efficiency_root_rosette` | +50.0000 | 4.584999e-3 | 3.356679e-2 | 0.000000e0 | 0.000000e0 | 0.000000e0 | 3 |
+| `plant_bicarbonate_efficiency_fast_stem` | -50.0000 | 5.989993e-2 | -4.169378e-1 | 0.000000e0 | 0.000000e0 | 0.000000e0 | 3 |
+| `plant_bicarbonate_efficiency_fast_stem` | +50.0000 | 3.141445e-2 | 2.186625e-1 | 0.000000e0 | 0.000000e0 | 0.000000e0 | 3 |
+| `plant_bicarbonate_efficiency_root_rosette` | -50.0000 | 1.629040e-2 | -1.133905e-1 | 0.000000e0 | 0.000000e0 | 0.000000e0 | 3 |
+| `plant_bicarbonate_efficiency_root_rosette` | +50.0000 | 9.487835e-3 | 6.604075e-2 | 0.000000e0 | 0.000000e0 | 0.000000e0 | 3 |
 
 ### Sensitivity of `final_algae_biomass_g`
 
 | Parameter | Change (%) | Normalized effect | Mean paired change | Baseline seed SD | Variant seed SD | Paired-change SD | Paired seeds |
 |:---|---:|---:|---:|---:|---:|---:|---:|
-| `plant_bicarbonate_efficiency_fast_stem` | -50.0000 | -3.909239e-1 | 1.375320e-2 | 0.000000e0 | 0.000000e0 | 0.000000e0 | 3 |
-| `plant_bicarbonate_efficiency_fast_stem` | +50.0000 | -2.378306e-2 | -8.367178e-4 | 0.000000e0 | 0.000000e0 | 0.000000e0 | 3 |
-| `plant_bicarbonate_efficiency_root_rosette` | -50.0000 | 6.887372e-2 | -2.423064e-3 | 0.000000e0 | 0.000000e0 | 0.000000e0 | 3 |
-| `plant_bicarbonate_efficiency_root_rosette` | +50.0000 | 5.757006e-2 | 2.025387e-3 | 0.000000e0 | 0.000000e0 | 0.000000e0 | 3 |
+| `plant_bicarbonate_efficiency_fast_stem` | -50.0000 | -4.464217e-1 | 3.048598e-1 | 0.000000e0 | 0.000000e0 | 0.000000e0 | 3 |
+| `plant_bicarbonate_efficiency_fast_stem` | +50.0000 | -2.933883e-1 | -2.003539e-1 | 0.000000e0 | 0.000000e0 | 0.000000e0 | 3 |
+| `plant_bicarbonate_efficiency_root_rosette` | -50.0000 | -7.378691e-2 | 5.038883e-2 | 0.000000e0 | 0.000000e0 | 0.000000e0 | 3 |
+| `plant_bicarbonate_efficiency_root_rosette` | +50.0000 | -5.228982e-2 | -3.570854e-2 | 0.000000e0 | 0.000000e0 | 0.000000e0 | 3 |
 
 ### Sensitivity of `ph_range`
 
 | Parameter | Change (%) | Normalized effect | Mean paired change | Baseline seed SD | Variant seed SD | Paired-change SD | Paired seeds |
 |:---|---:|---:|---:|---:|---:|---:|---:|
-| `plant_bicarbonate_efficiency_fast_stem` | -50.0000 | 3.093621e-2 | -2.542729e-2 | 0.000000e0 | 0.000000e0 | 0.000000e0 | 3 |
-| `plant_bicarbonate_efficiency_fast_stem` | +50.0000 | 3.027356e-2 | 2.488264e-2 | 0.000000e0 | 0.000000e0 | 0.000000e0 | 3 |
-| `plant_bicarbonate_efficiency_root_rosette` | -50.0000 | -4.889809e-5 | 4.019063e-5 | 0.000000e0 | 0.000000e0 | 0.000000e0 | 3 |
-| `plant_bicarbonate_efficiency_root_rosette` | +50.0000 | 9.305558e-4 | 7.648483e-4 | 0.000000e0 | 0.000000e0 | 0.000000e0 | 3 |
-
-Mean paired response changes direction over the tested values for plant_bicarbonate_efficiency_root_rosette.
+| `plant_bicarbonate_efficiency_fast_stem` | -50.0000 | 3.262153e-2 | -2.731096e-2 | 0.000000e0 | 0.000000e0 | 0.000000e0 | 3 |
+| `plant_bicarbonate_efficiency_fast_stem` | +50.0000 | 1.899993e-2 | 1.590686e-2 | 0.000000e0 | 0.000000e0 | 0.000000e0 | 3 |
+| `plant_bicarbonate_efficiency_root_rosette` | -50.0000 | 1.137178e-3 | -9.520526e-4 | 0.000000e0 | 0.000000e0 | 0.000000e0 | 3 |
+| `plant_bicarbonate_efficiency_root_rosette` | +50.0000 | 7.259674e-3 | 6.077846e-3 | 0.000000e0 | 0.000000e0 | 0.000000e0 | 3 |
 
 ### Sensitivity of `final_alkalinity_meq_per_l`
 
 | Parameter | Change (%) | Normalized effect | Mean paired change | Baseline seed SD | Variant seed SD | Paired-change SD | Paired seeds |
 |:---|---:|---:|---:|---:|---:|---:|---:|
-| `plant_bicarbonate_efficiency_fast_stem` | -50.0000 | 8.631130e-3 | -5.190348e-3 | 0.000000e0 | 0.000000e0 | 0.000000e0 | 3 |
-| `plant_bicarbonate_efficiency_fast_stem` | +50.0000 | 2.409401e-3 | 1.448898e-3 | 0.000000e0 | 0.000000e0 | 0.000000e0 | 3 |
-| `plant_bicarbonate_efficiency_root_rosette` | -50.0000 | 5.771155e-3 | -3.470496e-3 | 0.000000e0 | 0.000000e0 | 0.000000e0 | 3 |
-| `plant_bicarbonate_efficiency_root_rosette` | +50.0000 | 5.377459e-3 | 3.233747e-3 | 0.000000e0 | 0.000000e0 | 0.000000e0 | 3 |
+| `plant_bicarbonate_efficiency_fast_stem` | -50.0000 | -2.838253e-3 | 1.736104e-3 | 0.000000e0 | 0.000000e0 | 0.000000e0 | 3 |
+| `plant_bicarbonate_efficiency_fast_stem` | +50.0000 | -3.013988e-3 | -1.843598e-3 | 0.000000e0 | 0.000000e0 | 0.000000e0 | 3 |
+| `plant_bicarbonate_efficiency_root_rosette` | -50.0000 | -2.687369e-3 | 1.643811e-3 | 0.000000e0 | 0.000000e0 | 0.000000e0 | 3 |
+| `plant_bicarbonate_efficiency_root_rosette` | +50.0000 | 1.707078e-3 | 1.044187e-3 | 0.000000e0 | 0.000000e0 | 0.000000e0 | 3 |
+
+Mean paired response changes direction over the tested values for plant_bicarbonate_efficiency_root_rosette.
 
 ### Sensitivity of `final_nitrate_mg_n_per_l`
 
 | Parameter | Change (%) | Normalized effect | Mean paired change | Baseline seed SD | Variant seed SD | Paired-change SD | Paired seeds |
 |:---|---:|---:|---:|---:|---:|---:|---:|
-| `plant_bicarbonate_efficiency_fast_stem` | -50.0000 | -1.845926e-2 | 7.509939e-2 | 0.000000e0 | 0.000000e0 | 0.000000e0 | 3 |
-| `plant_bicarbonate_efficiency_fast_stem` | +50.0000 | -5.268483e-3 | -2.143422e-2 | 0.000000e0 | 0.000000e0 | 0.000000e0 | 3 |
-| `plant_bicarbonate_efficiency_root_rosette` | -50.0000 | -1.026992e-2 | 4.178202e-2 | 0.000000e0 | 0.000000e0 | 0.000000e0 | 3 |
-| `plant_bicarbonate_efficiency_root_rosette` | +50.0000 | -1.106122e-2 | -4.500130e-2 | 0.000000e0 | 0.000000e0 | 0.000000e0 | 3 |
+| `plant_bicarbonate_efficiency_fast_stem` | -50.0000 | 5.631131e-3 | -2.206694e-2 | 0.000000e0 | 0.000000e0 | 0.000000e0 | 3 |
+| `plant_bicarbonate_efficiency_fast_stem` | +50.0000 | 6.365469e-3 | 2.494462e-2 | 0.000000e0 | 0.000000e0 | 0.000000e0 | 3 |
+| `plant_bicarbonate_efficiency_root_rosette` | -50.0000 | 6.166640e-3 | -2.416546e-2 | 0.000000e0 | 0.000000e0 | 0.000000e0 | 3 |
+| `plant_bicarbonate_efficiency_root_rosette` | +50.0000 | -2.563269e-3 | -1.004479e-2 | 0.000000e0 | 0.000000e0 | 0.000000e0 | 3 |
+
+Mean paired response changes direction over the tested values for plant_bicarbonate_efficiency_root_rosette.
 
 ### Sensitivity of `max_budget_residual_mg`
 
 | Parameter | Change (%) | Normalized effect | Mean paired change | Baseline seed SD | Variant seed SD | Paired-change SD | Paired seeds |
 |:---|---:|---:|---:|---:|---:|---:|---:|
-| `plant_bicarbonate_efficiency_fast_stem` | -50.0000 | 3.125334e-1 | -7.134293e-13 | 0.000000e0 | 0.000000e0 | 0.000000e0 | 3 |
-| `plant_bicarbonate_efficiency_fast_stem` | +50.0000 | -3.810126e-1 | -8.697487e-13 | 0.000000e0 | 0.000000e0 | 0.000000e0 | 3 |
-| `plant_bicarbonate_efficiency_root_rosette` | -50.0000 | 5.673362e-2 | -1.295075e-13 | 0.000000e0 | 0.000000e0 | 0.000000e0 | 3 |
-| `plant_bicarbonate_efficiency_root_rosette` | +50.0000 | -5.204027e-2 | -1.187939e-13 | 0.000000e0 | 0.000000e0 | 0.000000e0 | 3 |
+| `plant_bicarbonate_efficiency_root_rosette` | -50.0000 | -7.188892e-2 | 1.523226e-13 | 0.000000e0 | 0.000000e0 | 0.000000e0 | 3 |
+| `plant_bicarbonate_efficiency_root_rosette` | +50.0000 | -3.057899e-1 | -6.479262e-13 | 0.000000e0 | 0.000000e0 | 0.000000e0 | 3 |
+| `plant_bicarbonate_efficiency_fast_stem` | -50.0000 | 2.201205e-1 | -4.664047e-13 | 0.000000e0 | 0.000000e0 | 0.000000e0 | 3 |
+| `plant_bicarbonate_efficiency_fast_stem` | +50.0000 | -2.340058e-1 | -4.958256e-13 | 0.000000e0 | 0.000000e0 | 0.000000e0 | 3 |
 
-Mean paired response changes direction over the tested values for plant_bicarbonate_efficiency_fast_stem, plant_bicarbonate_efficiency_root_rosette.
+Mean paired response changes direction over the tested values for plant_bicarbonate_efficiency_fast_stem.

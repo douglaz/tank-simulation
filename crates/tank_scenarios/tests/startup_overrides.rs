@@ -233,7 +233,8 @@ fn large_shrimp_eat_more_and_small_ones_less_than_neocaridina(
         let mut setup = startup_defaults_for_scenario("medium_planted")?;
         setup.shrimp_profile_id = Some(id.into());
         setup.initial_adult_shrimp_count = Some(10);
-        let state = seeded_state_with_full_overrides(SimSeed(42), "medium_planted", setup)?;
+        let mut state = seeded_state_with_full_overrides(SimSeed(42), "medium_planted", setup)?;
+        state.algae.set_periphyton_total(5.0); // Enough for the largest.
         let units = state.animal.feeding_units(&state.shrimp_params);
         assert!((units / 10.0 / demand - 1.0).abs() < 0.01, "{id}: {units}");
         let mut engine = tank_core::Engine::from_parts(state, vec![]);

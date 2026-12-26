@@ -718,8 +718,7 @@ const journeys = {
           const now = { pos: pos.clone(), dir: dir.clone(), n: n.clone(), mode, v: new V3() };
           was.set(s, now);
           const water = mode === 'swim' || mode === 'dart';
-          for (const [name, yes] of [['swims', water], ['glass', !water && what === GLASS], ['wood', !water && what === WOOD]])
-            seen[name] += yes / 3600 / herd.all.length;
+          seen.swims += water / 3600 / herd.all.length;
           const blade = s.leaf && herd.blades.get(s.leaf.key, size);
           if (!water && !blade) most('off', Math.abs(ground.near(...foot)) / size);
           // Whoever stands on a leaf stays with it while it sways.
@@ -822,6 +821,16 @@ const journeys = {
       blades.step(moves, climber, 1 / 60, food);
       delete moves.haven;
       seen.freed &&= climber.mode === 'swim';
+      // Nor does a leaf that jumps carry off who is about to land on it.
+      const jumps = leaves[0], tip = { key: jumps.key, t: 0.8, yaw: 0, roll: 0 }, aim = { ...blades.pose(jumps, tip, climber.size), leaf: tip, path: [] };
+      climber.leaf = null;
+      climber.pos.copy(aim.p).addScaledVector(aim.n, 0.3 * climber.size);
+      moves.launch(climber, aim);
+      const here = climber.pos.clone();
+      jumps.at.x += 3 * climber.size;
+      moves.swim(climber, 1 / 60);
+      jumps.at.x -= 3 * climber.size;
+      seen.kept = climber.pos.distanceTo(here) < 0.1 * climber.size && climber.afloat;
       // Food decides: the same shrimp on clean and on green panes, and below still, old water.
       seen.long = {}; // standing on the back and on the front pane, for whatever reason
       const wiped = { hard: [0.01, 1.5, 1.5, 1.5, 1.5] };
@@ -837,6 +846,17 @@ const journeys = {
             if (mode !== 'swim' && what === GLASS && Math.abs(n.z) > 0.75) seen.long[name][Number(n.z < 0)]++;
         }
       }
+      // They spread over the tank where leaves have as much food as stones and wood. One walk alone says little.
+      for (let walk = 1; walk <= 8; walk++) {
+        herd.clear();
+        herd.r = rng(walk);
+        herd.sync({ ...T.view.scene, shrimp, dead: [], food: { ...food, leaves: 0.23 } }, true);
+        for (let i = 0; i < 1200; i++) {
+          herd.move(1 / 20, []);
+          for (const { mode, what } of herd.all)
+            if (mode !== 'swim' && mode !== 'dart') for (const [name, kind] of [['glass', GLASS], ['wood', WOOD]]) seen[name] += (what === kind) / 9600 / herd.all.length;
+        }
+      }
       return seen;`);
     const said = JSON.stringify(seen);
     assert(seen.clean < 0.001 && seen.green > 0.15 && seen.filmed > 0.06, `not where their food is: ${said}`);
@@ -846,7 +866,7 @@ const journeys = {
     assert(seen.swims > 0.002 && seen.swims < 0.06, `too much or too little in the water: ${said}`);
     assert(seen.glass > 0.1 && seen.glass < 0.22 && seen.wood > 0.1, `not spread over the tank: ${said}`);
     assert(seen.front <= 3 && seen.lit > 0.55 * seen.onWood && seen.offers === 300 && seen.offered > 0.72, `not where the light and the keeper's cloth leave food: ${said}`);
-    assert(seen.held && seen.out && seen.freed && seen.walk < 100, `moved in a pause, or stuck for good: ${said}`);
+    assert(seen.held && seen.out && seen.freed && seen.kept && seen.walk < 100, `moved in a pause, or stuck for good: ${said}`);
     assert(seen.up && seen.down && seen.landed && !seen.squeezed && seen.sway < 0.1, `not on leaves, or not with them: ${said}`);
     assert(seen.deep < 0.02 && seen.off < 0.12, `in or off something solid: ${said}`);
     assert(seen.bark > 0.8, `wood turned inside out: ${said}`);
@@ -911,7 +931,13 @@ const journeys = {
       tank.show({ ...state, algae: [1, 1, 1, 1, 1] }, { key, alive: false });
       tank.frame(0);
       tank.show({ ...state, algae: [0, 1, 1, 1, 1] }, { key, alive: true });
-      return [tank.now.front, tank.now.back];`), [0, 1]);
+      const wiped = [tank.now.front, tank.now.back];
+      // And one wiped in part while algae still come in goes to what is left.
+      tank.show({ ...state, algae: [0.1, 0.1, 1, 1, 1] }, { key, alive: false });
+      tank.frame(0);
+      tank.show({ ...state, algae: [1, 1, 1, 1, 1] }, { key, alive: true });
+      tank.show({ ...state, algae: [0.8, 1, 1, 1, 1] }, { key, alive: true });
+      return [...wiped, tank.now.front, tank.now.back];`), [0, 1, 0.8, 0.1]);
   },
 
   // Two tanks with different care, on a phone held sideways.
@@ -943,12 +969,12 @@ const journeys = {
     await page.step('Skip ahead, +7 days', 168);
     await page.fits('both tanks');
     await page.shot('sideways-both');
-    // The shrimp of the other side set out from where these are.
+    // The shrimp of the other side set out from where these are, or go along with the leaf that they stand on.
     await page.run(`const { tank } = T, { show, herd } = tank;
       tank.show = (...now) => {
         const was = herd.all.map((s) => [s, s.pos.clone()]);
         show.apply(tank, now);
-        window.kept ??= was.filter(([s, p]) => herd.all.includes(s) && s.pos.distanceTo(p) === 0).length / was.length;
+        window.kept ??= was.filter(([s, p]) => herd.all.includes(s) && s.pos.distanceTo(p) < 0.1 * s.size).length / was.length;
       };`);
     await page.tap('Show B');
     assert.equal(await page.get('T.view.side'), 1);

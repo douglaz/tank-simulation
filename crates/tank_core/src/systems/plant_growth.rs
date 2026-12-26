@@ -312,7 +312,7 @@ fn step_plants(
             }
         }
         let c_used = plant_carbon_mg(nutrient_cap_g);
-        super::chemistry::consume_plant_growth_carbon(state, carbon_budget, c_used);
+        super::chemistry::consume_producer_carbon(state, carbon_budget, c_used);
         let charge = super::chemistry::nitrogen_uptake_alkalinity_meq(
             nh3_removed * (1.0 - n_refund_frac),
             no3_removed * (1.0 - n_refund_frac),

@@ -744,7 +744,7 @@ impl Engine {
                 &mut engine.state,
                 light_fraction,
                 daily_producer_turnover,
-                &mut growth_carbon.co2_aq_mg_c,
+                &mut growth_carbon,
             );
         });
 

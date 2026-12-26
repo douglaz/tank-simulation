@@ -1,10 +1,21 @@
 use super::consumer::{route_food, FoodPartition, FoodRouting};
 use crate::systems::chemistry::{compute_nh3_mg_n_per_l, resolve_carbonate_state};
 use crate::types::{
-    algae_detrital_mass_g, EggCohort, EventCause, EventKind, EventSeverity, HabitatKind,
-    OrganicMass, ShrimpRuntimeParams, TankState,
+    algae_detrital_mass_g, find_habitat, EggCohort, EventCause, EventKind, EventSeverity,
+    HabitatKind, OrganicMass, ShrimpRuntimeParams, TankState,
 };
 const ROUTING_MASS_ASSERT_TOLERANCE_G: f64 = 1e-12;
+/// Periphyton within reach at which shrimp feed at half their full rate, g of biomass per m².
+///
+/// The snail *Potamopyrgus antipodarum* assimilates at half its full rate at 0.98 g AFDM/m² (Broekhuizen et
+/// al. 2002, <https://doi.org/10.1023/A:1021011225513>). Half of ash-free matter taken as carbon,
+/// that is 0.49 g C/m², which 2.2 g of the modeled biomass hold.
+const GRAZING_HALF_SATURATION_G_PER_M2: f64 = 2.2;
+/// Periphyton that lies too close to the surface to be scraped off, g of biomass per m².
+///
+/// Snails (*Bithynia*) took river biofilm from 1.4 to 0.18 g AFDM/m² within two and a half weeks
+/// (Paule et al. 2009, <https://doi.org/10.1051/limn/09007>). As above that is 0.4 g.
+const GRAZING_RESIDUE_G_PER_M2: f64 = 0.4;
 const DEATH_DETRITUS_FRACTION_TOLERANCE: f64 = 1e-9;
 const DETERMINISTIC_CARRY_LIMIT: f64 = 1.0;
 const PARTIAL_HATCH_DIAGNOSTIC_THRESHOLD: f64 = 0.8;
@@ -396,6 +407,40 @@ fn shrimp_periphyton_accessibility(substrate_surface_access: f64, kind: HabitatK
     }
 }
 
+/// Take up to `demand_g` of periphyton and return what was found, in biomass grams.
+///
+/// Shrimp spend their time where food is: each surface gets the share of it that it has of the food
+/// within reach, above what they cannot scrape off. What an hour there yields saturates with how
+/// thick the food lies (Holling type II), and a day takes at most half of it. An overgrown surface
+/// feeds them at nearly their full rate; a thin film is seldom visited, slow to feed on and never
+/// scraped bare.
+fn graze_surfaces(state: &mut TankState, demand_g: f64, substrate_surface_access: f64) -> f64 {
+    // Food within reach on each surface, in g, and the surface in m².
+    let mut surfaces = Vec::with_capacity(HabitatKind::ALL.len());
+    let mut total_g = 0.0;
+    for (&kind, &biomass_g) in &state.algae.periphyton_by_habitat {
+        let area_m2 = find_habitat(&state.habitat_registry, kind)
+            .map_or(0.0, |habitat| habitat.colonizable_area_cm2 / 10_000.0);
+        let loose_g = (biomass_g - GRAZING_RESIDUE_G_PER_M2 * area_m2).max(0.0);
+        let food_g = loose_g * shrimp_periphyton_accessibility(substrate_surface_access, kind);
+        if food_g > 0.0 {
+            surfaces.push((kind, food_g, area_m2));
+            total_g += food_g;
+        }
+    }
+    let mut eaten_g = 0.0;
+    for (kind, food_g, area_m2) in surfaces {
+        let gain = food_g / (food_g + GRAZING_HALF_SATURATION_G_PER_M2 * area_m2);
+        let taken_g = (demand_g * food_g / total_g * gain).min(food_g * 0.5);
+        if let Some(biomass_g) = state.algae.periphyton_by_habitat.get_mut(&kind) {
+            *biomass_g -= taken_g;
+        }
+        eaten_g += taken_g;
+    }
+    state.algae.sync_periphyton_total();
+    eaten_g
+}
+
 fn shrimp_feeding(state: &mut TankState) -> FoodRouting {
     let total_feeding_units = state.animal.feeding_units(&state.shrimp_params);
 
@@ -411,17 +456,10 @@ fn shrimp_feeding(state: &mut TankState) -> FoodRouting {
     let food_demand_biomass_g = total_feeding_units * rate * grazing_access_factor;
     let food_demand_route_g = algae_detrital_mass_g(food_demand_biomass_g);
 
-    // Shrimp graze periphyton (at most 50% of available per day), preferring
-    // exposed surfaces over filter-internal or buried biofilm.
-    let max_periph = state.algae.periphyton_biomass_g * 0.5;
-    let requested_periph_biomass_g = food_demand_biomass_g.min(max_periph).max(0.0);
     let substrate_surface_access =
         0.4 + 0.6 * state.avg_substrate_index(|layer| layer.grazing_surface_index);
-    let periph_consumed_biomass_g = super::microfauna::remove_periphyton_by_accessibility(
-        &mut state.algae,
-        requested_periph_biomass_g,
-        |kind| shrimp_periphyton_accessibility(substrate_surface_access, kind),
-    );
+    let periph_consumed_biomass_g =
+        graze_surfaces(state, food_demand_biomass_g, substrate_surface_access);
     let periph_consumed_route_g = algae_detrital_mass_g(periph_consumed_biomass_g);
 
     // Fine detritus only fills the remaining appetite on the same routing
@@ -2221,11 +2259,12 @@ fn molt_condition_breakdown(
 mod tests {
     use super::{
         compute_effective_nitrite_hazard, compute_mortality_probabilities, compute_nh3_mg_n_per_l,
-        refresh_carbonate_state, shrimp_feeding, shrimp_grazing_access_factor,
-        shrimp_target_food_route_g, step_daily_shrimp, step_hourly_shrimp_stress,
-        temp_condition_factor, update_condition, update_molt_stress,
+        refresh_carbonate_state, shrimp_feeding, shrimp_target_food_route_g, step_daily_shrimp,
+        step_hourly_shrimp_stress, temp_condition_factor, update_condition, update_molt_stress,
     };
+    use super::{graze_surfaces, GRAZING_HALF_SATURATION_G_PER_M2, GRAZING_RESIDUE_G_PER_M2};
     use super::{EventCause, EventKind, EventSeverity};
+    use crate::types::{find_habitat, HabitatKind};
     use crate::{algae_detrital_mass_g, SimSeed, TankState, WaterState};
 
     fn assert_close(actual: f64, expected: f64, tolerance: f64) {
@@ -2480,29 +2519,55 @@ mod tests {
         state.detritus.fine_detritus = Default::default();
         state.animal.adult.count = 10;
 
-        let grazing_access_factor = shrimp_grazing_access_factor(&state);
-        let total_feeding_units = state.animal.feeding_units(&state.shrimp_params);
-        let expected_periphyton_biomass_removed = total_feeding_units
-            * state
-                .process_params
-                .shrimp_periphyton_grazing_g_per_shrimp_per_day
-            * grazing_access_factor;
-        let expected_consumed_g = algae_detrital_mass_g(expected_periphyton_biomass_removed);
-
         shrimp_feeding(&mut state);
 
-        assert!(
-            (state.animal.daily_food_consumed_g - expected_consumed_g).abs() <= 1e-12,
-            "expected {}, got {}",
-            expected_consumed_g,
-            state.animal.daily_food_consumed_g
+        let grazed_g = 5.0 - state.algae.periphyton_biomass_g;
+        assert!(grazed_g > 0.0);
+        assert_close(
+            state.animal.daily_food_consumed_g,
+            algae_detrital_mass_g(grazed_g),
+            1e-12,
         );
+    }
+
+    #[test]
+    fn each_surface_feeds_by_how_thick_it_is_and_keeps_what_lies_close_to_it() {
+        let mut state = TankState::new(SimSeed(10_004));
+        state.geometry.hardscape_area_cm2 = 500.0;
+        state.refresh_habitat_registry();
+        let panes = HabitatKind::HARD.map(|kind| {
+            let habitat = find_habitat(&state.habitat_registry, kind).unwrap();
+            (kind, habitat.colonizable_area_cm2 / 10_000.0)
+        });
+        // Bare, thinner than what can be scraped off, just above it, at half the gain, overgrown.
+        let (residue, half) = (GRAZING_RESIDUE_G_PER_M2, GRAZING_HALF_SATURATION_G_PER_M2);
+        let reach = [-residue, -residue / 2.0, half / 20.0, half, 9.0 * half];
+        let grazed = |demand_g: f64| {
+            let mut state = state.clone();
+            let grown = panes.iter().zip(reach);
+            state.algae.periphyton_by_habitat = grown
+                .map(|(&(kind, area), g)| (kind, (residue + g) * area))
+                .collect();
+            graze_surfaces(&mut state, demand_g, 1.0);
+            let left = panes.map(|(kind, area)| state.algae.periphyton_by_habitat[&kind] / area);
+            [0, 1, 2, 3, 4].map(|pane| residue + reach[pane] - left[pane])
+        };
+        // A little appetite goes where the food is, and finds it by how thick it lies.
+        let taken = grazed(1e-6);
+        assert_eq!(taken[..2], [0.0, 0.0]);
+        // Per area: nine times the food at 0.9 of the full rate instead of half of it.
+        assert_close(taken[4] / taken[3], 9.0 * 0.9 / 0.5, 1e-6);
+        // Endless appetite takes half of what is in reach.
+        for (reach, taken) in reach.iter().zip(grazed(1e6)) {
+            assert_close(taken, reach.max(0.0) / 2.0, 1e-9);
+        }
     }
 
     #[test]
     fn shrimp_feeding_caps_total_intake_on_routing_mass_basis() {
         let mut state = TankState::new(SimSeed(10_003));
-        state.algae.set_periphyton_total(0.08);
+        let grown_g = 0.4;
+        state.algae.set_periphyton_total(grown_g);
         state.detritus.fine_detritus = crate::OrganicMass::from_grams(5.0, 0.16);
         state.animal.adult.count = 10;
         state.animal.juvenile.count = 0;
@@ -2518,11 +2583,11 @@ mod tests {
 
         shrimp_feeding(&mut state);
 
-        let periphyton_consumed_biomass_g = 0.08 - state.algae.periphyton_biomass_g;
+        let periphyton_consumed_biomass_g = grown_g - state.algae.periphyton_biomass_g;
         let periphyton_consumed_route_g = algae_detrital_mass_g(periphyton_consumed_biomass_g);
         let detritus_consumed_route_g = 5.0 - state.detritus.fine_detritus_g_total();
 
-        assert_close(periphyton_consumed_biomass_g, 0.04, 1e-12);
+        assert!(periphyton_consumed_biomass_g > 0.0 && detritus_consumed_route_g > 0.0);
         assert_close(
             periphyton_consumed_route_g + detritus_consumed_route_g,
             max_daily_intake_route_g,
