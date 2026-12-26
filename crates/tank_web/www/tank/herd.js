@@ -14,7 +14,8 @@ const MOST = 72; // 60 living, 6 dead and a few on their way out
 const STAGES = {
   female: { young: 0 },
   male: { young: 0 },
-  subAdult: { share: [0.4918, 0.6557], young: 0.35 },
+  // Two thirds of a grown body, which is 0.87 of its length, halfway between the sexes.
+  subAdult: { share: [0.72, 0.84], young: 0.35 },
   juvenile: { share: [0.2295, 0.4262], young: 0.85 },
   unseen: { share: [0.6557, 0.918] }, // a dead one that nobody saw alive
 };

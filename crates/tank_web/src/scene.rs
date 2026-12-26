@@ -14,8 +14,8 @@ use tank_core::{
         water_mismatch, COLD_STRESS_MARGIN_C, HEAT_STRESS_ONSET_C, LOW_DO_STRESS_MG_PER_L,
         NITRITE_STRESS_HAZARD_MG_N_PER_L,
     },
-    GlassCells, GlassPatch, HabitatKind, PlantGuild, PlayerAction, SubstrateKind, TankSnapshot,
-    TankState,
+    EventCause, GlassCells, GlassPatch, HabitatKind, PlantGuild, PlayerAction, SubstrateKind,
+    TankSnapshot, TankState,
 };
 
 use crate::{
@@ -200,6 +200,8 @@ pub struct Scene {
     pub dead: Vec<Dead>,
     /// Deaths within the last [`DEATH_CUE_HOURS`], drawn or not.
     pub recent_deaths: u32,
+    /// Hunger took some of them.
+    pub starved: bool,
     pub stress: Vec<Stress>,
     /// Shrimp turn pale and slow while the model accumulates any stress.
     pub sluggish: bool,
@@ -261,6 +263,12 @@ impl Scene {
         scene
     }
 
+    pub(crate) fn deaths_said(&self) -> String {
+        let hunger = if self.starved { ", some of hunger" } else { "" };
+        let deaths = self.recent_deaths;
+        format!("{deaths} shrimp died in the last two days{hunger}.")
+    }
+
     fn from_state(
         state: &TankState,
         view: &TankSnapshot,
@@ -312,6 +320,12 @@ impl Scene {
                 .iter()
                 .filter(|deaths| hour >= deaths.hour && hour - deaths.hour < DEATH_CUE_HOURS)
                 .fold(0, |total, deaths| total.saturating_add(deaths.count)),
+            starved: (state.event_log.iter().rev())
+                .take_while(|event| {
+                    let at = u64::from(event.day) * 24 + u64::from(event.hour);
+                    hour.saturating_sub(at) < DEATH_CUE_HOURS
+                })
+                .any(|event| event.cause_codes.contains(&EventCause::Starvation)),
             sluggish: !stress.is_empty(),
             stress,
             fed: 0.0,
@@ -748,10 +762,7 @@ pub fn describe(scene: &Scene, view: &TankSnapshot) -> String {
         });
     }
     if scene.recent_deaths > 0 {
-        parts.push(format!(
-            "{} shrimp died in the last two days.",
-            scene.recent_deaths
-        ));
+        parts.push(scene.deaths_said());
     }
     if scene.fed > 0.0 {
         parts.push("Food sinking.".into());
