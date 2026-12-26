@@ -15,7 +15,8 @@ A rule of ours about [cardinals and bee shrimp](#cardinals-and-bee-shrimp) had n
 ## What a keeper sees change
 
 - **The night is calm.** pH falls slowly from dusk to dawn and is lowest just before the lamp comes on, as in a real tank.
-  There is no dip at midnight. In a nano tank stocked on day 60 no hour of the night moves pH by more than 0.03; it was 0.25.
+  Only in the acid Bee Tank, where it hardly moves by night, does the low come by day. There is no dip at midnight.
+  In a nano tank stocked on day 60 no hour of the night moves pH by more than 0.03; it was 0.25.
 - **pH by day tops out near 8.7** in planted tanks with buffered water. A nano tank without shrimp no longer sits at 9.0,
   the most the model allows. It did so for 339 hours of its first year.
 - **The day swings less.** The widest swing of the stocked nano tank goes from 1.84 to 1.17 pH.
@@ -138,3 +139,129 @@ We know these figures from excerpts and have not read the papers in full. The tw
 The test now asks for what the counts support: **by day 90, when all young are still those of the first shrimp, fewer cardinals
 hatch than bee shrimp, on every seed.** It is 72 to 84 against 120 to 168. Which colony is larger later
 is an outcome of the model, not a rule.
+
+## Saves
+
+Save files have schema 25, since the meal that is being digested is part of the state. Files of schema 19 to 24 load and start with
+nothing to digest: their tank had breathed the whole day at the last midnight, so none is skipped or repeated. The clock says how
+much of a meal is left to do, and a tank saved in the middle of a day goes on as if it had never been saved.
+
+## Measures
+
+A year of each starting tank before and after M26, 16 seeds. Unless stated otherwise each day brings 0.02 g of food and each week
+25% new water. The lowest, highest and widest are over all seeds, the rest are means. The nano tank starts without shrimp; "stocked" adds
+ten on day 60.
+
+| Tank | Lowest pH | Highest pH | Hours above 8.5 | Hours at 9.0 | Mean daily swing | Widest | Widest step at night | Lowest O₂, mg/L |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| Medium Planted | 7.27 | 8.80 → 8.73 | 3748 → 3560 | 0 | 0.80 → 0.74 | 0.88 → 0.81 | 0.215 → 0.082 | 7.80 → 8.16 |
+| Bee Tank | 5.96 → 5.98 | 6.61 | 0 | 0 | 0.22 → 0.18 | 0.27 → 0.22 | 0.086 → 0.014 | 8.52 → 8.72 |
+| Sulawesi Tank | 8.03 | 8.78 → 8.72 | 2226 → 2030 | 0 | 0.48 → 0.40 | 0.62 → 0.47 | 0.155 → 0.025 | 7.42 → 7.82 |
+| Nano Cycle | 6.98 | 9.00 → 8.64 | 1231 → 1028 | 339 → 0 | 1.56 → 1.12 | 1.71 → 1.17 | 0.017 → 0.013 | 8.28 → 8.30 |
+| Warm Room | 7.48 | 8.82 → 8.70 | 2804 → 2616 | 0 | 0.84 → 0.58 | 0.94 → 0.64 | 0.259 → 0.029 | 6.95 → 7.63 |
+| Nano Cycle, stocked on day 60 | 6.94 → 6.98 | 9.00 → 8.64 | 690 → 491 | 83 → 0 | 1.41 → 1.04 | 1.84 → 1.17 | 0.251 → 0.022 | 7.23 → 8.10 |
+| Medium Planted, no shrimp | 7.27 | 8.84 → 8.73 | 3767 → 3575 | 0 | 0.84 → 0.75 | 0.91 → 0.79 | 0.096 → 0.081 | 8.19 → 8.21 |
+| Sulawesi Tank, no shrimp | 8.03 | 8.78 → 8.72 | 2307 → 2074 | 0 | 0.46 → 0.43 | 0.53 → 0.47 | 0.030 → 0.025 | 7.83 → 7.84 |
+| Warm Room, no shrimp | 7.48 | 8.82 → 8.71 | 2851 → 2830 | 0 | 0.69 → 0.59 | 0.74 → 0.61 | 0.035 → 0.029 | 7.63 → 7.66 |
+| Medium Planted, left alone | 7.27 | 8.79 → 8.73 | 4135 → 3817 | 0 | 0.68 → 0.63 | 0.71 → 0.68 | 0.175 → 0.073 | 7.99 → 8.25 |
+| Bee Tank, left alone | 6.03 → 6.07 | 6.42 → 6.40 | 0 | 0 | 0.28 → 0.22 | 0.33 → 0.25 | 0.112 → 0.016 | 8.43 → 8.72 |
+| Sulawesi Tank, left alone | 8.03 | 8.54 | 1934 → 1758 | 0 | 0.10 → 0.09 | 0.10 | 0.024 → 0.005 | 7.82 → 7.89 |
+| Nano Cycle, left alone | 6.98 | 8.82 → 8.67 | 1564 → 1519 | 0 | 0.81 → 0.70 | 0.85 → 0.71 | 0.034 → 0.021 | 8.44 → 8.45 |
+| Warm Room, left alone | 7.48 | 8.74 → 8.71 | 2506 → 2329 | 0 | 0.43 → 0.36 | 0.51 → 0.44 | 0.129 → 0.032 | 7.43 → 7.70 |
+
+pH by the hour of the clock. The lamp comes on between 07:00 and 09:00.
+
+| Tank | Day | 00:00 | 03:00 | 06:00 | 09:00 | 12:00 | 15:00 | 18:00 | 21:00 |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| Medium Planted | 30 | 8.13 → 8.19 | 8.09 → 8.11 | 8.06 → 8.07 | 8.53 | 8.77 → 8.73 | 8.77 → 8.73 | 8.69 → 8.64 | 8.43 → 8.37 |
+| Medium Planted | 100 | 8.06 → 8.15 | 8.03 → 8.07 | 8.02 → 8.03 | 8.40 | 8.77 → 8.73 | 8.77 → 8.73 | 8.68 → 8.63 | 8.39 → 8.33 |
+| Medium Planted | 200 | 7.99 → 8.11 | 7.98 → 8.03 | 7.97 → 7.99 | 8.34 | 8.77 → 8.73 | 8.78 → 8.73 | 8.68 → 8.62 | 8.36 → 8.29 |
+| Bee Tank | 30 | 6.01 → 6.08 | 6.12 → 6.10 | 6.11 → 6.10 | 6.23 → 6.22 | 6.19 | 6.16 | 6.05 | 6.05 |
+| Bee Tank | 100 | 6.04 → 6.12 | 6.16 → 6.14 | 6.15 → 6.14 | 6.25 → 6.24 | 6.21 | 6.19 | 6.09 | 6.10 |
+| Bee Tank | 200 | 6.04 → 6.13 | 6.16 → 6.14 | 6.15 → 6.14 | 6.25 | 6.21 | 6.19 | 6.09 | 6.10 |
+| Sulawesi Tank | 30 | 8.32 → 8.35 | 8.33 → 8.34 | 8.33 → 8.34 | 8.33 | 8.48 → 8.47 | 8.56 → 8.55 | 8.44 → 8.43 | 8.38 → 8.37 |
+| Sulawesi Tank | 100 | 8.23 → 8.31 | 8.27 → 8.29 | 8.28 → 8.29 | 8.29 → 8.28 | 8.56 → 8.55 | 8.74 → 8.72 | 8.52 → 8.50 | 8.38 → 8.36 |
+| Sulawesi Tank | 200 | 8.16 → 8.28 | 8.24 → 8.27 | 8.26 | 8.26 | 8.58 → 8.56 | 8.77 → 8.71 | 8.52 → 8.47 | 8.36 → 8.32 |
+| Nano Cycle, stocked on day 60 | 30 | 7.65 | 7.66 → 7.65 | 7.65 → 7.64 | 7.64 → 7.63 | 8.40 → 8.37 | 8.86 → 8.63 | 7.86 → 7.79 | 7.68 → 7.67 |
+| Nano Cycle, stocked on day 60 | 100 | 7.20 → 7.40 | 7.35 → 7.42 | 7.39 → 7.41 | 7.40 → 7.39 | 8.15 → 8.02 | 8.85 → 8.51 | 7.56 → 7.51 | 7.43 → 7.42 |
+| Nano Cycle, stocked on day 60 | 200 | 7.22 → 7.34 | 7.36 → 7.40 | 7.38 → 7.37 | 7.37 → 7.35 | 7.95 → 7.86 | 8.39 → 8.20 | 7.48 → 7.44 | 7.39 → 7.36 |
+| Warm Room | 30 | 8.12 → 8.19 | 8.17 → 8.18 | 8.18 | 8.33 → 8.32 | 8.64 → 8.62 | 8.75 → 8.70 | 8.51 → 8.45 | 8.26 → 8.24 |
+| Warm Room | 100 | 7.93 → 8.14 | 8.10 → 8.13 | 8.12 → 8.13 | 8.33 → 8.32 | 8.77 → 8.70 | 8.79 → 8.70 | 8.49 → 8.39 | 8.20 → 8.17 |
+| Warm Room | 200 | 7.89 → 8.12 | 8.08 → 8.11 | 8.10 → 8.11 | 8.32 → 8.31 | 8.77 → 8.69 | 8.79 → 8.69 | 8.46 → 8.37 | 8.17 → 8.15 |
+
+Carbon taken up in a year:
+
+| Tank | Plants, mg C | Algae, mg C |
+|---|---:|---:|
+| Medium Planted | 17782 → 18674 (+5%) | 4078 → 3111 (−24%) |
+| Bee Tank | 5140 → 5243 (+2%) | 1253 → 1228 (−2%) |
+| Sulawesi Tank | 1720 → 1821 (+6%) | 5673 → 5538 (−2%) |
+| Nano Cycle | 2971 → 2895 (−3%) | 2462 → 2029 (−18%) |
+| Warm Room | 6924 → 7917 (+14%) | 4608 → 3230 (−30%) |
+| Nano Cycle, stocked on day 60 | 3394 → 3387 (−0%) | 1398 → 1262 (−10%) |
+| Medium Planted, no shrimp | 16170 → 17057 (+5%) | 7549 → 5148 (−32%) |
+| Sulawesi Tank, no shrimp | 1701 → 1745 (+3%) | 6581 → 6135 (−7%) |
+| Warm Room, no shrimp | 6692 → 6909 (+3%) | 5837 → 4453 (−24%) |
+| Medium Planted, left alone | 13730 → 14587 (+6%) | 3686 → 2677 (−27%) |
+| Bee Tank, left alone | 2155 → 2204 (+2%) | 6468 → 6404 (−1%) |
+| Sulawesi Tank, left alone | 247 → 246 (−0%) | 1453 → 1448 (−0%) |
+| Nano Cycle, left alone | 1283 → 1338 (+4%) | 1677 → 1400 (−17%) |
+| Warm Room, left alone | 1914 → 1918 (+0%) | 4143 → 4132 (−0%) |
+
+Shrimp alive at a day, and all that hatched and died until then:
+
+| Tank | Alive 90 | 180 | 365 | Hatched 90 | 180 | 365 | Dead 90 | 180 | 365 |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| Medium Planted | 209 → 212 | 328 → 316 | 384 → 352 | 217 → 220 | 408 → 417 | 734 → 712 | 18 | 90 → 112 | 360 → 371 |
+| Bee Tank | 133 | 167 | 134 → 138 | 142 | 288 | 411 → 422 | 19 | 131 | 287 → 293 |
+| Sulawesi Tank | 73 | 179 → 178 | 488 → 507 | 70 | 199 → 197 | 790 → 778 | 7 | 30 | 312 → 281 |
+| Warm Room | 26 | 63 → 58 | 123 → 104 | 25 | 72 → 67 | 167 → 144 | 4 | 14 | 49 → 45 |
+| Nano Cycle, stocked on day 60 | 33 | 90 | 36 → 32 | 25 | 134 | 198 → 191 | 2 | 55 | 173 → 168 |
+| Medium Planted, left alone | 194 → 193 | 268 → 257 | 244 → 241 | 203 | 403 → 397 | 628 → 583 | 19 → 20 | 145 → 150 | 394 → 352 |
+| Bee Tank, left alone | 123 → 121 | 191 → 188 | 213 → 220 | 148 | 290 → 284 | 441 → 446 | 36 → 37 | 109 → 105 | 238 → 236 |
+| Sulawesi Tank, left alone | 76 | 137 | 105 | 74 | 157 | 242 → 241 | 7 | 30 | 147 → 146 |
+| Warm Room, left alone | 26 | 58 | 54 | 25 | 67 | 94 | 4 | 14 | 44 |
+
+Dissolved nutrients in mg N/L and mg P/L:
+
+| Tank | Day | TAN | Nitrite | Nitrate | Phosphate |
+|---|---:|---:|---:|---:|---:|
+| Medium Planted | 90 | 0.038 → 0.026 | 0.053 → 0.052 | 6.3 → 6.4 | 0.28 → 0.29 |
+| Medium Planted | 180 | 0.047 → 0.030 | 0.054 → 0.052 | 6.2 | 0.25 → 0.26 |
+| Medium Planted | 365 | 0.045 → 0.030 | 0.043 → 0.046 | 6.2 | 0.24 |
+| Bee Tank | 90 | 0.039 → 0.032 | 0.084 → 0.085 | 3.3 | 0.41 |
+| Bee Tank | 180 | 0.040 → 0.034 | 0.073 → 0.075 | 2.6 | 0.39 |
+| Bee Tank | 365 | 0.039 → 0.033 | 0.060 → 0.062 | 2.1 → 2.2 | 0.25 |
+| Sulawesi Tank | 90 | 0.042 → 0.031 | 0.068 → 0.069 | 1.8 | 0.18 |
+| Sulawesi Tank | 180 | 0.051 → 0.029 | 0.053 → 0.056 | 2.2 → 2.3 | 0.24 → 0.25 |
+| Sulawesi Tank | 365 | 0.032 → 0.023 | 0.039 → 0.042 | 1.7 | 0.18 |
+| Nano Cycle | 90 | 0.031 → 0.030 | 0.077 → 0.074 | 7.1 → 7.3 | 0.70 → 0.73 |
+| Nano Cycle | 180 | 0.023 → 0.022 | 0.059 → 0.058 | 7.8 | 0.80 |
+| Nano Cycle | 365 | 0.021 → 0.020 | 0.054 → 0.053 | 6.7 | 0.70 |
+| Warm Room | 90 | 0.053 → 0.031 | 0.064 | 7.4 → 7.5 | 0.33 → 0.35 |
+| Warm Room | 180 | 0.058 → 0.028 | 0.049 → 0.053 | 8.0 → 7.9 | 0.42 → 0.41 |
+| Warm Room | 365 | 0.047 → 0.026 | 0.043 → 0.047 | 7.5 | 0.37 |
+| Nano Cycle, stocked on day 60 | 90 | 0.080 → 0.036 | 0.083 → 0.090 | 8.2 → 8.3 | 0.83 |
+| Nano Cycle, stocked on day 60 | 180 | 0.046 → 0.023 | 0.050 → 0.057 | 8.1 | 0.83 → 0.82 |
+| Nano Cycle, stocked on day 60 | 365 | 0.048 → 0.023 | 0.054 → 0.057 | 6.5 → 6.6 | 0.67 → 0.68 |
+
+TAN reads lower, by up to a half, because these days end at midnight, when a whole day's ammonium used to enter at once.
+
+## Figures that moved elsewhere
+
+No rating of the [calibration](validation_scenarios.md) changed, out of 67. 41 of its values moved.
+
+| Figure | Before | Now | Why | Against its source |
+|---|---:|---:|---|---|
+| Day and night swing of pH, VS03 | 1.38 | 1.30 | Uptake stops at pH 8.75 | Within 0.2–2.0, nearer the middle |
+| TAN after 2 weeks in a crowded tank, VS08 | 9.24 | 9.42 | Ammonium comes through the day | Within 3–60, a little nearer the middle |
+| Survivors after 2 weeks in the same tank, mean of 41 seeds | 2.20 | 2.12 | More ammonia there | Within 0–15 on every seed |
+| Clearance of nitrite in the [cycling study](experiments/biofilter-cycling.md) | day 40.8–48.9 | day 40.8–48.9 | | The same to within an hour |
+| pH range of Medium Planted in the [proxy study](experiments/realism-proxies.md) | 1.64 | 1.60 | Uptake stops at pH 8.75 | None named |
+| Final pH, three days with strong air and soft water, in the [CO₂ study](experiments/co2-exchange.md) | 6.49 | 6.90 | The study ends at midnight, when shrimp used to breathe out | None named |
+| Nitrate on active soil in hard water, in the [soil study](experiments/aquasoil-leaching.md) | 11.2 | 11.9 | Fewer algae take it up | None named |
+| Algae on glass without shrimp, day 90 | 1.8 g/m² | 1.4 g/m² | Uptake stops at pH 8.75 | Further from its source, see [order](#order) |
+
+Scores of the [comparison with measured aquaria](EMPIRICAL_DATA.md) move by at most 0.00005.
+
+Routine care now holds the whole day's swing of pH to 1.2. The wider allowance of 1.5, taken from ponds, is gone.

@@ -23,11 +23,11 @@ of fitting. Its previous results were known. All three use the same
 Each cell gives TAN / nitrite / nitrate in mg N/L. Stock equals M6.
 Tanks 1 and 2 each have only one numeric follow-up for TAN and two
 for nitrite. The fitted pair lowered the mean scaled calibration score
-from 0.43275 to 0.34916. In aquarium 3 it reduced the maximum predicted
+from 0.43274 to 0.34916. In aquarium 3 it reduced the maximum predicted
 nitrite during weeks 1–6 from 3.359 to 1.856 mg N/L. The published
 nondetects at those times have unknown limits and contribute no concentration
 errors. The sampled TAN peak stayed 336 hours early and all
-three numeric MAEs increased. The held-out score rose from 1.32199 to
+three numeric MAEs increased. The held-out score rose from 1.32198 to
 1.43392. **The stock rates remain unchanged.**
 
 A second fit on aquaria 1 and 2 varied nitrifier rates jointly with buffered CO₂
@@ -35,7 +35,7 @@ exchange. The full 324-point grid reached 0.32478 at a point that failed the
 calibration and 41-seed VS08 filters; among the 187 points passing those two
 filters, the best score was 0.39198. That point was run once on aquarium 3 and
 [rejected](NITROGEN_STARTUP.md#held-out-test): its MAEs are 0.702 / 0.334 / 3.332
-and its score 1.36948, above the stock 1.32199. The errors above still describe
+and its score 1.36948, above the stock 1.32198. The errors above still describe
 the engine. Aquarium 3 is no longer available as held-out data.
 
 ## Original empirical comparison
