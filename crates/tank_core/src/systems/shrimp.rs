@@ -307,6 +307,7 @@ pub(crate) fn step_daily_shrimp_with_budget(state: &mut TankState) -> DailyShrim
 
 pub(crate) fn step_hourly_shrimp_digestion(state: &mut TankState) -> FoodRouting {
     refresh_diet(state);
+    eat_given_food(state);
     digest_shrimp(state, hourly_share(state.environment.hour_of_day))
 }
 
@@ -476,6 +477,27 @@ fn food_route_g(state: &TankState, feeding_units: f64) -> f64 {
                 .process_params
                 .shrimp_periphyton_grazing_g_per_shrimp_per_day,
     )
+}
+
+/// Food that was given draws shrimp from the whole tank, so they eat it where it lies until the appetite of
+/// the day is met. Within the hour is a choice: what they leave crumbles and dissolves.
+fn eat_given_food(state: &mut TankState) {
+    let lies_g = state.detritus.particulate_organics_g_total();
+    if lies_g <= 0.0 || state.animal.total_count() == 0 {
+        return;
+    }
+    let wanted_g = planned_route_g(state) - state.animal.daily_food_consumed_g;
+    let eaten = state
+        .detritus
+        .particulate_organics
+        .take_fraction((wanted_g / lies_g).clamp(0.0, 1.0));
+    state.animal.daily_food_consumed_g += eaten.dry_mass_g();
+    swallow(
+        &mut state.detritus.fine_detritus,
+        &mut state.animal.digesting,
+        eaten,
+        state.process_params.shrimp_assimilation_efficiency,
+    );
 }
 
 /// The daily meal of algae and crumbs, of what the food given since the last one has left of the
