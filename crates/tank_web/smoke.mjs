@@ -718,7 +718,8 @@ const journeys = {
     await page.until('T.tank.alive', 'the shrimp to start');
     await page.tap('Pause');
     await page.until('!T.tank.alive', 'the pause to reach the shrimp');
-    const seen = await page.run(`
+    // In two calls, for on a busy machine one would take longer than an answer may.
+    await page.run(`
       const { rng, shared, V3 } = await import('./tank/kit.js'), { FILM, GLASS, WOOD } = await import('./tank/ground.js');
       const { herd, ground, world, swaps } = T.tank, was = new Map();
       T.tank.frame = () => false;
@@ -856,6 +857,10 @@ const journeys = {
       moves.swim(climber, 1 / 60);
       jumps.at.x -= 3 * climber.size;
       seen.kept = climber.pos.distanceTo(here) < 0.1 * climber.size && climber.afloat;
+      window.walked = { seen, shrimp, food, over };`);
+    const seen = await page.run(`
+      const { rng } = await import('./tank/kit.js'), { FILM, GLASS, WOOD } = await import('./tank/ground.js');
+      const { herd } = T.tank, { seen, shrimp, food, over } = window.walked;
       // Food decides: the same shrimp on clean and on green panes, and below still, old water.
       seen.long = {}; // standing on the back and on the front pane, for whatever reason
       const wiped = { hard: [0.01, 1.5, 1.5, 1.5, 1.5] };
