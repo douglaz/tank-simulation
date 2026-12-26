@@ -1464,7 +1464,9 @@ pub(crate) fn remove_adults(state: &mut TankState, count: u32) -> OrganicMass {
 
 fn mortality(state: &mut TankState) {
     refresh_diet(state);
-    let frailty = state.animal.frailty(&state.shrimp_params);
+    let params = &state.shrimp_params;
+    let base = state.process_params.shrimp_base_mortality_per_day * params.base_mortality_factor;
+    let frailty = state.animal.frailty(params, base);
     let probabilities = compute_mortality_probabilities(state);
     let ([adult, sub_adult, juvenile], starved) = apply_mortality(state, probabilities, frailty);
     if adult + sub_adult + juvenile > 0 {
@@ -1494,14 +1496,15 @@ fn apply_mortality(
         if probability <= 0.0 && frailty.is_empty() {
             return (0, OrganicMass::default());
         }
-        stage.draw_deaths(&frailty, |count, Frailty { hungry }| {
-            let all = (probability + hungry).min(0.5);
+        stage.draw_deaths(&frailty, |count, Frailty { small, hungry }| {
+            let fed = probability + small;
+            let all = (fed + hungry).min(0.5);
             let mut dead = 0;
             for _ in 0..count {
                 let draw = state.rng.next_f64();
                 if draw < all {
                     dead += 1;
-                    starved += u32::from(draw >= probability);
+                    starved += u32::from(draw >= fed);
                 }
             }
             dead

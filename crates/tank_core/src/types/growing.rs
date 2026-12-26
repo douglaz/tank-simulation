@@ -78,6 +78,9 @@ pub struct Diet {
 /// What adds to the daily chance to die.
 #[derive(Debug, Clone, Copy, Default)]
 pub(crate) struct Frailty {
+    /// Death goes by the metabolic rate of a gram, so the small die more often (McCoy and Gillooly 2008,
+    /// doi:10.1111/j.1461-0248.2008.01190.x).
+    pub small: f64,
     /// The part of the body that it can burn that goes for upkeep that the food does not cover.
     pub hungry: f64,
 }
@@ -117,6 +120,8 @@ struct Appetite {
     upkeep: f64,
     /// What a growing one eats beside it, to build its body.
     growth: f64,
+    /// Its mass raised to `GROWTH_POWER`: grams for each unit of metabolic rate.
+    size: f64,
 }
 
 impl Appetite {
@@ -170,6 +175,7 @@ impl Span {
         Appetite {
             upkeep,
             growth: (gain - upkeep * ADULT_KEPT).max(0.0) / GROWTH_EFFICIENCY,
+            size,
         }
     }
 }
@@ -382,12 +388,15 @@ impl AnimalState {
     }
 
     /// Chances of each brood, by stage, to die within a day beside those that every shrimp of its stage has.
-    pub(crate) fn frailty(&self, params: &ShrimpRuntimeParams) -> [Vec<Frailty>; 3] {
+    /// `base` is that of an adult at its best.
+    pub(crate) fn frailty(&self, params: &ShrimpRuntimeParams, base: f64) -> [Vec<Frailty>; 3] {
         let food_g = params.adult_food_g();
+        let adult_size = params.adult_mass_g.powf(GROWTH_POWER);
         let mut frailty = [vec![], vec![], vec![]];
         for one in &self.diet_now(params, 0.0).eaters {
             let lacking = one.full.upkeep * WEIGHT_KEEPING - one.eaten;
             frailty[one.stage].push(Frailty {
+                small: base * (adult_size / one.full.size - 1.0).max(0.0),
                 hungry: if lacking > 0.0 {
                     lacking * food_g / (one.mass_g * BODY_TO_BURN)
                 } else {
@@ -474,6 +483,7 @@ impl AnimalState {
         let grown = Appetite {
             upkeep: 1.0,
             growth: 0.0,
+            size: params.adult_mass_g.powf(GROWTH_POWER),
         };
         let mut all = Vec::with_capacity(3 + self.sub_adult.ages.len() + self.juvenile.ages.len());
         all.push(eaters(0, self.adult.count, params.adult_mass_g, grown));

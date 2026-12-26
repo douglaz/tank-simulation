@@ -115,16 +115,17 @@ the 24 hours that follow digest an equal part each: 1/24 of the meal, then
 shrimp breathe as much by day as by night is a choice. Shrimp graze each
 surface by how thick its algae lie and leave what lies too close to it
 ([grazing](REALISM_M24.md#grazing)). The default
-potential assimilation is 50% of intake. The assimilated fraction has
-70% respiration, 10% excretion, and 20% retention. In each hour the oxygen
+potential assimilation is 50% of intake. In microfauna and in fully fed adult shrimp the assimilated fraction has
+70% respiration, 10% excretion, and 20% retention. Shrimp retain nothing of a food that only keeps their weight, and the young
+retain up to 75% of [what they eat to grow](REALISM_M27.md#food-by-the-body-they-have). What they do not retain or excrete is respired. In each hour the oxygen
 budget sets the attainable fraction by comparing available O₂ with that
 hour's respiration demand. What an hour cannot support for want of oxygen
 goes to fine detritus.
 
 Shrimp that die or are taken out carry their share of the meal with them, by
-the weight that their stage has in feeding: to fine detritus with the dead,
-out of the tank with the removed. Shrimp that are added bring no meal and eat
-at the next midnight; until then they share in the pool, which is one for the colony. A meal without shrimp goes to fine detritus.
+the appetite of their stage: to fine detritus with the dead,
+out of the tank with the removed. Shrimp that are added bring no meal;
+until they eat they share in the pool, which is one for the colony. A meal without shrimp goes to fine detritus.
 
 Respired carbon becomes DIC and debits O₂. Excreted carbon becomes DOC.
 Nitrogen in both streams becomes TAN with the corresponding alkalinity
@@ -169,9 +170,9 @@ consumer partitions. Other biomass loss enters fine detritus.
 
 ## 9. Mortality, hatch and stage transitions
 
-Shrimp mortality returns body N/C/P plus the dead cohorts' proportional
-reserve and share of the meal to fine detritus. Stage promotions debit the N/C/P mass increment
-from the source reserve and carry a proportional share of excess reserve
+Shrimp mortality returns body N/C/P plus what the dead had in
+store and their share of the meal to fine detritus. Stage promotions debit the N/C/P mass increment
+from the source reserve and carry what the brood stored beyond it
 to the destination stage. Hatch recruits one configured clutch per successful,
 funded outcome and debits the corresponding juvenile tissue mass. Unfunded
 or failed clutches have no separate egg inventory because tissue is funded at

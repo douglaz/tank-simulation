@@ -219,6 +219,16 @@ available periphyton and fine detritus. Other species multiply it by their
 relative adult mass to the power 0.72 (Glazier 2005, doi:10.1017/S1464793105006834:
 0.718 ± 0.056 across 29 decapods).
 
+Young shrimp eat by the body they have ([M27](REALISM_M27.md)). Each profile gives the days of both young stages. For Neocaridina
+they are 36 and 24, together 60 (range 45–90); until M27 they were 18 and 12.
+
+| Constant in `types/growing.rs` | Value | Range | Status | Basis |
+|---|---:|---|---|---|
+| `GROWTH_EFFICIENCY` | 0.75 | | literature | Wieser (1994), partial efficiency of growth in animals |
+| `WEIGHT_KEEPING` | 0.3 | 0.2–0.5 | choice | Lets a hatchling without food last about ten days. Pantaleão et al. (2015): half are past saving after 9 to 16 |
+| `BODY_TO_BURN` | 0.5 | 0.4–0.6 | choice | |
+| `DAYS_OF_HUNGER` in `systems/shrimp.rs` | 3 | | choice | Food on every other day counts like half of it every day |
+
 New recruits begin at 0.0002 g wet body mass, with an observed mean of
 0.00015–0.00020 g across the two experiments. Subsequent stage transitions
 draw the remaining mass from reserves. Direct heat stress accumulates above

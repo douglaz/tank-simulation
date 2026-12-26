@@ -273,14 +273,15 @@ fn a_nano_tank_without_shrimp_never_sits_at_the_ph_ceiling(
 }
 
 /// The limit takes nothing from a tank that stays below it: KH 4 and 5, where pH came to 8.74 at most
-/// before the limit. Carbon taken by plants and by algae in a year, mg, at cb3d334.
+/// before the limit. Carbon taken by plants and by algae in a year without shrimp, mg, at cb3d334.
 #[test]
 fn a_buffered_tank_below_the_limit_grows_as_it_did() -> Result<(), Box<dyn std::error::Error>> {
     for (scenario, before) in [
-        ("sulawesi_tank", [247.7, 1465.6]),
-        ("warm_room", [1904.0, 4095.7]),
+        ("sulawesi_tank", [231.9, 1466.5]),
+        ("warm_room", [1781.1, 4492.6]),
     ] {
-        let options = startup_defaults_for_scenario(scenario)?;
+        let mut options = startup_defaults_for_scenario(scenario)?;
+        options.initial_adult_shrimp_count = Some(0);
         let mut run = HarnessRun::with_overrides(SimSeed(42), scenario, options)?;
         run.engine_mut()
             .enable_tracing(SimTracer::new(Verbosity::Detail));
@@ -302,7 +303,7 @@ fn a_buffered_tank_below_the_limit_grows_as_it_did() -> Result<(), Box<dyn std::
         }
         for (now, before) in taken.into_iter().zip(before) {
             let change = now / before - 1.0;
-            assert!(change.abs() < 0.02, "{scenario}: {taken:?}, {change:+.3}");
+            assert!(change.abs() < 0.01, "{scenario}: {taken:?}, {change:+.3}");
         }
     }
     Ok(())
