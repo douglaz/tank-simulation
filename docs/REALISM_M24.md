@@ -191,7 +191,8 @@ and 74 and 111 after. With sixteen seeds it is 86 → 96, and 344 → 355 hatche
 
 **Cardinals are now as many as bee shrimp:** 178.5 and 172.8 alive on day 180 on average over seeds 1 to 8 with
 routine care, 143.5 and 144.8 before. Our rule that the more delicate cardinals stay fewer no longer holds. It had
-held by one shrimp ([M19](REALISM_M19.md)) and has no published source. The test names the breach (tanksim-adgp).
+held by one shrimp ([M19](REALISM_M19.md)) and has no published source.
+[M26](REALISM_M26.md#cardinals-and-bee-shrimp) replaced it.
 
 ## Water
 

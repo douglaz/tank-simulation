@@ -545,7 +545,7 @@ fn caridina_acceptance_matrix() -> Result<(), Box<dyn std::error::Error>> {
 }
 
 /// Two species never meet the same luck on one seed, so the rules that compare their numbers are
-/// judged on the mean of eight fixed seeds. The seeds were chosen before their results were seen.
+/// judged on eight fixed seeds. The seeds were chosen before their results were seen.
 #[test]
 fn caridina_rules_between_species_hold_on_average() {
     const COMPARED_SEEDS: std::ops::RangeInclusive<u64> = 1..=8;
@@ -562,10 +562,10 @@ fn caridina_rules_between_species_hold_on_average() {
         })
     };
     let mut failures = Vec::new();
-    let mut check = |label: &str, fewer: Vec<u32>, more: Vec<u32>, may_equal: bool| {
+    let mut check = |label: &str, fewer: Vec<u32>, more: Vec<u32>| {
         let [low, high] = [&fewer, &more].map(|counts| counts.iter().sum::<u32>());
         eprintln!("M19 {label}: {fewer:?} against {more:?}, sums {low} and {high}");
-        if !(low < high || may_equal && low == high) {
+        if low > high {
             failures.push(label.to_owned());
         }
     };
@@ -578,12 +578,17 @@ fn caridina_rules_between_species_hold_on_average() {
         let [neo, amano] =
             [NEO, AMANO].map(|id| counts(scenario, id, days, |end| end.adults_after_six_weeks));
         assert!(neo.iter().all(|&adults| adults > 0), "{scenario}: {neo:?}");
-        check(scenario, neo, amano, true);
+        check(scenario, neo, amano);
     }
-    let cardinal = counts("sulawesi_tank", CARDINAL, 180, |end| end.total);
-    let bee = counts("bee_tank", BEE, 180, |end| end.total);
-    check("cardinal and bee", cardinal, bee, false);
-    // A known breach, not a rule: since algae last on the glass of the Sulawesi Tank as many cardinals
-    // live there as bee shrimp in theirs (tanksim-adgp). Once the rule holds again, take this out.
-    assert_eq!(failures, ["cardinal and bee"], "failed on average");
+    assert!(failures.is_empty(), "failed on average: {failures:?}");
+
+    // Cardinals carry 8 to 14 eggs (von Rintelen and Cai 2009), bee shrimp mostly 20 to 30 by breeders. Until
+    // day 90 all young are those of the first shrimp, so on any seed fewer cardinals hatch. No source
+    // says which colony stays smaller (docs/REALISM_M26.md#cardinals-and-bee-shrimp).
+    let cardinal = counts("sulawesi_tank", CARDINAL, 90, |end| end.juveniles_hatched);
+    let bee = counts("bee_tank", BEE, 90, |end| end.juveniles_hatched);
+    assert!(
+        cardinal.iter().max() < bee.iter().min(),
+        "hatched by day 90: {cardinal:?} cardinals, {bee:?} bee shrimp"
+    );
 }

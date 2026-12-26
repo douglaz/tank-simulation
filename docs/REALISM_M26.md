@@ -10,6 +10,8 @@ which they should stop. Attached algae grew by carbon that plants had already ta
 | [Carbon](#carbon) for plants and algae | By the pH at the start of the hour, with no end within it | Together no more than brings the water to pH 8.75 |
 | [Order](#order) of plants and algae | Attached algae grow by the CO₂ before plants drew on it | By the carbon that is left to them, and all share what runs short |
 
+A rule of ours about [cardinals and bee shrimp](#cardinals-and-bee-shrimp) had no source. It is replaced.
+
 ## What a keeper sees change
 
 - **The night is calm.** pH falls slowly from dusk to dawn and is lowest just before the lamp comes on, as in a real tank.
@@ -85,3 +87,54 @@ there was before them.
 
 **Glass without shrimp greens more slowly:** 1.4 g/m² on day 90 instead of 1.8 in the tank of our test, further from the
 42 to 98 days in which growth on glass slides peaked in [the study M24 cites](REALISM_M24.md#biofilm). The growth rate of M24 was not raised to make up for it.
+
+## Cardinals and bee shrimp
+
+Our care test asked that cardinals (*Caridina dennerli*) stay fewer than bee shrimp (*C. logemanni*), since keepers
+call them the more delicate. With the water as it is now they are still level on day 180, 178 and 167, and after a year there are 507 cardinals
+and 138 bee shrimp. Of all that hatched by day 180, 86% of the cardinals live and 56% of the bee shrimp.
+
+**Food decides it.** Each term was given the value of the other species, one at a time, with 16 seeds, routine care and each species in its own tank:
+
+| Term with the other's value | Cardinals alive, day 180 | Day 365 | Bee shrimp alive, day 180 | Day 365 |
+|---|---:|---:|---:|---:|
+| None | 178 (86%) | 507 | 167 (56%) | 138 |
+| Food by body mass | 189 (78%) | **141** | 271 (84%) | **290** |
+| Clutch of 12 or 24 | 406 (87%) | 457 | 133 (78%) | 134 |
+| Rate of spawning | 206 (86%) | 510 | 163 (59%) | 142 |
+| Days as an egg | 164 (85%) | 507 | 161 (53%) | 127 |
+| Pace of wasting and hunger | 178 (86%) | 537 | 148 (52%) | 130 |
+| Time between molts | 178 (86%) | 506 | 167 (56%) | 131 |
+| Days to grow up | 178 (86%) | 507 | 167 (56%) | 138 |
+| Crowding by mass | 178 (86%) | 508 | 166 (56%) | 142 |
+| No limits on pH, KH, GH, calcium and magnesium | 185 (86%) | 530 | 167 (56%) | 138 |
+
+A cardinal of 13 mg eats 0.28 of what a bee shrimp of 75 mg eats, by body mass to the power 0.72
+([Glazier 2005](REALISM_M19.md#food-by-size)). The same ration feeds 3.5 times as many cardinals, and after a year there are 3.7
+times as many. Young bee shrimp die of hunger from the third month on, when their colony has outgrown its food. The cardinal colony
+gets there in the second half of the year.
+
+**Days to grow up change nothing because of an older fault.** A young shrimp must store the body it gains, and even
+fully fed it would take 202 days for a cardinal and 333 for a bee shrimp instead of the 55 and 45 of their profiles. So colonies are mostly
+young: Medium Planted holds 336 juveniles, 11 sub-adults and 4 adults after a year. This was so before M26, it does not explain
+the gap between the two species, and mending it would move every figure of the shrimp. It is left for a stage of its own (tanksim-j98n).
+
+No fault was found in the food by body mass, and it rests on a source. Across species, too, small animals live at higher densities
+in proportion to what each needs ([Damuth 1981](https://doi.org/10.1038/290699a0), for mammals). So nothing was tuned.
+
+**No source supports "cardinals stay fewer".** We searched for survival, growth and colony size of both species and
+found none that was measured. What is published is the brood:
+
+- *C. dennerli*: 8 to 14 eggs, seven females
+  ([von Rintelen and Cai 2009](https://lkcnhm.nus.edu.sg/wp-content/uploads/sites/11/app/uploads/2017/06/57rbz343-452.pdf)). The model has 12.
+- Bee shrimp: no count was found. The [description](https://zenodo.org/records/5693640) of *C. logemanni* says "few eggs". Most sellers
+  and breeders give [20 to 30](https://www.aquaempire.co.za/product/crystal-red-caridina/), some as few as 10 or as
+  many as [50](https://www.azaqua.nl/en/shrimps/caridina-logemanni-panda). The model has 24.
+- *C. cantonensis* in Hong Kong streams: broods differ by 25 to 28% between streams, larger where more algae grow
+  ([Yam and Dudgeon 2005](https://doi.org/10.1111/j.1365-2427.2005.01464.x)). In the model a species has one size of clutch.
+
+We know these figures from excerpts and have not read the papers in full. The two species' counts are of unequal worth.
+
+The test now asks for what the counts support: **by day 90, when all young are still those of the first shrimp, fewer cardinals
+hatch than bee shrimp, on every seed.** It is 72 to 84 against 120 to 168. Which colony is larger later
+is an outcome of the model, not a rule.
