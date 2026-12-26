@@ -189,11 +189,8 @@ pub(crate) fn validate(panes: &GlassPatches) -> Result<(), SimError> {
         }
         // Each cell is in an odd number of patches, and as many are taken as there are: in one each.
         let of_glass = kind.is_hard() && *kind != HabitatKind::Hardscape;
-        let covered = if of_glass && GlassCells(odd) == GlassCells::ALL {
-            share
-        } else {
-            0.0
-        };
+        let everywhere = odd.iter().fold(u32::MAX, |all, row| all & row) == u32::MAX;
+        let covered = if of_glass && everywhere { share } else { 0.0 };
         check_range("glass_patches[*].cells", smallest, 1.0 / CELLS..=1.0)?;
         check_range("glass_patches[*].cells", covered, WHOLE)?;
         // None is negative and the mean is 1, which bounds each, and a value that is no number

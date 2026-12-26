@@ -5,7 +5,7 @@ use crate::types::glass::{scale_to_mean, Layer};
 use crate::types::habitat::hard_areas_cm2;
 use crate::types::{
     concentration_from_total, find_habitat, live_biomass_carbon_mg, live_biomass_nitrogen_mg,
-    GlassPatch, HabitatKind, ProcessParams, TankState, DENITRIFICATION_ALK_MEQ_PER_MG_N,
+    HabitatKind, ProcessParams, TankState, DENITRIFICATION_ALK_MEQ_PER_MG_N,
     MICROBE_P_MG_PER_G_BIOMASS,
 };
 
@@ -308,6 +308,7 @@ fn nitrogen_substep(
     // oxygen, as the first stock of a tank does, so clean glass films over from all the others and
     // not only from what is left on it. Decay is then removed by what each habitat holds, but routed
     // according to the biomass actually removed so low-DO edge cases stay mass-conservative.
+    let mut settled = [0.0; HabitatKind::ALL.len()];
     if total_effective_biomass > f64::EPSILON {
         let mut settling = [0.0; HabitatKind::ALL.len()];
         for habitat in &state.habitat_registry {
@@ -324,15 +325,8 @@ fn nitrogen_substep(
             (settling, total) = (habitat_effective, total_effective_biomass);
         }
         for (&kind, current) in &mut state.microbe.decomposer_by_habitat {
-            let settled = decomp_growth * (settling[kind as usize] / total);
-            let before = *current;
-            *current = (before + settled).max(0.0);
-            if *current > 0.0 {
-                let (kept, new) = (before / *current, settled / *current);
-                for patch in state.glass_patches.get_mut(&kind).into_iter().flatten() {
-                    patch.biofilm = patch.biofilm * kept + new;
-                }
-            }
+            settled[kind as usize] = decomp_growth * (settling[kind as usize] / total);
+            *current = (*current + settled[kind as usize]).max(0.0);
         }
     }
     // A crowded surface loses more of each gram. On the panes and the hardscape what counts is how
@@ -343,21 +337,24 @@ fn nitrogen_substep(
             habitat_effective[kind as usize] *= areas.iter().sum::<f64>() / area;
         }
     }
-    // So does a crowded patch. A pane loses what its patches lose together.
-    let thickest = |patches: &[GlassPatch]| -> f64 {
-        patches
-            .iter()
-            .map(|patch| patch.share() * patch.biofilm * patch.biofilm)
-            .sum()
-    };
+    // So does a crowded patch, after the new cells settled on all alike. A pane loses what its
+    // patches lose together.
     let mut before = [(0.0, 0.0); HabitatKind::ALL.len()];
-    for (&kind, patches) in &state.glass_patches {
-        let (held, crowding) = (
-            state.microbe.decomposer_by_habitat.get(&kind),
-            thickest(patches),
-        );
+    for (&kind, patches) in &mut state.glass_patches {
+        let held = state.microbe.decomposer_by_habitat.get(&kind);
+        let held = held.copied().unwrap_or(0.0);
+        let new = if held > 0.0 {
+            settled[kind as usize] / held
+        } else {
+            0.0
+        };
+        let mut crowding = 0.0;
+        for patch in patches.iter_mut() {
+            patch.biofilm = patch.biofilm * (1.0 - new) + new;
+            crowding += patch.share() * patch.biofilm * patch.biofilm;
+        }
         habitat_effective[kind as usize] *= crowding;
-        before[kind as usize] = (held.copied().unwrap_or(0.0), crowding);
+        before[kind as usize] = (held, crowding);
     }
     let actual_decomp_decay = remove_weighted_biomass(
         &mut state.microbe.decomposer_by_habitat,

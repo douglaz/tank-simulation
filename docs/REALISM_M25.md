@@ -21,7 +21,8 @@ them as multiples of the pane's mean. The grams stay where they were, in the poo
   misplace the least. Their grams stay, spread over both.
 - Drifting microfauna graze a pane by its stock, as before, not by patch.
 
-A save grows by at most 5 kB. With a different stroke over the front pane each day, a year takes a tenth longer to run.
+A save grows by at most 5 kB. With a different stroke over the front pane each day, a year takes 7 to 9% longer to run in
+the native engine.
 
 ## What a keeper sees
 
