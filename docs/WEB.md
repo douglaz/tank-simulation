@@ -233,12 +233,13 @@ grams of algae, biofilm and fine detritus a shrimp can reach on a square metre:
 | Broad leaves | What grows on plant surfaces, as far as the engine lets shrimp reach it |
 | Under the water's surface | A film that is **an estimate made for the drawing**; the engine has none |
 
-In the engine the glass greens over in weeks and shrimp keep it at a tenth to a half of what it would hold without
-them ([measures](REALISM_M24.md)). Shrimp also graze biofilm there, which the picture does not show.
+In the engine the glass greens over in weeks. After a year shrimp keep it at a sixth to a quarter of what it would
+hold without them ([measures](REALISM_M24.md)). Shrimp also graze biofilm there, which the picture does not show.
 
 A pane that was just cleaned has nothing for them: those on it move on at their usual pace, few come, and one may
 still pass. Biofilm settles on it from the water. In the Medium planted tank after three months it holds two fifths
-of its neighbours' biofilm after a week and as much after six weeks. Algae follow within two to three months.
+of its neighbours' biofilm after a week and as much after six weeks. Algae follow later: under half after three
+months, as much after six.
 
 The film grows with the days that the tank has run and with the organics dissolved in the water, and only
 where the water is calm. Air breaks it up, and so does the filter from two fifths of the strongest drawn outflow.
@@ -277,9 +278,9 @@ These numbers are choices, not measurements; they are named at the top of `www/t
 | A grazed patch | 40% as good; most of that is made up in 4 minutes |
 | A step that a shrimp on foot does not take, as on to a pane that was just cleaned | To under 35% of the worth it stands on |
 
-With 60 shrimp in the Medium planted tank after three months, about half are on the bed, two in ten on stones and
-wood, as many on the glass and one in forty on leaves. On green panes it is one in three, and hardly ever one where
-nothing grows. Under a still, old surface it is one in forty. When the engine left algae on leaves alone, before
+With 60 shrimp in the Medium planted tank after three months, four in ten are on the bed, a quarter each on stones
+and wood and on the glass, and one in fifty on leaves. On green panes it is four in ten, and hardly ever one where
+nothing grows. Under a still, old surface it is one in twenty. When the engine left algae on leaves alone, before
 [M24](REALISM_M24.md), one in eight sat there.
 
 When days pass or the side of a comparison changes, shrimp set out from where they are. A tank that opens or

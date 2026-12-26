@@ -149,7 +149,8 @@ activity is oxygen-modulated, with background demand as its lumped O₂ cost.
 
 Algae draw water-column N and P and DIC. In each hour the plants take their
 carbon first. Suspended algae get molecular CO₂(aq) only, attached algae also
-HCO₃⁻, with the taper by pH that plants have. The two share one composition.
+HCO₃⁻, with the taper by pH that plants have, and slow down as carbon runs short
+([carbon](REALISM_M24.md#carbon)). The two share one composition.
 Grazing routes consumed periphyton through
 consumer partitions. Other biomass loss enters fine detritus.
 
