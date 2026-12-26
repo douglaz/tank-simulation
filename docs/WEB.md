@@ -174,7 +174,7 @@ represents](SPECIES.md) lists the features each species is drawn with.
 | Substrate | The combined depth of the layers. The top layer sets the colour and grain: sand, gravel, active planted soil or coarse porous rock. Gravel is pale, or black in a rocky tank of clear shrimp ([why](SPECIES.md#gravel-and-wood)). |
 | Plants | Stem plants (*Rotala*, *Ludwigia*, *Hygrophila*) and rosettes (*Cryptocoryne*, *Helanthium*). Their number and size grow with the guild's biomass, up to the size drawn when the plant crowding index reaches 1. They yellow and brown as the guild's health index falls. A guild without biomass is not drawn. |
 | Water | Haze from the model's light extinction above clear water. Suspended algae tint it green, dissolved organics amber and fine detritus grey-brown. |
-| Glass algae | Green patches on each pane, and on stones and wood, as dense as the share of its own periphyton capacity in use. They are thicker near the lamp and on upper sides. The front pane greens like the others and veils the tank until someone cleans it. From three tenths of the capacity, where about half of the shrimp no longer stand out, the line at the tank says so and names the Glass button. A cleaned pane is clean at once, also in a pause and with less motion. Biofilm is not visible, so shrimp may graze glass that looks clean. |
+| Glass algae | Green patches on each pane, and on stones and wood, as dense as the share of its own periphyton capacity in use. They are thicker near the lamp and on upper sides. The front pane greens like the others and veils the tank until someone cleans it. From three tenths of the capacity, where about half of the shrimp no longer stand out, the line at the tank says so and names the Glass button, through the night too, when grazing takes a little back. A cleaned pane is clean at once, also in a pause and with less motion. Biofilm is not visible, so shrimp may graze glass that looks clean. |
 | Day and night | The lamp follows the photoperiod, centred on noon, to the minute, and its intensity. It starts to fade at that minute and takes about a second of real time, so at 1 hour/s the picture is some simulated minutes behind. The engine counts the lit part of each hour when it runs that hour, so the readings follow then. At 1 day/s and faster the lamp stays on, so that days do not flicker. |
 | Filter | Glass pipes whose outflow slows as the filter clogs. Absent when the filter is off. |
 | Air | An air stone with rising bubbles while air is on, more of them at higher intensity. |
@@ -272,16 +272,19 @@ These numbers are choices, not measurements; they are named at the top of `www/t
 |---|---|
 | Food at which a shrimp eats half as fast as it can | 1 g/m² |
 | Worth of food to one hanging under a surface, or on an upright one, against one that stands | 0.16 and 0.22 |
-| The same for a leaf, narrow and never still | 0.35 of its worth |
 | Power by which worth counts | 2 |
 | Swim that halves the draw of a place | 7.5 body lengths |
 | A grazed patch | 40% as good; most of that is made up in 4 minutes |
 | A step that a shrimp on foot does not take, as on to a pane that was just cleaned | To under 35% of the worth it stands on |
 
-With 60 shrimp in the Medium planted tank after three months, four in ten are on the bed, a quarter each on stones
-and wood and on the glass, and one in fifty on leaves. On green panes it is four in ten, and hardly ever one where
-nothing grows. Under a still, old surface it is one in twenty. When the engine left algae on leaves alone, before
-[M24](REALISM_M24.md), one in eight sat there.
+With 60 shrimp in the Medium planted tank after three months, four in ten are on the bed, almost a quarter each on
+stones and wood and on the glass, and one in ten on leaves. On green panes it is four in ten, and hardly ever one where
+nothing grows. Under a still, old surface it is one in thirty. When the engine left algae on leaves alone, before
+[M24](REALISM_M24.md), one in seven sat there.
+
+A leaf has no discount against a stone. What it lacks is counted already: it has a small area, those too small to
+stand on have no place, shrimp reach under half of what grows there, and a tilted one is worth less. Its sway moves a
+shrimp at a tenth of a body length a second at most, half its slowest walk.
 
 When days pass or the side of a comparison changes, shrimp set out from where they are. A tank that opens or
 loads starts with everyone where its food would have them, and so does the other side when the device asks for less motion.
@@ -324,6 +327,9 @@ waiting. **Load a save**
 accepts [save schema 23 and migrates schemas 19 to 22](API.md#save-compatibility).
 A care or time action, or a setup button, cancels an older file load that is
 still pending. A refused file leaves the tank as it was.
+
+A tank saved before [M24](REALISM_M24.md#saves) keeps the slower algae it was made with, so its glass stays nearly
+bare. Start a new tank for green glass.
 
 The browser reads saves up to 1 MiB and downloads compact JSON within the same
 limit. The largest measured in 360-day runs was 44,349 bytes. A save loaded near
