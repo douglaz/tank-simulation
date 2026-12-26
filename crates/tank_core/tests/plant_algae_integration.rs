@@ -806,7 +806,7 @@ fn attached_algae_go_on_with_bicarbonate_where_co2_is_gone() {
         ]
     };
     let [near_8_5, at_ceiling] = [grown(1.69), grown(2.6)];
-    assert!(near_8_5[0] > 1.5 && near_8_5[1] < 1.1, "{near_8_5:?}");
+    assert!(near_8_5[0] > 1.2 && near_8_5[1] < 1.1, "{near_8_5:?}");
     assert!(at_ceiling[0] < 1.1, "{at_ceiling:?}");
 }
 

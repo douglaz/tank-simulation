@@ -8,6 +8,15 @@ use crate::{
     types::{algae_carbon_mg, find_habitat, HabitatKind, TankState, ALGAE_N_MG_PER_G_BIOMASS},
 };
 
+/// Carbon, as CO₂, at which attached algae grow at half their full rate, mg C/L (17 µM).
+///
+/// A choice between two kinds that make up such growth: 2 to 12.7 µM for small algae of acid lakes
+/// (Diaz and Maberly 2009) and 25 to 40 µM for *Cladophora* in a stream (Raven and Beardall 1981).
+const ATTACHED_HALF_SATURATION_C_MG_C_PER_L: f64 = 0.2;
+/// What bicarbonate is worth to attached algae beside CO₂. *Cladophora* can use it. That it is worth
+/// as much as to stem plants (`plant_bicarbonate_efficiency_fast_stem`) is a choice.
+const ATTACHED_BICARBONATE_EFFICIENCY: f64 = 0.25;
+
 /// Daily algae growth step for both suspended (planktonic) and periphyton
 /// (surface-attached) pools.
 ///
@@ -45,9 +54,8 @@ use crate::{
 /// - P cycling is not fully closed; the model over-indexes on N limitation.
 ///   This is acceptable until the P cycle is closed in a later phase.
 /// - The engine apportions growth to lit hours. Algae take what CO₂ the plants
-///   leave in the hour and then bicarbonate, for which microalgae have a high
-///   affinity, unlike most macrophytes. Rising pH closes that way to them as it
-///   does to plants.
+///   leave in the hour. Attached ones also use bicarbonate and slow down as
+///   carbon runs short, both in the way of stem plants.
 pub fn step_daily_algae(state: &mut TankState) {
     let mut carbon = tracked_carbon_pools_mg_c(state);
     step_algae(state, 1.0, 1.0, &mut carbon);
@@ -81,7 +89,12 @@ fn step_algae(
     let nitrate_mg_n_per_l = concentrations.nitrate_mg_n_per_l();
     let phosphate_mg_p_per_l = concentrations.phosphate_mg_p_per_l();
 
-    let bicarbonate_access = bicarbonate_ph_taper(carbon.equilibrium_ph);
+    let bicarbonate_access =
+        ATTACHED_BICARBONATE_EFFICIENCY * bicarbonate_ph_taper(carbon.equilibrium_ph);
+    let attached_carbon_factor = half_saturation(
+        carbon.accessible_mg_c(bicarbonate_access) / volume_l,
+        ATTACHED_HALF_SATURATION_C_MG_C_PER_L,
+    );
 
     let previous_nuisance_index = state.algae.nuisance_index;
 
@@ -260,7 +273,7 @@ fn step_algae(
                 * lit_share
                 * plant_shading
                 * temp_factor
-                * nutrient_factor
+                * nutrient_factor.min(attached_carbon_factor)
                 * surface_cap_factor;
             gross_growth_g += growth_g;
             habitats.push((*kind, current_g, habitat_capacity_g, growth_g));
