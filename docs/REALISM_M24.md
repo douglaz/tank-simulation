@@ -118,6 +118,9 @@ now 0.35, the middle of 0.25 to 0.44, before light, temperature, nutrients and r
 
 ## Carbon
 
+[M26](REALISM_M26.md#carbon) holds plants and algae together to the carbon that is left until pH 8.75, and changes
+the figures of this page where that limit binds.
+
 Plants take their carbon first in each hour. Above pH 8.3 they used up the free CO₂ by noon, and the algae next to
 them stood still beside plenty of bicarbonate. Attached algae now use that too. Microalgae have a high affinity for both
 ([thesis, University of St Andrews](https://research-repository.st-andrews.ac.uk/handle/10023/14420)), added bicarbonate
@@ -219,6 +222,9 @@ algae raise the pH as plants do: the highest within 30 days goes from 8.76 to 8.
 Planted and from 8.50 to 8.56 in the Sulawesi Tank, whose shrimp bear up to 8.5; it is above that for some 27
 hours of the month instead of one. The page now names algae
 beside plants for a high pH that comes back into range at night.
+
+[M26](REALISM_M26.md) mended the three faults that the next two paragraphs describe: the dip at midnight, the wider limit
+and the 9.0. They stand as they were found.
 
 **A nano tank stocked on day 60 swings by up to 1.37 pH a day,** from 7.51 to 8.88. The low is the hour of midnight,
 in which the model lets shrimp breathe out the CO₂ of a whole day (tanksim-08xn). What light does from 06:00 on stays

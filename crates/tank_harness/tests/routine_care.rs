@@ -1,13 +1,11 @@
-use tank_core::{EventKind, PlayerAction, SimSeed, SimulationEngine};
+use tank_core::{EventKind, PlayerAction, SimSeed, SimTracer, SimulationEngine, Verbosity};
 use tank_harness::HarnessRun;
 use tank_scenarios::startup_defaults_for_scenario;
 
 const SEEDS: [u64; 3] = [42, 7, 1001];
-/// Widest daily pH swing, midnight included: that of ordinary ponds, from a dawn at 7.5 to the recommended
-/// upper limit of 9.0 (`docs/experiments/nitrogen-startup-evaluation.md`). No source for planted aquaria was found.
-const WIDEST_PH_SWING: f64 = 1.5;
-/// The same for what light does, from 06:00 on.
-const WIDEST_PH_RISE: f64 = 1.2;
+/// Widest daily pH swing. Ordinary ponds swing by 1.5, from a dawn at 7.5 to the recommended upper limit
+/// of 9.0 (`docs/experiments/nitrogen-startup-evaluation.md`). No source for planted aquaria was found.
+const WIDEST_PH_SWING: f64 = 1.2;
 
 #[derive(Default)]
 struct Outcome {
@@ -17,7 +15,6 @@ struct Outcome {
     nitrate_rises: u32,
     ceiling_hours: u32,
     max_daily_swing: f64,
-    max_daily_rise: f64,
     min_daily_swing: f64,
     adults_at_six_weeks: u32,
     peak_count: u32,
@@ -59,7 +56,7 @@ fn routine(
                 source_profile_id: "moderate".into(),
             })?;
         }
-        let (mut ph_min, mut ph_dawn, mut ph_max) = (f64::INFINITY, f64::INFINITY, 0.0_f64);
+        let (mut ph_min, mut ph_max) = (f64::INFINITY, 0.0_f64);
         for _ in 0..24 {
             run.step_hours(1)?;
             let s = run.snapshot();
@@ -73,9 +70,6 @@ fn routine(
                 result.last_polluted_day = day;
             }
             ph_min = ph_min.min(s.ph);
-            if s.hour >= 6 {
-                ph_dawn = ph_dawn.min(s.ph);
-            }
             ph_max = ph_max.max(s.ph);
             result.ceiling_hours += u32::from(s.ph == 9.0);
             result.peak_count = result.peak_count.max(s.total_shrimp_count);
@@ -86,7 +80,6 @@ fn routine(
         }
         if day > 14 && day % 7 != 0 {
             result.max_daily_swing = result.max_daily_swing.max(ph_max - ph_min);
-            result.max_daily_rise = result.max_daily_rise.max(ph_max - ph_dawn);
             result.min_daily_swing = result.min_daily_swing.min(ph_max - ph_min);
             result.nitrate_rises += u32::from(s.nitrate_mg_n_per_l > previous_nitrate);
         }
@@ -131,12 +124,10 @@ fn routine_care_cycles_and_supports_recruitment() -> Result<(), Box<dyn std::err
             assert!(
                 cool.min_daily_swing > 1e-5
                     && cool.max_daily_swing < WIDEST_PH_SWING
-                    && cool.max_daily_rise < WIDEST_PH_RISE
-                    && cool.ceiling_hours < 12,
-                "{scenario}, seed {seed}: min_swing={}, max_swing={}, max_rise={}, ceiling_hours={}",
+                    && cool.ceiling_hours == 0,
+                "{scenario}, seed {seed}: min_swing={}, max_swing={}, ceiling_hours={}",
                 cool.min_daily_swing,
                 cool.max_daily_swing,
-                cool.max_daily_rise,
                 cool.ceiling_hours
             );
             if scenario == "warm_room" {
@@ -169,9 +160,9 @@ fn extended_routine_care() -> Result<(), Box<dyn std::error::Error>> {
     for seed in SEEDS {
         let planted = routine(seed, "medium_planted", 24.0, None, 360, true)?;
         assert!(
-            planted.ceiling_hours < 12
+            planted.ceiling_hours == 0
                 && planted.min_daily_swing > 1e-5
-                && planted.max_daily_swing < 1.2,
+                && planted.max_daily_swing < WIDEST_PH_SWING,
             "seed {seed}"
         );
         assert!(
@@ -243,6 +234,76 @@ fn the_night_of_a_stocked_nano_tank_is_calm_and_ends_at_its_lowest_ph(
             assert_eq!(lowest, ph[12 + dawn], "seed {seed}, day {day}: {ph:?}");
         }
         run.finish()?;
+    }
+    Ok(())
+}
+
+/// Uptake ends at pH 8.75, so nothing that grows brings the smallest and softest tank to the ceiling of
+/// the model, whether it is left alone or fed and changed with its own soft water.
+#[test]
+fn a_nano_tank_without_shrimp_never_sits_at_the_ph_ceiling(
+) -> Result<(), Box<dyn std::error::Error>> {
+    for (seed, cared) in SEEDS
+        .into_iter()
+        .flat_map(|seed| [(seed, false), (seed, true)])
+    {
+        let options = startup_defaults_for_scenario("nano_cycle")?;
+        let water = options.source_water_profile_id.clone().unwrap();
+        let mut run = HarnessRun::with_overrides(SimSeed(seed), "nano_cycle", options)?;
+        let mut highest = 0.0_f64;
+        for day in 1..=365 {
+            if cared {
+                run.apply_action(PlayerAction::Feed { grams: 0.02 })?;
+                if day % 7 == 0 {
+                    run.apply_action(PlayerAction::WaterChangePercent {
+                        percent: 25.0,
+                        source_profile_id: water.clone(),
+                    })?;
+                }
+            }
+            for _ in 0..24 {
+                run.step_hours(1)?;
+                highest = highest.max(run.snapshot().ph);
+            }
+        }
+        assert!(highest < 8.75, "seed {seed}, care {cared}: {highest}");
+        run.finish()?;
+    }
+    Ok(())
+}
+
+/// The limit takes nothing from a tank that stays below it: KH 4 and 5, where pH came to 8.74 at most
+/// before the limit. Carbon taken by plants and by algae in a year, mg, at cb3d334.
+#[test]
+fn a_buffered_tank_below_the_limit_grows_as_it_did() -> Result<(), Box<dyn std::error::Error>> {
+    for (scenario, before) in [
+        ("sulawesi_tank", [247.7, 1465.6]),
+        ("warm_room", [1904.0, 4095.7]),
+    ] {
+        let options = startup_defaults_for_scenario(scenario)?;
+        let mut run = HarnessRun::with_overrides(SimSeed(42), scenario, options)?;
+        run.engine_mut()
+            .enable_tracing(SimTracer::new(Verbosity::Detail));
+        let mut taken = [0.0; 2];
+        for _ in 0..365 {
+            run.step_hours(24)?;
+            for tick in run.engine_mut().tracer_mut().unwrap().drain_ticks() {
+                for (taken, name) in taken.iter_mut().zip(["plants", "algae"]) {
+                    let stages = tick.systems.iter();
+                    let stage =
+                        stages.filter(|stage| stage.system == format!("system:hourly_{name}"));
+                    *taken += stage
+                        .flat_map(|stage| &stage.pool_deltas)
+                        .filter(|pool| pool.pool == "water.dic_mg_c")
+                        .map(|pool| pool.before - pool.after)
+                        .sum::<f64>();
+                }
+            }
+        }
+        for (now, before) in taken.into_iter().zip(before) {
+            let change = now / before - 1.0;
+            assert!(change.abs() < 0.02, "{scenario}: {taken:?}, {change:+.3}");
+        }
     }
     Ok(())
 }

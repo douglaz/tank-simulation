@@ -141,6 +141,8 @@ Guilds differentiate inorganic carbon access (`[CO₂(aq)] + eff_guild × taper(
 with both tapering smoothly to zero between pH 8.30 and 8.75. Hourly carbon
 uptake draws first from molecular CO₂(aq) and then from the guild's accessible
 HCO₃⁻ pool, debiting tracked DIC while conserving alkalinity (`ΔAlk = 0`).
+Plants and algae together stop where their uptake brings the water to pH 8.75, and
+[share what is left until there](carbonate_state_contract.md#where-uptake-ends).
 Growth draws the tissue ratios simultaneously and refunds unsupported
 uptake. Unused nitrogen and phosphorus return to the water or the substrate
 layer they came from. Rosette root and leaf withdrawals use their
@@ -157,10 +159,11 @@ activity is oxygen-modulated, with background demand as its lumped O₂ cost.
 
 ## 8. Algal production and turnover
 
-Algae draw water-column N and P and DIC. In each hour the plants take their
-carbon first. Suspended algae get molecular CO₂(aq) only, attached algae also
-HCO₃⁻, with the taper by pH that plants have, and slow down as carbon runs short
-([carbon](REALISM_M24.md#carbon)). The two share one composition.
+Algae draw water-column N and P and DIC. In each hour the plants run first.
+Suspended algae get molecular CO₂(aq) only, attached algae also
+HCO₃⁻, with the taper by pH that plants have. Attached algae slow down by the carbon that
+the others have left ([carbon](REALISM_M24.md#carbon)), and all producers share the carbon that is left
+until uptake ends. The two share one composition.
 Grazing routes consumed periphyton through
 consumer partitions. Other biomass loss enters fine detritus.
 

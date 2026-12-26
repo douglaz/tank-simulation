@@ -39,6 +39,8 @@ where:
   alkalinity (`ΔAlk = 0` for photosynthetic carbon fixation at constant
   charge [5]). Drifting algae remain restricted to molecular CO₂(aq) on hourly
   steps. Attached algae have used bicarbonate too [since M24](REALISM_M24.md#carbon).
+- Since [M26](REALISM_M26.md#carbon) the producers of an hour together also stop where their uptake brings
+  the water to pH 8.75, instead of taking carbon by the pH at the start of the hour.
 
 ### Experiment and sensitivity (`plant-carbon-guilds`)
 

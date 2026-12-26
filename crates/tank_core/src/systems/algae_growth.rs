@@ -7,7 +7,7 @@ use crate::{
     systems::plant_growth::bicarbonate_ph_taper,
     types::{
         algae_carbon_mg, find_habitat,
-        glass::{algae_surfaces, store_algae},
+        glass::{algae_surfaces, store_algae, Surface},
         TankState, ALGAE_N_MG_PER_G_BIOMASS,
     },
 };
@@ -63,25 +63,22 @@ const ATTACHED_BICARBONATE_EFFICIENCY: f64 = 0.25;
 ///   carbon runs short, both in the way of stem plants.
 pub fn step_daily_algae(state: &mut TankState) {
     let mut carbon = tracked_carbon_pools_mg_c(state);
-    step_algae(state, 1.0, 1.0, &mut carbon);
+    let pace = Pace::of(state, 1.0);
+    step_algae(state, pace, 1.0, &mut carbon);
 }
 
 pub(crate) fn step_hourly_algae(
     state: &mut TankState,
-    light_fraction: f64,
+    pace: Pace,
     daily: bool,
     carbon: &mut ProducerCarbonBudget,
 ) {
-    if light_fraction == 0.0 && !daily {
-        return;
-    }
-    let lit_share = super::light::daily_light_share(state, light_fraction);
-    step_algae(state, lit_share, f64::from(u8::from(daily)), carbon);
+    step_algae(state, pace, f64::from(u8::from(daily)), carbon);
 }
 
 fn step_algae(
     state: &mut TankState,
-    lit_share: f64,
+    pace: Pace,
     day_share: f64,
     carbon: &mut ProducerCarbonBudget,
 ) {
@@ -90,66 +87,13 @@ fn step_algae(
     if volume_l <= f64::EPSILON {
         return;
     }
-    let tan_mg_n_per_l = concentrations.tan_mg_n_per_l();
-    let nitrate_mg_n_per_l = concentrations.nitrate_mg_n_per_l();
-    let phosphate_mg_p_per_l = concentrations.phosphate_mg_p_per_l();
-
-    let bicarbonate_access =
-        ATTACHED_BICARBONATE_EFFICIENCY * bicarbonate_ph_taper(carbon.equilibrium_ph);
-    let attached_carbon_factor = half_saturation(
-        carbon.accessible_mg_c(bicarbonate_access) / volume_l,
-        ATTACHED_HALF_SATURATION_C_MG_C_PER_L,
-    );
-
     let previous_nuisance_index = state.algae.nuisance_index;
 
-    // --- Light limitation ---
-    // Combines photoperiod fraction and hardware intensity via half-saturation
-    // kinetics.  Plant shading reduces available light proportional to average
-    // crowding (up to 70% reduction, floored at 20% of full light).
-    let light_factor = algae_light_factor(state);
-
-    // --- Temperature limitation ---
-    // Gaussian response: growth peaks at the optimum and decays symmetrically.
-    let temp_factor = gaussian_response(
-        state.water.temperature_c,
-        state.process_params.algae_temp_optimum_c,
-        state.process_params.algae_temp_sigma_c,
-    );
-    let plant_shading = (1.0
-        - state
-            .plant_guilds
-            .iter()
-            .map(|plant| plant.crowding_index)
-            .sum::<f64>()
-            / state.plant_guilds.len().max(1) as f64
-            * 0.7)
-        .clamp(0.2, 1.0);
-
-    // --- Nutrient limitation (concentration-based Monod kinetics) ---
-    // Dissolved inorganic nitrogen = TAN + NO₃⁻ (both in mg N / L).
-    // Phosphorus = dissolved PO₄³⁻ (mg P / L).
-    // Liebig's Law: the more limiting nutrient sets the factor.
-    let nutrient_factor = half_saturation(
-        tan_mg_n_per_l + nitrate_mg_n_per_l,
-        state.process_params.algae_half_saturation_n_mg_n_per_l,
-    )
-    .min(half_saturation(
-        phosphate_mg_p_per_l,
-        state.process_params.algae_half_saturation_p_mg_p_per_l,
-    ));
     let microfauna_grazing = (state.microfauna.population_index
         * (0.3 + 0.7 * state.microfauna.grazing_pressure_index))
         .clamp(0.0, 1.0);
 
-    let suspended_seed_g = state.algae.suspended_biomass_g.max(0.02 * volume_l / 10.0);
-    let suspended_gross_growth_g = suspended_seed_g
-        * state.process_params.algae_max_growth_rate_per_day
-        * light_factor
-        * lit_share
-        * plant_shading
-        * temp_factor
-        * nutrient_factor;
+    let suspended_gross_growth_g = pace.suspended_growth_g;
     let suspended_respiration_g = state.algae.suspended_biomass_g
         * state.process_params.algae_respiration_fraction_per_day
         * day_share;
@@ -174,12 +118,13 @@ fn step_algae(
         } else {
             1.0
         };
-        let c_demand = algae_carbon_mg(suspended_gross_growth_g);
-        let c_frac = if c_demand > f64::EPSILON {
-            carbon.co2_aq_mg_c / c_demand
-        } else {
-            1.0
-        };
+        let charge =
+            super::chemistry::nitrogen_uptake_alkalinity_meq(susp_nh3_removed, susp_no3_removed);
+        let c_frac = carbon.claim(
+            0.0,
+            algae_carbon_mg(suspended_gross_growth_g),
+            charge / n_frac.max(f64::EPSILON),
+        );
         n_frac.min(p_frac).min(c_frac)
     } else {
         0.0
@@ -206,8 +151,7 @@ fn step_algae(
         susp_nh3_removed * (1.0 - susp_n_frac),
         susp_no3_removed * (1.0 - susp_n_frac),
     );
-    state.water.alkalinity_meq_total = (state.water.alkalinity_meq_total + charge).max(0.0);
-    consume_producer_carbon(state, carbon, algae_carbon_mg(susp_cap));
+    consume_producer_carbon(state, carbon, algae_carbon_mg(susp_cap), charge);
     let suspended_available_after_growth_g = (state.algae.suspended_biomass_g + susp_cap).max(0.0);
     let suspended_realized_loss_g = (suspended_respiration_g + suspended_grazing_g)
         .max(0.0)
@@ -226,20 +170,17 @@ fn step_algae(
     // Dedicated shrimp and microfauna feeding passes later in the tick remove
     // periphyton with habitat-aware accessibility weighting.
     let capacity_g_per_m2 = state.process_params.periphyton_capacity_g_per_m2;
-    let max_growth = state.process_params.periphyton_max_growth_rate_per_day;
     let respiration_frac = state.process_params.algae_respiration_fraction_per_day;
+
+    // Attached algae slow down by the carbon that plants and drifting algae have left in this hour.
+    let bicarbonate_access = attached_bicarbonate_access(carbon);
+    let attached_rate = pace.attached_rate(state, carbon, bicarbonate_access);
 
     // Aggregate accumulators across all habitats.
     let mut total_periphyton_loss_g = 0.0_f64;
     let mut total_periphyton_capacity_g = 0.0_f64;
 
-    // A pane that was cleaned in part counts as one surface per patch, for growth bends with how
-    // thick it lies.
-    let mut surfaces = algae_surfaces(
-        &state.algae.periphyton_by_habitat,
-        &state.glass_patches,
-        &state.habitat_registry,
-    );
+    let mut surfaces = pace.surfaces;
 
     // The panes and the hardscape draw on the water as one surface, in proportion to their growth,
     // so that none of them is served first when nutrients run out.
@@ -248,38 +189,14 @@ fn step_algae(
         let mut gross_growth_g = 0.0;
         let mut habitats = Vec::with_capacity(group.len());
         for surface in group {
-            let Some(habitat) = find_habitat(&state.habitat_registry, surface.kind) else {
+            let Some(growth_g) = attached_growth_g(state, surface, group_area_m2, attached_rate)
+            else {
                 continue;
             };
             let current_g = surface.algae_g;
-            let habitat_area_m2 = surface.area_m2.max(0.0);
-            let habitat_capacity_g = habitat_area_m2 * capacity_g_per_m2;
+            let habitat_capacity_g = surface.area_m2.max(0.0) * capacity_g_per_m2;
             total_periphyton_capacity_g += habitat_capacity_g;
 
-            // Per-habitat light factor: the habitat's structural light exposure
-            // replaces the column-average factor used for suspended algae.
-            let habitat_light_factor = half_saturation(
-                habitat.light_exposure
-                    * (state.hardware.light.photoperiod_hours / 9.0).clamp(0.0, 1.0),
-                state.process_params.algae_light_half_saturation,
-            );
-            let surface_cap_factor = if habitat_capacity_g <= f64::EPSILON {
-                0.0
-            } else {
-                (1.0 - (current_g / habitat_capacity_g)).clamp(0.0, 1.0)
-            };
-
-            // Spores settle on at least 10 cm² of a group, which its members share by area.
-            let seeded_m2 =
-                habitat_area_m2.max(0.001 * habitat_area_m2 / group_area_m2.max(f64::MIN_POSITIVE));
-            let growth_g = current_g.max(0.01 * seeded_m2)
-                * max_growth
-                * habitat_light_factor
-                * lit_share
-                * plant_shading
-                * temp_factor
-                * nutrient_factor.min(attached_carbon_factor)
-                * surface_cap_factor;
             gross_growth_g += growth_g;
             habitats.push((surface, current_g, habitat_capacity_g, growth_g));
         }
@@ -304,12 +221,13 @@ fn step_algae(
             } else {
                 1.0
             };
-            let c_demand = algae_carbon_mg(gross_growth_g);
-            let c_frac = if c_demand > f64::EPSILON {
-                carbon.accessible_mg_c(bicarbonate_access) / c_demand
-            } else {
-                1.0
-            };
+            let charge =
+                super::chemistry::nitrogen_uptake_alkalinity_meq(hab_nh3_removed, hab_no3_removed);
+            let c_frac = carbon.claim(
+                bicarbonate_access,
+                algae_carbon_mg(gross_growth_g),
+                charge / n_frac.max(f64::EPSILON),
+            );
             n_frac.min(p_frac).min(c_frac)
         } else {
             0.0
@@ -336,10 +254,7 @@ fn step_algae(
             hab_nh3_removed * (1.0 - n_frac),
             hab_no3_removed * (1.0 - n_frac),
         );
-        state.water.alkalinity_meq_total = (state.water.alkalinity_meq_total + charge).max(0.0);
-
-        // DIC consumption.
-        consume_producer_carbon(state, carbon, algae_carbon_mg(realized_growth_g));
+        consume_producer_carbon(state, carbon, algae_carbon_mg(realized_growth_g), charge);
 
         for (surface, current_g, habitat_capacity_g, growth_g) in habitats {
             let respiration_g = current_g * respiration_frac * day_share;
@@ -382,6 +297,144 @@ fn step_algae(
 
     events::emit_daily_algae_events(state, previous_nuisance_index, periphyton_capacity_g);
     resolve_carbonate_state(&mut state.water, volume_l);
+}
+
+/// How fast algae grow by the light, the warmth and the nutrients at the start of a step.
+pub(crate) struct Pace {
+    suspended_growth_g: f64,
+    /// Share of a day's full growth that shade by plants and warmth allow attached algae, before their
+    /// own light, nutrients and carbon.
+    shade_and_warmth: f64,
+    nutrient_factor: f64,
+    /// A pane that was cleaned in part counts as one surface per patch, for growth bends with how
+    /// thick it lies.
+    surfaces: Vec<Surface>,
+    /// What all surfaces together would grow in a step at a rate of 1, each by itself.
+    attached_growth_g: f64,
+}
+
+impl Pace {
+    pub(crate) fn of(state: &TankState, lit_share: f64) -> Self {
+        // Plant shading reduces available light in proportion to average crowding, by up to 70%.
+        let plant_shading = (1.0
+            - state
+                .plant_guilds
+                .iter()
+                .map(|plant| plant.crowding_index)
+                .sum::<f64>()
+                / state.plant_guilds.len().max(1) as f64
+                * 0.7)
+            .clamp(0.2, 1.0);
+        let shade_and_warmth = if lit_share == 0.0 {
+            0.0
+        } else {
+            lit_share
+                * plant_shading
+                * gaussian_response(
+                    state.water.temperature_c,
+                    state.process_params.algae_temp_optimum_c,
+                    state.process_params.algae_temp_sigma_c,
+                )
+        };
+        // Dissolved inorganic nitrogen = TAN + NO₃⁻ (mg N / L), phosphorus = PO₄³⁻ (mg P / L).
+        // Liebig's Law: the more limiting nutrient sets the factor.
+        let water = state.concentrations();
+        let nutrient_factor = half_saturation(
+            water.tan_mg_n_per_l() + water.nitrate_mg_n_per_l(),
+            state.process_params.algae_half_saturation_n_mg_n_per_l,
+        )
+        .min(half_saturation(
+            water.phosphate_mg_p_per_l(),
+            state.process_params.algae_half_saturation_p_mg_p_per_l,
+        ));
+        let suspended_growth_g = if shade_and_warmth == 0.0 {
+            0.0
+        } else {
+            let seed_g = 0.02 * state.water_volume_l() / 10.0;
+            state.algae.suspended_biomass_g.max(seed_g)
+                * state.process_params.algae_max_growth_rate_per_day
+                * algae_light_factor(state)
+                * shade_and_warmth
+                * nutrient_factor
+        };
+        let surfaces = algae_surfaces(
+            &state.algae.periphyton_by_habitat,
+            &state.glass_patches,
+            &state.habitat_registry,
+        );
+        let attached_growth_g = if shade_and_warmth == 0.0 {
+            0.0
+        } else {
+            surfaces
+                .iter()
+                .filter_map(|surface| attached_growth_g(state, surface, surface.area_m2, 1.0))
+                .sum()
+        };
+        Self {
+            suspended_growth_g,
+            shade_and_warmth,
+            nutrient_factor,
+            surfaces,
+            attached_growth_g,
+        }
+    }
+
+    fn attached_rate(
+        &self,
+        state: &TankState,
+        carbon: &ProducerCarbonBudget,
+        bicarbonate_access: f64,
+    ) -> f64 {
+        let carbon_factor = half_saturation(
+            carbon.accessible_mg_c(bicarbonate_access) / state.water_volume_l(),
+            ATTACHED_HALF_SATURATION_C_MG_C_PER_L,
+        );
+        state.process_params.periphyton_max_growth_rate_per_day
+            * self.shade_and_warmth
+            * self.nutrient_factor.min(carbon_factor)
+    }
+
+    /// Carbon that all algae would take if nobody else drew on the water, mg C.
+    pub(crate) fn carbon_wanted_mg_c(
+        &self,
+        state: &TankState,
+        carbon: &ProducerCarbonBudget,
+    ) -> f64 {
+        let access = attached_bicarbonate_access(carbon);
+        let rate = self.attached_rate(state, carbon, access);
+        carbon.attainable_mg_c(0.0, algae_carbon_mg(self.suspended_growth_g))
+            + carbon.attainable_mg_c(access, algae_carbon_mg(rate * self.attached_growth_g))
+    }
+}
+
+fn attached_bicarbonate_access(carbon: &ProducerCarbonBudget) -> f64 {
+    ATTACHED_BICARBONATE_EFFICIENCY * bicarbonate_ph_taper(carbon.equilibrium_ph)
+}
+
+/// Growth on one surface at `rate`, by its own light and by the room that is left on it. None for a
+/// surface that the tank does not have.
+fn attached_growth_g(
+    state: &TankState,
+    surface: &Surface,
+    group_area_m2: f64,
+    rate: f64,
+) -> Option<f64> {
+    let habitat = find_habitat(&state.habitat_registry, surface.kind)?;
+    // The habitat's structural light exposure replaces the column average of drifting algae.
+    let light_factor = half_saturation(
+        habitat.light_exposure * (state.hardware.light.photoperiod_hours / 9.0).clamp(0.0, 1.0),
+        state.process_params.algae_light_half_saturation,
+    );
+    let area_m2 = surface.area_m2.max(0.0);
+    let capacity_g = area_m2 * state.process_params.periphyton_capacity_g_per_m2;
+    let room = if capacity_g <= f64::EPSILON {
+        0.0
+    } else {
+        (1.0 - surface.algae_g / capacity_g).clamp(0.0, 1.0)
+    };
+    // Spores settle on at least 10 cm² of a group, which its members share by area.
+    let seeded_m2 = area_m2.max(0.001 * area_m2 / group_area_m2.max(f64::MIN_POSITIVE));
+    Some(surface.algae_g.max(0.01 * seeded_m2) * rate * light_factor * room)
 }
 
 /// Compute the effective light limitation factor for algae growth.

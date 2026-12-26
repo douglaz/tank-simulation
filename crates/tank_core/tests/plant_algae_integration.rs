@@ -748,8 +748,7 @@ fn low_buffer_uptake_and_mineralization_restore_starting_charge() {
 }
 
 #[test]
-fn hourly_producers_share_tracked_molecular_co2_at_the_ph_ceiling(
-) -> Result<(), tank_core::SimError> {
+fn producers_take_no_carbon_past_the_end_of_the_taper() -> Result<(), tank_core::SimError> {
     let mut state = base_growth_state(SimSeed(8100));
     let volume = state.water_volume_l();
     let dic = 0.01 * volume;
@@ -777,35 +776,39 @@ fn hourly_producers_share_tracked_molecular_co2_at_the_ph_ceiling(
             .full_state()
             .water
             .dissolved_inorganic_carbon_mg_c_total;
-    // At pH 9 and 25 °C, about 0.21% of tracked DIC is molecular CO₂.
-    // Each guild has ample nutrient demand to exhaust this tiny supply.
-    assert!(
-        (0.0019..=0.0023).contains(&(used / dic)),
-        "used {used} of {dic} mg C"
-    );
+    assert_eq!(used, 0.0, "of {dic} mg C at pH 9");
     Ok(())
 }
 
 #[test]
 fn attached_algae_go_on_with_bicarbonate_where_co2_is_gone() {
     // Drifting ones do not: nothing in the model settles or filters them.
-    let grown = |alkalinity: f64| {
+    // Carbon that each kind takes when it is alone, as a multiple of the CO₂ in the water.
+    let taken = |attached: bool, alkalinity: f64| {
         let mut state = base_growth_state(SimSeed(8101));
         let volume = state.water_volume_l();
         state.water.dissolved_inorganic_carbon_mg_c_total = 20.0 * volume;
         state.water.alkalinity_meq_total = alkalinity * volume;
-        state.algae.suspended_biomass_g = 1.0;
-        state.algae.set_periphyton_total(1.0);
-        // So little CO₂ that it covers next to nothing of what they would take.
-        state.process_params.algae_max_growth_rate_per_day = 50.0;
-        state.process_params.periphyton_max_growth_rate_per_day = 50.0;
+        state.algae.suspended_biomass_g = if attached { 0.0 } else { 1.0 };
+        state
+            .algae
+            .set_periphyton_total(f64::from(u8::from(attached)));
+        // So much growth that CO₂ covers next to nothing of it.
+        let rate = |on: bool| if on { 50.0 } else { 0.0 };
+        state.process_params.algae_max_growth_rate_per_day = rate(!attached);
+        state.process_params.periphyton_max_growth_rate_per_day = rate(attached);
+        let co2 = tank_core::systems::chemistry::tracked_molecular_co2_mg_c(&state);
+        let before = state.water.dissolved_inorganic_carbon_mg_c_total;
         step_daily_algae(&mut state);
-        let algae = state.algae;
-        [algae.periphyton_biomass_g, algae.suspended_biomass_g]
+        (before - state.water.dissolved_inorganic_carbon_mg_c_total) / co2
     };
-    let [near_8_5, at_ceiling] = [grown(1.69), grown(2.6)];
-    assert!(near_8_5[0] > 1.2 && near_8_5[1] < 1.1, "{near_8_5:?}");
-    assert!(at_ceiling[0] < 1.1, "{at_ceiling:?}");
+    let (attached, drifting) = (taken(true, 1.665), taken(false, 1.665));
+    assert!(
+        attached > 1.5 && (0.5..=1.0 + 1e-9).contains(&drifting),
+        "{attached} {drifting}"
+    );
+    // Past the end of the taper neither does.
+    assert_eq!([taken(true, 2.6), taken(false, 2.6)], [0.0; 2]);
 }
 
 #[test]
@@ -851,7 +854,8 @@ fn fast_stems_outgrow_rosettes_in_hard_alkaline_water_via_bicarbonate(
         resolve_carbonate_state(&mut state.water, vol);
         state.plant_guilds = vec![PlantGuildState {
             guild,
-            biomass_g: 4.0,
+            // Too few to use up the carbon of their tank, which would level the guilds.
+            biomass_g: 1.0,
             health_index: 0.85,
             crowding_index: 0.0,
             habitat_index: 0.95,
@@ -925,7 +929,7 @@ fn fast_stems_outgrow_rosettes_in_hard_alkaline_water_via_bicarbonate(
     );
 
     // Limit both entry points with scarce free CO₂ and abundant bicarbonate.
-    let mut strict = build_tank(PlantGuild::FastStem, 4.0, 0.01, false);
+    let mut strict = build_tank(PlantGuild::FastStem, 1.69, 20.0, false);
     strict.process_params.plant_bicarbonate_efficiency_fast_stem = 0.0;
     strict.plant_guilds[0].biomass_g = 20.0;
     strict.hardware.light.photoperiod_hours = 24.0;
@@ -943,7 +947,6 @@ fn fast_stems_outgrow_rosettes_in_hard_alkaline_water_via_bicarbonate(
         strict.water.temperature_c,
         strict.water_volume_l(),
     );
-    // At the pH ceiling the display species are projected from alkalinity.
     // Apply the equilibrium mole fraction to the actual tracked DIC stock.
     let co2_before = dic_before * equilibrium.co2_aq_mmol_per_l
         / (equilibrium.co2_aq_mmol_per_l

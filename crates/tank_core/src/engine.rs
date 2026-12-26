@@ -757,16 +757,24 @@ impl Engine {
         });
 
         let daily_producer_turnover = self.state.environment.hour_of_day == 23;
-        let mut growth_carbon = if light_fraction > 0.0 {
-            systems::chemistry::tracked_carbon_pools_mg_c(&self.state)
-        } else {
-            systems::chemistry::ProducerCarbonBudget::default()
-        };
+        let lit_share = systems::light::daily_light_share(&self.state, light_fraction);
+        let canopy = systems::plant_growth::Canopy::of(&self.state, lit_share);
+        let algae_pace = (light_fraction > 0.0 || daily_producer_turnover)
+            .then(|| systems::algae_growth::Pace::of(&self.state, lit_share));
+        // Producers name what they want first, so that they share what runs short.
+        let mut growth_carbon = systems::chemistry::ProducerCarbonBudget::default();
+        if let Some(pace) = algae_pace.as_ref().filter(|_| light_fraction > 0.0) {
+            growth_carbon = systems::chemistry::tracked_carbon_pools_mg_c(&self.state);
+            growth_carbon.expect(
+                canopy.carbon_wanted_mg_c(&self.state, &growth_carbon)
+                    + pace.carbon_wanted_mg_c(&self.state, &growth_carbon),
+            );
+        }
         let record_plant_metrics = self.budget_ledger.is_some() || ctx.trace.is_some();
         self.maybe_record_stage(&mut ctx, "system:hourly_plants", |engine, stage_trace| {
             systems::plant_growth::step_hourly_plants(
                 &mut engine.state,
-                light_fraction,
+                &canopy,
                 daily_producer_turnover,
                 &mut growth_carbon,
                 |guild, balance| {
@@ -777,12 +785,16 @@ impl Engine {
             );
         });
         self.maybe_record_stage(&mut ctx, "system:hourly_algae", |engine, _stage_trace| {
-            systems::algae_growth::step_hourly_algae(
-                &mut engine.state,
-                light_fraction,
-                daily_producer_turnover,
-                &mut growth_carbon,
-            );
+            if let Some(pace) = algae_pace {
+                // Plants have drawn on the CO₂ since. What they left of their share is for algae.
+                growth_carbon.expect(pace.carbon_wanted_mg_c(&engine.state, &growth_carbon));
+                systems::algae_growth::step_hourly_algae(
+                    &mut engine.state,
+                    pace,
+                    daily_producer_turnover,
+                    &mut growth_carbon,
+                );
+            }
         });
 
         // Step 9: update DIC, alkalinity, and pH.
