@@ -226,7 +226,7 @@ fn the_night_of_a_stocked_nano_tank_is_calm_and_ends_at_its_lowest_ph(
         for day in (61..180).filter(|day| day % 7 != 0) {
             let midnight = (day - 1) * 24;
             let ph = &ph[midnight - 12..midnight + 12];
-            let night = &ph[12..=12 + dawn];
+            let night = &ph[11..=12 + dawn]; // From 23:00, so that midnight itself is in it.
             let step = |hour: &[f64]| (hour[1] - hour[0]).abs();
             let widest = night.windows(2).map(step).fold(0.0, f64::max);
             assert!(widest < 0.05, "seed {seed}, day {day}: {widest} in an hour");

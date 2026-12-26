@@ -213,7 +213,8 @@ headroom = DIC − r × alkalinity
 ```
 
 The growth of all plants and algae of an hour together takes no more than this headroom, molecular CO₂ included. Each first
-names what it would take if it had the hour for itself, and what is left is shared in that proportion. The
+names what it would take if it had the hour for itself, and what is left is shared in that proportion. A producer
+that uses only molecular CO₂, as drifting algae do, may still find it used up by those that ran before it. The
 nitrogen that comes with the carbon moves the end too: a growth that takes `c` mg C and adds `a` meq uses
 `c + r × a` of the headroom. Growth scales both, so the end is met in one step, without iteration. Other terms of
 the hour, such as gas exchange, nitrification or the fixed rate of photosynthesis in light, may still move pH either way.

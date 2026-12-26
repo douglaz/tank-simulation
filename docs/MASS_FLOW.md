@@ -124,7 +124,7 @@ goes to fine detritus.
 Shrimp that die or are taken out carry their share of the meal with them, by
 the weight that their stage has in feeding: to fine detritus with the dead,
 out of the tank with the removed. Shrimp that are added bring no meal and eat
-at the next midnight. A meal without shrimp goes to fine detritus.
+at the next midnight; until then they share in the pool, which is one for the colony. A meal without shrimp goes to fine detritus.
 
 Respired carbon becomes DIC and debits O₂. Excreted carbon becomes DOC.
 Nitrogen in both streams becomes TAN with the corresponding alkalinity

@@ -23,7 +23,8 @@ A rule of ours about [cardinals and bee shrimp](#cardinals-and-bee-shrimp) had n
 - **More oxygen at the worst hour,** by up to 0.9 mg/L in tanks with shrimp.
 - **Less algae** where the water used to pass pH 8.75: a quarter to a third less growth over a year in Medium Planted and the
   Warm Room. Glass without shrimp takes about a month longer to become a quarter green.
-- **Plants grow as before or a little more.** Colonies after a year are 8% smaller in Medium Planted and 15% smaller in the Warm Room,
+- **Plants change less than algae:** between 3% less and 6% more over a year, and 14% more in the Warm Room with care.
+  Colonies after a year are 8% smaller in Medium Planted and 15% smaller in the Warm Room,
   since they graze on those algae.
 
 ## Breathing
@@ -36,8 +37,9 @@ reserves from which shrimp grow. An hour still uses no more oxygen than there is
 **An even spread is a choice.** Dwarf shrimp may well breathe more at one time of day than at another. No measured rhythm for
 *Caridina* or *Neocaridina* was used, so none is claimed.
 
-Shrimp that die or are taken out carry their share of the meal with them, by what each would have eaten. Shrimp
-that are added bring none and eat at the next midnight. If nobody is left, the rest becomes fine detritus.
+Shrimp that die or are taken out carry their share of the meal with them, by the weight of their stage in feeding. Shrimp
+that are added bring none and eat at the next midnight. The meal is one pool for the whole colony, so until then they share in
+what the others have left to digest, a small simplification. If nobody is left, the rest becomes fine detritus.
 [Mass flow](MASS_FLOW.md#6-consumers-partition-ingested-food) has the terms.
 
 ## Carbon
@@ -83,8 +85,9 @@ balance first (tanksim-81gp).
 ## Order
 
 Plants still run first in an hour. Each producer now first says what it would take if it were alone, and the
-carbon up to the end is shared in that proportion. So it does not matter who runs first. When the end is reached and nitrogen and phosphorus last, plants and algae take
-the same amounts in either order, to within a thousandth.
+carbon up to the end is shared in that proportion. So it matters little who runs first. When the end is reached and nitrogen and phosphorus last, plants and algae take
+the same amounts in either order, to within a thousandth. **Drifting algae are the exception.** They use only free CO₂, and
+plants, which run first, can use up all of it within an hour. That was so before (tanksim-81gp).
 
 How fast attached algae grow also follows the carbon that plants and drifting algae have left, not what
 there was before them.

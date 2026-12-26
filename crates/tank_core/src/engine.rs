@@ -1032,7 +1032,8 @@ impl Engine {
         // After producer turnover: microfauna → stability → shrimp → biofilter
         // Consumers eat here. The hours of the next day digest the meal.
         self.maybe_record_stage(ctx, "system:daily_microfauna", |engine, _stage_trace| {
-            systems::microfauna::feed_microfauna(&mut engine.state);
+            let first_hour = systems::consumer::hourly_share(0);
+            systems::microfauna::feed_microfauna(&mut engine.state, first_hour);
         });
 
         // Refresh plant-driven habitat surfaces before downstream daily systems

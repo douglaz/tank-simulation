@@ -15,7 +15,7 @@ pub(crate) const MICROFAUNA_DETRITUS_DAILY_FRACTION: f64 = 0.01;
 ///
 /// Feces leave at once. [`digest_microfauna`] routes the rest over the day, here all of it.
 pub fn step_daily_microfauna(state: &mut TankState) {
-    feed_microfauna(state);
+    feed_microfauna(state, 1.0);
     digest_microfauna(state, 1.0);
 }
 
@@ -23,7 +23,8 @@ pub(crate) fn step_hourly_microfauna(state: &mut TankState) -> FoodRouting {
     digest_microfauna(state, hourly_share(state.environment.hour_of_day))
 }
 
-pub(crate) fn feed_microfauna(state: &mut TankState) {
+/// A daily meal, of which `first_share` is digested before the oxygen can change.
+pub(crate) fn feed_microfauna(state: &mut TankState, first_share: f64) {
     let volume_l = state.water_volume_l();
     if volume_l <= f64::EPSILON {
         return;
@@ -80,15 +81,15 @@ pub(crate) fn feed_microfauna(state: &mut TankState) {
     );
 
     // Food-supported population increases require respiration, as far as the oxygen at hand covers
-    // the first hour of digestion. Resource-driven declines proceed without it.
-    let first_hour_o2_mg = state.microfauna.digesting.c_mg
-        * hourly_share(0)
+    // the first part of the digestion. Resource-driven declines proceed without it.
+    let first_o2_mg = state.microfauna.digesting.c_mg
+        * first_share
         * state
             .process_params
             .microfauna_respiration_fraction_of_assimilated
         * MICROFAUNA_O2_PER_MG_C_RESPIRED;
-    let oxygen_support = if first_hour_o2_mg > 0.0 {
-        (state.water.dissolved_oxygen_mg_total / first_hour_o2_mg).clamp(0.0, 1.0)
+    let oxygen_support = if first_o2_mg > 0.0 {
+        (state.water.dissolved_oxygen_mg_total / first_o2_mg).clamp(0.0, 1.0)
     } else {
         1.0
     };
