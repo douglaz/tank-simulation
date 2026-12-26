@@ -378,7 +378,7 @@ fn grown(state: &TankState, kind: HabitatKind) -> [f64; 2] {
 }
 
 /// Share of the periphyton capacity in use.
-fn green(state: &TankState, kind: HabitatKind) -> f32 {
+pub(crate) fn green(state: &TankState, kind: HabitatKind) -> f32 {
     let capacity = state.process_params.periphyton_capacity_g_per_m2;
     if capacity > 0.0 {
         unit(grown(state, kind)[0] / capacity)

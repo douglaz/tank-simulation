@@ -1,15 +1,16 @@
 use std::{collections::VecDeque, ops::Range};
 
 use tank_core::{
-    systems::light::hourly_light_fraction, Engine, EventKind, PlayerAction, SaveFile, SimError,
-    SimEvent, SimSeed, SimulationEngine, TankSnapshot, TankState, WaterState, MAX_SIMULATION_DAY,
+    systems::light::hourly_light_fraction, Engine, EventKind, HabitatKind, PlayerAction, SaveFile,
+    SimError, SimEvent, SimSeed, SimulationEngine, TankSnapshot, TankState, WaterState,
+    MAX_SIMULATION_DAY,
 };
 use tank_scenarios::{seeded_state_with_full_overrides, StartupOverrides};
 
 use crate::{
     history::{History, Reading},
     quick::{preferred_source, Equipment, QuickAction, QuickResult},
-    scene::DEATH_CUE_HOURS,
+    scene::{green, DEATH_CUE_HOURS},
 };
 
 /// Shrimp that died during the hour ending at `hour`, hours since day 0, 00:00.
@@ -58,11 +59,12 @@ struct Toggles {
     queued: Vec<(QuickAction, Range<usize>)>,
 }
 
-/// The water at the end of an hour, and whether the lamp was on during any of it.
+/// The water at the end of an hour, how green the front pane was, and whether the lamp was on during any of it.
 #[derive(Clone, Copy)]
 pub(crate) struct PastHour {
     pub ph: f64,
     pub kh_d: f64,
+    pub front: f32,
     pub lit: bool,
 }
 
@@ -447,6 +449,7 @@ impl Tank {
         let past = PastHour {
             ph: self.state().water.ph,
             kh_d: self.state().concentrations().kh_d(),
+            front: green(self.state(), HabitatKind::FrontGlass),
             lit: light.enabled
                 && light.intensity_index > 0.0
                 && hourly_light_fraction(((hour - 1) % 24) as u8, light.photoperiod_hours) > 0.0,
