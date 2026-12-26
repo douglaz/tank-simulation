@@ -18,11 +18,12 @@ them as multiples of the pane's mean. The grams stay where they were, in the poo
 - Two patches become one when both layers differ by no more than 0.01 g/m², looked at each midnight. Deep green is 6
   g/m². The list goes when one is left.
 - A pane that is rubbed differently each day would collect patches without end. Above six, the two are joined that
-  misplace the least. Their grams stay, spread over both.
+  misplace the least. Their grams stay, spread over both. Within an hour there may be twelve, so that the order of
+  thorough wipes does not matter.
 - Drifting microfauna graze a pane by its stock, as before, not by patch.
 
-A save grows by at most 5 kB. With a different stroke over the front pane each day, a year takes 7 to 9% longer to run in
-the native engine.
+A save grows by at most 5 kB for each pane that is uneven. With a different stroke over the front pane each day, a year
+takes 7 to 9% longer to run in the native engine.
 
 ## What a keeper sees
 

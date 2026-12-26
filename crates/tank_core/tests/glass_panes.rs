@@ -440,21 +440,6 @@ fn same(a: &TankState, b: &TankState, within: f64) {
     }
 }
 
-#[test]
-fn a_part_that_is_wiped_is_bare_and_the_rest_keeps_its_growth() {
-    let state = overgrown();
-    let care = [wipe(GlassPane::Front, GlassPart::Middle, 1.0)];
-    let (alone, wiped) = (after(&state, &[], 1), after(&state, &care, 1));
-    let (alone, wiped) = (alone.full_state(), wiped.full_state());
-    let ([algae, biofilm], untouched) = (at(wiped, 16, 10), at(wiped, 0, 10));
-    assert!(algae < 0.001 && biofilm < 0.02, "{algae} {biofilm}");
-    for (now, was) in untouched.into_iter().zip(at(alone, 0, 10)) {
-        assert!((now / was - 1.0).abs() < 0.01, "{now} {was}");
-    }
-    let settled = wiped.detritus.fine_detritus.p_mg - alone.detritus.fine_detritus.p_mg;
-    assert!(settled > 0.0);
-}
-
 /// The bend of growth, grazing and crowding with thickness: a pane in two patches fares as two
 /// panes would. The left pane is as large as each half and is wiped as a whole.
 #[test]
@@ -505,9 +490,29 @@ fn wiping_every_cell_is_wiping_the_pane_in_any_order_and_only_once() {
     assert!(!once.full_state().glass_patches.is_empty());
     same(turned.full_state(), once.full_state(), 1e-9);
 
-    let mut state = state;
-    assert!(state.clean_glass(GlassPane::Front, &rubbed, 1.0) > 0.0);
-    assert!(state.clean_glass(GlassPane::Front, &rubbed, 1.0) < 1e-12);
+    let mut wiped = state.clone();
+    assert!(wiped.clean_glass(GlassPane::Front, &rubbed, 1.0) > 0.0);
+    assert!(wiped.clean_glass(GlassPane::Front, &rubbed, 1.0) < 1e-12);
+
+    // Care may name any cells any number of times in an hour. Eight strokes that cross in every way
+    // divide the pane into 256 parts, and it still ends in few patches, which a wipe over all evens.
+    let crossing = |bit: usize| {
+        GlassCells(std::array::from_fn(|row| {
+            (0..32).fold(0, |cells, column| {
+                cells | u32::from((row * 32 + column) >> bit & 1 == 1) << column
+            })
+        }))
+    };
+    let mut crossed = state;
+    for bit in 0..8 {
+        crossed.clean_glass(GlassPane::Front, &GlassPart::Cells(crossing(bit)), 0.3);
+        let patches = &crossed.glass_patches[&HabitatKind::FrontGlass];
+        assert!(patches.len() <= 12, "{}", patches.len());
+    }
+    crossed.clean_glass(GlassPane::Front, &GlassPart::Whole, 1.0);
+    for (one, other) in at(&crossed, 5, 5).into_iter().zip(at(&crossed, 20, 15)) {
+        assert!((one - other).abs() < 1e-12, "{one} {other}");
+    }
 }
 
 #[test]

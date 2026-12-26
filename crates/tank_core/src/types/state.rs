@@ -478,33 +478,42 @@ impl TankState {
         );
         self.algae.sync_periphyton_total();
         self.microbe.sync_decomposer_total();
+        for kind in pane.habitats() {
+            let thickness = self.thickness(*kind);
+            if let Some(patches) = self.glass_patches.get_mut(kind) {
+                glass::join(patches, thickness, glass::MAX_PATCHES_IN_HOUR, -1.0);
+            }
+        }
         let settled = OrganicMass::algae(algae) + OrganicMass::microbe(biofilm);
         self.detritus.fine_detritus += settled;
         settled.dry_mass_g()
     }
 
+    /// Algae and biofilm on a habitat, in g/m².
+    fn thickness(&self, kind: HabitatKind) -> [f64; 2] {
+        let area_m2 = find_habitat(&self.habitat_registry, kind)
+            .map_or(0.0, |entry| entry.colonizable_area_cm2 / 1e4);
+        [
+            &self.algae.periphyton_by_habitat,
+            &self.microbe.decomposer_by_habitat,
+        ]
+        .map(|pools| pools.get(&kind).copied().unwrap_or(0.0) / area_m2.max(f64::MIN_POSITIVE))
+    }
+
     /// Join the patches of each pane that have grown alike, and forget those of an even pane.
     pub(crate) fn join_glass_patches(&mut self) {
-        let registry = &self.habitat_registry;
-        let mean = |pools: &BTreeMap<HabitatKind, f64>, kind: HabitatKind| {
-            let area_m2 =
-                find_habitat(registry, kind).map_or(0.0, |entry| entry.colonizable_area_cm2 / 1e4);
-            pools.get(&kind).copied().unwrap_or(0.0) / area_m2.max(f64::MIN_POSITIVE)
-        };
         // They grow alike over days.
         let midnight = self.environment.hour_of_day == 0;
         let many = |patches: &Vec<_>| patches.len() > glass::MAX_GLASS_PATCHES;
         if !midnight && !self.glass_patches.values().any(many) {
             return;
         }
-        self.glass_patches.retain(|&kind, patches| {
-            glass::join_alike(
-                patches,
-                mean(&self.algae.periphyton_by_habitat, kind),
-                mean(&self.microbe.decomposer_by_habitat, kind),
-            );
+        let mut panes = std::mem::take(&mut self.glass_patches);
+        panes.retain(|&kind, patches| {
+            glass::join_alike(patches, self.thickness(kind));
             !patches.is_empty()
         });
+        self.glass_patches = panes;
     }
 
     /// Normalize per-habitat biomass maps against the current habitat registry.

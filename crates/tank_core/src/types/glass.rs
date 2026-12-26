@@ -15,6 +15,9 @@ pub const GLASS_COLUMNS: usize = 32;
 pub const GLASS_ROWS: usize = 20;
 /// More differences than these on one pane are not kept: the two closest patches become one.
 pub(crate) const MAX_GLASS_PATCHES: usize = 6;
+/// Within an hour a pane may have more, for care that goes on. Thorough wipes never join what
+/// differs here: each patch lies as it did, or as it does once wiped.
+pub(crate) const MAX_PATCHES_IN_HOUR: usize = 2 * MAX_GLASS_PATCHES;
 /// Patches whose algae and biofilm are this close, in g/m², are one. Deep green is 6 g/m².
 const ALIKE_G_PER_M2: f64 = 0.01;
 
@@ -289,7 +292,23 @@ pub(crate) fn store_algae(
 
 /// Make one of patches that are alike, and of the closest while there are too many. A pane that is
 /// even again loses its patches. `algae` and `biofilm` are the means of the pane, in g/m².
-pub(crate) fn join_alike(patches: &mut Vec<GlassPatch>, algae: f64, biofilm: f64) {
+pub(crate) fn join_alike(patches: &mut Vec<GlassPatch>, [algae, biofilm]: [f64; 2]) {
+    join(patches, [algae, biofilm], MAX_GLASS_PATCHES, ALIKE_G_PER_M2);
+    // Which of two equal joins comes first is down to the last digit, where native and browser differ.
+    patches.sort_unstable_by_key(|patch| patch.cells.0);
+    if patches.len() == 1 {
+        patches.clear();
+    }
+}
+
+/// Join the closest patches while there are more than `most`, or two within `alike` g/m² (none are
+/// within less than 0).
+pub(crate) fn join(
+    patches: &mut Vec<GlassPatch>,
+    [algae, biofilm]: [f64; 2],
+    most: usize,
+    alike: f64,
+) {
     while patches.len() > 1 {
         // What joining two would misplace, and whether they differ by more than anyone can see.
         let mut closest = (f64::INFINITY, false, 0, 0);
@@ -299,14 +318,14 @@ pub(crate) fn join_alike(patches: &mut Vec<GlassPatch>, algae: f64, biofilm: f64
                 let apart = apart.max(((a.biofilm - b.biofilm) * biofilm).abs());
                 let (m, n) = (a.share, b.share);
                 let cost = apart * apart * m * n / (m + n);
-                let alike = apart <= ALIKE_G_PER_M2;
+                let alike = apart <= alike;
                 if (!alike, cost) < (!closest.1, closest.0) {
                     closest = (cost, alike, i, j);
                 }
             }
         }
         let (_, alike, i, j) = closest;
-        if !alike && patches.len() <= MAX_GLASS_PATCHES {
+        if !alike && patches.len() <= most {
             return;
         }
         let (a, b) = (patches[i], patches.swap_remove(j));
@@ -315,5 +334,4 @@ pub(crate) fn join_alike(patches: &mut Vec<GlassPatch>, algae: f64, biofilm: f64
         let cells = a.cells.or(&b.cells);
         patches[i] = GlassPatch::new(cells, mix(a.algae, b.algae), mix(a.biofilm, b.biofilm));
     }
-    patches.clear();
 }
