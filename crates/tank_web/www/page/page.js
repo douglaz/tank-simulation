@@ -57,6 +57,7 @@ const TAPS = 5;
 const TICK = icon('<path d="M5 12.500l4.500 4.500L19 7.500"/>');
 const UNDO = icon('<path d="M9 5L4.500 9.500 9 14"/><path d="M5 9.500h9a5 5 0 0 1 0 10h-3"/>');
 const RUBBING = 'Rubbing is on. Drag over the front pane to wipe it.';
+const STOPPED = 'The drawing has stopped. The simulation carries on.';
 const TABS = [
   ['compare', 'Summary'],
   ['water', 'Water'],
@@ -66,10 +67,10 @@ const TABS = [
   ['care', 'Care'],
 ];
 
-export function start(Bridge, drawing, report) {
+// `drawing` gives the class of the view and the first view, or why there is none.
+export function start(Bridge, seed, quality, drawing, report) {
   const catalog = JSON.parse(Bridge.catalog());
-  const bridge = new Bridge(String(Math.floor(Math.random() * 2 ** 53)));
-  const params = new URLSearchParams(location.search);
+  const bridge = new Bridge(String(seed));
   const motion = matchMedia('(prefers-reduced-motion: reduce)');
   const fullSheet = matchMedia('(max-width: 19.9em), (max-height: 20.5em)');
   let reduced = motion.matches;
@@ -692,16 +693,17 @@ export function start(Bridge, drawing, report) {
 
   // `again` keeps the button that asks for another try.
   async function raise(again = false) {
-    const { TankView, error } = await drawing;
+    const { TankView, first, error } = await drawing;
     try {
-      if (error) throw error;
+      if (!TankView || (!again && error)) throw error;
       const canvas = $('tank');
-      const fresh = new TankView(canvas, { quality: params.get('quality') ?? 'full' });
+      const fresh = again ? new TankView(canvas, { quality }) : first;
+      if (fresh.renderer.getContext().isContextLost()) throw Error('The graphics stopped before the first picture.');
       canvas.addEventListener('webglcontextlost', (event) => {
         event.preventDefault();
         if (tank !== fresh) return;
         report("The browser stopped the tank's graphics (WebGL context lost).");
-        flat('The drawing has stopped. The simulation carries on.', true);
+        flat(STOPPED, true);
       }, { once: true });
       tank = fresh;
       canvas.tabIndex = 0;
@@ -713,7 +715,8 @@ export function start(Bridge, drawing, report) {
       refresh();
     } catch (error) {
       console.warn(error);
-      flat('This browser cannot draw the tank: it needs WebGL 2. Everything else works.', again);
+      if ($('tank').getContext('webgl2')?.isContextLost()) flat(STOPPED, true);
+      else flat('This browser cannot draw the tank: it needs WebGL 2. Everything else works.', again);
     }
   }
   // A canvas keeps its lost context, so drawing again takes a new one.

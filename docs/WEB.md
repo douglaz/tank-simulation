@@ -25,8 +25,8 @@ A recent browser with WebAssembly and WebGL 2 is required to see the tank.
   off, the page says so instead of loading.
 - Without WebGL 2 the page works and describes the tank in words where the
   picture would be.
-- If the browser drops the graphics later, the simulation carries on and
-  **Draw the tank again** brings the picture back.
+- If the browser drops the graphics, while the page loads or later, the
+  simulation carries on and **Draw the tank again** brings the picture back.
 - A start that takes more than 10 seconds shows a note while loading continues.
 - An error appears above the page until you dismiss it. A long one scrolls from
   its first line.
@@ -507,6 +507,31 @@ stays reachable; on very small screens the page then scrolls over the tank.
 The page is plain HTML, CSS and JavaScript modules without a bundler.
 `build.sh` copies `www/` beside the compiled engine. Nothing loads from another
 host.
+
+### How the page opens
+
+- `index.html` names every module in a `modulepreload` link, so that none waits
+  for the module that asks for it. A new module needs its link; the `phone`
+  journey compares the links with what loads.
+- The engine is the largest file and is asked for once the modules of the page
+  are there. `build.sh` compiles it with the `web` profile of `Cargo.toml`, for
+  size. A year of a tank takes a third longer than with `release`, some 20 ms on a
+  desktop.
+- While the engine loads, `TankView.ahead` builds the world of the tank that
+  setup opens with and draws it once, unseen, so that its shaders are ready. It
+  works in pieces and leaves the page free in between. The first picture still
+  waits for the engine's scene, with every plant and shrimp in place. `FIRST` in
+  `page/start.js` holds the measures of that tank and has to agree with the
+  engine's; the `phone` journey fails if the world is built twice. A person who
+  picks another tank first gets that one built then.
+- An engine that is there within a quarter of a second, as from a full cache,
+  shows setup, and is ready for a press, before the drawing takes the main thread.
+
+Files carry no version in their names and the page does not check that they
+belong together. That is left to HTTP: GitHub Pages lets a browser keep a file for ten
+minutes and then has it ask whether the file changed. For up to ten minutes after
+an update a browser can therefore join files of two versions, and a reload after
+that puts it right.
 
 ## Browser smoke test
 

@@ -65,6 +65,16 @@ function shape(type, seed, low) {
   return shapes.get(key);
 }
 
+const rough = (sx, low) => low || sx < 0.3;
+
+// Cut the shapes that `buildStones` turns and scales, one at a time.
+export function* shapeStones(type, low, rocky) {
+  for (const [, , sx, , , form] of rocky ? LAKE : STONES) {
+    shape(type, form, rough(sx, low));
+    yield;
+  }
+}
+
 const stoneMaterials = {};
 
 export function buildStones(type, ground, fit, seed, low, rocky) {
@@ -74,7 +84,7 @@ export function buildStones(type, ground, fit, seed, low, rocky) {
   for (const [x0, z0, sx, sy, sz, form, rot, onto] of rocky ? LAKE : STONES) {
     const x = fit.x(x0 + turn.r(-0.06, 0.06));
     const z = fit.z(z0 + turn.r(-0.05, 0.05));
-    const { g, shade } = shape(type, form, low || sx < 0.3);
+    const { g, shade } = shape(type, form, rough(sx, low));
     const stone = g.clone();
     // Tumbled, so that the few shapes do not repeat.
     if (rocky) stone.rotateX(form * 1.7).rotateZ(rot * 2.3);

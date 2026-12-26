@@ -304,6 +304,14 @@ const journeys = {
   async phone(open) {
     const page = await open({ size: '412x915' });
     await page.drawn();
+    assert.equal(await page.get('T.tank.worlds'), 1, 'the world built ahead is not that of the first tank');
+    // The page names every module, so that nothing waits for a chain of them, and no other.
+    assert.deepEqual(
+      await page.run(`const scripts = (list) => [...new Set(list)].filter((name) => name.endsWith('.js') && !name.endsWith('/start.js')).sort();
+        const links = scripts([...document.querySelectorAll('head link[rel=modulepreload]')].map((e) => e.href)), loaded = scripts(performance.getEntriesByType('resource').map((r) => r.name));
+        return [links.filter((name) => !loaded.includes(name)), loaded.filter((name) => !links.includes(name))];`),
+      [[], []],
+    );
     await page.tap('Size, water and equipment');
     await page.type('Seed', '77');
     let last = (await page.snapshot()).size;
@@ -1232,7 +1240,20 @@ const journeys = {
     await flat.shot('no-webgl');
     flat.expected = /WebGL context/;
 
-    const lost = await open({ size: '1100x700' });
+    // The graphics go once while the page still loads, and once more while it runs.
+    const lost = await open({
+      size: '1100x700',
+      before: `const get = HTMLCanvasElement.prototype.getContext;
+        HTMLCanvasElement.prototype.getContext = function (...of) {
+          const context = get.apply(this, of);
+          if (/webgl/.test(of[0]) && !globalThis.gone) {
+            globalThis.gone = context.getExtension('WEBGL_lose_context');
+            setTimeout(() => gone.loseContext());
+          }
+          return context; };`,
+    });
+    await lost.until("/stopped/.test($('#flat').textContent) && !$('#flat').hidden", 'the message about the early loss');
+    await lost.tap('Draw the tank again');
     await lost.drawn();
     await lost.tap('Start');
     await lost.tap('Pause');
@@ -1248,7 +1269,7 @@ const journeys = {
       "/on purpose/.test($('#problem').textContent) && !$('#problem').hidden",
       'an error to show',
     );
-    lost.expected = /Context Lost|on purpose/i;
+    lost.expected = /Context Lost|on purpose|graphics stopped/i;
 
     const waiting = await late;
     assert.match(

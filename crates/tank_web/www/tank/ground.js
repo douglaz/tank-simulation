@@ -38,7 +38,8 @@ export class Ground {
       for (let i = 0; i < X; i++) {
         const at = (a, b) => soil[clamp(i + a, 0, X - 1) + X * clamp(k + b, 0, Z - 1)];
         const steep = 1 / sqrt(1 + ((at(1, 0) - at(-1, 0)) / (2 * h)) ** 2 + ((at(0, 1) - at(0, -1)) / (2 * h)) ** 2);
-        for (let j = 0; j < Y; j++) this.away[i + X * (j + Y * k)] = (j * h - at(0, 0)) * steep;
+        const bed = at(0, 0);
+        for (let j = 0; j < Y; j++) this.away[i + X * (j + Y * k)] = (j * h - bed) * steep;
       }
   }
 
@@ -100,7 +101,8 @@ export class Ground {
       if (start > last) continue;
       for (let k = start; k <= last; k++)
         for (let j = first; j <= top; j++) {
-          const [y, z] = [ny0 + j * h, nz0 + k * h];
+          const y = ny0 + j * h;
+          const z = nz0 + k * h;
           const u = ((by - y) * (cz - z) - (bz - z) * (cy - y)) / area;
           const v = ((cy - y) * (az - z) - (cz - z) * (ay - y)) / area;
           if (!(min(u, v, 1 - u - v) >= 0)) continue;

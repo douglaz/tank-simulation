@@ -24,23 +24,34 @@ export function rng(seed) {
 }
 
 // --- noise -------------------------------------------------------------
-export const hash3 = (x, y, z) => {
-  let h = Math.imul(x, 374761393) ^ Math.imul(y, 668265263) ^ Math.imul(z, 2147483647 ^ 0x5bd1e995);
+// Most of the time before the first picture goes into these, so they are written out in plain numbers.
+const [HASH_X, HASH_Y, HASH_Z] = [374761393, 668265263, 2147483647 ^ 0x5bd1e995];
+const scatter = (h) => {
   h = Math.imul(h ^ (h >>> 13), 1274126177);
   return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
 };
+export const hash3 = (x, y, z) => scatter(Math.imul(x, HASH_X) ^ Math.imul(y, HASH_Y) ^ Math.imul(z, HASH_Z));
 export function noise(x, y, z = 0) {
-  const X = floor(x),
-    Y = floor(y),
-    Z = floor(z);
-  let u = x - X,
-    v = y - Y,
-    w = z - Z;
+  const X = floor(x);
+  const Y = floor(y);
+  const Z = floor(z);
+  let u = x - X;
+  let v = y - Y;
+  let w = z - Z;
   u = u * u * (3 - 2 * u);
   v = v * v * (3 - 2 * v);
   w = w * w * (3 - 2 * w);
-  const l = (i, j) => mix(hash3(X, Y + i, Z + j), hash3(X + 1, Y + i, Z + j), u);
-  return mix(mix(l(0, 0), l(1, 0), v), mix(l(0, 1), l(1, 1), v), w) * 2 - 1;
+  const x0 = Math.imul(X, HASH_X);
+  const x1 = (x0 + HASH_X) | 0;
+  const y0 = Math.imul(Y, HASH_Y);
+  const y1 = (y0 + HASH_Y) | 0;
+  const z0 = Math.imul(Z, HASH_Z);
+  const z1 = (z0 + HASH_Z) | 0;
+  const a = mix(scatter(x0 ^ y0 ^ z0), scatter(x1 ^ y0 ^ z0), u);
+  const b = mix(scatter(x0 ^ y1 ^ z0), scatter(x1 ^ y1 ^ z0), u);
+  const c = mix(scatter(x0 ^ y0 ^ z1), scatter(x1 ^ y0 ^ z1), u);
+  const d = mix(scatter(x0 ^ y1 ^ z1), scatter(x1 ^ y1 ^ z1), u);
+  return mix(mix(a, b, v), mix(c, d, v), w) * 2 - 1;
 }
 export const fbm = (x, y, z, o = 4) => {
   let a = 0.5,
@@ -254,15 +265,10 @@ export function normalTex(size, h, strength, repeat) {
   for (let y = 0; y < size; y++)
     for (let x = 0; x < size; x++) {
       // Blend across the seam so the texture tiles.
-      const u = x / size,
-        v = y / size,
-        a = h(u, v),
-        b = h(u - 1, v),
-        c = h(u, v - 1),
-        d = h(u - 1, v - 1);
-      const s = smooth(0.8, 1, u),
-        t = smooth(0.8, 1, v);
-      g[y * size + x] = mix(mix(a, b, s), mix(c, d, s), t);
+      const [u, v] = [x / size, y / size];
+      const [s, t] = [smooth(0.8, 1, u), smooth(0.8, 1, v)];
+      const across = (v) => (s ? mix(h(u, v), h(u - 1, v), s) : h(u, v));
+      g[y * size + x] = t ? mix(across(v), across(v - 1), t) : across(v);
     }
   const at = (x, y) => g[((y + size) % size) * size + ((x + size) % size)];
   return canvasTex(
