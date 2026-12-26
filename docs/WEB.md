@@ -512,7 +512,7 @@ host.
 
 - `index.html` names every module in a `modulepreload` link, so that none waits
   for the module that asks for it. A new module needs its link; the `phone`
-  journey compares the links with what loads.
+  journey compares the links with the imports in the files.
 - The engine is the largest file and is asked for once the modules of the page
   are there. `build.sh` compiles it with the `web` profile of `Cargo.toml`, for
   size. A year of a tank takes a third longer than with `release`, some 20 ms on a

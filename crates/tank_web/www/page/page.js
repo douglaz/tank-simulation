@@ -280,12 +280,13 @@ export function start(Bridge, seed, quality, drawing, report) {
   function choosePart(index) {
     part = index;
     again = false;
-    const rubbing = part === RUB && !$('parts').hidden;
+    const on = !$('parts').hidden;
+    const rubbing = on && part === RUB;
     const held = $('dock').contains(document.activeElement);
-    document.body.classList.toggle('glass', !$('parts').hidden);
+    document.body.classList.toggle('glass', on);
     document.body.classList.toggle('rubbing', rubbing);
     reveal($('rub'), rubbing);
-    reveal($('panes'), !rubbing && !$('parts').hidden);
+    reveal($('panes'), on && !rubbing);
     write($('rub').firstElementChild, rubbing ? RUBBING : '');
     if (held && rubbing) $('rub').lastElementChild.focus();
     refresh();
@@ -296,14 +297,13 @@ export function start(Bridge, seed, quality, drawing, report) {
   let again = false;
   function rubGlass(from, to) {
     const cells = tank?.rub(from, to);
-    // The picture is ahead of the last scene, which stands if the engine refuses the stroke.
-    drawnKey = '';
     wake();
     if (!cells) return;
     bridge.run(JSON.stringify({ do: 'rub', side, pane: 0, cells, again }));
     again = true;
-    // The picture is ahead. The words and the shrimp follow with the next readable refresh.
-    textDue = true;
+    // The picture is ahead. The words and the shrimp follow with the next readable refresh, and so does the glass as it
+    // was if the engine refused the stroke.
+    [drawnKey, textDue] = ['', true];
   }
 
   // The panes take the place of the care buttons, so that they cover no more of the tank.
@@ -693,11 +693,14 @@ export function start(Bridge, seed, quality, drawing, report) {
 
   // `again` keeps the button that asks for another try.
   async function raise(again = false) {
-    const { TankView, first, error } = await drawing;
+    const built = await drawing;
+    const { TankView, error } = built;
     try {
       if (!TankView || (!again && error)) throw error;
       const canvas = $('tank');
-      const fresh = again ? new TankView(canvas, { quality }) : first;
+      // The view built ahead serves once. Kept, it would hold its world after another is drawn.
+      const fresh = built.first ?? new TankView(canvas, { quality });
+      built.first = null;
       if (fresh.renderer.getContext().isContextLost()) throw Error('The graphics stopped before the first picture.');
       canvas.addEventListener('webglcontextlost', (event) => {
         event.preventDefault();

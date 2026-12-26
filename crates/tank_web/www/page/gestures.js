@@ -45,7 +45,8 @@ export function gestures(canvas, { tank, tap, moved, rub }) {
       stroke = point(event);
       return;
     }
-    if (down.size === 1) return drag(dx, dy);
+    // The finger that stays after a pinch does not turn the view while rubbing is on.
+    if (down.size === 1) return rub() ? undefined : drag(dx, dy);
     stroke = null;
     pinched = true;
     const [a, b] = [...down.values()];

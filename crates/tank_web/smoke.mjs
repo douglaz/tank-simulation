@@ -5,7 +5,7 @@ import { spawn } from 'node:child_process';
 import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { availableParallelism, tmpdir } from 'node:os';
-import { extname, join, resolve, sep } from 'node:path';
+import { extname, join, relative, resolve, sep } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 
 const words = process.argv.slice(2);
@@ -305,13 +305,17 @@ const journeys = {
     const page = await open({ size: '412x915' });
     await page.drawn();
     assert.equal(await page.get('T.tank.worlds'), 1, 'the world built ahead is not that of the first tank');
-    // The page names every module, so that nothing waits for a chain of them, and no other.
-    assert.deepEqual(
-      await page.run(`const scripts = (list) => [...new Set(list)].filter((name) => name.endsWith('.js') && !name.endsWith('/start.js')).sort();
-        const links = scripts([...document.querySelectorAll('head link[rel=modulepreload]')].map((e) => e.href)), loaded = scripts(performance.getEntriesByType('resource').map((r) => r.name));
-        return [links.filter((name) => !loaded.includes(name)), loaded.filter((name) => !links.includes(name))];`),
-      [[], []],
-    );
+    // The page names every module, so that nothing waits for a chain of them, and no other. What a link names always
+    // loads, so the imports in the files tell which ones are used.
+    const links = await page.get("$$('head link[rel=modulepreload]').map((e) => e.getAttribute('href')).sort()");
+    const { imports } = JSON.parse(await page.get("$('script[type=importmap]').textContent"));
+    const used = new Set(['page/start.js']);
+    for (const name of used)
+      for (const [, , to] of (await readFile(join(root, name), 'utf8')).matchAll(/\b(?:from|import)\s*\(?\s*(['"])([^'"\s]+\.js|three)\1/g)) {
+        const mapped = Object.entries(imports).find(([from]) => (from.endsWith('/') ? to.startsWith(from) : to === from));
+        used.add(relative(root, mapped ? join(root, mapped[1], to.slice(mapped[0].length)) : resolve(root, name, '..', to)));
+      }
+    assert.deepEqual(links, [...used].slice(1).sort());
     await page.tap('Size, water and equipment');
     await page.type('Seed', '77');
     let last = (await page.snapshot()).size;
@@ -947,6 +951,13 @@ const journeys = {
       await page.until('T.view.scene.patches[0].find((p) => p.algae === 0).cells.filter(Boolean).length > 3', 'the second stroke');
       assert.deepEqual([await page.get('T.view.queued.length'), await yaw()], [1, view]);
       if (size !== '360x740') await page.shot(`rub-${size}`);
+      // A finger that stays after two of them zoomed neither wipes nor turns the view.
+      await page.run(`const canvas = $('#tank'), { setPointerCapture } = canvas;
+        canvas.setPointerCapture = () => {};
+        const go = (type, pointerId, x) => canvas.dispatchEvent(new PointerEvent('pointer' + type, { pointerId, clientX: x, clientY: ${middle.y} }));
+        go('down', 8, 100); go('down', 9, 200); go('move', 9, 220); go('move', 9, 200); go('up', 9, 200); go('move', 8, 160); go('up', 8, 160);
+        canvas.setPointerCapture = setPointerCapture;`);
+      assert.deepEqual([await page.get('T.view.queued.length'), await yaw()], [1, view], 'after a pinch');
       await page.tap('Undo', '#rub');
       await page.until('T.tank.panes.now.every((x) => x === 1)', 'the glass to be as before the rubbing');
       assert.deepEqual([await page.get('T.view.queued'), await page.get('T.view.scene.patches[0]')], [[], []]);
@@ -1121,6 +1132,15 @@ const journeys = {
     await page.tap('B', '#pair');
     assert.equal(await page.get("$('#say span').textContent"), '<sample>');
     assert.equal(await page.get("!!document.querySelector('#say sample')"), false);
+    // A stroke on the side that has stopped clears the glass in the picture, and the engine's refusal brings it back.
+    await page.run("$('#shut').click()");
+    await page.tap('Clean glass');
+    await page.tap('Rub', '#parts');
+    await page.run(`const { panes } = T.tank, { wipe } = panes;
+      panes.wipe = (cells) => { const fresh = wipe.call(panes, cells); window.cleared = Math.min(...panes.now); return fresh; };`);
+    const [wide, high] = await page.get('[innerWidth, innerHeight]');
+    await page.drag([wide * 0.4, high * 0.4], [wide * 0.6, high * 0.4]);
+    await page.until('window.cleared === 0 && T.tank.panes.now.every((x) => x === 1)', 'the refused stroke to go');
   },
 
   // With reduced motion the picture changes only when the tank does.
