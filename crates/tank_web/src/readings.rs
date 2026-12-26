@@ -857,44 +857,24 @@ mod tests {
     }
 
     #[test]
-    fn the_advice_to_clean_the_glass_goes_by_the_front_pane_stays_overnight_and_ends_with_a_wipe() {
-        // Its front pane goes over three tenths by day and back under them at midnight around day 55.
-        let mut setup = crate::setup::Setup::new("42".into()).unwrap();
-        setup.choose_scenario("warm_room").unwrap();
-        let mut tank = setup.start().unwrap();
-        let (mut crossed, mut turned) = (0, 0);
-        let mut was = [false; 2];
-        let source_profile_id = tank.opening_source().to_owned();
-        while tank.hour() < 56 * 24 {
-            if tank.hour() % (7 * 24) == 6 * 24 + 10 {
-                let source_profile_id = source_profile_id.clone();
-                tank.queue(PlayerAction::WaterChangePercent {
-                    percent: 25.0,
-                    source_profile_id,
-                })
-                .unwrap();
-            }
-            if tank.hour() % 24 == 10 {
-                tank.queue(PlayerAction::Feed { grams: 0.02 }).unwrap();
-            }
-            tank.step_hour().unwrap();
-            let scene = Scene::new(&tank);
-            let now = [
-                scene.algae[0] >= HIDING,
-                headline(&tank, &scene)[1].contains("Clean it"),
-            ];
-            crossed += u32::from(now[0] != was[0]);
-            turned += u32::from(now[1] != was[1]);
-            was = now;
-        }
-        assert!(crossed > 2 && turned == 1, "{crossed} {turned}");
-        let wipe = PlayerAction::CleanGlass {
-            pane: tank_core::GlassPane::Front,
-            fraction: 1.0,
+    fn a_front_pane_that_hides_the_shrimp_asks_for_the_glass_button_until_it_is_wiped() {
+        let mut tank = tank("medium_planted");
+        let told = |tank: &Tank, algae| {
+            let mut scene = Scene::new(tank);
+            scene.algae = algae;
+            headline(tank, &scene)[1].contains("Clean it with the Glass button.")
         };
-        let mut wiped = Scene::with_care(&tank, &[wipe], 0.0);
-        wiped.algae[1..].fill(1.0);
-        assert!(!headline(&tank, &wiped)[1].contains("Clean it"));
+        assert!(told(&tank, [0.31, 0.0, 0.0, 0.0, 0.0]));
+        assert!(!told(&tank, [0.29, 1.0, 1.0, 1.0, 1.0]));
+        // Over the mark within the last day, it asks on when the grazing of midnight takes a little.
+        let mut save: Value = serde_json::from_str(&tank.save().unwrap()).unwrap();
+        let algae = &mut save["state"]["algae"];
+        algae["periphyton_biomass_g"] = 1.0.into();
+        algae["periphyton_by_habitat"]["FrontGlass"] = 1.0.into();
+        tank = Tank::load(&save.to_string()).unwrap();
+        tank.step_hour().unwrap();
+        assert!(told(&tank, [0.27, 0.0, 0.0, 0.0, 0.0]));
+        assert!(!told(&tank, [0.0; 5]));
     }
 
     #[test]
