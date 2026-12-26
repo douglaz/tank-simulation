@@ -807,8 +807,6 @@ fn attached_algae_go_on_with_bicarbonate_where_co2_is_gone() {
         attached > 1.5 && (0.5..=1.0 + 1e-9).contains(&drifting),
         "{attached} {drifting}"
     );
-    // Past the end of the taper neither does.
-    assert_eq!([taken(true, 2.6), taken(false, 2.6)], [0.0; 2]);
 }
 
 #[test]

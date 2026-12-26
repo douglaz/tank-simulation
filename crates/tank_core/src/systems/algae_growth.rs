@@ -58,8 +58,8 @@ const ATTACHED_BICARBONATE_EFFICIENCY: f64 = 0.25;
 ///   exposure and carrying capacity while nutrient access remains bulk-water.
 /// - P cycling is not fully closed; the model over-indexes on N limitation.
 ///   This is acceptable until the P cycle is closed in a later phase.
-/// - The engine apportions growth to lit hours. Algae take what CO₂ the plants
-///   leave in the hour. Attached ones also use bicarbonate and slow down as
+/// - The engine apportions growth to lit hours. Algae share the hour's carbon
+///   with the plants. Attached ones also use bicarbonate and slow down as
 ///   carbon runs short, both in the way of stem plants.
 pub fn step_daily_algae(state: &mut TankState) {
     let mut carbon = tracked_carbon_pools_mg_c(state);

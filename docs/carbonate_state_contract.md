@@ -212,13 +212,13 @@ r = 12 × (h² + K1·h + K1·K2) / (K1·h + 2·K1·K2)      mg C per meq, h = 10
 headroom = DIC − r × alkalinity
 ```
 
-All plants and algae of an hour together take no more than this headroom, molecular CO₂ included. Each first
+The growth of all plants and algae of an hour together takes no more than this headroom, molecular CO₂ included. Each first
 names what it would take if it had the hour for itself, and what is left is shared in that proportion. The
 nitrogen that comes with the carbon moves the end too: a growth that takes `c` mg C and adds `a` meq uses
 `c + r × a` of the headroom. Growth scales both, so the end is met in one step, without iteration. Other terms of
-the hour, such as gas exchange or nitrification, may still move pH either way.
+the hour, such as gas exchange, nitrification or the fixed rate of photosynthesis in light, may still move pH either way.
 
-A tank already above pH 8.75 has no headroom, and its plants and algae take no carbon until air brings CO₂ back.
+A tank already above pH 8.75 has no headroom, and its plants and algae do not grow until air brings CO₂ back.
 
 For water-column nitrogen transfers, net ammonium assimilation debits one
 equivalent per mole and nitrite or nitrate assimilation credits one.

@@ -48,8 +48,11 @@ of [M9](REALISM_M9.md) and did not change.
 
 Now the producers of an hour together take at most the carbon whose loss brings the water to 8.75. This has a
 [closed form](carbonate_state_contract.md#where-uptake-ends), since at a given pH each milliequivalent of alkalinity holds a fixed amount of
-carbon. The nitrogen taken along counts too, as nitrate raises alkalinity and ammonium lowers it. Gas
-exchange and the bacteria may still move pH past that point, by a little.
+carbon. The nitrogen taken along counts too, as nitrate raises alkalinity and ammonium lowers it.
+
+Other terms may still move pH past that point, by a little: gas exchange, the bacteria, and the [basic photosynthesis](MASS_FLOW.md#7-plant-uptake-gas-exchange-and-oxygen)
+that plants and algae do in the light whether they grow or not. All starting tanks stay below 8.75 as they come. In 240 days in each of four source waters,
+also with 14 hours of full light and no air pump, the highest was 8.76, in the hard one.
 
 **It costs little time.** A year takes 1.6 to 3.0% more instructions than before M26, 1.1 to 1.5% of them for the breathing.
 
@@ -72,7 +75,7 @@ Each figure is the mean of 16 seeds, before and after this term and the order, w
 
 **What an hour still leaves out.** We ran the old equations in 60 steps an hour as a reference. The highest pH is then 8.75, as with the
 bound. But plants take 15200 mg C a year in Medium Planted and algae 5200, against 18700 and 3100 with the bound.
-Within an hour the free CO₂ runs down and slows both, plants first, and the model sees that only at
+Within an hour the carbon that they can reach runs down and slows both, plants first, and the model sees that only at
 the next hour. Following it would take many times the work or an implicit solution. A solution of that kind was tried. It came close to the
 reference, but stems then fell below the mass they start with, which [M16](REALISM_M16.md) rules out, so plant growth would need a new
 balance first (tanksim-81gp).
@@ -80,7 +83,7 @@ balance first (tanksim-81gp).
 ## Order
 
 Plants still run first in an hour. Each producer now first says what it would take if it were alone, and the
-carbon up to the end is shared in that proportion. So it does not matter who runs first. When the end is reached, plants and algae take
+carbon up to the end is shared in that proportion. So it does not matter who runs first. When the end is reached and nitrogen and phosphorus last, plants and algae take
 the same amounts in either order, to within a thousandth.
 
 How fast attached algae grow also follows the carbon that plants and drifting algae have left, not what

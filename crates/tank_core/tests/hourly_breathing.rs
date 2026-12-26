@@ -1,6 +1,8 @@
 //! Consumers eat at midnight and breathe the meal out over the day. The debug engine also checks in every
 //! hour of these tests that N, C, P and O₂ close.
-use tank_core::{Engine, OrganicMass, PlayerAction, SaveFile, SimError, SimSeed, SimulationEngine};
+use tank_core::{
+    Engine, OrganicMass, PlayerAction, SaveFile, SimError, SimSeed, SimulationEngine, TankState,
+};
 
 /// Medium Planted a few hours after its shrimp and microfauna ate.
 fn after_a_meal(hours: u32) -> Engine {
@@ -50,7 +52,7 @@ fn a_meal_is_breathed_out_in_equal_parts_until_the_next_one() {
     }
 }
 
-/// Shrimp that leave or die take their part of the meal along, and those that come bring none.
+/// Shrimp that leave take their part of the meal along, and those that come bring none.
 #[test]
 fn the_meal_goes_with_the_shrimp_that_leave() -> Result<(), SimError> {
     let mut engine = after_a_meal(6);
@@ -69,18 +71,40 @@ fn the_meal_goes_with_the_shrimp_that_leave() -> Result<(), SimError> {
     let with_guests = engine.full_state().animal.digesting.c_mg;
     assert!((with_guests / left - 16.0 / 17.0).abs() < 1e-12);
 
-    // In lethal water some die each night, until nobody is left to digest anything.
-    let mut state = engine.full_state().clone();
-    state.water.temperature_c = 38.0;
-    state.environment.ambient_temp_c = 38.0;
-    let mut dying = Engine::from_parts(state, vec![]);
-    dying.step_hours(24 * 40)?;
-    assert_eq!(dying.full_state().animal.total_count(), 0);
-    assert_eq!(dying.full_state().animal.digesting, OrganicMass::default());
-
     engine.apply_action(PlayerAction::RemoveShrimp { count: 35 })?;
     engine.step_hours(1)?;
     assert_eq!(engine.full_state().animal.digesting, OrganicMass::default());
+    Ok(())
+}
+
+/// The night after a hot day takes some of each stage, against the same tank in which nobody dies.
+#[test]
+fn the_dead_take_their_part_of_the_meal() -> Result<(), SimError> {
+    let mut state = after_a_meal(0).full_state().clone();
+    (state.animal.sub_adult.count, state.animal.juvenile.count) = (10, 40);
+    (state.water.temperature_c, state.environment.ambient_temp_c) = (36.0, 36.0);
+    let night = |deadly: f64| -> Result<_, SimError> {
+        let mut state = state.clone();
+        state.process_params.shrimp_base_mortality_per_day *= deadly;
+        state.process_params.shrimp_stress_mortality_scale *= deadly;
+        let mut engine = Engine::from_parts(state, vec![]);
+        engine.step_hours(24)?;
+        Ok(engine.full_state().clone())
+    };
+    let (all, some) = (night(0.0)?, night(5.0)?);
+    let count = |s: &TankState| [s.animal.adult.count, s.animal.juvenile.count];
+    let (before, after) = (count(&all), count(&some));
+    assert!(
+        (0..2).all(|stage| (1..before[stage]).contains(&after[stage])),
+        "{before:?} {after:?}"
+    );
+    let [whole, left] = [&all, &some].map(|s| {
+        (
+            s.animal.digesting.c_mg,
+            s.animal.feeding_units(&s.shrimp_params),
+        )
+    });
+    assert!((left.0 / whole.0 - left.1 / whole.1).abs() < 1e-12);
     Ok(())
 }
 
@@ -120,6 +144,15 @@ fn an_older_save_has_nothing_left_to_digest_and_a_false_meal_is_refused() -> Res
             assert!(error.contains(&format!("{eater}.digesting")), "{error}");
         }
     }
+    // A meal in a file without shrimp becomes detritus in the first hour.
+    let mut nobody = json;
+    for count in ["/adult/count", "/berried_females_count"] {
+        *nobody["state"]["animal"].pointer_mut(count).unwrap() = 0.into();
+    }
+    let mut engine = SaveFile::load_engine_value(nobody)?;
+    engine.step_hours(1)?;
+    assert_eq!(engine.full_state().animal.digesting, OrganicMass::default());
+
     let mut engine = SaveFile::load_engine_value(old)?;
     engine.step_hours(13)?;
     assert_eq!(engine.full_state().animal.digesting, OrganicMass::default());
