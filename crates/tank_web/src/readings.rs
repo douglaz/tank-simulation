@@ -584,14 +584,13 @@ fn outside(tank: &Tank, scene: &Scene) -> (Vec<&'static str>, Option<[&'static s
 
 /// Share of what the front pane can hold from which its algae are worth a word: about half of the
 /// grown red cherry shrimp still stand out on a wide screen, and four in ten on a phone.
-const HIDING: f32 = 0.3;
+pub(crate) const HIDING: f32 = 0.3;
 /// More than algae lose at midnight, when a day's grazing counts. By the next noon they are back.
 const OVERNIGHT: f32 = 0.05;
 
 fn hidden(tank: &Tank, front: f32) -> bool {
     let wiped = front < green(tank.state(), HabitatKind::FrontGlass);
-    let lately = || tank.last_day().iter().any(|hour| hour.front >= HIDING);
-    front >= HIDING || !wiped && front >= HIDING - OVERNIGHT && lately()
+    front >= HIDING || !wiped && front >= HIDING - OVERNIGHT && tank.hid_lately()
 }
 
 /// The state of the tank in a few words, then what stands out.
@@ -892,12 +891,23 @@ mod tests {
         wiped.queue(wipe(GlassPane::Front)).unwrap();
         wiped.step_hour().unwrap();
         assert!(!told(&wiped, &[]));
-        // When the grazing of midnight does that, it asks on.
-        let under = (0..240).any(|_| {
+        // When the grazing of midnight does that, it asks on, also in a tank that was just loaded.
+        while tank.hour() % 24 != 23 {
             tank.step_hour().unwrap();
-            green(tank.state(), HabitatKind::FrontGlass) < HIDING
-        });
-        assert!(under && told(&tank, &[]));
+        }
+        let mut loaded = with_front(&tank, 0.301);
+        for tank in [&mut tank, &mut loaded] {
+            let under = (0..240).any(|_| {
+                tank.step_hour().unwrap();
+                green(tank.state(), HabitatKind::FrontGlass) < HIDING
+            });
+            assert!(under && told(tank, &[]));
+        }
+        assert_eq!(
+            loaded.last_day().len(),
+            1,
+            "no hours made up before the load"
+        );
     }
 
     #[test]

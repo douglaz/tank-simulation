@@ -10,6 +10,7 @@ use tank_scenarios::{seeded_state_with_full_overrides, StartupOverrides};
 use crate::{
     history::{History, Reading},
     quick::{preferred_source, Equipment, QuickAction, QuickResult},
+    readings::HIDING,
     scene::{green, DEATH_CUE_HOURS},
 };
 
@@ -59,12 +60,11 @@ struct Toggles {
     queued: Vec<(QuickAction, Range<usize>)>,
 }
 
-/// The water at the end of an hour, how green the front pane was, and whether the lamp was on during any of it.
+/// The water at the end of an hour, and whether the lamp was on during any of it.
 #[derive(Clone, Copy)]
 pub(crate) struct PastHour {
     pub ph: f64,
     pub kh_d: f64,
-    pub front: f32,
     pub lit: bool,
 }
 
@@ -74,6 +74,8 @@ pub struct Tank {
     history: History,
     /// The last 24 hours that ran here at most, oldest first.
     last_day: VecDeque<PastHour>,
+    /// The last hour at whose end algae on the front pane hid the tank, unless someone wiped it since.
+    hid_at: Option<u64>,
     remaining: u32,
     deaths: Vec<Deaths>,
     care_cues: CareCues,
@@ -104,6 +106,7 @@ impl Tank {
         Ok(Self {
             setup_water: tank.setup_water,
             last_day: tank.last_day,
+            hid_at: tank.hid_at,
             ..Self::new(tank.engine)
         })
     }
@@ -116,6 +119,7 @@ impl Tank {
         fork.equipment = self.equipment;
         fork.toggles = self.toggles.clone();
         fork.last_day.clone_from(&self.last_day);
+        fork.hid_at = self.hid_at;
         fork.setup_water.clone_from(&self.setup_water);
         fork
     }
@@ -126,7 +130,9 @@ impl Tank {
         let care_cues = CareCues::from_events(&engine.full_state().event_log, reading.hour);
         let history = History::new(reading);
         let equipment = Equipment::new(engine.full_state());
+        let hides = green(engine.full_state(), HabitatKind::FrontGlass) >= HIDING;
         Self {
+            hid_at: hides.then_some(reading.hour),
             engine,
             view,
             history,
@@ -312,6 +318,11 @@ impl Tank {
         &self.last_day
     }
 
+    /// Whether algae on the front pane hid the tank within the last day.
+    pub(crate) fn hid_lately(&self) -> bool {
+        self.hid_at.is_some_and(|at| self.hour() - at < 24)
+    }
+
     pub fn history(&self) -> &History {
         &self.history
     }
@@ -448,15 +459,15 @@ impl Tank {
         if self.last_day.len() == 24 {
             self.last_day.pop_front();
         }
-        if wiped {
-            // What was on the pane before says nothing of it now.
-            self.last_day.iter_mut().for_each(|hour| hour.front = 0.0);
+        if green(self.state(), HabitatKind::FrontGlass) >= HIDING {
+            self.hid_at = Some(reading.hour);
+        } else if wiped {
+            self.hid_at = None;
         }
         let light = &self.state().hardware.light;
         let past = PastHour {
             ph: self.state().water.ph,
             kh_d: self.state().concentrations().kh_d(),
-            front: green(self.state(), HabitatKind::FrontGlass),
             lit: light.enabled
                 && light.intensity_index > 0.0
                 && hourly_light_fraction(((hour - 1) % 24) as u8, light.photoperiod_hours) > 0.0,
