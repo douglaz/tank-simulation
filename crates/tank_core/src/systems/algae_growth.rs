@@ -11,7 +11,8 @@ use crate::{
 /// Carbon, as CO₂, at which attached algae grow at half their full rate, mg C/L (17 µM).
 ///
 /// A choice between two kinds that make up such growth: 2 to 12.7 µM for small algae of acid lakes
-/// (Diaz and Maberly 2009) and 25 to 40 µM for *Cladophora* in a stream (Raven and Beardall 1981).
+/// (Diaz and Maberly 2009) and 25 to 40 µM for *Cladophora* and two other plants of a stream (Raven et
+/// al. 1982, for photosynthesis).
 const ATTACHED_HALF_SATURATION_C_MG_C_PER_L: f64 = 0.2;
 /// What bicarbonate is worth to attached algae beside CO₂. *Cladophora* can use it. That it is worth
 /// as much as to stem plants (`plant_bicarbonate_efficiency_fast_stem`) is a choice.

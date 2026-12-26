@@ -7,14 +7,14 @@ use crate::types::{
 const ROUTING_MASS_ASSERT_TOLERANCE_G: f64 = 1e-12;
 /// Periphyton within reach at which shrimp feed at half their full rate, g of biomass per m².
 ///
-/// The snail *Potamopyrgus antipodarum* reaches half its rate at 0.98 g AFDM/m² (Broekhuizen et
+/// The snail *Potamopyrgus antipodarum* assimilates at half its full rate at 0.98 g AFDM/m² (Broekhuizen et
 /// al. 2002, <https://doi.org/10.1023/A:1021011225513>). Half of ash-free matter taken as carbon,
 /// that is 0.49 g C/m², which 2.2 g of the modeled biomass hold.
 const GRAZING_HALF_SATURATION_G_PER_M2: f64 = 2.2;
 /// Periphyton that lies too close to the surface to be scraped off, g of biomass per m².
 ///
-/// River biofilm held 0.18 g AFDM/m² after five and a half weeks under the snail *Bithynia*, and
-/// 2.6 g without it (Paule et al. 2009, Annales de Limnologie 45(1)). As above that is 0.4 g.
+/// Snails (*Bithynia*) took river biofilm from 1.4 to 0.18 g AFDM/m² within two and a half weeks
+/// (Paule et al. 2009, <https://doi.org/10.1051/limn/09007>). As above that is 0.4 g.
 const GRAZING_RESIDUE_G_PER_M2: f64 = 0.4;
 const DEATH_DETRITUS_FRACTION_TOLERANCE: f64 = 1e-9;
 const DETERMINISTIC_CARRY_LIMIT: f64 = 1.0;

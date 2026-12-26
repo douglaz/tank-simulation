@@ -9,7 +9,7 @@ own, and none was tuned to a look.
 |---|---|---|---|
 | [Grazing](#grazing) | Half of all attached algae of the tank a day, wherever they grew | For each surface, by how thick its algae lie above what cannot be scraped off | Broekhuizen et al. 2002, Paule et al. 2009 |
 | [Growth](#growth) of attached algae | At most 0.15 a day, by analogy | At most 0.35 a day | Schmidt et al. 2019 |
-| [Carbon](#carbon) of attached algae | Free CO₂, at full rate to the last of it | Free CO₂ and bicarbonate, slower as they run short | Raven and Beardall 1981, Diaz and Maberly 2009 |
+| [Carbon](#carbon) of attached algae | Free CO₂, at full rate to the last of it | Free CO₂ and bicarbonate, slower as they run short | Raven et al. 1982, Diaz and Maberly 2009 |
 | [Biofilm](#biofilm) | New growth stays where it grew | New growth settles on every surface | Casartelli et al. 2016 |
 
 ## What a keeper sees change
@@ -23,7 +23,8 @@ own, and none was tuned to a look.
 - **Plants grow less** where the algae share their carbon and light: 14.6 g instead of 17 in Medium
   Planted after a year, 4.6 instead of 7 in the Warm Room. Under routine care they still grow.
 - **A wiped pane films over within weeks**, and algae follow after three months or more.
-- **The line at the tank** names the Glass button once algae cover three tenths of the front pane.
+- **The line at the tank** names the Glass button once algae cover three tenths of the front pane,
+  and does so on through the night, when the day's grazing takes a little back.
 
 ## The algae on the front pane
 
@@ -92,11 +93,11 @@ surface is reached. An empty surface cost them nothing, so the last algae went a
 
 - Each surface gets the share of their time that it has of the food within reach.
 - The yield there saturates with how thick the food lies, F / (F + 2.2 g/m²). The snail
-  *Potamopyrgus antipodarum* reaches half its rate at 0.98 g of ash-free matter per m² (Broekhuizen et al. 2002,
+  *Potamopyrgus antipodarum* assimilates at half its full rate at 0.98 g of ash-free matter per m² (Broekhuizen et al. 2002,
   [doi:10.1023/A:1021011225513](https://doi.org/10.1023/A:1021011225513)). With half of ash-free matter as
   carbon, a common rule and our choice, this is 0.49 g C/m², which 2.2 g of the modeled algae hold.
-- 0.4 g/m² lie too close to be scraped off. River biofilm held 0.18 g of ash-free matter per m² after five
-  and a half weeks under the snail *Bithynia*, 2.6 g without it (Paule et al. 2009, *Annales de Limnologie* 45(1)).
+- 0.4 g/m² lie too close to be scraped off. Snails (*Bithynia*) took river biofilm from 1.4 to 0.18 g of
+  ash-free matter per m² within two and a half weeks (Paule et al. 2009, [doi:10.1051/limn/09007](https://doi.org/10.1051/limn/09007)).
 - They still take at most half of what is within reach a day, as before.
 
 **No source found measures either figure for a dwarf shrimp.** Both come from snails that scrape the same kind
@@ -119,13 +120,13 @@ them stood still beside plenty of bicarbonate. Attached algae now use that too. 
 ([thesis, University of St Andrews](https://research-repository.st-andrews.ac.uk/handle/10023/14420)), added bicarbonate
 raised photosynthesis of algae on plants by more than 30%
 ([PMC187244](https://www.ncbi.nlm.nih.gov/pmc/articles/PMC187244/)), and the stream alga *Cladophora* can live on it
-([Raven and Beardall 1981](https://research.monash.edu/en/publications/inorganic-c-sources-for-lemanea-cladophora-and-ranunculus-in-a-fa/)).
+([Raven et al. 1982](https://research.monash.edu/en/publications/inorganic-c-sources-for-lemanea-cladophora-and-ranunculus-in-a-fa/)).
 How well is a choice: a quarter as well as free CO₂, with the taper from pH 8.30 to 8.75, both as
 [stem plants have](REALISM_M9.md).
 
 They also slow down as carbon runs short. At the full rate until none is left, with bicarbonate at hand, they took so
-much that stems in three starting tanks fell below the mass they had started with ([M16](REALISM_M16.md) promises they do not). *Cladophora* reaches half its rate at 25 to 40 µM
-CO₂ (Raven and Beardall), small algae of acid lakes at 2 to 12.7 µM
+much that stems in three starting tanks fell below the mass they had started with ([M16](REALISM_M16.md) promises they do not). *Cladophora* and two other stream plants
+reach half their rate of photosynthesis at 25 to 40 µM CO₂ (Raven et al.), small algae of acid lakes at 2 to 12.7 µM
 ([Diaz and Maberly 2009](https://agris.fao.org/search/ar/records/65df3c580f3e94b9e5d65fb6)). The model has one pool for both
 kinds and uses 0.2 mg C/L, 17 µM. That point between them is a choice.
 
@@ -147,7 +148,7 @@ No number is new. In a tank wiped on day 90, against the pane behind:
 | Algae after, Sulawesi Tank | 1% | 1% | 2% | 4% | 9% | 22% | 91% |
 | Algae after, Bee Tank | 1% | 1% | 2% | 2% | 3% | 3% | 5% |
 
-Ash-free matter on glass slides in fresh water peaked on day 42 at 23 °C and on day 98 at 18 °C (Casartelli et al.
+Ash-free matter on glass slides in fresh water peaked on day 42 of a rainy season and day 98 of a dry one (Casartelli et al.
 2016). The film reaches its end in that time. **The algae do not:** the slides carried both, and here algae need
 three months and more from the trace that a wipe leaves. In the Bee Tank the pane holds 15% of its neighbours' algae
 after half a year.
@@ -182,6 +183,10 @@ where food limits the colony.
 **The Bee Tank only looks worse.** Its 105 → 94 is the scatter of three seeds, which lie between 67 and 133 before
 and 74 and 111 after. With sixteen seeds it is 86 → 96, and 344 → 355 hatched.
 
+**Cardinals are now as many as bee shrimp:** 178.5 and 172.8 alive on day 180 on average over seeds 1 to 8 with
+routine care, 143.5 and 144.8 before. Our rule that the more delicate cardinals stay fewer no longer holds. It had
+held by one shrimp ([M19](REALISM_M19.md)) and has no published source. The test names the breach (tanksim-adgp).
+
 ## Water
 
 Peaks and lows are those since the checkpoint before. The others are read at the same hour of each day.
@@ -210,9 +215,17 @@ shrimp breathe. The lowest is 6.8. Total ammonia peaks at 0.08 mg N/L in the sto
 algae raise the pH as plants do: the highest within 30 days goes from 8.76 to 8.78 in Medium
 Planted and from 8.50 to 8.56 in the Sulawesi Tank, whose shrimp bear up to 8.5; it is above that for some 27
 hours of the month instead of one. The page now names algae
-beside plants for a high pH that comes back into range at night. A nano tank stocked on day 60 swings by up
-to 1.36 a day. The limit of 1.2 in routine care had no source; 1.5 is from
-[published pond cycles](experiments/nitrogen-startup-evaluation.md).
+beside plants for a high pH that comes back into range at night.
+
+**A nano tank stocked on day 60 swings by up to 1.37 pH a day,** from 7.51 to 8.88. The low is the hour of midnight,
+in which the model lets shrimp breathe out the CO₂ of a whole day (tanksim-08xn). What light does from 06:00 on stays
+under 1.2, the older limit of routine care, which the test still holds there. For the whole day it allows 1.5, from
+[published pond cycles](experiments/nitrogen-startup-evaluation.md). No source for a planted aquarium was found.
+
+**A nano tank without shrimp or care reaches pH 9.0,** the most the model allows, for 240 hours of its first year.
+Before, its highest was 8.71. The Sulawesi Tank left alone lies above 8.5 for 1744 hours instead of 759. Algae and
+plants take carbon by the pH at the start of an hour, and so go past the point at which they should stop
+(tanksim-pq8k).
 
 N, P and C close as tightly as before.
 
@@ -221,8 +234,16 @@ N, P and C close as tightly as before.
 Growing algae take ammonium that fed the nitrifiers. In the [cycling study](experiments/biofilter-cycling.md) nitrite
 peaks 2 to 4% lower and falls below 0.5 mg N/L less than a day later. The old reading, the first fall below 0.1,
 moved by up to a week: nitrite lies flat at 0.09 to 0.13 for a month, and a weekly water change decides when it
-dips under. It is now the first fall below 0.2 after the highest nitrite of the run. The window of 35 to 63 days
-is the same and holds in all 48 runs, with means of 41 to 49 days.
+dips under. It is now the first fall below 0.2 after the highest nitrite of the run.
+
+| First fall below 0.2, day | Earliest | Mean | Latest |
+|---|---:|---:|---:|
+| Before M24 | 40.4 | 43.9 | 47.8 |
+| Now | 40.8 | 44.9 | 48.9 |
+
+The old window of 35 to 63 days was made for the later fall below 0.1. With the new reading a cycle a week too
+slow still passed. It is now 35 to 55 days, a week beyond the latest run before M24. All 48 runs hold it. With
+nitrifiers that clear nitrite a week later or a week earlier, the study fails.
 
 The comparisons with measured aquaria, [start-up](experiments/nitrogen-startup.md) and
 [M5](experiments/empirical-comparison.md), did not move by a digit: those tanks run without algae on the glass.
@@ -249,16 +270,17 @@ this. Three tenths, from which the page advises to clean, is a choice: there
 54% of grown Red Cherry stand out at 1440×860 and 38% on a phone.
 
 Where shrimp stand follows the food. Before, only leaves had algae left. Now bed, stones, wood and glass hold as
-much per area, and fewer sit on leaves:
+much per area, and fewer sit on leaves. A leaf counts by its food like a stone: that it is
+narrow and offers few places [already tells](WEB.md#where-shrimp-graze). In the other tanks no broad leaves are drawn.
 
 | 60 drawn shrimp | Bed | Stones and wood | Glass | Leaves |
 |---|---:|---:|---:|---:|
-| Medium Planted, day 30 | 40 → 28% | 23 → 31% | 24 → 37% | 11 → 2% |
-| Medium Planted, day 90 | 36 → 43% | 23 → 26% | 24 → 27% | 14 → 2% |
-| Medium Planted, day 180 | 41 → 54% | 23 → 25% | 23 → 18% | 10 → 1% |
-| Bee Tank, day 30 | 41 → 37% | 15 → 25% | 20 → 33% | 20 → 2% |
-| Bee Tank, day 90 | 37 → 37% | 17 → 22% | 20 → 36% | 24 → 3% |
-| Bee Tank, day 180 | 36 → 36% | 17 → 26% | 19 → 33% | 25 → 3% |
+| Medium Planted, day 30 | 40 → 26% | 23 → 28% | 24 → 31% | 11 → 13% |
+| Medium Planted, day 90 | 36 → 41% | 23 → 22% | 24 → 24% | 14 → 10% |
+| Medium Planted, day 180 | 41 → 51% | 23 → 21% | 23 → 19% | 10 → 6% |
+| Bee Tank, day 30 | 41 → 26% | 15 → 22% | 20 → 33% | 20 → 16% |
+| Bee Tank, day 90 | 37 → 30% | 17 → 22% | 20 → 29% | 24 → 17% |
+| Bee Tank, day 180 | 36 → 27% | 17 → 22% | 19 → 29% | 25 → 20% |
 | Sulawesi Tank, day 90 | 56 → 56% | 25 → 28% | 17 → 14% | 0 → 0% |
 | Warm Room, day 90 | 54 → 46% | 20 → 23% | 23 → 29% | 0 → 0% |
 

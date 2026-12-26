@@ -161,7 +161,7 @@ fn shrimp_keep_the_glass_down_to_a_tenth_to_a_half_and_never_bare() {
 
 #[test]
 fn a_cleaned_pane_films_over_within_six_weeks() {
-    // Ash-free mass on glass slides peaked on day 42 at 23 °C (Casartelli et al. 2016).
+    // Ash-free mass on glass slides peaked on day 42 of a rainy season (Casartelli et al. 2016).
     let mut state = stocked(0.0);
     state.microbe.set_decomposer_total(1.0);
     let mut engine = Engine::from_parts(state, vec![]);
