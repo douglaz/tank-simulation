@@ -1,7 +1,7 @@
 use tank_core::systems::chemistry::compute_nh3_mg_n_per_l;
 use tank_core::{
     systems::shrimp::step_daily_shrimp, AgeGroup, EggCohort, Engine, EventCause, EventKind,
-    PlayerAction, ProcessParams, SimError, SimSeed, SimulationEngine, TankState,
+    OrganicMass, PlayerAction, ProcessParams, SimError, SimSeed, SimulationEngine, TankState,
     ADULT_SHRIMP_BIOMASS_G, JUVENILE_SHRIMP_BIOMASS_G, LIVE_BIOMASS_ORGANIC_FRACTION_G_PER_G,
     SUB_ADULT_SHRIMP_BIOMASS_G,
 };
@@ -109,6 +109,42 @@ fn spawning_creates_berried_females() -> Result<(), SimError> {
     Ok(())
 }
 
+/// The females' half of the store holds the eggs that they carry, and new ones only from what is left. Eggs that
+/// do not hatch were paid for and rot.
+#[test]
+fn females_lay_what_they_have_eaten_for_and_lost_eggs_rot() {
+    let mut state = shrimp_test_state(SimSeed(7_006));
+    state.process_params.shrimp_base_mortality_per_day = 0.0;
+    state.process_params.shrimp_stress_mortality_scale = 0.0;
+    state.shrimp_params.base_spawn_rate = 1.0;
+    state.shrimp_params.egg_duration_days = 5;
+    state.shrimp_params.hatch_success_base = 0.0;
+    state.animal.adult.count = 10;
+    state.animal.set_population_condition_index(1.0);
+    state.animal.reproductive_readiness_index = 1.0;
+    let clutch_g = 25.0 * state.shrimp_params.juvenile_mass_g;
+    let laid = |clutches: f64| {
+        let mut state = state.clone();
+        // Nothing of the meal is kept, so the store is all that there is.
+        state.process_params.shrimp_growth_fraction_of_assimilated = 0.0;
+        state.animal.adult.reserve = OrganicMass::shrimp(clutches * clutch_g, &state.shrimp_params);
+        step_daily_shrimp(&mut state);
+        step_daily_shrimp(&mut state);
+        state
+    };
+    assert_eq!(laid(1.9).animal.berried_females_count, 0);
+    assert_eq!(laid(4.1).animal.berried_females_count, 2);
+    assert_eq!(laid(20.0).animal.berried_females_count, 5);
+
+    let mut state = laid(4.1);
+    for _ in 0..4 {
+        step_daily_shrimp(&mut state);
+    }
+    assert_eq!(state.animal.total_count(), 10);
+    let left = OrganicMass::shrimp(2.1 * clutch_g, &state.shrimp_params);
+    assert_close(state.animal.adult.reserve.n_mg, left.n_mg, 1e-9);
+}
+
 #[test]
 fn spawning_uses_deterministic_fractional_progress() {
     let mut state = shrimp_test_state(SimSeed(7_005));
@@ -122,6 +158,7 @@ fn spawning_uses_deterministic_fractional_progress() {
     state.animal.molt_stress_index = 0.0;
     state.animal.reproductive_readiness_index = 1.0;
     state.stability_tracker.instability_index = 0.0;
+    state.animal.adult.reserve = OrganicMass::shrimp(0.1, &state.shrimp_params);
 
     let mut unfed = state.clone();
     unfed.algae.set_periphyton_total(0.0);

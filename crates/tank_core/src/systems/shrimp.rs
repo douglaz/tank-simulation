@@ -25,6 +25,8 @@ const DAYS_OF_HUNGER: f64 = 3.0;
 /// upkeep has its own chance to die.
 const DEADLY_CONDITION: f64 = 0.5;
 const DEATH_DETRITUS_FRACTION_TOLERANCE: f64 = 1e-9;
+/// Share of the adults that are females.
+const FEMALES: f64 = 0.5;
 const DETERMINISTIC_CARRY_LIMIT: f64 = 1.0;
 const PARTIAL_HATCH_DIAGNOSTIC_THRESHOLD: f64 = 0.8;
 const HATCH_SEVERE_CAUSE_FACTOR_THRESHOLD: f64 = 0.6;
@@ -1005,7 +1007,7 @@ fn spawning(state: &mut TankState) {
         return;
     }
 
-    let eligible = ((0.5 * state.animal.adult.count as f64)
+    let eligible = ((FEMALES * state.animal.adult.count as f64)
         - state.animal.berried_females_count as f64)
         .max(0.0) as u32;
 
@@ -1036,8 +1038,16 @@ fn spawning(state: &mut TankState) {
         return;
     }
     let spawn_rate = (params.base_spawn_rate * spawn_readiness).clamp(0.0, 1.0);
-    let new_berried =
-        deterministic_transfer_count(eligible, spawn_rate, &mut state.animal.spawn_progress_accum);
+    // Females are half of the adults and hold half of what these have in store. It must pay for the eggs that
+    // they carry already, which stay part of it, and for the new ones. Those who lack it wait.
+    let carried = state.animal.berried_females_count;
+    let mut theirs = state.animal.adult.reserve.scale(FEMALES);
+    let paid = fund_biomass(&mut theirs, clutch_g(params), params, carried + eligible)
+        .saturating_sub(carried);
+    let progress = &mut state.animal.spawn_progress_accum;
+    let ready = deterministic_transfer_count(eligible, spawn_rate, progress);
+    let new_berried = ready.min(paid);
+    *progress = (*progress + f64::from(ready - new_berried)).min(DETERMINISTIC_CARRY_LIMIT);
 
     if new_berried > 0 {
         state.animal.berried_females_count += new_berried;
@@ -1074,6 +1084,24 @@ fn spawning(state: &mut TankState) {
             format!("{new_berried} female(s) became berried ({readiness_detail})"),
         );
     }
+}
+
+/// Wet mass of the eggs of one female.
+fn clutch_g(params: &ShrimpRuntimeParams) -> f64 {
+    f64::from(params.base_clutch_size) * params.juvenile_mass_g
+}
+
+/// Eggs that do not hatch were paid for all the same. They rot.
+fn lose_eggs(state: &mut TankState, clutches: u32) {
+    let params = &state.shrimp_params;
+    let lost = fund_biomass(
+        &mut state.animal.adult.reserve,
+        clutch_g(params),
+        params,
+        clutches,
+    );
+    let lost_g = f64::from(lost) * clutch_g(params);
+    state.detritus.fine_detritus += OrganicMass::shrimp(lost_g, params);
 }
 
 /// Egg dropping: berried females may lose their clutch when the
@@ -1152,6 +1180,7 @@ fn egg_dropping(state: &mut TankState) {
                 details.join(", "),
             ),
         );
+        lose_eggs(state, total_dropped);
     }
 
     state.animal.sync_egg_progress_from_cohorts();
@@ -1220,7 +1249,7 @@ fn egg_development(state: &mut TankState) -> Option<HatchOutput> {
         .saturating_sub(entrants)
         .checked_div(effective_clutch_size)
         .unwrap_or(0);
-    let clutch_biomass_g = f64::from(effective_clutch_size) * state.shrimp_params.juvenile_mass_g;
+    let clutch_biomass_g = clutch_g(&params);
     // Price all ready cohorts against the same reserve and round the debit
     // once, so a subnormal cost cannot round away between cohorts.
     let mut available_reserve = state.animal.adult.reserve;
@@ -1321,6 +1350,7 @@ fn egg_development(state: &mut TankState) -> Option<HatchOutput> {
 
     let total_unhatched = total_failed + total_resource_limited + total_capacity_limited;
     if total_unhatched > 0 {
+        lose_eggs(state, total_unhatched);
         let mut causes = hatch_causes;
         if total_capacity_limited > 0 {
             push_unique_cause(&mut causes, EventCause::HighDensity);
