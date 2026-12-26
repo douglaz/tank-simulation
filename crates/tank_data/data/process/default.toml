@@ -552,7 +552,8 @@ valid_range = [0.25, 0.60]
 notes = """\
 Maximum specific growth of stream periphyton on ash-free dry mass: 0.25-0.44 per day across the \
 studies compared there, 0.42 and 0.44 in its two experiments, and about 0.6 on chlorophyll a. 0.35 is \
-the middle of the range on mass. The limits by light, nutrients, temperature and crowding apply on top of it."""
+the middle of the range on mass. These figures were noted from the paper and not checked against its full \
+text; it names 0.18 to 1.8 per day as the range others published. The limits by light, nutrients, temperature and crowding apply on top of it."""
 
 [param_meta.feed_phosphorus_mg_per_g]
 unit = "mg P/g modeled feed"

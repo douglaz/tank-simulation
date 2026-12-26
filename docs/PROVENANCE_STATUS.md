@@ -102,7 +102,7 @@ study documents foliar uptake. [M16 plant survival](REALISM_M16.md)
 | Parameter | Value | Unit | Range | Notes |
 |-----------|-------|------|-------|-------|
 | `algae_max_growth_rate_per_day` | 0.2 | per day | 0.1–0.5 | Conservative within Eppley curve predictions |
-| `periphyton_max_growth_rate_per_day` | 0.35 | per day | 0.25–0.60 | Middle of 0.25 to 0.44 per day for stream periphyton on ash-free dry mass, [Schmidt et al. 2019](https://doi.org/10.1111/1752-1688.12797) |
+| `periphyton_max_growth_rate_per_day` | 0.35 | per day | 0.25–0.60 | Middle of 0.25 to 0.44 per day for periphyton on ash-free dry mass, noted from [Schmidt et al. 2019](https://doi.org/10.1111/1752-1688.12797) and not checked against the full text |
 
 ### Denitrification Parameters (`process/default.toml`)
 These fields now load through `ProcessParamsPreset`, carry `param_meta`, and map through

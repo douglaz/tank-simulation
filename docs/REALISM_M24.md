@@ -2,8 +2,9 @@
 
 Before M24 the shrimp of every stocked starting tank emptied its glass within a week, and nothing grew
 back: 0.0001 to 0.0003 g/m² of dry algae from day 7 on, under a lamp, for as long as the tank ran. A
-wiped pane needed half a year to get its biofilm back. Five terms were wrong. Each is a change of its
-own, and none was tuned to a look.
+wiped pane needed half a year to get its biofilm back. Four terms were wrong. None was
+tuned to a look. The growth rate and the half rate for carbon were chosen within the ranges of their sources after
+eight pairs had been tried, because plants had to keep [the mass they start with](REALISM_M16.md).
 
 | Term | Before | After | Source |
 |---|---|---|---|
@@ -109,9 +110,10 @@ the same as before, to within two shrimp.
 ## Growth
 
 The old maximum of 0.15 a day was a guess, set below that of drifting algae. It lay just above what attached algae lose, so they faded
-even without shrimp. Schmidt et al. (2019) measured 0.424 and 0.441 a day in streams by ash-free mass
-([doi:10.1111/1752-1688.12797](https://doi.org/10.1111/1752-1688.12797)), 0.25 to 0.44 over their range. It is
-now 0.35, the middle of that range, before light, temperature, nutrients and room limit it.
+even without shrimp. Schmidt et al. (2019) grew periphyton in mesocosms for ten days with added nitrogen and phosphorus
+([doi:10.1111/1752-1688.12797](https://doi.org/10.1111/1752-1688.12797)). We noted 0.25 to 0.44 a day from them by ash-free mass, and
+have not checked these figures against the full text; they name 0.18 to 1.8 a day as the range others published. The maximum is
+now 0.35, the middle of 0.25 to 0.44, before light, temperature, nutrients and room limit it.
 
 ## Carbon
 
