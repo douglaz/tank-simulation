@@ -1,9 +1,10 @@
 use super::consumer::{hourly_share, route_food, swallow, FoodPartition, FoodRouting};
 use crate::systems::chemistry::{compute_nh3_mg_n_per_l, resolve_carbonate_state};
 use crate::types::glass::{algae_surfaces, store_algae};
+use crate::types::growing::{Fed, Span};
 use crate::types::{
     algae_detrital_mass_g, EggCohort, EventCause, EventKind, EventSeverity, HabitatKind,
-    OrganicMass, ShrimpRuntimeParams, TankState,
+    OrganicMass, ShrimpRuntimeParams, StageCohort, TankState,
 };
 const ROUTING_MASS_ASSERT_TOLERANCE_G: f64 = 1e-12;
 /// Periphyton within reach at which shrimp feed at half their full rate, g of biomass per m².
@@ -17,6 +18,9 @@ const GRAZING_HALF_SATURATION_G_PER_M2: f64 = 2.2;
 /// Snails (*Bithynia*) took river biofilm from 1.4 to 0.18 g AFDM/m² within two and a half weeks
 /// (Paule et al. 2009, <https://doi.org/10.1051/limn/09007>). As above that is 0.4 g.
 const GRAZING_RESIDUE_G_PER_M2: f64 = 0.4;
+/// Days over which a full or an empty gut tells in what the body keeps, so that food on every other day
+/// grows as much as half of it every day. A choice: the stores of a shrimp last it for some days.
+const DAYS_OF_HUNGER: f64 = 3.0;
 const DEATH_DETRITUS_FRACTION_TOLERANCE: f64 = 1e-9;
 const DETERMINISTIC_CARRY_LIMIT: f64 = 1.0;
 const PARTIAL_HATCH_DIAGNOSTIC_THRESHOLD: f64 = 0.8;
@@ -302,6 +306,7 @@ pub(crate) fn step_daily_shrimp_with_budget(state: &mut TankState) -> DailyShrim
 }
 
 pub(crate) fn step_hourly_shrimp_digestion(state: &mut TankState) -> FoodRouting {
+    refresh_diet(state);
     digest_shrimp(state, hourly_share(state.environment.hour_of_day))
 }
 
@@ -321,6 +326,7 @@ fn daily_shrimp(
         return DailyShrimpOutput::default();
     }
 
+    share_out(state);
     shrimp_feeding(state);
     after_meal(state);
     update_condition(state);
@@ -330,9 +336,12 @@ fn daily_shrimp(
     spawning(state);
     egg_dropping(state);
     let hatch = egg_development(state);
+    // Where the meal was digested at once, it has filled the stores by now.
+    share_out(state);
     juvenile_to_subadult(state);
     subadult_to_adult(state);
     mortality(state);
+    plan_diet(state);
     emit_molt_stress_warning(state);
 
     reset_hourly_accumulators(state);
@@ -391,17 +400,7 @@ fn shrimp_grazing_access_factor(state: &TankState) -> f64 {
 }
 
 fn shrimp_target_food_route_g(state: &TankState) -> f64 {
-    let total_feeding_units = state.animal.feeding_units(&state.shrimp_params);
-    if total_feeding_units <= f64::EPSILON {
-        return 0.0;
-    }
-
-    let food_demand_biomass_g = total_feeding_units
-        * state
-            .process_params
-            .shrimp_periphyton_grazing_g_per_shrimp_per_day
-        * shrimp_grazing_access_factor(state);
-    algae_detrital_mass_g(food_demand_biomass_g)
+    full_appetite_route_g(state) * shrimp_grazing_access_factor(state)
 }
 
 fn shrimp_periphyton_accessibility(substrate_surface_access: f64, kind: HabitatKind) -> f64 {
@@ -459,20 +458,40 @@ fn graze_surfaces(state: &mut TankState, demand_g: f64, substrate_surface_access
     eaten_g
 }
 
-fn shrimp_feeding(state: &mut TankState) {
-    let total_feeding_units = state.animal.feeding_units(&state.shrimp_params);
+/// What the colony eats in a day at full appetite, on the routing basis of `daily_food_consumed_g`.
+fn full_appetite_route_g(state: &TankState) -> f64 {
+    food_route_g(state, state.animal.feeding_units(&state.shrimp_params))
+}
 
-    if total_feeding_units <= f64::EPSILON {
-        state.animal.daily_food_consumed_g = 0.0;
+/// The same as it was planned at the last midnight, before what they ate since made them larger.
+fn planned_route_g(state: &TankState) -> f64 {
+    let units = state.animal.diet.full() * state.shrimp_params.metabolic_scale();
+    food_route_g(state, units)
+}
+
+fn food_route_g(state: &TankState, feeding_units: f64) -> f64 {
+    algae_detrital_mass_g(
+        feeding_units
+            * state
+                .process_params
+                .shrimp_periphyton_grazing_g_per_shrimp_per_day,
+    )
+}
+
+/// The daily meal of algae and crumbs, of what the food given since the last one has left of the
+/// appetite.
+fn shrimp_feeding(state: &mut TankState) {
+    refresh_diet(state);
+    let appetite_g = planned_route_g(state);
+    if appetite_g <= f64::EPSILON {
+        state.animal.fed = Fed::default();
         return;
     }
-
-    let rate = state
-        .process_params
-        .shrimp_periphyton_grazing_g_per_shrimp_per_day;
-    let grazing_access_factor = shrimp_grazing_access_factor(state);
-    let food_demand_biomass_g = total_feeding_units * rate * grazing_access_factor;
-    let food_demand_route_g = algae_detrital_mass_g(food_demand_biomass_g);
+    let given_g = state.animal.daily_food_consumed_g;
+    let food_demand_route_g = (appetite_g * shrimp_grazing_access_factor(state))
+        .min(appetite_g - given_g)
+        .max(0.0);
+    let food_demand_biomass_g = food_demand_route_g / algae_detrital_mass_g(1.0);
 
     let substrate_surface_access =
         0.4 + 0.6 * state.avg_substrate_index(|layer| layer.grazing_surface_index);
@@ -493,14 +512,17 @@ fn shrimp_feeding(state: &mut TankState) {
     let consumed = OrganicMass::algae(periph_consumed_biomass_g)
         + state.detritus.fine_detritus.take_fraction(fraction);
 
-    state.animal.daily_food_consumed_g = periph_consumed_route_g + detritus_consumed_route_g;
+    let foraged_g = periph_consumed_route_g + detritus_consumed_route_g;
+    state.animal.daily_food_consumed_g += foraged_g;
+    let fed = &mut state.animal.fed;
+    for (mean, today_g) in [(&mut fed.given, given_g), (&mut fed.found, foraged_g)] {
+        *mean += ((today_g / appetite_g).clamp(0.0, 1.0) - *mean) / DAYS_OF_HUNGER;
+    }
+    plan_diet(state);
     let elemental_food_mass_g = consumed.dry_mass_g();
     debug_assert!(
-        (state.animal.daily_food_consumed_g - elemental_food_mass_g).abs()
-            <= ROUTING_MASS_ASSERT_TOLERANCE_G,
-        "shrimp feeding routed {} g but elemental bookkeeping implies {} g",
-        state.animal.daily_food_consumed_g,
-        elemental_food_mass_g,
+        (foraged_g - elemental_food_mass_g).abs() <= ROUTING_MASS_ASSERT_TOLERANCE_G,
+        "shrimp feeding routed {foraged_g} g but elemental bookkeeping implies {elemental_food_mass_g} g",
     );
 
     swallow(
@@ -523,19 +545,26 @@ fn shrimp_feeding(state: &mut TankState) {
 /// - excreted C -> dissolved_organic_carbon_mg_c_total (DOC)
 /// - respired C -> dissolved_inorganic_carbon_mg_c_total (DIC)
 /// - respired -> O2 demand (dissolved_oxygen_mg_total)
-/// - retained -> per-stage reserve_g (organic matter grams, proportional to feeding weight)
+/// - retained -> per-stage reserve_g (organic matter grams, by what each stage keeps of its food)
 fn digest_shrimp(state: &mut TankState, share: f64) -> FoodRouting {
     if state.animal.total_count() == 0 {
         // Only a file can hold a meal that nobody is left to digest.
         state.detritus.fine_detritus += std::mem::take(&mut state.animal.digesting);
         return FoodRouting::default();
     }
+    refresh_diet(state);
     let params = &state.process_params;
+    // Upkeep excretes as in a grown shrimp, whatever the stage. What is neither kept nor excreted is
+    // breathed out.
+    let [upkeep, kept] = state.animal.diet.shares();
+    let excretion = params.shrimp_excretion_fraction_of_assimilated * upkeep;
+    let growth = (kept / (state.animal.fed.given + state.animal.fed.found).max(f64::MIN_POSITIVE))
+        .min(1.0 - excretion);
     let partition = FoodPartition {
         assimilation: 1.0,
-        respiration: params.shrimp_respiration_fraction_of_assimilated,
-        excretion: params.shrimp_excretion_fraction_of_assimilated,
-        growth: params.shrimp_growth_fraction_of_assimilated,
+        respiration: 1.0 - excretion - growth,
+        excretion,
+        growth,
         o2_per_mg_c: params.shrimp_o2_per_mg_c_respired,
     };
     let routing = route_food(
@@ -544,8 +573,23 @@ fn digest_shrimp(state: &mut TankState, share: f64) -> FoodRouting {
         state.animal.digesting.take_fraction(share),
         partition,
     );
-    state.animal.add_reserve_by_feeding_units(routing.retained);
+    state.animal.keep(routing.retained);
     routing
+}
+
+fn plan_diet(state: &mut TankState) {
+    let share = state.process_params.shrimp_growth_fraction_of_assimilated;
+    state.animal.plan_diet(&state.shrimp_params, share);
+}
+
+fn refresh_diet(state: &mut TankState) {
+    let share = state.process_params.shrimp_growth_fraction_of_assimilated;
+    state.animal.refresh_diet(&state.shrimp_params, share);
+}
+
+fn share_out(state: &mut TankState) {
+    let share = state.process_params.shrimp_growth_fraction_of_assimilated;
+    state.animal.share_out(&state.shrimp_params, share);
 }
 
 fn update_condition(state: &mut TankState) {
@@ -1333,140 +1377,71 @@ fn adult_readiness_factor(adult_condition: f64, params: &ShrimpRuntimeParams) ->
 
 /// Juvenile -> sub-adult stage transition.
 fn juvenile_to_subadult(state: &mut TankState) {
-    if state.animal.juvenile.count == 0 {
-        state.animal.juvenile.maturation_accum = 0.0;
-        return;
-    }
-
     let params = &state.shrimp_params;
-    let base_rate = 1.0 / params.juvenile_to_subadult_days.max(1.0);
-    let temp = state.water.temperature_c;
-    let temp_scale = temp_condition_factor(temp, params);
-
-    // Condition gate: only accumulate if juvenile condition is above threshold
-    let condition_gate = if state.animal.juvenile.condition_index
-        >= params.juvenile_maturation_condition_threshold
-    {
-        1.0
-    } else {
-        0.0
-    };
-
-    let daily_rate = base_rate * temp_scale * condition_gate;
-    state.animal.juvenile.maturation_accum += state.animal.juvenile.count as f64 * daily_rate;
-
-    let candidate_maturing =
-        (state.animal.juvenile.maturation_accum.floor() as u32).min(state.animal.juvenile.count);
-    state.animal.juvenile.maturation_accum -= candidate_maturing as f64;
-
-    let growth_biomass_g =
-        (state.shrimp_params.sub_adult_mass_g - state.shrimp_params.juvenile_mass_g).max(0.0);
-    let funded_maturing = fund_biomass(
-        &mut state.animal.juvenile.reserve,
-        growth_biomass_g,
+    let animal = &mut state.animal;
+    state.detritus.fine_detritus += grow_up(
+        &mut animal.juvenile,
+        &mut animal.sub_adult,
         params,
-        candidate_maturing,
-    );
-
-    let unfunded_maturing = candidate_maturing.saturating_sub(funded_maturing);
-    state.animal.juvenile.maturation_accum += f64::from(unfunded_maturing);
-    let incoming_condition = state.animal.juvenile.condition_index;
-
-    // Transfer proportional reserve from juvenile to sub_adult
-    let mut reserve_transfer = OrganicMass::default();
-    if funded_maturing > 0 {
-        let pre_count = state.animal.juvenile.count;
-        let transfer_fraction = if pre_count > 0 {
-            f64::from(funded_maturing) / f64::from(pre_count)
-        } else {
-            0.0
-        };
-        reserve_transfer = state
-            .animal
-            .juvenile
-            .reserve
-            .take_fraction(transfer_fraction);
-    }
-
-    state.animal.juvenile.count -= funded_maturing;
-    state.animal.juvenile.clamp_maturation_accum_to_count();
-    state.detritus.fine_detritus += state.animal.sub_adult.receive_entrants(
-        funded_maturing,
-        reserve_transfer,
-        incoming_condition,
+        params.juvenile_span(),
+        params.juvenile_maturation_condition_threshold,
+        temp_condition_factor(state.water.temperature_c, params),
     );
 }
 
 /// Sub-adult -> adult stage transition.
 fn subadult_to_adult(state: &mut TankState) {
-    if state.animal.sub_adult.count == 0 {
-        state.animal.sub_adult.maturation_accum = 0.0;
-        return;
-    }
-
     let params = &state.shrimp_params;
-    let base_rate = 1.0 / params.subadult_to_adult_days.max(1.0);
-    let temp = state.water.temperature_c;
-    let temp_scale = temp_condition_factor(temp, params);
+    let animal = &mut state.animal;
+    state.detritus.fine_detritus += grow_up(
+        &mut animal.sub_adult,
+        &mut animal.adult,
+        params,
+        params.sub_adult_span(),
+        params.subadult_maturation_condition_threshold,
+        temp_condition_factor(state.water.temperature_c, params),
+    );
+}
 
-    // Maturation should depend on stage-local condition, not on the shared
-    // population-wide last_molt_success flag.
-    let condition_gate = if state.animal.sub_adult.condition_index
-        >= params.subadult_maturation_condition_threshold
-    {
-        1.0
+/// Move those to the next stage that have lived the days of theirs and stored the body that they gain. They
+/// take what they have beyond it along. Return a reserve that an empty next stage still held.
+fn grow_up(
+    from: &mut StageCohort,
+    to: &mut StageCohort,
+    params: &ShrimpRuntimeParams,
+    span: Span,
+    condition_threshold: f64,
+    pace: f64,
+) -> OrganicMass {
+    // A stage in poor condition stands still.
+    let pace = if from.condition_index >= condition_threshold {
+        pace
     } else {
         0.0
     };
-
-    let daily_rate = base_rate * temp_scale * condition_gate;
-    state.animal.sub_adult.maturation_accum += state.animal.sub_adult.count as f64 * daily_rate;
-
-    let candidate_maturing =
-        (state.animal.sub_adult.maturation_accum.floor() as u32).min(state.animal.sub_adult.count);
-    state.animal.sub_adult.maturation_accum -= candidate_maturing as f64;
-
-    let growth_biomass_g =
-        (state.shrimp_params.adult_mass_g - state.shrimp_params.sub_adult_mass_g).max(0.0);
-    let funded_maturing = fund_biomass(
-        &mut state.animal.sub_adult.reserve,
-        growth_biomass_g,
-        params,
-        candidate_maturing,
-    );
-
-    let unfunded_maturing = candidate_maturing.saturating_sub(funded_maturing);
-    state.animal.sub_adult.maturation_accum += f64::from(unfunded_maturing);
-    let incoming_condition = state.animal.sub_adult.condition_index;
-
-    // Transfer proportional reserve from sub_adult to adult
-    let mut reserve_transfer = OrganicMass::default();
-    if funded_maturing > 0 {
-        let pre_count = state.animal.sub_adult.count;
-        let transfer_fraction = if pre_count > 0 {
-            f64::from(funded_maturing) / f64::from(pre_count)
-        } else {
-            0.0
-        };
-        reserve_transfer = state
-            .animal
-            .sub_adult
-            .reserve
-            .take_fraction(transfer_fraction);
+    let ready = from.age(pace, span);
+    let grown = fund_biomass(&mut from.reserve, span.gained_g(), params, ready);
+    if grown == 0 {
+        return OrganicMass::default();
     }
+    let store = from.take_grown(grown, span);
+    to.receive_entrants(grown, store, from.condition_index)
+}
 
-    state.animal.sub_adult.count -= funded_maturing;
-    state.animal.sub_adult.clamp_maturation_accum_to_count();
-    state.detritus.fine_detritus +=
-        state
-            .animal
-            .adult
-            .receive_entrants(funded_maturing, reserve_transfer, incoming_condition);
+/// Take adults out with what they have in store and in their guts, and return that.
+pub(crate) fn remove_adults(state: &mut TankState, count: u32) -> OrganicMass {
+    refresh_diet(state);
+    let adult = &mut state.animal.adult;
+    let store = adult
+        .reserve
+        .take_fraction(f64::from(count) / f64::from(adult.count.max(1)));
+    adult.count -= count;
+    store + state.animal.take_meal([count, 0, 0])
 }
 
 fn mortality(state: &mut TankState) {
-    let [adult, sub_adult, juvenile] =
-        apply_mortality(state, compute_mortality_probabilities(state));
+    let probabilities = compute_mortality_probabilities(state);
+    let [adult, sub_adult, juvenile] = apply_mortality(state, probabilities);
     if adult + sub_adult + juvenile > 0 {
         crate::systems::events::emit_once_per_day_pub(
             state,
@@ -1479,41 +1454,26 @@ fn mortality(state: &mut TankState) {
 }
 
 fn apply_mortality(state: &mut TankState, probabilities: MortalityProbabilities) -> [u32; 3] {
-    let mut deaths = |count, probability: f64| {
+    refresh_diet(state);
+    let mut deaths = |stage: &mut StageCohort, probability: f64| {
         if probability <= 0.0 {
-            return 0;
+            return (0, OrganicMass::default());
         }
-        (0..count)
-            .filter(|_| state.rng.next_f64() < probability.min(0.5))
-            .count() as u32
+        stage.draw_deaths(|count| {
+            (0..count)
+                .filter(|_| state.rng.next_f64() < probability.min(0.5))
+                .count() as u32
+        })
     };
-    let adult_deaths = deaths(state.animal.adult.count, probabilities.adult);
-    let sub_adult_deaths = deaths(state.animal.sub_adult.count, probabilities.sub_adult);
-    let juv_deaths = deaths(state.animal.juvenile.count, probabilities.juvenile);
-
-    route_dead_shrimp_to_detritus(state, adult_deaths, sub_adult_deaths, juv_deaths);
-
-    state.animal.adult.count = state.animal.adult.count.saturating_sub(adult_deaths);
-
-    // Scale sub-adult maturation_accum so dead sub-adults' progress doesn't leak.
-    let pre_sub = state.animal.sub_adult.count;
-    state.animal.sub_adult.count = pre_sub.saturating_sub(sub_adult_deaths);
-    if sub_adult_deaths > 0 && pre_sub > 0 {
-        state.animal.sub_adult.maturation_accum *=
-            state.animal.sub_adult.count as f64 / pre_sub as f64;
-    }
-
-    // Scale juvenile maturation_accum so dead juveniles' progress doesn't leak.
-    let pre_juv = state.animal.juvenile.count;
-    state.animal.juvenile.count = pre_juv.saturating_sub(juv_deaths);
-    if juv_deaths > 0 && pre_juv > 0 {
-        state.animal.juvenile.maturation_accum *=
-            state.animal.juvenile.count as f64 / pre_juv as f64;
-    }
+    let (adult, adult_store) = deaths(&mut state.animal.adult, probabilities.adult);
+    let (sub_adult, sub_adult_store) = deaths(&mut state.animal.sub_adult, probabilities.sub_adult);
+    let (juvenile, juvenile_store) = deaths(&mut state.animal.juvenile, probabilities.juvenile);
+    let dead = [adult, sub_adult, juvenile];
+    route_dead_shrimp_to_detritus(state, dead, adult_store + sub_adult_store + juvenile_store);
 
     // Preserve berried_females <= adults invariant (also trims egg cohorts)
     state.animal.clamp_berried_to_adults();
-    [adult_deaths, sub_adult_deaths, juv_deaths]
+    dead
 }
 
 fn compute_mortality_probabilities(state: &TankState) -> MortalityProbabilities {
@@ -1555,13 +1515,8 @@ fn compute_mortality_probabilities(state: &TankState) -> MortalityProbabilities 
 /// the hourly nitrogen cycle (dissolution -> mineralization) processes
 /// it identically to any other fine detritus.
 /// See docs/MASS_FLOW.md, section 9.
-fn route_dead_shrimp_to_detritus(
-    state: &mut TankState,
-    adult_deaths: u32,
-    sub_adult_deaths: u32,
-    juv_deaths: u32,
-) {
-    if adult_deaths == 0 && sub_adult_deaths == 0 && juv_deaths == 0 {
+fn route_dead_shrimp_to_detritus(state: &mut TankState, dead: [u32; 3], stores: OrganicMass) {
+    if dead == [0; 3] {
         return;
     }
 
@@ -1573,14 +1528,13 @@ fn route_dead_shrimp_to_detritus(
     );
 
     // Route dead body biomass per stage
-    let dead_biomass_g = (f64::from(adult_deaths) * state.shrimp_params.adult_mass_g)
-        + (f64::from(sub_adult_deaths) * state.shrimp_params.sub_adult_mass_g)
-        + (f64::from(juv_deaths) * state.shrimp_params.juvenile_mass_g);
+    let [adults, sub_adults, juveniles] = dead.map(f64::from);
+    let dead_biomass_g = (adults * state.shrimp_params.adult_mass_g)
+        + (sub_adults * state.shrimp_params.sub_adult_mass_g)
+        + (juveniles * state.shrimp_params.juvenile_mass_g);
     let bodies = OrganicMass::shrimp(dead_biomass_g, &state.shrimp_params);
-    let reserves = state
-        .animal
-        .take_carried(adult_deaths, sub_adult_deaths, juv_deaths);
-    state.detritus.fine_detritus += bodies + reserves;
+    let meal = state.animal.take_meal(dead);
+    state.detritus.fine_detritus += bodies + stores + meal;
 }
 
 fn deterministic_transfer_count(available: u32, rate: f64, carry: &mut f64) -> u32 {

@@ -11,7 +11,7 @@ use crate::{
 
 /// Current save schema. When adding support for a previous schema after a
 /// version bump, transform its JSON to the current shape before deserializing.
-pub const SCHEMA_VERSION: u32 = 25;
+pub const SCHEMA_VERSION: u32 = 26;
 /// Oldest save schema accepted and migrated to [`SCHEMA_VERSION`] on load.
 pub const MIN_SUPPORTED_SCHEMA_VERSION: u32 = 19;
 pub const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -163,6 +163,9 @@ impl SaveFile {
         }
         if version <= 24 {
             migrate_schema_24_to_25(&mut value);
+        }
+        if version <= 25 {
+            migrate_schema_25_to_26(&mut value);
         }
 
         serde_path_to_error::deserialize(value)
@@ -455,6 +458,70 @@ fn migrate_schema_24_to_25(value: &mut Value) {
         }
     }
     value["schema_version"] = Value::from(25);
+}
+
+/// Until schema 25 a stage held one sum of how far its shrimp had come, in whole lives of the stage. They
+/// are taken to be of all ages around the mean, so that they do not grow up in one night. Neocaridina
+/// had 18 and 12 days to grow up, which were too few; a tank that was given others keeps them.
+fn migrate_schema_25_to_26(value: &mut Value) {
+    let state = &mut value["state"];
+    let own = state["shrimp_params"]["species_id"] == "neocaridina_davidi";
+    let mut full = [0.0; 2];
+    for (full, (field, old, new)) in full.iter_mut().zip([
+        ("juvenile_to_subadult_days", 18.0, 36.0),
+        ("subadult_to_adult_days", 12.0, 24.0),
+    ]) {
+        let days = &mut state["shrimp_params"][field];
+        if own && *days == old {
+            *days = new.into();
+        }
+        *full = days.as_f64().unwrap_or(1.0).max(1.0);
+    }
+    for (stage, full) in [
+        ("juvenile", full[0]),
+        ("sub_adult", full[1]),
+        ("adult", 1.0),
+    ] {
+        let Some(stage_value) = state["animal"]
+            .get_mut(stage)
+            .and_then(Value::as_object_mut)
+        else {
+            continue;
+        };
+        let sum = stage_value.remove("maturation_accum");
+        let count = stage_value
+            .get("count")
+            .and_then(Value::as_u64)
+            .unwrap_or(0);
+        let come = sum.and_then(|sum| sum.as_f64()).unwrap_or(0.0) / count.max(1) as f64;
+        let ages = if stage == "adult" {
+            vec![]
+        } else {
+            ages_around(count, come.clamp(0.0, 1.0), full)
+        };
+        stage_value.insert("ages".into(), ages.into());
+    }
+    if let Some(animal) = state["animal"].as_object_mut() {
+        animal.insert(
+            "fed".into(),
+            serde_json::json!({"given": 0.0, "found": 1.0}),
+        );
+    }
+    value["schema_version"] = Value::from(26);
+}
+
+/// `count` shrimp spread evenly over as many ages as lie around the mean, a day apart.
+fn ages_around(count: u64, come: f64, full: f64) -> Vec<Value> {
+    let half = come.min(1.0 - come) * full;
+    let groups = ((2.0 * half).ceil() as u64 + 1).min(count.max(1));
+    (0..groups)
+        .map(|group| {
+            let older = 1.0 - (2 * group + 1) as f64 / groups as f64;
+            let share = count * (group + 1) / groups - count * group / groups;
+            serde_json::json!({"count": share, "days": come * full + half * older, "stored_g": 0.0})
+        })
+        .filter(|group| group["count"] != 0)
+        .collect()
 }
 
 fn compute_water_ionic_baselines_from_json(value: &Value) -> (f64, f64, f64) {

@@ -1,9 +1,9 @@
 use std::collections::BTreeMap;
 use tank_core::systems::chemistry::solve_carbonate_equilibrium;
 use tank_core::{
-    compute_habitat_registry, Engine, HabitatKind, MicrobeState, PlantGuild, PlayerAction,
-    ProcessParams, SaveFile, SimError, SimSeed, SimulationEngine, SourceWaterProfile, TankState,
-    APP_VERSION, SCHEMA_VERSION,
+    compute_habitat_registry, AgeGroup, Engine, HabitatKind, MicrobeState, PlantGuild,
+    PlayerAction, ProcessParams, SaveFile, SimError, SimSeed, SimulationEngine, SourceWaterProfile,
+    TankState, APP_VERSION, SCHEMA_VERSION,
 };
 
 // Loader fixtures can contain data the public exporter refuses to write.
@@ -24,7 +24,12 @@ fn new_engine_save_loads_before_first_hour() -> Result<(), SimError> {
     state.substrate_layers[0].detritus_trapping_index = 1.01;
     state.filter_state.clogging_index = -0.01;
     state.animal.spawn_progress_accum = -1.01;
-    state.animal.adult.maturation_accum = f64::from(state.animal.adult.count) + 1.0;
+    state.animal.juvenile.count = 2;
+    state.animal.juvenile.ages = vec![AgeGroup {
+        count: 3,
+        days: 1.0,
+        stored_g: 0.0,
+    }];
     let queued = vec![PlayerAction::Feed { grams: 0.2 }];
     let engine = Engine::from_parts(state, queued.clone());
 
@@ -37,10 +42,7 @@ fn new_engine_save_loads_before_first_hour() -> Result<(), SimError> {
     assert_eq!(state.substrate_layers[0].o2_penetration_depth_cm, 0.0);
     assert_eq!(state.filter_state.clogging_index, 0.0);
     assert_eq!(state.animal.spawn_progress_accum, -1.0);
-    assert_eq!(
-        state.animal.adult.maturation_accum,
-        f64::from(state.animal.adult.count)
-    );
+    assert_eq!(state.animal.juvenile.ages[0].count, 2);
     assert_eq!(restored.queued_actions(), queued);
     Ok(())
 }

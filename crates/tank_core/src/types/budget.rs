@@ -121,6 +121,14 @@ impl OrganicMass {
         }
     }
 
+    /// Wet body that this can build, by the element that is scarcest in it.
+    pub(crate) fn shrimp_body_g(self, params: &super::ShrimpRuntimeParams) -> f64 {
+        let body = Self::shrimp(1.0, params);
+        (self.n_mg / body.n_mg)
+            .min(self.c_mg / body.c_mg)
+            .min(self.p_mg / body.p_mg)
+    }
+
     pub fn plant(biomass_g: f64) -> Self {
         Self {
             n_mg: plant_nitrogen_mg(biomass_g),

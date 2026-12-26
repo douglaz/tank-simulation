@@ -1,8 +1,9 @@
 use tank_core::systems::chemistry::compute_nh3_mg_n_per_l;
 use tank_core::{
-    systems::shrimp::step_daily_shrimp, EggCohort, Engine, EventCause, EventKind, PlayerAction,
-    ProcessParams, SimError, SimSeed, SimulationEngine, TankState, ADULT_SHRIMP_BIOMASS_G,
-    JUVENILE_SHRIMP_BIOMASS_G, LIVE_BIOMASS_ORGANIC_FRACTION_G_PER_G, SUB_ADULT_SHRIMP_BIOMASS_G,
+    systems::shrimp::step_daily_shrimp, AgeGroup, EggCohort, Engine, EventCause, EventKind,
+    PlayerAction, ProcessParams, SimError, SimSeed, SimulationEngine, TankState,
+    ADULT_SHRIMP_BIOMASS_G, JUVENILE_SHRIMP_BIOMASS_G, LIVE_BIOMASS_ORGANIC_FRACTION_G_PER_G,
+    SUB_ADULT_SHRIMP_BIOMASS_G,
 };
 
 /// Creates a well-conditioned tank with shrimp for population tests.
@@ -413,7 +414,11 @@ fn hatch_into_empty_juvenile_resets_stale_stage_state() {
     state.animal.adult.count = 1;
     state.animal.adult.condition_index = 0.9;
     state.animal.juvenile.condition_index = 0.05;
-    state.animal.juvenile.maturation_accum = 1.0;
+    state.animal.juvenile.ages = vec![AgeGroup {
+        count: 1,
+        days: 10.0,
+        stored_g: 0.0,
+    }];
     state.animal.juvenile.reserve = tank_core::OrganicMass::from_grams(
         (SUB_ADULT_SHRIMP_BIOMASS_G - JUVENILE_SHRIMP_BIOMASS_G)
             * LIVE_BIOMASS_ORGANIC_FRACTION_G_PER_G,
@@ -438,7 +443,7 @@ fn hatch_into_empty_juvenile_resets_stale_stage_state() {
     assert_eq!(state.animal.juvenile.count, 1);
     assert_eq!(state.animal.sub_adult.count, 0);
     assert_close(state.animal.juvenile.condition_index, 0.9, 1e-12);
-    assert_close(state.animal.juvenile.maturation_accum, 0.1, 1e-12);
+    assert_close(state.animal.juvenile.ages[0].days, 1.0, 1e-12);
     assert_close(state.animal.juvenile.reserve_g(), 0.0, 1e-12);
 }
 
@@ -457,7 +462,11 @@ fn promotion_into_empty_subadult_resets_stale_stage_state() {
     state.animal.adult.count = 0;
     state.animal.juvenile.count = 1;
     state.animal.juvenile.condition_index = 0.9;
-    state.animal.juvenile.maturation_accum = 1.0;
+    state.animal.juvenile.ages = vec![AgeGroup {
+        count: 1,
+        days: 10.0,
+        stored_g: 0.0,
+    }];
     state.animal.juvenile.reserve = tank_core::OrganicMass::from_grams(
         (SUB_ADULT_SHRIMP_BIOMASS_G - JUVENILE_SHRIMP_BIOMASS_G)
             * LIVE_BIOMASS_ORGANIC_FRACTION_G_PER_G,
@@ -465,7 +474,11 @@ fn promotion_into_empty_subadult_resets_stale_stage_state() {
     )
     .with_shrimp_reserve_phosphorus(&state.shrimp_params);
     state.animal.sub_adult.condition_index = 0.05;
-    state.animal.sub_adult.maturation_accum = 1.0;
+    state.animal.sub_adult.ages = vec![AgeGroup {
+        count: 1,
+        days: 1000.0,
+        stored_g: 0.0,
+    }];
     state.animal.sub_adult.reserve = tank_core::OrganicMass::from_grams(
         (ADULT_SHRIMP_BIOMASS_G - SUB_ADULT_SHRIMP_BIOMASS_G)
             * LIVE_BIOMASS_ORGANIC_FRACTION_G_PER_G,
@@ -480,7 +493,7 @@ fn promotion_into_empty_subadult_resets_stale_stage_state() {
     assert_eq!(state.animal.sub_adult.count, 1);
     assert_eq!(state.animal.adult.count, 0);
     assert_close(state.animal.sub_adult.condition_index, 0.9, 1e-12);
-    assert_close(state.animal.sub_adult.maturation_accum, 0.1, 1e-12);
+    assert_close(state.animal.sub_adult.ages[0].days, 1.0, 1e-12);
     assert_close(state.animal.sub_adult.reserve_g(), 0.0, 1e-12);
 }
 
@@ -941,7 +954,11 @@ fn prior_molt_failure_does_not_block_subadult_maturation() {
     state.animal.adult.count = 0;
     state.animal.sub_adult.count = 1;
     state.animal.sub_adult.condition_index = 0.9;
-    state.animal.sub_adult.maturation_accum = 1.0;
+    state.animal.sub_adult.ages = vec![AgeGroup {
+        count: 1,
+        days: 1000.0,
+        stored_g: 0.0,
+    }];
     state.animal.sub_adult.reserve = tank_core::OrganicMass::from_grams(
         (ADULT_SHRIMP_BIOMASS_G - SUB_ADULT_SHRIMP_BIOMASS_G)
             * LIVE_BIOMASS_ORGANIC_FRACTION_G_PER_G,

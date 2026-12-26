@@ -1437,6 +1437,7 @@ impl Engine {
                 self.state.animal.inter_molt_timer_days = self.state.animal.adult.molt_timer_days;
                 if was_empty && added_count > 0 {
                     self.state.reseed_shrimp_acclimation();
+                    self.state.animal.fed = crate::types::Fed::default();
                 }
                 tracking_budget.then(|| {
                     BudgetDelta::organic_transfer(
@@ -1451,8 +1452,7 @@ impl Engine {
             PlayerAction::RemoveShrimp { count } => {
                 // Export what the removed shrimp carry in reserves and in their guts with them.
                 let removed_count = count.min(self.state.animal.adult.count);
-                let carried = self.state.animal.take_carried(removed_count, 0, 0);
-                self.state.animal.adult.count -= removed_count;
+                let carried = systems::shrimp::remove_adults(&mut self.state, removed_count);
                 // Preserve berried_females_count <= adult.count (also trims egg cohorts)
                 self.state.animal.clamp_berried_to_adults();
                 tracking_budget.then(|| {
