@@ -152,7 +152,7 @@ plant_crowding_biomass_g_per_m2 = 250.0
 #   advantage at low nutrient concentrations — this drives the expected
 #   algae dominance under nutrient-depleted or warm conditions.
 algae_max_growth_rate_per_day = 0.2
-periphyton_max_growth_rate_per_day = 0.43
+periphyton_max_growth_rate_per_day = 0.35
 algae_respiration_fraction_per_day = 0.03
 algae_half_saturation_n_mg_n_per_l = 0.25
 algae_half_saturation_p_mg_p_per_l = 0.04
@@ -550,9 +550,9 @@ source = "Schmidt et al. (2019), JAWRA 55(6):1479-1491, doi:10.1111/1752-1688.12
 confidence = "literature"
 valid_range = [0.25, 0.60]
 notes = """\
-Maximum specific growth of stream periphyton on ash-free dry mass: 0.42 and 0.44 per day in the \
-two experiments, 0.25-0.44 across the studies compared there and about 0.6 on chlorophyll a. The \
-limits by light, nutrients, temperature and crowding apply on top of it."""
+Maximum specific growth of stream periphyton on ash-free dry mass: 0.25-0.44 per day across the \
+studies compared there, 0.42 and 0.44 in its two experiments, and about 0.6 on chlorophyll a. 0.35 is \
+the middle of the range on mass. The limits by light, nutrients, temperature and crowding apply on top of it."""
 
 [param_meta.feed_phosphorus_mg_per_g]
 unit = "mg P/g modeled feed"

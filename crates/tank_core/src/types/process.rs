@@ -427,7 +427,7 @@ impl Default for ProcessParams {
             plant_crowding_biomass_g_per_m2: 250.0,
 
             algae_max_growth_rate_per_day: 0.2,
-            periphyton_max_growth_rate_per_day: 0.43,
+            periphyton_max_growth_rate_per_day: 0.35,
             algae_respiration_fraction_per_day: 0.03,
             algae_half_saturation_n_mg_n_per_l: 0.25,
             algae_half_saturation_p_mg_p_per_l: 0.04,

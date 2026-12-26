@@ -467,8 +467,9 @@ fn caridina_rules_between_species_hold_on_average() {
         assert!(neo.iter().all(|&adults| adults > 0), "{scenario}: {neo:?}");
         check(scenario, neo, amano, true);
     }
-    let cardinal = counts("sulawesi_tank", CARDINAL, 180, |end| end.total);
-    let bee = counts("bee_tank", BEE, 180, |end| end.total);
+    // By day 180 the numbers alive are what the food of two unlike tanks feeds, so count the young.
+    let cardinal = counts("sulawesi_tank", CARDINAL, 180, |end| end.juveniles_hatched);
+    let bee = counts("bee_tank", BEE, 180, |end| end.juveniles_hatched);
     check("cardinal and bee", cardinal, bee, false);
     assert!(failures.is_empty(), "failed on average: {failures:?}");
 }
