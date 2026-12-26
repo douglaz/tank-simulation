@@ -445,7 +445,7 @@ impl Default for ProcessParams {
 
             shrimp_base_mortality_per_day: 0.002,
             shrimp_stress_mortality_scale: 0.15,
-            shrimp_juvenile_maturation_days: 30.0,
+            shrimp_juvenile_maturation_days: 60.0,
             shrimp_periphyton_grazing_g_per_shrimp_per_day: 0.0055,
             shrimp_condition_smoothing: 0.15,
 
