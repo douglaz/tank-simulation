@@ -25,6 +25,8 @@ const GROWTH_EFFICIENCY: f64 = 0.75;
 /// young *Neocaridina davidi* were past saving after 16 days without food from hatching, and after 9 from
 /// their third stage on (Pantaleão et al. 2015, J. Crustacean Biology 35, 676).
 const WEIGHT_KEEPING: f64 = 0.3;
+/// Share of its body that a shrimp can burn before it dies of hunger. A choice, range 0.4 to 0.6.
+const BODY_TO_BURN: f64 = 0.5;
 /// Days of a stage that feed no growth. Its first meal comes a day after it begins, and what is eaten on
 /// the last day is digested on the next.
 const DAYS_WITHOUT_GROWTH: f64 = 2.0;
@@ -71,6 +73,13 @@ pub struct Diet {
     kept: [f64; 3],
     eaters: Vec<Eaters>,
     fed: Fed,
+}
+
+/// What adds to the daily chance to die.
+#[derive(Debug, Clone, Copy, Default)]
+pub(crate) struct Frailty {
+    /// The part of the body that it can burn that goes for upkeep that the food does not cover.
+    pub hungry: f64,
 }
 
 /// Some shrimp of one size, and what each of them eats a day.
@@ -312,12 +321,17 @@ impl StageCohort {
 
     /// Ask how many of each group die, and take them out of the stage. Return how many they were
     /// and what they had in store.
-    pub(crate) fn draw_deaths(&mut self, mut die: impl FnMut(u32) -> u32) -> (u32, OrganicMass) {
+    pub(crate) fn draw_deaths(
+        &mut self,
+        frailty: &[Frailty],
+        mut die: impl FnMut(u32, Frailty) -> u32,
+    ) -> (u32, OrganicMass) {
         self.fit_ages();
         let held_g = self.stored_g();
         let (mut dead, mut store_g) = (0, 0.0);
-        for group in &mut self.ages {
-            let died = die(group.count);
+        for (i, group) in self.ages.iter_mut().enumerate() {
+            let frailty = frailty.get(i).copied().unwrap_or_default();
+            let died = die(group.count, frailty);
             group.count -= died;
             dead += died;
             store_g += f64::from(died) * group.stored_g;
@@ -365,6 +379,23 @@ impl AnimalState {
             let reserve_g = stage.reserve.shrimp_body_g(params);
             stage.share_out(reserve_g, kept);
         }
+    }
+
+    /// Chances of each brood, by stage, to die within a day beside those that every shrimp of its stage has.
+    pub(crate) fn frailty(&self, params: &ShrimpRuntimeParams) -> [Vec<Frailty>; 3] {
+        let food_g = params.adult_food_g();
+        let mut frailty = [vec![], vec![], vec![]];
+        for one in &self.diet_now(params, 0.0).eaters {
+            let lacking = one.full.upkeep * WEIGHT_KEEPING - one.eaten;
+            frailty[one.stage].push(Frailty {
+                hungry: if lacking > 0.0 {
+                    lacking * food_g / (one.mass_g * BODY_TO_BURN)
+                } else {
+                    0.0
+                },
+            });
+        }
+        frailty
     }
 
     /// Work out who eats and keeps what until the next midnight. Upkeep keeps `share` of its food.

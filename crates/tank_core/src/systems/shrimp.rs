@@ -1,7 +1,7 @@
 use super::consumer::{hourly_share, route_food, swallow, FoodPartition, FoodRouting};
 use crate::systems::chemistry::{compute_nh3_mg_n_per_l, resolve_carbonate_state};
 use crate::types::glass::{algae_surfaces, store_algae};
-use crate::types::growing::{Fed, Span};
+use crate::types::growing::{Fed, Frailty, Span};
 use crate::types::{
     algae_detrital_mass_g, EggCohort, EventCause, EventKind, EventSeverity, HabitatKind,
     OrganicMass, ShrimpRuntimeParams, StageCohort, TankState,
@@ -982,6 +982,7 @@ fn molt_cycle(state: &mut TankState) {
                 sub_adult,
                 juvenile,
             },
+            Default::default(),
         );
     }
 
@@ -1462,40 +1463,67 @@ pub(crate) fn remove_adults(state: &mut TankState, count: u32) -> OrganicMass {
 }
 
 fn mortality(state: &mut TankState) {
+    refresh_diet(state);
+    let frailty = state.animal.frailty(&state.shrimp_params);
     let probabilities = compute_mortality_probabilities(state);
-    let [adult, sub_adult, juvenile] = apply_mortality(state, probabilities);
+    let ([adult, sub_adult, juvenile], starved) = apply_mortality(state, probabilities, frailty);
     if adult + sub_adult + juvenile > 0 {
+        let mut causes = vec![EventCause::RoutineMortality];
+        if starved > 0 {
+            causes.push(EventCause::Starvation);
+        }
         crate::systems::events::emit_once_per_day_pub(
             state,
             EventSeverity::Warning,
             EventKind::ShrimpDied,
-            vec![EventCause::RoutineMortality],
+            causes,
             format!("Shrimp died: {adult} adult, {sub_adult} sub-adult, {juvenile} juvenile"),
         );
     }
 }
 
-fn apply_mortality(state: &mut TankState, probabilities: MortalityProbabilities) -> [u32; 3] {
+/// Return the dead of each stage, and how many of them only hunger took.
+fn apply_mortality(
+    state: &mut TankState,
+    probabilities: MortalityProbabilities,
+    [of_adults, of_sub_adults, of_juveniles]: [Vec<Frailty>; 3],
+) -> ([u32; 3], u32) {
     refresh_diet(state);
-    let mut deaths = |stage: &mut StageCohort, probability: f64| {
-        if probability <= 0.0 {
+    let mut starved = 0;
+    let mut deaths = |stage: &mut StageCohort, frailty: Vec<Frailty>, probability: f64| {
+        if probability <= 0.0 && frailty.is_empty() {
             return (0, OrganicMass::default());
         }
-        stage.draw_deaths(|count| {
-            (0..count)
-                .filter(|_| state.rng.next_f64() < probability.min(0.5))
-                .count() as u32
+        stage.draw_deaths(&frailty, |count, Frailty { hungry }| {
+            let all = (probability + hungry).min(0.5);
+            let mut dead = 0;
+            for _ in 0..count {
+                let draw = state.rng.next_f64();
+                if draw < all {
+                    dead += 1;
+                    starved += u32::from(draw >= probability);
+                }
+            }
+            dead
         })
     };
-    let (adult, adult_store) = deaths(&mut state.animal.adult, probabilities.adult);
-    let (sub_adult, sub_adult_store) = deaths(&mut state.animal.sub_adult, probabilities.sub_adult);
-    let (juvenile, juvenile_store) = deaths(&mut state.animal.juvenile, probabilities.juvenile);
+    let (adult, adult_store) = deaths(&mut state.animal.adult, of_adults, probabilities.adult);
+    let (sub_adult, sub_adult_store) = deaths(
+        &mut state.animal.sub_adult,
+        of_sub_adults,
+        probabilities.sub_adult,
+    );
+    let (juvenile, juvenile_store) = deaths(
+        &mut state.animal.juvenile,
+        of_juveniles,
+        probabilities.juvenile,
+    );
     let dead = [adult, sub_adult, juvenile];
     route_dead_shrimp_to_detritus(state, dead, adult_store + sub_adult_store + juvenile_store);
 
     // Preserve berried_females <= adults invariant (also trims egg cohorts)
     state.animal.clamp_berried_to_adults();
-    dead
+    (dead, starved)
 }
 
 fn compute_mortality_probabilities(state: &TankState) -> MortalityProbabilities {
