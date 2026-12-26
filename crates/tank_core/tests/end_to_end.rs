@@ -56,12 +56,17 @@ fn feed_daily(engine: &mut Engine, days: u32, grams: f64) {
     }
 }
 
-fn weekly_maintenance(engine: &mut Engine, days: u32, feed_g: f64, wc_percent: f64) {
+/// Returns the highest pH of any hour.
+fn weekly_maintenance(engine: &mut Engine, days: u32, feed_g: f64, wc_percent: f64) -> f64 {
+    let mut highest_ph = 0.0_f64;
     for day in 1..=days {
         engine
             .apply_action(PlayerAction::Feed { grams: feed_g })
             .expect("feed failed");
-        engine.step_hours(24).expect("step failed");
+        for _ in 0..24 {
+            engine.step_hours(1).expect("step failed");
+            highest_ph = highest_ph.max(engine.snapshot().ph);
+        }
 
         if day % 7 == 0 {
             engine
@@ -73,6 +78,7 @@ fn weekly_maintenance(engine: &mut Engine, days: u32, feed_g: f64, wc_percent: f
             engine.step_hours(1).expect("step after wc failed");
         }
     }
+    highest_ph
 }
 
 fn assert_finite_snapshot(s: &TankSnapshot) {
@@ -149,16 +155,19 @@ fn happy_medium_planted_well_maintained() {
         .expect("stocking failed");
 
     // 90 days of good maintenance
-    weekly_maintenance(&mut engine, 90, 0.05, 25.0);
+    let highest_ph = weekly_maintenance(&mut engine, 90, 0.05, 25.0);
 
     let s120 = snap(&engine);
     let state = engine.full_state();
     print_status("Day 120", &s120, &engine);
+    println!("Highest pH while stocked: {highest_ph:.2}");
     assert_finite_snapshot(&s120);
 
     // Ecosystem viability checks
-    // Up to the limit for fresh water in EPA 440/5-86-001: algae and plants raise the pH by day.
-    assert!(s120.ph >= 5.5 && s120.ph < 9.0, "pH viable: {}", s120.ph);
+    // From 8.75 on neither stems nor attached algae take up bicarbonate. What free CO2 is left may carry an
+    // afternoon a little further, but in good care never to 9.0, where the model stops the pH.
+    assert!(s120.ph >= 5.5 && s120.ph < 8.75, "pH viable: {}", s120.ph);
+    assert!(highest_ph < 9.0, "pH ran up to {highest_ph}");
     assert!(s120.do_mg_l > 3.0, "DO healthy: {}", s120.do_mg_l);
     assert!(
         s120.water_temp_c > 20.0 && s120.water_temp_c < 30.0,

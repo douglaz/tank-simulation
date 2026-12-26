@@ -6,7 +6,7 @@ use tank_core::{
         chemistry::{co2_sat_mg_c_per_l, tracked_molecular_co2_mg_c},
         shrimp::water_mismatch,
     },
-    EventSeverity, SimEvent, TankSnapshot, TankState,
+    EventSeverity, HabitatKind, SimEvent, TankSnapshot, TankState,
 };
 
 use crate::{
@@ -14,7 +14,7 @@ use crate::{
     compare::{Comparison, Metric, Side, LETTERS},
     history::Reading,
     model::{PastHour, Tank},
-    scene::{Scene, Stress, UNSUITABLE_WATER},
+    scene::{green, Scene, Stress, UNSUITABLE_WATER},
 };
 
 /// A scale for one reading and the part of it that suits the shrimp in the tank.
@@ -541,12 +541,11 @@ fn outside(tank: &Tank, scene: &Scene) -> (Vec<&'static str>, Option<[&'static s
     let [low, top] = ph(state, view).good;
     let high = outside == [PH.label] && !scene.stress.contains(&Stress::Water) && view.ph > top;
     let plants: f32 = scene.plants.iter().map(|plant| plant.size).sum();
-    let green = plants
-        + scene
-            .algae
-            .iter()
-            .fold(0.0_f32, |most, &share| most.max(share));
-    let raised = high && lamp.light_on() && green >= PLANTED;
+    let algae = HabitatKind::HARD
+        .map(|kind| green(state, kind))
+        .into_iter()
+        .fold(0.0_f32, f32::max);
+    let raised = high && lamp.light_on() && plants + algae >= PLANTED;
     let mismatch = |ph, kh_d| water_mismatch(ph, kh_d, &state.shrimp_params);
     let no_limit = mismatch(view.ph, view.kh_d) == 0.0;
     let co2 = tracked_molecular_co2_mg_c(state) / state.water_volume_l();
@@ -583,14 +582,16 @@ fn outside(tank: &Tank, scene: &Scene) -> (Vec<&'static str>, Option<[&'static s
     (Vec::new(), Some(said))
 }
 
-/// Share of the capacity of the front pane at which algae hide about half of the shrimp behind it.
+/// Share of what the front pane can hold from which its algae are worth a word: about half of the
+/// grown red cherry shrimp still stand out on a wide screen, and four in ten on a phone.
 const HIDING: f32 = 0.3;
 /// More than algae lose at midnight, when a day's grazing counts. By the next noon they are back.
 const OVERNIGHT: f32 = 0.05;
 
 fn hidden(tank: &Tank, front: f32) -> bool {
-    front >= HIDING
-        || front >= HIDING - OVERNIGHT && tank.last_day().iter().any(|hour| hour.front >= HIDING)
+    let wiped = front < green(tank.state(), HabitatKind::FrontGlass);
+    let lately = || tank.last_day().iter().any(|hour| hour.front >= HIDING);
+    front >= HIDING || !wiped && front >= HIDING - OVERNIGHT && lately()
 }
 
 /// The state of the tank in a few words, then what stands out.
@@ -811,11 +812,25 @@ fn short(value: f64) -> f64 {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use tank_core::{PlayerAction, SimSeed};
+    use tank_core::{GlassPane, PlayerAction, SimSeed};
 
     fn tank(scenario: &str) -> Tank {
         let options = tank_scenarios::startup_defaults_for_scenario(scenario).unwrap();
         Tank::start(scenario, SimSeed(7), options).unwrap()
+    }
+
+    /// The same tank with algae on this share of the front pane.
+    fn with_front(tank: &Tank, share: f32) -> Tank {
+        let mut save: Value = serde_json::from_str(&tank.save().unwrap()).unwrap();
+        let algae = &mut save["state"]["algae"];
+        let old = algae["periphyton_by_habitat"]["FrontGlass"]
+            .as_f64()
+            .unwrap();
+        let new = old * f64::from(share / green(tank.state(), HabitatKind::FrontGlass));
+        algae["periphyton_by_habitat"]["FrontGlass"] = new.into();
+        algae["periphyton_biomass_g"] =
+            (algae["periphyton_biomass_g"].as_f64().unwrap() + new - old).into();
+        Tank::load(&save.to_string()).unwrap()
     }
 
     #[test]
@@ -858,23 +873,31 @@ mod tests {
 
     #[test]
     fn a_front_pane_that_hides_the_shrimp_asks_for_the_glass_button_until_it_is_wiped() {
-        let mut tank = tank("medium_planted");
-        let told = |tank: &Tank, algae| {
-            let mut scene = Scene::new(tank);
-            scene.algae = algae;
+        let told = |tank: &Tank, care: &[PlayerAction]| {
+            let scene = Scene::with_care(tank, care, tank.hour() as f64 * 3600.0);
             headline(tank, &scene)[1].contains("Clean it with the Glass button.")
         };
-        assert!(told(&tank, [0.31, 0.0, 0.0, 0.0, 0.0]));
-        assert!(!told(&tank, [0.29, 1.0, 1.0, 1.0, 1.0]));
-        // Over the mark within the last day, it asks on when the grazing of midnight takes a little.
-        let mut save: Value = serde_json::from_str(&tank.save().unwrap()).unwrap();
-        let algae = &mut save["state"]["algae"];
-        algae["periphyton_biomass_g"] = 1.0.into();
-        algae["periphyton_by_habitat"]["FrontGlass"] = 1.0.into();
-        tank = Tank::load(&save.to_string()).unwrap();
+        let wipe = |pane| PlayerAction::CleanGlass {
+            pane,
+            fraction: 0.1,
+        };
+        let mut tank = with_front(&tank("medium_planted"), 0.31);
+        assert!(told(&tank, &[]));
+        assert!(!told(&with_front(&tank, 0.29), &[]));
+        // A wipe that takes the pane just under the mark ends it at once, and for good.
         tank.step_hour().unwrap();
-        assert!(told(&tank, [0.27, 0.0, 0.0, 0.0, 0.0]));
-        assert!(!told(&tank, [0.0; 5]));
+        assert!(told(&tank, &[wipe(GlassPane::Back)]));
+        assert!(!told(&tank, &[wipe(GlassPane::Front)]));
+        let mut wiped = tank.fork();
+        wiped.queue(wipe(GlassPane::Front)).unwrap();
+        wiped.step_hour().unwrap();
+        assert!(!told(&wiped, &[]));
+        // When the grazing of midnight does that, it asks on.
+        let under = (0..240).any(|_| {
+            tank.step_hour().unwrap();
+            green(tank.state(), HabitatKind::FrontGlass) < HIDING
+        });
+        assert!(under && told(&tank, &[]));
     }
 
     #[test]
@@ -916,11 +939,18 @@ mod tests {
         let [title, detail] = headline(&tank, &scene);
         assert_eq!(title, BY_DAY);
         assert!(detail.contains("No action is needed."), "{detail}");
-        (scene.plants, scene.algae) = (Vec::new(), [0.0; 5]);
+        scene.plants.clear();
         assert_eq!(headline(&tank, &scene)[0], "Check water readings.");
-        scene.algae = [0.1; 5];
-        assert_eq!(headline(&tank, &scene)[0], BY_DAY);
-        // A tap on the lamp changes the picture at once, and this line with the readings.
+        // A tap on the glass or the lamp changes the picture at once, and this line with the readings.
+        let mossy = with_front(&tank, 0.1);
+        let wipe = PlayerAction::CleanGlass {
+            pane: GlassPane::Front,
+            fraction: 1.0,
+        };
+        scene = Scene::with_care(&mossy, &[wipe], scene.clock_s);
+        scene.plants.clear();
+        assert_eq!(scene.algae[0], 0.0);
+        assert_eq!(headline(&mossy, &scene)[0], BY_DAY);
         let off = PlayerAction::ChangePhotoperiod { hours: 0.0 };
         scene = Scene::with_care(&tank, std::slice::from_ref(&off), scene.clock_s);
         assert!(!scene.lights_on);

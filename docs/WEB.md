@@ -234,7 +234,8 @@ grams of algae, biofilm and fine detritus a shrimp can reach on a square metre:
 | Under the water's surface | A film that is **an estimate made for the drawing**; the engine has none |
 
 In the engine the glass greens over in weeks. After a year shrimp keep it at a sixth to a quarter of what it would
-hold without them ([measures](REALISM_M24.md)). Shrimp also graze biofilm there, which the picture does not show.
+hold without them ([measures](REALISM_M24.md)). The engine feeds them on algae and fine detritus only. That they also
+go where biofilm lies is the picture's.
 
 A pane that was just cleaned has nothing for them: those on it move on at their usual pace, few come, and one may
 still pass. Biofilm settles on it from the water. In the Medium planted tank after three months it holds two fifths

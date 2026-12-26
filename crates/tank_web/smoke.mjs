@@ -931,7 +931,13 @@ const journeys = {
       tank.show({ ...state, algae: [1, 1, 1, 1, 1] }, { key, alive: false });
       tank.frame(0);
       tank.show({ ...state, algae: [0, 1, 1, 1, 1] }, { key, alive: true });
-      return [tank.now.front, tank.now.back];`), [0, 1]);
+      const wiped = [tank.now.front, tank.now.back];
+      // And one wiped in part while algae still come in goes to what is left.
+      tank.show({ ...state, algae: [0.1, 0.1, 1, 1, 1] }, { key, alive: false });
+      tank.frame(0);
+      tank.show({ ...state, algae: [1, 1, 1, 1, 1] }, { key, alive: true });
+      tank.show({ ...state, algae: [0.8, 1, 1, 1, 1] }, { key, alive: true });
+      return [...wiped, tank.now.front, tank.now.back];`), [0, 1, 0.8, 0.1]);
   },
 
   // Two tanks with different care, on a phone held sideways.

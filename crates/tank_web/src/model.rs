@@ -420,7 +420,7 @@ impl Tank {
     fn advance_hour(&mut self) -> Result<AdvancedHour, SimError> {
         let before = self.state().animal.total_count();
         let hour = self.hour() + 1;
-        let (mut added, mut removed) = (0u32, 0u32);
+        let (mut added, mut removed, mut wiped) = (0u32, 0u32, false);
         let mut care_cues = self.care_cues;
         let mut equipment = self.equipment;
         let applied = self.queued_actions();
@@ -433,6 +433,9 @@ impl Tank {
                 PlayerAction::WaterChangePercent { percent, .. } if *percent > 0.0 => {
                     care_cues.water_changed = Some(hour);
                 }
+                PlayerAction::CleanGlass { pane, fraction } if *fraction > 0.0 => {
+                    wiped |= pane.habitats().contains(&HabitatKind::FrontGlass);
+                }
                 _ => {}
             }
         }
@@ -444,6 +447,10 @@ impl Tank {
         self.history.record(reading);
         if self.last_day.len() == 24 {
             self.last_day.pop_front();
+        }
+        if wiped {
+            // What was on the pane before says nothing of it now.
+            self.last_day.iter_mut().for_each(|hour| hour.front = 0.0);
         }
         let light = &self.state().hardware.light;
         let past = PastHour {

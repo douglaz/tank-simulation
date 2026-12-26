@@ -104,7 +104,7 @@ surface is reached. An empty surface cost them nothing, so the last algae went a
 **No source found measures either figure for a dwarf shrimp.** Both come from snails that scrape the same kind
 of growth. Shrimp pick rather than scrape, so what they leave may be more.
 
-Shrimp still live on biofilm and detritus too. No early death is new: in all tanks the numbers up to day 30 are
+What they do not get from algae they take from fine detritus. The model has them eat no biofilm. No early death is new: in all tanks the numbers up to day 30 are
 the same as before, to within two shrimp.
 
 ## Growth
