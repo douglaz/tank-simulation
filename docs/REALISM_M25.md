@@ -13,7 +13,8 @@ cm in a 60 cm tank, less than half the width of a scraper. Cells with the same p
 keeps no figure for each of them, but a list of up to six *patches*: which cells, and how thick algae and biofilm lie on
 them as multiples of the pane's mean. The grams stay where they were, in the pool of the pane.
 
-- A tank that nobody cleaned in part has no patches and takes the same path as before, to the last bit.
+- A tank that nobody cleaned in part has no patches and takes the same path as before, to the last bit. A process preset that leaves out
+  `periphyton_max_growth_rate_per_day` differs, as it now gets the default of 0.35 and no longer 0.15.
 - Each patch grows, is grazed, films over and thins out as a surface of its size and thickness would.
 - Two patches become one when both layers differ by no more than 0.01 g/m², looked at each midnight. Deep green is 6
   g/m². The list goes when one is left.

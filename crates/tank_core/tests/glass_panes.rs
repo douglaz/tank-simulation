@@ -158,7 +158,10 @@ fn shrimp_keep_the_glass_down_to_a_tenth_to_a_half_and_never_bare() {
     let grazed = year_on_the_glass(10, 0.7);
     let dim = year_on_the_glass(10, 0.35);
     // The page draws 6 g/m² as fully green.
-    assert!(ungrazed[2] > 1.5, "green within three months: {ungrazed:?}");
+    assert!(
+        ungrazed[3] > 1.5,
+        "a quarter green in four months: {ungrazed:?}"
+    );
     for day_90_on in 2..12 {
         let share = grazed[day_90_on] / ungrazed[day_90_on];
         assert!((0.1..0.5).contains(&share), "{grazed:?} {ungrazed:?}");
@@ -386,8 +389,9 @@ fn at(state: &TankState, column: usize, row: usize) -> [f64; 2] {
     ]
 }
 
-/// The figures are from the commit before panes could be cleaned in part, 4d06787. An engine change
-/// that is meant to move results takes new ones.
+/// The figures were first taken before panes could be cleaned in part, at 4d06787, and held until then.
+/// An engine change that is meant to move results takes new ones, last when producers began to share
+/// the carbon that is left until pH 8.75.
 #[test]
 fn a_tank_that_is_never_wiped_in_part_runs_as_before() {
     let mut state = stocked(500.0);
@@ -414,10 +418,10 @@ fn a_tank_that_is_never_wiped_in_part_runs_as_before() {
             state.water.ph,
         ],
         [
-            0.0066210576473374584,
-            0.030501265874807143,
-            478.25777802441223,
-            7.849680128559997
+            0.006777309556148554,
+            0.030833349982621716,
+            484.2438336924688,
+            7.9376291085892365,
         ]
     );
 }

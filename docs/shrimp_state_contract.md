@@ -1,7 +1,7 @@
 # Shrimp state contract
 
 A tank models one shrimp species in juvenile, sub-adult and adult cohorts.
-Species identity and materialized parameters persist in schema 24. Each stage stores its count, condition, molt timer, maturation
+Species identity and materialized parameters persist in schema 25. Each stage stores its count, condition, molt timer, maturation
 progress and reserve. An egg cohort stores the number of females carrying
 clutches at a given incubation progress. There is no separate egg biomass.
 
@@ -14,7 +14,8 @@ The reserve a molt needs per gram, the pace at which condition changes and the
 daily chance to die of hunger follow the metabolic rate per gram, mass to the
 power −0.28. See [M19 food by size](REALISM_M19.md#food-by-size).
 Shrimp draw from available periphyton and fine detritus. Respiratory oxygen
-limits assimilation, and the retained material enters that stage's reserve as
+limits assimilation. The meal of midnight is digested over the next 24 hours ([mass flow](MASS_FLOW.md#6-consumers-partition-ingested-food)):
+until then `animal.digesting` holds it for all stages together. The retained material enters each stage's reserve as
 an explicit nitrogen, carbon and phosphorus vector. When juveniles or
 sub-adults advance, the source reserve funds their body mass increase.
 An advancing group takes its proportional share of the remaining reserve.

@@ -81,6 +81,8 @@ pub struct MicrofaunaState {
     /// Microfauna are index-based so this lightweight reserve pool serves as
     /// the explicit "retained" destination required by the routing contract.
     pub reserve: OrganicMass,
+    /// What is left of the last daily meal, digested and breathed out until the next one.
+    pub digesting: OrganicMass,
 }
 
 /// Per-stage cohort with its own count, reserve, condition, and maturation.
@@ -171,6 +173,9 @@ pub struct AnimalState {
     pub sub_adult: StageCohort,
     /// Juvenile stage cohort.
     pub juvenile: StageCohort,
+    /// What is left of the last daily meal of all stages, digested and breathed out until the next
+    /// one. Each animal holds a share by its feeding weight.
+    pub digesting: OrganicMass,
     /// Subset bookkeeping only: these shrimp are already included in
     /// `adult.count` and therefore do not represent an extra biomass pool.
     pub berried_females_count: u32,
@@ -854,6 +859,7 @@ impl Default for MicrofaunaState {
             population_index: 0.2,
             grazing_pressure_index: 0.2,
             reserve: OrganicMass::default(),
+            digesting: OrganicMass::default(),
         }
     }
 }
@@ -864,6 +870,7 @@ impl Default for AnimalState {
             adult: StageCohort::default(),
             sub_adult: StageCohort::default(),
             juvenile: StageCohort::default(),
+            digesting: OrganicMass::default(),
             berried_females_count: 0,
             molt_stress_index: 0.1,
             reproductive_readiness_index: 0.4,
@@ -1558,10 +1565,8 @@ impl AnimalState {
     /// Feeding demand in adult Neocaridina. A stage's weight is its share of an
     /// adult's demand, and that demand follows the metabolic rate of its mass.
     pub fn feeding_units(&self, params: &ShrimpRuntimeParams) -> f64 {
-        let animals = f64::from(self.adult.count) * ADULT_FEEDING_WEIGHT
-            + f64::from(self.sub_adult.count) * SUB_ADULT_FEEDING_WEIGHT
-            + f64::from(self.juvenile.count) * JUVENILE_FEEDING_WEIGHT;
-        animals * params.metabolic_scale()
+        feeding_weight(self.adult.count, self.sub_adult.count, self.juvenile.count)
+            * params.metabolic_scale()
     }
 
     /// Total organic reserve across all stages (grams).
@@ -1620,23 +1625,29 @@ impl AnimalState {
         self.juvenile.reserve += reserve.scale(juvenile_weight / total_weight);
     }
 
-    pub fn transfer_dead_reserve(
-        &mut self,
-        adult_deaths: u32,
-        sub_adult_deaths: u32,
-        juvenile_deaths: u32,
-    ) -> OrganicMass {
-        self.adult
-            .reserve
-            .take_fraction(reserve_fraction(self.adult.count, adult_deaths))
+    /// Take what these animals carry beside their bodies, before they leave the counts: their part of
+    /// each stage's reserve and of the meal that all stages are digesting.
+    pub fn take_carried(&mut self, adults: u32, sub_adults: u32, juveniles: u32) -> OrganicMass {
+        let all = feeding_weight(self.adult.count, self.sub_adult.count, self.juvenile.count);
+        let leaving = feeding_weight(adults, sub_adults, juveniles);
+        let meal = if leaving > 0.0 {
+            (leaving / all).min(1.0)
+        } else {
+            0.0
+        };
+        self.digesting.take_fraction(meal)
+            + self
+                .adult
+                .reserve
+                .take_fraction(reserve_fraction(self.adult.count, adults))
             + self
                 .sub_adult
                 .reserve
-                .take_fraction(reserve_fraction(self.sub_adult.count, sub_adult_deaths))
+                .take_fraction(reserve_fraction(self.sub_adult.count, sub_adults))
             + self
                 .juvenile
                 .reserve
-                .take_fraction(reserve_fraction(self.juvenile.count, juvenile_deaths))
+                .take_fraction(reserve_fraction(self.juvenile.count, juveniles))
     }
 
     /// Ensures `berried_females_count <= adult.count` by trimming
@@ -1663,6 +1674,13 @@ impl AnimalState {
             .map(|c| c.progress_days)
             .fold(0.0_f64, f64::max);
     }
+}
+
+/// Share of these animals in the food of the colony, in adults of their own species.
+fn feeding_weight(adults: u32, sub_adults: u32, juveniles: u32) -> f64 {
+    f64::from(adults) * ADULT_FEEDING_WEIGHT
+        + f64::from(sub_adults) * SUB_ADULT_FEEDING_WEIGHT
+        + f64::from(juveniles) * JUVENILE_FEEDING_WEIGHT
 }
 
 fn reserve_fraction(total_count: u32, dead_count: u32) -> f64 {

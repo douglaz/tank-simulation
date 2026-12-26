@@ -85,7 +85,7 @@ fn plant_limitation_is_tank_size_independent() -> Result<(), tank_core::SimError
     let no3 = 2.0;
     let po4 = 0.3;
     // Keep the absolute free-carbon supply above the uptake demand at 10 L.
-    let dic = 20.0;
+    let dic = 45.0;
 
     let mut small = state_at_volume_with_concentrations(SimSeed(9000), 10.0, tan, no3, po4, dic);
     let mut large = state_at_volume_with_concentrations(SimSeed(9000), 100.0, tan, no3, po4, dic);

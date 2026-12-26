@@ -324,8 +324,9 @@ fn shrimp_hatched_event_reports_limiting_causes_when_suppressed() -> Result<(), 
     state.water.alkalinity_meq_total = 10.0 * volume_l;
     state.water.dissolved_inorganic_carbon_mg_c_total = 5.0 * volume_l;
     state.hardware.aeration.enabled = false;
-    // In the dark no algae add oxygen.
+    // In the dark no algae add oxygen, and a filter that is off stirs none in.
     state.hardware.light.photoperiod_hours = 0.0;
+    state.hardware.filter.enabled = false;
     state.process_params = ProcessParams {
         reaeration_kla_base: 0.0,
         aeration_kla_boost: 0.0,
@@ -625,6 +626,19 @@ fn hours_that_are_refused_leave_a_full_log_as_it_was() -> Result<(), SimError> {
         Err::<(), _>(SimError::EmptyGlassPart)
     });
     assert_eq!(refused, Err(SimError::EmptyGlassPart));
+    assert!(engine == before);
+    Ok(())
+}
+
+#[test]
+fn hours_do_not_run_on_a_log_that_no_save_would_hold() -> Result<(), SimError> {
+    let mut engine = Engine::from_parts(threshold_state(SimSeed(5000)), vec![]);
+    engine.step_hours(1)?;
+    let mut state = engine.full_state().clone();
+    state.event_log[0].hour = 24;
+    let mut engine = Engine::from_parts(state, vec![]);
+    let before = engine.clone();
+    assert!(engine.step_hours(1).is_err());
     assert!(engine == before);
     Ok(())
 }

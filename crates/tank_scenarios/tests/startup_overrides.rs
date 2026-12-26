@@ -223,7 +223,7 @@ fn every_shrimp_has_a_starting_tank_that_suits_it() -> Result<(), Box<dyn std::e
 fn large_shrimp_eat_more_and_small_ones_less_than_neocaridina(
 ) -> Result<(), Box<dyn std::error::Error>> {
     // The largest species, the reference and the smallest, with demand as a multiple of the
-    // reference. The first day's reserve is a fixed share of what they ate.
+    // reference. The second day digests the first meal and keeps a fixed share of it as reserve.
     let mut stored = Vec::new();
     for (id, demand) in [
         ("caridina_multidentata", 3.51),
@@ -238,7 +238,7 @@ fn large_shrimp_eat_more_and_small_ones_less_than_neocaridina(
         let units = state.animal.feeding_units(&state.shrimp_params);
         assert!((units / 10.0 / demand - 1.0).abs() < 0.01, "{id}: {units}");
         let mut engine = tank_core::Engine::from_parts(state, vec![]);
-        engine.step_hours(24)?;
+        engine.step_hours(48)?;
         stored.push(engine.full_state().animal.total_reserve_g());
     }
     assert!(

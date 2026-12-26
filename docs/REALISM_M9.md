@@ -39,22 +39,24 @@ where:
   alkalinity (`ΔAlk = 0` for photosynthetic carbon fixation at constant
   charge [5]). Drifting algae remain restricted to molecular CO₂(aq) on hourly
   steps. Attached algae have used bicarbonate too [since M24](REALISM_M24.md#carbon).
+- Since [M26](REALISM_M26.md#carbon) the producers of an hour together also stop where their uptake brings
+  the water to pH 8.75, instead of taking carbon by the pH at the start of the hour.
 
 ### Experiment and sensitivity (`plant-carbon-guilds`)
 
 Manifest: [`experiments/plant-carbon-guilds.toml`](../experiments/plant-carbon-guilds.toml).
 Report: [`docs/experiments/plant-carbon-guilds.md`](experiments/plant-carbon-guilds.md)
-(51 runs, 0 failed expectations, worst budget residual `4.44e-12 mg`).
-The figures below use the [M16 plant balance](REALISM_M16.md) and the [M24 algae](REALISM_M24.md).
+(51 runs, 0 failed expectations, worst budget residual `5.71e-12 mg`).
+The figures below use the current engine, with the limit on carbon of [M26](REALISM_M26.md#carbon).
 
 | Configuration | Water | Guild | Final plants (g) | Final algae (g) | pH range |
 |---:|---|---|---:|---:|---:|
-| 0 | `ro_like` | `fast_stem_only` | 4.86 | 0.914 | 1.51 |
-| 3 | `hard_shrimp` | `fast_stem_only` | 8.63 | 1.467 | 1.15 |
-| 4 | `ro_like` | `root_feeding_rosette_only` | 6.06 | 0.843 | 1.36 |
-| 7 | `hard_shrimp` | `root_feeding_rosette_only` | 8.02 | 2.523 | 1.12 |
+| 0 | `ro_like` | `fast_stem_only` | 4.86 | 0.897 | 1.51 |
+| 3 | `hard_shrimp` | `fast_stem_only` | 8.58 | 1.115 | 1.10 |
+| 4 | `ro_like` | `root_feeding_rosette_only` | 6.06 | 0.826 | 1.36 |
+| 7 | `hard_shrimp` | `root_feeding_rosette_only` | 8.01 | 2.473 | 1.10 |
 
-From RO-like to hard water, final stem mass rises 78% and final rosette mass
+From RO-like to hard water, final stem mass rises 76% and final rosette mass
 rises 32%. This contrast persists with the same bicarbonate efficiencies.
 In hard water fewer algae grow beside stems than beside rosettes. In RO-like water the two are close.
 
@@ -103,27 +105,27 @@ induces acute osmotic shock) and the coarse daily `stability_tracker`.
 
 Manifest: [`experiments/osmotic-acclimation.toml`](../experiments/osmotic-acclimation.toml).
 Report: [`docs/experiments/osmotic-acclimation.md`](experiments/osmotic-acclimation.md)
-(54 runs, 0 failed expectations, worst budget residual `5.30e-12 mg`).
-The figures below use the current engine, with the [M24 algae](REALISM_M24.md).
+(54 runs, 0 failed expectations, worst budget residual `5.06e-12 mg`).
+The figures below use the current engine, as of [M26](REALISM_M26.md).
 
 | Water change source (into `hard_shrimp`) | Weekly % | Peak osmotic stress | Peak molt stress | Survival fraction | Final adults |
 |---|---:|---:|---:|---:|---:|
 | `hard_shrimp` (matched) | 10 / 25 / 50 | 0.000 | 0.100 | 0.957 | 13.3 |
-| `ro_like` (small) | 10 | 0.201 | 0.100 | 0.883 | 11.7 |
-| `moderate` (large) | 50 | 0.563 | 0.238 | 0.925 | 12.7 |
-| `ro_like` | 25 | 0.688 | 0.314 | 0.730 | 8.3 |
-| `ro_like` | 50 | 1.000 | 0.604 | 0.677 | 4.0 |
+| `ro_like` (small) | 10 | 0.203 | 0.100 | 0.881 | 11.7 |
+| `moderate` (large) | 50 | 0.564 | 0.238 | 0.925 | 12.7 |
+| `ro_like` | 25 | 0.689 | 0.315 | 0.730 | 8.3 |
+| `ro_like` | 50 | 1.000 | 0.604 | 0.688 | 4.0 |
 
 A separate paired comparison starts with `hard_shrimp` water and uses
 `ro_like` for both arms. The sudden arm replaces 50% at hour 168. The staged
 arm applies five doses of `100 × (1 − 0.5^(1/5))%` (~12.94494%), four days
 apart from the same starting hour. Both replace half the original water.
 Across all three paired seeds, staging lowers peak osmotic stress (mean
-`1.000 → 0.431`) and peak molt stress (mean `0.494 → 0.223`). Mean survival
+`1.000 → 0.432`) and peak molt stress (mean `0.494 → 0.223`). Mean survival
 over 45 days was `0.889` for the sudden arm and `0.841` for the staged arm.
 
 Halving `osmotic_acclimation_tau_days` (`2.0 d`) raises survival under 35%
-weekly `ro_like` changes from `0.674` to `0.896`. Lengthening it to
+weekly `ro_like` changes from `0.674` to `0.893`. Lengthening it to
 `6.0 d` drops survival to `0.419` and raises peak molt stress to
 `0.601`.
 
@@ -176,16 +178,16 @@ alkalinity consumption — naturally acidifying soft water during startup.
 
 Manifest: [`experiments/aquasoil-leaching.toml`](../experiments/aquasoil-leaching.toml).
 Report: [`docs/experiments/aquasoil-leaching.md`](experiments/aquasoil-leaching.md)
-(39 runs, 0 failed expectations, worst budget residual `9.58e-13 mg`).
-The figures below use the current engine, with the [M24 algae](REALISM_M24.md).
+(39 runs, 0 failed expectations, worst budget residual `1.13e-12 mg`).
+The figures below use the current engine, as of [M26](REALISM_M26.md).
 
 | Water | Substrate preset | Peak TAN (mg N/L) | Peak NO₂⁻ (mg N/L) | Final NO₃⁻ (mg N/L) | Final Alk (meq/L) |
 |---|---|---:|---:|---:|---:|
-| `soft_acidic` | `inert_sand` | 0.089 | 0.273 | 0.21 | 0.875 |
-| `soft_acidic` | `inert_gravel` | 0.090 | 0.276 | 0.21 | 0.875 |
-| `soft_acidic` | `active_planted` | 0.255 | 1.033 | 3.27 | 0.658 |
-| `hard_shrimp` | `inert_sand` | 0.064 | 0.163 | 7.35 | 2.895 |
-| `hard_shrimp` | `active_planted` | 0.301 | 1.284 | 11.21 | 2.626 |
+| `soft_acidic` | `inert_sand` | 0.088 | 0.273 | 0.21 | 0.875 |
+| `soft_acidic` | `inert_gravel` | 0.090 | 0.276 | 0.20 | 0.875 |
+| `soft_acidic` | `active_planted` | 0.254 | 1.033 | 3.27 | 0.658 |
+| `hard_shrimp` | `inert_sand` | 0.062 | 0.176 | 7.95 | 2.853 |
+| `hard_shrimp` | `active_planted` | 0.309 | 1.380 | 11.89 | 2.578 |
 
 Because Pick 3 preserved all calibration statuses, closed all elemental and
 charge ledgers within `10⁻¹² mg`, and required no stop-rule fallback, all three
@@ -237,11 +239,11 @@ Hourly elemental conservation guards (N, C, P, O₂) remain well below the
 
 | Suite / Experiment | Worst `max_budget_residual_mg` | Guard limit |
 |---|---:|---:|
-| `plant-carbon-guilds` (51 runs) | `4.44e-12 mg` | `1.0e-6 mg` |
-| `osmotic-acclimation` (54 runs) | `5.30e-12 mg` | `1.0e-6 mg` |
-| `aquasoil-leaching` (39 runs) | `9.58e-13 mg` | `1.0e-6 mg` |
-| `biofilter-cycling` (48 runs) | `5.13e-12 mg` | `1.0e-6 mg` |
-| `reproducibility` (1 run, save/load replay) | `4.45e-12 mg` | `1.0e-6 mg` |
+| `plant-carbon-guilds` (51 runs) | `5.71e-12 mg` | `1.0e-6 mg` |
+| `osmotic-acclimation` (54 runs) | `5.06e-12 mg` | `1.0e-6 mg` |
+| `aquasoil-leaching` (39 runs) | `1.13e-12 mg` | `1.0e-6 mg` |
+| `biofilter-cycling` (48 runs) | `4.89e-12 mg` | `1.0e-6 mg` |
+| `reproducibility` (1 run, save/load replay) | `4.52e-12 mg` | `1.0e-6 mg` |
 
 The following comparisons record the original M9 report regeneration.
 The linked experiment reports use the current engine.

@@ -176,7 +176,8 @@ three days over five aerator boosts in soft and hard water
 current engine and pairs the lowest, highest and final pH with the highest,
 lowest and final molecular CO₂. Its hourly CSVs hold both series in the `ph` and
 `co2_mg_c_per_l` columns. The tables below compare the hourly values for seed 42
-with the trial, as current / trial.
+with the trial, as current / trial. They date from M11. Since [M26](REALISM_M26.md#breathing) the pH at hour 24 is higher,
+as shrimp no longer breathe out a day's CO₂ in that hour.
 
 pH:
 
@@ -216,7 +217,8 @@ has the full result.
 - **VS08 can be restored.** 187 combinations keep every calibration rating, and
   week two TAN then passes for the calibration seed and 40 more. The table below
   includes the best scoring one, the leading point.
-- **The daily pH swing cannot.** Routine care requires it to stay below 1.2.
+- **The daily pH swing cannot.** This changed with [M26](REALISM_M26.md): the tank now swings by 1.17 at most, and
+  the limit is 1.2 again. Routine care requires it to stay below 1.2.
   In the nano tank stocked on day 60 it reaches 1.215–1.232 in all 324
   combinations. The [review below](#review-of-the-daily-ph-limit) found that
   published pond cycles support 1.5.

@@ -95,8 +95,8 @@ budget-ledger or stage-trace endpoint.
 
 ## Save compatibility
 
-`GET /save` writes schema 24. The API, browser and TUI migrate schema 19–23 saves
-on load. Older (< 19) and newer (> 24) saves are
+`GET /save` writes schema 25. The API, browser and TUI migrate schema 19–24 saves
+on load. Older (< 19) and newer (> 25) saves are
 refused with an error that names the supported version. A missing or invalid
 version produces an error naming `schema_version`. A terminal that knows
 only an older schema than the API writes cannot back a tank up for that reason, so upgrade the two together. Migrating a schema 19 save
@@ -113,10 +113,13 @@ Soil acidity is separate from the existing exchangeable ammonium pool.
 Up to schema 22 the glass and the hardscape were one habitat, `GlassHardscape`. Migration to schema 23 divides its
 algae and decomposers among `FrontGlass`, `BackGlass`, `LeftGlass`, `RightGlass` and `Hardscape` by area, and
 refuses a file that holds a stock under both `GlassHardscape` and `BackGlass`.
-Schema 24 adds `glass_patches`, empty in older saves and wherever each pane is even. For a pane that was
+Schema 24 adds `glass_patches`, empty in older saves. A pane without an entry is even; one that has grown even may keep
+its patches until the next midnight. For a pane that was
 [cleaned in part](REALISM_M25.md#the-state) it holds 2 to 6 patches, each with its `cells`, 20 numbers of 32 bits, and
 with `algae` and `biofilm` as multiples of the pane's mean. The patches of a pane must cover each cell once, and their
 means must be 1.
+Schema 25 adds `animal.digesting` and `microfauna.digesting`, the part of the last meal that is not yet digested, in mg of
+N, C and P. Older saves load with nothing to digest: their tanks breathed the whole meal out at midnight.
 A save keeps the `instability_ph_swing` it was written with.
 JSON and in-memory save loaders check raw ranges before rebuilding habitats.
 Both reject pH outside 5.5–9.0, out-of-range indices and habitat exposures,

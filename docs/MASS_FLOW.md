@@ -10,7 +10,7 @@ flux balance. The [unit contract](UNITS.md) defines the names and conversions.
 |---|---|
 | Water | TAN, nitrite, nitrate and DON as mg N; DOC and DIC as mg C; phosphate as mg P; dissolved oxygen as mg O₂ |
 | Substrate | Layer nutrient stores in mg N and mg P, plus finite exchangeable NH₄⁺ (`exchangeable_ammonia_mg_n_total`) in mg N |
-| Organic particles and reserves | `OrganicMass { n_mg, c_mg, p_mg }` in coarse feed, fine detritus, each shrimp-stage reserve and microfauna reserve |
+| Organic particles and reserves | `OrganicMass { n_mg, c_mg, p_mg }` in coarse feed, fine detritus, each shrimp-stage reserve and microfauna reserve, and the meal that shrimp and microfauna are digesting |
 | Producers | Plant guilds, suspended algae and attached periphyton use tissue composition per biomass gram |
 | Microbes | Decomposer, AOB, NOB and comammox biomass use guild composition per modeled biomass gram. Habitat subdivisions contribute through their aggregate biomass. |
 | Shrimp | Stage count × average stage wet mass × body composition, with reserve mass counted separately |
@@ -107,14 +107,24 @@ alkalinity, and records exported N₂.
 
 ## 6. Consumers partition ingested food
 
-Shrimp and microfauna ingest periphyton and fine detritus. Shrimp graze each
+Shrimp and microfauna ingest periphyton and fine detritus once a day, at
+midnight. Feces carry the unassimilated fraction of N/C/P back to
+fine detritus at once. The rest waits in a pool of its own, `digesting`, and
+the 24 hours that follow digest an equal part each: 1/24 of the meal, then
+1/23 of what is left, and so on, so the clock alone says what is due. That
+shrimp breathe as much by day as by night is a choice. Shrimp graze each
 surface by how thick its algae lie and leave what lies too close to it
 ([grazing](REALISM_M24.md#grazing)). The default
 potential assimilation is 50% of intake. The assimilated fraction has
-70% respiration, 10% excretion, and 20% retention. The oxygen budget sets
-the attainable fraction of that potential intake by comparing available O₂
-with the respiration demand. Feces carry the entire unassimilated fraction
-of N/C/P back to fine detritus.
+70% respiration, 10% excretion, and 20% retention. In each hour the oxygen
+budget sets the attainable fraction by comparing available O₂ with that
+hour's respiration demand. What an hour cannot support for want of oxygen
+goes to fine detritus.
+
+Shrimp that die or are taken out carry their share of the meal with them, by
+the weight that their stage has in feeding: to fine detritus with the dead,
+out of the tank with the removed. Shrimp that are added bring no meal and eat
+at the next midnight; until then they share in the pool, which is one for the colony. A meal without shrimp goes to fine detritus.
 
 Respired carbon becomes DIC and debits O₂. Excreted carbon becomes DOC.
 Nitrogen in both streams becomes TAN with the corresponding alkalinity
@@ -131,6 +141,8 @@ Guilds differentiate inorganic carbon access (`[CO₂(aq)] + eff_guild × taper(
 with both tapering smoothly to zero between pH 8.30 and 8.75. Hourly carbon
 uptake draws first from molecular CO₂(aq) and then from the guild's accessible
 HCO₃⁻ pool, debiting tracked DIC while conserving alkalinity (`ΔAlk = 0`).
+Plants and algae together stop where their uptake brings the water to pH 8.75, and
+[share what is left until there](carbonate_state_contract.md#where-uptake-ends).
 Growth draws the tissue ratios simultaneously and refunds unsupported
 uptake. Unused nitrogen and phosphorus return to the water or the substrate
 layer they came from. Rosette root and leaf withdrawals use their
@@ -147,17 +159,18 @@ activity is oxygen-modulated, with background demand as its lumped O₂ cost.
 
 ## 8. Algal production and turnover
 
-Algae draw water-column N and P and DIC. In each hour the plants take their
-carbon first. Suspended algae get molecular CO₂(aq) only, attached algae also
-HCO₃⁻, with the taper by pH that plants have, and slow down as carbon runs short
-([carbon](REALISM_M24.md#carbon)). The two share one composition.
+Algae draw water-column N and P and DIC. In each hour the plants run first.
+Suspended algae get molecular CO₂(aq) only, attached algae also
+HCO₃⁻, with the taper by pH that plants have. Attached algae slow down by the carbon that
+the others have left ([carbon](REALISM_M24.md#carbon)), and all producers share the carbon that is left
+until uptake ends. The two share one composition.
 Grazing routes consumed periphyton through
 consumer partitions. Other biomass loss enters fine detritus.
 
 ## 9. Mortality, hatch and stage transitions
 
 Shrimp mortality returns body N/C/P plus the dead cohorts' proportional
-reserve to fine detritus. Stage promotions debit the N/C/P mass increment
+reserve and share of the meal to fine detritus. Stage promotions debit the N/C/P mass increment
 from the source reserve and carry a proportional share of excess reserve
 to the destination stage. Hatch recruits one configured clutch per successful,
 funded outcome and debits the corresponding juvenile tissue mass. Unfunded
@@ -180,7 +193,7 @@ days later. The hatchling inventory counts the occupied larval cohorts.
 | `CleanGlass { pane, fraction, part }` | Move the fraction of algae and decomposers on the front, back, left or right pane, or on all four, or on a part of them, to fine detritus with their N/C/P. Hardscape keeps its growth, and 0.01 g/m² of decomposers stay on the glass. |
 | `WaterChangePercent { percent, source_profile_id }` | Export the removed volume's proportion of dissolved pools and suspended algae; import dissolved material from the selected source profile. |
 | `AddShrimp { count }` | Import adult body composition at the adult wet mass. Any reserve displaced from an empty stage becomes fine detritus. |
-| `RemoveShrimp { count }` | Export adult bodies and their proportional reserve. |
+| `RemoveShrimp { count }` | Export adult bodies, their proportional reserve and their share of the meal. |
 
 The dissolved residue gram counter tracks detrital DOC/DON traffic.
 A water change scales it with the dissolved pools and only DOC/DON enter

@@ -112,7 +112,7 @@ base_spawn_rate = 0.10
 source_title = "Lake Matano description and SaltyShrimp Sulawesi mineral guidance"
 source_url = "https://www.fws.gov/sites/default/files/documents/Ecological-Risk-Screening-Summary-Cardinal-shrimp.pdf"
 confidence = "heuristic"
-notes = "Field temperature and pH anchor the lake band. Aquarium GH and KH, clutch size and timing are heuristic. Other lakes borrow the cardinal biology."
+notes = "Field temperature and pH anchor the lake band. The clutch lies within the 8 to 14 eggs of seven females (von Rintelen and Cai 2009). Aquarium GH and KH and timing are heuristic. Other lakes borrow the cardinal biology."
 
 [amano]
 base_mortality_factor = 0.4

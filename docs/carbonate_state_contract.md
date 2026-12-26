@@ -186,8 +186,9 @@ TAN, matching the proton uptake in consumer excretion. Denitrification
 continues to return one equivalent per mole of nitrate-N reduced.
 4. Plants and algae incorporate inorganic carbon into biomass in lit hours.
 The engine apportions the daily growth rate by actual light exposure and
-sets one allowance for all producer guilds and habitats before any grow.
-The allowance is the molecular CO₂ fraction of tracked DIC at the resolved pH.
+sets one allowance for all producer guilds and habitats before any grow:
+the molecular CO₂ and the bicarbonate of tracked DIC at the resolved pH, and
+the [headroom](#where-uptake-ends) until uptake ends.
 The alkalinity-based species projection at pH 9 serves the derived caches.
 The separate
 hourly chemistry step budgets the respiration and light-driven exchange
@@ -200,6 +201,25 @@ Ownership boundary:
 
 - Authoritative mutators: water changes, startup materialization, active-soil exchange, nitrification, respiration/photosynthesis, and gas exchange.
 - Derived-only readers: NH3 logic, warnings/events, UI snapshots, TDS/conductivity estimates, and debugging tools.
+
+### Where uptake ends
+
+Uptake of carbon raises pH, and the bicarbonate taper ends at pH 8.75. At a given pH and temperature a
+milliequivalent of alkalinity holds a fixed amount of DIC:
+
+```text
+r = 12 × (h² + K1·h + K1·K2) / (K1·h + 2·K1·K2)      mg C per meq, h = 10^-8.75
+headroom = DIC − r × alkalinity
+```
+
+The growth of all plants and algae of an hour together takes no more than this headroom, molecular CO₂ included. Each first
+names what it would take if it had the hour for itself, and what is left is shared in that proportion. A producer
+that uses only molecular CO₂, as drifting algae do, may still find it used up by those that ran before it. The
+nitrogen that comes with the carbon moves the end too: a growth that takes `c` mg C and adds `a` meq uses
+`c + r × a` of the headroom. Growth scales both, so the end is met in one step, without iteration. Other terms of
+the hour, such as gas exchange, nitrification or the fixed rate of photosynthesis in light, may still move pH either way.
+
+A tank already above pH 8.75 has no headroom, and its plants and algae do not grow until air brings CO₂ back.
 
 For water-column nitrogen transfers, net ammonium assimilation debits one
 equivalent per mole and nitrite or nitrate assimilation credits one.

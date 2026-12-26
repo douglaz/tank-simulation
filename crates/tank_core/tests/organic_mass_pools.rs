@@ -744,6 +744,12 @@ fn hypoxia_depresses_growth() {
     let normoxic = run(systems::microfauna::step_daily_microfauna, 200.0);
     let hypoxic = run(systems::microfauna::step_daily_microfauna, 0.01);
     let anoxic = run(systems::microfauna::step_daily_microfauna, 0.0);
+    // Oxygen for a tenth of the meal is not enough for the whole growth that the meal would feed.
+    let used = 200.0 - normoxic.water.dissolved_oxygen_mg_total;
+    let short = run(systems::microfauna::step_daily_microfauna, used / 10.0);
+    let growth =
+        |state: &TankState| state.microfauna.population_index - initial.microfauna.population_index;
+    assert!((growth(&short) / growth(&normoxic) - 0.1).abs() < 1e-9);
     assert!(normoxic.microfauna.reserve_g() > hypoxic.microfauna.reserve_g());
     assert!(hypoxic.microfauna.reserve_g() > 0.0);
     assert!(normoxic.microfauna.population_index > hypoxic.microfauna.population_index);

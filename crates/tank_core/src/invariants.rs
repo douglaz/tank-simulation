@@ -189,6 +189,8 @@ pub(crate) fn validate_mutable_state(state: &TankState) -> Result<(), SimError> 
     }
 
     check_organic("microfauna.reserve", state.microfauna.reserve)?;
+    check_organic("microfauna.digesting", state.microfauna.digesting)?;
+    check_organic("animal.digesting", state.animal.digesting)?;
     check_organic("animal.adult.reserve", state.animal.adult.reserve)?;
     check_non_negative(
         "animal.adult.molt_timer_days",

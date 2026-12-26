@@ -957,8 +957,12 @@ const journeys = {
         canvas.setPointerCapture = () => {};
         const go = (type, pointerId, x) => canvas.dispatchEvent(new PointerEvent('pointer' + type, { pointerId, clientX: x, clientY: ${middle.y} }));
         go('down', 8, 100); go('down', 9, 200); go('move', 9, 220); go('move', 9, 200); go('up', 9, 200); go('move', 8, 160); go('up', 8, 160);
+        T.tank.shrimpAt = () => { window.chosen = true; };
+        go('down', 8, 100); go('down', 9, 200); go('up', 9, 200); go('up', 8, 100);
+        delete T.tank.shrimpAt;
         canvas.setPointerCapture = setPointerCapture;`);
       assert.deepEqual([await page.get('T.view.queued.length'), await yaw()], [1, view], 'after a pinch');
+      assert.equal(await page.get('window.chosen'), undefined, 'two fingers that touch choose no shrimp');
       await page.tap('Undo', '#rub');
       await page.until('T.tank.panes.now.every((x) => x === 1)', 'the glass to be as before the rubbing');
       assert.deepEqual([await page.get('T.view.queued'), await page.get('T.view.scene.patches[0]')], [[], []]);

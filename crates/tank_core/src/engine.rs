@@ -505,6 +505,7 @@ impl Engine {
             return Err(SimError::ClockExhausted.into());
         }
         self.validate_save_inputs()?;
+        crate::bounds::validate_events(&self.state)?;
 
         // An hour only adds to the log. It is set aside, so that the way back needs no copy of it.
         let mut log = match self.tracer {
@@ -738,17 +739,42 @@ impl Engine {
             );
         });
 
+        // Microfauna and shrimp digest this hour's part of their last meal, and producers may use the
+        // CO₂ that they breathe out.
+        self.maybe_record_stage(
+            &mut ctx,
+            "system:hourly_microfauna",
+            |engine, stage_trace| {
+                stage_trace.record_feeding(systems::microfauna::step_hourly_microfauna(
+                    &mut engine.state,
+                ));
+            },
+        );
+        self.maybe_record_stage(&mut ctx, "system:hourly_shrimp", |engine, stage_trace| {
+            stage_trace.record_feeding(systems::shrimp::step_hourly_shrimp_digestion(
+                &mut engine.state,
+            ));
+        });
+
         let daily_producer_turnover = self.state.environment.hour_of_day == 23;
-        let mut growth_carbon = if light_fraction > 0.0 {
-            systems::chemistry::tracked_carbon_pools_mg_c(&self.state)
-        } else {
-            systems::chemistry::ProducerCarbonBudget::default()
-        };
+        let lit_share = systems::light::daily_light_share(&self.state, light_fraction);
+        let canopy = systems::plant_growth::Canopy::of(&self.state, lit_share);
+        let algae_pace = (light_fraction > 0.0 || daily_producer_turnover)
+            .then(|| systems::algae_growth::Pace::of(&self.state, lit_share));
+        // Producers name what they want first, so that they share what runs short.
+        let mut growth_carbon = systems::chemistry::ProducerCarbonBudget::default();
+        if let Some(pace) = algae_pace.as_ref().filter(|_| light_fraction > 0.0) {
+            growth_carbon = systems::chemistry::tracked_carbon_pools_mg_c(&self.state);
+            growth_carbon.expect(
+                canopy.carbon_wanted_mg_c(&self.state, &growth_carbon)
+                    + pace.carbon_wanted_mg_c(&self.state, &growth_carbon),
+            );
+        }
         let record_plant_metrics = self.budget_ledger.is_some() || ctx.trace.is_some();
         self.maybe_record_stage(&mut ctx, "system:hourly_plants", |engine, stage_trace| {
             systems::plant_growth::step_hourly_plants(
                 &mut engine.state,
-                light_fraction,
+                &canopy,
                 daily_producer_turnover,
                 &mut growth_carbon,
                 |guild, balance| {
@@ -759,12 +785,16 @@ impl Engine {
             );
         });
         self.maybe_record_stage(&mut ctx, "system:hourly_algae", |engine, _stage_trace| {
-            systems::algae_growth::step_hourly_algae(
-                &mut engine.state,
-                light_fraction,
-                daily_producer_turnover,
-                &mut growth_carbon,
-            );
+            if let Some(pace) = algae_pace {
+                // Plants have drawn on the CO₂ since. What they left of their share is for algae.
+                growth_carbon.expect(pace.carbon_wanted_mg_c(&engine.state, &growth_carbon));
+                systems::algae_growth::step_hourly_algae(
+                    &mut engine.state,
+                    pace,
+                    daily_producer_turnover,
+                    &mut growth_carbon,
+                );
+            }
         });
 
         // Step 9: update DIC, alkalinity, and pH.
@@ -1000,23 +1030,11 @@ impl Engine {
 
     fn run_daily_update(&mut self, ctx: &mut TickContext) -> u32 {
         // After producer turnover: microfauna → stability → shrimp → biofilter
-        self.maybe_record_stage(ctx, "system:daily_microfauna", |engine, stage_trace| {
-            stage_trace.record_feeding(
-                systems::microfauna::step_daily_microfauna_with_feeding_budget(&mut engine.state),
-            );
+        // Consumers eat here. The hours of the next day digest the meal.
+        self.maybe_record_stage(ctx, "system:daily_microfauna", |engine, _stage_trace| {
+            let first_hour = systems::consumer::hourly_share(0);
+            systems::microfauna::feed_microfauna(&mut engine.state, first_hour);
         });
-
-        // Microfauna consumer routing modifies DIC (respiration) without
-        // re-solving carbonate equilibrium. Resolve here so that the
-        // stability tracker and downstream daily systems read current pH.
-        self.maybe_record_stage(
-            ctx,
-            "system:daily_carbonate_resolve",
-            |engine, _stage_trace| {
-                let volume_l = engine.state.water_volume_l();
-                systems::chemistry::resolve_carbonate_state(&mut engine.state.water, volume_l);
-            },
-        );
 
         // Refresh plant-driven habitat surfaces before downstream daily systems
         // read the serialized registry.
@@ -1033,7 +1051,6 @@ impl Engine {
 
         let hatches = self.maybe_record_stage(ctx, "system:daily_shrimp", |engine, stage_trace| {
             let daily = systems::shrimp::step_daily_shrimp_with_budget(&mut engine.state);
-            stage_trace.record_feeding(daily.feeding);
             if let Some(target) = daily.readiness_target {
                 stage_trace.metric_with_unit(
                     "reproduction:readiness_target",
@@ -1432,14 +1449,9 @@ impl Engine {
                 })
             }
             PlayerAction::RemoveShrimp { count } => {
-                // Export proportional share of adult reserve with removed shrimp.
-                let adults_before_removal = self.state.animal.adult.count;
-                let removed_count = count.min(adults_before_removal);
-                let mut reserve = OrganicMass::default();
-                if adults_before_removal > 0 {
-                    let removed_frac = f64::from(removed_count) / f64::from(adults_before_removal);
-                    reserve = self.state.animal.adult.reserve.take_fraction(removed_frac);
-                }
+                // Export what the removed shrimp carry in reserves and in their guts with them.
+                let removed_count = count.min(self.state.animal.adult.count);
+                let carried = self.state.animal.take_carried(removed_count, 0, 0);
                 self.state.animal.adult.count -= removed_count;
                 // Preserve berried_females_count <= adult.count (also trims egg cohorts)
                 self.state.animal.clamp_berried_to_adults();
@@ -1448,7 +1460,7 @@ impl Engine {
                         f64::from(removed_count) * self.state.shrimp_params.adult_mass_g,
                         &self.state.shrimp_params,
                     );
-                    BudgetDelta::organic_transfer(body + reserve, -1.0)
+                    BudgetDelta::organic_transfer(body + carried, -1.0)
                 })
             }
             PlayerAction::ChangePhotoperiod { hours } => {

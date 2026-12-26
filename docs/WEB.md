@@ -76,7 +76,7 @@ returns to it unchanged.
   Escape goes back.
 - The clock's bar shows the hours of light to the minute, and the line below it says how the
   tank is doing: what stresses the shrimp, deaths in the last two days, failing
-  plants, eggs, or readings outside their usual range. When plants alone take pH
+  plants, eggs, or readings outside their usual range. When plants and algae alone take pH
   above the range and it was back within it when the light last came on, or does the
   shrimp no harm, it says that no action is needed. A save holds no past readings,
   so after a load the page says that it will show within a day. The planted tank opens with
@@ -337,7 +337,7 @@ The chemistry labels follow the [unit policy](UNITS.md).
 **Download save** keeps the tank, its seed and any care that waits for the hour,
 but whole hours only: a tank saved at 08:37 opens at 08:00 with that care still
 waiting. **Load a save**
-accepts [save schema 23 and migrates schemas 19 to 22](API.md#save-compatibility).
+accepts [save schema 25 and migrates schemas 19 to 24](API.md#save-compatibility).
 A care or time action, or a setup button, cancels an older file load that is
 still pending. A refused file leaves the tank as it was.
 
@@ -439,7 +439,7 @@ hour, so not while one side is an hour behind mid-batch:
       "rules": [],
       "totals": { "peak_tan_mg_n_per_l": 0.11, "...": 0.0 },
       "stopped": null,
-      "save": { "schema_version": 24, "...": "a standard save" }
+      "save": { "schema_version": 25, "...": "a standard save" }
     },
     {
       "name": "B",

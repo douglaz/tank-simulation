@@ -140,6 +140,8 @@ fn algae_grows_more_in_shallow_tank() {
 fn plant_grows_more_in_shallow_tank() {
     let build = |fill_height_cm: f64| -> TankState {
         let mut state = growth_state(SimSeed(9300), fill_height_cm);
+        // A day's carbon at once, before the shallow water would run short of it.
+        state.water.dissolved_inorganic_carbon_mg_c_total = 45.0 * state.water_volume_l();
         state.plant_guilds = vec![PlantGuildState {
             guild: PlantGuild::FastStem,
             biomass_g: 4.0,
@@ -278,6 +280,11 @@ fn shallow_vs_deep_algae_competition() -> Result<(), tank_core::SimError> {
         let mut state = growth_state(SimSeed(9601), fill_height_cm);
         state.process_params.base_extinction_coeff_per_cm = 0.03;
         state.plant_guilds.clear();
+        // Carbon for the week, so that light tells and not the pH at which uptake ends.
+        state.water.dissolved_inorganic_carbon_mg_c_total = 45.0 * state.water_volume_l();
+        state.hardware.filter.enabled = false;
+        state.hardware.aeration.enabled = false;
+        state.process_params.reaeration_kla_base = 0.0;
         state.algae.suspended_biomass_g = 0.3;
         state.algae.set_periphyton_total(0.2);
         state.refresh_habitat_registry();

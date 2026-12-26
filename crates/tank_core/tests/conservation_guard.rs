@@ -4,6 +4,8 @@ fn active_tick() -> TickBudgetRecord {
     let mut state = tank_scenarios::seeded_state(SimSeed(700), "medium_planted").unwrap();
     state.environment.hour_of_day = 23;
     state.animal.adult.count = 8;
+    state.animal.digesting = OrganicMass::algae(0.1);
+    state.microfauna.digesting = OrganicMass::algae(0.1);
     state.water.ammonia_total_mg_n_total = 10.0;
     state.water.dissolved_oxygen_mg_total = 100.0;
     let mut engine = Engine::from_parts(
@@ -89,8 +91,8 @@ fn missing_gross_oxygen_or_snapshot_substitution_fails() {
         "action:water_change",
         "system:dissolved_oxygen",
         "system:nitrogen_cycle",
-        "system:daily_microfauna",
-        "system:daily_shrimp",
+        "system:hourly_microfauna",
+        "system:hourly_shrimp",
     ] {
         let mut tick = original.clone();
         let index = tick.entries.iter().position(|e| e.label == label).unwrap();

@@ -422,20 +422,25 @@ pub(crate) fn validate_state_bounds(state: &TankState) -> Result<(), SimError> {
         )?;
         check_range("substrate.porosity", layer.porosity, FRACTION)?;
     }
-    for event in &state.event_log {
-        check_range(
-            "event_log.day",
-            f64::from(event.day),
-            0.0..=f64::from(clock.day),
-        )?;
-        check_range("event_log.hour", f64::from(event.hour), 0.0..=23.0)?;
-    }
+    validate_events(state)?;
     for day in state.last_event_day.values() {
         check_range(
             "last_event_day",
             f64::from(*day),
             0.0..=f64::from(clock.day),
         )?;
+    }
+    Ok(())
+}
+
+pub(crate) fn validate_events(state: &TankState) -> Result<(), SimError> {
+    for event in &state.event_log {
+        check_range(
+            "event_log.day",
+            f64::from(event.day),
+            0.0..=f64::from(state.environment.day),
+        )?;
+        check_range("event_log.hour", f64::from(event.hour), 0.0..=23.0)?;
     }
     Ok(())
 }

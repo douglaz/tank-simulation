@@ -19,21 +19,21 @@ feed, plant uptake and inoculation limit transfer to shrimp tanks.
 
 | AOB maximum (mg N/g/h) | NOB K (mg N/L) | Aquarium 1 | Aquarium 2 | Mean score |
 |---:|---:|---:|---:|---:|
-| 250 | 0.5 | 0.62078 | 0.24472 | 0.43275 |
-| 250 | 0.35 | 0.61705 | 0.23682 | 0.42694 |
-| 250 | 0.2 | 0.60962 | 0.23956 | 0.42459 |
-| 200 | 0.5 | 0.71808 | 0.33967 | 0.52888 |
-| 200 | 0.35 | 0.71499 | 0.34590 | 0.53045 |
-| 200 | 0.2 | 0.70884 | 0.35944 | 0.53414 |
-| 300 | 0.5 | 0.51641 | 0.22193 | 0.36917 |
-| 300 | 0.35 | 0.51214 | 0.21317 | 0.36266 |
-| 300 | 0.2 | 0.50368 | 0.19464 | 0.34916 |
+| 250 | 0.5 | 0.62080 | 0.24467 | 0.43274 |
+| 250 | 0.35 | 0.61707 | 0.23677 | 0.42692 |
+| 250 | 0.2 | 0.60964 | 0.23956 | 0.42460 |
+| 200 | 0.5 | 0.71808 | 0.33966 | 0.52887 |
+| 200 | 0.35 | 0.71498 | 0.34589 | 0.53044 |
+| 200 | 0.2 | 0.70883 | 0.35943 | 0.53413 |
+| 300 | 0.5 | 0.51645 | 0.22190 | 0.36917 |
+| 300 | 0.35 | 0.51217 | 0.21314 | 0.36266 |
+| 300 | 0.2 | 0.50371 | 0.19462 | 0.34916 |
 
 Grid winner on aquariums 1 and 2 only, 300 mg N/g/h and 0.2 mg N/L.
 
 ## Aquarium 1 · calibration
 
-Engine score 0.62078, M6 0.62078, persistence 0.66783, grid winner 0.50368.
+Engine score 0.62080, M6 0.62078, persistence 0.66783, grid winner 0.50371.
 
 ### TAN (mg N/L)
 
@@ -99,7 +99,7 @@ Maxima include all follow-up times, even when observations were censored (mg N/L
 
 ## Aquarium 2 · calibration
 
-Engine score 0.24472, M6 0.24472, persistence 0.56850, grid winner 0.19464.
+Engine score 0.24467, M6 0.24472, persistence 0.56850, grid winner 0.19462.
 
 ### TAN (mg N/L)
 
@@ -165,7 +165,7 @@ Maxima include all follow-up times, even when observations were censored (mg N/L
 
 ## Aquarium 3 · held out
 
-Engine score 1.32199, M6 1.32199, persistence 1.38071, grid winner 1.43392.
+Engine score 1.32198, M6 1.32199, persistence 1.38071, grid winner 1.43392.
 
 ### TAN (mg N/L)
 
@@ -210,7 +210,7 @@ First sampled fall below 0.2 mg N/L (elapsed h), observed —, Engine 360, M6 36
 | 21600 | 360 | n.d. | 0.804 | 0.804 | 0.000 | 0.809 |
 | 31680 | 528 | n.d. | 1.626 | 1.626 | 0.000 | 1.433 |
 | 41760 | 696 | n.d. | 2.575 | 2.575 | 0.000 | 1.856 |
-| 51840 | 864 | n.d. | 3.359 | 3.359 | 0.000 | 1.062 |
+| 51840 | 864 | n.d. | 3.359 | 3.359 | 0.000 | 1.063 |
 | 61920 | 1032 | n.d. | 2.614 | 2.614 | 0.000 | 0.065 |
 | 72000 | 1200 | 0.390 | 0.088 | 0.088 | 0.000 | 0.033 |
 | 82080 | 1368 | n.d. | 0.070 | 0.070 | 0.000 | 0.028 |

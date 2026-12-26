@@ -1,4 +1,4 @@
-use super::consumer::{route_food, FoodPartition, FoodRouting};
+use super::consumer::{hourly_share, route_food, swallow, FoodPartition, FoodRouting};
 use crate::types::{AlgaeState, HabitatKind, OrganicMass, TankState};
 
 /// Stoichiometric O2:C for organic matter oxidation (32/12 ≈ 2.67).
@@ -13,20 +13,21 @@ pub(crate) const MICROFAUNA_DETRITUS_DAILY_FRACTION: f64 = 0.01;
 /// - Consumes some periphyton/bacterial resource
 /// - Declines under heavy shrimp grazing
 ///
-/// Consumed material follows the consumer routing contract:
-/// - feces → fine_detritus_g_total
-/// - excretion → TAN (N) + DOC (C)
-/// - respiration → DIC (C) + O2 demand
-/// - retained → microfauna.reserve_g()
+/// Feces leave at once. [`digest_microfauna`] routes the rest over the day, here all of it.
 pub fn step_daily_microfauna(state: &mut TankState) {
-    step_daily_microfauna_with_feeding_budget(state);
+    feed_microfauna(state, 1.0);
+    digest_microfauna(state, 1.0);
 }
 
-/// Return the feeding-stage oxygen budget before any later stage runs.
-pub(crate) fn step_daily_microfauna_with_feeding_budget(state: &mut TankState) -> FoodRouting {
+pub(crate) fn step_hourly_microfauna(state: &mut TankState) -> FoodRouting {
+    digest_microfauna(state, hourly_share(state.environment.hour_of_day))
+}
+
+/// A daily meal, of which `first_share` is digested before the oxygen can change.
+pub(crate) fn feed_microfauna(state: &mut TankState, first_share: f64) {
     let volume_l = state.water_volume_l();
     if volume_l <= f64::EPSILON {
-        return FoodRouting::default();
+        return;
     }
 
     let pp = &state.process_params;
@@ -72,34 +73,48 @@ pub(crate) fn step_daily_microfauna_with_feeding_budget(state: &mut TankState) -
         .fine_detritus
         .take_fraction(MICROFAUNA_DETRITUS_DAILY_FRACTION * candidate_population);
     let consumed = OrganicMass::algae(periphyton_consumed) + detritus;
-    let feeding = route_consumed_food(state, consumed);
+    swallow(
+        &mut state.detritus.fine_detritus,
+        &mut state.microfauna.digesting,
+        consumed,
+        state.process_params.microfauna_assimilation_efficiency,
+    );
 
-    // Food-supported population increases require respiration. Resource-
-    // driven declines proceed even when the remaining oxygen is insufficient.
-    state.microfauna.population_index =
-        if feeding.oxygen_support < 1.0 && candidate_population > population_before {
-            population_before + (candidate_population - population_before) * feeding.oxygen_support
-        } else {
-            candidate_population
-        };
+    // Food-supported population increases require respiration, as far as the oxygen at hand covers
+    // the first part of the digestion. Resource-driven declines proceed without it.
+    let first_o2_mg = state.microfauna.digesting.c_mg
+        * first_share
+        * state
+            .process_params
+            .microfauna_respiration_fraction_of_assimilated
+        * MICROFAUNA_O2_PER_MG_C_RESPIRED;
+    let oxygen_support = if first_o2_mg > 0.0 {
+        (state.water.dissolved_oxygen_mg_total / first_o2_mg).clamp(0.0, 1.0)
+    } else {
+        1.0
+    };
+    state.microfauna.population_index = if candidate_population > population_before {
+        population_before + (candidate_population - population_before) * oxygen_support
+    } else {
+        candidate_population
+    };
     state.microfauna.grazing_pressure_index =
         (state.microfauna.population_index * resource_availability.sqrt()).clamp(0.0, 1.0);
-    feeding
 }
 
-/// Route consumed food through the consumer routing contract.
+/// Route `share` of what is being digested through the consumer routing contract.
 ///
 /// Destinations:
-/// - feces → fine_detritus_g_total (as organic matter grams)
+/// - what the oxygen does not cover → fine_detritus_g_total (as organic matter grams)
 /// - excreted N → ammonia_total_mg_n_total (TAN)
 /// - excreted C → dissolved_organic_carbon_mg_c_total (DOC)
 /// - respired C → dissolved_inorganic_carbon_mg_c_total (DIC)
 /// - respired → O2 demand (dissolved_oxygen_mg_total)
 /// - retained → microfauna.reserve_g() (organic matter grams)
-fn route_consumed_food(state: &mut TankState, consumed: OrganicMass) -> FoodRouting {
+fn digest_microfauna(state: &mut TankState, share: f64) -> FoodRouting {
     let params = &state.process_params;
     let partition = FoodPartition {
-        assimilation: params.microfauna_assimilation_efficiency,
+        assimilation: 1.0,
         respiration: params.microfauna_respiration_fraction_of_assimilated,
         excretion: params.microfauna_excretion_fraction_of_assimilated,
         growth: params.microfauna_growth_fraction_of_assimilated,
@@ -108,7 +123,7 @@ fn route_consumed_food(state: &mut TankState, consumed: OrganicMass) -> FoodRout
     let routing = route_food(
         &mut state.water,
         &mut state.detritus.fine_detritus,
-        consumed,
+        state.microfauna.digesting.take_fraction(share),
         partition,
     );
     state.microfauna.reserve += routing.retained;

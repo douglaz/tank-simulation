@@ -111,8 +111,8 @@ fn feeding_generates_tan_and_dic_and_feces() -> Result<(), SimError> {
     let detritus_before = state.detritus.fine_detritus_g_total();
 
     let mut engine = Engine::from_parts(state, vec![]);
-    // Run 24 hours (one full day cycle which includes shrimp feeding)
-    engine.step_hours(24)?;
+    // They eat at the end of the first day and digest over the second.
+    engine.step_hours(48)?;
 
     let after = engine.full_state();
     // Feeding should generate TAN from excretion + respiration
@@ -161,8 +161,8 @@ fn feeding_consumes_dissolved_oxygen() -> Result<(), SimError> {
 
     let mut fed_engine = Engine::from_parts(fed_state, vec![]);
     let mut unfed_engine = Engine::from_parts(unfed_state, vec![]);
-    fed_engine.step_hours(24)?;
-    unfed_engine.step_hours(24)?;
+    fed_engine.step_hours(48)?;
+    unfed_engine.step_hours(48)?;
 
     let fed_after = fed_engine.full_state();
     let unfed_after = unfed_engine.full_state();
