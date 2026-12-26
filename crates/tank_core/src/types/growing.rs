@@ -466,8 +466,27 @@ impl AnimalState {
                 all.push(eaters(i, left, span.from_g, span.appetite(0.0)));
             }
         }
-        for one in &mut all {
-            one.eaten = one.full.total() * (self.fed.given + self.fed.found).min(1.0);
+        let mut order: Vec<&mut Eaters> = all.iter_mut().collect();
+        let full: f64 = order.iter().map(|one| one.count * one.full.total()).sum();
+        // The large sit on food that was given until they have enough.
+        let mut given = self.fed.given * full;
+        order.sort_by(|a, b| b.mass_g.total_cmp(&a.mass_g));
+        for one in &mut order {
+            one.eaten = one.full.total().min(given / one.count.max(1.0));
+            given = (given - one.eaten * one.count).max(0.0);
+        }
+        // Film and crumbs lie everywhere. All search alike for their size, and those that have enough
+        // leave the rest to the others.
+        let mut found = self.fed.found * full;
+        let mut upkeep: f64 = order.iter().map(|one| one.count * one.full.upkeep).sum();
+        let room = |one: &Eaters| (one.full.total() - one.eaten) / one.full.upkeep;
+        order.sort_by(|a, b| room(a).total_cmp(&room(b)));
+        for one in order {
+            let part = found / upkeep.max(f64::MIN_POSITIVE);
+            let more = (part.min(room(one)) * one.full.upkeep).max(0.0);
+            one.eaten += more;
+            found = (found - one.count * more).max(0.0);
+            upkeep -= one.count * one.full.upkeep;
         }
         all
     }
