@@ -1,4 +1,4 @@
-use super::consumer::{route_food, FoodPartition, FoodRouting};
+use super::consumer::{hourly_share, route_food, swallow, FoodPartition, FoodRouting};
 use crate::systems::chemistry::{compute_nh3_mg_n_per_l, resolve_carbonate_state};
 use crate::types::glass::{algae_surfaces, store_algae};
 use crate::types::{
@@ -82,7 +82,6 @@ struct HatchOutcomeFactors {
 
 #[derive(Default)]
 pub(crate) struct DailyShrimpOutput {
-    pub feeding: FoodRouting,
     pub readiness_target: Option<f64>,
     pub hatch: Option<HatchOutput>,
 }
@@ -290,13 +289,26 @@ pub fn step_hourly_shrimp_stress(state: &mut TankState) {
 /// Full daily shrimp lifecycle: feeding -> condition -> molt stress ->
 /// molt cycle -> reproductive readiness -> spawning -> egg dropping ->
 /// egg development/hatching -> juvenile recruitment (two-stage) ->
-/// mortality -> events.
+/// mortality -> events. The meal is digested at once here, and over the next day in the engine.
 pub fn step_daily_shrimp(state: &mut TankState) {
-    step_daily_shrimp_with_budget(state);
+    daily_shrimp(state, |state| {
+        digest_shrimp(state, 1.0);
+        refresh_carbonate_state(state);
+    });
 }
 
-/// Return the feeding-stage oxygen budget before any later stage runs.
 pub(crate) fn step_daily_shrimp_with_budget(state: &mut TankState) -> DailyShrimpOutput {
+    daily_shrimp(state, |_| {})
+}
+
+pub(crate) fn step_hourly_shrimp_digestion(state: &mut TankState) -> FoodRouting {
+    digest_shrimp(state, hourly_share(state.environment.hour_of_day))
+}
+
+fn daily_shrimp(
+    state: &mut TankState,
+    after_meal: impl FnOnce(&mut TankState),
+) -> DailyShrimpOutput {
     expire_freshwater_larvae(state);
     if state.animal.total_count() == 0 && state.animal.berried_females_count == 0 {
         reset_hourly_accumulators(state);
@@ -309,8 +321,8 @@ pub(crate) fn step_daily_shrimp_with_budget(state: &mut TankState) -> DailyShrim
         return DailyShrimpOutput::default();
     }
 
-    let feeding = shrimp_feeding(state);
-    refresh_carbonate_state(state);
+    shrimp_feeding(state);
+    after_meal(state);
     update_condition(state);
     update_molt_stress(state);
     molt_cycle(state);
@@ -321,12 +333,10 @@ pub(crate) fn step_daily_shrimp_with_budget(state: &mut TankState) -> DailyShrim
     juvenile_to_subadult(state);
     subadult_to_adult(state);
     mortality(state);
-    refresh_carbonate_state(state);
     emit_molt_stress_warning(state);
 
     reset_hourly_accumulators(state);
     DailyShrimpOutput {
-        feeding,
         readiness_target: Some(readiness_target),
         hatch,
     }
@@ -449,12 +459,12 @@ fn graze_surfaces(state: &mut TankState, demand_g: f64, substrate_surface_access
     eaten_g
 }
 
-fn shrimp_feeding(state: &mut TankState) -> FoodRouting {
+fn shrimp_feeding(state: &mut TankState) {
     let total_feeding_units = state.animal.feeding_units(&state.shrimp_params);
 
     if total_feeding_units <= f64::EPSILON {
         state.animal.daily_food_consumed_g = 0.0;
-        return FoodRouting::default();
+        return;
     }
 
     let rate = state
@@ -493,27 +503,36 @@ fn shrimp_feeding(state: &mut TankState) -> FoodRouting {
         elemental_food_mass_g,
     );
 
-    route_consumed_food(state, consumed)
+    swallow(
+        &mut state.detritus.fine_detritus,
+        &mut state.animal.digesting,
+        consumed,
+        state.process_params.shrimp_assimilation_efficiency,
+    );
 }
 
-/// Routes consumed food through the consumer routing contract:
+/// Route `share` of what is being digested through the consumer routing contract:
 ///
 /// ```text
-/// consumed = feces + assimilated
 /// assimilated = respired + excreted + retained
 /// ```
 ///
 /// Destinations:
-/// - feces -> fine_detritus_g_total (as organic matter grams)
+/// - what the oxygen does not cover -> fine_detritus_g_total (as organic matter grams)
 /// - excreted N -> ammonia_total_mg_n_total (TAN)
 /// - excreted C -> dissolved_organic_carbon_mg_c_total (DOC)
 /// - respired C -> dissolved_inorganic_carbon_mg_c_total (DIC)
 /// - respired -> O2 demand (dissolved_oxygen_mg_total)
 /// - retained -> per-stage reserve_g (organic matter grams, proportional to feeding weight)
-fn route_consumed_food(state: &mut TankState, consumed: OrganicMass) -> FoodRouting {
+fn digest_shrimp(state: &mut TankState, share: f64) -> FoodRouting {
+    if state.animal.total_count() == 0 {
+        // Only a file can hold a meal that nobody is left to digest.
+        state.detritus.fine_detritus += std::mem::take(&mut state.animal.digesting);
+        return FoodRouting::default();
+    }
     let params = &state.process_params;
     let partition = FoodPartition {
-        assimilation: params.shrimp_assimilation_efficiency,
+        assimilation: 1.0,
         respiration: params.shrimp_respiration_fraction_of_assimilated,
         excretion: params.shrimp_excretion_fraction_of_assimilated,
         growth: params.shrimp_growth_fraction_of_assimilated,
@@ -522,7 +541,7 @@ fn route_consumed_food(state: &mut TankState, consumed: OrganicMass) -> FoodRout
     let routing = route_food(
         &mut state.water,
         &mut state.detritus.fine_detritus,
-        consumed,
+        state.animal.digesting.take_fraction(share),
         partition,
     );
     state.animal.add_reserve_by_feeding_units(routing.retained);
@@ -1560,7 +1579,7 @@ fn route_dead_shrimp_to_detritus(
     let bodies = OrganicMass::shrimp(dead_biomass_g, &state.shrimp_params);
     let reserves = state
         .animal
-        .transfer_dead_reserve(adult_deaths, sub_adult_deaths, juv_deaths);
+        .take_carried(adult_deaths, sub_adult_deaths, juv_deaths);
     state.detritus.fine_detritus += bodies + reserves;
 }
 
@@ -2267,8 +2286,9 @@ fn molt_condition_breakdown(
 mod tests {
     use super::{
         compute_effective_nitrite_hazard, compute_mortality_probabilities, compute_nh3_mg_n_per_l,
-        refresh_carbonate_state, shrimp_feeding, shrimp_target_food_route_g, step_daily_shrimp,
-        step_hourly_shrimp_stress, temp_condition_factor, update_condition, update_molt_stress,
+        digest_shrimp, refresh_carbonate_state, shrimp_feeding, shrimp_target_food_route_g,
+        step_daily_shrimp, step_hourly_shrimp_stress, temp_condition_factor, update_condition,
+        update_molt_stress,
     };
     use super::{graze_surfaces, GRAZING_HALF_SATURATION_G_PER_M2, GRAZING_RESIDUE_G_PER_M2};
     use super::{EventCause, EventKind, EventSeverity};
@@ -2767,6 +2787,7 @@ mod tests {
     fn step_daily_shrimp_refreshes_carbonate_before_condition() {
         let mut expected = carbonate_condition_test_state();
         shrimp_feeding(&mut expected);
+        digest_shrimp(&mut expected, 1.0);
         refresh_carbonate_state(&mut expected);
         update_condition(&mut expected);
 

@@ -386,8 +386,9 @@ fn at(state: &TankState, column: usize, row: usize) -> [f64; 2] {
     ]
 }
 
-/// The figures are from the commit before panes could be cleaned in part, 4d06787. An engine change
-/// that is meant to move results takes new ones.
+/// The figures were first taken before panes could be cleaned in part, at 4d06787, and held until then.
+/// An engine change that is meant to move results takes new ones, last when consumers began to breathe
+/// out through the day.
 #[test]
 fn a_tank_that_is_never_wiped_in_part_runs_as_before() {
     let mut state = stocked(500.0);
@@ -414,10 +415,10 @@ fn a_tank_that_is_never_wiped_in_part_runs_as_before() {
             state.water.ph,
         ],
         [
-            0.0066210576473374584,
-            0.030501265874807143,
-            478.25777802441223,
-            7.849680128559997
+            0.007168956549455591,
+            0.03204132607787232,
+            479.1614720644126,
+            7.941467237005052
         ]
     );
 }

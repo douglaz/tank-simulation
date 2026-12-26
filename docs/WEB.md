@@ -439,7 +439,7 @@ hour, so not while one side is an hour behind mid-batch:
       "rules": [],
       "totals": { "peak_tan_mg_n_per_l": 0.11, "...": 0.0 },
       "stopped": null,
-      "save": { "schema_version": 24, "...": "a standard save" }
+      "save": { "schema_version": 25, "...": "a standard save" }
     },
     {
       "name": "B",

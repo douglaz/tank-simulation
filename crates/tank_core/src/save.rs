@@ -11,7 +11,7 @@ use crate::{
 
 /// Current save schema. When adding support for a previous schema after a
 /// version bump, transform its JSON to the current shape before deserializing.
-pub const SCHEMA_VERSION: u32 = 24;
+pub const SCHEMA_VERSION: u32 = 25;
 /// Oldest save schema accepted and migrated to [`SCHEMA_VERSION`] on load.
 pub const MIN_SUPPORTED_SCHEMA_VERSION: u32 = 19;
 pub const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -160,6 +160,9 @@ impl SaveFile {
         }
         if version <= 23 {
             migrate_schema_23_to_24(&mut value);
+        }
+        if version <= 24 {
+            migrate_schema_24_to_25(&mut value);
         }
 
         serde_path_to_error::deserialize(value)
@@ -440,6 +443,18 @@ fn migrate_schema_22_to_23(value: &mut Value) -> Result<(), SimError> {
 fn migrate_schema_23_to_24(value: &mut Value) {
     value["state"]["glass_patches"] = serde_json::json!({});
     value["schema_version"] = Value::from(24);
+}
+
+/// Until schema 24 a day's food was breathed out in the hour of midnight in which it was eaten, so
+/// there is nothing left to digest before the next one.
+fn migrate_schema_24_to_25(value: &mut Value) {
+    let nothing = serde_json::json!({"n_mg": 0.0, "c_mg": 0.0, "p_mg": 0.0});
+    for eater in ["animal", "microfauna"] {
+        if let Some(eater) = value["state"].get_mut(eater).and_then(Value::as_object_mut) {
+            eater.insert("digesting".into(), nothing.clone());
+        }
+    }
+    value["schema_version"] = Value::from(25);
 }
 
 fn compute_water_ionic_baselines_from_json(value: &Value) -> (f64, f64, f64) {

@@ -6,8 +6,7 @@ const SEEDS: [u64; 3] = [42, 7, 1001];
 /// Widest daily pH swing, midnight included: that of ordinary ponds, from a dawn at 7.5 to the recommended
 /// upper limit of 9.0 (`docs/experiments/nitrogen-startup-evaluation.md`). No source for planted aquaria was found.
 const WIDEST_PH_SWING: f64 = 1.5;
-/// The same for what light does, from 06:00 on. At midnight shrimp breathe out a whole day's CO₂ in one
-/// hour, and the water needs until dawn to lose it.
+/// The same for what light does, from 06:00 on.
 const WIDEST_PH_RISE: f64 = 1.2;
 
 #[derive(Default)]
@@ -201,6 +200,49 @@ fn extended_routine_care() -> Result<(), Box<dyn std::error::Error>> {
                 .is_some_and(|day| (28..365).contains(&day)),
             "KH 4 must spend the soil exchange charge within months"
         );
+    }
+    Ok(())
+}
+
+/// Shrimp breathe out what they eat through the day and the night, so the dark hours of a stocked tank
+/// are calm and pH falls until the lamp comes on.
+#[test]
+fn the_night_of_a_stocked_nano_tank_is_calm_and_ends_at_its_lowest_ph(
+) -> Result<(), Box<dyn std::error::Error>> {
+    for seed in SEEDS {
+        let options = startup_defaults_for_scenario("nano_cycle")?;
+        let mut run = HarnessRun::with_overrides(SimSeed(seed), "nano_cycle", options)?;
+        let lamp = run.engine().full_state().hardware.light.photoperiod_hours;
+        let dawn = (12.0 - lamp / 2.0) as usize;
+        let mut ph = Vec::new(); // At the start of each hour.
+        for day in 1..=180 {
+            if day == 60 {
+                run.apply_action(PlayerAction::AddShrimp { count: 10 })?;
+            }
+            run.apply_action(PlayerAction::Feed { grams: 0.02 })?;
+            if day % 7 == 0 {
+                run.apply_action(PlayerAction::WaterChangePercent {
+                    percent: 25.0,
+                    source_profile_id: "moderate".into(),
+                })?;
+            }
+            for _ in 0..24 {
+                ph.push(run.snapshot().ph);
+                run.step_hours(1)?;
+            }
+        }
+        // From noon to noon, so that a day holds one whole night.
+        for day in (61..180).filter(|day| day % 7 != 0) {
+            let midnight = (day - 1) * 24;
+            let ph = &ph[midnight - 12..midnight + 12];
+            let night = &ph[12..=12 + dawn];
+            let step = |hour: &[f64]| (hour[1] - hour[0]).abs();
+            let widest = night.windows(2).map(step).fold(0.0, f64::max);
+            assert!(widest < 0.05, "seed {seed}, day {day}: {widest} in an hour");
+            let lowest = ph.iter().copied().fold(f64::INFINITY, f64::min);
+            assert_eq!(lowest, ph[12 + dawn], "seed {seed}, day {day}: {ph:?}");
+        }
+        run.finish()?;
     }
     Ok(())
 }
