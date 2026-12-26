@@ -587,4 +587,17 @@ mod tests {
         assert!((assimilated - ADULT_ASSIMILATED_MG_C).abs() < 1e-9);
         assert_eq!(ADULT_KEPT, params.shrimp_growth_fraction_of_assimilated);
     }
+
+    #[test]
+    fn a_colony_weighs_and_crowds_by_what_its_young_have_grown() {
+        let params = ShrimpRuntimeParams::default();
+        let mut animal = AnimalState::default();
+        animal.juvenile.count = 100;
+        let hatched_g = 100.0 * params.juvenile_mass_g;
+        assert!((animal.wet_biomass_g(&params) - hatched_g).abs() < 1e-12);
+        animal.juvenile.reserve = OrganicMass::shrimp(100.0 * 0.04, &params);
+        assert!((animal.wet_biomass_g(&params) - hatched_g - 4.0).abs() < 1e-9);
+        let adults = (hatched_g + 4.0) / params.adult_mass_g;
+        assert!((animal.crowding_units(&params) - adults).abs() < 1e-9);
+    }
 }

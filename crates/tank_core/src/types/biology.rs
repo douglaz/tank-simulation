@@ -1540,25 +1540,23 @@ impl AnimalState {
             .saturating_add(self.juvenile.count)
     }
 
+    /// Living mass. The young weigh what they hatched with or grew up to, and what they have stored since.
     pub fn wet_biomass_g(&self, params: &ShrimpRuntimeParams) -> f64 {
         f64::from(self.adult.count) * params.adult_mass_g
             + f64::from(self.sub_adult.count) * params.sub_adult_mass_g
             + f64::from(self.juvenile.count) * params.juvenile_mass_g
             + f64::from(self.saltwater_larvae_count()) * params.juvenile_mass_g
+            + self.sub_adult.reserve.shrimp_body_g(params)
+            + self.juvenile.reserve.shrimp_body_g(params)
     }
 
     pub fn saltwater_larvae_count(&self) -> u32 {
         self.saltwater_larvae[0].saturating_add(self.saltwater_larvae[1])
     }
 
-    /// Crowding units for reproduction and resource competition. The reference
-    /// unit is one adult Neocaridina. Its existing count curve is retained.
+    /// Crowding units for reproduction and resource competition: the living mass in adult Neocaridina.
     pub(crate) fn crowding_units(&self, params: &ShrimpRuntimeParams) -> f64 {
-        if params.species_id == "neocaridina_davidi" {
-            f64::from(self.total_count())
-        } else {
-            self.wet_biomass_g(params) / super::ADULT_SHRIMP_BIOMASS_G
-        }
+        self.wet_biomass_g(params) / super::ADULT_SHRIMP_BIOMASS_G
     }
 
     /// Total organic reserve across all stages (grams).
