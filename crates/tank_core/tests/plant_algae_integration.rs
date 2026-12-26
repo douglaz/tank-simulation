@@ -800,10 +800,8 @@ fn attached_algae_go_on_with_bicarbonate_where_co2_is_gone() {
         state.process_params.algae_max_growth_rate_per_day = 50.0;
         state.process_params.periphyton_max_growth_rate_per_day = 50.0;
         step_daily_algae(&mut state);
-        [
-            state.algae.periphyton_biomass_g,
-            state.algae.suspended_biomass_g,
-        ]
+        let algae = state.algae;
+        [algae.periphyton_biomass_g, algae.suspended_biomass_g]
     };
     let [near_8_5, at_ceiling] = [grown(1.69), grown(2.6)];
     assert!(near_8_5[0] > 1.2 && near_8_5[1] < 1.1, "{near_8_5:?}");

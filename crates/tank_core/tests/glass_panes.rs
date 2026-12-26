@@ -123,15 +123,15 @@ fn year_on_the_glass(shrimp: u32, lamp: f64) -> Vec<f64> {
     state.hardware.light.intensity_index = lamp;
     let mut engine = Engine::from_parts(state, vec![]);
     let mut glass = Vec::new();
+    let change = PlayerAction::WaterChangePercent {
+        percent: 25.0,
+        source_profile_id: "moderate".into(),
+    };
     for day in 1..=360 {
         let feed = PlayerAction::Feed { grams: 0.02 };
         engine.apply_action(feed).unwrap();
         if day % 7 == 0 {
-            let change = PlayerAction::WaterChangePercent {
-                percent: 25.0,
-                source_profile_id: "moderate".into(),
-            };
-            engine.apply_action(change).unwrap();
+            engine.apply_action(change.clone()).unwrap();
         }
         engine.step_hours(24).unwrap();
         if day % 30 == 0 {

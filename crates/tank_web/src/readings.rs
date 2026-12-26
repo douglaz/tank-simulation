@@ -850,7 +850,7 @@ mod tests {
     }
 
     #[test]
-    fn a_front_pane_that_hides_the_shrimp_asks_for_the_glass_button() {
+    fn a_front_pane_that_hides_the_shrimp_alone_asks_for_the_glass_button() {
         let tank = tank("medium_planted");
         let mut scene = Scene::new(&tank);
         let mut told = |algae| {
@@ -858,10 +858,7 @@ mod tests {
             headline(&tank, &scene)[1].contains("Clean it with the Glass button.")
         };
         assert!(told([0.31, 0.0, 0.0, 0.0, 0.0]));
-        assert!(
-            !told([0.29, 1.0, 1.0, 1.0, 1.0]),
-            "only the front pane hides"
-        );
+        assert!(!told([0.29, 1.0, 1.0, 1.0, 1.0]));
     }
 
     #[test]
@@ -901,7 +898,7 @@ mod tests {
         }
         let mut scene = Scene::new(&tank);
         let [title, detail] = headline(&tank, &scene);
-        assert_eq!(title, "Plants and algae are raising the pH.");
+        assert_eq!(title, BY_DAY);
         assert!(detail.contains("No action is needed."), "{detail}");
         (scene.plants, scene.algae) = (Vec::new(), [0.0; 5]);
         assert_eq!(headline(&tank, &scene)[0], "Check water readings.");
@@ -911,10 +908,7 @@ mod tests {
         let off = PlayerAction::ChangePhotoperiod { hours: 0.0 };
         scene = Scene::with_care(&tank, std::slice::from_ref(&off), scene.clock_s);
         assert!(!scene.lights_on);
-        assert_eq!(
-            headline(&tank, &scene)[0],
-            "Plants and algae are raising the pH."
-        );
+        assert_eq!(headline(&tank, &scene)[0], BY_DAY);
         tank.queue(off).unwrap();
         tank.step_hour().unwrap();
         assert_eq!(
@@ -973,14 +967,8 @@ mod tests {
                 day.iter()
                     .any(|(on, [said, _])| *on == lit && said == title)
             };
-            assert!(
-                said(true, "Plants and algae are raising the pH."),
-                "{species}"
-            );
-            assert!(
-                !said(false, "Plants and algae are raising the pH."),
-                "{species}"
-            );
+            assert!(said(true, BY_DAY), "{species}");
+            assert!(!said(false, BY_DAY), "{species}");
             assert!(!said(false, "Check water readings."), "{species}");
         }
     }

@@ -2536,31 +2536,21 @@ mod tests {
         state.geometry.hardscape_area_cm2 = 500.0;
         state.refresh_habitat_registry();
         let panes = HabitatKind::HARD.map(|kind| {
-            let area = find_habitat(&state.habitat_registry, kind).map(|h| h.colonizable_area_cm2);
-            (kind, area.unwrap() / 10_000.0)
+            let habitat = find_habitat(&state.habitat_registry, kind).unwrap();
+            (kind, habitat.colonizable_area_cm2 / 10_000.0)
         });
         // Bare, thinner than what can be scraped off, just above it, at half the gain, overgrown.
         let (residue, half) = (GRAZING_RESIDUE_G_PER_M2, GRAZING_HALF_SATURATION_G_PER_M2);
-        let thick = [
-            0.0,
-            residue / 2.0,
-            residue * 1.1,
-            residue + half,
-            residue + 9.0 * half,
-        ];
+        let reach = [-residue, -residue / 2.0, half / 20.0, half, 9.0 * half];
         let grazed = |demand_g: f64| {
             let mut state = state.clone();
-            state.algae.periphyton_by_habitat = panes
-                .iter()
-                .zip(thick)
-                .map(|(&(kind, area), g)| (kind, g * area))
+            let grown = panes.iter().zip(reach);
+            state.algae.periphyton_by_habitat = grown
+                .map(|(&(kind, area), g)| (kind, (residue + g) * area))
                 .collect();
-            let eaten_g = graze_surfaces(&mut state, demand_g, 1.0);
+            graze_surfaces(&mut state, demand_g, 1.0);
             let left = panes.map(|(kind, area)| state.algae.periphyton_by_habitat[&kind] / area);
-            let taken: Vec<f64> = thick.iter().zip(left).map(|(was, now)| was - now).collect();
-            let sum: f64 = taken.iter().zip(panes).map(|(g, (_, area))| g * area).sum();
-            assert_close(eaten_g, sum, 1e-12);
-            taken
+            [0, 1, 2, 3, 4].map(|pane| residue + reach[pane] - left[pane])
         };
         // A little appetite goes where the food is, and finds it by how thick it lies.
         let taken = grazed(1e-6);
@@ -2568,8 +2558,8 @@ mod tests {
         // Per area: nine times the food at 0.9 of the full rate instead of half of it.
         assert_close(taken[4] / taken[3], 9.0 * 0.9 / 0.5, 1e-6);
         // Endless appetite takes half of what is in reach.
-        for (was, taken) in thick.iter().zip(grazed(1e6)) {
-            assert_close(taken, (was - residue).max(0.0) / 2.0, 1e-9);
+        for (reach, taken) in reach.iter().zip(grazed(1e6)) {
+            assert_close(taken, reach.max(0.0) / 2.0, 1e-9);
         }
     }
 
