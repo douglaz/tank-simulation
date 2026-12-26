@@ -193,7 +193,8 @@ and `sample_every_hours = 1`. Remove only the expected range from
 `nitrite_clearance_day` so the one-step crossing is reported without
 failing the regression window. Run each copy in release mode into its
 own empty output directory. Read the hourly samples above from
-`timeseries/0000-seed-42.csv`. Pair rows in `results.json` by
+`timeseries/0000-seed-42.csv`. Since M24 `nitrite_clearance_day` no longer holds the first crossing of 0.1:
+take it from the hourly samples of each run. Pair rows in `results.json` by
 configuration and seed and take the absolute difference of each metric.
 
 With oxygen fixed, the mean absolute shift in the first crossing across

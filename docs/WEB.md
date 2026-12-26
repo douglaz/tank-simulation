@@ -239,8 +239,8 @@ go where biofilm lies is the picture's.
 
 A pane that was just cleaned has nothing for them: those on it move on at their usual pace, few come, and one may
 still pass. Biofilm settles on it from the water. In the Medium planted tank after three months it holds two fifths
-of its neighbours' biofilm after a week and as much after six weeks. Algae follow later: under half after three
-months, as much after six.
+of its neighbours' biofilm after a week and nearly as much as they do after six weeks. Algae follow later: under half
+of theirs after three months, as much as theirs after six.
 
 The film grows with the days that the tank has run and with the organics dissolved in the water, and only
 where the water is calm. Air breaks it up, and so does the filter from two fifths of the strongest drawn outflow.

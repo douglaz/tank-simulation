@@ -76,6 +76,7 @@ fn weekly_maintenance(engine: &mut Engine, days: u32, feed_g: f64, wc_percent: f
                 })
                 .expect("water change failed");
             engine.step_hours(1).expect("step after wc failed");
+            highest_ph = highest_ph.max(engine.snapshot().ph);
         }
     }
     highest_ph
