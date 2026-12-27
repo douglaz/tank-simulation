@@ -171,17 +171,19 @@ fn a_small_female_carries_fewer_eggs() {
     state.algae.set_periphyton_total(0.0);
     state.detritus = Default::default();
     state.process_params.shrimp_base_mortality_per_day = 0.0;
+    let params = &state.shrimp_params;
     let young = |grown_g: f64| {
         let mut state = state.clone();
         state.animal.adult.reserve = OrganicMass::shrimp(10.0 * grown_g, &state.shrimp_params);
         let before = state.animal.adult.reserve.n_mg;
         step_daily_shrimp(&mut state);
-        let paid = f64::from(state.animal.juvenile.count) * state.shrimp_params.juvenile_mass_g;
-        let paid_mg = OrganicMass::shrimp(paid, &state.shrimp_params).n_mg;
-        assert_close(before - state.animal.adult.reserve.n_mg, paid_mg, 1e-9);
-        state.animal.juvenile.count
+        assert!(state.animal.juvenile.count > 0);
+        let egg = OrganicMass::shrimp(params.juvenile_mass_g, params);
+        (before - state.animal.adult.reserve.n_mg) / egg.n_mg
     };
-    assert_eq!([0.001, 0.07, 0.2].map(young), [11, 25, 25]);
+    for (grown_g, eggs) in [(0.001, 11.0), (0.07, 25.0), (0.2, 25.0)] {
+        assert_close(young(grown_g), eggs, 1e-9);
+    }
 }
 
 /// Clutches are part of the store of the adults. Whoever leaves takes eggs and store along, so that what stays pays

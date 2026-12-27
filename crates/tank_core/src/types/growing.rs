@@ -626,18 +626,24 @@ impl AnimalState {
             one.eaten = one.full.total().min(given / one.count.max(1.0));
             given = (given - one.eaten * one.count).max(0.0);
         }
-        // Film and crumbs lie everywhere. All search alike for their size, and those that have enough
+        // Film and crumbs lie everywhere. All search as much as their body lets them, and those that have enough
         // leave the rest to the others.
+        //
+        // The ground that an animal searches in a day grows with the mass raised to 0.85 on a surface and to 1.06 in
+        // the open (Pawar, Dell and Savage 2012, doi:10.1038/nature11131). Shrimp do both, on glass and leaves and
+        // among them, so mass itself is taken. Appetite rises more slowly, so when food is short the small go
+        // hungry first.
         let mut found = self.fed.found * full;
-        let mut upkeep: f64 = order.iter().map(|one| one.count * one.full.upkeep).sum();
-        let room = |one: &Eaters| (one.full.total() - one.eaten) / one.full.upkeep;
+        let body_g = |one: &Eaters| one.mass_g.min(params.adult_mass_g);
+        let mut mass_g: f64 = order.iter().map(|one| one.count * body_g(one)).sum();
+        let room = |one: &Eaters| (one.full.total() - one.eaten) / body_g(one);
         order.sort_by(|a, b| room(a).total_cmp(&room(b)));
         for one in order {
-            let part = found / upkeep.max(f64::MIN_POSITIVE);
-            let more = (part.min(room(one)) * one.full.upkeep).max(0.0);
+            let part = found / mass_g.max(f64::MIN_POSITIVE);
+            let more = (part.min(room(one)) * body_g(one)).max(0.0);
             one.eaten += more;
             found = (found - one.count * more).max(0.0);
-            upkeep -= one.count * one.full.upkeep;
+            mass_g -= one.count * body_g(one);
         }
         all
     }
@@ -691,6 +697,28 @@ mod tests {
         animal.fed = Fed::default();
         animal.refresh_diet(&params, ADULT_KEPT);
         assert_eq!(animal.diet.eaten, animal.diet.appetite);
+    }
+
+    #[test]
+    fn the_small_go_hungry_first_where_film_is_short() {
+        let params = ShrimpRuntimeParams::default();
+        let mut animal = AnimalState::with_adults(10, &params);
+        animal.juvenile.count = 400;
+        animal.juvenile.ages = [0.01, 0.0]
+            .map(|stored_g| AgeGroup {
+                count: 200,
+                days: 1.0,
+                stored_g,
+            })
+            .into();
+        let mut sated = |found| {
+            animal.fed.found = found;
+            let diet = animal.diet_at(&params, ADULT_KEPT);
+            [0, 1, 2].map(|i| diet.eaters[i].eaten / diet.eaters[i].full.total())
+        };
+        let [adults, larger, hatchlings] = sated(0.5);
+        assert!(adults > 1.4 * larger && larger > 1.4 * hatchlings);
+        assert!(sated(1.0).iter().all(|share| (share - 1.0).abs() < 1e-9));
     }
 
     #[test]
