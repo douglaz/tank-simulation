@@ -885,24 +885,55 @@ fn current_schema_roundtrip_preserves_zero_stage_timer_for_newly_added_adults(
     Ok(())
 }
 
-/// The step from schema 25 rebuilds the stages from counts and days that nobody has checked yet.
+/// The step from schema 25 rebuilds the stages from counts, days and sums that nobody has checked yet, and body
+/// composition turns reserves into bodies.
 #[test]
 fn a_damaged_colony_of_an_older_save_is_refused() {
     let engine = Engine::from_parts(TankState::new(SimSeed(1)), vec![]);
     let mut old = serde_json::to_value(SaveFile::from_engine(&engine).unwrap()).unwrap();
     old["schema_version"] = 25.into();
-    for (at, bad) in [
-        ("/state/shrimp_params", serde_json::json!(5)),
-        ("/state/shrimp_params", serde_json::json!([])),
-        ("/state/animal/juvenile/count", u64::MAX.into()),
-        ("/state/animal/juvenile/count", 4_000_000_000_u64.into()),
-    ] {
-        let mut old = old.clone();
-        old["state"]["shrimp_params"]["juvenile_to_subadult_days"] = 1e300.into();
-        old["state"]["animal"]["juvenile"]["maturation_accum"] = 2e9.into();
-        *old.pointer_mut(at).unwrap() = bad;
-        assert!(SaveFile::load_engine_value(old).is_err(), "{at}");
+    for stage in ["adult", "sub_adult", "juvenile"] {
+        old["state"]["animal"][stage]["count"] = 10.into();
+        old["state"]["animal"][stage]["maturation_accum"] = 10.0.into();
     }
+    let load = |changes: &[(&str, serde_json::Value)]| {
+        let mut old = old.clone();
+        for (at, bad) in changes {
+            *old.pointer_mut(at).unwrap() = bad.clone();
+        }
+        SaveFile::load_engine_value(old)
+    };
+    load(&[]).unwrap();
+    let (params, count) = ("/state/shrimp_params", "/state/animal/juvenile/count");
+    let days = "/state/shrimp_params/juvenile_to_subadult_days";
+    let sum = "/state/animal/juvenile/maturation_accum";
+    let [n, c, p] = ["nitrogen", "carbon", "phosphorus"]
+        .map(|element| format!("{params}/body_{element}_mg_per_g_wet_mass"));
+    let mut damaged = vec![
+        vec![(params, serde_json::json!(5))],
+        vec![(params, serde_json::json!([]))],
+        vec![(count, u64::MAX.into())],
+        vec![
+            (count, 4_000_000_000_u64.into()),
+            (sum, 2e9.into()),
+            (days, 1e300.into()),
+        ],
+        vec![(sum, (-1e-9).into())],
+        vec![(sum, 10.001.into())],
+        vec![(sum, 1e300.into())],
+        // As a number that is not finite is written.
+        vec![(sum, serde_json::Value::Null)],
+        vec![(sum, "4".into())],
+        vec![("/state/animal/sub_adult/maturation_accum", 11.0.into())],
+        vec![("/state/animal/adult/maturation_accum", 11.0.into())],
+        vec![
+            (&n, 1e-308.into()),
+            (&c, 1e-308.into()),
+            (&p, 1e-308.into()),
+        ],
+    ];
+    damaged.retain(|changes| load(changes).is_ok());
+    assert!(damaged.is_empty(), "accepted: {damaged:?}");
 }
 
 /// Stores that do not add up to the reserve are brought to it, however small they are.

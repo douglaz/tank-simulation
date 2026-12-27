@@ -150,6 +150,98 @@ fn females_lay_what_they_have_eaten_for_and_lost_eggs_rot() {
     }
 }
 
+/// Clutches are part of the store of the adults. Whoever leaves takes eggs and store along, so that what stays pays
+/// for every clutch that stays.
+#[test]
+fn no_clutch_stays_unpaid_when_adults_leave() {
+    let mut state = shrimp_test_state(SimSeed(7_007));
+    state.process_params.shrimp_stress_mortality_scale = 0.0;
+    state.shrimp_params.base_spawn_rate = 0.0;
+    state.shrimp_params.egg_duration_days = 99;
+    state.animal.adult.count = 20;
+    state.animal.set_population_condition_index(1.0);
+    state.animal.berried_females_count = 4;
+    state.animal.egg_cohorts = [(1, 9.0), (3, 2.0)]
+        .map(|(count, progress_days)| EggCohort {
+            count,
+            progress_days,
+        })
+        .into();
+    let clutch = OrganicMass::shrimp(
+        25.0 * state.shrimp_params.juvenile_mass_g,
+        &state.shrimp_params,
+    );
+    state.animal.adult.reserve = OrganicMass::shrimp(
+        8.0 * 25.0 * state.shrimp_params.juvenile_mass_g,
+        &state.shrimp_params,
+    );
+    let clutches = |state: &TankState| state.animal.adult.reserve.n_mg / clutch.n_mg;
+
+    // 14 of 20 take 3 of the 4 clutches and 14 of 20 parts of the other 4 along.
+    let mut engine = Engine::from_parts(state.clone(), vec![]);
+    engine
+        .apply_action(PlayerAction::RemoveShrimp { count: 14 })
+        .unwrap();
+    engine.step_hours(1).unwrap();
+    let left = engine.full_state();
+    assert_eq!(left.animal.berried_females_count, 1);
+    assert_eq!(left.animal.egg_cohort_count_total(), 1);
+    assert_close(clutches(left), 1.0 + 4.0 * 0.3, 1e-9);
+
+    // Nor when they die, a few on each day.
+    let mut carriers_died = 0;
+    state.process_params.shrimp_growth_fraction_of_assimilated = 0.0;
+    for seed in 0..20 {
+        let mut state = state.clone();
+        state.rng = tank_core::SimRng::new(SimSeed(seed));
+        state.process_params.shrimp_base_mortality_per_day = 0.4;
+        while state.animal.adult.count > 0 {
+            step_daily_shrimp(&mut state);
+            let carried = state.animal.berried_females_count;
+            assert_eq!(state.animal.egg_cohort_count_total(), carried);
+            assert!(carried <= state.animal.adult.count);
+            assert!(clutches(&state) >= f64::from(carried) - 1e-9, "seed {seed}");
+            carriers_died += u32::from(carried < 4);
+        }
+        assert_eq!(state.animal.adult.reserve_g(), 0.0);
+    }
+    assert!(carriers_died > 0);
+}
+
+/// Nobody grows up on what others ate: those that come to a stage keep what they had beyond the body it begins with.
+#[test]
+fn those_that_grow_up_keep_their_surplus() {
+    let mut state = shrimp_test_state(SimSeed(7_008));
+    state.process_params.shrimp_base_mortality_per_day = 0.0;
+    state.process_params.shrimp_stress_mortality_scale = 0.0;
+    state.algae.set_periphyton_total(0.0);
+    state.detritus.fine_detritus = Default::default();
+    state.animal.set_population_condition_index(1.0);
+    let params = state.shrimp_params.clone();
+    let brood = |count, days, stored_g| AgeGroup {
+        count,
+        days,
+        stored_g,
+    };
+    let body_g = params.sub_adult_mass_g - params.juvenile_mass_g;
+    let days = params.juvenile_to_subadult_days;
+    state.animal.sub_adult.count = 10;
+    state.animal.sub_adult.ages = vec![brood(10, 5.0, 0.02)];
+    state.animal.sub_adult.reserve = OrganicMass::shrimp(0.2, &params);
+    state.animal.juvenile.count = 5;
+    state.animal.juvenile.ages = vec![brood(3, days, body_g + 0.01), brood(2, days, body_g)];
+    state.animal.juvenile.reserve = OrganicMass::shrimp(5.0 * body_g + 0.03, &params);
+    for _ in 0..3 {
+        step_daily_shrimp(&mut state);
+        let broods: Vec<_> = state.animal.sub_adult.ages.iter().collect();
+        assert_eq!(broods.len(), 3);
+        for (brood, (count, stored_g)) in broods.iter().zip([(10, 0.02), (3, 0.01), (2, 0.0)]) {
+            assert_eq!(brood.count, count);
+            assert_close(brood.stored_g, stored_g, 1e-9);
+        }
+    }
+}
+
 #[test]
 fn spawning_uses_deterministic_fractional_progress() {
     let mut state = shrimp_test_state(SimSeed(7_005));

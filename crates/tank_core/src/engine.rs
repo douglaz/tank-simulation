@@ -1464,11 +1464,9 @@ impl Engine {
                 })
             }
             PlayerAction::RemoveShrimp { count } => {
-                // Export what the removed shrimp carry in reserves and in their guts with them.
+                // Export the eggs, the store and the meal of the removed shrimp with them.
                 let removed_count = count.min(self.state.animal.adult.count);
                 let carried = systems::shrimp::remove_adults(&mut self.state, removed_count);
-                // Preserve berried_females_count <= adult.count (also trims egg cohorts)
-                self.state.animal.clamp_berried_to_adults();
                 tracking_budget.then(|| {
                     let body = OrganicMass::shrimp(
                         f64::from(removed_count) * self.state.shrimp_params.adult_mass_g,

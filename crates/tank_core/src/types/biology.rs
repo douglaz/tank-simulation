@@ -1593,13 +1593,18 @@ impl AnimalState {
             .fold(0u32, |total, cohort| total.saturating_add(cohort.count))
     }
 
-    /// Ensures `berried_females_count <= adult.count` by trimming
-    /// excess from the newest egg cohorts first.
-    pub fn clamp_berried_to_adults(&mut self) {
-        if self.berried_females_count > self.adult.count {
-            let excess = self.berried_females_count - self.adult.count;
-            self.berried_females_count = self.adult.count;
-            trim_egg_cohorts(&mut self.egg_cohorts, excess);
+    /// Ask how many females of each cohort leave, and take them out with their eggs. Return how many
+    /// they are.
+    pub(crate) fn take_carriers(&mut self, mut leaving: impl FnMut(u32) -> u32) -> u32 {
+        let mut gone = 0;
+        for cohort in &mut self.egg_cohorts {
+            let leave = leaving(cohort.count);
+            cohort.count -= leave;
+            gone += leave;
+        }
+        if gone > 0 {
+            self.berried_females_count = self.berried_females_count.saturating_sub(gone);
+            self.egg_cohorts.retain(|cohort| cohort.count > 0);
             self.sync_egg_progress_from_cohorts();
             // If all egg cohorts were removed, clear the hatch carry so a
             // future clutch does not inherit stale fractional progress.
@@ -1607,6 +1612,7 @@ impl AnimalState {
                 self.hatch_success_carry = 0.0;
             }
         }
+        gone
     }
 
     /// Derives `egg_progress_days` from the most-advanced cohort for display.
@@ -1619,18 +1625,11 @@ impl AnimalState {
     }
 }
 
-/// Trims `to_remove` berried females from cohorts, starting from the newest (last).
-fn trim_egg_cohorts(cohorts: &mut Vec<EggCohort>, mut to_remove: u32) {
-    while to_remove > 0 && !cohorts.is_empty() {
-        let last = cohorts.last_mut().unwrap();
-        if last.count <= to_remove {
-            to_remove -= last.count;
-            cohorts.pop();
-        } else {
-            last.count -= to_remove;
-            to_remove = 0;
-        }
-    }
+/// How many of `carrying` females are among the `leaving` of `adults` that a keeper takes out: their share of
+/// all, to the nearest whole one.
+pub fn carriers_among(carrying: u32, leaving: u32, adults: u32) -> u32 {
+    let [carrying, leaving, adults] = [carrying, leaving, adults.max(1)].map(u128::from);
+    ((2 * carrying * leaving + adults) / (2 * adults)) as u32
 }
 
 /// Legacy aggregate colonizable-area helper for algae/periphyton code paths.

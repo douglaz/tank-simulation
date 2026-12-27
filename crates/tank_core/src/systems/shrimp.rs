@@ -1,10 +1,10 @@
 use super::consumer::{hourly_share, route_food, swallow, FoodPartition, FoodRouting};
 use crate::systems::chemistry::{compute_nh3_mg_n_per_l, resolve_carbonate_state};
 use crate::types::glass::{algae_surfaces, store_algae};
-use crate::types::growing::{Fed, Frailty, Span};
+use crate::types::growing::{AgeGroup, Fed, Frailty, Span};
 use crate::types::{
-    algae_detrital_mass_g, EggCohort, EventCause, EventKind, EventSeverity, HabitatKind,
-    OrganicMass, ShrimpRuntimeParams, StageCohort, TankState,
+    algae_detrital_mass_g, carriers_among, AnimalState, EggCohort, EventCause, EventKind,
+    EventSeverity, HabitatKind, OrganicMass, ShrimpRuntimeParams, StageCohort, TankState,
 };
 const ROUTING_MASS_ASSERT_TOLERANCE_G: f64 = 1e-12;
 /// Periphyton within reach at which shrimp feed at half their full rate, g of biomass per m².
@@ -1424,7 +1424,7 @@ fn adult_readiness_factor(adult_condition: f64, params: &ShrimpRuntimeParams) ->
 fn juvenile_to_subadult(state: &mut TankState) {
     let params = &state.shrimp_params;
     let animal = &mut state.animal;
-    state.detritus.fine_detritus += grow_up(
+    let (broods, displaced) = grow_up(
         &mut animal.juvenile,
         &mut animal.sub_adult,
         params,
@@ -1432,13 +1432,16 @@ fn juvenile_to_subadult(state: &mut TankState) {
         params.juvenile_maturation_condition_threshold,
         temp_condition_factor(state.water.temperature_c, params),
     );
+    animal.sub_adult.ages.extend(broods);
+    state.detritus.fine_detritus += displaced;
 }
 
 /// Sub-adult -> adult stage transition.
 fn subadult_to_adult(state: &mut TankState) {
     let params = &state.shrimp_params;
     let animal = &mut state.animal;
-    state.detritus.fine_detritus += grow_up(
+    // Adults hold their store together.
+    let (_, displaced) = grow_up(
         &mut animal.sub_adult,
         &mut animal.adult,
         params,
@@ -1446,10 +1449,11 @@ fn subadult_to_adult(state: &mut TankState) {
         params.subadult_maturation_condition_threshold,
         temp_condition_factor(state.water.temperature_c, params),
     );
+    state.detritus.fine_detritus += displaced;
 }
 
 /// Move those to the next stage that have lived the days of theirs and stored the body that they gain. They
-/// take what they have beyond it along. Return a reserve that an empty next stage still held.
+/// take what they have beyond it along. Return their broods, and a reserve that an empty next stage still held.
 fn grow_up(
     from: &mut StageCohort,
     to: &mut StageCohort,
@@ -1457,7 +1461,7 @@ fn grow_up(
     span: Span,
     condition_threshold: f64,
     pace: f64,
-) -> OrganicMass {
+) -> (Vec<AgeGroup>, OrganicMass) {
     // A stage in poor condition stands still.
     let pace = if from.condition_index >= condition_threshold {
         pace
@@ -1467,21 +1471,48 @@ fn grow_up(
     let ready = from.age(pace, span);
     let grown = fund_biomass(&mut from.reserve, span.gained_g(), params, ready);
     if grown == 0 {
-        return OrganicMass::default();
+        return Default::default();
     }
-    let store = from.take_grown(grown, span);
-    to.receive_entrants(grown, store, from.condition_index)
+    let (broods, store) = from.take_grown(grown, span);
+    (
+        broods,
+        to.receive_entrants(grown, store, from.condition_index),
+    )
 }
 
-/// Take adults out with what they have in store and in their guts, and return that.
+/// Take adults out with their eggs and what they have in store and in their guts, and return that. The clutches of
+/// all ages lose the same share.
 pub(crate) fn remove_adults(state: &mut TankState, count: u32) -> OrganicMass {
     refresh_diet(state);
-    let adult = &mut state.animal.adult;
-    let store = adult
-        .reserve
-        .take_fraction(f64::from(count) / f64::from(adult.count.max(1)));
-    adult.count -= count;
+    let adults = state.animal.adult.count;
+    let (mut seen, mut gone) = (0, 0);
+    let carriers = state.animal.take_carriers(|clutches| {
+        seen += clutches;
+        let before = std::mem::replace(&mut gone, carriers_among(seen, count, adults));
+        gone - before
+    });
+    let store = take_adults(&mut state.animal, &state.shrimp_params, count, carriers);
     store + state.animal.take_meal([count, 0, 0])
+}
+
+/// Take `leaving` adults out. The `carriers` among them, whose clutches are out already, take the part of the store
+/// that is their eggs, and all take their part of the rest. Return both.
+fn take_adults(
+    animal: &mut AnimalState,
+    params: &ShrimpRuntimeParams,
+    leaving: u32,
+    carriers: u32,
+) -> OrganicMass {
+    let carried = animal.berried_females_count + carriers;
+    let adult = &mut animal.adult;
+    let mut rest = adult.reserve;
+    fund_biomass(&mut rest, clutch_g(params), params, carried);
+    let share = |part: u32, all: u32| f64::from(part) / f64::from(all.max(1));
+    let (eggs, eggs_gone) = (adult.reserve - rest).split(share(carriers, carried));
+    let (rest, rest_gone) = rest.split(share(leaving, adult.count));
+    adult.reserve = eggs + rest;
+    adult.count -= leaving;
+    eggs_gone + rest_gone
 }
 
 fn mortality(state: &mut TankState) {
@@ -1514,25 +1545,37 @@ fn apply_mortality(
 ) -> ([u32; 3], u32) {
     refresh_diet(state);
     let mut starved = 0;
+    let mut dies = |probability: f64, Frailty { small, hungry }: Frailty| {
+        let fed = probability + small;
+        let draw = state.rng.next_f64();
+        let dead = draw < (fed + hungry).min(0.5);
+        starved += u32::from(dead && draw >= fed);
+        dead
+    };
+    let animal = &mut state.animal;
+    let mut adult = 0;
+    let mut adult_store = OrganicMass::default();
+    if probabilities.adult > 0.0 || !of_adults.is_empty() {
+        let frailty = of_adults.first().copied().unwrap_or_default();
+        let mut deaths = |count: u32| {
+            let dead = (0..count).filter(|_| dies(probabilities.adult, frailty));
+            dead.count() as u32
+        };
+        // Those that carry eggs are asked first, clutch by clutch.
+        let others = animal
+            .adult
+            .count
+            .saturating_sub(animal.egg_cohort_count_total());
+        let carriers = animal.take_carriers(&mut deaths);
+        adult = carriers + deaths(others);
+        adult_store = take_adults(animal, &state.shrimp_params, adult, carriers);
+    }
     let mut deaths = |stage: &mut StageCohort, frailty: Vec<Frailty>, probability: f64| {
         if probability <= 0.0 && frailty.is_empty() {
             return (0, OrganicMass::default());
         }
-        stage.draw_deaths(&frailty, |count, Frailty { small, hungry }| {
-            let fed = probability + small;
-            let all = (fed + hungry).min(0.5);
-            let mut dead = 0;
-            for _ in 0..count {
-                let draw = state.rng.next_f64();
-                if draw < all {
-                    dead += 1;
-                    starved += u32::from(draw >= fed);
-                }
-            }
-            dead
-        })
+        stage.draw_deaths(&frailty, |frailty| dies(probability, frailty))
     };
-    let (adult, adult_store) = deaths(&mut state.animal.adult, of_adults, probabilities.adult);
     let (sub_adult, sub_adult_store) = deaths(
         &mut state.animal.sub_adult,
         of_sub_adults,
@@ -1545,9 +1588,6 @@ fn apply_mortality(
     );
     let dead = [adult, sub_adult, juvenile];
     route_dead_shrimp_to_detritus(state, dead, adult_store + sub_adult_store + juvenile_store);
-
-    // Preserve berried_females <= adults invariant (also trims egg cohorts)
-    state.animal.clamp_berried_to_adults();
     (dead, starved)
 }
 

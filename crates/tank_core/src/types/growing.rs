@@ -279,8 +279,7 @@ impl StageCohort {
     }
 
     fn stored_g(&self) -> f64 {
-        let stored = |group: &AgeGroup| f64::from(group.count) * group.stored_g;
-        self.ages.iter().map(stored).sum()
+        stored_g(&self.ages)
     }
 
     /// Days of their stage that all of its shrimp together have behind them.
@@ -303,43 +302,52 @@ impl StageCohort {
     }
 
     /// Take `count` of the grown out, the oldest first, once the reserve has paid for their bodies. Return
-    /// what they had beyond.
-    pub(crate) fn take_grown(&mut self, count: u32, span: Span) -> OrganicMass {
+    /// them as broods that begin the next stage with what each had beyond, and all of that.
+    pub(crate) fn take_grown(&mut self, count: u32, span: Span) -> (Vec<AgeGroup>, OrganicMass) {
         let mut left = count;
-        let mut beyond_g = 0.0;
+        let mut broods = Vec::new();
         for group in &mut self.ages {
             if grown(group, span) {
                 let taken = group.count.min(left);
                 group.count -= taken;
                 left -= taken;
-                beyond_g += f64::from(taken) * (group.stored_g - span.gained_g()).max(0.0);
+                if taken > 0 {
+                    broods.push(AgeGroup {
+                        count: taken,
+                        days: 0.0,
+                        stored_g: (group.stored_g - span.gained_g()).max(0.0),
+                    });
+                }
             }
         }
         self.count -= count;
         self.fit_ages();
+        let beyond_g = stored_g(&broods);
         let all_g = self.stored_g() + beyond_g;
-        self.reserve
+        let beyond = self
+            .reserve
             .take_fraction(if all_g > 1e-9 * span.gained_g() {
                 beyond_g / all_g
             } else {
                 // What is left is of elements that the others lack.
                 f64::from(count) / f64::from(self.count + count)
-            })
+            });
+        (broods, beyond)
     }
 
-    /// Ask how many of each group die, and take them out of the stage. Return how many they were
+    /// Ask of each shrimp of a group whether it dies, and take those out of the stage. Return how many they were
     /// and what they had in store.
     pub(crate) fn draw_deaths(
         &mut self,
         frailty: &[Frailty],
-        mut die: impl FnMut(u32, Frailty) -> u32,
+        mut dies: impl FnMut(Frailty) -> bool,
     ) -> (u32, OrganicMass) {
         self.fit_ages();
         let held_g = self.stored_g();
         let (mut dead, mut store_g) = (0, 0.0);
         for (i, group) in self.ages.iter_mut().enumerate() {
             let frailty = frailty.get(i).copied().unwrap_or_default();
-            let died = die(group.count, frailty);
+            let died = (0..group.count).filter(|_| dies(frailty)).count() as u32;
             group.count -= died;
             dead += died;
             store_g += f64::from(died) * group.stored_g;
@@ -356,6 +364,11 @@ impl StageCohort {
         self.fit_ages();
         (dead, self.reserve.take_fraction(share.min(1.0)))
     }
+}
+
+fn stored_g(broods: &[AgeGroup]) -> f64 {
+    let stored = |group: &AgeGroup| f64::from(group.count) * group.stored_g;
+    broods.iter().map(stored).sum()
 }
 
 fn grown(group: &AgeGroup, span: Span) -> bool {

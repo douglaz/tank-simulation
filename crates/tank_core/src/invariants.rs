@@ -634,7 +634,8 @@ pub fn validate_shrimp_runtime_params(params: &ShrimpRuntimeParams) -> Result<()
         params.body_nitrogen_mg_per_g_wet_mass
             + params.body_carbon_mg_per_g_wet_mass
             + params.body_phosphorus_mg_per_g_wet_mass,
-        0.0..=1000.0,
+        // Reserves are divided by it. An animal holds some 200.
+        1.0..=1000.0,
     )?;
     check_positive(
         "shrimp_params.juvenile_to_subadult_days",

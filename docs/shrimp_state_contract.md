@@ -22,7 +22,8 @@ limits assimilation. What was eaten is digested by the next midnight ([mass flow
 until then `animal.digesting` holds it for all stages together. The retained material enters each stage's reserve as
 an explicit nitrogen, carbon and phosphorus vector. When juveniles or
 sub-adults advance, the source reserve funds their body mass increase.
-A brood advances once it has lived the days of its stage and stored that increase, and takes what it stored beyond along.
+A brood advances once it has lived the days of its stage and stored that increase, and keeps what it stored beyond as its own store in the next stage.
+Adults that die or are taken out take their share of the females that carry eggs along, each with her clutch, so the reserve always pays for the clutches that stay.
 A brood that finds less than what keeps its weight, 0.3 of its upkeep, [dies of hunger](REALISM_M27.md#hunger) over time, the small first.
 Each profile supplies wet mass per stage for stock, growth, mortality, oxygen
 demand and the N/C/P ledger. Neocaridina uses 0.0002 g for a hatchling, 0.08 g

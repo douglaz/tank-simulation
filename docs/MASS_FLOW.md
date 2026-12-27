@@ -177,7 +177,7 @@ store and their share of the meal to fine detritus. Stage promotions debit the N
 from the source reserve and carry what the brood stored beyond it
 to the destination stage. Hatch recruits one configured clutch per successful,
 funded outcome and debits the corresponding juvenile tissue mass. Eggs stay in the
-adult reserve until then. Those that are dropped or fail go from it to fine detritus. Microfauna reserve has no independent decay or maintenance debit.
+adult reserve until then. Those that are dropped or fail, and those of females that die, go from it to fine detritus. Microfauna reserve has no independent decay or maintenance debit.
 
 Hatches in salt-dependent species first route adult reserves to larval
 tissue. Freshwater larval deaths route that tissue into fine detritus two
@@ -195,7 +195,7 @@ days later. The hatchling inventory counts the occupied larval cohorts.
 | `CleanGlass { pane, fraction, part }` | Move the fraction of algae and decomposers on the front, back, left or right pane, or on all four, or on a part of them, to fine detritus with their N/C/P. Hardscape keeps its growth, and 0.01 g/m² of decomposers stay on the glass. |
 | `WaterChangePercent { percent, source_profile_id }` | Export the removed volume's proportion of dissolved pools and suspended algae; import dissolved material from the selected source profile. |
 | `AddShrimp { count }` | Import adult body composition at the adult wet mass. Any reserve displaced from an empty stage becomes fine detritus. |
-| `RemoveShrimp { count }` | Export adult bodies, their proportional reserve and their share of the meal. |
+| `RemoveShrimp { count }` | Export adult bodies, the eggs that they carry, their part of the rest of the reserve and their share of the meal. |
 
 The dissolved residue gram counter tracks detrital DOC/DON traffic.
 A water change scales it with the dissolved pools and only DOC/DON enter
