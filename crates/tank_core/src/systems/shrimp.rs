@@ -1035,7 +1035,9 @@ fn spawning(state: &mut TankState) {
     if state.animal.daily_food_consumed_g == 0.0 {
         return;
     }
-    let spawn_rate = (params.base_spawn_rate * spawn_readiness).clamp(0.0, 1.0);
+    // Eggs are made of what a female eats beyond her upkeep, not of the body that she has grown.
+    let pace = params.base_spawn_rate * state.animal.plenty(params);
+    let spawn_rate = (pace * spawn_readiness).clamp(0.0, 1.0);
     // Females are half of the adults and hold half of what these have grown since maturity. It must pay for the eggs that
     // they carry already, which stay part of it, and for the new ones. Those who lack it wait.
     let carried = state.animal.berried_females_count;

@@ -126,6 +126,8 @@ fn females_lay_what_they_have_eaten_for_and_lost_eggs_rot() {
     state.animal.adult.count = 10;
     state.animal.set_population_condition_index(1.0);
     state.animal.reproductive_readiness_index = 1.0;
+    // They have had their fill for days.
+    state.animal.fed.given = 1.0;
     let clutch_g = 25.0 * state.shrimp_params.juvenile_mass_g;
     let laid = |clutches: f64| {
         let mut state = state.clone();
@@ -152,6 +154,30 @@ fn females_lay_what_they_have_eaten_for_and_lost_eggs_rot() {
         let left = OrganicMass::shrimp(2.1 * clutch_g, &state.shrimp_params);
         assert_close(state.animal.adult.reserve.n_mg, left.n_mg, 1e-9);
     }
+}
+
+/// The body that a female has grown pays for no eggs. She lays from what she eats beyond her upkeep.
+#[test]
+fn full_grown_females_wait_while_food_only_keeps_their_weight() {
+    let mut state = shrimp_test_state(SimSeed(7_009));
+    state.shrimp_params.mature_mass_g = tank_core::MATURE_SHRIMP_BIOMASS_G;
+    state.shrimp_params.base_spawn_rate = 1.0;
+    state.animal = tank_core::AnimalState::with_adults(20, &state.shrimp_params);
+    state.animal.set_population_condition_index(1.0);
+    state.animal.reproductive_readiness_index = 1.0;
+    state.process_params.shrimp_base_mortality_per_day = 0.0;
+    let carrying = |share: f64| {
+        let mut state = state.clone();
+        (state.animal.fed.given, state.animal.fed.found) = (share, 0.0);
+        // A crumb a day.
+        state.animal.daily_food_consumed_g = 1e-6;
+        state.algae.set_periphyton_total(0.0);
+        state.detritus = Default::default();
+        step_daily_shrimp(&mut state);
+        state.animal.berried_females_count
+    };
+    assert_eq!(carrying(0.4), 0);
+    assert_eq!(carrying(1.5), 10);
 }
 
 /// A female has room for eggs by her body: 25 when she is full grown, and ten on the day on which she matures.
@@ -281,7 +307,9 @@ fn those_that_grow_up_keep_their_surplus() {
 #[test]
 fn spawning_uses_deterministic_fractional_progress() {
     let mut state = shrimp_test_state(SimSeed(7_005));
-    state.algae.set_periphyton_total(0.5);
+    state.algae.set_periphyton_total(5.0);
+    // They have had their fill for days.
+    state.animal.fed.given = 1.0;
     state.process_params.shrimp_base_mortality_per_day = 0.0;
     state.process_params.shrimp_stress_mortality_scale = 0.0;
     state.shrimp_params.base_spawn_rate = 0.24;

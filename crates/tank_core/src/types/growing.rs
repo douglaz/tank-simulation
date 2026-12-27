@@ -157,12 +157,15 @@ impl Appetite {
         self.upkeep + self.growth
     }
 
-    /// What is kept of the food `eaten` if upkeep keeps `share` of its own. It rises evenly from none at the food that
-    /// keeps the weight.
+    /// What is kept of the food `eaten` if upkeep keeps `share` of its own.
     fn kept(self, share: f64, eaten: f64) -> f64 {
-        let full = (self.upkeep * share + self.growth * GROWTH_EFFICIENCY).min(self.need);
+        (self.upkeep * share + self.growth * GROWTH_EFFICIENCY).min(self.need) * self.plenty(eaten)
+    }
+
+    /// How far the food `eaten` reaches from what keeps the weight, 0, to the fill, 1.
+    fn plenty(self, eaten: f64) -> f64 {
         let first = self.upkeep * WEIGHT_KEEPING;
-        full * ((eaten - first) / (self.total() - first)).clamp(0.0, 1.0)
+        ((eaten - first) / (self.total() - first)).clamp(0.0, 1.0)
     }
 }
 
@@ -450,6 +453,16 @@ impl AnimalState {
                 1.0
             }
         })
+    }
+
+    /// How far the food of the adults reaches from what keeps their weight, 0, to their fill, 1.
+    pub(crate) fn plenty(&self, params: &ShrimpRuntimeParams) -> f64 {
+        let diet = self.diet_now(params, 0.0);
+        let adults = diet.eaters.iter().filter(|one| one.stage == 0);
+        let all: f64 = adults
+            .map(|one| one.count * one.full.plenty(one.eaten))
+            .sum();
+        all / f64::from(self.adult.count.max(1))
     }
 
     /// Give the broods what their stages have kept since the last time.
