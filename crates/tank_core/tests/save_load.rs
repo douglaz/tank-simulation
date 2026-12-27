@@ -1,9 +1,9 @@
 use std::collections::BTreeMap;
 use tank_core::systems::chemistry::solve_carbonate_equilibrium;
 use tank_core::{
-    compute_habitat_registry, Engine, HabitatKind, MicrobeState, PlantGuild, PlayerAction,
-    ProcessParams, SaveFile, SimError, SimSeed, SimulationEngine, SourceWaterProfile, TankState,
-    APP_VERSION, SCHEMA_VERSION,
+    compute_habitat_registry, AgeGroup, Engine, HabitatKind, MicrobeState, OrganicMass, PlantGuild,
+    PlayerAction, ProcessParams, SaveFile, SimError, SimSeed, SimulationEngine, SourceWaterProfile,
+    TankState, APP_VERSION, SCHEMA_VERSION,
 };
 
 // Loader fixtures can contain data the public exporter refuses to write.
@@ -24,7 +24,12 @@ fn new_engine_save_loads_before_first_hour() -> Result<(), SimError> {
     state.substrate_layers[0].detritus_trapping_index = 1.01;
     state.filter_state.clogging_index = -0.01;
     state.animal.spawn_progress_accum = -1.01;
-    state.animal.adult.maturation_accum = f64::from(state.animal.adult.count) + 1.0;
+    state.animal.juvenile.count = 2;
+    state.animal.juvenile.ages = vec![AgeGroup {
+        count: 3,
+        days: 1.0,
+        stored_g: 0.0,
+    }];
     let queued = vec![PlayerAction::Feed { grams: 0.2 }];
     let engine = Engine::from_parts(state, queued.clone());
 
@@ -37,10 +42,7 @@ fn new_engine_save_loads_before_first_hour() -> Result<(), SimError> {
     assert_eq!(state.substrate_layers[0].o2_penetration_depth_cm, 0.0);
     assert_eq!(state.filter_state.clogging_index, 0.0);
     assert_eq!(state.animal.spawn_progress_accum, -1.0);
-    assert_eq!(
-        state.animal.adult.maturation_accum,
-        f64::from(state.animal.adult.count)
-    );
+    assert_eq!(state.animal.juvenile.ages[0].count, 2);
     assert_eq!(restored.queued_actions(), queued);
     Ok(())
 }
@@ -881,6 +883,74 @@ fn current_schema_roundtrip_preserves_zero_stage_timer_for_newly_added_adults(
     assert!(loaded.state.animal.inter_molt_timer_days.abs() < 1e-9);
 
     Ok(())
+}
+
+/// The step from schema 25 rebuilds the stages from counts, days and sums that nobody has checked yet, and body
+/// composition turns reserves into bodies.
+#[test]
+fn a_damaged_colony_of_an_older_save_is_refused() {
+    let engine = Engine::from_parts(TankState::new(SimSeed(1)), vec![]);
+    let mut old = serde_json::to_value(SaveFile::from_engine(&engine).unwrap()).unwrap();
+    old["schema_version"] = 25.into();
+    for stage in ["adult", "sub_adult", "juvenile"] {
+        old["state"]["animal"][stage]["count"] = 10.into();
+        old["state"]["animal"][stage]["maturation_accum"] = 10.0.into();
+    }
+    let load = |changes: &[(&str, serde_json::Value)]| {
+        let mut old = old.clone();
+        for (at, bad) in changes {
+            *old.pointer_mut(at).unwrap() = bad.clone();
+        }
+        SaveFile::load_engine_value(old)
+    };
+    load(&[]).unwrap();
+    let (params, count) = ("/state/shrimp_params", "/state/animal/juvenile/count");
+    let days = "/state/shrimp_params/juvenile_to_subadult_days";
+    let sum = "/state/animal/juvenile/maturation_accum";
+    let [n, c, p] = ["nitrogen", "carbon", "phosphorus"]
+        .map(|element| format!("{params}/body_{element}_mg_per_g_wet_mass"));
+    let mut damaged = vec![
+        vec![(params, serde_json::json!(5))],
+        vec![(params, serde_json::json!([]))],
+        vec![(count, u64::MAX.into())],
+        vec![
+            (count, 4_000_000_000_u64.into()),
+            (sum, 2e9.into()),
+            (days, 1e300.into()),
+        ],
+        vec![(sum, (-1e-9).into())],
+        vec![(sum, 10.001.into())],
+        vec![(sum, 1e300.into())],
+        // As a number that is not finite is written.
+        vec![(sum, serde_json::Value::Null)],
+        vec![(sum, "4".into())],
+        vec![("/state/animal/sub_adult/maturation_accum", 11.0.into())],
+        vec![("/state/animal/adult/maturation_accum", 11.0.into())],
+        vec![
+            (&n, 1e-308.into()),
+            (&c, 1e-308.into()),
+            (&p, 1e-308.into()),
+        ],
+    ];
+    damaged.retain(|changes| load(changes).is_ok());
+    assert!(damaged.is_empty(), "accepted: {damaged:?}");
+}
+
+/// Stores that do not add up to the reserve are brought to it, however small they are.
+#[test]
+fn vanishing_stores_beside_a_reserve_do_not_stop_the_tank() -> Result<(), SimError> {
+    let mut state = TankState::new(SimSeed(1));
+    state.animal.juvenile.count = 10;
+    state.animal.juvenile.reserve = OrganicMass::shrimp(0.1, &state.shrimp_params);
+    state.animal.juvenile.ages = vec![AgeGroup {
+        count: 10,
+        days: 1.0,
+        stored_g: f64::from_bits(1),
+    }];
+    // Nobody keeps anything of what they eat, so no share of the reserve is anybody's.
+    state.animal.fed.found = 0.0;
+    let mut engine = Engine::from_parts(state, vec![]);
+    engine.step_hours(48)
 }
 
 #[test]

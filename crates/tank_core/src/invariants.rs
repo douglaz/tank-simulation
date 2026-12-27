@@ -63,9 +63,9 @@ pub(crate) fn enforce_mutable_invariants(state: &mut TankState) -> Result<(), Si
     state.animal.hatch_success_carry = state.animal.hatch_success_carry.clamp(-1.0, 1.0);
     state.animal.egg_progress_days = state.animal.egg_progress_days.max(0.0);
     state.animal.egg_cohorts.retain(|c| c.count > 0);
-    state.animal.adult.clamp_maturation_accum_to_count();
-    state.animal.sub_adult.clamp_maturation_accum_to_count();
-    state.animal.juvenile.clamp_maturation_accum_to_count();
+    state.animal.adult.ages.clear();
+    state.animal.sub_adult.fit_ages();
+    state.animal.juvenile.fit_ages();
     state.stability_tracker.instability_index =
         state.stability_tracker.instability_index.clamp(0.0, 1.0);
     state.microbe.denitrifier_activity_index =
@@ -279,6 +279,8 @@ fn validate_storage_ranges(state: &TankState) -> Result<(), SimError> {
             state.animal.reproductive_readiness_index,
         ),
         ("animal.molt_readiness", state.animal.molt_readiness),
+        ("animal.fed.given", state.animal.fed.given),
+        ("animal.fed.found", state.animal.fed.found),
         ("animal.failed_molt_accum", state.animal.failed_molt_accum),
         (
             "stability_tracker.instability_index",
@@ -296,29 +298,38 @@ fn validate_storage_ranges(state: &TankState) -> Result<(), SimError> {
     ] {
         check_range(field, value, -1.0..=1.0)?;
     }
-    for (stage, condition, maturation) in [
+    for (stage, condition, ages) in [
         (
             &animal.adult,
             "animal.adult.condition_index",
-            "animal.adult.maturation_accum",
+            "animal.adult.ages",
         ),
         (
             &animal.sub_adult,
             "animal.sub_adult.condition_index",
-            "animal.sub_adult.maturation_accum",
+            "animal.sub_adult.ages",
         ),
         (
             &animal.juvenile,
             "animal.juvenile.condition_index",
-            "animal.juvenile.maturation_accum",
+            "animal.juvenile.ages",
         ),
     ] {
         check_unit_interval(condition, stage.condition_index)?;
-        check_range(
-            maturation,
-            stage.maturation_accum,
-            0.0..=f64::from(stage.count),
-        )?;
+        let mut held = 0;
+        for group in &stage.ages {
+            held += u64::from(group.count);
+            let days = (group.days >= 0.0) & (group.days <= 3660.0);
+            let store = (group.stored_g >= 0.0) & (group.stored_g <= MAX_ORGANIC_GRAMS);
+            if !(days & store) {
+                let wrong = if days { group.stored_g } else { group.days };
+                return Err(SimError::InvariantViolation {
+                    field: ages,
+                    value: wrong,
+                });
+            }
+        }
+        check_range(ages, held as f64, 0.0..=f64::from(stage.count))?;
     }
     for plant in &state.plant_guilds {
         check_unit_interval("plant.health_index", plant.health_index)?;
@@ -623,7 +634,8 @@ pub fn validate_shrimp_runtime_params(params: &ShrimpRuntimeParams) -> Result<()
         params.body_nitrogen_mg_per_g_wet_mass
             + params.body_carbon_mg_per_g_wet_mass
             + params.body_phosphorus_mg_per_g_wet_mass,
-        0.0..=1000.0,
+        // Reserves are divided by it. An animal holds some 200.
+        1.0..=1000.0,
     )?;
     check_positive(
         "shrimp_params.juvenile_to_subadult_days",

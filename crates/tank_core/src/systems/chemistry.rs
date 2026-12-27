@@ -782,6 +782,11 @@ impl ProducerCarbonBudget {
         self.wanted_mg_c = wanted_mg_c;
     }
 
+    /// A producer that waited wants another amount, now that others have drawn.
+    pub(super) fn replace_expected(&mut self, before_mg_c: f64, now_mg_c: f64) {
+        self.wanted_mg_c = (self.wanted_mg_c - before_mg_c).max(0.0) + now_mg_c;
+    }
+
     /// Share of a growth that the carbon allows, if the whole of it takes `demand_mg_c` and adds
     /// `charge_meq` of alkalinity with its nitrogen. It ends with what the producer can reach, or where
     /// the producers of the hour together bring pH to the end of the taper: what is left until there
@@ -1008,5 +1013,28 @@ mod shared_limit_tests {
                 assert!(a > 1.0 && (a / b - 1.0).abs() < 1e-3, "{a} or {b} mg C");
             }
         }
+    }
+
+    #[test]
+    fn attached_algae_take_all_that_drifting_ones_leave_until_the_end() {
+        let mut state = TankState::new(SimSeed(42));
+        // A stone smaller than the 10 cm² that spores settle on shares them with the panes.
+        state.geometry.hardscape_area_cm2 = 1.0;
+        state.refresh_habitat_registry();
+        let volume_l = state.water_volume_l();
+        state.water.dissolved_inorganic_carbon_mg_c_total = 20.0 * volume_l;
+        state.water.alkalinity_meq_total = 1.70 * volume_l;
+        state.water.nitrate_mg_n_total = 2000.0;
+        state.water.phosphate_mg_p_total = 400.0;
+        let stone = crate::types::HabitatKind::Hardscape;
+        state.algae.periphyton_by_habitat.insert(stone, 0.0);
+        state.algae.set_periphyton_total(0.1);
+        state.algae.suspended_biomass_g = 0.02;
+        let pace = Pace::of(&state, 1.0);
+        let mut carbon = tracked_carbon_pools_mg_c(&state);
+        carbon.expect(pace.carbon_wanted_mg_c(&state, &carbon));
+        step_hourly_algae(&mut state, pace, false, &mut carbon);
+        assert!(carbon.headroom_mg_c.abs() < 1e-9, "{carbon:?}");
+        assert!(carbon.wanted_mg_c.abs() < 1e-9, "{carbon:?}");
     }
 }

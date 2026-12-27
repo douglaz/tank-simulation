@@ -2,6 +2,7 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
+use super::growing::{AgeGroup, Diet, Fed};
 use super::OrganicMass;
 use crate::invariants::MAX_ORGANIC_GRAMS;
 use crate::types::habitat::HabitatKind;
@@ -85,7 +86,7 @@ pub struct MicrofaunaState {
     pub digesting: OrganicMass,
 }
 
-/// Per-stage cohort with its own count, reserve, condition, and maturation.
+/// Per-stage cohort with its own count, reserve, condition, and ages.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct StageCohort {
     pub count: u32,
@@ -93,8 +94,8 @@ pub struct StageCohort {
     pub reserve: OrganicMass,
     /// Condition index for this stage, in [0, 1].
     pub condition_index: f64,
-    /// Fractional maturation accumulator for stage promotion.
-    pub maturation_accum: f64,
+    /// The broods of a young stage, the oldest first. Those that no group holds have just come.
+    pub ages: Vec<AgeGroup>,
     /// Days since this stage's last molt resolution.
     pub molt_timer_days: f64,
 }
@@ -107,7 +108,7 @@ impl Default for StageCohort {
             count: 0,
             reserve: OrganicMass::default(),
             condition_index: DEFAULT_STAGE_CONDITION_INDEX,
-            maturation_accum: 0.0,
+            ages: Vec::new(),
             molt_timer_days: 0.0,
         }
     }
@@ -146,7 +147,7 @@ impl StageCohort {
             self.count = incoming_count;
             let displaced = std::mem::replace(&mut self.reserve, incoming_reserve);
             self.condition_index = incoming_condition_index;
-            self.maturation_accum = 0.0;
+            self.ages.clear();
             self.molt_timer_days = 0.0;
             return displaced;
         }
@@ -159,10 +160,6 @@ impl StageCohort {
             / f64::from(total_count);
         OrganicMass::default()
     }
-
-    pub fn clamp_maturation_accum_to_count(&mut self) {
-        self.maturation_accum = self.maturation_accum.clamp(0.0, f64::from(self.count));
-    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -174,8 +171,11 @@ pub struct AnimalState {
     /// Juvenile stage cohort.
     pub juvenile: StageCohort,
     /// What is left of the last daily meal of all stages, digested and breathed out until the next
-    /// one. Each animal holds a share by its feeding weight.
+    /// one. Each animal holds a share by its appetite.
     pub digesting: OrganicMass,
+    pub fed: Fed,
+    #[serde(skip)]
+    pub diet: Diet,
     /// Subset bookkeeping only: these shrimp are already included in
     /// `adult.count` and therefore do not represent an extra biomass pool.
     pub berried_females_count: u32,
@@ -227,15 +227,12 @@ pub struct AnimalState {
     pub last_molt_success: bool,
 }
 
-pub(crate) const ADULT_FEEDING_WEIGHT: f64 = 1.0;
-pub(crate) const SUB_ADULT_FEEDING_WEIGHT: f64 = 0.67;
-pub(crate) const JUVENILE_FEEDING_WEIGHT: f64 = 0.3;
 /// How feeding demand and the reserve for a molt grow with adult body mass
 /// from one species to another.
 ///
 /// Glazier (2005), doi:10.1017/S1464793105006834, Table 1: metabolic rate grows with body
 /// mass to the power 0.718 ± 0.056 (95% limits), the mean within 29 decapod species.
-const METABOLIC_MASS_EXPONENT: f64 = 0.72;
+pub(crate) const METABOLIC_MASS_EXPONENT: f64 = 0.72;
 
 pub const DEFAULT_SHRIMP_BODY_NITROGEN_MG_PER_G_WET_MASS: f64 = 27.586206896551722;
 pub const DEFAULT_SHRIMP_BODY_CARBON_MG_PER_G_WET_MASS: f64 = 172.41379310344828;
@@ -871,6 +868,8 @@ impl Default for AnimalState {
             sub_adult: StageCohort::default(),
             juvenile: StageCohort::default(),
             digesting: OrganicMass::default(),
+            fed: Fed::default(),
+            diet: Diet::default(),
             berried_females_count: 0,
             molt_stress_index: 0.1,
             reproductive_readiness_index: 0.4,
@@ -1541,32 +1540,23 @@ impl AnimalState {
             .saturating_add(self.juvenile.count)
     }
 
+    /// Living mass. The young weigh what they hatched with or grew up to, and what they have stored since.
     pub fn wet_biomass_g(&self, params: &ShrimpRuntimeParams) -> f64 {
         f64::from(self.adult.count) * params.adult_mass_g
             + f64::from(self.sub_adult.count) * params.sub_adult_mass_g
             + f64::from(self.juvenile.count) * params.juvenile_mass_g
             + f64::from(self.saltwater_larvae_count()) * params.juvenile_mass_g
+            + self.sub_adult.reserve.shrimp_body_g(params)
+            + self.juvenile.reserve.shrimp_body_g(params)
     }
 
     pub fn saltwater_larvae_count(&self) -> u32 {
         self.saltwater_larvae[0].saturating_add(self.saltwater_larvae[1])
     }
 
-    /// Crowding units for reproduction and resource competition. The reference
-    /// unit is one adult Neocaridina. Its existing count curve is retained.
+    /// Crowding units for reproduction and resource competition: the living mass in adult Neocaridina.
     pub(crate) fn crowding_units(&self, params: &ShrimpRuntimeParams) -> f64 {
-        if params.species_id == "neocaridina_davidi" {
-            f64::from(self.total_count())
-        } else {
-            self.wet_biomass_g(params) / super::ADULT_SHRIMP_BIOMASS_G
-        }
-    }
-
-    /// Feeding demand in adult Neocaridina. A stage's weight is its share of an
-    /// adult's demand, and that demand follows the metabolic rate of its mass.
-    pub fn feeding_units(&self, params: &ShrimpRuntimeParams) -> f64 {
-        feeding_weight(self.adult.count, self.sub_adult.count, self.juvenile.count)
-            * params.metabolic_scale()
+        self.wet_biomass_g(params) / super::ADULT_SHRIMP_BIOMASS_G
     }
 
     /// Total organic reserve across all stages (grams).
@@ -1597,66 +1587,24 @@ impl AnimalState {
         self.juvenile.condition_index = clamped;
     }
 
-    pub fn total_maturation_accum(&self) -> f64 {
-        self.sub_adult.maturation_accum + self.juvenile.maturation_accum
-    }
-
     pub fn egg_cohort_count_total(&self) -> u32 {
         self.egg_cohorts
             .iter()
             .fold(0u32, |total, cohort| total.saturating_add(cohort.count))
     }
 
-    /// Adds retained reserve back into the stage pools using the same weights
-    /// that the legacy feeding model used for daily food demand.
-    pub fn add_reserve_by_feeding_units(&mut self, reserve: OrganicMass) {
-        let adult_weight = f64::from(self.adult.count) * ADULT_FEEDING_WEIGHT;
-        let sub_adult_weight = f64::from(self.sub_adult.count) * SUB_ADULT_FEEDING_WEIGHT;
-        let juvenile_weight = f64::from(self.juvenile.count) * JUVENILE_FEEDING_WEIGHT;
-        let total_weight = adult_weight + sub_adult_weight + juvenile_weight;
-
-        if total_weight <= f64::EPSILON {
-            self.adult.reserve += reserve;
-            return;
+    /// Ask how many females of each cohort leave, and take them out with their eggs. Return how many
+    /// they are.
+    pub(crate) fn take_carriers(&mut self, mut leaving: impl FnMut(u32) -> u32) -> u32 {
+        let mut gone = 0;
+        for cohort in &mut self.egg_cohorts {
+            let leave = leaving(cohort.count);
+            cohort.count -= leave;
+            gone += leave;
         }
-
-        self.adult.reserve += reserve.scale(adult_weight / total_weight);
-        self.sub_adult.reserve += reserve.scale(sub_adult_weight / total_weight);
-        self.juvenile.reserve += reserve.scale(juvenile_weight / total_weight);
-    }
-
-    /// Take what these animals carry beside their bodies, before they leave the counts: their part of
-    /// each stage's reserve and of the meal that all stages are digesting.
-    pub fn take_carried(&mut self, adults: u32, sub_adults: u32, juveniles: u32) -> OrganicMass {
-        let all = feeding_weight(self.adult.count, self.sub_adult.count, self.juvenile.count);
-        let leaving = feeding_weight(adults, sub_adults, juveniles);
-        let meal = if leaving > 0.0 {
-            (leaving / all).min(1.0)
-        } else {
-            0.0
-        };
-        self.digesting.take_fraction(meal)
-            + self
-                .adult
-                .reserve
-                .take_fraction(reserve_fraction(self.adult.count, adults))
-            + self
-                .sub_adult
-                .reserve
-                .take_fraction(reserve_fraction(self.sub_adult.count, sub_adults))
-            + self
-                .juvenile
-                .reserve
-                .take_fraction(reserve_fraction(self.juvenile.count, juveniles))
-    }
-
-    /// Ensures `berried_females_count <= adult.count` by trimming
-    /// excess from the newest egg cohorts first.
-    pub fn clamp_berried_to_adults(&mut self) {
-        if self.berried_females_count > self.adult.count {
-            let excess = self.berried_females_count - self.adult.count;
-            self.berried_females_count = self.adult.count;
-            trim_egg_cohorts(&mut self.egg_cohorts, excess);
+        if gone > 0 {
+            self.berried_females_count = self.berried_females_count.saturating_sub(gone);
+            self.egg_cohorts.retain(|cohort| cohort.count > 0);
             self.sync_egg_progress_from_cohorts();
             // If all egg cohorts were removed, clear the hatch carry so a
             // future clutch does not inherit stale fractional progress.
@@ -1664,6 +1612,7 @@ impl AnimalState {
                 self.hatch_success_carry = 0.0;
             }
         }
+        gone
     }
 
     /// Derives `egg_progress_days` from the most-advanced cohort for display.
@@ -1676,33 +1625,11 @@ impl AnimalState {
     }
 }
 
-/// Share of these animals in the food of the colony, in adults of their own species.
-fn feeding_weight(adults: u32, sub_adults: u32, juveniles: u32) -> f64 {
-    f64::from(adults) * ADULT_FEEDING_WEIGHT
-        + f64::from(sub_adults) * SUB_ADULT_FEEDING_WEIGHT
-        + f64::from(juveniles) * JUVENILE_FEEDING_WEIGHT
-}
-
-fn reserve_fraction(total_count: u32, dead_count: u32) -> f64 {
-    if total_count == 0 {
-        0.0
-    } else {
-        (f64::from(dead_count) / f64::from(total_count)).clamp(0.0, 1.0)
-    }
-}
-
-/// Trims `to_remove` berried females from cohorts, starting from the newest (last).
-fn trim_egg_cohorts(cohorts: &mut Vec<EggCohort>, mut to_remove: u32) {
-    while to_remove > 0 && !cohorts.is_empty() {
-        let last = cohorts.last_mut().unwrap();
-        if last.count <= to_remove {
-            to_remove -= last.count;
-            cohorts.pop();
-        } else {
-            last.count -= to_remove;
-            to_remove = 0;
-        }
-    }
+/// How many of `carrying` females are among the `leaving` of `adults` that a keeper takes out: their share of
+/// all, to the nearest whole one.
+pub fn carriers_among(carrying: u32, leaving: u32, adults: u32) -> u32 {
+    let [carrying, leaving, adults] = [carrying, leaving, adults.max(1)].map(u128::from);
+    ((2 * carrying * leaving + adults) / (2 * adults)) as u32
 }
 
 /// Legacy aggregate colonizable-area helper for algae/periphyton code paths.

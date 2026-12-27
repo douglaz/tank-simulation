@@ -1,8 +1,8 @@
 use std::{collections::VecDeque, ops::Range};
 
 use tank_core::{
-    systems::light::hourly_light_fraction, Engine, EventKind, GlassCells, GlassPane, GlassPart,
-    HabitatKind, PlayerAction, SaveFile, SimError, SimEvent, SimSeed, SimulationEngine,
+    systems::light::hourly_light_fraction, Engine, EventCause, EventKind, GlassCells, GlassPane,
+    GlassPart, HabitatKind, PlayerAction, SaveFile, SimError, SimEvent, SimSeed, SimulationEngine,
     TankSnapshot, TankState, WaterState, MAX_SIMULATION_DAY,
 };
 use tank_scenarios::{seeded_state_with_full_overrides, StartupOverrides};
@@ -19,6 +19,8 @@ use crate::{
 pub struct Deaths {
     pub hour: u64,
     pub count: u32,
+    /// Hunger took some of them.
+    pub starved: bool,
 }
 
 pub(crate) struct AdvancedHour {
@@ -97,6 +99,17 @@ fn with_queue(
             .map_err(|error| error.to_string())?;
     }
     Ok(engine)
+}
+
+/// Whether hunger took some of those that died in the hour ending at `hour`. A molt or a clutch can fail for want of
+/// stores while others die of something else.
+pub(crate) fn hunger_killed(log: &[SimEvent], hour: u64) -> bool {
+    (log.iter().rev())
+        .take_while(|event| u64::from(event.day) * 24 + u64::from(event.hour) == hour)
+        .any(|event| {
+            event.kind == EventKind::ShrimpDied
+                && event.cause_codes.contains(&EventCause::Starvation)
+        })
 }
 
 impl Tank {
@@ -541,7 +554,12 @@ impl Tank {
         self.deaths
             .retain(|deaths| hour - deaths.hour < DEATH_CUE_HOURS);
         if count > 0 {
-            self.deaths.push(Deaths { hour, count });
+            let starved = hunger_killed(&self.state().event_log, hour);
+            self.deaths.push(Deaths {
+                hour,
+                count,
+                starved,
+            });
         }
     }
 }

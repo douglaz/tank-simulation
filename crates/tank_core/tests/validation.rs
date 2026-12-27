@@ -1,6 +1,6 @@
 use tank_core::{
-    enforce_invariants, find_habitat, EggCohort, Engine, HabitatKind, PlayerAction, SimError,
-    SimSeed, SimulationEngine,
+    enforce_invariants, find_habitat, AgeGroup, EggCohort, Engine, HabitatKind, PlayerAction,
+    SimError, SimSeed, SimulationEngine,
 };
 
 #[test]
@@ -84,7 +84,11 @@ fn add_shrimp_reseeds_empty_adult_stage() -> Result<(), tank_core::SimError> {
     state.animal.adult.reserve = tank_core::OrganicMass::from_grams(1.25, 0.16)
         .with_shrimp_reserve_phosphorus(&state.shrimp_params);
     state.animal.adult.condition_index = 0.1;
-    state.animal.adult.maturation_accum = 4.0;
+    state.animal.adult.ages = vec![AgeGroup {
+        count: 4,
+        days: 4.0,
+        stored_g: 0.0,
+    }];
 
     let mut engine = Engine::from_parts(state, vec![]);
     engine.apply_action(PlayerAction::AddShrimp { count: 2 })?;
@@ -94,7 +98,7 @@ fn add_shrimp_reseeds_empty_adult_stage() -> Result<(), tank_core::SimError> {
     assert_eq!(adult.count, 2);
     assert_eq!(adult.reserve_g(), 0.0);
     assert_eq!(adult.condition_index, 0.8);
-    assert_eq!(adult.maturation_accum, 0.0);
+    assert_eq!(adult.ages, []);
 
     Ok(())
 }
@@ -372,16 +376,21 @@ fn enforce_invariants_still_trims_zero_count_cohorts_and_clamps_stage_progress(
         },
     ];
     state.animal.juvenile.count = 2;
-    state.animal.juvenile.maturation_accum = 9.0;
-    state.animal.sub_adult.maturation_accum = 1.5;
+    let brood = |count| AgeGroup {
+        count,
+        days: 1.0,
+        stored_g: 0.0,
+    };
+    state.animal.juvenile.ages = vec![brood(1), brood(9)];
+    state.animal.sub_adult.ages = vec![brood(1)];
 
     enforce_invariants(&mut state)?;
 
     assert_eq!(state.animal.egg_cohorts.len(), 1);
     assert_eq!(state.animal.egg_cohort_count_total(), 2);
     assert_eq!(state.animal.egg_progress_days, 6.0);
-    assert_eq!(state.animal.juvenile.maturation_accum, 2.0);
-    assert_eq!(state.animal.sub_adult.maturation_accum, 0.0);
+    assert_eq!(state.animal.juvenile.ages, [brood(1), brood(1)]);
+    assert_eq!(state.animal.sub_adult.ages, []);
 
     Ok(())
 }

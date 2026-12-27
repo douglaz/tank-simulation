@@ -1079,7 +1079,7 @@ fn default_shrimp_stress_mortality_scale() -> f64 {
     0.15
 }
 fn default_shrimp_juvenile_maturation_days() -> f64 {
-    30.0
+    ProcessParams::default().shrimp_juvenile_maturation_days
 }
 fn default_shrimp_periphyton_grazing() -> f64 {
     ProcessParams::default().shrimp_periphyton_grazing_g_per_shrimp_per_day

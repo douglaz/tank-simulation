@@ -95,8 +95,8 @@ budget-ledger or stage-trace endpoint.
 
 ## Save compatibility
 
-`GET /save` writes schema 25. The API, browser and TUI migrate schema 19–24 saves
-on load. Older (< 19) and newer (> 25) saves are
+`GET /save` writes schema 26. The API, browser and TUI migrate schema 19–25 saves
+on load. Older (< 19) and newer (> 26) saves are
 refused with an error that names the supported version. A missing or invalid
 version produces an error naming `schema_version`. A terminal that knows
 only an older schema than the API writes cannot back a tank up for that reason, so upgrade the two together. Migrating a schema 19 save
@@ -120,6 +120,12 @@ with `algae` and `biofilm` as multiples of the pane's mean. The patches of a pan
 means must be 1.
 Schema 25 adds `animal.digesting` and `microfauna.digesting`, the part of the last meal that is not yet digested, in mg of
 N, C and P. Older saves load with nothing to digest: their tanks breathed the whole meal out at midnight.
+Schema 26 puts `ages` in the place of `maturation_accum` in each stage of `animal`: the broods, each with its `count`, the `days`
+of the stage that they have behind them and `stored_g`, the body that each has in store. It also adds `animal.fed`, the shares of the full
+appetite that `given` and `found` food met in the last days. In an older save the young of a stage are spread over the ages
+around their mean, so that they grow up over time, and all count as fed. Neocaridina with the former 18 and 12
+days to grow up get the present 36 and 24; other days stay as they are. A `maturation_accum` below 0, above the count of its stage or not a
+number is refused, and so is a body of less than 1 mg of N, C and P together per g.
 A save keeps the `instability_ph_swing` it was written with.
 JSON and in-memory save loaders check raw ranges before rebuilding habitats.
 Both reject pH outside 5.5–9.0, out-of-range indices and habitat exposures,

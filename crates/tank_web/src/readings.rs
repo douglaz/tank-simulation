@@ -617,10 +617,7 @@ pub(crate) fn headline(tank: &Tank, scene: &Scene) -> [String; 2] {
     let deaths = scene.recent_deaths;
     // A few deaths are ordinary in a large colony.
     if deaths > 0 && deaths.saturating_mul(10) >= living {
-        return [
-            "Shrimp are dying.".into(),
-            format!("{deaths} died in the last two days."),
-        ];
+        return ["Shrimp are dying.".into(), scene.deaths_said()];
     }
     if scene.plants.iter().any(|plant| plant.health < 0.4) {
         return ["Plants are failing.".into(), "Plant health is low.".into()];
@@ -637,7 +634,7 @@ pub(crate) fn headline(tank: &Tank, scene: &Scene) -> [String; 2] {
     };
     let mut detail = Vec::new();
     if deaths > 0 {
-        detail.push(format!("{deaths} shrimp died in the last two days."));
+        detail.push(scene.deaths_said());
     }
     if living == 0 {
         detail.push("No shrimp in the tank.".into());
@@ -928,6 +925,12 @@ mod tests {
                 "Recent shrimp deaths.".to_owned(),
                 "2 shrimp died in the last two days.".into()
             ]
+        );
+        scene.starved = true;
+        let [_, detail] = headline(&colony, &scene);
+        assert_eq!(
+            detail,
+            "2 shrimp died in the last two days, some of hunger."
         );
         scene.shrimp = few;
         scene.stress = vec![Stress::Ammonia, Stress::LowOxygen];

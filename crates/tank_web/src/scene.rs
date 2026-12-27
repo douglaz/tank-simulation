@@ -5,17 +5,17 @@
 //! page draws it and picks every position with its own generator; nothing here
 //! touches the engine's random stream.
 
-use std::borrow::Cow;
+use std::{borrow::Cow, iter::repeat_n};
 
 use serde::{Serialize, Serializer};
 use tank_core::{
-    find_habitat,
+    carriers_among, find_habitat,
     systems::shrimp::{
         water_mismatch, COLD_STRESS_MARGIN_C, HEAT_STRESS_ONSET_C, LOW_DO_STRESS_MG_PER_L,
         NITRITE_STRESS_HAZARD_MG_N_PER_L,
     },
-    GlassCells, GlassPatch, HabitatKind, PlantGuild, PlayerAction, SubstrateKind, TankSnapshot,
-    TankState,
+    GlassCells, GlassPatch, HabitatKind, PlantGuild, PlayerAction, StageCohort, SubstrateKind,
+    TankSnapshot, TankState,
 };
 
 use crate::{
@@ -197,9 +197,13 @@ pub struct Scene {
     /// Aeration intensity 0 to 1, or `None` when aeration is off.
     pub aeration: Option<f32>,
     pub shrimp: Shrimp,
+    /// Body lengths of the sub-adults and juveniles drawn, as shares of a grown one's, the longest first.
+    pub young: [Vec<f32>; 2],
     pub dead: Vec<Dead>,
     /// Deaths within the last [`DEATH_CUE_HOURS`], drawn or not.
     pub recent_deaths: u32,
+    /// Hunger took some of them.
+    pub starved: bool,
     pub stress: Vec<Stress>,
     /// Shrimp turn pale and slow while the model accumulates any stress.
     pub sluggish: bool,
@@ -261,6 +265,12 @@ impl Scene {
         scene
     }
 
+    pub(crate) fn deaths_said(&self) -> String {
+        let hunger = if self.starved { ", some of hunger" } else { "" };
+        let deaths = self.recent_deaths;
+        format!("{deaths} shrimp died in the last two days{hunger}.")
+    }
+
     fn from_state(
         state: &TankState,
         view: &TankSnapshot,
@@ -278,6 +288,7 @@ impl Scene {
             .sum();
         let (murk, murk_rgb) = haze(state);
         let stress = stress(state, view);
+        let (shrimp, params) = (shrimp(view), &state.shrimp_params);
         let filter = state.hardware.filter.enabled.then(|| {
             let turnover = state.hardware.filter.flow_lph / state.water_volume_l().max(1.0);
             unit(turnover / 10.0) * unit(state.hardware.filter.cleanliness_index).max(0.15)
@@ -306,12 +317,24 @@ impl Scene {
             plants: plants(state),
             filter,
             aeration: equipment.air_on().then(|| unit(equipment.air_intensity())),
-            shrimp: shrimp(view),
+            shrimp,
+            young: [
+                (
+                    &state.animal.sub_adult,
+                    params.sub_adult_mass_g,
+                    shrimp.sub_adults,
+                ),
+                (
+                    &state.animal.juvenile,
+                    params.juvenile_mass_g,
+                    shrimp.juveniles,
+                ),
+            ]
+            .map(|(stage, from_g, drawn)| lengths(stage, from_g, params.adult_mass_g, drawn)),
             dead: dead(deaths, hour),
-            recent_deaths: deaths
-                .iter()
-                .filter(|deaths| hour >= deaths.hour && hour - deaths.hour < DEATH_CUE_HOURS)
+            recent_deaths: recent(deaths, hour)
                 .fold(0, |total, deaths| total.saturating_add(deaths.count)),
+            starved: recent(deaths, hour).any(|deaths| deaths.starved),
             sluggish: !stress.is_empty(),
             stress,
             fed: 0.0,
@@ -325,6 +348,11 @@ impl Scene {
 pub fn expected(tank: &Tank, care: &[PlayerAction]) -> TankSnapshot {
     let mut view = tank.snapshot().clone();
     for action in care {
+        if let PlayerAction::RemoveShrimp { count } = action {
+            let adults = view.adult_shrimp_count;
+            view.berried_females_count -=
+                carriers_among(view.berried_females_count, (*count).min(adults), adults);
+        }
         for count in [&mut view.adult_shrimp_count, &mut view.total_shrimp_count] {
             *count = match action {
                 PlayerAction::AddShrimp { count: more } => count.saturating_add(*more),
@@ -333,7 +361,6 @@ pub fn expected(tank: &Tank, care: &[PlayerAction]) -> TankSnapshot {
             };
         }
     }
-    view.berried_females_count = view.berried_females_count.min(view.adult_shrimp_count);
     view
 }
 
@@ -539,6 +566,24 @@ fn shrimp(view: &TankSnapshot) -> Shrimp {
     }
 }
 
+/// Lengths of `drawn` shrimp picked evenly from a stage that begins at the body `from_g`. A body of the same
+/// shape is as long as the cube root of its mass.
+fn lengths(stage: &StageCohort, from_g: f64, adult_g: f64, drawn: u32) -> Vec<f32> {
+    let mut broods: Vec<_> = stage.ages.iter().collect();
+    broods.sort_by(|a, b| b.stored_g.total_cmp(&a.stored_g));
+    (0..u64::from(drawn))
+        .map(|i| {
+            let place = (2 * i + 1) * u64::from(stage.count) / (2 * u64::from(drawn));
+            let stored_g = broods
+                .iter()
+                .flat_map(|brood| repeat_n(brood.stored_g, brood.count as usize))
+                .nth(place as usize)
+                .unwrap_or(0.0);
+            unit(((from_g + stored_g) / adult_g).cbrt())
+        })
+        .collect()
+}
+
 /// Split `cap` drawn shrimp across adults, sub-adults and juveniles. The older ones come first,
 /// because a hatchling is a few pixels long; the young keep up to a quarter of the places.
 pub fn allocate([adults, sub_adults, juveniles]: [u32; 3], cap: u32) -> [u32; 3] {
@@ -548,11 +593,15 @@ pub fn allocate([adults, sub_adults, juveniles]: [u32; 3], cap: u32) -> [u32; 3]
     [adults, sub_adults, juveniles.min(cap - adults - sub_adults)]
 }
 
-fn dead(deaths: &[Deaths], hour: u64) -> Vec<Dead> {
-    let mut dead: Vec<Dead> = deaths
+fn recent(deaths: &[Deaths], hour: u64) -> impl DoubleEndedIterator<Item = &Deaths> {
+    deaths
         .iter()
+        .filter(move |deaths| hour >= deaths.hour && hour - deaths.hour < DEATH_CUE_HOURS)
+}
+
+fn dead(deaths: &[Deaths], hour: u64) -> Vec<Dead> {
+    let mut dead: Vec<Dead> = recent(deaths, hour)
         .rev()
-        .filter(|deaths| hour >= deaths.hour && hour - deaths.hour < DEATH_CUE_HOURS)
         .flat_map(|deaths| {
             let opacity = fade(hour - deaths.hour, DEATH_CUE_HOURS);
             std::iter::repeat_n(Dead { opacity }, deaths.count as usize)
@@ -748,10 +797,7 @@ pub fn describe(scene: &Scene, view: &TankSnapshot) -> String {
         });
     }
     if scene.recent_deaths > 0 {
-        parts.push(format!(
-            "{} shrimp died in the last two days.",
-            scene.recent_deaths
-        ));
+        parts.push(scene.deaths_said());
     }
     if scene.fed > 0.0 {
         parts.push("Food sinking.".into());
@@ -795,7 +841,9 @@ fn capitalized(text: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use tank_core::{GlassPane, PlantGuildState, SimSeed, SimulationEngine};
+    use tank_core::{
+        AgeGroup, EventCause, EventKind, GlassPane, PlantGuildState, SimSeed, SimulationEngine,
+    };
 
     fn tank() -> crate::model::Tank {
         let options = tank_scenarios::startup_defaults_for_scenario("medium_planted").unwrap();
@@ -882,6 +930,86 @@ mod tests {
     }
 
     #[test]
+    fn the_young_are_as_long_as_their_broods_have_grown() {
+        let brood = |count, stored_g| AgeGroup {
+            count,
+            days: 0.0,
+            stored_g,
+        };
+        let mut stage = StageCohort {
+            count: 40,
+            ages: vec![brood(30, 0.0), brood(10, 0.0598)],
+            ..tank().state().animal.juvenile.clone()
+        };
+        let drawn = |stage: &StageCohort, drawn| lengths(stage, 0.0002, 0.12, drawn);
+        // 60 mg of a grown 120 is 0.794 of its length, and a hatchling of 0.2 mg is 0.119.
+        let near = |lengths: Vec<f32>, expected: &[f32]| {
+            assert_eq!(lengths.len(), expected.len());
+            for (length, expected) in lengths.iter().zip(expected) {
+                assert!((length - expected).abs() < 1e-3, "{lengths:?}");
+            }
+        };
+        near(drawn(&stage, 4), &[0.794, 0.119, 0.119, 0.119]);
+        assert!(drawn(&stage, 40)[..10].iter().all(|length| *length > 0.7));
+        // Those in no brood have just begun the stage.
+        stage.ages.clear();
+        near(drawn(&stage, 2), &[0.119, 0.119]);
+    }
+
+    #[test]
+    fn only_deaths_of_hunger_since_the_load_are_called_so() {
+        let mut state = tank().state().clone();
+        let event = |kind| {
+            tank_core::SimEvent::new(
+                state.environment.day,
+                state.environment.hour_of_day,
+                tank_core::EventSeverity::Warning,
+                kind,
+                vec![EventCause::Starvation],
+                String::new(),
+            )
+        };
+        let killed = |log: &[_], later| {
+            let clock = &state.environment;
+            let hour = u64::from(clock.day) * 24 + u64::from(clock.hour_of_day);
+            crate::model::hunger_killed(log, hour + later)
+        };
+        let died = event(EventKind::ShrimpDied);
+        assert!(killed(&[died.clone(), event(EventKind::EggFailure)], 0));
+        assert!(!killed(std::slice::from_ref(&died), 1));
+        assert!(!killed(
+            &[event(EventKind::MoltFailure), event(EventKind::EggFailure)],
+            0
+        ));
+
+        // The page counts the dead from the load on, and names hunger for these alone.
+        let a_day_after_the_load = |state: &TankState| {
+            let save = tank_core::SaveFile::new(state.clone(), vec![]);
+            let mut tank = crate::model::Tank::load(&save.to_json().unwrap()).unwrap();
+            for _ in 0..24 {
+                tank.step_hour().unwrap();
+            }
+            let scene = Scene::new(&tank);
+            assert!(scene.recent_deaths > 0);
+            scene.starved
+        };
+        state.event_log = vec![died];
+        state.process_params.shrimp_base_mortality_per_day = 0.4;
+        assert!(!a_day_after_the_load(&state));
+        // Of many hatchlings without food for days only hunger takes some.
+        state.process_params.shrimp_base_mortality_per_day = 0.0;
+        state.animal.juvenile.count = 200;
+        state.animal.fed = tank_core::Fed {
+            given: 0.0,
+            found: 0.0,
+        };
+        state.algae.set_periphyton_total(0.0);
+        state.detritus.fine_detritus = Default::default();
+        state.detritus.particulate_organics = Default::default();
+        assert!(a_day_after_the_load(&state));
+    }
+
+    #[test]
     fn only_adults_that_stay_carry_eggs() {
         let mut save: serde_json::Value = serde_json::from_str(&tank().save().unwrap()).unwrap();
         save["state"]["animal"]["berried_females_count"] = 3.into();
@@ -889,11 +1017,19 @@ mod tests {
             serde_json::json!([{ "count": 3, "progress_days": 1.0 }]);
         let tank = Tank::load(&save.to_string()).unwrap();
         assert_eq!(expected(&tank, &[]).berried_females_count, 3);
-        let after = expected(&tank, &[PlayerAction::RemoveShrimp { count: 9 }]);
-        assert_eq!(
-            (after.adult_shrimp_count, after.berried_females_count),
-            (1, 1)
-        );
+        for (fewer, carry) in [(1, 3), (5, 1), (9, 0)] {
+            let remove = PlayerAction::RemoveShrimp { count: fewer };
+            let seen = expected(&tank, std::slice::from_ref(&remove));
+            let mut after = tank.fork();
+            after.queue(remove).unwrap();
+            after.step_hour().unwrap();
+            for view in [&seen, after.snapshot()] {
+                assert_eq!(
+                    (view.adult_shrimp_count, view.berried_females_count),
+                    (10 - fewer, carry)
+                );
+            }
+        }
     }
 
     #[test]
@@ -956,7 +1092,8 @@ mod tests {
         let mut state = tank.state().clone();
         state.algae.suspended_biomass_g = 0.0;
         state.water.dissolved_organic_carbon_mg_c_total = 0.0;
-        state.detritus = Default::default();
+        state.detritus.fine_detritus = Default::default();
+        state.detritus.particulate_organics = Default::default();
         assert_eq!(scene_of(&state).murk, 0.0, "clear water has no haze");
         // A bloom at the model's threshold makes the water green and dense.
         state.algae.suspended_biomass_g =
@@ -1044,7 +1181,8 @@ mod tests {
         assert_eq!((after.leaves, after.bed), (before.leaves, before.bed));
         state.algae.periphyton_by_habitat.clear();
         state.microbe.decomposer_by_habitat.clear();
-        state.detritus = Default::default();
+        state.detritus.fine_detritus = Default::default();
+        state.detritus.particulate_organics = Default::default();
         let none = scene_of(&state).food;
         assert_eq!((none.hard, none.leaves, none.bed), ([0.0; 5], 0.0, 0.0));
 
@@ -1074,10 +1212,12 @@ mod tests {
             Deaths {
                 hour: 100,
                 count: 2,
+                starved: true,
             },
             Deaths {
                 hour: 140,
                 count: 9,
+                starved: false,
             },
         ];
         let dead = super::dead(&deaths, 147);
@@ -1097,6 +1237,7 @@ mod tests {
         (view.day, view.hour) = (6, 3);
         let scene = Scene::from_state(tank.state(), &view, tank.equipment(), &deaths, 7, 0.0);
         assert_eq!(scene.recent_deaths, 11, "the count is not capped");
+        assert!(scene.starved, "hunger took some of the first two");
     }
 
     #[test]

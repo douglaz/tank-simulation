@@ -1,29 +1,34 @@
 # Shrimp state contract
 
 A tank models one shrimp species in juvenile, sub-adult and adult cohorts.
-Species identity and materialized parameters persist in schema 25. Each stage stores its count, condition, molt timer, maturation
-progress and reserve. An egg cohort stores the number of females carrying
-clutches at a given incubation progress. There is no separate egg biomass.
+Species identity and materialized parameters persist in schema 26. Each stage stores its count, condition, molt timer,
+reserve and `ages`: its broods, each with a count, the days of the stage it has behind it and the body toward the next
+stage that each of them has in store. The stores are parts of the reserve. An egg cohort stores the number of females carrying
+clutches at a given incubation progress. Until they hatch, the eggs are part of the adult reserve.
 
 ## Feeding and development
 
-Stage counts and feeding weights determine each cohort's food demand. The
+Each brood eats [by the body it has](REALISM_M27.md#food-by-the-body-they-have): what a grown shrimp of its size would, and beside it
+what builds the body of the next stage in the days of the profile. The
 demand of an adult follows its wet mass to the power 0.72, relative to an adult
 Neocaridina, so an Amano wants 3.5 times as much and a Harlequin a seventh.
 The reserve a molt needs per gram, the pace at which condition changes and the
 daily chance to die of hunger follow the metabolic rate per gram, mass to the
 power −0.28. See [M19 food by size](REALISM_M19.md#food-by-size).
-Shrimp draw from available periphyton and fine detritus. Respiratory oxygen
-limits assimilation. The meal of midnight is digested over the next 24 hours ([mass flow](MASS_FLOW.md#6-consumers-partition-ingested-food)):
+Shrimp eat food that was given within the hour, and at midnight periphyton and fine detritus for what is left of their appetite.
+The largest take given food first. What is found is shared by size. `animal.fed` holds the shares of the full appetite
+that given and found food met in the last days. Respiratory oxygen
+limits assimilation. What was eaten is digested by the next midnight ([mass flow](MASS_FLOW.md#6-consumers-partition-ingested-food)):
 until then `animal.digesting` holds it for all stages together. The retained material enters each stage's reserve as
 an explicit nitrogen, carbon and phosphorus vector. When juveniles or
 sub-adults advance, the source reserve funds their body mass increase.
-An advancing group takes its proportional share of the remaining reserve.
+A brood advances once it has lived the days of its stage and stored that increase, and keeps what it stored beyond as its own store in the next stage.
+Adults that die or are taken out take their share of the females that carry eggs along, each with her clutch, so the reserve always pays for the clutches that stay.
+A brood that finds less than what keeps its weight, 0.3 of its upkeep, [dies of hunger](REALISM_M27.md#hunger) over time, the small first.
 Each profile supplies wet mass per stage for stock, growth, mortality, oxygen
 demand and the N/C/P ledger. Neocaridina uses 0.0002 g for a hatchling, 0.08 g
-for a sub-adult and 0.12 g for an adult. Caridina crowding uses total wet
-biomass divided by the wet mass of one adult Neocaridina. The Neocaridina
-crowding curve retains its historic count input.
+for a sub-adult and 0.12 g for an adult. The young weigh that and what they have in store since.
+Crowding is the wet mass of the colony over that of one adult Neocaridina.
 
 ## Molting and reproduction
 
@@ -36,12 +41,15 @@ outstanding. A critical hardness deficit can force failure even at high
 condition. The model uses water hardness and mineral concentrations as
 signals and does not debit shell mineral mass.
 
+Each stage is in the condition of its own food and of the water that all share. Hunger alone takes condition to 0.5
+at the lowest, and only below that does bad condition kill.
+
 Adult condition, food and the other applicable limiting factors govern
 spawning readiness. Incubating clutches use a separate set of water and
 temperature factors. The Neocaridina profile uses a 21-day incubation duration
-and 25 juveniles per funded clutch. The adult reserve pays the body N/C/P
-cost when the eggs hatch. Failed or unfunded clutches add no egg material
-to the tank.
+and 25 juveniles per clutch. Females are half of the adults, and their half of the adult reserve must hold the body
+N/C/P of the eggs that they carry and of those that they lay; otherwise they [wait](REALISM_M27.md#eggs). The
+reserve pays when the eggs hatch, are dropped or fail. Lost eggs become fine detritus.
 
 Hourly pH and KH distance from the species band accumulates over the day.
 That exposure lowers condition, molt success and hatching gradually. It is

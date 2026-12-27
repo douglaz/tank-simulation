@@ -124,7 +124,7 @@ gets there in the second half of the year.
 **Days to grow up change nothing because of an older fault.** A young shrimp must store the body it gains, and even
 fully fed it would take 202 days for a cardinal and 333 for a bee shrimp instead of the 55 and 45 of their profiles. So colonies are mostly
 young: Medium Planted holds 336 juveniles, 11 sub-adults and 4 adults after a year. This was so before M26, it does not explain
-the gap between the two species, and mending it would move every figure of the shrimp. It is left for a stage of its own (tanksim-j98n).
+the gap between the two species, and mending it would move every figure of the shrimp. [M27](REALISM_M27.md) mended it.
 
 No fault was found in the food by body mass, and it rests on a source. Across species, too, small animals live at higher densities
 in proportion to what each needs ([Damuth 1981](https://doi.org/10.1038/290699a0), for mammals). So nothing was tuned.

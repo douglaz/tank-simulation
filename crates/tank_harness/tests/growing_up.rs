@@ -1,0 +1,243 @@
+//! Young shrimp grow up in the days of their species on what they eat.
+
+use tank_core::{
+    AgeGroup, Engine, EventKind, OrganicMass, PlayerAction, SaveFile, SimSeed, SimulationEngine,
+    TankState, SHRIMP_SPECIES_IDS,
+};
+use tank_harness::HarnessRun;
+use tank_scenarios::startup_defaults_for_scenario;
+
+fn tank(species: &str) -> TankState {
+    let options = startup_defaults_for_scenario("medium_planted").unwrap();
+    let run = HarnessRun::with_overrides(SimSeed(1), "medium_planted", options).unwrap();
+    let mut state = run.engine().full_state().clone();
+    let days = state.process_params.shrimp_juvenile_maturation_days;
+    state.shrimp_params = tank_data::load_shrimp(species)
+        .unwrap()
+        .runtime_params(days);
+    let params = &mut state.shrimp_params;
+    // The water suits everybody.
+    (params.ph_min, params.ph_max) = (5.0, 9.0);
+    (params.kh_min_d, params.kh_max_d) = (0.0, 20.0);
+    (params.gh_min_d, params.gh_max_d) = (0.0, 20.0);
+    let best_c = 0.5 * (params.optimal_temp_min_c + params.optimal_temp_max_c);
+    state.water.temperature_c = best_c;
+    state.environment.ambient_temp_c = best_c;
+    state.hardware.heater.setpoint_c = best_c;
+    state.process_params.shrimp_base_mortality_per_day = 0.0;
+    // Algae, and litter of plants, would feed them.
+    state.algae.set_periphyton_total(0.0);
+    state.plant_guilds.clear();
+    state.animal = Default::default();
+    state
+}
+
+/// Offer twelve hatchlings `share` of their appetite each day and nothing else. Some of it dissolves before
+/// they eat it. Return the days on which
+/// the first is sub-adult, the last is adult, and the first of their own young hatches.
+fn raise(state: &TankState, share: f64, until: usize) -> [Option<u32>; 3] {
+    let mut animal = state.animal.clone();
+    animal.juvenile.count = 12;
+    let mut reached = [None; 3];
+    for day in 0..400 {
+        let mut state = state.clone();
+        state.animal = animal;
+        state.environment.day = day;
+        let params = &state.process_params;
+        let appetite_g = state.animal.feeding_units(&state.shrimp_params)
+            * params.shrimp_periphyton_grazing_g_per_shrimp_per_day;
+        state.detritus.fine_detritus = OrganicMass::default();
+        state.detritus.particulate_organics = OrganicMass::algae(share * appetite_g);
+        let mut engine = Engine::from_parts(state, vec![]);
+        engine.step_hours(24).unwrap();
+        animal = engine.full_state().animal.clone();
+        let done = [
+            animal.sub_adult.count > 0,
+            animal.adult.count == 12,
+            reached[1].is_some() && animal.juvenile.count > 0,
+        ];
+        for (reached, done) in reached.iter_mut().zip(done) {
+            if done && reached.is_none() {
+                *reached = Some(day + 1);
+            }
+        }
+        if reached[until].is_some() || animal.total_count() == 0 {
+            break;
+        }
+    }
+    reached
+}
+
+#[test]
+fn the_fed_grow_up_in_the_days_of_their_species() {
+    std::thread::scope(|scope| {
+        for all in SHRIMP_SPECIES_IDS.chunks(SHRIMP_SPECIES_IDS.len().div_ceil(4)) {
+            scope.spawn(|| all.iter().for_each(|species| grows_up(species)));
+        }
+    });
+}
+
+fn grows_up(species: &str) {
+    let state = tank(species);
+    let young = state.shrimp_params.juvenile_to_subadult_days;
+    let all = young + state.shrimp_params.subadult_to_adult_days;
+    let full = raise(&state, 2.0, 1);
+    let [Some(sub_adult), Some(adult), _] = full else {
+        panic!("{species}: {full:?}");
+    };
+    assert_eq!(f64::from(sub_adult), young, "{species}");
+    // The night on which they become sub-adult is their first as such.
+    assert_eq!(f64::from(adult), all - 1.0, "{species}");
+    let half = raise(&state, 0.5, 1);
+    assert!(half[0].unwrap() > sub_adult + 14, "{species}: {half:?}");
+    assert!(half[1].unwrap() > adult + 28, "{species}: {half:?}");
+    assert_eq!(raise(&state, 0.0, 1), [None; 3], "{species}");
+}
+
+#[test]
+fn twice_the_days_bring_a_later_second_generation() {
+    for species in ["neocaridina_davidi", "caridina_logemanni"] {
+        let mut state = tank(species);
+        let [_, Some(adult), Some(hatched)] = raise(&state, 2.0, 2) else {
+            panic!("{species} has no second generation");
+        };
+        state.shrimp_params.juvenile_to_subadult_days *= 2.0;
+        state.shrimp_params.subadult_to_adult_days *= 2.0;
+        let slow = raise(&state, 2.0, 2)[2].unwrap();
+        assert!(slow >= hatched + adult, "{species}: {slow}, not {hatched}");
+    }
+}
+
+#[test]
+fn a_year_of_care_raises_adults_in_each_tank() {
+    for (scenario, stock) in [
+        ("medium_planted", false),
+        ("bee_tank", false),
+        ("sulawesi_tank", false),
+        ("warm_room", false),
+        ("nano_cycle", true),
+    ] {
+        let options = startup_defaults_for_scenario(scenario).unwrap();
+        let water = options.source_water_profile_id.clone();
+        let mut run = HarnessRun::with_overrides(SimSeed(42), scenario, options).unwrap();
+        let mut raised = 0;
+        for day in 1..=365 {
+            if stock && day == 60 {
+                run.apply_action(PlayerAction::AddShrimp { count: 10 })
+                    .unwrap();
+                run.step_hours(1).unwrap();
+            }
+            run.apply_action(PlayerAction::Feed { grams: 0.02 })
+                .unwrap();
+            if day % 7 == 0 {
+                run.apply_action(PlayerAction::WaterChangePercent {
+                    percent: 25.0,
+                    source_profile_id: water.clone().unwrap_or_else(|| "moderate".into()),
+                })
+                .unwrap();
+            }
+            let before = run.engine().full_state().animal.adult.count;
+            run.step_hours(24).unwrap();
+            // Whoever joins the adults has grown up here. A death on the same day hides one.
+            raised += run
+                .engine()
+                .full_state()
+                .animal
+                .adult
+                .count
+                .saturating_sub(before);
+        }
+        let adults = run.engine().full_state().animal.adult.count;
+        assert!(
+            raised > 0 && adults > 0,
+            "{scenario}: {raised} raised, {adults} adults"
+        );
+    }
+}
+
+/// A colony of the last format, with all its young near the end of their stage and much in store.
+#[test]
+fn an_old_colony_grows_up_over_time() {
+    let mut state = tank("neocaridina_davidi");
+    state.shrimp_params.juvenile_to_subadult_days = 18.0;
+    state.shrimp_params.subadult_to_adult_days = 12.0;
+    state.animal.adult.count = 6;
+    state.animal.juvenile.count = 300;
+    state.animal.juvenile.reserve = OrganicMass::shrimp(300.0 * 0.08, &state.shrimp_params);
+    let engine = Engine::from_parts(state, vec![]);
+    let mut old = serde_json::to_value(SaveFile::from_engine(&engine).unwrap()).unwrap();
+    old["schema_version"] = 25.into();
+    let animal = old["state"]["animal"].as_object_mut().unwrap();
+    animal.remove("fed");
+    for (stage, sum) in [("adult", 0.0), ("sub_adult", 0.0), ("juvenile", 270.0)] {
+        let stage = animal[stage].as_object_mut().unwrap();
+        stage.remove("ages");
+        stage.insert("maturation_accum".into(), sum.into());
+    }
+    let mut engine = SaveFile::from_json(&old.to_string())
+        .unwrap()
+        .into_engine()
+        .unwrap();
+    assert_eq!(
+        engine.full_state().shrimp_params.juvenile_to_subadult_days,
+        36.0
+    );
+    let mut most = 0;
+    let mut grown = 0;
+    for _ in 0..12 {
+        let young = engine.full_state().animal.juvenile.count;
+        engine.step_hours(24).unwrap();
+        let now = &engine.full_state().animal;
+        most = most.max(young - now.juvenile.count);
+        grown = now.sub_adult.count + now.adult.count - 6;
+    }
+    assert!(grown > 200, "{grown}");
+    assert!(most < 100, "{most} in one night");
+}
+
+/// Food that runs out, deaths of hunger, growth and removals lose and make nothing: the debug engine checks
+/// in every hour that N, C, P and O₂ close.
+#[test]
+fn a_hungry_colony_keeps_its_elements() {
+    let mut state = tank("neocaridina_davidi");
+    state.animal.adult.count = 20;
+    state.animal.sub_adult.count = 5;
+    state.animal.juvenile.count = 60;
+    let brood = |count, days, stored_g| AgeGroup {
+        count,
+        days,
+        stored_g,
+    };
+    state.animal.juvenile.ages = vec![brood(20, 35.0, 0.0799), brood(40, 3.0, 0.0004)];
+    let stored_g = 20.0 * 0.0799 + 40.0 * 0.0004;
+    state.animal.juvenile.reserve = OrganicMass::shrimp(stored_g, &state.shrimp_params);
+    state.detritus.fine_detritus = OrganicMass::default();
+    state.detritus.particulate_organics = OrganicMass::default();
+    let mut engine = Engine::from_parts(state, vec![]);
+    let mut died = 0;
+    for day in 0..40 {
+        if day < 5 {
+            engine
+                .apply_action(PlayerAction::Feed { grams: 0.1 })
+                .unwrap();
+        }
+        if day == 8 {
+            engine
+                .apply_action(PlayerAction::RemoveShrimp { count: 6 })
+                .unwrap();
+        }
+        for _ in 0..24 {
+            let before = engine.full_state().animal.total_count();
+            engine.step_hours(1).unwrap();
+            died += before.saturating_sub(engine.full_state().animal.total_count());
+        }
+    }
+    let now = &engine.full_state().animal;
+    assert!(now.sub_adult.count + now.adult.count > 0);
+    let state = engine.full_state();
+    assert!(state
+        .event_log
+        .iter()
+        .any(|event| event.kind == EventKind::ShrimpDied));
+    assert!(died > 40, "{died}");
+}

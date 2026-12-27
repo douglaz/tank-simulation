@@ -88,6 +88,7 @@ fn step_algae(
         return;
     }
     let previous_nuisance_index = state.algae.nuisance_index;
+    let attached_expected = pace.attached_carbon_wanted_mg_c(state, carbon);
 
     let microfauna_grazing = (state.microfauna.population_index
         * (0.3 + 0.7 * state.microfauna.grazing_pressure_index))
@@ -175,6 +176,9 @@ fn step_algae(
     // Attached algae slow down by the carbon that plants and drifting algae have left in this hour.
     let bicarbonate_access = attached_bicarbonate_access(carbon);
     let attached_rate = pace.attached_rate(state, carbon, bicarbonate_access);
+    // So they share by what they want now, not by what they wanted before the others drew.
+    let attached_wanted = pace.attached_carbon_wanted_mg_c(state, carbon);
+    carbon.replace_expected(attached_expected, attached_wanted);
 
     // Aggregate accumulators across all habitats.
     let mut total_periphyton_loss_g = 0.0_f64;
@@ -184,8 +188,8 @@ fn step_algae(
 
     // The panes and the hardscape draw on the water as one surface, in proportion to their growth,
     // so that none of them is served first when nutrients run out.
-    for group in surfaces.chunk_by_mut(|a, b| a.kind.is_hard() && b.kind.is_hard()) {
-        let group_area_m2: f64 = group.iter().map(|surface| surface.area_m2).sum();
+    for group in surfaces.chunk_by_mut(one_group) {
+        let group_area_m2 = group_area_m2(group);
         let mut gross_growth_g = 0.0;
         let mut habitats = Vec::with_capacity(group.len());
         for surface in group {
@@ -366,8 +370,14 @@ impl Pace {
             0.0
         } else {
             surfaces
-                .iter()
-                .filter_map(|surface| attached_growth_g(state, surface, surface.area_m2, 1.0))
+                .chunk_by(one_group)
+                .map(|group| {
+                    let area_m2 = group_area_m2(group);
+                    group
+                        .iter()
+                        .filter_map(|surface| attached_growth_g(state, surface, area_m2, 1.0))
+                        .sum::<f64>()
+                })
                 .sum()
         };
         Self {
@@ -400,11 +410,24 @@ impl Pace {
         state: &TankState,
         carbon: &ProducerCarbonBudget,
     ) -> f64 {
+        carbon.attainable_mg_c(0.0, algae_carbon_mg(self.suspended_growth_g))
+            + self.attached_carbon_wanted_mg_c(state, carbon)
+    }
+
+    fn attached_carbon_wanted_mg_c(&self, state: &TankState, carbon: &ProducerCarbonBudget) -> f64 {
         let access = attached_bicarbonate_access(carbon);
         let rate = self.attached_rate(state, carbon, access);
-        carbon.attainable_mg_c(0.0, algae_carbon_mg(self.suspended_growth_g))
-            + carbon.attainable_mg_c(access, algae_carbon_mg(rate * self.attached_growth_g))
+        carbon.attainable_mg_c(access, algae_carbon_mg(rate * self.attached_growth_g))
     }
+}
+
+/// The panes and the hardscape grow as one group, every other surface by itself.
+fn one_group(a: &Surface, b: &Surface) -> bool {
+    a.kind.is_hard() && b.kind.is_hard()
+}
+
+fn group_area_m2(group: &[Surface]) -> f64 {
+    group.iter().map(|surface| surface.area_m2).sum()
 }
 
 fn attached_bicarbonate_access(carbon: &ProducerCarbonBudget) -> f64 {

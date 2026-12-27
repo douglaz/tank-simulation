@@ -1,8 +1,9 @@
 use tank_core::systems::chemistry::compute_nh3_mg_n_per_l;
 use tank_core::{
-    systems::shrimp::step_daily_shrimp, EggCohort, Engine, EventCause, EventKind, PlayerAction,
-    ProcessParams, SimError, SimSeed, SimulationEngine, TankState, ADULT_SHRIMP_BIOMASS_G,
-    JUVENILE_SHRIMP_BIOMASS_G, LIVE_BIOMASS_ORGANIC_FRACTION_G_PER_G, SUB_ADULT_SHRIMP_BIOMASS_G,
+    systems::shrimp::step_daily_shrimp, AgeGroup, EggCohort, Engine, EventCause, EventKind,
+    OrganicMass, PlayerAction, ProcessParams, SimError, SimSeed, SimulationEngine, TankState,
+    ADULT_SHRIMP_BIOMASS_G, JUVENILE_SHRIMP_BIOMASS_G, LIVE_BIOMASS_ORGANIC_FRACTION_G_PER_G,
+    SUB_ADULT_SHRIMP_BIOMASS_G,
 };
 
 /// Creates a well-conditioned tank with shrimp for population tests.
@@ -108,6 +109,139 @@ fn spawning_creates_berried_females() -> Result<(), SimError> {
     Ok(())
 }
 
+/// The females' half of the store holds the eggs that they carry, and new ones only from what is left. Eggs that
+/// do not hatch were paid for and rot.
+#[test]
+fn females_lay_what_they_have_eaten_for_and_lost_eggs_rot() {
+    let mut state = shrimp_test_state(SimSeed(7_006));
+    state.process_params.shrimp_base_mortality_per_day = 0.0;
+    state.process_params.shrimp_stress_mortality_scale = 0.0;
+    state.shrimp_params.base_spawn_rate = 1.0;
+    state.shrimp_params.egg_duration_days = 5;
+    state.shrimp_params.hatch_success_base = 0.0;
+    state.animal.adult.count = 10;
+    state.animal.set_population_condition_index(1.0);
+    state.animal.reproductive_readiness_index = 1.0;
+    let clutch_g = 25.0 * state.shrimp_params.juvenile_mass_g;
+    let laid = |clutches: f64| {
+        let mut state = state.clone();
+        // Nothing of the meal is kept, so the store is all that there is.
+        state.process_params.shrimp_growth_fraction_of_assimilated = 0.0;
+        state.animal.adult.reserve = OrganicMass::shrimp(clutches * clutch_g, &state.shrimp_params);
+        step_daily_shrimp(&mut state);
+        step_daily_shrimp(&mut state);
+        state
+    };
+    assert_eq!(laid(1.9).animal.berried_females_count, 0);
+    assert_eq!(laid(4.1).animal.berried_females_count, 2);
+    assert_eq!(laid(20.0).animal.berried_females_count, 5);
+
+    // None hatches on the last day, or all are dropped on the next.
+    for (days, swing_c) in [(4, 0.0), (1, 100.0)] {
+        let mut state = laid(4.1);
+        state.shrimp_params.egg_drop_max_probability = 1.0;
+        state.stability_tracker.last_temp_swing_c = swing_c;
+        for _ in 0..days {
+            step_daily_shrimp(&mut state);
+        }
+        assert_eq!(state.animal.total_count(), 10);
+        let left = OrganicMass::shrimp(2.1 * clutch_g, &state.shrimp_params);
+        assert_close(state.animal.adult.reserve.n_mg, left.n_mg, 1e-9);
+    }
+}
+
+/// Clutches are part of the store of the adults. Whoever leaves takes eggs and store along, so that what stays pays
+/// for every clutch that stays.
+#[test]
+fn no_clutch_stays_unpaid_when_adults_leave() {
+    let mut state = shrimp_test_state(SimSeed(7_007));
+    state.process_params.shrimp_stress_mortality_scale = 0.0;
+    state.shrimp_params.base_spawn_rate = 0.0;
+    state.shrimp_params.egg_duration_days = 99;
+    state.animal.adult.count = 20;
+    state.animal.set_population_condition_index(1.0);
+    state.animal.berried_females_count = 4;
+    state.animal.egg_cohorts = [(1, 9.0), (3, 2.0)]
+        .map(|(count, progress_days)| EggCohort {
+            count,
+            progress_days,
+        })
+        .into();
+    let clutch = OrganicMass::shrimp(
+        25.0 * state.shrimp_params.juvenile_mass_g,
+        &state.shrimp_params,
+    );
+    state.animal.adult.reserve = OrganicMass::shrimp(
+        8.0 * 25.0 * state.shrimp_params.juvenile_mass_g,
+        &state.shrimp_params,
+    );
+    let clutches = |state: &TankState| state.animal.adult.reserve.n_mg / clutch.n_mg;
+
+    // 14 of 20 take 3 of the 4 clutches and 14 of 20 parts of the other 4 along.
+    let mut engine = Engine::from_parts(state.clone(), vec![]);
+    engine
+        .apply_action(PlayerAction::RemoveShrimp { count: 14 })
+        .unwrap();
+    engine.step_hours(1).unwrap();
+    let left = engine.full_state();
+    assert_eq!(left.animal.berried_females_count, 1);
+    assert_eq!(left.animal.egg_cohort_count_total(), 1);
+    assert_close(clutches(left), 1.0 + 4.0 * 0.3, 1e-9);
+
+    // Nor when they die, a few on each day.
+    let mut carriers_died = 0;
+    state.process_params.shrimp_growth_fraction_of_assimilated = 0.0;
+    for seed in 0..20 {
+        let mut state = state.clone();
+        state.rng = tank_core::SimRng::new(SimSeed(seed));
+        state.process_params.shrimp_base_mortality_per_day = 0.4;
+        while state.animal.adult.count > 0 {
+            step_daily_shrimp(&mut state);
+            let carried = state.animal.berried_females_count;
+            assert_eq!(state.animal.egg_cohort_count_total(), carried);
+            assert!(carried <= state.animal.adult.count);
+            assert!(clutches(&state) >= f64::from(carried) - 1e-9, "seed {seed}");
+            carriers_died += u32::from(carried < 4);
+        }
+        assert_eq!(state.animal.adult.reserve_g(), 0.0);
+    }
+    assert!(carriers_died > 0);
+}
+
+/// Nobody grows up on what others ate: those that come to a stage keep what they had beyond the body it begins with.
+#[test]
+fn those_that_grow_up_keep_their_surplus() {
+    let mut state = shrimp_test_state(SimSeed(7_008));
+    state.process_params.shrimp_base_mortality_per_day = 0.0;
+    state.process_params.shrimp_stress_mortality_scale = 0.0;
+    state.algae.set_periphyton_total(0.0);
+    state.detritus.fine_detritus = Default::default();
+    state.animal.set_population_condition_index(1.0);
+    let params = state.shrimp_params.clone();
+    let brood = |count, days, stored_g| AgeGroup {
+        count,
+        days,
+        stored_g,
+    };
+    let body_g = params.sub_adult_mass_g - params.juvenile_mass_g;
+    let days = params.juvenile_to_subadult_days;
+    state.animal.sub_adult.count = 10;
+    state.animal.sub_adult.ages = vec![brood(10, 5.0, 0.02)];
+    state.animal.sub_adult.reserve = OrganicMass::shrimp(0.2, &params);
+    state.animal.juvenile.count = 5;
+    state.animal.juvenile.ages = vec![brood(3, days, body_g + 0.01), brood(2, days, body_g)];
+    state.animal.juvenile.reserve = OrganicMass::shrimp(5.0 * body_g + 0.03, &params);
+    for _ in 0..3 {
+        step_daily_shrimp(&mut state);
+        let broods: Vec<_> = state.animal.sub_adult.ages.iter().collect();
+        assert_eq!(broods.len(), 3);
+        for (brood, (count, stored_g)) in broods.iter().zip([(10, 0.02), (3, 0.01), (2, 0.0)]) {
+            assert_eq!(brood.count, count);
+            assert_close(brood.stored_g, stored_g, 1e-9);
+        }
+    }
+}
+
 #[test]
 fn spawning_uses_deterministic_fractional_progress() {
     let mut state = shrimp_test_state(SimSeed(7_005));
@@ -121,6 +255,7 @@ fn spawning_uses_deterministic_fractional_progress() {
     state.animal.molt_stress_index = 0.0;
     state.animal.reproductive_readiness_index = 1.0;
     state.stability_tracker.instability_index = 0.0;
+    state.animal.adult.reserve = OrganicMass::shrimp(0.1, &state.shrimp_params);
 
     let mut unfed = state.clone();
     unfed.algae.set_periphyton_total(0.0);
@@ -413,7 +548,11 @@ fn hatch_into_empty_juvenile_resets_stale_stage_state() {
     state.animal.adult.count = 1;
     state.animal.adult.condition_index = 0.9;
     state.animal.juvenile.condition_index = 0.05;
-    state.animal.juvenile.maturation_accum = 1.0;
+    state.animal.juvenile.ages = vec![AgeGroup {
+        count: 1,
+        days: 10.0,
+        stored_g: 0.0,
+    }];
     state.animal.juvenile.reserve = tank_core::OrganicMass::from_grams(
         (SUB_ADULT_SHRIMP_BIOMASS_G - JUVENILE_SHRIMP_BIOMASS_G)
             * LIVE_BIOMASS_ORGANIC_FRACTION_G_PER_G,
@@ -438,7 +577,7 @@ fn hatch_into_empty_juvenile_resets_stale_stage_state() {
     assert_eq!(state.animal.juvenile.count, 1);
     assert_eq!(state.animal.sub_adult.count, 0);
     assert_close(state.animal.juvenile.condition_index, 0.9, 1e-12);
-    assert_close(state.animal.juvenile.maturation_accum, 0.1, 1e-12);
+    assert_close(state.animal.juvenile.ages[0].days, 1.0, 1e-12);
     assert_close(state.animal.juvenile.reserve_g(), 0.0, 1e-12);
 }
 
@@ -457,7 +596,11 @@ fn promotion_into_empty_subadult_resets_stale_stage_state() {
     state.animal.adult.count = 0;
     state.animal.juvenile.count = 1;
     state.animal.juvenile.condition_index = 0.9;
-    state.animal.juvenile.maturation_accum = 1.0;
+    state.animal.juvenile.ages = vec![AgeGroup {
+        count: 1,
+        days: 10.0,
+        stored_g: 0.0,
+    }];
     state.animal.juvenile.reserve = tank_core::OrganicMass::from_grams(
         (SUB_ADULT_SHRIMP_BIOMASS_G - JUVENILE_SHRIMP_BIOMASS_G)
             * LIVE_BIOMASS_ORGANIC_FRACTION_G_PER_G,
@@ -465,7 +608,11 @@ fn promotion_into_empty_subadult_resets_stale_stage_state() {
     )
     .with_shrimp_reserve_phosphorus(&state.shrimp_params);
     state.animal.sub_adult.condition_index = 0.05;
-    state.animal.sub_adult.maturation_accum = 1.0;
+    state.animal.sub_adult.ages = vec![AgeGroup {
+        count: 1,
+        days: 1000.0,
+        stored_g: 0.0,
+    }];
     state.animal.sub_adult.reserve = tank_core::OrganicMass::from_grams(
         (ADULT_SHRIMP_BIOMASS_G - SUB_ADULT_SHRIMP_BIOMASS_G)
             * LIVE_BIOMASS_ORGANIC_FRACTION_G_PER_G,
@@ -480,7 +627,7 @@ fn promotion_into_empty_subadult_resets_stale_stage_state() {
     assert_eq!(state.animal.sub_adult.count, 1);
     assert_eq!(state.animal.adult.count, 0);
     assert_close(state.animal.sub_adult.condition_index, 0.9, 1e-12);
-    assert_close(state.animal.sub_adult.maturation_accum, 0.1, 1e-12);
+    assert_close(state.animal.sub_adult.ages[0].days, 1.0, 1e-12);
     assert_close(state.animal.sub_adult.reserve_g(), 0.0, 1e-12);
 }
 
@@ -941,7 +1088,11 @@ fn prior_molt_failure_does_not_block_subadult_maturation() {
     state.animal.adult.count = 0;
     state.animal.sub_adult.count = 1;
     state.animal.sub_adult.condition_index = 0.9;
-    state.animal.sub_adult.maturation_accum = 1.0;
+    state.animal.sub_adult.ages = vec![AgeGroup {
+        count: 1,
+        days: 1000.0,
+        stored_g: 0.0,
+    }];
     state.animal.sub_adult.reserve = tank_core::OrganicMass::from_grams(
         (ADULT_SHRIMP_BIOMASS_G - SUB_ADULT_SHRIMP_BIOMASS_G)
             * LIVE_BIOMASS_ORGANIC_FRACTION_G_PER_G,

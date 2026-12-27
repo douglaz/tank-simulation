@@ -369,6 +369,9 @@ fn summary_and_csv_follow_a_known_run() {
     let (tank, mut native) = stocked(42);
     let volume = tank.snapshot().water_volume_l;
     let mut comparison = Comparison::fork(&tank);
+    // Without food no female lays in time.
+    let meal = PlayerAction::Feed { grams: 0.02 };
+    comparison.side_mut(0).rules = vec![Rule::new(meal.clone(), "1", "8", 0).unwrap()];
     comparison.side_mut(1).rules = vec![
         Rule::new(water_change(30.0), "7", "0", 0).unwrap(),
         Rule::new(PlayerAction::Feed { grams: 0.05 }, "1", "8", 0).unwrap(),
@@ -379,7 +382,10 @@ fn summary_and_csv_follow_a_known_run() {
         .unwrap();
     let mut peak_nitrite = [0.0f64; 2];
     let mut expected_hatches = 0u64;
-    for _ in 0..30 * 24 {
+    for hour in 0..30 * 24 {
+        if hour % 24 == 8 {
+            native.apply_action(meal.clone()).unwrap();
+        }
         expected_hatches += u64::from(native.step_hour_with_hatches().unwrap());
         run(&mut comparison, 1);
         for (peak, side) in peak_nitrite.iter_mut().zip(comparison.sides()) {

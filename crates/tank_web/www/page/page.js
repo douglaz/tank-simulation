@@ -295,12 +295,14 @@ export function start(Bridge, seed, quality, drawing, report) {
 
   // Whether the next stroke goes on with the rubbing before, which is one care action.
   let again = false;
+  // Whether the engine's answer to a stroke is still to be read.
+  let stroke = false;
   function rubGlass(from, to) {
     const cells = tank?.rub(from, to);
     wake();
     if (!cells) return;
     bridge.run(JSON.stringify({ do: 'rub', side, pane: 0, cells, again }));
-    again = true;
+    again = stroke = true;
     // The picture is ahead. The words and the shrimp follow with the next readable refresh, and so does the glass as it
     // was if the engine refused the stroke.
     [drawnKey, textDue] = ['', true];
@@ -338,6 +340,10 @@ export function start(Bridge, seed, quality, drawing, report) {
   let noticeTimer = 0;
   function quick(index) {
     act({ do: 'quick', side, index, part: part % RUB });
+    tell();
+  }
+
+  function tell() {
     noticeUntil = performance.now() + NOTICE_MS;
     toast();
     clearTimeout(noticeTimer);
@@ -509,7 +515,10 @@ export function start(Bridge, seed, quality, drawing, report) {
     mark($('care').lastElementChild, { 'aria-expanded': !!open });
     write($('contrast'), paired ? 'Summary' : 'Compare');
     for (const el of document.querySelectorAll('[data-open]')) mark(el, { 'aria-expanded': open === 'tank' });
-    toast();
+    // The picture shows a stroke that was taken. One that was refused needs a word.
+    if (stroke && view.notice?.ok === false) tell();
+    else toast();
+    stroke = false;
     if (open) drawSheet(paired);
   }
 

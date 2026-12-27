@@ -5,6 +5,7 @@ pub mod environment;
 pub mod events;
 pub mod geometry;
 pub mod glass;
+pub mod growing;
 pub mod habitat;
 pub mod hardware;
 pub mod process;
@@ -17,9 +18,9 @@ pub mod water;
 
 pub use actions::{PlayerAction, SimError, MAX_FEED_GRAMS, MAX_SHRIMP};
 pub use biology::{
-    total_colonizable_area_cm2, AlgaeState, AnimalState, DetritusState, EggCohort, MicrobeState,
-    MicrofaunaState, PlantGuild, PlantGuildState, ShrimpRuntimeParams, StabilityTracker,
-    StageCohort, DEFAULT_SHRIMP_BODY_CARBON_MG_PER_G_WET_MASS,
+    carriers_among, total_colonizable_area_cm2, AlgaeState, AnimalState, DetritusState, EggCohort,
+    MicrobeState, MicrofaunaState, PlantGuild, PlantGuildState, ShrimpRuntimeParams,
+    StabilityTracker, StageCohort, DEFAULT_SHRIMP_BODY_CARBON_MG_PER_G_WET_MASS,
     DEFAULT_SHRIMP_BODY_NITROGEN_MG_PER_G_WET_MASS, SHRIMP_SPECIES_IDS,
 };
 pub use budget::{
@@ -41,6 +42,7 @@ pub use environment::{EnvironmentState, MAX_SIMULATION_DAY};
 pub use events::{EventCause, EventKind, EventSeverity, SimEvent};
 pub use geometry::TankGeometry;
 pub use glass::{GlassCells, GlassPart, GlassPatch, GlassPatches, GLASS_COLUMNS, GLASS_ROWS};
+pub use growing::{AgeGroup, Diet, Fed};
 pub use habitat::{compute_habitat_registry, find_habitat, GlassPane, HabitatEntry, HabitatKind};
 pub use hardware::{
     AerationState, FilterHardware, FilterState, HardwareState, HeaterState, LightState,

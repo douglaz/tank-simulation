@@ -206,9 +206,10 @@ impl StageTrace {
         self.enabled
     }
 
-    fn note(&mut self, note: impl Into<String>) {
+    /// Written out only when somebody traces.
+    fn note(&mut self, note: std::fmt::Arguments) {
         if self.enabled {
-            self.notes.push(note.into());
+            self.notes.push(note.to_string());
         }
     }
 
@@ -226,7 +227,7 @@ impl StageTrace {
         if debt_mg < 0.0 {
             self.metric_with_unit("clamp:do_floor_debt", debt_mg, BudgetMetricUnit::Milligrams);
             if self.is_enabled() {
-                self.note(format!("clamp:do_floor_debt={debt_mg} mg"));
+                self.note(format_args!("clamp:do_floor_debt={debt_mg} mg"));
             }
         }
     }
@@ -247,93 +248,99 @@ fn emit_tick_snapshot(stage_trace: &mut StageTrace, state: &TankState) {
         .water
         .projected_carbonate_equilibrium(chemistry.volume_l());
 
-    stage_trace.note(format!(
+    stage_trace.note(format_args!(
         "tick_snapshot.shrimp.total_count={}",
         state.animal.total_count()
     ));
-    stage_trace.note(format!(
+    stage_trace.note(format_args!(
         "tick_snapshot.shrimp.adult.count={}",
         state.animal.adult.count
     ));
-    stage_trace.note(format!(
+    stage_trace.note(format_args!(
         "tick_snapshot.shrimp.adult.condition={:.6}",
         state.animal.adult.condition_index
     ));
-    stage_trace.note(format!(
+    stage_trace.note(format_args!(
         "tick_snapshot.shrimp.adult.reserve_g={:.6}",
         state.animal.adult.reserve_g()
     ));
-    stage_trace.note(format!(
+    stage_trace.note(format_args!(
         "tick_snapshot.shrimp.sub_adult.count={}",
         state.animal.sub_adult.count
     ));
-    stage_trace.note(format!(
+    stage_trace.note(format_args!(
         "tick_snapshot.shrimp.sub_adult.condition={:.6}",
         state.animal.sub_adult.condition_index
     ));
-    stage_trace.note(format!(
+    stage_trace.note(format_args!(
         "tick_snapshot.shrimp.sub_adult.reserve_g={:.6}",
         state.animal.sub_adult.reserve_g()
     ));
-    stage_trace.note(format!(
+    stage_trace.note(format_args!(
         "tick_snapshot.shrimp.juvenile.count={}",
         state.animal.juvenile.count
     ));
-    stage_trace.note(format!(
+    stage_trace.note(format_args!(
         "tick_snapshot.shrimp.juvenile.condition={:.6}",
         state.animal.juvenile.condition_index
     ));
-    stage_trace.note(format!(
+    stage_trace.note(format_args!(
         "tick_snapshot.shrimp.juvenile.reserve_g={:.6}",
         state.animal.juvenile.reserve_g()
     ));
-    stage_trace.note(format!(
+    stage_trace.note(format_args!(
         "tick_snapshot.shrimp.berried_females={}",
         state.animal.berried_females_count
     ));
-    stage_trace.note(format!(
+    stage_trace.note(format_args!(
         "tick_snapshot.shrimp.population_condition={:.6}",
         state.animal.population_condition_index()
     ));
-    stage_trace.note(format!(
+    stage_trace.note(format_args!(
         "tick_snapshot.shrimp.molt_stress={:.6}",
         state.animal.molt_stress_index
     ));
-    stage_trace.note(format!(
+    stage_trace.note(format_args!(
         "tick_snapshot.shrimp.osmotic_stress={:.6}",
         state.animal.osmotic_stress_index
     ));
-    stage_trace.note(format!(
+    stage_trace.note(format_args!(
         "tick_snapshot.shrimp.molt_readiness={:.6}",
         state.animal.molt_readiness
     ));
-    stage_trace.note(format!(
+    stage_trace.note(format_args!(
         "tick_snapshot.shrimp.failed_molt_accum={:.6}",
         state.animal.failed_molt_accum
     ));
-    stage_trace.note(format!(
+    stage_trace.note(format_args!(
         "tick_snapshot.shrimp.last_molt_success={}",
         state.animal.last_molt_success
     ));
-    stage_trace.note(format!(
+    stage_trace.note(format_args!(
         "tick_snapshot.shrimp.reproductive_readiness={:.6}",
         state.animal.reproductive_readiness_index
     ));
-    stage_trace.note(format!("tick_snapshot.water.gh_d={:.6}", chemistry.gh_d()));
-    stage_trace.note(format!("tick_snapshot.water.ph={:.6}", carbonate_eq.ph));
-    stage_trace.note(format!(
+    stage_trace.note(format_args!(
+        "tick_snapshot.water.gh_d={:.6}",
+        chemistry.gh_d()
+    ));
+    stage_trace.note(format_args!(
+        "tick_snapshot.water.ph={:.6}",
+        carbonate_eq.ph
+    ));
+    stage_trace.note(format_args!(
         "tick_snapshot.water.nitrite_mg_n_per_l={:.6}",
         chemistry.nitrite_mg_n_per_l()
     ));
-    stage_trace.note(format!(
+    stage_trace.note(format_args!(
         "tick_snapshot.water.chloride_mg_per_l={:.6}",
         chemistry.chloride_mg_per_l()
     ));
-    stage_trace.note(format!(
+    stage_trace.note(format_args!(
         "tick_snapshot.water.do_mg_l={:.6}",
         chemistry.do_mg_per_l()
     ));
-    stage_trace.note(format!(
+    stage_trace.note(format_args!(
         "tick_snapshot.water.temperature_c={:.6}",
         state.water.temperature_c
     ));
@@ -682,47 +689,49 @@ impl Engine {
                 BudgetMetricUnit::MilliEquivalents,
             );
             if stage_trace.is_enabled() {
-                stage_trace.note(format!(
+                stage_trace.note(format_args!(
                     "nitrogen_cycle.tan_oxidized_mg={:.6}",
                     output.tan_oxidized_mg
                 ));
-                stage_trace.note(format!(
+                stage_trace.note(format_args!(
                     "nitrogen_cycle.nitrate_produced_mg_n={:.6}",
                     output.nitrate_produced_mg_n
                 ));
-                stage_trace.note(format!(
+                stage_trace.note(format_args!(
                     "nitrogen_cycle.alkalinity_consumed_meq={:.6}",
                     output.alkalinity_consumed_meq
                 ));
-                stage_trace.note(format!(
+                stage_trace.note(format_args!(
                     "nitrogen_cycle.alkalinity_produced_meq={:.6}",
                     output.alkalinity_produced_meq
                 ));
-                stage_trace.note(format!(
+                stage_trace.note(format_args!(
                     "nitrogen_cycle.alkalinity_net_delta_meq={:.6}",
                     output.net_alkalinity_delta_meq()
                 ));
-                stage_trace.note(format!(
+                stage_trace.note(format_args!(
                     "water.alkalinity_meq.before={alkalinity_before:.6}"
                 ));
-                stage_trace.note(format!("water.alkalinity_meq.after={alkalinity_after:.6}"));
-                stage_trace.note(format!(
+                stage_trace.note(format_args!(
+                    "water.alkalinity_meq.after={alkalinity_after:.6}"
+                ));
+                stage_trace.note(format_args!(
                     "nitrogen_cycle.aob_n_oxidized_mg={:.6}",
                     output.aob_n_oxidized_mg
                 ));
-                stage_trace.note(format!(
+                stage_trace.note(format_args!(
                     "nitrogen_cycle.nob_n_oxidized_mg={:.6}",
                     output.nob_n_oxidized_mg
                 ));
-                stage_trace.note(format!(
+                stage_trace.note(format_args!(
                     "nitrogen_cycle.comammox_n_oxidized_mg={:.6}",
                     output.comammox_n_oxidized_mg
                 ));
-                stage_trace.note(format!(
+                stage_trace.note(format_args!(
                     "nitrogen_cycle.denitrification_n2_export_mg_n={:.6}",
                     output.denitrification_n2_export_mg_n
                 ));
-                stage_trace.note(format!(
+                stage_trace.note(format_args!(
                     "nitrogen_cycle.denitrification_doc_consumed_mg_c={:.6}",
                     output.denitrification_doc_consumed_mg_c
                 ));
@@ -846,19 +855,22 @@ impl Engine {
                     None
                 };
                 if stage_trace.is_enabled() {
-                    stage_trace.note(format!("chemistry.light_on={light_on}"));
-                    stage_trace.note(format!("chemistry.light_fraction={light_fraction:.6}"));
-                    stage_trace.note(format!("chemistry.ph.before={ph_before:.6}"));
-                    stage_trace.note(format!("chemistry.ph.after={:.6}", engine.state.water.ph));
-                    stage_trace.note(format!("chemistry.dic_mg_c.before={dic_before:.6}"));
-                    stage_trace.note(format!(
+                    stage_trace.note(format_args!("chemistry.light_on={light_on}"));
+                    stage_trace.note(format_args!("chemistry.light_fraction={light_fraction:.6}"));
+                    stage_trace.note(format_args!("chemistry.ph.before={ph_before:.6}"));
+                    stage_trace.note(format_args!(
+                        "chemistry.ph.after={:.6}",
+                        engine.state.water.ph
+                    ));
+                    stage_trace.note(format_args!("chemistry.dic_mg_c.before={dic_before:.6}"));
+                    stage_trace.note(format_args!(
                         "chemistry.dic_mg_c.after={:.6}",
                         engine.state.water.dissolved_inorganic_carbon_mg_c_total
                     ));
-                    stage_trace.note(format!(
+                    stage_trace.note(format_args!(
                         "chemistry.alkalinity_meq.before={alkalinity_before:.6}"
                     ));
-                    stage_trace.note(format!(
+                    stage_trace.note(format_args!(
                         "chemistry.alkalinity_meq.after={:.6}",
                         engine.state.water.alkalinity_meq_total
                     ));
@@ -882,13 +894,15 @@ impl Engine {
                     light_fraction,
                 );
                 if let Some(oxygen_kla) = oxygen_kla {
-                    stage_trace.note(format!("dissolved_oxygen.light_on={light_on}"));
-                    stage_trace.note(format!(
+                    stage_trace.note(format_args!("dissolved_oxygen.light_on={light_on}"));
+                    stage_trace.note(format_args!(
                         "dissolved_oxygen.light_fraction={light_fraction:.6}"
                     ));
-                    stage_trace.note(format!("dissolved_oxygen.kla={oxygen_kla:.6}"));
-                    stage_trace.note(format!("dissolved_oxygen.do_mg.before={oxygen_before:.6}"));
-                    stage_trace.note(format!(
+                    stage_trace.note(format_args!("dissolved_oxygen.kla={oxygen_kla:.6}"));
+                    stage_trace.note(format_args!(
+                        "dissolved_oxygen.do_mg.before={oxygen_before:.6}"
+                    ));
+                    stage_trace.note(format_args!(
                         "dissolved_oxygen.do_mg.after={:.6}",
                         engine.state.water.dissolved_oxygen_mg_total
                     ));
@@ -921,19 +935,19 @@ impl Engine {
                 breakdown.effective_penetration_cm,
                 BudgetMetricUnit::Centimeters,
             );
-            stage_trace.note(format!(
+            stage_trace.note(format_args!(
                 "substrate.base_o2_penetration_depth_cm={:.6}",
                 breakdown.base_penetration_cm
             ));
-            stage_trace.note(format!(
+            stage_trace.note(format_args!(
                 "substrate.root_oxygenation_active_biomass_g={:.6}",
                 breakdown.active_root_biomass_g
             ));
-            stage_trace.note(format!(
+            stage_trace.note(format_args!(
                 "substrate.root_oxygenation_bonus_cm={:.6}",
                 breakdown.root_oxygenation_bonus_cm
             ));
-            stage_trace.note(format!(
+            stage_trace.note(format_args!(
                 "substrate.o2_penetration_depth_cm={:.6}",
                 breakdown.effective_penetration_cm
             ));
@@ -960,26 +974,26 @@ impl Engine {
                 );
             }
             if let Some(nitrite_diagnostics) = nitrite_diagnostics {
-                stage_trace.note(format!(
+                stage_trace.note(format_args!(
                     "shrimp_stress.nitrite_mg_n_per_l={:.6}",
                     nitrite_diagnostics.nitrite_mg_l
                 ));
-                stage_trace.note(format!(
+                stage_trace.note(format_args!(
                     "shrimp_stress.chloride_mg_per_l={:.6}",
                     nitrite_diagnostics.chloride_mg_l
                 ));
-                stage_trace.note(format!(
+                stage_trace.note(format_args!(
                     "shrimp_stress.effective_nitrite_hazard_mg_n_per_l={:.6}",
                     nitrite_diagnostics.effective_hazard_mg_l
                 ));
-                stage_trace.note(format!(
+                stage_trace.note(format_args!(
                     "shrimp_stress.nitrite_stress_increment={:.6}",
                     nitrite_diagnostics.hourly_stress_increment
                 ));
-                stage_trace.note(format!(
+                stage_trace.note(format_args!(
                     "shrimp_stress.nitrite_stress_accum.before={nitrite_stress_before:.6}"
                 ));
-                stage_trace.note(format!(
+                stage_trace.note(format_args!(
                     "shrimp_stress.nitrite_stress_accum.after={:.6}",
                     engine.state.animal.hourly_nitrite_stress_accum
                 ));
@@ -1139,18 +1153,18 @@ impl Engine {
                 systems::nitrogen_cycle::update_daily_denitrifier_activity(&mut engine.state);
 
                 if stage_trace.is_enabled() {
-                    stage_trace.note(format!("biofilter_maturity.before={maturity_before:.6}"));
+                    stage_trace.note(format_args!("biofilter_maturity.before={maturity_before:.6}"));
                     stage_trace
-                        .note(format!("biofilter_maturity.total_nitrifier_g={total_nitrifier_g:.6}"));
-                    stage_trace.note(format!("biofilter_maturity.delta={maturity_delta:.6}"));
-                    stage_trace.note(format!("biofilter_maturity.after={current_maturity:.6}"));
-                    stage_trace.note(format!(
+                        .note(format_args!("biofilter_maturity.total_nitrifier_g={total_nitrifier_g:.6}"));
+                    stage_trace.note(format_args!("biofilter_maturity.delta={maturity_delta:.6}"));
+                    stage_trace.note(format_args!("biofilter_maturity.after={current_maturity:.6}"));
+                    stage_trace.note(format_args!(
                         "biofilter_maturity.emitted.biofilm_maturity_increase={biofilm_maturity_increase_emitted}"
                     ));
-                    stage_trace.note(format!(
+                    stage_trace.note(format_args!(
                         "biofilter_maturity.emitted.cycle_progressing={cycle_progressing_emitted}"
                     ));
-                    stage_trace.note(format!(
+                    stage_trace.note(format_args!(
                         "denitrifier_activity.index={:.6}",
                         engine.state.microbe.denitrifier_activity_index
                     ));
@@ -1437,6 +1451,7 @@ impl Engine {
                 self.state.animal.inter_molt_timer_days = self.state.animal.adult.molt_timer_days;
                 if was_empty && added_count > 0 {
                     self.state.reseed_shrimp_acclimation();
+                    self.state.animal.fed = crate::types::Fed::default();
                 }
                 tracking_budget.then(|| {
                     BudgetDelta::organic_transfer(
@@ -1449,12 +1464,9 @@ impl Engine {
                 })
             }
             PlayerAction::RemoveShrimp { count } => {
-                // Export what the removed shrimp carry in reserves and in their guts with them.
+                // Export the eggs, the store and the meal of the removed shrimp with them.
                 let removed_count = count.min(self.state.animal.adult.count);
-                let carried = self.state.animal.take_carried(removed_count, 0, 0);
-                self.state.animal.adult.count -= removed_count;
-                // Preserve berried_females_count <= adult.count (also trims egg cohorts)
-                self.state.animal.clamp_berried_to_adults();
+                let carried = systems::shrimp::remove_adults(&mut self.state, removed_count);
                 tracking_budget.then(|| {
                     let body = OrganicMass::shrimp(
                         f64::from(removed_count) * self.state.shrimp_params.adult_mass_g,
@@ -1714,7 +1726,7 @@ mod tests {
     fn stage_trace_skips_budget_metrics_without_budget_tracking() {
         let mut stage_trace = StageTrace::new(true, false);
 
-        stage_trace.note("kept");
+        stage_trace.note(format_args!("kept"));
         stage_trace.metric_with_unit(
             "nitrogen_cycle.tan_oxidized_mg",
             1.25,
@@ -1731,7 +1743,7 @@ mod tests {
     fn stage_trace_records_budget_metrics_without_trace_notes() {
         let mut stage_trace = StageTrace::new(false, true);
 
-        stage_trace.note("suppressed");
+        stage_trace.note(format_args!("suppressed"));
         stage_trace.metric_with_unit(
             "nitrogen_cycle.tan_oxidized_mg",
             1.25,

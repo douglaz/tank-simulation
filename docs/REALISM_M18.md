@@ -48,8 +48,8 @@ adult wet mass = 0.12 g × (length / 2.725 cm)³
 
 Neocaridina anchors the rule with its 0.12 g at 2.725 cm. Sub-adults weigh two
 thirds of an adult. Hatchlings keep the mass of their profile, which follows egg
-size. No mass here is a measurement. Caridina crowding uses total wet mass in
-adult Neocaridina equivalents, and Neocaridina keeps its count-based response.
+size. No mass here is a measurement. Crowding uses total wet mass in adult Neocaridina equivalents, for Neocaridina
+itself since [M27](REALISM_M27.md).
 
 *C. breviata* and *C.* cf. *simoni* are left out: the bumblebee of the trade is
 drawn as *C. venusta*, and no source gave the Sri Lanka form distinct marks.

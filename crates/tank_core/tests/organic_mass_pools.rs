@@ -169,6 +169,8 @@ fn action(
 fn mixed_imports_trims_siphon_stocking_and_removal() {
     use PlayerAction::*;
     let mut s = mixed_state();
+    s.process_params
+        .shrimp_periphyton_grazing_g_per_shrimp_per_day = 0.0;
     s.process_params.feed_leach_rate_per_hour = 0.0;
     s.process_params.fine_detritus_dissolution_rate_per_hour = 0.0;
     let (fed, _) = action(&s, Feed { grams: 0.25 }, 50.0, 200.0, 3.45);
@@ -271,6 +273,8 @@ fn microbial_turnover_and_filter_cleaning_use_tissue_composition() {
     s.process_params.fine_detritus_dissolution_rate_per_hour = 0.0;
     s.process_params.decomposer_vmax_per_hour = 0.0;
     s.process_params.denitrification_vmax_mg_n_per_l_per_hour = 0.0;
+    s.process_params
+        .shrimp_periphyton_grazing_g_per_shrimp_per_day = 0.0;
     s.water.ammonia_total_mg_n_total = 0.0;
     s.water.nitrite_mg_n_total = 0.0;
     let microbes = |m: &MicrobeState| {
@@ -410,6 +414,8 @@ fn mixed_grazing_feces_excretion_respiration_and_retention() {
             .shrimp_periphyton_grazing_g_per_shrimp_per_day = 1.0;
         s.process_params.microfauna_population_smoothing = 0.0;
         s.microfauna.population_index = 1.0;
+        s.animal.juvenile = Default::default();
+        s.animal.sub_adult = Default::default();
         let before = s.clone();
         let (retained, fraction) = if shrimp {
             systems::shrimp::step_daily_shrimp(&mut s);
@@ -426,20 +432,23 @@ fn mixed_grazing_feces_excretion_respiration_and_retention() {
         assert!(grazed > 0.0);
         let n = 35.0 * grazed + 120.0 * fraction;
         let c = 35.0 * grazed / 0.16 + 80.0 * fraction;
-        // Default split is 50% feces, 5% excretion, 35% respiration, 10% retained.
+        // Default split is 50% feces, 5% excretion, 35% respiration, 10% retained. Hungry shrimp retain
+        // less and breathe it out.
+        let kept = if shrimp { retained.c_mg / c } else { 0.1 };
+        assert!(kept > 0.0 && kept <= 0.1);
         let feces = s.detritus.fine_detritus - before.detritus.fine_detritus.scale(1.0 - fraction);
         check_mass(feces, n * 0.5, c * 0.5);
-        check_mass(retained, n * 0.1, c * 0.1);
+        check_mass(retained, n * kept, c * kept);
         let p = 5.0 * grazed + 6.0 * fraction;
         close(feces.p_mg, p * 0.5);
-        close(retained.p_mg, p * 0.1);
+        close(retained.p_mg, p * kept);
         close(
             s.water.phosphate_mg_p_total - before.water.phosphate_mg_p_total,
-            p * 0.4,
+            p * (0.5 - kept),
         );
         close(
             s.water.ammonia_total_mg_n_total - before.water.ammonia_total_mg_n_total,
-            n * 0.4,
+            n * (0.5 - kept),
         );
         close(
             s.water.dissolved_organic_carbon_mg_c_total
@@ -449,7 +458,7 @@ fn mixed_grazing_feces_excretion_respiration_and_retention() {
         close(
             s.water.dissolved_inorganic_carbon_mg_c_total
                 - before.water.dissolved_inorganic_carbon_mg_c_total,
-            c * 0.35,
+            c * (0.45 - kept),
         );
     }
 }
@@ -503,6 +512,8 @@ fn hatch_uses_tiny_body_composition() {
     let smallest = f64::from_bits(1);
     for (mg_per_g, available, funded_clutches) in [(1e-17, 4e-20, 4), (smallest, smallest, 5)] {
         let mut s = breeder();
+        s.process_params
+            .shrimp_periphyton_grazing_g_per_shrimp_per_day = 0.0;
         s.shrimp_params.base_clutch_size = 5;
         s.shrimp_params.body_nitrogen_mg_per_g_wet_mass = mg_per_g;
         s.shrimp_params.body_carbon_mg_per_g_wet_mass = mg_per_g;
@@ -602,7 +613,19 @@ fn limiting_element_caps_whole_clutches_and_both_promotions() {
                 (&mut s.animal.sub_adult, 0.04)
             };
             stage.count = 3;
-            stage.maturation_accum = 3.0;
+            // One of them has all that they have in store.
+            stage.ages = vec![
+                AgeGroup {
+                    count: 1,
+                    days: 1000.0,
+                    stored_g: growth,
+                },
+                AgeGroup {
+                    count: 2,
+                    days: 1000.0,
+                    stored_g: 0.0,
+                },
+            ];
             stage.reserve = reserve(growth);
             let before = s.clone();
             systems::shrimp::step_daily_shrimp(&mut s);
@@ -613,10 +636,10 @@ fn limiting_element_caps_whole_clutches_and_both_promotions() {
             };
             assert_eq!(source.count, 2);
             assert_eq!(target.count, if juvenile { 1 } else { 11 });
-            let share =
-                (reserve(growth) - OrganicMass::shrimp(growth, &s.shrimp_params)).scale(1.0 / 3.0);
-            check_mass(target.reserve, share.n_mg, share.c_mg);
-            check_mass(source.reserve, 2.0 * share.n_mg, 2.0 * share.c_mg);
+            let excess = reserve(growth) - OrganicMass::shrimp(growth, &s.shrimp_params);
+            let left = target.reserve + source.reserve;
+            check_mass(left, excess.n_mg, excess.c_mg);
+            assert!(target.reserve.c_mg > 0.0 && source.reserve.c_mg > 0.0);
             closed(&before, &s);
         }
     }
@@ -630,7 +653,11 @@ fn replay_at_midnight_after_a_stage_empties() -> Result<(), SimError> {
     s.process_params.decomposer_vmax_per_hour = 0.0;
     s.environment.hour_of_day = 23;
     s.animal.sub_adult.molt_timer_days = 3.0;
-    s.animal.sub_adult.maturation_accum = 1.0;
+    s.animal.sub_adult.ages = vec![AgeGroup {
+        count: s.animal.sub_adult.count,
+        days: 1000.0,
+        stored_g: 0.0,
+    }];
     s.animal.sub_adult.reserve = OrganicMass {
         n_mg: 3.0,
         c_mg: 11.0,
@@ -715,14 +742,18 @@ fn hypoxia_depresses_growth() {
     let mut initial = breeder();
     initial.animal.adult.count = 0;
     initial.animal.juvenile.count = 2;
-    initial.animal.juvenile.maturation_accum = 1.0;
+    initial.animal.juvenile.ages = vec![AgeGroup {
+        count: 1,
+        days: 1000.0,
+        stored_g: 0.0,
+    }];
     initial.algae.set_periphyton_total(8.0);
     initial.detritus.fine_detritus = OrganicMass::feed(10.0, &initial.process_params);
     initial.microfauna.population_index = 0.01;
     initial.microfauna.reserve = OrganicMass::default();
     initial
         .process_params
-        .shrimp_periphyton_grazing_g_per_shrimp_per_day = 3.0;
+        .shrimp_periphyton_grazing_g_per_shrimp_per_day = 30.0;
 
     let run = |step: fn(&mut TankState), oxygen_mg| {
         let mut state = initial.clone();

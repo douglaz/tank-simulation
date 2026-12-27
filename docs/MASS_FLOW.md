@@ -108,23 +108,26 @@ alkalinity, and records exported N₂.
 ## 6. Consumers partition ingested food
 
 Shrimp and microfauna ingest periphyton and fine detritus once a day, at
-midnight. Feces carry the unassimilated fraction of N/C/P back to
-fine detritus at once. The rest waits in a pool of its own, `digesting`, and
-the 24 hours that follow digest an equal part each: 1/24 of the meal, then
-1/23 of what is left, and so on, so the clock alone says what is due. That
+midnight. Shrimp also eat the food you give [within the hour](REALISM_M27.md#who-eats).
+Feces carry the unassimilated fraction of N/C/P back to
+fine detritus at once. The rest waits in a pool of its own, `digesting`, that is
+empty by the next midnight: each hour digests what is left over the hours left, 1/24 and then
+1/23 of the meal of midnight, so the clock alone says what is due. Food given at noon is
+digested in 12 hours, and food given at 23:00 in one, which is too fast (tanksim-618h). That
 shrimp breathe as much by day as by night is a choice. Shrimp graze each
 surface by how thick its algae lie and leave what lies too close to it
 ([grazing](REALISM_M24.md#grazing)). The default
-potential assimilation is 50% of intake. The assimilated fraction has
-70% respiration, 10% excretion, and 20% retention. In each hour the oxygen
+potential assimilation is 50% of intake. In microfauna and in fully fed adult shrimp the assimilated fraction has
+70% respiration, 10% excretion, and 20% retention. Shrimp retain nothing of a food that only keeps their weight, and the young
+retain up to 75% of [what they eat to grow](REALISM_M27.md#food-by-the-body-they-have). What they do not retain or excrete is respired. In each hour the oxygen
 budget sets the attainable fraction by comparing available O₂ with that
 hour's respiration demand. What an hour cannot support for want of oxygen
 goes to fine detritus.
 
 Shrimp that die or are taken out carry their share of the meal with them, by
-the weight that their stage has in feeding: to fine detritus with the dead,
-out of the tank with the removed. Shrimp that are added bring no meal and eat
-at the next midnight; until then they share in the pool, which is one for the colony. A meal without shrimp goes to fine detritus.
+the appetite of their stage: to fine detritus with the dead,
+out of the tank with the removed. Shrimp that are added bring no meal;
+until they eat they share in the pool, which is one for the colony. A meal without shrimp goes to fine detritus.
 
 Respired carbon becomes DIC and debits O₂. Excreted carbon becomes DOC.
 Nitrogen in both streams becomes TAN with the corresponding alkalinity
@@ -169,13 +172,12 @@ consumer partitions. Other biomass loss enters fine detritus.
 
 ## 9. Mortality, hatch and stage transitions
 
-Shrimp mortality returns body N/C/P plus the dead cohorts' proportional
-reserve and share of the meal to fine detritus. Stage promotions debit the N/C/P mass increment
-from the source reserve and carry a proportional share of excess reserve
+Shrimp mortality returns body N/C/P plus what the dead had in
+store and their share of the meal to fine detritus. Stage promotions debit the N/C/P mass increment
+from the source reserve and carry what the brood stored beyond it
 to the destination stage. Hatch recruits one configured clutch per successful,
-funded outcome and debits the corresponding juvenile tissue mass. Unfunded
-or failed clutches have no separate egg inventory because tissue is funded at
-hatch. Microfauna reserve has no independent decay or maintenance debit.
+funded outcome and debits the corresponding juvenile tissue mass. Eggs stay in the
+adult reserve until then. Those that are dropped or fail, and those of females that die, go from it to fine detritus. Microfauna reserve has no independent decay or maintenance debit.
 
 Hatches in salt-dependent species first route adult reserves to larval
 tissue. Freshwater larval deaths route that tissue into fine detritus two
@@ -193,7 +195,7 @@ days later. The hatchling inventory counts the occupied larval cohorts.
 | `CleanGlass { pane, fraction, part }` | Move the fraction of algae and decomposers on the front, back, left or right pane, or on all four, or on a part of them, to fine detritus with their N/C/P. Hardscape keeps its growth, and 0.01 g/m² of decomposers stay on the glass. |
 | `WaterChangePercent { percent, source_profile_id }` | Export the removed volume's proportion of dissolved pools and suspended algae; import dissolved material from the selected source profile. |
 | `AddShrimp { count }` | Import adult body composition at the adult wet mass. Any reserve displaced from an empty stage becomes fine detritus. |
-| `RemoveShrimp { count }` | Export adult bodies, their proportional reserve and their share of the meal. |
+| `RemoveShrimp { count }` | Export adult bodies, the eggs that they carry, their part of the rest of the reserve and their share of the meal. |
 
 The dissolved residue gram counter tracks detrital DOC/DON traffic.
 A water change scales it with the dissolved pools and only DOC/DON enter

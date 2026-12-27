@@ -11,7 +11,7 @@ use crate::{
 
 /// Current save schema. When adding support for a previous schema after a
 /// version bump, transform its JSON to the current shape before deserializing.
-pub const SCHEMA_VERSION: u32 = 25;
+pub const SCHEMA_VERSION: u32 = 26;
 /// Oldest save schema accepted and migrated to [`SCHEMA_VERSION`] on load.
 pub const MIN_SUPPORTED_SCHEMA_VERSION: u32 = 19;
 pub const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -163,6 +163,9 @@ impl SaveFile {
         }
         if version <= 24 {
             migrate_schema_24_to_25(&mut value);
+        }
+        if version <= 25 {
+            migrate_schema_25_to_26(&mut value)?;
         }
 
         serde_path_to_error::deserialize(value)
@@ -455,6 +458,89 @@ fn migrate_schema_24_to_25(value: &mut Value) {
         }
     }
     value["schema_version"] = Value::from(25);
+}
+
+/// Until schema 25 a stage held one sum of how far its shrimp had come, in whole lives of the stage. They
+/// are taken to be of all ages around the mean, so that they do not grow up in one night. Neocaridina
+/// had 18 and 12 days to grow up, which were too few; a tank that was given others keeps them.
+fn migrate_schema_25_to_26(value: &mut Value) -> Result<(), SimError> {
+    let mut full = [1.0; 2];
+    if let Some(params) = value
+        .pointer_mut("/state/shrimp_params")
+        .and_then(Value::as_object_mut)
+    {
+        let own = params
+            .get("species_id")
+            .is_some_and(|id| id == "neocaridina_davidi");
+        for (full, (field, old, new)) in full.iter_mut().zip([
+            ("juvenile_to_subadult_days", 18.0, 36.0),
+            ("subadult_to_adult_days", 12.0, 24.0),
+        ]) {
+            let Some(days) = params.get_mut(field) else {
+                continue;
+            };
+            if own && *days == old {
+                *days = new.into();
+            }
+            // No file may hold more days than that.
+            *full = days.as_f64().unwrap_or(1.0).clamp(1.0, 3660.0);
+        }
+    }
+    let state = &mut value["state"];
+    for (stage, full) in [
+        ("juvenile", full[0]),
+        ("sub_adult", full[1]),
+        ("adult", 1.0),
+    ] {
+        let Some(stage_value) = state["animal"]
+            .get_mut(stage)
+            .and_then(Value::as_object_mut)
+        else {
+            continue;
+        };
+        let sum = stage_value
+            .remove("maturation_accum")
+            .map_or(Some(0.0), |sum| sum.as_f64());
+        let count = stage_value
+            .get("count")
+            .and_then(Value::as_u64)
+            .unwrap_or(0);
+        // Schema 25 held the sum to the count in each hour and in each file, so rounding never left it beyond.
+        let Some(sum) = sum.filter(|sum| (0.0..=count as f64).contains(sum)) else {
+            return Err(SimError::Deserialization(format!(
+                "`state.animal.{stage}.maturation_accum` must be a number from 0 to the count of the stage"
+            )));
+        };
+        // More than a tank may hold are refused once the file is read.
+        let ages = if stage == "adult" || count > crate::MAX_SHRIMP.into() {
+            vec![]
+        } else {
+            ages_around(count, sum / count.max(1) as f64, full)
+        };
+        stage_value.insert("ages".into(), ages.into());
+    }
+    if let Some(animal) = state["animal"].as_object_mut() {
+        animal.insert(
+            "fed".into(),
+            serde_json::json!({"given": 0.0, "found": 1.0}),
+        );
+    }
+    value["schema_version"] = Value::from(26);
+    Ok(())
+}
+
+/// `count` shrimp spread evenly over as many ages as lie around the mean, a day apart.
+fn ages_around(count: u64, come: f64, full: f64) -> Vec<Value> {
+    let half = come.min(1.0 - come) * full;
+    let groups = ((2.0 * half).ceil() as u64 + 1).min(count.max(1));
+    (0..groups)
+        .map(|group| {
+            let older = 1.0 - (2 * group + 1) as f64 / groups as f64;
+            let share = count * (group + 1) / groups - count * group / groups;
+            serde_json::json!({"count": share, "days": come * full + half * older, "stored_g": 0.0})
+        })
+        .filter(|group| group["count"] != 0)
+        .collect()
 }
 
 fn compute_water_ionic_baselines_from_json(value: &Value) -> (f64, f64, f64) {

@@ -163,6 +163,7 @@ periphyton_capacity_g_per_m2 = 6.0
 algae_bloom_threshold_g_per_l = 0.08
 algae_nuisance_biomass_g_per_m2 = 10.0
 
+shrimp_juvenile_maturation_days = 60.0
 # Shrimp feeding pathway fractions (consumer routing contract)
 # Phase-1 simplification: periphyton and fine detritus share one food-quality
 # assumption (feed_n_to_c_ratio). See docs/MASS_FLOW.md for the full contract.
@@ -399,6 +400,17 @@ notes = """\
 Fraction of water-column NO₃ and DOC assumed to reach suboxic pore water. This \
 is a geometry-and-flow proxy rather than a directly measured constant, so the \
 value should be treated as a tunable heuristic."""
+
+[param_meta.shrimp_juvenile_maturation_days]
+unit = "days"
+source = "Tropea et al. 2015, doi:10.1371/journal.pone.0119468; Pantaleao et al. 2017, Aquaculture Research 48:553; keepers"
+confidence = "expert"
+valid_range = [45.0, 90.0]
+notes = """\
+From hatching to breeding at the best temperature, for a profile that names no days of its own, as \
+Neocaridina davidi. It matures about 50 days after hatching at 28 °C, grows more slowly at 24 °C, and is \
+mature within three months. Keepers say two to six months. 60 is a choice within these. Over the 30 days \
+used before, a young shrimp would have to eat two thirds of its body a day."""
 
 [param_meta.denitrification_activity_maturation_days]
 unit = "days"
