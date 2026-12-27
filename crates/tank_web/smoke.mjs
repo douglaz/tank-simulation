@@ -699,7 +699,9 @@ const journeys = {
       shared.uFlow.value = 0;
       const [wood, leaf] = [trunk.plain, tank.leafMaterials.crypt].map(left);
       // A twig comes in front of a shrimp that stands still: the view stays for a moment, and then goes round it.
+      // Nothing was in front of it before: where it stopped, some wood can have been for a while.
       tank.herd.move = () => {};
+      eye.crossed = 0;
       const { way } = eye, stayed = [];
       let first;
       ground.crossed = (p, from) => Number(from.clone().sub(p).angleTo((first ??= from.clone().sub(p))) < 0.3);
