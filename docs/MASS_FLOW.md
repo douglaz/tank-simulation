@@ -108,10 +108,12 @@ alkalinity, and records exported N₂.
 ## 6. Consumers partition ingested food
 
 Shrimp and microfauna ingest periphyton and fine detritus once a day, at
-midnight. Feces carry the unassimilated fraction of N/C/P back to
-fine detritus at once. The rest waits in a pool of its own, `digesting`, and
-the 24 hours that follow digest an equal part each: 1/24 of the meal, then
-1/23 of what is left, and so on, so the clock alone says what is due. That
+midnight. Shrimp also eat the food you give [within the hour](REALISM_M27.md#who-eats).
+Feces carry the unassimilated fraction of N/C/P back to
+fine detritus at once. The rest waits in a pool of its own, `digesting`, that is
+empty by the next midnight: each hour digests what is left over the hours left, 1/24 and then
+1/23 of the meal of midnight, so the clock alone says what is due. Food given at noon is
+digested in 12 hours, and food given at 23:00 in one, which is too fast (tanksim-618h). That
 shrimp breathe as much by day as by night is a choice. Shrimp graze each
 surface by how thick its algae lie and leave what lies too close to it
 ([grazing](REALISM_M24.md#grazing)). The default

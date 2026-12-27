@@ -26,8 +26,8 @@ impl Default for FoodRouting {
     }
 }
 
-/// Consumers eat once a day and digest what they ate over the 24 hours that follow, an equal part in
-/// each, so what they breathe out and use up of the water has no hour of its own. That day and night
+/// Consumers graze at midnight and digest what they ate over the 24 hours that follow, an equal part in
+/// each. Food that shrimp are given in between has only the hours that are left. That day and night
 /// count alike is a choice. What they cannot assimilate leaves at once, as feces.
 pub(crate) fn swallow(
     fine_detritus: &mut OrganicMass,
@@ -40,7 +40,7 @@ pub(crate) fn swallow(
     *digesting += assimilable;
 }
 
-/// Share of the meal at hand that this hour digests. The meal came at the last midnight and is gone by
+/// Share of the meal at hand that this hour digests. It came at the last midnight or since and is gone by
 /// the next, so the clock says how much of it is due and no saved tank can repeat or skip an hour.
 pub(crate) fn hourly_share(hour_of_day: u8) -> f64 {
     1.0 / f64::from(24_u8.saturating_sub(hour_of_day).max(1))

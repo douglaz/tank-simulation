@@ -18,12 +18,12 @@ power −0.28. See [M19 food by size](REALISM_M19.md#food-by-size).
 Shrimp eat food that was given within the hour, and at midnight periphyton and fine detritus for what is left of their appetite.
 The largest take given food first. What is found is shared by size. `animal.fed` holds the shares of the full appetite
 that given and found food met in the last days. Respiratory oxygen
-limits assimilation. The meal of midnight is digested over the next 24 hours ([mass flow](MASS_FLOW.md#6-consumers-partition-ingested-food)):
+limits assimilation. What was eaten is digested by the next midnight ([mass flow](MASS_FLOW.md#6-consumers-partition-ingested-food)):
 until then `animal.digesting` holds it for all stages together. The retained material enters each stage's reserve as
 an explicit nitrogen, carbon and phosphorus vector. When juveniles or
 sub-adults advance, the source reserve funds their body mass increase.
 A brood advances once it has lived the days of its stage and stored that increase, and takes what it stored beyond along.
-A brood that finds less than its upkeep [dies of hunger](REALISM_M27.md#hunger) over time, the small first.
+A brood that finds less than what keeps its weight, 0.3 of its upkeep, [dies of hunger](REALISM_M27.md#hunger) over time, the small first.
 Each profile supplies wet mass per stage for stock, growth, mortality, oxygen
 demand and the N/C/P ledger. Neocaridina uses 0.0002 g for a hatchling, 0.08 g
 for a sub-adult and 0.12 g for an adult. The young weigh that and what they have in store since.

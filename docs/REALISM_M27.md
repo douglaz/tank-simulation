@@ -114,6 +114,16 @@ Before, all adults paid, and only for eggs that hatched.
 
 In a tank with care this changes little, since adults have some 110 mg each in store. That store has no limit yet (tanksim-1we0).
 
+**The first clutch of a new tank comes later when nobody feeds it,** since the shrimp you buy bring no store and first have to eat for their
+eggs. With food it comes on the day it did, in the Sulawesi Tank a day later. Medians of 8 seeds, before → now:
+
+| Tank | First eggs, 0.02 g a day | First eggs, left alone | First young, left alone |
+|---|---:|---:|---:|
+| Medium Planted | day 2 | day 2 → 7 | day 22 → 27 |
+| Bee Tank | day 2 | day 2 → 31 | day 29 → 58 |
+| Sulawesi Tank | day 3 → 4 | day 3 → 12 | day 28 → 37 |
+| Warm Room | day 5 | day 5 → 10 | day 40 → 42 |
+
 **A clutch is cheap here.** *N. davidi* is said to carry 44% of her weight in eggs (Viau and others 2020), other
 freshwater shrimp 4 to 22% (Anger and Moreira 1998). But 25 eggs of the size that we draw, 0.25 mm³ each, are about 6 mg. No figure for a female that is short of food was found in a
 shrimp or a crab, only in smaller crustaceans, which lay later or half as much. So the number stays, and tanksim-b1gl holds the question.
