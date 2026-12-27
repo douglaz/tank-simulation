@@ -338,10 +338,18 @@ impl StageCohort {
     pub(crate) fn bodies_g(&self, from_g: f64, full_g: f64, params: &ShrimpRuntimeParams) -> f64 {
         let (reserve_g, held_g) = (self.reserve.shrimp_body_g(params), self.stored_g());
         // What was kept or spent since the stores were last shared out is of all by their stores.
-        let (now, each_g) = if held_g > 0.0 {
-            (reserve_g / held_g, 0.0)
+        let each_g = if held_g > 0.0 {
+            0.0
         } else {
-            (0.0, reserve_g / f64::from(self.count.max(1)))
+            reserve_g / f64::from(self.count.max(1))
+        };
+        // Divided first: a file may hold stores so small that the reserve is beyond number times theirs.
+        let now_g = |group: &AgeGroup| {
+            if held_g > 0.0 {
+                group.stored_g / held_g * reserve_g
+            } else {
+                each_g
+            }
         };
         let mut left = self.count;
         let mut bodies = |count: u32, stored_g: f64| {
@@ -352,7 +360,7 @@ impl StageCohort {
         let grouped: f64 = self
             .ages
             .iter()
-            .map(|group| bodies(group.count, group.stored_g * now + each_g))
+            .map(|group| bodies(group.count, now_g(group)))
             .sum();
         grouped + bodies(u32::MAX, each_g)
     }
@@ -813,5 +821,8 @@ mod tests {
         // What both have kept since is of both.
         adults.adult.ages[0].stored_g = 0.0;
         assert!((adults.wet_biomass_g(&params) - 0.2).abs() < 1e-9);
+        // Stores of a file as small as a number can be hold all of a reserve too.
+        adults.adult.ages[0].stored_g = 1e-320;
+        assert!((adults.wet_biomass_g(&params) - 0.17).abs() < 1e-9);
     }
 }

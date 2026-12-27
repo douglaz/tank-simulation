@@ -1423,10 +1423,9 @@ impl Engine {
                 None
             }
             PlayerAction::ChangeFilterFlow { turnovers_per_hour } => {
-                let flow_lph = turnovers_per_hour * self.state.geometry.gross_water_volume_l();
-                let filter = &mut self.state.hardware.filter;
-                if filter.enabled {
-                    filter.flow_lph = flow_lph.min(crate::types::actions::MAX_FILTER_FLOW_LPH);
+                if self.state.hardware.filter.enabled {
+                    self.state.hardware.filter.flow_lph =
+                        self.state.geometry.filter_flow_lph(turnovers_per_hour);
                 }
                 None
             }
