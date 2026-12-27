@@ -30,7 +30,7 @@ Each profile supplies wet mass per stage for stock, growth, mortality, oxygen
 demand and the N/C/P ledger. Neocaridina uses 0.0002 g for a hatchling, 0.024 g
 for a new sub-adult, 0.05 g for one that has just matured and 0.12 g for a full-grown adult. All weigh that and what they have grown since,
 [up to the full body](REALISM_M29.md#growth-after-maturity). What an adult has beyond it eats and breathes nothing.
-The base chance to die rises for the small, with mass to the power −0.43, and with [age after maturity](REALISM_M29.md#old-age).
+The base chance to die is that of a full-grown *Neocaridina*. It rises for all that weigh less, whatever their species, with mass to the power −0.43, and with [age after maturity](REALISM_M29.md#old-age).
 Crowding is the wet mass of the colony over that of one adult Neocaridina.
 
 ## Molting and reproduction

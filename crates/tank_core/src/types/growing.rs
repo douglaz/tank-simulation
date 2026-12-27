@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 use super::biology::{
     carriers_among, AnimalState, ShrimpRuntimeParams, StageCohort, METABOLIC_MASS_EXPONENT,
 };
-use super::OrganicMass;
+use super::{OrganicMass, ADULT_SHRIMP_BIOMASS_G};
 
 /// Carbon that an adult Neocaridina assimilates a day at full appetite, in mg: half of 0.0055 g of
 /// algae. The appetite of every size and stage is stated in the food of an adult.
@@ -39,7 +39,11 @@ const DAYS_WITHOUT_GROWTH: f64 = 2.0;
 ///
 /// It is 0.29 for fish in lakes, rivers and the sea, about what the metabolic rate of a gram gives, and some 0.43 in
 /// ponds, cages and tanks (Lorenzen 1996, doi:10.1006/jfbi.1996.0192). The figure of tanks is taken for shrimp in one,
-/// range 0.29 to 0.43. With it two of three hatchlings that never lack food grow up.
+/// range 0.29 to 0.43. With it two of three hatchlings of a cherry shrimp that never lack food grow up.
+///
+/// It is one line for species of all sizes, so what counts is the mass itself and not the share of the full body: a grown
+/// Cardinal of 13 mg dies as often as a cherry shrimp of that weight. The base chance is that of a grown cherry shrimp, and
+/// species larger than that keep it.
 const DEATH_POWER: f64 = 0.43;
 /// Days since it matured at which age has doubled the chance of a shrimp to die. From there on it rises with their cube.
 ///
@@ -662,7 +666,7 @@ impl AnimalState {
     /// `base` is that of an adult at its best.
     pub(crate) fn frailty(&self, params: &ShrimpRuntimeParams, base: f64) -> [Vec<Frailty>; 3] {
         let food_g = params.adult_food_g();
-        let adult_size = params.adult_mass_g.powf(GROWTH_POWER);
+        let cherry_size = ADULT_SHRIMP_BIOMASS_G.powf(GROWTH_POWER);
         let mut frailty = [vec![], vec![], vec![]];
         let mut ages = self.adult.ages.iter();
         for one in &self.diet_now(params, 0.0).eaters {
@@ -674,7 +678,7 @@ impl AnimalState {
             let lacking = one.full.upkeep * WEIGHT_KEEPING - one.eaten;
             frailty[one.stage].push(Frailty {
                 small: base
-                    * ((adult_size / one.full.size).powf(DEATH_POWER / GROWTH_POWER) - 1.0)
+                    * ((cherry_size / one.full.size).powf(DEATH_POWER / GROWTH_POWER) - 1.0)
                         .max(0.0),
                 hungry: if lacking > 0.0 {
                     lacking * food_g / (one.mass_g * BODY_TO_BURN)
@@ -1082,6 +1086,19 @@ mod tests {
         // Of 100 hatchlings 97 see the next day.
         assert!((0.028..0.031).contains(&hatchling[0].small));
         assert_eq!([adult[0].small, hatchling[0].hungry], [0.0; 2]);
+
+        // A species of a ninth of the mass dies as its mass says, grown or just hatched.
+        let small = ShrimpRuntimeParams {
+            adult_mass_g: params.adult_mass_g / 9.0,
+            mature_mass_g: params.mature_mass_g / 9.0,
+            sub_adult_mass_g: params.sub_adult_mass_g / 9.0,
+            ..params
+        };
+        let mut animal = AnimalState::with_adults(1, &small);
+        animal.juvenile.count = 1;
+        let [adult, _, of_small] = animal.frailty(&small, 0.002);
+        assert!((adult[0].small / 0.002 - (9f64.powf(DEATH_POWER) - 1.0)).abs() < 1e-9);
+        assert!((of_small[0].small - hatchling[0].small).abs() < 1e-9);
     }
 
     #[test]
