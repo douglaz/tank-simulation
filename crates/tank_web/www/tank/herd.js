@@ -145,8 +145,9 @@ export class Herd {
     };
   }
 
-  // Draw the counts in `scene`. With `still`, everyone new is simply in place; with `landed`, swimmers too.
-  sync(scene, still, landed = still) {
+  // Draw the counts in `scene`. With `still`, everyone new is simply in place; with `landed`, swimmers too. The shrimp of
+  // `another` tank take the places of these, at their own lengths.
+  sync(scene, still, landed = still, another = false) {
     const { adults, females, sub_adults, juveniles, berried } = scene.shrimp;
     this.pasture.sow(scene.food, this.blades.area > 0, scene.patches);
     const rooms = [{ female: females, male: adults - females }, { subAdult: sub_adults }, { juvenile: juveniles }];
@@ -171,7 +172,7 @@ export class Herd {
         kept[to].push(s);
       }
     this.all = rooms.flatMap((room, i) =>
-      this.raise(Object.keys(room).flatMap((stage) => kept[stage]), scene.lengths[i], room, still),
+      this.raise(Object.keys(room).flatMap((stage) => kept[stage]), scene.lengths[i], room, still, another),
     );
     this.graves = this.graves.slice(-6);
     this.all.filter((s) => s.stage === 'female').forEach((s, i) => (s.berried = i < berried));
@@ -193,12 +194,12 @@ export class Herd {
   // The young grow with their broods, so the longest that has not outgrown a length gets it. Adults that lay in lean days
   // weigh less than before and stay as long as they were. So they are paired in order of length, and of those that one too
   // many leaves or joins, the one that fits least does.
-  raise(animals, lengths, wanted, still) {
+  raise(animals, lengths, wanted, still, another) {
     const [room, missing] = [{ ...wanted }, { ...wanted }];
     for (const s of animals) missing[s.stage]--;
     animals.sort((a, b) => b.share - a.share);
     const raised = lengths.map((share, i) => {
-      let s = animals.find((s) => s.share <= share * SAME);
+      let s = animals.find((s) => another || s.share <= share * SAME);
       if ('female' in wanted) {
         const able = animals.filter((s) => room[s.stage]);
         const spare = able.length - (lengths.length - i);
@@ -209,7 +210,7 @@ export class Herd {
       }
       if (s) {
         animals.splice(animals.indexOf(s), 1);
-        s.share = max(s.share, share);
+        s.share = another ? share : max(s.share, share);
         this.grow(s);
       } else {
         // Both sexes get the same mix of lengths.
