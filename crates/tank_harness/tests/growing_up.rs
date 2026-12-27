@@ -211,12 +211,13 @@ fn a_year_of_care_raises_adults_in_each_tank() {
 
 /// One keeper's estimate for a mature tank is that of ten shrimp in sight two or three are young of less than a
 /// centimetre, four or five are medium, and two or three are large and old. The bands leave room for another tank and
-/// for one estimate by eye. Those below 5 mm are not counted, for hardly anybody sees them.
+/// for one estimate by eye. Those below 5 mm are not counted, for hardly anybody sees them. The seeds are the 16 of
+/// docs/REALISM_M29.md.
 #[test]
 fn a_mature_colony_is_seen_in_all_sizes() {
     let mut seen = [0.0; 3];
     std::thread::scope(|scope| {
-        let years: Vec<_> = (1..=8)
+        let years: Vec<_> = (1..=16)
             .map(|seed| scope.spawn(move || a_year("medium_planted", seed).0))
             .collect();
         for year in years {

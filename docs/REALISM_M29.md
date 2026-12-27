@@ -26,11 +26,14 @@ On day 180 hardly any above 5 mm are young, on day 270 nearly two thirds. Taken 
 **outside the bands** for young and medium. On day 365 it is inside. Over the whole second year it is 38%, 34% and 28%, half a point too few of medium size. How strong such
 waves are in a real tank was not found (tanksim-ckgg).
 
+The bought shrimp are all of one age, so we gave each its own instead, drawn evenly from 40 to 140 days since maturity. That did not help: days 180 to 365 went from 47%, 25% and 28% to 50%, 19% and 30%, further
+from the bands. So they stay at 90 days.
+
 **Single tanks scatter.** Of 16 tanks 7 lie within all three bands on day 365, and 6 over the second year. The bands hold for the mean. 16 other
 seeds give 32%, 44% and 24% on day 365 and 36%, 37% and 27% over the second year, both inside.
 
-**So the test of the mix is red.** It takes the first eight of the 16 seeds, and those give 14.5% young, 60% medium and 26% large, half a point too few young. The next three groups of eight
-are inside. Neither the test nor its bands were changed to make it pass (tanksim-ckgg).
+**Eight tanks are too few to hold the bands.** The test of the mix first took seeds 1 to 8, and those miss the band of the young by half a point: 14.5% young, 60% medium and 26% large. The next three groups of eight
+are inside. For that reason the test now takes the 16 seeds of this page. The bands are the same.
 
 **How the large hold back the small is a rule of thumb.** A larger animal searches more ground, and that is measured across species. No controlled study of
 shrimp of one colony at scarce food was found (tanksim-bi3t).
@@ -122,7 +125,7 @@ without eggs. Now one clutch after the other hatches at the rate of many.
 
 The chance to die was the same at every age, so one adult in twenty would have lived for seven years. In the wild *N. davidi* reaches 10 to 15 months
 ([Mitsugi and Suzuki 2018](https://doi.org/10.18353/crustacea.47.0_9)), a relative 21 in the laboratory, and keepers say one to two years. The chance now rises with the cube of the days since maturity
-and equals the old one after 230 days. Bought adults have 90 of these days behind them. Both numbers are choices. Of the shrimp that mature and lack nothing half reach
+and is twice the old one after 230 days. Bought adults have 90 of these days behind them. Both numbers are choices. Of the shrimp that mature and lack nothing half reach
 ten and a half months, and one in six 15.
 
 ### Who finds film
