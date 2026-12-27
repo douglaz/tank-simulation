@@ -748,6 +748,10 @@ impl Engine {
             );
         });
 
+        self.maybe_record_stage(&mut ctx, "system:surface_film", |engine, _stage_trace| {
+            systems::surface_film::step_hourly_surface_film(&mut engine.state);
+        });
+
         // Microfauna and shrimp digest this hour's part of their last meal, and producers may use the
         // CO₂ that they breathe out.
         self.maybe_record_stage(

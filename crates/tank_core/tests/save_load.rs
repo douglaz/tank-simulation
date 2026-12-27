@@ -296,6 +296,7 @@ fn save_load_with_active_cycle_state() -> Result<(), tank_core::SimError> {
         // weights on engine creation, keeping scalar and map in sync.
         decomposer_by_habitat: BTreeMap::new(),
         denitrifier_activity_index: 0.0,
+        surface_film_biomass_g: 0.03,
     };
     state.filter_state.biofilter_maturity_index = 0.5;
 

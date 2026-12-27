@@ -222,6 +222,11 @@ pub(crate) fn validate_state_bounds(state: &TankState) -> Result<(), SimError> {
             BIOMASS_G,
         ),
         (
+            "microbe.surface_film_biomass_g",
+            state.microbe.surface_film_biomass_g,
+            BIOMASS_G,
+        ),
+        (
             "microbe.ammonia_oxidizer_biomass_g",
             state.microbe.ammonia_oxidizer_biomass_g,
             BIOMASS_G,

@@ -78,6 +78,8 @@ fn check_mass(mass: OrganicMass, n: f64, c: f64) {
 
 fn mixed_state() -> TankState {
     let mut state = TankState::new(SimSeed(1500));
+    // No film takes hold on water that moves so fast.
+    state.hardware.filter.flow_lph = 1e6;
     state.process_params.feed_n_to_c_ratio = 0.25;
     state.shrimp_params.body_nitrogen_mg_per_g_wet_mass = 40.0;
     state.shrimp_params.body_carbon_mg_per_g_wet_mass = 190.0;

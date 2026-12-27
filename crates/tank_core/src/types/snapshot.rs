@@ -88,6 +88,8 @@ pub struct TankSnapshot {
     pub nitrite_oxidizer_biomass_g: f64,
     pub comammox_biomass_g: f64,
     pub decomposer_biomass_g: f64,
+    /// Film on the water's surface.
+    pub surface_film_biomass_g: f64,
     pub last_heater_output_w: f64,
     pub recent_events: Vec<SimEvent>,
 }
@@ -165,6 +167,8 @@ struct TankSnapshotRepr {
     nitrite_oxidizer_biomass_g: f64,
     comammox_biomass_g: f64,
     decomposer_biomass_g: f64,
+    #[serde(default)]
+    surface_film_biomass_g: f64,
     last_heater_output_w: f64,
     recent_events: Vec<SimEvent>,
 }
@@ -240,6 +244,7 @@ impl From<TankSnapshotRepr> for TankSnapshot {
             nitrite_oxidizer_biomass_g: value.nitrite_oxidizer_biomass_g,
             comammox_biomass_g: value.comammox_biomass_g,
             decomposer_biomass_g: value.decomposer_biomass_g,
+            surface_film_biomass_g: value.surface_film_biomass_g,
             last_heater_output_w: value.last_heater_output_w,
             recent_events: value.recent_events,
         }
@@ -384,6 +389,7 @@ impl TankSnapshot {
             nitrite_oxidizer_biomass_g: state.microbe.nitrite_oxidizer_biomass_g,
             comammox_biomass_g: state.microbe.comammox_biomass_g,
             decomposer_biomass_g: state.microbe.decomposer_biomass_g,
+            surface_film_biomass_g: state.microbe.surface_film_biomass_g,
             last_heater_output_w: state.hardware.heater.last_output_w,
             recent_events,
         }

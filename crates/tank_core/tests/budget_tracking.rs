@@ -65,6 +65,7 @@ fn known_budget_state() -> TankState {
     state.algae.suspended_biomass_g = 0.8;
     state.algae.set_periphyton_total(1.4);
     state.microbe.set_decomposer_total(0.6);
+    state.microbe.surface_film_biomass_g = 0.07;
     state.microbe.ammonia_oxidizer_biomass_g = 0.2;
     state.microbe.nitrite_oxidizer_biomass_g = 0.15;
     state.microbe.comammox_biomass_g = 0.05;
@@ -385,7 +386,8 @@ fn test_total_n_helper_sums_all_pools() {
     let microbe_biomass_g = state.microbe.decomposer_biomass_g
         + state.microbe.ammonia_oxidizer_biomass_g
         + state.microbe.nitrite_oxidizer_biomass_g
-        + state.microbe.comammox_biomass_g;
+        + state.microbe.comammox_biomass_g
+        + state.microbe.surface_film_biomass_g;
     let substrate_n_mg: f64 = state
         .substrate_layers
         .iter()
@@ -421,7 +423,8 @@ fn test_total_c_helper_sums_all_pools() {
     let microbe_biomass_g = state.microbe.decomposer_biomass_g
         + state.microbe.ammonia_oxidizer_biomass_g
         + state.microbe.nitrite_oxidizer_biomass_g
-        + state.microbe.comammox_biomass_g;
+        + state.microbe.comammox_biomass_g
+        + state.microbe.surface_film_biomass_g;
     let expected = state.water.dissolved_inorganic_carbon_mg_c_total
         + state.water.dissolved_organic_carbon_mg_c_total
         + (state.plant_guilds[0].biomass_g * 28.0 * 18.0 * 12.011 / 14.007)

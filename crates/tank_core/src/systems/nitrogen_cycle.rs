@@ -208,8 +208,6 @@ fn nitrogen_substep(
     // (f_do_decomp) but is not consumed.  Background BOD in the DO system
     // provides an aggregate respiration demand.  See docs/MASS_FLOW.md §7.
     let decomposer_biomass = state.microbe.decomposer_biomass_g;
-    let doc_total = state.water.dissolved_organic_carbon_mg_c_total;
-    let don_total = state.water.dissolved_organic_nitrogen_mg_n_total;
     let doc_mg_c_per_l = state.water.doc_mg_c_per_l(volume_l);
     let do_mg_per_l = state.water.do_mg_per_l(volume_l);
 
@@ -258,50 +256,13 @@ fn nitrogen_substep(
         decomp_vmax * decomposer_biomass * f_do_decomp * 1000.0 * f_temp_decomp * monod_doc;
     let potential_doc_consumed_mg = safe_rate(potential_doc_consumed_mg);
 
-    // Clamp: cannot consume more DOC than exists.
-    let doc_consumed_mg = potential_doc_consumed_mg.min(doc_total);
-    // Proportional DON consumed.
-    let don_consumed_mg = if doc_total > f64::EPSILON {
-        doc_consumed_mg * (don_total / doc_total)
+    let growth_yield = if total_effective_biomass > f64::EPSILON {
+        pp.decomposer_growth_yield
     } else {
         0.0
     };
-    let don_consumed_mg = don_consumed_mg.min(don_total);
-
-    state.water.dissolved_organic_carbon_mg_c_total -= doc_consumed_mg;
-    state.water.dissolved_organic_nitrogen_mg_n_total -= don_consumed_mg;
-    // Track residue pool depletion.
-    let residue_consumed_g = (doc_consumed_mg + don_consumed_mg) / 1000.0;
-    state.detritus.dissolved_feed_residue_g_total =
-        (state.detritus.dissolved_feed_residue_g_total - residue_consumed_g).max(0.0);
-
-    // Decomposer growth/decay on the aggregate level (chemistry is well-mixed).
-    let decomp_growth_potential = safe_rate(pp.decomposer_growth_yield) * doc_consumed_mg / 1000.0;
-    let decomp_growth = if total_effective_biomass > f64::EPSILON {
-        constrained_live_growth_g(
-            decomp_growth_potential,
-            don_consumed_mg,
-            doc_consumed_mg,
-            n_to_c,
-        )
-        .min(state.water.phosphate_mg_p_total / MICROBE_P_MG_PER_G_BIOMASS)
-    } else {
-        0.0
-    };
-    consume_microbe_phosphate(&mut state.water.phosphate_mg_p_total, decomp_growth);
-    let mineralized_tan_mg_n = clamp_post_growth_residual_mg(
-        don_consumed_mg,
-        live_biomass_nitrogen_mg(decomp_growth, n_to_c),
-        "decomposer DON remineralization",
-    );
-    state.water.ammonia_total_mg_n_total += mineralized_tan_mg_n;
-    // Organic N mineralizes to NH₃, which takes a proton to form NH₄⁺.
-    let ammonification_alk_meq = mineralized_tan_mg_n / crate::MG_N_PER_MEQ_AMMONIA;
-    state.water.dissolved_inorganic_carbon_mg_c_total += clamp_post_growth_residual_mg(
-        doc_consumed_mg,
-        live_biomass_carbon_mg(decomp_growth, n_to_c),
-        "decomposer DOC remineralization",
-    );
+    let (decomp_growth, ammonification_alk_meq) =
+        take_up_organics(state, potential_doc_consumed_mg, growth_yield);
     let decomp_decay = substep_rate(pp.decomposer_decay_rate_per_hour) * decomposer_biomass;
 
     // Cells that divide drift with the water and settle on every surface by its area, flow and
@@ -715,6 +676,54 @@ fn nitrogen_substep(
     output.comammox_n_oxidized_mg += comammox_step.oxidized_n_mg;
 }
 
+/// Let microbes take up to `doc_mg` of the dissolved organic carbon, with the nitrogen that goes with it, and build cells
+/// from it. The rest is mineralized. Return the growth in g and the alkalinity, in meq, that is still to be added.
+#[inline]
+pub(crate) fn take_up_organics(
+    state: &mut TankState,
+    doc_mg: f64,
+    growth_yield: f64,
+) -> (f64, f64) {
+    let n_to_c = crate::MICROBE_N_TO_C_RATIO;
+    let doc_total = state.water.dissolved_organic_carbon_mg_c_total;
+    let don_total = state.water.dissolved_organic_nitrogen_mg_n_total;
+    // Clamp: cannot consume more DOC than exists.
+    let doc_consumed_mg = doc_mg.min(doc_total);
+    // Proportional DON consumed.
+    let don_consumed_mg = if doc_total > f64::EPSILON {
+        doc_consumed_mg * (don_total / doc_total)
+    } else {
+        0.0
+    };
+    let don_consumed_mg = don_consumed_mg.min(don_total);
+
+    state.water.dissolved_organic_carbon_mg_c_total -= doc_consumed_mg;
+    state.water.dissolved_organic_nitrogen_mg_n_total -= don_consumed_mg;
+    // Track residue pool depletion.
+    let residue_consumed_g = (doc_consumed_mg + don_consumed_mg) / 1000.0;
+    state.detritus.dissolved_feed_residue_g_total =
+        (state.detritus.dissolved_feed_residue_g_total - residue_consumed_g).max(0.0);
+
+    let growth_potential_g = safe_rate(growth_yield) * doc_consumed_mg / 1000.0;
+    let growth_g =
+        constrained_live_growth_g(growth_potential_g, don_consumed_mg, doc_consumed_mg, n_to_c)
+            .min(state.water.phosphate_mg_p_total / MICROBE_P_MG_PER_G_BIOMASS);
+    consume_microbe_phosphate(&mut state.water.phosphate_mg_p_total, growth_g);
+    let mineralized_tan_mg_n = clamp_post_growth_residual_mg(
+        don_consumed_mg,
+        live_biomass_nitrogen_mg(growth_g, n_to_c),
+        "decomposer DON remineralization",
+    );
+    state.water.ammonia_total_mg_n_total += mineralized_tan_mg_n;
+    state.water.dissolved_inorganic_carbon_mg_c_total += clamp_post_growth_residual_mg(
+        doc_consumed_mg,
+        live_biomass_carbon_mg(growth_g, n_to_c),
+        "decomposer DOC remineralization",
+    );
+    // Organic N mineralizes to NH₃, which takes a proton to form NH₄⁺.
+    (growth_g, mineralized_tan_mg_n / crate::MG_N_PER_MEQ_AMMONIA)
+}
+
 fn constrained_live_growth_g(
     potential_growth_g: f64,
     available_nitrogen_mg: f64,
@@ -956,7 +965,7 @@ fn remove_weighted_biomass(
 }
 
 /// Temperature factor: peaks around 25-30°C, drops off at extremes.
-fn temperature_factor(temp_c: f64) -> f64 {
+pub(crate) fn temperature_factor(temp_c: f64) -> f64 {
     // Bell-shaped factor peaking at 28°C with a half-width of ~10°C
     let opt = 28.0;
     let sigma = 10.0;
@@ -1016,7 +1025,7 @@ fn monod_rate(
 
 /// Monod factor `S / (K + S)` for substrate and half-saturation values in the
 /// same units. Current call sites use concentration terms in mg/L.
-fn monod_factor(substrate: f64, k_substrate: f64) -> f64 {
+pub(crate) fn monod_factor(substrate: f64, k_substrate: f64) -> f64 {
     let substrate = safe_rate(substrate);
     let k_substrate = safe_rate(k_substrate).max(f64::MIN_POSITIVE);
     substrate / (substrate + k_substrate)

@@ -74,6 +74,8 @@ pub struct MicrobeState {
     /// ramps up over weeks as the denitrifier community establishes.
     /// Updated daily alongside biofilter maturity.
     pub denitrifier_activity_index: f64,
+    /// Microbes of the film on the water's surface (grams). They are not among the decomposers above.
+    pub surface_film_biomass_g: f64,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -851,6 +853,7 @@ impl Default for MicrobeState {
             maturity_index: 0.1,
             decomposer_by_habitat,
             denitrifier_activity_index: 0.0,
+            surface_film_biomass_g: 0.0,
         }
     }
 }

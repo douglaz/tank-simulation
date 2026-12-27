@@ -591,9 +591,12 @@ fn migrate_schema_26_to_27(value: &mut Value) {
 }
 
 /// Nobody knew how many eggs a clutch had been laid with. It gets as many as the adults would lay now, which is what
-/// would have hatched.
+/// would have hatched. No film lies on the water yet.
 fn migrate_schema_27_to_28(value: &mut Value) {
     let state = &mut value["state"];
+    if let Some(microbe) = state.get_mut("microbe").and_then(Value::as_object_mut) {
+        microbe.insert("surface_film_biomass_g".into(), 0.0.into());
+    }
     let lay = |state: &mut Value, eggs: u32| {
         let cohorts = state.pointer_mut("/animal/egg_cohorts");
         for cohort in cohorts.and_then(Value::as_array_mut).into_iter().flatten() {

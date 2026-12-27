@@ -75,6 +75,9 @@ pub fn apply_water_change(state: &mut TankState, percent: f64, source: &SourceWa
     state.water.temperature_c = (original * retention + replacement * fraction)
         .clamp(original.min(replacement), original.max(replacement));
 
+    // The new water breaks its share of the surface up.
+    super::surface_film::tear(state, fraction);
+
     // Resolve carbonate equilibrium so downstream systems in the same tick
     // (e.g. nitrification) use the post-change pH and bicarbonate values.
     resolve_carbonate_state(&mut state.water, volume_l);
