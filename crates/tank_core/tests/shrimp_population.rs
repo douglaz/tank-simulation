@@ -434,6 +434,32 @@ fn hatch_resolution_uses_deterministic_counts() {
     assert_close(state.animal.hatch_success_carry, -0.5, 1e-9);
 }
 
+/// Where two of five clutches hatch, so do those of a female that carries one after the other.
+#[test]
+fn a_lone_female_hatches_her_share_of_clutches() {
+    let mut state = shrimp_test_state(SimSeed(7_107));
+    state.shrimp_params.base_spawn_rate = 0.0;
+    state.shrimp_params.mature_mass_g = tank_core::MATURE_SHRIMP_BIOMASS_G;
+    state.shrimp_params.hatch_success_base = 0.4;
+    state.process_params.shrimp_base_mortality_per_day = 0.0;
+    state.process_params.shrimp_stress_mortality_scale = 0.0;
+    state.animal = tank_core::AnimalState::with_adults(2, &state.shrimp_params);
+    let mut hatched = 0;
+    for _ in 0..5 {
+        state.animal.berried_females_count = 1;
+        state.animal.egg_cohorts = vec![EggCohort {
+            count: 1,
+            progress_days: 20.0,
+        }];
+        step_daily_shrimp(&mut state);
+        hatched += u32::from(state.animal.juvenile.count > 0);
+        state.animal.juvenile = Default::default();
+        // A day without eggs.
+        step_daily_shrimp(&mut state);
+    }
+    assert_eq!(hatched, 2);
+}
+
 #[test]
 fn reserve_funds_hatching_before_dissolved_pools() {
     let mut state = shrimp_test_state(SimSeed(7_150));

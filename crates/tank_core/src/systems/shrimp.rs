@@ -1205,7 +1205,6 @@ fn egg_development(state: &mut TankState) -> Option<HatchOutput> {
                 progress_days: state.animal.egg_progress_days,
             });
         } else {
-            state.animal.hatch_success_carry = 0.0;
             return None;
         }
     }
