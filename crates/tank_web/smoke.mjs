@@ -817,6 +817,14 @@ const journeys = {
       acting();
       clock([{ ...shell(now()), length: 0.7 }, shell('d'), shell('e')], { key: key + '1' });
       const aside = [shells.all.map((o) => [o.t === Infinity, o.high, o.share]), herd.all.some((s) => s.mode === 'molt' || s.fresh)];
+      // Back from a side whose shells were taken out, they lie where they did.
+      const both = [shell('m'), shell('n')], lay = () => shells.all.map(({ pos }) => pos.toArray().join());
+      clock(both, paused);
+      const before = lay();
+      clock([], { ...paused, key: key + '1' });
+      clock([], { key: key + '1' });
+      clock(both, { ...paused, key: key + '2' });
+      const back = lay().join() === before.join();
       // One that sinks lands with a pause, and stays there.
       clock([]);
       const some = ['f', 'g', 'h', 'i', 'j', 'k'].map((key) => shell(key));
@@ -841,11 +849,12 @@ const journeys = {
       for (let n = 0; n < 100; n++) herd.move(0.05, [], null);
       herd.pose();
       const late = drawn();
-      return { dead, one, near, fades, gone, quick, act, stuck, late, pause, leap, rests, rested, aside, sunk, reduced, hover };`);
+      return { dead, one, near, fades, gone, quick, act, stuck, late, pause, leap, rests, rested, aside, back, sunk, reduced, hover };`);
     assert.equal(seen.stuck, false, 'nobody stays in a shell that is gone');
     assert.deepEqual([seen.pause, seen.leap], [['molt', true], ['graze', true, 1]], 'a pause holds the act, a leap ends it');
     assert.deepEqual([seen.rests, seen.rested], [true, true], 'nobody keeps still for longer than the clock says');
     assert.deepEqual(seen.aside, [[[true, 0, 0.7], [true, 0, 0.95], [true, 0, 0.95]], false], 'those of another tank lie there');
+    assert(seen.back, 'the shells of the other side are where they were');
     assert.deepEqual([seen.sunk, seen.reduced], [0, 1], 'in place at once');
     assert(seen.hover < 15, `${seen.hover} of 480 shells hang above the ground`);
     assert.deepEqual([seen.dead, seen.one, seen.gone, seen.late], [[1, 0], [0, 1], [0, 0], [0, 0]], 'a shell is no dead shrimp');

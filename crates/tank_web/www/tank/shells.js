@@ -34,6 +34,8 @@ export class Shells {
     this.material = shellMaterial();
     this.all = [];
     this.gone = [];
+    // Those of the other tank of a comparison, or from before a siphon, which come back where they lay.
+    this.away = [];
     this.current = 0;
     this.casts = {};
     for (const kind of ['female', 'male']) {
@@ -60,7 +62,7 @@ export class Shells {
 
   clear() {
     for (const { by } of this.all) if (by) by.fresh = false;
-    [this.all, this.gone, this.laid] = [[], [], false];
+    [this.all, this.gone, this.away, this.laid] = [[], [], [], false];
   }
 
   // Draw the shells of the scene. One that is new appears where a shrimp of its size stands. `still` puts it in place at
@@ -71,27 +73,31 @@ export class Shells {
     const passed = landed ? Infinity : speed ? 0 : max(0, hours - this.hours);
     if (passed) for (const s of this.herd.all) if (s.spent > 0) s.spent -= passed * 3600;
     [this.speed, this.hours] = [speed, hours];
-    const known = new Map(this.all.map((shell) => [shell.key, shell]));
+    // Another tank has shells of the same nights.
+    const name = (key, length) => `${key} ${length}`;
+    const known = new Map([...this.away, ...this.all].map((shell) => [name(shell.key, shell.share), shell]));
     const used = new Set();
     const act = speed > 0 && !still && this.laid;
     this.laid = true;
     let acts = 0;
     this.all = wanted.map(({ key, stage, length, left }) => {
-      let old = known.get(key);
-      // Another tank has shells of the same nights.
-      if (old && old.share !== length) old = null;
+      const old = known.get(name(key, length));
       const shell = old ?? this.shed(key, stage, length, used, act);
-      if (old) known.delete(key);
+      known.delete(name(key, length));
       shell.left = left;
-      if (old ? passed || (still && shell.t === Infinity) : !act) this.finish(shell);
+      if (old ? passed || (still && shell.t === Infinity) || this.away.includes(old) : !act) this.finish(shell);
       else if (!old && shell.by && acts < ACTS && this.herd.moves.calmly(shell.by)) shell.t = -1 - acts++ * this.herd.r.r(...PAUSE);
       return shell;
     });
     // Whoever is still in one that others have taken the place of just walks on.
     for (const { by } of known.values()) if (by) this.free(by);
-    if (still) this.gone = [];
-    else this.gone.push(...[...known.values()].filter((shell) => shell.spot));
-    for (const shell of this.gone) [shell.left, shell.t] = [0, Infinity];
+    const left = [...known.values()].filter((shell) => shell.spot);
+    if (still) [this.gone, this.away] = [[], left.slice(-MOST)];
+    else {
+      this.gone.push(...left.filter((shell) => !this.away.includes(shell)));
+      this.away = this.away.filter((shell) => left.includes(shell));
+    }
+    for (const shell of [...this.gone, ...this.away]) Object.assign(shell, { by: null, left: 0, t: Infinity });
   }
 
   // A new shell, of the living shrimp that fits it best.
