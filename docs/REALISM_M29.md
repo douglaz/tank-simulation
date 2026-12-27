@@ -59,7 +59,7 @@ routine care. Nothing was fitted to the other tanks. They are the check, 16 seed
 | All sizes, day 365, before | 92 / 5 / 3 | 95 / 1 / 5 | 82 / 10 / 8 | 81 / 7 / 12 | 78 / 13 / 9 |
 | All sizes, day 365, now | 71 / 18 / 10 | 82 / 8 / 9 | 63 / 23 / 13 | 69 / 13 / 18 | 52 / 24 / 25 |
 
-All tanks have moved the same way, and the second year of three of them lies close to the bands. The Sulawesi Tank has not until [M32](REALISM_M32.md#the-cardinals): its shrimp weigh 13 mg, hatch at a quarter of their full
+All tanks have moved the same way, and the second year of three of them lies close to the bands. The Sulawesi Tank has not, nor since [M32](REALISM_M32.md#the-cardinals): its shrimp weigh 13 mg, hatch at a quarter of their full
 length, and all count as above 5 mm by the shares used here.
 
 The mix hangs on the ration too. With twice the food Medium Planted gives 42%, 34% and 23% on day 365, with half of it 50%, 30% and 20%: too many young and too few of
