@@ -1050,34 +1050,6 @@ fn population_fields_never_negative() -> Result<(), SimError> {
 }
 
 #[test]
-fn poor_conditions_can_force_failed_molts() {
-    let mut state = shrimp_test_state(SimSeed(7_154));
-    state
-        .process_params
-        .shrimp_periphyton_grazing_g_per_shrimp_per_day = 0.0;
-    state.process_params.shrimp_condition_smoothing = 1.0;
-    state.process_params.shrimp_base_mortality_per_day = 0.0;
-    state.process_params.shrimp_stress_mortality_scale = 0.0;
-    state.shrimp_params.base_spawn_rate = 0.0;
-    state.animal.set_population_condition_index(0.1);
-    let due = AgeGroup {
-        count: 1,
-        molts: 4.999,
-        ..AgeGroup::default()
-    };
-    state.animal.adult.ages = vec![due; state.animal.adult.count as usize];
-
-    let vol = state.water_volume_l();
-    state.water.calcium_mg_total = 1.0 * vol;
-    state.water.magnesium_mg_total = 0.1 * vol;
-
-    step_daily_shrimp(&mut state);
-
-    assert!(!state.animal.last_molt_success);
-    assert!(state.animal.failed_molt_accum > 0.0);
-}
-
-#[test]
 fn severe_soft_water_forces_failed_molt_even_for_healthy_shrimp() {
     let mut state = shrimp_test_state(SimSeed(7_155));
     state

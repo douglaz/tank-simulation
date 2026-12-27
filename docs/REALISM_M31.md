@@ -13,7 +13,7 @@ the shell is matter that lies in the tank until it is eaten or falls apart, and 
 - **Details counts them** under "Molts last night".
 - **No wave of molts any more.** A stage used to shed together every 14, 21 or 28 days.
 
-Failed molts keep their warning, and soft water kills [about as many](#failed-molts) as before.
+Failed molts keep their warning, [every two weeks](#failed-molts) while the cause stays, and soft water kills [about as many](#failed-molts) as before.
 
 ## Who sheds when
 
@@ -61,6 +61,8 @@ No source gives any of these for *Neocaridina* or *Caridina*. A shell is one stu
 
 What decides whether a molt succeeds is unchanged: minerals, condition, store, steady water and temperature, for the whole stage. A failed one now concerns those that shed that night.
 The small shed more often than their stage used to, so the chance to die of one failure goes with the days since the last. Over a month it stays the same.
+
+Some shed on most nights, so a warning for each failure would come nearly every day. It comes at once with a new cause, and again for the same ones after the days between two molts of the young, 14 as shipped.
 
 Survivors of 40 in soft water, before → now, means of 16 seeds:
 

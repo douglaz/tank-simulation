@@ -79,7 +79,8 @@ but falls outside 1 through 8,760 returns HTTP 400. Counts such as `-1` and
 preserves the settled tank, clock and queued actions.
 
 `GET /events` returns `ShrimpDied` for routine mortality, with counts by life
-stage, and `MoltFailure` for failed molts. Molts that succeed come on most days and make no event.
+stage, and `MoltFailure` for failed molts. It comes at once with a new cause, and again for
+the same ones after `juvenile_molt_interval_days`, 14 as shipped. Molts that succeed come on most days and make no event.
 The `MoltSucceeded` of files up to schema 28 stay in their log.
 
 ## Oxygen diagnostics

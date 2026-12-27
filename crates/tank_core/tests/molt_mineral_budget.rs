@@ -307,6 +307,21 @@ fn test_very_low_gh_causes_molt_deaths() -> Result<(), SimError> {
         "very low GH should trigger repeated molt-failure events, got {}",
         molt_failures.len()
     );
+    // Some shed each night, but what is known already is told again only after the interval of the young.
+    let mut told = std::collections::BTreeMap::new();
+    for event in &molt_failures {
+        let known = |cause: &EventCause| {
+            told.get(&format!("{cause:?}"))
+                .is_some_and(|day| event.day < day + 4)
+        };
+        assert!(!event.cause_codes.iter().all(known), "day {}", event.day);
+        told.extend(
+            event
+                .cause_codes
+                .iter()
+                .map(|cause| (format!("{cause:?}"), event.day)),
+        );
+    }
     assert!(
         final_state.animal.total_count() <= 24,
         "very low GH should drive substantial deaths, got {} survivors",

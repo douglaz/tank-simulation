@@ -1753,6 +1753,20 @@ fn emit_molt_failure(
     if causes.is_empty() {
         causes.push(EventCause::MarginalFailure);
     }
+    // Some shed on most nights. What has made them fail before is told again only after the time in which the young shed.
+    let day = state.environment.day;
+    let told = causes.iter().filter(|cause| {
+        let key = format!("{:?} {cause:?}", EventKind::MoltFailure);
+        let last = state.last_event_day.get(&key);
+        last.is_some_and(|last| f64::from(day - last) < params.juvenile_molt_interval_days)
+    });
+    if told.count() == causes.len() {
+        return;
+    }
+    for cause in &causes {
+        let key = format!("{:?} {cause:?}", EventKind::MoltFailure);
+        state.last_event_day.insert(key, day);
+    }
 
     crate::systems::events::emit_once_per_day_pub(
         state,
