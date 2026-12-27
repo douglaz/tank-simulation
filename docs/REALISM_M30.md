@@ -5,11 +5,11 @@ from the readings. Now the engine has it: microbes that settle under a calm surf
 
 ## What a keeper sees change
 
-- **A tank with its usual filter stays clear.** So does every new tank.
+- **A tank with its usual filter stays clear,** all but the Nano Cycle. Every new tank starts clear.
 - **Turn the filter to gentle and a film comes.** In a Medium Planted a year old the page names it after about a week, from 0.05 g/m² on, and after two months it has nearly 0.4 g/m².
 - **Ripples end it.** The usual flow or an air pump leaves a third to two fifths after half a day, a seventh after a day and nothing after three. A water change of a quarter takes a quarter, and that grows back within a week.
 - **A few shrimp hang under it.** Of 60 shrimp 1.3% are there after a month and 2.1% after two, up to six at once, and more of the small ones. Without a film there is none.
-- **Filter flow is a care action now:** gentle, normal or strong, with one tap, and the same tap takes it back.
+- **Filter flow is a care action now:** gentle, normal or strong, with one tap, and the same tap takes it back. A tank whose filter was set to another flow keeps it and is told in volumes an hour.
 - **Details names it,** with its grams and what helps: "A thin film lies on the calm water. More flow, air or a water change breaks it up."
 - **The Nano Cycle shows a faint film with its usual filter,** 0.11 g/m² after a year. Its filter moves few litres, so its surface goes at 6 cm/s where the others go at 15.
 
@@ -83,7 +83,7 @@ No source gives how fast a film grows in an aquarium. So its growth follows from
 ### Shrimp under it
 
 A shrimp that hangs from the water's surface reaches less than one that stands on a leaf. How much less was not found, only that keepers now and then see it.
-`HANGING_REACH` is 0.16 for a full-grown one, a choice in a range of 0.05 to 0.45, and more for a small one by its length, up to the same as on a leaf. With this the film counts as one more
+`HANGING_REACH` is 0.16 for a full-grown one, a choice in a range of 0.05 to 0.45, and more for a small one by its length, up to all of it for a hatchling. With this the film counts as one more
 surface to graze, by what is on it. Nothing else draws shrimp up. The same number decides where the page puts them.
 
 At most half of the film is eaten in a day. Those under it have on average 0.57 of the full length, all shrimp 0.65.

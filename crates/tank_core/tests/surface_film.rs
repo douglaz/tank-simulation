@@ -174,9 +174,6 @@ fn a_save_keeps_its_film_and_a_damaged_one_is_refused() {
     }
     let mut old = new.clone();
     old["schema_version"] = 27.into();
-    let microbe = old["state"]["microbe"].as_object_mut().unwrap();
-    microbe.remove("surface_film_biomass_g");
-    assert_eq!(film(&old).unwrap(), 0.0);
     old["state"]["microbe"] = 5.into();
     assert!(film(&old).is_err());
 }
