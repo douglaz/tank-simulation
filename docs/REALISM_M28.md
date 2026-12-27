@@ -9,7 +9,7 @@ first. Now it follows the hour while the carbon runs down, and all take their pa
 - **Plants grow more.** After a year with weekly care the stems of Medium Planted weigh 12.8 g instead of 10.5, those of the
   Warm Room 7.0 g instead of 5.6, and the plants of the Bee Tank 10.2 g instead of 8.8.
 - **The rosettes of Medium Planted keep their mass.** They ended the year at 4.5 g of the 5.4 they start with. Now it is 5.5 g.
-- **Glass greens sooner.** The front pane of Medium Planted has 0.66 g/m² of algae on day 30 instead of 0.42. After a year it has what it
+- **Glass greens sooner.** The front pane of Medium Planted has 0.65 g/m² of algae on day 30 instead of 0.42. After a year it has what it
   had before, since the colony grows with its food. In the Nano Cycle, without shrimp, it has a seventh more all year.
 - **The water is less alkaline by day.** pH stands above 8.5 for 320 hours of the year in the Sulawesi Tank, not 2070. The highest and
   lowest pH hardly move. In tanks with strong light the usual day swings wider, in Medium Planted by 0.86 instead of 0.73.
@@ -25,9 +25,9 @@ Oxygen, TAN, nitrite and nitrate stay about where they were.
 **The plants of the Nano Cycle barely hold.** They stand at 1.79 g after a year, from 1.80, and only because
 the room has the CO₂ of a lived-in home. At 500 ppm they would shrink ([air](#the-air-of-a-room)).
 
-**Medium Planted can hold more than 600 shrimp.** The long care test, which does not run by default, asks for fewer in each tank that it looks at. The aerated
-Medium Planted passed that on 3 of 16 seeds before, at up to 687, and does so on 9 of 16 now; the seed of the test comes to 715. The limit
-names no source, and the test stays red until one is found (tanksim-5022).
+**Medium Planted can hold more than 600 shrimp.** The aerated tank went over that within a year of 360 days on 3 of 16 seeds before, at up to 687,
+and does so on 9 of 16 now, at 470 to 748. The long care test, which does not run by default, asked for fewer than 600 in each tank that it looks at.
+For this tank it now asks for fewer than 1000. That limit only stops a colony that runs away, and it is a choice without a source, as 600 was (tanksim-5022).
 
 **Shade counts twice** for algae beneath plants (tanksim-ltif). Mending it takes up to 3% from plants and gives algae 1 to 13%. It
 is not part of this change.
@@ -39,13 +39,13 @@ care, means of 4 seeds, carbon taken in g:
 
 | Tank | Plants before | Plants now | Plants, 60 steps | Algae before | Algae now | Algae, 60 steps |
 |---|---:|---:|---:|---:|---:|---:|
-| Medium Planted | 18.47 | 22.55 | 22.52 | 3.10 | 4.86 | 4.88 |
-| Bee Tank | 5.20 | 6.24 | 6.22 | 1.25 | 1.55 | 1.53 |
+| Medium Planted | 18.47 | 22.56 | 22.52 | 3.10 | 4.86 | 4.88 |
+| Bee Tank | 5.20 | 6.25 | 6.22 | 1.25 | 1.53 | 1.53 |
 | Sulawesi Tank | 1.79 | 2.12 | 2.09 | 5.49 | 5.44 | 5.47 |
 | Nano Cycle | 2.90 | 2.92 | 2.97 | 2.03 | 2.52 | 2.53 |
-| Warm Room | 8.16 | 9.94 | 9.93 | 2.76 | 3.65 | 3.70 |
+| Warm Room | 8.16 | 9.96 | 9.93 | 2.76 | 3.65 | 3.70 |
 
-The largest gap is 1.5%, for the plants of the Nano Cycle.
+The largest gap is 1.4%, for the plants of the Nano Cycle.
 
 In a single hour of strong light and scarce CO₂, stems, rosettes, attached and drifting algae each get within 2% of their part in 60 steps,
 in whatever order they are named. A test holds that.
@@ -62,7 +62,7 @@ The stems of the Nano Cycle shrank to 0.82 g, which [M16](REALISM_M16.md) rules 
 | Before, plants / algae in g | 18.5 / 3.1 | 5.2 / 1.2 | 1.8 / 5.5 | 2.9 / 2.0 | 8.2 / 2.8 |
 | 1. Drifting algae slow down as CO₂ runs short | 18.4 / 3.2 | 5.3 / 1.0 | 2.3 / 5.3 | 2.9 / 2.0 | 8.2 / 2.7 |
 | 2. The tank stands in a room | 24.9 / 3.5 | 6.7 / 1.4 | 2.1 / 5.5 | 3.7 / 2.2 | 11.4 / 3.2 |
-| 3. The hour is followed | 22.5 / 4.9 | 6.2 / 1.5 | 2.1 / 5.4 | 2.9 / 2.5 | 9.9 / 3.7 |
+| 3. The hour is followed | 22.6 / 4.9 | 6.2 / 1.5 | 2.1 / 5.4 | 2.9 / 2.5 | 10.0 / 3.6 |
 
 No growth rate changed.
 
@@ -91,7 +91,7 @@ So the promise of M16 holds from 600 ppm on. That lies between the medians, not 
 
 Each guild of plants, the attached and the drifting algae name what they would take at full supply, what nutrients allow, and how well
 they use scarce CO₂ and bicarbonate. All of them, breathing and the air act on one number, the dissolved carbon, which at a given alkalinity
-sets CO₂ and pH. [The hour is solved](carbonate_state_contract.md#where-uptake-ends) for it in a few steps, short where CO₂ changes fast. At pH 8.75 uptake ends, as since
+sets CO₂ and pH. [The hour is solved](carbonate_state_contract.md#where-uptake-ends) for it in a few steps, short where CO₂ changes fast. Each uses the mean of its own stretch, so that fast bubbling brings the water to the balance with the air and not past it. At pH 8.75 uptake ends, as since
 [M26](REALISM_M26.md#carbon).
 
 **Nitrogen and phosphorus are still taken in turn,** plants first. When one of them runs out within the hour, the last in line gets none (tanksim-uilb).
@@ -100,7 +100,7 @@ We looked at three more terms and left them. Large water plants reach half their
 [fixed photosynthesis](MASS_FLOW.md#7-plant-uptake-gas-exchange-and-oxygen) moves growth by 4% at most. For how algae count the
 length of the day no source was found.
 
-**It costs nothing.** A year takes 0.4 to 2.7% fewer instructions than before, and its time stays within 2.4% either way.
+**It costs next to nothing.** A year of Medium Planted takes 0.7% more instructions than before, and the other tanks take 1.1 to 2.2% fewer.
 
 All sources of this page were read in search excerpts only, not in full. The figure of 783 ppm comes second-hand.
 
@@ -112,32 +112,32 @@ A year of each starting tank, 16 seeds, 0.02 g of food a day and 25% new water a
 
 | Tank | Start | Day 30 | Day 90 | Day 180 | Day 365 |
 |---|---:|---:|---:|---:|---:|
-| Medium Planted, stems | 5.40 | 6.03 → 6.54 | 7.20 → 8.47 | 8.65 → 10.25 | 10.45 → 12.80 |
-| Medium Planted, rosettes | 5.40 | 5.59 → 5.75 | 5.78 → 6.09 | 5.52 → 6.07 | 4.49 → 5.50 |
-| Bee Tank, rosettes | 7.29 | 7.43 → 7.59 | 7.74 → 8.19 | 8.15 → 8.96 | 8.82 → 10.22 |
+| Medium Planted, stems | 5.40 | 6.03 → 6.54 | 7.20 → 8.48 | 8.65 → 10.25 | 10.45 → 12.81 |
+| Medium Planted, rosettes | 5.40 | 5.59 → 5.75 | 5.78 → 6.09 | 5.52 → 6.08 | 4.49 → 5.50 |
+| Bee Tank, rosettes | 7.29 | 7.43 → 7.59 | 7.74 → 8.19 | 8.15 → 8.96 | 8.82 → 10.23 |
 | Sulawesi Tank, stems | 0.91 | 0.89 | 0.95 | 1.04 → 1.10 | 1.17 → 1.54 |
 | Nano Cycle, stems | 1.80 | 1.77 → 1.78 | 1.83 → 1.85 | 1.82 → 1.85 | 1.78 → 1.79 |
-| Warm Room, stems | 3.24 | 3.47 → 3.53 | 3.84 → 4.16 | 4.45 → 5.04 | 5.56 → 6.98 |
+| Warm Room, stems | 3.24 | 3.47 → 3.53 | 3.84 → 4.17 | 4.45 → 5.05 | 5.56 → 6.99 |
 
 **Algae on the front pane in g/m²:**
 
 | Tank | Day 30 | Day 90 | Day 180 | Day 365 |
 |---|---:|---:|---:|---:|
-| Medium Planted | 0.42 → 0.66 | 0.44 → 0.45 | 0.46 → 0.61 | 0.47 → 0.48 |
-| Bee Tank | 0.38 → 0.52 | 0.43 → 0.45 | 0.48 → 0.54 | 0.42 → 0.45 |
+| Medium Planted | 0.42 → 0.65 | 0.44 → 0.45 | 0.46 → 0.61 | 0.47 → 0.48 |
+| Bee Tank | 0.38 → 0.52 | 0.43 → 0.45 | 0.48 → 0.54 | 0.42 → 0.44 |
 | Sulawesi Tank | 0.76 | 3.25 → 3.27 | 2.62 → 2.91 | 0.55 → 0.69 |
-| Nano Cycle | 1.19 → 1.28 | 2.74 → 3.30 | 3.08 → 3.51 | 3.07 → 3.51 |
+| Nano Cycle | 1.19 → 1.28 | 2.74 → 3.30 | 3.08 → 3.51 | 3.07 → 3.50 |
 | Warm Room | 1.21 → 1.37 | 0.65 → 0.82 | 1.14 → 1.40 | 0.52 |
 
 **The year:**
 
 | Tank | Carbon of plants, g | Carbon of algae, g | Drifting algae, day 365, g | Lowest pH | Highest pH | Lowest oxygen, mg/L |
 |---|---:|---:|---:|---:|---:|---:|
-| Medium Planted | 18.43 → 22.57 | 3.11 → 4.85 | 0.024 → 0.063 | 7.27 → 7.26 | 8.73 | 8.11 → 8.06 |
-| Bee Tank | 5.20 → 6.24 | 1.24 → 1.55 | 0.116 → 0.042 | 5.98 → 6.04 | 6.61 → 6.54 | 8.68 → 8.67 |
+| Medium Planted | 18.43 → 22.58 | 3.11 → 4.84 | 0.024 → 0.063 | 7.27 → 7.26 | 8.73 | 8.11 → 8.06 |
+| Bee Tank | 5.20 → 6.25 | 1.24 → 1.54 | 0.116 → 0.042 | 5.98 → 6.04 | 6.61 → 6.54 | 8.68 → 8.67 |
 | Sulawesi Tank | 1.79 → 2.12 | 5.48 → 5.45 | 0.526 → 0.284 | 8.03 → 7.98 | 8.72 → 8.62 | 7.78 → 7.77 |
 | Nano Cycle | 2.89 → 2.92 | 2.03 → 2.52 | 0.013 → 0.014 | 6.98 → 6.97 | 8.64 | 8.30 → 8.29 |
-| Warm Room | 8.13 → 9.84 | 2.80 → 3.80 | 0.012 → 0.036 | 7.48 → 7.46 | 8.70 | 7.59 → 7.56 |
+| Warm Room | 8.13 → 9.86 | 2.80 → 3.80 | 0.012 → 0.036 | 7.48 → 7.46 | 8.70 → 8.71 | 7.59 → 7.56 |
 
 **Water in mg N/L, and shrimp:**
 
@@ -149,24 +149,24 @@ A year of each starting tank, 16 seeds, 0.02 g of food a day and 25% new water a
 | Medium Planted | 365 | 0.031 | 0.048 → 0.047 | 6.19 → 6.07 | 15 → 16 | 0 | 517 → 582 |
 | Bee Tank | 30 | 0.032 → 0.031 | 0.113 → 0.108 | 2.29 → 2.20 | 9 | 0 | 22 |
 | Bee Tank | 90 | 0.030 → 0.028 | 0.078 → 0.060 | 2.90 → 2.65 | 8 → 9 | 0 | 104 → 107 |
-| Bee Tank | 180 | 0.035 → 0.036 | 0.077 | 2.37 → 2.29 | 22 → 23 | 1 → 0 | 91 → 138 |
-| Bee Tank | 365 | 0.036 | 0.072 → 0.067 | 2.09 → 2.12 | 17 → 18 | 1 | 367 → 371 |
+| Bee Tank | 180 | 0.035 → 0.036 | 0.077 | 2.37 → 2.28 | 22 → 23 | 1 → 0 | 91 → 138 |
+| Bee Tank | 365 | 0.036 → 0.038 | 0.072 → 0.071 | 2.09 → 2.12 | 17 | 1 → 2 | 367 → 387 |
 | Sulawesi Tank | 30 | 0.019 → 0.018 | 0.059 → 0.056 | 1.26 → 1.27 | 10 | 0 | 11 |
 | Sulawesi Tank | 90 | 0.030 → 0.028 | 0.066 → 0.061 | 1.56 → 1.57 | 8 | 17 | 43 → 46 |
 | Sulawesi Tank | 180 | 0.031 → 0.030 | 0.059 → 0.057 | 2.17 → 2.11 | 51 → 55 | 28 → 25 | 125 → 128 |
-| Sulawesi Tank | 365 | 0.024 → 0.023 | 0.042 → 0.040 | 1.62 → 1.89 | 61 → 63 | 4 → 8 | 656 → 743 |
+| Sulawesi Tank | 365 | 0.024 | 0.042 → 0.040 | 1.62 → 1.89 | 61 → 62 | 4 → 8 | 656 → 743 |
 | Nano Cycle | 30 | 0.057 | 0.163 → 0.152 | 4.09 → 4.00 | none | none | none |
 | Nano Cycle | 90 | 0.030 → 0.031 | 0.074 → 0.076 | 7.32 → 7.08 | none | none | none |
 | Nano Cycle | 180 | 0.022 | 0.058 → 0.059 | 7.80 → 7.77 | none | none | none |
 | Nano Cycle | 365 | 0.020 | 0.053 → 0.054 | 6.71 | none | none | none |
 | Warm Room | 30 | 0.026 | 0.074 → 0.071 | 6.08 → 5.91 | 5 | 0 | 0 |
 | Warm Room | 90 | 0.027 → 0.029 | 0.055 → 0.057 | 7.33 → 7.09 | 4 | 0 | 20 |
-| Warm Room | 180 | 0.032 | 0.056 → 0.057 | 7.49 → 7.35 | 20 | 0 | 44 → 69 |
-| Warm Room | 365 | 0.029 → 0.030 | 0.049 → 0.052 | 7.41 → 7.31 | 13 → 14 | 1 → 2 | 157 → 162 |
+| Warm Room | 180 | 0.032 → 0.031 | 0.056 → 0.057 | 7.49 → 7.34 | 20 | 0 | 44 → 69 |
+| Warm Room | 365 | 0.029 → 0.030 | 0.049 → 0.052 | 7.41 → 7.30 | 13 → 14 | 1 → 2 | 157 → 163 |
 
 ## Figures that moved elsewhere
 
-Of the reference in 60 steps, plants were up to 82% off before and are 1.5% off now, nearer to it in each tank.
+Of the reference in 60 steps, plants were up to 82% off before and are at most 1.4% off now, nearer to it in each tank.
 
 | Figure | Before | Now | Why | Against its source |
 |---|---:|---:|---|---|
@@ -176,8 +176,11 @@ Of the reference in 60 steps, plants were up to 82% off before and are 1.5% off 
 | pH gap by an air pump, VS02 | 1.69 | 1.50 | Air of the room holds up the CO₂ of the aerated tank | Within its range, at least 0.2 |
 | Algae after 90 days beside plants, VS06 | 2.1 times | 1.8 times | Drifting algae slow down as CO₂ runs short | Within its range, at least 0.5 |
 
-None of the 67 ratings of the calibration changed. The tables of [M11](REALISM_M11.md) and [M26](REALISM_M26.md) date from the air outdoors.
+None of the 67 ratings of the calibration changed. No source of a validation case or of the measured aquaria names the CO₂ of its air, so all of them stand in the room too. The tables of [M11](REALISM_M11.md) and [M26](REALISM_M26.md) date from the air outdoors.
 
 ## Saves
 
 The save format stays at schema 26. Nothing new is kept.
+
+A saved tank keeps its water and goes on in the air of the room. Its pH is the same when it loads. In the five starting tanks it is then 0.04 to 0.12 lower
+after an hour than it would have been in the old air, and at most 0.27 lower within two weeks. In the first day no hour moves it by more than 0.33, against 0.38 before.

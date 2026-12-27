@@ -223,7 +223,8 @@ d(DIC)/dt = steady + k × (CO₂ of air − CO₂) − Σ full_i × min(nutrient
 ```
 
 The sum goes over each guild of plants, attached and drifting algae, and all read the same water. `systems/shared_carbon.rs`
-follows it with exponential steps, exact for a rate that is linear in DIC, and shortens them where CO₂ changes by more than half. It gives what each
+follows it in steps that are exact for a rate linear in DIC. Each step solves for its own mean DIC, and all rates are read there, so none carries the gas past its
+balance with the air. A step is shortened where CO₂ changes by more than half, and cut where DIC falls to the end or rises above it. Below the end nothing grows. The result is what each
 takes and what the air gives. Growth then draws nitrogen and phosphorus in order. What a producer cannot pair with them stays in the
 water. Nitrification and mineralization of the hour may still move pH either way. [Measures](REALISM_M28.md).
 

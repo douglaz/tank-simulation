@@ -5,8 +5,8 @@
 //! where nothing is left, would give the hour to whoever takes most at the start.
 //!
 //! All draw on one number, the dissolved inorganic carbon (DIC): at a given alkalinity it sets free CO₂,
-//! bicarbonate and pH. Its rate of change is followed with exponential steps, which are exact for a rate
-//! that is linear in DIC and stay stable where growth holds CO₂ near nothing.
+//! bicarbonate and pH. It is followed in steps that are exact for a rate linear in DIC. Each solves for its
+//! own mean, so it holds where growth keeps CO₂ near nothing and never carries gas past its balance with the air.
 
 use super::chemistry::Buffer;
 use crate::types::TankState;
@@ -59,6 +59,47 @@ pub(crate) struct Background {
     pub saturation_mg_c_per_l: f64,
 }
 
+/// The mean DIC of a `step` in which it changes at `change`, which falls as DIC rises. It starts at `dic` with
+/// the change `now` and its `slope`.
+///
+/// The step moves DIC by its length times the change at the mean. The mean lies on that way where it would
+/// for a change linear in DIC: in the middle of a short step, near the end of a long one.
+fn mean_dic(dic: f64, now: f64, slope: f64, step: f64, change: impl Fn(f64) -> f64) -> f64 {
+    let decay = -slope * step;
+    let way = if decay < 1e-3 {
+        0.5
+    } else {
+        -(-decay).exp_m1().recip() - decay.recip()
+    };
+    let beyond = |mean: f64| mean - dic - way * step * change(mean);
+    let [mut low, mut high] = if now < 0.0 {
+        [0.0, dic]
+    } else {
+        [dic, dic + way * step * now]
+    };
+    let mut mean = dic + way * step * now / (1.0 + way * decay);
+    let [mut last, mut last_gap] = [dic, -way * step * now];
+    // Halving alone would end in this many.
+    for _ in 0..60 {
+        if !(low..=high).contains(&mean) {
+            mean = 0.5 * (low + high);
+        }
+        let gap = beyond(mean);
+        if gap.abs() < 1e-5 + 1e-9 * dic {
+            return mean;
+        }
+        if gap > 0.0 {
+            high = mean;
+        } else {
+            low = mean;
+        }
+        let next = mean - gap * (mean - last) / (gap - last_gap);
+        [last, last_gap] = [mean, gap];
+        mean = next;
+    }
+    0.5 * (low + high)
+}
+
 /// Set what each producer takes in the step. Returns the carbon that the water gains from the air.
 ///
 /// Growth stops where pH reaches the end of the bicarbonate taper. From there on it takes what comes in.
@@ -84,46 +125,58 @@ pub(crate) fn share_carbon(
     let mut left = 1.0;
     while left > 0.0 {
         let end = end_per_alkalinity * buffer.alkalinity;
-        let change = |dic: f64| {
-            let [co2, bicarbonate] = buffer.carbon(dic);
+        let above_end = dic > end * (1.0 + 1e-6);
+        let growth = |[co2, bicarbonate]: [f64; 2]| {
             let rates = takers.iter().map(|taker| taker.rate(co2, bicarbonate));
-            let change = steady + from_air(co2) - rates.sum::<f64>() / volume_l;
-            (change, co2)
+            rates.sum::<f64>() / volume_l
+        };
+        // How fast all of these together change a given DIC, and its free CO₂.
+        let change = |dic: f64| {
+            let carbon = buffer.carbon(dic);
+            let grown = if above_end { growth(carbon) } else { 0.0 };
+            (steady + from_air(carbon[0]) - grown, carbon[0])
         };
         let (now, co2) = change(dic);
-        let (step, mean) = if now <= 0.0 && dic <= end * (1.0 + 1e-6) {
-            // Nothing is left but what comes in.
+        let at_end = !above_end && dic >= end * (1.0 - 1e-6);
+        let (step, mean) = if at_end && (0.0..=growth(buffer.carbon(dic))).contains(&now) {
+            // Growth takes what comes in.
             (left, dic)
         } else {
             let ahead = 1e-4 * dic.max(SCARCE_MG_C_PER_L);
             let (then, co2_then) = change(dic + ahead);
             // Less carbon never speeds up what takes it.
             let slope = ((then - now) / ahead).min(-1e-9);
-            let mut allowed = LARGEST_CHANGE * (co2 + SCARCE_MG_C_PER_L) * ahead
-                / (co2_then - co2).max(f64::MIN_POSITIVE);
-            if now < 0.0 {
+            let most = LARGEST_CHANGE * (co2 + SCARCE_MG_C_PER_L);
+            let mut allowed = most * ahead / (co2_then - co2).max(f64::MIN_POSITIVE);
+            if above_end && now < 0.0 {
                 allowed = allowed.min(LARGEST_CHANGE * (dic - end));
+            } else if !above_end && now > 0.0 {
+                // Growth sets in at the end.
+                allowed = allowed.min((end - dic).max(0.0));
             }
             // How far DIC would move until it stands still.
             let whole = (now / slope).abs();
-            let step = if whole <= allowed {
+            let mut step = if whole <= allowed {
                 left
             } else {
                 ((-allowed / whole).ln_1p() / slope).clamp(SHORTEST.min(left), left)
             };
-            let decay = slope * step;
-            // The mean of DIC over the step.
-            let mean = if decay > -1e-3 {
-                dic + 0.5 * step * now
-            } else {
-                dic + now / slope * (decay.exp_m1() / decay - 1.0)
-            };
-            (step, mean.max(0.0))
+            loop {
+                let mean = mean_dic(dic, now, slope, step, |dic| change(dic).0);
+                let moved = (change((dic + step * change(mean).0).max(0.0)).1 - co2).abs();
+                // CO₂ answers more to DIC the more of it there is, so a rise may go further than its start tells.
+                if moved <= 1.5 * most || step <= SHORTEST {
+                    break (step, mean);
+                }
+                step = (step * (most / moved).max(0.1)).max(SHORTEST);
+            }
         };
         let [co2, bicarbonate] = buffer.carbon(mean);
         let gained = step * from_air(co2);
         let without = dic + step * steady + gained;
-        let [mut wanted, mut charge, mut tan_left] = [0.0, 0.0, tan];
+        // Ammonium goes in only with alkalinity.
+        let usable_tan = tan.min(buffer.alkalinity / CARBON_PER_NITROGEN);
+        let [mut wanted, mut charge, mut tan_left] = [0.0, 0.0, usable_tan];
         for (part, taker) in parts.iter_mut().zip(takers.iter()) {
             *part = step * taker.rate(co2, bicarbonate) / volume_l;
             wanted += *part;
@@ -140,7 +193,7 @@ pub(crate) fn share_carbon(
         }
         dic = (without - share * wanted).max(0.0);
         buffer.alkalinity = (buffer.alkalinity + share * charge).max(0.0);
-        tan += share * (tan_left - tan);
+        tan -= share * (usable_tan - tan_left);
         air += gained;
         left -= step;
     }
@@ -266,6 +319,52 @@ mod tests {
                         "DIC {dic}, {steps} steps, plants first {first}: {taken} or {fine} mg C"
                     );
                 }
+            }
+        }
+    }
+
+    /// Under a strong air pump, where CO₂ hardly answers to DIC at first and then steeply, and where next to
+    /// no carbon is dissolved.
+    #[test]
+    fn a_whole_hour_ends_where_many_short_ones_do() {
+        for (dic, alkalinity, k_la, full) in [
+            (1.45, 0.127, 4.5, 0.0),
+            (4.4, 0.385, 4.5, 0.0),
+            (5.6, 0.487, 2.9, 0.1),
+            (0.83, 0.073, 50.0, 0.1),
+            (0.04, 0.011, 2.2, 2.0),
+            (0.92, 0.052, 1.1, 150.0),
+        ] {
+            let run = |steps: u32| {
+                let part = f64::from(steps).recip();
+                let mut state = tank(dic, alkalinity, [0.0; 3]);
+                let volume_l = state.water_volume_l();
+                let [mut air, mut grown] = [0.0; 2];
+                for _ in 0..steps {
+                    let mut taker = Taker {
+                        full_mg_c: part * full * volume_l,
+                        nutrients: 1.0,
+                        half_saturation_mg_c_per_l: 0.2,
+                        bicarbonate: 0.25,
+                        ..Taker::default()
+                    };
+                    let background = Background {
+                        k_la: part * k_la,
+                        saturation_mg_c_per_l: 0.275,
+                        steady_mg_c: 0.0,
+                    };
+                    let gained = share_carbon(&state, &mut [&mut taker], background);
+                    state.water.dissolved_inorganic_carbon_mg_c_total += gained - taker.taken_mg_c;
+                    air += gained / volume_l;
+                    grown += taker.taken_mg_c / volume_l;
+                }
+                [air, grown]
+            };
+            for (once, fine) in run(1).into_iter().zip(run(2000)) {
+                assert!(
+                    (once - fine).abs() < 0.02 + 0.05 * fine.abs(),
+                    "DIC {dic}, alkalinity {alkalinity}: {once} or {fine} mg C/L"
+                );
             }
         }
     }

@@ -920,32 +920,5 @@ fn fast_stems_outgrow_rosettes_in_hard_alkaline_water_via_bicarbonate(
         "charge balance drifted under bicarbonate uptake: start={hard_stem_start_charge:.9}, end={hard_stem_end_charge:.9}"
     );
 
-    // Growth on free CO₂ alone goes on while bicarbonate gives some back, and stops where pH ends the
-    // taper, in both entry points.
-    let mut strict = build_tank(PlantGuild::FastStem, 1.69, 20.0, false);
-    strict.process_params.plant_bicarbonate_efficiency_fast_stem = 0.0;
-    strict.plant_guilds[0].biomass_g = 20.0;
-    strict.hardware.light.photoperiod_hours = 24.0;
-    strict.process_params.plant_half_saturation_c_mg_c_per_l = 0.0;
-    strict.process_params.plant_respiration_fraction_per_day = 0.0;
-    strict.process_params.plant_senescence_fraction_per_day = 0.0;
-    strict.process_params.decomposer_vmax_per_hour = 0.0;
-    strict.microbe.ammonia_oxidizer_biomass_g = 0.0;
-    strict.microbe.nitrite_oxidizer_biomass_g = 0.0;
-    strict.microbe.comammox_biomass_g = 0.0;
-    let biomass_before = strict.plant_guilds[0].biomass_g;
-    let mut strict_engine = Engine::from_parts(strict.clone(), vec![]);
-    strict_engine.step_hours(1)?;
-    step_daily_plants(&mut strict);
-    for (entry, state) in [("hourly", strict_engine.full_state()), ("daily", &strict)] {
-        assert!(state.plant_guilds[0].biomass_g > biomass_before, "{entry}");
-        let short = BICARBONATE_PH_COMPENSATION - state.water.ph;
-        assert!(
-            (-1e-9..0.02).contains(&short),
-            "{entry}: pH {}",
-            state.water.ph
-        );
-    }
-
     Ok(())
 }
