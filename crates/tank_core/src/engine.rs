@@ -1293,7 +1293,7 @@ impl Engine {
                     EventSeverity::Info,
                     EventKind::Feeding,
                     vec![EventCause::RoutineAction],
-                    format!("Feed added: {grams:.2} g"),
+                    format!("Feed added: {grams} g"),
                 );
                 tracking_budget.then(|| BudgetDelta::organic_transfer(feed, 1.0))
             }
