@@ -1040,8 +1040,9 @@ fn spawning(state: &mut TankState) {
     // they carry already, which stay part of it, and for the new ones. Those who lack it wait.
     let carried = state.animal.berried_females_count;
     let mut theirs = state.animal.adult.reserve.scale(FEMALES);
-    let paid = fund_biomass(&mut theirs, clutch_g(params), params, carried + eligible)
-        .saturating_sub(carried);
+    let clutch_g = clutch_g(&state.animal, params);
+    let paid =
+        fund_biomass(&mut theirs, clutch_g, params, carried + eligible).saturating_sub(carried);
     let progress = &mut state.animal.spawn_progress_accum;
     let ready = deterministic_transfer_count(eligible, spawn_rate, progress);
     let new_berried = ready.min(paid);
@@ -1084,21 +1085,29 @@ fn spawning(state: &mut TankState) {
     }
 }
 
+/// Eggs of one female. She carries as many as her body has room for, and a full-grown one the number of the profile.
+///
+/// Small, medium and large *Neocaridina davidi* carried about 22, 43 and 53 (Budi and others 2020,
+/// <https://journals.tubitak.gov.tr/veterinary/vol44/iss2/38>).
+fn clutch(animal: &AnimalState, params: &ShrimpRuntimeParams) -> u32 {
+    let store_g = animal.adult.reserve.shrimp_body_g(params);
+    let body_g = params.mature_mass_g + store_g / f64::from(animal.adult.count.max(1));
+    let eggs = f64::from(params.base_clutch_size) * (body_g / params.adult_mass_g).min(1.0);
+    // There is no clutch without an egg.
+    (eggs.round() as u32).max(params.base_clutch_size.min(1))
+}
+
 /// Wet mass of the eggs of one female.
-fn clutch_g(params: &ShrimpRuntimeParams) -> f64 {
-    f64::from(params.base_clutch_size) * params.juvenile_mass_g
+fn clutch_g(animal: &AnimalState, params: &ShrimpRuntimeParams) -> f64 {
+    f64::from(clutch(animal, params)) * params.juvenile_mass_g
 }
 
 /// Eggs that do not hatch were paid for all the same. They rot.
 fn lose_eggs(state: &mut TankState, clutches: u32) {
     let params = &state.shrimp_params;
-    let lost = fund_biomass(
-        &mut state.animal.adult.reserve,
-        clutch_g(params),
-        params,
-        clutches,
-    );
-    let lost_g = f64::from(lost) * clutch_g(params);
+    let clutch_g = clutch_g(&state.animal, params);
+    let adult = &mut state.animal.adult;
+    let lost_g = clutch_g * f64::from(fund_biomass(&mut adult.reserve, clutch_g, params, clutches));
     state.detritus.fine_detritus += OrganicMass::shrimp(lost_g, params);
 }
 
@@ -1227,7 +1236,7 @@ fn egg_development(state: &mut TankState) -> Option<HatchOutput> {
         water_chemistry: chemistry_hatch_support(state.animal.daily_water_mismatch),
     };
     let hatch_rate = hatch_success(&params, hatch_factors);
-    let effective_clutch_size = params.base_clutch_size;
+    let effective_clutch_size = clutch(&state.animal, &params);
 
     let egg_duration = params.egg_duration_days as f64;
     let mut total_successful = 0u32;
@@ -1247,7 +1256,7 @@ fn egg_development(state: &mut TankState) -> Option<HatchOutput> {
         .saturating_sub(entrants)
         .checked_div(effective_clutch_size)
         .unwrap_or(0);
-    let clutch_biomass_g = clutch_g(&params);
+    let clutch_biomass_g = clutch_g(&state.animal, &params);
     // Price all ready cohorts against the same reserve and round the debit
     // once, so a subnormal cost cannot round away between cohorts.
     let mut available_reserve = state.animal.adult.reserve;
@@ -1489,8 +1498,10 @@ pub(crate) fn remove_adults(state: &mut TankState, count: u32) -> OrganicMass {
         let before = std::mem::replace(&mut gone, carriers_among(seen, count, adults));
         gone - before
     });
+    let clutch_g = clutch_g(&state.animal, &state.shrimp_params);
     let share = state.animal.adult.take_out(count);
-    let store = take_adult_store(&mut state.animal, &state.shrimp_params, share, gone);
+    let params = &state.shrimp_params;
+    let store = take_adult_store(&mut state.animal, params, share, gone, clutch_g);
     store + state.animal.take_meal([count, 0, 0])
 }
 
@@ -1501,6 +1512,7 @@ fn take_adult_store(
     params: &ShrimpRuntimeParams,
     share: f64,
     carriers: u32,
+    clutch_g: f64,
 ) -> OrganicMass {
     if share == 0.0 && carriers == 0 {
         return OrganicMass::default();
@@ -1508,7 +1520,7 @@ fn take_adult_store(
     let carried = animal.berried_females_count + carriers;
     let adult = &mut animal.adult;
     let mut rest = adult.reserve;
-    fund_biomass(&mut rest, clutch_g(params), params, carried);
+    fund_biomass(&mut rest, clutch_g, params, carried);
     let of_eggs = f64::from(carriers) / f64::from(carried.max(1));
     let (eggs, eggs_gone) = (adult.reserve - rest).split(of_eggs);
     let (rest, rest_gone) = rest.split(share);
@@ -1562,6 +1574,7 @@ fn apply_mortality(
         stage.draw_deaths(&frailty, |frailty| dies(probability, frailty))
     };
     let animal = &mut state.animal;
+    let clutch_g = clutch_g(animal, &state.shrimp_params);
     let (adult, share) = deaths(&mut animal.adult, of_adults, probabilities.adult);
     let (sub_adult, of_store) = deaths(
         &mut animal.sub_adult,
@@ -1583,7 +1596,7 @@ fn apply_mortality(
             });
             dead.count() as u32
         });
-        store += take_adult_store(animal, &state.shrimp_params, share, carriers);
+        store += take_adult_store(animal, &state.shrimp_params, share, carriers, clutch_g);
     }
     let dead = [adult, sub_adult, juvenile];
     route_dead_shrimp_to_detritus(state, dead, store);
@@ -2524,6 +2537,8 @@ mod tests {
         let mut state = carbonate_condition_test_state();
         state.water.ammonia_total_mg_n_total = 0.0;
         state.shrimp_params.base_clutch_size = 5;
+        // Full grown.
+        state.shrimp_params.mature_mass_g = state.shrimp_params.adult_mass_g;
         state.shrimp_params.hatch_success_base = 1.0;
         let smallest = f64::from_bits(1);
         state.shrimp_params.body_nitrogen_mg_per_g_wet_mass = 250.0 * smallest;

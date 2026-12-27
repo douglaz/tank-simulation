@@ -46,6 +46,8 @@ fn shrimp_test_state(seed: SimSeed) -> TankState {
     state.hardware.light.photoperiod_hours = 8.0;
 
     state.animal.adult.count = 10;
+    // They are full grown as soon as they mature, so that their stores are only what a test puts there.
+    state.shrimp_params.mature_mass_g = state.shrimp_params.adult_mass_g - 1e-15;
     state.animal.set_population_condition_index(0.8);
     state.animal.molt_stress_index = 0.1;
     state.animal.reproductive_readiness_index = 0.5;
@@ -77,7 +79,9 @@ fn assert_close(actual: f64, expected: f64, tolerance: f64) {
 
 #[test]
 fn spawning_creates_berried_females() -> Result<(), SimError> {
-    let mut engine = Engine::from_parts(shrimp_test_state(SimSeed(7000)), vec![]);
+    let mut state = shrimp_test_state(SimSeed(7000));
+    state.shrimp_params.mature_mass_g = tank_core::MATURE_SHRIMP_BIOMASS_G;
+    let mut engine = Engine::from_parts(state, vec![]);
 
     // Run for 30 days with light feeding
     for _ in 0..30 {
@@ -122,8 +126,6 @@ fn females_lay_what_they_have_eaten_for_and_lost_eggs_rot() {
     state.animal.adult.count = 10;
     state.animal.set_population_condition_index(1.0);
     state.animal.reproductive_readiness_index = 1.0;
-    // They need nothing for their own growth.
-    state.shrimp_params.mature_mass_g = state.shrimp_params.adult_mass_g;
     let clutch_g = 25.0 * state.shrimp_params.juvenile_mass_g;
     let laid = |clutches: f64| {
         let mut state = state.clone();
@@ -150,6 +152,36 @@ fn females_lay_what_they_have_eaten_for_and_lost_eggs_rot() {
         let left = OrganicMass::shrimp(2.1 * clutch_g, &state.shrimp_params);
         assert_close(state.animal.adult.reserve.n_mg, left.n_mg, 1e-9);
     }
+}
+
+/// A female has room for eggs by her body: 25 when she is full grown, and ten on the day on which she matures.
+#[test]
+fn a_small_female_carries_fewer_eggs() {
+    let mut state = shrimp_test_state(SimSeed(7_008));
+    let params = &mut state.shrimp_params;
+    params.mature_mass_g = tank_core::MATURE_SHRIMP_BIOMASS_G;
+    params.hatch_success_base = 1.0;
+    state.animal.set_population_condition_index(1.0);
+    state.animal.berried_females_count = 1;
+    state.animal.egg_cohorts = vec![EggCohort {
+        count: 1,
+        progress_days: 99.0,
+    }];
+    // They find nothing to eat, so only the eggs move the store.
+    state.algae.set_periphyton_total(0.0);
+    state.detritus = Default::default();
+    state.process_params.shrimp_base_mortality_per_day = 0.0;
+    let young = |grown_g: f64| {
+        let mut state = state.clone();
+        state.animal.adult.reserve = OrganicMass::shrimp(10.0 * grown_g, &state.shrimp_params);
+        let before = state.animal.adult.reserve.n_mg;
+        step_daily_shrimp(&mut state);
+        let paid = f64::from(state.animal.juvenile.count) * state.shrimp_params.juvenile_mass_g;
+        let paid_mg = OrganicMass::shrimp(paid, &state.shrimp_params).n_mg;
+        assert_close(before - state.animal.adult.reserve.n_mg, paid_mg, 1e-9);
+        state.animal.juvenile.count
+    };
+    assert_eq!([0.001, 0.07, 0.2].map(young), [11, 25, 25]);
 }
 
 /// Clutches are part of the store of the adults. Whoever leaves takes eggs and store along, so that what stays pays

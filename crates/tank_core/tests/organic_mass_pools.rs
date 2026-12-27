@@ -476,6 +476,8 @@ fn breeder() -> TankState {
     s.shrimp_params.base_spawn_rate = 0.0;
     s.shrimp_params.hatch_success_base = 1.0;
     s.shrimp_params.base_clutch_size = 20;
+    // Adults are full grown as soon as they mature, so that their stores are only what a test puts there.
+    s.shrimp_params.mature_mass_g = s.shrimp_params.adult_mass_g - 1e-15;
     s.process_params.shrimp_base_mortality_per_day = 0.0;
     s.process_params.shrimp_stress_mortality_scale = 0.0;
     s.process_params.shrimp_condition_smoothing = 0.0;
@@ -577,7 +579,7 @@ fn w0_nondefault_shrimp_composition_conserves_n_and_c() -> Result<(), SimError> 
     let adults = f64::from(10 - after.animal.adult.count);
     let juveniles = f64::from(20 - after.animal.juvenile.count);
     assert!(adults > 0.0 && juveniles > 0.0);
-    let wet_g = adults * 0.05 + juveniles * JUVENILE_SHRIMP_BIOMASS_G;
+    let wet_g = adults * 0.12 + juveniles * JUVENILE_SHRIMP_BIOMASS_G;
     check_mass(
         after.detritus.fine_detritus,
         wet_g * 40.0 + adults * remaining.n_mg / 10.0,
@@ -615,7 +617,7 @@ fn limiting_element_caps_whole_clutches_and_both_promotions() {
                     tank_core::SUB_ADULT_SHRIMP_BIOMASS_G - JUVENILE_SHRIMP_BIOMASS_G,
                 )
             } else {
-                (&mut s.animal.sub_adult, 0.026)
+                (&mut s.animal.sub_adult, 0.096)
             };
             stage.count = 3;
             // One of them has all that they have in store.
@@ -697,7 +699,7 @@ fn reseeding_empty_stage_preserves_displaced_reserve() {
     s.animal.adult.reserve = OrganicMass::from_nc(1.25, 4.5);
     s.process_params.fine_detritus_dissolution_rate_per_hour = 0.0;
     let (stocked, _) = action(&s, PlayerAction::AddShrimp { count: 1 }, 4.8, 22.8, 0.24);
-    check_mass(stocked.animal.adult.reserve, 2.8, 13.3);
+    check_mass(stocked.animal.adult.reserve, 0.0, 0.0);
     check_mass(stocked.detritus.fine_detritus, 1.25, 4.5);
 }
 
