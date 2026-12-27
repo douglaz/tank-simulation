@@ -734,11 +734,15 @@ mod tests {
         let mut sated = |found| {
             animal.fed.found = found;
             let diet = animal.diet_at(&params, ADULT_KEPT);
-            [0, 1, 2].map(|i| diet.eaters[i].eaten / diet.eaters[i].full.total())
+            [0, 1, 2].map(|i| {
+                let one = &diet.eaters[i];
+                (one.eaten / one.full.total(), one.eaten / one.mass_g)
+            })
         };
         let [adults, larger, hatchlings] = sated(0.5);
-        assert!(adults > 1.4 * larger && larger > 1.4 * hatchlings);
-        assert!(sated(1.0).iter().all(|share| (share - 1.0).abs() < 1e-9));
+        assert!(adults.0 > 1.4 * larger.0 && larger.0 > 1.4 * hatchlings.0);
+        assert!((larger.1 / hatchlings.1 - 1.0).abs() < 1e-9);
+        assert!(sated(1.0).iter().all(|one| (one.0 - 1.0).abs() < 1e-9));
     }
 
     #[test]
