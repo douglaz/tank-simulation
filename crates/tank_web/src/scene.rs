@@ -28,6 +28,14 @@ use crate::{
 pub const MAX_DRAWN_SHRIMP: u32 = 60;
 /// Most dead shrimp drawn at once.
 pub const MAX_DRAWN_DEAD: u32 = 6;
+/// Most empty shells drawn at once, those that are easiest to see.
+pub const MAX_DRAWN_SHELLS: usize = 12;
+/// Length from which a shrimp's shell is drawn, as a share of a grown one's: 7 to 11 mm in a cherry shrimp. Shells of
+/// smaller ones are a few pixels of clear film. A choice for the drawing.
+const SHOWN_SHELL: f32 = 0.35;
+/// Said once in a tank.
+pub(crate) const SHELL_SAID: &str =
+    "The clear, hollow one is an empty shell, not a dead shrimp. It may stay in.";
 /// Simulated hours a dead shrimp stays visible while it fades.
 pub const DEATH_CUE_HOURS: u64 = 48;
 /// Simulated hours sinking food or a fresh-water swirl stays visible after care.
@@ -157,6 +165,19 @@ pub struct Dead {
     pub opacity: f32,
 }
 
+/// An empty shell that a shrimp shed.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct Shell {
+    /// Tells it from the others in this tank for as long as it lies there.
+    pub key: String,
+    /// The stage that shed it, as `www/tank/herd.js` calls it.
+    pub stage: &'static str,
+    /// As in [`Scene::lengths`].
+    pub length: f32,
+    /// The share of it that nobody ate and that has not fallen apart.
+    pub left: f32,
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct Scene {
     /// Tells the page's own generator where to place things in this tank.
@@ -199,6 +220,7 @@ pub struct Scene {
     /// Body lengths of the adults, sub-adults and juveniles drawn, as shares of a grown one's, the longest first.
     pub lengths: [Vec<f32>; 3],
     pub dead: Vec<Dead>,
+    pub shells: Vec<Shell>,
     /// Deaths within the last [`DEATH_CUE_HOURS`], drawn or not.
     pub recent_deaths: u32,
     /// Hunger took some of them.
@@ -343,6 +365,7 @@ impl Scene {
                 lengths(stage, [from_g, params.adult_mass_g], counts, drawn)
             }),
             dead: dead(deaths, hour),
+            shells: shells(state),
             recent_deaths: recent(deaths, hour)
                 .fold(0, |total, deaths| total.saturating_add(deaths.count)),
             starved: recent(deaths, hour).any(|deaths| deaths.starved),
@@ -650,6 +673,29 @@ fn dead(deaths: &[Deaths], hour: u64) -> Vec<Dead> {
     dead
 }
 
+/// The shells that are drawn, the easiest to see first.
+fn shells(state: &TankState) -> Vec<Shell> {
+    let stages = ["adult", "subAdult", "juvenile"];
+    let mut shells: Vec<_> = (stages.into_iter().zip(state.animal.shells()))
+        .flat_map(|(stage, lots)| lots.iter().map(move |lot| (stage, lot)))
+        .flat_map(|(stage, lot)| {
+            let grown = lot.body_g / state.shrimp_params.adult_mass_g;
+            let night = i64::from(state.environment.day) - i64::from(lot.days);
+            let shell = move |n| Shell {
+                key: format!("{stage} {night} {n}"),
+                stage,
+                length: unit(grown.cbrt()),
+                left: unit(lot.left),
+            };
+            (0..lot.count.min(MAX_DRAWN_SHELLS as u32)).map(shell)
+        })
+        .filter(|shell| shell.length >= SHOWN_SHELL)
+        .collect();
+    shells.sort_by(|a, b| (b.length * b.left).total_cmp(&(a.length * a.left)));
+    shells.truncate(MAX_DRAWN_SHELLS);
+    shells
+}
+
 fn fade(elapsed: u64, span: u64) -> f32 {
     1.0 - elapsed as f32 / span as f32
 }
@@ -839,6 +885,11 @@ pub fn describe(scene: &Scene, view: &TankSnapshot) -> String {
     }
     if scene.recent_deaths > 0 {
         parts.push(scene.deaths_said());
+    }
+    match scene.shells.len() {
+        0 => {}
+        1 => parts.push("An empty shell lies on the bottom.".into()),
+        count => parts.push(format!("{count} empty shells lie on the bottom.")),
     }
     if scene.fed > 0.0 {
         parts.push("Food sinking.".into());
@@ -1326,6 +1377,61 @@ mod tests {
         let scene = Scene::from_state(tank.state(), &view, 0, tank.equipment(), &deaths, 7, 0.0);
         assert_eq!(scene.recent_deaths, 11, "the count is not capped");
         assert!(scene.starved, "hunger took some of the first two");
+    }
+
+    #[test]
+    fn shells_are_drawn_until_nothing_is_left_of_them() {
+        let tank = tank();
+        let mut state = tank.state().clone();
+        let died = [Deaths {
+            hour: 0,
+            count: 3,
+            starved: false,
+        }];
+        let view = tank.snapshot();
+        let scene = Scene::from_state(&state, view, 0, tank.equipment(), &died, 7, 0.0);
+        assert_eq!(
+            (scene.dead.len(), scene.shells.len()),
+            (3, 0),
+            "only dead shrimp"
+        );
+
+        let adult_g = state.shrimp_params.adult_mass_g;
+        let lot = |count, days, share: f64, left| tank_core::Shells {
+            count,
+            days,
+            body_g: share.powi(3) * adult_g,
+            shed: tank_core::OrganicMass::default(),
+            left,
+        };
+        state.environment.day = 9;
+        state.animal.adult.shells = vec![lot(1, 4, 1.0, 0.5), lot(2, 0, 0.9, 1.0)];
+        state.animal.juvenile.shells = vec![lot(5, 0, 0.5, 1.0), lot(7, 0, 0.3, 1.0)];
+        let shells = shells(&state);
+        let told: Vec<_> = shells.iter().map(|shell| shell.key.as_str()).collect();
+        assert_eq!(told[..3], ["adult 9 0", "adult 9 1", "adult 5 0"]);
+        assert_eq!(shells.len(), 8, "those of the smallest are not drawn");
+        assert!(shells[3..].iter().all(|shell| shell.stage == "juvenile"));
+        assert!((shells[0].length - 0.9).abs() < 1e-6 && shells[2].left == 0.5);
+
+        // A day later each still goes by the same name.
+        state.environment.day += 1;
+        for shells in [
+            &mut state.animal.adult.shells,
+            &mut state.animal.juvenile.shells,
+        ] {
+            shells.iter_mut().for_each(|lot| lot.days += 1);
+        }
+        assert!(super::shells(&state)
+            .iter()
+            .all(|shell| told.contains(&shell.key.as_str())));
+
+        state.animal.juvenile.shells = vec![lot(400, 0, 0.5, 1.0)];
+        let many = super::shells(&state);
+        assert_eq!(many.len(), MAX_DRAWN_SHELLS);
+        assert_eq!(many[0].stage, "adult", "the longest are seen best");
+        let words = describe(&scene_of(&state), &TankSnapshot::from_state(&state));
+        assert!(words.contains("12 empty shells"), "{words}");
     }
 
     #[test]

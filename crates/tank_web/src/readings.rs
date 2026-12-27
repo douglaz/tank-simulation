@@ -277,6 +277,13 @@ const SHRIMP: &[Row] = &[
         |s| Some(s.shrimp_molt_stress_index),
         "High values make molts fail.",
     ),
+    row(
+        "Molts last night",
+        0,
+        "",
+        |s| Some(s.shrimp_molted_last_night.into()),
+        "Shrimp that shed their shell. The empty shell is clear and can stay in the tank.",
+    ),
 ];
 
 const PLANTS: &[Row] = &[

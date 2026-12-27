@@ -15,7 +15,7 @@ use crate::{
     model::Tank,
     quick::{preferred_source, Equipment, Flow, QuickAction, QuickResult, HOUR_S},
     readings,
-    scene::{describe, expected, Scene},
+    scene::{describe, expected, Scene, SHELL_SAID},
     setup::{plain, Setup},
 };
 
@@ -1012,6 +1012,7 @@ impl App {
                         "name": name,
                         "title": title,
                         "detail": detail,
+                        "shell": (!scene.shells.is_empty()).then_some(SHELL_SAID),
                         "vitals": readings::vitals(tank, scene),
                         "stopped": stopped,
                         "shrimp": readings::species(tank),

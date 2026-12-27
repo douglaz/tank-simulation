@@ -198,12 +198,15 @@ const heightUv = (top, bot, y) => {
   return p * V_BODY * 0.995;
 };
 
-export function shrimpGeo(sp, kind, low = false) {
+// With `empty` it is the shell that the shrimp leaves behind: no organs and no flesh, and `aFront` is 1 on the part before the
+// split, the carapace with all that hangs from it.
+export function shrimpGeo(sp, kind, low = false, empty = false) {
   const S = outline(sp, kind),
     { eye: eyeR = 0.0185, limb: stout = 1 } = S,
     parts = [],
     X = (d) => 0.5 - d,
     nv = low ? 12 : 20;
+  let front = 1;
   // `aThin` is 0 for solid parts, the radius for an eye, and 1 + the share of the tail curl for flat parts.
   const add = (g, part, thin = 0) => {
     const P = g.attributes.position,
@@ -216,6 +219,7 @@ export function shrimpGeo(sp, kind, low = false) {
     }
     g.setAttribute('aPart', new THREE.BufferAttribute(a, 4));
     g.setAttribute('aThin', new THREE.BufferAttribute(t, 1));
+    if (empty) g.setAttribute('aFront', new THREE.BufferAttribute(new Float32Array(n).fill(front), 1));
     parts.push(g);
   };
   const bend = (x) => clamp((X(0.42) - x) / 0.5, 0, 1.2);
@@ -291,6 +295,8 @@ export function shrimpGeo(sp, kind, low = false) {
     (x) => [0, 0, bend(x), 0],
   );
 
+  if (empty) for (const g of parts.splice(0)) g.dispose();
+
   // Carapace, with a free lower edge and a slanted hind margin.
   const C0 = S.car[0][0],
     C1 = S.car[S.car.length - 1][0];
@@ -335,6 +341,7 @@ export function shrimpGeo(sp, kind, low = false) {
       );
   }
 
+  front = 0;
   // Five overlapping plates; the second one is the widest and overlaps both neighbours.
   const plate = (i) => {
     const [d0, d1, t0, t1, w0, w1, bot] = S.abd[i],
@@ -400,7 +407,9 @@ export function shrimpGeo(sp, kind, low = false) {
     const [, bot, w] = curveAt(S.car, d);
     return [bot + 0.004 + 0.004 * sin(t * 5 * TAU), w * 0.6];
   };
+  front = 1;
   under(C0 + 0.03, C1 + 0.02, breast, U.car, [0, 0, 0, 0]);
+  front = 0;
   S.abd.forEach(([d0, d1, , , w0, w1, bot], i) =>
     under(d0, d1 + 0.004, (d, t) => [mix(line(d), bot, 0.7) - 0.006 * sin(PI * t), mix(w0, w1, t) * 0.86], U.seg(i), (x) => [0, 0, bend(x), 0]),
   );
@@ -525,6 +534,7 @@ export function shrimpGeo(sp, kind, low = false) {
       limb(p, r, 6, (px, py) => [k, ph, clamp((y - py) / y), s], ROW.leg, ...HALF[half]);
     };
   for (const s of [-1, 1]) {
+    front = 1;
     // Eyes on short stalks beside the rostrum.
     const ez = S.car[0][3] + 0.012,
       ed = S.orbit - 0.004,
@@ -731,6 +741,7 @@ export function shrimpGeo(sp, kind, low = false) {
       1,
       s,
     );
+    front = 0;
     for (let i = 0; i < 5; i++) {
       const a = S.abd[i],
         d = mix(a[0], a[1], 0.5) + 0.004,
@@ -990,6 +1001,8 @@ const MOVE = `{ float k = aPart.x, t = uTime, w = aAnim.y, sw = aAnim.z, ph = aA
   else if (k > 6.5 && aLook.y < .5) transformed = vec3(.2, .27, 0.);
   float c = k < .5 ? aPart.z : k > 3.5 && k < 5.5 ? aThin - 1. : 0.;
   if (c > 0.) bend(transformed, c, aAnim.w); }`;
+// From 0 close up to 1 where the whole tank is in view: how many body lengths away it is.
+const FAR = 'smoothstep(12., 30., distance(cameraPosition, instanceMatrix[3].xyz) / length(instanceMatrix[0].xyz))';
 export function shrimpMaterial(skins) {
   const m = aquatic(
     new THREE.MeshPhysicalMaterial({
@@ -1009,8 +1022,7 @@ export function shrimpMaterial(skins) {
         `attribute vec4 aPart, aAnim, aGait, aLook; attribute vec3 aFade; attribute float aThin; varying vec2 vSkin, vFade; varying vec4 vLook; varying float vThin, vEye, vFar; varying vec3 vObj; ${BEND}`,
       extraVert: `vSkin = uv; vLook = aLook; vFade = aFade.xy; vThin = aThin; vEye = aPart.x > 5.5 && aPart.x < 6.5 ? 1. : 0.;
 vObj = position - aPart.yzw * vEye;
-// From 0 close up to 1 where the whole tank is in view: how many body lengths away the shrimp is.
-vFar = smoothstep(12., 30., distance(cameraPosition, instanceMatrix[3].xyz) / length(instanceMatrix[0].xyz)); ${MOVE}`,
+vFar = ${FAR}; ${MOVE}`,
     },
   );
   const f = m.onBeforeCompile;
@@ -1061,6 +1073,51 @@ vec4 sk = texture(uSkin, vec3(su, vLook.x), -1.5 * vFar); sk.rgb *= sk.rgb; sk.r
       );
   };
   m.customProgramCacheKey = () => 'shrimp';
+  return m;
+}
+
+// The empty shell: clear, brightest along its edges and where the lamp glances off it. aShell: how far the split behind the
+// carapace gapes, in radians, the opacity, and how far the limbs have fallen together, 0 to 1.
+export function shellMaterial() {
+  const m = aquatic(
+    new THREE.MeshPhysicalMaterial({
+      transparent: true,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+      forceSinglePass: true,
+      roughness: 0.24,
+      envMapIntensity: 1.3,
+      clearcoat: 1,
+      clearcoatRoughness: 0.12,
+    }),
+    {
+      trans: 0.15,
+      caustic: 0.6,
+      vertPars: `attribute vec4 aPart; attribute vec3 aShell; attribute float aThin, aFront; varying float vShell, vFar; ${BEND}`,
+      extraVert: `{ float k = aPart.x, limp = aShell.z * aPart.z; vShell = aShell.y; vFar = ${FAR};
+  if (k > .5 && k < 1.5 || k > 2.5 && k < 3.5) { transformed.x -= .06 * limp; transformed.y += .05 * limp; transformed.z *= 1. - .55 * limp; }
+  else if (k > 1.5 && k < 2.5) { transformed.y -= .10 * limp; transformed.z *= 1. - .8 * limp; }
+  float c = k < .5 ? aPart.z : k > 3.5 && k < 5.5 ? aThin - 1. : 0.;
+  if (c > 0.) bend(transformed, c, .1 + .3 * aShell.z);
+  // The carapace hangs on by the breast, so the gap is widest along the back.
+  vec2 q = transformed.xy - vec2(.17, .16); float a = aFront * aShell.x;
+  transformed.xy += mat2(cos(a), -sin(a), sin(a), cos(a)) * q - q; }`,
+    },
+  );
+  const f = m.onBeforeCompile;
+  m.onBeforeCompile = (s) => {
+    f(s);
+    s.fragmentShader = s.fragmentShader
+      .replace('varying float vTip;', 'varying float vTip, vShell, vFar;')
+      .replace(
+        '#include <opaque_fragment>',
+        `float edge = pow(1. - abs(dot(normalize(vViewPosition), normal)), 2.);
+        float shine = dot(reflectedLight.directSpecular + reflectedLight.indirectSpecular, vec3(.4));
+        diffuseColor.a = clamp(mix(mix(.05, .12, vFar), mix(.5, .3, vFar), edge) + shine * mix(1., .45, vFar), 0., .8) * vShell;
+        #include <opaque_fragment>`,
+      );
+  };
+  m.customProgramCacheKey = () => 'shell';
   return m;
 }
 export function eggMaterial() {

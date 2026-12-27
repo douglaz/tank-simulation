@@ -66,6 +66,8 @@ pub struct TankSnapshot {
     pub shrimp_condition_index: f64,
     pub shrimp_molt_stress_index: f64,
     pub shrimp_osmotic_stress_index: f64,
+    /// Shrimp that shed their shell last midnight.
+    pub shrimp_molted_last_night: u32,
     pub shrimp_reproductive_readiness: f64,
     /// Dominant factor currently suppressing reproduction, or "none".
     pub repro_dominant_suppression: String,
@@ -145,6 +147,8 @@ struct TankSnapshotRepr {
     shrimp_molt_stress_index: f64,
     #[serde(default)]
     shrimp_osmotic_stress_index: f64,
+    #[serde(default)]
+    shrimp_molted_last_night: u32,
     shrimp_reproductive_readiness: f64,
     #[serde(default)]
     repro_dominant_suppression: Option<String>,
@@ -221,6 +225,7 @@ impl From<TankSnapshotRepr> for TankSnapshot {
             shrimp_condition_index: value.shrimp_condition_index,
             shrimp_molt_stress_index: value.shrimp_molt_stress_index,
             shrimp_osmotic_stress_index: value.shrimp_osmotic_stress_index,
+            shrimp_molted_last_night: value.shrimp_molted_last_night,
             shrimp_reproductive_readiness: value.shrimp_reproductive_readiness,
             repro_dominant_suppression: value
                 .repro_dominant_suppression
@@ -360,6 +365,11 @@ impl TankSnapshot {
             shrimp_condition_index: state.animal.population_condition_index(),
             shrimp_molt_stress_index: state.animal.molt_stress_index,
             shrimp_osmotic_stress_index: state.animal.osmotic_stress_index,
+            shrimp_molted_last_night: state
+                .animal
+                .shed_last_night()
+                .into_iter()
+                .fold(0, u32::saturating_add),
             shrimp_reproductive_readiness: state.animal.reproductive_readiness_index,
             repro_dominant_suppression: dominant_repro_suppression_label(state).to_string(),
             microfauna_population_index: state.microfauna.population_index,

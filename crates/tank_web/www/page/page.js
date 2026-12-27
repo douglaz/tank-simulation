@@ -13,6 +13,8 @@ const $ = (id) => document.getElementById(id);
 const TEXT_MS = 120;
 const NOTICE_MS = 4500;
 const MESSAGE_MS = 6000;
+// About three times what the words on an empty shell take to read.
+const TOLD_MS = 30000;
 // Hours pass too fast to follow day and night from this speed on.
 const [HOUR, DAY] = [3600, 86400];
 // Up to this width the sheet covers the controls or rises from the bottom.
@@ -476,6 +478,17 @@ export function start(Bridge, seed, quality, drawing, report) {
     mark($('day'), { role: 'img', 'aria-label': `${light}, now ${time}` });
   }
 
+  // The line on the first empty shell in a tank stays long enough to read, and does not come back.
+  let news = {};
+  function toldNow() {
+    const now = performance.now();
+    if (news.in !== session) {
+      news = { in: session, until: now + TOLD_MS };
+      setTimeout(refresh, TOLD_MS + 50);
+    }
+    return now < news.until;
+  }
+
   function drawControls() {
     const { sides, scene, playing, stepping, stage, speed } = view;
     const paired = stage === 'compare';
@@ -483,7 +496,7 @@ export function start(Bridge, seed, quality, drawing, report) {
     drawClock();
     const [title, detail] = now.stopped ? [`Stopped at ${now.hour}.`, now.stopped] : [now.title, now.detail];
     write($('say').firstElementChild, title);
-    write($('say').lastElementChild, detail);
+    write($('say').lastElementChild, now.shell && !now.stopped && toldNow() ? `${detail} ${now.shell}`.trim() : detail);
     announce('state', title);
     const { hidden } = scene.shrimp;
     write($('more'), `+${hidden} more shrimp, not drawn`);
@@ -684,10 +697,10 @@ export function start(Bridge, seed, quality, drawing, report) {
     const steady = playing && !stopped && speed >= DAY;
     // Hours that pass in a step, or faster than a day a second, leave no time to watch food sink.
     const sinking = playing && !steady;
-    const now = JSON.stringify([key, alive, steady, sinking, reduced, look.line.id, look.stone, scene]);
+    const now = JSON.stringify([key, alive, steady, sinking && speed, reduced, look.line.id, look.stone, scene]);
     if (now === drawnKey) return;
     drawnKey = now;
-    tank.show(scene, { key, alive, steady, sinking, reduced, look, dawn });
+    tank.show(scene, { key, alive, steady, sinking, reduced, look, dawn, speed: sinking ? speed : 0 });
     dawn = false;
     drawFollowed();
   }

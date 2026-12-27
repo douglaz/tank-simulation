@@ -151,6 +151,7 @@ Save admission and hourly engine boundaries also reject water totals whose
 carbonate equilibrium would put bicarbonate above the storage ceiling.
 `GET /snapshot` also surfaces `shrimp_osmotic_stress_index` (`0–1`) alongside
 `shrimp_molt_stress_index` and `shrimp_condition_index`.
+`shrimp_molted_last_night` counts the shrimp that shed their shell last midnight.
 
 Readers require a supported schema version. Current readers preserve positive
 decomposer stock at trace scale and use a glass pool if no habitat clears
