@@ -34,21 +34,21 @@ is not part of this change.
 
 ## Against 60 steps an hour
 
-The reference runs the same equations in 60 steps in each hour of light, with gas exchange, breathing and nutrients read anew in each. A year of
-care, means of 4 seeds, carbon taken in g:
+The reference runs the same equations in 60 steps in each hour of light, with gas exchange, breathing and nutrients read anew in each. The gas goes at the
+rate of the engine, 0.29 to 0.60 of a lack of CO₂ per hour in these tanks. A year of care, means of 4 seeds, carbon taken in g:
 
 | Tank | Plants before | Plants now | Plants, 60 steps | Algae before | Algae now | Algae, 60 steps |
 |---|---:|---:|---:|---:|---:|---:|
 | Medium Planted | 18.47 | 22.56 | 22.52 | 3.10 | 4.86 | 4.88 |
 | Bee Tank | 5.20 | 6.25 | 6.22 | 1.25 | 1.53 | 1.53 |
 | Sulawesi Tank | 1.79 | 2.12 | 2.09 | 5.49 | 5.44 | 5.47 |
-| Nano Cycle | 2.90 | 2.92 | 2.97 | 2.03 | 2.52 | 2.53 |
-| Warm Room | 8.16 | 9.96 | 9.93 | 2.76 | 3.65 | 3.70 |
+| Nano Cycle | 2.89 | 2.92 | 2.97 | 2.03 | 2.52 | 2.53 |
+| Warm Room | 8.16 | 9.96 | 9.93 | 2.76 | 3.65 | 3.69 |
 
 The largest gap is 1.4%, for the plants of the Nano Cycle.
 
-In a single hour of strong light and scarce CO₂, stems, rosettes, attached and drifting algae each get within 2% of their part in 60 steps,
-in whatever order they are named. A test holds that.
+In a single hour of strong light and scarce CO₂, stems, rosettes, attached and drifting algae each get within 2% of their part in 60 steps.
+It makes no difference whether plants or algae are named first, nor stems or rosettes. A test holds both.
 
 [`fine-steps.py`](experiments/fine-steps.py) builds the reference from the engine as it was before the hour was solved.
 

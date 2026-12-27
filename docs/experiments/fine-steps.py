@@ -68,7 +68,7 @@ edit("systems/chemistry.rs",
      ("    let respiration_dic_mg = state", "    let respiration_dic_mg = hour_share * state"),
      ("    let photosynthesis_dic_mg = if light_fraction > 0.0 {\n        state",
       "    let photosynthesis_dic_mg = if light_fraction > 0.0 {\n        hour_share * state"),
-     ("k_la_co2.min(1.0) *", "hour_share * k_la_co2.min(1.0) *"))
+     ("k_la_co2.min(1.0) *", "(hour_share * k_la_co2).min(1.0) *"))
 
 # The engine repeats growth and chemistry. Turnover of the day comes with the last step.
 text = open(CORE + "engine.rs").read()
