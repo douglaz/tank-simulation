@@ -73,13 +73,11 @@ impl Flow {
         }
     }
 
-    fn nearest(turnovers_per_hour: f64) -> Self {
-        let ratio = turnovers_per_hour / FILTER_FLOW_TURNOVERS_PER_HOUR;
-        match ratio {
-            ..0.45 => Self::Gentle,
-            ..1.22 => Self::Normal,
-            _ => Self::Strong,
-        }
+    /// The one that moves so much, if any does. A file, a rule or the form may set another flow.
+    fn of(turnovers_per_hour: f64) -> Option<Self> {
+        let same =
+            |flow: &Self| (turnovers_per_hour / flow.turnovers_per_hour() - 1.0).abs() < 0.01;
+        Self::ALL.into_iter().find(same)
     }
 
     pub fn name(self) -> &'static str {
@@ -113,7 +111,7 @@ impl Equipment {
             light: Level::new(hardware.light.intensity_index, DEFAULT_LIGHT),
             air: Level::new(0.0, DEFAULT_AIR),
             turnovers_per_hour: (hardware.filter.enabled)
-                .then(|| hardware.filter.flow_lph / state.geometry.gross_water_volume_l().max(1.0)),
+                .then(|| hardware.filter.flow_lph / state.geometry.gross_water_volume_l()),
         };
         equipment.set_air(hardware.aeration.enabled, hardware.aeration.intensity);
         equipment
@@ -193,7 +191,7 @@ impl Equipment {
     }
 
     pub fn flow(&self) -> Option<Flow> {
-        self.turnovers_per_hour.map(Flow::nearest)
+        self.turnovers_per_hour.and_then(Flow::of)
     }
 
     /// Short text such as "Light: night (8h/d) · Air: off" for the `planned`
@@ -310,9 +308,8 @@ impl QuickAction {
                 Some(Self::Light)
             }
             PlayerAction::ChangeAeration { .. } => Some(Self::Air),
-            PlayerAction::ChangeFilterFlow { turnovers_per_hour } => {
-                Some(Self::Flow(Flow::nearest(*turnovers_per_hour)))
-            }
+            // Whichever it is, since each replaces the others.
+            PlayerAction::ChangeFilterFlow { .. } => Some(Self::Flow(Flow::Normal)),
             _ => None,
         }
     }

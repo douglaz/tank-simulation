@@ -1034,6 +1034,7 @@ impl App {
                 "waits": !stopped && tank.waits(quick),
             })),
             "lit": shown.lit_hours(),
+            "turnovers": shown.turnovers_per_hour(),
             "switch": switches,
             "equipment": tank.equipment().status(&shown, self.clock(side)),
             "notice": notice

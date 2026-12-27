@@ -159,7 +159,8 @@ off, but not the photoperiod of a light that is off.
 The **Care** tab has every action with its full range. Feeding, water, shrimp,
 light, air, filter flow and clean glass show at once from there too; trimming, cleaning the filter and temperatures
 show with the readings. **Filter flow** has a button each for gentle, normal and strong. A tap queues it for the next hour, the same one
-again takes it back, and another takes its place. The selected source water
+again takes it back, and another takes its place. A flow that is none of the three, from a file, a rule or the form, is told in
+tank volumes an hour. The selected source water
 starts as the one picked at setup. A loaded save starts with `moderate`, or the
 first source in its catalog when it has no `moderate`.
 
@@ -259,7 +260,7 @@ of its neighbours' biofilm after a week and nearly as much as they do after six 
 of theirs after three months, as much as theirs after six.
 
 The film is the engine's too: microbes that live on the organics which reach a calm surface, and are torn off where
-the water moves ([how, and its sources](REALISM_M30.md)). The starting tanks run a filter that keeps it away. **Filter
+the water moves ([how, and its sources](REALISM_M30.md)). The starting tanks run a filter that keeps it away, but for a faint one in the Nano cycle. **Filter
 flow** in the Care panel turns it down or up with one tap: gentle moves 2 tank volumes an hour, normal 10, as every
 tank starts, and strong 15. In a Medium planted tank a year old a gentle flow brings a film within two weeks. Normal
 flow or the air pump ends it within a day or two. The view shows it from below and from above as patches that

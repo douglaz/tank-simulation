@@ -169,7 +169,9 @@ export function carePanel({ catalog, act, tap, side }) {
     const taps = flowsOf(view);
     reveal(flow, taps[0].available);
     taps.forEach(({ on }, index) => pressed(flows[index], on));
-    write(calm, taps.some(({ waits }) => waits) ? 'From the next hour. Tap it again to undo.' : CALM);
+    // A file, a rule or the form may set a flow that no button has.
+    const other = taps.some(({ on }) => on) ? '' : `Now ${Number((view.turnovers ?? 0).toFixed(1))} tank volumes an hour. `;
+    write(calm, taps.some(({ waits }) => waits) ? 'From the next hour. Tap it again to undo.' : other + CALM);
     if (document.activeElement !== rename) rename.value = view.sides[view.side].name;
     draw();
     fill(

@@ -369,6 +369,16 @@ fn a_flow_of_the_filter_waits_once_and_can_be_taken_back() {
     tank.step_hour().unwrap();
     assert!((lph(&tank) / usual - 1.0).abs() < 1e-9);
 
+    // A flow between them is none of them, and stays until one is tapped.
+    queue(&mut tank, &[flow(4.0)]);
+    let mut tank = reload_and_step(&tank);
+    assert_eq!(shown(&tank), None);
+    tap(&mut tank, gentle);
+    assert_eq!(shown(&tank), Some(Flow::Gentle));
+    untap(&mut tank, gentle);
+    tank.step_hour().unwrap();
+    assert!((lph(&tank) / usual - 0.4).abs() < 1e-9);
+
     // Without a filter there is nothing to turn.
     let mut options = startup_defaults_for_scenario("medium_planted").unwrap();
     options.filter_enabled = Some(false);
