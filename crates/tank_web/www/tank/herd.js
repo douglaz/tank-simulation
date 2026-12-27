@@ -7,18 +7,17 @@ import { Pasture } from './pasture.js';
 import { clutchGeo, eggMaterial, shrimpGeo, shrimpMaterial } from './shrimp.js';
 import { SPECIES, VARIETIES } from './species.js';
 import { Swap } from './swap.js';
-const { sin, cos, abs, min, max, hypot } = Math;
+const { sin, cos, abs, min, max, hypot, floor } = Math;
 
 const MOST = 72; // 60 living, 6 dead and a few on their way out
-// How young each stage looks. Adults are as long as their species says. The young have a share of a grown male's
-// length, by the body of their brood, and females grow on from there.
+// How young each stage looks. All have a share of the length of a grown one, by the body of their brood. The young are
+// measured by a male, and females grow on from there.
 const STAGES = {
   female: { young: 0 },
   male: { young: 0 },
   subAdult: { young: 0.35 },
   juvenile: { young: 0.85 },
 };
-const YOUNG = ['subAdult', 'juvenile'];
 const UNSEEN = [0.6557, 0.918]; // a dead one that nobody saw alive, as shares of a grown female
 // Growth that is no reason to draw another animal: who is this much longer than its brood stays as it is.
 const SAME = 1.05;
@@ -154,7 +153,7 @@ export class Herd {
     const kept = { female: [], male: [], subAdult: [], juvenile: [] };
     for (const s of this.all) kept[s.stage].push(s);
     // The longest grow up first.
-    for (const stage of YOUNG) kept[stage].sort((a, b) => b.share - a.share);
+    for (const stage in kept) kept[stage].sort((a, b) => b.share - a.share);
     // Young grow into the next stage before anyone leaves or arrives.
     for (const [from, to] of [
       ['subAdult', 'female'],
@@ -170,11 +169,11 @@ export class Herd {
         this.become(s, to);
         kept[to].push(s);
       }
-    YOUNG.forEach((stage, i) => (kept[stage] = this.raise(stage, kept[stage], scene.young[i], still)));
-    for (const stage of ['female', 'male']) {
-      for (const s of kept[stage].splice(wanted[stage])) this.graves.push(s);
-      while (kept[stage].length < wanted[stage]) kept[stage].push(this.arrive(stage, still));
-    }
+    const [grown, subAdult, juvenile] = scene.lengths;
+    // Both sexes have the same mix of lengths.
+    const isFemale = (_, i) => floor(((i + 1) * females) / adults) > floor((i * females) / adults);
+    const lengths = { female: grown.filter(isFemale), male: grown.filter((s, i) => !isFemale(s, i)), subAdult, juvenile };
+    for (const stage in kept) kept[stage] = this.raise(stage, kept[stage], lengths[stage], still);
     this.all = Object.values(kept).flat();
     this.graves = this.graves.slice(-6);
     kept.female.forEach((s, i) => (s.berried = i < berried));
@@ -191,10 +190,12 @@ export class Herd {
     if (still) this.regrown();
   }
 
-  // Give each length to the longest animal that has not outgrown it, so that everyone grows and nobody shrinks.
+  // Give each length to the longest animal that has not outgrown it, so that everyone grows and nobody shrinks. Adults
+  // that lay in lean days weigh less, and stay as long as they were.
   raise(stage, animals, lengths, still) {
     const raised = lengths.map((share) => {
-      const at = animals.findIndex((s) => s.share <= share * SAME);
+      let at = animals.findIndex((s) => s.share <= share * SAME);
+      if (at < 0 && !STAGES[stage].young) at = animals.length - 1;
       if (at < 0) return this.arrive(stage, still, share);
       const [s] = animals.splice(at, 1);
       s.share = max(s.share, share);
@@ -214,7 +215,7 @@ export class Herd {
 
   grow(s) {
     const sex = s.stage === 'female' ? 'female' : 'male';
-    s.fullSize = mix(...sizes(this.variety.sp, sex), s.luck) * (s.young ? s.share : 1);
+    s.fullSize = mix(...sizes(this.variety.sp, sex), s.luck) * s.share;
   }
 
   arrive(stage, still, share = 1) {

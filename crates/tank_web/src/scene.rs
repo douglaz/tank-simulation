@@ -197,8 +197,8 @@ pub struct Scene {
     /// Aeration intensity 0 to 1, or `None` when aeration is off.
     pub aeration: Option<f32>,
     pub shrimp: Shrimp,
-    /// Body lengths of the sub-adults and juveniles drawn, as shares of a grown one's, the longest first.
-    pub young: [Vec<f32>; 2],
+    /// Body lengths of the adults, sub-adults and juveniles drawn, as shares of a grown one's, the longest first.
+    pub lengths: [Vec<f32>; 3],
     pub dead: Vec<Dead>,
     /// Deaths within the last [`DEATH_CUE_HOURS`], drawn or not.
     pub recent_deaths: u32,
@@ -318,7 +318,8 @@ impl Scene {
             filter,
             aeration: equipment.air_on().then(|| unit(equipment.air_intensity())),
             shrimp,
-            young: [
+            lengths: [
+                (&state.animal.adult, params.mature_mass_g, shrimp.adults),
                 (
                     &state.animal.sub_adult,
                     params.sub_adult_mass_g,
@@ -930,7 +931,7 @@ mod tests {
     }
 
     #[test]
-    fn the_young_are_as_long_as_their_broods_have_grown() {
+    fn shrimp_are_as_long_as_their_broods_have_grown() {
         let brood = |count, stored_g| AgeGroup {
             count,
             days: 0.0,
@@ -951,6 +952,8 @@ mod tests {
         };
         near(drawn(&stage, 4), &[0.794, 0.119, 0.119, 0.119]);
         assert!(drawn(&stage, 40)[..10].iter().all(|length| *length > 0.7));
+        // Store beyond the full body makes nobody longer.
+        near(lengths(&stage, 0.1, 0.12, 4), &[1.0, 0.941, 0.941, 0.941]);
         // Those in no brood have just begun the stage.
         stage.ages.clear();
         near(drawn(&stage, 2), &[0.119, 0.119]);
