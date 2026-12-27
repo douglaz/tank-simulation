@@ -204,8 +204,8 @@ fn test_co2_equilibrium_concentration() {
     let co2_eq_mg_co2 = co2_eq_mg_c * (44.0 / 12.0);
 
     assert!(
-        (0.5..=0.7).contains(&co2_eq_mg_co2),
-        "CO2 equilibrium at 25°C should be 0.5-0.7 mg/L CO2, got {co2_eq_mg_co2:.3}"
+        (0.9..=1.1).contains(&co2_eq_mg_co2),
+        "CO2 at 25°C under the air of a room should be 0.9-1.1 mg/L, got {co2_eq_mg_co2:.3}"
     );
 }
 

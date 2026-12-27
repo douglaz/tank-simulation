@@ -10,13 +10,14 @@ use tracing::debug;
 // developer-facing provenance lives in the doc comments below and in
 // `docs/PROVENANCE_STATUS.md` until a code-constant metadata registry exists.
 
-/// Atmospheric CO2 concentration in ppm.
+/// CO2 in the air of a lived-in room, ppm.
 ///
-/// Source: rounded NOAA background-atmosphere anchor from the late-2010s /
-/// ~2020 global mean envelope.
-/// Confidence: expert. Held fixed for the current model scope rather than
-/// updated as a live climate input.
-const ATMOSPHERIC_CO2_PPM: f64 = 410.0;
+/// People breathe out more than leaks let go, so a home holds more than the 420 ppm outside. The value is
+/// the middle of 564 ppm, the median of new homes in California (Offermann 2009), and 783 ppm, the median
+/// of bedrooms in the second French survey of homes. See `docs/REALISM_M28.md`.
+///
+/// Confidence: literature for the range, expert for one value that holds day and night.
+const ROOM_CO2_PPM: f64 = 675.0;
 
 /// Henry's law constant for CO2 at 25°C in mol/(L·atm).
 ///
@@ -47,15 +48,15 @@ const KH_REFERENCE_T_K: f64 = 298.15;
 const KLA_CO2_TO_O2_RATIO: f64 = 0.91;
 
 /// Equilibrium dissolved CO2 concentration (mg C/L) at a given temperature,
-/// computed from Henry's law with atmospheric CO2 at ~410 ppm.
+/// computed from Henry's law with the CO2 of a room.
 ///
-/// At 25°C this returns ≈ 0.167 mg C/L (≈ 0.61 mg CO2/L).
+/// At 25°C this returns ≈ 0.275 mg C/L (≈ 1.0 mg CO2/L).
 pub fn co2_sat_mg_c_per_l(temperature_c: f64) -> f64 {
     let t_k = temperature_c + 273.15;
     // Temperature-corrected Henry's law constant (van 't Hoff).
     let kh =
         KH_CO2_25C_MOL_PER_L_ATM * (KH_TEMP_FACTOR_K * (1.0 / t_k - 1.0 / KH_REFERENCE_T_K)).exp();
-    let pco2_atm = ATMOSPHERIC_CO2_PPM * 1e-6;
+    let pco2_atm = ROOM_CO2_PPM * 1e-6;
     let co2_mol_per_l = kh * pco2_atm;
     // Convert mol CO2/L → mg C/L (molar mass of C = 12 g/mol = 12 000 mg/mol).
     co2_mol_per_l * 12_000.0
