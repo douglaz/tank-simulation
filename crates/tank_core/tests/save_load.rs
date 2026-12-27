@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 use tank_core::systems::chemistry::solve_carbonate_equilibrium;
 use tank_core::{
-    compute_habitat_registry, AgeGroup, Engine, HabitatKind, MicrobeState, PlantGuild,
+    compute_habitat_registry, AgeGroup, Engine, HabitatKind, MicrobeState, OrganicMass, PlantGuild,
     PlayerAction, ProcessParams, SaveFile, SimError, SimSeed, SimulationEngine, SourceWaterProfile,
     TankState, APP_VERSION, SCHEMA_VERSION,
 };
@@ -883,6 +883,43 @@ fn current_schema_roundtrip_preserves_zero_stage_timer_for_newly_added_adults(
     assert!(loaded.state.animal.inter_molt_timer_days.abs() < 1e-9);
 
     Ok(())
+}
+
+/// The step from schema 25 rebuilds the stages from counts and days that nobody has checked yet.
+#[test]
+fn a_damaged_colony_of_an_older_save_is_refused() {
+    let engine = Engine::from_parts(TankState::new(SimSeed(1)), vec![]);
+    let mut old = serde_json::to_value(SaveFile::from_engine(&engine).unwrap()).unwrap();
+    old["schema_version"] = 25.into();
+    for (at, bad) in [
+        ("/state/shrimp_params", serde_json::json!(5)),
+        ("/state/shrimp_params", serde_json::json!([])),
+        ("/state/animal/juvenile/count", u64::MAX.into()),
+        ("/state/animal/juvenile/count", 4_000_000_000_u64.into()),
+    ] {
+        let mut old = old.clone();
+        old["state"]["shrimp_params"]["juvenile_to_subadult_days"] = 1e300.into();
+        old["state"]["animal"]["juvenile"]["maturation_accum"] = 2e9.into();
+        *old.pointer_mut(at).unwrap() = bad;
+        assert!(SaveFile::load_engine_value(old).is_err(), "{at}");
+    }
+}
+
+/// Stores that do not add up to the reserve are brought to it, however small they are.
+#[test]
+fn vanishing_stores_beside_a_reserve_do_not_stop_the_tank() -> Result<(), SimError> {
+    let mut state = TankState::new(SimSeed(1));
+    state.animal.juvenile.count = 10;
+    state.animal.juvenile.reserve = OrganicMass::shrimp(0.1, &state.shrimp_params);
+    state.animal.juvenile.ages = vec![AgeGroup {
+        count: 10,
+        days: 1.0,
+        stored_g: f64::from_bits(1),
+    }];
+    // Nobody keeps anything of what they eat, so no share of the reserve is anybody's.
+    state.animal.fed.found = 0.0;
+    let mut engine = Engine::from_parts(state, vec![]);
+    engine.step_hours(48)
 }
 
 #[test]

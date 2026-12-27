@@ -265,7 +265,7 @@ impl StageCohort {
         }
         for group in &mut self.ages {
             group.stored_g = if held_g > 0.0 {
-                group.stored_g * (reserve_g / held_g)
+                group.stored_g / held_g * reserve_g
             } else {
                 reserve_g / f64::from(self.count)
             };
@@ -560,17 +560,14 @@ impl AnimalState {
 
     /// Take the part that `leaving` of the planned eaters have in the meal that the colony is digesting.
     pub(crate) fn take_meal(&mut self, leaving: [u32; 3]) -> OrganicMass {
-        let mut theirs = 0.0;
-        for ((appetite, count), leaving) in
-            self.diet.appetite.iter().zip(self.diet.counts).zip(leaving)
-        {
-            theirs += appetite * f64::from(leaving) / f64::from(count.max(1));
-        }
-        self.digesting.take_fraction(if theirs > 0.0 {
-            (theirs / self.diet.full()).min(1.0)
-        } else {
-            0.0
-        })
+        let stages = self.diet.appetite.iter().zip(self.diet.counts).zip(leaving);
+        let theirs: f64 = stages
+            .map(|((appetite, count), leaving)| {
+                appetite * f64::from(leaving) / f64::from(count.max(1))
+            })
+            .sum();
+        let share = theirs / self.diet.full().max(f64::MIN_POSITIVE);
+        self.digesting.take_fraction(share.min(1.0))
     }
 }
 

@@ -464,19 +464,29 @@ fn migrate_schema_24_to_25(value: &mut Value) {
 /// are taken to be of all ages around the mean, so that they do not grow up in one night. Neocaridina
 /// had 18 and 12 days to grow up, which were too few; a tank that was given others keeps them.
 fn migrate_schema_25_to_26(value: &mut Value) {
-    let state = &mut value["state"];
-    let own = state["shrimp_params"]["species_id"] == "neocaridina_davidi";
-    let mut full = [0.0; 2];
-    for (full, (field, old, new)) in full.iter_mut().zip([
-        ("juvenile_to_subadult_days", 18.0, 36.0),
-        ("subadult_to_adult_days", 12.0, 24.0),
-    ]) {
-        let days = &mut state["shrimp_params"][field];
-        if own && *days == old {
-            *days = new.into();
+    let mut full = [1.0; 2];
+    if let Some(params) = value
+        .pointer_mut("/state/shrimp_params")
+        .and_then(Value::as_object_mut)
+    {
+        let own = params
+            .get("species_id")
+            .is_some_and(|id| id == "neocaridina_davidi");
+        for (full, (field, old, new)) in full.iter_mut().zip([
+            ("juvenile_to_subadult_days", 18.0, 36.0),
+            ("subadult_to_adult_days", 12.0, 24.0),
+        ]) {
+            let Some(days) = params.get_mut(field) else {
+                continue;
+            };
+            if own && *days == old {
+                *days = new.into();
+            }
+            // No file may hold more days than that.
+            *full = days.as_f64().unwrap_or(1.0).clamp(1.0, 3660.0);
         }
-        *full = days.as_f64().unwrap_or(1.0).max(1.0);
     }
+    let state = &mut value["state"];
     for (stage, full) in [
         ("juvenile", full[0]),
         ("sub_adult", full[1]),
@@ -489,9 +499,11 @@ fn migrate_schema_25_to_26(value: &mut Value) {
             continue;
         };
         let sum = stage_value.remove("maturation_accum");
+        // More than a tank may hold are refused once the file is read.
         let count = stage_value
             .get("count")
             .and_then(Value::as_u64)
+            .filter(|count| *count <= crate::MAX_SHRIMP.into())
             .unwrap_or(0);
         let come = sum.and_then(|sum| sum.as_f64()).unwrap_or(0.0) / count.max(1) as f64;
         let ages = if stage == "adult" {
