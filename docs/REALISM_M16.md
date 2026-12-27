@@ -69,6 +69,8 @@ reported for *Elodea canadensis* (0.009–0.049 per day) and the rooted rosette
 *Eriocaulon aquaticum* (0.006–0.019 per day). The aquarium runs include
 resource and crowding limits over a longer period. [Pagano and Titus (2004)](https://www.sciencedirect.com/science/article/abs/pii/S0304377004000129)
 
+The page has given Cardinals 0.004 g a day since M32. On that the stems of the Sulawesi Tank [shrink](REALISM_M32.md#the-ration).
+
 To repeat the full matrix, including alternate waters, unattended starts and
 legacy saves starting at full and zero health, run the extended plant survival test.
 

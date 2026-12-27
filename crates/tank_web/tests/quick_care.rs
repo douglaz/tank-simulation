@@ -82,6 +82,33 @@ fn quick_care_queues_the_amounts_its_buttons_name() {
     assert!(tank.queued_actions().is_empty());
 }
 
+/// A small species eats less, and the page gives and names a pinch that suits it. What waits in a save stays.
+#[test]
+fn the_usual_feed_suits_the_species() {
+    for (species, grams, label) in [
+        ("neocaridina_davidi", 0.02, "Feed 0.02 g"),
+        ("caridina_logemanni", 0.014, "Feed 0.014 g"),
+        ("caridina_dennerli", 0.004, "Feed 0.004 g"),
+        ("caridina_multidentata", 0.02, "Feed 0.02 g"),
+    ] {
+        let mut options = startup_defaults_for_scenario("medium_planted").unwrap();
+        options.shrimp_profile_id = Some(species.into());
+        let mut tank = Tank::start("medium_planted", SimSeed(15), options).unwrap();
+        let waiting = PlayerAction::Feed { grams: 0.02 };
+        tank.queue(waiting.clone()).unwrap();
+        let mut tank = Tank::load(&tank.save().unwrap()).unwrap();
+        assert_eq!(QuickAction::Feed.label(&tank.planned_equipment()), label);
+        tap(&mut tank, QuickAction::Feed);
+        assert_eq!(
+            tank.queued_actions(),
+            [waiting, PlayerAction::Feed { grams }]
+        );
+        tank.step_hour().unwrap();
+        let logged = format!("Feed added: {grams} g");
+        assert!(tank.events().iter().any(|event| event.summary == logged));
+    }
+}
+
 #[test]
 fn a_new_tank_starts_with_its_setup_water_and_a_loaded_one_with_the_default() {
     for (scenario, pick, setup_water) in [

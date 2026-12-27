@@ -1,27 +1,30 @@
-# What makes a colony come in waves, and what crowds the Cardinals
+# What makes a colony come in waves, and what crowded the Cardinals
 
 Two things looked odd. In the first year of a tank young shrimp nearly vanish in one month and are most of the colony three months later. And the Sulawesi Tank held 21 shrimp a liter.
-One wrong term is mended: young Cardinals died too seldom. **Neither oddity is gone.** The waves are as they were, and a keeper still sees too many Cardinals.
-For both the cause is known.
+
+**The waves remain, as strong as they were.** Their cause is known, but no source says how to mend it.
+**The crowd of Cardinals is gone.** Young ones died too seldom, and the **Feed** button gave them five times what they eat. Both are mended. The price is that the few plants of the Sulawesi Tank now shrink.
 
 ## What a keeper sees change
 
-- **The Sulawesi Tank fills up more slowly.** It has 90 shrimp on day 180 where it had 130, and 410 after a year where it had 526. After two years it has 407, not 642.
-- **At a year you hardly notice.** Those longer than 5 mm, which are the ones that anybody sees, are 7.0 a liter where they were 6.8. In the second year they get fewer, 5.7 for 9.1.
+- **Feed gives small species a smaller pinch,** and the button says how much: 0.004 g for Cardinals, 0.014 g for Bee shrimp, 0.02 g as before for *Neocaridina* and all larger species. The Care tab still gives any amount.
+- **The Sulawesi Tank holds far fewer.** After a year it has 123 shrimp where it had 526, and still 123 after two. Those longer than 5 mm, which are the ones that anybody sees, are 1.3 a liter where they were 6.8. 24 are grown, about one a liter, as keepers report.
+- **Its stem plants shrink,** from 0.9 g to 0.2 g in a year. They grew to 1.6 g before.
+- **Its front pane stays clearer** for most of the year, 1.2 g/m² of algae on day 90 where it had 3.3. At the end of the year it is a little greener, 1.7 for 1.4.
 - **Grown Cardinals live as long as before:** of the full-grown, half are alive after 257 days and nearly one in four after a year. More of the young die instead.
-- **The front pane is greener** in the Sulawesi Tank on day 365, 2.0 g/m² of algae where it had 1.4, so the line at the tank asks sooner to clean it.
-- **Bee shrimp** change by less than their scatter. **Tanks with *Neocaridina* are the same to the last digit.**
+- **The Bee Tank holds fewer too,** 123 after a year where it had 182, and 16 grown ones for 21.
+- **Tanks with *Neocaridina* are the same to the last digit.**
 
 ## What still looks wrong
 
 - **Waves.** In Medium Planted 1% of the shrimp in sight are young on day 180, 65% on day 270 and 26% on day 365.
-- **Too many Cardinals.** Seven in sight in each liter, 4.7 of them grown. Keepers report about one grown one a liter, and guides stop at 2.6 in all.
+- **Plants that starve in the Sulawesi Tank.** Shrimp food was their fertilizer, and the page has no other.
 - **A Sulawesi Tank that nobody feeds or cleans** has 6 shrimp left after a year, where there were 28. After two years it is empty on 6 of 16 seeds.
 
 ## The Cardinals
 
 **What was wrong.** Small animals die more often, with mass to the −0.43 in tanks ([Lorenzen 1996](https://doi.org/10.1006/jfbi.1996.0192)). That is one line for species of all sizes. The model drew a line for each species from its own adult,
-so a hatchling of a Cardinal died a third as often as one of a *Neocaridina* of the same weight.
+so a hatchling of a Cardinal died two fifths as often as one of a *Neocaridina* of the same weight would.
 
 **What holds now.** Both ends are held by what is known best about them:
 
@@ -37,11 +40,38 @@ The line comes from fish of 1 g and more, and what keepers see of the species it
 **Species larger than *Neocaridina*** are four. Their grown ones die as before. The young of Amano, Red Nose and Mandarin need salt water and never grow up in a tank. That leaves the Princess Bee, whose hatchlings now die at 3.5% a day and not 3.7.
 
 **How many are too many** was set from reports before the measurement: at most 2.6 a liter of those longer than 5 mm, the ten a US gallon at which guides stop. Colonies in reports are smaller: about 50 grown ones and some young in 45 liters, 40 to 50 in 60, more than 60 in 54 after some years.
-**The tank has 7.0, so the check is red.** `cardinals_do_not_crowd_their_tank` in `crates/tank_harness/tests/growing_up.rs` is left out of the usual run.
+With the pinch that the page gives now the tank has 1.3, and `cardinals_do_not_crowd_their_tank` in `crates/tank_harness/tests/growing_up.rs` is green and part of the usual run. With 0.02 g it has 7.0.
 
-**The ration is the second cause.** 0.02 g a day is made for shrimp of nine times their mass. With a fifth of it, which is their appetite beside *Neocaridina*, there are 1.3 in sight a liter, and with half 3.7. The engine does not change the ration, as it is the keeper's.
+### The ration
 
-Each cause alone, on the engine before, 16 seeds, all shrimp a liter on day 365:
+0.02 g a day is made for ten *Neocaridina*, which weigh nine times as much as ten Cardinals. Appetite goes with the metabolic rate, by mass to the 0.72, so the pinch does too, to the milligram.
+It is what the keeper gives. The engine does not know it.
+
+**Species larger than *Neocaridina* get no more than 0.02 g.** Amano would get 0.07 g, and the Nano Cycle cannot take that: TAN reaches 10 mg N/L there after day 60, where 0.02 g gives 0.08. On the 0.032 g of Red Nose 6 of 80 are left there on day 180, not 50 (8 seeds). In Medium Planted and the Warm Room as many grown ones live on the one as on the other.
+
+A year of care, 16 seeds. The second row of each tank is what the page gave until now:
+
+| Tank, food a day | In sight a liter, day 365, 730 | Alive on day 180, 365, 730 | Adults, fewest of any seed | Colonies lost in two years | Front pane day 30, 90, 180, 365, g/m² |
+|---|---:|---:|---:|---:|---:|
+| **Sulawesi Tank, 0.004 g** | **1.3**, 1.8 | 78, 123, 123 | 24, 16 | 0 | 0.44, 1.23, 1.63, 1.74 |
+| 0.02 g, five times the appetite | 7.0, 5.7 | 90, 410, 407 | 119, 99 | 0 | 0.76, 3.29, 3.76, 2.03 |
+| **Bee Tank, 0.014 g** | **1.7**, 1.7 | 86, 123, 112 | 16, 13 | 0 | 0.52, 0.68, 0.67, 0.58 |
+| 0.02 g, 1.4 times the appetite | 2.1, 2.3 | 101, 180, 136 | 19, 12 | 0 | 0.52, 0.74, 0.64, 0.53 |
+
+| Tank, food a day | TAN, nitrite, nitrate, mg N/L | Phosphate, mg P/L | Lowest and highest pH | Lowest oxygen, mg/L | Plants, g |
+|---|---:|---:|---:|---:|---:|
+| **Sulawesi Tank, 0.004 g** | 0.020, 0.040, 0.25 | 0.06 | 7.98, 8.40 | 7.87 | 0.17 |
+| 0.02 g | 0.025, 0.046, 2.15 | 0.25 | 7.98, 8.65 | 7.77 | 1.59 |
+| **Bee Tank, 0.014 g** | 0.033, 0.062, 1.48 | 0.19 | 6.06, 6.55 | 8.69 | 9.75 |
+| 0.02 g | 0.036, 0.065, 2.23 | 0.26 | 6.04, 6.54 | 8.67 | 10.26 |
+
+**Nobody starves.** Grown shrimp keep their full condition, and the Cardinals still hatch 600 young in a year. Most of those stay specks: 91 of the 123 are shorter than 5 mm.
+
+**The stems of the Sulawesi Tank do starve,** from 0.91 g to 0.17. With nitrate and phosphate held at 2 and 0.2 mg/L beside the small pinch they grow to 1.6 g as before, and with only one of the two they shrink (one seed). So [what M16 found](REALISM_M16.md#starting-tanks-under-routine-care), that all starting plants keep their mass, holds for this tank at 0.02 g only.
+
+### Each cause alone
+
+On the engine before, 16 seeds, all shrimp a liter on day 365:
 
 | What was changed | A liter | Reported for *C. dennerli* |
 |---|---:|---|
@@ -136,11 +166,11 @@ Each alone, Medium Planted, 16 seeds:
 But a guide says that a healthy colony always shows every size. No count by size over a first year in a tank was found, so nobody can say how much of a swing of 72 is wrong.
 
 **The test for it is red.** The limits were set beforehand: a swing of at most 50 points, and the [bands of sizes](REALISM_M29.md) over days 181 to 360. The tank has 72, and 50% young, 22% medium and 29% large where 15 to 40, 35 to 60 and 15 to 40 are asked.
-`young_do_not_come_in_waves` stands beside the check of the Cardinals and is left out of the usual run too. The test of day 365 passes with its bands and seeds as they were.
+`young_do_not_come_in_waves` in `crates/tank_harness/tests/growing_up.rs` is left out of the usual run and named as red. The test of day 365 passes with its bands and seeds as they were.
 
 ## Measures
 
-A year of each starting tank with its usual filter, 16 seeds, 0.02 g of food a day and 25% new water a week. Means, before → now, where before is the end of M31. The Nano Cycle gets ten shrimp on day 60.
+The engine alone: a year of each starting tank with its usual filter, 16 seeds, 25% new water a week and **0.02 g of food a day in every tank**, which is five times the appetite in the Sulawesi Tank. What the page gives now is under [The ration](#the-ration). Means, before → now, where before is the end of M31. The Nano Cycle gets ten shrimp on day 60.
 **Medium Planted, Nano Cycle and Warm Room did not move at all,** so they have one figure.
 
 | | Medium Planted | Bee Tank | Sulawesi Tank | Nano Cycle | Warm Room |
@@ -180,7 +210,7 @@ Water, plants and algae of the two tanks that moved:
 | TAN, nitrite, nitrate, mg N/L | 0.036, 0.066, 2.24 → 0.036, 0.065, 2.23 | 0.024, 0.042, 2.17 → 0.025, 0.046, 2.15 |
 | Sub-adults, juveniles | 1, 160 → 4, 157 | 27, 371 → 35, 256 |
 
-**Why they moved, and against which source:** all through the number of young that live. The Sulawesi Tank as a whole is nearer to what keepers report, though not in what they can see at a year, and the life of one grown Cardinal is where keepers put it.
+**Why they moved, and against which source:** all through the number of young that live. With 0.02 g the Sulawesi Tank is nearer to what keepers report as a whole, though not in what they can see at a year. The life of one grown Cardinal is where keepers put it.
 The Bee Tank's changes lie within its scatter. The greener pane has no source. No rating or observation of the calibration moved, and the study reports are the same to the byte.
 
 ## Saves

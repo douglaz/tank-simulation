@@ -135,7 +135,7 @@ same at every speed.
 
 | Button | What a tap gives |
 |---|---|
-| **Feed** | One small feed, 0.02 g. |
+| **Feed** | A pinch: 0.02 g for *Neocaridina* and all larger species, and less for smaller ones [by their appetite](REALISM_M32.md#the-ration), as 0.014 g for Bee shrimp and 0.004 g for Cardinals. The Care tab gives any amount. |
 | **Shrimp** | Five adult shrimp. |
 | **Light** | Off sets the photoperiod to 0 h. On restores the last photoperiod and intensity above zero, or 8 h and 0.70 when the tank has none to return to. |
 | **Water** | A 25% water change with the source water selected in the Care tab. |

@@ -1,6 +1,6 @@
 use tank_core::{EventKind, PlayerAction, SimSeed, SimTracer, SimulationEngine, Verbosity};
 use tank_harness::HarnessRun;
-use tank_scenarios::startup_defaults_for_scenario;
+use tank_scenarios::{startup_defaults_for_scenario, usual_feed_g};
 
 const SEEDS: [u64; 3] = [42, 7, 1001];
 /// Widest daily pH swing. Ordinary ponds swing by 1.5, from a dawn at 7.5 to the recommended upper limit
@@ -424,7 +424,8 @@ fn caridina_care(
         if scenario == "nano_cycle" && day == stock_day {
             run.apply_action(PlayerAction::AddShrimp { count: 10 })?;
         }
-        run.apply_action(PlayerAction::Feed { grams: 0.02 })?;
+        let grams = usual_feed_g(&run.engine().full_state().shrimp_params);
+        run.apply_action(PlayerAction::Feed { grams })?;
         if day % 7 == 0 {
             run.apply_action(PlayerAction::WaterChangePercent {
                 percent: 25.0,

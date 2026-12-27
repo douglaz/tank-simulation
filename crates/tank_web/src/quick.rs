@@ -3,11 +3,10 @@
 use std::mem::discriminant;
 
 use tank_core::{GlassPane, GlassPart, PlayerAction, TankGeometry, TankState};
-use tank_scenarios::FILTER_FLOW_TURNOVERS_PER_HOUR;
+use tank_scenarios::{usual_feed_g, FILTER_FLOW_TURNOVERS_PER_HOUR};
 
 pub(crate) const HOUR_S: f64 = 3_600.0;
 const DAY_S: f64 = 24.0 * HOUR_S;
-const FEED_G: f64 = 0.02;
 const SHRIMP: u32 = 5;
 const WATER_PERCENT: f64 = 25.0;
 const DEFAULT_PHOTOPERIOD_H: f64 = 8.0;
@@ -91,7 +90,7 @@ impl Flow {
     }
 }
 
-/// A tank's light, air and filter settings, with what light and air return to when switched on.
+/// A tank's light, air and filter settings, with what light and air return to when switched on, and the usual feed.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Equipment {
     /// Whether the light works at all. Only a save can hold one that does not,
@@ -103,6 +102,7 @@ pub struct Equipment {
     /// Outflow, if there is a filter.
     filter_lph: Option<f64>,
     geometry: TankGeometry,
+    feed_g: f64,
 }
 
 impl Equipment {
@@ -115,6 +115,7 @@ impl Equipment {
             air: Level::new(0.0, DEFAULT_AIR),
             filter_lph: (hardware.filter.enabled).then_some(hardware.filter.flow_lph),
             geometry: state.geometry.clone(),
+            feed_g: usual_feed_g(&state.shrimp_params),
         };
         equipment.set_air(hardware.aeration.enabled, hardware.aeration.intensity);
         equipment
@@ -265,7 +266,7 @@ impl QuickAction {
             Self::Glass(pane, part) => return format!("Clean {part} of {pane}"),
             Self::Rub(pane) => return format!("Rub {pane}"),
             Self::Flow(flow) => return format!("Filter flow {}", flow.name()),
-            Self::Feed => "Feed 0.02 g",
+            Self::Feed => return format!("Feed {} g", planned.feed_g),
             Self::AddShrimp => "+5 shrimp",
             Self::Light if planned.light_on() => "Light off",
             Self::Light => "Light on",
@@ -360,7 +361,9 @@ impl QuickAction {
     /// intensity stays in the tank.
     pub fn actions(self, planned: &Equipment, source: &str) -> Vec<PlayerAction> {
         match self {
-            Self::Feed => vec![PlayerAction::Feed { grams: FEED_G }],
+            Self::Feed => vec![PlayerAction::Feed {
+                grams: planned.feed_g,
+            }],
             Self::AddShrimp => vec![PlayerAction::AddShrimp { count: SHRIMP }],
             Self::Light if planned.light_on() => {
                 vec![PlayerAction::ChangePhotoperiod { hours: 0.0 }]

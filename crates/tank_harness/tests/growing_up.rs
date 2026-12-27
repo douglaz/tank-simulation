@@ -5,7 +5,7 @@ use tank_core::{
     SimulationEngine, TankState, SHRIMP_SPECIES_IDS,
 };
 use tank_harness::HarnessRun;
-use tank_scenarios::startup_defaults_for_scenario;
+use tank_scenarios::{startup_defaults_for_scenario, usual_feed_g};
 
 fn tank(species: &str) -> TankState {
     let options = startup_defaults_for_scenario("medium_planted").unwrap();
@@ -161,7 +161,7 @@ fn twice_the_days_bring_a_later_second_generation() {
     }
 }
 
-/// A year of routine care. Return the run, and how many joined the adults.
+/// A year of routine care, with the pinch that the page gives. Return the run, and how many joined the adults.
 fn a_year(scenario: &str, seed: u64) -> (HarnessRun, u32) {
     a_watched_year(scenario, seed, |_, _| ())
 }
@@ -182,8 +182,8 @@ fn a_watched_year(
                 .unwrap();
             run.step_hours(1).unwrap();
         }
-        run.apply_action(PlayerAction::Feed { grams: 0.02 })
-            .unwrap();
+        let grams = usual_feed_g(&run.engine().full_state().shrimp_params);
+        run.apply_action(PlayerAction::Feed { grams }).unwrap();
         if day % 7 == 0 {
             run.apply_action(PlayerAction::WaterChangePercent {
                 percent: 25.0,
@@ -320,9 +320,8 @@ fn young_do_not_come_in_waves() {
 /// in 45 liters, 40 to 50 in 60 and more than 60 in 54, which is 0.7 to 1.1 a liter (all read in excerpts). The limit was
 /// set from that before the colony was measured. It counts those above 5 mm, which a keeper can see, by their true length.
 ///
-/// The colony has 7, on a ration made for shrimp of nine times their mass, so this is a check that is known to be red.
+/// It has 7 on the 0.02 g a day that suit shrimp of nine times their mass, see docs/REALISM_M32.md.
 #[test]
-#[ignore = "red: a full ration feeds too many Cardinals, see docs/REALISM_M32.md"]
 fn cardinals_do_not_crowd_their_tank() {
     let a_liter = std::thread::scope(|scope| {
         let years: Vec<_> = (1..=4)
