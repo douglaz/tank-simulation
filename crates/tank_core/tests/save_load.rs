@@ -936,6 +936,14 @@ fn a_damaged_colony_of_an_older_save_is_refused() {
         old["state"]["animal"][stage]["count"] = 10.into();
         old["state"]["animal"][stage]["maturation_accum"] = 10.0.into();
     }
+    // From schema 26 on nothing before the last step looks at the stages.
+    let mut later = old.clone();
+    later["schema_version"] = 26.into();
+    for stage in ["adult", "sub_adult", "juvenile"] {
+        later["state"]["animal"][stage] = 5.into();
+        assert!(SaveFile::load_engine_value(later.clone()).is_err());
+        later["state"]["animal"][stage] = old["state"]["animal"][stage].clone();
+    }
     let load = |changes: &[(&str, serde_json::Value)]| {
         let mut old = old.clone();
         for (at, bad) in changes {

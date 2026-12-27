@@ -39,7 +39,7 @@ const DAYS_WITHOUT_GROWTH: f64 = 2.0;
 ///
 /// It is 0.29 for fish in lakes, rivers and the sea, about what the metabolic rate of a gram gives, and some 0.43 in
 /// ponds, cages and tanks (Lorenzen 1996, doi:10.1006/jfbi.1996.0192). The figure of tanks is taken for shrimp in one,
-/// range 0.28 to 0.43. With it two of three hatchlings that never lack food grow up.
+/// range 0.29 to 0.43. With it two of three hatchlings that never lack food grow up.
 const DEATH_POWER: f64 = 0.43;
 /// Days since it matured at which age has doubled the chance of a shrimp to die. From there on it rises with their cube.
 ///

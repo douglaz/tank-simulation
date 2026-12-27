@@ -559,7 +559,8 @@ fn migrate_schema_26_to_27(value: &mut Value) {
             ("adult", adult_g - mature_g),
             ("sub_adult", sub_adult_g - new_sub_adult_g),
         ] {
-            let Some(stage) = state["animal"].get_mut(name) else {
+            let stage = state["animal"].get_mut(name);
+            let Some(stage) = stage.filter(|stage| stage.is_object()) else {
                 continue;
             };
             let count = number(stage, "count").unwrap_or(0.0);
