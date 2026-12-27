@@ -21,7 +21,7 @@ Each brood counts the molts that it has behind it, `molts`. The profile gives th
 In between they go with the size, about as the length of the body does, so a hatchling sheds every four days. Cold and heat draw them out as before.
 
 A brood that hatched on one night sheds together at first. The time from one molt to the next differs by 15% from shrimp to shrimp, which draws the brood out until after four molts it stands evenly over the whole interval.
-Bought shrimp come from all days between two molts, and those that come in the same hour count as one brood. No chance is drawn for this, so the same seed gives the same days.
+Bought shrimp come from all days between two molts, and those that come on the same day count as one brood. No chance is drawn for this, so the same seed gives the same days.
 
 A colony of 56 grown shrimp leaves two shells a night in the mean and never more than three, about a twentieth of what it sheds in an interval. A brood of 56 hatchlings brings more than twice as many in its first month.
 

@@ -75,17 +75,18 @@ export class Shells {
     [this.speed, this.hours] = [speed, hours];
     // Another tank has shells of the same nights.
     const name = (key, length) => `${key} ${length}`;
-    const known = new Map([...this.away, ...this.all].map((shell) => [name(shell.key, shell.share), shell]));
+    const known = new Map([...this.away, ...this.gone, ...this.all].map((shell) => [name(shell.key, shell.share), shell]));
     const used = new Set();
     const act = speed > 0 && !still && this.laid;
     this.laid = true;
     let acts = 0;
+    const before = this.all;
     this.all = wanted.map(({ key, stage, length, left }) => {
       const old = known.get(name(key, length));
       const shell = old ?? this.shed(key, stage, length, used, act);
       known.delete(name(key, length));
       shell.left = left;
-      if (old ? passed || (still && shell.t === Infinity) || this.away.includes(old) : !act) this.finish(shell);
+      if (old ? passed || (still && shell.t === Infinity) || !before.includes(old) : !act) this.finish(shell);
       else if (!old && shell.by && acts < ACTS && this.herd.moves.calmly(shell.by)) shell.t = -1 - acts++ * this.herd.r.r(...PAUSE);
       return shell;
     });
@@ -94,7 +95,7 @@ export class Shells {
     const left = [...known.values()].filter((shell) => shell.spot);
     if (still) [this.gone, this.away] = [[], left.slice(-MOST)];
     else {
-      this.gone.push(...left.filter((shell) => !this.away.includes(shell)));
+      this.gone = left.filter((shell) => !this.away.includes(shell));
       this.away = this.away.filter((shell) => left.includes(shell));
     }
     for (const shell of [...this.gone, ...this.away]) Object.assign(shell, { by: null, left: 0, t: Infinity });

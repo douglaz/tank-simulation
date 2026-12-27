@@ -822,7 +822,7 @@ impl AnimalState {
             // Of all days between two molts.
             molts: MANY_MOLTS + 0.5,
         };
-        // Those that came in the same hour are one brood, or each lot of them would shed on the same nights.
+        // Those that came on the same day are one brood, or each lot of them would shed on the same nights.
         let alike = |group: &&mut AgeGroup| AgeGroup { count, ..**group } == bought;
         if let Some(group) = self.adult.ages.iter_mut().find(alike) {
             group.count += count;
