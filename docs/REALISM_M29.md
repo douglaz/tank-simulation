@@ -29,6 +29,9 @@ waves are in a real tank was not found (tanksim-ckgg).
 **Single tanks scatter.** Of 16 tanks 7 lie within all three bands on day 365, and 6 over the second year. The bands hold for the mean. 16 other
 seeds give 32%, 44% and 24% on day 365 and 36%, 37% and 27% over the second year, both inside.
 
+**So the test of the mix is red.** It takes the first eight of the 16 seeds, and those give 14.5% young, 60% medium and 26% large, half a point too few young. The next three groups of eight
+are inside. Neither the test nor its bands were changed to make it pass (tanksim-ckgg).
+
 **How the large hold back the small is a rule of thumb.** A larger animal searches more ground, and that is measured across species. No controlled study of
 shrimp of one colony at scarce food was found (tanksim-bi3t).
 
