@@ -15,6 +15,8 @@ use crate::types::substrate::SubstrateLayerState;
 pub struct EggCohort {
     pub count: u32,
     pub progress_days: f64,
+    /// Eggs that each of them laid. They stay as many until they hatch, however the adults grow or change.
+    pub eggs: u32,
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
@@ -1546,12 +1548,11 @@ impl AnimalState {
             .saturating_add(self.juvenile.count)
     }
 
-    /// Living mass. All weigh what they hatched with or grew up to, and what they have stored since. What an adult
+    /// Living mass. All weigh what they hatched with or grew up to, and what they have stored since. What each adult
     /// has beyond the full body neither breathes nor takes room.
     pub fn wet_biomass_g(&self, params: &ShrimpRuntimeParams) -> f64 {
-        let adults = f64::from(self.adult.count);
-        (adults * params.mature_mass_g + self.adult.reserve.shrimp_body_g(params))
-            .min(adults * params.adult_mass_g)
+        self.adult
+            .bodies_g(params.mature_mass_g, params.adult_mass_g, params)
             + f64::from(self.sub_adult.count) * params.sub_adult_mass_g
             + f64::from(self.juvenile.count) * params.juvenile_mass_g
             + f64::from(self.saltwater_larvae_count()) * params.juvenile_mass_g
@@ -1602,14 +1603,35 @@ impl AnimalState {
             .fold(0u32, |total, cohort| total.saturating_add(cohort.count))
     }
 
+    /// Eggs that a female lays. She carries as many as her body has room for, and a full-grown one the number of the
+    /// profile.
+    ///
+    /// Small, medium and large *Neocaridina davidi* carried about 22, 43 and 53 (Budi and others 2020,
+    /// <https://journals.tubitak.gov.tr/veterinary/vol44/iss2/38>).
+    pub fn clutch(&self, params: &ShrimpRuntimeParams) -> u32 {
+        let store_g = self.adult.reserve.shrimp_body_g(params);
+        let body_g = params.mature_mass_g + store_g / f64::from(self.adult.count.max(1));
+        let eggs = f64::from(params.base_clutch_size) * (body_g / params.adult_mass_g).min(1.0);
+        // There is no clutch without an egg.
+        (eggs.round() as u32).max(params.base_clutch_size.min(1))
+    }
+
+    /// Eggs that all females together carry.
+    pub(crate) fn eggs_carried(&self) -> u32 {
+        self.egg_cohorts.iter().fold(0, |eggs, cohort| {
+            eggs.saturating_add(cohort.count.saturating_mul(cohort.eggs))
+        })
+    }
+
     /// Ask how many females of each cohort leave, and take them out with their eggs. Return how many
-    /// they are.
+    /// eggs that are.
     pub(crate) fn take_carriers(&mut self, mut leaving: impl FnMut(u32) -> u32) -> u32 {
-        let mut gone = 0;
+        let (mut gone, mut eggs) = (0, 0u32);
         for cohort in &mut self.egg_cohorts {
             let leave = leaving(cohort.count);
             cohort.count -= leave;
             gone += leave;
+            eggs = eggs.saturating_add(leave.saturating_mul(cohort.eggs));
         }
         if gone > 0 {
             self.berried_females_count = self.berried_females_count.saturating_sub(gone);
@@ -1621,7 +1643,7 @@ impl AnimalState {
                 self.hatch_success_carry = 0.0;
             }
         }
-        gone
+        eggs
     }
 
     /// Derives `egg_progress_days` from the most-advanced cohort for display.

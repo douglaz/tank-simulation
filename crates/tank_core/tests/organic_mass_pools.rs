@@ -511,6 +511,7 @@ fn prepare_hatch(s: &mut TankState, count: u32) {
     s.animal.egg_cohorts = vec![EggCohort {
         count,
         progress_days,
+        eggs: s.shrimp_params.base_clutch_size,
     }];
 }
 

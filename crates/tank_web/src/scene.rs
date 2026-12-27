@@ -1094,7 +1094,7 @@ mod tests {
         let mut save: serde_json::Value = serde_json::from_str(&tank().save().unwrap()).unwrap();
         save["state"]["animal"]["berried_females_count"] = 3.into();
         save["state"]["animal"]["egg_cohorts"] =
-            serde_json::json!([{ "count": 3, "progress_days": 1.0 }]);
+            serde_json::json!([{ "count": 3, "progress_days": 1.0, "eggs": 25 }]);
         let tank = Tank::load(&save.to_string()).unwrap();
         assert_eq!(expected(&tank, &[]).berried_females_count, 3);
         for (fewer, carry) in [(1, 3), (5, 1), (9, 0)] {

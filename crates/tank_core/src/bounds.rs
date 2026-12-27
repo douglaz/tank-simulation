@@ -359,6 +359,11 @@ pub(crate) fn validate_state_bounds(state: &TankState) -> Result<(), SimError> {
             cohort.progress_days,
             0.0..=3660.0,
         )?;
+        check_range(
+            "animal.egg_cohorts.eggs",
+            f64::from(cohort.eggs),
+            0.0..=f64::from(state.shrimp_params.base_clutch_size),
+        )?;
     }
     for plant in &state.plant_guilds {
         check_range("plant.biomass_g", plant.biomass_g, BIOMASS_G)?;

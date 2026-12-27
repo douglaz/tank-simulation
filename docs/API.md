@@ -95,8 +95,8 @@ budget-ledger or stage-trace endpoint.
 
 ## Save compatibility
 
-`GET /save` writes schema 27. The API, browser and TUI migrate schema 19–26 saves
-on load. Older (< 19) and newer (> 27) saves are
+`GET /save` writes schema 28. The API, browser and TUI migrate schema 19–27 saves
+on load. Older (< 19) and newer (> 28) saves are
 refused with an error that names the supported version. A missing or invalid
 version produces an error naming `schema_version`. A terminal that knows
 only an older schema than the API writes cannot back a tank up for that reason, so upgrade the two together. Migrating a schema 19 save
@@ -131,6 +131,8 @@ Schema 27 adds `shrimp_params.mature_mass_g`, the mass at which a shrimp matures
 the body grown since then. In an older save every species gets five twelfths of its adult mass for it and at most a fifth for
 `sub_adult_mass_g`, and what the bodies lose by that goes to the store of the same shrimp, so [nobody changes weight](REALISM_M29.md#saves).
 Adults are taken to be of all ages up to a year.
+Schema 28 adds `eggs` to each of `egg_cohorts`: how many each female of it laid. A clutch of an older save gets as many as the adults would lay now,
+and more than `base_clutch_size` are refused.
 A saved tank keeps its water and goes on in [the air of a room](REALISM_M28.md#saves).
 A save keeps the `instability_ph_swing` it was written with.
 JSON and in-memory save loaders check raw ranges before rebuilding habitats.

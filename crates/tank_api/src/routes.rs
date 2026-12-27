@@ -114,6 +114,7 @@ mod tests {
         state.animal.egg_cohorts = vec![tank_core::EggCohort {
             count: 2,
             progress_days: 4.5,
+            eggs: 25,
         }];
         state.animal.sync_egg_progress_from_cohorts();
         let engine = Engine::from_parts(state, vec![]);
@@ -304,7 +305,7 @@ mod tests {
         for (key, value, diagnostic) in [
             (
                 "/state/animal/egg_cohorts",
-                json!([{"count":1,"progress_days":1.0}]),
+                json!([{"count":1,"progress_days":1.0,"eggs":25}]),
                 "egg_cohort_count_total",
             ),
             ("/schema_version", json!(1), "too old"),

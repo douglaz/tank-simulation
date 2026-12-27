@@ -328,6 +328,29 @@ impl StageCohort {
         stored_g(&self.ages)
     }
 
+    /// Mass of the shrimp of the stage, who entered it with `from_g` and of whom none counts for more than `full_g`.
+    pub(crate) fn bodies_g(&self, from_g: f64, full_g: f64, params: &ShrimpRuntimeParams) -> f64 {
+        let (reserve_g, held_g) = (self.reserve.shrimp_body_g(params), self.stored_g());
+        // What was kept or spent since the stores were last shared out is of all by their stores.
+        let (now, each_g) = if held_g > 0.0 {
+            (reserve_g / held_g, 0.0)
+        } else {
+            (0.0, reserve_g / f64::from(self.count.max(1)))
+        };
+        let mut left = self.count;
+        let mut bodies = |count: u32, stored_g: f64| {
+            let count = count.min(left);
+            left -= count;
+            f64::from(count) * (from_g + stored_g).min(full_g)
+        };
+        let grouped: f64 = self
+            .ages
+            .iter()
+            .map(|group| bodies(group.count, group.stored_g * now + each_g))
+            .sum();
+        grouped + bodies(u32::MAX, each_g)
+    }
+
     /// Days of their stage that all of its shrimp together have behind them.
     pub(crate) fn days_lived(&self) -> f64 {
         let lived = |group: &AgeGroup| f64::from(group.count) * group.days;
@@ -770,5 +793,19 @@ mod tests {
         assert!((animal.wet_biomass_g(&params) - hatched_g - 4.0).abs() < 1e-9);
         let adults = (hatched_g + 4.0) / params.adult_mass_g;
         assert!((animal.crowding_units(&params) - adults).abs() < 1e-9);
+        // What one adult has to spare is not the body of another: 170 mg here, not 200.
+        let mut adults = AnimalState::with_adults(2, &params);
+        adults.adult.ages = [0.1, 0.0]
+            .map(|stored_g| AgeGroup {
+                count: 1,
+                days: 1.0,
+                stored_g,
+            })
+            .into();
+        adults.adult.reserve = OrganicMass::shrimp(0.1, &params);
+        assert!((adults.wet_biomass_g(&params) - 0.17).abs() < 1e-9);
+        // What both have kept since is of both.
+        adults.adult.ages[0].stored_g = 0.0;
+        assert!((adults.wet_biomass_g(&params) - 0.2).abs() < 1e-9);
     }
 }

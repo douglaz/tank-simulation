@@ -6,12 +6,12 @@ use serde_json::Value;
 use crate::{
     engine::{Engine, SimulationEngine},
     invariants::{validate_configuration, validate_stored_state, MAX_ORGANIC_GRAMS},
-    types::{HabitatKind, PlayerAction, SimError, TankState},
+    types::{AnimalState, HabitatKind, PlayerAction, ShrimpRuntimeParams, SimError, TankState},
 };
 
 /// Current save schema. When adding support for a previous schema after a
 /// version bump, transform its JSON to the current shape before deserializing.
-pub const SCHEMA_VERSION: u32 = 27;
+pub const SCHEMA_VERSION: u32 = 28;
 /// Oldest save schema accepted and migrated to [`SCHEMA_VERSION`] on load.
 pub const MIN_SUPPORTED_SCHEMA_VERSION: u32 = 19;
 pub const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -169,6 +169,9 @@ impl SaveFile {
         }
         if version <= 26 {
             migrate_schema_26_to_27(&mut value);
+        }
+        if version <= 27 {
+            migrate_schema_27_to_28(&mut value);
         }
 
         serde_path_to_error::deserialize(value)
@@ -585,6 +588,28 @@ fn migrate_schema_26_to_27(value: &mut Value) {
         params["sub_adult_mass_g"] = new_sub_adult_g.into();
     }
     value["schema_version"] = Value::from(27);
+}
+
+/// Nobody knew how many eggs a clutch had been laid with. It gets as many as the adults would lay now, which is what
+/// would have hatched.
+fn migrate_schema_27_to_28(value: &mut Value) {
+    let state = &mut value["state"];
+    let lay = |state: &mut Value, eggs: u32| {
+        let cohorts = state.pointer_mut("/animal/egg_cohorts");
+        for cohort in cohorts.and_then(Value::as_array_mut).into_iter().flatten() {
+            if let Some(cohort) = cohort.as_object_mut() {
+                cohort.insert("eggs".into(), eggs.into());
+            }
+        }
+    };
+    lay(state, 0);
+    // Files that lack any of these are refused once they are read.
+    let animal = AnimalState::deserialize(&state["animal"]);
+    let params = ShrimpRuntimeParams::deserialize(&state["shrimp_params"]);
+    if let (Ok(animal), Ok(params)) = (animal, params) {
+        lay(state, animal.clutch(&params));
+    }
+    value["schema_version"] = Value::from(28);
 }
 
 /// `count` shrimp spread evenly over as many ages as lie around the mean, a day apart.

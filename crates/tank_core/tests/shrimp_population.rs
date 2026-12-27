@@ -177,6 +177,7 @@ fn a_small_female_carries_fewer_eggs() {
     state.animal.egg_cohorts = vec![EggCohort {
         count: 1,
         progress_days: 99.0,
+        eggs: 25,
     }];
     // They find nothing to eat, so only the eggs move the store.
     state.algae.set_periphyton_total(0.0);
@@ -186,6 +187,7 @@ fn a_small_female_carries_fewer_eggs() {
     let young = |grown_g: f64| {
         let mut state = state.clone();
         state.animal.adult.reserve = OrganicMass::shrimp(10.0 * grown_g, &state.shrimp_params);
+        state.animal.egg_cohorts[0].eggs = state.animal.clutch(&state.shrimp_params);
         let before = state.animal.adult.reserve.n_mg;
         step_daily_shrimp(&mut state);
         assert!(state.animal.juvenile.count > 0);
@@ -194,6 +196,59 @@ fn a_small_female_carries_fewer_eggs() {
     };
     for (grown_g, eggs) in [(0.001, 11.0), (0.07, 25.0), (0.2, 25.0)] {
         assert_close(young(grown_g), eggs, 1e-9);
+    }
+}
+
+/// What a small female has laid stays as many eggs when grown ones come to the tank, whether they hatch or are dropped.
+#[test]
+fn a_clutch_keeps_its_eggs_when_others_are_bought() {
+    let mut state = shrimp_test_state(SimSeed(7_009));
+    state.shrimp_params.mature_mass_g = tank_core::MATURE_SHRIMP_BIOMASS_G;
+    state.shrimp_params.base_spawn_rate = 1.0;
+    state.shrimp_params.hatch_success_base = 1.0;
+    state.process_params.shrimp_base_mortality_per_day = 0.0;
+    state.process_params.shrimp_stress_mortality_scale = 0.0;
+    let kept = std::mem::take(&mut state.process_params.shrimp_growth_fraction_of_assimilated);
+    state.animal.adult.count = 2;
+    state.animal.set_population_condition_index(1.0);
+    state.animal.reproductive_readiness_index = 1.0;
+    state.animal.adult.reserve = OrganicMass::shrimp(0.03, &state.shrimp_params);
+    step_daily_shrimp(&mut state);
+    step_daily_shrimp(&mut state);
+    let eggs = state.animal.egg_cohorts[0].eggs;
+    assert_eq!((state.animal.berried_females_count, eggs), (1, 14));
+
+    state.process_params.shrimp_growth_fraction_of_assimilated = kept;
+    let mut engine = Engine::from_parts(state, vec![]);
+    engine
+        .apply_action(PlayerAction::AddShrimp { count: 10 })
+        .unwrap();
+    engine.step_hours(1).unwrap();
+    let mut state = engine.full_state().clone();
+    state.shrimp_params.base_spawn_rate = 0.0;
+    // They find nothing to eat, so only the eggs move the store.
+    state.animal.digesting = Default::default();
+    state.algae.set_periphyton_total(0.0);
+    state.detritus = Default::default();
+    assert_eq!(state.animal.clutch(&state.shrimp_params), 23);
+
+    let egg_mg = OrganicMass::shrimp(state.shrimp_params.juvenile_mass_g, &state.shrimp_params);
+    for dropped in [false, true] {
+        let mut state = state.clone();
+        if dropped {
+            state.shrimp_params.egg_drop_max_probability = 1.0;
+            state.stability_tracker.last_temp_swing_c = 100.0;
+        } else {
+            state.stability_tracker.instability_index = 0.0;
+            state.animal.egg_cohorts[0].progress_days = 99.0;
+        }
+        let before = state.animal.adult.reserve.n_mg;
+        step_daily_shrimp(&mut state);
+        assert_eq!(state.animal.berried_females_count, 0);
+        let hatched = |event: &tank_core::SimEvent| event.summary.contains("into 14 juvenile(s)");
+        assert_eq!(state.event_log.iter().any(hatched), !dropped);
+        let paid = (before - state.animal.adult.reserve.n_mg) / egg_mg.n_mg;
+        assert_close(paid, f64::from(eggs), 1e-9);
     }
 }
 
@@ -212,6 +267,7 @@ fn no_clutch_stays_unpaid_when_adults_leave() {
         .map(|(count, progress_days)| EggCohort {
             count,
             progress_days,
+            eggs: 25,
         })
         .into();
     let clutch = OrganicMass::shrimp(
@@ -357,6 +413,7 @@ fn hatch_produces_juveniles() {
     state.animal.egg_cohorts = vec![EggCohort {
         count: 1,
         progress_days: 20.0,
+        eggs: 25,
     }];
     state.animal.adult.reserve = tank_core::OrganicMass::from_grams(
         f64::from(25) * JUVENILE_SHRIMP_BIOMASS_G * LIVE_BIOMASS_ORGANIC_FRACTION_G_PER_G,
@@ -414,6 +471,7 @@ fn hatch_resolution_uses_deterministic_counts() {
     state.animal.egg_cohorts = vec![EggCohort {
         count: 3,
         progress_days: 20.0,
+        eggs: 2,
     }];
     state.animal.adult.reserve = tank_core::OrganicMass::from_grams(
         f64::from(4) * JUVENILE_SHRIMP_BIOMASS_G * LIVE_BIOMASS_ORGANIC_FRACTION_G_PER_G,
@@ -452,6 +510,7 @@ fn reserve_funds_hatching_before_dissolved_pools() {
     state.animal.egg_cohorts = vec![EggCohort {
         count: 1,
         progress_days: 20.0,
+        eggs: 25,
     }];
     state.animal.adult.reserve = tank_core::OrganicMass::from_grams(
         f64::from(25) * JUVENILE_SHRIMP_BIOMASS_G * LIVE_BIOMASS_ORGANIC_FRACTION_G_PER_G,
@@ -487,6 +546,7 @@ fn dissolved_pools_do_not_fund_hatching_when_reserve_is_short() {
     state.animal.egg_cohorts = vec![EggCohort {
         count: 1,
         progress_days: 20.0,
+        eggs: 25,
     }];
     state.animal.adult.reserve = Default::default();
     state.water.ammonia_total_mg_n_total = 100.0;
@@ -625,6 +685,7 @@ fn hatch_into_empty_juvenile_resets_stale_stage_state() {
     state.animal.egg_cohorts = vec![EggCohort {
         count: 1,
         progress_days: 20.0,
+        eggs: 1,
     }];
     state.animal.adult.reserve = tank_core::OrganicMass::from_grams(
         JUVENILE_SHRIMP_BIOMASS_G * LIVE_BIOMASS_ORGANIC_FRACTION_G_PER_G,
@@ -714,6 +775,7 @@ fn stage_model_conserves_population_counts_across_births_and_deaths() {
     state.animal.egg_cohorts = vec![EggCohort {
         count: 1,
         progress_days: 20.0,
+        eggs: 4,
     }];
     state.animal.adult.reserve = tank_core::OrganicMass::from_grams(
         4.0 * JUVENILE_SHRIMP_BIOMASS_G * LIVE_BIOMASS_ORGANIC_FRACTION_G_PER_G,
@@ -767,6 +829,7 @@ fn egg_failure_under_stress() -> Result<(), SimError> {
     state.animal.egg_cohorts = vec![EggCohort {
         count: 3,
         progress_days: 20.0,
+        eggs: 25,
     }];
 
     // Create stressful conditions: low DO, high temp
@@ -874,6 +937,7 @@ fn shrimp_removal_validation() -> Result<(), SimError> {
     state.animal.egg_cohorts = vec![EggCohort {
         count: 2,
         progress_days: 5.0,
+        eggs: 25,
     }];
 
     let mut engine = Engine::from_parts(state, vec![]);
@@ -1186,6 +1250,7 @@ fn a_hatch_needs_room_for_the_whole_clutch() {
     state.animal.egg_cohorts = vec![EggCohort {
         count: 1,
         progress_days: f64::from(state.shrimp_params.egg_duration_days),
+        eggs: 2,
     }];
     for (room, hatched) in [(1, 0), (2, 2)] {
         let mut tank = state.clone();
