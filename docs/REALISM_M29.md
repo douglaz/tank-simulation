@@ -113,8 +113,8 @@ has nine tenths of its full length about 40 days after it matures. What it eats 
 ### Eggs
 
 Small, medium and large females carried about 22, 43 and 53 eggs
-([Budi and others 2020](https://journals.tubitak.gov.tr/veterinary/vol44/iss2/38)). So the clutch follows the body, up to the number of the profile. Eggs are paid by the food beyond upkeep.
-A full-grown female whose food only keeps her weight waits.
+([Budi and others 2020](https://journals.tubitak.gov.tr/veterinary/vol44/iss2/38)). So the clutch follows the body, up to the number of the profile. How often a female lays follows the food
+that she eats beyond upkeep, and one whose food only keeps her weight waits. The clutch comes out of what she has grown and stored, and she eats that back.
 
 Clutches a female in a year of care, before → now: 13.8 in Medium Planted, 11.1 in the Bee Tank, 10.8 in the Sulawesi Tank, 11.3 in the Nano Cycle and 10.1 → 9.9 in the Warm Room.
 

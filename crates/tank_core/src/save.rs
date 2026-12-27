@@ -565,7 +565,8 @@ fn migrate_schema_26_to_27(value: &mut Value) {
             };
             let count = number(stage, "count").unwrap_or(0.0);
             for (element, per_g) in elements {
-                if let Some(held) = number(&stage["reserve"], element) {
+                // Less than nothing stays so, and is refused once the file is read.
+                if let Some(held) = number(&stage["reserve"], element).filter(|held| *held >= 0.0) {
                     stage["reserve"][element] = (held + count * each_g * per_g).into();
                 }
             }

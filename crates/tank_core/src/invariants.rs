@@ -586,6 +586,13 @@ pub fn validate_shrimp_runtime_params(params: &ShrimpRuntimeParams) -> Result<()
         "shrimp_params.adult_mass_g",
         params.adult_mass_g,
     )?;
+    // The curve of growth divides by the way from here to the full body, so that has to be more than rounding.
+    check_strictly_increasing(
+        "shrimp_params.sub_adult_mass_g",
+        params.sub_adult_mass_g,
+        "shrimp_params.adult_mass_g",
+        params.adult_mass_g * (1.0 - 1e-9),
+    )?;
     for (low_name, low, high_name, high, max) in [
         (
             "shrimp_params.ph_min",

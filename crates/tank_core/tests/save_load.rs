@@ -912,6 +912,10 @@ fn a_schema_26_colony_weighs_what_it_did() {
     old["schema_version"] = 26.into();
     let params = old["state"]["shrimp_params"].as_object_mut().unwrap();
     params.remove("mature_mass_g");
+    // Body that is counted anew does not make up for a store below nothing.
+    let mut damaged = old.clone();
+    damaged["state"]["animal"]["adult"]["reserve"]["n_mg"] = (-1.0).into();
+    assert!(SaveFile::load_engine_value(damaged).is_err());
     let mut engine = SaveFile::load_engine_json(&old.to_string()).unwrap();
     let new = engine.full_state();
     assert!((new.total_nitrogen() - state.total_nitrogen()).abs() < 1e-6);
@@ -921,6 +925,10 @@ fn a_schema_26_colony_weighs_what_it_did() {
         [params.mature_mass_g, params.sub_adult_mass_g],
         [0.05, 0.024]
     );
+    // Masses that differ by rounding alone leave the curve of growth no way to go.
+    let mut near = params.clone();
+    (near.sub_adult_mass_g, near.adult_mass_g) = (0.05 - 1e-15, 0.05 + 1e-15);
+    assert!(tank_core::invariants::validate_shrimp_runtime_params(&near).is_err());
     engine.step_hours(24).unwrap();
     assert!(engine.full_state().animal.adult.count <= 13);
 }

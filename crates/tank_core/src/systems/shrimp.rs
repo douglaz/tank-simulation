@@ -1035,7 +1035,7 @@ fn spawning(state: &mut TankState) {
     if state.animal.daily_food_consumed_g == 0.0 {
         return;
     }
-    // Eggs are made of what a female eats beyond her upkeep, not of the body that she has grown.
+    // How often a female lays follows what she eats beyond her upkeep. The clutch itself comes out of her store.
     let pace = params.base_spawn_rate * state.animal.plenty(params);
     let spawn_rate = (pace * spawn_readiness).clamp(0.0, 1.0);
     // Females are half of the adults and hold half of what these have grown since maturity. It must pay for the eggs that
