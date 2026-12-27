@@ -1,6 +1,5 @@
-use crate::systems::chemistry::{
-    resolve_carbonate_state, tracked_carbon_pools_mg_c, ProducerCarbonBudget,
-};
+use crate::systems::chemistry::{resolve_carbonate_state, Headroom};
+use crate::systems::shared_carbon::{share_carbon, Background, Taker};
 use crate::types::{
     plant_carbon_mg, PlantGuild, PlantGuildState, ProcessParams, TankState,
     PLANT_N_MG_PER_G_BIOMASS,
@@ -25,17 +24,10 @@ use crate::types::{
 ///   - Water-column Ks: mg nutrient / L  (volumetric)
 ///   - Substrate Ks:    mg nutrient / m²  (areal density)
 pub fn step_daily_plants(state: &mut TankState) {
-    let mut carbon_budget = tracked_carbon_pools_mg_c(state);
-    let canopy = Canopy::of(state, 1.0);
-    step_plants(
-        state,
-        &canopy,
-        1.0,
-        1.0,
-        carbon_budget,
-        &mut carbon_budget,
-        |_, _| {},
-    );
+    let mut canopy = Canopy::of(state, 1.0);
+    share_carbon(state, &mut canopy.takers(), Background::default());
+    let mut headroom = Headroom::of(state);
+    step_plants(state, &canopy, 1.0, 1.0, &mut headroom, |_, _| {});
 }
 
 /// pH above which active bicarbonate uptake begins tapering due to rising
@@ -74,7 +66,7 @@ pub(crate) fn step_hourly_plants(
     state: &mut TankState,
     canopy: &Canopy,
     daily: bool,
-    carbon_budget: &mut ProducerCarbonBudget,
+    headroom: &mut Headroom,
     record_balance: impl FnMut(PlantGuild, PlantBalance),
 ) {
     // Compare growth with one hour of turnover even when the light is off.
@@ -83,8 +75,7 @@ pub(crate) fn step_hourly_plants(
         canopy,
         f64::from(u8::from(daily)),
         1.0 / 24.0,
-        *carbon_budget,
-        carbon_budget,
+        headroom,
         record_balance,
     );
 }
@@ -101,59 +92,60 @@ fn guild_bicarbonate_efficiency(state: &TankState, guild: PlantGuild) -> f64 {
     .clamp(0.0, 1.0)
 }
 
-/// What the plants have in common in a step.
+/// The plants at the start of a step.
 pub(crate) struct Canopy {
     lit_share: f64,
     crowding_index: f64,
-    /// Share of a day's full growth that light and warmth allow in this step.
-    light_and_warmth: f64,
+    /// Growth of each guild. None in the dark.
+    guilds: Vec<GuildGrowth>,
 }
 
+#[derive(Default)]
 struct GuildGrowth {
-    gross_g: f64,
-    bicarb_eff: f64,
+    carbon: Taker,
     n_shares: [f64; 2],
     p_shares: [f64; 2],
 }
 
 impl Canopy {
     pub(crate) fn of(state: &TankState, lit_share: f64) -> Self {
+        let crowding_index = state.derived_plant_crowding_index();
+        let guilds = if lit_share == 0.0 {
+            Vec::new()
+        } else {
+            let params = &state.process_params;
+            let light_and_warmth = lit_share
+                * plant_light_factor(state)
+                * gaussian_response(
+                    state.water.temperature_c,
+                    params.plant_temp_optimum_c,
+                    params.plant_temp_sigma_c,
+                );
+            let plants = state.plant_guilds.iter();
+            plants
+                .map(|plant| {
+                    let room = light_and_warmth * (1.0 - crowding_index);
+                    GuildGrowth::of(state, plant, room)
+                })
+                .collect()
+        };
         Self {
             lit_share,
-            crowding_index: state.derived_plant_crowding_index(),
-            light_and_warmth: if lit_share == 0.0 {
-                0.0
-            } else {
-                lit_share
-                    * plant_light_factor(state)
-                    * gaussian_response(
-                        state.water.temperature_c,
-                        state.process_params.plant_temp_optimum_c,
-                        state.process_params.plant_temp_sigma_c,
-                    )
-            },
+            crowding_index,
+            guilds,
         }
     }
 
-    /// Growth of a guild by the light, the nutrients and the carbon it finds, before the pools cap it.
-    fn guild_growth(
-        &self,
-        state: &TankState,
-        index: usize,
-        habitat_index: f64,
-        carbon: &ProducerCarbonBudget,
-    ) -> GuildGrowth {
-        let params = &state.process_params;
-        let plant = &state.plant_guilds[index];
-        let volume_l = state.water_volume_l().max(f64::MIN_POSITIVE);
-        let [w_norm, s_norm] = uptake_bias(plant);
+    pub(crate) fn takers(&mut self) -> Vec<&mut Taker> {
+        self.guilds.iter_mut().map(|g| &mut g.carbon).collect()
+    }
+}
 
-        let bicarb_eff = guild_bicarbonate_efficiency(state, plant.guild)
-            * bicarbonate_ph_taper(carbon.equilibrium_ph);
-        let f_c = half_saturation(
-            carbon.accessible_mg_c(bicarb_eff) / volume_l,
-            params.plant_half_saturation_c_mg_c_per_l,
-        );
+impl GuildGrowth {
+    /// Of a guild that light, warmth and the other plants leave `room` of its full growth.
+    fn of(state: &TankState, plant: &PlantGuildState, room: f64) -> Self {
+        let params = &state.process_params;
+        let [w_norm, s_norm] = uptake_bias(plant);
 
         // Water-column limitation uses volumetric concentration (mg/L).
         let chemistry = state.concentrations();
@@ -190,33 +182,22 @@ impl Canopy {
                 uptake_shares(p_supply),
             ),
         };
-        let gross_g = plant.biomass_g
-            * max_rate
-            * self.light_and_warmth
-            * f_n.min(f_p).min(f_c)
-            * habitat_index
-            * (1.0 - self.crowding_index);
-        GuildGrowth {
-            gross_g: gross_g.max(0.0),
-            bicarb_eff,
+        let full_g = plant.biomass_g * max_rate * room * habitat_factor(state, plant.guild);
+        Self {
+            carbon: Taker {
+                full_mg_c: plant_carbon_mg(full_g.max(0.0)),
+                nutrients: f_n.min(f_p),
+                half_saturation_mg_c_per_l: params
+                    .plant_half_saturation_c_mg_c_per_l
+                    .max(f64::MIN_POSITIVE),
+                bicarbonate: guild_bicarbonate_efficiency(state, plant.guild),
+                nitrogen: n_shares[0] * PLANT_N_MG_PER_G_BIOMASS / plant_carbon_mg(1.0),
+                most_from_tan: 1.0,
+                taken_mg_c: 0.0,
+            },
             n_shares,
             p_shares,
         }
-    }
-
-    /// Carbon that all plants would take if nobody else drew on the water, mg C.
-    pub(crate) fn carbon_wanted_mg_c(
-        &self,
-        state: &TankState,
-        carbon: &ProducerCarbonBudget,
-    ) -> f64 {
-        (0..state.plant_guilds.len())
-            .map(|index| {
-                let habitat_index = habitat_factor(state, state.plant_guilds[index].guild);
-                let growth = self.guild_growth(state, index, habitat_index, carbon);
-                carbon.attainable_mg_c(growth.bicarb_eff, plant_carbon_mg(growth.gross_g))
-            })
-            .sum()
     }
 }
 
@@ -225,8 +206,7 @@ fn step_plants(
     canopy: &Canopy,
     day_share: f64,
     health_share: f64,
-    initial_carbon: ProducerCarbonBudget,
-    carbon_budget: &mut ProducerCarbonBudget,
+    headroom: &mut Headroom,
     mut record_balance: impl FnMut(PlantGuild, PlantBalance),
 ) {
     let volume_l = state.water_volume_l();
@@ -279,16 +259,14 @@ fn step_plants(
         state.plant_guilds[index].crowding_index = canopy.crowding_index;
         state.plant_guilds[index].habitat_index = habitat_index;
 
-        let GuildGrowth {
-            gross_g: realized_growth_g,
-            bicarb_eff,
-            n_shares,
-            p_shares,
-        } = canopy.guild_growth(state, index, habitat_index, &initial_carbon);
+        let dark = GuildGrowth::default();
+        let growth = canopy.guilds.get(index).unwrap_or(&dark);
+        let (n_shares, p_shares) = (growth.n_shares, growth.p_shares);
+        let c_demand = growth.carbon.taken_mg_c;
+        let realized_growth_g = c_demand / plant_carbon_mg(1.0);
 
         let n_demand = realized_growth_g * PLANT_N_MG_PER_G_BIOMASS;
         let p_demand = realized_growth_g * crate::PLANT_P_MG_PER_G_BIOMASS;
-        let c_demand = plant_carbon_mg(realized_growth_g);
         let (nh3_removed, no3_removed, sub_n_removals, water_p_removed, sub_p_removals) =
             remove_plant_nutrients(state, n_demand, p_demand, n_shares, p_shares);
         let p_removed = water_p_removed + sub_p_removals.iter().sum::<f64>();
@@ -307,8 +285,7 @@ fn step_plants(
                 1.0
             };
             let charge = super::chemistry::nitrogen_uptake_alkalinity_meq(nh3_removed, no3_removed);
-            let c_frac =
-                carbon_budget.claim(bicarb_eff, c_demand, charge / n_frac.max(f64::EPSILON));
+            let c_frac = headroom.claim(c_demand, charge / n_frac.max(f64::EPSILON));
             n_frac.min(p_frac).min(c_frac).min(1.0)
         } else {
             0.0
@@ -346,7 +323,7 @@ fn step_plants(
             nh3_removed * (1.0 - n_refund_frac),
             no3_removed * (1.0 - n_refund_frac),
         );
-        super::chemistry::consume_producer_carbon(state, carbon_budget, c_used, charge);
+        super::chemistry::consume_producer_carbon(state, headroom, c_used, charge);
 
         let biomass_after_growth_g = biomass_g + nutrient_cap_g;
         let tissue_loss_g = (daily_turnover_g * day_share).min(biomass_after_growth_g);
@@ -667,9 +644,9 @@ mod tests {
         state.plant_guilds[0].habitat_index = 0.9;
         state.substrate_layers[0].o2_penetration_depth_cm = 0.1;
         let before = state.clone();
-        let mut carbon = ProducerCarbonBudget::default();
+        let mut headroom = Headroom::default();
         let dark = Canopy::of(&state, 0.0);
-        step_hourly_plants(&mut state, &dark, false, &mut carbon, |_, _| {});
+        step_hourly_plants(&mut state, &dark, false, &mut headroom, |_, _| {});
         for (plant, original) in state.plant_guilds.iter_mut().zip(&before.plant_guilds) {
             assert!(plant.health_index < original.health_index);
             plant.health_index = original.health_index;
@@ -678,7 +655,7 @@ mod tests {
             state == before,
             "dark plant step changed state outside health"
         );
-        assert_eq!(carbon, ProducerCarbonBudget::default());
+        assert_eq!(headroom, Headroom::default());
     }
 
     #[test]
@@ -776,9 +753,10 @@ mod tests {
         state.water.ammonia_total_mg_n_total = 0.0;
         state.water.nitrate_mg_n_total = 10.0;
         state.water.phosphate_mg_p_total = 2.0;
-        let mut carbon = tracked_carbon_pools_mg_c(&state);
-        let day = Canopy::of(&state, 1.0);
-        step_plants(&mut state, &day, 0.0, 1.0, carbon, &mut carbon, |_, _| {});
+        let mut day = Canopy::of(&state, 1.0);
+        share_carbon(&state, &mut day.takers(), Background::default());
+        let mut headroom = Headroom::of(&state);
+        step_plants(&mut state, &day, 0.0, 1.0, &mut headroom, |_, _| {});
         let growth = state.plant_guilds[0].biomass_g - before_biomass;
         assert!(
             growth > 0.005,
@@ -809,17 +787,11 @@ mod tests {
 
         // DIC gives positive potential growth, but the shared hourly carbon
         // supply has already been spent on other producers.
-        let initial_carbon = tracked_carbon_pools_mg_c(&state);
-        let day = Canopy::of(&state, 1.0);
-        step_plants(
-            &mut state,
-            &day,
-            0.0,
-            1.0,
-            initial_carbon,
-            &mut ProducerCarbonBudget::default(),
-            |_, _| {},
-        );
+        let mut day = Canopy::of(&state, 1.0);
+        share_carbon(&state, &mut day.takers(), Background::default());
+        assert!(day.guilds[0].carbon.taken_mg_c > 0.0);
+        let mut spent = Headroom::default();
+        step_plants(&mut state, &day, 0.0, 1.0, &mut spent, |_, _| {});
 
         assert!((state.water.phosphate_mg_p_total - before_water).abs() < 1e-12);
         for (after, before) in state.substrate_layers.iter().zip(before_layers) {

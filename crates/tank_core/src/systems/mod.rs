@@ -7,6 +7,7 @@ pub mod light;
 pub mod microfauna;
 pub mod nitrogen_cycle;
 pub mod plant_growth;
+pub(crate) mod shared_carbon;
 pub mod shrimp;
 pub mod substrate;
 pub mod temperature;

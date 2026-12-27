@@ -272,13 +272,13 @@ fn a_nano_tank_without_shrimp_never_sits_at_the_ph_ceiling(
     Ok(())
 }
 
-/// The limit takes nothing from a tank that stays below it: KH 4 and 5, where pH came to 8.74 at most
-/// before the limit. Carbon taken by plants and by algae in a year without shrimp, mg, at cb3d334.
+/// The limit takes nothing from a tank that stays below it: KH 4 and 5. Carbon taken by plants and by
+/// algae in a year without shrimp, mg, from an engine without the limit.
 #[test]
-fn a_buffered_tank_below_the_limit_grows_as_it_did() -> Result<(), Box<dyn std::error::Error>> {
+fn a_buffered_tank_below_the_limit_grows_as_without_it() -> Result<(), Box<dyn std::error::Error>> {
     for (scenario, before) in [
-        ("sulawesi_tank", [231.9, 1466.5]),
-        ("warm_room", [1781.1, 4492.6]),
+        ("sulawesi_tank", [231.6, 1471.9]),
+        ("warm_room", [1758.6, 4522.3]),
     ] {
         let mut options = startup_defaults_for_scenario(scenario)?;
         options.initial_adult_shrimp_count = Some(0);
