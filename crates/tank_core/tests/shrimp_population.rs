@@ -287,6 +287,16 @@ fn those_that_grow_up_keep_their_surplus() {
             assert_close(brood.stored_g, stored_g, 1e-9);
         }
     }
+    let grown_g = params.mature_mass_g - params.sub_adult_mass_g + 0.01;
+    let last = &mut state.animal.sub_adult;
+    last.ages = vec![brood(15, params.subadult_to_adult_days, grown_g)];
+    last.reserve = OrganicMass::shrimp(15.0 * grown_g, &params);
+    for days in 0..3 {
+        step_daily_shrimp(&mut state);
+        let new = state.animal.adult.ages.last().unwrap();
+        assert_eq!((new.count, new.days), (15, f64::from(days)));
+        assert_close(new.stored_g, 0.01, 1e-9);
+    }
 }
 
 #[test]

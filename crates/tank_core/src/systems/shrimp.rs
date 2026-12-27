@@ -1448,6 +1448,10 @@ fn juvenile_to_subadult(state: &mut TankState) {
 fn subadult_to_adult(state: &mut TankState) {
     let params = &state.shrimp_params;
     let animal = &mut state.animal;
+    animal.adult.fit_ages();
+    for group in &mut animal.adult.ages {
+        group.days = (group.days + 1.0).min(MAX_STAGE_DAYS);
+    }
     let (broods, displaced) = grow_up(
         &mut animal.sub_adult,
         &mut animal.adult,
@@ -1456,10 +1460,6 @@ fn subadult_to_adult(state: &mut TankState) {
         params.subadult_maturation_condition_threshold,
         temp_condition_factor(state.water.temperature_c, params),
     );
-    animal.adult.fit_ages();
-    for group in &mut animal.adult.ages {
-        group.days = (group.days + 1.0).min(MAX_STAGE_DAYS);
-    }
     animal.adult.ages.extend(broods);
     state.detritus.fine_detritus += displaced;
 }
