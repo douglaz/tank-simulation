@@ -13,6 +13,9 @@ const MAX_JUVENILE_RESERVE_COMPONENT_MG: f64 = *crate::bounds::MASS_MG.end() + 4
 
 pub const MAX_EVENT_LOG_ENTRIES: usize = 200;
 
+/// Shells have fallen apart within 31 nights, and each stage has one entry for a night.
+const MOST_NIGHTS_OF_SHELLS: f64 = 32.0;
+
 const SHRIMP_ROUTE_SUM_TOLERANCE: f64 = 1e-9;
 
 pub fn validate_invariants(state: &TankState) -> Result<(), SimError> {
@@ -233,14 +236,19 @@ pub(crate) fn validate_shells(state: &TankState) -> Result<(), SimError> {
         "animal.sub_adult.shells",
         "animal.juvenile.shells",
     ];
+    // All of them may fall into it as crumbs.
+    let mut crumbs = state.detritus.fine_detritus;
     for (field, shells) in fields.into_iter().zip(state.animal.shells()) {
+        check_range(field, shells.len() as f64, 0.0..=MOST_NIGHTS_OF_SHELLS)?;
         for shell in shells {
             check_organic(field, shell.shed)?;
             check_range(field, shell.body_g, 0.0..=MAX_ORGANIC_GRAMS)?;
             // Those of nobody, and what is all gone, no tank holds. Siphons may leave as little as a number can be.
             check_range(field, f64::from(shell.count), 1.0..=f64::from(u32::MAX))?;
             check_range(field, shell.left, f64::from_bits(1)..=1.0)?;
+            crumbs += shell.matter();
         }
+        check_organic(field, crumbs)?;
     }
     Ok(())
 }

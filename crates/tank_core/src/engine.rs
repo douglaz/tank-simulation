@@ -409,6 +409,10 @@ impl Engine {
         self.queued_actions.iter().cloned().collect()
     }
 
+    pub fn queued_len(&self) -> usize {
+        self.queued_actions.len()
+    }
+
     pub(crate) fn validate_save_inputs(&self) -> Result<(), SimError> {
         self.configuration.as_ref().map_err(Clone::clone)?;
         if !self.queued_actions.is_empty() {

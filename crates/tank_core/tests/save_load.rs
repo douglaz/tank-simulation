@@ -1042,6 +1042,7 @@ fn a_colony_of_schema_28_sheds_no_more_on_the_first_night_than_later() {
     {
         group.as_object_mut().unwrap().remove("molts");
     }
+    let mut lone = old.clone();
     let mut engine = SaveFile::load_engine_value(old).unwrap();
     let molts = |engine: &Engine| -> Vec<f64> {
         let ages = &engine.full_state().animal.adult.ages;
@@ -1058,6 +1059,17 @@ fn a_colony_of_schema_28_sheds_no_more_on_the_first_night_than_later() {
     // Two in the mean, from 21 to 28 days apart.
     let shed = shed.count();
     assert!((1..=4).contains(&shed), "{shed} shed at once");
+
+    // Shrimp in no brood are one, spread like any other.
+    lone["state"]["animal"]["adult"]["ages"] = serde_json::json!([]);
+    let mut engine = SaveFile::load_engine_value(lone).unwrap();
+    let ages = &engine.full_state().animal.adult.ages;
+    assert_eq!((ages.len(), ages[0].count), (1, 56));
+    for _ in 0..28 {
+        engine.step_hours(24).unwrap();
+        let [shed, ..] = engine.full_state().animal.shed_last_night;
+        assert!(shed <= 4, "{shed} shed at once");
+    }
 }
 
 /// Broods that no tank can come to hold would stop it in the first days.
@@ -1088,6 +1100,11 @@ fn a_save_with_impossible_broods_is_refused() {
     let mut engine = SaveFile::load_engine_value(slow.clone()).unwrap();
     engine.step_hours(25).unwrap();
     let heavy = serde_json::json!({"n_mg": 1e8, "c_mg": 1e8, "p_mg": 1e8});
+    // Each may lie in a tank, but not all of them, for they end as fine detritus.
+    let mut heavy_shells = vec![shell(1, 1.0)[0].clone(); 11];
+    for shell in &mut heavy_shells {
+        shell["shed"]["n_mg"] = 1e8.into();
+    }
     let accepted: Vec<_> = [
         (
             "animal/juvenile/ages",
@@ -1100,6 +1117,11 @@ fn a_save_with_impossible_broods_is_refused() {
         ("animal/adult/shells", shell(1, 0.0)),
         ("animal/adult/shells", shell(1, 1.1)),
         ("animal/adult/shells", shell(0, 1.0)),
+        (
+            "animal/adult/shells",
+            vec![shell(1, 1.0)[0].clone(); 33].into(),
+        ),
+        ("animal/adult/shells", heavy_shells.into()),
     ]
     .into_iter()
     .filter(|(at, bad)| {
