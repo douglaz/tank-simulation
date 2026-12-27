@@ -1,7 +1,8 @@
 // Look around the tank: drag to turn or slide, pinch or wheel to zoom, tap to
 // pick a shrimp, and the same from the keyboard. While `rub` gives a function, one
 // pointer rubs the glass instead of turning the view. Two fingers then also move the
-// view along and up and down, and so does one that starts beside the pane.
+// view along and up and down, and so does one that starts beside the pane. Returns a
+// function that forgets every pointer until it comes down again, and ends its stroke.
 const TAP_PX = 8;
 
 export function gestures(canvas, { tank, tap, moved, rub }) {
@@ -95,4 +96,8 @@ export function gestures(canvas, { tank, tap, moved, rub }) {
     event.preventDefault();
     KEYS[event.key]();
   });
+  return () => {
+    down.clear();
+    stroke = null;
+  };
 }

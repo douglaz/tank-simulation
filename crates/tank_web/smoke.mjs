@@ -732,13 +732,17 @@ const journeys = {
     assert.equal(grown[0][0], born[0][0], 'the same one has grown');
     assert.deepEqual(older, grown, 'nobody changes on the day it becomes a sub-adult');
     assert(crowd[1][1] > 2 * crowd[2][1], 'the largest brood is the longest');
-    const [lies, other] = await page.run(`const { herd } = T.tank, { VARIETIES } = await import('./tank/species.js');
+    const lengths = await page.run(`const { herd } = T.tank, { SPECIES, VARIETIES } = await import('./tank/species.js');
       const shrimp = { adults: 0, females: 0, berried: 0, sub_adults: 0, juveniles: 0 };
       herd.sync({ ...T.view.scene, shrimp, young: [[], []], dead: [{ opacity: 1 }] }, true);
-      const { size } = herd.dead[0];
+      const [s] = herd.dead, { share } = s;
+      // Its length, and the same share of one of its luck grown up in that species.
+      const drawn = () => { const [least, most] = SPECIES[herd.variety.sp].male; return [s.size, (share * (least + s.luck * (most - least))) / 10]; };
+      const own = drawn();
       herd.dress(VARIETIES.find(({ sp }) => sp !== herd.variety.sp));
-      return [size, herd.dead[0].size];`);
-    assert(lies > 0 && other > 0, `a dead young one of another species is ${lies} long, then ${other}`);
+      return [own, drawn()];`);
+    for (const [drawn, due] of lengths) assert(Math.abs(drawn / due - 1) < 1e-6, `a dead young one is ${drawn} long, not ${due}`);
+    assert(Math.abs(lengths[0][0] / lengths[1][0] - 1) > 0.01, 'the other species has another length');
   },
 
   // Shrimp walk on whatever holds them, the glass included, and swim now and then, without a jump or a hop.
@@ -1070,6 +1074,34 @@ const journeys = {
       assert.equal(await page.get('T.view.queued.length'), 0, 'neither wipes');
       await page.close();
     }
+    // Beside a shrimp the view stays with it, so rubbing lets go of it and shows the pane.
+    const phone = await open({ size: '412x915' });
+    await phone.drawn();
+    for (const name of ['Start', 'Pause', 'Details', 'Shrimp', 'Watch one up close']) await phone.tap(name);
+    await phone.until('T.tank.snapshot.near > 0.95', 'the close-up');
+    await phone.run('T.tank.aim.yaw = 0.5');
+    await phone.tap('Clean glass');
+    await phone.tap('Rub', '#parts');
+    await phone.until('T.tank.snapshot.near < 0.05', 'the whole tank');
+    assert.deepEqual(await phone.get("[$('#near').hidden, T.tank.aim.yaw]"), [true, 0]);
+    await phone.run(`const canvas = $('#tank');
+      canvas.setPointerCapture = () => {};
+      window.go = (type, pointerId, clientX) =>
+        canvas.dispatchEvent(new PointerEvent('pointer' + type, { pointerId, clientX, clientY: 400 }));
+      go('down', 8, 100); go('down', 9, 200); go('move', 8, 40); go('move', 9, 140); go('up', 8, 40); go('up', 9, 140);`);
+    await phone.until('T.tank.camera.position.x > 0.1', 'two fingers to move the view');
+    await phone.run("go('down', 8, 160); go('move', 8, 200)");
+    await phone.until('T.view.queued.length === 1', 'the stroke');
+    // That finger stays down through Done. Its stroke is over, and the next one rubs.
+    await phone.tap('Done', '#rub');
+    await phone.tap('Clean glass');
+    await phone.tap('Rub', '#parts');
+    const left = await phone.get('String(T.tank.panes.now)');
+    await phone.run("go('move', 8, 260); go('up', 8, 260)");
+    assert.equal(await phone.get('String(T.tank.panes.now)'), left, 'a stroke from before Done goes on');
+    await phone.run("go('down', 8, 260); go('move', 8, 300); go('up', 8, 300)");
+    await phone.until('T.view.queued.length === 2', 'a stroke after it');
+    await phone.close();
     // The same by keyboard, with a part by its name.
     const page = await open({ size: '1100x700' });
     await page.drawn();

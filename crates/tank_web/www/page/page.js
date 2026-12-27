@@ -82,6 +82,7 @@ export function start(Bridge, seed, quality, drawing, report) {
   // Names the tank on screen, so that another one appears at once instead of growing out of it.
   let session = 0;
   let tank = null;
+  let letGo = () => {};
   let frames = 0;
 
   // --- commands -------------------------------------------------------------
@@ -278,6 +279,7 @@ export function start(Bridge, seed, quality, drawing, report) {
   $('rub').append(undo, done());
 
   function choosePart(index) {
+    const rubbed = document.body.classList.contains('rubbing');
     part = index;
     again = false;
     const on = !$('parts').hidden;
@@ -285,6 +287,12 @@ export function start(Bridge, seed, quality, drawing, report) {
     const held = $('dock').contains(document.activeElement);
     document.body.classList.toggle('glass', on);
     document.body.classList.toggle('rubbing', rubbing);
+    if (rubbed && !rubbing) letGo();
+    // Beside a shrimp the view stays with it, so that nothing else could move it.
+    if (rubbing && tank?.followed) {
+      follow(false);
+      tank.home();
+    }
     reveal($('rub'), rubbing);
     reveal($('panes'), on && !rubbing);
     write($('rub').firstElementChild, rubbing ? RUBBING : '');
@@ -722,7 +730,7 @@ export function start(Bridge, seed, quality, drawing, report) {
       canvas.removeAttribute('aria-hidden');
       if ($('flat').contains(document.activeElement)) canvas.focus({ preventScroll: true });
       reveal($('flat'), false);
-      lookAround(canvas);
+      letGo = lookAround(canvas);
       fit();
       refresh();
     } catch (error) {
@@ -753,6 +761,7 @@ export function start(Bridge, seed, quality, drawing, report) {
   onLook(() => refresh());
 
   function follow(who) {
+    if (who && document.body.classList.contains('rubbing')) choosePane(false);
     tank?.follow(who);
     drawFollowed();
     wake();
