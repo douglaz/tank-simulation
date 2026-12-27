@@ -5,10 +5,16 @@ use super::{
     DEFAULT_SHRIMP_BODY_NITROGEN_MG_PER_G_WET_MASS,
 };
 
-/// Average wet mass of one adult shrimp (grams).
+/// Wet mass of a full-grown shrimp (grams).
 pub const ADULT_SHRIMP_BIOMASS_G: f64 = 0.12;
-/// Average wet mass of one sub-adult shrimp (grams).
-pub const SUB_ADULT_SHRIMP_BIOMASS_G: f64 = 0.08;
+/// Wet mass at which a shrimp is grown up (grams).
+///
+/// *Neocaridina davidi* matures at about 50 mg, from day 50 on (Tropea and others 2015,
+/// doi:10.1371/journal.pone.0119468).
+pub const MATURE_SHRIMP_BIOMASS_G: f64 = 0.05;
+/// Wet mass at which a juvenile becomes a sub-adult (grams), about where the curve of growth has it after three
+/// fifths of the days to maturity.
+pub const SUB_ADULT_SHRIMP_BIOMASS_G: f64 = 0.024;
 /// Average wet mass of one juvenile shrimp (grams).
 pub const JUVENILE_SHRIMP_BIOMASS_G: f64 = 0.0002;
 
@@ -558,7 +564,7 @@ pub fn phosphorus_budget_components(state: &TankState) -> [BudgetComponent; 18] 
         BudgetComponent {
             label: "animal.adult.body",
             amount_mg: f64::from(state.animal.adult.count)
-                * state.shrimp_params.adult_mass_g
+                * state.shrimp_params.mature_mass_g
                 * state.shrimp_params.body_phosphorus_mg_per_g_wet_mass,
         },
         BudgetComponent {
@@ -693,7 +699,7 @@ pub fn nitrogen_budget_components(state: &TankState) -> [BudgetComponent; 23] {
         BudgetComponent {
             label: "animal.adult.count",
             amount_mg: shrimp_body_nitrogen_mg(
-                f64::from(state.animal.adult.count) * state.shrimp_params.adult_mass_g,
+                f64::from(state.animal.adult.count) * state.shrimp_params.mature_mass_g,
                 state.shrimp_params.body_nitrogen_mg_per_g_wet_mass,
             ),
         },
@@ -805,7 +811,7 @@ pub fn carbon_budget_components(state: &TankState) -> [BudgetComponent; 18] {
         BudgetComponent {
             label: "animal.adult.count",
             amount_mg: shrimp_body_carbon_mg(
-                f64::from(state.animal.adult.count) * state.shrimp_params.adult_mass_g,
+                f64::from(state.animal.adult.count) * state.shrimp_params.mature_mass_g,
                 state.shrimp_params.body_carbon_mg_per_g_wet_mass,
             ),
         },
@@ -915,8 +921,9 @@ pub fn live_biomass_detrital_mass_g(biomass_g: f64, n_to_c_ratio: f64) -> f64 {
         / 1000.0
 }
 
+/// Bodies of cherry shrimp by stage, without what they have in store.
 pub fn shrimp_biomass_g(adults_count: u32, sub_adult_count: u32, juveniles_count: u32) -> f64 {
-    (f64::from(adults_count) * ADULT_SHRIMP_BIOMASS_G)
+    (f64::from(adults_count) * MATURE_SHRIMP_BIOMASS_G)
         + (f64::from(sub_adult_count) * SUB_ADULT_SHRIMP_BIOMASS_G)
         + (f64::from(juveniles_count) * JUVENILE_SHRIMP_BIOMASS_G)
 }

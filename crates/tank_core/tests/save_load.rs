@@ -885,6 +885,54 @@ fn current_schema_roundtrip_preserves_zero_stage_timer_for_newly_added_adults(
     Ok(())
 }
 
+/// Until schema 26 adults weighed 120 mg from the day on which they matured, and stored without a limit beside it.
+#[test]
+fn a_schema_26_colony_weighs_what_it_did() {
+    let mut state = tank_core::TankState::new(SimSeed(9));
+    let params = &mut state.shrimp_params;
+    (params.mature_mass_g, params.sub_adult_mass_g) = (0.12 - 1e-9, 0.08);
+    for (stage, count, stored_g) in [
+        (&mut state.animal.adult, 9, 0.11),
+        (&mut state.animal.sub_adult, 4, 0.01),
+        (&mut state.animal.juvenile, 70, 0.003),
+    ] {
+        stage.count = count;
+        stage.reserve = tank_core::OrganicMass::shrimp(f64::from(count) * stored_g, params);
+        stage.ages = vec![tank_core::AgeGroup {
+            count,
+            days: 1.0,
+            stored_g,
+        }];
+    }
+    state.animal.adult.ages.clear();
+    let mut old = serde_json::to_value(
+        SaveFile::from_engine(&Engine::from_parts(state.clone(), vec![])).unwrap(),
+    )
+    .unwrap();
+    old["schema_version"] = 26.into();
+    let params = old["state"]["shrimp_params"].as_object_mut().unwrap();
+    params.remove("mature_mass_g");
+    // Body that is counted anew does not make up for a store below nothing.
+    let mut damaged = old.clone();
+    damaged["state"]["animal"]["adult"]["reserve"]["n_mg"] = (-1.0).into();
+    assert!(SaveFile::load_engine_value(damaged).is_err());
+    let mut engine = SaveFile::load_engine_json(&old.to_string()).unwrap();
+    let new = engine.full_state();
+    assert!((new.total_nitrogen() - state.total_nitrogen()).abs() < 1e-6);
+    assert!((new.total_carbon() - state.total_carbon()).abs() < 1e-5);
+    let params = &new.shrimp_params;
+    assert_eq!(
+        [params.mature_mass_g, params.sub_adult_mass_g],
+        [0.05, 0.024]
+    );
+    // Masses that differ by rounding alone leave the curve of growth no way to go.
+    let mut near = params.clone();
+    (near.sub_adult_mass_g, near.adult_mass_g) = (0.05 - 1e-15, 0.05 + 1e-15);
+    assert!(tank_core::invariants::validate_shrimp_runtime_params(&near).is_err());
+    engine.step_hours(24).unwrap();
+    assert!(engine.full_state().animal.adult.count <= 13);
+}
+
 /// The step from schema 25 rebuilds the stages from counts, days and sums that nobody has checked yet, and body
 /// composition turns reserves into bodies.
 #[test]
@@ -895,6 +943,14 @@ fn a_damaged_colony_of_an_older_save_is_refused() {
     for stage in ["adult", "sub_adult", "juvenile"] {
         old["state"]["animal"][stage]["count"] = 10.into();
         old["state"]["animal"][stage]["maturation_accum"] = 10.0.into();
+    }
+    // From schema 26 on nothing before the last step looks at the stages.
+    let mut later = old.clone();
+    later["schema_version"] = 26.into();
+    for stage in ["adult", "sub_adult", "juvenile"] {
+        later["state"]["animal"][stage] = 5.into();
+        assert!(SaveFile::load_engine_value(later.clone()).is_err());
+        later["state"]["animal"][stage] = old["state"]["animal"][stage].clone();
     }
     let load = |changes: &[(&str, serde_json::Value)]| {
         let mut old = old.clone();
@@ -979,10 +1035,16 @@ fn a_save_with_impossible_broods_is_refused() {
         }
         SaveFile::load_engine_value(save.clone()).unwrap();
         *save.pointer_mut(&format!("/state/{at}")).unwrap() = bad.clone();
-        SaveFile::load_engine_value(save).is_ok()
+        // The refusal names what is wrong.
+        SaveFile::load_engine_value(save)
+            .err()
+            .is_none_or(|error| !error.to_string().contains(&at.replace('/', ".")))
     })
     .collect();
-    assert!(accepted.is_empty(), "{accepted:?}");
+    assert!(
+        accepted.is_empty(),
+        "accepted, or by another name: {accepted:?}"
+    );
 }
 
 /// Stores that do not add up to the reserve are brought to it, however small they are.

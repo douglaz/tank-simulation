@@ -95,8 +95,8 @@ budget-ledger or stage-trace endpoint.
 
 ## Save compatibility
 
-`GET /save` writes schema 26. The API, browser and TUI migrate schema 19–25 saves
-on load. Older (< 19) and newer (> 26) saves are
+`GET /save` writes schema 27. The API, browser and TUI migrate schema 19–26 saves
+on load. Older (< 19) and newer (> 27) saves are
 refused with an error that names the supported version. A missing or invalid
 version produces an error naming `schema_version`. A terminal that knows
 only an older schema than the API writes cannot back a tank up for that reason, so upgrade the two together. Migrating a schema 19 save
@@ -127,6 +127,10 @@ around their mean, so that they grow up over time, and all count as fed. Neocari
 days to grow up get the present 36 and 24; other days stay as they are. A `maturation_accum` that is missing, below 0, above the count of its stage or not a
 number is refused, and so is a body of less than 1 mg of N, C and P together per g. A file is also refused if a brood in it has no shrimp, if
 it has more than 3660 days behind it and more than its stage takes, or if what a stage holds in reserve is worth over 1,000,000 g of shrimp.
+Schema 27 adds `shrimp_params.mature_mass_g`, the mass at which a shrimp matures, and `ages` of `adult` now counts the days since then and
+the body grown since then. In an older save every species gets five twelfths of its adult mass for it and at most a fifth for
+`sub_adult_mass_g`, and what the bodies lose by that goes to the store of the same shrimp, so [nobody changes weight](REALISM_M29.md#saves).
+Adults are taken to be of all ages up to a year.
 A saved tank keeps its water and goes on in [the air of a room](REALISM_M28.md#saves).
 A save keeps the `instability_ph_swing` it was written with.
 JSON and in-memory save loaders check raw ranges before rebuilding habitats.

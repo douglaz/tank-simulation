@@ -500,7 +500,8 @@ const journeys = {
     await page.step('Skip ahead, +1 day', 24);
     // Females that lose their eggs may be drawn as males next.
     await page.run(`const { scene } = T.view;
-      for (const n of [4, 2]) { T.tank.show({ ...scene, shrimp: { ...scene.shrimp, adults: 4, females: n, berried: n } },
+      for (const n of [4, 2]) { T.tank.show({ ...scene, shrimp: { ...scene.shrimp, adults: 4, females: n, berried: n },
+        lengths: [Array(4).fill(1), ...scene.lengths.slice(1)] },
         { key: T.tank.key, alive: false }); T.tank.herd.pose(); }`);
     // A scene that arrives while leaves are still growing towards the last one is drawn too.
     await page.run(`const { scene } = T.view;
@@ -545,8 +546,8 @@ const journeys = {
     await page.key('Escape');
     await page.tap('Menu');
     const save = await page.saved('Download save');
-    // Deaths before a load are not shown again.
-    const scene = () => page.run('const { dead, recent_deaths, ...rest } = T.view.scene; return rest;');
+    // Deaths before a load are not shown again, nor named as hunger.
+    const scene = () => page.run('const { dead, recent_deaths, starved, ...rest } = T.view.scene; return rest;');
     const [then, state] = [await page.hour(), await scene()];
     await page.step('Skip ahead, +1 day', 24);
     await page.load(save.text);
@@ -716,25 +717,36 @@ const journeys = {
     assert.deepEqual(mirrored, [true, true], 'mirrored in the whole tank, not below it');
   },
 
-  // The young are as long as their brood has grown, and nobody jumps on the day it becomes a sub-adult.
+  // Shrimp are as long as their brood has grown, and nobody jumps on the day it becomes a sub-adult.
   async young(open) {
     const page = await open({ size: '900x600' });
     await page.drawn();
-    const [born, grown, older, crowd] = await page.run(`const { herd } = T.tank;
-      const lengths = ([sub_adults, juveniles]) => {
-        const shrimp = { adults: 0, females: 0, berried: 0, sub_adults: sub_adults.length, juveniles: juveniles.length };
-        herd.sync({ ...T.view.scene, shrimp, young: [sub_adults, juveniles], dead: [] }, true);
-        return herd.all.map((s) => [s.seed, s.size]).sort((a, b) => b[1] - a[1]);
+    const [mature, larger, lean, few, joined, aside, born, grown, older, crowd] = await page.run(`const { herd } = T.tank;
+      const lengths = ([sub_adults, juveniles, adults = []], another = false) => {
+        const shrimp = { adults: adults.length, females: adults.length / 2, berried: 0, sub_adults: sub_adults.length, juveniles: juveniles.length };
+        herd.sync({ ...T.view.scene, shrimp, lengths: [adults, sub_adults, juveniles], dead: [] }, true, another !== true, another === true);
+        return herd.all.map((s) => [s.seed, s.size, s.stage]).sort((a, b) => b[1] - a[1]);
       };
       herd.clear();
-      return [[[], [0.2, 0.12]], [[], [0.874, 0.12]], [[0.874], [0.12]], [[0.874], [0.3, 0.12, 0.12]]].map(lengths);`);
+      const adults = [[0.8, 0.8], [1, 1], [0.9, 0.9], [], [0.8, 0.8], [1, 1, 0.8, 0.8]].map((adults) => lengths([[], [], adults]));
+      adults.splice(3, 1);
+      adults.push(lengths([[], [], [0.8, 0.8, 0.8, 0.8]], true));
+      herd.clear();
+      return [...adults, ...[[[], [0.2, 0.12]], [[], [0.874, 0.12]], [[0.874], [0.12]], [[0.874], [0.3, 0.12, 0.12]]].map(lengths)];`);
+    for (const i of [0, 1]) assert(Math.abs(larger[i][1] / mature[i][1] - 1 / 0.8) < 1e-6, 'an adult grows on');
+    assert.deepEqual(larger.map(([seed]) => seed), mature.map(([seed]) => seed), 'the same adults have grown');
+    assert.deepEqual(lean, larger, 'nobody shrinks');
+    for (const [seed, size] of few) assert(joined.some((s) => s[0] === seed && s[1] === size), 'nobody changes when larger ones are bought');
+    const shrunk = aside.map(([seed, size]) => (size / joined.find((s) => s[0] === seed)[1]).toFixed(6)).sort();
+    assert.deepEqual(shrunk, ['0.800000', '0.800000', '1.000000', '1.000000'], 'those of another tank have their own lengths');
+    for (const day of [born, grown, older, crowd]) for (const s of day) s.pop();
     assert(Math.abs(grown[0][1] / born[0][1] - 0.874 / 0.2) < 1e-6, 'it is drawn as long as it has grown');
     assert.equal(grown[0][0], born[0][0], 'the same one has grown');
     assert.deepEqual(older, grown, 'nobody changes on the day it becomes a sub-adult');
     assert(crowd[1][1] > 2 * crowd[2][1], 'the largest brood is the longest');
     const lengths = await page.run(`const { herd } = T.tank, { SPECIES, VARIETIES } = await import('./tank/species.js');
       const shrimp = { adults: 0, females: 0, berried: 0, sub_adults: 0, juveniles: 0 };
-      herd.sync({ ...T.view.scene, shrimp, young: [[], []], dead: [{ opacity: 1 }] }, true);
+      herd.sync({ ...T.view.scene, shrimp, lengths: [[], [], []], dead: [{ opacity: 1 }] }, true);
       const [s] = herd.dead, { share } = s;
       // Its length, and the same share of one of its luck grown up in that species.
       const drawn = () => { const [least, most] = SPECIES[herd.variety.sp].male; return [s.size, (share * (least + s.luck * (most - least))) / 10]; };
@@ -768,8 +780,8 @@ const journeys = {
       herd.r = rng(5);
       herd.moves.calm = 30;
       const shrimp = { adults: 40, females: 20, sub_adults: 5, juveniles: 15, berried: 5 };
-      const young = [Array(5).fill(0.9), Array(15).fill(0.4)];
-      herd.sync({ ...T.view.scene, shrimp, young, dead: [], food }, true);
+      const lengths = [Array(40).fill(1), Array(5).fill(0.9), Array(15).fill(0.4)];
+      herd.sync({ ...T.view.scene, shrimp, lengths, dead: [], food }, true);
       const seen = { speed: 0, jolt: 0, turn: 0, dart: 0, deep: 0, off: 0, swims: 0, glass: 0, front: 0, wood: 0, onWood: 0, lit: 0, offers: 0, offered: 0, bark: 0, sway: 0, up: 0, down: 0, walk: 0, squeezed: 0, landed: 0 };
       const most = (what, value) => (seen[what] = Math.max(seen[what], value));
       const before = ({ mode, what, n }) => mode !== 'swim' && what === GLASS && n.z < -0.75;
@@ -817,7 +829,7 @@ const journeys = {
       moves.launch(s, goal);
       for (let i = 0; i < 30; i++) herd.move(1 / 60, []);
       const at = s.pos.clone(), size = (s.size *= 0.9);
-      T.tank.show({ ...T.view.scene, shrimp, young, dead: [], food }, { key: T.tank.key, alive: false, steady: false });
+      T.tank.show({ ...T.view.scene, shrimp, lengths, dead: [], food }, { key: T.tank.key, alive: false, steady: false });
       seen.held = herd.all.includes(s) && s.mode === 'swim' && s.pos.distanceTo(at) === 0 && s.size === size;
       moves.leg = (o, ...rest) => o !== s && leg.call(moves, o, ...rest);
       moves.room = (o, ...rest) => o !== s && room.call(moves, o, ...rest);
@@ -903,7 +915,7 @@ const journeys = {
       const wiped = { hard: [0.01, 1.5, 1.5, 1.5, 1.5] };
       for (const [name, more] of [['clean', { hard: over(0) }], ['green', { hard: over(1.5) }], ['filmed', { film: 0.6 }], ['wiped', wiped]]) {
         herd.clear();
-        herd.sync({ ...T.view.scene, shrimp, dead: [], food: { ...food, ...more } }, true);
+        herd.sync({ ...T.view.scene, shrimp, lengths: [Array(40).fill(1), [], []], dead: [], food: { ...food, ...more } }, true);
         [seen[name], seen.long[name]] = [0, [0, 0]];
         for (let i = 0; i < 2400; i++) {
           herd.move(1 / 20, []);
@@ -917,7 +929,7 @@ const journeys = {
       for (let walk = 1; walk <= 8; walk++) {
         herd.clear();
         herd.r = rng(walk);
-        herd.sync({ ...T.view.scene, shrimp, dead: [], food: { ...food, leaves: 0.23 } }, true);
+        herd.sync({ ...T.view.scene, shrimp, lengths: [Array(40).fill(1), [], []], dead: [], food: { ...food, leaves: 0.23 } }, true);
         for (let i = 0; i < 1200; i++) {
           herd.move(1 / 20, []);
           for (const { mode, what } of herd.all)
@@ -953,7 +965,7 @@ const journeys = {
       await page.run(`const { tank } = T, { show } = tank;
         tank.show = ({ algae: [front, ...others], patches: [parts, ...more], ...scene }, how) => show.call(tank, { ...scene,
           algae: [0.6, ...others], patches: [parts.map((p) => ({ ...p, algae: (p.algae * 0.6) / front })), ...more],
-          shrimp: { ...scene.shrimp, females: 0, adults: 0, sub_adults: 0, juveniles: 0 }, young: [[], []] }, how);
+          shrimp: { ...scene.shrimp, females: 0, adults: 0, sub_adults: 0, juveniles: 0 }, lengths: [[], [], []] }, how);
         tank.show(tank.state, { key: tank.key, alive: false }); tank.frame(0);`);
       const middle = await page.get(`(() => { const { left, right, top, bottom } = $('#tank').getBoundingClientRect();
         return { x: (left + right) / 2, y: (top + bottom) / 2 - 40, wide: Math.min(right - left, 900) }; })()`);
@@ -1061,6 +1073,10 @@ const journeys = {
       await page.until('!T.view.queued.length && T.view.scene.algae[0] > 0', 'all of it to be taken back');
       // One pointer beside the pane, or the arrow keys, move the view too.
       const at = () => page.get('[T.tank.aim.pan, T.tank.aim.rise]');
+      await page.run('T.tank.aim.pan = T.tank.view.pan = NaN');
+      await page.run("$('#tank').focus()");
+      await page.key('0');
+      await page.until('T.tank.view.pan === 0 && T.tank.camera.position.x === 0', 'a view that is a number again');
       await page.run(`T.tank.home(); settle();
         const beside = [...Array(innerHeight).keys()].map((y) => ({ x: 180, y })).find((p) => clear(p.x, p.y) && T.tank.beside(p));
         go('down', 1, beside.x, beside.y); go('move', 1, beside.x + 40, beside.y + 40); go('up', 1, beside.x + 40, beside.y + 40);
@@ -1075,7 +1091,7 @@ const journeys = {
       await page.close();
     }
     // Beside a shrimp the view stays with it, so rubbing lets go of it and shows the pane.
-    const phone = await open({ size: '412x915' });
+    const phone = await open({ size: '412x915', reduced: true });
     await phone.drawn();
     for (const name of ['Start', 'Pause', 'Details', 'Shrimp', 'Watch one up close']) await phone.tap(name);
     await phone.until('T.tank.snapshot.near > 0.95', 'the close-up');
@@ -1084,12 +1100,34 @@ const journeys = {
     await phone.tap('Rub', '#parts');
     await phone.until('T.tank.snapshot.near < 0.05', 'the whole tank');
     assert.deepEqual(await phone.get("[$('#near').hidden, T.tank.aim.yaw]"), [true, 0]);
+    // Two fingers of the browser's own touch input, the second a little later.
+    const fingers = (type, ...at) =>
+      phone.send('Input.dispatchTouchEvent', { type, touchPoints: at.map((x, id) => ({ x, y: 400, id })) });
+    await fingers('touchStart', 100);
+    await fingers('touchStart', 100, 200);
+    for (const by of [20, 40, 60]) await fingers('touchMove', 100 - by, 200 - by);
+    await fingers('touchEnd');
+    await phone.until('T.tank.camera.position.x > 0.1', 'two fingers to move the view');
+    // With reduced motion one frame has to bring a view that was pushed too far to its edge.
+    const beyond = await phone.run('T.tank.move(0, 9999); T.tank.frame(0); return T.tank.view.rise - T.tank.aim.rise');
+    assert.equal(beyond, 0, 'the picture stays beyond the edge');
+    assert.equal(await phone.get('T.view.queued.length'), 0, 'two fingers wipe nothing');
+    await phone.run("$('#tank').focus()");
+    await phone.key('0');
+    await phone.until('T.tank.camera.position.x === 0', 'the view from the front');
+    await phone.drag([160, 400], [200, 400]);
+    await phone.until('T.view.queued.length === 1', 'the stroke after both are lifted');
+    // A finger that stays down while the rubbing is taken back goes on with nothing.
     await phone.run(`const canvas = $('#tank');
       canvas.setPointerCapture = () => {};
       window.go = (type, pointerId, clientX) =>
         canvas.dispatchEvent(new PointerEvent('pointer' + type, { pointerId, clientX, clientY: 400 }));
-      go('down', 8, 100); go('down', 9, 200); go('move', 8, 40); go('move', 9, 140); go('up', 8, 40); go('up', 9, 140);`);
-    await phone.until('T.tank.camera.position.x > 0.1', 'two fingers to move the view');
+      go('down', 8, 100); go('move', 8, 140);`);
+    await phone.tap('Undo', '#rub');
+    const clean = 'T.tank.panes.now.every((x) => x === 1)';
+    await phone.until(clean, 'the glass as before the stroke');
+    await phone.run("go('move', 8, 200); go('up', 8, 200)");
+    assert(await phone.get(clean), 'the stroke goes on after Undo');
     await phone.run("go('down', 8, 160); go('move', 8, 200)");
     await phone.until('T.view.queued.length === 1', 'the stroke');
     // That finger stays down through Done. Its stroke is over, and the next one rubs.
@@ -1101,6 +1139,14 @@ const journeys = {
     assert.equal(await phone.get('String(T.tank.panes.now)'), left, 'a stroke from before Done goes on');
     await phone.run("go('down', 8, 260); go('move', 8, 300); go('up', 8, 300)");
     await phone.until('T.view.queued.length === 2', 'a stroke after it');
+    // Nor does it rub the other tank of a comparison.
+    await phone.run("T.act({ do: 'new_tank' }); T.act({ do: 'start', compare: true }); T.act({ do: 'pause' })");
+    await phone.tap('Clean glass');
+    await phone.tap('Rub', '#parts');
+    await phone.run("go('down', 8, 100); go('move', 8, 140); $$('button.side').find((e) => e.ariaPressed !== 'true').click()");
+    await phone.until(clean, 'the glass of the other tank');
+    await phone.run("go('move', 8, 200); go('up', 8, 200)");
+    assert(await phone.get(clean), 'the stroke goes on in the other tank');
     await phone.close();
     // The same by keyboard, with a part by its name.
     const page = await open({ size: '1100x700' });

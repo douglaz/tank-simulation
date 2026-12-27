@@ -10,15 +10,14 @@ import { Swap } from './swap.js';
 const { sin, cos, abs, min, max, hypot } = Math;
 
 const MOST = 72; // 60 living, 6 dead and a few on their way out
-// How young each stage looks. Adults are as long as their species says. The young have a share of a grown male's
-// length, by the body of their brood, and females grow on from there.
+// How young each stage looks. All have a share of the length of a grown one, by the body of their brood. The young are
+// measured by a male, and females grow on from there.
 const STAGES = {
   female: { young: 0 },
   male: { young: 0 },
   subAdult: { young: 0.35 },
   juvenile: { young: 0.85 },
 };
-const YOUNG = ['subAdult', 'juvenile'];
 const UNSEEN = [0.6557, 0.918]; // a dead one that nobody saw alive, as shares of a grown female
 // Growth that is no reason to draw another animal: who is this much longer than its brood stays as it is.
 const SAME = 1.05;
@@ -146,15 +145,17 @@ export class Herd {
     };
   }
 
-  // Draw the counts in `scene`. With `still`, everyone new is simply in place; with `landed`, swimmers too.
-  sync(scene, still, landed = still) {
+  // Draw the counts in `scene`. With `still`, everyone new is simply in place; with `landed`, swimmers too. The shrimp of
+  // `another` tank take the places of these, at their own lengths.
+  sync(scene, still, landed = still, another = false) {
     const { adults, females, sub_adults, juveniles, berried } = scene.shrimp;
     this.pasture.sow(scene.food, this.blades.area > 0, scene.patches);
-    const wanted = { female: females, male: adults - females, subAdult: sub_adults, juvenile: juveniles };
+    const rooms = [{ female: females, male: adults - females }, { subAdult: sub_adults }, { juvenile: juveniles }];
+    const wanted = Object.assign({}, ...rooms);
     const kept = { female: [], male: [], subAdult: [], juvenile: [] };
     for (const s of this.all) kept[s.stage].push(s);
     // The longest grow up first.
-    for (const stage of YOUNG) kept[stage].sort((a, b) => b.share - a.share);
+    for (const stage in kept) kept[stage].sort((a, b) => b.share - a.share);
     // Young grow into the next stage before anyone leaves or arrives.
     for (const [from, to] of [
       ['subAdult', 'female'],
@@ -170,14 +171,11 @@ export class Herd {
         this.become(s, to);
         kept[to].push(s);
       }
-    YOUNG.forEach((stage, i) => (kept[stage] = this.raise(stage, kept[stage], scene.young[i], still)));
-    for (const stage of ['female', 'male']) {
-      for (const s of kept[stage].splice(wanted[stage])) this.graves.push(s);
-      while (kept[stage].length < wanted[stage]) kept[stage].push(this.arrive(stage, still));
-    }
-    this.all = Object.values(kept).flat();
+    this.all = rooms.flatMap((room, i) =>
+      this.raise(Object.keys(room).flatMap((stage) => kept[stage]), scene.lengths[i], room, still, another),
+    );
     this.graves = this.graves.slice(-6);
-    kept.female.forEach((s, i) => (s.berried = i < berried));
+    this.all.filter((s) => s.stage === 'female').forEach((s, i) => (s.berried = i < berried));
     this.sluggish = scene.sluggish;
 
     // Bodies lie where an animal was last seen.
@@ -187,18 +185,40 @@ export class Herd {
     this.graves = [];
     // Nobody is left where the days have taken the food.
     const lost = (s) => s.mode === 'dart' || (s.mode !== 'swim' && !s.found !== !this.moves.appeal(s, s));
-    if (still) for (const s of this.all) this.settle(s, !landed || s.afloat ? null : lost(s) ? this.findSpot(s) : s.goal, landed);
+    if (still) for (const s of this.all) this.settle(s, !landed || s.afloat ? null : lost(s) ? this.findSpot(s) : s.goal, landed || another);
     if (still) this.regrown();
   }
 
-  // Give each length to the longest animal that has not outgrown it, so that everyone grows and nobody shrinks.
-  raise(stage, animals, lengths, still) {
-    const raised = lengths.map((share) => {
-      const at = animals.findIndex((s) => s.share <= share * SAME);
-      if (at < 0) return this.arrive(stage, still, share);
-      const [s] = animals.splice(at, 1);
-      s.share = max(s.share, share);
-      this.grow(s);
+  // Give each length to an animal. `wanted` says how many of each stage there are to be.
+  //
+  // The young grow with their broods, so the longest that has not outgrown a length gets it. Adults that lay in lean days
+  // weigh less than before and stay as long as they were. So they are paired in order of length, and of those that one too
+  // many leaves or joins, the one that fits least does.
+  raise(animals, lengths, wanted, still, another) {
+    const [room, missing] = [{ ...wanted }, { ...wanted }];
+    for (const s of animals) missing[s.stage]--;
+    animals.sort((a, b) => b.share - a.share);
+    const raised = lengths.map((share, i) => {
+      let s = animals.find((s) => another || s.share <= share * SAME);
+      if ('female' in wanted) {
+        const able = animals.filter((s) => room[s.stage]);
+        const spare = able.length - (lengths.length - i);
+        const off = (s, length = share) => abs(length - s.share);
+        s = able.slice(1, 1 + max(spare, 0)).reduce((best, s) => (off(s) < off(best) ? s : best), able[0]);
+        // Bought shrimp are longer than many that live here.
+        if (s && lengths.slice(i + 1, i + 1 + max(-spare, 0)).some((next) => off(s, next) < off(s))) s = null;
+      }
+      if (s) {
+        animals.splice(animals.indexOf(s), 1);
+        s.share = another ? share : max(s.share, share);
+        this.grow(s);
+      } else {
+        // Both sexes get the same mix of lengths.
+        const [stage] = Object.keys(wanted).sort((a, b) => missing[b] / wanted[b] - missing[a] / wanted[a]);
+        missing[stage]--;
+        s = this.arrive(stage, still, share);
+      }
+      room[s.stage]--;
       return s;
     });
     this.graves.push(...animals);
@@ -214,7 +234,7 @@ export class Herd {
 
   grow(s) {
     const sex = s.stage === 'female' ? 'female' : 'male';
-    s.fullSize = mix(...sizes(this.variety.sp, sex), s.luck) * (s.young ? s.share : 1);
+    s.fullSize = mix(...sizes(this.variety.sp, sex), s.luck) * s.share;
   }
 
   arrive(stage, still, share = 1) {

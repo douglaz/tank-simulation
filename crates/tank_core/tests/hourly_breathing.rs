@@ -152,6 +152,7 @@ fn an_older_save_has_nothing_left_to_digest_and_a_false_meal_is_refused() -> Res
     for count in ["/adult/count", "/berried_females_count"] {
         *nobody["state"]["animal"].pointer_mut(count).unwrap() = 0.into();
     }
+    nobody["state"]["animal"]["adult"]["ages"] = serde_json::json!([]);
     let mut engine = SaveFile::load_engine_value(nobody)?;
     engine.step_hours(1)?;
     assert_eq!(engine.full_state().animal.digesting, OrganicMass::default());

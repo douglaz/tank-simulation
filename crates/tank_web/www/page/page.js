@@ -271,6 +271,7 @@ export function start(Bridge, seed, quality, drawing, report) {
   const RUB = catalog.parts.length;
   [...catalog.parts, 'Rub'].forEach((name, index) => $('parts').append(button(name, () => choosePart(index))));
   const undo = button('', () => {
+    letGo();
     act({ do: 'unrub', side, pane: 0 });
     again = false;
   });
@@ -386,6 +387,7 @@ export function start(Bridge, seed, quality, drawing, report) {
 
   function choose(next) {
     if (next === side) return;
+    letGo();
     side = next;
     again = false;
     refresh();

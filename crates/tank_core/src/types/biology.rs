@@ -243,7 +243,10 @@ pub const DEFAULT_SHRIMP_BODY_CARBON_MG_PER_G_WET_MASS: f64 = 172.41379310344828
 pub struct ShrimpRuntimeParams {
     pub species_id: String,
     pub species_name: String,
+    /// Body toward which adults grow.
     pub adult_mass_g: f64,
+    /// Body at which a sub-adult is grown up.
+    pub mature_mass_g: f64,
     pub sub_adult_mass_g: f64,
     pub juvenile_mass_g: f64,
     pub optimal_temp_min_c: f64,
@@ -944,6 +947,10 @@ fn default_adult_mass_g() -> f64 {
     super::ADULT_SHRIMP_BIOMASS_G
 }
 
+fn default_mature_mass_g() -> f64 {
+    super::MATURE_SHRIMP_BIOMASS_G
+}
+
 fn default_sub_adult_mass_g() -> f64 {
     super::SUB_ADULT_SHRIMP_BIOMASS_G
 }
@@ -958,6 +965,7 @@ impl Default for ShrimpRuntimeParams {
             species_id: default_shrimp_species_id(),
             species_name: default_shrimp_species_name(),
             adult_mass_g: default_adult_mass_g(),
+            mature_mass_g: default_mature_mass_g(),
             sub_adult_mass_g: default_sub_adult_mass_g(),
             juvenile_mass_g: default_juvenile_mass_g(),
             optimal_temp_min_c: 22.0,
@@ -1522,14 +1530,12 @@ impl AnimalState {
         self.hourly_osmotic_stress_accum = 0.0;
     }
 
-    pub fn with_adults(adults_count: u32) -> Self {
-        Self {
-            adult: StageCohort {
-                count: adults_count,
-                ..StageCohort::default()
-            },
-            ..Self::default()
-        }
+    /// So many grown shrimp.
+    pub fn with_adults(count: u32, params: &ShrimpRuntimeParams) -> Self {
+        let mut animal = Self::default();
+        // Nobody was there before to leave a reserve.
+        let _ = animal.stock(count, params);
+        animal
     }
 
     /// Total shrimp across all stages.
@@ -1540,9 +1546,12 @@ impl AnimalState {
             .saturating_add(self.juvenile.count)
     }
 
-    /// Living mass. The young weigh what they hatched with or grew up to, and what they have stored since.
+    /// Living mass. All weigh what they hatched with or grew up to, and what they have stored since. What an adult
+    /// has beyond the full body neither breathes nor takes room.
     pub fn wet_biomass_g(&self, params: &ShrimpRuntimeParams) -> f64 {
-        f64::from(self.adult.count) * params.adult_mass_g
+        let adults = f64::from(self.adult.count);
+        (adults * params.mature_mass_g + self.adult.reserve.shrimp_body_g(params))
+            .min(adults * params.adult_mass_g)
             + f64::from(self.sub_adult.count) * params.sub_adult_mass_g
             + f64::from(self.juvenile.count) * params.juvenile_mass_g
             + f64::from(self.saltwater_larvae_count()) * params.juvenile_mass_g

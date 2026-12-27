@@ -215,13 +215,16 @@ fn mixed_imports_trims_siphon_stocking_and_removal() {
         0.24 * 190.0,
         0.24 * 2.0,
     );
-    assert_eq!(added.animal.adult.reserve, s.animal.adult.reserve);
+    // What they have grown since they matured is part of the store.
+    let grown = OrganicMass::shrimp(0.14, &s.shrimp_params);
+    let store = s.animal.adult.reserve + grown;
+    check_mass(added.animal.adult.reserve, store.n_mg, store.c_mg);
     let (removed, _) = action(
         &s,
         RemoveShrimp { count: 5 },
-        -24.0 - 7.0,
-        -114.0 - 3.0,
-        -1.2 - 0.25,
+        -10.0 - 7.0,
+        -47.5 - 3.0,
+        -0.5 - 0.25,
     );
     check_mass(removed.animal.adult.reserve, 7.0, 3.0);
 }
@@ -416,6 +419,8 @@ fn mixed_grazing_feces_excretion_respiration_and_retention() {
         s.microfauna.population_index = 1.0;
         s.animal.juvenile = Default::default();
         s.animal.sub_adult = Default::default();
+        // Nearly full grown, for smaller ones would keep more to grow.
+        s.animal.adult.reserve += OrganicMass::shrimp(0.65, &s.shrimp_params);
         let before = s.clone();
         let (retained, fraction) = if shrimp {
             systems::shrimp::step_daily_shrimp(&mut s);
@@ -471,6 +476,8 @@ fn breeder() -> TankState {
     s.shrimp_params.base_spawn_rate = 0.0;
     s.shrimp_params.hatch_success_base = 1.0;
     s.shrimp_params.base_clutch_size = 20;
+    // Adults are full grown as soon as they mature, so that their stores are only what a test puts there.
+    s.shrimp_params.mature_mass_g = s.shrimp_params.adult_mass_g - 1e-15;
     s.process_params.shrimp_base_mortality_per_day = 0.0;
     s.process_params.shrimp_stress_mortality_scale = 0.0;
     s.process_params.shrimp_condition_smoothing = 0.0;
@@ -610,7 +617,7 @@ fn limiting_element_caps_whole_clutches_and_both_promotions() {
                     tank_core::SUB_ADULT_SHRIMP_BIOMASS_G - JUVENILE_SHRIMP_BIOMASS_G,
                 )
             } else {
-                (&mut s.animal.sub_adult, 0.04)
+                (&mut s.animal.sub_adult, 0.096)
             };
             stage.count = 3;
             // One of them has all that they have in store.

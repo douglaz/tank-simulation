@@ -133,6 +133,8 @@ export class TankView {
     this.key = '';
     this.now = { day: 1, murk: 0, flow: 0, air: 0, grow: 0 };
     this.view = { ...FRONT, near: 0 };
+    // Size of a pixel at the front pane, once the camera is placed.
+    this.perPixel = 0;
     this.aim = { ...FRONT };
     this.eye = { on: null, p: new V3(), side: new V3(0, 0.3, 1), way: null, crossed: 0, gap: new V3() };
     this.insets = { top: 0, bottom: 0, right: 0 };
@@ -262,7 +264,7 @@ export class TankView {
     this.plant(other);
     const still = !alive || other;
     // A pause holds swimmers where they are.
-    this.herd.sync(scene, still, reduced || (other && !aside));
+    this.herd.sync(scene, still, reduced || (other && !aside), other);
     if (this.eye.on && !this.herd.all.includes(this.eye.on)) this.follow(false);
     if (!other && before) {
       const [fed, changed] = scene.given.map(([at, n], i) => at > before.given[i][0] || n > before.given[i][1]);
@@ -544,6 +546,8 @@ export class TankView {
 
   placeCamera() {
     const { camera, view, aim, box, insets, width, height, eye } = this;
+    // No clamp brings back what is not a number.
+    for (const at of [aim, view]) for (const name in FRONT) if (!Number.isFinite(at[name])) at[name] = FRONT[name];
     const k = this.reach;
     const t = tan((FIELD * PI) / 360);
     const top = box.h + 0.95 * k;
@@ -562,6 +566,8 @@ export class TankView {
     const middle = (top + bottom) / 2;
     const level = view.zoom > 1.05 ? mix(middle, box.h * 0.42, clamp((view.zoom - 1) * 1.2)) : middle;
     aim.rise = insets.roam ? clamp(aim.rise, -level, box.h - level) : 0;
+    // With reduced motion the view is at its goal already, and no other frame follows.
+    if (this.reduced) [view.pan, view.rise] = [aim.pan, aim.rise];
     const y = level + view.rise;
     const flat = distance * cos(view.pitch);
     const at = new V3(view.pan + sin(view.yaw) * flat, y + sin(view.pitch) * distance, cos(view.yaw) * flat);

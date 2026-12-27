@@ -96,9 +96,10 @@ fn add_shrimp_reseeds_empty_adult_stage() -> Result<(), tank_core::SimError> {
 
     let adult = &engine.full_state().animal.adult;
     assert_eq!(adult.count, 2);
-    assert_eq!(adult.reserve_g(), 0.0);
+    let grown = tank_core::OrganicMass::shrimp(2.0 * 0.07, &engine.full_state().shrimp_params);
+    assert!((adult.reserve.n_mg - grown.n_mg).abs() < 1e-9);
     assert_eq!(adult.condition_index, 0.8);
-    assert_eq!(adult.ages, []);
+    assert_eq!([adult.ages.len(), adult.ages[0].count as usize], [1, 2]);
 
     Ok(())
 }

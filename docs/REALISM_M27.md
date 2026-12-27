@@ -18,6 +18,8 @@ in the days of its species, with less food later, and without food it starves.
 
 ## What still looks wrong
 
+**[M29](REALISM_M29.md) mended this.** The figures of this page are those of M27.
+
 **The colony is still nearly all tiny young.** After a year Medium Planted holds 15 adults, hardly a sub-adult and 517 juveniles.
 The juveniles are 97% of the heads and 35% of the mass. The 501 of them below 10 mg are 94% of the heads and 22% of the mass. No measured share of young in a colony was found, but we do not call this
 right (tanksim-5peu).
@@ -86,7 +88,7 @@ two to six months. Over 30 days a young shrimp would have to eat two thirds of i
 ## Who eats
 
 Given food draws shrimp from the whole tank, and they eat it within the hour until their appetite for the day is met. What they
-leave crumbles and dissolves as before. When food is short, the largest take given food first. Film and crumbs lie everywhere, so all find of them by their size.
+leave crumbles and dissolves as before. When food is short, the largest take given food first. Film and crumbs lie everywhere, so all find of them by their appetite, and since [M29](REALISM_M29.md#who-finds-film) by their mass.
 
 **This is a choice.** No study of it in dwarf shrimp was found. In farmed *Litopenaeus* and *Macrobrachium* large shrimp hold back the small when food is
 short, and keepers say that shrimplets live on film and do not come to the food. If all food is shared by size, nobody grows up (term 4). If the
@@ -105,7 +107,7 @@ alone lowers condition only to 0.5, from where on bad condition kills, so that n
 
 The base chance to die follows the metabolic rate of a gram, mass to the power −0.28, as death does across animals
 ([McCoy and Gillooly 2008](https://doi.org/10.1111/j.1461-0248.2008.01190.x), who predict −1/4). An adult keeps the chance it had. A hatchling
-has six times that.
+has six times that, and [since M29](REALISM_M29.md#early-deaths) fifteen times.
 
 ## Eggs
 
@@ -114,9 +116,9 @@ hold the eggs that they carry and those that they lay. One whose food has not pa
 The eggs of a female that dies or is taken out go with her.
 Before, all adults paid, and only for eggs that hatched.
 
-In a tank with care this changes little, since adults have some 110 mg each in store. That store has no limit yet (tanksim-1we0).
+In a tank with care this changes little, since adults have some 110 mg each in store. That store has no limit here; it got one with [M29](REALISM_M29.md#growth-after-maturity), where small females also carry fewer eggs.
 
-**The first clutch of a new tank comes later when nobody feeds it,** since the shrimp you buy bring no store and first have to eat for their
+**The first clutch of a new tank comes later when nobody feeds it** ([until M29](REALISM_M29.md#figures-that-moved-elsewhere)), since the shrimp you buy bring no store and first have to eat for their
 eggs. With food it comes on the day it did, in the Sulawesi Tank a day later. Medians of 8 seeds, before → now:
 
 | Tank | First eggs, 0.02 g a day | First eggs, left alone | First young, left alone |

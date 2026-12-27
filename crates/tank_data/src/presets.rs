@@ -490,6 +490,7 @@ shrimp_preset! {
         kh_min_d: f64,
         kh_max_d: f64,
         adult_mass_g: f64,
+        mature_mass_g: f64,
         sub_adult_mass_g: f64,
         juvenile_mass_g: f64,
         low_temp_repro_ramp_width_c: f64,

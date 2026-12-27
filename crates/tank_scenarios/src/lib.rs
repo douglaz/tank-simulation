@@ -614,7 +614,7 @@ fn opens_settled(scenario: &ScenarioPreset, overrides: &StartupOverrides) -> boo
 /// The tank after its water has met its soil, before any shrimp moves in.
 fn settle_on_soil(tank: &TankState) -> Result<TankState, tank_core::SimError> {
     let mut empty = tank.clone();
-    empty.animal = AnimalState::with_adults(0);
+    empty.animal = AnimalState::default();
     let mut engine = tank_core::Engine::from_parts(empty, Vec::new());
     engine.step_hours(SOIL_SETTLING_HOURS)?;
     Ok(engine.full_state().clone())
@@ -855,7 +855,7 @@ fn materialize_scenario(
     state.process_params = process_params;
     state.shrimp_params = shrimp_params;
     if let Some(count) = scenario.initial_adult_shrimp_count {
-        state.animal = AnimalState::with_adults(count);
+        state.animal = AnimalState::with_adults(count, &state.shrimp_params);
     }
     if let Some(filter_media_area_cm2) = scenario.filter_media_area_cm2 {
         let area =
@@ -982,7 +982,7 @@ fn apply_startup_overrides(
 
     if let Some(initial_adult_shrimp_count) = initial_adult_shrimp_count {
         // Explicit scenario-authored count always wins.
-        state.animal = AnimalState::with_adults(initial_adult_shrimp_count);
+        state.animal = AnimalState::with_adults(initial_adult_shrimp_count, &state.shrimp_params);
     } else if auto_stock_shrimp {
         // Conservative auto-stocking based on current filled water volume.
         let volume_l = state.water_volume_l();
@@ -992,7 +992,7 @@ fn apply_startup_overrides(
         let count = (volume_l * density * biomass_scale)
             .round()
             .clamp(1.0, f64::from(tank_core::MAX_SHRIMP)) as u32;
-        state.animal = AnimalState::with_adults(count);
+        state.animal = AnimalState::with_adults(count, &state.shrimp_params);
     }
 
     // Reseed stability baselines so that overridden water chemistry is not

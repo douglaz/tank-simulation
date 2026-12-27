@@ -53,16 +53,16 @@ and that mechanism would need a tracked sediment carbon supply. [Winkel and Boru
 
 With 0.02 g feed per day and a weekly 25% water change using the setup water,
 all six starting guilds retain their biomass through day 180. The table spans
-seeds 42, 7 and 1001, last measured with [M28](REALISM_M28.md). Relative growth uses `ln(final mass / initial mass) / days`.
+seeds 42, 7 and 1001, last measured with [M29](REALISM_M29.md). Relative growth uses `ln(final mass / initial mass) / days`.
 
 | Tank and guild | Initial g | Day 90 g | Day 180 g | Lowest health from day 60 | Relative growth per day |
 |---|---:|---:|---:|---:|---:|
-| Nano Cycle stem | 1.80 | 1.85 | 1.85 | 0.95 | 0.00014 |
-| Medium Planted stem | 5.40 | 8.47–8.51 | 10.24–10.28 | 0.97 | 0.00356–0.00358 |
-| Medium Planted rosette | 5.40 | 6.09–6.10 | 6.07–6.08 | 0.90–0.91 | 0.00065–0.00066 |
-| Warm Room stem | 3.24 | 4.16–4.17 | 4.96–5.17 | 0.96 | 0.00237–0.00260 |
-| Bee Tank rosette | 7.29 | 8.19 | 8.96–8.97 | 0.97 | 0.00115 |
-| Sulawesi Tank stem | 0.91 | 0.95 | 1.09–1.10 | 0.96 | 0.00102–0.00103 |
+| Nano Cycle stem | 1.80 | 1.85 | 1.85 | 0.95 | 0.00015 |
+| Medium Planted stem | 5.40 | 8.42–8.43 | 9.96–9.98 | 0.97 | 0.00340–0.00341 |
+| Medium Planted rosette | 5.40 | 6.08 | 6.03 | 0.87–0.88 | 0.00061 |
+| Warm Room stem | 3.24 | 4.07 | 4.70–4.76 | 0.96 | 0.00207–0.00214 |
+| Bee Tank rosette | 7.29 | 8.19 | 8.96–8.97 | 0.97 | 0.00114–0.00115 |
+| Sulawesi Tank stem | 0.91 | 0.96 | 1.11 | 0.96 | 0.00111 |
 
 Rates over 180 days in the starting tanks are below the short-term rates
 reported for *Elodea canadensis* (0.009–0.049 per day) and the rooted rosette

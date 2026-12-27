@@ -735,6 +735,8 @@ fn test_mineral_suppression_is_applied_once_in_spawning() {
     state.process_params.shrimp_stress_mortality_scale = 0.0;
     state.shrimp_params.base_spawn_rate = 1.0;
     state.algae.set_periphyton_total(400.0);
+    // They have had their fill for days.
+    state.animal.fed.given = 1.0;
     state.water.calcium_mg_total = 10.0 * state.water_volume_l();
     state.water.magnesium_mg_total = 2.0 * state.water_volume_l();
 

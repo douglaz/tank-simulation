@@ -46,6 +46,8 @@ fn shrimp_test_state(seed: SimSeed) -> TankState {
     state.hardware.light.photoperiod_hours = 8.0;
 
     state.animal.adult.count = 10;
+    // They are full grown as soon as they mature, so that their stores are only what a test puts there.
+    state.shrimp_params.mature_mass_g = state.shrimp_params.adult_mass_g - 1e-15;
     state.animal.set_population_condition_index(0.8);
     state.animal.molt_stress_index = 0.1;
     state.animal.reproductive_readiness_index = 0.5;
@@ -77,7 +79,9 @@ fn assert_close(actual: f64, expected: f64, tolerance: f64) {
 
 #[test]
 fn spawning_creates_berried_females() -> Result<(), SimError> {
-    let mut engine = Engine::from_parts(shrimp_test_state(SimSeed(7000)), vec![]);
+    let mut state = shrimp_test_state(SimSeed(7000));
+    state.shrimp_params.mature_mass_g = tank_core::MATURE_SHRIMP_BIOMASS_G;
+    let mut engine = Engine::from_parts(state, vec![]);
 
     // Run for 30 days with light feeding
     for _ in 0..30 {
@@ -122,6 +126,8 @@ fn females_lay_what_they_have_eaten_for_and_lost_eggs_rot() {
     state.animal.adult.count = 10;
     state.animal.set_population_condition_index(1.0);
     state.animal.reproductive_readiness_index = 1.0;
+    // They have had their fill for days.
+    state.animal.fed.given = 1.0;
     let clutch_g = 25.0 * state.shrimp_params.juvenile_mass_g;
     let laid = |clutches: f64| {
         let mut state = state.clone();
@@ -135,6 +141,15 @@ fn females_lay_what_they_have_eaten_for_and_lost_eggs_rot() {
     assert_eq!(laid(1.9).animal.berried_females_count, 0);
     assert_eq!(laid(4.1).animal.berried_females_count, 2);
     assert_eq!(laid(20.0).animal.berried_females_count, 5);
+    // Of food that only keeps their weight they lay nothing, whatever they have grown.
+    let mut hungry = state.clone();
+    hungry.animal.adult.reserve = OrganicMass::shrimp(20.0 * clutch_g, &state.shrimp_params);
+    (hungry.animal.fed.given, hungry.animal.fed.found) = (0.4, 0.0);
+    hungry.animal.daily_food_consumed_g = 1e-6;
+    hungry.algae.set_periphyton_total(0.0);
+    hungry.detritus = Default::default();
+    step_daily_shrimp(&mut hungry);
+    assert_eq!(hungry.animal.berried_females_count, 0);
 
     // None hatches on the last day, or all are dropped on the next.
     for (days, swing_c) in [(4, 0.0), (1, 100.0)] {
@@ -147,6 +162,38 @@ fn females_lay_what_they_have_eaten_for_and_lost_eggs_rot() {
         assert_eq!(state.animal.total_count(), 10);
         let left = OrganicMass::shrimp(2.1 * clutch_g, &state.shrimp_params);
         assert_close(state.animal.adult.reserve.n_mg, left.n_mg, 1e-9);
+    }
+}
+
+/// A female has room for eggs by her body: 25 when she is full grown, and ten on the day on which she matures.
+#[test]
+fn a_small_female_carries_fewer_eggs() {
+    let mut state = shrimp_test_state(SimSeed(7_008));
+    let params = &mut state.shrimp_params;
+    params.mature_mass_g = tank_core::MATURE_SHRIMP_BIOMASS_G;
+    params.hatch_success_base = 1.0;
+    state.animal.set_population_condition_index(1.0);
+    state.animal.berried_females_count = 1;
+    state.animal.egg_cohorts = vec![EggCohort {
+        count: 1,
+        progress_days: 99.0,
+    }];
+    // They find nothing to eat, so only the eggs move the store.
+    state.algae.set_periphyton_total(0.0);
+    state.detritus = Default::default();
+    state.process_params.shrimp_base_mortality_per_day = 0.0;
+    let params = &state.shrimp_params;
+    let young = |grown_g: f64| {
+        let mut state = state.clone();
+        state.animal.adult.reserve = OrganicMass::shrimp(10.0 * grown_g, &state.shrimp_params);
+        let before = state.animal.adult.reserve.n_mg;
+        step_daily_shrimp(&mut state);
+        assert!(state.animal.juvenile.count > 0);
+        let egg = OrganicMass::shrimp(params.juvenile_mass_g, params);
+        (before - state.animal.adult.reserve.n_mg) / egg.n_mg
+    };
+    for (grown_g, eggs) in [(0.001, 11.0), (0.07, 25.0), (0.2, 25.0)] {
+        assert_close(young(grown_g), eggs, 1e-9);
     }
 }
 
@@ -240,12 +287,24 @@ fn those_that_grow_up_keep_their_surplus() {
             assert_close(brood.stored_g, stored_g, 1e-9);
         }
     }
+    let grown_g = params.mature_mass_g - params.sub_adult_mass_g + 0.01;
+    let last = &mut state.animal.sub_adult;
+    last.ages = vec![brood(15, params.subadult_to_adult_days, grown_g)];
+    last.reserve = OrganicMass::shrimp(15.0 * grown_g, &params);
+    for days in 0..3 {
+        step_daily_shrimp(&mut state);
+        let new = state.animal.adult.ages.last().unwrap();
+        assert_eq!((new.count, new.days), (15, f64::from(days)));
+        assert_close(new.stored_g, 0.01, 1e-9);
+    }
 }
 
 #[test]
 fn spawning_uses_deterministic_fractional_progress() {
     let mut state = shrimp_test_state(SimSeed(7_005));
-    state.algae.set_periphyton_total(0.5);
+    state.algae.set_periphyton_total(5.0);
+    // They have had their fill for days.
+    state.animal.fed.given = 1.0;
     state.process_params.shrimp_base_mortality_per_day = 0.0;
     state.process_params.shrimp_stress_mortality_scale = 0.0;
     state.shrimp_params.base_spawn_rate = 0.24;
@@ -367,6 +426,8 @@ fn hatch_resolution_uses_deterministic_counts() {
     assert_eq!(state.animal.juvenile.count, 4);
     assert_eq!(state.animal.berried_females_count, 0);
     assert_eq!(state.animal.egg_cohorts.len(), 0);
+    // What is left of a clutch counts for the next, also of a female that carries one at a time.
+    step_daily_shrimp(&mut state);
     assert_close(state.animal.hatch_success_carry, -0.5, 1e-9);
 }
 

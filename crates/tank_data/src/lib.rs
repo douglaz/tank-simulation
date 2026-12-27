@@ -130,7 +130,9 @@ pub fn load_shrimp_with_diagnostics(id: &str) -> Result<(ShrimpPreset, Vec<Strin
     let adult = mass_from_length_g(species.length_cm);
     for (field, mass) in [
         ("adult_mass_g", adult),
-        ("sub_adult_mass_g", adult * 2.0 / 3.0),
+        // The shares of a cherry shrimp.
+        ("mature_mass_g", adult * 5.0 / 12.0),
+        ("sub_adult_mass_g", adult / 5.0),
     ] {
         profile.insert(field.into(), toml::Value::Float(mass));
     }
