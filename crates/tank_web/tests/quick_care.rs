@@ -423,7 +423,7 @@ fn care_that_waits_in_a_save_can_be_taken_back_like_a_tap() {
     let mut tank = Tank::load(&tank.save().unwrap()).unwrap();
     assert_eq!(tank.queued_actions(), waiting);
     taps.iter().for_each(|&quick| untap(&mut tank, quick));
-    assert_eq!(tank.queued_actions(), [feed.clone()]);
+    assert_eq!(tank.queued_actions(), [feed]);
 
     // A newer setting is no tap, and the next tap answers it.
     queue(&mut tank, &[photoperiod(9.0), light(0.5), light(0.3)]);

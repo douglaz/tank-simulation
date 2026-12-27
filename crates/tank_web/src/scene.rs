@@ -976,6 +976,7 @@ mod tests {
             count,
             days: 0.0,
             stored_g,
+            molts: 0.0,
         };
         let mut stage = StageCohort {
             count: 40,

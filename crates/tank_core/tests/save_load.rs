@@ -29,6 +29,7 @@ fn new_engine_save_loads_before_first_hour() -> Result<(), SimError> {
         count: 3,
         days: 1.0,
         stored_g: 0.0,
+        molts: 0.0,
     }];
     let queued = vec![PlayerAction::Feed { grams: 0.2 }];
     let engine = Engine::from_parts(state, queued.clone());
@@ -869,25 +870,6 @@ fn save_load_roundtrip_preserves_zero_penetration_depth() -> Result<(), SimError
     Ok(())
 }
 
-#[test]
-fn current_schema_roundtrip_preserves_zero_stage_timer_for_newly_added_adults(
-) -> Result<(), Box<dyn std::error::Error>> {
-    let mut engine = Engine::from_parts(TankState::new(SimSeed(205)), vec![]);
-    engine.apply_action(PlayerAction::AddShrimp { count: 4 })?;
-    engine.step_hours(1)?;
-
-    assert!(engine.full_state().animal.adult.molt_timer_days.abs() < 1e-9);
-    assert!(engine.full_state().animal.inter_molt_timer_days.abs() < 1e-9);
-
-    let json = SaveFile::from_engine(&engine)?.to_json_pretty()?;
-    let loaded = SaveFile::from_json(&json)?;
-
-    assert!(loaded.state.animal.adult.molt_timer_days.abs() < 1e-9);
-    assert!(loaded.state.animal.inter_molt_timer_days.abs() < 1e-9);
-
-    Ok(())
-}
-
 /// Until schema 26 adults weighed 120 mg from the day on which they matured, and stored without a limit beside it.
 #[test]
 fn a_schema_26_colony_weighs_what_it_did() {
@@ -905,6 +887,7 @@ fn a_schema_26_colony_weighs_what_it_did() {
             count,
             days: 1.0,
             stored_g,
+            molts: 0.0,
         }];
     }
     state.animal.adult.ages.clear();
@@ -1039,6 +1022,44 @@ fn a_damaged_colony_of_an_older_save_is_refused() {
     assert!(error.contains("juvenile.maturation_accum"), "{error}");
 }
 
+/// All of a stage shed on one day until schema 29, which kept the days since then and not who sheds when.
+#[test]
+fn a_colony_of_schema_28_sheds_no_more_on_the_first_night_than_later() {
+    let mut state = TankState::new(SimSeed(1));
+    state.animal.adult.count = 56;
+    let brood = tank_core::AgeGroup {
+        count: 1,
+        ..Default::default()
+    };
+    state.animal.adult.ages = vec![brood; 56];
+    let engine = Engine::from_parts(state, vec![]);
+    let mut old = serde_json::to_value(SaveFile::from_engine(&engine).unwrap()).unwrap();
+    old["schema_version"] = 28.into();
+    old["state"]["animal"]["adult"]["molt_timer_days"] = 27.0.into();
+    for group in old["state"]["animal"]["adult"]["ages"]
+        .as_array_mut()
+        .unwrap()
+    {
+        group.as_object_mut().unwrap().remove("molts");
+    }
+    let mut engine = SaveFile::load_engine_value(old).unwrap();
+    let molts = |engine: &Engine| -> Vec<f64> {
+        let ages = &engine.full_state().animal.adult.ages;
+        ages.iter().map(|group| group.molts).collect()
+    };
+    let before = molts(&engine);
+    engine.step_hours(24).unwrap();
+    let after = molts(&engine);
+    assert_eq!(after.len(), 56, "all of them live");
+    let shed = before
+        .iter()
+        .zip(&after)
+        .filter(|(before, after)| after < before);
+    // Two in the mean, from 21 to 28 days apart.
+    let shed = shed.count();
+    assert!((1..=4).contains(&shed), "{shed} shed at once");
+}
+
 /// Broods that no tank can come to hold would stop it in the first days.
 #[test]
 fn a_save_with_impossible_broods_is_refused() {
@@ -1047,8 +1068,10 @@ fn a_save_with_impossible_broods_is_refused() {
     let engine = Engine::from_parts(state, vec![]);
     let save = serde_json::to_value(SaveFile::from_engine(&engine).unwrap()).unwrap();
     SaveFile::load_engine_value(save.clone()).unwrap();
-    let brood = |count: u32| serde_json::json!({"count": count, "days": 1.0, "stored_g": 0.0});
-    let aged = |days: f64| serde_json::json!({"count": 1, "days": days, "stored_g": 0.0});
+    let brood = |count: u32| serde_json::json!({"count": count, "days": 1.0, "stored_g": 0.0, "molts": 0.0});
+    let aged =
+        |days: f64| serde_json::json!({"count": 1, "days": days, "stored_g": 0.0, "molts": 0.0});
+    let shed = |molts: f64| serde_json::json!([{"count": 1, "days": 1.0, "stored_g": 0.0, "molts": molts}]);
     // The days of a brood may be as many as those of its stage, however long a file makes that.
     let mut slow = save.clone();
     for stage in ["juvenile_to_subadult_days", "subadult_to_adult_days"] {
@@ -1065,6 +1088,8 @@ fn a_save_with_impossible_broods_is_refused() {
         ),
         ("animal/juvenile/reserve", heavy),
         ("animal/juvenile/ages", serde_json::json!([aged(3662.0)])),
+        ("animal/juvenile/ages", shed(-0.1)),
+        ("animal/juvenile/ages", shed(5.1)),
     ]
     .into_iter()
     .filter(|(at, bad)| {
@@ -1098,6 +1123,7 @@ fn vanishing_stores_beside_a_reserve_do_not_stop_the_tank() -> Result<(), SimErr
         count: 10,
         days: 1.0,
         stored_g: f64::from_bits(1),
+        molts: 0.0,
     }];
     // Nobody keeps anything of what they eat, so no share of the reserve is anybody's.
     state.animal.fed.found = 0.0;

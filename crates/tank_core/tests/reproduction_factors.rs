@@ -305,9 +305,6 @@ fn test_reproduction_suppressed_by_instability() -> Result<(), SimError> {
     lingering_state.process_params.shrimp_condition_smoothing = 0.0;
     lingering_state.animal.adult.condition_index = 0.8;
     lingering_state.animal.molt_stress_index = 0.0;
-    lingering_state.animal.adult.molt_timer_days = 0.0;
-    lingering_state.animal.sub_adult.molt_timer_days = 0.0;
-    lingering_state.animal.juvenile.molt_timer_days = 0.0;
     lingering_state.animal.hourly_heat_stress_accum = 0.0;
     lingering_state.animal.hourly_instability_stress_accum = 0.0;
 

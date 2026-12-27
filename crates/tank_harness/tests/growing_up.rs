@@ -305,6 +305,7 @@ fn a_hungry_colony_keeps_its_elements() {
         count,
         days,
         stored_g,
+        molts: 0.0,
     };
     state.animal.juvenile.ages = vec![brood(20, 35.0, 0.0799), brood(40, 3.0, 0.0004)];
     let stored_g = 20.0 * 0.0799 + 40.0 * 0.0004;

@@ -332,8 +332,8 @@ coarser as the tank ages and always includes
 the current reading. It starts from the loaded tank's clock.
 
 The event log shows the engine's recent events, including hatches, failed
-molts, routine deaths, successful molts and water-quality warnings. Routine
-deaths and successful molts report one count per life stage for the day.
+molts, routine deaths and water-quality warnings. Routine
+deaths report one count per life stage for the day. Molts that succeed come on most days and stand in **Details**.
 The chemistry labels follow the [unit policy](UNITS.md).
 
 ## Saves
@@ -341,7 +341,7 @@ The chemistry labels follow the [unit policy](UNITS.md).
 **Download save** keeps the tank, its seed and any care that waits for the hour,
 but whole hours only: a tank saved at 08:37 opens at 08:00 with that care still
 waiting. **Load a save**
-accepts [save schema 28 and migrates schemas 19 to 27](API.md#save-compatibility).
+accepts [save schema 29 and migrates schemas 19 to 28](API.md#save-compatibility).
 A care or time action, or a setup button, cancels an older file load that is
 still pending. A refused file leaves the tank as it was.
 

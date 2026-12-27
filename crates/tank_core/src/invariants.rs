@@ -1,7 +1,9 @@
 use crate::bounds::check_range;
 use crate::systems::chemistry::{CARBONATE_PH_MAX, CARBONATE_PH_MIN};
 use crate::types::{
-    glass, growing::MAX_STAGE_DAYS, ShrimpRuntimeParams, SimError, TankState, MAX_SHRIMP,
+    glass,
+    growing::{MANY_MOLTS, MAX_STAGE_DAYS},
+    ShrimpRuntimeParams, SimError, TankState, MAX_SHRIMP,
 };
 
 pub(crate) const MAX_ORGANIC_GRAMS: f64 = 1.0e6;
@@ -59,7 +61,6 @@ pub(crate) fn enforce_mutable_invariants(state: &mut TankState) -> Result<(), Si
     state.animal.molt_stress_index = state.animal.molt_stress_index.clamp(0.0, 1.0);
     state.animal.reproductive_readiness_index =
         state.animal.reproductive_readiness_index.clamp(0.0, 1.0);
-    state.animal.molt_readiness = state.animal.molt_readiness.clamp(0.0, 1.0);
     state.animal.failed_molt_accum = state.animal.failed_molt_accum.clamp(0.0, 1.0);
     state.animal.spawn_progress_accum = state.animal.spawn_progress_accum.clamp(-1.0, 1.0);
     state.animal.hatch_success_carry = state.animal.hatch_success_carry.clamp(-1.0, 1.0);
@@ -194,24 +195,12 @@ pub(crate) fn validate_mutable_state(state: &TankState) -> Result<(), SimError> 
     check_organic("microfauna.digesting", state.microfauna.digesting)?;
     check_organic("animal.digesting", state.animal.digesting)?;
     check_organic("animal.adult.reserve", state.animal.adult.reserve)?;
-    check_non_negative(
-        "animal.adult.molt_timer_days",
-        state.animal.adult.molt_timer_days,
-    )?;
     check_organic("animal.sub_adult.reserve", state.animal.sub_adult.reserve)?;
-    check_non_negative(
-        "animal.sub_adult.molt_timer_days",
-        state.animal.sub_adult.molt_timer_days,
-    )?;
     check_organic_with_limits(
         "animal.juvenile.reserve",
         state.animal.juvenile.reserve,
         MAX_JUVENILE_RESERVE_G,
         MAX_JUVENILE_RESERVE_COMPONENT_MG,
-    )?;
-    check_non_negative(
-        "animal.juvenile.molt_timer_days",
-        state.animal.juvenile.molt_timer_days,
     )?;
     if state.animal.berried_females_count > state.animal.adult.count {
         return Err(SimError::InvariantViolation {
@@ -231,11 +220,6 @@ pub(crate) fn validate_mutable_state(state: &TankState) -> Result<(), SimError> 
             value: egg_cohort_total as f64,
         });
     }
-    check_range(
-        "animal.inter_molt_timer_days",
-        state.animal.inter_molt_timer_days,
-        f64::MIN..=f64::MAX,
-    )?;
 
     crate::bounds::validate_state_bounds(state)
 }
@@ -280,7 +264,6 @@ fn validate_storage_ranges(state: &TankState) -> Result<(), SimError> {
             "animal.reproductive_readiness_index",
             state.animal.reproductive_readiness_index,
         ),
-        ("animal.molt_readiness", state.animal.molt_readiness),
         ("animal.fed.given", state.animal.fed.given),
         ("animal.fed.found", state.animal.fed.found),
         ("animal.failed_molt_accum", state.animal.failed_molt_accum),
@@ -348,8 +331,13 @@ fn validate_storage_ranges(state: &TankState) -> Result<(), SimError> {
             held += u64::from(group.count);
             let days = (0.0..=full_days.max(MAX_STAGE_DAYS)).contains(&group.days);
             let store = (group.stored_g >= 0.0) & (group.stored_g <= MAX_ORGANIC_GRAMS);
-            if !(days & store) {
-                let wrong = if days { group.stored_g } else { group.days };
+            let molts = (0.0..=MANY_MOLTS + 1.0).contains(&group.molts);
+            if !(days & store & molts) {
+                let wrong = match (days, store) {
+                    (false, _) => group.days,
+                    (_, false) => group.stored_g,
+                    _ => group.molts,
+                };
                 return Err(SimError::InvariantViolation {
                     field: ages,
                     value: wrong,

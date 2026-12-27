@@ -1,9 +1,9 @@
 # Shrimp state contract
 
 A tank models one shrimp species in juvenile, sub-adult and adult cohorts.
-Species identity and materialized parameters persist in schema 28. Each stage stores its count, condition, molt timer,
-reserve and `ages`: its broods, each with a count, the days of the stage it has behind it and the body
-that each of them has grown since the stage began. The stores are parts of the reserve. An adult has the days since it matured, and grows on to the full
+Species identity and materialized parameters persist in schema 29. Each stage stores its count, condition,
+reserve and `ages`: its broods, each with a count, the days of the stage it has behind it, the body
+that each of them has grown since the stage began and its `molts`. The stores are parts of the reserve. An adult has the days since it matured, and grows on to the full
 body of its species. An egg cohort stores the number of females carrying
 clutches at a given incubation progress. Until they hatch, the eggs are part of the adult reserve.
 
@@ -35,11 +35,13 @@ Crowding is the wet mass of the colony over that of one adult Neocaridina.
 
 ## Molting and reproduction
 
-Each stage resolves its own molt at a temperature-dependent interval. The
-shipped juvenile, sub-adult and adult base intervals are 14, 21 and 28 days.
+Each shrimp sheds its shell [on a day of its own](REALISM_M31.md#who-sheds-when). The profile gives the days between two molts at
+the end of each stage, 14, 21 and 28 as shipped. In between they go with the size of the body, so a hatchling sheds every
+four days. Cold and heat lengthen them. `molts` counts those behind a brood, whose shrimp stand in a row around that mean,
+spread over a whole interval after four of them.
 Minerals, stage condition, reserve, chemistry stability and
-thermal stress affect the molt score. A failed molt injures the stage that
-resolved it and holds a population-wide stress floor while failures remain
+thermal stress affect the molt score, which is that of the stage. A failed molt may kill those that shed on that day, by the days since their last one,
+and holds a population-wide stress floor while failures remain
 outstanding. A critical hardness deficit can force failure even at high
 condition. The model uses water hardness and mineral concentrations as
 signals and does not debit shell mineral mass.

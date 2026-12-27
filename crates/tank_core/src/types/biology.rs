@@ -100,8 +100,6 @@ pub struct StageCohort {
     pub condition_index: f64,
     /// The broods of a young stage, the oldest first. Those that no group holds have just come.
     pub ages: Vec<AgeGroup>,
-    /// Days since this stage's last molt resolution.
-    pub molt_timer_days: f64,
 }
 
 pub const DEFAULT_STAGE_CONDITION_INDEX: f64 = 0.8;
@@ -113,7 +111,6 @@ impl Default for StageCohort {
             reserve: OrganicMass::default(),
             condition_index: DEFAULT_STAGE_CONDITION_INDEX,
             ages: Vec::new(),
-            molt_timer_days: 0.0,
         }
     }
 }
@@ -152,7 +149,6 @@ impl StageCohort {
             let displaced = std::mem::replace(&mut self.reserve, incoming_reserve);
             self.condition_index = incoming_condition_index;
             self.ages.clear();
-            self.molt_timer_days = 0.0;
             return displaced;
         }
 
@@ -221,13 +217,9 @@ pub struct AnimalState {
     pub spawn_progress_accum: f64,
     /// Signed rounding carry for deterministic clutch-resolution counts.
     pub hatch_success_carry: f64,
-    /// Molt readiness index, in [0, 1].
-    pub molt_readiness: f64,
     /// Failed molt accumulator, in [0, 1].
     pub failed_molt_accum: f64,
-    /// Days since the last population-wide molt event.
-    pub inter_molt_timer_days: f64,
-    /// Whether the most recent molt cycle succeeded.
+    /// Whether all molts of the last night with any succeeded.
     pub last_molt_success: bool,
 }
 
@@ -899,9 +891,7 @@ impl Default for AnimalState {
             daily_food_consumed_g: 0.0,
             spawn_progress_accum: 0.0,
             hatch_success_carry: 0.0,
-            molt_readiness: 0.0,
             failed_molt_accum: 0.0,
-            inter_molt_timer_days: 14.0,
             last_molt_success: true,
         }
     }

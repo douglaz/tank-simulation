@@ -305,10 +305,6 @@ fn emit_tick_snapshot(stage_trace: &mut StageTrace, state: &TankState) {
         state.animal.osmotic_stress_index
     ));
     stage_trace.note(format_args!(
-        "tick_snapshot.shrimp.molt_readiness={:.6}",
-        state.animal.molt_readiness
-    ));
-    stage_trace.note(format_args!(
         "tick_snapshot.shrimp.failed_molt_accum={:.6}",
         state.animal.failed_molt_accum
     ));
@@ -1460,7 +1456,6 @@ impl Engine {
                 let added_count = count.min(u32::MAX - self.state.animal.adult.count);
                 self.state.detritus.fine_detritus +=
                     self.state.animal.stock(count, &self.state.shrimp_params);
-                self.state.animal.inter_molt_timer_days = self.state.animal.adult.molt_timer_days;
                 if was_empty && added_count > 0 {
                     self.state.reseed_shrimp_acclimation();
                     self.state.animal.fed = crate::types::Fed::default();

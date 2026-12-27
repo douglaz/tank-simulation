@@ -326,6 +326,7 @@ fn those_that_grow_up_keep_their_surplus() {
         count,
         days,
         stored_g,
+        molts: 0.0,
     };
     let body_g = params.sub_adult_mass_g - params.juvenile_mass_g;
     let days = params.juvenile_to_subadult_days;
@@ -674,6 +675,7 @@ fn hatch_into_empty_juvenile_resets_stale_stage_state() {
         count: 1,
         days: 10.0,
         stored_g: 0.0,
+        molts: 0.0,
     }];
     state.animal.juvenile.reserve = tank_core::OrganicMass::from_grams(
         (SUB_ADULT_SHRIMP_BIOMASS_G - JUVENILE_SHRIMP_BIOMASS_G)
@@ -723,6 +725,7 @@ fn promotion_into_empty_subadult_resets_stale_stage_state() {
         count: 1,
         days: 10.0,
         stored_g: 0.0,
+        molts: 0.0,
     }];
     state.animal.juvenile.reserve = tank_core::OrganicMass::from_grams(
         (SUB_ADULT_SHRIMP_BIOMASS_G - JUVENILE_SHRIMP_BIOMASS_G)
@@ -735,6 +738,7 @@ fn promotion_into_empty_subadult_resets_stale_stage_state() {
         count: 1,
         days: 1000.0,
         stored_g: 0.0,
+        molts: 0.0,
     }];
     state.animal.sub_adult.reserve = tank_core::OrganicMass::from_grams(
         (ADULT_SHRIMP_BIOMASS_G - SUB_ADULT_SHRIMP_BIOMASS_G)
@@ -1056,8 +1060,12 @@ fn poor_conditions_can_force_failed_molts() {
     state.process_params.shrimp_stress_mortality_scale = 0.0;
     state.shrimp_params.base_spawn_rate = 0.0;
     state.animal.set_population_condition_index(0.1);
-    state.animal.inter_molt_timer_days = 0.0;
-    state.animal.adult.molt_timer_days = state.shrimp_params.base_molt_interval_days;
+    let due = AgeGroup {
+        count: 1,
+        molts: 4.999,
+        ..AgeGroup::default()
+    };
+    state.animal.adult.ages = vec![due; state.animal.adult.count as usize];
 
     let vol = state.water_volume_l();
     state.water.calcium_mg_total = 1.0 * vol;
@@ -1080,8 +1088,12 @@ fn severe_soft_water_forces_failed_molt_even_for_healthy_shrimp() {
     state.process_params.shrimp_stress_mortality_scale = 0.0;
     state.shrimp_params.base_spawn_rate = 0.0;
     state.animal.set_population_condition_index(1.0);
-    state.animal.inter_molt_timer_days = 0.0;
-    state.animal.adult.molt_timer_days = state.shrimp_params.base_molt_interval_days;
+    let due = AgeGroup {
+        count: 1,
+        molts: 4.999,
+        ..AgeGroup::default()
+    };
+    state.animal.adult.ages = vec![due; state.animal.adult.count as usize];
     state.water.calcium_mg_total = 0.0;
     state.water.magnesium_mg_total = 0.0;
     state.stability_tracker.prev_gh_d = state.gh_d();
@@ -1093,112 +1105,6 @@ fn severe_soft_water_forces_failed_molt_even_for_healthy_shrimp() {
         "very soft water should still fail the molt gate even at high condition"
     );
     assert!(state.animal.failed_molt_accum > 0.0);
-}
-
-#[test]
-fn current_stage_timers_are_not_backfilled_from_legacy_population_timer() {
-    let mut state = shrimp_test_state(SimSeed(7_158));
-    state
-        .process_params
-        .shrimp_periphyton_grazing_g_per_shrimp_per_day = 0.0;
-    state.process_params.shrimp_condition_smoothing = 0.0;
-    state.process_params.shrimp_base_mortality_per_day = 0.0;
-    state.process_params.shrimp_stress_mortality_scale = 0.0;
-    state.shrimp_params.base_spawn_rate = 0.0;
-    state.animal.set_population_condition_index(1.0);
-    state.animal.inter_molt_timer_days = state.shrimp_params.base_molt_interval_days;
-    state.animal.adult.molt_timer_days = 0.0;
-    state.animal.sub_adult.count = 0;
-    state.animal.juvenile.count = 0;
-    state.water.calcium_mg_total = 0.0;
-    state.water.magnesium_mg_total = 0.0;
-    state.stability_tracker.prev_gh_d = state.gh_d();
-
-    step_daily_shrimp(&mut state);
-
-    assert!(
-        state.animal.last_molt_success,
-        "current-stage states should not resolve a molt from the legacy population timer alone"
-    );
-    assert!(
-        state.animal.failed_molt_accum.abs() < 1e-9,
-        "legacy inter_molt_timer_days should not force a failed molt when stage timers are zero"
-    );
-    assert!(
-        (state.animal.adult.molt_timer_days - 1.0).abs() < 1e-9,
-        "adult stage timer should advance from zero rather than being backfilled from the legacy timer"
-    );
-}
-
-#[test]
-fn severe_soft_water_stage_timer_path_still_forces_failed_molt() {
-    let mut state = shrimp_test_state(SimSeed(7_157));
-    state
-        .process_params
-        .shrimp_periphyton_grazing_g_per_shrimp_per_day = 0.0;
-    state.process_params.shrimp_condition_smoothing = 0.0;
-    state.process_params.shrimp_base_mortality_per_day = 0.0;
-    state.process_params.shrimp_stress_mortality_scale = 0.0;
-    state.shrimp_params.base_spawn_rate = 0.0;
-    state.animal.set_population_condition_index(1.0);
-    state.animal.inter_molt_timer_days = 0.0;
-    state.animal.adult.molt_timer_days = state.shrimp_params.base_molt_interval_days;
-    state.animal.sub_adult.count = 0;
-    state.animal.juvenile.count = 0;
-    state.water.calcium_mg_total = 0.0;
-    state.water.magnesium_mg_total = 0.0;
-    state.stability_tracker.prev_gh_d = state.gh_d();
-
-    step_daily_shrimp(&mut state);
-
-    assert!(
-        !state.animal.last_molt_success,
-        "direct stage-timer molt resolution should still fail under severe soft water"
-    );
-    assert!(
-        state.animal.adult.molt_timer_days <= 1.0 + f64::EPSILON,
-        "resolved stage timer should reset before advancing to the next day"
-    );
-    assert!(state.animal.failed_molt_accum > 0.0);
-}
-
-#[test]
-fn adult_molt_resolves_on_configured_interval() {
-    let mut state = shrimp_test_state(SimSeed(7_159));
-    state
-        .process_params
-        .shrimp_periphyton_grazing_g_per_shrimp_per_day = 0.0;
-    state.process_params.shrimp_condition_smoothing = 0.0;
-    state.process_params.shrimp_base_mortality_per_day = 0.0;
-    state.process_params.shrimp_stress_mortality_scale = 0.0;
-    state.shrimp_params.base_spawn_rate = 0.0;
-    state.animal.sub_adult.count = 0;
-    state.animal.juvenile.count = 0;
-    state.animal.set_population_condition_index(1.0);
-    state.animal.adult.reserve = tank_core::OrganicMass::from_grams(
-        f64::from(state.animal.adult.count)
-            * ADULT_SHRIMP_BIOMASS_G
-            * LIVE_BIOMASS_ORGANIC_FRACTION_G_PER_G
-            * state.shrimp_params.molt_reserve_fraction,
-        0.16,
-    )
-    .with_shrimp_reserve_phosphorus(&state.shrimp_params);
-    state.animal.adult.molt_timer_days = state.shrimp_params.base_molt_interval_days - 1.0;
-
-    step_daily_shrimp(&mut state);
-
-    assert!(
-        state.animal.last_molt_success,
-        "healthy adults should resolve the molt when the configured interval elapses"
-    );
-    assert!(
-        state.animal.adult.molt_timer_days.abs() < 1e-9,
-        "the adult molt timer should reset on the configured day rather than one day late"
-    );
-    assert!(
-        (state.animal.molt_readiness - 1.0).abs() < 1e-9,
-        "molt readiness should reach 1.0 exactly on the configured interval"
-    );
 }
 
 #[test]
@@ -1218,6 +1124,7 @@ fn prior_molt_failure_does_not_block_subadult_maturation() {
         count: 1,
         days: 1000.0,
         stored_g: 0.0,
+        molts: 0.0,
     }];
     state.animal.sub_adult.reserve = tank_core::OrganicMass::from_grams(
         (ADULT_SHRIMP_BIOMASS_G - SUB_ADULT_SHRIMP_BIOMASS_G)

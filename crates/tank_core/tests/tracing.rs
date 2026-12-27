@@ -418,7 +418,12 @@ fn detail_tracing_surfaces_failed_molt_accumulation_state() -> Result<(), tank_c
     state.animal.adult.condition_index = 0.95;
     state.animal.adult.reserve = tank_core::OrganicMass::from_grams(5.0, 0.16)
         .with_shrimp_reserve_phosphorus(&state.shrimp_params);
-    state.animal.adult.molt_timer_days = state.shrimp_params.base_molt_interval_days - 1.0;
+    let due = tank_core::AgeGroup {
+        count: 1,
+        molts: 4.999,
+        ..tank_core::AgeGroup::default()
+    };
+    state.animal.adult.ages = vec![due; state.animal.adult.count as usize];
     let volume_l = state.water_volume_l();
     state.water.calcium_mg_total = volume_l;
     state.water.magnesium_mg_total = 0.1 * volume_l;
@@ -434,17 +439,7 @@ fn detail_tracing_surfaces_failed_molt_accumulation_state() -> Result<(), tank_c
         .expect("daily shrimp stage should be traced");
 
     assert!(SystemTraceEntry::tracks_pool("animal.sub_adults"));
-    assert!(SystemTraceEntry::tracks_pool("animal.molt_readiness"));
     assert!(SystemTraceEntry::tracks_pool("animal.failed_molt_accum"));
-
-    let molt_readiness = daily_shrimp
-        .pool_delta("animal.molt_readiness")
-        .expect("daily shrimp tracing should surface molt_readiness");
-    assert!(
-        molt_readiness.after >= 1.0 - 1e-9,
-        "ready-to-molt stage should drive traced molt_readiness to 1.0, got {}",
-        molt_readiness.after
-    );
 
     let failed_molt_accum = daily_shrimp
         .pool_delta("animal.failed_molt_accum")

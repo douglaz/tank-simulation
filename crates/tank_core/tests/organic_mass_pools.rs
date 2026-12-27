@@ -629,11 +629,13 @@ fn limiting_element_caps_whole_clutches_and_both_promotions() {
                     count: 1,
                     days: 1000.0,
                     stored_g: growth,
+                    molts: 0.0,
                 },
                 AgeGroup {
                     count: 2,
                     days: 1000.0,
                     stored_g: 0.0,
+                    molts: 0.0,
                 },
             ];
             stage.reserve = reserve(growth);
@@ -662,11 +664,11 @@ fn replay_at_midnight_after_a_stage_empties() -> Result<(), SimError> {
     s.microbe.set_decomposer_total(2.0);
     s.process_params.decomposer_vmax_per_hour = 0.0;
     s.environment.hour_of_day = 23;
-    s.animal.sub_adult.molt_timer_days = 3.0;
     s.animal.sub_adult.ages = vec![AgeGroup {
         count: s.animal.sub_adult.count,
         days: 1000.0,
         stored_g: 0.0,
+        molts: 0.0,
     }];
     s.animal.sub_adult.reserve = OrganicMass {
         n_mg: 3.0,
@@ -756,6 +758,7 @@ fn hypoxia_depresses_growth() {
         count: 1,
         days: 1000.0,
         stored_g: 0.0,
+        molts: 0.0,
     }];
     initial.algae.set_periphyton_total(8.0);
     initial.detritus.fine_detritus = OrganicMass::feed(10.0, &initial.process_params);
