@@ -343,9 +343,9 @@ pub struct BudgetComponent {
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct BudgetSnapshot {
     pub totals: BudgetTotals,
-    pub nitrogen_components: [BudgetComponent; 23],
-    pub phosphorus_components: [BudgetComponent; 18],
-    pub carbon_components: [BudgetComponent; 18],
+    pub nitrogen_components: [BudgetComponent; 24],
+    pub phosphorus_components: [BudgetComponent; 19],
+    pub carbon_components: [BudgetComponent; 19],
 }
 
 impl BudgetSnapshot {
@@ -515,7 +515,7 @@ impl BudgetLedger {
 /// Elemental P inventory in mg across water, substrate, tissue and organic pools.
 // The hatchling body components include saltwater larvae at the same
 // per-animal mass. Their counts never enter the freshwater juvenile cohort.
-pub fn phosphorus_budget_components(state: &TankState) -> [BudgetComponent; 18] {
+pub fn phosphorus_budget_components(state: &TankState) -> [BudgetComponent; 19] {
     [
         BudgetComponent {
             label: "water.phosphate_mg_p_total",
@@ -548,6 +548,10 @@ pub fn phosphorus_budget_components(state: &TankState) -> [BudgetComponent; 18] 
         BudgetComponent {
             label: "microbe.decomposer_biomass_g",
             amount_mg: state.microbe.decomposer_biomass_g * MICROBE_P_MG_PER_G_BIOMASS,
+        },
+        BudgetComponent {
+            label: "microbe.surface_film_biomass_g",
+            amount_mg: state.microbe.surface_film_biomass_g * MICROBE_P_MG_PER_G_BIOMASS,
         },
         BudgetComponent {
             label: "microbe.ammonia_oxidizer_biomass_g",
@@ -619,7 +623,7 @@ pub fn total_phosphorus_mg(state: &TankState) -> f64 {
 /// When adding a new explicit nitrogen-bearing field, update this function in
 /// the same change. If the field uses a non-standard name, also extend the
 /// budget-path discovery rules used by the coverage test.
-pub fn nitrogen_budget_components(state: &TankState) -> [BudgetComponent; 23] {
+pub fn nitrogen_budget_components(state: &TankState) -> [BudgetComponent; 24] {
     let n_to_c_ratio = MICROBE_N_TO_C_RATIO;
     let substrate_n_mg: f64 = state
         .substrate_layers
@@ -677,6 +681,10 @@ pub fn nitrogen_budget_components(state: &TankState) -> [BudgetComponent; 23] {
         BudgetComponent {
             label: "microbe.decomposer_biomass_g",
             amount_mg: live_biomass_nitrogen_mg(state.microbe.decomposer_biomass_g, n_to_c_ratio),
+        },
+        BudgetComponent {
+            label: "microbe.surface_film_biomass_g",
+            amount_mg: live_biomass_nitrogen_mg(state.microbe.surface_film_biomass_g, n_to_c_ratio),
         },
         BudgetComponent {
             label: "microbe.ammonia_oxidizer_biomass_g",
@@ -757,7 +765,7 @@ pub fn nitrogen_budget_components(state: &TankState) -> [BudgetComponent; 23] {
 /// When adding a new explicit carbon-bearing field, update this function in the
 /// same change. If the field uses a non-standard name, also extend the
 /// budget-path discovery rules used by the coverage test.
-pub fn carbon_budget_components(state: &TankState) -> [BudgetComponent; 18] {
+pub fn carbon_budget_components(state: &TankState) -> [BudgetComponent; 19] {
     let n_to_c_ratio = MICROBE_N_TO_C_RATIO;
     let plant_c_mg: f64 = state
         .plant_guilds
@@ -789,6 +797,10 @@ pub fn carbon_budget_components(state: &TankState) -> [BudgetComponent; 18] {
         BudgetComponent {
             label: "microbe.decomposer_biomass_g",
             amount_mg: live_biomass_carbon_mg(state.microbe.decomposer_biomass_g, n_to_c_ratio),
+        },
+        BudgetComponent {
+            label: "microbe.surface_film_biomass_g",
+            amount_mg: live_biomass_carbon_mg(state.microbe.surface_film_biomass_g, n_to_c_ratio),
         },
         BudgetComponent {
             label: "microbe.ammonia_oxidizer_biomass_g",

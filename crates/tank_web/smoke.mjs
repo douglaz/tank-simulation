@@ -509,9 +509,18 @@ const journeys = {
         { key: T.tank.key, alive: false }); T.act({ do: 'dismiss' }); T.tank.changed = true;`);
     await page.until('T.tank.growing === null && T.tank.grown.stems.share === 0.5', 'the latest plants');
 
-    // Every action of the form; the engine's texts name them.
+    // The flow of the filter is one tap, and the same again takes it back.
     await page.tap('Details');
     await page.tap('Care');
+    const flow = () => page.get("[$('#panel .chips [aria-pressed=true]').textContent, T.view.queued.join()]");
+    assert.deepEqual(await flow(), ['Normal', '']);
+    await page.tap('Normal');
+    await page.tap('Gentle');
+    assert.deepEqual(await flow(), ['Gentle', 'Filter flow 2 volumes/h']);
+    await page.shot('desktop-flow');
+    await page.tap('Gentle');
+    assert.deepEqual(await flow(), ['Normal', '']);
+    // Every action of the form; the engine's texts name them.
     const kinds = await page.get("[...named('Action').options].map((o) => o.textContent)");
     assert(kinds.length >= 8);
     for (const kind of kinds) {
@@ -911,16 +920,18 @@ const journeys = {
       const { rng } = await import('./tank/kit.js'), { FILM, GLASS, WOOD } = await import('./tank/ground.js');
       const { herd } = T.tank, { seen, shrimp, food, over } = window.walked;
       // Food decides: the same shrimp on clean and on green panes, and below still, old water.
+      seen.under = {}; // the share under the water's surface
       seen.long = {}; // standing on the back and on the front pane, for whatever reason
       const wiped = { hard: [0.01, 1.5, 1.5, 1.5, 1.5] };
       for (const [name, more] of [['clean', { hard: over(0) }], ['green', { hard: over(1.5) }], ['filmed', { film: 0.6 }], ['wiped', wiped]]) {
         herd.clear();
         herd.sync({ ...T.view.scene, shrimp, lengths: [Array(40).fill(1), [], []], dead: [], food: { ...food, ...more } }, true);
-        [seen[name], seen.long[name]] = [0, [0, 0]];
+        [seen[name], seen.under[name], seen.long[name]] = [0, 0, [0, 0]];
         for (let i = 0; i < 2400; i++) {
           herd.move(1 / 20, []);
           const there = ({ mode, what }) => mode === 'graze' && what === (name === 'filmed' ? FILM : GLASS);
           seen[name] += herd.all.filter((s) => there(s) && s.eats > 0.5).length / 2400 / herd.all.length;
+          seen.under[name] += herd.all.filter(({ mode, what }) => mode === 'graze' && what === FILM).length / 2400 / herd.all.length;
           for (const { mode, what, n } of herd.all)
             if (mode !== 'swim' && what === GLASS && Math.abs(n.z) > 0.75) seen.long[name][Number(n.z < 0)]++;
         }
@@ -939,6 +950,7 @@ const journeys = {
       return seen;`);
     const said = JSON.stringify(seen);
     assert(seen.clean < 0.001 && seen.green > 0.15 && seen.filmed > 0.06, `not where their food is: ${said}`);
+    assert(seen.under.green < 0.001, `they hang where there is no film: ${said}`);
     const front = ([back, front]) => front / back;
     assert(front(seen.long.green) > 0.4 && front(seen.long.wiped) < 0.2, `a wiped pane does not empty: ${said}`);
     assert(seen.speed < 4 && seen.jolt < 90 && seen.turn < 6 && seen.dart < 12, `a jump: ${said}`);
@@ -1126,8 +1138,11 @@ const journeys = {
     await phone.tap('Undo', '#rub');
     const clean = 'T.tank.panes.now.every((x) => x === 1)';
     await phone.until(clean, 'the glass as before the stroke');
-    await phone.run("go('move', 8, 200); go('up', 8, 200)");
+    await phone.run("go('move', 8, 200)");
     assert(await phone.get(clean), 'the stroke goes on after Undo');
+    // It still counts, so that another beside it moves the view and wipes nothing.
+    await phone.run("go('down', 9, 240); go('move', 9, 280); go('up', 9, 280); go('up', 8, 200)");
+    assert(await phone.get(clean), 'the second of two fingers rubs');
     await phone.run("go('down', 8, 160); go('move', 8, 200)");
     await phone.until('T.view.queued.length === 1', 'the stroke');
     // That finger stays down through Done. Its stroke is over, and the next one rubs.
@@ -1357,6 +1372,18 @@ const journeys = {
     await page.step('Skip ahead, +1 day', 24);
     await page.until('!T.asked', 'the page to rest again');
     assert.notEqual(await page.shot(), picture);
+    // A film on the water shows from above, and goes with the engine's.
+    const filmed = async (film) => {
+      await page.run(`const { scene } = T.view; T.tank.aim.pitch = 0.36;
+        T.tank.show({ ...scene, food: { ...scene.food, film: ${film} } }, { key: T.tank.key, alive: false, reduced: true }); T.tank.changed = true;
+        dispatchEvent(new Event('resize')); await new Promise(requestAnimationFrame);`);
+      await page.until('!T.asked', 'the film to be drawn');
+      return page.shot();
+    };
+    const [calm, dull, again] = [await filmed(0), await filmed(0.4), await filmed(0)];
+    assert(calm !== dull && calm === again, 'the film does not show on the water');
+    await page.run('T.tank.home()');
+    await page.until('!T.asked', 'the view from in front');
     const drawn = await page.get('T.frames');
     await page.run("$('#tank').focus()");
     await page.key('ArrowRight');

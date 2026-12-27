@@ -11,6 +11,17 @@ const RIPPLE = `uniform float uStir; vec2 rip(vec2 p, float t){ vec2 g = vec2(0.
   for (int i = 0; i < 5; i++){ float f = float(i); vec2 d = vec2(cos(f * 2.1 + .4), sin(f * 2.1 + .4));
     float k = 3.1 * pow(1.62, f); g += d * cos(dot(p, d) * k + t * (1.3 + f * .55)) * a; a *= .72; }
   return g * uStir; }`;
+const NOISE = `float h(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+  float grain(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f);
+    return mix(mix(h(i), h(i + vec2(1, 0)), f.x), mix(h(i + vec2(0, 1)), h(i + 1.), f.x), f.y); }`;
+// The film on the water, 0 to 1: patches that drift, and close as it thickens. It calms the ripples, dulls what the
+// surface mirrors and has a faint sheen under a strong light.
+const SKIN = `uniform float uSkin; ${NOISE}
+  float skin(vec2 p){ if (uSkin <= 0.) return 0.;
+    p += vec2(grain(p * .6 + uTime * .012), grain(p * .6 + 7. - uTime * .009)) * 1.3;
+    float n = grain(p * .9) * .62 + grain(p * 2.6) * .26 + grain(p * 7.) * .12;
+    return uSkin * smoothstep(0., 1., (n - .74 + .36 * uSkin) / .12); }
+  vec3 sheen(vec2 p, float tilt){ return .5 + .5 * cos(6.283 * (vec3(0., .33, .67) + grain(p * 1.7) * 1.4 + tilt)); }`;
 const WORLD = `varying vec3 w; varying vec2 v; void main(){ v = position.xy;
   w = (modelMatrix * vec4(position, 1.)).xyz; gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.); }`;
 
@@ -63,29 +74,31 @@ export class Water {
   constructor({ bubbles, specks, mirror }) {
     this.r = rng(303);
     this.stir = { value: 1 };
-    const uniforms = { ...shared, uStir: this.stir };
+    this.skin = { value: 0 };
+    const uniforms = { ...shared, uStir: this.stir, uSkin: this.skin };
     this.mirrorSize = mirror;
     this.surfaceMaterial = new THREE.ShaderMaterial({
       transparent: true,
       depthWrite: false,
       uniforms,
       vertexShader: WORLD,
-      fragmentShader: `uniform float uTime, uDay; varying vec3 w; ${RIPPLE}
-        void main(){ vec2 g = rip(w.xz, uTime); vec3 n = normalize(vec3(g.x * .05, 1., g.y * .05));
+      fragmentShader: `uniform float uTime, uDay; varying vec3 w; ${RIPPLE} ${SKIN}
+        void main(){ float k = skin(w.xz); vec2 g = rip(w.xz, uTime) * (1. - .7 * k); vec3 n = normalize(vec3(g.x * .05, 1., g.y * .05));
           vec3 v = normalize(cameraPosition - w); float f = .03 + .97 * pow(1. - max(0., dot(n, v)), 5.);
           vec3 r = reflect(-v, n);
           float l = (1. - smoothstep(.0, .25, abs(r.z / max(.05, r.y) * 1.1 + w.z))) * (1. - smoothstep(2., 3., abs(w.x + r.x)));
-          vec3 c = mix(vec3(.02, .03, .05), vec3(.55, .62, .6), uDay) + l * uDay * 5.;
-          gl_FragColor = vec4(c, clamp(f * 1.1 + l * .3, 0., .9)); }`,
+          vec3 c = mix(vec3(.02, .03, .05), vec3(.55, .62, .6), uDay) + l * uDay * mix(5., 1.6, k);
+          c = mix(c, sheen(w.xz, f) * (.45 + l) * uDay, .45 * k);
+          gl_FragColor = vec4(c, clamp(f * 1.1 + l * .3 + k * .2, 0., .9)); }`,
     });
     // Without a mirror the surface from below is a plain silver sheet.
     this.sheetMaterial = new THREE.ShaderMaterial({
       uniforms,
       side: THREE.BackSide,
       vertexShader: WORLD,
-      fragmentShader: `uniform float uTime, uDay; uniform vec3 uWater; varying vec3 w; ${RIPPLE}
-        void main(){ vec2 g = rip(w.xz, uTime); float s = pow(clamp(.5 + .22 * g.x + .2 * g.y, 0., 1.), 5.);
-          gl_FragColor = vec4(uWater * 1.3 + vec3(.9, 1., .96) * s * uDay, 1.); }`,
+      fragmentShader: `uniform float uTime, uDay; uniform vec3 uWater; varying vec3 w; ${RIPPLE} ${SKIN}
+        void main(){ float k = skin(w.xz); vec2 g = rip(w.xz, uTime); float s = pow(clamp(.5 + .22 * g.x + .2 * g.y, 0., 1.), 5.);
+          gl_FragColor = vec4(uWater * 1.3 + (vec3(.9, 1., .96) * s * (1. - .8 * k) + sheen(w.xz, 0.) * k * .06) * uDay, 1.); }`,
     });
     this.lineMaterial = new THREE.MeshBasicMaterial({ transparent: true });
     this.shaftMaterial = new THREE.ShaderMaterial({
@@ -112,10 +125,7 @@ export class Water {
       uniforms,
       vertexShader: `varying vec3 w, n; void main(){ n = normal; w = (modelMatrix * vec4(position, 1.)).xyz;
         gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.); }`,
-      fragmentShader: `varying vec3 w, n; uniform float uDay, uFog; uniform vec4 uPanes; uniform vec3 uBox, uWater; ${GROWTH} ${LIE}
-        float h(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
-        float grain(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f);
-          return mix(mix(h(i), h(i + vec2(1, 0)), f.x), mix(h(i + vec2(0, 1)), h(i + 1.), f.x), f.y); }
+      fragmentShader: `varying vec3 w, n; uniform float uDay, uFog; uniform vec4 uPanes; uniform vec3 uBox, uWater; ${GROWTH} ${LIE} ${NOISE}
         void main(){ vec2 p = vec2(w.x + w.z, w.y) + 40.; float k = grain(p * 9.) * .6 + grain(p * 31.) * .4;
           vec2 at = vec2((abs(n.z) > .5 ? w.x / uBox.x : w.z / uBox.z) * .5 + .5, 1. - w.y / uBox.y);
           float grown = dot(uPanes * lie(at), step(.5, vec4(-n.z, n.z, n.x, -n.x)));
@@ -176,11 +186,13 @@ export class Water {
             vP = textureMatrix * vec4(position, 1.); w = (modelMatrix * vec4(position, 1.)).xyz;
             gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }`,
           fragmentShader: `uniform sampler2D tDiffuse; uniform float uTime, uDay; uniform vec3 uWater;
-            varying vec4 vP; varying vec3 w; ${RIPPLE}
-            void main(){ vec2 g = rip(w.xz, uTime); vec2 uv = vP.xy / vP.w;
-              vec3 c = texture2D(tDiffuse, uv + g * vec2(.006, .013)).rgb;
+            varying vec4 vP; varying vec3 w; ${RIPPLE} ${SKIN}
+            void main(){ float k = skin(w.xz); vec2 g = rip(w.xz, uTime) * (1. - .7 * k); vec2 uv = vP.xy / vP.w + g * vec2(.006, .013);
+              vec3 c = texture2D(tDiffuse, uv).rgb;
+              if (k > 0.) c = mix(c, (texture2D(tDiffuse, uv + vec2(.011, .004)).rgb + texture2D(tDiffuse, uv - vec2(.009, .007)).rgb) * .41, k);
               float s = pow(clamp(.5 + .22 * g.x + .2 * g.y, 0., 1.), 5.);
-              c = c * .86 + vec3(.9, 1., .96) * s * .95 * uDay + uWater * .08; gl_FragColor = vec4(c, 1.); }`,
+              c = c * .86 + vec3(.9, 1., .96) * s * .95 * (1. - .8 * k) * uDay + uWater * .08
+                + mix(vec3(.5, .55, .48), sheen(w.xz, vP.x / vP.w), .35) * k * .13 * uDay; gl_FragColor = vec4(c, 1.); }`,
         },
       });
       const { uniforms } = this.mirror.material;
@@ -189,6 +201,7 @@ export class Water {
         uDay: shared.uDay,
         uWater: shared.uWater,
         uStir: this.stir,
+        uSkin: this.skin,
       });
       // The tank refreshes it on its own schedule, not once per picture.
       this.refresh = this.mirror.onBeforeRender;

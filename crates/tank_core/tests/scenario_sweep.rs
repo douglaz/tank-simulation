@@ -415,6 +415,9 @@ fn actions_for(case: usize, hour: u32, waters: &[&str]) -> Vec<PlayerAction> {
                 part: tank_core::GlassPart::Middle,
             },
             PlayerAction::ChangeAmbientTemperature { target_c: 8.0 },
+            PlayerAction::ChangeFilterFlow {
+                turnovers_per_hour: (case / 4 % 3) as f64,
+            },
             PlayerAction::ChangeAeration {
                 enabled: false,
                 intensity: 0.0,

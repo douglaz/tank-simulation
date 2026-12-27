@@ -72,11 +72,13 @@ export class Pasture {
   }
 
   // What a place is worth, 0 to 1: how fast one eats there, and how well it stands. Nothing where it is bare.
-  worth({ foot, n, what }) {
+  // `share` is its length against a grown one. As in the engine, the weight to be held under the water's surface goes
+  // with the cube of the length and the grip with its square.
+  worth({ foot, n, what }, share = 1) {
     const food = this.at(foot, n, what);
     if (!(food > this.food.bare)) return 0;
     const left = food * (1 - (1 - LEFT) * this.grazed(foot));
-    const hold = n.y < 0 ? mix(CLINGING, HANGING, -n.y) : mix(CLINGING, 1, n.y);
+    const hold = what === FILM ? min(1, HANGING / share) : n.y < 0 ? mix(CLINGING, HANGING, -n.y) : mix(CLINGING, 1, n.y);
     return (left / (left + HALF)) * hold;
   }
 }

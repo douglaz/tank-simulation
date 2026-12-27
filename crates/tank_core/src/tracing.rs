@@ -313,6 +313,10 @@ impl PoolSnapshot {
                 ("algae.periphyton_g", state.algae.periphyton_biomass_g),
                 ("algae.nuisance_index", state.algae.nuisance_index),
                 ("microbe.decomposer_g", state.microbe.decomposer_biomass_g),
+                (
+                    "microbe.surface_film_g",
+                    state.microbe.surface_film_biomass_g,
+                ),
                 ("microbe.aob_g", state.microbe.ammonia_oxidizer_biomass_g),
                 ("microbe.nob_g", state.microbe.nitrite_oxidizer_biomass_g),
                 ("microbe.comammox_g", state.microbe.comammox_biomass_g),
@@ -694,6 +698,7 @@ const TRACKED_POOL_NAMES: &[&str] = &[
     "algae.periphyton_g",
     "algae.nuisance_index",
     "microbe.decomposer_g",
+    "microbe.surface_film_g",
     "microbe.aob_g",
     "microbe.nob_g",
     "microbe.comammox_g",

@@ -5,7 +5,7 @@
 //! page draws it and picks every position with its own generator; nothing here
 //! touches the engine's random stream.
 
-use std::{borrow::Cow, iter::repeat_n};
+use std::borrow::Cow;
 
 use serde::{Serialize, Serializer};
 use tank_core::{
@@ -14,6 +14,7 @@ use tank_core::{
         water_mismatch, COLD_STRESS_MARGIN_C, HEAT_STRESS_ONSET_C, LOW_DO_STRESS_MG_PER_L,
         NITRITE_STRESS_HAZARD_MG_N_PER_L,
     },
+    systems::surface_film::film_g_per_m2,
     GlassCells, GlassPatch, HabitatKind, PlantGuild, PlayerAction, StageCohort, SubstrateKind,
     TankSnapshot, TankState,
 };
@@ -47,15 +48,13 @@ const GRAIN_TOPS: f64 = 1.8;
 /// Food too thin for a shrimp to stop at, g/m². A choice for the drawing.
 const BARE_G_PER_M2: f64 = 0.03;
 
-/// The film on the water's surface is not in the engine. This estimate for the drawing grows to
-/// `FILM_G_PER_M2` with the days that the tank has run and the organics dissolved in its water, and
-/// is gone at a filter outflow of `FILM_FLOW`, of the 0 to 1 that is drawn, or with air on.
-const FILM_G_PER_M2: f64 = 1.0;
-const FILM_DAYS: f64 = 14.0;
-const FILM_DOC_MG_PER_L: f64 = 1.0;
-const FILM_FLOW: f64 = 0.4;
+/// The film on the water, g/m², from which it dulls the shine enough to say so.
+const SHOWN_FILM: f32 = 0.05;
 /// The film, g/m², from which now and then a shrimp grazes it, enough to say so.
 const TELLING_FILM: f32 = 0.2;
+/// What ends it goes with its name.
+const FILM_SAID: &str =
+    "A thin film lies on the calm water. More flow, air or a water change breaks it up.";
 /// How much more than its average grows where most does on the glass: `growth` in `www/tank/kit.js`.
 const MOST_GROWTH_ON_GLASS: f64 = 2.8;
 /// Share of the periphyton capacity from which algae on a surface show as green.
@@ -192,7 +191,7 @@ pub struct Scene {
     pub patches: [Vec<Patch>; 4],
     pub food: Food,
     pub plants: Vec<Plant>,
-    /// Filter outflow strength 0 to 1, or `None` when the filter is off.
+    /// Filter outflow, 1 for the usual flow and at most 1.5, or `None` when the filter is off.
     pub filter: Option<f32>,
     /// Aeration intensity 0 to 1, or `None` when aeration is off.
     pub aeration: Option<f32>,
@@ -239,6 +238,7 @@ impl Scene {
         let mut scene = Self::from_state(
             &state,
             &expected(tank, care),
+            newcomers(tank.state().animal.adult.count, care),
             &tank.equipment_after(care),
             tank.deaths(),
             tank.seed().0,
@@ -274,6 +274,7 @@ impl Scene {
     fn from_state(
         state: &TankState,
         view: &TankSnapshot,
+        bought: u32,
         equipment: &Equipment,
         deaths: &[Deaths],
         seed: u64,
@@ -289,9 +290,9 @@ impl Scene {
         let (murk, murk_rgb) = haze(state);
         let stress = stress(state, view);
         let (shrimp, params) = (shrimp(view), &state.shrimp_params);
-        let filter = state.hardware.filter.enabled.then(|| {
-            let turnover = state.hardware.filter.flow_lph / state.water_volume_l().max(1.0);
-            unit(turnover / 10.0) * unit(state.hardware.filter.cleanliness_index).max(0.15)
+        let filter = equipment.turnovers_per_hour().map(|turnover| {
+            (turnover / 10.0).clamp(0.0, 1.5) as f32
+                * unit(state.hardware.filter.cleanliness_index).max(0.15)
         });
         Self {
             layout_seed: (seed ^ (seed >> 32)) as u32,
@@ -313,7 +314,7 @@ impl Scene {
                 overgrown(state, grown(state, HabitatKind::HARD[pane]))
             }),
             patches: std::array::from_fn(|pane| patches(state, HabitatKind::HARD[pane])),
-            food: food(state, filter, equipment.air_on()),
+            food: food(state),
             plants: plants(state),
             filter,
             aeration: equipment.air_on().then(|| unit(equipment.air_intensity())),
@@ -322,26 +323,24 @@ impl Scene {
                 (
                     &state.animal.adult,
                     params.mature_mass_g,
-                    // Those that wait for the hour.
-                    view.adult_shrimp_count
-                        .saturating_sub(state.animal.adult.count),
+                    [view.adult_shrimp_count, bought],
                     shrimp.adults,
                 ),
                 (
                     &state.animal.sub_adult,
                     params.sub_adult_mass_g,
-                    0,
+                    [state.animal.sub_adult.count, 0],
                     shrimp.sub_adults,
                 ),
                 (
                     &state.animal.juvenile,
                     params.juvenile_mass_g,
-                    0,
+                    [state.animal.juvenile.count, 0],
                     shrimp.juveniles,
                 ),
             ]
-            .map(|(stage, from_g, bought, drawn)| {
-                lengths(stage, from_g, params.adult_mass_g, bought, drawn)
+            .map(|(stage, from_g, counts, drawn)| {
+                lengths(stage, [from_g, params.adult_mass_g], counts, drawn)
             }),
             dead: dead(deaths, hour),
             recent_deaths: recent(deaths, hour)
@@ -374,6 +373,27 @@ pub fn expected(tank: &Tank, care: &[PlayerAction]) -> TankSnapshot {
         }
     }
     view
+}
+
+/// How many of the adults are new once queued `care` has run in its order. Of those that a keeper takes out the engine
+/// first counts the share of the older ones, so rounding falls to the new.
+fn newcomers(mut adults: u32, care: &[PlayerAction]) -> u32 {
+    let mut new = 0u32;
+    for action in care {
+        match action {
+            PlayerAction::AddShrimp { count } => {
+                new = new.saturating_add(*count);
+                adults = adults.saturating_add(*count);
+            }
+            PlayerAction::RemoveShrimp { count } => {
+                let gone = (*count).min(adults);
+                new -= gone - carriers_among(adults - new, gone, adults);
+                adults -= gone;
+            }
+            _ => {}
+        }
+    }
+    new
 }
 
 fn unit(value: f64) -> f32 {
@@ -483,8 +503,8 @@ fn overgrown(state: &TankState, grown: [f64; 2]) -> &'static str {
     }
 }
 
-/// Food per area of each kind of surface. Only the film is not the engine's.
-fn food(state: &TankState, filter: Option<f32>, air: bool) -> Food {
+/// Food per area of each kind of surface.
+fn food(state: &TankState) -> Food {
     let grown = |kind| grown(state, kind).iter().sum::<f64>();
     let hard = HabitatKind::HARD.map(grown);
     let grains = if state.substrate_depth_cm() > 0.0 {
@@ -497,19 +517,11 @@ fn food(state: &TankState, filter: Option<f32>, air: bool) -> Food {
     };
     let detritus = DETRITUS_ACCESS * state.detritus.fine_detritus_g_total()
         / state.geometry.footprint_area_m2().max(f64::MIN_POSITIVE);
-    let days = f64::from(state.environment.day);
-    let doc = state.doc_mg_c_per_l();
-    let calm = if air {
-        0.0
-    } else {
-        (1.0 - f64::from(filter.unwrap_or(0.0)) / FILM_FLOW).max(0.0)
-    };
-    let film = calm * (1.0 - (-days / FILM_DAYS).exp()) * doc / (doc + FILM_DOC_MG_PER_L);
     Food {
         hard: hard.map(finite),
         leaves: finite(LEAF_ACCESS * grown(HabitatKind::PlantSurfaces)),
         bed: finite(grains + detritus),
-        film: finite(FILM_G_PER_M2 * film),
+        film: finite(film_g_per_m2(state)),
         bare: BARE_G_PER_M2 as f32,
     }
 }
@@ -578,21 +590,33 @@ fn shrimp(view: &TankSnapshot) -> Shrimp {
     }
 }
 
-/// Lengths of `drawn` shrimp picked evenly from a stage that begins at the body `from_g` and from the full-grown ones that
-/// were `bought` for it. A body of the same shape is as long as the cube root of its mass.
-fn lengths(stage: &StageCohort, from_g: f64, adult_g: f64, bought: u32, drawn: u32) -> Vec<f32> {
-    let mut broods: Vec<_> = stage.ages.iter().map(|b| (b.stored_g, b.count)).collect();
-    broods.push((adult_g - from_g, bought));
+/// Lengths of `drawn` shrimp picked evenly from the `all` of a stage that begins at the body `from_g`. Full-grown ones
+/// were `bought` for it, and the others are as those of the stage. A body of the same shape is as long as the cube root
+/// of its mass.
+fn lengths(
+    stage: &StageCohort,
+    [from_g, adult_g]: [f64; 2],
+    [all, bought]: [u32; 2],
+    drawn: u32,
+) -> Vec<f32> {
+    // Of the others only their number is known, so each brood counts by its share of them.
+    let [here, all, bought] = [stage.count.max(1), all, bought].map(u64::from);
+    let others = all.saturating_sub(bought);
+    let ages = stage.ages.iter();
+    let mut broods: Vec<_> = ages
+        .map(|brood| (brood.stored_g, u64::from(brood.count) * others))
+        .collect();
+    broods.push((adult_g - from_g, bought * here));
     broods.sort_by(|a, b| b.0.total_cmp(&a.0));
-    let all = u64::from(stage.count) + u64::from(bought);
     (0..u64::from(drawn))
         .map(|i| {
-            let place = (2 * i + 1) * all / (2 * u64::from(drawn));
-            let stored_g = broods
-                .iter()
-                .flat_map(|(stored_g, count)| repeat_n(*stored_g, *count as usize))
-                .nth(place as usize)
-                .unwrap_or(0.0);
+            let mut place = (2 * i + 1) * all * here / (2 * u64::from(drawn));
+            let brood = broods.iter().find(|(_, count)| {
+                let found = place < *count;
+                place = place.saturating_sub(*count);
+                found
+            });
+            let stored_g = brood.map_or(0.0, |brood| brood.0);
             unit(((from_g + stored_g) / adult_g).cbrt())
         })
         .collect()
@@ -743,6 +767,9 @@ pub fn describe(scene: &Scene, view: &TankSnapshot) -> String {
             ));
         }
     }
+    if scene.food.film >= SHOWN_FILM {
+        parts.push(FILM_SAID.into());
+    }
     let mut equipment = Vec::new();
     if scene.filter.is_some() {
         equipment.push("filter running");
@@ -867,7 +894,7 @@ mod tests {
     fn scene_of(state: &TankState) -> Scene {
         let view = tank_core::Engine::from_parts(state.clone(), vec![]).snapshot();
         let clock_s = (f64::from(view.day) * 24.0 + f64::from(view.hour)) * HOUR_S;
-        Scene::from_state(state, &view, &Equipment::new(state), &[], 7, clock_s)
+        Scene::from_state(state, &view, 0, &Equipment::new(state), &[], 7, clock_s)
     }
 
     #[test]
@@ -955,7 +982,7 @@ mod tests {
             ages: vec![brood(30, 0.0), brood(10, 0.0598)],
             ..tank().state().animal.juvenile.clone()
         };
-        let drawn = |stage: &StageCohort, drawn| lengths(stage, 0.0002, 0.12, 0, drawn);
+        let drawn = |stage: &StageCohort, drawn| lengths(stage, [0.0002, 0.12], [40, 0], drawn);
         // 60 mg of a grown 120 is 0.794 of its length, and a hatchling of 0.2 mg is 0.119.
         let near = |lengths: Vec<f32>, expected: &[f32]| {
             assert_eq!(lengths.len(), expected.len());
@@ -967,7 +994,7 @@ mod tests {
         assert!(drawn(&stage, 40)[..10].iter().all(|length| *length > 0.7));
         // Store beyond the full body makes nobody longer.
         near(
-            lengths(&stage, 0.1, 0.12, 0, 4),
+            lengths(&stage, [0.1, 0.12], [40, 0], 4),
             &[1.0, 0.941, 0.941, 0.941],
         );
         // Those in no brood have just begun the stage.
@@ -978,11 +1005,48 @@ mod tests {
         empty.animal = Default::default();
         let empty = tank_core::SaveFile::new(empty, vec![]).to_json().unwrap();
         let empty = Tank::load(&empty).unwrap();
-        let bought = [PlayerAction::AddShrimp { count: 2 }];
+        let two = [
+            PlayerAction::RemoveShrimp { count: 2 },
+            PlayerAction::AddShrimp { count: 2 },
+        ];
         near(
-            Scene::with_care(&empty, &bought, 0.0).lengths[0].clone(),
+            Scene::with_care(&empty, &two[1..], 0.0).lengths[0].clone(),
             &[1.0; 2],
         );
+        // As many may go as come: 2 of 4 that have just matured, at 0.747 of the length.
+        let mut young = tank().state().clone();
+        young.animal = Default::default();
+        young.animal.adult.count = 4;
+        let young = tank_core::SaveFile::new(young, vec![]).to_json().unwrap();
+        let young = Tank::load(&young).unwrap();
+        near(
+            Scene::with_care(&young, &two, 0.0).lengths[0].clone(),
+            &[1.0, 1.0, 0.747, 0.747],
+        );
+        // Who comes first may leave again: 2 of 6, and of them 1 of the 2.
+        near(
+            Scene::with_care(&young, &[two[1].clone(), two[0].clone()], 0.0).lengths[0].clone(),
+            &[1.0, 0.747, 0.747, 0.747],
+        );
+        // One of two goes, and it is the one that was there.
+        let mut one = young.state().clone();
+        one.animal.adult.count = 1;
+        one.animal.adult.ages.clear();
+        let one = tank_core::SaveFile::new(one, vec![]).to_json().unwrap();
+        let one = Tank::load(&one).unwrap();
+        let turn = [
+            PlayerAction::AddShrimp { count: 1 },
+            PlayerAction::RemoveShrimp { count: 1 },
+        ];
+        let lengths =
+            |tank: &Tank, care: &[_]| Scene::with_care(tank, care, 0.0).lengths[0].clone();
+        near(lengths(&one, &turn), &[1.0]);
+        let mut after = one.fork();
+        for care in turn {
+            after.queue(care).unwrap();
+        }
+        after.step_hour().unwrap();
+        near(lengths(&after, &[]), &[1.0]);
     }
 
     #[test]
@@ -1043,7 +1107,7 @@ mod tests {
         let mut save: serde_json::Value = serde_json::from_str(&tank().save().unwrap()).unwrap();
         save["state"]["animal"]["berried_females_count"] = 3.into();
         save["state"]["animal"]["egg_cohorts"] =
-            serde_json::json!([{ "count": 3, "progress_days": 1.0 }]);
+            serde_json::json!([{ "count": 3, "progress_days": 1.0, "eggs": 25 }]);
         let tank = Tank::load(&save.to_string()).unwrap();
         assert_eq!(expected(&tank, &[]).berried_females_count, 3);
         for (fewer, carry) in [(1, 3), (5, 1), (9, 0)] {
@@ -1195,7 +1259,7 @@ mod tests {
     }
 
     #[test]
-    fn food_follows_the_engine_and_the_film_needs_still_old_water() {
+    fn food_and_the_film_on_the_water_follow_the_engine() {
         let mut state = tank().state().clone();
         let before = scene_of(&state).food;
         let algae = &mut state.algae.periphyton_by_habitat;
@@ -1215,24 +1279,18 @@ mod tests {
         let none = scene_of(&state).food;
         assert_eq!((none.hard, none.leaves, none.bed), ([0.0; 5], 0.0, 0.0));
 
-        let mut film = |day, flow_lph: f64, air| {
-            state.environment.day = day;
-            state.hardware.filter.enabled = flow_lph > 0.0;
-            state.hardware.filter.flow_lph = flow_lph;
-            state.hardware.aeration.enabled = air;
-            state.hardware.aeration.intensity = 0.35;
-            state.water.dissolved_organic_carbon_mg_c_total = 2.0 * state.water_volume_l();
-            scene_of(&state).food.film
+        // The film is the engine's, whatever filter and air do in this hour.
+        let said = |state: &TankState| {
+            let scene = scene_of(state);
+            let words = describe(&scene, &TankSnapshot::from_state(state));
+            (scene.food.film, words.contains(FILM_SAID))
         };
-        let strong = 10.0 * tank().state().water_volume_l();
-        assert_eq!(film(0, 0.0, false), 0.0, "new water has no film");
-        assert!(film(90, 0.0, false) > 0.6);
-        assert!(
-            film(90, strong / 10.0, false) > 0.3,
-            "a weak filter leaves one"
-        );
-        assert_eq!(film(90, strong, false), 0.0, "a strong filter breaks it up");
-        assert_eq!(film(90, 0.0, true), 0.0, "so does air");
+        assert_eq!(said(&state), (0.0, false));
+        state.microbe.surface_film_biomass_g = 0.3 * state.geometry.footprint_area_m2();
+        state.hardware.aeration.enabled = true;
+        state.hardware.aeration.intensity = 1.0;
+        let (film, words) = said(&state);
+        assert!((film - 0.3).abs() < 1e-6 && words);
     }
 
     #[test]
@@ -1264,7 +1322,7 @@ mod tests {
         let tank = tank();
         let mut view = tank.snapshot().clone();
         (view.day, view.hour) = (6, 3);
-        let scene = Scene::from_state(tank.state(), &view, tank.equipment(), &deaths, 7, 0.0);
+        let scene = Scene::from_state(tank.state(), &view, 0, tank.equipment(), &deaths, 7, 0.0);
         assert_eq!(scene.recent_deaths, 11, "the count is not capped");
         assert!(scene.starved, "hunger took some of the first two");
     }

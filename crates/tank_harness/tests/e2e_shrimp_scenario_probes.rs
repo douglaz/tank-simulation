@@ -481,6 +481,7 @@ fn thermal_scenario_state(seed: SimSeed, ambient_temp_c: f64) -> TankState {
     state.animal.egg_cohorts = vec![EggCohort {
         count: 4,
         progress_days: 5.0,
+        eggs: 25,
     }];
     state.animal.sync_egg_progress_from_cohorts();
     state.shrimp_params.base_spawn_rate = 0.12;

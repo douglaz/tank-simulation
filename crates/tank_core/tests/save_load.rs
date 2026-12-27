@@ -296,6 +296,7 @@ fn save_load_with_active_cycle_state() -> Result<(), tank_core::SimError> {
         // weights on engine creation, keeping scalar and map in sync.
         decomposer_by_habitat: BTreeMap::new(),
         denitrifier_activity_index: 0.0,
+        surface_film_biomass_g: 0.03,
     };
     state.filter_state.biofilter_maturity_index = 0.5;
 
@@ -653,10 +654,12 @@ fn current_save_rejects_missing_shrimp_egg_cohort_bookkeeping() -> Result<(), Si
         tank_core::EggCohort {
             count: 2,
             progress_days: 4.0,
+            eggs: 25,
         },
         tank_core::EggCohort {
             count: 0,
             progress_days: 9.0,
+            eggs: 25,
         },
     ];
 
@@ -933,6 +936,44 @@ fn a_schema_26_colony_weighs_what_it_did() {
     assert!(engine.full_state().animal.adult.count <= 13);
 }
 
+/// Until schema 27 the adults of the day on which a clutch hatched decided how many eggs it had.
+#[test]
+fn a_clutch_of_schema_27_has_what_it_would_have_hatched() {
+    let mut state = TankState::new(SimSeed(9));
+    state.animal = tank_core::AnimalState::with_adults(4, &state.shrimp_params);
+    state.animal.adult.reserve = state.animal.adult.reserve.scale(0.5);
+    state.animal.berried_females_count = 1;
+    let eggs = state.animal.clutch(&state.shrimp_params);
+    assert!((10..25).contains(&eggs));
+    state.animal.egg_cohorts = vec![tank_core::EggCohort {
+        count: 1,
+        progress_days: 3.0,
+        eggs,
+    }];
+    let engine = Engine::from_parts(state, vec![]);
+    let new = serde_json::to_value(SaveFile::from_engine(&engine).unwrap()).unwrap();
+    let cohort = |value: &mut serde_json::Value| {
+        value["state"]["animal"]["egg_cohorts"][0]
+            .as_object_mut()
+            .unwrap()
+            .clone()
+    };
+    let mut old = new.clone();
+    old["schema_version"] = 27.into();
+    let mut without = cohort(&mut old);
+    without.remove("eggs");
+    old["state"]["animal"]["egg_cohorts"][0] = without.into();
+    let loaded = SaveFile::from_json(&old.to_string()).unwrap();
+    assert_eq!(loaded.state.animal.egg_cohorts[0].eggs, eggs);
+    for damage in [26.into(), 0.into(), (-1).into(), serde_json::Value::Null] {
+        let mut damaged = new.clone();
+        damaged["state"]["animal"]["egg_cohorts"][0]["eggs"] = damage;
+        assert!(SaveFile::from_json(&damaged.to_string()).is_err());
+    }
+    old["state"]["animal"]["egg_cohorts"][0] = 5.into();
+    assert!(SaveFile::from_json(&old.to_string()).is_err());
+}
+
 /// The step from schema 25 rebuilds the stages from counts, days and sums that nobody has checked yet, and body
 /// composition turns reserves into bodies.
 #[test]
@@ -1110,10 +1151,12 @@ fn load_rejects_excess_eggs() {
         tank_core::EggCohort {
             count: u32::MAX,
             progress_days: 1.0,
+            eggs: 25,
         },
         tank_core::EggCohort {
             count: 4,
             progress_days: 2.0,
+            eggs: 25,
         },
     ];
     let json = save_fixture_json(&SaveFile::new(state, vec![]));

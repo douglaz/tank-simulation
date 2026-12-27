@@ -18,6 +18,9 @@ const GRAZING_HALF_SATURATION_G_PER_M2: f64 = 2.2;
 /// Snails (*Bithynia*) took river biofilm from 1.4 to 0.18 g AFDM/m² within two and a half weeks
 /// (Paule et al. 2009, <https://doi.org/10.1051/limn/09007>). As above that is 0.4 g.
 const GRAZING_RESIDUE_G_PER_M2: f64 = 0.4;
+/// Share of the film under the water's surface that a grown shrimp reaches as it hangs there. A choice, range 0.05 to
+/// 0.45, the last being that of leaves: keepers see it now and then, and no source has counted it.
+const HANGING_REACH: f64 = 0.16;
 /// Days over which a full or an empty gut tells in what the body keeps, so that food on every other day
 /// grows as much as half of it every day. A choice: the stores of a shrimp last it for some days.
 const DAYS_OF_HUNGER: f64 = 3.0;
@@ -95,6 +98,7 @@ pub(crate) struct DailyShrimpOutput {
 
 pub(crate) struct HatchOutput {
     pub probability: f64,
+    /// Eggs of the mean clutch that was due.
     pub clutch_size: u32,
     pub juveniles_hatched: u32,
     pub larvae_hatched: u32,
@@ -417,14 +421,26 @@ fn shrimp_periphyton_accessibility(substrate_surface_access: f64, kind: HabitatK
     }
 }
 
-/// Take up to `demand_g` of periphyton and return what was found, in biomass grams.
+/// Share of the film under the water's surface that the colony reaches, by what each shrimp eats. The weight to be held
+/// goes with the cube of the length and the grip with its square, so a small one hangs more easily.
+fn hanging_reach(state: &TankState) -> f64 {
+    let adult_g = state.shrimp_params.adult_mass_g;
+    let of_one = |mass_g: f64| (HANGING_REACH * (adult_g / mass_g).cbrt()).min(1.0);
+    state.animal.diet.mean(of_one)
+}
+
+/// Take up to `demand_g` of periphyton, or as much organic matter of the film under the water's surface.
 ///
 /// Shrimp spend their time where food is: each surface gets the share of it that it has of the food
 /// within reach, above what they cannot scrape off. What an hour there yields saturates with how
 /// thick the food lies (Holling type II), and a day takes at most half of it. An overgrown surface
 /// feeds them at nearly their full rate; a thin film is seldom visited, slow to feed on and never
-/// scraped bare.
-fn graze_surfaces(state: &mut TankState, demand_g: f64, substrate_surface_access: f64) -> f64 {
+/// scraped bare. The film on the water lies on nothing that it could cling to, so all of it is loose.
+fn graze_surfaces(
+    state: &mut TankState,
+    demand_g: f64,
+    substrate_surface_access: f64,
+) -> OrganicMass {
     // Food within reach on each surface, in g, and the surface in m².
     let mut surfaces = algae_surfaces(
         &state.algae.periphyton_by_habitat,
@@ -432,7 +448,9 @@ fn graze_surfaces(state: &mut TankState, demand_g: f64, substrate_surface_access
         &state.habitat_registry,
     );
     let mut grazed = Vec::with_capacity(surfaces.len());
-    let mut total_g = 0.0;
+    let film_as_algae = OrganicMass::microbe(1.0).dry_mass_g() / algae_detrital_mass_g(1.0);
+    let film_g = state.microbe.surface_film_biomass_g * film_as_algae * hanging_reach(state);
+    let mut total_g = film_g;
     for surface in &mut surfaces {
         let loose_g = (surface.algae_g - GRAZING_RESIDUE_G_PER_M2 * surface.area_m2).max(0.0);
         let food_g =
@@ -442,10 +460,13 @@ fn graze_surfaces(state: &mut TankState, demand_g: f64, substrate_surface_access
             total_g += food_g;
         }
     }
+    let take_g = |food_g: f64, area_m2: f64| {
+        let gain = food_g / (food_g + GRAZING_HALF_SATURATION_G_PER_M2 * area_m2);
+        (demand_g * food_g / total_g * gain).min(food_g * 0.5)
+    };
     let mut eaten_g = 0.0;
     for (surface, food_g) in grazed {
-        let gain = food_g / (food_g + GRAZING_HALF_SATURATION_G_PER_M2 * surface.area_m2);
-        let taken_g = (demand_g * food_g / total_g * gain).min(food_g * 0.5);
+        let taken_g = take_g(food_g, surface.area_m2);
         surface.algae_g -= taken_g;
         eaten_g += taken_g;
     }
@@ -455,7 +476,13 @@ fn graze_surfaces(state: &mut TankState, demand_g: f64, substrate_surface_access
         &surfaces,
     );
     state.algae.sync_periphyton_total();
-    eaten_g
+    let mut eaten = OrganicMass::algae(eaten_g);
+    if film_g > 0.0 {
+        let taken_g = take_g(film_g, state.geometry.surface_area_cm2() / 1e4) / film_as_algae;
+        state.microbe.surface_film_biomass_g -= taken_g;
+        eaten += OrganicMass::microbe(taken_g);
+    }
+    eaten
 }
 
 /// What the colony eats in a day at full appetite, on the routing basis of `daily_food_consumed_g`, as it was
@@ -495,7 +522,7 @@ fn eat_given_food(state: &mut TankState) {
     );
 }
 
-/// The daily meal of algae and crumbs, of what the food given since the last one has left of the
+/// The daily meal of algae, film and crumbs, of what the food given since the last one has left of the
 /// appetite.
 fn shrimp_feeding(state: &mut TankState) {
     refresh_diet(state);
@@ -512,13 +539,12 @@ fn shrimp_feeding(state: &mut TankState) {
 
     let substrate_surface_access =
         0.4 + 0.6 * state.avg_substrate_index(|layer| layer.grazing_surface_index);
-    let periph_consumed_biomass_g =
-        graze_surfaces(state, food_demand_biomass_g, substrate_surface_access);
-    let periph_consumed_route_g = algae_detrital_mass_g(periph_consumed_biomass_g);
+    let grazed = graze_surfaces(state, food_demand_biomass_g, substrate_surface_access);
+    let grazed_route_g = grazed.dry_mass_g();
 
     // Fine detritus only fills the remaining appetite on the same routing
     // organic-matter basis used by daily_food_consumed_g and reserve routing.
-    let detritus_demand_route_g = (food_demand_route_g - periph_consumed_route_g).max(0.0);
+    let detritus_demand_route_g = (food_demand_route_g - grazed_route_g).max(0.0);
     let fine_g = state.detritus.fine_detritus_g_total();
     let detritus_consumed_route_g = detritus_demand_route_g.min(fine_g * 0.2).max(0.0);
     let fraction = if fine_g > 0.0 {
@@ -526,10 +552,9 @@ fn shrimp_feeding(state: &mut TankState) {
     } else {
         0.0
     };
-    let consumed = OrganicMass::algae(periph_consumed_biomass_g)
-        + state.detritus.fine_detritus.take_fraction(fraction);
+    let consumed = grazed + state.detritus.fine_detritus.take_fraction(fraction);
 
-    let foraged_g = periph_consumed_route_g + detritus_consumed_route_g;
+    let foraged_g = grazed_route_g + detritus_consumed_route_g;
     state.animal.daily_food_consumed_g += foraged_g;
     let fed = &mut state.animal.fed;
     for (mean, today_g) in [(&mut fed.given, given_g), (&mut fed.found, foraged_g)] {
@@ -1040,11 +1065,14 @@ fn spawning(state: &mut TankState) {
     let spawn_rate = (pace * spawn_readiness).clamp(0.0, 1.0);
     // Females are half of the adults and hold half of what these have grown since maturity. It must pay for the eggs that
     // they carry already, which stay part of it, and for the new ones. Those who lack it wait.
-    let carried = state.animal.berried_females_count;
+    let carried = state.animal.eggs_carried();
     let mut theirs = state.animal.adult.reserve.scale(FEMALES);
-    let clutch_g = clutch_g(&state.animal, params);
-    let paid =
-        fund_biomass(&mut theirs, clutch_g, params, carried + eligible).saturating_sub(carried);
+    let eggs = state.animal.clutch(params);
+    let wanted = carried.saturating_add(eligible.saturating_mul(eggs));
+    let paid = fund_biomass(&mut theirs, params.juvenile_mass_g, params, wanted)
+        .saturating_sub(carried)
+        .checked_div(eggs)
+        .unwrap_or(eligible);
     let progress = &mut state.animal.spawn_progress_accum;
     let ready = deterministic_transfer_count(eligible, spawn_rate, progress);
     let new_berried = ready.min(paid);
@@ -1056,6 +1084,7 @@ fn spawning(state: &mut TankState) {
         state.animal.egg_cohorts.push(EggCohort {
             count: new_berried,
             progress_days: 0.0,
+            eggs,
         });
 
         let mut causes = vec![EventCause::RoutineAction];
@@ -1087,30 +1116,15 @@ fn spawning(state: &mut TankState) {
     }
 }
 
-/// Eggs of one female. She carries as many as her body has room for, and a full-grown one the number of the profile.
-///
-/// Small, medium and large *Neocaridina davidi* carried about 22, 43 and 53 (Budi and others 2020,
-/// <https://journals.tubitak.gov.tr/veterinary/vol44/iss2/38>).
-fn clutch(animal: &AnimalState, params: &ShrimpRuntimeParams) -> u32 {
-    let store_g = animal.adult.reserve.shrimp_body_g(params);
-    let body_g = params.mature_mass_g + store_g / f64::from(animal.adult.count.max(1));
-    let eggs = f64::from(params.base_clutch_size) * (body_g / params.adult_mass_g).min(1.0);
-    // There is no clutch without an egg.
-    (eggs.round() as u32).max(params.base_clutch_size.min(1))
-}
-
-/// Wet mass of the eggs of one female.
-fn clutch_g(animal: &AnimalState, params: &ShrimpRuntimeParams) -> f64 {
-    f64::from(clutch(animal, params)) * params.juvenile_mass_g
-}
-
 /// Eggs that do not hatch were paid for all the same. They rot.
-fn lose_eggs(state: &mut TankState, clutches: u32) {
+fn lose_clutches(state: &mut TankState, lost: &[EggCohort]) {
     let params = &state.shrimp_params;
-    let clutch_g = clutch_g(&state.animal, params);
-    let adult = &mut state.animal.adult;
-    let lost_g = clutch_g * f64::from(fund_biomass(&mut adult.reserve, clutch_g, params, clutches));
-    state.detritus.fine_detritus += OrganicMass::shrimp(lost_g, params);
+    for cohort in lost {
+        let clutch_g = f64::from(cohort.eggs) * params.juvenile_mass_g;
+        let reserve = &mut state.animal.adult.reserve;
+        let paid = f64::from(fund_biomass(reserve, clutch_g, params, cohort.count));
+        state.detritus.fine_detritus += OrganicMass::shrimp(paid * clutch_g, params);
+    }
 }
 
 /// Egg dropping: berried females may lose their clutch when the
@@ -1140,7 +1154,7 @@ fn egg_dropping(state: &mut TankState) {
         return;
     }
 
-    let mut total_dropped = 0u32;
+    let (mut total_dropped, mut lost) = (0u32, vec![]);
     for cohort in &mut state.animal.egg_cohorts {
         let mut dropped = 0u32;
         for _ in 0..cohort.count {
@@ -1151,6 +1165,10 @@ fn egg_dropping(state: &mut TankState) {
         dropped = dropped.min(cohort.count);
         cohort.count -= dropped;
         total_dropped += dropped;
+        lost.push(EggCohort {
+            count: dropped,
+            ..*cohort
+        });
     }
 
     // Remove empty cohorts
@@ -1189,7 +1207,7 @@ fn egg_dropping(state: &mut TankState) {
                 details.join(", "),
             ),
         );
-        lose_eggs(state, total_dropped);
+        lose_clutches(state, &lost);
     }
 
     state.animal.sync_egg_progress_from_cohorts();
@@ -1203,6 +1221,7 @@ fn egg_development(state: &mut TankState) -> Option<HatchOutput> {
             state.animal.egg_cohorts.push(EggCohort {
                 count: state.animal.berried_females_count,
                 progress_days: state.animal.egg_progress_days,
+                eggs: state.animal.clutch(&state.shrimp_params),
             });
         } else {
             return None;
@@ -1237,7 +1256,6 @@ fn egg_development(state: &mut TankState) -> Option<HatchOutput> {
         water_chemistry: chemistry_hatch_support(state.animal.daily_water_mismatch),
     };
     let hatch_rate = hatch_success(&params, hatch_factors);
-    let effective_clutch_size = clutch(&state.animal, &params);
 
     let egg_duration = params.egg_duration_days as f64;
     let mut total_successful = 0u32;
@@ -1245,6 +1263,7 @@ fn egg_development(state: &mut TankState) -> Option<HatchOutput> {
     let mut total_resource_limited = 0u32;
     let mut total_capacity_limited = 0u32;
     let mut resolved_berried = 0u32;
+    let (mut hatched, mut resolved_eggs, mut lost) = (0u32, 0u32, vec![]);
 
     // Resolve in cohort order, leaving space for every funded clutch.
     let mut cohorts = std::mem::take(&mut state.animal.egg_cohorts);
@@ -1253,26 +1272,25 @@ fn egg_development(state: &mut TankState) -> Option<HatchOutput> {
     } else {
         state.animal.total_count()
     };
-    let mut remaining_clutches = crate::MAX_SHRIMP
-        .saturating_sub(entrants)
-        .checked_div(effective_clutch_size)
-        .unwrap_or(0);
-    let clutch_biomass_g = clutch_g(&state.animal, &params);
+    let mut room = crate::MAX_SHRIMP.saturating_sub(entrants);
     // Price all ready cohorts against the same reserve and round the debit
     // once, so a subnormal cost cannot round away between cohorts.
     let mut available_reserve = state.animal.adult.reserve;
-    let mut affordable_clutches = fund_biomass(
+    let mut paid_eggs = fund_biomass(
         &mut available_reserve,
-        clutch_biomass_g,
+        params.juvenile_mass_g,
         &params,
-        remaining_clutches,
+        room,
     );
     cohorts.retain_mut(|cohort| {
         cohort.progress_days += 1.0;
         if cohort.progress_days >= egg_duration {
             resolved_berried += cohort.count;
 
-            let successful_clutches = if effective_clutch_size == 0 {
+            resolved_eggs = resolved_eggs.saturating_add(cohort.count.saturating_mul(cohort.eggs));
+
+            let clutches_of = |eggs: u32| eggs.checked_div(cohort.eggs).unwrap_or(0);
+            let successful_clutches = if cohort.eggs == 0 {
                 0
             } else {
                 deterministic_transfer_count(
@@ -1282,10 +1300,16 @@ fn egg_development(state: &mut TankState) -> Option<HatchOutput> {
                 )
             };
             let failed_clutches = cohort.count.saturating_sub(successful_clutches);
-            let clutches_with_room = successful_clutches.min(remaining_clutches);
-            let funded_successful = affordable_clutches.min(clutches_with_room);
-            affordable_clutches -= funded_successful;
-            remaining_clutches -= funded_successful;
+            let clutches_with_room = successful_clutches.min(clutches_of(room));
+            let funded_successful = clutches_of(paid_eggs).min(clutches_with_room);
+            let hatchlings = funded_successful * cohort.eggs;
+            paid_eggs -= hatchlings;
+            room -= hatchlings;
+            hatched += hatchlings;
+            lost.push(EggCohort {
+                count: cohort.count - funded_successful,
+                ..*cohort
+            });
 
             total_successful += funded_successful;
             total_failed += failed_clutches;
@@ -1301,13 +1325,12 @@ fn egg_development(state: &mut TankState) -> Option<HatchOutput> {
     let hatch_causes =
         hatch_outcome_causes(hatch_factors, temp, total_resource_limited > 0, &params);
 
-    let hatched = total_successful * effective_clutch_size;
     if total_successful > 0 {
         fund_biomass(
             &mut state.animal.adult.reserve,
-            clutch_biomass_g,
+            params.juvenile_mass_g,
             &params,
-            total_successful,
+            hatched,
         );
         if params.saltwater_development {
             state.animal.saltwater_larvae[0] = hatched;
@@ -1358,7 +1381,7 @@ fn egg_development(state: &mut TankState) -> Option<HatchOutput> {
 
     let total_unhatched = total_failed + total_resource_limited + total_capacity_limited;
     if total_unhatched > 0 {
-        lose_eggs(state, total_unhatched);
+        lose_clutches(state, &lost);
         let mut causes = hatch_causes;
         if total_capacity_limited > 0 {
             push_unique_cause(&mut causes, EventCause::HighDensity);
@@ -1378,9 +1401,9 @@ fn egg_development(state: &mut TankState) -> Option<HatchOutput> {
 
     // Update egg_progress_days from remaining cohorts for display/snapshot
     state.animal.sync_egg_progress_from_cohorts();
-    (resolved_berried > 0).then_some(HatchOutput {
+    (resolved_berried > 0).then(|| HatchOutput {
         probability: hatch_rate,
-        clutch_size: effective_clutch_size,
+        clutch_size: resolved_eggs / resolved_berried,
         juveniles_hatched: if params.saltwater_development {
             0
         } else {
@@ -1498,35 +1521,33 @@ pub(crate) fn remove_adults(state: &mut TankState, count: u32) -> OrganicMass {
     refresh_diet(state);
     let adults = state.animal.adult.count;
     let (mut seen, mut gone) = (0, 0);
-    state.animal.take_carriers(|clutches| {
+    let eggs = state.animal.take_carriers(|clutches| {
         seen += clutches;
         let before = std::mem::replace(&mut gone, carriers_among(seen, count, adults));
         gone - before
     });
-    let clutch_g = clutch_g(&state.animal, &state.shrimp_params);
     let share = state.animal.adult.take_out(count);
     let params = &state.shrimp_params;
-    let store = take_adult_store(&mut state.animal, params, share, gone, clutch_g);
+    let store = take_adult_store(&mut state.animal, params, share, eggs);
     store + state.animal.take_meal([count, 0, 0])
 }
 
-/// Take out what adults that left had in store. The `carriers` among them, whose clutches are out already, take the
-/// part that is their eggs, and all take their `share` of the rest.
+/// Take out what adults that left had in store: what pays for the `eggs` of those that carried any, whose clutches
+/// are out already, and the `share` of all in the rest.
 fn take_adult_store(
     animal: &mut AnimalState,
     params: &ShrimpRuntimeParams,
     share: f64,
-    carriers: u32,
-    clutch_g: f64,
+    eggs: u32,
 ) -> OrganicMass {
-    if share == 0.0 && carriers == 0 {
+    if share == 0.0 && eggs == 0 {
         return OrganicMass::default();
     }
-    let carried = animal.berried_females_count + carriers;
+    let carried = animal.eggs_carried().saturating_add(eggs);
     let adult = &mut animal.adult;
     let mut rest = adult.reserve;
-    fund_biomass(&mut rest, clutch_g, params, carried);
-    let of_eggs = f64::from(carriers) / f64::from(carried.max(1));
+    fund_biomass(&mut rest, params.juvenile_mass_g, params, carried);
+    let of_eggs = f64::from(eggs) / f64::from(carried.max(1));
     let (eggs, eggs_gone) = (adult.reserve - rest).split(of_eggs);
     let (rest, rest_gone) = rest.split(share);
     adult.reserve = eggs + rest;
@@ -1579,7 +1600,6 @@ fn apply_mortality(
         stage.draw_deaths(&frailty, |frailty| dies(probability, frailty))
     };
     let animal = &mut state.animal;
-    let clutch_g = clutch_g(animal, &state.shrimp_params);
     let (adult, share) = deaths(&mut animal.adult, of_adults, probabilities.adult);
     let (sub_adult, of_store) = deaths(
         &mut animal.sub_adult,
@@ -1592,7 +1612,7 @@ fn apply_mortality(
     if adult > 0 {
         // Any of the adults may be those that carry eggs.
         let [mut left, mut gone] = [adults, adult].map(f64::from);
-        let carriers = animal.take_carriers(|clutches| {
+        let eggs = animal.take_carriers(|clutches| {
             let dead = (0..clutches).filter(|_| {
                 let dies = state.rng.next_f64() * left < gone;
                 left -= 1.0;
@@ -1601,7 +1621,7 @@ fn apply_mortality(
             });
             dead.count() as u32
         });
-        store += take_adult_store(animal, &state.shrimp_params, share, carriers, clutch_g);
+        store += take_adult_store(animal, &state.shrimp_params, share, eggs);
     }
     let dead = [adult, sub_adult, juvenile];
     route_dead_shrimp_to_detritus(state, dead, store);
@@ -2558,6 +2578,7 @@ mod tests {
             .map(|count| crate::EggCohort {
                 count,
                 progress_days: f64::from(state.shrimp_params.egg_duration_days) - 1.0,
+                eggs: 5,
             })
             .into();
 
@@ -2678,6 +2699,29 @@ mod tests {
         for (reach, taken) in reach.iter().zip(grazed(1e6)) {
             assert_close(taken, reach.max(0.0) / 2.0, 1e-9);
         }
+    }
+
+    /// The small hang more easily, so of one appetite they find more of the film. They spare the glass for it.
+    #[test]
+    fn small_shrimp_take_more_of_the_film_than_grown_ones() {
+        let taken = |stage: usize| {
+            let mut state = TankState::new(SimSeed(1));
+            state.animal = crate::AnimalState::default();
+            state.animal.stages_mut()[stage].count = 20;
+            state.microbe.surface_film_biomass_g = 0.1;
+            state.algae.set_periphyton_total(3.0);
+            super::plan_diet(&mut state);
+            let algae_g = state.algae.periphyton_biomass_g;
+            let eaten = graze_surfaces(&mut state, 0.01, 1.0);
+            let film_g = 0.1 - state.microbe.surface_film_biomass_g;
+            let expected = crate::OrganicMass::microbe(film_g)
+                + crate::OrganicMass::algae(algae_g - state.algae.periphyton_biomass_g);
+            assert_close(eaten.c_mg, expected.c_mg, 1e-9);
+            assert_close(eaten.p_mg, expected.p_mg, 1e-9);
+            film_g
+        };
+        let [grown, half_grown, young] = [0, 1, 2].map(taken);
+        assert!(grown > 0.0 && half_grown > 1.1 * grown && young > 1.5 * half_grown);
     }
 
     #[test]

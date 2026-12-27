@@ -1,7 +1,7 @@
 # Shrimp state contract
 
 A tank models one shrimp species in juvenile, sub-adult and adult cohorts.
-Species identity and materialized parameters persist in schema 27. Each stage stores its count, condition, molt timer,
+Species identity and materialized parameters persist in schema 28. Each stage stores its count, condition, molt timer,
 reserve and `ages`: its broods, each with a count, the days of the stage it has behind it and the body
 that each of them has grown since the stage began. The stores are parts of the reserve. An adult has the days since it matured, and grows on to the full
 body of its species. An egg cohort stores the number of females carrying
@@ -50,7 +50,7 @@ at the lowest, and only below that does bad condition kill.
 Adult condition, food and the other applicable limiting factors govern
 spawning readiness. Incubating clutches use a separate set of water and
 temperature factors. The Neocaridina profile uses a 21-day incubation duration
-and 25 juveniles per clutch of a full-grown female. A smaller one carries fewer, by her body. Females are half of the adults, and their half of the adult reserve must hold the body
+and 25 juveniles per clutch of a full-grown female. A smaller one carries fewer, by her body. A clutch keeps the eggs that it was laid with. Females are half of the adults, and their half of the adult reserve must hold the body
 N/C/P of the eggs that they carry and of those that they lay; otherwise they wait. They also lay only as far as [their food](REALISM_M29.md#eggs) reaches beyond what keeps their weight. The
 reserve pays when the eggs hatch, are dropped or fail. Lost eggs become fine detritus.
 

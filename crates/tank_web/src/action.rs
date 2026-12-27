@@ -8,6 +8,7 @@ pub enum ActionKind {
     TrimAndLeave,
     Siphon,
     CleanFilter,
+    FilterFlow,
     CleanGlass,
     AddShrimp,
     RemoveShrimp,
@@ -19,13 +20,14 @@ pub enum ActionKind {
 }
 
 impl ActionKind {
-    pub const ALL: [Self; 14] = [
+    pub const ALL: [Self; 15] = [
         Self::Feed,
         Self::WaterChange,
         Self::TrimAndRemove,
         Self::TrimAndLeave,
         Self::Siphon,
         Self::CleanFilter,
+        Self::FilterFlow,
         Self::CleanGlass,
         Self::AddShrimp,
         Self::RemoveShrimp,
@@ -44,6 +46,7 @@ impl ActionKind {
             Self::TrimAndLeave => "Trim & leave",
             Self::Siphon => "Siphon detritus",
             Self::CleanFilter => "Clean filter",
+            Self::FilterFlow => "Filter flow",
             Self::CleanGlass => "Clean glass",
             Self::AddShrimp => "Add shrimp",
             Self::RemoveShrimp => "Remove shrimp",
@@ -64,6 +67,7 @@ impl ActionKind {
             Self::TrimAndLeave => ("Fraction", "0.25", "0–1, to detritus"),
             Self::Siphon => ("Fraction", "0.30", "0–1"),
             Self::CleanFilter => ("Intensity", "0.50", "0–1"),
+            Self::FilterFlow => ("Tank volumes per hour", "10", "0–20, gentle 2"),
             Self::CleanGlass => ("Fraction", "1.0", "0–1, to detritus"),
             Self::AddShrimp => ("Count", "5", "Whole number, 0–10,000"),
             Self::RemoveShrimp => ("Count", "2", "Whole number, up to available stock"),
@@ -85,6 +89,7 @@ impl ActionKind {
             TrimPlantsAndLeaveCuttings { fraction } => (Self::TrimAndLeave, *fraction),
             SiphonDetritus { fraction } => (Self::Siphon, *fraction),
             CleanFilter { intensity } => (Self::CleanFilter, *intensity),
+            ChangeFilterFlow { turnovers_per_hour } => (Self::FilterFlow, *turnovers_per_hour),
             CleanGlass { fraction, .. } => (Self::CleanGlass, *fraction),
             AddShrimp { count } => return (Self::AddShrimp, count.to_string()),
             RemoveShrimp { count } => return (Self::RemoveShrimp, count.to_string()),
@@ -104,6 +109,7 @@ impl ActionKind {
             Self::Feed => " g",
             Self::WaterChange => " %",
             Self::Photoperiod => " h",
+            Self::FilterFlow => " volumes/h",
             Self::Heater | Self::Ambient => " °C",
             _ => "",
         };
@@ -160,6 +166,9 @@ impl ActionKind {
             },
             Self::CleanFilter => PlayerAction::CleanFilter {
                 intensity: number()?,
+            },
+            Self::FilterFlow => PlayerAction::ChangeFilterFlow {
+                turnovers_per_hour: number()?,
             },
             Self::CleanGlass => PlayerAction::CleanGlass {
                 pane,

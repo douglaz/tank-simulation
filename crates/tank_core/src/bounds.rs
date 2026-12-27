@@ -129,7 +129,7 @@ pub(crate) fn validate_state_bounds(state: &TankState) -> Result<(), SimError> {
         (
             "hardware.filter.flow_lph",
             hardware.filter.flow_lph,
-            0.0..=1.0e7,
+            0.0..=crate::types::actions::MAX_FILTER_FLOW_LPH,
         ),
         (
             "hardware.filter.media_area_cm2",
@@ -219,6 +219,11 @@ pub(crate) fn validate_state_bounds(state: &TankState) -> Result<(), SimError> {
         (
             "microbe.decomposer_biomass_g",
             state.microbe.decomposer_biomass_g,
+            BIOMASS_G,
+        ),
+        (
+            "microbe.surface_film_biomass_g",
+            state.microbe.surface_film_biomass_g,
             BIOMASS_G,
         ),
         (
@@ -358,6 +363,12 @@ pub(crate) fn validate_state_bounds(state: &TankState) -> Result<(), SimError> {
             "animal.egg_cohorts.progress_days",
             cohort.progress_days,
             0.0..=3660.0,
+        )?;
+        check_range(
+            "animal.egg_cohorts.eggs",
+            f64::from(cohort.eggs),
+            f64::from(state.shrimp_params.base_clutch_size.min(1))
+                ..=f64::from(state.shrimp_params.base_clutch_size),
         )?;
     }
     for plant in &state.plant_guilds {

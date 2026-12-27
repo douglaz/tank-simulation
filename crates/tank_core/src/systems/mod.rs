@@ -10,5 +10,6 @@ pub mod plant_growth;
 pub(crate) mod shared_carbon;
 pub mod shrimp;
 pub mod substrate;
+pub mod surface_film;
 pub mod temperature;
 pub mod water_change;

@@ -238,6 +238,20 @@ they are 36 and 24, together 60 (range 45–90); until M27 they were 18 and 12.
 | `MATURE_SHRIMP_BIOMASS_G` in `types/budget.rs` | 0.05 g | | literature | Tropea et al. (2015): *N. davidi* matures at about 50 mg. *Caridina* have the same share, 5/12 of the adult |
 | `SUB_ADULT_SHRIMP_BIOMASS_G` | 0.024 g | | choice | A fifth of the adult, 0.58 of its length |
 
+The [film on the water](REALISM_M30.md) has its constants in `systems/surface_film.rs`, and shrimp reach it by one in `systems/shrimp.rs`. It takes up organics with
+the rates of the decomposers above. No figure for its growth in an aquarium was found, and none was fitted.
+
+| Constant | Value | Range | Status | Basis |
+|---|---:|---|---|---|
+| `ARRIVAL_M_PER_HOUR` | 0.01 m/h | 0.003–0.02 | choice | Oxygen crosses still water at 0.01 to 0.02, larger molecules are slower |
+| `TORN_PER_HOUR` | 1/12 | 1/24–1/2 | choice | Keepers' guides: clear overnight or within hours |
+| `HOURS_TO_HOLD` | 24 h | 6–72 | choice | |
+| `RIPPLED_CM_PER_S` | 15 cm/s | | choice | 3% of a wind of 5 m/s. Films on Lake Geneva turn patchy above 1.5 m/s |
+| `OUTFLOW_PIPE_CM` | 1.2 cm | 0.9–1.6 | choice within a range | Pipes of filters for 10 to 100 L |
+| `AIR_CM_PER_S` | 20 cm/s | 10–30 | choice | |
+| `CLOGGED_FLOW` | 0.15 | | choice | |
+| `HANGING_REACH` | 0.16 | 0.05–0.45 | choice | Keepers see it now and then. No study was found |
+
 New recruits begin at 0.0002 g wet body mass, with an observed mean of
 0.00015–0.00020 g across the two experiments. Subsequent stage transitions
 draw the remaining mass from reserves. Direct heat stress accumulates above

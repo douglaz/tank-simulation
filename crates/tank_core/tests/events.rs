@@ -280,6 +280,7 @@ fn shrimp_hatched_event_has_cause_codes() -> Result<(), tank_core::SimError> {
     state.animal.egg_cohorts = vec![EggCohort {
         count: 2,
         progress_days: 20.0,
+        eggs: 25,
     }];
     state.animal.molt_stress_index = 0.0;
     state.animal.reproductive_readiness_index = 1.0;
@@ -342,6 +343,7 @@ fn shrimp_hatched_event_reports_limiting_causes_when_suppressed() -> Result<(), 
     state.animal.egg_cohorts = vec![EggCohort {
         count: 6,
         progress_days: 20.0,
+        eggs: 25,
     }];
     state.animal.molt_stress_index = 0.0;
     state.animal.reproductive_readiness_index = 1.0;
@@ -398,6 +400,7 @@ fn egg_failure_event_has_cause_codes() -> Result<(), tank_core::SimError> {
     state.animal.egg_cohorts = vec![EggCohort {
         count: 3,
         progress_days: 20.0,
+        eggs: 25,
     }];
     state.animal.adult.condition_index = 0.3;
     state.hardware.aeration.enabled = false;

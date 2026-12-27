@@ -157,8 +157,10 @@ toggles what is queued instead. A save keeps the air intensity while air is
 off, but not the photoperiod of a light that is off.
 
 The **Care** tab has every action with its full range. Feeding, water, shrimp,
-light, air and clean glass show at once from there too; trimming, the filter and temperatures
-show with the readings. The selected source water
+light, air, filter flow and clean glass show at once from there too; trimming, cleaning the filter and temperatures
+show with the readings. **Filter flow** has a button each for gentle, normal and strong. A tap queues it for the next hour, the same one
+again takes it back, and another takes its place. A flow that is none of the three, from a file, a rule or the form, is told in
+tank volumes an hour. The selected source water
 starts as the one picked at setup. A loaded save starts with `moderate`, or the
 first source in its catalog when it has no `moderate`.
 
@@ -190,7 +192,8 @@ represents](SPECIES.md) lists the features each species is drawn with.
 | Water | Haze from the model's light extinction above clear water. Suspended algae tint it green, dissolved organics amber and fine detritus grey-brown. |
 | Glass algae | Green patches on each pane, and on stones and wood, as dense as the share of its own periphyton capacity in use. They are thicker near the lamp and on upper sides. The front pane greens like the others and veils the tank until someone cleans it. From three tenths of the capacity, where about half of the shrimp no longer stand out, the line at the tank says so and names the Glass button, through the night too, when grazing takes a little back. A cleaned pane is clean at once, also in a pause and with less motion. Biofilm is not visible, so shrimp may graze glass that looks clean. |
 | Day and night | The lamp follows the photoperiod, centred on noon, to the minute, and its intensity. It starts to fade at that minute and takes about a second of real time, so at 1 hour/s the picture is some simulated minutes behind. The engine counts the lit part of each hour when it runs that hour, so the readings follow then. At 1 day/s and faster the lamp stays on, so that days do not flicker. |
-| Filter | Glass pipes whose outflow slows as the filter clogs. Absent when the filter is off. |
+| Filter | Glass pipes whose outflow follows **Filter flow** and slows as the filter clogs. Absent when the filter is off. |
+| Film on the water | Patches that dull the surface where the water stands calm, by the grams that the engine has there. |
 | Air | An air stone with rising bubbles while air is on, more of them at higher intensity. |
 | Shrimp | Up to 60, grown ones first, with up to a quarter of the places kept for the young; the rest are given as a number below the clock. Females, males, sub-adults and juveniles differ in build. Each one drawn stands for a part of its stage, the largest first, and is as long as the body of its brood makes it: the cube root of its share of a full-grown one. An adult that loses weight stays as long as it was. Berried females carry eggs. |
 | Stress | Shrimp turn pale and slow when water crosses one of the model's stress thresholds: free ammonia above the species' threshold, effective nitrite hazard above 0.5 mg N/L, dissolved oxygen below 5 mg/L, water above 30 °C, or more than 4 °C below the species' optimal minimum. For a *Caridina*, pH or KH well outside its range counts too. |
@@ -245,26 +248,24 @@ grams of algae, biofilm and fine detritus a shrimp can reach on a square metre:
 | Panes, stones and wood | Algae and biofilm, which the engine keeps apart for each pane and for the hardscape |
 | Bed | What grows on its grains, as far as the engine lets shrimp graze them, on the top layer of grains, and a fifth of the fine detritus |
 | Broad leaves | What grows on plant surfaces, as far as the engine lets shrimp reach it |
-| Under the water's surface | A film that is **an estimate made for the drawing**; the engine has none |
+| Under the water's surface | The film there |
 
 In the engine the glass greens over in weeks. After a year shrimp keep it at a sixth to a quarter of what it would
-hold without them ([measures](REALISM_M24.md)). The engine feeds them on algae and fine detritus only. That they also
-go where biofilm lies is the picture's.
+hold without them ([measures](REALISM_M24.md)). The engine feeds them on algae, the film on the water
+and fine detritus. That they also go where biofilm lies on the glass is the picture's.
 
 A pane that was just cleaned has nothing for them: those on it move on at their usual pace, few come, and one may
 still pass. Biofilm settles on it from the water. In the Medium planted tank after three months it holds two fifths
 of its neighbours' biofilm after a week and nearly as much as they do after six weeks. Algae follow later: under half
 of theirs after three months, as much as theirs after six.
 
-The film grows with the days that the tank has run and with the organics dissolved in the water, and only
-where the water is calm. Air breaks it up, and so does the filter from two fifths of the strongest drawn outflow.
-The starting tanks run a strong filter, so a film shows only with no air and a filter that is off or badly clogged. That it
-grows from dissolved organics and is torn by moving water follows from lakes and seas: the skin of lakes
-holds more organic carbon than the water below ([mountain lakes](https://europepmc.org/article/PMC/PMC2955963),
-[Lake Baikal](https://europepmc.org/article/PMC/PMC6266163)), and the skin of the sea collapses in
-[strong wind](https://bg.copernicus.org/articles/23/2101/2026/bg-23-2101-2026.html). No source was found for its
-growth in an aquarium or for how much shrimp eat of it. The 1 g/m² at most, the 14 days, the 1 mg/L of
-carbon at which it is half as thick and the outflow that ends it are choices.
+The film is the engine's too: microbes that live on the organics which reach a calm surface, and are torn off where
+the water moves ([how, and its sources](REALISM_M30.md)). The starting tanks run a filter that keeps it away, but for a faint one in the Nano cycle. **Filter
+flow** in the Care panel turns it down or up with one tap: gentle moves 2 tank volumes an hour, normal 10, as every
+tank starts, and strong 15. In a Medium planted tank a year old a gentle flow brings a film within two weeks. Normal
+flow or the air pump ends it within a day or two. The view shows it from below and from above as patches that
+drift, calm the ripples, dull what the surface mirrors and shimmer faintly under the lamp. The picture's own choices are
+that 0.3 g/m² looks two thirds closed, and that it is told from 0.05 g/m² on.
 
 A shrimp that has grazed its patch walks on to where there is more, or swims to a place drawn by lot. In that lot
 a place counts by how fast the shrimp would eat there, squared, and less the farther away it is. It eats at half its
@@ -286,7 +287,7 @@ These numbers are choices, not measurements; they are named at the top of `www/t
 | Choice | Value |
 |---|---|
 | Food at which a shrimp eats half as fast as it can | 1 g/m² |
-| Worth of food to one hanging under a surface, or on an upright one, against one that stands | 0.16 and 0.22 |
+| Worth of food to one hanging under a surface, or on an upright one, against one that stands | 0.16 and 0.22. Under the water's surface 0.16 for a grown one, and more for a small one by its length, as in the engine |
 | Power by which worth counts | 2 |
 | Swim that halves the draw of a place | 7.5 body lengths |
 | A grazed patch | 40% as good; most of that is made up in 4 minutes |
@@ -294,7 +295,8 @@ These numbers are choices, not measurements; they are named at the top of `www/t
 
 With 60 shrimp in the Medium planted tank after three months, four in ten are on the bed, almost a quarter each on
 stones and wood and on the glass, and one in ten on leaves. On green panes it is four in ten, and hardly ever one where
-nothing grows. Under a still, old surface it is one in thirty. When the engine left algae on leaves alone, before
+nothing grows. Under a film of 0.4 g/m², two months after the filter of a tank a year old was turned to gentle, it is
+one in fifty, up to six at once, and more of the small ones; without a film none. When the engine left algae on leaves alone, before
 [M24](REALISM_M24.md), one in seven sat there.
 
 A leaf has no discount against a stone. What it lacks is counted already: it has a small area, those too small to
@@ -339,7 +341,7 @@ The chemistry labels follow the [unit policy](UNITS.md).
 **Download save** keeps the tank, its seed and any care that waits for the hour,
 but whole hours only: a tank saved at 08:37 opens at 08:00 with that care still
 waiting. **Load a save**
-accepts [save schema 27 and migrates schemas 19 to 26](API.md#save-compatibility).
+accepts [save schema 28 and migrates schemas 19 to 27](API.md#save-compatibility).
 A care or time action, or a setup button, cancels an older file load that is
 still pending. A refused file leaves the tank as it was.
 

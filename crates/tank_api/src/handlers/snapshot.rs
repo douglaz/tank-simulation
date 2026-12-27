@@ -229,6 +229,7 @@ pub struct BiofilterSnapshot {
     pub nitrite_oxidizer_biomass_g: f64,
     pub comammox_biomass_g: f64,
     pub decomposer_biomass_g: f64,
+    pub surface_film_g_per_m2: f64,
 }
 
 pub async fn get_biofilter(State(state): State<AppState>) -> Json<BiofilterSnapshot> {
@@ -241,6 +242,7 @@ pub async fn get_biofilter(State(state): State<AppState>) -> Json<BiofilterSnaps
         nitrite_oxidizer_biomass_g: s.nitrite_oxidizer_biomass_g,
         comammox_biomass_g: s.comammox_biomass_g,
         decomposer_biomass_g: s.decomposer_biomass_g,
+        surface_film_g_per_m2: s.surface_film_g_per_m2,
     })
 }
 

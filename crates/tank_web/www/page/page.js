@@ -52,7 +52,7 @@ const DOCK = [
     '<path d="M5 7h14M5 12h14M5 17h14"/><circle cx="9" cy="7" r="1.800" fill="#141918"/><circle cx="15" cy="12" r="1.800" fill="#141918"/><circle cx="8" cy="17" r="1.800" fill="#141918"/>',
   ],
 ];
-// Of `view.quick`, the taps with a button of their own. Those for the panes follow.
+// Of `view.quick`, the taps with a button of their own. Those for the panes and the filter follow.
 const TAPS = 5;
 const TICK = icon('<path d="M5 12.500l4.500 4.500L19 7.500"/>');
 const UNDO = icon('<path d="M9 5L4.500 9.500 9 14"/><path d="M5 9.500h9a5 5 0 0 1 0 10h-3"/>');
@@ -198,7 +198,7 @@ export function start(Bridge, seed, quality, drawing, report) {
     shrimp: shrimpPanel(context),
     plants: plantsPanel(),
     history: historyPanel({ charts: catalog.charts, refresh: () => refresh() }),
-    care: carePanel({ catalog, act, side: () => side }),
+    care: carePanel({ catalog, act, tap: (flow) => quick(TAPS + catalog.panes.length + flow), side: () => side }),
     compare: summaryPanel(context),
     tank: tankPanel({ ...context, reduced: () => reduced, onReduced: setReduced }),
   };
@@ -513,7 +513,7 @@ export function start(Bridge, seed, quality, drawing, report) {
       mark(el, { 'aria-label': name, title: label, 'aria-pressed': on === null ? null : on });
     });
     const [first, ...others] = scene.glass;
-    view.quick.slice(TAPS).forEach(({ label, on }, index) => {
+    view.quick.slice(TAPS, TAPS + catalog.panes.length).forEach(({ label, on }, index) => {
       const el = $('panes').children[index];
       const all = others.every((words) => words === first) ? first : 'mixed';
       const words = scene.glass[index] ?? all;

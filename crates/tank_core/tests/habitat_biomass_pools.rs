@@ -686,6 +686,8 @@ fn test_decomposer_decay_conserved_when_do_zero_and_habitats_uneven(
         (HabitatKind::BackGlass, 0.01),
     ]);
     state.microbe.sync_decomposer_total();
+    // No cell takes hold on water that moves so fast.
+    state.hardware.filter.flow_lph = 1e6;
 
     let expected_decay = state.microbe.decomposer_biomass_g
         * (1.0 - (1.0 - state.process_params.decomposer_decay_rate_per_hour / 4.0).powi(4));
