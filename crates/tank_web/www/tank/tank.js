@@ -9,7 +9,7 @@ import { V3, clamp, mix, shared, smooth, tankBox } from './kit.js';
 import { Ground, SOLID } from './ground.js';
 import { buildStones, buildWood, fitter, shapeStones } from './hardscape.js';
 import { Herd } from './herd.js';
-import { Panes, stroke } from './panes.js';
+import { HALF_WIDTH, Panes, stroke } from './panes.js';
 import { Planting, leafShapes, plantMaterials } from './plants.js';
 import { Room } from './room.js';
 import { Skins } from './shrimp.js';
@@ -40,6 +40,8 @@ const FAST_MS = 18;
 // Milliseconds a frame may spend on placing leaves.
 const GROW_MS = 3;
 const FIELD = 26;
+// The whole tank from in front.
+const FRONT = { yaw: 0, pitch: 0.05, pan: 0, rise: 0, zoom: 1 };
 const UP = new V3(0, 1, 0);
 // How far a close-up stands from a cherry shrimp.
 const NEAR = 1.75;
@@ -130,8 +132,8 @@ export class TankView {
     this.state = null;
     this.key = '';
     this.now = { day: 1, murk: 0, flow: 0, air: 0, grow: 0 };
-    this.view = { yaw: 0, pitch: 0.05, pan: 0, zoom: 1, near: 0 };
-    this.aim = { yaw: 0, pitch: 0.05, pan: 0, zoom: 1 };
+    this.view = { ...FRONT, near: 0 };
+    this.aim = { ...FRONT };
     this.eye = { on: null, p: new V3(), side: new V3(0, 0.3, 1), way: null, crossed: 0, gap: new V3() };
     this.insets = { top: 0, bottom: 0, right: 0 };
     [this.width, this.height, this.ratio, this.mostRatio] = [1, 1, 1, 1];
@@ -422,7 +424,8 @@ export class TankView {
 
   // --- the viewer -----------------------------------------------------------
 
-  // `insets` are the edges that the page covers. `ratio` is the most device pixels to draw per CSS pixel.
+  // `insets` are the edges that the page covers, and whether the view may roam over the whole front pane.
+  // `ratio` is the most device pixels to draw per CSS pixel.
   resize(width, height, insets, ratio) {
     this.canvasSize = [width, height, insets, ratio];
     Object.assign(this, { width, height, insets });
@@ -455,12 +458,18 @@ export class TankView {
     this.aim.pan += dx * this.box.w;
   }
 
+  // Move the picture with the fingers, by pixels.
+  move(dx, dy) {
+    this.aim.pan -= dx * this.perPixel;
+    this.aim.rise += dy * this.perPixel;
+  }
+
   zoom(factor) {
     this.aim.zoom = clamp(this.aim.zoom * factor, 0.8, 2.6);
   }
 
   home() {
-    this.aim = { yaw: 0, pitch: 0.05, pan: 0, zoom: 1 };
+    this.aim = { ...FRONT };
   }
 
   get panRoom() {
@@ -506,18 +515,28 @@ export class TankView {
     return this.herd.pick(x, y, point);
   }
 
+  // Where a point of the screen meets the plane of the front pane.
+  onFront({ x, y }) {
+    const { camera, box, width, height } = this;
+    const way = new V3((x / width) * 2 - 1, 1 - (y / height) * 2, 0.5).unproject(camera).sub(camera.position);
+    const far = (box.d / 2 - camera.position.z) / way.z;
+    return far > 0 ? way.multiplyScalar(far).add(camera.position) : null;
+  }
+
+  // Whether a point of the screen lies clear of the front pane.
+  beside(point) {
+    const { w, fill } = this.box;
+    const at = this.onFront(point);
+    return !at || abs(at.x) > w / 2 + HALF_WIDTH || abs(at.y - fill / 2) > fill / 2 + HALF_WIDTH;
+  }
+
   // Wipe the front pane between two points of the screen, at once in the picture. Returns the cells for the engine, or
   // null when the stroke met none. Those that look clean count too: biofilm may be left there, and another wipe that
   // cleaned them may be taken back.
   rub(from, to) {
-    const { camera, box, width, height } = this;
-    const [a, b] = [from, to].map(({ x, y }) => {
-      const way = new V3((x / width) * 2 - 1, 1 - (y / height) * 2, 0.5).unproject(camera).sub(camera.position);
-      const far = (box.d / 2 - camera.position.z) / way.z;
-      return far > 0 ? way.multiplyScalar(far).add(camera.position) : null;
-    });
+    const [a, b] = [this.onFront(from), this.onFront(to)];
     this.changed = true;
-    const cells = a && b ? stroke(a, b, box) : [];
+    const cells = a && b ? stroke(a, b, this.box) : [];
     if (!cells.some(Boolean)) return null;
     this.panes.wipe(cells);
     return cells;
@@ -537,9 +556,13 @@ export class TankView {
     const distance = (this.wide ? max(tall, broad) : max(broad, tall * 0.55)) / view.zoom + box.d / 2;
     const half = (distance - box.d / 2) * t * camera.aspect;
     this.panLimit = max(0, box.w / 2 + 0.35 * k - half);
-    aim.pan = clamp(aim.pan, -this.panLimit, this.panLimit);
+    this.perPixel = (2 * t * (distance - box.d / 2)) / height;
+    const along = insets.roam ? max(this.panLimit, box.w / 2) : this.panLimit;
+    aim.pan = clamp(aim.pan, -along, along);
     const middle = (top + bottom) / 2;
-    const y = view.zoom > 1.05 ? mix(middle, box.h * 0.42, clamp((view.zoom - 1) * 1.2)) : middle;
+    const level = view.zoom > 1.05 ? mix(middle, box.h * 0.42, clamp((view.zoom - 1) * 1.2)) : middle;
+    aim.rise = insets.roam ? clamp(aim.rise, -level, box.h - level) : 0;
+    const y = level + view.rise;
     const flat = distance * cos(view.pitch);
     const at = new V3(view.pan + sin(view.yaw) * flat, y + sin(view.pitch) * distance, cos(view.yaw) * flat);
     const target = new V3(view.pan, y, 0);

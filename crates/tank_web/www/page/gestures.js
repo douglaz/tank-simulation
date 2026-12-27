@@ -1,6 +1,7 @@
 // Look around the tank: drag to turn or slide, pinch or wheel to zoom, tap to
 // pick a shrimp, and the same from the keyboard. While `rub` gives a function, one
-// pointer rubs the glass instead of turning the view.
+// pointer rubs the glass instead of turning the view. Two fingers then also move the
+// view along and up and down, and so does one that starts beside the pane.
 const TAP_PX = 8;
 
 export function gestures(canvas, { tank, tap, moved, rub }) {
@@ -10,6 +11,8 @@ export function gestures(canvas, { tank, tap, moved, rub }) {
   let pinched = false;
   // Where a stroke goes on from.
   let stroke = null;
+  // Whether a lone pointer moves the view.
+  let looks = false;
   const point = ({ clientX: x, clientY: y }) => ({ x, y });
 
   const move = (act) => {
@@ -19,6 +22,7 @@ export function gestures(canvas, { tank, tap, moved, rub }) {
   };
   const drag = (dx, dy) =>
     move((view) => {
+      if (rub()) return view.move(dx, dy);
       if (view.panRoom) view.slide((-dx * 1.6) / innerWidth);
       else view.turn(-dx * 0.0022, 0);
       view.turn(0, dy * 0.0015);
@@ -30,7 +34,8 @@ export function gestures(canvas, { tank, tap, moved, rub }) {
     if (!down.size) [travel, pinched] = [0, false];
     down.set(event.pointerId, event);
     spread = 0;
-    stroke = down.size === 1 && rub() ? point(event) : null;
+    looks = down.size === 1 && (!rub() || !!tank()?.beside(point(event)));
+    stroke = down.size === 1 && !looks ? point(event) : null;
   });
   canvas.addEventListener('pointermove', (event) => {
     const last = down.get(event.pointerId);
@@ -45,13 +50,15 @@ export function gestures(canvas, { tank, tap, moved, rub }) {
       stroke = point(event);
       return;
     }
-    // The finger that stays after a pinch does not turn the view while rubbing is on.
-    if (down.size === 1) return rub() ? undefined : drag(dx, dy);
+    // The finger that stays after a pinch does not move the view while rubbing is on.
+    if (down.size === 1) return looks || !rub() ? drag(dx, dy) : undefined;
     stroke = null;
     pinched = true;
     const [a, b] = [...down.values()];
     const apart = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
     if (spread) move((view) => view.zoom(apart / spread));
+    // Each of the two moves the point between them by half its way.
+    if (rub()) drag(dx / 2, dy / 2);
     spread = apart;
   });
   const up = (event) => {

@@ -56,7 +56,7 @@ const DOCK = [
 const TAPS = 5;
 const TICK = icon('<path d="M5 12.500l4.500 4.500L19 7.500"/>');
 const UNDO = icon('<path d="M9 5L4.500 9.500 9 14"/><path d="M5 9.500h9a5 5 0 0 1 0 10h-3"/>');
-const RUBBING = 'Rubbing is on. Drag over the front pane to wipe it.';
+const RUBBING = 'Rub the glass. Two fingers, or one beside it, move the view.';
 const STOPPED = 'The drawing has stopped. The simulation carries on.';
 const TABS = [
   ['compare', 'Summary'],
@@ -793,6 +793,7 @@ export function start(Bridge, seed, quality, drawing, report) {
       bottom:
         cover && !beside ? hgt - cover.top : bottom ? (narrow || stacked ? Math.max(0, hgt - bottom.top) : 62) : 20,
     };
+    insets.roam = document.body.classList.contains('rubbing');
     const ratio = Math.min(devicePixelRatio || 1, narrow ? 1.75 : 2);
     const now = JSON.stringify([w, hgt, insets, ratio]);
     if (now === fitted) return;

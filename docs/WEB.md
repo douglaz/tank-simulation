@@ -164,8 +164,10 @@ first source in its catalog when it has no `moderate`.
 
 ### Rub a part of the front pane
 
-**Rub** wipes the front pane where a finger or the mouse passes over it. The dock says that rubbing is on, and the view
-does not turn meanwhile; two fingers still zoom. The glass clears in the next picture, along the stroke, as wide as a
+**Rub** wipes the front pane where a finger or the mouse passes over it. The view does
+not turn meanwhile. Two fingers zoom and also move the view along and up or down, which brings each part of the pane
+clear of the controls on a phone too. With one pointer, drag from beside the pane; from the keyboard, use the arrow
+keys on the tank. None of them wipes anything. The glass clears in the next picture, along the stroke, as wide as a
 scraper of 5 cm in the tank. **Undo** takes the rubbing back and **Done** or Escape ends it. All strokes until then, or
 until the hour turns, are one care action, "Clean glass 1 · front pane, 22% of it rubbed".
 
