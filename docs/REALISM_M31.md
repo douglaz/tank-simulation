@@ -11,17 +11,17 @@ the shell is matter that lies in the tank until it is eaten or falls apart, and 
 - **Now and then one is seen to get out,** in real time and at 1 hour a second: it stands and strains, its front comes up out of the split, one flick frees the tail, and it keeps still.
 - **The line at the tank says it once:** "The clear, hollow one is an empty shell, not a dead shrimp. It may stay in."
 - **Details counts them** under "Molts last night".
-- **No wave of molts any more.** A stage used to shed together every 14, 21 or 28 days.
+- **No wave of molts any more.** A stage used to shed together, in *Neocaridina* every 14, 21 or 28 days.
 
-Failed molts keep their warning, [every two weeks](#failed-molts) while the cause stays, and soft water kills [about as many](#failed-molts) as before.
+Failed molts keep their warning, [about every two weeks](#failed-molts) while the cause stays, and soft water kills [about as many](#failed-molts) as before.
 
 ## Who sheds when
 
-Each brood counts the molts that it has behind it, `molts`. The profile gives the days between two, 14, 21 and 28 as shipped, and they now hold for a shrimp at the end of its stage.
+Each brood counts the molts that it has behind it, `molts`. The profile gives the days between two, 14, 21 and 28 for *Neocaridina* as shipped, and they now hold for a shrimp at the end of its stage.
 In between they go with the size, about as the length of the body does, so a hatchling sheds every four days. Cold and heat draw them out as before.
 
 A brood that hatched on one night sheds together at first. The time from one molt to the next differs by 15% from shrimp to shrimp, which draws the brood out until after four molts it stands evenly over the whole interval.
-Bought shrimp come from all days between two molts. No chance is drawn for this, so the same seed gives the same days.
+Bought shrimp come from all days between two molts, and those that come in the same hour count as one brood. No chance is drawn for this, so the same seed gives the same days.
 
 A colony of 56 grown shrimp leaves two shells a night in the mean and never more than three, about a twentieth of what it sheds in an interval. A brood of 56 hatchlings brings more than twice as many in its first month.
 
@@ -37,7 +37,7 @@ The laboratory's 10 days are far from what keepers report. The profile's figures
 
 ## A shell is matter
 
-A shell takes 3% of the body from what the shrimp has in store, in N, C and P alike, and they eat for it. It lies in the tank as a stock of its own, `shells` of each stage, one entry for each night.
+A shell takes from what the shrimp has in store as much as builds 3% of its body, and they eat for it. Food that is richer in one element than a body leaves more of that in store, and in the shell. It lies in the tank as a stock of its own, `shells` of each stage, one entry for each night.
 
 - **It falls apart:** a tenth goes to fine detritus each midnight, half in a week, and the rest at once when a twentieth is left.
 - **Shrimp eat it** as they eat fine detritus, for the appetite that film leaves open, up to a fifth a day of both. They pick at each other's shells as at their own.
@@ -62,7 +62,7 @@ No source gives any of these for *Neocaridina* or *Caridina*. A shell is one stu
 What decides whether a molt succeeds is unchanged: minerals, condition, store, steady water and temperature, for the whole stage. A failed one now concerns those that shed that night.
 The small shed more often than their stage used to, so the chance to die of one failure goes with the days since the last. Over a month it stays the same.
 
-Some shed on most nights, so a warning for each failure would come nearly every day. It comes at once with a new cause, and again for the same ones after the days between two molts of the young, 14 as shipped.
+Some shed on most nights, so a warning for each failure would come nearly every day. It comes at once with a new cause, and again for the same ones after the days between two molts of the young, 14 for *Neocaridina* and 12 to 15 for *Caridina* as shipped.
 
 Survivors of 40 in soft water, before → now, means of 16 seeds:
 
@@ -76,7 +76,7 @@ Survivors of 40 in soft water, before → now, means of 16 seeds:
 ## On the page
 
 **What is drawn.** The body of the shrimp with an empty shell material, by sex and length, near where a shrimp of that length stands. [How it lies and fades](WEB.md) is told in the page's reference.
-At most 12 are drawn, the longest and freshest first, and none from a shrimp shorter than 35% of the grown length, about 1 cm here. Both are choices. Smaller ones are too small to see from in front of a tank, though they are most of all shells.
+At most 12 are drawn beside those that fade out, the longest and freshest first, and none from a shrimp shorter than 35% of the grown length, about 1 cm here. Both are choices. Smaller ones are too small to see from in front of a tank, though they are most of all shells.
 
 **Its look.** Keepers and guides describe a translucent, empty ghost, caught in the plants or drifting, split just behind the head, and dead shrimp as opaque and pink or red.
 Red *Neocaridina* hold part of their colour in the shell, so theirs has a sixth of their tint. Those of *Caridina* are all but clear. No source measured either, so that is a choice.

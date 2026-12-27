@@ -179,7 +179,7 @@ consumer partitions. Other biomass loss enters fine detritus.
 
 ## 9. Mortality, hatch and stage transitions
 
-A molt moves 3% of the body from the reserve to `shells`, a pool of its own that every budget counts. At midnight a tenth of what is
+A molt moves what builds 3% of the body from the reserve to `shells`, a pool of its own that every budget counts. At midnight a tenth of what is
 left of each goes to fine detritus, and the rest of it at 5%. Shrimp eat of shells as of fine detritus, up to a fifth a day. The shells of those that die of a molt go there with the body.
 
 Shrimp mortality returns body N/C/P plus what the dead had in

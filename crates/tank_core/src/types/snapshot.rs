@@ -367,7 +367,7 @@ impl TankSnapshot {
             shrimp_osmotic_stress_index: state.animal.osmotic_stress_index,
             shrimp_molted_last_night: state
                 .animal
-                .shed_last_night()
+                .shed_last_night
                 .into_iter()
                 .fold(0, u32::saturating_add),
             shrimp_reproductive_readiness: state.animal.reproductive_readiness_index,

@@ -44,7 +44,7 @@ fn a_steady_colony_sheds_on_all_days_and_the_small_shed_more_often() -> Result<(
         for _ in 0..84 {
             engine.apply_action(PlayerAction::Feed { grams: 0.05 })?;
             engine.step_hours(24)?;
-            nights.push(engine.full_state().animal.shed_last_night().iter().sum());
+            nights.push(engine.full_state().animal.shed_last_night.iter().sum());
         }
         Ok(nights)
     };
@@ -85,8 +85,8 @@ fn shells_are_paid_for_by_the_store_and_end_as_crumbs() {
         assert!((shells.c_mg - shells_g * body.c_mg).abs() < 1e-9);
         let left = state.animal.adult.reserve;
         assert!(left.n_mg >= 0.0 && ((left + shells).n_mg - store_g * body.n_mg).abs() < 1e-9);
-        let shed = if shells_g > 0.0 { 10 } else { 0 };
-        assert_eq!(state.animal.shed_last_night(), [shed, 0, 0]);
+        // Those that leave no shell have shed too.
+        assert_eq!(state.animal.shed_last_night, [10, 0, 0]);
     }
 
     // Without shrimp they lie for some weeks.
@@ -123,6 +123,35 @@ fn a_siphon_takes_shells_along() -> Result<(), SimError> {
     engine.step_hours(1)?;
     let after = engine.full_state().animal.shell_matter().c_mg;
     assert!((after / before - 0.5).abs() < 1e-9);
+
+    // Who shed last night did so whether or not the shells still lie there.
+    let shed = engine.snapshot().shrimp_molted_last_night;
+    assert!(shed > 0);
+    engine.apply_action(PlayerAction::SiphonDetritus { fraction: 1.0 })?;
+    engine.step_hours(1)?;
+    assert_eq!(engine.full_state().animal.shell_matter().c_mg, 0.0);
+    assert_eq!(engine.snapshot().shrimp_molted_last_night, shed);
+    Ok(())
+}
+
+#[test]
+fn shrimp_added_five_at_a_time_shed_on_as_many_days_as_those_added_at_once() -> Result<(), SimError>
+{
+    let nights = |lots: u32| -> Result<Vec<u32>, SimError> {
+        let mut engine = Engine::from_parts(colony(0), vec![]);
+        for _ in 0..lots {
+            engine.apply_action(PlayerAction::AddShrimp { count: 40 / lots })?;
+        }
+        let mut nights = Vec::new();
+        for _ in 0..28 {
+            engine.step_hours(24)?;
+            nights.push(engine.snapshot().shrimp_molted_last_night);
+        }
+        Ok(nights)
+    };
+    let at_once = nights(1)?;
+    assert!(at_once.iter().sum::<u32>() > 30, "{at_once:?}");
+    assert_eq!(nights(8)?, at_once);
     Ok(())
 }
 
@@ -148,4 +177,19 @@ fn shrimp_pick_at_shells_and_less_where_film_is_thick() {
     // A fifth goes on each night beside what falls apart.
     assert!((hungry - 0.5 * 0.8_f64.powi(7)).abs() < 1e-9, "{hungry}");
     assert!((2.0 * hungry..0.5).contains(&fed), "{fed}");
+}
+
+#[test]
+fn a_profile_with_next_to_no_days_between_molts_keeps_the_risk_a_number() {
+    let mut state = colony(10);
+    state.water.calcium_mg_total = 0.0;
+    state.water.magnesium_mg_total = 0.0;
+    state.shrimp_params.base_molt_interval_days = f64::from_bits(1);
+    state
+        .shrimp_params
+        .failed_molt_accum_increase_per_failed_stage = 0.0;
+    for _ in 0..3 {
+        step_daily_shrimp(&mut state);
+    }
+    assert!(state.animal.failed_molt_accum.is_finite());
 }

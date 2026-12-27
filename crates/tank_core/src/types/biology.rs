@@ -224,6 +224,8 @@ pub struct AnimalState {
     pub failed_molt_accum: f64,
     /// Whether all molts of the last night with any succeeded.
     pub last_molt_success: bool,
+    /// How many adults, sub-adults and juveniles shed their shell last midnight and lived.
+    pub shed_last_night: [u32; 3],
 }
 
 /// How feeding demand and the reserve for a molt grow with adult body mass
@@ -896,6 +898,7 @@ impl Default for AnimalState {
             hatch_success_carry: 0.0,
             failed_molt_accum: 0.0,
             last_molt_success: true,
+            shed_last_night: [0; 3],
         }
     }
 }

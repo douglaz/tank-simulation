@@ -36,7 +36,7 @@ Crowding is the wet mass of the colony over that of one adult Neocaridina.
 ## Molting and reproduction
 
 Each shrimp sheds its shell [on a day of its own](REALISM_M31.md#who-sheds-when). The profile gives the days between two molts at
-the end of each stage, 14, 21 and 28 as shipped. In between they go with the size of the body, so a hatchling sheds every
+the end of each stage, 14, 21 and 28 for *Neocaridina* as shipped. In between they go with the size of the body, so a hatchling sheds every
 four days. Cold and heat lengthen them. `molts` counts those behind a brood, whose shrimp stand in a row around that mean,
 spread over a whole interval after four of them.
 Minerals, stage condition, reserve, chemistry stability and
@@ -45,7 +45,7 @@ and holds a population-wide stress floor while failures remain
 outstanding. A critical hardness deficit can force failure even at high
 condition.
 
-The store of a shrimp pays 3% of its body for each [shell](REALISM_M31.md#a-shell-is-matter), or what it has if that is less. `shells` of a stage holds those
+The store of a shrimp pays what builds 3% of its body for each [shell](REALISM_M31.md#a-shell-is-matter), or what it has if that is less. `shells` of a stage holds those
 that lie in the tank, one entry for each night: how many, the midnights since, the mean body of those that shed them, what they held and the share of it that is left.
 Half of a shell falls into fine detritus in a week, and shrimp that find too little film pick at shells as they do at crumbs. The minerals of a shell are not modeled: water hardness is a signal, and no molt takes from it.
 

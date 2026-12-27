@@ -80,7 +80,7 @@ preserves the settled tank, clock and queued actions.
 
 `GET /events` returns `ShrimpDied` for routine mortality, with counts by life
 stage, and `MoltFailure` for failed molts. It comes at once with a new cause, and again for
-the same ones after `juvenile_molt_interval_days`, 14 as shipped. Molts that succeed come on most days and make no event.
+the same ones after `juvenile_molt_interval_days`, 12 to 15 as shipped. Molts that succeed come on most days and make no event.
 The `MoltSucceeded` of files up to schema 28 stay in their log.
 
 ## Oxygen diagnostics
@@ -136,7 +136,7 @@ Schema 28 adds `eggs` to each of `egg_cohorts`: how many each female of it laid.
 and more than `base_clutch_size` are refused. It also adds `microbe.surface_film_biomass_g`, the [film on the water](REALISM_M30.md) in g, 0 in older saves.
 Schema 29 puts `molts` into each of `ages`, from 0 to 5, in the place of one molt timer for each stage. In an older save all shrimp stand anywhere
 between two molts, so that [no wave of them](REALISM_M31.md#saves) sheds on the first night.
-Each stage also gets `shells`, the empty ones in the tank, none in older saves. A shell with nothing left, or a night with none, is refused.
+Each stage also gets `shells`, the empty ones in the tank, and `animal` gets `shed_last_night`, by stage. Older saves have none of either. A shell with nothing left, or a night with none, is refused.
 The snapshot shows it as `surface_film_g_per_m2`.
 A saved tank keeps its water and goes on in [the air of a room](REALISM_M28.md#saves).
 A save keeps the `instability_ph_swing` it was written with.
@@ -152,7 +152,7 @@ Save admission and hourly engine boundaries also reject water totals whose
 carbonate equilibrium would put bicarbonate above the storage ceiling.
 `GET /snapshot` also surfaces `shrimp_osmotic_stress_index` (`0–1`) alongside
 `shrimp_molt_stress_index` and `shrimp_condition_index`.
-`shrimp_molted_last_night` counts the shrimp that shed their shell last midnight.
+`shrimp_molted_last_night` counts the shrimp that shed their shell last midnight and lived, whether or not the shells still lie in the tank.
 
 Readers require a supported schema version. Current readers preserve positive
 decomposer stock at trace scale and use a glass pool if no habitat clears

@@ -227,7 +227,7 @@ they are 36 and 24, together 60 (range 45–90); until M27 they were 18 and 12.
 |---|---:|---|---|---|
 | `GROWTH_EFFICIENCY` | 0.75 | | literature | Wieser (1994), partial efficiency of growth in animals |
 | `MOLT_SPREAD` | 0.15 | 0.13–0.21 | literature | Spread of the days between molts in *Crangon crangon* and *Palaemon argentinus*, read in excerpts |
-| `SHELL_SHARE` | 0.03 | 0.01–0.08 | choice | Of the body, for N, C and P alike. Krill sheds 1.1–2.3% of its N and C, *Metapenaeus dobsoni* 7.9% of its dry mass, read in excerpts |
+| `SHELL_SHARE` | 0.03 | 0.01–0.08 | choice | Of the body that the store can build. Krill sheds 1.1–2.3% of its N and C, *Metapenaeus dobsoni* 7.9% of its dry mass, read in excerpts |
 | `SHELL_HALF_DAYS` | 7 | 4–14 | choice | Shells of midge larvae and of a mantis shrimp, read in excerpts |
 | `WEIGHT_KEEPING` | 0.3 | 0.2–0.5 | choice | Lets a hatchling without food last about ten days. Pantaleão et al. (2015): half are past saving after 9 to 16 |
 | `BODY_TO_BURN` | 0.5 | 0.4–0.6 | choice | |

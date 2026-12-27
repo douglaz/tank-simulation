@@ -63,7 +63,8 @@ const MOLT_SPREAD: f64 = 0.15;
 /// the count goes back by one at five.
 pub(crate) const MANY_MOLTS: f64 = 4.0;
 
-/// Share of its body that a shrimp sheds with its shell, in N, C and P alike. The minerals of the shell are not modeled.
+/// Share of its body that a shrimp sheds with its shell, as the body that its store can build. What the store holds
+/// beyond that of an element goes along in the same share. The minerals of the shell are not modeled.
 ///
 /// A choice, range 0.01 to 0.08. *Euphausia superba* sheds 2.6 to 4.4% of its dry mass at a molt, with 1.1 to 1.8% of its N
 /// and 1.4 to 2.3% of its C. *Metapenaeus dobsoni* sheds 7.9% of its dry mass with a tenth of the N per gram of its body, and
@@ -692,13 +693,6 @@ impl AnimalState {
         [&self.adult, &self.sub_adult, &self.juvenile].map(|stage| stage.shells.as_slice())
     }
 
-    /// How many shed their shell last midnight, by stage.
-    pub fn shed_last_night(&self) -> [u32; 3] {
-        let fresh = |shells: &&Shells| shells.days == 0;
-        self.shells()
-            .map(|shells| shells.iter().filter(fresh).map(|shells| shells.count).sum())
-    }
-
     /// What the shells in the tank hold.
     pub fn shell_matter(&self) -> OrganicMass {
         let mut all = OrganicMass::default();
@@ -771,7 +765,8 @@ impl AnimalState {
                 shells_g += shell_g * heads;
                 molting.push(Molting {
                     count: shed,
-                    interval: days / interval,
+                    // Nobody sheds more than once a day.
+                    interval: days / interval.max(1.0),
                 });
             }
             let reserve_g = stage.reserve.shrimp_body_g(params);
@@ -820,14 +815,19 @@ impl AnimalState {
             OrganicMass::shrimp(f64::from(count) * stored_g, params),
             super::biology::DEFAULT_STAGE_CONDITION_INDEX,
         );
-        if count > 0 {
-            self.adult.ages.push(AgeGroup {
-                count,
-                days: BOUGHT_DAYS,
-                stored_g,
-                // Of all days between two molts.
-                molts: MANY_MOLTS + 0.5,
-            });
+        let bought = AgeGroup {
+            count,
+            days: BOUGHT_DAYS,
+            stored_g,
+            // Of all days between two molts.
+            molts: MANY_MOLTS + 0.5,
+        };
+        // Those that came in the same hour are one brood, or each lot of them would shed on the same nights.
+        let alike = |group: &&mut AgeGroup| AgeGroup { count, ..**group } == bought;
+        if let Some(group) = self.adult.ages.iter_mut().find(alike) {
+            group.count += count;
+        } else if count > 0 {
+            self.adult.ages.push(bought);
         }
         displaced
     }

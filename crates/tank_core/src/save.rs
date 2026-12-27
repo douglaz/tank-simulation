@@ -632,6 +632,9 @@ fn migrate_schema_28_to_29(value: &mut Value) {
 fn spread_molts(animal: &mut Value) {
     // Each step of this part of the way falls into the widest gap that is left.
     const GOLDEN: f64 = 0.618_033_988_749_894_9;
+    if let Some(animal) = animal.as_object_mut() {
+        animal.insert("shed_last_night".into(), serde_json::json!([0, 0, 0]));
+    }
     let mut place = 0.5;
     for stage in ["adult", "sub_adult", "juvenile"] {
         let Some(stage) = animal.get_mut(stage).and_then(Value::as_object_mut) else {

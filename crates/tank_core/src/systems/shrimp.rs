@@ -323,6 +323,7 @@ fn daily_shrimp(
     after_meal: impl FnOnce(&mut TankState),
 ) -> DailyShrimpOutput {
     expire_freshwater_larvae(state);
+    state.animal.shed_last_night = [0; 3];
     state.detritus.fine_detritus += state.animal.shells_fall_apart();
     if state.animal.total_count() == 0 && state.animal.berried_females_count == 0 {
         reset_hourly_accumulators(state);
@@ -911,6 +912,7 @@ fn molt_cycle(state: &mut TankState) {
         (dead, _) = apply_mortality(state, everyone, injured);
     }
     let shells = molting.map(|(_, shells)| shells);
+    state.animal.shed_last_night = std::array::from_fn(|i| shells[i].count - dead[i]);
     for ((stage, dead), mut shells) in state.animal.stages_mut().into_iter().zip(dead).zip(shells) {
         if shells.count == 0 {
             continue;
@@ -2431,7 +2433,7 @@ mod tests {
         let surviving_adults = state.animal.adult.count;
         assert!(surviving_adults < 100);
         // The dead are still in their shells.
-        assert_eq!(state.animal.shed_last_night(), [surviving_adults, 0, 0]);
+        assert_eq!(state.animal.shed_last_night, [surviving_adults, 0, 0]);
         assert_eq!(state.animal.juvenile.count, 100);
         assert!(state.animal.failed_molt_accum > 0.0);
 
