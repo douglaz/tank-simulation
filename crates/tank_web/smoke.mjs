@@ -724,7 +724,7 @@ const journeys = {
     const [mature, larger, lean, few, joined, aside, born, grown, older, crowd] = await page.run(`const { herd } = T.tank;
       const lengths = ([sub_adults, juveniles, adults = []], another = false) => {
         const shrimp = { adults: adults.length, females: adults.length / 2, berried: 0, sub_adults: sub_adults.length, juveniles: juveniles.length };
-        herd.sync({ ...T.view.scene, shrimp, lengths: [adults, sub_adults, juveniles], dead: [] }, true, true, another === true);
+        herd.sync({ ...T.view.scene, shrimp, lengths: [adults, sub_adults, juveniles], dead: [] }, true, another !== true, another === true);
         return herd.all.map((s) => [s.seed, s.size, s.stage]).sort((a, b) => b[1] - a[1]);
       };
       herd.clear();

@@ -185,7 +185,7 @@ export class Herd {
     this.graves = [];
     // Nobody is left where the days have taken the food.
     const lost = (s) => s.mode === 'dart' || (s.mode !== 'swim' && !s.found !== !this.moves.appeal(s, s));
-    if (still) for (const s of this.all) this.settle(s, !landed || s.afloat ? null : lost(s) ? this.findSpot(s) : s.goal, landed);
+    if (still) for (const s of this.all) this.settle(s, !landed || s.afloat ? null : lost(s) ? this.findSpot(s) : s.goal, landed || another);
     if (still) this.regrown();
   }
 
