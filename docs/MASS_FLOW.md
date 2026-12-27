@@ -115,7 +115,7 @@ alkalinity, and records exported N₂.
 
 ## 6. Consumers partition ingested food
 
-Shrimp and microfauna ingest periphyton and fine detritus once a day, at
+Shrimp and microfauna ingest periphyton and fine detritus, and shrimp empty shells, once a day, at
 midnight, and shrimp also the film on the water. Shrimp also eat the food you give [within the hour](REALISM_M27.md#who-eats).
 Feces carry the unassimilated fraction of N/C/P back to
 fine detritus at once. The rest waits in a pool of its own, `digesting`, that is
@@ -180,7 +180,7 @@ consumer partitions. Other biomass loss enters fine detritus.
 ## 9. Mortality, hatch and stage transitions
 
 A molt moves 3% of the body from the reserve to `shells`, a pool of its own that every budget counts. At midnight a tenth of what is
-left of each goes to fine detritus, and the rest of it at 5%. The shells of those that die of a molt go there with the body.
+left of each goes to fine detritus, and the rest of it at 5%. Shrimp eat of shells as of fine detritus, up to a fifth a day. The shells of those that die of a molt go there with the body.
 
 Shrimp mortality returns body N/C/P plus what the dead had in
 store and their share of the meal to fine detritus. Stage promotions debit the N/C/P mass increment

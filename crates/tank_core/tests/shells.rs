@@ -1,7 +1,7 @@
 use tank_core::systems::shrimp::step_daily_shrimp;
 use tank_core::{
-    AgeGroup, AnimalState, Engine, OrganicMass, PlayerAction, SimError, SimSeed, SimulationEngine,
-    TankState,
+    AgeGroup, AnimalState, Engine, OrganicMass, PlayerAction, Shells, SimError, SimSeed,
+    SimulationEngine, TankState,
 };
 
 /// Healthy shrimp in good water, of which none dies and none lays.
@@ -120,4 +120,28 @@ fn a_siphon_takes_shells_along() -> Result<(), SimError> {
     let after = engine.full_state().animal.shell_matter().c_mg;
     assert!((after / before - 0.5).abs() < 1e-9);
     Ok(())
+}
+
+#[test]
+fn shrimp_pick_at_shells_and_less_where_film_is_thick() {
+    let left_after_a_week = |film_g: f64| {
+        let mut state = colony(20);
+        state.animal.adult.shells = vec![Shells {
+            count: 5,
+            days: 0,
+            body_g: 0.12,
+            shed: OrganicMass::shrimp(0.018, &state.shrimp_params),
+            left: 1.0,
+        }];
+        for _ in 0..7 {
+            state.algae.set_periphyton_total(film_g);
+            state.detritus.fine_detritus = OrganicMass::default();
+            step_daily_shrimp(&mut state);
+        }
+        state.animal.adult.shells[0].left
+    };
+    let [hungry, fed] = [0.0, 100.0].map(left_after_a_week);
+    // A fifth goes on each night beside what falls apart.
+    assert!((hungry - 0.5 * 0.8_f64.powi(7)).abs() < 1e-9, "{hungry}");
+    assert!((2.0 * hungry..0.5).contains(&fed), "{fed}");
 }

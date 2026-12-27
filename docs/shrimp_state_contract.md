@@ -16,7 +16,7 @@ Neocaridina, so an Amano wants 3.5 times as much and a Harlequin a seventh.
 The reserve a molt needs per gram, the pace at which condition changes and the
 daily chance to die of hunger follow the metabolic rate per gram, mass to the
 power −0.28. See [M19 food by size](REALISM_M19.md#food-by-size).
-Shrimp eat food that was given within the hour, and at midnight periphyton and fine detritus for what is left of their appetite.
+Shrimp eat food that was given within the hour, and at midnight periphyton, fine detritus and empty shells for what is left of their appetite.
 The largest take given food first. What is found is shared [by mass](REALISM_M29.md#who-finds-film), so where it is short the small go hungry first. `animal.fed` holds the shares of the full appetite
 that given and found food met in the last days. Respiratory oxygen
 limits assimilation. What was eaten is digested by the next midnight ([mass flow](MASS_FLOW.md#6-consumers-partition-ingested-food)):
@@ -47,7 +47,7 @@ condition.
 
 The store of a shrimp pays 3% of its body for each [shell](REALISM_M31.md#a-shell-is-matter), or what it has if that is less. `shells` of a stage holds those
 that lie in the tank, one entry for each night: how many, the midnights since, the mean body of those that shed them, what they held and the share of it that is left.
-Half of a shell falls into fine detritus in a week. The minerals of a shell are not modeled: water hardness is a signal, and no molt takes from it.
+Half of a shell falls into fine detritus in a week, and shrimp that find too little film pick at shells as they do at crumbs. The minerals of a shell are not modeled: water hardness is a signal, and no molt takes from it.
 
 Each stage is in the condition of its own food and of the water that all share. Hunger alone takes condition to 0.5
 at the lowest, and only below that does bad condition kill.

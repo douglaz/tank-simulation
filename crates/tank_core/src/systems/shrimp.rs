@@ -545,15 +545,18 @@ fn shrimp_feeding(state: &mut TankState) {
 
     // Fine detritus only fills the remaining appetite on the same routing
     // organic-matter basis used by daily_food_consumed_g and reserve routing.
+    // Shrimp pick at empty shells, their own and those of others, as they do at crumbs.
     let detritus_demand_route_g = (food_demand_route_g - grazed_route_g).max(0.0);
-    let fine_g = state.detritus.fine_detritus_g_total();
-    let detritus_consumed_route_g = detritus_demand_route_g.min(fine_g * 0.2).max(0.0);
-    let fraction = if fine_g > 0.0 {
-        detritus_consumed_route_g / fine_g
+    let loose_g = state.detritus.fine_detritus_g_total() + state.animal.shell_matter().dry_mass_g();
+    let detritus_consumed_route_g = detritus_demand_route_g.min(loose_g * 0.2).max(0.0);
+    let fraction = if loose_g > 0.0 {
+        detritus_consumed_route_g / loose_g
     } else {
         0.0
     };
-    let consumed = grazed + state.detritus.fine_detritus.take_fraction(fraction);
+    let consumed = grazed
+        + state.detritus.fine_detritus.take_fraction(fraction)
+        + state.animal.take_shells(fraction);
 
     let foraged_g = grazed_route_g + detritus_consumed_route_g;
     state.animal.daily_food_consumed_g += foraged_g;
