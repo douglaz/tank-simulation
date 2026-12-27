@@ -76,7 +76,7 @@ fn a_film_gathers_in_weeks_on_calm_water_and_moving_water_ends_it() {
     assert!(film_g_per_m2(engine.full_state()) < film);
 }
 
-/// What is torn drifts in the water, whether air tears it or a water change, and N, C, P, O2 and charge close every hour.
+/// What is torn drifts in the water, whether air tears it or a water change, and N, C, P and O2 close every hour.
 #[test]
 fn torn_film_goes_back_to_the_water_and_every_budget_closes() {
     let mut state = tank();

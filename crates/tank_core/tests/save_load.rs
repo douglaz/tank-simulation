@@ -965,7 +965,7 @@ fn a_clutch_of_schema_27_has_what_it_would_have_hatched() {
     old["state"]["animal"]["egg_cohorts"][0] = without.into();
     let loaded = SaveFile::from_json(&old.to_string()).unwrap();
     assert_eq!(loaded.state.animal.egg_cohorts[0].eggs, eggs);
-    for damage in [26.into(), (-1).into(), serde_json::Value::Null] {
+    for damage in [26.into(), 0.into(), (-1).into(), serde_json::Value::Null] {
         let mut damaged = new.clone();
         damaged["state"]["animal"]["egg_cohorts"][0]["eggs"] = damage;
         assert!(SaveFile::from_json(&damaged.to_string()).is_err());
