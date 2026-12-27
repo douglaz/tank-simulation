@@ -41,9 +41,10 @@ const DAYS_WITHOUT_GROWTH: f64 = 2.0;
 /// ponds, cages and tanks (Lorenzen 1996, doi:10.1006/jfbi.1996.0192). The figure of tanks is taken for shrimp in one,
 /// range 0.29 to 0.43. With it two of three hatchlings of a cherry shrimp that never lack food grow up.
 ///
-/// It is one line for species of all sizes, so what counts is the mass itself and not the share of the full body: a grown
-/// Cardinal of 13 mg dies as often as a cherry shrimp of that weight. The base chance is that of a grown cherry shrimp, and
-/// species larger than that keep it.
+/// It is a line through species of all sizes, here through the grown cherry shrimp, and nothing else is known of
+/// hatchlings. How long the grown ones of a species live is known from keepers, and that is its base chance. So a hatchling
+/// dies as its mass says and a full-grown shrimp as its profile says. Between them the chance follows a straight line in
+/// the logarithms of mass and chance, which for a cherry shrimp is the line through all species.
 const DEATH_POWER: f64 = 0.43;
 /// Days since it matured at which age has doubled the chance of a shrimp to die. From there on it rises with their cube.
 ///
@@ -400,6 +401,15 @@ impl ShrimpRuntimeParams {
         }
     }
 
+    /// The chance to die falls from a hatchling to a grown one of the species with the mass raised to this.
+    fn death_power(&self) -> f64 {
+        let to_hatchling = |mass_g: f64| (mass_g / self.juvenile_mass_g).ln();
+        // The mass at which the line of all species has the chance of a grown one of this. A file may say that none die.
+        let factor = self.base_mortality_factor.max(1e-9);
+        let as_grown = to_hatchling(ADULT_SHRIMP_BIOMASS_G) - factor.ln() / DEATH_POWER;
+        DEATH_POWER * as_grown / to_hatchling(self.adult_mass_g)
+    }
+
     /// Daily food of an adult, as the body that holds its carbon.
     fn adult_food_g(&self) -> f64 {
         ADULT_ASSIMILATED_MG_C * self.metabolic_scale() / self.body_carbon_mg_per_g_wet_mass
@@ -666,7 +676,8 @@ impl AnimalState {
     /// `base` is that of an adult at its best.
     pub(crate) fn frailty(&self, params: &ShrimpRuntimeParams, base: f64) -> [Vec<Frailty>; 3] {
         let food_g = params.adult_food_g();
-        let cherry_size = ADULT_SHRIMP_BIOMASS_G.powf(GROWTH_POWER);
+        let adult_size = params.adult_mass_g.powf(GROWTH_POWER);
+        let power = params.death_power() / GROWTH_POWER;
         let mut frailty = [vec![], vec![], vec![]];
         let mut ages = self.adult.ages.iter();
         for one in &self.diet_now(params, 0.0).eaters {
@@ -677,9 +688,7 @@ impl AnimalState {
             };
             let lacking = one.full.upkeep * WEIGHT_KEEPING - one.eaten;
             frailty[one.stage].push(Frailty {
-                small: base
-                    * ((cherry_size / one.full.size).powf(DEATH_POWER / GROWTH_POWER) - 1.0)
-                        .max(0.0),
+                small: base * ((adult_size / one.full.size).powf(power) - 1.0).max(0.0),
                 hungry: if lacking > 0.0 {
                     lacking * food_g / (one.mass_g * BODY_TO_BURN)
                 } else {
@@ -1087,7 +1096,7 @@ mod tests {
         assert!((0.028..0.031).contains(&hatchling[0].small));
         assert_eq!([adult[0].small, hatchling[0].hungry], [0.0; 2]);
 
-        // A species of a ninth of the mass dies as its mass says, grown or just hatched.
+        // A hatchling of a small species dies as its mass says, and a grown one as its profile says.
         let small = ShrimpRuntimeParams {
             adult_mass_g: params.adult_mass_g / 9.0,
             mature_mass_g: params.mature_mass_g / 9.0,
@@ -1097,8 +1106,21 @@ mod tests {
         let mut animal = AnimalState::with_adults(1, &small);
         animal.juvenile.count = 1;
         let [adult, _, of_small] = animal.frailty(&small, 0.002);
-        assert!((adult[0].small / 0.002 - (9f64.powf(DEATH_POWER) - 1.0)).abs() < 1e-9);
+        assert_eq!(adult[0].small, 0.0);
         assert!((of_small[0].small - hatchling[0].small).abs() < 1e-9);
+        // That holds for one whose grown ones die less often too.
+        let steady = ShrimpRuntimeParams {
+            base_mortality_factor: 0.4,
+            ..small.clone()
+        };
+        let [adult, _, young] = animal.frailty(&steady, 0.4 * 0.002);
+        assert_eq!(adult[0].small, 0.0);
+        assert!((0.4 * 0.002 + young[0].small - 0.002 - of_small[0].small).abs() < 1e-9);
+        let deathless = ShrimpRuntimeParams {
+            base_mortality_factor: 0.0,
+            ..small
+        };
+        assert_eq!(animal.frailty(&deathless, 0.0)[2][0].small, 0.0);
     }
 
     #[test]
