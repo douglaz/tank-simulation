@@ -161,51 +161,95 @@ fn twice_the_days_bring_a_later_second_generation() {
     }
 }
 
+/// A year of routine care. Return the run, and how many joined the adults.
+fn a_year(scenario: &str, seed: u64) -> (HarnessRun, u32) {
+    let options = startup_defaults_for_scenario(scenario).unwrap();
+    let water = options.source_water_profile_id.clone();
+    let mut run = HarnessRun::with_overrides(SimSeed(seed), scenario, options).unwrap();
+    let mut raised = 0;
+    for day in 1..=365 {
+        if scenario == "nano_cycle" && day == 60 {
+            run.apply_action(PlayerAction::AddShrimp { count: 10 })
+                .unwrap();
+            run.step_hours(1).unwrap();
+        }
+        run.apply_action(PlayerAction::Feed { grams: 0.02 })
+            .unwrap();
+        if day % 7 == 0 {
+            run.apply_action(PlayerAction::WaterChangePercent {
+                percent: 25.0,
+                source_profile_id: water.clone().unwrap_or_else(|| "moderate".into()),
+            })
+            .unwrap();
+        }
+        let before = run.engine().full_state().animal.adult.count;
+        run.step_hours(24).unwrap();
+        // Whoever joins the adults has grown up here. A death on the same day hides one.
+        let adults = run.engine().full_state().animal.adult.count;
+        raised += adults.saturating_sub(before);
+    }
+    (run, raised)
+}
+
 #[test]
 fn a_year_of_care_raises_adults_in_each_tank() {
-    for (scenario, stock) in [
-        ("medium_planted", false),
-        ("bee_tank", false),
-        ("sulawesi_tank", false),
-        ("warm_room", false),
-        ("nano_cycle", true),
+    for scenario in [
+        "medium_planted",
+        "bee_tank",
+        "sulawesi_tank",
+        "warm_room",
+        "nano_cycle",
     ] {
-        let options = startup_defaults_for_scenario(scenario).unwrap();
-        let water = options.source_water_profile_id.clone();
-        let mut run = HarnessRun::with_overrides(SimSeed(42), scenario, options).unwrap();
-        let mut raised = 0;
-        for day in 1..=365 {
-            if stock && day == 60 {
-                run.apply_action(PlayerAction::AddShrimp { count: 10 })
-                    .unwrap();
-                run.step_hours(1).unwrap();
-            }
-            run.apply_action(PlayerAction::Feed { grams: 0.02 })
-                .unwrap();
-            if day % 7 == 0 {
-                run.apply_action(PlayerAction::WaterChangePercent {
-                    percent: 25.0,
-                    source_profile_id: water.clone().unwrap_or_else(|| "moderate".into()),
-                })
-                .unwrap();
-            }
-            let before = run.engine().full_state().animal.adult.count;
-            run.step_hours(24).unwrap();
-            // Whoever joins the adults has grown up here. A death on the same day hides one.
-            raised += run
-                .engine()
-                .full_state()
-                .animal
-                .adult
-                .count
-                .saturating_sub(before);
-        }
+        let (run, raised) = a_year(scenario, 42);
         let adults = run.engine().full_state().animal.adult.count;
         assert!(
             raised > 0 && adults > 0,
             "{scenario}: {raised} raised, {adults} adults"
         );
     }
+}
+
+/// One keeper's estimate for a mature tank is that of ten shrimp in sight two or three are young of less than a
+/// centimetre, four or five are medium, and two or three are large and old. The bands leave room for another tank and
+/// for one estimate by eye. Those below 5 mm are not counted, for hardly anybody sees them.
+#[test]
+fn a_mature_colony_is_seen_in_all_sizes() {
+    let mut seen = [0.0; 3];
+    std::thread::scope(|scope| {
+        let years: Vec<_> = (1..=8)
+            .map(|seed| scope.spawn(move || a_year("medium_planted", seed).0))
+            .collect();
+        for year in years {
+            let run = year.join().unwrap();
+            let state = run.engine().full_state();
+            let params = &state.shrimp_params;
+            for (stage, from_g) in [
+                (&state.animal.adult, params.mature_mass_g),
+                (&state.animal.sub_adult, params.sub_adult_mass_g),
+                (&state.animal.juvenile, params.juvenile_mass_g),
+            ] {
+                for brood in &stage.ages {
+                    // As the page draws them, as shares of a grown male of 24 mm.
+                    let long = ((from_g + brood.stored_g) / params.adult_mass_g).cbrt();
+                    let size = match long * 24.0 {
+                        ..5.0 => continue,
+                        5.0..10.0 => 0,
+                        _ if long < 0.9 => 1,
+                        _ => 2,
+                    };
+                    seen[size] += f64::from(brood.count);
+                }
+            }
+        }
+    });
+    let all: f64 = seen.iter().sum();
+    let [young, medium, large] = seen.map(|seen| seen / all);
+    assert!(
+        (0.15..=0.4).contains(&young)
+            && (0.35..=0.6).contains(&medium)
+            && (0.15..=0.4).contains(&large),
+        "{young:.2} young, {medium:.2} medium, {large:.2} large of {all}"
+    );
 }
 
 /// A colony of the last format, with all its young near the end of their stage and much in store.

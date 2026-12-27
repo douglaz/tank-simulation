@@ -35,6 +35,12 @@ pub(crate) const FEMALES: f64 = 0.5;
 /// the last day is digested on the next.
 const DAYS_WITHOUT_GROWTH: f64 = 2.0;
 
+/// The chance to die falls with the mass raised to this.
+///
+/// It is 0.29 for fish in lakes, rivers and the sea, about what the metabolic rate of a gram gives, and some 0.43 in
+/// ponds, cages and tanks (Lorenzen 1996, doi:10.1006/jfbi.1996.0192). The figure of tanks is taken for shrimp in one,
+/// range 0.28 to 0.43. With it two of three hatchlings that never lack food grow up.
+const DEATH_POWER: f64 = 0.43;
 /// Days since it matured at which age has doubled the chance of a shrimp to die. From there on it rises with their cube.
 ///
 /// Half are dead some 11 months after hatching, nine of ten after 16 and all but one of a hundred after 20. *Neocaridina
@@ -96,8 +102,7 @@ pub struct Diet {
 /// What adds to the daily chance to die.
 #[derive(Debug, Clone, Copy, Default)]
 pub(crate) struct Frailty {
-    /// Death goes by the metabolic rate of a gram, so the small die more often (McCoy and Gillooly 2008,
-    /// doi:10.1111/j.1461-0248.2008.01190.x).
+    /// The small die more often.
     pub small: f64,
     /// The part of the body that it can burn that goes for upkeep that the food does not cover.
     pub hungry: f64,
@@ -483,7 +488,9 @@ impl AnimalState {
             };
             let lacking = one.full.upkeep * WEIGHT_KEEPING - one.eaten;
             frailty[one.stage].push(Frailty {
-                small: base * (adult_size / one.full.size - 1.0).max(0.0),
+                small: base
+                    * ((adult_size / one.full.size).powf(DEATH_POWER / GROWTH_POWER) - 1.0)
+                        .max(0.0),
                 hungry: if lacking > 0.0 {
                     lacking * food_g / (one.mass_g * BODY_TO_BURN)
                 } else {
@@ -719,6 +726,17 @@ mod tests {
         let [adults, larger, hatchlings] = sated(0.5);
         assert!(adults > 1.4 * larger && larger > 1.4 * hatchlings);
         assert!(sated(1.0).iter().all(|share| (share - 1.0).abs() < 1e-9));
+    }
+
+    #[test]
+    fn fed_hatchlings_die_as_often_as_small_fish_in_tanks() {
+        let params = ShrimpRuntimeParams::default();
+        let mut animal = AnimalState::with_adults(1, &params);
+        animal.juvenile.count = 1;
+        let [adult, _, hatchling] = animal.frailty(&params, 0.002);
+        // Of 100 hatchlings 97 see the next day.
+        assert!((0.028..0.031).contains(&hatchling[0].small));
+        assert_eq!([adult[0].small, hatchling[0].hungry], [0.0; 2]);
     }
 
     #[test]
