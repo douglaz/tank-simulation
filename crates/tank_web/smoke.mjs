@@ -1372,9 +1372,9 @@ const journeys = {
     await page.step('Skip ahead, +1 day', 24);
     await page.until('!T.asked', 'the page to rest again');
     assert.notEqual(await page.shot(), picture);
-    // A film on the water shows, and goes with the engine's.
+    // A film on the water shows from above, and goes with the engine's.
     const filmed = async (film) => {
-      await page.run(`const { scene } = T.view;
+      await page.run(`const { scene } = T.view; T.tank.aim.pitch = 0.36;
         T.tank.show({ ...scene, food: { ...scene.food, film: ${film} } }, { key: T.tank.key, alive: false, reduced: true }); T.tank.changed = true;
         dispatchEvent(new Event('resize')); await new Promise(requestAnimationFrame);`);
       await page.until('!T.asked', 'the film to be drawn');
@@ -1382,6 +1382,8 @@ const journeys = {
     };
     const [calm, dull, again] = [await filmed(0), await filmed(0.4), await filmed(0)];
     assert(calm !== dull && calm === again, 'the film does not show on the water');
+    await page.run('T.tank.home()');
+    await page.until('!T.asked', 'the view from in front');
     const drawn = await page.get('T.frames');
     await page.run("$('#tank').focus()");
     await page.key('ArrowRight');
