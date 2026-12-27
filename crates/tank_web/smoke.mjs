@@ -721,19 +721,21 @@ const journeys = {
   async young(open) {
     const page = await open({ size: '900x600' });
     await page.drawn();
-    const [mature, larger, lean, born, grown, older, crowd] = await page.run(`const { herd } = T.tank;
+    const [mature, larger, lean, few, joined, born, grown, older, crowd] = await page.run(`const { herd } = T.tank;
       const lengths = ([sub_adults, juveniles, adults = []]) => {
         const shrimp = { adults: adults.length, females: adults.length / 2, berried: 0, sub_adults: sub_adults.length, juveniles: juveniles.length };
         herd.sync({ ...T.view.scene, shrimp, lengths: [adults, sub_adults, juveniles], dead: [] }, true);
         return herd.all.map((s) => [s.seed, s.size, s.stage]).sort((a, b) => b[1] - a[1]);
       };
       herd.clear();
-      const adults = [[0.8, 0.8], [1, 1], [0.9, 0.9]].map((adults) => lengths([[], [], adults]));
+      const adults = [[0.8, 0.8], [1, 1], [0.9, 0.9], [], [0.8, 0.8], [1, 1, 0.8, 0.8]].map((adults) => lengths([[], [], adults]));
+      adults.splice(3, 1);
       herd.clear();
       return [...adults, ...[[[], [0.2, 0.12]], [[], [0.874, 0.12]], [[0.874], [0.12]], [[0.874], [0.3, 0.12, 0.12]]].map(lengths)];`);
     for (const i of [0, 1]) assert(Math.abs(larger[i][1] / mature[i][1] - 1 / 0.8) < 1e-6, 'an adult grows on');
     assert.deepEqual(larger.map(([seed]) => seed), mature.map(([seed]) => seed), 'the same adults have grown');
     assert.deepEqual(lean, larger, 'nobody shrinks');
+    for (const [seed, size] of few) assert(joined.some((s) => s[0] === seed && s[1] === size), 'nobody changes when larger ones are bought');
     for (const day of [born, grown, older, crowd]) for (const s of day) s.pop();
     assert(Math.abs(grown[0][1] / born[0][1] - 0.874 / 0.2) < 1e-6, 'it is drawn as long as it has grown');
     assert.equal(grown[0][0], born[0][0], 'the same one has grown');

@@ -319,19 +319,30 @@ impl Scene {
             aeration: equipment.air_on().then(|| unit(equipment.air_intensity())),
             shrimp,
             lengths: [
-                (&state.animal.adult, params.mature_mass_g, shrimp.adults),
+                (
+                    &state.animal.adult,
+                    params.mature_mass_g,
+                    // Those that wait for the hour.
+                    view.adult_shrimp_count
+                        .saturating_sub(state.animal.adult.count),
+                    shrimp.adults,
+                ),
                 (
                     &state.animal.sub_adult,
                     params.sub_adult_mass_g,
+                    0,
                     shrimp.sub_adults,
                 ),
                 (
                     &state.animal.juvenile,
                     params.juvenile_mass_g,
+                    0,
                     shrimp.juveniles,
                 ),
             ]
-            .map(|(stage, from_g, drawn)| lengths(stage, from_g, params.adult_mass_g, drawn)),
+            .map(|(stage, from_g, bought, drawn)| {
+                lengths(stage, from_g, params.adult_mass_g, bought, drawn)
+            }),
             dead: dead(deaths, hour),
             recent_deaths: recent(deaths, hour)
                 .fold(0, |total, deaths| total.saturating_add(deaths.count)),
@@ -567,17 +578,19 @@ fn shrimp(view: &TankSnapshot) -> Shrimp {
     }
 }
 
-/// Lengths of `drawn` shrimp picked evenly from a stage that begins at the body `from_g`. A body of the same
-/// shape is as long as the cube root of its mass.
-fn lengths(stage: &StageCohort, from_g: f64, adult_g: f64, drawn: u32) -> Vec<f32> {
-    let mut broods: Vec<_> = stage.ages.iter().collect();
-    broods.sort_by(|a, b| b.stored_g.total_cmp(&a.stored_g));
+/// Lengths of `drawn` shrimp picked evenly from a stage that begins at the body `from_g` and from the full-grown ones that
+/// were `bought` for it. A body of the same shape is as long as the cube root of its mass.
+fn lengths(stage: &StageCohort, from_g: f64, adult_g: f64, bought: u32, drawn: u32) -> Vec<f32> {
+    let mut broods: Vec<_> = stage.ages.iter().map(|b| (b.stored_g, b.count)).collect();
+    broods.push((adult_g - from_g, bought));
+    broods.sort_by(|a, b| b.0.total_cmp(&a.0));
+    let all = u64::from(stage.count) + u64::from(bought);
     (0..u64::from(drawn))
         .map(|i| {
-            let place = (2 * i + 1) * u64::from(stage.count) / (2 * u64::from(drawn));
+            let place = (2 * i + 1) * all / (2 * u64::from(drawn));
             let stored_g = broods
                 .iter()
-                .flat_map(|brood| repeat_n(brood.stored_g, brood.count as usize))
+                .flat_map(|(stored_g, count)| repeat_n(*stored_g, *count as usize))
                 .nth(place as usize)
                 .unwrap_or(0.0);
             unit(((from_g + stored_g) / adult_g).cbrt())
@@ -942,7 +955,7 @@ mod tests {
             ages: vec![brood(30, 0.0), brood(10, 0.0598)],
             ..tank().state().animal.juvenile.clone()
         };
-        let drawn = |stage: &StageCohort, drawn| lengths(stage, 0.0002, 0.12, drawn);
+        let drawn = |stage: &StageCohort, drawn| lengths(stage, 0.0002, 0.12, 0, drawn);
         // 60 mg of a grown 120 is 0.794 of its length, and a hatchling of 0.2 mg is 0.119.
         let near = |lengths: Vec<f32>, expected: &[f32]| {
             assert_eq!(lengths.len(), expected.len());
@@ -953,10 +966,23 @@ mod tests {
         near(drawn(&stage, 4), &[0.794, 0.119, 0.119, 0.119]);
         assert!(drawn(&stage, 40)[..10].iter().all(|length| *length > 0.7));
         // Store beyond the full body makes nobody longer.
-        near(lengths(&stage, 0.1, 0.12, 4), &[1.0, 0.941, 0.941, 0.941]);
+        near(
+            lengths(&stage, 0.1, 0.12, 0, 4),
+            &[1.0, 0.941, 0.941, 0.941],
+        );
         // Those in no brood have just begun the stage.
         stage.ages.clear();
         near(drawn(&stage, 2), &[0.119, 0.119]);
+        // Shrimp from the shop are full grown, also while they wait for the hour.
+        let mut empty = tank().state().clone();
+        empty.animal = Default::default();
+        let empty = tank_core::SaveFile::new(empty, vec![]).to_json().unwrap();
+        let empty = Tank::load(&empty).unwrap();
+        let bought = [PlayerAction::AddShrimp { count: 2 }];
+        near(
+            Scene::with_care(&empty, &bought, 0.0).lengths[0].clone(),
+            &[1.0; 2],
+        );
     }
 
     #[test]
