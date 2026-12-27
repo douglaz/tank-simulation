@@ -2,7 +2,8 @@
 // pick a shrimp, and the same from the keyboard. While `rub` gives a function, one
 // pointer rubs the glass instead of turning the view. Two fingers then also move the
 // view along and up and down, and so does one that starts beside the pane. Returns a
-// function that forgets every pointer until it comes down again, and ends its stroke.
+// function that ends the stroke. The fingers still count until they lift, but none does
+// anything alone.
 const TAP_PX = 8;
 
 export function gestures(canvas, { tank, tap, moved, rub }) {
@@ -10,6 +11,8 @@ export function gestures(canvas, { tank, tap, moved, rub }) {
   let travel = 0;
   let spread = 0;
   let pinched = false;
+  // Whether the page has ended what the pointers did.
+  let over = false;
   // Where a stroke goes on from.
   let stroke = null;
   // Whether a lone pointer moves the view.
@@ -32,7 +35,7 @@ export function gestures(canvas, { tank, tap, moved, rub }) {
   canvas.addEventListener('pointerdown', (event) => {
     if (event.button) return;
     canvas.setPointerCapture(event.pointerId);
-    if (!down.size) [travel, pinched] = [0, false];
+    if (!down.size) [travel, pinched, over] = [0, false, false];
     down.set(event.pointerId, event);
     spread = 0;
     looks = down.size === 1 && (!rub() || !!tank()?.beside(point(event)));
@@ -44,6 +47,7 @@ export function gestures(canvas, { tank, tap, moved, rub }) {
     down.set(event.pointerId, event);
     const [dx, dy] = [event.clientX - last.clientX, event.clientY - last.clientY];
     travel += Math.abs(dx) + Math.abs(dy);
+    if (over && down.size === 1) return;
     if (stroke && down.size === 1) {
       // The first finger of two may move a little before the second comes down.
       if (travel < TAP_PX) return;
@@ -65,7 +69,7 @@ export function gestures(canvas, { tank, tap, moved, rub }) {
   const up = (event) => {
     if (!down.delete(event.pointerId)) return;
     spread = 0;
-    if (event.type === 'pointerup' && !down.size && !pinched && travel < TAP_PX)
+    if (event.type === 'pointerup' && !down.size && !pinched && !over && travel < TAP_PX)
       if (stroke) rub()?.(stroke, point(event));
       // Two fingers that touch without a move are no stroke, and choose no shrimp while rubbing is on.
       else if (!rub()) tap(event.clientX, event.clientY);
@@ -97,7 +101,7 @@ export function gestures(canvas, { tank, tap, moved, rub }) {
     KEYS[event.key]();
   });
   return () => {
-    down.clear();
+    over = true;
     stroke = null;
   };
 }

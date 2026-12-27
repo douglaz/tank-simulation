@@ -5,7 +5,7 @@
 //! page draws it and picks every position with its own generator; nothing here
 //! touches the engine's random stream.
 
-use std::{borrow::Cow, iter::repeat_n};
+use std::borrow::Cow;
 
 use serde::{Serialize, Serializer};
 use tank_core::{
@@ -239,6 +239,7 @@ impl Scene {
         let mut scene = Self::from_state(
             &state,
             &expected(tank, care),
+            newcomers(tank.state().animal.adult.count, care),
             &tank.equipment_after(care),
             tank.deaths(),
             tank.seed().0,
@@ -274,6 +275,7 @@ impl Scene {
     fn from_state(
         state: &TankState,
         view: &TankSnapshot,
+        bought: u32,
         equipment: &Equipment,
         deaths: &[Deaths],
         seed: u64,
@@ -322,26 +324,24 @@ impl Scene {
                 (
                     &state.animal.adult,
                     params.mature_mass_g,
-                    // Those that wait for the hour.
-                    view.adult_shrimp_count
-                        .saturating_sub(state.animal.adult.count),
+                    [view.adult_shrimp_count, bought],
                     shrimp.adults,
                 ),
                 (
                     &state.animal.sub_adult,
                     params.sub_adult_mass_g,
-                    0,
+                    [state.animal.sub_adult.count, 0],
                     shrimp.sub_adults,
                 ),
                 (
                     &state.animal.juvenile,
                     params.juvenile_mass_g,
-                    0,
+                    [state.animal.juvenile.count, 0],
                     shrimp.juveniles,
                 ),
             ]
-            .map(|(stage, from_g, bought, drawn)| {
-                lengths(stage, from_g, params.adult_mass_g, bought, drawn)
+            .map(|(stage, from_g, counts, drawn)| {
+                lengths(stage, [from_g, params.adult_mass_g], counts, drawn)
             }),
             dead: dead(deaths, hour),
             recent_deaths: recent(deaths, hour)
@@ -374,6 +374,27 @@ pub fn expected(tank: &Tank, care: &[PlayerAction]) -> TankSnapshot {
         }
     }
     view
+}
+
+/// How many of the adults are new once queued `care` has run in its order. Those that a keeper takes out are new ones
+/// by their share of all.
+fn newcomers(mut adults: u32, care: &[PlayerAction]) -> u32 {
+    let mut new = 0u32;
+    for action in care {
+        match action {
+            PlayerAction::AddShrimp { count } => {
+                new = new.saturating_add(*count);
+                adults = adults.saturating_add(*count);
+            }
+            PlayerAction::RemoveShrimp { count } => {
+                let gone = (*count).min(adults);
+                new -= carriers_among(new, gone, adults);
+                adults -= gone;
+            }
+            _ => {}
+        }
+    }
+    new
 }
 
 fn unit(value: f64) -> f32 {
@@ -578,21 +599,33 @@ fn shrimp(view: &TankSnapshot) -> Shrimp {
     }
 }
 
-/// Lengths of `drawn` shrimp picked evenly from a stage that begins at the body `from_g` and from the full-grown ones that
-/// were `bought` for it. A body of the same shape is as long as the cube root of its mass.
-fn lengths(stage: &StageCohort, from_g: f64, adult_g: f64, bought: u32, drawn: u32) -> Vec<f32> {
-    let mut broods: Vec<_> = stage.ages.iter().map(|b| (b.stored_g, b.count)).collect();
-    broods.push((adult_g - from_g, bought));
+/// Lengths of `drawn` shrimp picked evenly from the `all` of a stage that begins at the body `from_g`. Full-grown ones
+/// were `bought` for it, and the others are as those of the stage. A body of the same shape is as long as the cube root
+/// of its mass.
+fn lengths(
+    stage: &StageCohort,
+    [from_g, adult_g]: [f64; 2],
+    [all, bought]: [u32; 2],
+    drawn: u32,
+) -> Vec<f32> {
+    // Of the others only their number is known, so each brood counts by its share of them.
+    let [here, all, bought] = [stage.count.max(1), all, bought].map(u64::from);
+    let others = all.saturating_sub(bought);
+    let ages = stage.ages.iter();
+    let mut broods: Vec<_> = ages
+        .map(|brood| (brood.stored_g, u64::from(brood.count) * others))
+        .collect();
+    broods.push((adult_g - from_g, bought * here));
     broods.sort_by(|a, b| b.0.total_cmp(&a.0));
-    let all = u64::from(stage.count) + u64::from(bought);
     (0..u64::from(drawn))
         .map(|i| {
-            let place = (2 * i + 1) * all / (2 * u64::from(drawn));
-            let stored_g = broods
-                .iter()
-                .flat_map(|(stored_g, count)| repeat_n(*stored_g, *count as usize))
-                .nth(place as usize)
-                .unwrap_or(0.0);
+            let mut place = (2 * i + 1) * all * here / (2 * u64::from(drawn));
+            let brood = broods.iter().find(|(_, count)| {
+                let found = place < *count;
+                place = place.saturating_sub(*count);
+                found
+            });
+            let stored_g = brood.map_or(0.0, |brood| brood.0);
             unit(((from_g + stored_g) / adult_g).cbrt())
         })
         .collect()
@@ -867,7 +900,7 @@ mod tests {
     fn scene_of(state: &TankState) -> Scene {
         let view = tank_core::Engine::from_parts(state.clone(), vec![]).snapshot();
         let clock_s = (f64::from(view.day) * 24.0 + f64::from(view.hour)) * HOUR_S;
-        Scene::from_state(state, &view, &Equipment::new(state), &[], 7, clock_s)
+        Scene::from_state(state, &view, 0, &Equipment::new(state), &[], 7, clock_s)
     }
 
     #[test]
@@ -955,7 +988,7 @@ mod tests {
             ages: vec![brood(30, 0.0), brood(10, 0.0598)],
             ..tank().state().animal.juvenile.clone()
         };
-        let drawn = |stage: &StageCohort, drawn| lengths(stage, 0.0002, 0.12, 0, drawn);
+        let drawn = |stage: &StageCohort, drawn| lengths(stage, [0.0002, 0.12], [40, 0], drawn);
         // 60 mg of a grown 120 is 0.794 of its length, and a hatchling of 0.2 mg is 0.119.
         let near = |lengths: Vec<f32>, expected: &[f32]| {
             assert_eq!(lengths.len(), expected.len());
@@ -967,7 +1000,7 @@ mod tests {
         assert!(drawn(&stage, 40)[..10].iter().all(|length| *length > 0.7));
         // Store beyond the full body makes nobody longer.
         near(
-            lengths(&stage, 0.1, 0.12, 0, 4),
+            lengths(&stage, [0.1, 0.12], [40, 0], 4),
             &[1.0, 0.941, 0.941, 0.941],
         );
         // Those in no brood have just begun the stage.
@@ -978,10 +1011,28 @@ mod tests {
         empty.animal = Default::default();
         let empty = tank_core::SaveFile::new(empty, vec![]).to_json().unwrap();
         let empty = Tank::load(&empty).unwrap();
-        let bought = [PlayerAction::AddShrimp { count: 2 }];
+        let two = [
+            PlayerAction::RemoveShrimp { count: 2 },
+            PlayerAction::AddShrimp { count: 2 },
+        ];
         near(
-            Scene::with_care(&empty, &bought, 0.0).lengths[0].clone(),
+            Scene::with_care(&empty, &two[1..], 0.0).lengths[0].clone(),
             &[1.0; 2],
+        );
+        // As many may go as come: 2 of 4 that have just matured, at 0.747 of the length.
+        let mut young = tank().state().clone();
+        young.animal = Default::default();
+        young.animal.adult.count = 4;
+        let young = tank_core::SaveFile::new(young, vec![]).to_json().unwrap();
+        let young = Tank::load(&young).unwrap();
+        near(
+            Scene::with_care(&young, &two, 0.0).lengths[0].clone(),
+            &[1.0, 1.0, 0.747, 0.747],
+        );
+        // Who comes first may leave again: 2 of 6, and of them 1 of the 2.
+        near(
+            Scene::with_care(&young, &[two[1].clone(), two[0].clone()], 0.0).lengths[0].clone(),
+            &[1.0, 0.747, 0.747, 0.747],
         );
     }
 
@@ -1264,7 +1315,7 @@ mod tests {
         let tank = tank();
         let mut view = tank.snapshot().clone();
         (view.day, view.hour) = (6, 3);
-        let scene = Scene::from_state(tank.state(), &view, tank.equipment(), &deaths, 7, 0.0);
+        let scene = Scene::from_state(tank.state(), &view, 0, tank.equipment(), &deaths, 7, 0.0);
         assert_eq!(scene.recent_deaths, 11, "the count is not capped");
         assert!(scene.starved, "hunger took some of the first two");
     }

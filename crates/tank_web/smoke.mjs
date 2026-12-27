@@ -1126,8 +1126,11 @@ const journeys = {
     await phone.tap('Undo', '#rub');
     const clean = 'T.tank.panes.now.every((x) => x === 1)';
     await phone.until(clean, 'the glass as before the stroke');
-    await phone.run("go('move', 8, 200); go('up', 8, 200)");
+    await phone.run("go('move', 8, 200)");
     assert(await phone.get(clean), 'the stroke goes on after Undo');
+    // It still counts, so that another beside it moves the view and wipes nothing.
+    await phone.run("go('down', 9, 240); go('move', 9, 280); go('up', 9, 280); go('up', 8, 200)");
+    assert(await phone.get(clean), 'the second of two fingers rubs');
     await phone.run("go('down', 8, 160); go('move', 8, 200)");
     await phone.until('T.view.queued.length === 1', 'the stroke');
     // That finger stays down through Done. Its stroke is over, and the next one rubs.
