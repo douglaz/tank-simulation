@@ -229,6 +229,7 @@ fn a_clutch_keeps_its_eggs_when_others_are_bought() {
     // They find nothing to eat, so only the eggs move the store.
     state.animal.digesting = Default::default();
     state.algae.set_periphyton_total(0.0);
+    state.microbe.surface_film_biomass_g = 0.0;
     state.detritus = Default::default();
     assert_eq!(state.animal.clutch(&state.shrimp_params), 23);
 

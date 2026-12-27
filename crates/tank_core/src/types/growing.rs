@@ -127,6 +127,12 @@ impl PartialEq for Diet {
 }
 
 impl Diet {
+    /// Mean of what `of_one` says of a shrimp by its mass, weighted by what each wants to eat.
+    pub(crate) fn mean(&self, of_one: impl Fn(f64) -> f64) -> f64 {
+        let weighted = |one: &Eaters| one.count * one.full.total() * of_one(one.mass_g);
+        self.eaters.iter().map(weighted).sum::<f64>() / self.full().max(f64::MIN_POSITIVE)
+    }
+
     /// Full appetite of the colony.
     pub(crate) fn full(&self) -> f64 {
         self.appetite.iter().sum()

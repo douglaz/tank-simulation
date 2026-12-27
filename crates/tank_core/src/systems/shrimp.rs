@@ -18,6 +18,9 @@ const GRAZING_HALF_SATURATION_G_PER_M2: f64 = 2.2;
 /// Snails (*Bithynia*) took river biofilm from 1.4 to 0.18 g AFDM/m² within two and a half weeks
 /// (Paule et al. 2009, <https://doi.org/10.1051/limn/09007>). As above that is 0.4 g.
 const GRAZING_RESIDUE_G_PER_M2: f64 = 0.4;
+/// Share of the film under the water's surface that a grown shrimp reaches as it hangs there. A choice, range 0.05 to
+/// 0.45, the last being that of leaves: keepers see it now and then, and no source has counted it.
+const HANGING_REACH: f64 = 0.16;
 /// Days over which a full or an empty gut tells in what the body keeps, so that food on every other day
 /// grows as much as half of it every day. A choice: the stores of a shrimp last it for some days.
 const DAYS_OF_HUNGER: f64 = 3.0;
@@ -418,14 +421,26 @@ fn shrimp_periphyton_accessibility(substrate_surface_access: f64, kind: HabitatK
     }
 }
 
-/// Take up to `demand_g` of periphyton and return what was found, in biomass grams.
+/// Share of the film under the water's surface that the colony reaches, by what each shrimp eats. The weight to be held
+/// goes with the cube of the length and the grip with its square, so a small one hangs more easily.
+fn hanging_reach(state: &TankState) -> f64 {
+    let adult_g = state.shrimp_params.adult_mass_g;
+    let of_one = |mass_g: f64| (HANGING_REACH * (adult_g / mass_g).cbrt()).min(1.0);
+    state.animal.diet.mean(of_one)
+}
+
+/// Take up to `demand_g` of periphyton, or as much organic matter of the film under the water's surface.
 ///
 /// Shrimp spend their time where food is: each surface gets the share of it that it has of the food
 /// within reach, above what they cannot scrape off. What an hour there yields saturates with how
 /// thick the food lies (Holling type II), and a day takes at most half of it. An overgrown surface
 /// feeds them at nearly their full rate; a thin film is seldom visited, slow to feed on and never
-/// scraped bare.
-fn graze_surfaces(state: &mut TankState, demand_g: f64, substrate_surface_access: f64) -> f64 {
+/// scraped bare. The film on the water lies on nothing that it could cling to, so all of it is loose.
+fn graze_surfaces(
+    state: &mut TankState,
+    demand_g: f64,
+    substrate_surface_access: f64,
+) -> OrganicMass {
     // Food within reach on each surface, in g, and the surface in m².
     let mut surfaces = algae_surfaces(
         &state.algae.periphyton_by_habitat,
@@ -433,7 +448,9 @@ fn graze_surfaces(state: &mut TankState, demand_g: f64, substrate_surface_access
         &state.habitat_registry,
     );
     let mut grazed = Vec::with_capacity(surfaces.len());
-    let mut total_g = 0.0;
+    let film_as_algae = OrganicMass::microbe(1.0).dry_mass_g() / algae_detrital_mass_g(1.0);
+    let film_g = state.microbe.surface_film_biomass_g * film_as_algae * hanging_reach(state);
+    let mut total_g = film_g;
     for surface in &mut surfaces {
         let loose_g = (surface.algae_g - GRAZING_RESIDUE_G_PER_M2 * surface.area_m2).max(0.0);
         let food_g =
@@ -443,10 +460,13 @@ fn graze_surfaces(state: &mut TankState, demand_g: f64, substrate_surface_access
             total_g += food_g;
         }
     }
+    let take_g = |food_g: f64, area_m2: f64| {
+        let gain = food_g / (food_g + GRAZING_HALF_SATURATION_G_PER_M2 * area_m2);
+        (demand_g * food_g / total_g * gain).min(food_g * 0.5)
+    };
     let mut eaten_g = 0.0;
     for (surface, food_g) in grazed {
-        let gain = food_g / (food_g + GRAZING_HALF_SATURATION_G_PER_M2 * surface.area_m2);
-        let taken_g = (demand_g * food_g / total_g * gain).min(food_g * 0.5);
+        let taken_g = take_g(food_g, surface.area_m2);
         surface.algae_g -= taken_g;
         eaten_g += taken_g;
     }
@@ -456,7 +476,13 @@ fn graze_surfaces(state: &mut TankState, demand_g: f64, substrate_surface_access
         &surfaces,
     );
     state.algae.sync_periphyton_total();
-    eaten_g
+    let mut eaten = OrganicMass::algae(eaten_g);
+    if film_g > 0.0 {
+        let taken_g = take_g(film_g, state.geometry.surface_area_cm2() / 1e4) / film_as_algae;
+        state.microbe.surface_film_biomass_g -= taken_g;
+        eaten += OrganicMass::microbe(taken_g);
+    }
+    eaten
 }
 
 /// What the colony eats in a day at full appetite, on the routing basis of `daily_food_consumed_g`, as it was
@@ -496,7 +522,7 @@ fn eat_given_food(state: &mut TankState) {
     );
 }
 
-/// The daily meal of algae and crumbs, of what the food given since the last one has left of the
+/// The daily meal of algae, film and crumbs, of what the food given since the last one has left of the
 /// appetite.
 fn shrimp_feeding(state: &mut TankState) {
     refresh_diet(state);
@@ -513,13 +539,12 @@ fn shrimp_feeding(state: &mut TankState) {
 
     let substrate_surface_access =
         0.4 + 0.6 * state.avg_substrate_index(|layer| layer.grazing_surface_index);
-    let periph_consumed_biomass_g =
-        graze_surfaces(state, food_demand_biomass_g, substrate_surface_access);
-    let periph_consumed_route_g = algae_detrital_mass_g(periph_consumed_biomass_g);
+    let grazed = graze_surfaces(state, food_demand_biomass_g, substrate_surface_access);
+    let grazed_route_g = grazed.dry_mass_g();
 
     // Fine detritus only fills the remaining appetite on the same routing
     // organic-matter basis used by daily_food_consumed_g and reserve routing.
-    let detritus_demand_route_g = (food_demand_route_g - periph_consumed_route_g).max(0.0);
+    let detritus_demand_route_g = (food_demand_route_g - grazed_route_g).max(0.0);
     let fine_g = state.detritus.fine_detritus_g_total();
     let detritus_consumed_route_g = detritus_demand_route_g.min(fine_g * 0.2).max(0.0);
     let fraction = if fine_g > 0.0 {
@@ -527,10 +552,9 @@ fn shrimp_feeding(state: &mut TankState) {
     } else {
         0.0
     };
-    let consumed = OrganicMass::algae(periph_consumed_biomass_g)
-        + state.detritus.fine_detritus.take_fraction(fraction);
+    let consumed = grazed + state.detritus.fine_detritus.take_fraction(fraction);
 
-    let foraged_g = periph_consumed_route_g + detritus_consumed_route_g;
+    let foraged_g = grazed_route_g + detritus_consumed_route_g;
     state.animal.daily_food_consumed_g += foraged_g;
     let fed = &mut state.animal.fed;
     for (mean, today_g) in [(&mut fed.given, given_g), (&mut fed.found, foraged_g)] {
@@ -2675,6 +2699,29 @@ mod tests {
         for (reach, taken) in reach.iter().zip(grazed(1e6)) {
             assert_close(taken, reach.max(0.0) / 2.0, 1e-9);
         }
+    }
+
+    /// The small hang more easily, so of one appetite they find more of the film. They spare the glass for it.
+    #[test]
+    fn small_shrimp_take_more_of_the_film_than_grown_ones() {
+        let taken = |stage: usize| {
+            let mut state = TankState::new(SimSeed(1));
+            state.animal = crate::AnimalState::default();
+            state.animal.stages_mut()[stage].count = 20;
+            state.microbe.surface_film_biomass_g = 0.1;
+            state.algae.set_periphyton_total(3.0);
+            super::plan_diet(&mut state);
+            let algae_g = state.algae.periphyton_biomass_g;
+            let eaten = graze_surfaces(&mut state, 0.01, 1.0);
+            let film_g = 0.1 - state.microbe.surface_film_biomass_g;
+            let expected = crate::OrganicMass::microbe(film_g)
+                + crate::OrganicMass::algae(algae_g - state.algae.periphyton_biomass_g);
+            assert_close(eaten.c_mg, expected.c_mg, 1e-9);
+            assert_close(eaten.p_mg, expected.p_mg, 1e-9);
+            film_g
+        };
+        let [grown, half_grown, young] = [0, 1, 2].map(taken);
+        assert!(grown > 0.0 && half_grown > 1.1 * grown && young > 1.5 * half_grown);
     }
 
     #[test]

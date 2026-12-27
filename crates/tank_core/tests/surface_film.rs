@@ -115,6 +115,36 @@ fn torn_film_goes_back_to_the_water_and_every_budget_closes() {
     }
 }
 
+/// Shrimp under the surface eat of the film what they reach, and what they eat is accounted for.
+#[test]
+fn shrimp_eat_of_the_film_and_every_budget_closes() {
+    let mut state = tank();
+    state.microbe.surface_film_biomass_g = 0.1;
+    // Twenty shrimp, and little else to eat.
+    state.animal.adult.count = 20;
+    state.algae.set_periphyton_total(0.0);
+    state.detritus = Default::default();
+    let day = |state: &TankState| {
+        let mut engine = Engine::from_parts(state.clone(), vec![]);
+        engine.enable_budget_tracking();
+        engine.step_hours(24).unwrap();
+        engine.full_state().clone()
+    };
+    let grazed = day(&state);
+    state.microbe.surface_film_biomass_g = 0.0;
+    let bare = day(&state);
+    let food_g = |state: &TankState| state.animal.fed.found;
+    state.microbe.surface_film_biomass_g = 0.1;
+    state.animal = Default::default();
+    let alone = day(&state);
+    assert!(food_g(&grazed) > food_g(&bare));
+    let [grazed, alone] = [grazed, alone].map(|state| state.microbe.surface_film_biomass_g);
+    assert!(
+        grazed > 0.5 * alone && grazed < 0.99 * alone,
+        "{grazed} {alone}"
+    );
+}
+
 #[test]
 fn a_save_keeps_its_film_and_a_damaged_one_is_refused() {
     let mut state = tank();
