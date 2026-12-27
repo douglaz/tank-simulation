@@ -1,0 +1,123 @@
+use tank_core::systems::shrimp::step_daily_shrimp;
+use tank_core::{
+    AgeGroup, AnimalState, Engine, OrganicMass, PlayerAction, SimError, SimSeed, SimulationEngine,
+    TankState,
+};
+
+/// Healthy shrimp in good water, of which none dies and none lays.
+fn colony(adults: u32) -> TankState {
+    let mut state = TankState::new(SimSeed(31));
+    state.water.temperature_c = 24.0;
+    state.environment.ambient_temp_c = 24.0;
+    let volume_l = state.water_volume_l();
+    state.water.calcium_mg_total = 40.0 * volume_l;
+    state.water.magnesium_mg_total = 10.0 * volume_l;
+    state.animal = AnimalState::with_adults(adults, &state.shrimp_params);
+    state.shrimp_params.base_spawn_rate = 0.0;
+    state.process_params.shrimp_base_mortality_per_day = 0.0;
+    state.process_params.shrimp_stress_mortality_scale = 0.0;
+    state.reseed_shrimp_acclimation();
+    state.reseed_stability_tracker();
+    state
+}
+
+/// All N, C and P that the shrimp, their shells and the crumbs hold.
+fn held(state: &TankState) -> OrganicMass {
+    let mut all = state.detritus.fine_detritus + state.animal.shell_matter();
+    for stage in [
+        &state.animal.adult,
+        &state.animal.sub_adult,
+        &state.animal.juvenile,
+    ] {
+        all += stage.reserve;
+    }
+    all + state.animal.digesting
+}
+
+#[test]
+fn a_steady_colony_sheds_on_all_days_and_the_small_shed_more_often() -> Result<(), SimError> {
+    let nights = |adults: u32, juveniles: u32| -> Result<Vec<u32>, SimError> {
+        let mut state = colony(adults);
+        state.animal.juvenile.count = juveniles;
+        let mut engine = Engine::from_parts(state, vec![]);
+        let mut nights = Vec::new();
+        for _ in 0..84 {
+            engine.apply_action(PlayerAction::Feed { grams: 0.05 })?;
+            engine.step_hours(24)?;
+            nights.push(engine.full_state().animal.shed_last_night().iter().sum());
+        }
+        Ok(nights)
+    };
+    let adults = nights(56, 0)?;
+    // Three intervals of 28 days, and two shells a night in the mean.
+    assert!(
+        (160..=172).contains(&adults.iter().sum::<u32>()),
+        "{adults:?}"
+    );
+    // No night has more than a twentieth of what an interval brings.
+    assert!(adults.iter().all(|&shed| shed <= 3), "{adults:?}");
+    let first_month = |nights: &[u32]| nights[..28].iter().sum::<u32>();
+    let young = nights(0, 56)?;
+    assert!(first_month(&young) > 2 * first_month(&adults), "{young:?}");
+    Ok(())
+}
+
+#[test]
+fn shells_are_paid_for_by_the_store_and_end_as_crumbs() {
+    let mut state = colony(10);
+    let due = AgeGroup {
+        count: 1,
+        molts: 4.999,
+        ..AgeGroup::default()
+    };
+    state.animal.adult.ages = vec![due; 10];
+    state.process_params.shrimp_condition_smoothing = 0.0;
+    state.shrimp_params.molt_success_threshold = 0.0;
+    // Nothing to eat, so that nothing else moves the store.
+    state.algae.set_periphyton_total(0.0);
+    let body = OrganicMass::shrimp(1.0, &state.shrimp_params);
+    // Ten bodies of 70 mg pay a shell of 3% each. With 1 mg in store each makes a thinner one of that.
+    for (store_g, shells_g) in [(0.2, 0.021), (0.01, 0.01), (0.0, 0.0)] {
+        let mut state = state.clone();
+        state.animal.adult.reserve = body.scale(store_g);
+        step_daily_shrimp(&mut state);
+        let shells = state.animal.shell_matter();
+        assert!((shells.c_mg - shells_g * body.c_mg).abs() < 1e-9);
+        let left = state.animal.adult.reserve;
+        assert!(left.n_mg >= 0.0 && ((left + shells).n_mg - store_g * body.n_mg).abs() < 1e-9);
+        let shed = if shells_g > 0.0 { 10 } else { 0 };
+        assert_eq!(state.animal.shed_last_night(), [shed, 0, 0]);
+    }
+
+    // Without shrimp they lie for some weeks.
+    step_daily_shrimp(&mut state);
+    state.animal.adult.count = 0;
+    state.animal.adult.ages.clear();
+    let whole = held(&state);
+    let shed_mg = state.animal.shell_matter().c_mg;
+    let mut days = 0;
+    while !state.animal.adult.shells.is_empty() {
+        step_daily_shrimp(&mut state);
+        days += 1;
+        if days == 7 {
+            assert!((state.animal.shell_matter().c_mg / shed_mg - 0.5).abs() < 1e-9);
+        }
+    }
+    assert!((25..=35).contains(&days), "{days}");
+    assert!((held(&state).c_mg - whole.c_mg).abs() < 1e-9);
+}
+
+#[test]
+fn a_siphon_takes_shells_along() -> Result<(), SimError> {
+    let mut state = colony(10);
+    state.animal.juvenile.count = 40;
+    let mut engine = Engine::from_parts(state, vec![]);
+    engine.step_hours(24 * 10)?;
+    let before = engine.full_state().animal.shell_matter().c_mg;
+    assert!(before > 0.0);
+    engine.apply_action(PlayerAction::SiphonDetritus { fraction: 0.5 })?;
+    engine.step_hours(1)?;
+    let after = engine.full_state().animal.shell_matter().c_mg;
+    assert!((after / before - 0.5).abs() < 1e-9);
+    Ok(())
+}

@@ -612,7 +612,7 @@ fn migrate_schema_27_to_28(value: &mut Value) {
         }
     };
     lay(state, 0);
-    add_molts(&mut state["animal"]);
+    spread_molts(&mut state["animal"]);
     // Files that lack any of these are refused once they are read.
     let animal = AnimalState::deserialize(&state["animal"]);
     let params = ShrimpRuntimeParams::deserialize(&state["shrimp_params"]);
@@ -623,32 +623,26 @@ fn migrate_schema_27_to_28(value: &mut Value) {
 }
 
 fn migrate_schema_28_to_29(value: &mut Value) {
-    add_molts(&mut value["state"]["animal"]);
+    spread_molts(&mut value["state"]["animal"]);
     value["schema_version"] = Value::from(29);
 }
 
 /// Until schema 29 all of a stage shed at once. Nobody knew when each had shed last, so they are taken to stand anywhere
-/// between two molts, and broods of one shrimp stand as evenly as those of many.
-fn add_molts(animal: &mut Value) {
-    let stages = ["adult", "sub_adult", "juvenile"];
-    let ages = stages.map(|stage| {
-        animal
-            .get(stage)
-            .and_then(|stage| stage.get("ages"))
-            .cloned()
-    });
+/// between two molts, and broods of one shrimp stand as evenly as those of many. No shell lies in the tank yet.
+fn spread_molts(animal: &mut Value) {
     // Each step of this part of the way falls into the widest gap that is left.
     const GOLDEN: f64 = 0.618_033_988_749_894_9;
     let mut place = 0.5;
-    for (stage, ages) in stages.into_iter().zip(ages) {
-        let Some(Value::Array(mut ages)) = ages else {
+    for stage in ["adult", "sub_adult", "juvenile"] {
+        let Some(stage) = animal.get_mut(stage).and_then(Value::as_object_mut) else {
             continue;
         };
-        for group in ages.iter_mut().filter_map(Value::as_object_mut) {
+        stage.insert("shells".into(), Value::Array(vec![]));
+        let ages = stage.get_mut("ages").and_then(Value::as_array_mut);
+        for group in ages.into_iter().flatten().filter_map(Value::as_object_mut) {
             group.insert("molts".into(), (MANY_MOLTS + place).into());
             place = (place + GOLDEN).fract();
         }
-        animal[stage]["ages"] = ages.into();
     }
 }
 

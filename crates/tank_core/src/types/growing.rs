@@ -63,6 +63,54 @@ const MOLT_SPREAD: f64 = 0.15;
 /// the count goes back by one at five.
 pub(crate) const MANY_MOLTS: f64 = 4.0;
 
+/// Share of its body that a shrimp sheds with its shell, in N, C and P alike. The minerals of the shell are not modeled.
+///
+/// A choice, range 0.01 to 0.08. *Euphausia superba* sheds 2.6 to 4.4% of its dry mass at a molt, with 1.1 to 1.8% of its N
+/// and 1.4 to 2.3% of its C. *Metapenaeus dobsoni* sheds 7.9% of its dry mass with a tenth of the N per gram of its body, and
+/// *Crangon crangon* up to 17%, of which much is lime. All read in excerpts.
+const SHELL_SHARE: f64 = 0.03;
+/// Days after which half of a shell that nobody ate has fallen apart. A choice, range 4 to 14: shells of midge larvae were
+/// gone within a day to a week, and those of a mantis shrimp lost most of their protein and chitin in the second week
+/// (both read in excerpts).
+const SHELL_HALF_DAYS: f64 = 7.0;
+/// What is left of a shell when it breaks into crumbs.
+const LAST_OF_SHELL: f64 = 0.05;
+
+/// Empty shells in the tank that shrimp of one stage shed on one night.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct Shells {
+    pub count: u32,
+    /// Midnights since that one.
+    pub days: u32,
+    /// Mean mass of the shrimp that shed them, in g.
+    pub body_g: f64,
+    /// What all of them held when they were shed.
+    pub shed: OrganicMass,
+    /// The share of it that is left.
+    pub left: f64,
+}
+
+impl Shells {
+    pub fn matter(&self) -> OrganicMass {
+        self.shed.scale(self.left)
+    }
+
+    /// Take `share` of what is left.
+    pub(crate) fn take(&mut self, share: f64) -> OrganicMass {
+        let taken = self.shed.scale(self.left * share);
+        self.left *= 1.0 - share;
+        taken
+    }
+
+    /// Let a day pass. Return what falls off as crumbs.
+    fn fall_apart(&mut self) -> OrganicMass {
+        self.days = self.days.saturating_add(1);
+        let share = 1.0 - 0.5_f64.powf(SHELL_HALF_DAYS.recip());
+        let whole = self.left * (1.0 - share) >= LAST_OF_SHELL;
+        self.take(if whole { share } else { 1.0 })
+    }
+}
+
 /// Shrimp of a stage that came to it on one day.
 #[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq)]
 pub struct AgeGroup {
@@ -201,7 +249,7 @@ struct Appetite {
     upkeep: f64,
     /// What a growing one eats beside it, to build its body.
     growth: f64,
-    /// What it keeps when full, as food: for its growth and its eggs. It breathes the rest out, so that a grown one
+    /// What it keeps when full, as food: for its growth, its eggs and its next shells. It breathes the rest out, so that a grown one
     /// stores no more than that.
     need: f64,
     /// Its mass raised to `GROWTH_POWER`: grams for each unit of metabolic rate.
@@ -269,13 +317,15 @@ impl Span {
         let tomorrow_g = (full - (full - size) * self.left).powf(1.0 / GROWTH_POWER);
         let upkeep = (0.5 * (body_g + tomorrow_g) / self.adult_g).powf(METABOLIC_MASS_EXPONENT);
         let eggs_g = self.eggs_g * body_g / self.adult_g;
-        let need = ((tomorrow_g - mass_g + eggs_g) / self.food_g).max(0.0);
+        let molt_days = self.molt_days(size);
+        let shell_g = SHELL_SHARE * body_g / molt_days;
+        let need = ((tomorrow_g - mass_g + eggs_g + shell_g) / self.food_g).max(0.0);
         Appetite {
             upkeep,
             growth: (need - upkeep * ADULT_KEPT).max(0.0) / GROWTH_EFFICIENCY,
             need,
             size,
-            molt_days: self.molt_days(size),
+            molt_days,
         }
     }
 
@@ -637,9 +687,58 @@ impl AnimalState {
         frailty
     }
 
+    /// The shells in the tank, by the stage that shed them.
+    pub fn shells(&self) -> [&[Shells]; 3] {
+        [&self.adult, &self.sub_adult, &self.juvenile].map(|stage| stage.shells.as_slice())
+    }
+
+    /// How many shed their shell last midnight, by stage.
+    pub fn shed_last_night(&self) -> [u32; 3] {
+        let fresh = |shells: &&Shells| shells.days == 0;
+        self.shells()
+            .map(|shells| shells.iter().filter(fresh).map(|shells| shells.count).sum())
+    }
+
+    /// What the shells in the tank hold.
+    pub fn shell_matter(&self) -> OrganicMass {
+        let mut all = OrganicMass::default();
+        for shells in self.shells().into_iter().flatten() {
+            all += shells.matter();
+        }
+        all
+    }
+
+    /// Take `share` of what is left of every shell.
+    pub(crate) fn take_shells(&mut self, share: f64) -> OrganicMass {
+        self.each_shell(|shells| shells.take(share))
+    }
+
+    /// Let a day pass over the shells. Return the crumbs.
+    pub(crate) fn shells_fall_apart(&mut self) -> OrganicMass {
+        self.each_shell(Shells::fall_apart)
+    }
+
+    fn each_shell(&mut self, mut take: impl FnMut(&mut Shells) -> OrganicMass) -> OrganicMass {
+        let mut taken = OrganicMass::default();
+        for stage in self.stages_mut() {
+            for shells in &mut stage.shells {
+                taken += take(shells);
+            }
+            stage.shells.retain(|shells| shells.left > 0.0);
+        }
+        taken
+    }
+
     /// Bring every brood a day nearer to its next molts, at `pace` of the best temperature. Return who shed their
-    /// shells, for each brood of the adults, the sub-adults and the juveniles.
-    pub(crate) fn molt(&mut self, params: &ShrimpRuntimeParams, pace: f64) -> [Vec<Molting>; 3] {
+    /// shells, for each brood of the adults, the sub-adults and the juveniles, and the shells.
+    ///
+    /// The store pays for them. Whoever has less in store than a shell takes makes a thinner one of that. What the
+    /// adults hold for the eggs that they carry stays.
+    pub(crate) fn molt(
+        &mut self,
+        params: &ShrimpRuntimeParams,
+        pace: f64,
+    ) -> [(Vec<Molting>, Shells); 3] {
         for stage in self.stages_mut() {
             stage.fit_ages();
         }
@@ -648,25 +747,48 @@ impl AnimalState {
             params.sub_adult_molt_interval_days,
             params.juvenile_molt_interval_days,
         ];
+        let eggs_g = f64::from(self.eggs_carried()) * params.juvenile_mass_g;
         let days: Vec<_> = (self.diet_now(params, 0.0).eaters.iter())
-            .map(|one| one.full.molt_days)
+            .map(|one| (one.mass_g.min(params.adult_mass_g), one.full.molt_days))
             .collect();
         let mut days = days.into_iter();
-        let mut molting = [vec![], vec![], vec![]];
-        for ((stage, molting), interval) in self
+        let mut stages = self
             .stages_mut()
             .into_iter()
-            .zip(&mut molting)
             .zip(intervals)
-        {
-            for (group, days) in stage.ages.iter_mut().zip(&mut days) {
+            .zip([eggs_g, 0.0, 0.0]);
+        std::array::from_fn(|_| {
+            let ((stage, interval), kept_g) = stages.next().expect("there are three stages");
+            let mut molting = Vec::with_capacity(stage.ages.len());
+            let (mut count, mut bodies_g, mut shells_g) = (0, 0.0, 0.0);
+            for (group, (body_g, days)) in stage.ages.iter_mut().zip(&mut days) {
+                let shed = group.molt(pace / days);
+                let heads = f64::from(shed);
+                let shell_g = (SHELL_SHARE * body_g).min(group.stored_g);
+                group.stored_g -= shell_g * heads / f64::from(group.count);
+                count += shed;
+                bodies_g += body_g * heads;
+                shells_g += shell_g * heads;
                 molting.push(Molting {
-                    count: group.molt(pace / days),
+                    count: shed,
                     interval: days / interval,
                 });
             }
-        }
-        molting
+            let reserve_g = stage.reserve.shrimp_body_g(params);
+            let paid_g = shells_g.min(reserve_g - kept_g).max(0.0);
+            let shells = Shells {
+                count,
+                days: 0,
+                body_g: bodies_g / f64::from(count.max(1)),
+                shed: if paid_g > 0.0 {
+                    stage.reserve.take_fraction(paid_g / reserve_g)
+                } else {
+                    OrganicMass::default()
+                },
+                left: 1.0,
+            };
+            (molting, shells)
+        })
     }
 
     /// Work out who eats and keeps what until the next midnight. Upkeep keeps `share` of its food.

@@ -1374,7 +1374,8 @@ impl Engine {
                     .particulate_organics
                     .take_fraction(fraction);
                 let fine = self.state.detritus.fine_detritus.take_fraction(fraction);
-                tracking_budget.then(|| BudgetDelta::organic_transfer(coarse + fine, -1.0))
+                let shells = self.state.animal.take_shells(fraction);
+                tracking_budget.then(|| BudgetDelta::organic_transfer(coarse + fine + shells, -1.0))
             }
             PlayerAction::CleanFilter { intensity } => {
                 if intensity == 0.0 || !self.state.hardware.filter.enabled {

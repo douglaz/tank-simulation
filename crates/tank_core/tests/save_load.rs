@@ -1072,6 +1072,13 @@ fn a_save_with_impossible_broods_is_refused() {
     let aged =
         |days: f64| serde_json::json!({"count": 1, "days": days, "stored_g": 0.0, "molts": 0.0});
     let shed = |molts: f64| serde_json::json!([{"count": 1, "days": 1.0, "stored_g": 0.0, "molts": molts}]);
+    let shell = |count: u32, left: f64| {
+        let shed = serde_json::json!({"n_mg": 0.1, "c_mg": 1.0, "p_mg": 0.01});
+        serde_json::json!([{"count": count, "days": 1, "body_g": 0.1, "shed": shed, "left": left}])
+    };
+    let mut littered = save.clone();
+    littered["state"]["animal"]["adult"]["shells"] = shell(1, 1.0);
+    SaveFile::load_engine_value(littered).unwrap();
     // The days of a brood may be as many as those of its stage, however long a file makes that.
     let mut slow = save.clone();
     for stage in ["juvenile_to_subadult_days", "subadult_to_adult_days"] {
@@ -1090,6 +1097,9 @@ fn a_save_with_impossible_broods_is_refused() {
         ("animal/juvenile/ages", serde_json::json!([aged(3662.0)])),
         ("animal/juvenile/ages", shed(-0.1)),
         ("animal/juvenile/ages", shed(5.1)),
+        ("animal/adult/shells", shell(1, 0.0)),
+        ("animal/adult/shells", shell(1, 1.1)),
+        ("animal/adult/shells", shell(0, 1.0)),
     ]
     .into_iter()
     .filter(|(at, bad)| {

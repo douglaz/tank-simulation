@@ -43,8 +43,11 @@ Minerals, stage condition, reserve, chemistry stability and
 thermal stress affect the molt score, which is that of the stage. A failed molt may kill those that shed on that day, by the days since their last one,
 and holds a population-wide stress floor while failures remain
 outstanding. A critical hardness deficit can force failure even at high
-condition. The model uses water hardness and mineral concentrations as
-signals and does not debit shell mineral mass.
+condition.
+
+The store of a shrimp pays 3% of its body for each [shell](REALISM_M31.md#a-shell-is-matter), or what it has if that is less. `shells` of a stage holds those
+that lie in the tank, one entry for each night: how many, the midnights since, the mean body of those that shed them, what they held and the share of it that is left.
+Half of a shell falls into fine detritus in a week. The minerals of a shell are not modeled: water hardness is a signal, and no molt takes from it.
 
 Each stage is in the condition of its own food and of the water that all share. Hunger alone takes condition to 0.5
 at the lowest, and only below that does bad condition kill.

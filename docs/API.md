@@ -135,6 +135,7 @@ Schema 28 adds `eggs` to each of `egg_cohorts`: how many each female of it laid.
 and more than `base_clutch_size` are refused. It also adds `microbe.surface_film_biomass_g`, the [film on the water](REALISM_M30.md) in g, 0 in older saves.
 Schema 29 puts `molts` into each of `ages`, from 0 to 5, in the place of one molt timer for each stage. In an older save all shrimp stand anywhere
 between two molts, so that [no wave of them](REALISM_M31.md#saves) sheds on the first night.
+Each stage also gets `shells`, the empty ones in the tank, none in older saves. A shell with nothing left, or a night with none, is refused.
 The snapshot shows it as `surface_film_g_per_m2`.
 A saved tank keeps its water and goes on in [the air of a room](REALISM_M28.md#saves).
 A save keeps the `instability_ph_swing` it was written with.

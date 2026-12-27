@@ -984,3 +984,25 @@ fn test_high_gh_molt_failure_reports_high_minerals() {
     assert!(failure.summary.contains('>'));
     assert!(!failure.cause_codes.contains(&EventCause::PoorCondition));
 }
+
+#[test]
+fn hatchlings_that_shed_often_risk_no_more_a_month_than_their_stage() {
+    let mut state = molt_test_state(SimSeed(9_110));
+    configure_stage_locked_population(&mut state, 0, 0, 1000);
+    set_minerals(&mut state, 0.0, 0.0);
+    state.animal.juvenile.condition_index = 1.0;
+    state.process_params.shrimp_condition_smoothing = 0.0;
+    for group in 0..100 {
+        state.animal.juvenile.ages.push(AgeGroup {
+            count: 10,
+            molts: 4.0 + f64::from(group) / 100.0,
+            ..AgeGroup::default()
+        });
+    }
+    for _ in 0..28 {
+        step_daily_shrimp(&mut state);
+    }
+    // Two intervals of 14 days, each with 15% dead, though they shed four times in each.
+    let dead = 1000 - state.animal.juvenile.count;
+    assert!((230..330).contains(&dead), "{dead}");
+}

@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
-use super::growing::{AgeGroup, Diet, Fed};
+use super::growing::{AgeGroup, Diet, Fed, Shells};
 use super::OrganicMass;
 use crate::invariants::MAX_ORGANIC_GRAMS;
 use crate::types::habitat::HabitatKind;
@@ -100,6 +100,8 @@ pub struct StageCohort {
     pub condition_index: f64,
     /// The broods of a young stage, the oldest first. Those that no group holds have just come.
     pub ages: Vec<AgeGroup>,
+    /// Empty shells that shrimp of this stage shed.
+    pub shells: Vec<Shells>,
 }
 
 pub const DEFAULT_STAGE_CONDITION_INDEX: f64 = 0.8;
@@ -111,6 +113,7 @@ impl Default for StageCohort {
             reserve: OrganicMass::default(),
             condition_index: DEFAULT_STAGE_CONDITION_INDEX,
             ages: Vec::new(),
+            shells: Vec::new(),
         }
     }
 }

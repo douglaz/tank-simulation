@@ -284,13 +284,14 @@ fn validate_storage_ranges(state: &TankState) -> Result<(), SimError> {
     ] {
         check_range(field, value, -1.0..=1.0)?;
     }
-    for (stage, [condition, reserve, ages], full_days) in [
+    for (stage, [condition, reserve, ages, shells], full_days) in [
         (
             &animal.adult,
             [
                 "animal.adult.condition_index",
                 "animal.adult.reserve",
                 "animal.adult.ages",
+                "animal.adult.shells",
             ],
             0.0,
         ),
@@ -300,6 +301,7 @@ fn validate_storage_ranges(state: &TankState) -> Result<(), SimError> {
                 "animal.sub_adult.condition_index",
                 "animal.sub_adult.reserve",
                 "animal.sub_adult.ages",
+                "animal.sub_adult.shells",
             ],
             params.subadult_to_adult_days,
         ),
@@ -309,6 +311,7 @@ fn validate_storage_ranges(state: &TankState) -> Result<(), SimError> {
                 "animal.juvenile.condition_index",
                 "animal.juvenile.reserve",
                 "animal.juvenile.ages",
+                "animal.juvenile.shells",
             ],
             params.juvenile_to_subadult_days,
         ),
@@ -318,6 +321,13 @@ fn validate_storage_ranges(state: &TankState) -> Result<(), SimError> {
         if stage.count > 0 {
             let store_g = stage.reserve.shrimp_body_g(params);
             check_range(reserve, store_g, 0.0..=MAX_ORGANIC_GRAMS)?;
+        }
+        for shell in &stage.shells {
+            check_organic(shells, shell.shed)?;
+            check_range(shells, shell.body_g, 0.0..=MAX_ORGANIC_GRAMS)?;
+            // Those of nobody, and what is all gone, no tank holds.
+            check_range(shells, f64::from(shell.count), 1.0..=f64::from(u32::MAX))?;
+            check_range(shells, shell.left, f64::MIN_POSITIVE..=1.0)?;
         }
         // A file may name no brood of nobody.
         if stage.ages.iter().any(|group| group.count == 0) {

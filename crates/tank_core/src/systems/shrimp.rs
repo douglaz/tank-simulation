@@ -323,6 +323,7 @@ fn daily_shrimp(
     after_meal: impl FnOnce(&mut TankState),
 ) -> DailyShrimpOutput {
     expire_freshwater_larvae(state);
+    state.detritus.fine_detritus += state.animal.shells_fall_apart();
     if state.animal.total_count() == 0 && state.animal.berried_females_count == 0 {
         reset_hourly_accumulators(state);
         return DailyShrimpOutput::default();
@@ -827,9 +828,10 @@ fn molt_cycle(state: &mut TankState) {
         (&animal.sub_adult, params.sub_adult_mass_g),
         (&animal.juvenile, params.juvenile_mass_g),
     ];
-    for (((stage, mass_g), molting), injured) in stages.into_iter().zip(&molting).zip(&mut injured)
+    for (((stage, mass_g), (molting, shells)), injured) in
+        stages.into_iter().zip(&molting).zip(&mut injured)
     {
-        let count: u32 = molting.iter().map(|brood| brood.count).sum();
+        let count = shells.count;
         if count == 0 {
             continue;
         }
@@ -888,6 +890,7 @@ fn molt_cycle(state: &mut TankState) {
             - params.failed_molt_accum_recovery_per_successful_stage * shed)
             .clamp(0.0, 1.0);
     }
+    let mut dead = [0; 3];
     if failed_count > 0 {
         emit_molt_failure(
             state,
@@ -902,7 +905,20 @@ fn molt_cycle(state: &mut TankState) {
             sub_adult: 0.0,
             juvenile: 0.0,
         };
-        apply_mortality(state, everyone, injured);
+        (dead, _) = apply_mortality(state, everyone, injured);
+    }
+    let shells = molting.map(|(_, shells)| shells);
+    for ((stage, dead), mut shells) in state.animal.stages_mut().into_iter().zip(dead).zip(shells) {
+        if shells.count == 0 {
+            continue;
+        }
+        // Whoever dies of it is still in its shell, which rots with the body.
+        let of_dead = f64::from(dead) / f64::from(shells.count);
+        state.detritus.fine_detritus += shells.shed.take_fraction(of_dead);
+        shells.count -= dead;
+        if shells.shed.c_mg > 0.0 {
+            stage.shells.push(shells);
+        }
     }
 
     // Hold a stress floor while a failed molt is outstanding. The previous
