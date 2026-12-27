@@ -191,7 +191,7 @@ pub struct Scene {
     pub patches: [Vec<Patch>; 4],
     pub food: Food,
     pub plants: Vec<Plant>,
-    /// Filter outflow strength 0 to 1, or `None` when the filter is off.
+    /// Filter outflow, 1 for the usual flow and at most 1.5, or `None` when the filter is off.
     pub filter: Option<f32>,
     /// Aeration intensity 0 to 1, or `None` when aeration is off.
     pub aeration: Option<f32>,
@@ -291,7 +291,8 @@ impl Scene {
         let stress = stress(state, view);
         let (shrimp, params) = (shrimp(view), &state.shrimp_params);
         let filter = equipment.turnovers_per_hour().map(|turnover| {
-            unit(turnover / 10.0) * unit(state.hardware.filter.cleanliness_index).max(0.15)
+            (turnover / 10.0).clamp(0.0, 1.5) as f32
+                * unit(state.hardware.filter.cleanliness_index).max(0.15)
         });
         Self {
             layout_seed: (seed ^ (seed >> 32)) as u32,
@@ -374,8 +375,8 @@ pub fn expected(tank: &Tank, care: &[PlayerAction]) -> TankSnapshot {
     view
 }
 
-/// How many of the adults are new once queued `care` has run in its order. Those that a keeper takes out are new ones
-/// by their share of all.
+/// How many of the adults are new once queued `care` has run in its order. Of those that a keeper takes out the engine
+/// first counts the share of the older ones, so rounding falls to the new.
 fn newcomers(mut adults: u32, care: &[PlayerAction]) -> u32 {
     let mut new = 0u32;
     for action in care {
@@ -386,7 +387,7 @@ fn newcomers(mut adults: u32, care: &[PlayerAction]) -> u32 {
             }
             PlayerAction::RemoveShrimp { count } => {
                 let gone = (*count).min(adults);
-                new -= carriers_among(new, gone, adults);
+                new -= gone - carriers_among(adults - new, gone, adults);
                 adults -= gone;
             }
             _ => {}
@@ -1027,6 +1028,24 @@ mod tests {
             Scene::with_care(&young, &[two[1].clone(), two[0].clone()], 0.0).lengths[0].clone(),
             &[1.0, 0.747, 0.747, 0.747],
         );
+        // One of two goes, and it is the one that was there.
+        let mut one = young.state().clone();
+        one.animal.adult.count = 1;
+        let one = tank_core::SaveFile::new(one, vec![]).to_json().unwrap();
+        let one = Tank::load(&one).unwrap();
+        let turn = [
+            PlayerAction::AddShrimp { count: 1 },
+            PlayerAction::RemoveShrimp { count: 1 },
+        ];
+        let lengths =
+            |tank: &Tank, care: &[_]| Scene::with_care(tank, care, 0.0).lengths[0].clone();
+        near(lengths(&one, &turn), &[1.0]);
+        let mut after = one.fork();
+        for care in turn {
+            after.queue(care).unwrap();
+        }
+        after.step_hour().unwrap();
+        near(lengths(&after, &[]), &[1.0]);
     }
 
     #[test]
