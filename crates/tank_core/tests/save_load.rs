@@ -885,6 +885,55 @@ fn current_schema_roundtrip_preserves_zero_stage_timer_for_newly_added_adults(
     Ok(())
 }
 
+/// Until schema 26 adults weighed 120 mg from the day on which they matured, and stored without a limit beside it.
+#[test]
+fn a_schema_26_colony_weighs_what_it_did() {
+    let mut state = tank_core::TankState::new(SimSeed(9));
+    let params = &mut state.shrimp_params;
+    (params.mature_mass_g, params.sub_adult_mass_g) = (0.12 - 1e-9, 0.08);
+    for (stage, count, stored_g) in [
+        (&mut state.animal.adult, 9, 0.11),
+        (&mut state.animal.sub_adult, 4, 0.01),
+        (&mut state.animal.juvenile, 70, 0.003),
+    ] {
+        stage.count = count;
+        stage.reserve = tank_core::OrganicMass::shrimp(f64::from(count) * stored_g, params);
+        stage.ages = vec![tank_core::AgeGroup {
+            count,
+            days: 1.0,
+            stored_g,
+        }];
+    }
+    state.animal.adult.ages.clear();
+    let mut old = serde_json::to_value(
+        SaveFile::from_engine(&Engine::from_parts(state.clone(), vec![])).unwrap(),
+    )
+    .unwrap();
+    old["schema_version"] = 26.into();
+    let params = old["state"]["shrimp_params"].as_object_mut().unwrap();
+    params.remove("mature_mass_g");
+    let mut engine = SaveFile::load_engine_json(&old.to_string()).unwrap();
+    let new = engine.full_state();
+    assert!((new.total_nitrogen() - state.total_nitrogen()).abs() < 1e-6);
+    assert!((new.total_carbon() - state.total_carbon()).abs() < 1e-5);
+    let params = &new.shrimp_params;
+    assert_eq!(
+        [params.mature_mass_g, params.sub_adult_mass_g],
+        [0.05, 0.024]
+    );
+    let eats = |state: &tank_core::TankState| state.animal.feeding_units(&state.shrimp_params);
+    let adults = |state: &tank_core::TankState| {
+        let mut state = state.clone();
+        state.animal.sub_adult.count = 0;
+        state.animal.juvenile.count = 0;
+        eats(&state)
+    };
+    // The grown eat no more for what they have in store.
+    assert!((adults(new) - 9.0).abs() < 1e-3, "{}", adults(new));
+    engine.step_hours(24).unwrap();
+    assert!(engine.full_state().animal.adult.count <= 13);
+}
+
 /// The step from schema 25 rebuilds the stages from counts, days and sums that nobody has checked yet, and body
 /// composition turns reserves into bodies.
 #[test]

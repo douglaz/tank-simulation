@@ -1447,11 +1447,8 @@ impl Engine {
             PlayerAction::AddShrimp { count } => {
                 let was_empty = self.state.animal.total_count() == 0;
                 let added_count = count.min(u32::MAX - self.state.animal.adult.count);
-                self.state.detritus.fine_detritus += self.state.animal.adult.receive_entrants(
-                    count,
-                    OrganicMass::default(),
-                    crate::types::biology::DEFAULT_STAGE_CONDITION_INDEX,
-                );
+                self.state.detritus.fine_detritus +=
+                    self.state.animal.stock(count, &self.state.shrimp_params);
                 self.state.animal.inter_molt_timer_days = self.state.animal.adult.molt_timer_days;
                 if was_empty && added_count > 0 {
                     self.state.reseed_shrimp_acclimation();
@@ -1473,7 +1470,7 @@ impl Engine {
                 let carried = systems::shrimp::remove_adults(&mut self.state, removed_count);
                 tracking_budget.then(|| {
                     let body = OrganicMass::shrimp(
-                        f64::from(removed_count) * self.state.shrimp_params.adult_mass_g,
+                        f64::from(removed_count) * self.state.shrimp_params.mature_mass_g,
                         &self.state.shrimp_params,
                     );
                     BudgetDelta::organic_transfer(body + carried, -1.0)

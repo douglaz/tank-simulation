@@ -215,13 +215,16 @@ fn mixed_imports_trims_siphon_stocking_and_removal() {
         0.24 * 190.0,
         0.24 * 2.0,
     );
-    assert_eq!(added.animal.adult.reserve, s.animal.adult.reserve);
+    // What they have grown since they matured is part of the store.
+    let grown = OrganicMass::shrimp(0.14, &s.shrimp_params);
+    let store = s.animal.adult.reserve + grown;
+    check_mass(added.animal.adult.reserve, store.n_mg, store.c_mg);
     let (removed, _) = action(
         &s,
         RemoveShrimp { count: 5 },
-        -24.0 - 7.0,
-        -114.0 - 3.0,
-        -1.2 - 0.25,
+        -10.0 - 7.0,
+        -47.5 - 3.0,
+        -0.5 - 0.25,
     );
     check_mass(removed.animal.adult.reserve, 7.0, 3.0);
 }
@@ -416,6 +419,8 @@ fn mixed_grazing_feces_excretion_respiration_and_retention() {
         s.microfauna.population_index = 1.0;
         s.animal.juvenile = Default::default();
         s.animal.sub_adult = Default::default();
+        // Nearly full grown, for smaller ones would keep more to grow.
+        s.animal.adult.reserve += OrganicMass::shrimp(0.65, &s.shrimp_params);
         let before = s.clone();
         let (retained, fraction) = if shrimp {
             systems::shrimp::step_daily_shrimp(&mut s);
@@ -572,7 +577,7 @@ fn w0_nondefault_shrimp_composition_conserves_n_and_c() -> Result<(), SimError> 
     let adults = f64::from(10 - after.animal.adult.count);
     let juveniles = f64::from(20 - after.animal.juvenile.count);
     assert!(adults > 0.0 && juveniles > 0.0);
-    let wet_g = adults * 0.12 + juveniles * JUVENILE_SHRIMP_BIOMASS_G;
+    let wet_g = adults * 0.05 + juveniles * JUVENILE_SHRIMP_BIOMASS_G;
     check_mass(
         after.detritus.fine_detritus,
         wet_g * 40.0 + adults * remaining.n_mg / 10.0,
@@ -610,7 +615,7 @@ fn limiting_element_caps_whole_clutches_and_both_promotions() {
                     tank_core::SUB_ADULT_SHRIMP_BIOMASS_G - JUVENILE_SHRIMP_BIOMASS_G,
                 )
             } else {
-                (&mut s.animal.sub_adult, 0.04)
+                (&mut s.animal.sub_adult, 0.026)
             };
             stage.count = 3;
             // One of them has all that they have in store.
@@ -692,7 +697,7 @@ fn reseeding_empty_stage_preserves_displaced_reserve() {
     s.animal.adult.reserve = OrganicMass::from_nc(1.25, 4.5);
     s.process_params.fine_detritus_dissolution_rate_per_hour = 0.0;
     let (stocked, _) = action(&s, PlayerAction::AddShrimp { count: 1 }, 4.8, 22.8, 0.24);
-    check_mass(stocked.animal.adult.reserve, 0.0, 0.0);
+    check_mass(stocked.animal.adult.reserve, 2.8, 13.3);
     check_mass(stocked.detritus.fine_detritus, 1.25, 4.5);
 }
 

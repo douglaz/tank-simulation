@@ -8,7 +8,7 @@ use tank_core::{
     },
     Engine, PlantGuildState, PlayerAction, ProcessParams, SimError, SimSeed, SimulationEngine,
     SourceWaterProfile, SubstrateKind, SubstrateLayerState, TankState, WaterState,
-    ADULT_SHRIMP_BIOMASS_G,
+    MATURE_SHRIMP_BIOMASS_G,
 };
 
 fn assert_close(actual: f64, expected: f64, tolerance: f64) {
@@ -260,7 +260,7 @@ fn manual_live_biomass_carbon_mg(biomass_g: f64, n_to_c_ratio: f64) -> f64 {
 }
 
 fn manual_shrimp_biomass_g(adults_count: u32, juveniles_count: u32) -> f64 {
-    f64::from(adults_count) * 0.12
+    f64::from(adults_count) * MATURE_SHRIMP_BIOMASS_G
         + f64::from(juveniles_count) * tank_core::JUVENILE_SHRIMP_BIOMASS_G
 }
 
@@ -1317,7 +1317,7 @@ fn test_shrimp_death_detritus_amount_matches_expected_body_mass() {
     assert!(dead_count > 0, "expected some shrimp deaths");
 
     // Expected detritus from dead bodies (no reserve contribution since reserve_g = 0)
-    let dead_biomass_g = f64::from(dead_count) * ADULT_SHRIMP_BIOMASS_G;
+    let dead_biomass_g = f64::from(dead_count) * MATURE_SHRIMP_BIOMASS_G;
     let expected_detritus_n_mg = tank_core::shrimp_body_nitrogen_mg(
         dead_biomass_g,
         state.shrimp_params.body_nitrogen_mg_per_g_wet_mass,

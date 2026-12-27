@@ -65,7 +65,7 @@ pub(crate) fn enforce_mutable_invariants(state: &mut TankState) -> Result<(), Si
     state.animal.hatch_success_carry = state.animal.hatch_success_carry.clamp(-1.0, 1.0);
     state.animal.egg_progress_days = state.animal.egg_progress_days.max(0.0);
     state.animal.egg_cohorts.retain(|c| c.count > 0);
-    state.animal.adult.ages.clear();
+    state.animal.adult.fit_ages();
     state.animal.sub_adult.fit_ages();
     state.animal.juvenile.fit_ages();
     state.stability_tracker.instability_index =
@@ -563,6 +563,7 @@ pub fn validate_shrimp_runtime_params(params: &ShrimpRuntimeParams) -> Result<()
     for (field, mass) in [
         ("shrimp_params.juvenile_mass_g", params.juvenile_mass_g),
         ("shrimp_params.sub_adult_mass_g", params.sub_adult_mass_g),
+        ("shrimp_params.mature_mass_g", params.mature_mass_g),
         ("shrimp_params.adult_mass_g", params.adult_mass_g),
     ] {
         check_range(field, mass, 1e-9..=100.0)?;
@@ -576,6 +577,12 @@ pub fn validate_shrimp_runtime_params(params: &ShrimpRuntimeParams) -> Result<()
     check_strictly_increasing(
         "shrimp_params.sub_adult_mass_g",
         params.sub_adult_mass_g,
+        "shrimp_params.mature_mass_g",
+        params.mature_mass_g,
+    )?;
+    check_strictly_increasing(
+        "shrimp_params.mature_mass_g",
+        params.mature_mass_g,
         "shrimp_params.adult_mass_g",
         params.adult_mass_g,
     )?;

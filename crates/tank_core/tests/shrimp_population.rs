@@ -122,6 +122,8 @@ fn females_lay_what_they_have_eaten_for_and_lost_eggs_rot() {
     state.animal.adult.count = 10;
     state.animal.set_population_condition_index(1.0);
     state.animal.reproductive_readiness_index = 1.0;
+    // They need nothing for their own growth.
+    state.shrimp_params.mature_mass_g = state.shrimp_params.adult_mass_g;
     let clutch_g = 25.0 * state.shrimp_params.juvenile_mass_g;
     let laid = |clutches: f64| {
         let mut state = state.clone();

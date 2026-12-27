@@ -1,8 +1,8 @@
 //! Young shrimp grow up in the days of their species on what they eat.
 
 use tank_core::{
-    AgeGroup, Engine, EventKind, OrganicMass, PlayerAction, SaveFile, SimSeed, SimulationEngine,
-    TankState, SHRIMP_SPECIES_IDS,
+    AgeGroup, AnimalState, Engine, EventKind, OrganicMass, PlayerAction, SaveFile, SimSeed,
+    SimulationEngine, TankState, SHRIMP_SPECIES_IDS,
 };
 use tank_harness::HarnessRun;
 use tank_scenarios::startup_defaults_for_scenario;
@@ -32,25 +32,30 @@ fn tank(species: &str) -> TankState {
     state
 }
 
-/// Offer twelve hatchlings `share` of their appetite each day and nothing else. Some of it dissolves before
-/// they eat it. Return the days on which
+/// Let `animal` live a day in the tank on `share` of its appetite and nothing else. Some of it dissolves before
+/// they eat it.
+fn a_day(state: &TankState, animal: AnimalState, share: f64, day: u32) -> AnimalState {
+    let mut state = state.clone();
+    state.animal = animal;
+    state.environment.day = day;
+    let params = &state.process_params;
+    let appetite_g = state.animal.feeding_units(&state.shrimp_params)
+        * params.shrimp_periphyton_grazing_g_per_shrimp_per_day;
+    state.detritus.fine_detritus = OrganicMass::default();
+    state.detritus.particulate_organics = OrganicMass::algae(share * appetite_g);
+    let mut engine = Engine::from_parts(state, vec![]);
+    engine.step_hours(24).unwrap();
+    engine.full_state().animal.clone()
+}
+
+/// Offer twelve hatchlings `share` of their appetite each day. Return the days on which
 /// the first is sub-adult, the last is adult, and the first of their own young hatches.
 fn raise(state: &TankState, share: f64, until: usize) -> [Option<u32>; 3] {
     let mut animal = state.animal.clone();
     animal.juvenile.count = 12;
     let mut reached = [None; 3];
     for day in 0..400 {
-        let mut state = state.clone();
-        state.animal = animal;
-        state.environment.day = day;
-        let params = &state.process_params;
-        let appetite_g = state.animal.feeding_units(&state.shrimp_params)
-            * params.shrimp_periphyton_grazing_g_per_shrimp_per_day;
-        state.detritus.fine_detritus = OrganicMass::default();
-        state.detritus.particulate_organics = OrganicMass::algae(share * appetite_g);
-        let mut engine = Engine::from_parts(state, vec![]);
-        engine.step_hours(24).unwrap();
-        animal = engine.full_state().animal.clone();
+        animal = a_day(state, animal, share, day);
         let done = [
             animal.sub_adult.count > 0,
             animal.adult.count == 12,
@@ -92,6 +97,33 @@ fn grows_up(species: &str) {
     assert!(half[0].unwrap() > sub_adult + 14, "{species}: {half:?}");
     assert!(half[1].unwrap() > adult + 28, "{species}: {half:?}");
     assert_eq!(raise(&state, 0.0, 1), [None; 3], "{species}");
+}
+
+/// Shrimp of a species mature long before they are full grown, and then stop. What the full keep is for their eggs.
+#[test]
+fn adults_grow_on_to_the_full_body_and_no_further() {
+    let state = tank("neocaridina_davidi");
+    let params = &state.shrimp_params;
+    let grown = |share| {
+        let mut animal = AnimalState::default();
+        animal.adult.count = 12;
+        let mut large = None;
+        for day in 0..200 {
+            animal = a_day(&state, animal, share, day);
+            let store = animal.adult.reserve.n_mg / params.body_nitrogen_mg_per_g_wet_mass;
+            let mass_g = params.mature_mass_g + store / f64::from(animal.adult.count);
+            // Nine tenths of the full length.
+            if large.is_none() && mass_g > 0.9f64.powi(3) * params.adult_mass_g {
+                large = Some(day);
+            }
+            assert!(mass_g < 1.03 * params.adult_mass_g, "day {day}: {mass_g}");
+        }
+        large.unwrap_or(200)
+    };
+    let full = grown(2.0);
+    assert!((36..48).contains(&full), "{full}");
+    let half = grown(0.5);
+    assert!(half > full + 28, "{half}");
 }
 
 #[test]

@@ -5,7 +5,9 @@ use std::borrow::Cow;
 
 use serde::{Deserialize, Serialize};
 
-use super::biology::{AnimalState, ShrimpRuntimeParams, StageCohort, METABOLIC_MASS_EXPONENT};
+use super::biology::{
+    carriers_among, AnimalState, ShrimpRuntimeParams, StageCohort, METABOLIC_MASS_EXPONENT,
+};
 use super::OrganicMass;
 
 /// Carbon that an adult Neocaridina assimilates a day at full appetite, in mg: half of 0.0055 g of
@@ -27,6 +29,8 @@ const GROWTH_EFFICIENCY: f64 = 0.75;
 const WEIGHT_KEEPING: f64 = 0.3;
 /// Share of its body that a shrimp can burn before it dies of hunger. A choice, range 0.4 to 0.6.
 const BODY_TO_BURN: f64 = 0.5;
+/// Share of the adults that are females.
+pub(crate) const FEMALES: f64 = 0.5;
 /// Days of a stage that feed no growth. Its first meal comes a day after it begins, and what is eaten on
 /// the last day is digested on the next.
 const DAYS_WITHOUT_GROWTH: f64 = 2.0;
@@ -125,6 +129,9 @@ struct Appetite {
     upkeep: f64,
     /// What a growing one eats beside it, to build its body.
     growth: f64,
+    /// What it keeps when full, as food: for its growth and its eggs. It breathes the rest out, so that a grown one
+    /// stores no more than that.
+    need: f64,
     /// Its mass raised to `GROWTH_POWER`: grams for each unit of metabolic rate.
     size: f64,
 }
@@ -137,26 +144,31 @@ impl Appetite {
     /// What is kept of the food `eaten` if upkeep keeps `share` of its own. It rises evenly from none at the food that
     /// keeps the weight.
     fn kept(self, share: f64, eaten: f64) -> f64 {
-        let full = self.upkeep * share + self.growth * GROWTH_EFFICIENCY;
+        let full = (self.upkeep * share + self.growth * GROWTH_EFFICIENCY).min(self.need);
         let first = self.upkeep * WEIGHT_KEEPING;
         full * ((eaten - first) / (self.total() - first)).clamp(0.0, 1.0)
     }
 }
 
-/// A young stage: the masses it leads from and to, and how it grows at full appetite.
+/// A stage: the masses it leads from and to, and how it grows at full appetite.
+///
+/// All stages follow one curve. Food goes in by the metabolic rate and upkeep grows with the body, so what is left for
+/// growth shrinks toward the full body (West, Brown and Enquist 2001, doi:10.1038/35098076). The mass raised
+/// to `GROWTH_POWER` closes the same share of its way there every day.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct Span {
     from_g: f64,
     to_g: f64,
     pub days: f64,
-    /// What a day adds to the mass raised to `GROWTH_POWER`.
-    step: f64,
+    /// Share of the way to the full body that is left after a day.
+    left: f64,
     adult_g: f64,
+    /// Eggs that a grown one lays a day, if every female carries one clutch after the other.
+    eggs_g: f64,
     /// Daily food of an adult, as the body that holds its carbon.
     food_g: f64,
 }
 
-/// Growth that keeps pace with the metabolic rate adds the same to this power of the mass every day.
 const GROWTH_POWER: f64 = 1.0 - METABOLIC_MASS_EXPONENT;
 
 impl Span {
@@ -168,28 +180,40 @@ impl Span {
     /// the profile, and for a small one that is most of its food.
     fn appetite(&self, stored_g: f64) -> Appetite {
         let mass_g = self.from_g + stored_g;
-        let size = mass_g.powf(GROWTH_POWER);
-        // One that has the body waits for the days.
-        let tomorrow_g = if mass_g < self.to_g {
-            (size + self.step).powf(1.0 / GROWTH_POWER)
-        } else {
-            mass_g
-        };
-        let upkeep = (0.5 * (mass_g + tomorrow_g) / self.adult_g).powf(METABOLIC_MASS_EXPONENT);
-        let gain = (tomorrow_g - mass_g) / self.food_g;
+        // What it has beyond the full body is store that eats nothing, and it lays from that first.
+        let body_g = mass_g.min(self.adult_g);
+        let size = body_g.powf(GROWTH_POWER);
+        let full = self.adult_g.powf(GROWTH_POWER);
+        let tomorrow_g = (full - (full - size) * self.left).powf(1.0 / GROWTH_POWER);
+        let upkeep = (0.5 * (body_g + tomorrow_g) / self.adult_g).powf(METABOLIC_MASS_EXPONENT);
+        let eggs_g = self.eggs_g * body_g / self.adult_g;
+        let need = ((tomorrow_g - mass_g + eggs_g) / self.food_g).max(0.0);
         Appetite {
             upkeep,
-            growth: (gain - upkeep * ADULT_KEPT).max(0.0) / GROWTH_EFFICIENCY,
+            growth: (need - upkeep * ADULT_KEPT).max(0.0) / GROWTH_EFFICIENCY,
+            need,
             size,
         }
     }
 }
 
 impl ShrimpRuntimeParams {
+    /// From maturity to the full body, on the curve of the sub-adults.
+    pub(crate) fn adult_span(&self) -> Span {
+        let clutch_g = f64::from(self.base_clutch_size) * self.juvenile_mass_g;
+        let days = self.base_spawn_rate.recip() + f64::from(self.egg_duration_days);
+        Span {
+            from_g: self.mature_mass_g,
+            to_g: self.adult_mass_g,
+            eggs_g: FEMALES * clutch_g / days,
+            ..self.sub_adult_span()
+        }
+    }
+
     pub(crate) fn sub_adult_span(&self) -> Span {
         self.span(
             self.sub_adult_mass_g,
-            self.adult_mass_g,
+            self.mature_mass_g,
             self.subadult_to_adult_days,
         )
     }
@@ -203,15 +227,15 @@ impl ShrimpRuntimeParams {
     }
 
     fn span(&self, from_g: f64, to_g: f64, days: f64) -> Span {
-        let to_g = to_g.max(from_g);
         let days = days.max(1.0);
+        let way = |mass_g: f64| self.adult_mass_g.powf(GROWTH_POWER) - mass_g.powf(GROWTH_POWER);
         Span {
             from_g,
             to_g,
             days,
-            step: (to_g.powf(GROWTH_POWER) - from_g.powf(GROWTH_POWER))
-                / (days - DAYS_WITHOUT_GROWTH).max(1.0),
+            left: (way(to_g) / way(from_g)).powf((days - DAYS_WITHOUT_GROWTH).max(1.0).recip()),
             adult_g: self.adult_mass_g,
+            eggs_g: 0.0,
             food_g: self.adult_food_g(),
         }
     }
@@ -338,34 +362,49 @@ impl StageCohort {
         (broods, beyond)
     }
 
+    /// Take `count` out, of each group its share. Return the share of the store that is theirs.
+    pub(crate) fn take_out(&mut self, count: u32) -> f64 {
+        let all = self.count;
+        let (mut seen, mut gone) = (0, 0);
+        self.leave(|_, group| {
+            seen += group;
+            let before = std::mem::replace(&mut gone, carriers_among(seen, count, all));
+            gone - before
+        })
+        .1
+    }
+
     /// Ask of each shrimp of a group whether it dies, and take those out of the stage. Return how many they were
-    /// and what they had in store.
+    /// and the share of the store that is theirs.
     pub(crate) fn draw_deaths(
         &mut self,
         frailty: &[Frailty],
         mut dies: impl FnMut(Frailty) -> bool,
-    ) -> (u32, OrganicMass) {
-        self.fit_ages();
-        let held_g = self.stored_g();
-        let (mut dead, mut store_g) = (0, 0.0);
-        for (i, group) in self.ages.iter_mut().enumerate() {
+    ) -> (u32, f64) {
+        self.leave(|i, count| {
             let frailty = frailty.get(i).copied().unwrap_or_default();
-            let died = (0..group.count).filter(|_| dies(frailty)).count() as u32;
-            group.count -= died;
-            dead += died;
-            store_g += f64::from(died) * group.stored_g;
+            (0..count).filter(|_| dies(frailty)).count() as u32
+        })
+    }
+
+    fn leave(&mut self, mut leaving: impl FnMut(usize, u32) -> u32) -> (u32, f64) {
+        self.fit_ages();
+        let (held_g, all) = (self.stored_g(), self.count);
+        let (mut gone, mut store_g) = (0, 0.0);
+        for (i, group) in self.ages.iter_mut().enumerate() {
+            let count = leaving(i, group.count);
+            group.count -= count;
+            gone += count;
+            store_g += f64::from(count) * group.stored_g;
         }
-        if dead == 0 {
-            return (0, OrganicMass::default());
-        }
+        self.count -= gone;
+        self.fit_ages();
         let share = if held_g > 0.0 {
             store_g / held_g
         } else {
-            f64::from(dead) / f64::from(self.count)
+            f64::from(gone) / f64::from(all.max(1))
         };
-        self.count -= dead;
-        self.fit_ages();
-        (dead, self.reserve.take_fraction(share.min(1.0)))
+        (gone, share.min(1.0))
     }
 }
 
@@ -399,19 +438,20 @@ impl AnimalState {
 
     /// Give the broods what their stages have kept since the last time.
     pub(crate) fn share_out(&mut self, params: &ShrimpRuntimeParams, share: f64) {
-        self.sub_adult.fit_ages();
-        self.juvenile.fit_ages();
         let new = |stage: &StageCohort| stage.new_g(stage.reserve.shrimp_body_g(params)).is_some();
         let mut kept = [vec![], vec![], vec![]];
-        if new(&self.sub_adult) || new(&self.juvenile) {
+        for stage in self.stages_mut() {
+            stage.fit_ages();
+        }
+        if [&self.adult, &self.sub_adult, &self.juvenile]
+            .into_iter()
+            .any(new)
+        {
             for one in &self.diet_now(params, share).eaters {
                 kept[one.stage].push(one.full.kept(share, one.eaten));
             }
         }
-        for (kept, stage) in kept[1..]
-            .iter()
-            .zip([&mut self.sub_adult, &mut self.juvenile])
-        {
+        for (kept, stage) in kept.iter().zip(self.stages_mut()) {
             let reserve_g = stage.reserve.shrimp_body_g(params);
             stage.share_out(reserve_g, kept);
         }
@@ -452,6 +492,30 @@ impl AnimalState {
         }
     }
 
+    pub(crate) fn stages_mut(&mut self) -> [&mut StageCohort; 3] {
+        [&mut self.adult, &mut self.sub_adult, &mut self.juvenile]
+    }
+
+    /// Add grown shrimp to the adults. Return a reserve that an empty stage still held.
+    #[must_use]
+    pub(crate) fn stock(&mut self, count: u32, params: &ShrimpRuntimeParams) -> OrganicMass {
+        let stored_g = params.adult_mass_g - params.mature_mass_g;
+        let count = count.min(u32::MAX - self.adult.count);
+        let displaced = self.adult.receive_entrants(
+            count,
+            OrganicMass::shrimp(f64::from(count) * stored_g, params),
+            super::biology::DEFAULT_STAGE_CONDITION_INDEX,
+        );
+        if count > 0 {
+            self.adult.ages.push(AgeGroup {
+                count,
+                days: 0.0,
+                stored_g,
+            });
+        }
+        displaced
+    }
+
     fn counts(&self) -> [u32; 3] {
         [self.adult.count, self.sub_adult.count, self.juvenile.count]
     }
@@ -474,8 +538,8 @@ impl AnimalState {
         };
         self.diet.counts == self.counts()
             && self.diet.fed == self.fed
-            && is_next(self.adult.count, params.adult_mass_g)
             && [
+                (&self.adult, params.mature_mass_g),
                 (&self.sub_adult, params.sub_adult_mass_g),
                 (&self.juvenile, params.juvenile_mass_g),
             ]
@@ -512,14 +576,10 @@ impl AnimalState {
             full,
             eaten: 0.0,
         };
-        let grown = Appetite {
-            upkeep: 1.0,
-            growth: 0.0,
-            size: params.adult_mass_g.powf(GROWTH_POWER),
-        };
-        let mut all = Vec::with_capacity(3 + self.sub_adult.ages.len() + self.juvenile.ages.len());
-        all.push(eaters(0, self.adult.count, params.adult_mass_g, grown));
+        let broods = self.adult.ages.len() + self.sub_adult.ages.len() + self.juvenile.ages.len();
+        let mut all = Vec::with_capacity(3 + broods);
         for (i, stage, span) in [
+            (0, &self.adult, params.adult_span()),
             (1, &self.sub_adult, params.sub_adult_span()),
             (2, &self.juvenile, params.juvenile_span()),
         ] {
