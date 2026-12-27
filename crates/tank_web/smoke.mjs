@@ -546,8 +546,8 @@ const journeys = {
     await page.key('Escape');
     await page.tap('Menu');
     const save = await page.saved('Download save');
-    // Deaths before a load are not shown again.
-    const scene = () => page.run('const { dead, recent_deaths, ...rest } = T.view.scene; return rest;');
+    // Deaths before a load are not shown again, nor named as hunger.
+    const scene = () => page.run('const { dead, recent_deaths, starved, ...rest } = T.view.scene; return rest;');
     const [then, state] = [await page.hour(), await scene()];
     await page.step('Skip ahead, +1 day', 24);
     await page.load(save.text);
