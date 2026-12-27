@@ -861,7 +861,7 @@ const journeys = {
     assert.deepEqual(seen.aside, [[[true, 0, 0.7], [true, 0, 0.95], [true, 0, 0.95]], false], 'those of another tank lie there');
     assert.deepEqual(seen.back, [true, true], 'the shells of the other side are where they were');
     assert.deepEqual([seen.sunk, seen.reduced], [0, 1], 'in place at once');
-    assert(seen.hover < 15, `${seen.hover} of 480 shells hang above the ground`);
+    assert.equal(seen.hover, 0, 'shells that hang above the ground');
     assert.deepEqual([seen.dead, seen.one, seen.gone, seen.late], [[1, 0], [0, 1], [0, 0], [0, 0]], 'a shell is no dead shrimp');
     assert(seen.near < 3, `the shell lies ${seen.near} lengths from its shrimp`);
     assert.deepEqual(seen.fades, [true, true], 'it fades where it lies');
