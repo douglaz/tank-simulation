@@ -319,11 +319,12 @@ impl QuickAction {
         }
     }
 
-    /// The tap that would have queued the first of `care`, and how many of them, as `planned` stood before them.
-    pub(crate) fn that_queued(care: &[PlayerAction], planned: &Equipment) -> Option<(Self, usize)> {
-        let quick = match care.first()? {
+    /// The tap that would have queued `care` alone, as `planned` stood before it. A light that came on by two settings
+    /// may have got the first of them in the Care tab, so only the second is sure to be of a tap.
+    pub(crate) fn that_queued(care: &PlayerAction, planned: &Equipment) -> Option<Self> {
+        let quick = match care {
             PlayerAction::CleanGlass { pane, part, .. } => match part {
-                GlassPart::Cells(_) => return Some((Self::Rub(*pane), 1)),
+                GlassPart::Cells(_) => return Some(Self::Rub(*pane)),
                 _ => Self::Glass(*pane, *part),
             },
             PlayerAction::ChangeFilterFlow { turnovers_per_hour } => {
@@ -332,19 +333,19 @@ impl QuickAction {
             action => Self::toggle_for(action)?,
         };
         let does = quick.actions(planned, "");
-        let care = care.get(..does.len()).filter(|care| !care.is_empty())?;
+        let [does] = does.as_slice() else {
+            return None;
+        };
         let was_tapped = match quick.is_on(planned) {
             // A save does not hold what a light that is off returns to, so what counts is what the care switches.
             Some(on) => {
                 let mut after = planned.clone();
-                care.iter().for_each(|action| after.apply(action));
-                let kinds =
-                    |care: &[PlayerAction]| -> Vec<_> { care.iter().map(discriminant).collect() };
-                kinds(care) == kinds(&does) && quick.is_on(&after) == Some(!on)
+                after.apply(care);
+                discriminant(care) == discriminant(does) && quick.is_on(&after) == Some(!on)
             }
             None => care == does,
         };
-        was_tapped.then_some((quick, does.len()))
+        was_tapped.then_some(quick)
     }
 
     pub fn available(self, planned: &Equipment) -> bool {

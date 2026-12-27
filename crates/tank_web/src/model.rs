@@ -179,16 +179,13 @@ impl Tank {
         let care = std::mem::take(&mut save.queued_actions);
         let mut tank = Self::new(save.into_engine().map_err(|error| error.to_string())?);
         let mut planned = tank.equipment.clone();
-        let mut care = care.as_slice();
-        while !care.is_empty() {
-            let tap = QuickAction::that_queued(care, &planned);
-            let (now, later) = care.split_at(tap.map_or(1, |(_, count)| count));
+        for action in care {
+            let tap = QuickAction::that_queued(&action, &planned);
+            planned.apply(&action);
             match tap {
-                Some((quick, _)) => tank.queue_undoable(quick, now.to_vec())?,
-                None => tank.queue(now[0].clone())?,
+                Some(quick) => tank.queue_undoable(quick, vec![action])?,
+                None => tank.queue(action)?,
             }
-            now.iter().for_each(|action| planned.apply(action));
-            care = later;
         }
         Ok(tank)
     }
@@ -248,11 +245,11 @@ impl Tank {
         actions: Vec<PlayerAction>,
     ) -> Result<(), String> {
         let before = self.toggles.is_none().then(|| self.engine.clone());
-        let start = self.engine.queued_actions().len();
+        let start = self.engine.queued_len();
         for action in actions {
             self.queue(action)?;
         }
-        let end = self.engine.queued_actions().len();
+        let end = self.engine.queued_len();
         self.toggles
             .get_or_insert_with(|| Toggles {
                 before: before.expect("no tap waited"),
@@ -286,7 +283,7 @@ impl Tank {
             *part = GlassPart::Cells(all);
         }
         let before = &self.toggles.as_ref().expect("a rubbing waits").before;
-        self.engine = with_queue(before, care.drain(before.queued_actions().len()..))?;
+        self.engine = with_queue(before, care.drain(before.queued_len()..))?;
         Ok(())
     }
 
@@ -311,7 +308,7 @@ impl Tank {
             return Ok(false);
         };
         let taken = toggles.queued[index].1.clone();
-        let kept = toggles.before.queued_actions().len();
+        let kept = toggles.before.queued_len();
         let care = self.engine.queued_actions().into_iter().enumerate();
         let care = care.filter(|(place, _)| *place >= kept && !taken.contains(place));
         self.engine = with_queue(&toggles.before, care.map(|(_, action)| action))?;

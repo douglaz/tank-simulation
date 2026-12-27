@@ -414,8 +414,9 @@ fn care_that_waits_in_a_save_can_be_taken_back_like_a_tap() {
     tank.step_hour().unwrap();
     let feed = PlayerAction::Feed { grams: 0.1 };
     tank.queue(feed.clone()).unwrap();
-    // The light comes on by two settings, which go together.
-    assert_eq!(tap(&mut tank, taps[0]).len(), 2);
+    // The light comes on by two settings. The first may as well come from the Care tab, so it stays.
+    let on = tap(&mut tank, taps[0]);
+    assert_eq!(on.len(), 2);
     taps[1..]
         .iter()
         .for_each(|&quick| drop(tap(&mut tank, quick)));
@@ -423,7 +424,7 @@ fn care_that_waits_in_a_save_can_be_taken_back_like_a_tap() {
     let mut tank = Tank::load(&tank.save().unwrap()).unwrap();
     assert_eq!(tank.queued_actions(), waiting);
     taps.iter().for_each(|&quick| untap(&mut tank, quick));
-    assert_eq!(tank.queued_actions(), [feed]);
+    assert_eq!(tank.queued_actions(), [feed, on[0].clone()]);
 
     // A newer setting is no tap, and the next tap answers it.
     queue(&mut tank, &[photoperiod(9.0), light(0.5), light(0.3)]);
