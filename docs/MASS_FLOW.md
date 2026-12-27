@@ -13,7 +13,7 @@ flux balance. The [unit contract](UNITS.md) defines the names and conversions.
 | Organic particles and reserves | `OrganicMass { n_mg, c_mg, p_mg }` in coarse feed, fine detritus, each shrimp-stage reserve and microfauna reserve, and the meal that shrimp and microfauna are digesting |
 | Producers | Plant guilds, suspended algae and attached periphyton use tissue composition per biomass gram |
 | Microbes | Decomposer, AOB, NOB and comammox biomass use guild composition per modeled biomass gram. Habitat subdivisions contribute through their aggregate biomass. |
-| Shrimp | Stage count × average stage wet mass × body composition, with reserve mass counted separately |
+| Shrimp | Stage count × wet mass at the start of the stage × body composition. What each has grown since is part of the reserve |
 | Exported N₂ | Cumulative denitrification export in mg N, included once in the nitrogen ledger |
 
 The public particulate, detrital and reserve gram values report
@@ -174,7 +174,7 @@ consumer partitions. Other biomass loss enters fine detritus.
 Shrimp mortality returns body N/C/P plus what the dead had in
 store and their share of the meal to fine detritus. Stage promotions debit the N/C/P mass increment
 from the source reserve and carry what the brood stored beyond it
-to the destination stage. Hatch recruits one configured clutch per successful,
+to the destination stage. Hatch recruits one clutch, [by the size of the female](REALISM_M29.md#eggs), per successful,
 funded outcome and debits the corresponding juvenile tissue mass. Eggs stay in the
 adult reserve until then. Those that are dropped or fail, and those of females that die, go from it to fine detritus. Microfauna reserve has no independent decay or maintenance debit.
 
@@ -193,8 +193,8 @@ days later. The hatchling inventory counts the occupied larval cohorts.
 | `CleanFilter { intensity }` | With an enabled filter and nonzero intensity, improve cleanliness, reduce microbial biomass and return the removed N/C/P to DOC, DON and phosphate. |
 | `CleanGlass { pane, fraction, part }` | Move the fraction of algae and decomposers on the front, back, left or right pane, or on all four, or on a part of them, to fine detritus with their N/C/P. Hardscape keeps its growth, and 0.01 g/m² of decomposers stay on the glass. |
 | `WaterChangePercent { percent, source_profile_id }` | Export the removed volume's proportion of dissolved pools and suspended algae; import dissolved material from the selected source profile. |
-| `AddShrimp { count }` | Import adult body composition at the adult wet mass. Any reserve displaced from an empty stage becomes fine detritus. |
-| `RemoveShrimp { count }` | Export adult bodies, the eggs that they carry, their part of the rest of the reserve and their share of the meal. |
+| `AddShrimp { count }` | Import adult body composition at the adult wet mass, of which what lies beyond the mass at maturity goes to the reserve. Any reserve displaced from an empty stage becomes fine detritus. |
+| `RemoveShrimp { count }` | Export adult bodies, the eggs that they carry, what they have grown since maturity and their share of the meal. |
 
 The dissolved residue gram counter tracks detrital DOC/DON traffic.
 A water change scales it with the dissolved pools and only DOC/DON enter

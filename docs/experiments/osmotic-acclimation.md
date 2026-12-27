@@ -22,49 +22,49 @@ Scenario `medium_planted`, 45 days, 3 seeds per configuration.
 |---:|:---|---:|---:|---:|---:|---:|
 | 0 | peak_osmotic_stress_index | 3 | 0.000000e0 | 0.000000e0 | 0.000000e0 | 0.000000e0 |
 | 0 | peak_molt_stress_index | 3 | 1.000000e-1 | 1.000000e-1 | 1.000000e-1 | 0.000000e0 |
-| 0 | shrimp_survival_fraction | 3 | 8.990683e-1 | 8.928571e-1 | 9.043478e-1 | 4.737085e-3 |
-| 0 | final_adult_shrimp_count | 3 | 1.366667e1 | 1.300000e1 | 1.500000e1 | 9.428090e-1 |
-| 0 | max_budget_residual_mg | 3 | 4.857744e-12 | 4.382272e-12 | 5.095480e-12 | 3.362091e-13 |
-| 1 | peak_osmotic_stress_index | 3 | 7.987915e-4 | 7.962599e-4 | 8.000573e-4 | 1.790127e-6 |
+| 0 | shrimp_survival_fraction | 3 | 8.066253e-1 | 7.913043e-1 | 8.214286e-1 | 1.230361e-2 |
+| 0 | final_adult_shrimp_count | 3 | 1.233333e1 | 1.200000e1 | 1.300000e1 | 4.714045e-1 |
+| 0 | max_budget_residual_mg | 3 | 4.580632e-12 | 3.933298e-12 | 5.669687e-12 | 7.746395e-13 |
+| 1 | peak_osmotic_stress_index | 3 | 2.107854e-3 | 2.105690e-3 | 2.108936e-3 | 1.530310e-6 |
 | 1 | peak_molt_stress_index | 3 | 1.000000e-1 | 1.000000e-1 | 1.000000e-1 | 0.000000e0 |
-| 1 | shrimp_survival_fraction | 3 | 8.990683e-1 | 8.928571e-1 | 9.043478e-1 | 4.737085e-3 |
-| 1 | final_adult_shrimp_count | 3 | 1.366667e1 | 1.300000e1 | 1.500000e1 | 9.428090e-1 |
-| 1 | max_budget_residual_mg | 3 | 4.867514e-12 | 4.750422e-12 | 5.101697e-12 | 1.655924e-13 |
-| 2 | peak_osmotic_stress_index | 3 | 1.930477e-1 | 1.919041e-1 | 1.953091e-1 | 1.599106e-3 |
+| 1 | shrimp_survival_fraction | 3 | 8.066253e-1 | 7.913043e-1 | 8.214286e-1 | 1.230361e-2 |
+| 1 | final_adult_shrimp_count | 3 | 1.233333e1 | 1.200000e1 | 1.300000e1 | 4.714045e-1 |
+| 1 | max_budget_residual_mg | 3 | 4.343711e-12 | 4.233947e-12 | 4.503731e-12 | 1.157300e-13 |
+| 2 | peak_osmotic_stress_index | 3 | 1.932337e-1 | 1.929474e-1 | 1.933910e-1 | 2.027287e-4 |
 | 2 | peak_molt_stress_index | 3 | 1.000000e-1 | 1.000000e-1 | 1.000000e-1 | 0.000000e0 |
-| 2 | shrimp_survival_fraction | 3 | 8.166207e-1 | 7.928571e-1 | 8.347826e-1 | 1.756833e-2 |
-| 2 | final_adult_shrimp_count | 3 | 1.133333e1 | 1.000000e1 | 1.300000e1 | 1.247219e0 |
-| 2 | max_budget_residual_mg | 3 | 4.624782e-12 | 4.384160e-12 | 4.823253e-12 | 1.817201e-13 |
+| 2 | shrimp_survival_fraction | 3 | 7.194387e-1 | 7.043478e-1 | 7.428571e-1 | 1.678796e-2 |
+| 2 | final_adult_shrimp_count | 3 | 1.200000e1 | 1.100000e1 | 1.300000e1 | 8.164966e-1 |
+| 2 | max_budget_residual_mg | 3 | 4.430974e-12 | 4.368061e-12 | 4.539036e-12 | 7.675452e-14 |
 | 3 | peak_osmotic_stress_index | 3 | 0.000000e0 | 0.000000e0 | 0.000000e0 | 0.000000e0 |
 | 3 | peak_molt_stress_index | 3 | 1.000000e-1 | 1.000000e-1 | 1.000000e-1 | 0.000000e0 |
-| 3 | shrimp_survival_fraction | 3 | 8.990683e-1 | 8.928571e-1 | 9.043478e-1 | 4.737085e-3 |
-| 3 | final_adult_shrimp_count | 3 | 1.366667e1 | 1.300000e1 | 1.500000e1 | 9.428090e-1 |
-| 3 | max_budget_residual_mg | 3 | 4.587294e-12 | 4.382272e-12 | 4.964251e-12 | 2.668914e-13 |
-| 4 | peak_osmotic_stress_index | 3 | 2.098327e-1 | 2.093777e-1 | 2.107383e-1 | 6.403411e-4 |
-| 4 | peak_molt_stress_index | 3 | 1.061577e-1 | 1.059189e-1 | 1.063550e-1 | 1.804472e-4 |
-| 4 | shrimp_survival_fraction | 3 | 8.648953e-1 | 8.521739e-1 | 8.869565e-1 | 1.566059e-2 |
-| 4 | final_adult_shrimp_count | 3 | 1.300000e1 | 1.200000e1 | 1.400000e1 | 8.164966e-1 |
-| 4 | max_budget_residual_mg | 3 | 4.383457e-12 | 4.382272e-12 | 4.385825e-12 | 1.674765e-15 |
-| 5 | peak_osmotic_stress_index | 3 | 6.818215e-1 | 6.805084e-1 | 6.825564e-1 | 9.306876e-4 |
-| 5 | peak_molt_stress_index | 3 | 3.077923e-1 | 3.063329e-1 | 3.095413e-1 | 1.325725e-3 |
-| 5 | shrimp_survival_fraction | 3 | 6.901771e-1 | 6.260870e-1 | 7.333333e-1 | 4.621774e-2 |
-| 5 | final_adult_shrimp_count | 3 | 6.333333e0 | 5.000000e0 | 8.000000e0 | 1.247219e0 |
-| 5 | max_budget_residual_mg | 3 | 4.678110e-12 | 4.382272e-12 | 4.960476e-12 | 2.362430e-13 |
+| 3 | shrimp_survival_fraction | 3 | 8.066253e-1 | 7.913043e-1 | 8.214286e-1 | 1.230361e-2 |
+| 3 | final_adult_shrimp_count | 3 | 1.233333e1 | 1.200000e1 | 1.300000e1 | 4.714045e-1 |
+| 3 | max_budget_residual_mg | 3 | 4.457916e-12 | 4.269918e-12 | 4.607870e-12 | 1.405664e-13 |
+| 4 | peak_osmotic_stress_index | 3 | 2.105620e-1 | 2.101537e-1 | 2.113748e-1 | 5.747355e-4 |
+| 4 | peak_molt_stress_index | 3 | 1.065741e-1 | 1.063208e-1 | 1.067691e-1 | 1.876357e-4 |
+| 4 | shrimp_survival_fraction | 3 | 7.805383e-1 | 7.130435e-1 | 8.285714e-1 | 4.913074e-2 |
+| 4 | final_adult_shrimp_count | 3 | 1.266667e1 | 1.200000e1 | 1.300000e1 | 4.714045e-1 |
+| 4 | max_budget_residual_mg | 3 | 4.726219e-12 | 4.502176e-12 | 4.922063e-12 | 1.725738e-13 |
+| 5 | peak_osmotic_stress_index | 3 | 6.833056e-1 | 6.821001e-1 | 6.839441e-1 | 8.529164e-4 |
+| 5 | peak_molt_stress_index | 3 | 3.082196e-1 | 3.070453e-1 | 3.094545e-1 | 9.845225e-4 |
+| 5 | shrimp_survival_fraction | 3 | 5.666667e-1 | 5.444444e-1 | 6.111111e-1 | 3.142697e-2 |
+| 5 | final_adult_shrimp_count | 3 | 8.000000e0 | 7.000000e0 | 1.000000e1 | 1.414214e0 |
+| 5 | max_budget_residual_mg | 3 | 4.454511e-12 | 4.018119e-12 | 4.682477e-12 | 3.086786e-13 |
 | 6 | peak_osmotic_stress_index | 3 | 0.000000e0 | 0.000000e0 | 0.000000e0 | 0.000000e0 |
 | 6 | peak_molt_stress_index | 3 | 1.000000e-1 | 1.000000e-1 | 1.000000e-1 | 0.000000e0 |
-| 6 | shrimp_survival_fraction | 3 | 8.990683e-1 | 8.928571e-1 | 9.043478e-1 | 4.737085e-3 |
-| 6 | final_adult_shrimp_count | 3 | 1.366667e1 | 1.300000e1 | 1.500000e1 | 9.428090e-1 |
-| 6 | max_budget_residual_mg | 3 | 4.478270e-12 | 4.382272e-12 | 4.670264e-12 | 1.357607e-13 |
-| 7 | peak_osmotic_stress_index | 3 | 5.620089e-1 | 5.620089e-1 | 5.620089e-1 | 0.000000e0 |
-| 7 | peak_molt_stress_index | 3 | 2.319037e-1 | 2.318643e-1 | 2.319646e-1 | 4.370180e-5 |
-| 7 | shrimp_survival_fraction | 3 | 8.671958e-1 | 8.571429e-1 | 8.777778e-1 | 8.432475e-3 |
+| 6 | shrimp_survival_fraction | 3 | 8.066253e-1 | 7.913043e-1 | 8.214286e-1 | 1.230361e-2 |
+| 6 | final_adult_shrimp_count | 3 | 1.233333e1 | 1.200000e1 | 1.300000e1 | 4.714045e-1 |
+| 6 | max_budget_residual_mg | 3 | 5.436170e-12 | 5.382361e-12 | 5.463074e-12 | 3.804857e-14 |
+| 7 | peak_osmotic_stress_index | 3 | 5.623114e-1 | 5.623114e-1 | 5.623114e-1 | 0.000000e0 |
+| 7 | peak_molt_stress_index | 3 | 2.322754e-1 | 2.322490e-1 | 2.323219e-1 | 3.299329e-5 |
+| 7 | shrimp_survival_fraction | 3 | 7.904762e-1 | 7.714286e-1 | 8.000000e-1 | 1.346870e-2 |
 | 7 | final_adult_shrimp_count | 3 | 1.266667e1 | 1.100000e1 | 1.400000e1 | 1.247219e0 |
-| 7 | max_budget_residual_mg | 3 | 4.451550e-12 | 4.382272e-12 | 4.590106e-12 | 9.797377e-14 |
+| 7 | max_budget_residual_mg | 3 | 4.770110e-12 | 4.325429e-12 | 5.636824e-12 | 6.129292e-13 |
 | 8 | peak_osmotic_stress_index | 3 | 1.000000e0 | 1.000000e0 | 1.000000e0 | 0.000000e0 |
-| 8 | peak_molt_stress_index | 3 | 5.978205e-1 | 5.971161e-1 | 5.986284e-1 | 6.217046e-4 |
-| 8 | shrimp_survival_fraction | 3 | 6.269231e-1 | 4.500000e-1 | 7.384615e-1 | 1.265145e-1 |
-| 8 | final_adult_shrimp_count | 3 | 4.666667e0 | 3.000000e0 | 6.000000e0 | 1.247219e0 |
-| 8 | max_budget_residual_mg | 3 | 4.423277e-12 | 4.382272e-12 | 4.505285e-12 | 5.798875e-14 |
+| 8 | peak_molt_stress_index | 3 | 5.981908e-1 | 5.973285e-1 | 5.991104e-1 | 7.285928e-4 |
+| 8 | shrimp_survival_fraction | 3 | 5.583333e-1 | 4.750000e-1 | 6.153846e-1 | 6.024959e-2 |
+| 8 | final_adult_shrimp_count | 3 | 5.000000e0 | 3.000000e0 | 7.000000e0 | 1.632993e0 |
+| 8 | max_budget_residual_mg | 3 | 4.422981e-12 | 4.193090e-12 | 4.819700e-12 | 2.817020e-13 |
 
 ## osmotic_sensitivity
 
@@ -81,46 +81,46 @@ Scenario `medium_planted`, 45 days, 3 seeds per configuration.
 | Configuration | Metric | Seeds with value | Mean | Min | Max | Population SD |
 |---:|:---|---:|---:|---:|---:|---:|
 | 9 | peak_osmotic_stress_index | 3 | 1.000000e0 | 1.000000e0 | 1.000000e0 | 0.000000e0 |
-| 9 | peak_molt_stress_index | 3 | 4.396762e-1 | 4.396156e-1 | 4.397181e-1 | 4.390556e-5 |
-| 9 | shrimp_survival_fraction | 3 | 6.831909e-1 | 6.307692e-1 | 7.111111e-1 | 3.709397e-2 |
-| 9 | final_adult_shrimp_count | 3 | 6.333333e0 | 3.000000e0 | 8.000000e0 | 2.357023e0 |
-| 9 | max_budget_residual_mg | 3 | 4.561388e-12 | 4.382272e-12 | 4.919620e-12 | 2.533083e-13 |
-| 10 | peak_osmotic_stress_index | 3 | 8.707946e-1 | 8.704366e-1 | 8.715041e-1 | 5.017471e-4 |
-| 10 | peak_molt_stress_index | 3 | 2.599498e-1 | 2.598041e-1 | 2.602251e-1 | 1.947763e-4 |
-| 10 | shrimp_survival_fraction | 3 | 7.913539e-1 | 7.692308e-1 | 8.222222e-1 | 2.250011e-2 |
-| 10 | final_adult_shrimp_count | 3 | 1.100000e1 | 9.000000e0 | 1.300000e1 | 1.632993e0 |
-| 10 | max_budget_residual_mg | 3 | 4.439412e-12 | 4.382272e-12 | 4.553691e-12 | 8.080743e-14 |
+| 9 | peak_molt_stress_index | 3 | 4.404647e-1 | 4.402461e-1 | 4.406248e-1 | 1.600213e-4 |
+| 9 | shrimp_survival_fraction | 3 | 4.916667e-1 | 4.461538e-1 | 5.538462e-1 | 4.551733e-2 |
+| 9 | final_adult_shrimp_count | 3 | 5.333333e0 | 4.000000e0 | 8.000000e0 | 1.885618e0 |
+| 9 | max_budget_residual_mg | 3 | 4.653315e-12 | 4.322320e-12 | 5.134559e-12 | 3.481996e-13 |
+| 10 | peak_osmotic_stress_index | 3 | 8.715582e-1 | 8.712373e-1 | 8.721945e-1 | 4.499769e-4 |
+| 10 | peak_molt_stress_index | 3 | 2.600217e-1 | 2.598810e-1 | 2.602761e-1 | 1.802232e-4 |
+| 10 | shrimp_survival_fraction | 3 | 7.570048e-1 | 7.478261e-1 | 7.666667e-1 | 7.699216e-3 |
+| 10 | final_adult_shrimp_count | 3 | 1.133333e1 | 9.000000e0 | 1.300000e1 | 1.699673e0 |
+| 10 | max_budget_residual_mg | 3 | 4.541441e-12 | 4.186096e-12 | 5.107470e-12 | 4.045764e-13 |
 | 11 | peak_osmotic_stress_index | 3 | 1.000000e0 | 1.000000e0 | 1.000000e0 | 0.000000e0 |
-| 11 | peak_molt_stress_index | 3 | 5.945116e-1 | 5.930435e-1 | 5.953527e-1 | 1.041748e-3 |
-| 11 | shrimp_survival_fraction | 3 | 3.044872e-1 | 1.750000e-1 | 3.692308e-1 | 9.156126e-2 |
-| 11 | final_adult_shrimp_count | 3 | 3.666667e0 | 3.000000e0 | 5.000000e0 | 9.428090e-1 |
-| 11 | max_budget_residual_mg | 3 | 4.789798e-12 | 4.382272e-12 | 5.146994e-12 | 3.142182e-13 |
+| 11 | peak_molt_stress_index | 3 | 5.952257e-1 | 5.927953e-1 | 5.966798e-1 | 1.729577e-3 |
+| 11 | shrimp_survival_fraction | 3 | 3.070513e-1 | 2.750000e-1 | 3.384615e-1 | 2.591203e-2 |
+| 11 | final_adult_shrimp_count | 3 | 3.000000e0 | 1.000000e0 | 6.000000e0 | 2.160247e0 |
+| 11 | max_budget_residual_mg | 3 | 4.376795e-12 | 4.167777e-12 | 4.585665e-12 | 1.706021e-13 |
 | 12 | peak_osmotic_stress_index | 3 | 1.000000e0 | 1.000000e0 | 1.000000e0 | 0.000000e0 |
-| 12 | peak_molt_stress_index | 3 | 3.868520e-1 | 3.865630e-1 | 3.869977e-1 | 2.042975e-4 |
-| 12 | shrimp_survival_fraction | 3 | 7.871176e-1 | 7.391304e-1 | 8.222222e-1 | 3.512387e-2 |
-| 12 | final_adult_shrimp_count | 3 | 9.333333e0 | 8.000000e0 | 1.000000e1 | 9.428090e-1 |
-| 12 | max_budget_residual_mg | 3 | 4.648781e-12 | 4.382272e-12 | 5.098144e-12 | 3.195776e-13 |
+| 12 | peak_molt_stress_index | 3 | 3.875369e-1 | 3.873294e-1 | 3.876530e-1 | 1.470501e-4 |
+| 12 | shrimp_survival_fraction | 3 | 6.966184e-1 | 6.111111e-1 | 7.565217e-1 | 6.206304e-2 |
+| 12 | final_adult_shrimp_count | 3 | 1.000000e1 | 1.000000e1 | 1.000000e1 | 0.000000e0 |
+| 12 | max_budget_residual_mg | 3 | 4.374427e-12 | 3.653522e-12 | 4.812151e-12 | 5.136462e-13 |
 | 13 | peak_osmotic_stress_index | 3 | 1.000000e0 | 1.000000e0 | 1.000000e0 | 0.000000e0 |
-| 13 | peak_molt_stress_index | 3 | 4.933031e-1 | 4.919938e-1 | 4.951761e-1 | 1.358948e-3 |
-| 13 | shrimp_survival_fraction | 3 | 4.679487e-1 | 2.750000e-1 | 5.750000e-1 | 1.367084e-1 |
-| 13 | final_adult_shrimp_count | 3 | 3.666667e0 | 2.000000e0 | 6.000000e0 | 1.699673e0 |
-| 13 | max_budget_residual_mg | 3 | 4.470424e-12 | 4.382272e-12 | 4.646727e-12 | 1.246653e-13 |
+| 13 | peak_molt_stress_index | 3 | 4.936882e-1 | 4.926408e-1 | 4.954129e-1 | 1.228855e-3 |
+| 13 | shrimp_survival_fraction | 3 | 4.416667e-1 | 2.750000e-1 | 6.000000e-1 | 1.328115e-1 |
+| 13 | final_adult_shrimp_count | 3 | 3.000000e0 | 2.000000e0 | 5.000000e0 | 1.414214e0 |
+| 13 | max_budget_residual_mg | 3 | 4.602096e-12 | 3.974598e-12 | 4.946266e-12 | 4.444028e-13 |
 | 14 | peak_osmotic_stress_index | 3 | 1.000000e0 | 1.000000e0 | 1.000000e0 | 0.000000e0 |
-| 14 | peak_molt_stress_index | 3 | 3.066227e-1 | 3.065972e-1 | 3.066453e-1 | 1.973792e-5 |
-| 14 | shrimp_survival_fraction | 3 | 6.729345e-1 | 6.000000e-1 | 7.111111e-1 | 5.159134e-2 |
-| 14 | final_adult_shrimp_count | 3 | 6.666667e0 | 4.000000e0 | 8.000000e0 | 1.885618e0 |
-| 14 | max_budget_residual_mg | 3 | 4.382272e-12 | 4.382272e-12 | 4.382272e-12 | 0.000000e0 |
+| 14 | peak_molt_stress_index | 3 | 3.070897e-1 | 3.069483e-1 | 3.071822e-1 | 1.015845e-4 |
+| 14 | shrimp_survival_fraction | 3 | 4.916667e-1 | 4.461538e-1 | 5.538462e-1 | 4.551733e-2 |
+| 14 | final_adult_shrimp_count | 3 | 5.333333e0 | 4.000000e0 | 8.000000e0 | 1.885618e0 |
+| 14 | max_budget_residual_mg | 3 | 4.653315e-12 | 4.322320e-12 | 5.134559e-12 | 3.481996e-13 |
 | 15 | peak_osmotic_stress_index | 3 | 1.000000e0 | 1.000000e0 | 1.000000e0 | 0.000000e0 |
-| 15 | peak_molt_stress_index | 3 | 5.690459e-1 | 5.689935e-1 | 5.690836e-1 | 3.824378e-5 |
-| 15 | shrimp_survival_fraction | 3 | 6.358974e-1 | 5.692308e-1 | 7.076923e-1 | 5.664288e-2 |
-| 15 | final_adult_shrimp_count | 3 | 6.666667e0 | 6.000000e0 | 8.000000e0 | 9.428090e-1 |
-| 15 | max_budget_residual_mg | 3 | 4.382272e-12 | 4.382272e-12 | 4.382272e-12 | 0.000000e0 |
+| 15 | peak_molt_stress_index | 3 | 5.699163e-1 | 5.696211e-1 | 5.700821e-1 | 2.092545e-4 |
+| 15 | shrimp_survival_fraction | 3 | 5.777778e-1 | 5.333333e-1 | 6.461538e-1 | 4.906906e-2 |
+| 15 | final_adult_shrimp_count | 3 | 5.000000e0 | 3.000000e0 | 8.000000e0 | 2.160247e0 |
+| 15 | max_budget_residual_mg | 3 | 4.493147e-12 | 4.322320e-12 | 4.585665e-12 | 1.209317e-13 |
 
 ### Sensitivity of `peak_osmotic_stress_index`
 
 | Parameter | Change (%) | Normalized effect | Mean paired change | Baseline seed SD | Variant seed SD | Paired-change SD | Paired seeds |
 |:---|---:|---:|---:|---:|---:|---:|---:|
-| `osmotic_acclimation_tau_days` | -50.0000 | 2.584109e-1 | -1.292054e-1 | 0.000000e0 | 5.017471e-4 | 5.017471e-4 | 3 |
+| `osmotic_acclimation_tau_days` | -50.0000 | 2.568837e-1 | -1.284418e-1 | 0.000000e0 | 4.499769e-4 | 4.499769e-4 | 3 |
 | `osmotic_acclimation_tau_days` | +50.0000 | 0.000000e0 | 0.000000e0 | 0.000000e0 | 0.000000e0 | 0.000000e0 | 3 |
 | `osmotic_molt_risk_weight` | -50.0000 | -0.000000e0 | 0.000000e0 | 0.000000e0 | 0.000000e0 | 0.000000e0 | 3 |
 | `osmotic_molt_risk_weight` | +50.0000 | 0.000000e0 | 0.000000e0 | 0.000000e0 | 0.000000e0 | 0.000000e0 | 3 |
@@ -131,51 +131,47 @@ Scenario `medium_planted`, 45 days, 3 seeds per configuration.
 
 | Parameter | Change (%) | Normalized effect | Mean paired change | Baseline seed SD | Variant seed SD | Paired-change SD | Paired seeds |
 |:---|---:|---:|---:|---:|---:|---:|---:|
-| `osmotic_acclimation_tau_days` | -50.0000 | 8.175399e-1 | -1.797264e-1 | 4.390556e-5 | 1.947763e-4 | 1.695655e-4 | 3 |
-| `osmotic_acclimation_tau_days` | +50.0000 | 7.043155e-1 | 1.548354e-1 | 4.390556e-5 | 1.041748e-3 | 1.059234e-3 | 3 |
-| `osmotic_molt_risk_weight` | -50.0000 | 6.052340e-1 | -1.330535e-1 | 4.390556e-5 | 1.973792e-5 | 2.488051e-5 | 3 |
-| `osmotic_molt_risk_weight` | +50.0000 | 5.884770e-1 | 1.293697e-1 | 4.390556e-5 | 3.824378e-5 | 5.812002e-6 | 3 |
-| `osmotic_stress_response_scale` | -50.0000 | 2.402871e-1 | -5.282425e-2 | 4.390556e-5 | 2.042975e-4 | 2.360219e-4 | 3 |
-| `osmotic_stress_response_scale` | +50.0000 | 2.439381e-1 | 5.362688e-2 | 4.390556e-5 | 1.358948e-3 | 1.402852e-3 | 3 |
+| `osmotic_acclimation_tau_days` | -50.0000 | 8.193301e-1 | -1.804430e-1 | 1.600213e-4 | 1.802232e-4 | 3.385276e-4 | 3 |
+| `osmotic_acclimation_tau_days` | +50.0000 | 7.027169e-1 | 1.547610e-1 | 1.600213e-4 | 1.729577e-3 | 1.571519e-3 | 3 |
+| `osmotic_molt_risk_weight` | -50.0000 | 6.056101e-1 | -1.333749e-1 | 1.600213e-4 | 1.015845e-4 | 5.948120e-5 | 3 |
+| `osmotic_molt_risk_weight` | +50.0000 | 5.877959e-1 | 1.294517e-1 | 1.600213e-4 | 2.092545e-4 | 6.040993e-5 | 3 |
+| `osmotic_stress_response_scale` | -50.0000 | 2.403271e-1 | -5.292780e-2 | 1.600213e-4 | 1.470501e-4 | 5.219472e-5 | 3 |
+| `osmotic_stress_response_scale` | +50.0000 | 2.416699e-1 | 5.322353e-2 | 1.600213e-4 | 1.228855e-3 | 1.178214e-3 | 3 |
 
 ### Sensitivity of `shrimp_survival_fraction`
 
 | Parameter | Change (%) | Normalized effect | Mean paired change | Baseline seed SD | Variant seed SD | Paired-change SD | Paired seeds |
 |:---|---:|---:|---:|---:|---:|---:|---:|
-| `osmotic_acclimation_tau_days` | -50.0000 | -3.166407e-1 | 1.081630e-1 | 3.709397e-2 | 2.250011e-2 | 3.852492e-2 | 3 |
-| `osmotic_acclimation_tau_days` | +50.0000 | -1.108632e0 | -3.787037e-1 | 3.709397e-2 | 9.156126e-2 | 5.451143e-2 | 3 |
-| `osmotic_stress_response_scale` | -50.0000 | -3.042390e-1 | 1.039267e-1 | 3.709397e-2 | 3.512387e-2 | 1.092747e-2 | 3 |
-| `osmotic_stress_response_scale` | +50.0000 | -6.301084e-1 | -2.152422e-1 | 3.709397e-2 | 1.367084e-1 | 1.592457e-1 | 3 |
-| `osmotic_molt_risk_weight` | -50.0000 | 3.002502e-2 | -1.025641e-2 | 3.709397e-2 | 5.159134e-2 | 1.450475e-2 | 3 |
-| `osmotic_molt_risk_weight` | +50.0000 | -1.384487e-1 | -4.729345e-2 | 3.709397e-2 | 5.664288e-2 | 6.688303e-2 | 3 |
-
-Mean paired response changes direction over the tested values for osmotic_molt_risk_weight.
+| `osmotic_acclimation_tau_days` | -50.0000 | -1.079342e0 | 2.653382e-1 | 4.551733e-2 | 7.699216e-3 | 5.103222e-2 | 3 |
+| `osmotic_acclimation_tau_days` | +50.0000 | -7.509778e-1 | -1.846154e-1 | 4.551733e-2 | 2.591203e-2 | 6.663584e-2 | 3 |
+| `osmotic_stress_response_scale` | -50.0000 | -8.337018e-1 | 2.049517e-1 | 4.551733e-2 | 6.206304e-2 | 3.362307e-2 | 3 |
+| `osmotic_stress_response_scale` | +50.0000 | -2.033898e-1 | -5.000000e-2 | 4.551733e-2 | 1.328115e-1 | 1.692089e-1 | 3 |
+| `osmotic_molt_risk_weight` | -50.0000 | -0.000000e0 | 0.000000e0 | 4.551733e-2 | 4.551733e-2 | 0.000000e0 | 3 |
+| `osmotic_molt_risk_weight` | +50.0000 | 3.502825e-1 | 8.611111e-2 | 4.551733e-2 | 4.906906e-2 | 6.987735e-2 | 3 |
 
 ### Sensitivity of `final_adult_shrimp_count`
 
 | Parameter | Change (%) | Normalized effect | Mean paired change | Baseline seed SD | Variant seed SD | Paired-change SD | Paired seeds |
 |:---|---:|---:|---:|---:|---:|---:|---:|
-| `osmotic_acclimation_tau_days` | -50.0000 | -1.473684e0 | 4.666667e0 | 2.357023e0 | 1.632993e0 | 2.867442e0 | 3 |
-| `osmotic_acclimation_tau_days` | +50.0000 | -8.421053e-1 | -2.666667e0 | 2.357023e0 | 9.428090e-1 | 2.054805e0 | 3 |
-| `osmotic_stress_response_scale` | -50.0000 | -9.473684e-1 | 3.000000e0 | 2.357023e0 | 9.428090e-1 | 1.414214e0 | 3 |
-| `osmotic_stress_response_scale` | +50.0000 | -8.421053e-1 | -2.666667e0 | 2.357023e0 | 1.699673e0 | 1.699673e0 | 3 |
-| `osmotic_molt_risk_weight` | -50.0000 | -1.052632e-1 | 3.333333e-1 | 2.357023e0 | 1.885618e0 | 4.714045e-1 | 3 |
-| `osmotic_molt_risk_weight` | +50.0000 | 1.052632e-1 | 3.333333e-1 | 2.357023e0 | 9.428090e-1 | 2.054805e0 | 3 |
-
-Mean paired response changes direction over the tested values for osmotic_molt_risk_weight.
+| `osmotic_acclimation_tau_days` | -50.0000 | -2.250000e0 | 6.000000e0 | 1.885618e0 | 1.699673e0 | 2.160247e0 | 3 |
+| `osmotic_acclimation_tau_days` | +50.0000 | -8.750000e-1 | -2.333333e0 | 1.885618e0 | 2.160247e0 | 3.681787e0 | 3 |
+| `osmotic_stress_response_scale` | -50.0000 | -1.750000e0 | 4.666667e0 | 1.885618e0 | 0.000000e0 | 1.885618e0 | 3 |
+| `osmotic_stress_response_scale` | +50.0000 | -8.750000e-1 | -2.333333e0 | 1.885618e0 | 1.414214e0 | 2.867442e0 | 3 |
+| `osmotic_molt_risk_weight` | -50.0000 | -0.000000e0 | 0.000000e0 | 1.885618e0 | 1.885618e0 | 0.000000e0 | 3 |
+| `osmotic_molt_risk_weight` | +50.0000 | -1.250000e-1 | -3.333333e-1 | 1.885618e0 | 2.160247e0 | 4.714045e-1 | 3 |
 
 ### Sensitivity of `max_budget_residual_mg`
 
 | Parameter | Change (%) | Normalized effect | Mean paired change | Baseline seed SD | Variant seed SD | Paired-change SD | Paired seeds |
 |:---|---:|---:|---:|---:|---:|---:|---:|
-| `osmotic_acclimation_tau_days` | -50.0000 | 5.348218e-2 | -1.219765e-13 | 2.533083e-13 | 8.080743e-14 | 3.019339e-13 | 3 |
-| `osmotic_acclimation_tau_days` | +50.0000 | 1.001493e-1 | 2.284099e-13 | 2.533083e-13 | 3.142182e-13 | 1.869204e-13 | 3 |
-| `osmotic_molt_risk_weight` | -50.0000 | 7.853573e-2 | -1.791160e-13 | 2.533083e-13 | 0.000000e0 | 2.533083e-13 | 3 |
-| `osmotic_molt_risk_weight` | +50.0000 | -7.853573e-2 | -1.791160e-13 | 2.533083e-13 | 0.000000e0 | 2.533083e-13 | 3 |
-| `osmotic_stress_response_scale` | -50.0000 | -3.831862e-2 | 8.739306e-14 | 2.533083e-13 | 3.195776e-13 | 4.814550e-13 | 3 |
-| `osmotic_stress_response_scale` | +50.0000 | -3.988447e-2 | -9.096427e-14 | 2.533083e-13 | 1.246653e-13 | 3.335945e-13 | 3 |
+| `osmotic_stress_response_scale` | -50.0000 | 1.198664e-1 | -2.788880e-13 | 3.481996e-13 | 5.136462e-13 | 3.375335e-13 | 3 |
+| `osmotic_stress_response_scale` | +50.0000 | -2.201368e-2 | -5.121829e-14 | 3.481996e-13 | 4.444028e-13 | 7.901787e-13 | 3 |
+| `osmotic_acclimation_tau_days` | -50.0000 | 4.808335e-2 | -1.118735e-13 | 3.481996e-13 | 4.045764e-13 | 5.751559e-13 | 3 |
+| `osmotic_acclimation_tau_days` | +50.0000 | -1.188484e-1 | -2.765195e-13 | 3.481996e-13 | 1.706021e-13 | 1.929472e-13 | 3 |
+| `osmotic_molt_risk_weight` | -50.0000 | -0.000000e0 | 0.000000e0 | 3.481996e-13 | 3.481996e-13 | 0.000000e0 | 3 |
+| `osmotic_molt_risk_weight` | +50.0000 | -6.884046e-2 | -1.601682e-13 | 3.481996e-13 | 1.209317e-13 | 2.762852e-13 | 3 |
 
-Mean paired response changes direction over the tested values for osmotic_molt_risk_weight.
+Mean paired response changes direction over the tested values for osmotic_stress_response_scale, osmotic_acclimation_tau_days.
 
 ## equal_replacement_sudden
 
@@ -186,10 +182,10 @@ Mean paired response changes direction over the tested values for osmotic_molt_r
 | Configuration | Metric | Seeds with value | Mean | Min | Max | Population SD |
 |---:|:---|---:|---:|---:|---:|---:|
 | 16 | peak_osmotic_stress_index | 3 | 1.000000e0 | 1.000000e0 | 1.000000e0 | 0.000000e0 |
-| 16 | peak_molt_stress_index | 3 | 4.858041e-1 | 4.849313e-1 | 4.865395e-1 | 6.637098e-4 |
-| 16 | shrimp_survival_fraction | 3 | 8.027778e-1 | 7.750000e-1 | 8.444444e-1 | 3.000343e-2 |
-| 16 | final_adult_shrimp_count | 3 | 8.333333e0 | 7.000000e0 | 1.000000e1 | 1.247219e0 |
-| 16 | max_budget_residual_mg | 3 | 4.428162e-12 | 4.382272e-12 | 4.503953e-12 | 5.398846e-14 |
+| 16 | peak_molt_stress_index | 3 | 4.866429e-1 | 4.857846e-1 | 4.872367e-1 | 6.216098e-4 |
+| 16 | shrimp_survival_fraction | 3 | 7.333333e-1 | 6.777778e-1 | 7.666667e-1 | 3.954473e-2 |
+| 16 | final_adult_shrimp_count | 3 | 1.000000e1 | 8.000000e0 | 1.200000e1 | 1.632993e0 |
+| 16 | max_budget_residual_mg | 3 | 4.504545e-12 | 4.193090e-12 | 5.127454e-12 | 4.404633e-13 |
 
 ## equal_replacement_staged
 
@@ -199,8 +195,8 @@ Mean paired response changes direction over the tested values for osmotic_molt_r
 
 | Configuration | Metric | Seeds with value | Mean | Min | Max | Population SD |
 |---:|:---|---:|---:|---:|---:|---:|
-| 17 | peak_osmotic_stress_index | 3 | 4.231214e-1 | 4.223321e-1 | 4.235343e-1 | 5.583164e-4 |
-| 17 | peak_molt_stress_index | 3 | 2.156075e-1 | 2.153186e-1 | 2.161139e-1 | 3.592080e-4 |
-| 17 | shrimp_survival_fraction | 3 | 8.267311e-1 | 7.478261e-1 | 8.888889e-1 | 5.879359e-2 |
-| 17 | final_adult_shrimp_count | 3 | 1.066667e1 | 1.000000e1 | 1.100000e1 | 4.714045e-1 |
-| 17 | max_budget_residual_mg | 3 | 4.641176e-12 | 4.382272e-12 | 4.874323e-12 | 2.017029e-13 |
+| 17 | peak_osmotic_stress_index | 3 | 4.248688e-1 | 4.240472e-1 | 4.255120e-1 | 6.111196e-4 |
+| 17 | peak_molt_stress_index | 3 | 2.167605e-1 | 2.163146e-1 | 2.171913e-1 | 3.580460e-4 |
+| 17 | shrimp_survival_fraction | 3 | 7.276973e-1 | 7.217391e-1 | 7.391304e-1 | 8.086879e-3 |
+| 17 | final_adult_shrimp_count | 3 | 1.000000e1 | 1.000000e1 | 1.000000e1 | 0.000000e0 |
+| 17 | max_budget_residual_mg | 3 | 4.442853e-12 | 3.905765e-12 | 4.944933e-12 | 4.249605e-13 |

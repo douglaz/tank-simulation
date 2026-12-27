@@ -220,7 +220,7 @@ available periphyton and fine detritus. Other species multiply it by their
 relative adult mass to the power 0.72 (Glazier 2005, doi:10.1017/S1464793105006834:
 0.718 ± 0.056 across 29 decapods).
 
-Young shrimp eat by the body they have ([M27](REALISM_M27.md)). Each profile gives the days of both young stages. For Neocaridina
+Shrimp eat by the body they have ([M27](REALISM_M27.md)) and grow on after they mature ([M29](REALISM_M29.md)). Each profile gives the days of both young stages. For Neocaridina
 they are 36 and 24, together 60 (range 45–90); until M27 they were 18 and 12.
 
 | Constant in `types/growing.rs` | Value | Range | Status | Basis |
@@ -231,6 +231,12 @@ they are 36 and 24, together 60 (range 45–90); until M27 they were 18 and 12.
 | `DAYS_OF_HUNGER` in `systems/shrimp.rs` | 3 | | choice | Food on every other day counts like half of it every day |
 | `DEADLY_CONDITION` in `systems/shrimp.rs` | 0.5 | | choice | The condition from which it killed before. Hunger alone stops there, since it has its own chance to kill |
 | `FEMALES` in `systems/shrimp.rs` | 0.5 | | choice | An even sex ratio, as before |
+| Power of the mass by which found food is shared | 1 | 0.85–1.06 | choice within a literature range | Pawar, Dell and Savage (2012): ground searched on a surface and in the open |
+| `DEATH_POWER` | 0.43 | 0.29–0.43 | literature proxy | Lorenzen (1996): fish in ponds, cages and tanks; 0.29 in nature |
+| `OLD_DAYS` | 230 | | choice | With it half of the well kept that mature reach 10.5 months and one in six 15. Mitsugi and Suzuki (2018): 10 to 15 months in a river |
+| `BOUGHT_DAYS` | 90 | | choice | A shrimp from the shop is five months old |
+| `MATURE_SHRIMP_BIOMASS_G` in `types/budget.rs` | 0.05 g | | literature | Tropea et al. (2015): *N. davidi* matures at about 50 mg. *Caridina* have the same share, 5/12 of the adult |
+| `SUB_ADULT_SHRIMP_BIOMASS_G` | 0.024 g | | choice | A fifth of the adult, 0.58 of its length |
 
 New recruits begin at 0.0002 g wet body mass, with an observed mean of
 0.00015–0.00020 g across the two experiments. Subsequent stage transitions

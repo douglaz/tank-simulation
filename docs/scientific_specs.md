@@ -42,7 +42,7 @@ approximation's temperature and pH limitations.
 Adult condition contributes to spawning readiness. Both readiness and hatch
 use the smallest normalized factor from their applicable inputs. Existing
 eggs depend on direct incubation conditions and each successful hatch needs
-adult reserve N/C/P to fund the fixed clutch size. The comparison with a
+adult reserve N/C/P to fund the clutch. The comparison with a
 geometric mean and the observed effects on the cool and warm calibration
 arms are recorded in the [W5 evidence](traces/v0.7_phase_b/W5/changes.md).
 
