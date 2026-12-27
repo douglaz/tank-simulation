@@ -22,12 +22,14 @@ pub fn validate_invariants(state: &TankState) -> Result<(), SimError> {
 
 pub(crate) fn validate_stored_state(state: &TankState) -> Result<(), SimError> {
     validate_mutable_state(state)?;
-    validate_storage_ranges(state)
+    validate_storage_ranges(state)?;
+    validate_shells(state)
 }
 
 pub fn enforce_invariants(state: &mut TankState) -> Result<(), SimError> {
     validate_configuration(state)?;
-    enforce_mutable_invariants(state)
+    enforce_mutable_invariants(state)?;
+    validate_shells(state)
 }
 
 pub(crate) fn enforce_mutable_invariants(state: &mut TankState) -> Result<(), SimError> {
@@ -224,6 +226,25 @@ pub(crate) fn validate_mutable_state(state: &TankState) -> Result<(), SimError> 
     crate::bounds::validate_state_bounds(state)
 }
 
+/// Dozens of shells lie in a tank, and only midnight and a siphon change them, so this is not for every hour.
+pub(crate) fn validate_shells(state: &TankState) -> Result<(), SimError> {
+    let fields = [
+        "animal.adult.shells",
+        "animal.sub_adult.shells",
+        "animal.juvenile.shells",
+    ];
+    for (field, shells) in fields.into_iter().zip(state.animal.shells()) {
+        for shell in shells {
+            check_organic(field, shell.shed)?;
+            check_range(field, shell.body_g, 0.0..=MAX_ORGANIC_GRAMS)?;
+            // Those of nobody, and what is all gone, no tank holds. Siphons may leave as little as a number can be.
+            check_range(field, f64::from(shell.count), 1.0..=f64::from(u32::MAX))?;
+            check_range(field, shell.left, f64::from_bits(1)..=1.0)?;
+        }
+    }
+    Ok(())
+}
+
 // Check stored projections before load can rebuild them, and before boundary
 // enforcement can clamp an out-of-range index.
 fn validate_storage_ranges(state: &TankState) -> Result<(), SimError> {
@@ -284,14 +305,13 @@ fn validate_storage_ranges(state: &TankState) -> Result<(), SimError> {
     ] {
         check_range(field, value, -1.0..=1.0)?;
     }
-    for (stage, [condition, reserve, ages, shells], full_days) in [
+    for (stage, [condition, reserve, ages], full_days) in [
         (
             &animal.adult,
             [
                 "animal.adult.condition_index",
                 "animal.adult.reserve",
                 "animal.adult.ages",
-                "animal.adult.shells",
             ],
             0.0,
         ),
@@ -301,7 +321,6 @@ fn validate_storage_ranges(state: &TankState) -> Result<(), SimError> {
                 "animal.sub_adult.condition_index",
                 "animal.sub_adult.reserve",
                 "animal.sub_adult.ages",
-                "animal.sub_adult.shells",
             ],
             params.subadult_to_adult_days,
         ),
@@ -311,7 +330,6 @@ fn validate_storage_ranges(state: &TankState) -> Result<(), SimError> {
                 "animal.juvenile.condition_index",
                 "animal.juvenile.reserve",
                 "animal.juvenile.ages",
-                "animal.juvenile.shells",
             ],
             params.juvenile_to_subadult_days,
         ),
@@ -321,27 +339,6 @@ fn validate_storage_ranges(state: &TankState) -> Result<(), SimError> {
         if stage.count > 0 {
             let store_g = stage.reserve.shrimp_body_g(params);
             check_range(reserve, store_g, 0.0..=MAX_ORGANIC_GRAMS)?;
-        }
-        for shell in &stage.shells {
-            // Dozens of them lie in a tank each hour, so one glance passes those that are plainly sound: the bits of
-            // numbers from 0 up are in their order, below those of all others. A kilogram is within every bound.
-            let upto = |value: f64, most: f64| value.to_bits() <= most.to_bits();
-            let light = |mg: f64| upto(mg, 1.0e6);
-            if light(shell.shed.n_mg)
-                && light(shell.shed.c_mg)
-                && light(shell.shed.p_mg)
-                && upto(shell.body_g, MAX_ORGANIC_GRAMS)
-                && upto(shell.left, 1.0)
-                && shell.left != 0.0
-                && shell.count != 0
-            {
-                continue;
-            }
-            check_organic(shells, shell.shed)?;
-            check_range(shells, shell.body_g, 0.0..=MAX_ORGANIC_GRAMS)?;
-            // Those of nobody, and what is all gone, no tank holds.
-            check_range(shells, f64::from(shell.count), 1.0..=f64::from(u32::MAX))?;
-            check_range(shells, shell.left, f64::MIN_POSITIVE..=1.0)?;
         }
         // A file may name no brood of nobody.
         if stage.ages.iter().any(|group| group.count == 0) {

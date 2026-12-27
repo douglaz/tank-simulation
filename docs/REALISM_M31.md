@@ -158,7 +158,7 @@ None of the 67 ratings of the calibration changed. Ten of its observations and e
 
 | | Medium | Bee | Sulawesi | Nano | Warm |
 |---|---:|---:|---:|---:|---:|
-| Instructions for a year | +4.3% | +3.8% | +4.5% | +0.4% | +1.4% |
+| Instructions for a year | +3.4% | +3.1% | +2.4% | 0.0% | +1.0% |
 
 A frame on a graphics card, without a shell → with twelve, the most that are drawn:
 

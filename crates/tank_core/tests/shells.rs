@@ -113,6 +113,10 @@ fn a_siphon_takes_shells_along() -> Result<(), SimError> {
     state.animal.juvenile.count = 40;
     let mut engine = Engine::from_parts(state, vec![]);
     engine.step_hours(24 * 10)?;
+    // One that is all but gone may be halved too.
+    let mut state = engine.full_state().clone();
+    state.animal.adult.shells[0].left = 3e-308;
+    let mut engine = Engine::from_parts(state, vec![]);
     let before = engine.full_state().animal.shell_matter().c_mg;
     assert!(before > 0.0);
     engine.apply_action(PlayerAction::SiphonDetritus { fraction: 0.5 })?;
