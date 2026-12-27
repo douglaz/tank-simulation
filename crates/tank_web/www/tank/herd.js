@@ -254,7 +254,7 @@ export class Herd {
     const luck = from?.luck ?? r();
     const [least, most] = sizes(this.variety.sp, 'female');
     const size = from?.size ?? (mix(...UNSEEN, luck) * (least + most)) / 2;
-    const s = { size, luck, pos: new V3(), pale: 1, ph: r() * 50, seed: r(), young: from?.young ?? 0 };
+    const s = { size, luck, pos: new V3(), pale: 1, ph: r() * 50, seed: r(), young: from?.young ?? 0, share: from?.share ?? 1 };
     s.stage = from?.stage ?? 'male';
     const dir = heading(r() * TAU);
     const near = from && from.pos.y < this.ground.floor(from.pos.x, from.pos.z) + size ? from.pos : null;

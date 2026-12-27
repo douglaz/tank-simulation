@@ -732,6 +732,13 @@ const journeys = {
     assert.equal(grown[0][0], born[0][0], 'the same one has grown');
     assert.deepEqual(older, grown, 'nobody changes on the day it becomes a sub-adult');
     assert(crowd[1][1] > 2 * crowd[2][1], 'the largest brood is the longest');
+    const [lies, other] = await page.run(`const { herd } = T.tank, { VARIETIES } = await import('./tank/species.js');
+      const shrimp = { adults: 0, females: 0, berried: 0, sub_adults: 0, juveniles: 0 };
+      herd.sync({ ...T.view.scene, shrimp, young: [[], []], dead: [{ opacity: 1 }] }, true);
+      const { size } = herd.dead[0];
+      herd.dress(VARIETIES.find(({ sp }) => sp !== herd.variety.sp));
+      return [size, herd.dead[0].size];`);
+    assert(lies > 0 && other > 0, `a dead young one of another species is ${lies} long, then ${other}`);
   },
 
   // Shrimp walk on whatever holds them, the glass included, and swim now and then, without a jump or a hop.
