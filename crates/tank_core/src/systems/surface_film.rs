@@ -21,8 +21,8 @@ const ARRIVAL_M_PER_HOUR: f64 = 0.01;
 const TORN_PER_HOUR: f64 = 1.0 / 12.0;
 /// Hours that a cell needs to take hold. Water that would tear it off sooner sweeps it along. A choice, range 6 to 72.
 const HOURS_TO_HOLD: f64 = 24.0;
-/// Films on lakes break up above a wind of some 1.5 m/s and are gone in a fresh one of 5 m/s. The skin of water
-/// drifts at about 3% of the wind, so at 4.5 and 15 cm/s.
+/// A choice. Films on a lake turn patchy above a wind of 1.5 m/s, and a wind of 5 m/s ripples all of it. The skin of
+/// water drifts at about 3% of the wind, so at 4.5 and 15 cm/s.
 const RIPPLED_CM_PER_S: f64 = 15.0;
 /// Inner width of the outflow pipe, cm. Pipes of filters for tanks of 10 to 100 L have 0.9 to 1.6.
 const OUTFLOW_PIPE_CM: f64 = 1.2;

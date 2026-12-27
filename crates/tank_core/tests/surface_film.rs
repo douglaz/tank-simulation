@@ -180,3 +180,20 @@ fn a_save_keeps_its_film_and_a_damaged_one_is_refused() {
     old["state"]["microbe"] = 5.into();
     assert!(film(&old).is_err());
 }
+
+/// The oldest save that still loads has no film, and none leaps up in its first day, even where the water is calm.
+#[test]
+fn an_old_save_starts_without_a_film() {
+    let old = include_str!("fixtures/schema19.json");
+    let mut state = SaveFile::load_engine_json(old)
+        .unwrap()
+        .full_state()
+        .clone();
+    assert_eq!(state.microbe.surface_film_biomass_g, 0.0);
+    state.hardware.filter.flow_lph = 0.0;
+    let mut engine = Engine::from_parts(state, vec![]);
+    engine.enable_budget_tracking();
+    engine.step_hours(24).unwrap();
+    let film = film_g_per_m2(engine.full_state());
+    assert!(film > 0.0 && film < 0.02, "{film}");
+}

@@ -157,8 +157,9 @@ toggles what is queued instead. A save keeps the air intensity while air is
 off, but not the photoperiod of a light that is off.
 
 The **Care** tab has every action with its full range. Feeding, water, shrimp,
-light, air and clean glass show at once from there too; trimming, the filter and temperatures
-show with the readings. The selected source water
+light, air, filter flow and clean glass show at once from there too; trimming, cleaning the filter and temperatures
+show with the readings. **Filter flow** has a button each for gentle, normal and strong. A tap queues it for the next hour, the same one
+again takes it back, and another takes its place. The selected source water
 starts as the one picked at setup. A loaded save starts with `moderate`, or the
 first source in its catalog when it has no `moderate`.
 

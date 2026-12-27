@@ -132,7 +132,8 @@ the body grown since then. In an older save every species gets five twelfths of 
 `sub_adult_mass_g`, and what the bodies lose by that goes to the store of the same shrimp, so [nobody changes weight](REALISM_M29.md#saves).
 Adults are taken to be of all ages up to a year.
 Schema 28 adds `eggs` to each of `egg_cohorts`: how many each female of it laid. A clutch of an older save gets as many as the adults would lay now,
-and more than `base_clutch_size` are refused.
+and more than `base_clutch_size` are refused. It also adds `microbe.surface_film_biomass_g`, the [film on the water](REALISM_M30.md) in g, 0 in older saves.
+The snapshot shows it as `surface_film_g_per_m2`.
 A saved tank keeps its water and goes on in [the air of a room](REALISM_M28.md#saves).
 A save keeps the `instability_ph_swing` it was written with.
 JSON and in-memory save loaders check raw ranges before rebuilding habitats.

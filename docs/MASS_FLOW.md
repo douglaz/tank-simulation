@@ -12,7 +12,7 @@ flux balance. The [unit contract](UNITS.md) defines the names and conversions.
 | Substrate | Layer nutrient stores in mg N and mg P, plus finite exchangeable NH₄⁺ (`exchangeable_ammonia_mg_n_total`) in mg N |
 | Organic particles and reserves | `OrganicMass { n_mg, c_mg, p_mg }` in coarse feed, fine detritus, each shrimp-stage reserve and microfauna reserve, and the meal that shrimp and microfauna are digesting |
 | Producers | Plant guilds, suspended algae and attached periphyton use tissue composition per biomass gram |
-| Microbes | Decomposer, AOB, NOB and comammox biomass use guild composition per modeled biomass gram. Habitat subdivisions contribute through their aggregate biomass. |
+| Microbes | Decomposer, AOB, NOB and comammox biomass and the [film on the water](#4c-the-film-on-the-water) use guild composition per modeled biomass gram. Habitat subdivisions contribute through their aggregate biomass. |
 | Shrimp | Stage count × wet mass at the start of the stage × body composition. What each has grown since is part of the reserve |
 | Exported N₂ | Cumulative denitrification export in mg N, included once in the nitrogen ledger |
 
@@ -84,6 +84,14 @@ ion inventories persist and partial water changes exchange only dissolved
 ions. Carbonate re-equilibrates before nitrification. See [M18](REALISM_M18.md)
 for the capacity and sensitivity.
 
+## 4c. The film on the water
+
+After the nitrogen steps of the hour, a [film under a calm surface](REALISM_M30.md) is a stock of decomposers of its own,
+`surface_film_biomass_g`, outside the habitats. Some of the decomposers settle in it with their mass. It takes up the DOC
+that reaches the surface and proportional DON through the function of section 4, so growth, TAN with its alkalinity, DIC and oxygen are
+booked alike. Decay returns DOC, DON and phosphate. What moving water tears off goes to fine detritus with its N, C and P, and so does what shrimp
+eat of it through their feces.
+
 ## 5. Nitrifiers oxidize nitrogen and build biomass
 
 AOB oxidize TAN to nitrite, NOB oxidize nitrite to nitrate, and comammox
@@ -108,7 +116,7 @@ alkalinity, and records exported N₂.
 ## 6. Consumers partition ingested food
 
 Shrimp and microfauna ingest periphyton and fine detritus once a day, at
-midnight. Shrimp also eat the food you give [within the hour](REALISM_M27.md#who-eats).
+midnight, and shrimp also the film on the water. Shrimp also eat the food you give [within the hour](REALISM_M27.md#who-eats).
 Feces carry the unassimilated fraction of N/C/P back to
 fine detritus at once. The rest waits in a pool of its own, `digesting`, that is
 empty by the next midnight: each hour digests what is left over the hours left, 1/24 and then
@@ -193,7 +201,7 @@ days later. The hatchling inventory counts the occupied larval cohorts.
 | `CleanFilter { intensity }` | With an enabled filter and nonzero intensity, improve cleanliness, reduce microbial biomass and return the removed N/C/P to DOC, DON and phosphate. |
 | `ChangeFilterFlow { turnovers_per_hour }` | Move no mass. The flow of a running filter sets how fast the surface moves, how much oxygen crosses it and how well surfaces are reached. |
 | `CleanGlass { pane, fraction, part }` | Move the fraction of algae and decomposers on the front, back, left or right pane, or on all four, or on a part of them, to fine detritus with their N/C/P. Hardscape keeps its growth, and 0.01 g/m² of decomposers stay on the glass. |
-| `WaterChangePercent { percent, source_profile_id }` | Export the removed volume's proportion of dissolved pools and suspended algae; import dissolved material from the selected source profile. |
+| `WaterChangePercent { percent, source_profile_id }` | Export the removed volume's proportion of dissolved pools and suspended algae; import dissolved material from the selected source profile. The same proportion of the film on the water goes to fine detritus. |
 | `AddShrimp { count }` | Import adult body composition at the adult wet mass, of which what lies beyond the mass at maturity goes to the reserve. Any reserve displaced from an empty stage becomes fine detritus. |
 | `RemoveShrimp { count }` | Export adult bodies, the eggs that they carry, what they have grown since maturity and their share of the meal. |
 
