@@ -1,3 +1,5 @@
+use super::plant_growth::{bicarbonate_ph_taper, BICARBONATE_PH_COMPENSATION};
+use super::shared_carbon::{Background, Plan};
 use crate::types::{BudgetDelta, ElementBudget, TankState, WaterState};
 use tracing::debug;
 
@@ -10,13 +12,14 @@ use tracing::debug;
 // developer-facing provenance lives in the doc comments below and in
 // `docs/PROVENANCE_STATUS.md` until a code-constant metadata registry exists.
 
-/// Atmospheric CO2 concentration in ppm.
+/// CO2 in the air of a lived-in room, ppm.
 ///
-/// Source: rounded NOAA background-atmosphere anchor from the late-2010s /
-/// ~2020 global mean envelope.
-/// Confidence: expert. Held fixed for the current model scope rather than
-/// updated as a live climate input.
-const ATMOSPHERIC_CO2_PPM: f64 = 410.0;
+/// People breathe out more than leaks let go, so a home holds more than the 420 ppm outside. The value is
+/// the middle of 564 ppm, the median of new homes in California (Offermann 2009), and 783 ppm, the median
+/// of bedrooms in the second French survey of homes. See `docs/REALISM_M28.md`.
+///
+/// Confidence: literature for the range, expert for one value that holds day and night.
+const ROOM_CO2_PPM: f64 = 675.0;
 
 /// Henry's law constant for CO2 at 25°C in mol/(L·atm).
 ///
@@ -47,15 +50,15 @@ const KH_REFERENCE_T_K: f64 = 298.15;
 const KLA_CO2_TO_O2_RATIO: f64 = 0.91;
 
 /// Equilibrium dissolved CO2 concentration (mg C/L) at a given temperature,
-/// computed from Henry's law with atmospheric CO2 at ~410 ppm.
+/// computed from Henry's law with the CO2 of a room.
 ///
-/// At 25°C this returns ≈ 0.167 mg C/L (≈ 0.61 mg CO2/L).
+/// At 25°C this returns ≈ 0.275 mg C/L (≈ 1.0 mg CO2/L).
 pub fn co2_sat_mg_c_per_l(temperature_c: f64) -> f64 {
     let t_k = temperature_c + 273.15;
     // Temperature-corrected Henry's law constant (van 't Hoff).
     let kh =
         KH_CO2_25C_MOL_PER_L_ATM * (KH_TEMP_FACTOR_K * (1.0 / t_k - 1.0 / KH_REFERENCE_T_K)).exp();
-    let pco2_atm = ATMOSPHERIC_CO2_PPM * 1e-6;
+    let pco2_atm = ROOM_CO2_PPM * 1e-6;
     let co2_mol_per_l = kh * pco2_atm;
     // Convert mol CO2/L → mg C/L (molar mass of C = 12 g/mol = 12 000 mg/mol).
     co2_mol_per_l * 12_000.0
@@ -622,15 +625,11 @@ pub fn compute_nh3_mg_n_per_l(tan_mg_n_per_l: f64, ph: f64, temp_c: f64) -> f64 
 // ---------------------------------------------------------------------------
 
 pub fn step_hourly_chemistry(state: &mut TankState, light_on: bool) {
-    step_hourly_chemistry_with_exposure(state, u8::from(light_on).into());
-}
-
-pub(crate) fn step_hourly_chemistry_with_exposure(state: &mut TankState, light_fraction: f64) {
-    apply_hourly_chemistry(state, light_fraction);
+    apply_hourly_chemistry(state, u8::from(light_on).into(), None);
 }
 
 pub fn step_hourly_chemistry_with_budget(state: &mut TankState, light_on: bool) -> BudgetDelta {
-    hourly_chemistry_budget(state, u8::from(light_on).into()).0
+    hourly_chemistry_budget(state, u8::from(light_on).into(), None).0
 }
 
 pub(crate) struct CarbonateBoundaryResidual {
@@ -643,8 +642,9 @@ pub(crate) struct CarbonateBoundaryResidual {
 pub(crate) fn hourly_chemistry_budget(
     state: &mut TankState,
     light_fraction: f64,
+    plan: Option<Plan>,
 ) -> (BudgetDelta, Option<CarbonateBoundaryResidual>) {
-    let Some((carbon, eq)) = apply_hourly_chemistry(state, light_fraction) else {
+    let Some((carbon, eq)) = apply_hourly_chemistry(state, light_fraction, plan) else {
         return (BudgetDelta::default(), None);
     };
     let residual = (eq.ph == CARBONATE_PH_MIN || eq.ph == CARBONATE_PH_MAX).then(|| {
@@ -667,9 +667,37 @@ pub(crate) fn hourly_chemistry_budget(
     )
 }
 
-fn apply_hourly_chemistry(
+/// Carbon that the tank breathes out in an hour and that growth takes only to repay it, mg C.
+fn hourly_metabolism_mg_c(state: &TankState, light_fraction: f64) -> [f64; 2] {
+    let params = &state.process_params;
+    let respired = params.respiration_dic_rate_mg_c_per_g_per_hour * respiring_biomass_g(state);
+    let fixed = if light_fraction > 0.0 {
+        params.photosynthesis_dic_rate_mg_c_per_g_per_hour
+            * photosynthetic_biomass_g(state)
+            * state.hardware.light.intensity_index
+            * light_fraction
+    } else {
+        0.0
+    };
+    [respired, fixed]
+}
+
+/// What the water's own chemistry does to carbon in `hours` of the hour.
+pub(crate) fn background(state: &TankState, light_fraction: f64, hours: f64) -> Background {
+    let [respired, fixed] = hourly_metabolism_mg_c(state, light_fraction);
+    Background {
+        respired_mg_c: hours * respired,
+        fixed_mg_c: hours * fixed,
+        k_la: hours * compute_co2_kla(state),
+        saturation_mg_c_per_l: co2_sat_mg_c_per_l(state.water.temperature_c),
+    }
+}
+
+/// With a `plan` the exchange with the air and the fixed photosynthesis have been worked out together with growth.
+pub(crate) fn apply_hourly_chemistry(
     state: &mut TankState,
     light_fraction: f64,
+    plan: Option<Plan>,
 ) -> Option<(ElementBudget, CarbonateEquilibrium)> {
     let volume_l = state.water_volume_l();
     if volume_l <= f64::EPSILON {
@@ -677,28 +705,16 @@ fn apply_hourly_chemistry(
     }
 
     // The hourly DIC fluxes are explicit sources and sinks in the carbon budget.
-    let respiration_dic_mg = state
-        .process_params
-        .respiration_dic_rate_mg_c_per_g_per_hour
-        * respiring_biomass_g(state);
-    let photosynthesis_dic_mg = if light_fraction > 0.0 {
-        state
-            .process_params
-            .photosynthesis_dic_rate_mg_c_per_g_per_hour
-            * photosynthetic_biomass_g(state)
-            * state.hardware.light.intensity_index
-            * light_fraction
-    } else {
-        0.0
-    };
+    let [respiration_dic_mg, fixed_mg] = hourly_metabolism_mg_c(state, light_fraction);
+    let photosynthesis_dic_mg = plan.map_or(fixed_mg, |plan| plan.fixed_mg_c);
 
-    // A capped Euler flux moves molecular CO2 toward atmospheric equilibrium
+    // Without growth, a capped Euler flux moves molecular CO2 toward its equilibrium with the air
     // before the carbonate solver redistributes DIC.
-    let co2_current_mg_c_per_l = tracked_molecular_co2_mg_c(state) / volume_l;
-    let co2_eq_mg_c_per_l = co2_sat_mg_c_per_l(state.water.temperature_c);
-    let k_la_co2 = compute_co2_kla(state);
-    let co2_exchange_dic_mg =
-        k_la_co2.min(1.0) * (co2_eq_mg_c_per_l - co2_current_mg_c_per_l) * volume_l;
+    let co2_exchange_dic_mg = plan.map(|plan| plan.from_air_mg_c).unwrap_or_else(|| {
+        let co2_current_mg_c_per_l = tracked_molecular_co2_mg_c(state) / volume_l;
+        let co2_eq_mg_c_per_l = co2_sat_mg_c_per_l(state.water.temperature_c);
+        compute_co2_kla(state).min(1.0) * (co2_eq_mg_c_per_l - co2_current_mg_c_per_l) * volume_l
+    });
 
     let dic_before_mg = state.water.dissolved_inorganic_carbon_mg_c_total.max(0.0);
     let carbon_in_mg = respiration_dic_mg.max(0.0) + co2_exchange_dic_mg.max(0.0);
@@ -735,130 +751,101 @@ pub(crate) fn photosynthetic_biomass_g(state: &TankState) -> f64 {
     plant_biomass_g + state.algae.periphyton_biomass_g + state.algae.suspended_biomass_g
 }
 
-/// Whole-tank molecular CO₂(aq) and bicarbonate (HCO₃⁻) carbon pools derived
-/// from the tracked DIC inventory, expressed in mg C, together with the
-/// solved equilibrium pH.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub(crate) struct ProducerCarbonBudget {
-    pub co2_aq_mg_c: f64,
-    pub hco3_mg_c: f64,
-    pub equilibrium_ph: f64,
-    /// Carbon that producers may still take before pH stands at the end of the bicarbonate taper.
-    headroom_mg_c: f64,
+/// Molecular CO₂ in the tracked DIC pool, expressed as whole-tank mg C.
+///
+/// At the pH ceiling the displayed species are projected from alkalinity. This is the CO₂ fraction of the
+/// carbon that the water holds, so that no more than that can leave it.
+pub fn tracked_molecular_co2_mg_c(state: &TankState) -> f64 {
+    let volume_l = state.water_volume_l();
+    if volume_l <= f64::EPSILON {
+        return 0.0;
+    }
+    let dic_mg_c_per_l = state.water.dissolved_inorganic_carbon_mg_c_total / volume_l;
+    Buffer::of(state).carbon(dic_mg_c_per_l)[0] * volume_l
+}
+
+/// [H⁺] at [`CARBONATE_PH_MIN`], mol/L.
+const LARGEST_H: f64 = 3.162_277_660_168_379_5e-6;
+
+/// The carbonate system of a water at its alkalinity and temperature, for many amounts of DIC in a row.
+pub(crate) struct Buffer {
+    ka1: f64,
+    ka1_ka2: f64,
+    /// As the carbon that bicarbonate of that alkalinity holds, mg C/L.
+    pub(crate) alkalinity: f64,
+}
+
+impl Buffer {
+    pub(crate) fn of(state: &TankState) -> Self {
+        let ka1 = 10.0_f64.powf(-pka1(state.water.temperature_c));
+        Self {
+            ka1,
+            ka1_ka2: ka1 * 10.0_f64.powf(-PKA2),
+            alkalinity: 12.0 * state.water.alkalinity_meq_total / state.water_volume_l(),
+        }
+    }
+
+    /// Moles of DIC that an equivalent of alkalinity holds where producers can take no more, from the
+    /// quadratic of the solver.
+    pub(crate) fn end_per_alkalinity(&self) -> f64 {
+        let h = 10.0_f64.powf(-BICARBONATE_PH_COMPENSATION);
+        let bicarbonate = self.ka1 * h;
+        (h * h + bicarbonate + self.ka1_ka2) / (bicarbonate + 2.0 * self.ka1_ka2)
+    }
+
+    /// Free CO₂, and bicarbonate as far as producers can still use it at that pH, mg C/L.
+    pub(crate) fn carbon(&self, dic: f64) -> [f64; 2] {
+        // [`solve_carbonate_equilibrium`] in one line, with its limits.
+        let acid_only = self.alkalinity <= 12_000.0 * NEGLIGIBLE_ALK_EQ_PER_L;
+        let b = self.ka1 * (self.alkalinity - dic);
+        let c = self.ka1_ka2 * (self.alkalinity - 2.0 * dic);
+        let root = (b * b - 4.0 * self.alkalinity * c).max(0.0).sqrt();
+        let h = if acid_only {
+            let carbon = dic.max(0.0) / 12_000.0;
+            0.5 * ((self.ka1 * (self.ka1 + 4.0 * carbon)).sqrt() - self.ka1)
+        } else if b > 0.0 {
+            -2.0 * c / (root + b)
+        } else {
+            (root - b) / (2.0 * self.alkalinity)
+        };
+        let h = h.clamp(1e-9, LARGEST_H);
+        let bicarbonate = self.ka1 * h;
+        let per_carbon = dic / (h * h + bicarbonate + self.ka1_ka2);
+        let taper = if h > 1e-8 {
+            1.0
+        } else {
+            bicarbonate_ph_taper(-h.log10())
+        };
+        [per_carbon * h * h, taper * per_carbon * bicarbonate]
+    }
+
+    pub(crate) fn headroom(&self, left_mg_c: f64) -> Headroom {
+        Headroom {
+            left_mg_c,
+            end_mg_c_per_meq: 12.0 * self.end_per_alkalinity(),
+        }
+    }
+}
+
+/// What producers may still take before pH stands at the end of the bicarbonate taper, by the plan of the step.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub(crate) struct Headroom {
+    left_mg_c: f64,
     /// Carbon that a milliequivalent of alkalinity holds at that pH.
     end_mg_c_per_meq: f64,
-    /// Carbon wanted by the producers that have not had their turn in this hour.
-    wanted_mg_c: f64,
 }
 
-impl Default for ProducerCarbonBudget {
-    fn default() -> Self {
-        Self {
-            co2_aq_mg_c: 0.0,
-            hco3_mg_c: 0.0,
-            equilibrium_ph: 7.0,
-            headroom_mg_c: 0.0,
-            end_mg_c_per_meq: 0.0,
-            wanted_mg_c: 0.0,
-        }
+impl Headroom {
+    /// Share of a growth that stays short of the end, if the whole of it takes `demand_mg_c` and adds
+    /// `charge_meq` of alkalinity with its nitrogen. What producers take has been shared with this in
+    /// mind, so it only cuts off what the plan of the step got wrong.
+    pub(super) fn claim(&self, demand_mg_c: f64, charge_meq: f64) -> f64 {
+        let way = demand_mg_c + self.end_mg_c_per_meq * charge_meq;
+        (self.left_mg_c.max(0.0) / way.max(f64::MIN_POSITIVE)).min(1.0)
     }
 }
 
-impl ProducerCarbonBudget {
-    /// Carbon available to a producer with the given effective bicarbonate
-    /// utilization efficiency (0 = strict CO₂(aq) user, 1 = full HCO₃⁻ access).
-    pub(crate) fn accessible_mg_c(self, effective_bicarbonate_efficiency: f64) -> f64 {
-        let eff = effective_bicarbonate_efficiency.clamp(0.0, 1.0);
-        (self.co2_aq_mg_c.max(0.0) + eff * self.hco3_mg_c.max(0.0)).max(0.0)
-    }
-
-    /// Carbon that a growth would take, if it had the hour for itself.
-    pub(super) fn attainable_mg_c(self, bicarbonate_efficiency: f64, demand_mg_c: f64) -> f64 {
-        demand_mg_c.min(self.accessible_mg_c(bicarbonate_efficiency))
-    }
-
-    /// Name what all producers of the hour would take, before the first of them draws.
-    pub(crate) fn expect(&mut self, wanted_mg_c: f64) {
-        self.wanted_mg_c = wanted_mg_c;
-    }
-
-    /// A producer that waited wants another amount, now that others have drawn.
-    pub(super) fn replace_expected(&mut self, before_mg_c: f64, now_mg_c: f64) {
-        self.wanted_mg_c = (self.wanted_mg_c - before_mg_c).max(0.0) + now_mg_c;
-    }
-
-    /// Share of a growth that the carbon allows, if the whole of it takes `demand_mg_c` and adds
-    /// `charge_meq` of alkalinity with its nitrogen. It ends with what the producer can reach, or where
-    /// the producers of the hour together bring pH to the end of the taper: what is left until there
-    /// is shared by what each wants. The end is met in one step, since carbon and alkalinity both
-    /// change in proportion to growth, and since a milliequivalent holds a fixed amount of carbon at a
-    /// given pH.
-    pub(super) fn claim(
-        &mut self,
-        bicarbonate_efficiency: f64,
-        demand_mg_c: f64,
-        charge_meq: f64,
-    ) -> f64 {
-        let attainable = self.attainable_mg_c(bicarbonate_efficiency, demand_mg_c);
-        if attainable <= 0.0 {
-            return 0.0;
-        }
-        let of_the_rest = attainable / self.wanted_mg_c.max(attainable);
-        self.wanted_mg_c -= attainable;
-        // How far a mg of this carbon, with its nitrogen, goes towards the end.
-        let approach = 1.0 + self.end_mg_c_per_meq * charge_meq / demand_mg_c;
-        let fair = if approach > 0.0 {
-            self.headroom_mg_c.max(0.0) * of_the_rest / approach
-        } else {
-            f64::INFINITY
-        };
-        attainable.min(fair) / demand_mg_c
-    }
-}
-
-/// Molecular CO₂(aq) and bicarbonate (HCO₃⁻) in the tracked DIC pool,
-/// expressed as whole-tank mg C, along with the resolved equilibrium pH.
-pub(crate) fn tracked_carbon_pools_mg_c(state: &TankState) -> ProducerCarbonBudget {
-    let dic = state.water.dissolved_inorganic_carbon_mg_c_total;
-    let volume_l = state.water_volume_l();
-    if volume_l <= f64::EPSILON || dic <= 0.0 {
-        return ProducerCarbonBudget::default();
-    }
-    let temperature_c = state.water.temperature_c;
-    let eq = solve_carbonate_equilibrium(
-        dic,
-        state.water.alkalinity_meq_total,
-        temperature_c,
-        volume_l,
-    );
-    // At the pH ceiling the display species are projected from alkalinity.
-    // Use only the CO₂ and HCO₃⁻ fractions of the carbon actually tracked in
-    // the water so producer draws can never exceed tracked DIC.
-    let ka1 = 10.0_f64.powf(-pka1(temperature_c));
-    let ka2 = 10.0_f64.powf(-PKA2);
-    let (co2_mmol_per_l, hco3_mmol_per_l, _) =
-        carbonate_species_for_ph(dic / (12_000.0 * volume_l), eq.ph, ka1, ka2);
-    // DIC / alkalinity at the end of the taper, from the quadratic of the solver.
-    let h = 10.0_f64.powf(-super::plant_growth::BICARBONATE_PH_COMPENSATION);
-    let end_mg_c_per_meq = 12.0 * (h * h + ka1 * h + ka1 * ka2) / (ka1 * h + 2.0 * ka1 * ka2);
-    ProducerCarbonBudget {
-        co2_aq_mg_c: (co2_mmol_per_l * 12.0 * volume_l).max(0.0),
-        hco3_mg_c: (hco3_mmol_per_l * 12.0 * volume_l).max(0.0),
-        equilibrium_ph: eq.ph,
-        headroom_mg_c: dic - end_mg_c_per_meq * state.water.alkalinity_meq_total,
-        end_mg_c_per_meq,
-        wanted_mg_c: 0.0,
-    }
-}
-
-/// Molecular CO₂ in the tracked DIC pool, expressed as whole-tank mg C.
-pub fn tracked_molecular_co2_mg_c(state: &TankState) -> f64 {
-    tracked_carbon_pools_mg_c(state).co2_aq_mg_c
-}
-
-/// Debits inorganic carbon assimilated by plants or algae from free CO₂(aq)
-/// first, then from bicarbonate (HCO₃⁻) when the producer's bicarbonate access
-/// covers the remainder.
+/// Take the carbon of a growth from the water, with the nitrogen that changes its alkalinity.
 ///
 /// Both CO₂ fixation (`CO₂ + H₂O → CH₂O + O₂`) and electroneutral HCO₃⁻
 /// fixation (`HCO₃⁻ + H₂O → CH₂O + O₂ + OH⁻`, Brewer & Goldman 1976) reduce
@@ -866,16 +853,12 @@ pub fn tracked_molecular_co2_mg_c(state: &TankState) -> f64 {
 /// with the carbon changes alkalinity, by `charge_meq`.
 pub(super) fn consume_producer_carbon(
     state: &mut TankState,
-    budget: &mut ProducerCarbonBudget,
+    headroom: &mut Headroom,
     used_mg: f64,
     charge_meq: f64,
 ) {
     let used_mg = used_mg.max(0.0);
-    let co2_used = used_mg.min(budget.co2_aq_mg_c.max(0.0));
-    let hco3_used = (used_mg - co2_used).min(budget.hco3_mg_c.max(0.0));
-    budget.co2_aq_mg_c = (budget.co2_aq_mg_c - co2_used).max(0.0);
-    budget.hco3_mg_c = (budget.hco3_mg_c - hco3_used).max(0.0);
-    budget.headroom_mg_c -= used_mg + budget.end_mg_c_per_meq * charge_meq;
+    headroom.left_mg_c -= used_mg + headroom.end_mg_c_per_meq * charge_meq;
     state.water.alkalinity_meq_total = (state.water.alkalinity_meq_total + charge_meq).max(0.0);
     state.water.dissolved_inorganic_carbon_mg_c_total =
         (state.water.dissolved_inorganic_carbon_mg_c_total - used_mg).max(0.0);
@@ -936,105 +919,5 @@ mod properties {
                 }
             }
         }
-    }
-}
-
-#[cfg(test)]
-mod shared_limit_tests {
-    use super::*;
-    use crate::systems::{
-        algae_growth::{step_hourly_algae, Pace},
-        plant_growth::{step_hourly_plants, Canopy, BICARBONATE_PH_COMPENSATION},
-    };
-    use crate::SimSeed;
-
-    /// An hour with the light of a day on a tank full of plants and algae: carbon taken by each, and pH after.
-    fn hour(alkalinity: f64, nitrate: f64, plants_first: bool) -> ([f64; 2], f64) {
-        let mut state = TankState::new(SimSeed(42));
-        let volume_l = state.water_volume_l();
-        let water = &mut state.water;
-        water.dissolved_inorganic_carbon_mg_c_total = 20.0 * volume_l;
-        water.alkalinity_meq_total = alkalinity * volume_l;
-        water.ammonia_total_mg_n_total = 40.0 - nitrate;
-        water.nitrate_mg_n_total = nitrate;
-        water.phosphate_mg_p_total = 20.0;
-        state
-            .plant_guilds
-            .iter_mut()
-            .for_each(|plant| plant.biomass_g = 10.0);
-        state.algae.set_periphyton_total(2.0);
-        state.algae.suspended_biomass_g = 1.0;
-
-        let canopy = Canopy::of(&state, 1.0);
-        let pace = Pace::of(&state, 1.0);
-        let mut carbon = tracked_carbon_pools_mg_c(&state);
-        carbon.expect(
-            canopy.carbon_wanted_mg_c(&state, &carbon) + pace.carbon_wanted_mg_c(&state, &carbon),
-        );
-        let start = state.water.dissolved_inorganic_carbon_mg_c_total;
-        let plants = |state: &mut TankState, carbon: &mut ProducerCarbonBudget| {
-            step_hourly_plants(state, &canopy, false, carbon, |_, _| {});
-            state.water.dissolved_inorganic_carbon_mg_c_total
-        };
-        let between = if plants_first {
-            let between = plants(&mut state, &mut carbon);
-            carbon.expect(pace.carbon_wanted_mg_c(&state, &carbon));
-            step_hourly_algae(&mut state, pace, false, &mut carbon);
-            between
-        } else {
-            step_hourly_algae(&mut state, pace, false, &mut carbon);
-            let between = state.water.dissolved_inorganic_carbon_mg_c_total;
-            carbon.expect(canopy.carbon_wanted_mg_c(&state, &carbon));
-            plants(&mut state, &mut carbon);
-            between
-        };
-        let end = state.water.dissolved_inorganic_carbon_mg_c_total;
-        let (first, second) = (start - between, between - end);
-        let taken = if plants_first {
-            [first, second]
-        } else {
-            [second, first]
-        };
-        (taken, state.water.ph)
-    }
-
-    #[test]
-    fn producers_together_stop_at_the_end_of_the_taper_whichever_runs_first() {
-        for (alkalinity, nitrate) in [(1.6, 40.0), (1.68, 40.0), (1.68, 0.0)] {
-            let [(a, ph_a), (b, ph_b)] = [true, false].map(|f| hour(alkalinity, nitrate, f));
-            for ph in [ph_a, ph_b] {
-                let short = BICARBONATE_PH_COMPENSATION - ph;
-                assert!(
-                    (-1e-9..1e-3).contains(&short),
-                    "{alkalinity}, {nitrate}: pH {ph}"
-                );
-            }
-            for (a, b) in a.into_iter().zip(b) {
-                assert!(a > 1.0 && (a / b - 1.0).abs() < 1e-3, "{a} or {b} mg C");
-            }
-        }
-    }
-
-    #[test]
-    fn attached_algae_take_all_that_drifting_ones_leave_until_the_end() {
-        let mut state = TankState::new(SimSeed(42));
-        // A stone smaller than the 10 cm² that spores settle on shares them with the panes.
-        state.geometry.hardscape_area_cm2 = 1.0;
-        state.refresh_habitat_registry();
-        let volume_l = state.water_volume_l();
-        state.water.dissolved_inorganic_carbon_mg_c_total = 20.0 * volume_l;
-        state.water.alkalinity_meq_total = 1.70 * volume_l;
-        state.water.nitrate_mg_n_total = 2000.0;
-        state.water.phosphate_mg_p_total = 400.0;
-        let stone = crate::types::HabitatKind::Hardscape;
-        state.algae.periphyton_by_habitat.insert(stone, 0.0);
-        state.algae.set_periphyton_total(0.1);
-        state.algae.suspended_biomass_g = 0.02;
-        let pace = Pace::of(&state, 1.0);
-        let mut carbon = tracked_carbon_pools_mg_c(&state);
-        carbon.expect(pace.carbon_wanted_mg_c(&state, &carbon));
-        step_hourly_algae(&mut state, pace, false, &mut carbon);
-        assert!(carbon.headroom_mg_c.abs() < 1e-9, "{carbon:?}");
-        assert!(carbon.wanted_mg_c.abs() < 1e-9, "{carbon:?}");
     }
 }

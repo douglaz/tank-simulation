@@ -79,15 +79,15 @@ Each figure is the mean of 16 seeds, before and after this term and the order, w
 bound. But plants take 15200 mg C a year in Medium Planted and algae 5200, against 18700 and 3100 with the bound.
 Within an hour the carbon that they can reach runs down and slows both, plants first, and the model sees that only at
 the next hour. Following it would take many times the work or an implicit solution. A solution of that kind was tried. It came close to the
-reference, but stems then fell below the mass they start with, which [M16](REALISM_M16.md) rules out, so plant growth would need a new
-balance first (tanksim-81gp).
+reference, but stems then fell below the mass they start with, which [M16](REALISM_M16.md) rules out. [M28](REALISM_M28.md) found two
+wrong terms behind that and follows the hour.
 
 ## Order
 
-Plants still run first in an hour. Each producer now first says what it would take if it were alone, and the
+This section holds until [M28](REALISM_M28.md#the-hour), where all share the hour as it goes. Plants still ran first in M26. Each producer now first says what it would take if it were alone, and the
 carbon up to the end is shared in that proportion. So it matters little who runs first. When the end is reached and nitrogen and phosphorus last, plants and algae take
 the same amounts in either order, to within a thousandth. **Drifting algae are the exception.** They use only free CO₂, and
-plants, which run first, can use up all of it within an hour. That was so before (tanksim-81gp).
+plants, which run first, can use up all of it within an hour. That was so before.
 
 How fast attached algae grow also follows the carbon that plants and drifting algae have left, not what
 there was before them.

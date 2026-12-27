@@ -31,6 +31,9 @@ const BODY_TO_BURN: f64 = 0.5;
 /// the last day is digested on the next.
 const DAYS_WITHOUT_GROWTH: f64 = 2.0;
 
+/// The most days that a brood may have behind it, unless its stage takes longer.
+pub(crate) const MAX_STAGE_DAYS: f64 = 3660.0;
+
 /// Shrimp of a stage that came to it on one day.
 #[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq)]
 pub struct AgeGroup {
@@ -441,9 +444,10 @@ impl AnimalState {
         }
     }
 
-    /// Plan again if shrimp have come or gone since.
+    /// Plan again if shrimp have come or gone since. As many may have come as went, but newcomers to an
+    /// empty tank have eaten nothing yet.
     pub(crate) fn refresh_diet(&mut self, params: &ShrimpRuntimeParams, share: f64) {
-        if self.diet.counts != self.counts() {
+        if self.diet.counts != self.counts() || self.diet.fed != self.fed {
             self.plan_diet(params, share);
         }
     }
@@ -596,6 +600,19 @@ mod tests {
         let assimilated = food.c_mg * params.shrimp_assimilation_efficiency;
         assert!((assimilated - ADULT_ASSIMILATED_MG_C).abs() < 1e-9);
         assert_eq!(ADULT_KEPT, params.shrimp_growth_fraction_of_assimilated);
+    }
+
+    #[test]
+    fn newcomers_do_not_inherit_the_hunger_of_as_many_before_them() {
+        let params = ShrimpRuntimeParams::default();
+        let mut animal = AnimalState::default();
+        animal.adult.count = 10;
+        animal.fed.found = 0.1;
+        animal.refresh_diet(&params, ADULT_KEPT);
+        assert!(animal.diet.eaten[0] < 0.2 * animal.diet.appetite[0]);
+        animal.fed = Fed::default();
+        animal.refresh_diet(&params, ADULT_KEPT);
+        assert_eq!(animal.diet.eaten, animal.diet.appetite);
     }
 
     #[test]

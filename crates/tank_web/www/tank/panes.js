@@ -5,7 +5,8 @@ const { abs, floor, hypot, max, min } = Math;
 
 const [COLUMNS, ROWS] = [32, 20];
 // Half the width of the scraper, 5 cm, and the least in cells, so that a stroke leaves no gaps on a large pane.
-const [HALF_WIDTH, LEAST_CELLS] = [0.25, 1.1];
+export const HALF_WIDTH = 0.25;
+const LEAST_CELLS = 1.1;
 const has = (cells, column, row) => (cells[row] >>> column) & 1;
 
 // Which pane a surface that faces along `n` is on: the front, the back, the left or the right one.

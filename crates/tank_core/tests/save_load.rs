@@ -907,6 +907,8 @@ fn a_damaged_colony_of_an_older_save_is_refused() {
     let (params, count) = ("/state/shrimp_params", "/state/animal/juvenile/count");
     let days = "/state/shrimp_params/juvenile_to_subadult_days";
     let sum = "/state/animal/juvenile/maturation_accum";
+    // Halfway through a stage longer than any count of days.
+    load(&[(days, 1e20.into()), (sum, 5.0.into())]).unwrap();
     let [n, c, p] = ["nitrogen", "carbon", "phosphorus"]
         .map(|element| format!("{params}/body_{element}_mg_per_g_wet_mass"));
     let mut damaged = vec![
@@ -934,6 +936,53 @@ fn a_damaged_colony_of_an_older_save_is_refused() {
     ];
     damaged.retain(|changes| load(changes).is_ok());
     assert!(damaged.is_empty(), "accepted: {damaged:?}");
+    let stage = old["state"]["animal"]["juvenile"].as_object_mut().unwrap();
+    stage.remove("maturation_accum");
+    let error = SaveFile::load_engine_value(old).err().unwrap().to_string();
+    assert!(error.contains("juvenile.maturation_accum"), "{error}");
+}
+
+/// Broods that no tank can come to hold would stop it in the first days.
+#[test]
+fn a_save_with_impossible_broods_is_refused() {
+    let mut state = TankState::new(SimSeed(1));
+    state.animal.juvenile.count = 1;
+    let engine = Engine::from_parts(state, vec![]);
+    let save = serde_json::to_value(SaveFile::from_engine(&engine).unwrap()).unwrap();
+    SaveFile::load_engine_value(save.clone()).unwrap();
+    let brood = |count: u32| serde_json::json!({"count": count, "days": 1.0, "stored_g": 0.0});
+    let aged = |days: f64| serde_json::json!({"count": 1, "days": days, "stored_g": 0.0});
+    // The days of a brood may be as many as those of its stage, however long a file makes that.
+    let mut slow = save.clone();
+    for stage in ["juvenile_to_subadult_days", "subadult_to_adult_days"] {
+        slow["state"]["shrimp_params"][stage] = 3661.0.into();
+    }
+    slow["state"]["animal"]["juvenile"]["ages"] = serde_json::json!([aged(3661.0)]);
+    let mut engine = SaveFile::load_engine_value(slow.clone()).unwrap();
+    engine.step_hours(25).unwrap();
+    let heavy = serde_json::json!({"n_mg": 1e8, "c_mg": 1e8, "p_mg": 1e8});
+    let accepted: Vec<_> = [
+        (
+            "animal/juvenile/ages",
+            serde_json::json!([brood(1), brood(0)]),
+        ),
+        ("animal/juvenile/reserve", heavy),
+        ("animal/juvenile/ages", serde_json::json!([aged(3662.0)])),
+    ]
+    .into_iter()
+    .filter(|(at, bad)| {
+        let mut save = save.clone();
+        // The least body that a file may name, so that the reserve is of many grams.
+        for element in ["nitrogen", "carbon", "phosphorus"] {
+            save["state"]["shrimp_params"][format!("body_{element}_mg_per_g_wet_mass")] =
+                1.0.into();
+        }
+        SaveFile::load_engine_value(save.clone()).unwrap();
+        *save.pointer_mut(&format!("/state/{at}")).unwrap() = bad.clone();
+        SaveFile::load_engine_value(save).is_ok()
+    })
+    .collect();
+    assert!(accepted.is_empty(), "{accepted:?}");
 }
 
 /// Stores that do not add up to the reserve are brought to it, however small they are.
@@ -1617,6 +1666,9 @@ fn current_saves_preserve_caridina_and_schema_21_ages_soil() {
     }
     // An older save never held a species, so what stands there does not matter.
     legacy["schema_version"] = 21.into();
+    for stage in ["adult", "sub_adult", "juvenile"] {
+        legacy["state"]["animal"][stage]["maturation_accum"] = 0.0.into();
+    }
     let legacy = SaveFile::from_value(legacy).unwrap();
     assert_eq!(legacy.schema_version, SCHEMA_VERSION);
     assert_eq!(legacy.state.shrimp_params.species_id, "neocaridina_davidi");

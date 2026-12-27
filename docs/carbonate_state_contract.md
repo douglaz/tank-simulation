@@ -212,14 +212,23 @@ r = 12 × (h² + K1·h + K1·K2) / (K1·h + 2·K1·K2)      mg C per meq, h = 10
 headroom = DIC − r × alkalinity
 ```
 
-The growth of all plants and algae of an hour together takes no more than this headroom, molecular CO₂ included. Each first
-names what it would take if it had the hour for itself, and what is left is shared in that proportion. A producer
-that uses only molecular CO₂, as drifting algae do, may still find it used up by those that ran before it. The
+The growth of all plants and algae of an hour together takes no more than this headroom, molecular CO₂ included. The
 nitrogen that comes with the carbon moves the end too: a growth that takes `c` mg C and adds `a` meq uses
-`c + r × a` of the headroom. Growth scales both, so the end is met in one step, without iteration. Other terms of
-the hour, such as gas exchange, nitrification or the fixed rate of photosynthesis in light, may still move pH either way.
+`c + r × a` of the headroom.
 
-A tank already above pH 8.75 has no headroom, and its plants and algae do not grow until air brings CO₂ back.
+An hour of light is one equation for DIC, at a given alkalinity:
+
+```text
+d(DIC)/dt = steady + k × (CO₂ of air − CO₂) − Σ full_i × min(nutrients_i, C_i / (C_i + K_i))      C_i = CO₂ + b_i × taper × HCO₃⁻
+```
+
+The sum goes over each guild of plants, attached and drifting algae, and all read the same water. `systems/shared_carbon.rs`
+follows it in steps that are exact for a rate linear in DIC. Each step solves for its own mean DIC, and all rates are read there, so none carries the gas past its
+balance with the air. A step is shortened where CO₂ changes by more than half, and cut where DIC falls to the end or rises above it. Below the end nothing grows. The result is what each
+takes, what the air gives and how much of the fixed photosynthesis there was carbon for. That part goes on below the end, and takes nothing from what grew before. Growth then draws nitrogen and phosphorus in order. What a producer cannot pair with them stays in the
+water. Nitrification and mineralization of the hour may still move pH either way. [Measures](REALISM_M28.md).
+
+A tank already above pH 8.75 has no headroom, and its plants and algae do not grow until air or breath brings CO₂ back.
 
 For water-column nitrogen transfers, net ammonium assimilation debits one
 equivalent per mole and nitrite or nitrate assimilation credits one.

@@ -482,8 +482,7 @@ fn migrate_schema_25_to_26(value: &mut Value) -> Result<(), SimError> {
             if own && *days == old {
                 *days = new.into();
             }
-            // No file may hold more days than that.
-            *full = days.as_f64().unwrap_or(1.0).clamp(1.0, 3660.0);
+            *full = days.as_f64().unwrap_or(1.0).max(1.0);
         }
     }
     let state = &mut value["state"];
@@ -500,7 +499,7 @@ fn migrate_schema_25_to_26(value: &mut Value) -> Result<(), SimError> {
         };
         let sum = stage_value
             .remove("maturation_accum")
-            .map_or(Some(0.0), |sum| sum.as_f64());
+            .and_then(|sum| sum.as_f64());
         let count = stage_value
             .get("count")
             .and_then(Value::as_u64)
@@ -532,7 +531,9 @@ fn migrate_schema_25_to_26(value: &mut Value) -> Result<(), SimError> {
 /// `count` shrimp spread evenly over as many ages as lie around the mean, a day apart.
 fn ages_around(count: u64, come: f64, full: f64) -> Vec<Value> {
     let half = come.min(1.0 - come) * full;
-    let groups = ((2.0 * half).ceil() as u64 + 1).min(count.max(1));
+    let groups = ((2.0 * half).ceil() as u64)
+        .saturating_add(1)
+        .min(count.max(1));
     (0..groups)
         .map(|group| {
             let older = 1.0 - (2 * group + 1) as f64 / groups as f64;

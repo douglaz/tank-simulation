@@ -10,7 +10,7 @@ use tank_core::{
 };
 
 const TEMPERATURE_C: f64 = 25.0;
-const REFERENCE_STEPS: u32 = 128;
+const REFERENCE_STEPS: u32 = 512;
 
 /// Label, alkalinity (meq/L) and DIC (mg C/L).
 const WATERS: [(&str, f64, f64); 4] = [
@@ -38,9 +38,9 @@ const STEP_ERROR_BOUNDS: [(f64, f64); 6] = [
 /// into `∫ (dDIC/dH) / (kLa (Csat − CO₂(H)) + F) dH = 1 h`, solved for the final
 /// `H`. All three cases pass through pH 8 or higher, where buffering matters.
 const QUADRATURE_TRANSFERS: [(f64, f64, f64, f64, f64); 3] = [
-    (0.5, 5.9, 1.0, 0.120_609_759_058, 0.068_227_677_534),
-    (4.0, 46.5, 5.0, 0.154_736_162_000, 0.112_174_937_919),
-    (4.0, 54.0, 5.0, -6.331_883_654_999, -6.459_879_009_063),
+    (0.5, 5.9, 1.0, 0.203_043_952_225, 0.141_919_555_381),
+    (4.0, 46.5, 5.0, 0.568_518_463_278, 0.511_044_098_507),
+    (4.0, 54.0, 5.0, -6.143_089_071_528, -6.277_655_599_941),
 ];
 const METABOLIC_SOURCE: f64 = 0.2;
 
@@ -48,10 +48,10 @@ const METABOLIC_SOURCE: f64 = 0.2;
 /// stay there, where the equation is linear in DIC. The last two leave it during
 /// the hour and continue with the quadrature.
 const LIMITED_TRANSFERS: [(f64, f64, f64, f64, f64); 4] = [
-    (4.0, 40.0, 1.0, 0.081_611_875_131, 0.081_398_075_662),
-    (4.0, 45.0, 5.0, 0.353_115_950_114, 0.352_049_994_697),
-    (4.0, 46.0, 5.0, 0.308_922_169_676, 0.279_093_348_888),
-    (0.5, 5.7, 2.0, 0.286_206_031_084, 0.223_307_688_416),
+    (4.0, 40.0, 1.0, 0.189_616_295_138, 0.189_402_495_670),
+    (4.0, 45.0, 5.0, 0.890_834_672_621, 0.889_531_936_893),
+    (4.0, 46.0, 5.0, 0.760_402_473_008, 0.719_734_916_178),
+    (0.5, 5.7, 2.0, 0.432_827_698_186, 0.340_031_243_054),
 ];
 
 /// Tank with only gas exchange acting on DIC, at an exact CO₂ `kLa`.
@@ -111,13 +111,13 @@ fn refined_reference_converges_and_never_crosses_equilibrium() {
         for k_la in [0.05, 0.1, 0.3, 0.5, 1.0, 2.0, 5.0] {
             for metabolic in [0.0, 0.2, -0.02] {
                 let coarse = reference_exchange(alkalinity, dic, k_la, metabolic, REFERENCE_STEPS);
-                let fine = reference_exchange(alkalinity, dic, k_la, metabolic, 256);
+                let fine = reference_exchange(alkalinity, dic, k_la, metabolic, 1024);
                 assert!(
                     (coarse - fine).abs() < 1e-8,
                     "{label} at {k_la}/h with {metabolic}: {coarse} vs {fine}"
                 );
             }
-            let exchanged = reference_exchange(alkalinity, dic, k_la, 0.0, 256);
+            let exchanged = reference_exchange(alkalinity, dic, k_la, 0.0, 1024);
             let deficit =
                 co2_sat_mg_c_per_l(TEMPERATURE_C) - molecular_co2(dic + exchanged, alkalinity);
             assert_eq!(exchanged.signum(), initial_deficit.signum(), "{label}");

@@ -146,8 +146,9 @@ registry exists.
 
 | Constant | Value | Confidence | Source | Notes |
 |----------|-------|------------|--------|-------|
-| `ATMOSPHERIC_CO2_PPM` | `410 ppm` | expert | Rounded NOAA background-atmosphere mean from the late-2010s / ~2020 envelope | Fixed boundary condition for current scope, not a live yearly climate input |
-| `KH_CO2_25C_MOL_PER_L_ATM` | `3.4e-2 mol/(L·atm)` | literature | Stumm & Morgan 1996 | 25°C Henry-law anchor for atmospheric CO₂ coupling |
+| `ROOM_CO2_PPM` | `675 ppm` | literature range, expert value | Middle of 564 ppm, the median of new Californian homes (Offermann 2009), and 783 ppm, the median of bedrooms in the second French survey of homes | The air of a lived-in room, the same day and night. Both read as excerpts, the second at second hand. See [REALISM_M28](REALISM_M28.md) |
+| `DRIFTING_HALF_SATURATION_C_MG_C_PER_L` (`algae_growth.rs`) | `0.06 mg C/L` | literature range, expert value | Diaz & Maberly 2009, 2 to 12.7 µM in small algae of acid lakes | Free CO₂ at which drifting algae grow at half their rate, 5 µM. Read as an excerpt |
+| `KH_CO2_25C_MOL_PER_L_ATM` | `3.4e-2 mol/(L·atm)` | literature | Stumm & Morgan 1996 | 25°C Henry-law anchor for CO₂ exchange with the air |
 | `KH_TEMP_FACTOR_K` | `2400 K` | expert | First-pass van 't Hoff fit for the 15-35°C aquarium envelope | Revisit if salinity or temperature envelope expands |
 | `pKa1(T)` | `3404.71/T + 0.032786*T - 14.8435` (`T` in K); `pKa1(25°C) ≈ 6.35` | literature | Harned & Davis 1943 | Full temperature correction across the current freshwater range |
 | `PKA2` | `10.33` | expert | 25 °C freshwater carbonate tables | At pH 9.0, fixed pKa2 changes CO₃/HCO₃ by +25.4% at 15 °C and −16.4% at 35 °C relative to the temperature expression. See the [carbonate contract](carbonate_state_contract.md). |

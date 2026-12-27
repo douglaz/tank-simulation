@@ -732,6 +732,17 @@ const journeys = {
     assert.equal(grown[0][0], born[0][0], 'the same one has grown');
     assert.deepEqual(older, grown, 'nobody changes on the day it becomes a sub-adult');
     assert(crowd[1][1] > 2 * crowd[2][1], 'the largest brood is the longest');
+    const lengths = await page.run(`const { herd } = T.tank, { SPECIES, VARIETIES } = await import('./tank/species.js');
+      const shrimp = { adults: 0, females: 0, berried: 0, sub_adults: 0, juveniles: 0 };
+      herd.sync({ ...T.view.scene, shrimp, young: [[], []], dead: [{ opacity: 1 }] }, true);
+      const [s] = herd.dead, { share } = s;
+      // Its length, and the same share of one of its luck grown up in that species.
+      const drawn = () => { const [least, most] = SPECIES[herd.variety.sp].male; return [s.size, (share * (least + s.luck * (most - least))) / 10]; };
+      const own = drawn();
+      herd.dress(VARIETIES.find(({ sp }) => sp !== herd.variety.sp));
+      return [own, drawn()];`);
+    for (const [drawn, due] of lengths) assert(Math.abs(drawn / due - 1) < 1e-6, `a dead young one is ${drawn} long, not ${due}`);
+    assert(Math.abs(lengths[0][0] / lengths[1][0] - 1) > 0.01, 'the other species has another length');
   },
 
   // Shrimp walk on whatever holds them, the glass included, and swim now and then, without a jump or a hop.
@@ -956,7 +967,7 @@ const journeys = {
       const view = await yaw();
       await page.tap('Clean glass');
       await page.tap('Rub', '#parts');
-      assert.match(await page.get("$('#rub p').textContent"), /Rubbing is on/);
+      assert.match(await page.get("$('#rub p').textContent"), /Rub the glass/);
       await page.fits('rubbing');
       const before = await green();
       // Two points far apart, as of a fast swipe.
@@ -1003,6 +1014,94 @@ const journeys = {
       assert(await page.get('T.view.scene.patches[0].length > 1 && !T.view.queued.length'));
       await page.close();
     }
+    // On a phone two fingers bring each cell of the pane clear of the controls, from a turned view too.
+    for (const [size, yaw] of [['360x740', 0], ['412x915', 0.62], ['915x412', 0]]) {
+      const page = await open({ size });
+      await page.drawn();
+      await page.tap('Start');
+      await page.tap('Pause');
+      await page.run(`T.tank.aim.yaw = ${yaw}`);
+      await page.tap('Clean glass');
+      await page.tap('Rub', '#parts');
+      await page.run(`const canvas = $('#tank');
+        window.clear = (x, y) => document.elementFromPoint(x, y) === canvas;
+        canvas.setPointerCapture = () => {};
+        window.go = (type, pointerId, clientX, clientY) =>
+          canvas.dispatchEvent(new PointerEvent('pointer' + type, { pointerId, clientX, clientY }));
+        // Place the view at its goal at once.
+        window.settle = () => [1, 2, 3].forEach(() => { T.tank.placeCamera(); Object.assign(T.tank.view, T.tank.aim); });
+        const { now } = T.tank.panes, wiped = new Set();
+        window.two = (dx, dy) => {
+          const before = String(now), steps = Math.max(Math.abs(dx), Math.abs(dy)) / 5;
+          go('down', 1, 90, 300); go('down', 2, 210, 300);
+          for (let i = 1; i <= steps; i++) for (const x of [90, 210]) go('move', x === 90 ? 1 : 2, x + (dx * i) / steps, 300 + (dy * i) / steps);
+          go('up', 1, 0, 0); go('up', 2, 0, 0);
+          settle();
+          return String(now) === before;
+        };
+        window.wipe = () => {
+          for (let y = 2; y < innerHeight; y += 12) for (let x = 2; x < innerWidth; x += 12)
+            if (clear(x, y) && !T.tank.beside({ x, y })) { go('down', 1, x, y); go('up', 1, x, y); }
+          now.forEach((x, i) => { if (i % 4 === 0 && x === 0) wiped.add(i); });
+          return wiped.size;
+        };
+        settle();`);
+      let wiped = await page.get('wipe()');
+      assert(wiped > 0 && wiped < 640, `cells clear of the controls at first: ${wiped}`);
+      const [on, back, down] = [[-290, 0], [290, 0], [0, 170]];
+      for (const [dx, dy] of [[900, -900], on, on, down, back, back, down, on, on]) {
+        assert(await page.get(`two(${dx}, ${dy})`), 'two fingers wipe nothing');
+        wiped = await page.get('wipe()');
+      }
+      assert.equal(wiped, 640, `cells at ${size}`);
+      // The engine keeps no patches of a pane that is even again.
+      await page.until("T.view.queued[0]?.includes(', 100% of it rubbed') && !T.view.scene.patches[0].length", 'a clean pane');
+      assert.equal(await page.get('T.view.queued.length'), 1, 'one care action');
+      await page.tap('Undo', '#rub');
+      await page.until('!T.view.queued.length && T.view.scene.algae[0] > 0', 'all of it to be taken back');
+      // One pointer beside the pane, or the arrow keys, move the view too.
+      const at = () => page.get('[T.tank.aim.pan, T.tank.aim.rise]');
+      await page.run(`T.tank.home(); settle();
+        const beside = [...Array(innerHeight).keys()].map((y) => ({ x: 180, y })).find((p) => clear(p.x, p.y) && T.tank.beside(p));
+        go('down', 1, beside.x, beside.y); go('move', 1, beside.x + 40, beside.y + 40); go('up', 1, beside.x + 40, beside.y + 40);
+        settle(); $('#tank').focus()`);
+      const [pan, rise] = await at();
+      assert(pan < 0 && rise > 0, `the view after a drag beside the pane: ${[pan, rise]}`);
+      await page.key('ArrowRight');
+      await page.key('ArrowDown');
+      const keyed = await at();
+      assert(keyed[0] > pan && keyed[1] < rise, `the view after two arrow keys: ${keyed}`);
+      assert.equal(await page.get('T.view.queued.length'), 0, 'neither wipes');
+      await page.close();
+    }
+    // Beside a shrimp the view stays with it, so rubbing lets go of it and shows the pane.
+    const phone = await open({ size: '412x915' });
+    await phone.drawn();
+    for (const name of ['Start', 'Pause', 'Details', 'Shrimp', 'Watch one up close']) await phone.tap(name);
+    await phone.until('T.tank.snapshot.near > 0.95', 'the close-up');
+    await phone.run('T.tank.aim.yaw = 0.5');
+    await phone.tap('Clean glass');
+    await phone.tap('Rub', '#parts');
+    await phone.until('T.tank.snapshot.near < 0.05', 'the whole tank');
+    assert.deepEqual(await phone.get("[$('#near').hidden, T.tank.aim.yaw]"), [true, 0]);
+    await phone.run(`const canvas = $('#tank');
+      canvas.setPointerCapture = () => {};
+      window.go = (type, pointerId, clientX) =>
+        canvas.dispatchEvent(new PointerEvent('pointer' + type, { pointerId, clientX, clientY: 400 }));
+      go('down', 8, 100); go('down', 9, 200); go('move', 8, 40); go('move', 9, 140); go('up', 8, 40); go('up', 9, 140);`);
+    await phone.until('T.tank.camera.position.x > 0.1', 'two fingers to move the view');
+    await phone.run("go('down', 8, 160); go('move', 8, 200)");
+    await phone.until('T.view.queued.length === 1', 'the stroke');
+    // That finger stays down through Done. Its stroke is over, and the next one rubs.
+    await phone.tap('Done', '#rub');
+    await phone.tap('Clean glass');
+    await phone.tap('Rub', '#parts');
+    const left = await phone.get('String(T.tank.panes.now)');
+    await phone.run("go('move', 8, 260); go('up', 8, 260)");
+    assert.equal(await phone.get('String(T.tank.panes.now)'), left, 'a stroke from before Done goes on');
+    await phone.run("go('down', 8, 260); go('move', 8, 300); go('up', 8, 300)");
+    await phone.until('T.view.queued.length === 2', 'a stroke after it');
+    await phone.close();
     // The same by keyboard, with a part by its name.
     const page = await open({ size: '1100x700' });
     await page.drawn();

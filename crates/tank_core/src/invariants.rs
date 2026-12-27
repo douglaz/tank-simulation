@@ -1,6 +1,8 @@
 use crate::bounds::check_range;
 use crate::systems::chemistry::{CARBONATE_PH_MAX, CARBONATE_PH_MIN};
-use crate::types::{glass, ShrimpRuntimeParams, SimError, TankState, MAX_SHRIMP};
+use crate::types::{
+    glass, growing::MAX_STAGE_DAYS, ShrimpRuntimeParams, SimError, TankState, MAX_SHRIMP,
+};
 
 pub(crate) const MAX_ORGANIC_GRAMS: f64 = 1.0e6;
 // Schema 19 uses a separate limit for the juvenile reserve.
@@ -291,6 +293,7 @@ fn validate_storage_ranges(state: &TankState) -> Result<(), SimError> {
     }
 
     let animal = &state.animal;
+    let params = &state.shrimp_params;
     check_non_negative("animal.egg_progress_days", animal.egg_progress_days)?;
     for (field, value) in [
         ("animal.spawn_progress_accum", animal.spawn_progress_accum),
@@ -298,28 +301,41 @@ fn validate_storage_ranges(state: &TankState) -> Result<(), SimError> {
     ] {
         check_range(field, value, -1.0..=1.0)?;
     }
-    for (stage, condition, ages) in [
+    for (stage, condition, ages, full_days) in [
         (
             &animal.adult,
             "animal.adult.condition_index",
             "animal.adult.ages",
+            0.0,
         ),
         (
             &animal.sub_adult,
             "animal.sub_adult.condition_index",
             "animal.sub_adult.ages",
+            params.subadult_to_adult_days,
         ),
         (
             &animal.juvenile,
             "animal.juvenile.condition_index",
             "animal.juvenile.ages",
+            params.juvenile_to_subadult_days,
         ),
     ] {
         check_unit_interval(condition, stage.condition_index)?;
+        // One brood may come to hold all that its stage has. A file may name no brood of nobody.
+        let store_g = stage.reserve.shrimp_body_g(&state.shrimp_params);
+        let brood_of_none = stage.ages.iter().any(|group| group.count == 0);
+        let holds = stage.count == 0 || (0.0..=MAX_ORGANIC_GRAMS).contains(&store_g);
+        if !holds || brood_of_none {
+            return Err(SimError::InvariantViolation {
+                field: ages,
+                value: if brood_of_none { 0.0 } else { store_g },
+            });
+        }
         let mut held = 0;
         for group in &stage.ages {
             held += u64::from(group.count);
-            let days = (group.days >= 0.0) & (group.days <= 3660.0);
+            let days = (0.0..=full_days.max(MAX_STAGE_DAYS)).contains(&group.days);
             let store = (group.stored_g >= 0.0) & (group.stored_g <= MAX_ORGANIC_GRAMS);
             if !(days & store) {
                 let wrong = if days { group.stored_g } else { group.days };
@@ -637,14 +653,18 @@ pub fn validate_shrimp_runtime_params(params: &ShrimpRuntimeParams) -> Result<()
         // Reserves are divided by it. An animal holds some 200.
         1.0..=1000.0,
     )?;
-    check_positive(
-        "shrimp_params.juvenile_to_subadult_days",
-        params.juvenile_to_subadult_days,
-    )?;
-    check_positive(
-        "shrimp_params.subadult_to_adult_days",
-        params.subadult_to_adult_days,
-    )?;
+    for (field, days) in [
+        (
+            "shrimp_params.juvenile_to_subadult_days",
+            params.juvenile_to_subadult_days,
+        ),
+        (
+            "shrimp_params.subadult_to_adult_days",
+            params.subadult_to_adult_days,
+        ),
+    ] {
+        check_positive(field, days)?;
+    }
     check_unit_interval(
         "shrimp_params.juvenile_maturation_condition_threshold",
         params.juvenile_maturation_condition_threshold,

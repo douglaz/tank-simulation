@@ -141,11 +141,11 @@ debit and attainable fraction.
 Plant growth draws N and P from water or substrate and takes C from DIC.
 Guilds differentiate inorganic carbon access (`[CO₂(aq)] + eff_guild × taper(pH) × [HCO₃⁻]`):
 `FastStem` utilizes bicarbonate much more efficiently than `RootFeedingRosette`,
-with both tapering smoothly to zero between pH 8.30 and 8.75. Hourly carbon
-uptake draws first from molecular CO₂(aq) and then from the guild's accessible
-HCO₃⁻ pool, debiting tracked DIC while conserving alkalinity (`ΔAlk = 0`).
-Plants and algae together stop where their uptake brings the water to pH 8.75, and
-[share what is left until there](carbonate_state_contract.md#where-uptake-ends).
+with both tapering smoothly to zero between pH 8.30 and 8.75. Uptake debits tracked
+DIC while conserving alkalinity (`ΔAlk = 0`). Plants and algae [share the carbon of the
+hour](REALISM_M28.md#the-hour) while it runs down, together with respiration and the air,
+and stop where their uptake brings the water to
+[pH 8.75](carbonate_state_contract.md#where-uptake-ends).
 Growth draws the tissue ratios simultaneously and refunds unsupported
 uptake. Unused nitrogen and phosphorus return to the water or the substrate
 layer they came from. Rosette root and leaf withdrawals use their
@@ -156,17 +156,16 @@ also drive the [plant health index](REALISM_M16.md).
 Hourly light and basal respiration use the live DIC rates of 0.075 and
 0.01875 mg C per relevant biomass gram per hour, respectively, before light
 scaling and pool bounds. These terms are explicit open carbon fluxes.
-Henry-law CO₂ exchange also adjusts tracked DIC. The separate O₂ system
+Henry-law CO₂ exchange with [the air of a room](REALISM_M28.md#the-air-of-a-room), at 675 ppm, also adjusts tracked DIC. The separate O₂ system
 records photosynthesis, gas exchange and background demand. Decomposer
 activity is oxygen-modulated, with background demand as its lumped O₂ cost.
 
 ## 8. Algal production and turnover
 
-Algae draw water-column N and P and DIC. In each hour the plants run first.
-Suspended algae get molecular CO₂(aq) only, attached algae also
-HCO₃⁻, with the taper by pH that plants have. Attached algae slow down by the carbon that
-the others have left ([carbon](REALISM_M24.md#carbon)), and all producers share the carbon that is left
-until uptake ends. The two share one composition.
+Algae draw water-column N and P and DIC. Carbon is shared with the plants as it runs down; nitrogen
+and phosphorus are drawn after them. Suspended algae get molecular CO₂(aq) only, attached algae also
+HCO₃⁻, with the taper by pH that plants have. Both slow down as carbon runs short, to half their rate at
+[0.06](REALISM_M28.md#drifting-algae) and [0.2 mg C/L](REALISM_M24.md#carbon). The two share one composition.
 Grazing routes consumed periphyton through
 consumer partitions. Other biomass loss enters fine detritus.
 

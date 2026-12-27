@@ -286,9 +286,9 @@ fn plant_water_column_limitation_is_volume_invariant_at_fixed_concentration() {
         state.water.ammonia_total_mg_n_total = 0.5 * volume_l;
         state.water.nitrate_mg_n_total = 2.0 * volume_l;
         state.water.phosphate_mg_p_total = 0.3 * volume_l;
-        // Keep both volumes above the whole-tank carbon stock limit so this
-        // comparison isolates the concentration-based nutrient response.
-        state.water.dissolved_inorganic_carbon_mg_c_total = 20.0 * volume_l;
+        // So much carbon that nutrients limit growth all day. The same growth uses up more of the
+        // carbon of a small tank.
+        state.water.dissolved_inorganic_carbon_mg_c_total = 200.0 * volume_l;
         state.water.alkalinity_meq_total = 1.0 * volume_l;
         state
     };
@@ -306,7 +306,7 @@ fn plant_water_column_limitation_is_volume_invariant_at_fixed_concentration() {
 }
 
 #[test]
-fn later_plant_guilds_see_updated_water_column_chemistry() {
+fn plant_guilds_of_a_step_find_the_same_water() {
     let mut state = base_growth_state(SimSeed(8108));
     state.substrate_layers.clear();
     state.plant_guilds = vec![
@@ -338,14 +338,12 @@ fn later_plant_guilds_see_updated_water_column_chemistry() {
 
     step_daily_plants(&mut state);
 
-    assert!(
-        state.plant_guilds[0].biomass_g > state.plant_guilds[1].biomass_g + 0.005,
-        "later guilds should compute growth against the depleted water column after earlier guild uptake"
-    );
-    assert!(
-        state.plant_guilds[0].health_index > state.plant_guilds[1].health_index,
-        "later guilds should also register the stronger nutrient stress after earlier guild uptake"
-    );
+    let [first, second] = &state.plant_guilds[..] else {
+        panic!("two guilds")
+    };
+    assert!(first.biomass_g > 4.0);
+    assert!((first.biomass_g - second.biomass_g).abs() < 1e-12);
+    assert_eq!(first.health_index, second.health_index);
 }
 
 #[test]
@@ -783,30 +781,26 @@ fn producers_take_no_carbon_past_the_end_of_the_taper() -> Result<(), tank_core:
 #[test]
 fn attached_algae_go_on_with_bicarbonate_where_co2_is_gone() {
     // Drifting ones do not: nothing in the model settles or filters them.
-    // Carbon that each kind takes when it is alone, as a multiple of the CO₂ in the water.
-    let taken = |attached: bool, alkalinity: f64| {
+    // What each kind takes in soft water with DIC in mg C/L, too little to change it.
+    let taken = |attached: bool, dic: f64| {
         let mut state = base_growth_state(SimSeed(8101));
         let volume = state.water_volume_l();
-        state.water.dissolved_inorganic_carbon_mg_c_total = 20.0 * volume;
-        state.water.alkalinity_meq_total = alkalinity * volume;
+        state.water.dissolved_inorganic_carbon_mg_c_total = dic * volume;
+        state.water.alkalinity_meq_total = 0.4 * volume;
         state.algae.suspended_biomass_g = if attached { 0.0 } else { 1.0 };
         state
             .algae
             .set_periphyton_total(f64::from(u8::from(attached)));
-        // So much growth that CO₂ covers next to nothing of it.
-        let rate = |on: bool| if on { 50.0 } else { 0.0 };
+        let rate = |on: bool| if on { 0.01 } else { 0.0 };
         state.process_params.algae_max_growth_rate_per_day = rate(!attached);
         state.process_params.periphyton_max_growth_rate_per_day = rate(attached);
-        let co2 = tank_core::systems::chemistry::tracked_molecular_co2_mg_c(&state);
         let before = state.water.dissolved_inorganic_carbon_mg_c_total;
         step_daily_algae(&mut state);
-        (before - state.water.dissolved_inorganic_carbon_mg_c_total) / co2
+        before - state.water.dissolved_inorganic_carbon_mg_c_total
     };
-    let (attached, drifting) = (taken(true, 1.665), taken(false, 1.665));
-    assert!(
-        attached > 1.5 && (0.5..=1.0 + 1e-9).contains(&drifting),
-        "{attached} {drifting}"
-    );
+    // At pH 8.4, as a share of what they take where CO₂ is plenty.
+    let [attached, drifting] = [true, false].map(|kind| taken(kind, 4.85) / taken(kind, 40.0));
+    assert!(attached > 0.8 && drifting < 0.7, "{attached} {drifting}");
 }
 
 #[test]
@@ -925,46 +919,6 @@ fn fast_stems_outgrow_rosettes_in_hard_alkaline_water_via_bicarbonate(
         (hard_stem_end_charge - hard_stem_start_charge).abs() < 1e-9,
         "charge balance drifted under bicarbonate uptake: start={hard_stem_start_charge:.9}, end={hard_stem_end_charge:.9}"
     );
-
-    // Limit both entry points with scarce free CO₂ and abundant bicarbonate.
-    let mut strict = build_tank(PlantGuild::FastStem, 1.69, 20.0, false);
-    strict.process_params.plant_bicarbonate_efficiency_fast_stem = 0.0;
-    strict.plant_guilds[0].biomass_g = 20.0;
-    strict.hardware.light.photoperiod_hours = 24.0;
-    strict.process_params.plant_half_saturation_c_mg_c_per_l = 0.0;
-    strict.process_params.plant_respiration_fraction_per_day = 0.0;
-    strict.process_params.plant_senescence_fraction_per_day = 0.0;
-    strict.process_params.decomposer_vmax_per_hour = 0.0;
-    strict.microbe.ammonia_oxidizer_biomass_g = 0.0;
-    strict.microbe.nitrite_oxidizer_biomass_g = 0.0;
-    strict.microbe.comammox_biomass_g = 0.0;
-    let dic_before = strict.water.dissolved_inorganic_carbon_mg_c_total;
-    let equilibrium = tank_core::systems::chemistry::solve_carbonate_equilibrium(
-        dic_before,
-        strict.water.alkalinity_meq_total,
-        strict.water.temperature_c,
-        strict.water_volume_l(),
-    );
-    // Apply the equilibrium mole fraction to the actual tracked DIC stock.
-    let co2_before = dic_before * equilibrium.co2_aq_mmol_per_l
-        / (equilibrium.co2_aq_mmol_per_l
-            + equilibrium.hco3_mmol_per_l
-            + equilibrium.co3_mmol_per_l);
-    let biomass_before = strict.plant_guilds[0].biomass_g;
-    let mut strict_engine = Engine::from_parts(strict.clone(), vec![]);
-    strict_engine.step_hours(1)?;
-    step_daily_plants(&mut strict);
-    let daily_dic_debit = dic_before - strict.water.dissolved_inorganic_carbon_mg_c_total;
-    assert!(daily_dic_debit > 0.0 && daily_dic_debit <= co2_before + 1e-9);
-    for (entry, state) in [("hourly", strict_engine.full_state()), ("daily", &strict)] {
-        let growth = state.plant_guilds[0].biomass_g - biomass_before;
-        assert!(growth > 0.0, "{entry} growth");
-        let carbon_debit = plant_carbon_mg(growth);
-        assert!(
-            carbon_debit <= co2_before + 1e-9,
-            "{entry} free CO₂ cap: used={carbon_debit:.6}, available={co2_before:.6}"
-        );
-    }
 
     Ok(())
 }

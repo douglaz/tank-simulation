@@ -1,10 +1,7 @@
 use crate::{
-    systems::chemistry::{
-        consume_producer_carbon, resolve_carbonate_state, tracked_carbon_pools_mg_c,
-        ProducerCarbonBudget,
-    },
+    systems::chemistry::{consume_producer_carbon, resolve_carbonate_state, Headroom},
     systems::events,
-    systems::plant_growth::bicarbonate_ph_taper,
+    systems::shared_carbon::{share_carbon, Background, Taker},
     types::{
         algae_carbon_mg, find_habitat,
         glass::{algae_surfaces, store_algae, Surface},
@@ -12,6 +9,11 @@ use crate::{
     },
 };
 
+/// Free CO₂ at which drifting algae grow at half their full rate, mg C/L (5 µM).
+///
+/// The middle, by ratio, of 2 to 12.7 µM for small algae of acid lakes (Diaz and Maberly 2009). They
+/// take nothing else here, though most kinds can use bicarbonate.
+const DRIFTING_HALF_SATURATION_C_MG_C_PER_L: f64 = 0.06;
 /// Carbon, as CO₂, at which attached algae grow at half their full rate, mg C/L (17 µM).
 ///
 /// A choice between two kinds that make up such growth: 2 to 12.7 µM for small algae of acid lakes
@@ -21,6 +23,8 @@ const ATTACHED_HALF_SATURATION_C_MG_C_PER_L: f64 = 0.2;
 /// What bicarbonate is worth to attached algae beside CO₂. *Cladophora* can use it. That it is worth
 /// as much as to stem plants (`plant_bicarbonate_efficiency_fast_stem`) is a choice.
 const ATTACHED_BICARBONATE_EFFICIENCY: f64 = 0.25;
+/// The most of their nitrogen that algae take as ammonium.
+const MOST_FROM_TAN: f64 = 0.6;
 
 /// Daily algae growth step for both suspended (planktonic) and periphyton
 /// (surface-attached) pools.
@@ -39,8 +43,8 @@ const ATTACHED_BICARBONATE_EFFICIENCY: f64 = 0.25;
 ///   constants are expressed in mg-element / L (concentration-based).
 /// - **Temperature**: a Gaussian response centred on an optimum, with a
 ///   configurable sigma controlling the breadth of the thermal window.
-/// - **Carbon**: DIC availability caps realised growth after gross growth
-///   is computed (post-hoc nutrient cap), ensuring carbon mass balance.
+/// - **Carbon**: a Monod factor that falls as producers use up the carbon of
+///   the step ([`super::shared_carbon`]).
 ///
 /// # Light attenuation
 ///
@@ -58,43 +62,36 @@ const ATTACHED_BICARBONATE_EFFICIENCY: f64 = 0.25;
 ///   exposure and carrying capacity while nutrient access remains bulk-water.
 /// - P cycling is not fully closed; the model over-indexes on N limitation.
 ///   This is acceptable until the P cycle is closed in a later phase.
-/// - The engine apportions growth to lit hours. Algae share the hour's carbon
-///   with the plants. Attached ones also use bicarbonate and slow down as
-///   carbon runs short, both in the way of stem plants.
+/// - The engine apportions growth to lit hours. Attached algae also use
+///   bicarbonate in the way of stem plants, drifting ones do not.
 pub fn step_daily_algae(state: &mut TankState) {
-    let mut carbon = tracked_carbon_pools_mg_c(state);
-    let pace = Pace::of(state, 1.0);
-    step_algae(state, pace, 1.0, &mut carbon);
+    let mut pace = Pace::of(state, 1.0);
+    let mut headroom = share_carbon(state, &mut pace.takers(), Background::default()).headroom;
+    step_algae(state, pace, 1.0, &mut headroom);
 }
 
 pub(crate) fn step_hourly_algae(
     state: &mut TankState,
     pace: Pace,
     daily: bool,
-    carbon: &mut ProducerCarbonBudget,
+    headroom: &mut Headroom,
 ) {
-    step_algae(state, pace, f64::from(u8::from(daily)), carbon);
+    step_algae(state, pace, f64::from(u8::from(daily)), headroom);
 }
 
-fn step_algae(
-    state: &mut TankState,
-    pace: Pace,
-    day_share: f64,
-    carbon: &mut ProducerCarbonBudget,
-) {
+fn step_algae(state: &mut TankState, pace: Pace, day_share: f64, headroom: &mut Headroom) {
     let concentrations = state.concentrations();
     let volume_l = concentrations.volume_l();
     if volume_l <= f64::EPSILON {
         return;
     }
     let previous_nuisance_index = state.algae.nuisance_index;
-    let attached_expected = pace.attached_carbon_wanted_mg_c(state, carbon);
 
     let microfauna_grazing = (state.microfauna.population_index
         * (0.3 + 0.7 * state.microfauna.grazing_pressure_index))
         .clamp(0.0, 1.0);
 
-    let suspended_gross_growth_g = pace.suspended_growth_g;
+    let suspended_gross_growth_g = pace.drifting.taken_mg_c / algae_carbon_mg(1.0);
     let suspended_respiration_g = state.algae.suspended_biomass_g
         * state.process_params.algae_respiration_fraction_per_day
         * day_share;
@@ -121,11 +118,7 @@ fn step_algae(
         };
         let charge =
             super::chemistry::nitrogen_uptake_alkalinity_meq(susp_nh3_removed, susp_no3_removed);
-        let c_frac = carbon.claim(
-            0.0,
-            algae_carbon_mg(suspended_gross_growth_g),
-            charge / n_frac.max(f64::EPSILON),
-        );
+        let c_frac = headroom.claim(pace.drifting.taken_mg_c, charge / n_frac.max(f64::EPSILON));
         n_frac.min(p_frac).min(c_frac)
     } else {
         0.0
@@ -152,7 +145,7 @@ fn step_algae(
         susp_nh3_removed * (1.0 - susp_n_frac),
         susp_no3_removed * (1.0 - susp_n_frac),
     );
-    consume_producer_carbon(state, carbon, algae_carbon_mg(susp_cap), charge);
+    consume_producer_carbon(state, headroom, algae_carbon_mg(susp_cap), charge);
     let suspended_available_after_growth_g = (state.algae.suspended_biomass_g + susp_cap).max(0.0);
     let suspended_realized_loss_g = (suspended_respiration_g + suspended_grazing_g)
         .max(0.0)
@@ -173,12 +166,8 @@ fn step_algae(
     let capacity_g_per_m2 = state.process_params.periphyton_capacity_g_per_m2;
     let respiration_frac = state.process_params.algae_respiration_fraction_per_day;
 
-    // Attached algae slow down by the carbon that plants and drifting algae have left in this hour.
-    let bicarbonate_access = attached_bicarbonate_access(carbon);
-    let attached_rate = pace.attached_rate(state, carbon, bicarbonate_access);
-    // So they share by what they want now, not by what they wanted before the others drew.
-    let attached_wanted = pace.attached_carbon_wanted_mg_c(state, carbon);
-    carbon.replace_expected(attached_expected, attached_wanted);
+    let attached_rate =
+        pace.attached.taken_mg_c / algae_carbon_mg(pace.attached_growth_g).max(f64::MIN_POSITIVE);
 
     // Aggregate accumulators across all habitats.
     let mut total_periphyton_loss_g = 0.0_f64;
@@ -227,8 +216,7 @@ fn step_algae(
             };
             let charge =
                 super::chemistry::nitrogen_uptake_alkalinity_meq(hab_nh3_removed, hab_no3_removed);
-            let c_frac = carbon.claim(
-                bicarbonate_access,
+            let c_frac = headroom.claim(
                 algae_carbon_mg(gross_growth_g),
                 charge / n_frac.max(f64::EPSILON),
             );
@@ -258,7 +246,7 @@ fn step_algae(
             hab_nh3_removed * (1.0 - n_frac),
             hab_no3_removed * (1.0 - n_frac),
         );
-        consume_producer_carbon(state, carbon, algae_carbon_mg(realized_growth_g), charge);
+        consume_producer_carbon(state, headroom, algae_carbon_mg(realized_growth_g), charge);
 
         for (surface, current_g, habitat_capacity_g, growth_g) in habitats {
             let respiration_g = current_g * respiration_frac * day_share;
@@ -303,13 +291,10 @@ fn step_algae(
     resolve_carbonate_state(&mut state.water, volume_l);
 }
 
-/// How fast algae grow by the light, the warmth and the nutrients at the start of a step.
+/// The algae at the start of a step.
 pub(crate) struct Pace {
-    suspended_growth_g: f64,
-    /// Share of a day's full growth that shade by plants and warmth allow attached algae, before their
-    /// own light, nutrients and carbon.
-    shade_and_warmth: f64,
-    nutrient_factor: f64,
+    drifting: Taker,
+    attached: Taker,
     /// A pane that was cleaned in part counts as one surface per patch, for growth bends with how
     /// thick it lies.
     surfaces: Vec<Surface>,
@@ -359,7 +344,6 @@ impl Pace {
                 * state.process_params.algae_max_growth_rate_per_day
                 * algae_light_factor(state)
                 * shade_and_warmth
-                * nutrient_factor
         };
         let surfaces = algae_surfaces(
             &state.algae.periphyton_by_habitat,
@@ -380,44 +364,37 @@ impl Pace {
                 })
                 .sum()
         };
+        let nitrogen = ALGAE_N_MG_PER_G_BIOMASS / algae_carbon_mg(1.0);
         Self {
-            suspended_growth_g,
-            shade_and_warmth,
-            nutrient_factor,
+            drifting: Taker {
+                full_mg_c: algae_carbon_mg(suspended_growth_g),
+                nutrients: nutrient_factor,
+                half_saturation_mg_c_per_l: DRIFTING_HALF_SATURATION_C_MG_C_PER_L,
+                bicarbonate: 0.0,
+                nitrogen,
+                most_from_tan: MOST_FROM_TAN,
+                taken_mg_c: 0.0,
+            },
+            attached: Taker {
+                full_mg_c: algae_carbon_mg(
+                    state.process_params.periphyton_max_growth_rate_per_day
+                        * shade_and_warmth
+                        * attached_growth_g,
+                ),
+                nutrients: nutrient_factor,
+                half_saturation_mg_c_per_l: ATTACHED_HALF_SATURATION_C_MG_C_PER_L,
+                bicarbonate: ATTACHED_BICARBONATE_EFFICIENCY,
+                nitrogen,
+                most_from_tan: MOST_FROM_TAN,
+                taken_mg_c: 0.0,
+            },
             surfaces,
             attached_growth_g,
         }
     }
 
-    fn attached_rate(
-        &self,
-        state: &TankState,
-        carbon: &ProducerCarbonBudget,
-        bicarbonate_access: f64,
-    ) -> f64 {
-        let carbon_factor = half_saturation(
-            carbon.accessible_mg_c(bicarbonate_access) / state.water_volume_l(),
-            ATTACHED_HALF_SATURATION_C_MG_C_PER_L,
-        );
-        state.process_params.periphyton_max_growth_rate_per_day
-            * self.shade_and_warmth
-            * self.nutrient_factor.min(carbon_factor)
-    }
-
-    /// Carbon that all algae would take if nobody else drew on the water, mg C.
-    pub(crate) fn carbon_wanted_mg_c(
-        &self,
-        state: &TankState,
-        carbon: &ProducerCarbonBudget,
-    ) -> f64 {
-        carbon.attainable_mg_c(0.0, algae_carbon_mg(self.suspended_growth_g))
-            + self.attached_carbon_wanted_mg_c(state, carbon)
-    }
-
-    fn attached_carbon_wanted_mg_c(&self, state: &TankState, carbon: &ProducerCarbonBudget) -> f64 {
-        let access = attached_bicarbonate_access(carbon);
-        let rate = self.attached_rate(state, carbon, access);
-        carbon.attainable_mg_c(access, algae_carbon_mg(rate * self.attached_growth_g))
+    pub(crate) fn takers(&mut self) -> [&mut Taker; 2] {
+        [&mut self.drifting, &mut self.attached]
     }
 }
 
@@ -428,10 +405,6 @@ fn one_group(a: &Surface, b: &Surface) -> bool {
 
 fn group_area_m2(group: &[Surface]) -> f64 {
     group.iter().map(|surface| surface.area_m2).sum()
-}
-
-fn attached_bicarbonate_access(carbon: &ProducerCarbonBudget) -> f64 {
-    ATTACHED_BICARBONATE_EFFICIENCY * bicarbonate_ph_taper(carbon.equilibrium_ph)
 }
 
 /// Growth on one surface at `rate`, by its own light and by the room that is left on it. None for a
@@ -511,7 +484,7 @@ fn consume_algae_nutrients(
     let ammonia_removed = state
         .water
         .ammonia_total_mg_n_total
-        .min(n_demand_mg * 0.6)
+        .min(n_demand_mg * MOST_FROM_TAN)
         .min(state.water.alkalinity_meq_total * crate::MG_N_PER_MEQ_AMMONIA);
     state.water.ammonia_total_mg_n_total -= ammonia_removed;
 

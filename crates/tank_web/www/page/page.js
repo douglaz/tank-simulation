@@ -56,7 +56,7 @@ const DOCK = [
 const TAPS = 5;
 const TICK = icon('<path d="M5 12.500l4.500 4.500L19 7.500"/>');
 const UNDO = icon('<path d="M9 5L4.500 9.500 9 14"/><path d="M5 9.500h9a5 5 0 0 1 0 10h-3"/>');
-const RUBBING = 'Rubbing is on. Drag over the front pane to wipe it.';
+const RUBBING = 'Rub the glass. Two fingers, or one beside it, move the view.';
 const STOPPED = 'The drawing has stopped. The simulation carries on.';
 const TABS = [
   ['compare', 'Summary'],
@@ -82,6 +82,7 @@ export function start(Bridge, seed, quality, drawing, report) {
   // Names the tank on screen, so that another one appears at once instead of growing out of it.
   let session = 0;
   let tank = null;
+  let letGo = () => {};
   let frames = 0;
 
   // --- commands -------------------------------------------------------------
@@ -278,6 +279,7 @@ export function start(Bridge, seed, quality, drawing, report) {
   $('rub').append(undo, done());
 
   function choosePart(index) {
+    const rubbed = document.body.classList.contains('rubbing');
     part = index;
     again = false;
     const on = !$('parts').hidden;
@@ -285,6 +287,12 @@ export function start(Bridge, seed, quality, drawing, report) {
     const held = $('dock').contains(document.activeElement);
     document.body.classList.toggle('glass', on);
     document.body.classList.toggle('rubbing', rubbing);
+    if (rubbed && !rubbing) letGo();
+    // Beside a shrimp the view stays with it, so that nothing else could move it.
+    if (rubbing && tank?.followed) {
+      follow(false);
+      tank.home();
+    }
     reveal($('rub'), rubbing);
     reveal($('panes'), on && !rubbing);
     write($('rub').firstElementChild, rubbing ? RUBBING : '');
@@ -722,7 +730,7 @@ export function start(Bridge, seed, quality, drawing, report) {
       canvas.removeAttribute('aria-hidden');
       if ($('flat').contains(document.activeElement)) canvas.focus({ preventScroll: true });
       reveal($('flat'), false);
-      lookAround(canvas);
+      letGo = lookAround(canvas);
       fit();
       refresh();
     } catch (error) {
@@ -753,6 +761,7 @@ export function start(Bridge, seed, quality, drawing, report) {
   onLook(() => refresh());
 
   function follow(who) {
+    if (who && document.body.classList.contains('rubbing')) choosePane(false);
     tank?.follow(who);
     drawFollowed();
     wake();
@@ -793,6 +802,7 @@ export function start(Bridge, seed, quality, drawing, report) {
       bottom:
         cover && !beside ? hgt - cover.top : bottom ? (narrow || stacked ? Math.max(0, hgt - bottom.top) : 62) : 20,
     };
+    insets.roam = document.body.classList.contains('rubbing');
     const ratio = Math.min(devicePixelRatio || 1, narrow ? 1.75 : 2);
     const now = JSON.stringify([w, hgt, insets, ratio]);
     if (now === fitted) return;

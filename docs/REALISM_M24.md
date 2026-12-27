@@ -119,7 +119,7 @@ now 0.35, the middle of 0.25 to 0.44, before light, temperature, nutrients and r
 ## Carbon
 
 [M26](REALISM_M26.md#carbon) holds plants and algae together to the carbon that is left until pH 8.75, and changes
-the figures of this page where that limit binds.
+the figures of this page where that limit binds. Since [M28](REALISM_M28.md) plants no longer take theirs first.
 
 Plants take their carbon first in each hour. Above pH 8.3 they used up the free CO₂ by noon, and the algae next to
 them stood still beside plenty of bicarbonate. Attached algae now use that too. Microalgae have a high affinity for both

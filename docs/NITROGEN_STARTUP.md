@@ -124,15 +124,15 @@ calibration score. Both choices are at grid boundaries. Each early tank
 contributes only one numeric TAN follow-up, and the fit uses a shared
 feed proxy with unknown error.
 The fit lowers the early nitrite maximum in aquarium 3, but moves
-nitrogen to nitrate sooner. At day 36 nitrate rises from 3.126 to
-5.425 mg N/L against 1.500 observed. At day 50 nitrite falls from
-0.088 to 0.033 against 0.390 observed. The held-out score worsens,
+nitrogen to nitrate sooner. At day 36 nitrate rises from 3.155 to
+5.502 mg N/L against 1.500 observed. At day 50 nitrite falls from
+0.087 to 0.033 against 0.390 observed. The held-out score worsens,
 so the defaults stay at M6.
 
 Halving the assumed feed in aquarium 3 at M6 rates lowers final nitrate
-from 16.552 to 8.993 mg N/L against 8.200 observed. Doubling feed raises
+from 16.551 to 8.993 mg N/L against 8.200 observed. Doubling feed raises
 it to 26.966 mg N/L. Even the lower ration produces a sampled nitrite
-maximum of 1.669 mg N/L. These are sensitivity checks. Selecting the
+maximum of 1.633 mg N/L. These are sensitivity checks. Selecting the
 ration from the last observation would use held-out data for fitting.
 
 A discriminating comparison would measure the daily input and exchange

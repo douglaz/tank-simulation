@@ -767,44 +767,20 @@ impl Engine {
 
         let daily_producer_turnover = self.state.environment.hour_of_day == 23;
         let lit_share = systems::light::daily_light_share(&self.state, light_fraction);
-        let canopy = systems::plant_growth::Canopy::of(&self.state, lit_share);
-        let algae_pace = (light_fraction > 0.0 || daily_producer_turnover)
+        let mut canopy = systems::plant_growth::Canopy::of(&self.state, lit_share);
+        let mut algae_pace = (light_fraction > 0.0 || daily_producer_turnover)
             .then(|| systems::algae_growth::Pace::of(&self.state, lit_share));
-        // Producers name what they want first, so that they share what runs short.
-        let mut growth_carbon = systems::chemistry::ProducerCarbonBudget::default();
-        if let Some(pace) = algae_pace.as_ref().filter(|_| light_fraction > 0.0) {
-            growth_carbon = systems::chemistry::tracked_carbon_pools_mg_c(&self.state);
-            growth_carbon.expect(
-                canopy.carbon_wanted_mg_c(&self.state, &growth_carbon)
-                    + pace.carbon_wanted_mg_c(&self.state, &growth_carbon),
-            );
-        }
-        let record_plant_metrics = self.budget_ledger.is_some() || ctx.trace.is_some();
-        self.maybe_record_stage(&mut ctx, "system:hourly_plants", |engine, stage_trace| {
-            systems::plant_growth::step_hourly_plants(
-                &mut engine.state,
-                &canopy,
-                daily_producer_turnover,
-                &mut growth_carbon,
-                |guild, balance| {
-                    if record_plant_metrics {
-                        stage_trace.record_plant_balance(guild, balance);
-                    }
-                },
-            );
-        });
-        self.maybe_record_stage(&mut ctx, "system:hourly_algae", |engine, _stage_trace| {
-            if let Some(pace) = algae_pace {
-                // Plants have drawn on the CO₂ since. What they left of their share is for algae.
-                growth_carbon.expect(pace.carbon_wanted_mg_c(&engine.state, &growth_carbon));
-                systems::algae_growth::step_hourly_algae(
-                    &mut engine.state,
-                    pace,
-                    daily_producer_turnover,
-                    &mut growth_carbon,
-                );
-            }
-        });
+        // Producers, the air and the breath of the tank work on its carbon all hour long. What each gives or
+        // takes is worked out together. Then carbon comes in before producers take their part.
+        let plan = algae_pace
+            .as_mut()
+            .filter(|_| light_fraction > 0.0)
+            .map(|pace| {
+                let mut takers = canopy.takers();
+                takers.extend(pace.takers());
+                let background = systems::chemistry::background(&self.state, light_fraction, 1.0);
+                systems::shared_carbon::share_carbon(&self.state, &mut takers, background)
+            });
 
         // Step 9: update DIC, alkalinity, and pH.
         self.maybe_record_stage_with_explicit_budget(
@@ -818,6 +794,7 @@ impl Engine {
                     let (delta, boundary) = systems::chemistry::hourly_chemistry_budget(
                         &mut engine.state,
                         light_fraction,
+                        plan,
                     );
                     if let Some(residual) = boundary {
                         stage_trace.metric_with_unit(
@@ -848,9 +825,10 @@ impl Engine {
                     }
                     Some(delta)
                 } else {
-                    systems::chemistry::step_hourly_chemistry_with_exposure(
+                    systems::chemistry::apply_hourly_chemistry(
                         &mut engine.state,
                         light_fraction,
+                        plan,
                     );
                     None
                 };
@@ -878,6 +856,32 @@ impl Engine {
                 ((), delta)
             },
         );
+
+        let mut headroom = plan.unwrap_or_default().headroom;
+        let record_plant_metrics = self.budget_ledger.is_some() || ctx.trace.is_some();
+        self.maybe_record_stage(&mut ctx, "system:hourly_plants", |engine, stage_trace| {
+            systems::plant_growth::step_hourly_plants(
+                &mut engine.state,
+                &canopy,
+                daily_producer_turnover,
+                &mut headroom,
+                |guild, balance| {
+                    if record_plant_metrics {
+                        stage_trace.record_plant_balance(guild, balance);
+                    }
+                },
+            );
+        });
+        self.maybe_record_stage(&mut ctx, "system:hourly_algae", |engine, _stage_trace| {
+            if let Some(pace) = algae_pace {
+                systems::algae_growth::step_hourly_algae(
+                    &mut engine.state,
+                    pace,
+                    daily_producer_turnover,
+                    &mut headroom,
+                );
+            }
+        });
 
         // Step 10 / 11-partial: update dissolved oxygen with background respiration and
         // light-driven photosynthetic support from existing biomass.

@@ -124,8 +124,10 @@ Schema 26 puts `ages` in the place of `maturation_accum` in each stage of `anima
 of the stage that they have behind them and `stored_g`, the body that each has in store. It also adds `animal.fed`, the shares of the full
 appetite that `given` and `found` food met in the last days. In an older save the young of a stage are spread over the ages
 around their mean, so that they grow up over time, and all count as fed. Neocaridina with the former 18 and 12
-days to grow up get the present 36 and 24; other days stay as they are. A `maturation_accum` below 0, above the count of its stage or not a
-number is refused, and so is a body of less than 1 mg of N, C and P together per g.
+days to grow up get the present 36 and 24; other days stay as they are. A `maturation_accum` that is missing, below 0, above the count of its stage or not a
+number is refused, and so is a body of less than 1 mg of N, C and P together per g. A file is also refused if a brood in it has no shrimp, if
+it has more than 3660 days behind it and more than its stage takes, or if what a stage holds in reserve is worth over 1,000,000 g of shrimp.
+A saved tank keeps its water and goes on in [the air of a room](REALISM_M28.md#saves).
 A save keeps the `instability_ph_swing` it was written with.
 JSON and in-memory save loaders check raw ranges before rebuilding habitats.
 Both reject pH outside 5.5–9.0, out-of-range indices and habitat exposures,
