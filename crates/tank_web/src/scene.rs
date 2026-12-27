@@ -888,8 +888,8 @@ pub fn describe(scene: &Scene, view: &TankSnapshot) -> String {
     }
     match scene.shells.len() {
         0 => {}
-        1 => parts.push("An empty shell lies on the bottom.".into()),
-        count => parts.push(format!("{count} empty shells lie on the bottom.")),
+        1 => parts.push("An empty shell lies in the tank.".into()),
+        count => parts.push(format!("{count} empty shells lie in the tank.")),
     }
     if scene.fed > 0.0 {
         parts.push("Food sinking.".into());

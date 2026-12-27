@@ -786,14 +786,68 @@ const journeys = {
         stuck = s.mode === 'molt' || s.fresh;
       }
       for (const s of herd.all) s.fresh = false;
+      // A pause, a leap of the clock and the other side of a comparison, each in the middle of an act.
+      let nights = 0, hours = 100;
+      const clock = (list, how, more) => draw({ shells: list, ...more }, { alive: true, speed: 60, hours, ...how });
+      const run = (n) => { for (let i = 0; i < n; i++) herd.move(0.05, [], null); };
+      const paused = { alive: false, speed: 0 };
+      const acting = () => {
+        for (let i = 0; i < 80; i++) {
+          clock([], paused);
+          for (const s of herd.all) [s.spent, s.fresh] = [0, false];
+          clock([shell('c' + ++nights)]);
+          run(160);
+          const [o] = shells.all;
+          if (o.t > 0 && o.t < 11) return [o, o.by];
+        }
+      };
+      const now = () => 'c' + nights;
+      let [o, s] = acting();
+      clock([shell(now())], paused);
+      const pause = [s.mode, o.t < 11];
+      hours += 168;
+      clock([shell(now())], paused);
+      const leap = [s.mode, o.t === Infinity, o.seen];
+      [o, s] = acting();
+      run(200);
+      const rests = s.spent > 0;
+      hours += 7;
+      clock([shell(now())], paused);
+      const rested = s.spent <= 0;
+      acting();
+      clock([{ ...shell(now()), length: 0.7 }, shell('d'), shell('e')], { key: key + '1' });
+      const aside = [shells.all.map((o) => [o.t === Infinity, o.high, o.share]), herd.all.some((s) => s.mode === 'molt' || s.fresh)];
+      // One that sinks lands with a pause, and stays there.
+      clock([]);
+      const some = ['f', 'g', 'h', 'i', 'j', 'k'].map((key) => shell(key));
+      clock(some);
+      run(3);
+      clock(some, paused);
+      run(1);
+      const sunk = Math.max(...shells.all.map((o) => o.high));
+      // With reduced motion a new one is there at once, though the clock runs.
+      clock([shell('l')], { alive: false, reduced: true });
+      const reduced = shells.all[0].seen;
+      // They rest on the ground, not above it.
+      let hover = 0;
+      for (let i = 0; i < 40; i++) {
+        clock([], paused);
+        clock(Array.from({ length: 12 }, (_, k) => shell(i + ' ' + k)), paused);
+        for (const { spot: { leaf, p }, size } of shells.all) if (!leaf && herd.ground.near(p.x, p.y - herd.planting.holds(p), p.z) > 0.15 * size) hover++;
+      }
       // In running water one fades away once its stock is gone.
       draw({ shells: [shell('z')] }, { alive: true });
       draw({}, { alive: true });
       for (let n = 0; n < 100; n++) herd.move(0.05, [], null);
       herd.pose();
       const late = drawn();
-      return { dead, one, near, fades, gone, quick, act, stuck, late };`);
+      return { dead, one, near, fades, gone, quick, act, stuck, late, pause, leap, rests, rested, aside, sunk, reduced, hover };`);
     assert.equal(seen.stuck, false, 'nobody stays in a shell that is gone');
+    assert.deepEqual([seen.pause, seen.leap], [['molt', true], ['graze', true, 1]], 'a pause holds the act, a leap ends it');
+    assert.deepEqual([seen.rests, seen.rested], [true, true], 'nobody keeps still for longer than the clock says');
+    assert.deepEqual(seen.aside, [[[true, 0, 0.7], [true, 0, 0.95], [true, 0, 0.95]], false], 'those of another tank lie there');
+    assert.deepEqual([seen.sunk, seen.reduced], [0, 1], 'in place at once');
+    assert(seen.hover < 15, `${seen.hover} of 480 shells hang above the ground`);
     assert.deepEqual([seen.dead, seen.one, seen.gone, seen.late], [[1, 0], [0, 1], [0, 0], [0, 0]], 'a shell is no dead shrimp');
     assert(seen.near < 3, `the shell lies ${seen.near} lengths from its shrimp`);
     assert.deepEqual(seen.fades, [true, true], 'it fades where it lies');

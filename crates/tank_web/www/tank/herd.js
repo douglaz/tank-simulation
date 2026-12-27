@@ -152,8 +152,8 @@ export class Herd {
 
   // Draw the counts in `scene`. With `still`, everyone new is simply in place; with `landed`, swimmers too. The shrimp of
   // `another` tank take the places of these, at their own lengths.
-  // `speed` is how fast time runs where shrimp are seen to shed their shells.
-  sync(scene, still, landed = still, another = false, speed = 0) {
+  // `speed` is how fast time runs where shrimp are seen to shed their shells, and `hours` the age of the tank.
+  sync(scene, still, landed = still, another = false, speed = 0, hours = 0) {
     const { adults, females, sub_adults, juveniles, berried } = scene.shrimp;
     this.pasture.sow(scene.food, this.blades.area > 0, scene.patches);
     const rooms = [{ female: females, male: adults - females }, { subAdult: sub_adults }, { juvenile: juveniles }];
@@ -193,7 +193,7 @@ export class Herd {
     const lost = (s) => s.mode === 'dart' || (s.mode !== 'swim' && s.mode !== 'molt' && !s.found !== !this.moves.appeal(s, s));
     if (still) for (const s of this.all) this.settle(s, !landed || s.afloat ? null : lost(s) ? this.findSpot(s) : s.goal, landed || another);
     if (still) this.regrown();
-    this.shells.sync(scene.shells, still, landed || another, speed);
+    this.shells.sync(scene.shells, still, landed || another, speed, hours);
   }
 
   // Give each length to an animal. `wanted` says how many of each stage there are to be.

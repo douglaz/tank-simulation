@@ -690,7 +690,7 @@ export function start(Bridge, seed, quality, drawing, report) {
 
   function drawTank() {
     if (!tank) return;
-    const { scene, stage, running, playing, speed, look } = view;
+    const { scene, stage, running, playing, speed, look, day, hour } = view;
     const key = `${session}:${stage === 'compare' ? side : 0}`;
     const stopped = stage === 'compare' && view.sides[side].stopped !== null;
     const alive = !reduced && (stage === 'setup' || (running && !stopped));
@@ -700,7 +700,7 @@ export function start(Bridge, seed, quality, drawing, report) {
     const now = JSON.stringify([key, alive, steady, sinking && speed, reduced, look.line.id, look.stone, scene]);
     if (now === drawnKey) return;
     drawnKey = now;
-    tank.show(scene, { key, alive, steady, sinking, reduced, look, dawn, speed: sinking ? speed : 0 });
+    tank.show(scene, { key, alive, steady, sinking, reduced, look, dawn, speed: sinking ? speed : 0, hours: day * 24 + hour });
     dawn = false;
     drawFollowed();
   }

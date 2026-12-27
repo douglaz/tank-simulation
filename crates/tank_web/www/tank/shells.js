@@ -59,24 +59,31 @@ export class Shells {
   }
 
   clear() {
-    [this.all, this.gone, this.night] = [[], [], null];
+    for (const { by } of this.all) if (by) by.fresh = false;
+    [this.all, this.gone, this.laid] = [[], [], false];
   }
 
   // Draw the shells of the scene. One that is new appears where a shrimp of its size stands. `still` puts it in place at
   // once, and one that lies there already as it is now; `landed` those too that a shrimp is getting out of. At a `speed`
-  // above zero the first new ones are seen to be shed.
-  sync(wanted, still, landed, speed) {
-    // Hours that fly by leave nobody waiting.
-    this.speed = speed || 86400;
+  // above zero the first new ones are seen to be shed, but not those that lay there before anything was drawn. `hours`
+  // is the tank's age: when it leaps nobody goes on with what they did.
+  sync(wanted, still, landed, speed, hours) {
+    const passed = landed ? Infinity : speed ? 0 : max(0, hours - this.hours);
+    if (passed) for (const s of this.herd.all) if (s.spent > 0) s.spent -= passed * 3600;
+    [this.speed, this.hours] = [speed, hours];
     const known = new Map(this.all.map((shell) => [shell.key, shell]));
     const used = new Set();
+    const act = speed > 0 && !still && this.laid;
+    this.laid = true;
     let acts = 0;
     this.all = wanted.map(({ key, stage, length, left }) => {
-      const old = known.get(key);
-      const shell = old ?? this.shed(key, stage, length, used, speed > 0);
-      known.delete(key);
+      let old = known.get(key);
+      // Another tank has shells of the same nights.
+      if (old && old.share !== length) old = null;
+      const shell = old ?? this.shed(key, stage, length, used, act);
+      if (old) known.delete(key);
       shell.left = left;
-      if (old ? landed || (still && shell.t === Infinity) : !speed) this.finish(shell);
+      if (old ? passed || (still && shell.t === Infinity) : !act) this.finish(shell);
       else if (!old && shell.by && acts < ACTS && this.herd.moves.calmly(shell.by)) shell.t = -1 - acts++ * this.herd.r.r(...PAUSE);
       return shell;
     });
@@ -106,6 +113,14 @@ export class Shells {
     return Object.assign(shell, { ph: r() * 50, roll: (r() < 0.5 ? -1 : 1) * r.r(1.05, 1.5), pos: new V3(), dir: new V3(1, 0, 0), n: up.clone() });
   }
 
+  // The ground at a place, or the cushion of a tuft on it. The floor alone is as high as the highest stone close by.
+  top(x, z) {
+    const { ground, planting } = this.herd;
+    const p = new V3(x, ground.floor(x, z), z);
+    p.y += planting.holds(p) - max(0, ground.near(x, p.y, z));
+    return p;
+  }
+
   // Where the shell of a shrimp comes to rest: on its side, on the leaf it stood on or on the bed below, clear of everyone.
   bed(shell, from) {
     const { herd } = this;
@@ -123,9 +138,8 @@ export class Shells {
         const most = (k ? box.d : box.w) / 2 - 0.5 * size;
         return clamp(v, -most, most);
       });
-      const p = new V3(x, ground.floor(x, z), z);
-      const n = ground.hold(p.clone(), 0.2 * size) ?? up;
-      p.y += herd.planting.holds(p);
+      const n = ground.hold(new V3(x, ground.floor(x, z), z), 0.2 * size) ?? up;
+      const p = this.top(x, z);
       const dir = new V3(cos(shell.ph), 0, sin(shell.ph));
       dir.addScaledVector(n, -dir.dot(n)).normalize();
       const open = [-0.4, 0, 0.4].every((k) => ground.near(p.x + dir.x * k * size, p.y + 0.13 * size + dir.y * k * size, p.z + dir.z * k * size) > 0.02 * size);
@@ -142,8 +156,8 @@ export class Shells {
     if (spot.leaf) {
       const { blades } = this.herd;
       const blade = blades.get(spot.leaf.key, size);
-      // Its leaf is gone: it sinks to the bed.
-      if (!blade) return Object.assign(shell, { spot: this.bed(shell, { pos: shell.pos }) });
+      // Its leaf is gone: it lies on the bed below.
+      if (!blade) return this.lie(Object.assign(shell, { spot: this.bed(shell, { pos: shell.pos }) }), on);
       Object.assign(spot, blades.pose(blade, spot.leaf, size));
     }
     const roll = shell.roll * (spot.leaf ? 0.6 : 1) * on + 0.05 * shell.rock;
@@ -159,7 +173,7 @@ export class Shells {
     if (shell.by) this.free(shell.by);
     // Whoever left it days ago has walked on.
     shell.spot ??= this.bed(shell, shell.left > 0.95 ? shell.by : null);
-    Object.assign(shell, { by: null, t: Infinity, seen: 1, gape: GAPE, limp: 1, rock: 0, shown: shell.left ** 0.6 });
+    Object.assign(shell, { by: null, t: Infinity, seen: 1, gape: GAPE, limp: 1, on: 1, high: 0, rock: 0, shown: shell.left ** 0.6 });
     this.lie(shell);
   }
 
@@ -262,10 +276,9 @@ export class Shells {
     // A strong flow pushes it along the bed.
     if (strong > 1 && !shell.spot.leaf && shell.pushed < FAR) {
       const step = PUSH * (strong - 1) * dt;
-      const p = shell.spot.p.clone();
-      p.x += Math.sign(this.current) * step * size;
-      const y = herd.ground.floor(p.x, p.z) + herd.planting.holds(p);
-      if (abs(y - p.y) < 0.05 * size && herd.ground.near(p.x + Math.sign(this.current) * 0.5 * size, y + 0.15 * size, p.z) > 0.03) shell.spot.p.copy(p.setY(y));
+      const { p } = shell.spot;
+      const to = this.top(p.x + Math.sign(this.current) * step * size, p.z);
+      if (abs(to.y - p.y) < 0.05 * size && herd.ground.near(to.x + Math.sign(this.current) * 0.5 * size, to.y + 0.15 * size, to.z) > 0.03) p.copy(to);
       shell.pushed += step;
     }
     this.lie(shell, smooth(0, 1, shell.on));

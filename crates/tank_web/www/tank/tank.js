@@ -233,8 +233,9 @@ export class TankView {
   // move; `steady` holds daylight while hours pass too fast to follow; `sinking`
   // lets food fall instead of landing at once; `reduced` moves the view without gliding.
   // `look` is the colour line and the stone, kept when it is left out. With `dawn` the
-  // lamp of a tank that just started comes on. `speed` is how fast time runs where shrimp are seen to shed their shells.
-  show(scene, { key, alive, steady, sinking = false, reduced = false, look = this.look, dawn = false, speed = 0 }) {
+  // lamp of a tank that just started comes on. `speed` is how fast time runs where shrimp are seen to shed their shells,
+  // and `hours` the age of the tank.
+  show(scene, { key, alive, steady, sinking = false, reduced = false, look = this.look, dawn = false, speed = 0, hours = 0 }) {
     // The engine's gravel has no colour. Clear shrimp show on black gravel, and dark lines on pale.
     const dark = scene.rocky && scene.substrate === 'InertGravel' && !SPECIES[look.line.sp].pale;
     this.substrate = dark ? 'DarkGravel' : scene.substrate;
@@ -266,7 +267,7 @@ export class TankView {
     this.plant(other);
     const still = !alive || other;
     // A pause holds swimmers where they are.
-    this.herd.sync(scene, still, reduced || (other && !aside), other, speed);
+    this.herd.sync(scene, still, reduced || (other && !aside), other, speed, hours);
     if (this.eye.on && !this.herd.all.includes(this.eye.on)) this.follow(false);
     if (!other && before) {
       const [fed, changed] = scene.given.map(([at, n], i) => at > before.given[i][0] || n > before.given[i][1]);
