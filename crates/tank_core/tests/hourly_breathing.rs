@@ -131,6 +131,9 @@ fn an_older_save_has_nothing_left_to_digest_and_a_false_meal_is_refused() -> Res
     let json: serde_json::Value = serde_json::from_str(&save).unwrap();
     let mut old = json.clone();
     old["schema_version"] = 24.into();
+    for stage in ["adult", "sub_adult", "juvenile"] {
+        old["state"]["animal"][stage]["maturation_accum"] = 0.0.into();
+    }
     for eater in ["animal", "microfauna"] {
         assert!(old["state"][eater]
             .as_object_mut()

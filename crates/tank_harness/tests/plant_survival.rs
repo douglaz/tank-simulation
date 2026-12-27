@@ -58,6 +58,9 @@ fn measure(
             state.process_params.plant_respiration_fraction_per_day = 0.01;
             let mut save = serde_json::to_value(SaveFile::new(state, vec![]))?;
             save["schema_version"] = 20.into();
+            for stage in ["adult", "sub_adult", "juvenile"] {
+                save["state"]["animal"][stage]["maturation_accum"] = 0.0.into();
+            }
             let params = save["state"]["process_params"].as_object_mut().unwrap();
             params.remove("plant_health_response_per_day");
             params.insert("plant_health_recovery_per_day".into(), 0.03.into());

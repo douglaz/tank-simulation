@@ -62,8 +62,8 @@ fn configure_stage_locked_population(
     state.animal.sub_adult.molt_timer_days = 0.0;
     state.animal.juvenile.molt_timer_days = 0.0;
     state.shrimp_params.base_spawn_rate = 0.0;
-    state.shrimp_params.juvenile_to_subadult_days = 10_000.0;
-    state.shrimp_params.subadult_to_adult_days = 10_000.0;
+    state.shrimp_params.juvenile_to_subadult_days = 3660.0;
+    state.shrimp_params.subadult_to_adult_days = 3660.0;
     state.process_params.shrimp_base_mortality_per_day = 0.0;
     state.process_params.shrimp_stress_mortality_scale = 0.0;
 }

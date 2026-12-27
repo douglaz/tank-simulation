@@ -5,6 +5,7 @@ pub mod screens;
 use std::{
     collections::VecDeque,
     fs,
+    io::Read,
     path::PathBuf,
     time::{Duration, Instant},
 };
@@ -22,6 +23,8 @@ use api_client::ApiClient;
 pub const AUTO_ADVANCE_INTERVAL: Duration = Duration::from_millis(150);
 const STATUS_TTL: Duration = Duration::from_secs(4);
 const HISTORY_CAPACITY: usize = 96;
+/// As much as the page reads.
+const MAX_SAVE_BYTES: u64 = 1024 * 1024;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Screen {
@@ -233,8 +236,19 @@ impl TuiApp {
     }
 
     pub fn load_from_disk(&mut self) -> anyhow::Result<()> {
-        let raw = fs::read_to_string(&self.save_file_path)
-            .with_context(|| format!("failed to read {}", self.save_file_path.display()))?;
+        let read = || format!("failed to read {}", self.save_file_path.display());
+        let mut raw = String::new();
+        // A year of the largest tank takes some 70 kB. Reading stops there, however long the file grows.
+        fs::File::open(&self.save_file_path)
+            .with_context(read)?
+            .take(MAX_SAVE_BYTES + 1)
+            .read_to_string(&mut raw)
+            .with_context(read)?;
+        anyhow::ensure!(
+            raw.len() as u64 <= MAX_SAVE_BYTES,
+            "{} is larger than 1 MiB",
+            self.save_file_path.display()
+        );
         let save: serde_json::Value =
             serde_json::from_str(&raw).context("failed to parse save file")?;
         let snapshot = self
@@ -409,6 +423,18 @@ mod tests {
             "test",
             vec![],
         ))
+    }
+
+    #[test]
+    fn a_file_larger_than_a_save_is_refused_before_it_is_read() -> anyhow::Result<()> {
+        let mut app = test_app()?;
+        app.save_file_path = std::env::temp_dir().join(format!("tank-{}.json", std::process::id()));
+        // It takes no room on the disk, and more than there is in memory.
+        fs::File::create(&app.save_file_path)?.set_len(1 << 40)?;
+        let error = app.load_from_disk().unwrap_err().to_string();
+        fs::remove_file(&app.save_file_path)?;
+        assert!(error.contains("larger than 1 MiB"), "{error}");
+        Ok(())
     }
 
     /// The text inside the last bordered box starting at or above row `bottom`,
