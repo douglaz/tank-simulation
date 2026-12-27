@@ -12,6 +12,11 @@ use crate::{
     },
 };
 
+/// Free CO₂ at which drifting algae grow at half their full rate, mg C/L (5 µM).
+///
+/// The middle, by ratio, of 2 to 12.7 µM for small algae of acid lakes (Diaz and Maberly 2009). They
+/// take nothing else here, though most kinds can use bicarbonate.
+const DRIFTING_HALF_SATURATION_C_MG_C_PER_L: f64 = 0.06;
 /// Carbon, as CO₂, at which attached algae grow at half their full rate, mg C/L (17 µM).
 ///
 /// A choice between two kinds that make up such growth: 2 to 12.7 µM for small algae of acid lakes
@@ -59,8 +64,8 @@ const ATTACHED_BICARBONATE_EFFICIENCY: f64 = 0.25;
 /// - P cycling is not fully closed; the model over-indexes on N limitation.
 ///   This is acceptable until the P cycle is closed in a later phase.
 /// - The engine apportions growth to lit hours. Algae share the hour's carbon
-///   with the plants. Attached ones also use bicarbonate and slow down as
-///   carbon runs short, both in the way of stem plants.
+///   with the plants and slow down as it runs short. Attached ones also use
+///   bicarbonate in the way of stem plants.
 pub fn step_daily_algae(state: &mut TankState) {
     let mut carbon = tracked_carbon_pools_mg_c(state);
     let pace = Pace::of(state, 1.0);
@@ -94,7 +99,7 @@ fn step_algae(
         * (0.3 + 0.7 * state.microfauna.grazing_pressure_index))
         .clamp(0.0, 1.0);
 
-    let suspended_gross_growth_g = pace.suspended_growth_g;
+    let suspended_gross_growth_g = pace.suspended_growth_g(state, carbon);
     let suspended_respiration_g = state.algae.suspended_biomass_g
         * state.process_params.algae_respiration_fraction_per_day
         * day_share;
@@ -305,6 +310,7 @@ fn step_algae(
 
 /// How fast algae grow by the light, the warmth and the nutrients at the start of a step.
 pub(crate) struct Pace {
+    /// Growth of drifting algae in a step at a rate of 1.
     suspended_growth_g: f64,
     /// Share of a day's full growth that shade by plants and warmth allow attached algae, before their
     /// own light, nutrients and carbon.
@@ -359,7 +365,6 @@ impl Pace {
                 * state.process_params.algae_max_growth_rate_per_day
                 * algae_light_factor(state)
                 * shade_and_warmth
-                * nutrient_factor
         };
         let surfaces = algae_surfaces(
             &state.algae.periphyton_by_habitat,
@@ -389,6 +394,14 @@ impl Pace {
         }
     }
 
+    fn suspended_growth_g(&self, state: &TankState, carbon: &ProducerCarbonBudget) -> f64 {
+        let carbon_factor = half_saturation(
+            carbon.co2_aq_mg_c / state.water_volume_l(),
+            DRIFTING_HALF_SATURATION_C_MG_C_PER_L,
+        );
+        self.suspended_growth_g * self.nutrient_factor.min(carbon_factor)
+    }
+
     fn attached_rate(
         &self,
         state: &TankState,
@@ -410,7 +423,7 @@ impl Pace {
         state: &TankState,
         carbon: &ProducerCarbonBudget,
     ) -> f64 {
-        carbon.attainable_mg_c(0.0, algae_carbon_mg(self.suspended_growth_g))
+        carbon.attainable_mg_c(0.0, algae_carbon_mg(self.suspended_growth_g(state, carbon)))
             + self.attached_carbon_wanted_mg_c(state, carbon)
     }
 

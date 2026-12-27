@@ -390,8 +390,8 @@ fn at(state: &TankState, column: usize, row: usize) -> [f64; 2] {
 }
 
 /// The figures were first taken before panes could be cleaned in part, at 4d06787, and held until then.
-/// An engine change that is meant to move results takes new ones, last when attached algae began to
-/// share carbon and spores by what they want and cover in that hour.
+/// An engine change that is meant to move results takes new ones, last when drifting algae began to
+/// slow down as free CO₂ runs short.
 #[test]
 fn a_tank_that_is_never_wiped_in_part_runs_as_before() {
     let mut state = stocked(500.0);
@@ -418,10 +418,10 @@ fn a_tank_that_is_never_wiped_in_part_runs_as_before() {
             state.water.ph,
         ],
         [
-            0.006214857397651908,
-            0.02671192202069598,
-            465.47338830827334,
-            7.955673541486239,
+            0.005482138633711016,
+            0.025850072451144266,
+            462.4471568954513,
+            7.964024698587737,
         ]
     );
 }
