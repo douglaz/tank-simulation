@@ -2405,15 +2405,19 @@ mod tests {
         let due = super::AgeGroup {
             count: 1,
             molts: 4.999,
+            stored_g: 0.01,
             ..super::AgeGroup::default()
         };
         state.animal.adult.ages = vec![due; state.animal.adult.count as usize];
+        state.animal.adult.reserve = crate::types::OrganicMass::shrimp(1.0, &state.shrimp_params);
         state.animal.set_population_condition_index(1.0);
         state.process_params.shrimp_base_mortality_per_day = 0.0;
 
         super::molt_cycle(&mut state);
         let surviving_adults = state.animal.adult.count;
         assert!(surviving_adults < 100);
+        // The dead are still in their shells.
+        assert_eq!(state.animal.shed_last_night(), [surviving_adults, 0, 0]);
         assert_eq!(state.animal.juvenile.count, 100);
         assert!(state.animal.failed_molt_accum > 0.0);
 

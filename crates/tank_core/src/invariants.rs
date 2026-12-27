@@ -323,6 +323,20 @@ fn validate_storage_ranges(state: &TankState) -> Result<(), SimError> {
             check_range(reserve, store_g, 0.0..=MAX_ORGANIC_GRAMS)?;
         }
         for shell in &stage.shells {
+            // Dozens of them lie in a tank each hour, so one glance passes those that are plainly sound: the bits of
+            // numbers from 0 up are in their order, below those of all others. A kilogram is within every bound.
+            let upto = |value: f64, most: f64| value.to_bits() <= most.to_bits();
+            let light = |mg: f64| upto(mg, 1.0e6);
+            if light(shell.shed.n_mg)
+                && light(shell.shed.c_mg)
+                && light(shell.shed.p_mg)
+                && upto(shell.body_g, MAX_ORGANIC_GRAMS)
+                && upto(shell.left, 1.0)
+                && shell.left != 0.0
+                && shell.count != 0
+            {
+                continue;
+            }
             check_organic(shells, shell.shed)?;
             check_range(shells, shell.body_g, 0.0..=MAX_ORGANIC_GRAMS)?;
             // Those of nobody, and what is all gone, no tank holds.

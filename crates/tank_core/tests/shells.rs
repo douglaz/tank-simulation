@@ -54,7 +54,7 @@ fn a_steady_colony_sheds_on_all_days_and_the_small_shed_more_often() -> Result<(
         (160..=172).contains(&adults.iter().sum::<u32>()),
         "{adults:?}"
     );
-    // No night has more than a twentieth of what an interval brings.
+    // No night has more than 3 of the 56 that an interval brings.
     assert!(adults.iter().all(|&shed| shed <= 3), "{adults:?}");
     let first_month = |nights: &[u32]| nights[..28].iter().sum::<u32>();
     let young = nights(0, 56)?;
