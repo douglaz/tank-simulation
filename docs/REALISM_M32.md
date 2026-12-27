@@ -7,7 +7,7 @@ Two things looked odd. In the first year of a tank young shrimp nearly vanish in
 
 ## What a keeper sees change
 
-- **Feed gives small species a smaller pinch,** and the button says how much: 0.004 g for Cardinals, 0.014 g for Bee shrimp, 0.02 g as before for *Neocaridina* and all larger species. The Care tab still gives any amount.
+- **Feed gives small species a smaller pinch,** and the line that confirms a tap says how much: 0.004 g for Cardinals, 0.014 g for Bee shrimp, 0.02 g as before for *Neocaridina* and all larger species. The Care tab still gives any amount.
 - **The Sulawesi Tank holds far fewer.** After a year it has 123 shrimp where it had 526, and still 123 after two. Those longer than 5 mm, which are the ones that anybody sees, are 1.3 a liter where they were 6.8. 24 are grown, about one a liter, as keepers report.
 - **Its stem plants shrink,** from 0.9 g to 0.2 g in a year. They grew to 1.6 g before.
 - **Its front pane stays clearer** for most of the year, 1.2 g/m² of algae on day 90 where it had 3.3. At the end of the year it is a little greener, 1.7 for 1.4.
