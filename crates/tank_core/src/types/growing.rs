@@ -704,6 +704,9 @@ mod tests {
         let assimilated = food.c_mg * params.shrimp_assimilation_efficiency;
         assert!((assimilated - ADULT_ASSIMILATED_MG_C).abs() < 1e-9);
         assert_eq!(ADULT_KEPT, params.shrimp_growth_fraction_of_assimilated);
+        // What a grown one has beyond its body eats nothing.
+        let span = ShrimpRuntimeParams::default().adult_span();
+        assert_eq!(span.appetite(0.2).upkeep, span.appetite(0.07).upkeep);
     }
 
     #[test]

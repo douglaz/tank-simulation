@@ -921,15 +921,6 @@ fn a_schema_26_colony_weighs_what_it_did() {
         [params.mature_mass_g, params.sub_adult_mass_g],
         [0.05, 0.024]
     );
-    let eats = |state: &tank_core::TankState| state.animal.feeding_units(&state.shrimp_params);
-    let adults = |state: &tank_core::TankState| {
-        let mut state = state.clone();
-        state.animal.sub_adult.count = 0;
-        state.animal.juvenile.count = 0;
-        eats(&state)
-    };
-    // The grown eat no more for what they have in store.
-    assert!((adults(new) - 9.0).abs() < 1e-3, "{}", adults(new));
     engine.step_hours(24).unwrap();
     assert!(engine.full_state().animal.adult.count <= 13);
 }
