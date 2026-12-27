@@ -379,6 +379,17 @@ fn a_flow_of_the_filter_waits_once_and_can_be_taken_back() {
     tank.step_hour().unwrap();
     assert!((lph(&tank) / usual - 0.4).abs() < 1e-9);
 
+    // One filter goes only so far, and the page says what the engine does: ten volumes an hour of a tank as large.
+    let mut save: serde_json::Value = serde_json::from_str(&tank.save().unwrap()).unwrap();
+    for side in ["length_cm", "width_cm", "height_cm", "fill_height_cm"] {
+        save["state"]["geometry"][side] = 1000.0.into();
+    }
+    let mut huge = Tank::load(&save.to_string()).unwrap();
+    tap(&mut huge, strong);
+    let planned = shown(&huge);
+    huge.step_hour().unwrap();
+    assert_eq!((planned, lph(&huge)), (shown(&huge), 1.0e7));
+
     // Without a filter there is nothing to turn.
     let mut options = startup_defaults_for_scenario("medium_planted").unwrap();
     options.filter_enabled = Some(false);
@@ -387,4 +398,35 @@ fn a_flow_of_the_filter_waits_once_and_can_be_taken_back() {
     queue(&mut bare, &[flow(15.0)]);
     bare.step_hour().unwrap();
     assert_eq!((lph(&bare), shown(&bare)), (0.0, None));
+}
+
+#[test]
+fn care_that_waits_in_a_save_can_be_taken_back_like_a_tap() {
+    let mut tank = tank("nano_cycle");
+    let part = GlassPart::UpperHalf;
+    let taps = [
+        QuickAction::Light,
+        QuickAction::Air,
+        QuickAction::Glass(GlassPane::Left, part),
+        QuickAction::Flow(Flow::Gentle),
+    ];
+    queue(&mut tank, &[photoperiod(0.0), light(0.0)]);
+    tank.step_hour().unwrap();
+    let feed = PlayerAction::Feed { grams: 0.1 };
+    tank.queue(feed.clone()).unwrap();
+    // The light comes on by two settings, which go together.
+    assert_eq!(tap(&mut tank, taps[0]).len(), 2);
+    taps[1..]
+        .iter()
+        .for_each(|&quick| drop(tap(&mut tank, quick)));
+    let waiting = tank.queued_actions();
+    let mut tank = Tank::load(&tank.save().unwrap()).unwrap();
+    assert_eq!(tank.queued_actions(), waiting);
+    taps.iter().for_each(|&quick| untap(&mut tank, quick));
+    assert_eq!(tank.queued_actions(), [feed.clone()]);
+
+    // A newer setting is no tap, and the next tap answers it.
+    queue(&mut tank, &[photoperiod(9.0), light(0.5), light(0.3)]);
+    let mut tank = Tank::load(&tank.save().unwrap()).unwrap();
+    assert_eq!(tap(&mut tank, QuickAction::Light), [photoperiod(0.0)]);
 }

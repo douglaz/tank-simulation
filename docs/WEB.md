@@ -151,8 +151,8 @@ A line above the dock confirms the tap and says when the readings follow, such a
 "Readings follow at 09:00". In real time and while paused it stays until then.
 Tapping Light, Air or the same pane again before the hour runs takes the first
 tap back and leaves every setting as it was, a custom photoperiod or zero
-intensity included. Two things end this undo: loading a save, and queueing a
-newer setting for the same light or air in the Care tab. The next tap then
+intensity included, also after a load of a save in which the tap waits. Queueing a
+newer setting for the same light or air in the Care tab ends this undo. The next tap then
 toggles what is queued instead. A save keeps the air intensity while air is
 off, but not the photoperiod of a light that is off.
 

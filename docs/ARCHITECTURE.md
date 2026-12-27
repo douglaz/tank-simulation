@@ -56,7 +56,7 @@ biology, clock, queue, budget ledger and tick traces. The HTTP API also
 checks the compact save size before committing the advance.
 
 The [API reference](API.md#save-compatibility) describes schema 28 (with
-automatic migration from schemas 19 to 26), and how to recover from a blocked advance.
+automatic migration from schemas 19 to 27), and how to recover from a blocked advance.
 
 ## Workspace layout
 
