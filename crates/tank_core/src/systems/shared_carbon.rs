@@ -186,27 +186,35 @@ pub(crate) fn share_carbon(
         let without = dic + step * steady + gained;
         // Ammonium goes in only with alkalinity.
         let usable_tan = tan.min(buffer.alkalinity / CARBON_PER_NITROGEN);
-        let [mut wanted, mut charge, mut tan_left] = [0.0, 0.0, usable_tan];
+        let [mut wanted, mut nitrogen, mut ammonium] = [0.0; 3];
         for (part, taker) in parts.iter_mut().zip(takers.iter()) {
             *part = step * taker.rate(co2, bicarbonate) / volume_l;
             wanted += *part;
-            let nitrogen = *part * taker.nitrogen;
-            let ammonium = (nitrogen * taker.most_from_tan).min(tan_left);
-            tan_left -= ammonium;
-            charge += CARBON_PER_NITROGEN * (nitrogen - 2.0 * ammonium);
+            nitrogen += *part * taker.nitrogen;
+            ammonium += *part * taker.nitrogen * taker.most_from_tan;
         }
-        // How far growth goes towards the end.
-        let approach = wanted + end_per_alkalinity * charge;
-        let share = ((without - end).max(0.0) / approach.max(f64::MIN_POSITIVE)).min(1.0);
+        // Growth goes towards the end by its carbon and the charge of its nitrogen, as if all of that were nitrate,
+        // less what ammonium takes back. A part of the growth takes the same part of the ammonium that it
+        // wants, until none is left.
+        let per_nitrogen = end_per_alkalinity * CARBON_PER_NITROGEN;
+        let as_nitrate = wanted + per_nitrogen * nitrogen;
+        let room = (without - end).max(0.0);
+        let mut share = room / (as_nitrate - 2.0 * per_nitrogen * ammonium).max(f64::MIN_POSITIVE);
+        if share * ammonium > usable_tan {
+            share = (room + 2.0 * per_nitrogen * usable_tan) / as_nitrate;
+        }
+        let share = share.min(1.0);
+        let from_tan = (share * ammonium).min(usable_tan);
+        let charge = CARBON_PER_NITROGEN * (share * nitrogen - 2.0 * from_tan);
         for (part, taker) in parts.iter().zip(takers.iter_mut()) {
             taker.taken_mg_c += share * part * volume_l;
         }
         dic = (without - share * wanted).max(0.0);
-        buffer.alkalinity = (buffer.alkalinity + share * charge).max(0.0);
-        tan -= share * (usable_tan - tan_left);
+        buffer.alkalinity = (buffer.alkalinity + charge).max(0.0);
+        tan -= from_tan;
         air += gained;
         unfixed += (-without).max(0.0);
-        grown += share * approach;
+        grown += share * wanted + end_per_alkalinity * charge;
         left -= step;
     }
     // The fixed photosynthesis may run on past the end, which takes nothing from what grew before.
@@ -426,6 +434,23 @@ mod tests {
             let grown = grown(&state).iter().sum::<f64>() - before;
             let same = planned > 0.1 && (grown - planned).abs() < 1e-9;
             assert!(same, "DIC {dic}: {planned} mg C planned, {grown} grown");
+        }
+    }
+
+    /// Growth that carbon cuts short still takes all of the little ammonium there is.
+    #[test]
+    fn growth_ends_at_the_taper_also_where_ammonium_is_short() {
+        for tan in [0.0, 0.5, 2.0] {
+            let mut state = tank(20.0, 1.68, [tan, 400.0, 200.0]);
+            let params = &mut state.process_params;
+            params.plant_max_growth_rate_fast_stem_per_day *= 10.0;
+            params.algae_max_growth_rate_per_day *= 10.0;
+            let ph = hour(&mut state, 1, true).1;
+            let gap = ph - BICARBONATE_PH_COMPENSATION;
+            assert!(
+                gap.abs() < 1e-6,
+                "{tan} mg N of ammonium: {gap} from the end"
+            );
         }
     }
 

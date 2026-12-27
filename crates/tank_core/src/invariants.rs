@@ -301,35 +301,46 @@ fn validate_storage_ranges(state: &TankState) -> Result<(), SimError> {
     ] {
         check_range(field, value, -1.0..=1.0)?;
     }
-    for (stage, condition, ages, full_days) in [
+    for (stage, [condition, reserve, ages], full_days) in [
         (
             &animal.adult,
-            "animal.adult.condition_index",
-            "animal.adult.ages",
+            [
+                "animal.adult.condition_index",
+                "animal.adult.reserve",
+                "animal.adult.ages",
+            ],
             0.0,
         ),
         (
             &animal.sub_adult,
-            "animal.sub_adult.condition_index",
-            "animal.sub_adult.ages",
+            [
+                "animal.sub_adult.condition_index",
+                "animal.sub_adult.reserve",
+                "animal.sub_adult.ages",
+            ],
             params.subadult_to_adult_days,
         ),
         (
             &animal.juvenile,
-            "animal.juvenile.condition_index",
-            "animal.juvenile.ages",
+            [
+                "animal.juvenile.condition_index",
+                "animal.juvenile.reserve",
+                "animal.juvenile.ages",
+            ],
             params.juvenile_to_subadult_days,
         ),
     ] {
         check_unit_interval(condition, stage.condition_index)?;
-        // One brood may come to hold all that its stage has. A file may name no brood of nobody.
-        let store_g = stage.reserve.shrimp_body_g(&state.shrimp_params);
-        let brood_of_none = stage.ages.iter().any(|group| group.count == 0);
-        let holds = stage.count == 0 || (0.0..=MAX_ORGANIC_GRAMS).contains(&store_g);
-        if !holds || brood_of_none {
+        // One brood may come to hold all that its stage has.
+        if stage.count > 0 {
+            let store_g = stage.reserve.shrimp_body_g(params);
+            check_range(reserve, store_g, 0.0..=MAX_ORGANIC_GRAMS)?;
+        }
+        // A file may name no brood of nobody.
+        if stage.ages.iter().any(|group| group.count == 0) {
             return Err(SimError::InvariantViolation {
                 field: ages,
-                value: if brood_of_none { 0.0 } else { store_g },
+                value: 0.0,
             });
         }
         let mut held = 0;

@@ -979,10 +979,16 @@ fn a_save_with_impossible_broods_is_refused() {
         }
         SaveFile::load_engine_value(save.clone()).unwrap();
         *save.pointer_mut(&format!("/state/{at}")).unwrap() = bad.clone();
-        SaveFile::load_engine_value(save).is_ok()
+        // The refusal names what is wrong.
+        SaveFile::load_engine_value(save)
+            .err()
+            .is_none_or(|error| !error.to_string().contains(&at.replace('/', ".")))
     })
     .collect();
-    assert!(accepted.is_empty(), "{accepted:?}");
+    assert!(
+        accepted.is_empty(),
+        "accepted, or by another name: {accepted:?}"
+    );
 }
 
 /// Stores that do not add up to the reserve are brought to it, however small they are.

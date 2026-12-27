@@ -46,8 +46,8 @@ Scenario `medium_planted`, 60 days, 3 seeds per configuration.
 | 4 | peak_tan_mg_n_per_l | 3 | 2.731505e-2 | 2.587196e-2 | 3.010964e-2 | 1.976427e-3 |
 | 4 | peak_nitrite_mg_n_per_l | 3 | 8.271649e-2 | 8.271649e-2 | 8.271649e-2 | 0.000000e0 |
 | 4 | shrimp_survival_fraction | 3 | 8.587963e-1 | 8.312500e-1 | 8.888889e-1 | 2.359976e-2 |
-| 5 | ph_range | 3 | 1.106016e0 | 1.106016e0 | 1.106016e0 | 1.676400e-15 |
-| 5 | final_plant_biomass_g | 3 | 1.296906e1 | 1.295856e1 | 1.298604e1 | 1.211765e-2 |
+| 5 | ph_range | 3 | 1.106016e0 | 1.106016e0 | 1.106016e0 | 1.450389e-15 |
+| 5 | final_plant_biomass_g | 3 | 1.296906e1 | 1.295856e1 | 1.298604e1 | 1.211763e-2 |
 | 5 | peak_tan_mg_n_per_l | 3 | 3.376539e-2 | 3.161291e-2 | 3.803659e-2 | 3.020224e-3 |
 | 5 | peak_nitrite_mg_n_per_l | 3 | 9.279737e-2 | 9.279737e-2 | 9.279737e-2 | 0.000000e0 |
 | 5 | shrimp_survival_fraction | 3 | 8.587963e-1 | 8.312500e-1 | 8.888889e-1 | 2.359976e-2 |
