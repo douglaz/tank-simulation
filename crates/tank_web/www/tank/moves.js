@@ -176,11 +176,12 @@ export class Moves {
     return null;
   }
 
-  // What a place is worth to `me`: the food there, and for the young how low it is, for few of them climb the glass.
+  // What a place is worth to `me`: the food there, how easily one so long hangs, and for the young how low it is, for
+  // few of them climb the glass.
   appeal(me, spot) {
-    const worth = this.herd.pasture.worth(spot);
+    const worth = this.herd.pasture.worth(spot, me.share);
     if (!worth || me.young < 0.5) return worth;
-    return worth * mix(1, 0.2, clamp(spot.foot.y / this.herd.box.fill)) * (spot.what === GLASS || spot.what === FILM ? 0.4 : 1);
+    return worth * mix(1, 0.2, clamp(spot.foot.y / this.herd.box.fill)) * (spot.what === GLASS ? 0.4 : 1);
   }
 
   // How much of the draw of a place is left for the grown, who keep to the open. The panes at the back and the sides

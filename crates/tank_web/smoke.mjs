@@ -920,16 +920,18 @@ const journeys = {
       const { rng } = await import('./tank/kit.js'), { FILM, GLASS, WOOD } = await import('./tank/ground.js');
       const { herd } = T.tank, { seen, shrimp, food, over } = window.walked;
       // Food decides: the same shrimp on clean and on green panes, and below still, old water.
+      seen.under = {}; // the share under the water's surface
       seen.long = {}; // standing on the back and on the front pane, for whatever reason
       const wiped = { hard: [0.01, 1.5, 1.5, 1.5, 1.5] };
       for (const [name, more] of [['clean', { hard: over(0) }], ['green', { hard: over(1.5) }], ['filmed', { film: 0.6 }], ['wiped', wiped]]) {
         herd.clear();
         herd.sync({ ...T.view.scene, shrimp, lengths: [Array(40).fill(1), [], []], dead: [], food: { ...food, ...more } }, true);
-        [seen[name], seen.long[name]] = [0, [0, 0]];
+        [seen[name], seen.under[name], seen.long[name]] = [0, 0, [0, 0]];
         for (let i = 0; i < 2400; i++) {
           herd.move(1 / 20, []);
           const there = ({ mode, what }) => mode === 'graze' && what === (name === 'filmed' ? FILM : GLASS);
           seen[name] += herd.all.filter((s) => there(s) && s.eats > 0.5).length / 2400 / herd.all.length;
+          seen.under[name] += herd.all.filter(({ mode, what }) => mode === 'graze' && what === FILM).length / 2400 / herd.all.length;
           for (const { mode, what, n } of herd.all)
             if (mode !== 'swim' && what === GLASS && Math.abs(n.z) > 0.75) seen.long[name][Number(n.z < 0)]++;
         }
@@ -948,6 +950,7 @@ const journeys = {
       return seen;`);
     const said = JSON.stringify(seen);
     assert(seen.clean < 0.001 && seen.green > 0.15 && seen.filmed > 0.06, `not where their food is: ${said}`);
+    assert(seen.under.green < 0.001, `they hang where there is no film: ${said}`);
     const front = ([back, front]) => front / back;
     assert(front(seen.long.green) > 0.4 && front(seen.long.wiped) < 0.2, `a wiped pane does not empty: ${said}`);
     assert(seen.speed < 4 && seen.jolt < 90 && seen.turn < 6 && seen.dart < 12, `a jump: ${said}`);
@@ -1369,6 +1372,16 @@ const journeys = {
     await page.step('Skip ahead, +1 day', 24);
     await page.until('!T.asked', 'the page to rest again');
     assert.notEqual(await page.shot(), picture);
+    // A film on the water shows, and goes with the engine's.
+    const filmed = async (film) => {
+      await page.run(`const { scene } = T.view;
+        T.tank.show({ ...scene, food: { ...scene.food, film: ${film} } }, { key: T.tank.key, alive: false, reduced: true }); T.tank.changed = true;
+        dispatchEvent(new Event('resize')); await new Promise(requestAnimationFrame);`);
+      await page.until('!T.asked', 'the film to be drawn');
+      return page.shot();
+    };
+    const [calm, dull, again] = [await filmed(0), await filmed(0.4), await filmed(0)];
+    assert(calm !== dull && calm === again, 'the film does not show on the water');
     const drawn = await page.get('T.frames');
     await page.run("$('#tank').focus()");
     await page.key('ArrowRight');

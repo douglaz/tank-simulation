@@ -14,6 +14,7 @@ use tank_core::{
         water_mismatch, COLD_STRESS_MARGIN_C, HEAT_STRESS_ONSET_C, LOW_DO_STRESS_MG_PER_L,
         NITRITE_STRESS_HAZARD_MG_N_PER_L,
     },
+    systems::surface_film::film_g_per_m2,
     GlassCells, GlassPatch, HabitatKind, PlantGuild, PlayerAction, StageCohort, SubstrateKind,
     TankSnapshot, TankState,
 };
@@ -47,15 +48,13 @@ const GRAIN_TOPS: f64 = 1.8;
 /// Food too thin for a shrimp to stop at, g/m². A choice for the drawing.
 const BARE_G_PER_M2: f64 = 0.03;
 
-/// The film on the water's surface is not in the engine. This estimate for the drawing grows to
-/// `FILM_G_PER_M2` with the days that the tank has run and the organics dissolved in its water, and
-/// is gone at a filter outflow of `FILM_FLOW`, of the 0 to 1 that is drawn, or with air on.
-const FILM_G_PER_M2: f64 = 1.0;
-const FILM_DAYS: f64 = 14.0;
-const FILM_DOC_MG_PER_L: f64 = 1.0;
-const FILM_FLOW: f64 = 0.4;
+/// The film on the water, g/m², from which it dulls the shine enough to say so.
+const SHOWN_FILM: f32 = 0.05;
 /// The film, g/m², from which now and then a shrimp grazes it, enough to say so.
 const TELLING_FILM: f32 = 0.2;
+/// What ends it goes with its name.
+const FILM_SAID: &str =
+    "A thin film lies on the calm water. More flow, air or a water change breaks it up.";
 /// How much more than its average grows where most does on the glass: `growth` in `www/tank/kit.js`.
 const MOST_GROWTH_ON_GLASS: f64 = 2.8;
 /// Share of the periphyton capacity from which algae on a surface show as green.
@@ -314,7 +313,7 @@ impl Scene {
                 overgrown(state, grown(state, HabitatKind::HARD[pane]))
             }),
             patches: std::array::from_fn(|pane| patches(state, HabitatKind::HARD[pane])),
-            food: food(state, filter, equipment.air_on()),
+            food: food(state),
             plants: plants(state),
             filter,
             aeration: equipment.air_on().then(|| unit(equipment.air_intensity())),
@@ -503,8 +502,8 @@ fn overgrown(state: &TankState, grown: [f64; 2]) -> &'static str {
     }
 }
 
-/// Food per area of each kind of surface. Only the film is not the engine's.
-fn food(state: &TankState, filter: Option<f32>, air: bool) -> Food {
+/// Food per area of each kind of surface.
+fn food(state: &TankState) -> Food {
     let grown = |kind| grown(state, kind).iter().sum::<f64>();
     let hard = HabitatKind::HARD.map(grown);
     let grains = if state.substrate_depth_cm() > 0.0 {
@@ -517,19 +516,11 @@ fn food(state: &TankState, filter: Option<f32>, air: bool) -> Food {
     };
     let detritus = DETRITUS_ACCESS * state.detritus.fine_detritus_g_total()
         / state.geometry.footprint_area_m2().max(f64::MIN_POSITIVE);
-    let days = f64::from(state.environment.day);
-    let doc = state.doc_mg_c_per_l();
-    let calm = if air {
-        0.0
-    } else {
-        (1.0 - f64::from(filter.unwrap_or(0.0)) / FILM_FLOW).max(0.0)
-    };
-    let film = calm * (1.0 - (-days / FILM_DAYS).exp()) * doc / (doc + FILM_DOC_MG_PER_L);
     Food {
         hard: hard.map(finite),
         leaves: finite(LEAF_ACCESS * grown(HabitatKind::PlantSurfaces)),
         bed: finite(grains + detritus),
-        film: finite(FILM_G_PER_M2 * film),
+        film: finite(film_g_per_m2(state)),
         bare: BARE_G_PER_M2 as f32,
     }
 }
@@ -774,6 +765,9 @@ pub fn describe(scene: &Scene, view: &TankSnapshot) -> String {
                 "Glass algae is at {percent:.0}% of its modeled capacity{on}."
             ));
         }
+    }
+    if scene.food.film >= SHOWN_FILM {
+        parts.push(FILM_SAID.into());
     }
     let mut equipment = Vec::new();
     if scene.filter.is_some() {
@@ -1245,7 +1239,7 @@ mod tests {
     }
 
     #[test]
-    fn food_follows_the_engine_and_the_film_needs_still_old_water() {
+    fn food_and_the_film_on_the_water_follow_the_engine() {
         let mut state = tank().state().clone();
         let before = scene_of(&state).food;
         let algae = &mut state.algae.periphyton_by_habitat;
@@ -1265,24 +1259,18 @@ mod tests {
         let none = scene_of(&state).food;
         assert_eq!((none.hard, none.leaves, none.bed), ([0.0; 5], 0.0, 0.0));
 
-        let mut film = |day, flow_lph: f64, air| {
-            state.environment.day = day;
-            state.hardware.filter.enabled = flow_lph > 0.0;
-            state.hardware.filter.flow_lph = flow_lph;
-            state.hardware.aeration.enabled = air;
-            state.hardware.aeration.intensity = 0.35;
-            state.water.dissolved_organic_carbon_mg_c_total = 2.0 * state.water_volume_l();
-            scene_of(&state).food.film
+        // The film is the engine's, whatever filter and air do in this hour.
+        let said = |state: &TankState| {
+            let scene = scene_of(state);
+            let words = describe(&scene, &TankSnapshot::from_state(state));
+            (scene.food.film, words.contains(FILM_SAID))
         };
-        let strong = 10.0 * tank().state().water_volume_l();
-        assert_eq!(film(0, 0.0, false), 0.0, "new water has no film");
-        assert!(film(90, 0.0, false) > 0.6);
-        assert!(
-            film(90, strong / 10.0, false) > 0.3,
-            "a weak filter leaves one"
-        );
-        assert_eq!(film(90, strong, false), 0.0, "a strong filter breaks it up");
-        assert_eq!(film(90, 0.0, true), 0.0, "so does air");
+        assert_eq!(said(&state), (0.0, false));
+        state.microbe.surface_film_biomass_g = 0.3 * state.geometry.footprint_area_m2();
+        state.hardware.aeration.enabled = true;
+        state.hardware.aeration.intensity = 1.0;
+        let (film, words) = said(&state);
+        assert!((film - 0.3).abs() < 1e-6 && words);
     }
 
     #[test]

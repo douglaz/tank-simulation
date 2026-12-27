@@ -348,6 +348,13 @@ const EQUIPMENT: &[Row] = &[
         "",
     ),
     row(
+        "Film on the water",
+        2,
+        "g/m²",
+        |s| Some(s.surface_film_g_per_m2),
+        "Microbes and organics gather where the surface is calm. More flow, air or a water change breaks it up.",
+    ),
+    row(
         "Filter cleanliness",
         2,
         "",

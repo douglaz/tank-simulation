@@ -17,7 +17,7 @@ import { SPECIES } from './species.js';
 import { buildSubstrate } from './substrate.js';
 import { Swap } from './swap.js';
 import { Water } from './water.js';
-const { sin, cos, PI, abs, min, max, log, tan } = Math;
+const { sin, cos, PI, abs, min, max, exp, log, tan } = Math;
 
 const QUALITY = {
   full: { shadow: 2048, mirror: 640, bloom: true, samples: 4, grains: 1, bubbles: 320, specks: 220 },
@@ -40,6 +40,8 @@ const FAST_MS = 18;
 // Milliseconds a frame may spend on placing leaves.
 const GROW_MS = 3;
 const FIELD = 26;
+// The film on the water, g/m², that looks two thirds of the way to a closed one. A choice.
+const FULL_FILM = 0.3;
 // The whole tank from in front.
 const FRONT = { yaw: 0, pitch: 0.05, pan: 0, rise: 0, zoom: 1 };
 const UP = new V3(0, 1, 0);
@@ -301,6 +303,7 @@ export class TankView {
       ...{ front, back, left, right, rock },
       flow: s.filter ?? 0,
       air: s.aeration ?? 0,
+      film: 1 - exp(-s.food.film / FULL_FILM),
       grow: max(0, ...s.plants.map((p) => p.size)),
     };
   }
@@ -754,6 +757,7 @@ export class TankView {
     const swirl = this.water.pour;
     shared.uFlow.value = this.alive ? 0.45 + 0.8 * now.flow + 1.6 * swirl : shared.uFlow.value;
     this.water.stir.value = 0.45 + 0.8 * now.flow + 0.6 * now.air + swirl;
+    this.water.skin.value = now.film;
     this.water.pipes.visible = this.state.filter !== null;
     this.water.air.visible = this.state.aeration !== null;
     this.water.film.visible = shared.uUneven.value || max(now.front, now.back, now.left, now.right) > 0.005;
