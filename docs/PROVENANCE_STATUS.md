@@ -234,7 +234,7 @@ they are 36 and 24, together 60 (range 45–90); until M27 they were 18 and 12.
 | `DAYS_OF_HUNGER` in `systems/shrimp.rs` | 3 | | choice | Food on every other day counts like half of it every day |
 | `DEADLY_CONDITION` in `systems/shrimp.rs` | 0.5 | | choice | The condition from which it killed before. Hunger alone stops there, since it has its own chance to kill |
 | `FEMALES` | 0.5 | | choice | An even sex ratio, as before |
-| Power of the mass by which found food is shared | 1 | 0.85–1.06 | choice within a literature range | Pawar, Dell and Savage (2012): ground searched on a surface and in the open |
+| Power of the mass by which found food is shared | 1 | 0.85–1.06 | choice within a literature range | Pawar, Dell and Savage (2012): ground searched on a surface and in the open. No study within a colony was found, and [the waves of a colony](REALISM_M32.md#the-waves) come from it |
 | `DEATH_POWER` | 0.43 | 0.29–0.43 | literature proxy | Lorenzen (1996): fish in ponds, cages and tanks; 0.29 in nature. One line for species of all sizes, so it counts from the mass of a grown *Neocaridina* |
 | `OLD_DAYS` | 230 | | choice | With it half of the well kept that mature reach 10.5 months and one in six 15. Mitsugi and Suzuki (2018): 10 to 15 months in a river |
 | `BOUGHT_DAYS` | 90 | | choice | A shrimp from the shop is five months old |
