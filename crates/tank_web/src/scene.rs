@@ -1031,6 +1031,7 @@ mod tests {
         // One of two goes, and it is the one that was there.
         let mut one = young.state().clone();
         one.animal.adult.count = 1;
+        one.animal.adult.ages.clear();
         let one = tank_core::SaveFile::new(one, vec![]).to_json().unwrap();
         let one = Tank::load(&one).unwrap();
         let turn = [
