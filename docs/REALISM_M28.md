@@ -34,8 +34,9 @@ is not part of this change.
 
 ## Against 60 steps an hour
 
-The reference runs the same equations in 60 steps in each hour of light, with gas exchange, breathing and nutrients read anew in each. The gas goes at the
-rate of the engine, 0.29 to 0.60 of a lack of CO₂ per hour in these tanks. A year of care, means of 4 seeds, carbon taken in g:
+The reference is the engine as it was before the hour was solved, with the same terms for growth, in 60 steps in each hour of light. Each step reads gas exchange,
+breathing and nutrients anew, and limits what a producer takes by the CO₂ and bicarbonate at its start. The gas goes at the rate of the engine, 0.29 to 0.60 of a
+lack of CO₂ per hour in these tanks. A year of care, means of 4 seeds, carbon taken in g:
 
 | Tank | Plants before | Plants now | Plants, 60 steps | Algae before | Algae now | Algae, 60 steps |
 |---|---:|---:|---:|---:|---:|---:|

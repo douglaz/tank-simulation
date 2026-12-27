@@ -907,6 +907,8 @@ fn a_damaged_colony_of_an_older_save_is_refused() {
     let (params, count) = ("/state/shrimp_params", "/state/animal/juvenile/count");
     let days = "/state/shrimp_params/juvenile_to_subadult_days";
     let sum = "/state/animal/juvenile/maturation_accum";
+    // Halfway through a stage longer than any count of days.
+    load(&[(days, 1e20.into()), (sum, 5.0.into())]).unwrap();
     let [n, c, p] = ["nitrogen", "carbon", "phosphorus"]
         .map(|element| format!("{params}/body_{element}_mg_per_g_wet_mass"));
     let mut damaged = vec![

@@ -531,7 +531,9 @@ fn migrate_schema_25_to_26(value: &mut Value) -> Result<(), SimError> {
 /// `count` shrimp spread evenly over as many ages as lie around the mean, a day apart.
 fn ages_around(count: u64, come: f64, full: f64) -> Vec<Value> {
     let half = come.min(1.0 - come) * full;
-    let groups = ((2.0 * half).ceil() as u64 + 1).min(count.max(1));
+    let groups = ((2.0 * half).ceil() as u64)
+        .saturating_add(1)
+        .min(count.max(1));
     (0..groups)
         .map(|group| {
             let older = 1.0 - (2 * group + 1) as f64 / groups as f64;
