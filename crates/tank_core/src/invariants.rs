@@ -293,6 +293,7 @@ fn validate_storage_ranges(state: &TankState) -> Result<(), SimError> {
     }
 
     let animal = &state.animal;
+    let params = &state.shrimp_params;
     check_non_negative("animal.egg_progress_days", animal.egg_progress_days)?;
     for (field, value) in [
         ("animal.spawn_progress_accum", animal.spawn_progress_accum),
@@ -300,21 +301,24 @@ fn validate_storage_ranges(state: &TankState) -> Result<(), SimError> {
     ] {
         check_range(field, value, -1.0..=1.0)?;
     }
-    for (stage, condition, ages) in [
+    for (stage, condition, ages, full_days) in [
         (
             &animal.adult,
             "animal.adult.condition_index",
             "animal.adult.ages",
+            0.0,
         ),
         (
             &animal.sub_adult,
             "animal.sub_adult.condition_index",
             "animal.sub_adult.ages",
+            params.subadult_to_adult_days,
         ),
         (
             &animal.juvenile,
             "animal.juvenile.condition_index",
             "animal.juvenile.ages",
+            params.juvenile_to_subadult_days,
         ),
     ] {
         check_unit_interval(condition, stage.condition_index)?;
@@ -331,7 +335,7 @@ fn validate_storage_ranges(state: &TankState) -> Result<(), SimError> {
         let mut held = 0;
         for group in &stage.ages {
             held += u64::from(group.count);
-            let days = (group.days >= 0.0) & (group.days <= MAX_STAGE_DAYS);
+            let days = (0.0..=full_days.max(MAX_STAGE_DAYS)).contains(&group.days);
             let store = (group.stored_g >= 0.0) & (group.stored_g <= MAX_ORGANIC_GRAMS);
             if !(days & store) {
                 let wrong = if days { group.stored_g } else { group.days };
@@ -659,7 +663,7 @@ pub fn validate_shrimp_runtime_params(params: &ShrimpRuntimeParams) -> Result<()
             params.subadult_to_adult_days,
         ),
     ] {
-        check_range(field, days, f64::MIN_POSITIVE..=MAX_STAGE_DAYS)?;
+        check_positive(field, days)?;
     }
     check_unit_interval(
         "shrimp_params.juvenile_maturation_condition_threshold",

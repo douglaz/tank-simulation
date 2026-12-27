@@ -482,11 +482,7 @@ fn migrate_schema_25_to_26(value: &mut Value) -> Result<(), SimError> {
             if own && *days == old {
                 *days = new.into();
             }
-            // No file may hold more days than that.
-            *full = days
-                .as_f64()
-                .unwrap_or(1.0)
-                .clamp(1.0, crate::types::growing::MAX_STAGE_DAYS);
+            *full = days.as_f64().unwrap_or(1.0).max(1.0);
         }
     }
     let state = &mut value["state"];

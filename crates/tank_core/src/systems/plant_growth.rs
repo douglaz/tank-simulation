@@ -25,8 +25,7 @@ use crate::types::{
 ///   - Substrate Ks:    mg nutrient / m²  (areal density)
 pub fn step_daily_plants(state: &mut TankState) {
     let mut canopy = Canopy::of(state, 1.0);
-    share_carbon(state, &mut canopy.takers(), Background::default());
-    let mut headroom = Headroom::of(state);
+    let mut headroom = share_carbon(state, &mut canopy.takers(), Background::default()).headroom;
     step_plants(state, &canopy, 1.0, 1.0, &mut headroom, |_, _| {});
 }
 
@@ -754,8 +753,7 @@ mod tests {
         state.water.nitrate_mg_n_total = 10.0;
         state.water.phosphate_mg_p_total = 2.0;
         let mut day = Canopy::of(&state, 1.0);
-        share_carbon(&state, &mut day.takers(), Background::default());
-        let mut headroom = Headroom::of(&state);
+        let mut headroom = share_carbon(&state, &mut day.takers(), Background::default()).headroom;
         step_plants(&mut state, &day, 0.0, 1.0, &mut headroom, |_, _| {});
         let growth = state.plant_guilds[0].biomass_g - before_biomass;
         assert!(

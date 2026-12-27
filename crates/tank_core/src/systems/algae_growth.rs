@@ -66,8 +66,7 @@ const MOST_FROM_TAN: f64 = 0.6;
 ///   bicarbonate in the way of stem plants, drifting ones do not.
 pub fn step_daily_algae(state: &mut TankState) {
     let mut pace = Pace::of(state, 1.0);
-    share_carbon(state, &mut pace.takers(), Background::default());
-    let mut headroom = Headroom::of(state);
+    let mut headroom = share_carbon(state, &mut pace.takers(), Background::default()).headroom;
     step_algae(state, pace, 1.0, &mut headroom);
 }
 

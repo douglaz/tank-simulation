@@ -949,6 +949,15 @@ fn a_save_with_impossible_broods_is_refused() {
     let save = serde_json::to_value(SaveFile::from_engine(&engine).unwrap()).unwrap();
     SaveFile::load_engine_value(save.clone()).unwrap();
     let brood = |count: u32| serde_json::json!({"count": count, "days": 1.0, "stored_g": 0.0});
+    let aged = |days: f64| serde_json::json!({"count": 1, "days": days, "stored_g": 0.0});
+    // The days of a brood may be as many as those of its stage, however long a file makes that.
+    let mut slow = save.clone();
+    for stage in ["juvenile_to_subadult_days", "subadult_to_adult_days"] {
+        slow["state"]["shrimp_params"][stage] = 3661.0.into();
+    }
+    slow["state"]["animal"]["juvenile"]["ages"] = serde_json::json!([aged(3661.0)]);
+    let mut engine = SaveFile::load_engine_value(slow.clone()).unwrap();
+    engine.step_hours(25).unwrap();
     let heavy = serde_json::json!({"n_mg": 1e8, "c_mg": 1e8, "p_mg": 1e8});
     let accepted: Vec<_> = [
         (
@@ -956,8 +965,7 @@ fn a_save_with_impossible_broods_is_refused() {
             serde_json::json!([brood(1), brood(0)]),
         ),
         ("animal/juvenile/reserve", heavy),
-        ("shrimp_params/juvenile_to_subadult_days", 3661.0.into()),
-        ("shrimp_params/subadult_to_adult_days", 3661.0.into()),
+        ("animal/juvenile/ages", serde_json::json!([aged(3662.0)])),
     ]
     .into_iter()
     .filter(|(at, bad)| {

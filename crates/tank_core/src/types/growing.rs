@@ -31,7 +31,7 @@ const BODY_TO_BURN: f64 = 0.5;
 /// the last day is digested on the next.
 const DAYS_WITHOUT_GROWTH: f64 = 2.0;
 
-/// The most days that a stage may take, and so the most that a brood may have behind it.
+/// The most days that a brood may have behind it, unless its stage takes longer.
 pub(crate) const MAX_STAGE_DAYS: f64 = 3660.0;
 
 /// Shrimp of a stage that came to it on one day.

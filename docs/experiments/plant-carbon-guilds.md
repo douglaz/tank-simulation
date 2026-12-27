@@ -23,12 +23,12 @@ Scenario `medium_planted`, 60 days, 3 seeds per configuration.
 
 | Configuration | Metric | Seeds with value | Mean | Min | Max | Population SD |
 |---:|:---|---:|---:|---:|---:|---:|
-| 0 | final_plant_biomass_g | 3 | 5.189516e0 | 5.189516e0 | 5.189516e0 | 0.000000e0 |
-| 0 | final_algae_biomass_g | 3 | 1.153903e0 | 1.153903e0 | 1.153903e0 | 0.000000e0 |
+| 0 | final_plant_biomass_g | 3 | 5.189386e0 | 5.189386e0 | 5.189386e0 | 0.000000e0 |
+| 0 | final_algae_biomass_g | 3 | 1.153817e0 | 1.153817e0 | 1.153817e0 | 0.000000e0 |
 | 0 | ph_range | 3 | 1.232984e0 | 1.232984e0 | 1.232984e0 | 0.000000e0 |
-| 0 | final_alkalinity_meq_per_l | 3 | 5.633996e-7 | 5.633996e-7 | 5.633996e-7 | 0.000000e0 |
-| 0 | final_nitrate_mg_n_per_l | 3 | 1.645660e0 | 1.645660e0 | 1.645660e0 | 0.000000e0 |
-| 0 | max_budget_residual_mg | 3 | 2.208067e-12 | 2.208067e-12 | 2.208067e-12 | 0.000000e0 |
+| 0 | final_alkalinity_meq_per_l | 3 | 5.633699e-7 | 5.633699e-7 | 5.633699e-7 | 0.000000e0 |
+| 0 | final_nitrate_mg_n_per_l | 3 | 1.645724e0 | 1.645724e0 | 1.645724e0 | 0.000000e0 |
+| 0 | max_budget_residual_mg | 3 | 2.240652e-12 | 2.240652e-12 | 2.240652e-12 | 0.000000e0 |
 | 1 | final_plant_biomass_g | 3 | 9.417517e0 | 9.417517e0 | 9.417517e0 | 0.000000e0 |
 | 1 | final_algae_biomass_g | 3 | 1.564288e0 | 1.564288e0 | 1.564288e0 | 0.000000e0 |
 | 1 | ph_range | 3 | 1.953665e0 | 1.953665e0 | 1.953665e0 | 0.000000e0 |
@@ -46,13 +46,13 @@ Scenario `medium_planted`, 60 days, 3 seeds per configuration.
 | 3 | ph_range | 3 | 1.106016e0 | 1.106016e0 | 1.106016e0 | 0.000000e0 |
 | 3 | final_alkalinity_meq_per_l | 3 | 2.702755e0 | 2.702755e0 | 2.702755e0 | 0.000000e0 |
 | 3 | final_nitrate_mg_n_per_l | 3 | 1.011564e1 | 1.011564e1 | 1.011564e1 | 0.000000e0 |
-| 3 | max_budget_residual_mg | 3 | 4.529710e-12 | 4.529710e-12 | 4.529710e-12 | 0.000000e0 |
-| 4 | final_plant_biomass_g | 3 | 6.391423e0 | 6.391423e0 | 6.391423e0 | 0.000000e0 |
-| 4 | final_algae_biomass_g | 3 | 1.081780e0 | 1.081780e0 | 1.081780e0 | 0.000000e0 |
+| 3 | max_budget_residual_mg | 3 | 4.062528e-12 | 4.062528e-12 | 4.062528e-12 | 0.000000e0 |
+| 4 | final_plant_biomass_g | 3 | 6.391005e0 | 6.391005e0 | 6.391005e0 | 0.000000e0 |
+| 4 | final_algae_biomass_g | 3 | 1.081585e0 | 1.081585e0 | 1.081585e0 | 0.000000e0 |
 | 4 | ph_range | 3 | 1.166920e0 | 1.166920e0 | 1.166920e0 | 0.000000e0 |
-| 4 | final_alkalinity_meq_per_l | 3 | 5.156763e-7 | 5.156763e-7 | 5.156763e-7 | 0.000000e0 |
-| 4 | final_nitrate_mg_n_per_l | 3 | 1.631520e0 | 1.631520e0 | 1.631520e0 | 0.000000e0 |
-| 4 | max_budget_residual_mg | 3 | 2.148504e-12 | 2.148504e-12 | 2.148504e-12 | 0.000000e0 |
+| 4 | final_alkalinity_meq_per_l | 3 | 5.156173e-7 | 5.156173e-7 | 5.156173e-7 | 0.000000e0 |
+| 4 | final_nitrate_mg_n_per_l | 3 | 1.631629e0 | 1.631629e0 | 1.631629e0 | 0.000000e0 |
+| 4 | max_budget_residual_mg | 3 | 2.208678e-12 | 2.208678e-12 | 2.208678e-12 | 0.000000e0 |
 | 5 | final_plant_biomass_g | 3 | 7.772570e0 | 7.772570e0 | 7.772570e0 | 0.000000e0 |
 | 5 | final_algae_biomass_g | 3 | 2.104269e0 | 2.104269e0 | 2.104269e0 | 0.000000e0 |
 | 5 | ph_range | 3 | 1.607806e0 | 1.607806e0 | 1.607806e0 | 0.000000e0 |
@@ -71,12 +71,12 @@ Scenario `medium_planted`, 60 days, 3 seeds per configuration.
 | 7 | final_alkalinity_meq_per_l | 3 | 2.696010e0 | 2.696010e0 | 2.696010e0 | 0.000000e0 |
 | 7 | final_nitrate_mg_n_per_l | 3 | 1.021894e1 | 1.021894e1 | 1.021894e1 | 0.000000e0 |
 | 7 | max_budget_residual_mg | 3 | 4.205969e-12 | 4.205969e-12 | 4.205969e-12 | 0.000000e0 |
-| 8 | final_plant_biomass_g | 3 | 1.062273e1 | 1.062273e1 | 1.062273e1 | 0.000000e0 |
-| 8 | final_algae_biomass_g | 3 | 8.289785e-1 | 8.289785e-1 | 8.289785e-1 | 0.000000e0 |
+| 8 | final_plant_biomass_g | 3 | 1.062106e1 | 1.062106e1 | 1.062106e1 | 0.000000e0 |
+| 8 | final_algae_biomass_g | 3 | 8.286535e-1 | 8.286535e-1 | 8.286535e-1 | 0.000000e0 |
 | 8 | ph_range | 3 | 1.401566e0 | 1.401566e0 | 1.401566e0 | 0.000000e0 |
-| 8 | final_alkalinity_meq_per_l | 3 | 4.676787e-7 | 4.676787e-7 | 4.676787e-7 | 0.000000e0 |
-| 8 | final_nitrate_mg_n_per_l | 3 | 1.869735e0 | 1.869735e0 | 1.869735e0 | 0.000000e0 |
-| 8 | max_budget_residual_mg | 3 | 4.351297e-12 | 4.351297e-12 | 4.351297e-12 | 0.000000e0 |
+| 8 | final_alkalinity_meq_per_l | 3 | 4.675670e-7 | 4.675670e-7 | 4.675670e-7 | 0.000000e0 |
+| 8 | final_nitrate_mg_n_per_l | 3 | 1.869963e0 | 1.869963e0 | 1.869963e0 | 0.000000e0 |
+| 8 | max_budget_residual_mg | 3 | 3.847145e-12 | 3.847145e-12 | 3.847145e-12 | 0.000000e0 |
 | 9 | final_plant_biomass_g | 3 | 1.440307e1 | 1.440307e1 | 1.440307e1 | 0.000000e0 |
 | 9 | final_algae_biomass_g | 3 | 1.372418e0 | 1.372418e0 | 1.372418e0 | 0.000000e0 |
 | 9 | ph_range | 3 | 1.926181e0 | 1.926181e0 | 1.926181e0 | 0.000000e0 |
@@ -94,7 +94,7 @@ Scenario `medium_planted`, 60 days, 3 seeds per configuration.
 | 11 | ph_range | 3 | 1.106016e0 | 1.106016e0 | 1.106016e0 | 0.000000e0 |
 | 11 | final_alkalinity_meq_per_l | 3 | 2.683053e0 | 2.683053e0 | 2.683053e0 | 0.000000e0 |
 | 11 | final_nitrate_mg_n_per_l | 3 | 1.039849e1 | 1.039849e1 | 1.039849e1 | 0.000000e0 |
-| 11 | max_budget_residual_mg | 3 | 5.907275e-12 | 5.907275e-12 | 5.907275e-12 | 0.000000e0 |
+| 11 | max_budget_residual_mg | 3 | 4.624523e-12 | 4.624523e-12 | 4.624523e-12 | 0.000000e0 |
 
 ## bicarbonate_sensitivity
 

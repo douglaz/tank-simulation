@@ -1,5 +1,5 @@
 use super::plant_growth::{bicarbonate_ph_taper, BICARBONATE_PH_COMPENSATION};
-use super::shared_carbon::Background;
+use super::shared_carbon::{Background, Plan};
 use crate::types::{BudgetDelta, ElementBudget, TankState, WaterState};
 use tracing::debug;
 
@@ -642,9 +642,9 @@ pub(crate) struct CarbonateBoundaryResidual {
 pub(crate) fn hourly_chemistry_budget(
     state: &mut TankState,
     light_fraction: f64,
-    from_air_mg_c: Option<f64>,
+    plan: Option<Plan>,
 ) -> (BudgetDelta, Option<CarbonateBoundaryResidual>) {
-    let Some((carbon, eq)) = apply_hourly_chemistry(state, light_fraction, from_air_mg_c) else {
+    let Some((carbon, eq)) = apply_hourly_chemistry(state, light_fraction, plan) else {
         return (BudgetDelta::default(), None);
     };
     let residual = (eq.ph == CARBONATE_PH_MIN || eq.ph == CARBONATE_PH_MAX).then(|| {
@@ -686,17 +686,18 @@ fn hourly_metabolism_mg_c(state: &TankState, light_fraction: f64) -> [f64; 2] {
 pub(crate) fn background(state: &TankState, light_fraction: f64, hours: f64) -> Background {
     let [respired, fixed] = hourly_metabolism_mg_c(state, light_fraction);
     Background {
-        steady_mg_c: hours * (respired - fixed),
+        respired_mg_c: hours * respired,
+        fixed_mg_c: hours * fixed,
         k_la: hours * compute_co2_kla(state),
         saturation_mg_c_per_l: co2_sat_mg_c_per_l(state.water.temperature_c),
     }
 }
 
-/// With `from_air_mg_c` the exchange with the air has been worked out together with growth.
+/// With a `plan` the exchange with the air and the fixed photosynthesis have been worked out together with growth.
 pub(crate) fn apply_hourly_chemistry(
     state: &mut TankState,
     light_fraction: f64,
-    from_air_mg_c: Option<f64>,
+    plan: Option<Plan>,
 ) -> Option<(ElementBudget, CarbonateEquilibrium)> {
     let volume_l = state.water_volume_l();
     if volume_l <= f64::EPSILON {
@@ -704,11 +705,12 @@ pub(crate) fn apply_hourly_chemistry(
     }
 
     // The hourly DIC fluxes are explicit sources and sinks in the carbon budget.
-    let [respiration_dic_mg, photosynthesis_dic_mg] = hourly_metabolism_mg_c(state, light_fraction);
+    let [respiration_dic_mg, fixed_mg] = hourly_metabolism_mg_c(state, light_fraction);
+    let photosynthesis_dic_mg = plan.map_or(fixed_mg, |plan| plan.fixed_mg_c);
 
     // Without growth, a capped Euler flux moves molecular CO2 toward its equilibrium with the air
     // before the carbonate solver redistributes DIC.
-    let co2_exchange_dic_mg = from_air_mg_c.unwrap_or_else(|| {
+    let co2_exchange_dic_mg = plan.map(|plan| plan.from_air_mg_c).unwrap_or_else(|| {
         let co2_current_mg_c_per_l = tracked_molecular_co2_mg_c(state) / volume_l;
         let co2_eq_mg_c_per_l = co2_sat_mg_c_per_l(state.water.temperature_c);
         compute_co2_kla(state).min(1.0) * (co2_eq_mg_c_per_l - co2_current_mg_c_per_l) * volume_l
@@ -794,13 +796,17 @@ impl Buffer {
     /// Free CO₂, and bicarbonate as far as producers can still use it at that pH, mg C/L.
     pub(crate) fn carbon(&self, dic: f64) -> [f64; 2] {
         // [`solve_carbonate_equilibrium`] in one line, with its limits.
+        let acid_only = self.alkalinity <= 12_000.0 * NEGLIGIBLE_ALK_EQ_PER_L;
         let b = self.ka1 * (self.alkalinity - dic);
         let c = self.ka1_ka2 * (self.alkalinity - 2.0 * dic);
         let root = (b * b - 4.0 * self.alkalinity * c).max(0.0).sqrt();
-        let h = if b > 0.0 {
+        let h = if acid_only {
+            let carbon = dic.max(0.0) / 12_000.0;
+            0.5 * ((self.ka1 * (self.ka1 + 4.0 * carbon)).sqrt() - self.ka1)
+        } else if b > 0.0 {
             -2.0 * c / (root + b)
         } else {
-            (root - b) / (2.0 * self.alkalinity).max(f64::MIN_POSITIVE)
+            (root - b) / (2.0 * self.alkalinity)
         };
         let h = h.clamp(1e-9, LARGEST_H);
         let bicarbonate = self.ka1 * h;
@@ -812,9 +818,16 @@ impl Buffer {
         };
         [per_carbon * h * h, taper * per_carbon * bicarbonate]
     }
+
+    pub(crate) fn headroom(&self, left_mg_c: f64) -> Headroom {
+        Headroom {
+            left_mg_c,
+            end_mg_c_per_meq: 12.0 * self.end_per_alkalinity(),
+        }
+    }
 }
 
-/// What producers may still take before pH stands at the end of the bicarbonate taper.
+/// What producers may still take before pH stands at the end of the bicarbonate taper, by the plan of the step.
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
 pub(crate) struct Headroom {
     left_mg_c: f64,
@@ -823,16 +836,6 @@ pub(crate) struct Headroom {
 }
 
 impl Headroom {
-    pub(crate) fn of(state: &TankState) -> Self {
-        let buffer = Buffer::of(state);
-        let end_mg_c_per_meq = 12.0 * buffer.end_per_alkalinity();
-        Self {
-            left_mg_c: state.water.dissolved_inorganic_carbon_mg_c_total
-                - end_mg_c_per_meq * state.water.alkalinity_meq_total,
-            end_mg_c_per_meq,
-        }
-    }
-
     /// Share of a growth that stays short of the end, if the whole of it takes `demand_mg_c` and adds
     /// `charge_meq` of alkalinity with its nitrogen. What producers take has been shared with this in
     /// mind, so it only cuts off what the plan of the step got wrong.

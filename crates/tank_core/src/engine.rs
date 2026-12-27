@@ -772,7 +772,7 @@ impl Engine {
             .then(|| systems::algae_growth::Pace::of(&self.state, lit_share));
         // Producers, the air and the breath of the tank work on its carbon all hour long. What each gives or
         // takes is worked out together. Then carbon comes in before producers take their part.
-        let from_air_mg_c = algae_pace
+        let plan = algae_pace
             .as_mut()
             .filter(|_| light_fraction > 0.0)
             .map(|pace| {
@@ -794,7 +794,7 @@ impl Engine {
                     let (delta, boundary) = systems::chemistry::hourly_chemistry_budget(
                         &mut engine.state,
                         light_fraction,
-                        from_air_mg_c,
+                        plan,
                     );
                     if let Some(residual) = boundary {
                         stage_trace.metric_with_unit(
@@ -828,7 +828,7 @@ impl Engine {
                     systems::chemistry::apply_hourly_chemistry(
                         &mut engine.state,
                         light_fraction,
-                        from_air_mg_c,
+                        plan,
                     );
                     None
                 };
@@ -857,11 +857,7 @@ impl Engine {
             },
         );
 
-        let mut headroom = if light_fraction > 0.0 {
-            systems::chemistry::Headroom::of(&self.state)
-        } else {
-            systems::chemistry::Headroom::default()
-        };
+        let mut headroom = plan.unwrap_or_default().headroom;
         let record_plant_metrics = self.budget_ledger.is_some() || ctx.trace.is_some();
         self.maybe_record_stage(&mut ctx, "system:hourly_plants", |engine, stage_trace| {
             systems::plant_growth::step_hourly_plants(
