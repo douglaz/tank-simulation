@@ -1,7 +1,7 @@
 use tank_core::systems::shrimp::{molt_mineral_modifier, step_daily_shrimp};
 use tank_core::{
-    Engine, EventCause, EventKind, PlayerAction, ShrimpRuntimeParams, SimError, SimSeed,
-    SimulationEngine, SourceWaterProfile, TankGeometry, TankState, WaterState,
+    AgeGroup, Engine, EventCause, EventKind, PlayerAction, ShrimpRuntimeParams, SimError, SimSeed,
+    SimulationEngine, SourceWaterProfile, StageCohort, TankGeometry, TankState, WaterState,
     ADULT_SHRIMP_BIOMASS_G, JUVENILE_SHRIMP_BIOMASS_G, LIVE_BIOMASS_ORGANIC_FRACTION_G_PER_G,
     SUB_ADULT_SHRIMP_BIOMASS_G,
 };
@@ -48,6 +48,21 @@ fn molt_test_state(seed: SimSeed) -> TankState {
     state
 }
 
+/// Let every shrimp of the stage shed its shell at the next midnight.
+fn due_to_molt(stage: &mut StageCohort) {
+    let due = AgeGroup {
+        count: 1,
+        molts: 4.999,
+        ..AgeGroup::default()
+    };
+    stage.ages = vec![due; stage.count as usize];
+}
+
+/// Whether the first adult has shed since.
+fn has_shed(state: &TankState) -> bool {
+    state.animal.adult.ages[0].molts < 4.999
+}
+
 fn configure_stage_locked_population(
     state: &mut TankState,
     adults: u32,
@@ -57,10 +72,6 @@ fn configure_stage_locked_population(
     state.animal.adult.count = adults;
     state.animal.sub_adult.count = sub_adults;
     state.animal.juvenile.count = juveniles;
-    state.animal.inter_molt_timer_days = 0.0;
-    state.animal.adult.molt_timer_days = 0.0;
-    state.animal.sub_adult.molt_timer_days = 0.0;
-    state.animal.juvenile.molt_timer_days = 0.0;
     state.shrimp_params.base_spawn_rate = 0.0;
     state.shrimp_params.juvenile_to_subadult_days = 3660.0;
     state.shrimp_params.subadult_to_adult_days = 3660.0;
@@ -215,7 +226,7 @@ fn test_molt_success_affected_by_condition() {
         set_minerals(&mut state, 40.0, 10.0);
         state.process_params.shrimp_condition_smoothing = 0.0;
         state.animal.adult.condition_index = condition;
-        state.animal.adult.molt_timer_days = state.shrimp_params.base_molt_interval_days;
+        due_to_molt(&mut state.animal.adult);
 
         step_daily_shrimp(&mut state);
         state.animal.last_molt_success
@@ -296,6 +307,21 @@ fn test_very_low_gh_causes_molt_deaths() -> Result<(), SimError> {
         "very low GH should trigger repeated molt-failure events, got {}",
         molt_failures.len()
     );
+    // Some shed each night, but what is known already is told again only after the interval of the young.
+    let mut told = std::collections::BTreeMap::new();
+    for event in &molt_failures {
+        let known = |cause: &EventCause| {
+            told.get(&format!("{cause:?}"))
+                .is_some_and(|day| event.day < day + 4)
+        };
+        assert!(!event.cause_codes.iter().all(known), "day {}", event.day);
+        told.extend(
+            event
+                .cause_codes
+                .iter()
+                .map(|cause| (format!("{cause:?}"), event.day)),
+        );
+    }
     assert!(
         final_state.animal.total_count() <= 24,
         "very low GH should drive substantial deaths, got {} survivors",
@@ -449,7 +475,7 @@ fn test_zero_ca_and_mg_min_parameters_use_defensive_guards() {
     state.shrimp_params.mg_min_mg_per_l = 0.0;
     state.animal.set_population_condition_index(0.95);
     seed_molt_reserves(&mut state);
-    state.animal.adult.molt_timer_days = state.shrimp_params.base_molt_interval_days;
+    due_to_molt(&mut state.animal.adult);
 
     step_daily_shrimp(&mut state);
 
@@ -476,7 +502,7 @@ fn test_molt_condition_modifier_named_parameters() {
         state.shrimp_params.molt_success_threshold = 0.6;
         state.animal.adult.condition_index = 0.6;
         state.animal.adult.reserve = Default::default();
-        state.animal.adult.molt_timer_days = state.shrimp_params.base_molt_interval_days;
+        due_to_molt(&mut state.animal.adult);
         configure(&mut state);
         step_daily_shrimp(&mut state);
         state.animal.last_molt_success
@@ -578,7 +604,7 @@ fn test_critical_molt_gh_ratio_is_named_parameter() {
         state.shrimp_params.gh_min_d = 10.0;
         state.shrimp_params.molt_success_threshold = 0.1;
         state.shrimp_params.critical_molt_gh_ratio = critical_ratio;
-        state.animal.adult.molt_timer_days = state.shrimp_params.base_molt_interval_days;
+        due_to_molt(&mut state.animal.adult);
 
         step_daily_shrimp(&mut state);
         state.animal.last_molt_success
@@ -595,33 +621,6 @@ fn test_critical_molt_gh_ratio_is_named_parameter() {
 }
 
 #[test]
-fn test_molt_frequency_varies_by_stage() {
-    let mut state = molt_test_state(SimSeed(8_400));
-    configure_stage_locked_population(&mut state, 5, 5, 5);
-    set_minerals(&mut state, 40.0, 10.0);
-    state.animal.set_population_condition_index(0.9);
-    state.process_params.shrimp_condition_smoothing = 0.0;
-
-    let juvenile_interval = state.shrimp_params.juvenile_molt_interval_days as u32;
-    for _ in 0..=juvenile_interval {
-        step_daily_shrimp(&mut state);
-    }
-
-    assert!(
-        state.animal.juvenile.molt_timer_days < state.animal.adult.molt_timer_days,
-        "juveniles should reset their timer before adults ({:.1} < {:.1})",
-        state.animal.juvenile.molt_timer_days,
-        state.animal.adult.molt_timer_days
-    );
-    assert!(
-        state.animal.sub_adult.molt_timer_days <= state.animal.adult.molt_timer_days,
-        "sub-adults should not molt less frequently than adults ({:.1} <= {:.1})",
-        state.animal.sub_adult.molt_timer_days,
-        state.animal.adult.molt_timer_days
-    );
-}
-
-#[test]
 fn test_mixed_stage_molt_days_do_not_reduce_failed_molt_accum() {
     let mut state = molt_test_state(SimSeed(8_450));
     configure_stage_locked_population(&mut state, 6, 0, 6);
@@ -630,8 +629,8 @@ fn test_mixed_stage_molt_days_do_not_reduce_failed_molt_accum() {
     state.animal.adult.condition_index = 0.05;
     state.animal.juvenile.condition_index = 0.9;
     state.animal.failed_molt_accum = 0.2;
-    state.animal.adult.molt_timer_days = state.shrimp_params.base_molt_interval_days;
-    state.animal.juvenile.molt_timer_days = state.shrimp_params.juvenile_molt_interval_days;
+    due_to_molt(&mut state.animal.adult);
+    due_to_molt(&mut state.animal.juvenile);
 
     step_daily_shrimp(&mut state);
 
@@ -651,8 +650,7 @@ fn test_failed_molt_accumulation_parameters_are_named() {
     default_failure.process_params.shrimp_condition_smoothing = 0.0;
     default_failure.animal.adult.condition_index = 0.05;
     default_failure.animal.adult.reserve = Default::default();
-    default_failure.animal.adult.molt_timer_days =
-        default_failure.shrimp_params.base_molt_interval_days;
+    due_to_molt(&mut default_failure.animal.adult);
 
     let mut gentle_failure = default_failure.clone();
     gentle_failure
@@ -676,8 +674,7 @@ fn test_failed_molt_accumulation_parameters_are_named() {
     default_recovery.animal.set_population_condition_index(0.95);
     seed_molt_reserves(&mut default_recovery);
     default_recovery.animal.failed_molt_accum = 0.6;
-    default_recovery.animal.adult.molt_timer_days =
-        default_recovery.shrimp_params.base_molt_interval_days;
+    due_to_molt(&mut default_recovery.animal.adult);
 
     let mut slow_recovery = default_recovery.clone();
     slow_recovery
@@ -704,7 +701,7 @@ fn test_molt_failure_reports_marginal_gap_when_no_specific_cause() {
     state.animal.adult.condition_index = 0.6;
     seed_molt_reserves(&mut state);
     state.stability_tracker.instability_index = 0.24;
-    state.animal.adult.molt_timer_days = state.shrimp_params.base_molt_interval_days;
+    due_to_molt(&mut state.animal.adult);
 
     step_daily_shrimp(&mut state);
 
@@ -732,7 +729,7 @@ fn test_molt_failure_diagnostic_thresholds_are_named() {
     state.stability_tracker.instability_index = 0.24;
     state.shrimp_params.molt_failure_poor_condition_threshold = 0.75;
     state.shrimp_params.molt_failure_instability_threshold = 0.2;
-    state.animal.adult.molt_timer_days = state.shrimp_params.base_molt_interval_days;
+    due_to_molt(&mut state.animal.adult);
 
     step_daily_shrimp(&mut state);
 
@@ -828,8 +825,7 @@ fn test_cold_molt_failure_reports_low_temperature() {
     state.process_params.shrimp_condition_smoothing = 0.0;
     state.water.temperature_c = 10.0;
     state.environment.ambient_temp_c = 10.0;
-    state.animal.adult.molt_timer_days =
-        state.shrimp_params.base_molt_interval_days / state.shrimp_params.temp_condition_min_factor;
+    due_to_molt(&mut state.animal.adult);
 
     step_daily_shrimp(&mut state);
 
@@ -854,8 +850,10 @@ fn test_temp_condition_min_factor_controls_molt_cadence_floor() {
     baseline.process_params.shrimp_stress_mortality_scale = 0.0;
     baseline.water.temperature_c = 10.0;
     baseline.environment.ambient_temp_c = 10.0;
-    baseline.animal.adult.molt_timer_days = baseline.shrimp_params.base_molt_interval_days
-        / baseline.shrimp_params.temp_condition_min_factor;
+    due_to_molt(&mut baseline.animal.adult);
+    for due in &mut baseline.animal.adult.ages {
+        due.molts = 4.997;
+    }
 
     let mut lowered_floor = baseline.clone();
     lowered_floor.shrimp_params.temp_condition_min_factor = 0.05;
@@ -864,11 +862,11 @@ fn test_temp_condition_min_factor_controls_molt_cadence_floor() {
     step_daily_shrimp(&mut lowered_floor);
 
     assert!(
-        baseline.animal.adult.molt_timer_days.abs() < 1e-9,
-        "default cadence floor should let the cold-stage molt resolve once the timer reaches base/floor"
+        has_shed(&baseline),
+        "default cadence floor should let the cold-stage molt resolve"
     );
     assert!(
-        lowered_floor.animal.adult.molt_timer_days > 0.0,
+        !has_shed(&lowered_floor),
         "lowering the named cadence floor should delay readiness under the same cold conditions"
     );
 }
@@ -886,18 +884,13 @@ fn test_zero_temp_condition_min_factor_freezes_molt_progress() {
     state.water.temperature_c = 10.0;
     state.environment.ambient_temp_c = 10.0;
     state.shrimp_params.temp_condition_min_factor = 0.0;
-    state.animal.adult.molt_timer_days = state.shrimp_params.base_molt_interval_days / 0.01 - 1.0;
-    let frozen_timer = state.animal.adult.molt_timer_days;
+    due_to_molt(&mut state.animal.adult);
 
     step_daily_shrimp(&mut state);
 
-    assert!(
-        (state.animal.adult.molt_timer_days - frozen_timer).abs() < 1e-9,
-        "a zero cadence floor should freeze molt timer progress under severe cold stress"
-    );
-    assert!(
-        state.animal.molt_readiness.abs() < 1e-9,
-        "a zero cadence floor should freeze molt readiness at 0"
+    assert_eq!(
+        state.animal.adult.ages[0].molts, 4.999,
+        "a zero cadence floor should freeze molts under severe cold stress"
     );
     assert!(
         state
@@ -916,7 +909,7 @@ fn test_molt_failure_reports_reserve_shortfall() {
     state.process_params.shrimp_condition_smoothing = 0.0;
     state.animal.adult.condition_index = 0.58;
     state.animal.adult.reserve = Default::default();
-    state.animal.adult.molt_timer_days = state.shrimp_params.base_molt_interval_days;
+    due_to_molt(&mut state.animal.adult);
 
     step_daily_shrimp(&mut state);
 
@@ -938,7 +931,7 @@ fn test_disabled_gh_min_omits_critical_gh_ratio_detail() {
     seed_molt_reserves(&mut state);
     state.process_params.shrimp_condition_smoothing = 0.0;
     state.shrimp_params.gh_min_d = 0.0;
-    state.animal.adult.molt_timer_days = state.shrimp_params.base_molt_interval_days;
+    due_to_molt(&mut state.animal.adult);
 
     step_daily_shrimp(&mut state);
 
@@ -968,7 +961,7 @@ fn test_reserve_driven_poor_condition_reports_blended_factor() {
     state.animal.adult.reserve = Default::default();
     state.shrimp_params.molt_failure_poor_condition_threshold = 0.65;
     state.shrimp_params.molt_success_threshold = 0.70;
-    state.animal.adult.molt_timer_days = state.shrimp_params.base_molt_interval_days;
+    due_to_molt(&mut state.animal.adult);
 
     step_daily_shrimp(&mut state);
 
@@ -992,7 +985,7 @@ fn test_high_gh_molt_failure_reports_high_minerals() {
     state.process_params.shrimp_condition_smoothing = 0.0;
     state.animal.adult.condition_index = 1.0;
     seed_molt_reserves(&mut state);
-    state.animal.adult.molt_timer_days = state.shrimp_params.base_molt_interval_days;
+    due_to_molt(&mut state.animal.adult);
 
     step_daily_shrimp(&mut state);
 
@@ -1005,4 +998,26 @@ fn test_high_gh_molt_failure_reports_high_minerals() {
     assert!(failure.summary.contains("GH"));
     assert!(failure.summary.contains('>'));
     assert!(!failure.cause_codes.contains(&EventCause::PoorCondition));
+}
+
+#[test]
+fn hatchlings_that_shed_often_risk_no_more_a_month_than_their_stage() {
+    let mut state = molt_test_state(SimSeed(9_110));
+    configure_stage_locked_population(&mut state, 0, 0, 1000);
+    set_minerals(&mut state, 0.0, 0.0);
+    state.animal.juvenile.condition_index = 1.0;
+    state.process_params.shrimp_condition_smoothing = 0.0;
+    for group in 0..100 {
+        state.animal.juvenile.ages.push(AgeGroup {
+            count: 10,
+            molts: 4.0 + f64::from(group) / 100.0,
+            ..AgeGroup::default()
+        });
+    }
+    for _ in 0..28 {
+        step_daily_shrimp(&mut state);
+    }
+    // Two intervals of 14 days, each with 15% dead, though they shed four times in each.
+    let dead = 1000 - state.animal.juvenile.count;
+    assert!((230..330).contains(&dead), "{dead}");
 }

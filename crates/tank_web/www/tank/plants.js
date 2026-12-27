@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { V3, TAU, clamp, mix, smooth, rng, noise, aquatic } from './kit.js';
 import { Blades } from './blades.js';
 import { Swap } from './swap.js';
-const { sin, cos, PI, abs, min, max, pow, sqrt, exp, floor, ceil, round } = Math;
+const { sin, cos, PI, abs, min, max, pow, sqrt, exp, floor, ceil, round, hypot } = Math;
 
 // Blade along +y, underside towards +z. uv.y runs 0..1 over the blade and is negative on the stalk.
 function leaf({
@@ -243,6 +243,8 @@ function ail(color, health, r) {
 const height = (share) => (1 - exp(-5 * share)) / 0.71;
 const fullness = (share) => (1 - exp(-6 * share)) / 0.78;
 
+// What falls into the lawn hangs in its blades this high.
+const HOLD = 0.17;
 const CHUNKS = 4;
 
 // The leaves of one kind in one slice of the tank, while they are being placed.
@@ -334,6 +336,12 @@ export class Planting {
       (this.drawn.crypts > 0 && this.crypts.some((plant) => near(plant, 0.5, 0.8 * plant.size))) ||
       (this.drawn.stems > 0 && p.z < -0.15 * this.box.d)
     );
+  }
+
+  // How far above the bed the low leaves around `p` hold something light.
+  holds(p) {
+    const near = ({ at }) => hypot(at.x - p.x, at.z - p.z) < 0.3;
+    return this.tufts.slice(0, this.drawn.tufts).some(near) ? HOLD : 0;
   }
 
   // Place every leaf for the given guilds, pausing often so that a caller can

@@ -2,9 +2,10 @@
 import * as THREE from 'three';
 import { V3, TAU, clamp, mix, rng } from './kit.js';
 import { GLASS, STONE, WOOD } from './ground.js';
-import { GAP, Moves } from './moves.js';
+import { GAP, Moves, stance } from './moves.js';
 import { Pasture } from './pasture.js';
 import { clutchGeo, eggMaterial, shrimpGeo, shrimpMaterial } from './shrimp.js';
+import { Shells } from './shells.js';
 import { SPECIES, VARIETIES } from './species.js';
 import { Swap } from './swap.js';
 const { sin, cos, abs, min, max, hypot } = Math;
@@ -45,6 +46,7 @@ export class Herd {
     this.eggs = eggMaterial();
     this.swaps = [];
     this.moves = new Moves(this);
+    this.shells = new Shells(this);
     this.casts = {};
     for (const kind of ['female', 'male']) {
       const attribute = (size) => new THREE.InstancedBufferAttribute(new Float32Array(MOST * size), size);
@@ -69,6 +71,7 @@ export class Herd {
     this.variety = variety;
     this.layers = { female: this.skins.paint(variety, 'female'), male: this.skins.paint(variety, 'male') };
     this.eggs.color.set(variety.skin.eggs);
+    this.shells.dress(variety, same);
     if (!same) this.embody(sp);
   }
 
@@ -97,8 +100,8 @@ export class Herd {
     mesh.geometry = levels[0];
   }
 
-  mesh(levels, material) {
-    const mesh = new THREE.InstancedMesh(undefined, material, MOST);
+  mesh(levels, material, most = MOST) {
+    const mesh = new THREE.InstancedMesh(undefined, material, most);
     mesh.boundingSphere = new THREE.Sphere(new V3(), 60);
     mesh.castShadow = material === this.material;
     mesh.count = 0;
@@ -130,6 +133,7 @@ export class Herd {
     this.all = [];
     this.dead = [];
     this.graves = [];
+    this.shells.clear();
     this.pasture?.rest();
   }
 
@@ -142,12 +146,14 @@ export class Herd {
       juveniles: of((s) => s.stage === 'juvenile'),
       berried: of((s) => s.berried),
       dead: this.dead.length,
+      shells: this.shells.all.length,
     };
   }
 
   // Draw the counts in `scene`. With `still`, everyone new is simply in place; with `landed`, swimmers too. The shrimp of
   // `another` tank take the places of these, at their own lengths.
-  sync(scene, still, landed = still, another = false) {
+  // `speed` is how fast time runs where shrimp are seen to shed their shells, and `hours` the age of the tank.
+  sync(scene, still, landed = still, another = false, speed = 0, hours = 0) {
     const { adults, females, sub_adults, juveniles, berried } = scene.shrimp;
     this.pasture.sow(scene.food, this.blades.area > 0, scene.patches);
     const rooms = [{ female: females, male: adults - females }, { subAdult: sub_adults }, { juvenile: juveniles }];
@@ -184,9 +190,10 @@ export class Herd {
     this.dead.forEach((s, i) => (s.opacity = scene.dead[i].opacity));
     this.graves = [];
     // Nobody is left where the days have taken the food.
-    const lost = (s) => s.mode === 'dart' || (s.mode !== 'swim' && !s.found !== !this.moves.appeal(s, s));
+    const lost = (s) => s.mode === 'dart' || (s.mode !== 'swim' && s.mode !== 'molt' && !s.found !== !this.moves.appeal(s, s));
     if (still) for (const s of this.all) this.settle(s, !landed || s.afloat ? null : lost(s) ? this.findSpot(s) : s.goal, landed || another);
     if (still) this.regrown();
+    this.shells.sync(scene.shells, still, landed || another, speed, hours);
   }
 
   // Give each length to an animal. `wanted` says how many of each stage there are to be.
@@ -235,6 +242,7 @@ export class Herd {
   grow(s) {
     const sex = s.stage === 'female' ? 'female' : 'male';
     s.fullSize = mix(...sizes(this.variety.sp, sex), s.luck) * s.share;
+    return s;
   }
 
   arrive(stage, still, share = 1) {
@@ -356,26 +364,23 @@ export class Herd {
     // A slow picture takes several steps a frame, or nobody could stop or turn in time.
     const steps = Math.ceil(dt / 0.05);
     for (let i = 0; i < steps; i++) this.moves.step(dt / steps, food, pour);
+    this.shells.move(dt);
   }
 
   // Write everyone into the instance buffers.
   pose() {
     const used = { female: 0, male: 0, eggs: 0 };
     const m = new THREE.Matrix4();
-    const [x, y, z, at] = [new V3(), new V3(), new V3(), new V3()];
+    const at = new V3();
     for (const s of [...this.all, ...this.dead]) {
       const kind = s.stage === 'female' ? 'female' : 'male';
       const cast = this.casts[kind];
       const i = used[kind]++;
       if (i >= MOST) continue;
-      x.copy(s.dir).addScaledVector(s.n, -s.dir.dot(s.n)).normalize();
-      z.crossVectors(x, s.n).normalize();
-      y.crossVectors(z, x);
-      m.makeBasis(x, y, z).scale(at.setScalar(s.size));
       at.copy(s.pos);
       // A body on its side rests on its flank, not on its feet.
       if (s.lies) at.addScaledVector(s.n, -0.2 * s.size).add(new V3(0, 0.055 * s.size, 0));
-      m.setPosition(at);
+      stance(m, s, at);
       const curl = s.lies ? 0.75 : 0.06 + 0.04 * sin(s.ph * 3) + s.flex;
       cast.mesh.setMatrixAt(i, m);
       cast.aAnim.setXYZW(i, s.ph, s.walk ?? 0, s.swim ?? 0, curl);
@@ -398,6 +403,7 @@ export class Herd {
     const { eggs, eggAnim } = this.casts.female;
     eggs.count = used.eggs;
     eggs.instanceMatrix.needsUpdate = eggAnim.needsUpdate = true;
+    this.shells.pose();
   }
 
   // The animal drawn nearest to a point on the screen, within its own size or a fingertip.

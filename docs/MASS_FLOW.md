@@ -10,7 +10,7 @@ flux balance. The [unit contract](UNITS.md) defines the names and conversions.
 |---|---|
 | Water | TAN, nitrite, nitrate and DON as mg N; DOC and DIC as mg C; phosphate as mg P; dissolved oxygen as mg O₂ |
 | Substrate | Layer nutrient stores in mg N and mg P, plus finite exchangeable NH₄⁺ (`exchangeable_ammonia_mg_n_total`) in mg N |
-| Organic particles and reserves | `OrganicMass { n_mg, c_mg, p_mg }` in coarse feed, fine detritus, each shrimp-stage reserve and microfauna reserve, and the meal that shrimp and microfauna are digesting |
+| Organic particles and reserves | `OrganicMass { n_mg, c_mg, p_mg }` in coarse feed, fine detritus, each shrimp-stage reserve and microfauna reserve, the empty shells that shrimp shed, and the meal that shrimp and microfauna are digesting |
 | Producers | Plant guilds, suspended algae and attached periphyton use tissue composition per biomass gram |
 | Microbes | Decomposer, AOB, NOB and comammox biomass and the [film on the water](#4c-the-film-on-the-water) use guild composition per modeled biomass gram. Habitat subdivisions contribute through their aggregate biomass. |
 | Shrimp | Stage count × wet mass at the start of the stage × body composition. What each has grown since is part of the reserve |
@@ -115,7 +115,7 @@ alkalinity, and records exported N₂.
 
 ## 6. Consumers partition ingested food
 
-Shrimp and microfauna ingest periphyton and fine detritus once a day, at
+Shrimp and microfauna ingest periphyton and fine detritus, and shrimp empty shells, once a day, at
 midnight, and shrimp also the film on the water. Shrimp also eat the food you give [within the hour](REALISM_M27.md#who-eats).
 Feces carry the unassimilated fraction of N/C/P back to
 fine detritus at once. The rest waits in a pool of its own, `digesting`, that is
@@ -179,6 +179,9 @@ consumer partitions. Other biomass loss enters fine detritus.
 
 ## 9. Mortality, hatch and stage transitions
 
+A molt moves what builds 3% of the body from the reserve to `shells`, a pool of its own that every budget counts. At midnight a tenth of what is
+left of each goes to fine detritus, and the rest of it at 5%. Shrimp eat of shells as of fine detritus, up to a fifth a day. The shells of those that die of a molt go there with the body.
+
 Shrimp mortality returns body N/C/P plus what the dead had in
 store and their share of the meal to fine detritus. Stage promotions debit the N/C/P mass increment
 from the source reserve and carry what the brood stored beyond it
@@ -197,7 +200,7 @@ days later. The hatchling inventory counts the occupied larval cohorts.
 | `Feed { grams }` | Import the feed N/C/P composition into coarse particulates. |
 | `TrimPlantsAndLeaveCuttings { fraction }` | Move the removed plant tissue to fine detritus. |
 | `TrimPlantsAndRemove { fraction }` | Export the removed plant tissue. |
-| `SiphonDetritus { fraction }` | Export the selected fraction of coarse particulates and fine detritus. |
+| `SiphonDetritus { fraction }` | Export the selected fraction of coarse particulates, fine detritus and empty shells. |
 | `CleanFilter { intensity }` | With an enabled filter and nonzero intensity, improve cleanliness, reduce microbial biomass and return the removed N/C/P to DOC, DON and phosphate. |
 | `ChangeFilterFlow { turnovers_per_hour }` | Move no mass. The flow of a running filter sets how fast the surface moves, how much oxygen crosses it and how well surfaces are reached. |
 | `CleanGlass { pane, fraction, part }` | Move the fraction of algae and decomposers on the front, back, left or right pane, or on all four, or on a part of them, to fine detritus with their N/C/P. Hardscape keeps its growth, and 0.01 g/m² of decomposers stay on the glass. |

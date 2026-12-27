@@ -78,9 +78,10 @@ but falls outside 1 through 8,760 returns HTTP 400. Counts such as `-1` and
 `4294967296` fail request type decoding and return HTTP 422. A rejected advance
 preserves the settled tank, clock and queued actions.
 
-`GET /events` returns `ShrimpDied` for routine mortality and
-`MoltSucceeded` for successful molts. Both summaries give counts by life
-stage. Failed molts keep their separate `MoltFailure` event.
+`GET /events` returns `ShrimpDied` for routine mortality, with counts by life
+stage, and `MoltFailure` for failed molts. It comes at once with a new cause, and again for
+the same ones after `juvenile_molt_interval_days`, 12 to 15 as shipped. Molts that succeed come on most days and make no event.
+The `MoltSucceeded` of files up to schema 28 stay in their log.
 
 ## Oxygen diagnostics
 
@@ -95,8 +96,8 @@ budget-ledger or stage-trace endpoint.
 
 ## Save compatibility
 
-`GET /save` writes schema 28. The API, browser and TUI migrate schema 19–27 saves
-on load. Older (< 19) and newer (> 28) saves are
+`GET /save` writes schema 29. The API, browser and TUI migrate schema 19–28 saves
+on load. Older (< 19) and newer (> 29) saves are
 refused with an error that names the supported version. A missing or invalid
 version produces an error naming `schema_version`. A terminal that knows
 only an older schema than the API writes cannot back a tank up for that reason, so upgrade the two together. Migrating a schema 19 save
@@ -133,7 +134,10 @@ the body grown since then. In an older save every species gets five twelfths of 
 Adults are taken to be of all ages up to a year.
 Schema 28 adds `eggs` to each of `egg_cohorts`: how many each female of it laid. A clutch of an older save gets as many as the adults would lay now,
 and more than `base_clutch_size` are refused. It also adds `microbe.surface_film_biomass_g`, the [film on the water](REALISM_M30.md) in g, 0 in older saves.
-The snapshot shows it as `surface_film_g_per_m2`.
+The snapshot shows the film as `surface_film_g_per_m2`.
+Schema 29 puts `molts` into each of `ages`, from 0 to 5, in the place of one molt timer for each stage. In an older save all shrimp stand anywhere
+between two molts, so that [no wave of them](REALISM_M31.md#saves) sheds on the first night.
+Each stage also gets `shells`, the empty ones in the tank, and `animal` gets `shed_last_night`, by stage. Older saves have none of either. A shell with nothing left, or a night with none, is refused.
 A saved tank keeps its water and goes on in [the air of a room](REALISM_M28.md#saves).
 A save keeps the `instability_ph_swing` it was written with.
 JSON and in-memory save loaders check raw ranges before rebuilding habitats.
@@ -148,6 +152,7 @@ Save admission and hourly engine boundaries also reject water totals whose
 carbonate equilibrium would put bicarbonate above the storage ceiling.
 `GET /snapshot` also surfaces `shrimp_osmotic_stress_index` (`0–1`) alongside
 `shrimp_molt_stress_index` and `shrimp_condition_index`.
+`shrimp_molted_last_night` counts the shrimp that shed their shell last midnight and lived, whether or not the shells still lie in the tank.
 
 Readers require a supported schema version. Current readers preserve positive
 decomposer stock at trace scale and use a glass pool if no habitat clears
@@ -158,7 +163,7 @@ of `SaveFile::from_engine` receive an error if state or queued actions supplied
 to the engine would prevent the resulting save from loading. Export captures
 the engine snapshot directly.
 
-Saves record hourly cold stress, stage molt timers, RNG state and queued
+Saves record hourly cold stress, the molts of each brood, RNG state and queued
 actions. The loader validates queued actions in order against the same limits
 as live submission. An invalid action causes the whole load to fail with the
 action and limit in the error. Valid saves resume deterministically on the same

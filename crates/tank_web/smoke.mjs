@@ -726,6 +726,163 @@ const journeys = {
     assert.deepEqual(mirrored, [true, true], 'mirrored in the whole tank, not below it');
   },
 
+  // An empty shell lies where a shrimp stood, a shrimp is seen to get out of one, and the page says once what it is.
+  async molt(open) {
+    const page = await open({ size: '900x600' });
+    await page.drawn();
+    await page.tap('Start');
+    await page.tap('Pause');
+    const seen = await page.run(`
+      const { tank } = T, { herd } = tank, { shells } = herd, show = tank.show.bind(tank);
+      const { key } = tank, scene = { ...tank.state, dead: [], shells: [] };
+      const draw = (more, how) => (show({ ...scene, ...more }, { key, alive: false, ...how }), herd.pose());
+      const drawn = () => [herd.counts.dead, Object.values(shells.casts).reduce((sum, { mesh }) => sum + mesh.count, 0)];
+      const shell = (key, left = 1) => ({ key, stage: 'adult', length: 0.95, left });
+      tank.frame = () => false;
+      draw({ dead: [{ opacity: 1 }] });
+      const dead = drawn();
+      draw({ shells: [shell('x')] });
+      const [lies] = shells.all, one = drawn();
+      const bright = () => Math.max(...['female', 'male'].map((kind) => (shells.casts[kind].mesh.count ? shells.casts[kind].aShell.getY(0) : 0)));
+      const fresh = bright();
+      draw({ shells: [shell('x', 0.1)] });
+      const fades = [bright() < 0.5 * fresh, shells.all[0] === lies];
+      draw({});
+      const gone = drawn();
+      // Each of these lies near the shrimp that shed it.
+      const from = [], shed = shells.shed.bind(shells);
+      shells.shed = (...all) => { const shell = shed(...all); from.push(shell.by); return shell; };
+      draw({ shells: ['p', 'q', 'r', 's', 't', 'u'].map((key) => shell(key)) });
+      const near = Math.max(...shells.all.map(({ pos }, i) => Math.hypot(from[i].pos.x - pos.x, from[i].pos.z - pos.z) / from[i].size));
+      // Time that flies shows no act. At an hour a second one of these finds the room.
+      draw({ shells: [shell('y')] }, { alive: true });
+      const quick = [shells.all[0].t === Infinity, shells.all[0].seen];
+      let act = null;
+      for (let i = 0; i < 20 && !act; i++) {
+        draw({ shells: [shell('a' + i)] }, { alive: true, speed: 3600 });
+        const [shed] = shells.all, s = shed.by, from = s?.pos.clone();
+        let [most, out] = [0, null];
+        for (let n = 0; n < 500; n++) {
+          const was = s.pos.clone(), acting = s.mode === 'molt';
+          herd.move(0.05, [], null);
+          if (!acting) { if (out) break; continue; }
+          most = Math.max(most, s.pos.distanceTo(was) / s.size / 0.05);
+          if (s.mode !== 'molt') out = s.pos.clone();
+        }
+        if (!out) continue;
+        for (let n = 0; n < 60; n++) herd.move(0.05, [], null);
+        act = { most, off: out.distanceTo(shed.pos) / s.size, stirs: s.pos.distanceTo(out) / s.size, picks: s.eats };
+      }
+      // The next night's shells may take the place of one that a shrimp is still in.
+      let stuck = null;
+      const grown = herd.all.filter((s) => !s.young);
+      for (let i = 0; i < 80 && stuck === null; i++) {
+        const s = grown[i % grown.length];
+        for (const other of herd.all) other.fresh = other !== s;
+        draw({ shells: [shell('b' + i)] }, { alive: true, speed: 3600 });
+        for (let n = 0; n < 60; n++) herd.move(0.05, [], null);
+        if (s.mode !== 'molt') continue;
+        draw({}, { alive: true, speed: 3600 });
+        stuck = s.mode === 'molt' || s.fresh;
+      }
+      for (const s of herd.all) s.fresh = false;
+      // A pause, a leap of the clock and the other side of a comparison, each in the middle of an act.
+      let nights = 0, hours = 100;
+      const clock = (list, how, more) => draw({ shells: list, ...more }, { alive: true, speed: 60, hours, ...how });
+      const run = (n) => { for (let i = 0; i < n; i++) herd.move(0.05, [], null); };
+      const paused = { alive: false, speed: 0 };
+      const acting = () => {
+        for (let i = 0; i < 80; i++) {
+          clock([], paused);
+          for (const s of herd.all) [s.spent, s.fresh] = [0, false];
+          clock([shell('c' + ++nights)]);
+          run(160);
+          const [o] = shells.all;
+          if (o.t > 0 && o.t < 11) return [o, o.by];
+        }
+      };
+      const now = () => 'c' + nights;
+      let [o, s] = acting();
+      clock([shell(now())], paused);
+      const pause = [s.mode, o.t < 11];
+      hours += 168;
+      clock([shell(now())], paused);
+      const leap = [s.mode, o.t === Infinity, o.seen];
+      [o, s] = acting();
+      run(200);
+      const rests = s.spent > 0;
+      hours += 7;
+      clock([shell(now())], paused);
+      const rested = s.spent <= 0;
+      acting();
+      clock([{ ...shell(now()), length: 0.7 }, shell('d'), shell('e')], { key: key + '1' });
+      const aside = [shells.all.map((o) => [o.t === Infinity, o.high, o.share]), herd.all.some((s) => s.mode === 'molt' || s.fresh)];
+      // Back from a side whose shells were taken out, they lie where they did.
+      const both = [shell('m'), shell('n')], lay = () => shells.all.map(({ pos }) => pos.toArray().join());
+      clock(both, paused);
+      const before = lay().join();
+      clock([]);
+      clock(both, { ...paused, key: key + '1' });
+      const back = [lay().join() === before];
+      clock([], { ...paused, key: key + '2' });
+      clock([], { key: key + '2' });
+      clock(both, { ...paused, key: key + '1' });
+      back.push(lay().join() === before);
+      // One that sinks lands with a pause, and stays there.
+      clock([]);
+      const some = ['f', 'g', 'h', 'i', 'j', 'k'].map((key) => shell(key));
+      clock(some);
+      run(3);
+      clock(some, paused);
+      run(1);
+      const sunk = Math.max(...shells.all.map((o) => o.high));
+      // With reduced motion a new one is there at once, though the clock runs.
+      clock([shell('l')], { alive: false, reduced: true });
+      const reduced = shells.all[0].seen;
+      // They rest on the ground, not above it.
+      let hover = 0;
+      for (let i = 0; i < 40; i++) {
+        clock([], paused);
+        clock(Array.from({ length: 12 }, (_, k) => shell(i + ' ' + k)), paused);
+        for (const { spot: { leaf, p }, size } of shells.all) if (!leaf && herd.ground.near(p.x, p.y - herd.planting.holds(p), p.z) > 0.15 * size) hover++;
+      }
+      // In running water one fades away once its stock is gone.
+      draw({ shells: [shell('z')] }, { alive: true });
+      draw({}, { alive: true });
+      for (let n = 0; n < 100; n++) herd.move(0.05, [], null);
+      herd.pose();
+      const late = drawn();
+      return { dead, one, near, fades, gone, quick, act, stuck, late, pause, leap, rests, rested, aside, back, sunk, reduced, hover };`);
+    assert.equal(seen.stuck, false, 'nobody stays in a shell that is gone');
+    assert.deepEqual([seen.pause, seen.leap], [['molt', true], ['graze', true, 1]], 'a pause holds the act, a leap ends it');
+    assert.deepEqual([seen.rests, seen.rested], [true, true], 'nobody keeps still for longer than the clock says');
+    assert.deepEqual(seen.aside, [[[true, 0, 0.7], [true, 0, 0.95], [true, 0, 0.95]], false], 'those of another tank lie there');
+    assert.deepEqual(seen.back, [true, true], 'the shells of the other side are where they were');
+    assert.deepEqual([seen.sunk, seen.reduced], [0, 1], 'in place at once');
+    assert(seen.hover < 15, `${seen.hover} of 480 shells hang above the ground`);
+    assert.deepEqual([seen.dead, seen.one, seen.gone, seen.late], [[1, 0], [0, 1], [0, 0], [0, 0]], 'a shell is no dead shrimp');
+    assert(seen.near < 3, `the shell lies ${seen.near} lengths from its shrimp`);
+    assert.deepEqual(seen.fades, [true, true], 'it fades where it lies');
+    assert.deepEqual(seen.quick, [true, 1], 'the shell is simply there');
+    const { most, off, stirs, picks } = seen.act;
+    assert(off > 0.5 && off < 2, `it ends ${off} lengths from its shell`);
+    assert(most < 5, `it moves at ${most} lengths a second`);
+    assert(stirs < 0.02 && picks < 0.01, `it keeps still afterwards, but moved ${stirs}`);
+    await page.send('Page.reload');
+    await page.drawn();
+    await page.tap('Start');
+    await page.tap('Pause');
+    const told = () => page.get("$('#say').textContent.includes('is an empty shell')");
+    assert.equal(await told(), false);
+    await page.step('Skip ahead, +7 days', 168);
+    await page.step('Skip ahead, +7 days', 168);
+    await page.until("T.view.scene.shells.length && $('#say').textContent.includes('is an empty shell')", 'the word on the shell');
+    await page.run('const now = performance.now.bind(performance); performance.now = () => now() + 31000;');
+    await page.step('Skip ahead, +1 hour', 1);
+    assert.equal(await told(), false, 'it is said once');
+    await page.close();
+  },
+
   // Shrimp are as long as their brood has grown, and nobody jumps on the day it becomes a sub-adult.
   async young(open) {
     const page = await open({ size: '900x600' });

@@ -92,6 +92,7 @@ fn add_shrimp_reseeds_empty_adult_stage() -> Result<(), tank_core::SimError> {
         count: 4,
         days: 4.0,
         stored_g: 0.0,
+        molts: 0.0,
     }];
 
     let mut engine = Engine::from_parts(state, vec![]);
@@ -389,6 +390,7 @@ fn enforce_invariants_still_trims_zero_count_cohorts_and_clamps_stage_progress(
         count,
         days: 1.0,
         stored_g: 0.0,
+        molts: 0.0,
     };
     state.animal.juvenile.ages = vec![brood(1), brood(9)];
     state.animal.sub_adult.ages = vec![brood(1)];

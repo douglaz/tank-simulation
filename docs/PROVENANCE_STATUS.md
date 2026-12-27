@@ -202,7 +202,7 @@ capacity. Other substrate indices and nutrient-charge fields are still pending a
 | `low_temp_repro_ramp_width_c` | 4.0 | **placeholder** | Pure tuning parameter; no literature support |
 | `temp_condition_low_divisor_c` / `temp_condition_high_divisor_c` | 10.0 / 8.0 | heuristic | Broad condition-envelope shape controls; calibrated for gradual cold/hot taper rather than measured physiology slopes |
 | `temp_condition_min_factor` | 0.2 | heuristic | Floor that keeps temperature stress from forcing condition fully to zero by itself |
-| `failed_molt_mortality_scale` | 0.15 | heuristic | Maximum one-time mortality probability on a failed molt for the affected stage. The score shortfall scales the probability. No species-specific survival curve is available at the modeled hardness. |
+| `failed_molt_mortality_scale` | 0.15 | heuristic | Maximum mortality probability of a failed molt after the days that the profile gives the stage; smaller shrimp shed more often and risk less each time. The score shortfall scales the probability. No species-specific survival curve is available at the modeled hardness. |
 | `molt_stress_condition_midpoint` | 0.5 | heuristic | Model threshold that turns low condition into daily molt-stress pressure |
 | `molt_stress_thermal_cap` | 0.5 | heuristic | Blend cap preventing heat alone from saturating daily molt stress |
 | `tan_repro_full_suppression_mg_n_per_l` | 3.0 | heuristic | Derived from the corrected TAN onset threshold plus the legacy decline-span formula |
@@ -226,6 +226,9 @@ they are 36 and 24, together 60 (range 45–90); until M27 they were 18 and 12.
 | Constant in `types/growing.rs` | Value | Range | Status | Basis |
 |---|---:|---|---|---|
 | `GROWTH_EFFICIENCY` | 0.75 | | literature | Wieser (1994), partial efficiency of growth in animals |
+| `MOLT_SPREAD` | 0.15 | 0.13–0.21 | literature | Spread of the days between molts in *Crangon crangon* and *Palaemon argentinus*, read in excerpts |
+| `SHELL_SHARE` | 0.03 | 0.01–0.08 | choice | Of the body that the store can build. Krill sheds 1.1–2.3% of its N and C, *Metapenaeus dobsoni* 7.9% of its dry mass, read in excerpts |
+| `SHELL_HALF_DAYS` | 7 | 4–14 | choice | Shells of midge larvae and of a mantis shrimp, read in excerpts |
 | `WEIGHT_KEEPING` | 0.3 | 0.2–0.5 | choice | Lets a hatchling without food last about ten days. Pantaleão et al. (2015): half are past saving after 9 to 16 |
 | `BODY_TO_BURN` | 0.5 | 0.4–0.6 | choice | |
 | `DAYS_OF_HUNGER` in `systems/shrimp.rs` | 3 | | choice | Food on every other day counts like half of it every day |

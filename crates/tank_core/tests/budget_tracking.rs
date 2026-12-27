@@ -356,6 +356,9 @@ fn normalize_budget_path(path: &str) -> String {
         if pool.starts_with("animal.") && pool.ends_with(".reserve") {
             return "animal.reserve_g".into();
         }
+        if pool.starts_with("animal.") && pool.ends_with(".shells[*].shed") {
+            return "animal.shells_g_total".into();
+        }
         if pool == "microfauna.reserve" {
             return "microfauna.reserve_g".into();
         }
@@ -447,7 +450,14 @@ fn test_total_c_helper_sums_all_pools() {
 
 #[test]
 fn test_budget_component_labels_cover_all_element_bearing_fields() {
-    let state = known_budget_state();
+    let mut state = known_budget_state();
+    state.animal.adult.shells = vec![tank_core::Shells {
+        count: 1,
+        days: 0,
+        body_g: 0.1,
+        shed: tank_core::OrganicMass::shrimp(0.003, &state.shrimp_params),
+        left: 1.0,
+    }];
     let mut numeric_paths = BTreeSet::new();
     collect_numeric_paths(
         &serde_json::to_value(&state).expect("state should serialize"),

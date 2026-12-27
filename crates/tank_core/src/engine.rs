@@ -2,7 +2,7 @@ use std::collections::VecDeque;
 
 use crate::{
     invariants::{
-        enforce_mutable_invariants, validate_configuration, MAX_EVENT_LOG_ENTRIES,
+        enforce_mutable_invariants, validate_configuration, validate_shells, MAX_EVENT_LOG_ENTRIES,
         MAX_ORGANIC_GRAMS,
     },
     rng::SimSeed,
@@ -305,10 +305,6 @@ fn emit_tick_snapshot(stage_trace: &mut StageTrace, state: &TankState) {
         state.animal.osmotic_stress_index
     ));
     stage_trace.note(format_args!(
-        "tick_snapshot.shrimp.molt_readiness={:.6}",
-        state.animal.molt_readiness
-    ));
-    stage_trace.note(format_args!(
         "tick_snapshot.shrimp.failed_molt_accum={:.6}",
         state.animal.failed_molt_accum
     ));
@@ -368,7 +364,8 @@ impl Engine {
         state: TankState,
         queued_actions: Vec<PlayerAction>,
     ) -> Self {
-        let configuration = validate_configuration(&state);
+        // The shells too are checked once here, and later as they change.
+        let configuration = validate_configuration(&state).and(validate_shells(&state));
         Self::initialize(state, queued_actions, configuration)
     }
 
@@ -1030,6 +1027,9 @@ impl Engine {
         self.state.join_glass_patches();
 
         self.maybe_record_stage(&mut ctx, "system:invariants", |engine, stage_trace| {
+            if engine.state.environment.hour_of_day == 0 {
+                validate_shells(&engine.state)?;
+            }
             engine.enforce_boundary_invariants()?;
             stage_trace.do_floor_debt(std::mem::take(&mut engine.pending_do_floor_debt_mg));
             Ok::<_, SimError>(())
@@ -1378,7 +1378,8 @@ impl Engine {
                     .particulate_organics
                     .take_fraction(fraction);
                 let fine = self.state.detritus.fine_detritus.take_fraction(fraction);
-                tracking_budget.then(|| BudgetDelta::organic_transfer(coarse + fine, -1.0))
+                let shells = self.state.animal.take_shells(fraction);
+                tracking_budget.then(|| BudgetDelta::organic_transfer(coarse + fine + shells, -1.0))
             }
             PlayerAction::CleanFilter { intensity } => {
                 if intensity == 0.0 || !self.state.hardware.filter.enabled {
@@ -1423,10 +1424,9 @@ impl Engine {
                 None
             }
             PlayerAction::ChangeFilterFlow { turnovers_per_hour } => {
-                let flow_lph = turnovers_per_hour * self.state.geometry.gross_water_volume_l();
-                let filter = &mut self.state.hardware.filter;
-                if filter.enabled {
-                    filter.flow_lph = flow_lph.min(crate::types::actions::MAX_FILTER_FLOW_LPH);
+                if self.state.hardware.filter.enabled {
+                    self.state.hardware.filter.flow_lph =
+                        self.state.geometry.filter_flow_lph(turnovers_per_hour);
                 }
                 None
             }
@@ -1461,7 +1461,6 @@ impl Engine {
                 let added_count = count.min(u32::MAX - self.state.animal.adult.count);
                 self.state.detritus.fine_detritus +=
                     self.state.animal.stock(count, &self.state.shrimp_params);
-                self.state.animal.inter_molt_timer_days = self.state.animal.adult.molt_timer_days;
                 if was_empty && added_count > 0 {
                     self.state.reseed_shrimp_acclimation();
                     self.state.animal.fed = crate::types::Fed::default();

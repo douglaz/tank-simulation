@@ -1,6 +1,8 @@
 //! One-tap care for the Overview, and the light and air settings it toggles.
 
-use tank_core::{GlassPane, GlassPart, PlayerAction, TankState};
+use std::mem::discriminant;
+
+use tank_core::{GlassPane, GlassPart, PlayerAction, TankGeometry, TankState};
 use tank_scenarios::FILTER_FLOW_TURNOVERS_PER_HOUR;
 
 pub(crate) const HOUR_S: f64 = 3_600.0;
@@ -90,7 +92,7 @@ impl Flow {
 }
 
 /// A tank's light, air and filter settings, with what light and air return to when switched on.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Equipment {
     /// Whether the light works at all. Only a save can hold one that does not,
     /// and no care action changes it.
@@ -98,8 +100,9 @@ pub struct Equipment {
     photoperiod_h: Level,
     light: Level,
     air: Level,
-    /// Tank volumes an hour, if there is a filter.
-    turnovers_per_hour: Option<f64>,
+    /// Outflow, if there is a filter.
+    filter_lph: Option<f64>,
+    geometry: TankGeometry,
 }
 
 impl Equipment {
@@ -110,8 +113,8 @@ impl Equipment {
             photoperiod_h: Level::new(hardware.light.photoperiod_hours, DEFAULT_PHOTOPERIOD_H),
             light: Level::new(hardware.light.intensity_index, DEFAULT_LIGHT),
             air: Level::new(0.0, DEFAULT_AIR),
-            turnovers_per_hour: (hardware.filter.enabled)
-                .then(|| hardware.filter.flow_lph / state.geometry.gross_water_volume_l()),
+            filter_lph: (hardware.filter.enabled).then_some(hardware.filter.flow_lph),
+            geometry: state.geometry.clone(),
         };
         equipment.set_air(hardware.aeration.enabled, hardware.aeration.intensity);
         equipment
@@ -125,7 +128,8 @@ impl Equipment {
             }
             PlayerAction::ChangeAeration { enabled, intensity } => self.set_air(enabled, intensity),
             PlayerAction::ChangeFilterFlow { turnovers_per_hour } => {
-                self.turnovers_per_hour = self.turnovers_per_hour.map(|_| turnovers_per_hour);
+                let lph = self.geometry.filter_flow_lph(turnovers_per_hour);
+                self.filter_lph = self.filter_lph.map(|_| lph);
             }
             _ => {}
         }
@@ -187,11 +191,12 @@ impl Equipment {
 
     /// Tank volumes that a filter moves in an hour, if there is one.
     pub(crate) fn turnovers_per_hour(&self) -> Option<f64> {
-        self.turnovers_per_hour
+        let volume_l = self.geometry.gross_water_volume_l();
+        self.filter_lph.map(|lph| lph / volume_l)
     }
 
     pub fn flow(&self) -> Option<Flow> {
-        self.turnovers_per_hour.and_then(Flow::of)
+        self.turnovers_per_hour().and_then(Flow::of)
     }
 
     /// Short text such as "Light: night (8h/d) · Air: off" for the `planned`
@@ -314,10 +319,38 @@ impl QuickAction {
         }
     }
 
+    /// The tap that would have queued the first of `care`, and how many of them, as `planned` stood before them.
+    pub(crate) fn that_queued(care: &[PlayerAction], planned: &Equipment) -> Option<(Self, usize)> {
+        let quick = match care.first()? {
+            PlayerAction::CleanGlass { pane, part, .. } => match part {
+                GlassPart::Cells(_) => return Some((Self::Rub(*pane), 1)),
+                _ => Self::Glass(*pane, *part),
+            },
+            PlayerAction::ChangeFilterFlow { turnovers_per_hour } => {
+                Self::Flow(Flow::of(*turnovers_per_hour)?)
+            }
+            action => Self::toggle_for(action)?,
+        };
+        let does = quick.actions(planned, "");
+        let care = care.get(..does.len()).filter(|care| !care.is_empty())?;
+        let was_tapped = match quick.is_on(planned) {
+            // A save does not hold what a light that is off returns to, so what counts is what the care switches.
+            Some(on) => {
+                let mut after = planned.clone();
+                care.iter().for_each(|action| after.apply(action));
+                let kinds =
+                    |care: &[PlayerAction]| -> Vec<_> { care.iter().map(discriminant).collect() };
+                kinds(care) == kinds(&does) && quick.is_on(&after) == Some(!on)
+            }
+            None => care == does,
+        };
+        was_tapped.then_some((quick, does.len()))
+    }
+
     pub fn available(self, planned: &Equipment) -> bool {
         match self {
             Self::Light => planned.has_light,
-            Self::Flow(_) => planned.turnovers_per_hour.is_some(),
+            Self::Flow(_) => planned.filter_lph.is_some(),
             _ => true,
         }
     }

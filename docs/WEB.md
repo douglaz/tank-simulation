@@ -151,8 +151,8 @@ A line above the dock confirms the tap and says when the readings follow, such a
 "Readings follow at 09:00". In real time and while paused it stays until then.
 Tapping Light, Air or the same pane again before the hour runs takes the first
 tap back and leaves every setting as it was, a custom photoperiod or zero
-intensity included. Two things end this undo: loading a save, and queueing a
-newer setting for the same light or air in the Care tab. The next tap then
+intensity included, also after a load of a save in which the tap waits. Queueing a
+newer setting for the same light or air in the Care tab ends this undo. The next tap then
 toggles what is queued instead. A save keeps the air intensity while air is
 off, but not the photoperiod of a light that is off.
 
@@ -198,6 +198,7 @@ represents](SPECIES.md) lists the features each species is drawn with.
 | Shrimp | Up to 60, grown ones first, with up to a quarter of the places kept for the young; the rest are given as a number below the clock. Females, males, sub-adults and juveniles differ in build. Each one drawn stands for a part of its stage, the largest first, and is as long as the body of its brood makes it: the cube root of its share of a full-grown one. An adult that loses weight stays as long as it was. Berried females carry eggs. |
 | Stress | Shrimp turn pale and slow when water crosses one of the model's stress thresholds: free ammonia above the species' threshold, effective nitrite hazard above 0.5 mg N/L, dissolved oxygen below 5 mg/L, water above 30 °C, or more than 4 °C below the species' optimal minimum. For a *Caridina*, pH or KH well outside its range counts too. |
 | Dead shrimp | Up to six lie on the bed and fade over 48 simulated hours. The page counts routine deaths and molt injuries from changes in the living population, allowing for shrimp added, hatched and removed alive. Deaths before a load or a fork are not shown, nor named as hunger. |
+| Empty shells | Up to twelve, those that are easiest to see, from shrimp of at least 35% of the grown length. Each is a clear, hollow copy of its shrimp, by sex and length, split behind the carapace, with legs and feelers in it. It lies on its side on the bed, on a broad leaf or in the lawn, near where its shrimp stood, and fades with what the engine has left of it. Shrimp close by may walk to it and pick at it, and a strong flow pushes it a little. In real time and at 1 hour/s the first three of a night are seen to be shed, where there is room: the shrimp strains, its front comes up out of the split, a flick frees the tail, and it keeps still for six simulated hours. At faster speeds the shell is simply there. The line at the tank says once for half a minute that it is no dead shrimp; a loaded tank says it again. [What this is taken from](REALISM_M31.md#on-the-page) |
 | Care | Food sinks and stays on the bed until 6 simulated hours after a feed; in a skip, or at 1 day/s and faster, it lands at once. Fresh water streams in for 6 hours after a water change, at most 30 seconds of watching. At any speed a frame stops at the hour that brings one, so it is always seen. Loading a save recovers both from retained events. |
 
 The seed places stones, wood, plants and grains, so the same tank looks the same
@@ -332,8 +333,8 @@ coarser as the tank ages and always includes
 the current reading. It starts from the loaded tank's clock.
 
 The event log shows the engine's recent events, including hatches, failed
-molts, routine deaths, successful molts and water-quality warnings. Routine
-deaths and successful molts report one count per life stage for the day.
+molts, routine deaths and water-quality warnings. Routine
+deaths report one count per life stage for the day. Molts that succeed come on most days and stand in **Details**.
 The chemistry labels follow the [unit policy](UNITS.md).
 
 ## Saves
@@ -341,7 +342,7 @@ The chemistry labels follow the [unit policy](UNITS.md).
 **Download save** keeps the tank, its seed and any care that waits for the hour,
 but whole hours only: a tank saved at 08:37 opens at 08:00 with that care still
 waiting. **Load a save**
-accepts [save schema 28 and migrates schemas 19 to 27](API.md#save-compatibility).
+accepts [save schema 29 and migrates schemas 19 to 28](API.md#save-compatibility).
 A care or time action, or a setup button, cancels an older file load that is
 still pending. A refused file leaves the tank as it was.
 

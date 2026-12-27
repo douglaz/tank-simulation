@@ -6,12 +6,15 @@ use serde_json::Value;
 use crate::{
     engine::{Engine, SimulationEngine},
     invariants::{validate_configuration, validate_stored_state, MAX_ORGANIC_GRAMS},
-    types::{AnimalState, HabitatKind, PlayerAction, ShrimpRuntimeParams, SimError, TankState},
+    types::{
+        growing::MANY_MOLTS, AnimalState, HabitatKind, PlayerAction, ShrimpRuntimeParams, SimError,
+        TankState,
+    },
 };
 
 /// Current save schema. When adding support for a previous schema after a
 /// version bump, transform its JSON to the current shape before deserializing.
-pub const SCHEMA_VERSION: u32 = 28;
+pub const SCHEMA_VERSION: u32 = 29;
 /// Oldest save schema accepted and migrated to [`SCHEMA_VERSION`] on load.
 pub const MIN_SUPPORTED_SCHEMA_VERSION: u32 = 19;
 pub const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -172,6 +175,9 @@ impl SaveFile {
         }
         if version <= 27 {
             migrate_schema_27_to_28(&mut value);
+        }
+        if version <= 28 {
+            migrate_schema_28_to_29(&mut value);
         }
 
         serde_path_to_error::deserialize(value)
@@ -606,6 +612,7 @@ fn migrate_schema_27_to_28(value: &mut Value) {
         }
     };
     lay(state, 0);
+    spread_molts(&mut state["animal"]);
     // Files that lack any of these are refused once they are read.
     let animal = AnimalState::deserialize(&state["animal"]);
     let params = ShrimpRuntimeParams::deserialize(&state["shrimp_params"]);
@@ -613,6 +620,33 @@ fn migrate_schema_27_to_28(value: &mut Value) {
         lay(state, animal.clutch(&params));
     }
     value["schema_version"] = Value::from(28);
+}
+
+fn migrate_schema_28_to_29(value: &mut Value) {
+    spread_molts(&mut value["state"]["animal"]);
+    value["schema_version"] = Value::from(29);
+}
+
+/// Until schema 29 all of a stage shed at once. Nobody knew when each had shed last, so they are taken to stand anywhere
+/// between two molts, and broods of one shrimp stand as evenly as those of many. No shell lies in the tank yet.
+fn spread_molts(animal: &mut Value) {
+    // Each step of this part of the way falls into the widest gap that is left.
+    const GOLDEN: f64 = 0.618_033_988_749_894_9;
+    if let Some(animal) = animal.as_object_mut() {
+        animal.insert("shed_last_night".into(), serde_json::json!([0, 0, 0]));
+    }
+    let mut place = 0.5;
+    for stage in ["adult", "sub_adult", "juvenile"] {
+        let Some(stage) = animal.get_mut(stage).and_then(Value::as_object_mut) else {
+            continue;
+        };
+        stage.insert("shells".into(), Value::Array(vec![]));
+        let ages = stage.get_mut("ages").and_then(Value::as_array_mut);
+        for group in ages.into_iter().flatten().filter_map(Value::as_object_mut) {
+            group.insert("molts".into(), (MANY_MOLTS + place).into());
+            place = (place + GOLDEN).fract();
+        }
+    }
 }
 
 /// `count` shrimp spread evenly over as many ages as lie around the mean, a day apart.

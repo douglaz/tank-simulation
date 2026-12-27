@@ -1,9 +1,9 @@
 # Shrimp state contract
 
 A tank models one shrimp species in juvenile, sub-adult and adult cohorts.
-Species identity and materialized parameters persist in schema 28. Each stage stores its count, condition, molt timer,
-reserve and `ages`: its broods, each with a count, the days of the stage it has behind it and the body
-that each of them has grown since the stage began. The stores are parts of the reserve. An adult has the days since it matured, and grows on to the full
+Species identity and materialized parameters persist in schema 29. Each stage stores its count, condition,
+reserve and `ages`: its broods, each with a count, the days of the stage it has behind it, the body
+that each of them has grown since the stage began and its `molts`. The stores are parts of the reserve. An adult has the days since it matured, and grows on to the full
 body of its species. An egg cohort stores the number of females carrying
 clutches at a given incubation progress. Until they hatch, the eggs are part of the adult reserve.
 
@@ -16,7 +16,7 @@ Neocaridina, so an Amano wants 3.5 times as much and a Harlequin a seventh.
 The reserve a molt needs per gram, the pace at which condition changes and the
 daily chance to die of hunger follow the metabolic rate per gram, mass to the
 power −0.28. See [M19 food by size](REALISM_M19.md#food-by-size).
-Shrimp eat food that was given within the hour, and at midnight periphyton and fine detritus for what is left of their appetite.
+Shrimp eat food that was given within the hour, and at midnight periphyton, fine detritus and empty shells for what is left of their appetite.
 The largest take given food first. What is found is shared [by mass](REALISM_M29.md#who-finds-film), so where it is short the small go hungry first. `animal.fed` holds the shares of the full appetite
 that given and found food met in the last days. Respiratory oxygen
 limits assimilation. What was eaten is digested by the next midnight ([mass flow](MASS_FLOW.md#6-consumers-partition-ingested-food)):
@@ -35,14 +35,19 @@ Crowding is the wet mass of the colony over that of one adult Neocaridina.
 
 ## Molting and reproduction
 
-Each stage resolves its own molt at a temperature-dependent interval. The
-shipped juvenile, sub-adult and adult base intervals are 14, 21 and 28 days.
+Each shrimp sheds its shell [on a day of its own](REALISM_M31.md#who-sheds-when). The profile gives the days between two molts at
+the end of each stage, 14, 21 and 28 for *Neocaridina* as shipped. In between they go with the size of the body, so a hatchling sheds every
+four days. Cold and heat lengthen them. `molts` counts those behind a brood, whose shrimp stand in a row around that mean,
+spread over a whole interval after four of them.
 Minerals, stage condition, reserve, chemistry stability and
-thermal stress affect the molt score. A failed molt injures the stage that
-resolved it and holds a population-wide stress floor while failures remain
+thermal stress affect the molt score, which is that of the stage. A failed molt may kill those that shed on that day, by the days since their last one,
+and holds a population-wide stress floor while failures remain
 outstanding. A critical hardness deficit can force failure even at high
-condition. The model uses water hardness and mineral concentrations as
-signals and does not debit shell mineral mass.
+condition.
+
+The store of a shrimp pays what builds 3% of its body for each [shell](REALISM_M31.md#a-shell-is-matter), or what it has if that is less. `shells` of a stage holds those
+that lie in the tank, one entry for each night: how many, the midnights since, the mean body of those that shed them, what they held and the share of it that is left.
+Half of a shell falls into fine detritus in a week, and shrimp that find too little film pick at shells as they do at crumbs. The minerals of a shell are not modeled: water hardness is a signal, and no molt takes from it.
 
 Each stage is in the condition of its own food and of the water that all share. Hunger alone takes condition to 0.5
 at the lowest, and only below that does bad condition kill.

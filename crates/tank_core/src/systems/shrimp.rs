@@ -1,7 +1,7 @@
 use super::consumer::{hourly_share, route_food, swallow, FoodPartition, FoodRouting};
 use crate::systems::chemistry::{compute_nh3_mg_n_per_l, resolve_carbonate_state};
 use crate::types::glass::{algae_surfaces, store_algae};
-use crate::types::growing::{AgeGroup, Fed, Frailty, Span, FEMALES, MAX_STAGE_DAYS};
+use crate::types::growing::{AgeGroup, Fed, Frailty, Molting, Span, FEMALES, MAX_STAGE_DAYS};
 use crate::types::{
     algae_detrital_mass_g, carriers_among, AnimalState, EggCohort, EventCause, EventKind,
     EventSeverity, HabitatKind, OrganicMass, ShrimpRuntimeParams, StageCohort, TankState,
@@ -323,6 +323,8 @@ fn daily_shrimp(
     after_meal: impl FnOnce(&mut TankState),
 ) -> DailyShrimpOutput {
     expire_freshwater_larvae(state);
+    state.animal.shed_last_night = [0; 3];
+    state.detritus.fine_detritus += state.animal.shells_fall_apart();
     if state.animal.total_count() == 0 && state.animal.berried_females_count == 0 {
         reset_hourly_accumulators(state);
         return DailyShrimpOutput::default();
@@ -544,15 +546,18 @@ fn shrimp_feeding(state: &mut TankState) {
 
     // Fine detritus only fills the remaining appetite on the same routing
     // organic-matter basis used by daily_food_consumed_g and reserve routing.
+    // Shrimp pick at empty shells, their own and those of others, as they do at crumbs.
     let detritus_demand_route_g = (food_demand_route_g - grazed_route_g).max(0.0);
-    let fine_g = state.detritus.fine_detritus_g_total();
-    let detritus_consumed_route_g = detritus_demand_route_g.min(fine_g * 0.2).max(0.0);
-    let fraction = if fine_g > 0.0 {
-        detritus_consumed_route_g / fine_g
+    let loose_g = state.detritus.fine_detritus_g_total() + state.animal.shell_matter().dry_mass_g();
+    let detritus_consumed_route_g = detritus_demand_route_g.min(loose_g * 0.2).max(0.0);
+    let fraction = if loose_g > 0.0 {
+        detritus_consumed_route_g / loose_g
     } else {
         0.0
     };
-    let consumed = grazed + state.detritus.fine_detritus.take_fraction(fraction);
+    let consumed = grazed
+        + state.detritus.fine_detritus.take_fraction(fraction)
+        + state.animal.take_shells(fraction);
 
     let foraged_g = grazed_route_g + detritus_consumed_route_g;
     state.animal.daily_food_consumed_g += foraged_g;
@@ -776,36 +781,22 @@ fn update_molt_stress(state: &mut TankState) {
     state.animal.molt_stress_index = state.animal.molt_stress_index.clamp(0.0, 1.0);
 }
 
-/// Explicit molt cycle: per-stage readiness, chemistry-aware success/failure
-/// resolution, and failed_molt_accum penalty tracking.
+/// Every shrimp sheds its shell when its own time has come. Whether that succeeds follows from the water and from
+/// the condition of its stage. A shell that does not come off, or does not harden, may kill.
 fn molt_cycle(state: &mut TankState) {
-    if state.animal.total_count() == 0 {
-        return;
-    }
-
-    if state.animal.adult.count == 0 {
-        state.animal.adult.molt_timer_days = 0.0;
-    }
-    if state.animal.sub_adult.count == 0 {
-        state.animal.sub_adult.molt_timer_days = 0.0;
-    }
-    if state.animal.juvenile.count == 0 {
-        state.animal.juvenile.molt_timer_days = 0.0;
-    }
-
     let params = state.shrimp_params.clone();
     let chemistry = state.concentrations();
     let gh_d = chemistry.gh_d();
     let ca_mg_per_l = chemistry.calcium_mg_per_l();
     let mg_mg_per_l = chemistry.magnesium_mg_per_l();
+    // A floor of zero stops all molts in water that is far too cold or too warm.
+    let pace = temp_condition_factor(state.water.temperature_c, &params)
+        .max(params.temp_condition_min_factor);
+    let molting = state.animal.molt(&params, pace);
+
     let mineral_factor = molt_mineral_modifier(gh_d, ca_mg_per_l, mg_mg_per_l, &params);
     let critical_gh_deficit =
         params.gh_min_d > 0.0 && (gh_d / params.gh_min_d.max(0.01)) < params.critical_molt_gh_ratio;
-    let raw_temp_factor = temp_condition_factor(state.water.temperature_c, &params);
-    // Allow an explicit zero cadence floor to halt molt progression completely
-    // instead of silently advancing via a hidden epsilon floor.
-    let cadence_temp_factor = raw_temp_factor.max(params.temp_condition_min_factor);
-    let cadence_frozen = cadence_temp_factor <= 0.0;
     let acute_thermal_stress =
         state.animal.hourly_heat_stress_accum + state.animal.hourly_cold_stress_accum;
     let acute_cold = cold_stress_per_day(state.water.temperature_c, &params);
@@ -814,54 +805,18 @@ fn molt_cycle(state: &mut TankState) {
     let osmotic_factor = (1.0
         - params.osmotic_molt_risk_weight * state.animal.osmotic_stress_index.clamp(0.0, 1.0))
     .clamp(0.1, 1.0);
+    let water_factor = mineral_factor
+        * instability_factor
+        * thermal_factor
+        * osmotic_factor
+        * (1.0 - 0.6 * state.animal.daily_water_mismatch);
 
-    if !cadence_frozen && state.animal.juvenile.count > 0 {
-        state.animal.juvenile.molt_timer_days += 1.0;
-    }
-    if !cadence_frozen && state.animal.sub_adult.count > 0 {
-        state.animal.sub_adult.molt_timer_days += 1.0;
-    }
-    if !cadence_frozen && state.animal.adult.count > 0 {
-        state.animal.adult.molt_timer_days += 1.0;
-    }
-
-    let stage_state = [
-        (
-            0usize,
-            state.animal.juvenile.count,
-            state.animal.juvenile.condition_index,
-            state.animal.juvenile.reserve_g(),
-            state.animal.juvenile.molt_timer_days,
-            params.juvenile_molt_interval_days,
-            state.shrimp_params.juvenile_mass_g,
-        ),
-        (
-            1usize,
-            state.animal.sub_adult.count,
-            state.animal.sub_adult.condition_index,
-            state.animal.sub_adult.reserve_g(),
-            state.animal.sub_adult.molt_timer_days,
-            params.sub_adult_molt_interval_days,
-            state.shrimp_params.sub_adult_mass_g,
-        ),
-        (
-            2usize,
-            state.animal.adult.count,
-            state.animal.adult.condition_index,
-            state.animal.adult.reserve_g(),
-            state.animal.adult.molt_timer_days,
-            params.base_molt_interval_days,
-            state.shrimp_params.mature_mass_g,
-        ),
-    ];
-
-    let mut any_resolved = false;
-    let mut failed_stage_count = 0u32;
-    let mut successful_stage_count = 0u32;
-    let mut successful_molts = [0; 3];
-    let mut molt_mortality = [0.0; 3];
-    let mut max_readiness: f64 = 0.0;
-    let mut failed_diagnostics = FailedMoltDiagnostics {
+    // How much of its stage shed and how much failed at it, summed over the stages. All of one that shed once in the
+    // days of the profile add up to one.
+    let [mut shed, mut failed] = [0.0; 2];
+    let mut failed_count = 0;
+    let mut injured = [vec![], vec![], vec![]];
+    let mut diagnostics = FailedMoltDiagnostics {
         min_condition_factor: 1.0,
         min_condition_index: 1.0,
         min_reserve_factor: 1.0,
@@ -871,136 +826,104 @@ fn molt_cycle(state: &mut TankState) {
         reserve_target_g: 0.0,
         min_success_score: 1.0,
     };
-
-    for (
-        stage_index,
-        count,
-        condition_index,
-        reserve_g,
-        timer_days,
-        base_interval_days,
-        biomass_g,
-    ) in stage_state
+    let animal = &state.animal;
+    let stages = [
+        (&animal.adult, params.mature_mass_g),
+        (&animal.sub_adult, params.sub_adult_mass_g),
+        (&animal.juvenile, params.juvenile_mass_g),
+    ];
+    for (((stage, mass_g), (molting, shells)), injured) in
+        stages.into_iter().zip(&molting).zip(&mut injured)
     {
+        let count = shells.count;
         if count == 0 {
             continue;
         }
-
-        let readiness = if cadence_frozen {
-            0.0
-        } else {
-            let effective_interval = (base_interval_days / cadence_temp_factor).max(1.0);
-            (timer_days / effective_interval).clamp(0.0, 1.0)
-        };
-        max_readiness = max_readiness.max(readiness);
-
-        if readiness >= 1.0 {
-            any_resolved = true;
-
-            let condition_breakdown =
-                molt_condition_breakdown(condition_index, reserve_g, count, biomass_g, &params);
-            let condition_factor = condition_breakdown.modifier;
-            let success_score = (mineral_factor
-                * condition_factor
-                * instability_factor
-                * thermal_factor
-                * osmotic_factor
-                * (1.0 - 0.6 * state.animal.daily_water_mismatch))
-                .clamp(0.0, 1.0);
-
-            if !critical_gh_deficit && success_score >= params.molt_success_threshold {
-                successful_stage_count += 1;
-                successful_molts[stage_index] = count;
-            } else {
-                failed_stage_count += 1;
-                // Charge the injury once, to the cohort resolving the molt.
-                // A low score can be nonfatal, while a critical mineral
-                // deficit can prevent hardening even at full condition.
-                let severity = if critical_gh_deficit {
-                    1.0
-                } else {
-                    // A noncritical failure requires a positive threshold above the score.
-                    1.0 - success_score / params.molt_success_threshold
-                };
-                molt_mortality[stage_index] = severity * params.failed_molt_mortality_scale;
-                failed_diagnostics.min_success_score =
-                    failed_diagnostics.min_success_score.min(success_score);
-                failed_diagnostics.poor_condition_involved |=
-                    condition_factor < params.molt_failure_poor_condition_threshold;
-                if condition_factor < failed_diagnostics.min_condition_factor {
-                    failed_diagnostics.min_condition_factor = condition_factor;
-                    failed_diagnostics.min_condition_index = condition_index;
-                    failed_diagnostics.min_reserve_factor = condition_breakdown.reserve_factor;
-                }
-                if condition_breakdown.reserve_factor < 1.0 - f64::EPSILON
-                    && condition_breakdown.reserve_per_shrimp_g
-                        < failed_diagnostics.min_reserve_per_shrimp_g
-                {
-                    failed_diagnostics.reserve_limited = true;
-                    failed_diagnostics.min_reserve_per_shrimp_g =
-                        condition_breakdown.reserve_per_shrimp_g;
-                    failed_diagnostics.reserve_target_g = condition_breakdown.reserve_target_g;
-                }
-            }
-
-            match stage_index {
-                0 => state.animal.juvenile.molt_timer_days = 0.0,
-                1 => state.animal.sub_adult.molt_timer_days = 0.0,
-                _ => state.animal.adult.molt_timer_days = 0.0,
-            }
-        }
-    }
-
-    state.animal.molt_readiness = max_readiness;
-
-    if any_resolved {
-        if failed_stage_count > 0 {
-            state.animal.last_molt_success = false;
-            state.animal.failed_molt_accum = (state.animal.failed_molt_accum
-                + params.failed_molt_accum_increase_per_failed_stage
-                    * f64::from(failed_stage_count))
-            .min(1.0);
-        } else {
-            state.animal.last_molt_success = true;
-            state.animal.failed_molt_accum = (state.animal.failed_molt_accum
-                - params.failed_molt_accum_recovery_per_successful_stage
-                    * f64::from(successful_stage_count))
-            .max(0.0);
-        }
-    }
-
-    state.animal.inter_molt_timer_days = state.animal.adult.molt_timer_days;
-
-    if successful_stage_count > 0 {
-        let [juvenile, sub_adult, adult] = successful_molts;
-        crate::systems::events::emit_once_per_day_pub(
-            state,
-            EventSeverity::Info,
-            EventKind::MoltSucceeded,
-            vec![EventCause::RoutineAction],
-            format!("Successful molts: {adult} adult, {sub_adult} sub-adult, {juvenile} juvenile"),
+        let intervals = |brood: &Molting| f64::from(brood.count) * brood.interval;
+        let part = molting.iter().map(intervals).sum::<f64>() / f64::from(stage.count);
+        let condition = molt_condition_breakdown(
+            stage.condition_index,
+            stage.reserve_g(),
+            stage.count,
+            mass_g,
+            &params,
         );
+        let success_score = (water_factor * condition.modifier).clamp(0.0, 1.0);
+        if !critical_gh_deficit && success_score >= params.molt_success_threshold {
+            shed += part;
+            continue;
+        }
+        failed += part;
+        failed_count += count;
+        // A low score can be nonfatal, while a critical mineral deficit can prevent hardening even at full condition.
+        let severity = if critical_gh_deficit {
+            1.0
+        } else {
+            // A noncritical failure requires a positive threshold above the score.
+            1.0 - success_score / params.molt_success_threshold
+        };
+        // The small shed more often than the profile says of their stage. The chance to die of it is that of the days
+        // since the last time, so that it stays the same over the weeks.
+        injured.extend(molting.iter().map(|brood| Frailty {
+            small: severity * params.failed_molt_mortality_scale * brood.interval,
+            heads: brood.count,
+            ..Frailty::default()
+        }));
+        diagnostics.min_success_score = diagnostics.min_success_score.min(success_score);
+        diagnostics.poor_condition_involved |=
+            condition.modifier < params.molt_failure_poor_condition_threshold;
+        if condition.modifier < diagnostics.min_condition_factor {
+            diagnostics.min_condition_factor = condition.modifier;
+            diagnostics.min_condition_index = stage.condition_index;
+            diagnostics.min_reserve_factor = condition.reserve_factor;
+        }
+        if condition.reserve_factor < 1.0 - f64::EPSILON
+            && condition.reserve_per_shrimp_g < diagnostics.min_reserve_per_shrimp_g
+        {
+            diagnostics.reserve_limited = true;
+            diagnostics.min_reserve_per_shrimp_g = condition.reserve_per_shrimp_g;
+            diagnostics.reserve_target_g = condition.reserve_target_g;
+        }
     }
 
-    if failed_stage_count > 0 {
+    let animal = &mut state.animal;
+    if shed + failed > 0.0 {
+        animal.last_molt_success = failed_count == 0;
+        animal.failed_molt_accum = (animal.failed_molt_accum
+            + params.failed_molt_accum_increase_per_failed_stage * failed
+            - params.failed_molt_accum_recovery_per_successful_stage * shed)
+            .clamp(0.0, 1.0);
+    }
+    let mut dead = [0; 3];
+    if failed_count > 0 {
         emit_molt_failure(
             state,
-            failed_stage_count,
+            failed_count,
             gh_d,
             ca_mg_per_l,
             mg_mg_per_l,
-            failed_diagnostics,
+            diagnostics,
         );
-        let [juvenile, sub_adult, adult] = molt_mortality;
-        apply_mortality(
-            state,
-            MortalityProbabilities {
-                adult,
-                sub_adult,
-                juvenile,
-            },
-            Default::default(),
-        );
+        let everyone = MortalityProbabilities {
+            adult: 0.0,
+            sub_adult: 0.0,
+            juvenile: 0.0,
+        };
+        (dead, _) = apply_mortality(state, everyone, injured);
+    }
+    let shells = molting.map(|(_, shells)| shells);
+    state.animal.shed_last_night = std::array::from_fn(|i| shells[i].count - dead[i]);
+    for ((stage, dead), mut shells) in state.animal.stages_mut().into_iter().zip(dead).zip(shells) {
+        if shells.count == 0 {
+            continue;
+        }
+        // Whoever dies of it is still in its shell, which rots with the body.
+        let of_dead = f64::from(dead) / f64::from(shells.count);
+        state.detritus.fine_detritus += shells.shed.take_fraction(of_dead);
+        shells.count -= dead;
+        if shells.shed.c_mg > 0.0 {
+            stage.shells.push(shells);
+        }
     }
 
     // Hold a stress floor while a failed molt is outstanding. The previous
@@ -1585,7 +1508,10 @@ fn apply_mortality(
 ) -> ([u32; 3], u32) {
     refresh_diet(state);
     let mut starved = 0;
-    let mut dies = |probability: f64, Frailty { small, hungry, old }: Frailty| {
+    let mut dies = |probability: f64,
+                    Frailty {
+                        small, hungry, old, ..
+                    }: Frailty| {
         let fed = probability + small + old;
         let draw = state.rng.next_f64();
         let dead = draw < (fed + hungry).min(0.5);
@@ -1594,9 +1520,6 @@ fn apply_mortality(
     };
     let adults = state.animal.adult.count;
     let mut deaths = |stage: &mut StageCohort, frailty: Vec<Frailty>, probability: f64| {
-        if probability <= 0.0 && frailty.is_empty() {
-            return (0, 0.0);
-        }
         stage.draw_deaths(&frailty, |frailty| dies(probability, frailty))
     };
     let animal = &mut state.animal;
@@ -1749,7 +1672,7 @@ fn refresh_carbonate_state(state: &mut TankState) {
 
 fn emit_molt_failure(
     state: &mut TankState,
-    failed_stage_count: u32,
+    failed_count: u32,
     gh_d: f64,
     ca_mg_per_l: f64,
     mg_mg_per_l: f64,
@@ -1832,6 +1755,20 @@ fn emit_molt_failure(
     if causes.is_empty() {
         causes.push(EventCause::MarginalFailure);
     }
+    // Some shed on most nights. What has made them fail before is told again only after the time in which the young shed.
+    let day = state.environment.day;
+    let told = causes.iter().filter(|cause| {
+        let key = format!("{:?} {cause:?}", EventKind::MoltFailure);
+        let last = state.last_event_day.get(&key);
+        last.is_some_and(|last| f64::from(day - last) < params.juvenile_molt_interval_days)
+    });
+    if told.count() == causes.len() {
+        return;
+    }
+    for cause in &causes {
+        let key = format!("{:?} {cause:?}", EventKind::MoltFailure);
+        state.last_event_day.insert(key, day);
+    }
 
     crate::systems::events::emit_once_per_day_pub(
         state,
@@ -1839,7 +1776,7 @@ fn emit_molt_failure(
         EventKind::MoltFailure,
         causes,
         format!(
-            "{failed_stage_count} stage(s) failed to molt: {}",
+            "{failed_count} shrimp failed to molt: {}",
             details.join(", ")
         ),
     );
@@ -2438,7 +2375,6 @@ mod tests {
     fn past_molt_failure_does_not_reapply_each_day() {
         let mut state = carbonate_condition_test_state();
         state.animal.adult.count = 1;
-        state.animal.adult.molt_timer_days = 0.0;
         state.animal.failed_molt_accum = 0.3;
         state.animal.molt_stress_index = 0.0;
         for _ in 0..7 {
@@ -2476,43 +2412,28 @@ mod tests {
     }
 
     #[test]
-    fn successful_molts_report_only_resolving_cohorts() {
-        let mut state = carbonate_condition_test_state();
-        state.animal.set_population_condition_index(1.0);
-        state.animal.sub_adult.count = 3;
-        state.animal.juvenile.count = 5;
-        state.animal.adult.molt_timer_days = state.shrimp_params.base_molt_interval_days;
-        state.animal.juvenile.molt_timer_days = state.shrimp_params.juvenile_molt_interval_days;
-        state.shrimp_params.molt_reserve_fraction = 0.0;
-        super::molt_cycle(&mut state);
-        assert!(state.animal.last_molt_success);
-
-        let [event] = state.event_log.as_slice() else {
-            panic!("expected one successful molt event");
-        };
-        assert_eq!(event.kind, EventKind::MoltSucceeded);
-        assert_eq!(event.severity, EventSeverity::Info);
-        assert_eq!(event.cause_codes, [EventCause::RoutineAction]);
-        assert_eq!(
-            event.summary,
-            "Successful molts: 10 adult, 0 sub-adult, 5 juvenile"
-        );
-    }
-
-    #[test]
     fn failed_molt_mortality_is_confined_to_the_resolving_stage_and_day() {
         let mut state = TankState::new(SimSeed(1));
         state.water.calcium_mg_total = 0.0;
         state.water.magnesium_mg_total = 0.0;
         state.animal.adult.count = 100;
         state.animal.juvenile.count = 100;
-        state.animal.adult.molt_timer_days = state.shrimp_params.base_molt_interval_days;
+        let due = super::AgeGroup {
+            count: 1,
+            molts: 4.999,
+            stored_g: 0.01,
+            ..super::AgeGroup::default()
+        };
+        state.animal.adult.ages = vec![due; state.animal.adult.count as usize];
+        state.animal.adult.reserve = crate::types::OrganicMass::shrimp(1.0, &state.shrimp_params);
         state.animal.set_population_condition_index(1.0);
         state.process_params.shrimp_base_mortality_per_day = 0.0;
 
         super::molt_cycle(&mut state);
         let surviving_adults = state.animal.adult.count;
         assert!(surviving_adults < 100);
+        // The dead are still in their shells.
+        assert_eq!(state.animal.shed_last_night, [surviving_adults, 0, 0]);
         assert_eq!(state.animal.juvenile.count, 100);
         assert!(state.animal.failed_molt_accum > 0.0);
 
@@ -2529,7 +2450,12 @@ mod tests {
             let mut state = carbonate_condition_test_state();
             state.animal.adult.count = 100;
             state.animal.adult.condition_index = 1.0;
-            state.animal.adult.molt_timer_days = state.shrimp_params.base_molt_interval_days;
+            let due = super::AgeGroup {
+                count: 1,
+                molts: 4.999,
+                ..super::AgeGroup::default()
+            };
+            state.animal.adult.ages = vec![due; state.animal.adult.count as usize];
             state.shrimp_params.molt_reserve_fraction = 0.0;
             state.shrimp_params.molt_success_threshold = threshold;
             state.shrimp_params.failed_molt_mortality_scale = 1.0;

@@ -41,7 +41,7 @@ Areas are derived from geometry, hardware, and plant biomass. Exposure modifiers
 
 ### Stage-structured shrimp
 
-Each stage carries its own count, reserve, condition and molt timer. Population-wide state includes reproductive readiness, egg cohorts and stress accumulators. Development depends on food, temperature and condition. See the [shrimp state contract](shrimp_state_contract.md).
+Each stage carries its own count, reserve and condition, and broods with their ages, stores and molts. Population-wide state includes reproductive readiness, egg cohorts and stress accumulators. Development depends on food, temperature and condition. See the [shrimp state contract](shrimp_state_contract.md).
 
 ### Parameter provenance
 
@@ -55,8 +55,8 @@ and particulate feed in queue order. A failed advance rolls back its water,
 biology, clock, queue, budget ledger and tick traces. The HTTP API also
 checks the compact save size before committing the advance.
 
-The [API reference](API.md#save-compatibility) describes schema 28 (with
-automatic migration from schemas 19 to 26), and how to recover from a blocked advance.
+The [API reference](API.md#save-compatibility) describes schema 29 (with
+automatic migration from schemas 19 to 28), and how to recover from a blocked advance.
 
 ## Workspace layout
 

@@ -162,7 +162,7 @@ fn shrimp_diag(state: &TankState) -> String {
     format!(
         "shrimp={} (adult={} cond={:.3} reserve={:.3}, sub_adult={} cond={:.3} reserve={:.3}, \
          juv={} cond={:.3} reserve={:.3}, berried={}), \
-         cond={:.3}, molt_stress={:.3}, molt_ready={:.3}, failed_molt_accum={:.3}, \
+         cond={:.3}, molt_stress={:.3}, failed_molt_accum={:.3}, \
          last_molt_success={}, readiness={:.3}, \
          pH={:.2}, GH={:.1}, NO2={:.4}, Cl={:.2}, DO={:.2}, temp={:.1}C",
         state.animal.total_count(),
@@ -178,7 +178,6 @@ fn shrimp_diag(state: &TankState) -> String {
         state.animal.berried_females_count,
         state.animal.population_condition_index(),
         state.animal.molt_stress_index,
-        state.animal.molt_readiness,
         state.animal.failed_molt_accum,
         state.animal.last_molt_success,
         state.animal.reproductive_readiness_index,
@@ -787,8 +786,12 @@ fn chemistry_stress_state(seed: SimSeed) -> TankState {
     // Seed the colony at the end of an intermolt cycle so the 21-day probe
     // actually exercises chemistry-driven molt resolution instead of only
     // chronic nitrite mortality.
-    state.animal.adult.molt_timer_days = state.shrimp_params.base_molt_interval_days;
-    state.animal.inter_molt_timer_days = state.shrimp_params.base_molt_interval_days;
+    let due = tank_core::AgeGroup {
+        count: 1,
+        molts: 4.999,
+        ..tank_core::AgeGroup::default()
+    };
+    state.animal.adult.ages = vec![due; state.animal.adult.count as usize];
     state.animal.last_molt_success = true;
 
     state.process_params = ProcessParams::default();

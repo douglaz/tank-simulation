@@ -41,6 +41,14 @@ const up = new V3(0, 1, 0);
 const heading = (a) => new V3(cos(a), 0, sin(a));
 const [m, q0, q1, side] = [new THREE.Matrix4(), new THREE.Quaternion(), new THREE.Quaternion(), new V3()];
 export const attitude = (q, dir, n) => q.setFromRotationMatrix(m.makeBasis(dir, n, side.crossVectors(dir, n))).normalize();
+const [x, y, z] = [new V3(), new V3(), new V3()];
+// Where a body is drawn that heads along `dir`, with its back towards `n` and its middle over `at`.
+export const stance = (m, { dir, n, size }, at) => {
+  x.copy(dir).addScaledVector(n, -dir.dot(n)).normalize();
+  z.crossVectors(x, n).normalize();
+  y.crossVectors(z, x);
+  m.makeBasis(x, y, z).scale(new V3(size, size, size)).setPosition(at);
+};
 // `dir` without its part along `n`, or null when nothing is left.
 const along = (dir, n) => {
   const flat = dir.clone().addScaledVector(n, -dir.dot(n));
@@ -193,6 +201,11 @@ export class Moves {
   // Whether the food all but ends on the way from `at` to `next`.
   poorer(me, next, at) {
     return this.appeal(me, next) < CLIFF * this.appeal(me, at);
+  }
+
+  // Whether it grazes on level ground, where there is room to get out of a shell.
+  calmly(s) {
+    return s.mode === 'graze' && !s.leaf && s.n.y > 0.8 && s.size === s.fullSize && this.herd.all.includes(s);
   }
 
   // --- on their feet ----------------------------------------------------------
@@ -410,11 +423,12 @@ export class Moves {
     s.mode = 'walk';
     s.stuck = 0;
     if (s.leaf) return this.herd.blades.wander(s, r);
-    s.fed = nearest;
-    s.legs = nearest ? ceil(far) + 2 : floor(r.r(1, 6));
+    // Now and then to an empty shell close by, to pick at it.
+    s.fed = nearest ?? herd.shells.near(s);
+    s.legs = s.fed ? ceil(s.foot.distanceTo(s.fed) / s.size) + 2 : floor(r.r(1, 6));
     s.rest = 0;
     // A leaf close by, when it has more to graze.
-    const leaf = !nearest && herd.blades.near(s);
+    const leaf = !s.fed && herd.blades.near(s);
     if (!leaf || r() > herd.pasture.worth({ ...s, n: up, what: LEAF }) / (herd.pasture.best + s.found)) return;
     if (this.herd.free(leaf.foot, s, GAP)) s.act = { to: leaf.foot, up: leaf.key, pace: 0.4, t: 14 };
   }
@@ -619,7 +633,7 @@ export class Moves {
   dart(s) {
     const { ground } = this.herd;
     const { r } = this;
-    if (s.mode === 'swim' || s.mode === 'dart') return false;
+    if (s.mode === 'swim' || s.mode === 'dart' || s.mode === 'molt' || s.spent > 0) return false;
     for (const turn of [0, 0.5, -0.5, 1, -1]) {
       const way = s.dir.clone().applyAxisAngle(s.n, turn).multiplyScalar(-0.8).addScaledVector(s.n, 0.6).normalize();
       const from = s.pos.clone().addScaledVector(s.n, 0.25 * s.size);
@@ -668,6 +682,10 @@ export class Moves {
     const slow = herd.sluggish ? 0.4 : 1;
     for (const s of herd.all) {
       if (s.mode === 'swim' || s.mode === 'dart') s.leaf = null;
+      if (s.mode === 'molt' || (s.spent > 0 && s.mode === 'graze')) {
+        herd.shells.rest(s, dt);
+        continue;
+      }
       if (s.mode === 'dart') this.flee(s, dt);
       else if (s.mode === 'swim') this.swim(s, dt * (herd.sluggish ? 0.6 : 1));
       else this.walk(s, dt * slow, food);

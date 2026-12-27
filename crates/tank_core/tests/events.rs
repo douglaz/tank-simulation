@@ -492,9 +492,12 @@ fn molt_stress_warning_reports_low_temperature() -> Result<(), tank_core::SimErr
     state.animal.adult.reserve = tank_core::OrganicMass::from_grams(0.05, 0.16)
         .with_shrimp_reserve_phosphorus(&state.shrimp_params);
     state.animal.molt_stress_index = 0.65;
-    state.animal.inter_molt_timer_days = 0.0;
-    state.animal.adult.molt_timer_days =
-        state.shrimp_params.base_molt_interval_days / state.shrimp_params.temp_condition_min_factor;
+    let due = tank_core::AgeGroup {
+        count: 1,
+        molts: 4.999,
+        ..tank_core::AgeGroup::default()
+    };
+    state.animal.adult.ages = vec![due; state.animal.adult.count as usize];
     state.hardware.aeration.enabled = true;
     state.hardware.aeration.intensity = 0.2;
     state.algae.set_periphyton_total(0.1);

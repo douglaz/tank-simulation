@@ -143,7 +143,7 @@ impl Tank {
     pub fn fork(&self) -> Self {
         let mut fork = Self::new(self.engine.clone());
         fork.care_cues = self.care_cues;
-        fork.equipment = self.equipment;
+        fork.equipment.clone_from(&self.equipment);
         fork.toggles = self.toggles.clone();
         fork.last_day.clone_from(&self.last_day);
         fork.hid_at = self.hid_at;
@@ -173,9 +173,24 @@ impl Tank {
         }
     }
 
+    /// Open a save. Care that waits in it and is what a tap does can be taken back like that tap.
     pub fn load(json: &str) -> Result<Self, String> {
-        let engine = SaveFile::load_engine_json(json).map_err(|error| error.to_string())?;
-        Ok(Self::new(engine))
+        let mut save = SaveFile::from_json(json).map_err(|error| error.to_string())?;
+        let care = std::mem::take(&mut save.queued_actions);
+        let mut tank = Self::new(save.into_engine().map_err(|error| error.to_string())?);
+        let mut planned = tank.equipment.clone();
+        let mut care = care.as_slice();
+        while !care.is_empty() {
+            let tap = QuickAction::that_queued(care, &planned);
+            let (now, later) = care.split_at(tap.map_or(1, |(_, count)| count));
+            match tap {
+                Some((quick, _)) => tank.queue_undoable(quick, now.to_vec())?,
+                None => tank.queue(now[0].clone())?,
+            }
+            now.iter().for_each(|action| planned.apply(action));
+            care = later;
+        }
+        Ok(tank)
     }
 
     pub fn save(&self) -> Result<String, SimError> {
@@ -232,7 +247,7 @@ impl Tank {
         quick: QuickAction,
         actions: Vec<PlayerAction>,
     ) -> Result<(), String> {
-        let before = self.engine.clone();
+        let before = self.toggles.is_none().then(|| self.engine.clone());
         let start = self.engine.queued_actions().len();
         for action in actions {
             self.queue(action)?;
@@ -240,7 +255,7 @@ impl Tank {
         let end = self.engine.queued_actions().len();
         self.toggles
             .get_or_insert_with(|| Toggles {
-                before,
+                before: before.expect("no tap waited"),
                 queued: Vec::new(),
             })
             .queued
@@ -379,7 +394,7 @@ impl Tank {
     }
 
     pub(crate) fn equipment_after(&self, care: &[PlayerAction]) -> Equipment {
-        let mut planned = self.equipment;
+        let mut planned = self.equipment.clone();
         for action in care {
             planned.apply(action);
         }
@@ -505,7 +520,7 @@ impl Tank {
         let hour = self.hour() + 1;
         let (mut added, mut removed, mut wiped) = (0u32, 0u32, false);
         let mut care_cues = self.care_cues;
-        let mut equipment = self.equipment;
+        let mut equipment = self.equipment.clone();
         let applied = self.queued_actions();
         for action in &applied {
             equipment.apply(action);
