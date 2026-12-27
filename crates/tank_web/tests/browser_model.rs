@@ -57,6 +57,7 @@ fn builds_and_checks_care_actions() {
         (Photoperiod, "NaN"),
         (WaterChange, "-1"),
         (CleanGlass, "1.1"),
+        (FilterFlow, "20.1"),
     ] {
         assert!(
             kind.build(input, "moderate", true, (GlassPane::Left, GlassPart::Whole))

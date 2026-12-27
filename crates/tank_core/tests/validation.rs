@@ -45,6 +45,10 @@ fn action_validation() {
             value: -0.5,
         })
     );
+    for turnovers_per_hour in [-1.0, f64::NAN, 20.1] {
+        let flow = PlayerAction::ChangeFilterFlow { turnovers_per_hour };
+        assert!(engine.apply_action(flow).is_err());
+    }
     assert_eq!(
         engine.apply_action(PlayerAction::ChangeLightIntensity {
             intensity_index: 1.2,

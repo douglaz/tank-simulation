@@ -1,7 +1,9 @@
 // The full care form: any action once, and in a comparison also on a schedule.
-import { button, fill, h, picker, reveal, toggle, write } from './dom.js';
+import { button, fill, h, picker, pressed, reveal, toggle, write } from './dom.js';
 
-export function carePanel({ catalog, act, side }) {
+const CALM = 'A gentle flow leaves the surface calm, and a film can gather on it. Strong flow or air breaks it up.';
+
+export function carePanel({ catalog, act, tap, side }) {
   let view = null;
   // The rule being edited, by its place in the side's list.
   let editing = null;
@@ -21,6 +23,23 @@ export function carePanel({ catalog, act, side }) {
   const pane = picker('Pane', () => {});
   const part = picker('Part of the pane', () => {});
   const form = { source: '' };
+
+  // One tap sets the flow. The same again within the hour takes it back, and the flow that is set needs none.
+  const flows = catalog.flows.map((name, index) =>
+    button(name, () => {
+      const { on, waits } = flowsOf(view)[index];
+      if (waits || !on) tap(index);
+    }),
+  );
+  const flowsOf = ({ quick }) => quick.slice(-catalog.flows.length);
+  const calm = h('p', { class: 'note' });
+  const flow = h(
+    'fieldset',
+    {},
+    h('legend', {}, 'Filter flow'),
+    h('div', { class: 'chips' }, ...flows),
+    calm,
+  );
 
   const pick = (index) => {
     const { field, initial, range: hint } = catalog.care[index];
@@ -80,6 +99,7 @@ export function carePanel({ catalog, act, side }) {
     'form',
     { onsubmit: submit, noValidate: true },
     name,
+    flow,
     kind.el,
     amount,
     source.el,
@@ -146,6 +166,10 @@ export function carePanel({ catalog, act, side }) {
     if (editing !== null && editing >= view.panel.length) editing = null;
     if (editing === null) form.source = view.source;
     for (const part of [name, plan, ruleBox]) reveal(part, paired);
+    const taps = flowsOf(view);
+    reveal(flow, taps[0].available);
+    taps.forEach(({ on }, index) => pressed(flows[index], on));
+    write(calm, taps.some(({ waits }) => waits) ? 'From the next hour. Tap it again to undo.' : CALM);
     if (document.activeElement !== rename) rename.value = view.sides[view.side].name;
     draw();
     fill(

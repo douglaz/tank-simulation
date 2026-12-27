@@ -46,15 +46,21 @@ fn a_film_gathers_in_weeks_on_calm_water_and_moving_water_ends_it() {
     assert!(film_g_per_m2(&after(&rippled, 60)) < 0.001);
 
     // An air stone, or the usual outflow, ends it within a day or two.
-    let mut air = old.clone();
-    air.hardware.aeration.enabled = true;
-    air.hardware.aeration.intensity = 0.35;
-    let mut strong = old.clone();
-    strong.hardware.filter.flow_lph *= 5.0;
-    for (name, moved) in [("air", &air), ("filter", &strong)] {
-        let left = film_g_per_m2(&after(moved, 2)) / film;
-        assert!(left < 0.1, "{name} leaves {left}");
-    }
+    let air = PlayerAction::ChangeAeration {
+        enabled: true,
+        intensity: 0.35,
+    };
+    let flow = PlayerAction::ChangeFilterFlow {
+        turnovers_per_hour: 10.0,
+    };
+    let [_, strong] = [air, flow].map(|care| {
+        let mut engine = Engine::from_parts(old.clone(), vec![]);
+        engine.apply_action(care.clone()).unwrap();
+        engine.step_hours(1).unwrap();
+        let left = film_g_per_m2(&after(engine.full_state(), 2)) / film;
+        assert!(left < 0.1, "{care:?} leaves {left}");
+        engine.full_state().clone()
+    });
     // The same filter lets the film stand again once it is clogged.
     let mut clogged = strong.clone();
     clogged.hardware.filter.cleanliness_index = 0.15;

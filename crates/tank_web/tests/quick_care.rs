@@ -3,7 +3,7 @@ use tank_scenarios::startup_defaults_for_scenario;
 use tank_web::{
     compare::Comparison,
     model::Tank,
-    quick::{QuickAction, QuickResult},
+    quick::{Flow, QuickAction, QuickResult},
     scene::Scene,
 };
 
@@ -336,4 +336,45 @@ fn a_second_tap_on_a_pane_takes_back_that_pane_only() {
     assert_eq!(Scene::new(&tank).glass, shown);
     // The hour is over: a new tap wipes again.
     assert_eq!(tap(&mut tank, all), [clean(GlassPane::All)]);
+}
+
+/// Another flow takes the place of one that waits, and the same again leaves the filter as it was.
+#[test]
+fn a_flow_of_the_filter_waits_once_and_can_be_taken_back() {
+    let mut tank = tank("medium_planted");
+    let flow = |turnovers_per_hour| PlayerAction::ChangeFilterFlow { turnovers_per_hour };
+    let [gentle, normal, strong] = Flow::ALL.map(QuickAction::Flow);
+    let shown = |tank: &Tank| tank.planned_equipment().flow();
+    let lph = |tank: &Tank| tank.state().hardware.filter.flow_lph;
+    let usual = lph(&tank);
+    for id in ["nano_cycle", "bee_tank", "sulawesi_tank", "warm_room"] {
+        assert_eq!(shown(&self::tank(id)), Some(Flow::Normal), "{id}");
+    }
+    assert_eq!(shown(&tank), Some(Flow::Normal));
+    let feed = PlayerAction::Feed { grams: 0.1 };
+    tank.queue(feed.clone()).unwrap();
+    assert_eq!(tap(&mut tank, gentle), [flow(2.0)]);
+    tank.queue_quick(strong, "").unwrap();
+    assert_eq!(tank.queued_actions(), [feed.clone(), flow(15.0)]);
+    assert_eq!(shown(&tank), Some(Flow::Strong));
+    untap(&mut tank, strong);
+    assert_eq!(tank.queued_actions(), [feed]);
+    assert_eq!(shown(&tank), Some(Flow::Normal));
+
+    tap(&mut tank, gentle);
+    let mut tank = reload_and_step(&tank);
+    assert!((lph(&tank) / usual - 0.2).abs() < 1e-9);
+    assert_eq!(shown(&tank), Some(Flow::Gentle));
+    tap(&mut tank, normal);
+    tank.step_hour().unwrap();
+    assert!((lph(&tank) / usual - 1.0).abs() < 1e-9);
+
+    // Without a filter there is nothing to turn.
+    let mut options = startup_defaults_for_scenario("medium_planted").unwrap();
+    options.filter_enabled = Some(false);
+    let mut bare = Tank::start("medium_planted", SimSeed(15), options).unwrap();
+    assert!(!strong.available(&bare.planned_equipment()));
+    queue(&mut bare, &[flow(15.0)]);
+    bare.step_hour().unwrap();
+    assert_eq!((lph(&bare), shown(&bare)), (0.0, None));
 }

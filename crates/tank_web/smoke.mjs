@@ -509,9 +509,18 @@ const journeys = {
         { key: T.tank.key, alive: false }); T.act({ do: 'dismiss' }); T.tank.changed = true;`);
     await page.until('T.tank.growing === null && T.tank.grown.stems.share === 0.5', 'the latest plants');
 
-    // Every action of the form; the engine's texts name them.
+    // The flow of the filter is one tap, and the same again takes it back.
     await page.tap('Details');
     await page.tap('Care');
+    const flow = () => page.get("[$('#panel .chips [aria-pressed=true]').textContent, T.view.queued.join()]");
+    assert.deepEqual(await flow(), ['Normal', '']);
+    await page.tap('Normal');
+    await page.tap('Gentle');
+    assert.deepEqual(await flow(), ['Gentle', 'Filter flow 2 volumes/h']);
+    await page.shot('desktop-flow');
+    await page.tap('Gentle');
+    assert.deepEqual(await flow(), ['Normal', '']);
+    // Every action of the form; the engine's texts name them.
     const kinds = await page.get("[...named('Action').options].map((o) => o.textContent)");
     assert(kinds.length >= 8);
     for (const kind of kinds) {

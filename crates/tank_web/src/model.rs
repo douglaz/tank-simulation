@@ -189,14 +189,15 @@ impl Tank {
             .map_err(|error| error.to_string())?;
         // The next tap answers this newer setting instead of taking a tap back.
         if let Some(toggles) = &mut self.toggles {
-            toggles.queued.retain(|(quick, _)| Some(*quick) != set);
+            (toggles.queued).retain(|(quick, _)| !set.is_some_and(|set| set.replaces(*quick)));
         }
         Ok(())
     }
 
     /// Queue what one tap of `quick` does, drawing any new water from `source`.
     /// A second tap of a toggle or a pane in the same hour takes the first back instead,
-    /// so settings that only the first tap would replace stay as they were.
+    /// so settings that only the first tap would replace stay as they were. Another flow of the filter takes the
+    /// place of one that waits.
     pub fn queue_quick(&mut self, quick: QuickAction, source: &str) -> Result<QuickResult, String> {
         self.queue_quick_from(quick, source, &self.planned_equipment())
     }
@@ -208,8 +209,12 @@ impl Tank {
         source: &str,
         planned: &Equipment,
     ) -> Result<QuickResult, String> {
-        if self.take_back(quick)? {
-            return Ok(QuickResult::TakenBack);
+        let waiting = self.waiting().find(|tap| quick.replaces(*tap));
+        if let Some(waiting) = waiting {
+            self.take_back(waiting)?;
+            if waiting == quick {
+                return Ok(QuickResult::TakenBack);
+            }
         }
         let actions = quick.actions(planned, source);
         if quick.undoable() {
@@ -272,8 +277,13 @@ impl Tank {
 
     /// Whether a second tap of `quick` would take a first one back.
     pub(crate) fn waits(&self, quick: QuickAction) -> bool {
+        self.waiting().any(|tap| tap == quick)
+    }
+
+    /// The taps that a second one would take back.
+    fn waiting(&self) -> impl Iterator<Item = QuickAction> + '_ {
         let taps = self.toggles.iter().flat_map(|toggles| &toggles.queued);
-        taps.into_iter().any(|(tap, _)| *tap == quick)
+        taps.map(|(tap, _)| *tap)
     }
 
     /// Remove the actions of an earlier tap of `quick` from the queue, keeping

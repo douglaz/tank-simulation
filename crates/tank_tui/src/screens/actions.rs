@@ -14,6 +14,7 @@ pub enum ActionKind {
     TrimPlantsAndLeaveCuttings,
     SiphonDetritus,
     CleanFilter,
+    ChangeFilterFlow,
     CleanGlass,
     AddShrimp,
     RemoveShrimp,
@@ -25,13 +26,14 @@ pub enum ActionKind {
 }
 
 impl ActionKind {
-    pub const ALL: [Self; 14] = [
+    pub const ALL: [Self; 15] = [
         Self::Feed,
         Self::WaterChangePercent,
         Self::TrimPlantsAndRemove,
         Self::TrimPlantsAndLeaveCuttings,
         Self::SiphonDetritus,
         Self::CleanFilter,
+        Self::ChangeFilterFlow,
         Self::CleanGlass,
         Self::AddShrimp,
         Self::RemoveShrimp,
@@ -50,6 +52,7 @@ impl ActionKind {
             Self::TrimPlantsAndLeaveCuttings => "Trim & leave",
             Self::SiphonDetritus => "Siphon detritus",
             Self::CleanFilter => "Clean filter",
+            Self::ChangeFilterFlow => "Filter flow",
             Self::CleanGlass => "Clean glass",
             Self::AddShrimp => "Add shrimp",
             Self::RemoveShrimp => "Remove shrimp",
@@ -82,6 +85,7 @@ pub struct ActionFormState {
     trim_leave_fraction: String,
     siphon_fraction: String,
     clean_filter_intensity: String,
+    filter_turnovers: String,
     glass_fraction: String,
     glass_pane_index: usize,
     glass_part_index: usize,
@@ -126,6 +130,7 @@ impl ActionFormState {
             trim_leave_fraction: "0.25".to_string(),
             siphon_fraction: "0.30".to_string(),
             clean_filter_intensity: "0.50".to_string(),
+            filter_turnovers: "10".to_string(),
             glass_fraction: "1.0".to_string(),
             glass_pane_index: 0,
             glass_part_index: 0,
@@ -208,6 +213,11 @@ impl ActionFormState {
                 label: "intensity".to_string(),
                 value: self.clean_filter_intensity.clone(),
                 hint: "0.0 to 1.0",
+            }],
+            ActionKind::ChangeFilterFlow => vec![ActionFieldView {
+                label: "tank volumes per hour".to_string(),
+                value: self.filter_turnovers.clone(),
+                hint: "0 to 20, usually 10, gentle 2",
             }],
             ActionKind::CleanGlass => vec![
                 ActionFieldView {
@@ -392,6 +402,9 @@ impl ActionFormState {
             ActionKind::CleanFilter => PlayerAction::CleanFilter {
                 intensity: parse_f64("intensity", &self.clean_filter_intensity)?,
             },
+            ActionKind::ChangeFilterFlow => PlayerAction::ChangeFilterFlow {
+                turnovers_per_hour: parse_f64("volumes per hour", &self.filter_turnovers)?,
+            },
             ActionKind::CleanGlass => PlayerAction::CleanGlass {
                 pane: GlassPane::ALL[self.glass_pane_index],
                 fraction: parse_f64("fraction", &self.glass_fraction)?,
@@ -454,6 +467,7 @@ impl ActionFormState {
             (ActionKind::TrimPlantsAndLeaveCuttings, 0) => &mut self.trim_leave_fraction,
             (ActionKind::SiphonDetritus, 0) => &mut self.siphon_fraction,
             (ActionKind::CleanFilter, 0) => &mut self.clean_filter_intensity,
+            (ActionKind::ChangeFilterFlow, 0) => &mut self.filter_turnovers,
             (ActionKind::CleanGlass, 0) => &mut self.glass_fraction,
             (ActionKind::AddShrimp, 0) => &mut self.add_shrimp_count,
             (ActionKind::RemoveShrimp, 0) => &mut self.remove_shrimp_count,

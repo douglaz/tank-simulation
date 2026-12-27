@@ -129,7 +129,7 @@ pub(crate) fn validate_state_bounds(state: &TankState) -> Result<(), SimError> {
         (
             "hardware.filter.flow_lph",
             hardware.filter.flow_lph,
-            0.0..=1.0e7,
+            0.0..=crate::types::actions::MAX_FILTER_FLOW_LPH,
         ),
         (
             "hardware.filter.media_area_cm2",

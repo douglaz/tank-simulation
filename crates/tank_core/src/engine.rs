@@ -1422,6 +1422,14 @@ impl Engine {
                 );
                 None
             }
+            PlayerAction::ChangeFilterFlow { turnovers_per_hour } => {
+                let flow_lph = turnovers_per_hour * self.state.geometry.gross_water_volume_l();
+                let filter = &mut self.state.hardware.filter;
+                if filter.enabled {
+                    filter.flow_lph = flow_lph.min(crate::types::actions::MAX_FILTER_FLOW_LPH);
+                }
+                None
+            }
             PlayerAction::CleanGlass {
                 pane,
                 fraction,
@@ -1561,6 +1569,7 @@ fn action_budget_label(action: &PlayerAction) -> &'static str {
         PlayerAction::TrimPlantsAndLeaveCuttings { .. } => "action:trim_plants_and_leave_cuttings",
         PlayerAction::SiphonDetritus { .. } => "action:siphon_detritus",
         PlayerAction::CleanFilter { .. } => "action:clean_filter",
+        PlayerAction::ChangeFilterFlow { .. } => "action:change_filter_flow",
         PlayerAction::CleanGlass { .. } => "action:clean_glass",
         PlayerAction::AddShrimp { .. } => "action:add_shrimp",
         PlayerAction::RemoveShrimp { .. } => "action:remove_shrimp",

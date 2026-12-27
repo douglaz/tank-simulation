@@ -1,6 +1,7 @@
 //! One-tap care for the Overview, and the light and air settings it toggles.
 
 use tank_core::{GlassPane, GlassPart, PlayerAction, TankState};
+use tank_scenarios::FILTER_FLOW_TURNOVERS_PER_HOUR;
 
 pub(crate) const HOUR_S: f64 = 3_600.0;
 const DAY_S: f64 = 24.0 * HOUR_S;
@@ -51,7 +52,46 @@ impl Level {
     }
 }
 
-/// A tank's light and air settings, with what each returns to when switched on.
+/// Outflow of the filter. The surface of a tank of 60 cm lies nearly still with the gentle one.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Flow {
+    Gentle,
+    Normal,
+    Strong,
+}
+
+impl Flow {
+    pub const ALL: [Self; 3] = [Self::Gentle, Self::Normal, Self::Strong];
+
+    /// In tank volumes an hour: as keepers of shrimp run a sponge filter, as every new tank starts, and half as much
+    /// again.
+    fn turnovers_per_hour(self) -> f64 {
+        match self {
+            Self::Gentle => 0.2 * FILTER_FLOW_TURNOVERS_PER_HOUR,
+            Self::Normal => FILTER_FLOW_TURNOVERS_PER_HOUR,
+            Self::Strong => 1.5 * FILTER_FLOW_TURNOVERS_PER_HOUR,
+        }
+    }
+
+    fn nearest(turnovers_per_hour: f64) -> Self {
+        let ratio = turnovers_per_hour / FILTER_FLOW_TURNOVERS_PER_HOUR;
+        match ratio {
+            ..0.45 => Self::Gentle,
+            ..1.22 => Self::Normal,
+            _ => Self::Strong,
+        }
+    }
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Gentle => "gentle",
+            Self::Normal => "normal",
+            Self::Strong => "strong",
+        }
+    }
+}
+
+/// A tank's light, air and filter settings, with what light and air return to when switched on.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Equipment {
     /// Whether the light works at all. Only a save can hold one that does not,
@@ -60,6 +100,8 @@ pub struct Equipment {
     photoperiod_h: Level,
     light: Level,
     air: Level,
+    /// Tank volumes an hour, if there is a filter.
+    turnovers_per_hour: Option<f64>,
 }
 
 impl Equipment {
@@ -70,6 +112,8 @@ impl Equipment {
             photoperiod_h: Level::new(hardware.light.photoperiod_hours, DEFAULT_PHOTOPERIOD_H),
             light: Level::new(hardware.light.intensity_index, DEFAULT_LIGHT),
             air: Level::new(0.0, DEFAULT_AIR),
+            turnovers_per_hour: (hardware.filter.enabled)
+                .then(|| hardware.filter.flow_lph / state.geometry.gross_water_volume_l().max(1.0)),
         };
         equipment.set_air(hardware.aeration.enabled, hardware.aeration.intensity);
         equipment
@@ -82,6 +126,9 @@ impl Equipment {
                 self.light.set(intensity_index)
             }
             PlayerAction::ChangeAeration { enabled, intensity } => self.set_air(enabled, intensity),
+            PlayerAction::ChangeFilterFlow { turnovers_per_hour } => {
+                self.turnovers_per_hour = self.turnovers_per_hour.map(|_| turnovers_per_hour);
+            }
             _ => {}
         }
     }
@@ -140,6 +187,15 @@ impl Equipment {
         self.air.now
     }
 
+    /// Tank volumes that a filter moves in an hour, if there is one.
+    pub(crate) fn turnovers_per_hour(&self) -> Option<f64> {
+        self.turnovers_per_hour
+    }
+
+    pub fn flow(&self) -> Option<Flow> {
+        self.turnovers_per_hour.map(Flow::nearest)
+    }
+
     /// Short text such as "Light: night (8h/d) · Air: off" for the `planned`
     /// equipment, which says where the readings still lag behind it.
     pub fn status(&self, planned: &Self, clock_s: f64) -> String {
@@ -171,6 +227,7 @@ pub enum QuickAction {
     Glass(GlassPane, GlassPart),
     /// Rub a pane clean where the pointer went.
     Rub(GlassPane),
+    Flow(Flow),
 }
 
 /// What a tap did.
@@ -182,7 +239,7 @@ pub enum QuickResult {
 }
 
 impl QuickAction {
-    pub const ALL: [Self; 10] = [
+    pub const ALL: [Self; 13] = [
         Self::Feed,
         Self::AddShrimp,
         Self::Light,
@@ -193,6 +250,9 @@ impl QuickAction {
         Self::Glass(GlassPane::Left, GlassPart::Whole),
         Self::Glass(GlassPane::Right, GlassPart::Whole),
         Self::Glass(GlassPane::All, GlassPart::Whole),
+        Self::Flow(Flow::Gentle),
+        Self::Flow(Flow::Normal),
+        Self::Flow(Flow::Strong),
     ];
 
     /// The button text; a toggle names what a tap does to `planned`.
@@ -201,6 +261,7 @@ impl QuickAction {
             Self::Glass(pane, GlassPart::Whole) => return format!("Clean {pane}"),
             Self::Glass(pane, part) => return format!("Clean {part} of {pane}"),
             Self::Rub(pane) => return format!("Rub {pane}"),
+            Self::Flow(flow) => return format!("Filter flow {}", flow.name()),
             Self::Feed => "Feed 0.02 g",
             Self::AddShrimp => "+5 shrimp",
             Self::Light if planned.light_on() => "Light off",
@@ -222,7 +283,15 @@ impl QuickAction {
 
     /// Whether a second tap within the hour takes the first back.
     pub(crate) fn undoable(self) -> bool {
-        matches!(self, Self::Light | Self::Air | Self::Glass(..))
+        matches!(
+            self,
+            Self::Light | Self::Air | Self::Glass(..) | Self::Flow(_)
+        )
+    }
+
+    /// Whether this and `other` set the same thing, so that only the later one counts.
+    pub(crate) fn replaces(self, other: Self) -> bool {
+        self == other || matches!((self, other), (Self::Flow(_), Self::Flow(_)))
     }
 
     /// Whether what this toggles is on in `equipment`.
@@ -241,12 +310,19 @@ impl QuickAction {
                 Some(Self::Light)
             }
             PlayerAction::ChangeAeration { .. } => Some(Self::Air),
+            PlayerAction::ChangeFilterFlow { turnovers_per_hour } => {
+                Some(Self::Flow(Flow::nearest(*turnovers_per_hour)))
+            }
             _ => None,
         }
     }
 
     pub fn available(self, planned: &Equipment) -> bool {
-        self != Self::Light || planned.has_light
+        match self {
+            Self::Light => planned.has_light,
+            Self::Flow(_) => planned.turnovers_per_hour.is_some(),
+            _ => true,
+        }
     }
 
     /// What a tap queues. The light goes off by its photoperiod alone, so its
@@ -284,6 +360,9 @@ impl QuickAction {
                 pane,
                 fraction: 1.0,
                 part,
+            }],
+            Self::Flow(flow) => vec![PlayerAction::ChangeFilterFlow {
+                turnovers_per_hour: flow.turnovers_per_hour(),
             }],
             // Its strokes come with [`crate::model::Tank::rub`].
             Self::Rub(_) => Vec::new(),

@@ -291,8 +291,7 @@ impl Scene {
         let (murk, murk_rgb) = haze(state);
         let stress = stress(state, view);
         let (shrimp, params) = (shrimp(view), &state.shrimp_params);
-        let filter = state.hardware.filter.enabled.then(|| {
-            let turnover = state.hardware.filter.flow_lph / state.water_volume_l().max(1.0);
+        let filter = equipment.turnovers_per_hour().map(|turnover| {
             unit(turnover / 10.0) * unit(state.hardware.filter.cleanliness_index).max(0.15)
         });
         Self {

@@ -13,7 +13,7 @@ use crate::{
     action::ActionKind,
     compare::{self, Comparison, Loaded, Rule, LETTERS, MAX_NAME_CHARS, MAX_RULES},
     model::Tank,
-    quick::{preferred_source, Equipment, QuickAction, QuickResult, HOUR_S},
+    quick::{preferred_source, Equipment, Flow, QuickAction, QuickResult, HOUR_S},
     readings,
     scene::{describe, expected, Scene},
     setup::{plain, Setup},
@@ -611,6 +611,10 @@ impl App {
                     }
                 };
                 let was_on = quick.is_on(&planned);
+                let overruled = |planned: &Equipment| match quick {
+                    QuickAction::Flow(flow) => planned.flow() != Some(flow),
+                    _ => was_on.is_some() && was_on == quick.is_on(planned),
+                };
                 let planned = session.shown_equipment(side);
                 if result == Ok(QuickResult::TakenBack) {
                     // Name the tap that no longer waits, which the button offers again.
@@ -629,9 +633,7 @@ impl App {
                     (Ok(QuickResult::Queued), Some(why)) => {
                         Err(format!("{what}: not given. {why}"))
                     }
-                    (Ok(QuickResult::Queued), None)
-                        if was_on.is_some() && was_on == quick.is_on(&planned) =>
-                    {
+                    (Ok(QuickResult::Queued), None) if overruled(&planned) => {
                         Err(format!("{what}: overruled by a rule due this hour."))
                     }
                     (result, _) => result.map(|result| (result, what)),
@@ -906,6 +908,7 @@ impl App {
             }),
             "panes": GlassPane::ALL.map(|pane| format!("{pane:?}")),
             "parts": GlassPart::NAMED.map(|part| plain(&part.to_string())),
+            "flows": Flow::ALL.map(|flow| plain(flow.name())),
             "charts": readings::CHARTS.map(|(id, title, ..)| json!({ "id": id, "title": title })),
             "nameChars": MAX_NAME_CHARS,
             "maxRules": MAX_RULES,
@@ -1025,8 +1028,10 @@ impl App {
                 "available": quick.available(&shown),
                 "on": match quick {
                     QuickAction::Glass(..) => Some(!stopped && tank.waits(quick)),
+                    QuickAction::Flow(flow) => Some(shown.flow() == Some(flow)),
                     _ => quick.is_on(&shown),
                 },
+                "waits": !stopped && tank.waits(quick),
             })),
             "lit": shown.lit_hours(),
             "switch": switches,

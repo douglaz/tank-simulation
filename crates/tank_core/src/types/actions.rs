@@ -6,6 +6,9 @@ use super::{GlassCells, GlassPane, GlassPart, MAX_SIMULATION_DAY};
 pub const MAX_SHRIMP: u32 = 10_000;
 pub const MAX_FEED_GRAMS: f64 = 100.0;
 pub(crate) const MAX_INPUT_TEMP_C: f64 = 40.0;
+/// Outflow that a filter can be set to, in tank volumes an hour. Twice the usual guideline of 5 to 10.
+pub const MAX_FILTER_TURNOVERS_PER_HOUR: f64 = 20.0;
+pub(crate) const MAX_FILTER_FLOW_LPH: f64 = 1.0e7;
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(deny_unknown_fields)]
@@ -28,6 +31,10 @@ pub enum PlayerAction {
     },
     CleanFilter {
         intensity: f64,
+    },
+    /// Turn the outflow of a running filter up or down, in volumes of the filled tank, its ground included.
+    ChangeFilterFlow {
+        turnovers_per_hour: f64,
     },
     /// Scrape algae and biofilm off a pane. They settle as fine detritus.
     CleanGlass {
@@ -81,6 +88,8 @@ pub enum SimError {
         field: &'static str,
         value: f64,
     },
+    #[error("ChangeFilterFlow must be at most {MAX_FILTER_TURNOVERS_PER_HOUR} turnovers an hour, got {0}")]
+    FilterFlowTooLarge(f64),
     #[error("Feed must be at most {MAX_FEED_GRAMS} g, got {0}")]
     FeedTooLarge(f64),
     #[error("pending Feed actions would exceed the {max_grams} g particulate organics limit")]
@@ -171,6 +180,13 @@ impl PlayerAction {
                 Ok(())
             }
             Self::CleanFilter { intensity } => validate_fraction("intensity", *intensity),
+            Self::ChangeFilterFlow { turnovers_per_hour } => {
+                validate_non_negative("turnovers_per_hour", *turnovers_per_hour)?;
+                if *turnovers_per_hour > MAX_FILTER_TURNOVERS_PER_HOUR {
+                    return Err(SimError::FilterFlowTooLarge(*turnovers_per_hour));
+                }
+                Ok(())
+            }
             Self::AddShrimp { count } if *count > MAX_SHRIMP => {
                 Err(SimError::ShrimpCapacityExceeded)
             }
@@ -205,6 +221,7 @@ impl PlayerAction {
             Self::TrimPlantsAndRemove { .. }
                 | Self::TrimPlantsAndLeaveCuttings { .. }
                 | Self::CleanFilter { .. }
+                | Self::ChangeFilterFlow { .. }
                 | Self::CleanGlass { .. }
                 | Self::ChangeLightIntensity { .. }
                 | Self::ChangeAeration { .. }

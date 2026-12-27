@@ -184,6 +184,8 @@ The current action model supports:
 - plant trimming
 - detritus siphoning
 - filter cleaning
+- filter flow, in volumes of the filled tank per hour, 0 to 20: `{"ChangeFilterFlow": {"turnovers_per_hour": 2.0}}`.
+  A tank whose filter is off keeps it off.
 - glass cleaning, of one pane or all four: `{"CleanGlass": {"pane": "Front", "fraction": 1.0}}`. `part` limits it to
   `"Middle"` (half the width and half the height), `"UpperHalf"`, `"LowerHalf"` or `{"Cells": [...]}`: 20 numbers, one
   per row from the water line to the bottom, whose 32 bits are the columns. The lowest bit is at the left end of the
