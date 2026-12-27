@@ -1334,6 +1334,8 @@ const journeys = {
     assert.deepEqual(await page.get('T.view.queued'), ['Clean glass 1 · front pane, upper half']);
     // A rubbing takes all that it passes, also where that wipe came first: it stays clean when the wipe is taken back.
     await page.tap('Rub', '#parts');
+    // Until the first picture after Start the pane lies lower, and a drag from beside it moves the view.
+    await page.until('!T.tank.beside({ x: 550, y: 200 })', 'the tank in its place');
     await page.drag([550, 200], [550, 420]);
     await page.until('T.view.queued.length === 2', 'the rubbing after the upper half');
     await page.tap('Upper half', '#parts');
