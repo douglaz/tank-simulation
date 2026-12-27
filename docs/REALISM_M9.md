@@ -34,13 +34,13 @@ where:
 - `taper(pH)` smoothly ramps bicarbonate utilization from `1.0` at `pH ≤ 8.30`
   to `0.0` at `pH ≥ 8.75`, reflecting high-pH carbonate-shift and carbon
   compensation limits observed during pH-drift assays [2].
-- Hourly plant growth draws first from molecular CO₂(aq) and then from the
-  guild's accessible HCO₃⁻ share, debiting total tracked DIC without altering
+- Plant growth debits total tracked DIC without altering
   alkalinity (`ΔAlk = 0` for photosynthetic carbon fixation at constant
   charge [5]). Drifting algae remain restricted to molecular CO₂(aq) on hourly
   steps. Attached algae have used bicarbonate too [since M24](REALISM_M24.md#carbon).
 - Since [M26](REALISM_M26.md#carbon) the producers of an hour together also stop where their uptake brings
   the water to pH 8.75, instead of taking carbon by the pH at the start of the hour.
+  Since [M28](REALISM_M28.md) they share the carbon of the hour while it runs down.
 
 ### Experiment and sensitivity (`plant-carbon-guilds`)
 

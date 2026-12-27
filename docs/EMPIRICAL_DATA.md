@@ -16,46 +16,46 @@ of fitting. Its previous results were known. All three use the same
 
 | Aquarium and temperature | Stock MAE | Fitted MAE | Persistence MAE |
 |---|---|---|---|
-| 1, 27 °C | 0.234 / 0.349 / 0.377 | 0.156 / 0.287 / 0.608 | 0.160 / 0.465 / 0.433 |
-| 2, 23 °C | 0.074 / 0.079 / 0.913 | 0.036 / 0.076 / 0.826 | 0.030 / 0.439 / 1.000 |
-| 3, 24 °C | 0.709 / 0.302 / 3.104 | 0.721 / 0.357 / 3.555 | 0.626 / 0.390 / 3.650 |
+| 1, 27 °C | 0.228 / 0.345 / 0.381 | 0.150 / 0.283 / 0.619 | 0.160 / 0.465 / 0.433 |
+| 2, 23 °C | 0.070 / 0.080 / 0.910 | 0.031 / 0.074 / 0.820 | 0.030 / 0.439 / 1.000 |
+| 3, 24 °C | 0.709 / 0.303 / 3.110 | 0.721 / 0.357 / 3.564 | 0.626 / 0.390 / 3.650 |
 
-Each cell gives TAN / nitrite / nitrate in mg N/L. Stock equals M6.
+Each cell gives TAN / nitrite / nitrate in mg N/L. Stock has the rates of M6.
 Tanks 1 and 2 each have only one numeric follow-up for TAN and two
 for nitrite. The fitted pair lowered the mean scaled calibration score
-from 0.43274 to 0.34916. In aquarium 3 it reduced the maximum predicted
-nitrite during weeks 1–6 from 3.359 to 1.856 mg N/L. The published
+from 0.42645 to 0.34100. In aquarium 3 it reduced the maximum predicted
+nitrite during weeks 1–6 from 3.330 to 1.820 mg N/L. The published
 nondetects at those times have unknown limits and contribute no concentration
 errors. The sampled TAN peak stayed 336 hours early and all
-three numeric MAEs increased. The held-out score rose from 1.32198 to
-1.43392. **The stock rates remain unchanged.**
+three numeric MAEs increased. The held-out score rose from 1.32270 to
+1.43418. **The stock rates remain unchanged.**
 
 A second fit on aquaria 1 and 2 varied nitrifier rates jointly with buffered CO₂
 exchange. The full 324-point grid reached 0.32478 at a point that failed the
 calibration and 41-seed VS08 filters; among the 187 points passing those two
 filters, the best score was 0.39198. That point was run once on aquarium 3 and
 [rejected](NITROGEN_STARTUP.md#held-out-test): its MAEs are 0.702 / 0.334 / 3.332
-and its score 1.36948, above the stock 1.32198. The errors above still describe
-the engine. Aquarium 3 is no longer available as held-out data.
+and its score 1.36948, above the 1.32198 that stock had then. The errors above describe
+the present engine. Aquarium 3 is no longer available as held-out data.
 
 ## Original empirical comparison
 
 | Condition and series | Variable | Engine MAE | Pre-M5 MAE | Persistence MAE |
 |---|---|---:|---:|---:|
 | McKnight aquarium 3, 24 °C, weeks 1–12 | TAN, mg N/L | 0.709 | 0.715 | 0.626 |
-| Same aquarium, week 7 only | Nitrite, mg N/L | 0.302 | 0.310 | 0.390 |
-| Same aquarium, weeks 1–12 | Nitrate, mg N/L | 3.104 | 3.114 | 3.650 |
+| Same aquarium, week 7 only | Nitrite, mg N/L | 0.303 | 0.310 | 0.390 |
+| Same aquarium, weeks 1–12 | Nitrate, mg N/L | 3.110 | 3.114 | 3.650 |
 | Ortega Fernández goldfish RAS, first 38.5 h of manual experiment observations | DO, mg/L | 2.517 | 2.509 | 2.382 |
 
 Under the specified feed proxy, the engine put the sampled TAN peak two
-weeks early. It predicted 0.088 mg N/L nitrite at week 7, the only scored
+weeks early. It predicted 0.087 mg N/L nitrite at week 7, the only scored
 nitrite observation (0.390 mg N/L). Sampled nitrite peak timing is undefined.
-Across weeks 1–6, the engine predicted 0.175 to 3.359 mg N/L nitrite while
+Across weeks 1–6, the engine predicted 0.179 to 3.330 mg N/L nitrite while
 the source reported nondetects. The frozen metrics exclude nondetects.
 The source provides no numeric detection limit. The week 7 MAE
 compares the models at one sample only.
 The engine followed the long-term rise in nitrate and overshot the final
-observation by 8.352 mg N/L. The RAS proxy settled
+observation by 8.351 mg N/L. The RAS proxy settled
 near 8 mg/L while measurements ranged from 4.3 to 13.1 mg/L. Neither engine
 matched any of the eight scored DO changes in direction at 0.1 mg/L
 resolution. Differences between engine versions were small compared with

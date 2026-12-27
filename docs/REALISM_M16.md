@@ -9,8 +9,8 @@ schedule changes. Growth above replacement can offset weak hours, and the
 index stays between zero and one. A plant that steadily replaces 80% of its
 daily turnover approaches a health index near 0.8 while it slowly loses mass.
 A rosette can still display as healthy while losing a little mass late in a
-run. In the routine-care run with seed 1001, the Medium Planted rosette went
-from 5.9605 g on day 90 to 5.9492 g on day 180 and ended at 0.9329 health.
+run. In the routine-care run with seed 42, the Medium Planted rosette went
+from 6.0899 g on day 90 to 6.0724 g on day 180 and ended at 0.9167 health.
 The display marks health at or above 0.7 as healthy and below 0.4 as dying.
 
 Outside the daily turnover hour, the plant step updates only health in
@@ -53,16 +53,16 @@ and that mechanism would need a tracked sediment carbon supply. [Winkel and Boru
 
 With 0.02 g feed per day and a weekly 25% water change using the setup water,
 all six starting guilds retain their biomass through day 180. The table spans
-seeds 42, 7 and 1001. Relative growth uses `ln(final mass / initial mass) / days`.
+seeds 42, 7 and 1001, last measured with [M28](REALISM_M28.md). Relative growth uses `ln(final mass / initial mass) / days`.
 
 | Tank and guild | Initial g | Day 90 g | Day 180 g | Lowest health from day 60 | Relative growth per day |
 |---|---:|---:|---:|---:|---:|
-| Nano Cycle stem | 1.80 | 2.00 | 2.19 | 0.96 | 0.00110 |
-| Medium Planted stem | 5.40 | 7.82–7.86 | 9.55–9.58 | 0.97 | 0.00317–0.00318 |
-| Medium Planted rosette | 5.40 | 5.95–5.96 | 5.95–5.96 | 0.92 | 0.00054–0.00055 |
-| Warm Room stem | 3.24 | 4.54–4.55 | 5.68–5.69 | 0.96 | 0.00312–0.00313 |
-| Bee Tank rosette | 7.29 | 7.74–7.75 | 8.14–8.15 | 0.97 | 0.00061–0.00062 |
-| Sulawesi Tank stem | 0.91 | 1.04 | 1.18 | 0.96 | 0.00143 |
+| Nano Cycle stem | 1.80 | 1.85 | 1.85 | 0.95 | 0.00014 |
+| Medium Planted stem | 5.40 | 8.46–8.51 | 10.24–10.27 | 0.97 | 0.00355–0.00357 |
+| Medium Planted rosette | 5.40 | 6.09–6.10 | 6.07–6.08 | 0.90–0.91 | 0.00065–0.00066 |
+| Warm Room stem | 3.24 | 4.16–4.17 | 4.95–5.16 | 0.96 | 0.00236–0.00259 |
+| Bee Tank rosette | 7.29 | 8.19 | 8.96–8.97 | 0.97 | 0.00115 |
+| Sulawesi Tank stem | 0.91 | 0.95 | 1.09–1.10 | 0.96 | 0.00102–0.00103 |
 
 Rates over 180 days in the starting tanks are below the short-term rates
 reported for *Elodea canadensis* (0.009–0.049 per day) and the rooted rosette

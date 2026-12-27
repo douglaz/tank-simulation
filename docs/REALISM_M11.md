@@ -177,7 +177,8 @@ current engine and pairs the lowest, highest and final pH with the highest,
 lowest and final molecular CO₂. Its hourly CSVs hold both series in the `ph` and
 `co2_mg_c_per_l` columns. The tables below compare the hourly values for seed 42
 with the trial, as current / trial. They date from M11. Since [M26](REALISM_M26.md#breathing) the pH at hour 24 is higher,
-as shrimp no longer breathe out a day's CO₂ in that hour.
+as shrimp no longer breathe out a day's CO₂ in that hour. Since [M28](REALISM_M28.md#the-air-of-a-room) the air holds 675 ppm
+instead of 410, so that its equilibrium is 0.275 mg C/L.
 
 pH:
 
