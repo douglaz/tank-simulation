@@ -35,6 +35,15 @@ pub(crate) const FEMALES: f64 = 0.5;
 /// the last day is digested on the next.
 const DAYS_WITHOUT_GROWTH: f64 = 2.0;
 
+/// Days since it matured at which age has doubled the chance of a shrimp to die. From there on it rises with their cube.
+///
+/// Half are dead some 11 months after hatching, nine of ten after 16 and all but one of a hundred after 20. *Neocaridina
+/// davidi* lived 10 to 15 months in a Japanese river (Mitsugi and Suzuki 2018, doi:10.18353/crustacea.47.0_9), and
+/// keepers give one to two years.
+const OLD_DAYS: f64 = 230.0;
+/// Days since they matured that bought shrimp have behind them: they are five months old and full grown. A choice.
+const BOUGHT_DAYS: f64 = 90.0;
+
 /// The most days that a brood may have behind it, unless its stage takes longer.
 pub(crate) const MAX_STAGE_DAYS: f64 = 3660.0;
 
@@ -42,7 +51,7 @@ pub(crate) const MAX_STAGE_DAYS: f64 = 3660.0;
 #[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq)]
 pub struct AgeGroup {
     pub count: u32,
-    /// Days of their stage that they have behind them. A day out of the best temperature counts for less.
+    /// Days of their stage that they have behind them. For the young, a day out of the best temperature counts for less.
     pub days: f64,
     /// Body toward the next stage that each of them has in store, in g. It is their part of the reserve.
     pub stored_g: f64,
@@ -92,6 +101,8 @@ pub(crate) struct Frailty {
     pub small: f64,
     /// The part of the body that it can burn that goes for upkeep that the food does not cover.
     pub hungry: f64,
+    /// What the age of an adult adds.
+    pub old: f64,
 }
 
 /// Some shrimp of one size, and what each of them eats a day.
@@ -463,7 +474,13 @@ impl AnimalState {
         let food_g = params.adult_food_g();
         let adult_size = params.adult_mass_g.powf(GROWTH_POWER);
         let mut frailty = [vec![], vec![], vec![]];
+        let mut ages = self.adult.ages.iter();
         for one in &self.diet_now(params, 0.0).eaters {
+            // Species that die less often at their best age later.
+            let days = match one.stage {
+                0 => ages.next().map_or(0.0, |group| group.days) * params.base_mortality_factor,
+                _ => 0.0,
+            };
             let lacking = one.full.upkeep * WEIGHT_KEEPING - one.eaten;
             frailty[one.stage].push(Frailty {
                 small: base * (adult_size / one.full.size - 1.0).max(0.0),
@@ -472,6 +489,7 @@ impl AnimalState {
                 } else {
                     0.0
                 },
+                old: base * (days / OLD_DAYS).powi(3),
             });
         }
         frailty
@@ -509,7 +527,7 @@ impl AnimalState {
         if count > 0 {
             self.adult.ages.push(AgeGroup {
                 count,
-                days: 0.0,
+                days: BOUGHT_DAYS,
                 stored_g,
             });
         }

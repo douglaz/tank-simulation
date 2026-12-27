@@ -543,12 +543,11 @@ fn migrate_schema_26_to_27(value: &mut Value) {
     let masses = ["juvenile_mass_g", "sub_adult_mass_g", "adult_mass_g"].map(|m| number(params, m));
     // Files that lack any of these are refused once they are read.
     if let [Some(juvenile_g), Some(sub_adult_g), Some(adult_g)] = masses {
-        let mature_g = adult_g / 0.12 * 0.05;
-        let new_sub_adult_g = if juvenile_g < adult_g / 5.0 {
-            sub_adult_g.min(adult_g / 5.0)
+        let (mature_g, new_sub_adult_g) = if juvenile_g < adult_g / 5.0 {
+            (adult_g / 0.12 * 0.05, sub_adult_g.min(adult_g / 5.0))
         } else {
             // A hatchling that is nearly grown, as only a made-up file has.
-            juvenile_g + (mature_g.max(juvenile_g) - juvenile_g) / 2.0
+            ((sub_adult_g + adult_g) / 2.0, sub_adult_g)
         };
         let elements = [
             ("n_mg", "body_nitrogen_mg_per_g_wet_mass"),
@@ -556,11 +555,11 @@ fn migrate_schema_26_to_27(value: &mut Value) {
             ("p_mg", "body_phosphorus_mg_per_g_wet_mass"),
         ]
         .map(|(element, body)| (element, number(params, body).unwrap_or(0.0)));
-        for (stage, each_g) in [
+        for (name, each_g) in [
             ("adult", adult_g - mature_g),
             ("sub_adult", sub_adult_g - new_sub_adult_g),
         ] {
-            let Some(stage) = state["animal"].get_mut(stage) else {
+            let Some(stage) = state["animal"].get_mut(name) else {
                 continue;
             };
             let count = number(stage, "count").unwrap_or(0.0);
@@ -568,6 +567,10 @@ fn migrate_schema_26_to_27(value: &mut Value) {
                 if let Some(held) = number(&stage["reserve"], element) {
                     stage["reserve"][element] = (held + count * each_g * per_g).into();
                 }
+            }
+            // Nobody knew how old adults were. They are taken to be of all ages up to a year.
+            if name == "adult" && count <= crate::MAX_SHRIMP.into() {
+                stage["ages"] = ages_around(count as u64, 0.5, 365.0).into();
             }
             for group in stage["ages"].as_array_mut().into_iter().flatten() {
                 if let Some(stored_g) = number(group, "stored_g") {

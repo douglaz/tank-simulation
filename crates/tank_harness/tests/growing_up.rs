@@ -1,7 +1,7 @@
 //! Young shrimp grow up in the days of their species on what they eat.
 
 use tank_core::{
-    AgeGroup, AnimalState, Engine, EventKind, OrganicMass, PlayerAction, SaveFile, SimSeed,
+    AgeGroup, AnimalState, Engine, EventKind, OrganicMass, PlayerAction, SaveFile, SimRng, SimSeed,
     SimulationEngine, TankState, SHRIMP_SPECIES_IDS,
 };
 use tank_harness::HarnessRun;
@@ -124,6 +124,27 @@ fn adults_grow_on_to_the_full_body_and_no_further() {
     assert!((36..48).contains(&full), "{full}");
     let half = grown(0.5);
     assert!(half > full + 28, "{half}");
+}
+
+/// Grown shrimp of the shop, five months old, that have all that they need. With the same chance to die at every
+/// age, half of them would see their fifteenth month, and one in twenty would live for seven years.
+#[test]
+fn shrimp_die_of_old_age() {
+    let mut state = tank("neocaridina_davidi");
+    state.process_params.shrimp_base_mortality_per_day = 0.002;
+    state.shrimp_params.base_spawn_rate = 0.0;
+    let mut animal = AnimalState::with_adults(200, &state.shrimp_params);
+    let alive = [10, 15, 21].map(|months| {
+        let since = animal.adult.ages.first().map_or(0.0, |group| group.days) as u32;
+        for day in since..months * 365 / 12 - 60 {
+            state.rng = SimRng::new(SimSeed(day.into()));
+            animal = a_day(&state, std::mem::take(&mut animal), 1.0, day);
+        }
+        f64::from(animal.adult.count) / 200.0
+    });
+    assert!((0.5..0.8).contains(&alive[0]), "{alive:?}");
+    assert!((0.1..0.35).contains(&alive[1]), "{alive:?}");
+    assert!(alive[2] < 0.03, "{alive:?}");
 }
 
 #[test]

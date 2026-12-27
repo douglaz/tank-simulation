@@ -1,7 +1,7 @@
 use super::consumer::{hourly_share, route_food, swallow, FoodPartition, FoodRouting};
 use crate::systems::chemistry::{compute_nh3_mg_n_per_l, resolve_carbonate_state};
 use crate::types::glass::{algae_surfaces, store_algae};
-use crate::types::growing::{AgeGroup, Fed, Frailty, Span, FEMALES};
+use crate::types::growing::{AgeGroup, Fed, Frailty, Span, FEMALES, MAX_STAGE_DAYS};
 use crate::types::{
     algae_detrital_mass_g, carriers_among, AnimalState, EggCohort, EventCause, EventKind,
     EventSeverity, HabitatKind, OrganicMass, ShrimpRuntimeParams, StageCohort, TankState,
@@ -1455,6 +1455,10 @@ fn subadult_to_adult(state: &mut TankState) {
         params.subadult_maturation_condition_threshold,
         temp_condition_factor(state.water.temperature_c, params),
     );
+    animal.adult.fit_ages();
+    for group in &mut animal.adult.ages {
+        group.days = (group.days + 1.0).min(MAX_STAGE_DAYS);
+    }
     animal.adult.ages.extend(broods);
     state.detritus.fine_detritus += displaced;
 }
@@ -1559,8 +1563,8 @@ fn apply_mortality(
 ) -> ([u32; 3], u32) {
     refresh_diet(state);
     let mut starved = 0;
-    let mut dies = |probability: f64, Frailty { small, hungry }: Frailty| {
-        let fed = probability + small;
+    let mut dies = |probability: f64, Frailty { small, hungry, old }: Frailty| {
+        let fed = probability + small + old;
         let draw = state.rng.next_f64();
         let dead = draw < (fed + hungry).min(0.5);
         starved += u32::from(dead && draw >= fed);
