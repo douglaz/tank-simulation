@@ -1061,6 +1061,10 @@ const journeys = {
       await page.until('!T.view.queued.length && T.view.scene.algae[0] > 0', 'all of it to be taken back');
       // One pointer beside the pane, or the arrow keys, move the view too.
       const at = () => page.get('[T.tank.aim.pan, T.tank.aim.rise]');
+      await page.run('T.tank.aim.pan = T.tank.view.pan = NaN');
+      await page.run("$('#tank').focus()");
+      await page.key('0');
+      await page.until('T.tank.view.pan === 0 && T.tank.camera.position.x === 0', 'a view that is a number again');
       await page.run(`T.tank.home(); settle();
         const beside = [...Array(innerHeight).keys()].map((y) => ({ x: 180, y })).find((p) => clear(p.x, p.y) && T.tank.beside(p));
         go('down', 1, beside.x, beside.y); go('move', 1, beside.x + 40, beside.y + 40); go('up', 1, beside.x + 40, beside.y + 40);
@@ -1075,7 +1079,7 @@ const journeys = {
       await page.close();
     }
     // Beside a shrimp the view stays with it, so rubbing lets go of it and shows the pane.
-    const phone = await open({ size: '412x915' });
+    const phone = await open({ size: '412x915', reduced: true });
     await phone.drawn();
     for (const name of ['Start', 'Pause', 'Details', 'Shrimp', 'Watch one up close']) await phone.tap(name);
     await phone.until('T.tank.snapshot.near > 0.95', 'the close-up');
@@ -1084,12 +1088,34 @@ const journeys = {
     await phone.tap('Rub', '#parts');
     await phone.until('T.tank.snapshot.near < 0.05', 'the whole tank');
     assert.deepEqual(await phone.get("[$('#near').hidden, T.tank.aim.yaw]"), [true, 0]);
+    // Two fingers of the browser's own touch input, the second a little later.
+    const fingers = (type, ...at) =>
+      phone.send('Input.dispatchTouchEvent', { type, touchPoints: at.map((x, id) => ({ x, y: 400, id })) });
+    await fingers('touchStart', 100);
+    await fingers('touchStart', 100, 200);
+    for (const by of [20, 40, 60]) await fingers('touchMove', 100 - by, 200 - by);
+    await fingers('touchEnd');
+    await phone.until('T.tank.camera.position.x > 0.1', 'two fingers to move the view');
+    // With reduced motion one frame has to bring a view that was pushed too far to its edge.
+    const beyond = await phone.run('T.tank.move(0, 9999); T.tank.frame(0); return T.tank.view.rise - T.tank.aim.rise');
+    assert.equal(beyond, 0, 'the picture stays beyond the edge');
+    assert.equal(await phone.get('T.view.queued.length'), 0, 'two fingers wipe nothing');
+    await phone.run("$('#tank').focus()");
+    await phone.key('0');
+    await phone.until('T.tank.camera.position.x === 0', 'the view from the front');
+    await phone.drag([160, 400], [200, 400]);
+    await phone.until('T.view.queued.length === 1', 'the stroke after both are lifted');
+    // A finger that stays down while the rubbing is taken back goes on with nothing.
     await phone.run(`const canvas = $('#tank');
       canvas.setPointerCapture = () => {};
       window.go = (type, pointerId, clientX) =>
         canvas.dispatchEvent(new PointerEvent('pointer' + type, { pointerId, clientX, clientY: 400 }));
-      go('down', 8, 100); go('down', 9, 200); go('move', 8, 40); go('move', 9, 140); go('up', 8, 40); go('up', 9, 140);`);
-    await phone.until('T.tank.camera.position.x > 0.1', 'two fingers to move the view');
+      go('down', 8, 100); go('move', 8, 140);`);
+    await phone.tap('Undo', '#rub');
+    const clean = 'T.tank.panes.now.every((x) => x === 1)';
+    await phone.until(clean, 'the glass as before the stroke');
+    await phone.run("go('move', 8, 200); go('up', 8, 200)");
+    assert(await phone.get(clean), 'the stroke goes on after Undo');
     await phone.run("go('down', 8, 160); go('move', 8, 200)");
     await phone.until('T.view.queued.length === 1', 'the stroke');
     // That finger stays down through Done. Its stroke is over, and the next one rubs.
@@ -1101,6 +1127,14 @@ const journeys = {
     assert.equal(await phone.get('String(T.tank.panes.now)'), left, 'a stroke from before Done goes on');
     await phone.run("go('down', 8, 260); go('move', 8, 300); go('up', 8, 300)");
     await phone.until('T.view.queued.length === 2', 'a stroke after it');
+    // Nor does it rub the other tank of a comparison.
+    await phone.run("T.act({ do: 'new_tank' }); T.act({ do: 'start', compare: true }); T.act({ do: 'pause' })");
+    await phone.tap('Clean glass');
+    await phone.tap('Rub', '#parts');
+    await phone.run("go('down', 8, 100); go('move', 8, 140); $$('button.side').find((e) => e.ariaPressed !== 'true').click()");
+    await phone.until(clean, 'the glass of the other tank');
+    await phone.run("go('move', 8, 200); go('up', 8, 200)");
+    assert(await phone.get(clean), 'the stroke goes on in the other tank');
     await phone.close();
     // The same by keyboard, with a part by its name.
     const page = await open({ size: '1100x700' });
