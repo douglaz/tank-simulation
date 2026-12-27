@@ -10,7 +10,7 @@ from the readings. Now the engine has it: microbes that settle under a calm surf
 - **Ripples end it.** The usual flow or an air pump leaves a third to two fifths after half a day, a seventh after a day and nothing after three. A water change of a quarter takes a quarter, and that grows back within a week.
 - **A few shrimp hang under it.** Of 60 shrimp 1.3% are there after a month and 2.1% after two, up to six at once, and more of the small ones. Without a film there is none.
 - **Filter flow is a care action now:** gentle, normal or strong, with one tap, and the same tap takes it back.
-- **The line at the tank says what helps:** "A thin film lies on the calm water. More flow, air or a water change breaks it up."
+- **Details names it,** with its grams and what helps: "A thin film lies on the calm water. More flow, air or a water change breaks it up."
 - **The Nano Cycle shows a faint film with its usual filter,** 0.11 g/m² after a year. Its filter moves few litres, so its surface goes at 6 cm/s where the others go at 15.
 
 ## At what flow a film stands
