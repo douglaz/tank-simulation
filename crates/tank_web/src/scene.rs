@@ -14,8 +14,8 @@ use tank_core::{
         water_mismatch, COLD_STRESS_MARGIN_C, HEAT_STRESS_ONSET_C, LOW_DO_STRESS_MG_PER_L,
         NITRITE_STRESS_HAZARD_MG_N_PER_L,
     },
-    EventCause, GlassCells, GlassPatch, HabitatKind, PlantGuild, PlayerAction, StageCohort,
-    SubstrateKind, TankSnapshot, TankState,
+    EventCause, EventKind, GlassCells, GlassPatch, HabitatKind, PlantGuild, PlayerAction,
+    StageCohort, SubstrateKind, TankSnapshot, TankState,
 };
 
 use crate::{
@@ -341,7 +341,10 @@ impl Scene {
                     let at = u64::from(event.day) * 24 + u64::from(event.hour);
                     hour.saturating_sub(at) < DEATH_CUE_HOURS
                 })
-                .any(|event| event.cause_codes.contains(&EventCause::Starvation)),
+                .any(|event| {
+                    event.kind == EventKind::ShrimpDied
+                        && event.cause_codes.contains(&EventCause::Starvation)
+                }),
             sluggish: !stress.is_empty(),
             stress,
             fed: 0.0,
@@ -951,6 +954,25 @@ mod tests {
         // Those in no brood have just begun the stage.
         stage.ages.clear();
         near(drawn(&stage, 2), &[0.119, 0.119]);
+    }
+
+    #[test]
+    fn only_deaths_of_hunger_are_called_so() {
+        let mut state = tank().state().clone();
+        let mut starved = |kind| {
+            state.event_log = vec![tank_core::SimEvent::new(
+                state.environment.day,
+                state.environment.hour_of_day,
+                tank_core::EventSeverity::Warning,
+                kind,
+                vec![EventCause::Starvation],
+                String::new(),
+            )];
+            scene_of(&state).starved
+        };
+        // A molt or a clutch can fail for want of stores while others die of something else.
+        assert!(!starved(EventKind::MoltFailure) && !starved(EventKind::EggFailure));
+        assert!(starved(EventKind::ShrimpDied));
     }
 
     #[test]
