@@ -91,7 +91,9 @@ export function start(Bridge, seed, quality, drawing, report) {
 
   // The tank just started, so its lamp comes on instead of being on.
   let dawn = false;
-  const NEW_TANK = ['start', 'shrimp', 'fit', 'scenario', 'pick', 'seed', 'new_tank', 'back', 'compare', 'keep'];
+  const NEW_TANK = ['start', 'compare'];
+  // These draw another tank, or another page, while the one that runs lives on.
+  const SAME_TANK = ['shrimp', 'fit', 'scenario', 'pick', 'seed', 'new_tank', 'back', 'keep'];
 
   // Send a command. Returns what it told the user, if anything.
   function act(command) {
@@ -99,7 +101,7 @@ export function start(Bridge, seed, quality, drawing, report) {
     bridge.run(JSON.stringify({ do: 'dismiss' }));
     bridge.run(JSON.stringify(command));
     dawn = command.do === 'start';
-    refresh(true, NEW_TANK.includes(command.do));
+    refresh(true, [...NEW_TANK, ...SAME_TANK].includes(command.do), SAME_TANK.includes(command.do));
     if (view.stage !== stage) entered(stage);
     return view.message ?? { ok: true };
   }
@@ -423,13 +425,14 @@ export function start(Bridge, seed, quality, drawing, report) {
   let textAt = 0;
   let textDue = false;
 
-  function refresh(text = true, replace = false) {
+  // `replace` when another tank is drawn, and `same` when the one that ran lives on.
+  function refresh(text = true, replace = false, same = false) {
     // Only readable refreshes need the open panel's rows.
     const panel = (text && open) || '';
     view = JSON.parse(bridge.view(JSON.stringify({ ...panels.history.showing(), panel, side, part: part % RUB })));
     if (replace && view.message?.ok !== false) {
       session++;
-      panels.care.reset();
+      panels.care.reset(!same);
     }
     const setting = view.stage === 'setup';
     if (!setting) side = view.side;

@@ -77,6 +77,17 @@ export function gestures(canvas, { tank, tap, moved, rub }) {
   };
   canvas.addEventListener('pointerup', up);
   canvas.addEventListener('pointercancel', up);
+  // The mouse click that a browser makes of a tap comes after it, and would press whatever the tap has made appear there.
+  // Without it a tap still has to bring the focus here.
+  canvas.addEventListener(
+    'touchend',
+    (event) => {
+      // One that ends a scroll cannot be held back, and makes no click.
+      if (event.cancelable) event.preventDefault();
+      if (!down.size && !pinched && !over && travel < TAP_PX) canvas.focus({ preventScroll: true });
+    },
+    { passive: false },
+  );
   canvas.addEventListener(
     'wheel',
     (event) => {

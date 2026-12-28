@@ -16,7 +16,7 @@ use ratatui::{
     widgets::{Block, Borders, Paragraph, Tabs, Wrap},
 };
 use screens::{actions::ActionFormState, log::LogScroll};
-use tank_core::{PlayerAction, TankSnapshot};
+use tank_core::{PlayerAction, SaveFile, TankSnapshot};
 
 use api_client::ApiClient;
 
@@ -149,8 +149,12 @@ pub struct TuiApp {
     pub save_file_path: PathBuf,
     /// What the file held when this session loaded or wrote it, as long as its tank is the one that runs.
     known_save: Option<Vec<u8>>,
-    /// What the file holds that the next key may overwrite, if it is `y`.
-    asks_to_overwrite: Option<Vec<u8>>,
+    /// The care that waited in this tank when it was last looked at. More may join it until the hour runs.
+    waiting: Vec<PlayerAction>,
+    /// What the file holds that the next key may overwrite, if it is `y`, and `swaps` as it stood then.
+    asks_to_overwrite: Option<(Vec<u8>, u32)>,
+    /// How often another tank has come to the server.
+    swaps: u32,
     pub scenario_label: String,
     snapshot_history: VecDeque<TankSnapshot>,
     log_scroll: LogScroll,
@@ -176,7 +180,9 @@ impl TuiApp {
             action_form: ActionFormState::new(source_water_ids),
             save_file_path,
             known_save: None,
+            waiting: Vec::new(),
             asks_to_overwrite: None,
+            swaps: 0,
             scenario_label: scenario_label.into(),
             snapshot_history,
             log_scroll: LogScroll::default(),
@@ -213,9 +219,11 @@ impl TuiApp {
     }
 
     pub fn step_hours(&mut self, hours: u32) {
-        let stepped = self.look_for_another_tank();
+        let save = self.api.get_save().ok();
+        let stepped = self.look_for_another_tank(save.as_ref());
         match stepped.and_then(|()| self.api.step_hours(hours)) {
             Ok(snapshot) => {
+                self.waiting.clear();
                 self.show_snapshot(snapshot);
                 let label = match hours {
                     1 => "Stepped 1 hour".to_string(),
@@ -231,27 +239,43 @@ impl TuiApp {
         }
     }
 
-    /// Another program may have put another tank on the server. Then the file is not known to hold this one.
-    fn look_for_another_tank(&mut self) -> anyhow::Result<()> {
-        if self.api.get_snapshot()? != self.snapshot {
+    /// Another program may have put another tank on the server. Then the file is not known to hold this one, and a yes
+    /// was not meant for it. `save` is the tank as it was fetched just before.
+    fn look_for_another_tank(&mut self, save: Option<&SaveFile>) -> anyhow::Result<()> {
+        let snapshot = self.api.get_snapshot()?;
+        let waiting = save.map_or(&[][..], |save| &save.queued_actions);
+        // Readings do not show the care that waits. If some of it is gone, this is a copy from before it.
+        if snapshot != self.snapshot || !waiting.starts_with(&self.waiting) {
             self.known_save = None;
+            self.swaps += 1;
+        }
+        self.waiting = waiting.to_vec();
+        if snapshot != self.snapshot {
+            self.show_snapshot(snapshot);
         }
         Ok(())
     }
 
-    /// Save the tank. A file that may hold another tank is only replaced if it still holds what was `agreed` to go.
-    pub fn save_to_disk(&mut self, agreed: Option<Vec<u8>>) -> anyhow::Result<()> {
-        self.look_for_another_tank()?;
-        let older = self.read_save_file()?;
-        if older.is_some() && older != self.known_save && older != agreed {
-            self.asks_to_overwrite = older;
-            return Ok(());
-        }
+    /// Save the tank. A file that may hold another tank is only replaced if it still holds what was `agreed` to go,
+    /// for the tank that was there then.
+    pub fn save_to_disk(&mut self, agreed: Option<(Vec<u8>, u32)>) -> anyhow::Result<()> {
+        // The tank to save comes first, so that one which replaces it meanwhile is noticed. The file is not known to hold
+        // that one.
+        let swaps = self.swaps;
         let save = self.api.get_save().context("failed to fetch save state")?;
+        self.look_for_another_tank(Some(&save))?;
+        let older = self.read_save_file()?;
+        if older.is_some() && older != self.known_save {
+            let question = older.map(|older| (older, self.swaps));
+            if question != agreed {
+                self.asks_to_overwrite = question;
+                return Ok(());
+            }
+        }
         let json = serde_json::to_vec_pretty(&save).context("failed to serialize save file")?;
         replace_file(&self.save_file_path, &json)
             .with_context(|| format!("failed to write {}", self.save_file_path.display()))?;
-        self.known_save = Some(json);
+        self.known_save = (self.swaps == swaps).then_some(json);
         self.set_status(
             StatusLevel::Info,
             format!("Saved to {}", self.save_file_path.display()),
@@ -288,7 +312,12 @@ impl TuiApp {
             .api
             .post_load(&save)
             .context("failed to load save to API")?;
-        self.known_save = Some(raw);
+        // The file is only known to hold this tank if the care that waits in it is there too.
+        let waits = save["queued_actions"].as_array().map(Vec::len);
+        let now = self.api.get_save().map(|save| save.queued_actions);
+        let now = now.ok().filter(|now| Some(now.len()) == waits);
+        self.known_save = now.is_some().then_some(raw);
+        self.waiting = now.unwrap_or_default();
         self.snapshot = snapshot;
         self.snapshot_history.clear();
         self.push_history();
@@ -447,7 +476,7 @@ impl TuiApp {
 }
 
 /// Write a new file beside `path` and rename it over that, so that the old one stays whole if anything fails.
-/// A link stays, and a file that is protected from writing is refused.
+/// A link stays, and a file that is protected from writing is refused. So is a new file that is there already.
 fn replace_file(path: &Path, text: &[u8]) -> io::Result<()> {
     let path = &fs::canonicalize(path).unwrap_or_else(|_| path.to_owned());
     let old = fs::metadata(path).ok().map(|file| file.permissions());
@@ -457,14 +486,12 @@ fn replace_file(path: &Path, text: &[u8]) -> io::Result<()> {
     let mut name = path.file_name().unwrap_or_default().to_owned();
     name.push(format!(".{}.new", std::process::id()));
     let new = path.with_file_name(name);
-    let written = fs::File::create(&new)
-        .and_then(|mut file| {
-            if let Some(old) = old {
-                file.set_permissions(old)?;
-            }
-            file.write_all(text)?;
-            file.sync_all()
-        })
+    let mut file = fs::File::create_new(&new)
+        .map_err(|error| io::Error::new(error.kind(), format!("{}: {error}", new.display())))?;
+    let written = old
+        .map_or(Ok(()), |old| file.set_permissions(old))
+        .and_then(|()| file.write_all(text))
+        .and_then(|()| file.sync_all())
         .and_then(|()| fs::rename(&new, path));
     if written.is_err() {
         let _ = fs::remove_file(&new);
@@ -482,7 +509,7 @@ mod tests {
     use ratatui::backend::TestBackend;
     use serde_json::json;
     use tank_core::{
-        Engine, EventCause, EventKind, EventSeverity, SaveFile, SimEvent, SimSeed, SimulationEngine,
+        Engine, EventCause, EventKind, EventSeverity, SimEvent, SimSeed, SimulationEngine,
     };
 
     use super::*;
@@ -607,6 +634,17 @@ mod tests {
         fs::write(&path, SaveFile::from_engine(&aged(3))?.to_json()?)?;
         assert!(!asks(&mut app, "lhs"));
 
+        // A copy of the tank from before the care that waits in it.
+        for (before, after) in [('s', "s"), ('l', "hs")] {
+            let bare = SaveFile::load_engine_json(std::str::from_utf8(&now()?)?)?;
+            app.apply_action(PlayerAction::Feed { grams: 0.02 });
+            assert!(!asks(&mut app, "s"));
+            press(&mut app, KeyCode::Char(before));
+            *tank.lock().unwrap() = bare;
+            assert!(asks(&mut app, after));
+            assert!(!asks(&mut app, "yhs"));
+        }
+
         // Another tank of the same age, seen when it is saved or when it steps.
         for keys in ["s", "hs"] {
             let mut other = aged(2);
@@ -618,11 +656,35 @@ mod tests {
             *tank.lock().unwrap() = aged(1);
             assert!(!asks(&mut app, "hsyhs"));
         }
+        // The tank is swapped after the question, and once more the clock runs on before the answer. The
+        // clock alone makes no other tank.
+        for steps in [0, 1] {
+            fs::write(&path, "older")?;
+            assert!(asks(&mut app, "s"));
+            *tank.lock().unwrap() = aged(4 + steps);
+            (0..steps).for_each(|_| app.step_hours(1));
+            assert!(asks(&mut app, "y"), "{steps} steps after the swap");
+            app.step_hours(1);
+            assert!(!asks(&mut app, "y"));
+        }
 
         // Nothing can be renamed over a folder, and the new file goes.
         fs::create_dir(folder.join("taken"))?;
         assert!(replace_file(&folder.join("taken"), b"new").is_err());
         assert_eq!(fs::read_dir(&folder)?.count(), 2);
+        // A file of someone else in the place of the new one stays, and so does the save.
+        let theirs = folder.join(format!("save.json.{}.new", std::process::id()));
+        fs::write(&theirs, "theirs")?;
+        let saved = fs::read(&path)?;
+        press(&mut app, KeyCode::Char('s'));
+        let status = &app.status_message.as_ref().unwrap().text;
+        assert!(
+            status.starts_with("Save failed") && status.contains(".new"),
+            "{status}"
+        );
+        assert_eq!(fs::read(&theirs)?, b"theirs");
+        assert_eq!(fs::read(&path)?, saved);
+        fs::remove_file(&theirs)?;
         #[cfg(unix)]
         {
             app.save_file_path = folder.join("link.json");

@@ -362,6 +362,47 @@ const journeys = {
     assert.equal((await page.snapshot()).variety, 'dream');
   },
 
+  // A tap picks the shrimp under the finger, and the browser's click after it presses no control that the tap made appear.
+  async touch(open) {
+    const page = await open({ size: '360x740' });
+    await page.drawn();
+    await page.tap('Start');
+    await page.tap('Pause');
+    await page.run('T.tank.shrimpAt = () => T.tank.herd.all[0];');
+    await page.press(180, 300);
+    await page.until("named('Whole tank')", 'the button that lets go');
+    const under = await page.run("const r = $('#whole').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2];");
+    await page.tap('Whole tank');
+    const settled = () => page.run("await new Promise((ready) => setTimeout(ready, 500)); return !!T.tank.followed && named('Whole tank') === $('#whole');");
+    const mouse = (type) => page.send('Input.dispatchMouseEvent', { type, x: under[0], y: under[1], button: 'left', clickCount: 1 });
+    const click = async () => (await mouse('mousePressed'), await mouse('mouseReleased'));
+    const letGo = (how) => page.until("!T.tank.followed && $('#near').hidden", `the whole tank by ${how}`);
+    await page.press(...under);
+    assert(await settled(), 'the tap that picked a shrimp let it go');
+    await page.press(...under);
+    await letGo('touch');
+    // At once after the first, as a quick second tap.
+    await page.press(...under);
+    await page.press(...under);
+    await letGo('a quick second tap');
+    await click();
+    assert(await settled(), 'the mouse let go of the shrimp that it picked');
+    await click();
+    await letGo('mouse');
+    await page.press(...under);
+    await page.run("$('#whole').focus()");
+    await page.key('Enter');
+    await letGo('keyboard');
+    // A panel that such a tap closes uncovers what lies below it, and a tap still takes the cursor out of a field.
+    await page.run('T.tank.shrimpAt = () => null');
+    await page.tap('Details');
+    await page.tap('Care');
+    await page.run("$('#care-value').focus(); window.pressed = 0; addEventListener('click', () => window.pressed++, true);");
+    await page.press(180, 200);
+    await page.until("$('#sheet').hidden", 'the panel to close');
+    assert.deepEqual(await page.run("await new Promise((ready) => setTimeout(ready, 500)); return [window.pressed, document.activeElement.id];"), [0, 'tank']);
+  },
+
   // Shrimp with other needs: a mismatch and its fix, both new tanks, a save, and two species side by side.
   async species(open) {
     const page = await open({ size: '412x915' });
@@ -531,8 +572,48 @@ const journeys = {
     assert.equal(await page.get('T.view.queued.length'), kinds.length);
     await page.fits('care');
     await page.shot('desktop-care');
+    // The form begins with what this tank has, waiting care included. What the person typed stays through an update.
+    const value = () => page.get("$('#care-value').value");
+    const type = (text) => page.run(`$('#care-value').value = '${text}'; $('#care-value').dispatchEvent(new Event('input'));`);
     await page.pick('Action', 'Feed');
-    await page.run("$('#care-value').value = 'much'");
+    assert.equal(`Feed ${await value()} g`, await page.get('T.view.quick[0].label'));
+    await page.pick('Action', 'Heater');
+    const heat = (to) => page.run(`T.act({ do: 'care', side: 0, form: { kind: ${kinds.indexOf('Heater setpoint')}, value: '${to}' } });`);
+    await heat(26.5);
+    assert.equal(await value(), '26.5', 'the heater that waits');
+    await type('21');
+    await heat(23);
+    assert.equal(await value(), '21', 'a typed value is overwritten');
+    await page.run("T.act({ do: 'new_tank' }); T.act({ do: 'back' });");
+    await page.tap('Details');
+    await page.tap('Care');
+    assert.equal(await value(), '21', 'a look at the setup page takes the typed value');
+    await page.pick('Action', 'Heater');
+    assert.equal(await value(), '23');
+    await page.pick('Action', 'Aeration');
+    for (const _ of [1, 2]) {
+      await page.run("T.act({ do: 'quick', side: 0, index: 4, part: 0 })");
+      assert.equal(await page.get("named('Air pump on').checked"), await page.get('T.view.air'), 'the switch of the pump');
+    }
+    // A strength typed while the pump is off switches it on, unless the person has set the switch. Once queued it follows the tank.
+    const air = async () => [await page.get("named('Air pump on').checked"), await page.get('T.view.air')];
+    const tapAir = () => page.run("T.act({ do: 'quick', side: 0, index: 4, part: 0 })");
+    if (await page.get('T.view.air')) await tapAir();
+    await type('0.6');
+    await page.tap('Queue for next hour');
+    assert.deepEqual(await air(), [true, true], 'the typed strength was queued as off');
+    await tapAir();
+    assert.deepEqual(await air(), [false, false], 'the queued strength holds the switch');
+    await page.run("named('Air pump on').click(); named('Air pump on').click();");
+    await type('0.3');
+    await page.tap('Queue for next hour');
+    assert.deepEqual(await air(), [false, false], 'the switch that the person set');
+    await tapAir();
+    await type('0');
+    await page.tap('Queue for next hour');
+    assert.deepEqual(await air(), [false, false], 'a strength of 0 leaves the switch on');
+    await page.pick('Action', 'Feed');
+    await type('much');
     await page.tap('Queue for next hour');
     assert.equal(await page.get("$('#message').dataset.ok"), 'false', 'a bad amount is refused');
     assert.equal(await page.get("$('#alarm').textContent"), await page.get('T.view.message.text'));
@@ -1080,7 +1161,7 @@ const journeys = {
       seen.kept = climber.pos.distanceTo(here) < 0.1 * climber.size && climber.afloat;
       window.walked = { seen, shrimp, food, over };`);
     const seen = await page.run(`
-      const { rng } = await import('./tank/kit.js'), { FILM, GLASS, WOOD } = await import('./tank/ground.js');
+      const { rng, V3 } = await import('./tank/kit.js'), { BED, FILM, GLASS, STONE, WOOD } = await import('./tank/ground.js');
       const { herd } = T.tank, { seen, shrimp, food, over } = window.walked;
       // Food decides: the same shrimp on clean and on green panes, and below still, old water.
       seen.under = {}; // the share under the water's surface
@@ -1110,6 +1191,49 @@ const journeys = {
             if (mode !== 'swim' && mode !== 'dart') for (const [name, kind] of [['glass', GLASS], ['wood', WOOD]]) seen[name] += (what === kind) / 9600 / herd.all.length;
         }
       }
+      // Food on the bed below the stone or the wood that one grazes on: it goes the way that is there, or swims.
+      const { ground, box, herd: { moves } } = T.tank, none = { adults: 0, females: 0, sub_adults: 0, juveniles: 0, berried: 0 };
+      [seen.sets, seen.comes, seen.hop] = [0, 0, 0];
+      for (let i = 0; i < 40; i++) {
+        const r = (herd.r = rng(i)), young = i % 4 === 3;
+        herd.clear();
+        herd.sync({ ...T.view.scene, shrimp: { ...none, ...(young ? { juveniles: 1 } : { adults: 1, females: 1 }) }, lengths: young ? [[], [], [0.4]] : [[1], [], []], dead: [], food }, true);
+        const [s] = herd.all, at = new V3();
+        for (let far = 0, spot; !(far > 1.5 && far < 5);) {
+          if ((spot = moves.spot(s))?.what !== [STONE, WOOD][i % 2]) continue;
+          at.set(spot.foot.x + r.r(-4, 4) * s.size, 0, spot.foot.z + r.r(-4, 4) * s.size);
+          at.y = ground.floor(at.x, at.z) + 0.018;
+          const open = Math.abs(at.x) < 0.45 * box.w && Math.abs(at.z) < 0.4 * box.d && moves.stand(at, new V3(1, 0, 0), s.size)?.what === BED;
+          far = open ? at.distanceTo(spot.foot) / s.size : 0;
+          if (far > 1.5 && far < 5) moves.place(s, spot);
+        }
+        Object.assign(s, { t: 0, rest: 0, sated: false });
+        const near = () => s.mode !== 'swim' && s.foot.distanceTo(at) < 1.5 * s.size;
+        seen.sets++;
+        for (let k = 0; k < 3600 && !near(); k++) {
+          const was = s.pos.clone();
+          herd.move(1 / 60, [at]);
+          seen.hop = Math.max(seen.hop, was.distanceTo(s.pos) / s.size);
+        }
+        seen.comes += near();
+      }
+      // The food goes while it is on its way there.
+      const [s] = herd.all;
+      seen.astray = 0;
+      for (let i = 0; i < 40; i++) {
+        herd.r = rng(i);
+        moves.place(s, moves.spot(s, { on: 'floor' }) ?? s.over);
+        const at = s.foot.clone().add(new V3((i % 2 ? 3 : -3) * s.size, 0, 0));
+        s.t = 0;
+        for (let k = 0; k < 300 && !s.way; k++) herd.move(1 / 60, [at]);
+        if (!s.way) continue;
+        // Every other one is startled just then, and does not feed where it comes down.
+        const flips = i % 4 > 1 && moves.dart(s);
+        herd.move(1 / 60, []);
+        for (let k = 0; flips && k < 3600 && s.mode !== 'graze'; k++) herd.move(1 / 60, []);
+        seen.flips = (seen.flips ?? 0) + !!flips;
+        seen.astray += (flips ? s.meal || s.mode !== 'graze' : s.way) ? 100 : 1;
+      }
       return seen;`);
     const said = JSON.stringify(seen);
     assert(seen.clean < 0.001 && seen.green > 0.15 && seen.filmed > 0.06, `not where their food is: ${said}`);
@@ -1124,6 +1248,8 @@ const journeys = {
     assert(seen.up && seen.down && seen.landed && !seen.squeezed && seen.sway < 0.1, `not on leaves, or not with them: ${said}`);
     assert(seen.deep < 0.02 && seen.off < 0.12, `in or off something solid: ${said}`);
     assert(seen.bark > 0.8, `wood turned inside out: ${said}`);
+    assert(seen.comes >= 0.7 * seen.sets && seen.hop < 0.08, `no way down to food close by: ${said}`);
+    assert(seen.astray > 5 && seen.astray <= 40 && seen.flips > 2, `goes on to food that is gone: ${said}`);
   },
 
   // A keeper rubs the front pane with the mouse or a finger. The glass clears along the stroke in the next picture and
@@ -1432,9 +1558,16 @@ const journeys = {
     await page.pick('Action', 'Feed');
     await page.type('Every … days (1–365)', '1');
     await page.tap('Add rule');
+    const value = () => page.get("$('#care-value').value");
+    const usual = await value();
     await page.tap('Edit rule 1');
+    await page.run("$('#care-value').value = '0.5'");
     await page.type('At hour (0–23)', '9');
     await page.tap('Update rule 1');
+    assert.equal(await value(), usual, 'the amount of the rule stays in the form');
+    await page.tap('Edit rule 1');
+    assert.equal(await value(), '0.5');
+    await page.tap('Cancel edit');
     assert.match(await page.get("$('.rules li span').textContent"), /09:00/);
     await page.type('Every … days (1–365)', '0');
     await page.tap('Add rule');

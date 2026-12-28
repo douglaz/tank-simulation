@@ -1,6 +1,7 @@
 use tank_core::{GlassPane, GlassPart, PlayerAction, SimSeed};
 use tank_scenarios::startup_defaults_for_scenario;
 use tank_web::{
+    action::ActionKind,
     compare::Comparison,
     model::Tank,
     quick::{Flow, QuickAction, QuickResult},
@@ -106,6 +107,72 @@ fn the_usual_feed_suits_the_species() {
         tank.step_hour().unwrap();
         let logged = format!("Feed added: {grams} g");
         assert!(tank.events().iter().any(|event| event.summary == logged));
+    }
+}
+
+/// The care form begins with what the Feed button gives and with every setting as the tank has it, waiting care
+/// included, and queues it again unchanged.
+#[test]
+fn the_care_form_begins_with_what_this_tank_has() {
+    use ActionKind::*;
+    let settings = [
+        Feed,
+        Heater,
+        Ambient,
+        Photoperiod,
+        LightIntensity,
+        FilterFlow,
+        Aeration,
+    ];
+    let opening = |tank: &Tank| settings.map(|kind| kind.opening(&tank.planned_equipment()));
+    let pane = (GlassPane::Front, GlassPart::Whole);
+    for (id, expected) in [
+        (
+            "sulawesi_tank",
+            ["0.004", "28", "28", "6", "0.7", "10", "0.35"],
+        ),
+        (
+            "medium_planted",
+            ["0.02", "25", "24", "10", "0.7", "10", "0.4"],
+        ),
+    ] {
+        let mut tank = tank(id);
+        assert_eq!(opening(&tank), expected, "{id}");
+        let before = tank.planned_equipment();
+        for (kind, text) in settings.into_iter().zip(expected) {
+            let care = kind.build(text, "", before.air_on(), pane).unwrap();
+            tank.queue(care).unwrap();
+        }
+        assert_eq!(
+            tank.planned_equipment(),
+            before,
+            "{id} changed by its own settings"
+        );
+        let set = ["0.5", "26.5432109876", "19", "0", "0.333", "3.3333", "0.25"];
+        for (kind, text) in settings.into_iter().zip(set) {
+            tank.queue(kind.build(text, "", true, pane).unwrap())
+                .unwrap();
+        }
+        let shown = [
+            expected[0],
+            "26.5432109876",
+            "19",
+            "0",
+            "0.333",
+            "3.3333",
+            "0.25",
+        ];
+        assert_eq!(opening(&tank), shown, "{id} with care that waits");
+        tank.step_hour().unwrap();
+        let mut file: serde_json::Value = serde_json::from_str(&tank.save().unwrap()).unwrap();
+        let loaded = Tank::load(&file.to_string()).unwrap();
+        assert_eq!(opening(&loaded), shown, "{id} after the hour and a reload");
+        // More than any care can set.
+        file["state"]["hardware"]["filter"]["flow_lph"] = 100_000.0.into();
+        assert_eq!(
+            FilterFlow.opening(Tank::load(&file.to_string()).unwrap().equipment()),
+            "10"
+        );
     }
 }
 

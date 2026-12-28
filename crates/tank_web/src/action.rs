@@ -1,5 +1,7 @@
 use tank_core::{GlassPane, GlassPart, PlayerAction};
 
+use crate::quick::Equipment;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ActionKind {
     Feed,
@@ -58,10 +60,10 @@ impl ActionKind {
         }
     }
 
-    /// Field caption, initial value, and range hint. The engine owns validation.
+    /// Field caption, the usual value of all but the feed, and range hint. The engine owns validation.
     pub fn field(self) -> (&'static str, &'static str, &'static str) {
         match self {
-            Self::Feed => ("Grams", "0.20", "0–100 g"),
+            Self::Feed => ("Grams", "", "0–100 g"),
             Self::WaterChange => ("Percent", "25.0", "0–100%"),
             Self::TrimAndRemove => ("Fraction", "0.25", "0–1, exported"),
             Self::TrimAndLeave => ("Fraction", "0.25", "0–1, to detritus"),
@@ -76,6 +78,23 @@ impl ActionKind {
             Self::Heater => ("Setpoint (°C)", "24.0", "Above 0, up to 40 °C"),
             Self::Ambient => ("Target (°C)", "24.0", "Above 0, up to 40 °C"),
             Self::Aeration => ("Intensity", "0.40", "0–1"),
+        }
+    }
+
+    /// The field text to begin with: what the Feed button gives, a setting as `planned` has it, or the usual amount.
+    pub fn opening(self, planned: &Equipment) -> String {
+        let usual = self.field().1;
+        let Some(now) = planned.setting(self) else {
+            return usual.into();
+        };
+        // As it is, but for last digits that are left from the reckoning.
+        let short = (now * 1e9).round() / 1e9;
+        let near = (short - now).abs() < 1e-12 * now.abs().max(1.0);
+        let text = if near { short } else { now }.to_string();
+        // A file may hold a setting that no care can give.
+        match self.build(&text, "", true, (GlassPane::Front, GlassPart::Whole)) {
+            Ok(_) => text,
+            Err(_) => usual.into(),
         }
     }
 

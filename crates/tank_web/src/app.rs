@@ -895,11 +895,10 @@ impl App {
                 "hours": hours, "label": label, "name": name,
             })),
             "care": ActionKind::ALL.map(|kind| {
-                let (field, initial, range) = kind.field();
+                let (field, _, range) = kind.field();
                 json!({
                     "label": kind.label(),
                     "field": field,
-                    "initial": initial,
                     "range": range,
                     "source": kind == ActionKind::WaterChange,
                     "switch": kind == ActionKind::Aeration,
@@ -1034,6 +1033,9 @@ impl App {
                 },
                 "waits": !stopped && tank.waits(quick),
             })),
+            // What the care form begins with.
+            "opening": ActionKind::ALL.map(|kind| kind.opening(&shown)),
+            "air": shown.air_on(),
             "lit": shown.lit_hours(),
             "turnovers": shown.turnovers_per_hour(),
             "switch": switches,
