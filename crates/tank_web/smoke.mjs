@@ -1080,7 +1080,7 @@ const journeys = {
       seen.kept = climber.pos.distanceTo(here) < 0.1 * climber.size && climber.afloat;
       window.walked = { seen, shrimp, food, over };`);
     const seen = await page.run(`
-      const { rng } = await import('./tank/kit.js'), { FILM, GLASS, WOOD } = await import('./tank/ground.js');
+      const { rng, V3 } = await import('./tank/kit.js'), { BED, FILM, GLASS, STONE, WOOD } = await import('./tank/ground.js');
       const { herd } = T.tank, { seen, shrimp, food, over } = window.walked;
       // Food decides: the same shrimp on clean and on green panes, and below still, old water.
       seen.under = {}; // the share under the water's surface
@@ -1110,6 +1110,32 @@ const journeys = {
             if (mode !== 'swim' && mode !== 'dart') for (const [name, kind] of [['glass', GLASS], ['wood', WOOD]]) seen[name] += (what === kind) / 9600 / herd.all.length;
         }
       }
+      // Food on the bed below the stone or the wood that one grazes on: it goes the way that is there, or swims.
+      const { ground, box, herd: { moves } } = T.tank, none = { adults: 0, females: 0, sub_adults: 0, juveniles: 0, berried: 0 };
+      [seen.sets, seen.comes, seen.hop] = [0, 0, 0];
+      for (let i = 0; i < 40; i++) {
+        const r = (herd.r = rng(i)), young = i % 4 === 3;
+        herd.clear();
+        herd.sync({ ...T.view.scene, shrimp: { ...none, ...(young ? { juveniles: 1 } : { adults: 1, females: 1 }) }, lengths: young ? [[], [], [0.4]] : [[1], [], []], dead: [], food }, true);
+        const [s] = herd.all, at = new V3();
+        for (let far = 0, spot; !(far > 1.5 && far < 5);) {
+          if ((spot = moves.spot(s))?.what !== [STONE, WOOD][i % 2]) continue;
+          at.set(spot.foot.x + r.r(-4, 4) * s.size, 0, spot.foot.z + r.r(-4, 4) * s.size);
+          at.y = ground.floor(at.x, at.z) + 0.018;
+          const open = Math.abs(at.x) < 0.45 * box.w && Math.abs(at.z) < 0.4 * box.d && moves.stand(at, new V3(1, 0, 0), s.size)?.what === BED;
+          far = open ? at.distanceTo(spot.foot) / s.size : 0;
+          if (far > 1.5 && far < 5) moves.place(s, spot);
+        }
+        Object.assign(s, { t: 0, rest: 0, sated: false });
+        const near = () => s.mode !== 'swim' && s.foot.distanceTo(at) < 1.5 * s.size;
+        seen.sets++;
+        for (let k = 0; k < 3600 && !near(); k++) {
+          const was = s.pos.clone();
+          herd.move(1 / 60, [at]);
+          seen.hop = Math.max(seen.hop, was.distanceTo(s.pos) / s.size);
+        }
+        seen.comes += near();
+      }
       return seen;`);
     const said = JSON.stringify(seen);
     assert(seen.clean < 0.001 && seen.green > 0.15 && seen.filmed > 0.06, `not where their food is: ${said}`);
@@ -1124,6 +1150,7 @@ const journeys = {
     assert(seen.up && seen.down && seen.landed && !seen.squeezed && seen.sway < 0.1, `not on leaves, or not with them: ${said}`);
     assert(seen.deep < 0.02 && seen.off < 0.12, `in or off something solid: ${said}`);
     assert(seen.bark > 0.8, `wood turned inside out: ${said}`);
+    assert(seen.comes >= 0.7 * seen.sets && seen.hop < 0.08, `no way down to food close by: ${said}`);
   },
 
   // A keeper rubs the front pane with the mouse or a finger. The glass clears along the stroke in the next picture and

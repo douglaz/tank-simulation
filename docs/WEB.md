@@ -227,7 +227,8 @@ Swimming is the exception. The swimmerets beat, the legs fold, and the water slo
 turn and stop; the animal comes down feet first on any surface. A tail flip backwards is rarer still:
 it needs a cause, such as a bump or fresh water poured in. Males swim more than females and berried
 females least, the young stay low, and stressed shrimp do less and do it slower. Food draws them on
-foot when it is near, and by a slow swim when it is not. The drawing decides all of this; the engine
+foot when it is near and a way leads there, along the wood or down the stone and over the bed, and by a
+slow swim when it is not. The drawing decides all of this; the engine
 does not know where a shrimp is.
 
 | What | Drawn as | Taken from |

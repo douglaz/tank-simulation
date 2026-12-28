@@ -31,6 +31,13 @@ const SWIMS = { female: 0.06, berried: 0.025, male: 0.1, subAdult: 0.05, juvenil
 const TOUCH = 0.25;
 // Most body lengths that a leaf sways in one frame. One that is further off has jumped.
 const SWAY = 0.3;
+// Food within so many body lengths draws shrimp on foot, by a way no longer than this. Going aside counts double.
+const [CLOSE, HIKE] = [5, 12];
+// Such a way goes from place to place by so many body lengths, each time in a few steps. It looks at most at so many
+// places, and all shrimp together at no more than GLANCE in one step of time, so that no frame waits for them.
+const [STRETCH, STEPS, LOOKS, GLANCE] = [0.4, 3, 400, 8];
+// Most that the ground may lift the body along it, in body lengths: a little room to spare for those that walk it.
+const SPARE = 0.05;
 // Seconds before a shrimp may be startled again, anywhere in the tank.
 const CALM = [80, 200];
 
@@ -54,6 +61,8 @@ const along = (dir, n) => {
   const flat = dir.clone().addScaledVector(n, -dir.dot(n));
   return flat.length() < 0.05 ? null : flat.normalize();
 };
+// The turn from `a` to `b` about `n`.
+const bend = (a, b, n) => atan2(side.crossVectors(a, b).dot(n), a.dot(b));
 export const toward = (from, to, most) => from + clamp(to - from, -most, most);
 
 export class Moves {
@@ -149,7 +158,7 @@ export class Moves {
       let n = up;
       let dir = heading(r() * TAU);
       if (kind <= 0) {
-        const spread = near ? r.r(0.05, 0.5) : 0;
+        const spread = near ? r.r(0.05, min(0.5, 1.5 * me.size)) : 0;
         const turn = r() * TAU;
         const x = near ? near.x + cos(turn) * spread : r.r(-0.48, 0.48) * w;
         const z = near ? near.z + sin(turn) * spread : mix(-0.2, 0.48, r() ** 0.7) * d;
@@ -210,6 +219,78 @@ export class Moves {
 
   // --- on their feet ----------------------------------------------------------
 
+  // Where feet at `at` come to with the step `go`, while the body heads along `dir`. Null where they find no hold: they
+  // would leap on to something else, or slide back.
+  pace(at, go, dir, size) {
+    const next = this.stand(at.foot.clone().add(go), dir, size);
+    const gone = next && side.copy(next.foot).sub(at.foot);
+    const leap = next && (gone.length() > 2 * go.length() + 0.004 * size || gone.dot(go) < 0.2 * go.lengthSq());
+    return next && !leap && next.n.dot(at.n) > 0.1 ? next : null;
+  }
+
+  // Look for the way on foot from where `s` stands to `food`, one place at a time: along wood, down a stone or a pane,
+  // over the bed. In the end it gives the steps to take, or null when there is no such way. It goes round the others that
+  // are close by; those further on may have moved by then.
+  *way(s, food) {
+    const { size } = s;
+    const seen = new Set();
+    const cell = (p) => p.clone().divideScalar(0.7 * STRETCH * size).floor().toArray().join();
+    const open = [];
+    const add = (at, gone) => {
+      const left = at.foot.distanceTo(food) / size;
+      if (gone + left < HIKE) open.push({ at, gone, left, cost: gone + 1.5 * left });
+    };
+    const start = s.pos.clone();
+    const fits = (at, gone) => at && at.lift < SPARE * size && (gone > 2 || this.herd.free(at.p, s, GAP, start));
+    add({ foot: s.foot.clone(), dir: s.dir.clone(), n: s.n.clone() }, 0);
+    while (open.length && seen.size < LOOKS) {
+      const next = open.reduce((best, { cost }, i) => (cost < open[best].cost ? i : best), 0);
+      const [{ at, gone, left }] = open.splice(next, 1);
+      if (seen.has(cell(at.foot))) continue;
+      seen.add(cell(at.foot));
+      if (left < 0.5) {
+        const steps = [];
+        for (let on = at; on.from; on = on.from) steps.unshift(on);
+        return steps;
+      }
+      // From `at` towards `turn` of its heading. Without a turn of the body it goes aside.
+      const go = (turn, off) => {
+        const parts = ceil(abs(turn) / 0.4);
+        for (let i = 1; i <= parts; i++) if (!fits(this.stand(at.foot, at.dir.clone().applyAxisAngle(at.n, (i / parts) * turn), size), gone)) return null;
+        let on = { ...at, dir: at.dir.clone().applyAxisAngle(at.n, turn) };
+        for (let i = 0; i < STEPS; i++) {
+          const step = on.dir.clone().applyAxisAngle(on.n, off).multiplyScalar((STRETCH / STEPS) * size);
+          const to = this.pace(on, step, on.dir, size);
+          if (!fits(to, gone)) return null;
+          on = { ...to, from: i ? on : at };
+        }
+        return on;
+      };
+      const ahead = along(food.clone().sub(at.foot), at.n) ?? at.dir;
+      for (const turn of [0, 0.7, -0.7, 1.5, -1.5, 2.3, -2.3, PI]) {
+        const to = ahead.clone().applyAxisAngle(at.n, turn);
+        if (seen.has(cell(at.foot.clone().addScaledVector(to, STRETCH * size)))) continue;
+        const round = bend(at.dir, to, at.n);
+        const first = go(round, 0);
+        const on = first ?? (abs(round) < 2 ? go(0, round) : null);
+        if (on) add(on, gone + STRETCH * (first ? 1 : 1 + abs(sin(round))));
+      }
+      yield;
+    }
+    return null;
+  }
+
+  // That way, or undefined while `s` is still looking for it.
+  seek(s, food) {
+    if (!(s.search?.from.distanceTo(s.foot) < 0.05 * s.size)) s.search = { from: s.foot.clone(), looks: this.way(s, food) };
+    while (this.glances-- > 0) {
+      const { done, value } = s.search.looks.next();
+      if (!done) continue;
+      s.search = null;
+      return value;
+    }
+  }
+
   // Walk ahead in thought from where `s` stands, until its body or the others leave no room.
   scout(s, dir, length) {
     let at = this.stand(s.foot, dir, s.size);
@@ -229,6 +310,8 @@ export class Moves {
   // Choose the next stretch: mostly onwards, to where there is more to graze, to given food or to cover.
   leg(s, food) {
     const { r, herd } = this;
+    const go = (to, face) => (s.act = { to, face, pace: r.r(0.16, 0.5) * (r() < 0.12 ? 1.6 : 1), t: 14 });
+    if (s.way) return !!s.way.length && !!go(s.way[0].foot, s.way[0].dir);
     const length = r.r(0.7, 2.6) * s.size;
     let best = null;
     s.hope = 0;
@@ -246,7 +329,7 @@ export class Moves {
       if (!food && herd.pasture.best) score += (KEEN * appeal) / herd.pasture.best;
       if (!best || score > best.score) best = { ...way, score };
     }
-    if (best) s.act = { to: best.foot, pace: r.r(0.16, 0.5) * (r() < 0.12 ? 1.6 : 1), t: 14 };
+    if (best) go(best.foot);
     return !!best;
   }
 
@@ -276,15 +359,15 @@ export class Moves {
       const aside = side.crossVectors(s.dir, s.n).clone();
       const dir = s.dir.clone().applyAxisAngle(s.n, s.spin * dt);
       const go = s.dir.clone().multiplyScalar(s.vf).addScaledVector(aside, s.vs).multiplyScalar(s.size * dt);
-      const next = this.stand(s.foot.clone().add(go), dir, s.size);
-      // Feet that would leap on to something else, or slide back, find no hold.
-      const gone = next && side.copy(next.foot).sub(s.foot);
-      const leap = next && (gone.length() > 2 * go.length() + 0.004 * s.size || gone.dot(go) < 0.2 * go.lengthSq());
-      const room = next && !leap && next.n.dot(s.n) > 0.1 && !(s.mode === 'graze' && this.poorer(s, next, s.over ?? s)) && this.room(s, next.p);
+      const next = this.pace(s, go, dir, s.size);
+      const room = next && !(s.mode === 'graze' && this.poorer(s, next, s.over ?? s)) && this.room(s, next.p);
       if (!room) {
         for (const v of ['vf', 'vs', 'spin']) s[v] *= 0.7;
         s.act = null;
         s.stuck++;
+        // Held up on its way: at the food it feeds, and elsewhere it soon looks for another way.
+        if (s.way && s.foot.distanceTo(s.fed) < 1.5 * s.size) this.graze(s);
+        else if (s.way) Object.assign(s, { mode: 'graze', way: null, fed: null, sated: false, meal: false, t: this.r.r(0.2, 1), rest: 2 });
       } else {
         s.foot.copy(next.foot);
         s.what = next.what;
@@ -350,9 +433,14 @@ export class Moves {
     if (act?.to) {
       const to = act.to.clone().sub(s.foot);
       const far = to.length() / s.size;
-      const flat = along(to, s.n);
+      // The steps of a way are too short for `along`.
+      const flat = along(s.way ? to.normalize() : to, s.n);
+      const there = far < (s.way ? 0.05 : 0.12) || !flat;
       act.t -= dt;
-      if (far < 0.12 || !flat || act.t < 0) {
+      if (there) s.way?.shift();
+      const next = there && s.way?.[0];
+      if (next && r() < 0.94) Object.assign(act, { to: next.foot, face: next.dir, t: 14 });
+      else if (there || act.t < 0) {
         s.act = null;
         if (act.up && far < 0.3) {
           s.vel.copy(s.dir).multiplyScalar(s.vf * s.size);
@@ -360,9 +448,15 @@ export class Moves {
         }
         s.rest = r() < 0.55 ? r.r(0, 0.4) : r.r(0.8, 3);
       } else {
-        const turn = atan2(side.crossVectors(s.dir, flat).dot(s.n), s.dir.dot(flat));
+        const face = act.face && along(act.face, s.n);
+        const turn = bend(s.dir, face ?? flat, s.n);
         const pace = act.pace * (1 + 0.3 * sin(s.step * TAU * 0.5 + s.ph) + 0.2 * sin(s.t * 1.7 + s.ph));
         ask = { vf: pace * max(0, cos(turn)) ** 2 * min(1, 0.25 + far * 2) * this.berth(s), vs: 0, spin: clamp(turn * 2.2, -1.5, 1.5) };
+        if (face) {
+          // On a way it turns first and then goes, aside half as fast.
+          const [off, go] = [bend(face, flat, s.n), abs(turn) < 0.3 ? pace * this.berth(s) : 0];
+          Object.assign(ask, { vf: go * cos(off), vs: -0.5 * go * sin(off) });
+        }
       }
     } else if (act) {
       ask = act;
@@ -392,15 +486,20 @@ export class Moves {
     s.bare = !s.meal && !s.found;
     s.t = s.fed ? r.r(8, 25) : s.bare ? r.r(0.5, 3) : r.r(9, 48) * mix(0.9, 2.6, clamp(s.found / pasture.best));
     s.rest = s.bare ? 9 : r.r(0.5, 4);
-    s.fed = null;
+    s.fed = s.way = null;
   }
 
   // Its patch is grazed: walk on, or swim.
   decide(s, food) {
     const { r, herd } = this;
     const nearest = food.length && !s.sated ? food.reduce((a, b) => (s.foot.distanceTo(b) < s.foot.distanceTo(a) ? b : a)) : null;
-    s.sated = !!nearest;
     const far = nearest ? s.foot.distanceTo(nearest) / s.size : 0;
+    const close = nearest && far <= CLOSE && !s.leaf;
+    const way = close && !(s.penned > 2) ? this.seek(s, nearest) : null;
+    if (way === undefined) return;
+    // Food close by that no walk leads to, or none that it could take, time and again.
+    const lost = close && !way;
+    s.sated = !!nearest;
     // How often it set out and came no further than half its length.
     s.penned = s.camp?.distanceTo(s.foot) < 0.5 * s.size ? s.penned + 1 : 0;
     if (!s.penned) s.camp = s.foot.clone();
@@ -413,9 +512,9 @@ export class Moves {
       // Who found no way on foot, time and again, swims out.
       const penned = s.penned > 7;
       // To given food on foot when it is near, and by a swim from afar or from a leaf.
-      const away = far > 5 || (nearest && s.leaf);
-      if ((away && r() < 0.6) || r() < urge || penned) {
-        const goal = this.haven(s, away ? nearest : null);
+      const away = nearest && !close;
+      if (lost || (away && r() < 0.6) || (!way && r() < urge) || penned) {
+        const goal = this.haven(s, away || lost ? nearest : null);
         if (goal) return this.launch(s, goal);
         if (penned) return this.hover(s, { p: s.pos.clone().addScaledVector(s.n, 0.3 * s.size), n: up.clone(), dir: s.dir.clone(), curl: 0 });
       }
@@ -424,8 +523,11 @@ export class Moves {
     s.stuck = 0;
     if (s.leaf) return this.herd.blades.wander(s, r);
     // Now and then to an empty shell close by, to pick at it.
-    s.fed = nearest ?? herd.shells.near(s);
-    s.legs = s.fed ? ceil(s.foot.distanceTo(s.fed) / s.size) + 2 : floor(r.r(1, 6));
+    s.way = way;
+    // Who cannot swim there now goes on as if there were none, and tries again.
+    if (lost) s.sated = false;
+    s.fed = (lost ? null : nearest) ?? herd.shells.near(s);
+    s.legs = way ? way.length : s.fed ? ceil(s.foot.distanceTo(s.fed) / s.size) + 2 : floor(r.r(1, 6));
     s.rest = 0;
     // A leaf close by, when it has more to graze.
     const leaf = !s.fed && herd.blades.near(s);
@@ -679,6 +781,7 @@ export class Moves {
       for (const s of near.slice(0, 2)) this.dart(s);
     }
     this.pouring = !!pour;
+    this.glances = GLANCE;
     const slow = herd.sluggish ? 0.4 : 1;
     for (const s of herd.all) {
       if (s.mode === 'swim' || s.mode === 'dart') s.leaf = null;
