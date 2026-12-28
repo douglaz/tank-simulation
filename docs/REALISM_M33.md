@@ -1,6 +1,6 @@
 # Plants live on what the animals leave
 
-A settled tank should need no fertilizer, for the food of the animals brings plenty. In the model stems on gravel starved all the same: 0.91 g with ten Cardinals and the pinch of the page became 0.17 in a year.
+Most plants of a settled tank with animals should need no fertilizer, for the food brings plenty. In the model stems on gravel starved all the same: 0.91 g with ten Cardinals and the pinch of the page became 0.17 in a year.
 
 **Stems on gravel now live on what the shrimp leave,** 0.91 g becomes 2.37 g in a year and 4.24 in two. The cause was one rule: every gram of plant had to hold as much nitrogen and phosphorus as a well fed one.
 Real plants grow thinner tissue when food for them is scarce, and now these do too.
@@ -137,7 +137,7 @@ The five starting tanks as they come, 16 seeds, day 365 unless it says otherwise
 |---|---|---|
 | Plants, up | Tissue thins or fills, and growth follows it | Nearer in form. In 180 days they grow 0.1 to 0.4% a day, still below the 0.6 to 4.9% measured over weeks |
 | Algae on the pane, down | Plants shade them and take their nitrogen | No source for the amount. Fewer algae in planted tanks is what keepers report |
-| pH, up, most in the Nano Cycle | More plants take more carbon by day | It ends at 8.75 as before, but stands [near it for longer](#hours-above-ph-85). Further |
+| pH, up, most in the Nano Cycle | More plants take more carbon by day | Plants still stop taking bicarbonate at 8.75, but the water stands [near it for longer](#hours-above-ph-85). Further |
 | Cardinals in sight, down | [Gravel in place of soil](#the-bed-of-the-sulawesi-tank) | Nearer: keepers report 0.7 to 1.1 a liter, mostly grown ones |
 | Shrimp alive | Within the scatter between seeds, 10 to 63 | |
 
