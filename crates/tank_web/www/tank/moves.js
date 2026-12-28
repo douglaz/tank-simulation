@@ -34,7 +34,7 @@ const SWAY = 0.3;
 // Food within so many body lengths draws shrimp on foot, by a way no longer than this. Going aside counts double.
 const [CLOSE, HIKE] = [5, 12];
 // Such a way goes from place to place by so many body lengths, each time in a few steps. It looks at most at so many
-// places, and all shrimp together at no more than GLANCE in one step of time, so that no frame waits for them.
+// places, and all shrimp together at no more than GLANCE in a sixtieth of a second, so that no frame waits for them.
 const [STRETCH, STEPS, LOOKS, GLANCE] = [0.4, 3, 400, 8];
 // Most that the ground may lift the body along it, in body lengths: a little room to spare for those that walk it.
 const SPARE = 0.05;
@@ -123,7 +123,7 @@ export class Moves {
     s.pos.copy(spot.p);
     Object.assign(s, { what: spot.what, lift: spot.lift, flex: spot.curl, swim: spot.afloat ? 1 : 0, goal: null, act: null });
     Object.assign(s, { walk: 0, vf: 0, vs: 0, spin: 0, whirl: 0, step: this.r(), stuck: 0, legs: 0, loose: 0, mode: 'graze' });
-    Object.assign(s, { rest: s.ph % 4, afloat: false, poured: false, hope: 0, meal: false });
+    Object.assign(s, { rest: s.ph % 4, afloat: false, poured: false, hope: 0, meal: false, way: null, fed: null, search: null });
     s.found = spot.afloat ? 0 : this.appeal(s, spot);
     s.eats = Number(s.found > 0);
     s.bare = !s.found;
@@ -282,7 +282,8 @@ export class Moves {
 
   // That way, or undefined while `s` is still looking for it.
   seek(s, food) {
-    if (!(s.search?.from.distanceTo(s.foot) < 0.05 * s.size)) s.search = { from: s.foot.clone(), looks: this.way(s, food) };
+    const { search } = s;
+    if (search?.food !== food || search.from.distanceTo(s.foot) > 0.05 * s.size) s.search = { food, from: s.foot.clone(), looks: this.way(s, food) };
     while (this.glances-- > 0) {
       const { done, value } = s.search.looks.next();
       if (!done) continue;
@@ -365,9 +366,9 @@ export class Moves {
         for (const v of ['vf', 'vs', 'spin']) s[v] *= 0.7;
         s.act = null;
         s.stuck++;
-        // Held up on its way: at the food it feeds, and elsewhere it soon looks for another way.
+        // Held up at the food it feeds.
         if (s.way && s.foot.distanceTo(s.fed) < 1.5 * s.size) this.graze(s);
-        else if (s.way) Object.assign(s, { mode: 'graze', way: null, fed: null, sated: false, meal: false, t: this.r.r(0.2, 1), rest: 2 });
+        else if (s.way) this.stray(s);
       } else {
         s.foot.copy(next.foot);
         s.what = next.what;
@@ -399,6 +400,11 @@ export class Moves {
     s.pos.add(behind.clampLength(0, most));
   }
 
+  // Its way is blocked, or the food at the end of it is gone: it soon looks for another.
+  stray(s) {
+    Object.assign(s, { mode: 'graze', act: null, way: null, fed: null, sated: false, meal: false, t: this.r.r(0.2, 1), rest: 2 });
+  }
+
   // Whether `s` may take its middle to `p`: never closer to anyone than it already is within reach of them.
   room(s, p) {
     const other = this.herd.inWay(p, s, GAP * 0.9, s.pos);
@@ -426,10 +432,11 @@ export class Moves {
 
   walk(s, dt, food) {
     const { r } = this;
-    const { act } = s;
     s.t -= dt;
     if (s.leaf) return this.herd.blades.step(this, s, dt, food);
+    if (s.way && !food.includes(s.fed)) this.stray(s);
     let ask = STILL;
+    const { act } = s;
     if (act?.to) {
       const to = act.to.clone().sub(s.foot);
       const far = to.length() / s.size;
@@ -781,7 +788,7 @@ export class Moves {
       for (const s of near.slice(0, 2)) this.dart(s);
     }
     this.pouring = !!pour;
-    this.glances = GLANCE;
+    this.glances = ceil(GLANCE * 60 * dt - 1e-6);
     const slow = herd.sluggish ? 0.4 : 1;
     for (const s of herd.all) {
       if (s.mode === 'swim' || s.mode === 'dart') s.leaf = null;

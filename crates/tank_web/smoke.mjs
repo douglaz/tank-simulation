@@ -1196,6 +1196,19 @@ const journeys = {
         }
         seen.comes += near();
       }
+      // The food goes while it is on its way there.
+      const [s] = herd.all;
+      seen.astray = 0;
+      for (let i = 0; i < 40; i++) {
+        herd.r = rng(i);
+        moves.place(s, moves.spot(s, { on: 'floor' }) ?? s.over);
+        const at = s.foot.clone().add(new V3((i % 2 ? 3 : -3) * s.size, 0, 0));
+        s.t = 0;
+        for (let k = 0; k < 300 && !s.way; k++) herd.move(1 / 60, [at]);
+        if (!s.way) continue;
+        herd.move(1 / 60, []);
+        seen.astray += s.way ? 100 : 1;
+      }
       return seen;`);
     const said = JSON.stringify(seen);
     assert(seen.clean < 0.001 && seen.green > 0.15 && seen.filmed > 0.06, `not where their food is: ${said}`);
@@ -1211,6 +1224,7 @@ const journeys = {
     assert(seen.deep < 0.02 && seen.off < 0.12, `in or off something solid: ${said}`);
     assert(seen.bark > 0.8, `wood turned inside out: ${said}`);
     assert(seen.comes >= 0.7 * seen.sets && seen.hop < 0.08, `no way down to food close by: ${said}`);
+    assert(seen.astray > 5 && seen.astray <= 40, `goes on to food that is gone: ${said}`);
   },
 
   // A keeper rubs the front pane with the mouse or a finger. The glass clears along the stroke in the next picture and
