@@ -584,6 +584,10 @@ const journeys = {
     await type('21');
     await heat(23);
     assert.equal(await value(), '21', 'a typed value is overwritten');
+    await page.run("T.act({ do: 'new_tank' }); T.act({ do: 'back' });");
+    await page.tap('Details');
+    await page.tap('Care');
+    assert.equal(await value(), '21', 'a look at the setup page takes the typed value');
     await page.pick('Action', 'Heater');
     assert.equal(await value(), '23');
     await page.pick('Action', 'Aeration');
@@ -1219,8 +1223,12 @@ const journeys = {
         s.t = 0;
         for (let k = 0; k < 300 && !s.way; k++) herd.move(1 / 60, [at]);
         if (!s.way) continue;
+        // Every other one is startled just then, and does not feed where it comes down.
+        const flips = i % 4 > 1 && moves.dart(s);
         herd.move(1 / 60, []);
-        seen.astray += s.way ? 100 : 1;
+        for (let k = 0; flips && k < 1800 && s.mode !== 'graze'; k++) herd.move(1 / 60, []);
+        seen.flips = (seen.flips ?? 0) + !!flips;
+        seen.astray += (flips ? s.meal : s.way) ? 100 : 1;
       }
       return seen;`);
     const said = JSON.stringify(seen);
@@ -1237,7 +1245,7 @@ const journeys = {
     assert(seen.deep < 0.02 && seen.off < 0.12, `in or off something solid: ${said}`);
     assert(seen.bark > 0.8, `wood turned inside out: ${said}`);
     assert(seen.comes >= 0.7 * seen.sets && seen.hop < 0.08, `no way down to food close by: ${said}`);
-    assert(seen.astray > 5 && seen.astray <= 40, `goes on to food that is gone: ${said}`);
+    assert(seen.astray > 5 && seen.astray <= 40 && seen.flips > 2, `goes on to food that is gone: ${said}`);
   },
 
   // A keeper rubs the front pane with the mouse or a finger. The glass clears along the stroke in the next picture and

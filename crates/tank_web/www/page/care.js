@@ -143,6 +143,11 @@ export function carePanel({ catalog, act, tap, side }) {
     if (editing !== null) typed = switched = false;
     editing = null;
   }
+  // What was typed goes with the tank that it was for.
+  function reset(gone) {
+    leave();
+    if (gone) typed = switched = false;
+  }
   function edit(index) {
     const rule = view.panel[index];
     pick(rule.form.kind);
@@ -229,5 +234,5 @@ export function carePanel({ catalog, act, tap, side }) {
     reveal(noRules, !view.panel.length);
   };
   pick(0);
-  return { el, update, reset: () => { typed = switched = false; editing = null; } };
+  return { el, update, reset };
 }

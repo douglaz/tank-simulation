@@ -69,6 +69,7 @@ export class Moves {
   constructor(herd) {
     this.herd = herd;
     this.calm = 30;
+    this.due = 0;
   }
 
   get r() {
@@ -123,7 +124,7 @@ export class Moves {
     s.pos.copy(spot.p);
     Object.assign(s, { what: spot.what, lift: spot.lift, flex: spot.curl, swim: spot.afloat ? 1 : 0, goal: null, act: null });
     Object.assign(s, { walk: 0, vf: 0, vs: 0, spin: 0, whirl: 0, step: this.r(), stuck: 0, legs: 0, loose: 0, mode: 'graze' });
-    Object.assign(s, { rest: s.ph % 4, afloat: false, poured: false, hope: 0, meal: false, way: null, fed: null, search: null });
+    Object.assign(s, { rest: s.ph % 4, afloat: false, poured: false, hope: 0, meal: false, way: null, fed: null, given: false, search: null });
     s.found = spot.afloat ? 0 : this.appeal(s, spot);
     s.eats = Number(s.found > 0);
     s.bare = !s.found;
@@ -136,8 +137,8 @@ export class Moves {
   }
 
   // A place drawn by what is worth grazing there, each patch of the surfaces within `me`'s means, or null when that one is
-  // taken or holds nobody. `near` keeps it by food on the floor, and `on` to the floor.
-  spot(me, { near = null, gap = GAP, on = null } = {}) {
+  // taken or holds nobody. `near` keeps it within `spread` of a point on the floor, and `on` to the floor.
+  spot(me, { near = null, spread = 0.5, gap = GAP, on = null } = {}) {
     const { r, herd } = this;
     const { box, ground } = herd;
     const { w, d, fill, bed } = box;
@@ -158,10 +159,10 @@ export class Moves {
       let n = up;
       let dir = heading(r() * TAU);
       if (kind <= 0) {
-        const spread = near ? r.r(0.05, min(0.5, 1.5 * me.size)) : 0;
+        const off = near ? r.r(0.05, spread) : 0;
         const turn = r() * TAU;
-        const x = near ? near.x + cos(turn) * spread : r.r(-0.48, 0.48) * w;
-        const z = near ? near.z + sin(turn) * spread : mix(-0.2, 0.48, r() ** 0.7) * d;
+        const x = near ? near.x + cos(turn) * off : r.r(-0.48, 0.48) * w;
+        const z = near ? near.z + sin(turn) * off : mix(-0.2, 0.48, r() ** 0.7) * d;
         if (abs(x) > w / 2 - 0.02 || abs(z) > d / 2 - 0.02) continue;
         foot = new V3(x, ground.floor(x, z), z);
       } else {
@@ -402,7 +403,7 @@ export class Moves {
 
   // Its way is blocked, or the food at the end of it is gone: it soon looks for another.
   stray(s) {
-    Object.assign(s, { mode: 'graze', act: null, way: null, fed: null, sated: false, meal: false, t: this.r.r(0.2, 1), rest: 2 });
+    Object.assign(s, { mode: 'graze', act: null, way: null, fed: null, given: false, sated: false, meal: false, t: this.r.r(0.2, 1), rest: 2 });
   }
 
   // Whether `s` may take its middle to `p`: never closer to anyone than it already is within reach of them.
@@ -434,7 +435,7 @@ export class Moves {
     const { r } = this;
     s.t -= dt;
     if (s.leaf) return this.herd.blades.step(this, s, dt, food);
-    if (s.way && !food.includes(s.fed)) this.stray(s);
+    if (s.given && !food.includes(s.fed)) this.stray(s);
     let ask = STILL;
     const { act } = s;
     if (act?.to) {
@@ -494,6 +495,7 @@ export class Moves {
     s.t = s.fed ? r.r(8, 25) : s.bare ? r.r(0.5, 3) : r.r(9, 48) * mix(0.9, 2.6, clamp(s.found / pasture.best));
     s.rest = s.bare ? 9 : r.r(0.5, 4);
     s.fed = s.way = null;
+    s.given = false;
   }
 
   // Its patch is grazed: walk on, or swim.
@@ -533,7 +535,8 @@ export class Moves {
     s.way = way;
     // Who cannot swim there now goes on as if there were none, and tries again.
     if (lost) s.sated = false;
-    s.fed = (lost ? null : nearest) ?? herd.shells.near(s);
+    s.given = !!nearest && !lost;
+    s.fed = s.given ? nearest : herd.shells.near(s);
     s.legs = way ? way.length : s.fed ? ceil(s.foot.distanceTo(s.fed) / s.size) + 2 : floor(r.r(1, 6));
     s.rest = 0;
     // A leaf close by, when it has more to graze.
@@ -549,7 +552,7 @@ export class Moves {
     const { r, herd } = this;
     let best = null;
     for (let i = 0; i < 16; i++) {
-      const spot = this.spot(s, { near, gap, on: near && 'floor' });
+      const spot = this.spot(s, { near, spread: min(0.5, 1.5 * s.size), gap, on: near && 'floor' });
       if (!spot) continue;
       const far = spot.p.distanceTo(s.pos) / s.size;
       if (!near && far < 3) continue;
@@ -735,6 +738,8 @@ export class Moves {
     s.lift = goal.lift;
     s.leaf = goal.leaf ?? null;
     Object.assign(s, { goal: null, path: null, poured: false, whirl: 0, stuck: 0, loose: 1.5, vf: 0, vs: 0, spin: 0 });
+    // Thrown off its walk to given food, it has come down elsewhere.
+    if (s.given) s.fed = null;
     this.graze(s);
   }
 
@@ -788,7 +793,8 @@ export class Moves {
       for (const s of near.slice(0, 2)) this.dart(s);
     }
     this.pouring = !!pour;
-    this.glances = ceil(GLANCE * 60 * dt - 1e-6);
+    this.due = (this.due % 1) + GLANCE * 60 * dt;
+    this.glances = floor(this.due);
     const slow = herd.sluggish ? 0.4 : 1;
     for (const s of herd.all) {
       if (s.mode === 'swim' || s.mode === 'dart') s.leaf = null;
