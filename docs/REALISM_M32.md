@@ -34,14 +34,14 @@ so a hatchling of a Cardinal died two fifths as often as one of a *Neocaridina* 
 - a full-grown shrimp dies at the chance of its profile, and more often with age, because keepers know how long it lives;
 - between them the chance follows a straight line in the logarithms of mass and chance.
 
-For *Neocaridina* this is the line that was there. No number was added. A small one never dies less often than a grown one of its species, which only a profile with very frail grown ones would ask for.
+For *Neocaridina* this is the line that was there. No number was added. Age aside, a small one never dies less often than a grown one of its species. Only a made-up profile with very frail grown ones comes to that, and there the hatchling leaves the line.
 
 **The whole line for all, tried first, killed grown Cardinals too young.** The tank held 5.4 a liter, 4.0 in sight. But half of the grown were dead after 131 days and one in fourteen saw another year, where keepers say one to two years.
 The line comes from fish of 1 g and more, and what keepers see of the species itself weighs more.
 
 **Species larger than *Neocaridina*** are four. Their grown ones die as before. The young of Amano, Red Nose and Mandarin need salt water and never grow up in a tank. That leaves the Princess Bee, whose hatchlings now die at 3.5% a day and not 3.7.
 
-**How many are too many** was set from reports before the measurement: at most 2.6 a liter of those longer than 5 mm, the ten a US gallon at which guides stop. Colonies in reports are smaller: about 50 grown ones and some young in 45 liters, 40 to 50 in 60, more than 60 in 54 after some years.
+**How many are too many** was set from reports before the measurement: at most 2.6 a liter of those longer than 5 mm, the ten a US gallon at which guides stop. It holds the mean of several seeds after a year, not each tank. Colonies in reports are smaller: about 50 grown ones and some young in 45 liters, 40 to 50 in 60, more than 60 in 54 after some years.
 With the pinch and the bed that it has now the tank has 2.1, 2.9 in the fullest of 16 seeds, and `cardinals_do_not_crowd_their_tank` in `crates/tank_harness/tests/growing_up.rs` is green and part of the usual run. On gravel it has 1.5, and 7.2 with 0.02 g.
 
 ### The ration
@@ -79,7 +79,7 @@ Three ways were looked at in this order, and the first with a source that also w
 1. **Richer water: no source.** Lake Matano holds less than 0.002 mg/L of nitrogen as nitrate and of phosphorus, the water of the page 0.10 and 0.02. One keeper of Cardinals measured 0.5 mg/L of nitrate, which is 0.11 of nitrogen, and less than 0.02 of phosphate.
    Guides and keepers of these shrimp say not to fertilize, or only before the shrimp come. So the water stays.
 2. **Rosettes in place of stems: they die.** Keepers do grow *Cryptocoryne*, *Sagittaria* and dwarf sword plants with Cardinals. In the model rosettes can hardly use the carbon of water at pH 8.3, and gravel feeds no roots: 0.91 g becomes 0.26 in half a year. Java fern, *Anubias* and moss on rock are more usual, but the model has no such plants.
-3. **Planted soil that has lost its acidity: taken.** It is the bed that the page calls "Aged planted soil", with nothing changed. The stems go from 0.91 g to 1.17 on day 180, 1.59 on day 365 on 16 seeds, and to 1.89 on day 730 on 4. Hardness and TAN stay as they were.
+3. **Planted soil that has lost its acidity: taken.** It is the bed that the page calls "Aged planted soil", with nothing changed. The stems go from 0.91 g to 1.17 on day 180, 1.59 on day 365 on 16 seeds, and to 1.89 on day 730 on 4. TAN is 0.024 mg N/L for 0.020 on gravel with the same pinch, and the highest pH of the year 8.56 for 8.40, as the plants grow. Before, on gravel with 0.02 g, they were 0.024 and 8.64.
 
 **The source for soil is thin.** One keeper tells of a planted tank with Sulawesi salt, nutrient soil under a cap, berried Cardinals and young. Another advises porous soil that is not active. Most guides ask for an inert bed and few plants, because active soil lowers the pH, which this soil does not do.
 That the soil would work was seen in a trial before these two were searched for.
