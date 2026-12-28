@@ -9,7 +9,7 @@ Two things looked odd. In the first year of a tank young shrimp nearly vanish in
 ## What a keeper sees change
 
 - **Feed gives small species a smaller pinch,** and the line that confirms a tap says how much: 0.004 g for Cardinals, 0.014 g for Bee shrimp, 0.02 g as before for *Neocaridina* and all larger species. The Care tab still gives any amount.
-- **The Sulawesi Tank holds far fewer.** After a year it has 147 shrimp where it had 526, and 187 after two. Those longer than 5 mm, which are the ones that anybody sees, are 1.6 a liter where they were 6.8. 31 are grown, 1.3 a liter, a little more than keepers report.
+- **The Sulawesi Tank holds far fewer.** After a year it has 147 shrimp where it had 526, and 187 after two. Those longer than 5 mm, which are the ones that anybody sees, are 2.1 a liter where they were 7.0. 31 are grown, 1.3 a liter, a little more than keepers report.
 - **Its stem plants grow** from 0.9 g to 1.6 g in a year, as they did. **Its bed is brown planted soil** where it was black gravel.
 - **Its front pane stays clearer** for most of the year, 1.3 g/m² of algae on day 90 where it had 3.3. At the end of the year it is a little greener, 1.5 for 1.4.
 - **Grown Cardinals live as long as before:** of the full-grown, half are alive after 257 days and nearly one in four after a year. More of the young die instead.
@@ -20,7 +20,7 @@ Two things looked odd. In the first year of a tank young shrimp nearly vanish in
 
 - **Waves.** In Medium Planted 1% of the shrimp in sight are young on day 180, 65% on day 270 and 26% on day 365.
 - **Stems on gravel with Cardinals starve,** in a tank that you set up so and in one saved before M32, which keeps its gravel. The page has no fertilizer.
-- **The Sulawesi Tank goes on filling in its second year,** to 2.7 a liter in sight on day 730. The limit of 2.6 was set for one year.
+- **The Sulawesi Tank goes on filling in its second year,** to 3.1 a liter in sight on day 730. The limit of 2.6 was set for one year.
 - **A Sulawesi Tank that nobody feeds or cleans** has 10 shrimp left after a year, where there were 28. After two years it is empty on 2 of 16 seeds.
 
 ## The Cardinals
@@ -34,15 +34,15 @@ so a hatchling of a Cardinal died two fifths as often as one of a *Neocaridina* 
 - a full-grown shrimp dies at the chance of its profile, and more often with age, because keepers know how long it lives;
 - between them the chance follows a straight line in the logarithms of mass and chance.
 
-For *Neocaridina* this is the line that was there. No number was added.
+For *Neocaridina* this is the line that was there. No number was added. A small one never dies less often than a grown one of its species, which only a profile with very frail grown ones would ask for.
 
-**The whole line for all, tried first, killed grown Cardinals too young.** The tank held 5.4 a liter, 3.5 in sight. But half of the grown were dead after 131 days and one in fourteen saw another year, where keepers say one to two years.
+**The whole line for all, tried first, killed grown Cardinals too young.** The tank held 5.4 a liter, 4.0 in sight. But half of the grown were dead after 131 days and one in fourteen saw another year, where keepers say one to two years.
 The line comes from fish of 1 g and more, and what keepers see of the species itself weighs more.
 
 **Species larger than *Neocaridina*** are four. Their grown ones die as before. The young of Amano, Red Nose and Mandarin need salt water and never grow up in a tank. That leaves the Princess Bee, whose hatchlings now die at 3.5% a day and not 3.7.
 
 **How many are too many** was set from reports before the measurement: at most 2.6 a liter of those longer than 5 mm, the ten a US gallon at which guides stop. Colonies in reports are smaller: about 50 grown ones and some young in 45 liters, 40 to 50 in 60, more than 60 in 54 after some years.
-With the pinch and the bed that it has now the tank has 1.6, and `cardinals_do_not_crowd_their_tank` in `crates/tank_harness/tests/growing_up.rs` is green and part of the usual run. On gravel it has 1.3, and 7.0 with 0.02 g.
+With the pinch and the bed that it has now the tank has 2.1, 2.9 in the fullest of 16 seeds, and `cardinals_do_not_crowd_their_tank` in `crates/tank_harness/tests/growing_up.rs` is green and part of the usual run. On gravel it has 1.5, and 7.2 with 0.02 g.
 
 ### The ration
 
@@ -55,11 +55,11 @@ A year of care, 16 seeds. The last row of each tank is what the page gave until 
 
 | Tank, food a day | In sight a liter, day 365, 730 | Alive on day 180, 365, 730 | Adults, fewest of any seed | Colonies lost in two years | Front pane day 30, 90, 180, 365, g/m² |
 |---|---:|---:|---:|---:|---:|
-| **Sulawesi Tank, 0.004 g, on soil** | **1.6**, 2.7 | 83, 147, 187 | 31, 26 | 0 | 0.47, 1.29, 1.61, 1.52 |
-| 0.004 g, on gravel | 1.3, 1.8 | 78, 123, 123 | 24, 16 | 0 | 0.44, 1.23, 1.63, 1.74 |
-| 0.02 g, five times the appetite, on gravel | 7.0, 5.7 | 90, 410, 407 | 119, 99 | 0 | 0.76, 3.29, 3.76, 2.03 |
-| **Bee Tank, 0.014 g** | **1.7**, 1.7 | 86, 123, 112 | 16, 13 | 0 | 0.52, 0.68, 0.67, 0.58 |
-| 0.02 g, 1.4 times the appetite | 2.1, 2.3 | 101, 180, 136 | 19, 12 | 0 | 0.52, 0.74, 0.64, 0.53 |
+| **Sulawesi Tank, 0.004 g, on soil** | **2.1**, 3.1 | 83, 147, 187 | 31, 26 | 0 | 0.47, 1.29, 1.61, 1.52 |
+| 0.004 g, on gravel | 1.5, 1.9 | 78, 123, 123 | 24, 16 | 0 | 0.44, 1.23, 1.63, 1.74 |
+| 0.02 g, five times the appetite, on gravel | 7.2, 6.1 | 90, 410, 407 | 119, 99 | 0 | 0.76, 3.29, 3.76, 2.03 |
+| **Bee Tank, 0.014 g** | **2.0**, 1.8 | 86, 123, 112 | 16, 13 | 0 | 0.52, 0.68, 0.67, 0.58 |
+| 0.02 g, 1.4 times the appetite | 2.4, 2.3 | 101, 180, 136 | 19, 12 | 0 | 0.52, 0.74, 0.64, 0.53 |
 
 | Tank, food a day | TAN, nitrite, nitrate, mg N/L | Phosphate, mg P/L | Lowest and highest pH | Lowest oxygen, mg/L | Plants, g |
 |---|---:|---:|---:|---:|---:|
@@ -69,7 +69,7 @@ A year of care, 16 seeds. The last row of each tank is what the page gave until 
 | **Bee Tank, 0.014 g** | 0.033, 0.062, 1.48 | 0.19 | 6.06, 6.55 | 8.69 | 9.75 |
 | 0.02 g | 0.036, 0.065, 2.23 | 0.26 | 6.04, 6.54 | 8.67 | 10.26 |
 
-**Nobody starves.** Grown shrimp keep their full condition, and the Cardinals still hatch 650 young in a year. Most of those stay specks: 108 of the 147 are shorter than 5 mm.
+**Nobody starves.** Grown shrimp keep their full condition, and the Cardinals still hatch 650 young in a year. Most of those stay specks: 97 of the 147 are shorter than 5 mm.
 
 ### The bed of the Sulawesi Tank
 
@@ -198,7 +198,7 @@ The Sulawesi Tank stands on gravel in these tables, as in those of the causes an
 | Alive on day 270 | 299 | 129 → 138 | 360 → 224 | 66 | 64 |
 | Alive on day 365 | 221 | 182 → 180 | 526 → 410 | 58 | 69 |
 | A liter on day 365 | 5.3 | 7.5 → 7.4 | 20.6 → 16.1 | 6.4 | 3.2 |
-| Longer than 5 mm, a liter | 1.8 | 2.4 → 2.1 | 6.8 → 7.0 | 3.0 | 1.7 |
+| Longer than 5 mm, a liter | 1.9 | 2.5 → 2.4 | 7.0 → 7.2 | 3.3 | 1.8 |
 | Young / medium / large, day 180, % | 1/50/49 | 0/55/45 → 6/52/42 | 28/67/4 → 30/64/6 | 8/70/22 | 6/44/50 |
 | Day 270 | 65/8/26 | 32/21/47 → 42/16/42 | 40/49/11 → 31/55/14 | 30/34/36 | 11/33/56 |
 | Day 365 | 26/47/26 | 52/17/31 → 40/29/31 | 67/20/13 → 56/29/15 | 20/39/40 | 17/32/51 |
@@ -212,7 +212,7 @@ The Sulawesi Tank stands on gravel in these tables, as in those of the causes an
 | Shells a day of grown, sub-adult, young, day 336 to 365 | 0.8, 0.4, 45 | 0.8, 0.1, 34 → 0.7, 0.2, 32 | 4.6, 1.7, 46 → 4.1, 2.2, 23 | 0.5, 0.1, 8 | 0.5, 0.2, 5 |
 | Work for a year | 0.0% | +0.2% | −0.7% | 0.0% | 0.0% |
 
-The sizes go by the share of the full length of a species, as in [M29](REALISM_M29.md), so every Cardinal counts, for it hatches at a quarter of its length. The row of 5 mm goes by true length.
+The sizes go by the share of the full length of a species, as in [M29](REALISM_M29.md), so every Cardinal counts, for it hatches at a quarter of its length. The row of 5 mm goes by true length, as do all counts in sight a liter: a grown *Neocaridina* has 27.25 mm there, the mean of both sexes, and 24 mm in the mixes, the male that the page draws.
 
 **Left alone, without food or new water,** alive on day 365, fewest adults of any seed: Medium Planted 48, 9; Bee Tank 25 → 19, 0; Sulawesi Tank 28 → 6, 0 on gravel and 10, 0 on soil; Warm Room 4, 0. The Nano Cycle starts without shrimp.
 

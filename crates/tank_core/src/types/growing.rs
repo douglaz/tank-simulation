@@ -401,7 +401,8 @@ impl ShrimpRuntimeParams {
         }
     }
 
-    /// The chance to die falls from a hatchling to a grown one of the species with the mass raised to this.
+    /// The chance to die falls from a hatchling to a grown one of the species with the mass raised to this. Where a profile
+    /// gives the grown a higher chance than the line has for a hatchling, all sizes share that chance.
     fn death_power(&self) -> f64 {
         let to_hatchling = |mass_g: f64| (mass_g / self.juvenile_mass_g).ln();
         // The mass at which the line of all species has the chance of a grown one of this. A file may say that none die.

@@ -329,8 +329,9 @@ fn cardinals_do_not_crowd_their_tank() {
             .collect();
         let of = |run: HarnessRun| {
             let state = run.engine().full_state();
-            // A cherry shrimp of 24 mm has 0.12 g.
-            let seen = |&(mass_g, _): &(f64, f64)| 24.0 * (mass_g / 0.12).cbrt() >= 5.0;
+            let grown_cm = tank_data::shrimp_length_cm("caridina_dennerli").unwrap();
+            let grown_g = state.shrimp_params.adult_mass_g;
+            let seen = |&(mass_g, _): &(f64, f64)| grown_cm * (mass_g / grown_g).cbrt() >= 0.5;
             let seen = broods(state).into_iter().filter(seen);
             seen.map(|(_, count)| count).sum::<f64>() / state.water_volume_l()
         };
