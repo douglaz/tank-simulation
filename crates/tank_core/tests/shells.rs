@@ -107,7 +107,8 @@ fn shells_are_paid_for_by_the_store_and_end_as_crumbs() {
     assert!((held(&state).c_mg - whole.c_mg).abs() < 1e-9);
 }
 
-/// Only a file made by hand holds so much. What loads must run on, and what is committed must load.
+/// Only a file made by hand holds so much. As many shells as may load run on, and too much matter stops the tank
+/// in a state that can still be saved.
 #[test]
 fn a_tank_full_of_shells_runs_on_and_saves() {
     let mut state = colony(10);

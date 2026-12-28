@@ -11,7 +11,7 @@ Real plants grow thinner tissue when food for them is scarce, and now these do t
 - **Plants of all starting tanks grow more,** and no kind ends a year smaller than it began. The rosettes of Medium Planted hold through the second year, where they fell to 4.0 g of 5.4.
 - **The Sulawesi Tank stands on black gravel again,** [not on brown soil](#the-bed-of-the-sulawesi-tank). Its stems grow from 0.9 g to 2.4 in a year and 4.2 in two, where on soil they had 1.6 and 1.9.
 - **The front pane is clearer** where plants grew, since they take light and food from the algae: after a year 1.2 g/m² for 1.5 in the Sulawesi Tank, 0.6 for 0.8 in Medium Planted.
-- **Without animals and without food gravel still starves them,** only slower. The stems of a Sulawesi Tank grow for some three months on what they hold and the new water brings, then shrink: 1.32 g on day 90, 0.94 on day 180 and 0.34 after a year.
+- **Without animals and without food the stems of the Sulawesi Tank still starve,** only slower. They grow for some three months on what they hold and the new water brings, then shrink: 1.32 g on day 90, 0.94 on day 180 and 0.34 after a year.
 
 Nothing else on the page changed. There is no fertilizer, no new care and no new button.
 
