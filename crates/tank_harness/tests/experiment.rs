@@ -226,3 +226,21 @@ metric = "final_adult_shrimp_count"
     );
     assert!(report.contains("`fill_ratio=0.9`"), "{report}");
 }
+
+/// The reading beside the shipped reports names what leads each table today.
+#[test]
+fn the_sensitivity_reading_names_the_first_two_of_each_table() {
+    let docs = concat!(env!("CARGO_MANIFEST_DIR"), "/../../docs/experiments/");
+    let [report, reading] = ["sensitivity.md", "README.md"]
+        .map(|name| std::fs::read_to_string(format!("{docs}{name}")).unwrap());
+    let tables: Vec<_> = report.split("### Sensitivity of ").skip(1).collect();
+    assert_eq!(tables.len(), 3);
+    for table in tables {
+        let metric = table.lines().next().unwrap();
+        let rows = table.lines().filter(|line| line.starts_with("| `"));
+        let mut leaders: Vec<_> = rows.map(|row| row.split(" | ").next().unwrap()).collect();
+        leaders.dedup();
+        let expected = format!("| {metric} {} {} |", leaders[0], leaders[1]);
+        assert!(reading.contains(&expected), "missing: {expected}");
+    }
+}
