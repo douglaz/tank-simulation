@@ -1,7 +1,7 @@
 id = "sulawesi_tank"
 name = "Sulawesi Tank"
 source_water_id = "sulawesi_mineral"
-substrate_ids = ["inert_gravel"]
+substrate_ids = ["active_planted"]
 plant_ids = ["fast_stem"]
 shrimp_profile_id = "caridina_dennerli"
 process_params_id = "default"
@@ -14,3 +14,15 @@ hardscape_area_cm2 = 600.0
 initial_adult_shrimp_count = 10
 initial_plant_biomass_scale = 0.25
 nitrifier_inoculum_multiplier = 24.0
+
+[provenance]
+source_title = "Planted Sulawesi Tank?, The Planted Tank Forum, thread 744193"
+source_url = "https://plantedtank.net/forums/88-shrimp-other-invertebrates/744193-planted-sulawesi-tank.html"
+confidence = "heuristic"
+notes = """
+An established tank with 10 starting adults. The bed is planted soil that has
+spent its acidity, so it feeds the stems and does not pull the pH down. Most
+keepers of Cardinals have an inert bed and hardly any plants, because active
+soil lowers the pH. The thread, read as an excerpt, tells of a planted tank on
+nutrient soil under a cap with berried Cardinals and young. On inert gravel the
+stems starve once the shrimp get no more food than they eat."""

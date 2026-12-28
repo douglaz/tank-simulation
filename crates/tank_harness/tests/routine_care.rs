@@ -1,6 +1,6 @@
 use tank_core::{EventKind, PlayerAction, SimSeed, SimTracer, SimulationEngine, Verbosity};
 use tank_harness::HarnessRun;
-use tank_scenarios::startup_defaults_for_scenario;
+use tank_scenarios::{startup_defaults_for_scenario, usual_feed_g, StartupSubstratePreset};
 
 const SEEDS: [u64; 3] = [42, 7, 1001];
 /// Widest daily pH swing. Ordinary ponds swing by 1.5, from a dawn at 7.5 to the recommended upper limit
@@ -274,7 +274,7 @@ fn a_nano_tank_without_shrimp_never_sits_at_the_ph_ceiling(
 }
 
 /// The limit takes nothing from a tank that stays below it: KH 4 and 5. Carbon taken by plants and by
-/// algae in a year without shrimp, mg, from an engine without the limit.
+/// algae in a year without shrimp, mg, from an engine without the limit. Both tanks had gravel then.
 #[test]
 fn a_buffered_tank_below_the_limit_grows_as_without_it() -> Result<(), Box<dyn std::error::Error>> {
     for (scenario, before) in [
@@ -283,6 +283,7 @@ fn a_buffered_tank_below_the_limit_grows_as_without_it() -> Result<(), Box<dyn s
     ] {
         let mut options = startup_defaults_for_scenario(scenario)?;
         options.initial_adult_shrimp_count = Some(0);
+        options.substrate_preset = Some(StartupSubstratePreset::InertGravel);
         let mut run = HarnessRun::with_overrides(SimSeed(42), scenario, options)?;
         run.engine_mut()
             .enable_tracing(SimTracer::new(Verbosity::Detail));
@@ -424,7 +425,8 @@ fn caridina_care(
         if scenario == "nano_cycle" && day == stock_day {
             run.apply_action(PlayerAction::AddShrimp { count: 10 })?;
         }
-        run.apply_action(PlayerAction::Feed { grams: 0.02 })?;
+        let grams = usual_feed_g(&run.engine().full_state().shrimp_params);
+        run.apply_action(PlayerAction::Feed { grams })?;
         if day % 7 == 0 {
             run.apply_action(PlayerAction::WaterChangePercent {
                 percent: 25.0,

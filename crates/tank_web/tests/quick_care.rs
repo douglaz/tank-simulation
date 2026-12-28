@@ -82,6 +82,33 @@ fn quick_care_queues_the_amounts_its_buttons_name() {
     assert!(tank.queued_actions().is_empty());
 }
 
+/// A small species eats less, and the page gives and names a pinch that suits it. What waits in a save stays.
+#[test]
+fn the_usual_feed_suits_the_species() {
+    for (species, grams, label) in [
+        ("neocaridina_davidi", 0.02, "Feed 0.02 g"),
+        ("caridina_logemanni", 0.014, "Feed 0.014 g"),
+        ("caridina_dennerli", 0.004, "Feed 0.004 g"),
+        ("caridina_multidentata", 0.02, "Feed 0.02 g"),
+    ] {
+        let mut options = startup_defaults_for_scenario("medium_planted").unwrap();
+        options.shrimp_profile_id = Some(species.into());
+        let mut tank = Tank::start("medium_planted", SimSeed(15), options).unwrap();
+        let waiting = PlayerAction::Feed { grams: 0.02 };
+        tank.queue(waiting.clone()).unwrap();
+        let mut tank = Tank::load(&tank.save().unwrap()).unwrap();
+        assert_eq!(QuickAction::Feed.label(&tank.planned_equipment()), label);
+        tap(&mut tank, QuickAction::Feed);
+        assert_eq!(
+            tank.queued_actions(),
+            [waiting, PlayerAction::Feed { grams }]
+        );
+        tank.step_hour().unwrap();
+        let logged = format!("Feed added: {grams} g");
+        assert!(tank.events().iter().any(|event| event.summary == logged));
+    }
+}
+
 #[test]
 fn a_new_tank_starts_with_its_setup_water_and_a_loaded_one_with_the_default() {
     for (scenario, pick, setup_water) in [
@@ -414,8 +441,9 @@ fn care_that_waits_in_a_save_can_be_taken_back_like_a_tap() {
     tank.step_hour().unwrap();
     let feed = PlayerAction::Feed { grams: 0.1 };
     tank.queue(feed.clone()).unwrap();
-    // The light comes on by two settings, which go together.
-    assert_eq!(tap(&mut tank, taps[0]).len(), 2);
+    // The light comes on by two settings. The first may as well come from the Care tab, so it stays.
+    let on = tap(&mut tank, taps[0]);
+    assert_eq!(on.len(), 2);
     taps[1..]
         .iter()
         .for_each(|&quick| drop(tap(&mut tank, quick)));
@@ -423,10 +451,19 @@ fn care_that_waits_in_a_save_can_be_taken_back_like_a_tap() {
     let mut tank = Tank::load(&tank.save().unwrap()).unwrap();
     assert_eq!(tank.queued_actions(), waiting);
     taps.iter().for_each(|&quick| untap(&mut tank, quick));
-    assert_eq!(tank.queued_actions(), [feed]);
+    assert_eq!(tank.queued_actions(), [feed, on[0].clone()]);
 
     // A newer setting is no tap, and the next tap answers it.
     queue(&mut tank, &[photoperiod(9.0), light(0.5), light(0.3)]);
     let mut tank = Tank::load(&tank.save().unwrap()).unwrap();
     assert_eq!(tap(&mut tank, QuickAction::Light), [photoperiod(0.0)]);
+
+    // Nor is one that switches the air with a strength of its own, which the next tap keeps.
+    for on in [false, true] {
+        tank.queue(air(!on, 0.6)).unwrap();
+        tank.step_hour().unwrap();
+        tank.queue(air(on, 0.3)).unwrap();
+        tank = Tank::load(&tank.save().unwrap()).unwrap();
+        assert_eq!(tap(&mut tank, QuickAction::Air), [air(!on, 0.3)]);
+    }
 }

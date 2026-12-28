@@ -1080,7 +1080,7 @@ impl ShrimpRuntimeParams {
     }
 
     /// Metabolic rate of an adult, as a multiple of an adult Neocaridina's.
-    pub(crate) fn metabolic_scale(&self) -> f64 {
+    pub fn metabolic_scale(&self) -> f64 {
         self.relative_mass().powf(METABOLIC_MASS_EXPONENT)
     }
 

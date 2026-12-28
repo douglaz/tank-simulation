@@ -5,7 +5,7 @@ use tank_core::{
     SimulationEngine, TankState, SHRIMP_SPECIES_IDS,
 };
 use tank_harness::HarnessRun;
-use tank_scenarios::startup_defaults_for_scenario;
+use tank_scenarios::{startup_defaults_for_scenario, usual_feed_g};
 
 fn tank(species: &str) -> TankState {
     let options = startup_defaults_for_scenario("medium_planted").unwrap();
@@ -161,8 +161,17 @@ fn twice_the_days_bring_a_later_second_generation() {
     }
 }
 
-/// A year of routine care. Return the run, and how many joined the adults.
+/// A year of routine care, with the pinch that the page gives. Return the run, and how many joined the adults.
 fn a_year(scenario: &str, seed: u64) -> (HarnessRun, u32) {
+    a_watched_year(scenario, seed, |_, _| ())
+}
+
+/// The same, with a look at the tank at the end of each day.
+fn a_watched_year(
+    scenario: &str,
+    seed: u64,
+    mut look: impl FnMut(u32, &TankState),
+) -> (HarnessRun, u32) {
     let options = startup_defaults_for_scenario(scenario).unwrap();
     let water = options.source_water_profile_id.clone();
     let mut run = HarnessRun::with_overrides(SimSeed(seed), scenario, options).unwrap();
@@ -173,8 +182,8 @@ fn a_year(scenario: &str, seed: u64) -> (HarnessRun, u32) {
                 .unwrap();
             run.step_hours(1).unwrap();
         }
-        run.apply_action(PlayerAction::Feed { grams: 0.02 })
-            .unwrap();
+        let grams = usual_feed_g(&run.engine().full_state().shrimp_params);
+        run.apply_action(PlayerAction::Feed { grams }).unwrap();
         if day % 7 == 0 {
             run.apply_action(PlayerAction::WaterChangePercent {
                 percent: 25.0,
@@ -187,6 +196,7 @@ fn a_year(scenario: &str, seed: u64) -> (HarnessRun, u32) {
         // Whoever joins the adults has grown up here. A death on the same day hides one.
         let adults = run.engine().full_state().animal.adult.count;
         raised += adults.saturating_sub(before);
+        look(day, run.engine().full_state());
     }
     (run, raised)
 }
@@ -209,6 +219,38 @@ fn a_year_of_care_raises_adults_in_each_tank() {
     }
 }
 
+/// All broods, by the mass of one of them in g.
+fn broods(state: &TankState) -> Vec<(f64, f64)> {
+    let params = &state.shrimp_params;
+    let mut broods = Vec::new();
+    for (stage, from_g) in [
+        (&state.animal.adult, params.mature_mass_g),
+        (&state.animal.sub_adult, params.sub_adult_mass_g),
+        (&state.animal.juvenile, params.juvenile_mass_g),
+    ] {
+        let of = |brood: &AgeGroup| (from_g + brood.stored_g, f64::from(brood.count));
+        broods.extend(stage.ages.iter().map(of));
+    }
+    broods
+}
+
+/// How many shrimp are young, medium and large, of those above 5 mm.
+fn sizes(state: &TankState) -> [f64; 3] {
+    let mut seen = [0.0; 3];
+    for (mass_g, count) in broods(state) {
+        // As the page draws them, as shares of a grown male of 24 mm.
+        let long = (mass_g / state.shrimp_params.adult_mass_g).cbrt();
+        let size = match long * 24.0 {
+            ..5.0 => continue,
+            5.0..10.0 => 0,
+            _ if long < 0.9 => 1,
+            _ => 2,
+        };
+        seen[size] += count;
+    }
+    seen
+}
+
 /// One keeper's estimate for a mature tank is that of ten shrimp in sight two or three are young of less than a
 /// centimetre, four or five are medium, and two or three are large and old. The bands leave room for another tank and
 /// for one estimate by eye. Those below 5 mm are not counted, for hardly anybody sees them. The seeds are the 16 of
@@ -221,26 +263,8 @@ fn a_mature_colony_is_seen_in_all_sizes() {
             .map(|seed| scope.spawn(move || a_year("medium_planted", seed).0))
             .collect();
         for year in years {
-            let run = year.join().unwrap();
-            let state = run.engine().full_state();
-            let params = &state.shrimp_params;
-            for (stage, from_g) in [
-                (&state.animal.adult, params.mature_mass_g),
-                (&state.animal.sub_adult, params.sub_adult_mass_g),
-                (&state.animal.juvenile, params.juvenile_mass_g),
-            ] {
-                for brood in &stage.ages {
-                    // As the page draws them, as shares of a grown male of 24 mm.
-                    let long = ((from_g + brood.stored_g) / params.adult_mass_g).cbrt();
-                    let size = match long * 24.0 {
-                        ..5.0 => continue,
-                        5.0..10.0 => 0,
-                        _ if long < 0.9 => 1,
-                        _ => 2,
-                    };
-                    seen[size] += f64::from(brood.count);
-                }
-            }
+            let now = sizes(year.join().unwrap().engine().full_state());
+            seen = std::array::from_fn(|size| seen[size] + now[size]);
         }
     });
     let all: f64 = seen.iter().sum();
@@ -251,6 +275,71 @@ fn a_mature_colony_is_seen_in_all_sizes() {
             && (0.15..=0.4).contains(&large),
         "{young:.2} young, {medium:.2} medium, {large:.2} large of {all}"
     );
+}
+
+/// Both limits were set before anything was measured, and no source gives them: the bands of the sizes above, and a share
+/// of young that moves by no more than 50 points from month to month. A tank with a quarter of young in the mean that
+/// goes from none to half and back has a swing of 50.
+///
+/// The colony misses both, by the cause that docs/REALISM_M32.md names, so this is a check that is known to be red.
+#[test]
+#[ignore = "red: young come in waves, see docs/REALISM_M32.md"]
+fn young_do_not_come_in_waves() {
+    let add = |to: &mut [f64; 3], more: [f64; 3]| (0..3).for_each(|size| to[size] += more[size]);
+    let half_a_year = |seed| {
+        let mut months = [[0.0; 3]; 6];
+        a_watched_year("medium_planted", seed, |day, state| {
+            if (181..=360).contains(&day) {
+                add(&mut months[(day as usize - 181) / 30], sizes(state));
+            }
+        });
+        months
+    };
+    let (mut swing, mut mix) = (0.0, [0.0; 3]);
+    std::thread::scope(|scope| {
+        let years = (1..=16).map(|seed| scope.spawn(move || half_a_year(seed)));
+        for year in years.collect::<Vec<_>>() {
+            let months = year.join().unwrap();
+            let mut young = months.map(|seen| seen[0] / seen.iter().sum::<f64>());
+            young.sort_by(f64::total_cmp);
+            swing += (young[5] - young[0]) / 16.0;
+            months.into_iter().for_each(|month| add(&mut mix, month));
+        }
+    });
+    let [young, medium, large] = mix.map(|seen| seen / mix.iter().sum::<f64>());
+    assert!(
+        swing <= 0.5
+            && (0.15..=0.4).contains(&young)
+            && (0.35..=0.6).contains(&medium)
+            && (0.15..=0.4).contains(&large),
+        "swing {swing:.2}, {young:.2} young, {medium:.2} medium, {large:.2} large"
+    );
+}
+
+/// Ten a US gallon is the most that guides give for a tank of Cardinals. Keepers report about 50 grown ones and some young
+/// in 45 liters, 40 to 50 in 60 and more than 60 in 54, which is 0.7 to 1.1 a liter (all read in excerpts). The limit was
+/// set from that before the colony was measured. It counts those above 5 mm, which a keeper can see, by their true length,
+/// and holds the mean of the seeds, not each tank.
+///
+/// On gravel and the 0.02 g a day that suit shrimp of nine times their mass it has 7, see docs/REALISM_M32.md.
+#[test]
+fn cardinals_do_not_crowd_their_tank() {
+    let a_liter = std::thread::scope(|scope| {
+        let years: Vec<_> = (1..=4)
+            .map(|seed| scope.spawn(move || a_year("sulawesi_tank", seed).0))
+            .collect();
+        let of = |run: HarnessRun| {
+            let state = run.engine().full_state();
+            let grown_cm = tank_data::shrimp_length_cm("caridina_dennerli").unwrap();
+            let grown_g = state.shrimp_params.adult_mass_g;
+            let seen = |&(mass_g, _): &(f64, f64)| grown_cm * (mass_g / grown_g).cbrt() >= 0.5;
+            let seen = broods(state).into_iter().filter(seen);
+            seen.map(|(_, count)| count).sum::<f64>() / state.water_volume_l()
+        };
+        let all = years.into_iter().map(|year| of(year.join().unwrap()));
+        all.sum::<f64>() / 4.0
+    });
+    assert!((0.3..=2.6).contains(&a_liter), "{a_liter:.1} a liter");
 }
 
 /// A colony of the last format, with all its young near the end of their stage and much in store.

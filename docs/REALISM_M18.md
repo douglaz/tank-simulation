@@ -3,8 +3,9 @@
 Select one species when setting up a tank. The save carries its profile,
 including the body mass used for stocking, maturation, hatching and detritus.
 The Bee Tank starts at 22 °C with rosettes and low-KH remineralized RO water
-that is already in balance with its active soil. The Sulawesi Tank starts at 28 °C with an inert bed,
-stone habitat and sparse stem plants. Each starts with ten adults and an
+that is already in balance with its active soil. The Sulawesi Tank starts at 28 °C with stone
+habitat and sparse stem plants, on planted soil without acidity since [M32](REALISM_M32.md)
+and on inert gravel before. Each starts with ten adults and an
 established nitrifier inoculum. See the [API](API.md#shrimp-setup) and
 [shrimp state contract](shrimp_state_contract.md).
 

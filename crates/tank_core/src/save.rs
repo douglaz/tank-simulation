@@ -641,7 +641,16 @@ fn spread_molts(animal: &mut Value) {
             continue;
         };
         stage.insert("shells".into(), Value::Array(vec![]));
-        let ages = stage.get_mut("ages").and_then(Value::as_array_mut);
+        let count = stage.get("count").and_then(Value::as_u64).unwrap_or(0);
+        let mut ages = stage.get_mut("ages").and_then(Value::as_array_mut);
+        if let Some(ages) = &mut ages {
+            // Shrimp in no brood are one that begins its stage. More than a tank may hold are refused once the file is read.
+            let held = ages.iter().filter_map(|group| group["count"].as_u64());
+            let left = count.saturating_sub(held.fold(0, u64::saturating_add));
+            if left > 0 {
+                ages.push(serde_json::json!({"count": left, "days": 0.0, "stored_g": 0.0}));
+            }
+        }
         for group in ages.into_iter().flatten().filter_map(Value::as_object_mut) {
             group.insert("molts".into(), (MANY_MOLTS + place).into());
             place = (place + GOLDEN).fract();

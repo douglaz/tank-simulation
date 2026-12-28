@@ -234,8 +234,8 @@ they are 36 and 24, together 60 (range 45–90); until M27 they were 18 and 12.
 | `DAYS_OF_HUNGER` in `systems/shrimp.rs` | 3 | | choice | Food on every other day counts like half of it every day |
 | `DEADLY_CONDITION` in `systems/shrimp.rs` | 0.5 | | choice | The condition from which it killed before. Hunger alone stops there, since it has its own chance to kill |
 | `FEMALES` | 0.5 | | choice | An even sex ratio, as before |
-| Power of the mass by which found food is shared | 1 | 0.85–1.06 | choice within a literature range | Pawar, Dell and Savage (2012): ground searched on a surface and in the open |
-| `DEATH_POWER` | 0.43 | 0.29–0.43 | literature proxy | Lorenzen (1996): fish in ponds, cages and tanks; 0.29 in nature |
+| Power of the mass by which found food is shared | 1 | 0.85–1.06 | choice within a literature range | Pawar, Dell and Savage (2012): ground searched on a surface and in the open. No study within a colony was found, and [the waves of a colony](REALISM_M32.md#the-waves) come from it. All reach the same film: [places that only the young reach](REALISM_M32.md#places-that-only-the-young-reach) were measured and changed little |
+| `DEATH_POWER` | 0.43 | 0.29–0.43 | literature proxy | Lorenzen (1996): fish in ponds, cages and tanks; 0.29 in nature. One line for species of all sizes, through a grown *Neocaridina*. It holds for hatchlings. A full-grown shrimp has the chance of its profile, and [between them](REALISM_M32.md#the-cardinals) the power follows from both ends, 0.66 for a Cardinal |
 | `OLD_DAYS` | 230 | | choice | With it half of the well kept that mature reach 10.5 months and one in six 15. Mitsugi and Suzuki (2018): 10 to 15 months in a river |
 | `BOUGHT_DAYS` | 90 | | choice | A shrimp from the shop is five months old |
 | `MATURE_SHRIMP_BIOMASS_G` in `types/budget.rs` | 0.05 g | | literature | Tropea et al. (2015): *N. davidi* matures at about 50 mg. *Caridina* have the same share, 5/12 of the adult |
@@ -284,6 +284,8 @@ instability. It moved from 0.5 to 1.0 pH, range 0.5–2.0, because planted tanks
 with CO₂ swing by up to one unit a day without harm to shrimp.
 The two new source waters carry synthetic ion compositions and DIC. Commercial
 GH-only bee salts and a Sulawesi remineralizer anchor their hardness targets.
+The Sulawesi Tank stands on `active_planted` with its acidity spent. The choice is heuristic: two reports of
+keepers support it, and most guides ask for an inert bed. See [REALISM_M32](REALISM_M32.md#the-bed-of-the-sulawesi-tank).
 
 ## Parameters Not Yet Annotated
 

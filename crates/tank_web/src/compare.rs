@@ -241,7 +241,7 @@ impl Metric {
             Self::Plants => ("final_plant_biomass_g", "Plant biomass", "g", 2),
             Self::Algae => ("final_algae_biomass_g", "Algae biomass", "g", 2),
             Self::WaterChanged => ("water_changed_l", "Water changed", "L", 2),
-            Self::FoodAdded => ("food_added_g", "Food added", "g", 2),
+            Self::FoodAdded => ("food_added_g", "Food added", "g", 3),
         }
     }
 

@@ -404,6 +404,7 @@ const journeys = {
     await page.tap('Harlequin');
     assert.equal(await tank(), 'Sulawesi tank');
     assert.match(await page.get("$('.fitted').textContent"), /Changed to suit Harlequin: Tank: Sulawesi tank/);
+    await page.run(`T.act({ do: 'pick', field: 'substrate', index: 1 });`); // Gravel
     await page.tap('Replace your tank');
     await page.tap('Pause');
     assert.deepEqual(await look(), ['spongicola', 'lava', 'DarkGravel']);
@@ -429,7 +430,7 @@ const journeys = {
       return JSON.stringify({ ...lake, sides: [lake.sides[0], planted.sides[1]] });`);
     await page.load(pair);
     await page.until("T.view.message?.text === 'Comparison loaded.'", 'the comparison to load');
-    assert.deepEqual(await look(), ['dennerli', 'lava', 'DarkGravel']);
+    assert.deepEqual(await look(), ['dennerli', 'lava', 'ActivePlanted']);
     await page.tap('Show B');
     assert.deepEqual(await look(), ['amano', 'ryuoh', 'ActivePlanted']);
     const [a, b] = await page.get('T.view.sides.map(({ shrimp }) => shrimp.wants[1].wanted)');
@@ -699,7 +700,9 @@ const journeys = {
       shared.uFlow.value = 0;
       const [wood, leaf] = [trunk.plain, tank.leafMaterials.crypt].map(left);
       // A twig comes in front of a shrimp that stands still: the view stays for a moment, and then goes round it.
+      // Nothing was in front of it before: where it stopped, some wood can have been for a while.
       tank.herd.move = () => {};
+      eye.crossed = 0;
       const { way } = eye, stayed = [];
       let first;
       ground.crossed = (p, from) => Number(from.clone().sub(p).angleTo((first ??= from.clone().sub(p))) < 0.3);
@@ -839,12 +842,16 @@ const journeys = {
       // With reduced motion a new one is there at once, though the clock runs.
       clock([shell('l')], { alive: false, reduced: true });
       const reduced = shells.all[0].seen;
-      // They rest on the ground, not above it.
-      let hover = 0;
+      // They rest on the ground or the cushion of a tuft, not above it and not in a stone beside it.
+      let [hover, buried] = [0, 0];
       for (let i = 0; i < 40; i++) {
         clock([], paused);
         clock(Array.from({ length: 12 }, (_, k) => shell(i + ' ' + k)), paused);
-        for (const { spot: { leaf, p }, size } of shells.all) if (!leaf && herd.ground.near(p.x, p.y - herd.planting.holds(p), p.z) > 0.15 * size) hover++;
+        for (const { spot: { leaf, p }, size } of shells.all) {
+          const above = (y) => (leaf ? 0 : herd.ground.near(p.x, y, p.z) / size);
+          if (above(p.y - herd.planting.holds(p)) > 0.15) hover++;
+          if (above(p.y) < -0.15) buried++;
+        }
       }
       // In running water one fades away once its stock is gone.
       draw({ shells: [shell('z')] }, { alive: true });
@@ -852,14 +859,14 @@ const journeys = {
       for (let n = 0; n < 100; n++) herd.move(0.05, [], null);
       herd.pose();
       const late = drawn();
-      return { dead, one, near, fades, gone, quick, act, stuck, late, pause, leap, rests, rested, aside, back, sunk, reduced, hover };`);
+      return { dead, one, near, fades, gone, quick, act, stuck, late, pause, leap, rests, rested, aside, back, sunk, reduced, hover, buried };`);
     assert.equal(seen.stuck, false, 'nobody stays in a shell that is gone');
     assert.deepEqual([seen.pause, seen.leap], [['molt', true], ['graze', true, 1]], 'a pause holds the act, a leap ends it');
     assert.deepEqual([seen.rests, seen.rested], [true, true], 'nobody keeps still for longer than the clock says');
     assert.deepEqual(seen.aside, [[[true, 0, 0.7], [true, 0, 0.95], [true, 0, 0.95]], false], 'those of another tank lie there');
     assert.deepEqual(seen.back, [true, true], 'the shells of the other side are where they were');
     assert.deepEqual([seen.sunk, seen.reduced], [0, 1], 'in place at once');
-    assert(seen.hover < 15, `${seen.hover} of 480 shells hang above the ground`);
+    assert.deepEqual([seen.hover, seen.buried], [0, 0], 'shells that hang above the ground, and in it');
     assert.deepEqual([seen.dead, seen.one, seen.gone, seen.late], [[1, 0], [0, 1], [0, 0], [0, 0]], 'a shell is no dead shrimp');
     assert(seen.near < 3, `the shell lies ${seen.near} lengths from its shrimp`);
     assert.deepEqual(seen.fades, [true, true], 'it fades where it lies');
@@ -1334,6 +1341,8 @@ const journeys = {
     assert.deepEqual(await page.get('T.view.queued'), ['Clean glass 1 · front pane, upper half']);
     // A rubbing takes all that it passes, also where that wipe came first: it stays clean when the wipe is taken back.
     await page.tap('Rub', '#parts');
+    // Until the first picture after Start the pane lies lower, and a drag from beside it moves the view.
+    await page.until('!T.tank.beside({ x: 550, y: 200 })', 'the tank in its place');
     await page.drag([550, 200], [550, 420]);
     await page.until('T.view.queued.length === 2', 'the rubbing after the upper half');
     await page.tap('Upper half', '#parts');

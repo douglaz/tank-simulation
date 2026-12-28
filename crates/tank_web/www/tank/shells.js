@@ -120,11 +120,14 @@ export class Shells {
     return Object.assign(shell, { ph: r() * 50, roll: (r() < 0.5 ? -1 : 1) * r.r(1.05, 1.5), pos: new V3(), dir: new V3(1, 0, 0), n: up.clone() });
   }
 
-  // The ground at a place, or the cushion of a tuft on it. The floor alone is as high as the highest stone close by.
+  // The ground at a place, or the cushion of a tuft on it. The floor alone is as high as the highest stone close by,
+  // and what is nearest may lie aside: go down until something is there.
   top(x, z) {
     const { ground, planting } = this.herd;
     const p = new V3(x, ground.floor(x, z), z);
-    p.y += planting.holds(p) - max(0, ground.near(x, p.y, z));
+    const cushion = planting.holds(p);
+    for (let i = 0; i < 99; i++) p.y -= max(0, ground.near(x, p.y, z));
+    p.y += cushion;
     return p;
   }
 
@@ -154,7 +157,7 @@ export class Shells {
       if ((n.y > 0.8 && open && seen && free(p)) || i === TRIES - 1) return { p, n, dir };
       if (i > 0.7 * TRIES) near = null;
     }
-    return { p: new V3(0, ground.floor(0, 0), 0), n: up.clone(), dir: new V3(1, 0, 0) };
+    return { p: this.top(0, 0), n: up.clone(), dir: new V3(1, 0, 0) };
   }
 
   // The way it lies there, as far as it has sunk on to its side.

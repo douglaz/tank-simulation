@@ -53,7 +53,7 @@ speed it up while time runs, until this browser's first press of a speed button.
 |---|---|
 | Medium planted | Neocaridina, Amano and most others. Aged planted soil, 25 °C. |
 | Bee tank | Bee, tiger and stream species. Soft water in balance with its active soil, rosettes, 22 °C. |
-| Sulawesi tank | Lake species. Rocks, few plants, warm hard water, 28 °C. |
+| Sulawesi tank | Lake species. Rocks, few plants on aged soil, warm hard water, 28 °C. |
 | Nano cycle | Watching a filter mature, without shrimp at first. |
 | Warm room | A 29 °C room. |
 
@@ -135,7 +135,7 @@ same at every speed.
 
 | Button | What a tap gives |
 |---|---|
-| **Feed** | One small feed, 0.02 g. |
+| **Feed** | A pinch: 0.02 g for *Neocaridina* and all larger species, and less for smaller ones [by their appetite](REALISM_M32.md#the-ration), as 0.014 g for Bee shrimp and 0.004 g for Cardinals. The Care tab gives any amount. |
 | **Shrimp** | Five adult shrimp. |
 | **Light** | Off sets the photoperiod to 0 h. On restores the last photoperiod and intensity above zero, or 8 h and 0.70 when the tank has none to return to. |
 | **Water** | A 25% water change with the source water selected in the Care tab. |
@@ -151,7 +151,8 @@ A line above the dock confirms the tap and says when the readings follow, such a
 "Readings follow at 09:00". In real time and while paused it stays until then.
 Tapping Light, Air or the same pane again before the hour runs takes the first
 tap back and leaves every setting as it was, a custom photoperiod or zero
-intensity included, also after a load of a save in which the tap waits. Queueing a
+intensity included, also after a load of a save in which the tap waits. There a tap that
+turned the light on by two settings gives back only the second, as the first may come from the Care tab. Queueing a
 newer setting for the same light or air in the Care tab ends this undo. The next tap then
 toggles what is queued instead. A save keeps the air intensity while air is
 off, but not the photoperiod of a light that is off.

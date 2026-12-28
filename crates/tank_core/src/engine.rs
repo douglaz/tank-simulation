@@ -409,6 +409,10 @@ impl Engine {
         self.queued_actions.iter().cloned().collect()
     }
 
+    pub fn queued_len(&self) -> usize {
+        self.queued_actions.len()
+    }
+
     pub(crate) fn validate_save_inputs(&self) -> Result<(), SimError> {
         self.configuration.as_ref().map_err(Clone::clone)?;
         if !self.queued_actions.is_empty() {
@@ -1289,7 +1293,7 @@ impl Engine {
                     EventSeverity::Info,
                     EventKind::Feeding,
                     vec![EventCause::RoutineAction],
-                    format!("Feed added: {grams:.2} g"),
+                    format!("Feed added: {grams} g"),
                 );
                 tracking_budget.then(|| BudgetDelta::organic_transfer(feed, 1.0))
             }

@@ -2,8 +2,8 @@ use std::collections::BTreeMap;
 
 use tank_core::{
     compute_habitat_registry, AnimalState, FilterState, HabitatKind, MicrobeState, PlantGuild,
-    PlantGuildState, ProcessParams, SimMeta, SimSeed, SimulationEngine, SourceWaterProfile,
-    SubstrateLayerState, TankGeometry, TankState, WaterState,
+    PlantGuildState, ProcessParams, ShrimpRuntimeParams, SimMeta, SimSeed, SimulationEngine,
+    SourceWaterProfile, SubstrateLayerState, TankGeometry, TankState, WaterState,
 };
 use tank_data::{load_scenario, ScenarioPreset};
 
@@ -18,6 +18,14 @@ use tank_data::{load_scenario, ScenarioPreset};
 /// Standard aquarium guideline is 5–10×; we use the upper end for adequate
 /// circulation in planted shrimp tanks.
 pub const FILTER_FLOW_TURNOVERS_PER_HOUR: f64 = 10.0;
+
+/// The usual feed of a day, in g: a pinch of 0.02 g for *Neocaridina*, and for a smaller species what as many of them would
+/// eat by their metabolic rate, to the milligram. It is the keeper who gives it, and no term of the engine knows it.
+///
+/// Larger species get no more than 0.02 g. They live as well on it, and the water of the nano tank cannot take more.
+pub fn usual_feed_g(shrimp: &ShrimpRuntimeParams) -> f64 {
+    (20.0 * shrimp.metabolic_scale()).round().clamp(1.0, 20.0) / 1000.0
+}
 
 /// Baseline heater sizing guideline: 0.75 W per liter.
 /// Standard recommendation is 0.5–1.0 W/L depending on ambient-to-target delta;

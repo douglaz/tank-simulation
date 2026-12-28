@@ -66,7 +66,7 @@ fn about(scenario: &str) -> &'static str {
         "nano_cycle" => "Small, on sand, no shrimp yet. Watch the filter mature.",
         "medium_planted" => "Established and planted, with ten shrimp.",
         "bee_tank" => "Soft water that dark soil keeps acidic, 22 °C.",
-        "sulawesi_tank" => "Rocks, few plants, warm hard water, 28 °C.",
+        "sulawesi_tank" => "Rocks, few plants on aged soil, warm hard water, 28 °C.",
         "warm_room" => "A 29 °C room, on gravel, with five shrimp.",
         _ => "",
     }

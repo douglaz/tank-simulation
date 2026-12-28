@@ -921,7 +921,8 @@ fn molt_cycle(state: &mut TankState) {
         let of_dead = f64::from(dead) / f64::from(shells.count);
         state.detritus.fine_detritus += shells.shed.take_fraction(of_dead);
         shells.count -= dead;
-        if shells.shed.c_mg > 0.0 {
+        let OrganicMass { n_mg, c_mg, p_mg } = shells.shed;
+        if n_mg + c_mg + p_mg > 0.0 {
             stage.shells.push(shells);
         }
     }
