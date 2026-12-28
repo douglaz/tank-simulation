@@ -26,7 +26,12 @@ export function carePanel({ catalog, act, tap, side }) {
   // The person has changed the value or the switch, which then stays as it is. Else both follow the tank.
   let typed = false;
   let switched = false;
-  value.addEventListener('input', () => (typed = true));
+  value.addEventListener('input', () => {
+    typed = true;
+    // Who gives the pump a strength wants it on, unless the switch says what the person or a rule has set.
+    if (switched || editing !== null || !catalog.care[kind.select.selectedIndex].switch) return;
+    switched = enabled.input.checked = true;
+  });
 
   // One tap sets the flow. The same again within the hour takes it back, and the flow that is set needs none.
   const flows = catalog.flows.map((name, index) =>
@@ -125,7 +130,9 @@ export function carePanel({ catalog, act, tap, side }) {
 
   function submit(event) {
     event.preventDefault();
-    act({ do: 'care', side: side(), form: read(), index: editing });
+    const { ok } = act({ do: 'care', side: side(), form: read(), index: editing });
+    // A setting that was queued is the tank's own now, and follows it again.
+    if (ok && editing === null && Number(value.value) === Number(view.opening[kind.select.selectedIndex])) typed = switched = false;
   }
   function stop() {
     leave();

@@ -591,6 +591,19 @@ const journeys = {
       await page.run("T.act({ do: 'quick', side: 0, index: 4, part: 0 })");
       assert.equal(await page.get("named('Air pump on').checked"), await page.get('T.view.air'), 'the switch of the pump');
     }
+    // A strength typed while the pump is off switches it on, unless the person has set the switch. Once queued it follows the tank.
+    const air = async () => [await page.get("named('Air pump on').checked"), await page.get('T.view.air')];
+    const tapAir = () => page.run("T.act({ do: 'quick', side: 0, index: 4, part: 0 })");
+    if (await page.get('T.view.air')) await tapAir();
+    await type('0.6');
+    await page.tap('Queue for next hour');
+    assert.deepEqual(await air(), [true, true], 'the typed strength was queued as off');
+    await tapAir();
+    assert.deepEqual(await air(), [false, false], 'the queued strength holds the switch');
+    await page.run("named('Air pump on').click(); named('Air pump on').click();");
+    await type('0.3');
+    await page.tap('Queue for next hour');
+    assert.deepEqual(await air(), [false, false], 'the switch that the person set');
     await page.pick('Action', 'Feed');
     await type('much');
     await page.tap('Queue for next hour');
