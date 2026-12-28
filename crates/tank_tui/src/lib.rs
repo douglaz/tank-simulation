@@ -5,8 +5,8 @@ pub mod screens;
 use std::{
     collections::VecDeque,
     fs,
-    io::Read,
-    path::PathBuf,
+    io::{self, Read, Write},
+    path::{Path, PathBuf},
     time::{Duration, Instant},
 };
 
@@ -147,6 +147,10 @@ pub struct TuiApp {
     pub status_message: Option<StatusMessage>,
     pub action_form: ActionFormState,
     pub save_file_path: PathBuf,
+    /// The file holds what this session has saved or loaded, not a tank that it knows nothing of.
+    save_file_is_ours: bool,
+    /// The next key may be the second `s`, which overwrites the save of another tank.
+    asks_to_overwrite: bool,
     pub scenario_label: String,
     snapshot_history: VecDeque<TankSnapshot>,
     log_scroll: LogScroll,
@@ -171,6 +175,8 @@ impl TuiApp {
             status_message: None,
             action_form: ActionFormState::new(source_water_ids),
             save_file_path,
+            save_file_is_ours: false,
+            asks_to_overwrite: false,
             scenario_label: scenario_label.into(),
             snapshot_history,
             log_scroll: LogScroll::default(),
@@ -224,11 +230,17 @@ impl TuiApp {
         }
     }
 
-    pub fn save_to_disk(&mut self) -> anyhow::Result<()> {
+    /// Save the tank. A file that this session has neither loaded nor written is only replaced with `overwrite`.
+    pub fn save_to_disk(&mut self, overwrite: bool) -> anyhow::Result<()> {
+        if !self.save_file_is_ours && !overwrite && self.save_file_path.exists() {
+            self.asks_to_overwrite = true;
+            return Ok(());
+        }
         let save = self.api.get_save().context("failed to fetch save state")?;
         let json = serde_json::to_string_pretty(&save).context("failed to serialize save file")?;
-        fs::write(&self.save_file_path, &json)
+        replace_file(&self.save_file_path, &json)
             .with_context(|| format!("failed to write {}", self.save_file_path.display()))?;
+        self.save_file_is_ours = true;
         self.set_status(
             StatusLevel::Info,
             format!("Saved to {}", self.save_file_path.display()),
@@ -256,6 +268,7 @@ impl TuiApp {
             .api
             .post_load(&save)
             .context("failed to load save to API")?;
+        self.save_file_is_ours = true;
         self.snapshot = snapshot;
         self.snapshot_history.clear();
         self.push_history();
@@ -386,12 +399,23 @@ impl TuiApp {
             Span::styled("space", Style::default().fg(Color::Cyan)),
             Span::raw(" auto  "),
             Span::styled("s/l", Style::default().fg(Color::Cyan)),
-            Span::raw(" save/load  "),
+            Span::raw(if self.asks_to_overwrite {
+                " overwrite/load  "
+            } else {
+                " save/load  "
+            }),
             Span::styled("q", Style::default().fg(Color::Cyan)),
             Span::raw(" quit"),
         ]);
         let mut lines = vec![shortcuts];
-        if let Some(message) = &self.status_message {
+        if self.asks_to_overwrite {
+            // It stays until a key answers it, also while the tank runs on.
+            let path = self.save_file_path.display();
+            lines.push(Line::styled(
+                format!("Press s again to overwrite the older save in {path}"),
+                Style::default().fg(Color::Yellow),
+            ));
+        } else if let Some(message) = &self.status_message {
             let color = match message.level {
                 StatusLevel::Info => Color::Green,
                 StatusLevel::Warning => Color::Yellow,
@@ -404,6 +428,23 @@ impl TuiApp {
         }
         lines
     }
+}
+
+/// Write a new file beside `path` and rename it over that, so that the old one stays whole if anything fails.
+fn replace_file(path: &Path, text: &str) -> io::Result<()> {
+    let mut name = path.file_name().unwrap_or_default().to_owned();
+    name.push(format!(".{}.new", std::process::id()));
+    let new = path.with_file_name(name);
+    let written = fs::File::create(&new)
+        .and_then(|mut file| {
+            file.write_all(text.as_bytes())?;
+            file.sync_all()
+        })
+        .and_then(|()| fs::rename(&new, path));
+    if written.is_err() {
+        let _ = fs::remove_file(&new);
+    }
+    written
 }
 
 #[cfg(test)]
@@ -437,6 +478,48 @@ mod tests {
             fs::remove_file(&app.save_file_path)?;
             assert!(error.contains(refusal), "{bytes} bytes: {error}");
         }
+        Ok(())
+    }
+
+    #[test]
+    fn a_save_of_another_tank_is_overwritten_only_by_a_second_s() -> anyhow::Result<()> {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0")?;
+        let mut app = test_app()?;
+        app.api = ApiClient::new(&format!("http://{}", listener.local_addr()?))?;
+        std::thread::spawn(move || {
+            let state = tank_core::TankState::new(tank_core::SimSeed(42));
+            let save = serde_json::to_string(&tank_core::SaveFile::new(state, vec![])).unwrap();
+            for stream in listener.incoming() {
+                let mut stream = stream.unwrap();
+                let _ = stream.read(&mut [0; 4096]).unwrap();
+                let bytes = save.len();
+                let head =
+                    format!("HTTP/1.1 200 OK\r\nConnection: close\r\nContent-Length: {bytes}");
+                write!(stream, "{head}\r\n\r\n{save}").unwrap();
+            }
+        });
+        let folder = std::env::temp_dir().join(format!("tank-saves-{}", std::process::id()));
+        fs::create_dir_all(&folder)?;
+        app.save_file_path = folder.join("save.json");
+        let kept = |app: &TuiApp| fs::read_to_string(&app.save_file_path).unwrap() == "older";
+        fs::write(&app.save_file_path, "older")?;
+        for key in ['s', 'j', 's'] {
+            press(&mut app, KeyCode::Char(key));
+            assert_eq!(app.asks_to_overwrite, key == 's');
+            assert!(kept(&app), "{key}");
+        }
+        press(&mut app, KeyCode::Char('s'));
+        assert!(!kept(&app) && !app.asks_to_overwrite);
+        // Now the file is of this session.
+        fs::write(&app.save_file_path, "older")?;
+        press(&mut app, KeyCode::Char('s'));
+        assert!(!kept(&app));
+
+        // Nothing can be renamed over a folder, and the new file goes.
+        fs::create_dir(folder.join("taken"))?;
+        assert!(replace_file(&folder.join("taken"), "new").is_err());
+        assert_eq!(fs::read_dir(&folder)?.count(), 2);
+        fs::remove_dir_all(&folder)?;
         Ok(())
     }
 

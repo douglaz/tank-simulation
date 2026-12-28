@@ -6,6 +6,7 @@ use std::{
 
 use anyhow::Context;
 use crossterm::{
+    cursor::Show,
     event::{self, Event, KeyCode, KeyEventKind},
     execute,
     terminal::{disable_raw_mode, enable_raw_mode, EnterAlternateScreen, LeaveAlternateScreen},
@@ -44,14 +45,29 @@ fn main() -> anyhow::Result<()> {
         .context("failed to connect to tank_api server — is it running?")?;
 
     enable_raw_mode().context("failed to enable raw mode")?;
+    let _restored = TerminalGuard;
+    let report = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |panic| {
+        // Its message would go with the alternate screen.
+        drop(TerminalGuard);
+        report(panic);
+    }));
     let mut stdout = io::stdout();
     execute!(stdout, EnterAlternateScreen).context("failed to enter alternate screen")?;
     let backend = CrosstermBackend::new(stdout);
     let mut terminal = Terminal::new(backend).context("failed to initialize terminal")?;
 
-    let result = run(&mut terminal, api, source_water_ids);
-    restore_terminal(&mut terminal)?;
-    result
+    run(&mut terminal, api, source_water_ids)
+}
+
+/// Gives the terminal back however the program ends.
+struct TerminalGuard;
+
+impl Drop for TerminalGuard {
+    fn drop(&mut self) {
+        let _ = disable_raw_mode();
+        let _ = execute!(io::stdout(), LeaveAlternateScreen, Show);
+    }
 }
 
 fn run(
@@ -118,14 +134,6 @@ fn run(
         }
     }
 
-    Ok(())
-}
-
-fn restore_terminal(terminal: &mut Terminal<CrosstermBackend<Stdout>>) -> anyhow::Result<()> {
-    disable_raw_mode().context("failed to disable raw mode")?;
-    execute!(terminal.backend_mut(), LeaveAlternateScreen)
-        .context("failed to leave alternate screen")?;
-    terminal.show_cursor().context("failed to show cursor")?;
     Ok(())
 }
 

@@ -13,6 +13,7 @@ pub fn handle_key_event(app: &mut TuiApp, key: KeyEvent) -> InputOutcome {
         return InputOutcome::Continue;
     }
 
+    let overwrite = std::mem::take(&mut app.asks_to_overwrite);
     match key.code {
         KeyCode::Char('q') => return InputOutcome::Quit,
         KeyCode::Tab => app.next_screen(),
@@ -21,7 +22,7 @@ pub fn handle_key_event(app: &mut TuiApp, key: KeyEvent) -> InputOutcome {
         KeyCode::Char('d') => app.step_hours(24),
         KeyCode::Char('w') => app.step_hours(24 * 7),
         KeyCode::Char('s') => {
-            if let Err(error) = app.save_to_disk() {
+            if let Err(error) = app.save_to_disk(overwrite) {
                 app.show_status(StatusLevel::Error, format!("Save failed: {error:#}"));
             }
         }
