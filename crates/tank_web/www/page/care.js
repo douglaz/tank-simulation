@@ -132,7 +132,10 @@ export function carePanel({ catalog, act, tap, side }) {
     event.preventDefault();
     const { ok } = act({ do: 'care', side: side(), form: read(), index: editing });
     // A setting that was queued is the tank's own now, and follows it again.
-    if (ok && editing === null && Number(value.value) === Number(view.opening[kind.select.selectedIndex])) typed = switched = false;
+    const index = kind.select.selectedIndex;
+    if (!ok || editing !== null || !(catalog.care[index].switch || Number(value.value) === Number(view.opening[index]))) return;
+    typed = switched = false;
+    draw();
   }
   function stop() {
     leave();

@@ -608,6 +608,10 @@ const journeys = {
     await type('0.3');
     await page.tap('Queue for next hour');
     assert.deepEqual(await air(), [false, false], 'the switch that the person set');
+    await tapAir();
+    await type('0');
+    await page.tap('Queue for next hour');
+    assert.deepEqual(await air(), [false, false], 'a strength of 0 leaves the switch on');
     await page.pick('Action', 'Feed');
     await type('much');
     await page.tap('Queue for next hour');

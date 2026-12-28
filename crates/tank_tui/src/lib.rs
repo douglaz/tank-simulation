@@ -259,7 +259,9 @@ impl TuiApp {
     /// Save the tank. A file that may hold another tank is only replaced if it still holds what was `agreed` to go,
     /// for the tank that was there then.
     pub fn save_to_disk(&mut self, agreed: Option<(Vec<u8>, u32)>) -> anyhow::Result<()> {
-        // The tank to save comes first, so that one which replaces it meanwhile is noticed.
+        // The tank to save comes first, so that one which replaces it meanwhile is noticed. The file is not known to hold
+        // that one.
+        let swaps = self.swaps;
         let save = self.api.get_save().context("failed to fetch save state")?;
         self.look_for_another_tank(Some(&save))?;
         let older = self.read_save_file()?;
@@ -273,7 +275,7 @@ impl TuiApp {
         let json = serde_json::to_vec_pretty(&save).context("failed to serialize save file")?;
         replace_file(&self.save_file_path, &json)
             .with_context(|| format!("failed to write {}", self.save_file_path.display()))?;
-        self.known_save = Some(json);
+        self.known_save = (self.swaps == swaps).then_some(json);
         self.set_status(
             StatusLevel::Info,
             format!("Saved to {}", self.save_file_path.display()),

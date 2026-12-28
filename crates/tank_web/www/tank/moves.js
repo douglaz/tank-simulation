@@ -159,7 +159,7 @@ export class Moves {
       let n = up;
       let dir = heading(r() * TAU);
       if (kind <= 0) {
-        const off = near ? r.r(0.05, spread) : 0;
+        const off = near ? r.r(min(0.05, spread / 2), spread) : 0;
         const turn = r() * TAU;
         const x = near ? near.x + cos(turn) * off : r.r(-0.48, 0.48) * w;
         const z = near ? near.z + sin(turn) * off : mix(-0.2, 0.48, r() ** 0.7) * d;
