@@ -146,10 +146,11 @@ export function carePanel({ catalog, act, tap, side }) {
     if (editing !== null) typed = switched = false;
     editing = null;
   }
-  // What was typed goes with the tank that it was for.
+  // What was typed, and a rule under edit, go with the tank that they were for.
   function reset(gone) {
+    if (!gone) return;
     leave();
-    if (gone) typed = switched = false;
+    typed = switched = false;
   }
   function edit(index) {
     const rule = view.panel[index];
