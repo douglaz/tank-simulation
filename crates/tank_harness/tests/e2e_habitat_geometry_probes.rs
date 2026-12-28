@@ -686,7 +686,8 @@ fn run_probe_light_depth_shallow_vs_deep_growth_with_suffix(
         state.water.ammonia_total_mg_n_total = 0.5 * volume_l;
         state.water.nitrate_mg_n_total = 12.0 * volume_l;
         state.water.phosphate_mg_p_total = 0.8 * volume_l;
-        state.water.dissolved_inorganic_carbon_mg_c_total = 45.0 * volume_l;
+        // Carbon for the two weeks, so that light tells and not how much the water holds.
+        state.water.dissolved_inorganic_carbon_mg_c_total = 200.0 * volume_l;
         state.hardware.filter.enabled = false;
         state.hardware.aeration.enabled = false;
         state.process_params.reaeration_kla_base = 0.0;

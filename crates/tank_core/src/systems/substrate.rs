@@ -1369,6 +1369,7 @@ mod tests {
         crate::types::PlantGuildState {
             guild: PlantGuild::RootFeedingRosette,
             biomass_g,
+            tissue_mg_per_g: crate::FULL_PLANT_TISSUE,
             health_index: 0.8,
             crowding_index: 0.0,
             habitat_index: 0.7,
@@ -1393,6 +1394,7 @@ mod tests {
         crate::types::PlantGuildState {
             guild: PlantGuild::FastStem,
             biomass_g,
+            tissue_mg_per_g: crate::FULL_PLANT_TISSUE,
             health_index: 0.8,
             crowding_index: 0.0,
             habitat_index: 0.95,

@@ -274,12 +274,13 @@ fn a_nano_tank_without_shrimp_never_sits_at_the_ph_ceiling(
 }
 
 /// The limit takes nothing from a tank that stays below it: KH 4 and 5. Carbon taken by plants and by
-/// algae in a year without shrimp, mg, from an engine without the limit. Both tanks had gravel then.
+/// algae in a year without shrimp, mg, from an engine without the limit, last taken when plants could thin their
+/// tissue. Both tanks stand on gravel.
 #[test]
 fn a_buffered_tank_below_the_limit_grows_as_without_it() -> Result<(), Box<dyn std::error::Error>> {
     for (scenario, before) in [
-        ("sulawesi_tank", [231.6, 1471.9]),
-        ("warm_room", [1758.6, 4522.3]),
+        ("sulawesi_tank", [1793.9, 1085.3]),
+        ("warm_room", [10024.8, 2117.0]),
     ] {
         let mut options = startup_defaults_for_scenario(scenario)?;
         options.initial_adult_shrimp_count = Some(0);

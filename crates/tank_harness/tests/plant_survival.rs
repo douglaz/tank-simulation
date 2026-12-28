@@ -3,7 +3,7 @@ use std::error::Error;
 use tank_core::PlantGuild::{FastStem, RootFeedingRosette};
 use tank_core::{PlantGuild, PlayerAction, SaveFile, SimSeed, SimulationEngine};
 use tank_harness::HarnessRun;
-use tank_scenarios::{startup_defaults_for_scenario, usual_feed_g};
+use tank_scenarios::{startup_defaults_for_scenario, usual_feed_g, StartupSubstratePreset};
 
 const SEEDS: [u64; 3] = [42, 7, 1001];
 const STARTING_TANKS: [(&str, &[PlantGuild]); 5] = [
@@ -17,6 +17,8 @@ const STARTING_TANKS: [(&str, &[PlantGuild]); 5] = [
 #[derive(Clone, Copy, Debug)]
 enum Care {
     Routine,
+    /// Routine on a bed that holds no nutrients.
+    Gravel,
     Unattended,
     Dark,
     Hot,
@@ -45,6 +47,10 @@ fn measure(
     if let Some(water) = water {
         options.source_water_profile_id = Some(water.into());
     }
+    if let Care::Gravel = care {
+        options.substrate_preset = Some(StartupSubstratePreset::InertGravel);
+        options.fresh_exchange_acidity = Some(false);
+    }
     let source = options.source_water_profile_id.clone().unwrap();
     let mut run = HarnessRun::with_overrides(SimSeed(seed), scenario, options)?;
     match care {
@@ -72,7 +78,7 @@ fn measure(
                 assert_eq!(plant.health_index, f64::from(health));
             }
         }
-        Care::Routine | Care::Unattended => {}
+        Care::Routine | Care::Gravel | Care::Unattended => {}
     }
     let state = run.engine().full_state();
     let capacity =
@@ -95,7 +101,7 @@ fn measure(
     for day in 1..=days {
         if matches!(
             care,
-            Care::Routine | Care::Dark | Care::Hot | Care::RecoveredSave(_)
+            Care::Routine | Care::Gravel | Care::Dark | Care::Hot | Care::RecoveredSave(_)
         ) {
             let grams = usual_feed_g(&run.engine().full_state().shrimp_params);
             run.apply_action(PlayerAction::Feed { grams })?;
@@ -207,6 +213,26 @@ fn starting_plants_survive_documented_care_and_startup() -> Result<(), Box<dyn E
     }
     assert!(failures.is_empty(), "failed cases: {}", failures.join("; "));
     Ok(())
+}
+
+/// The food of the shrimp feeds the plants, on gravel too, where the leaves find all there is.
+#[test]
+fn plants_live_a_year_on_what_the_animals_leave() {
+    let tanks = STARTING_TANKS.map(|(scenario, _)| (scenario, Care::Routine));
+    std::thread::scope(|scope| {
+        for (scenario, care) in tanks.into_iter().chain([("sulawesi_tank", Care::Gravel)]) {
+            scope.spawn(move || {
+                for row in measure(42, scenario, None, care, 365).unwrap() {
+                    let (start, end) = (row.initial_mass, row.final_mass);
+                    assert!(
+                        end >= start,
+                        "{scenario} {care:?} {:?}: {start} to {end}",
+                        row.guild
+                    );
+                }
+            });
+        }
+    });
 }
 
 #[test]

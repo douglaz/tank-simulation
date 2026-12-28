@@ -94,6 +94,7 @@ fn plant_limitation_is_tank_size_independent() -> Result<(), tank_core::SimError
     let guild_state = PlantGuildState {
         guild: PlantGuild::FastStem,
         biomass_g: 4.0,
+        tissue_mg_per_g: [12.0, 2.0],
         health_index: 0.8,
         crowding_index: 0.0,
         habitat_index: 0.8,
@@ -103,8 +104,11 @@ fn plant_limitation_is_tank_size_independent() -> Result<(), tank_core::SimError
     small.plant_guilds = vec![guild_state.clone()];
     large.plant_guilds = vec![guild_state];
 
-    step_daily_plants(&mut small);
-    step_daily_plants(&mut large);
+    // The second day's growth follows what the tissue took up on the first.
+    for _ in 0..2 {
+        step_daily_plants(&mut small);
+        step_daily_plants(&mut large);
+    }
 
     assert_close(
         small.plant_guilds[0].biomass_g,
@@ -161,6 +165,7 @@ fn rooted_plant_limitation_is_tank_size_independent() -> Result<(), tank_core::S
     let guild_state = PlantGuildState {
         guild: PlantGuild::RootFeedingRosette,
         biomass_g: 4.0,
+        tissue_mg_per_g: tank_core::FULL_PLANT_TISSUE,
         health_index: 0.8,
         crowding_index: 0.0,
         habitat_index: 0.8,

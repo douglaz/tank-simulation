@@ -1,8 +1,8 @@
 use crate::systems::chemistry::{resolve_carbonate_state, Headroom};
 use crate::systems::shared_carbon::{share_carbon, Background, Taker};
 use crate::types::{
-    plant_carbon_mg, PlantGuild, PlantGuildState, ProcessParams, TankState,
-    PLANT_N_MG_PER_G_BIOMASS,
+    plant_carbon_mg, PlantGuild, PlantGuildState, ProcessParams, TankState, FULL_PLANT_TISSUE,
+    LEAST_PLANT_TISSUE, PLANT_N_MG_PER_G_BIOMASS,
 };
 
 /// Advance plant growth for one daily tick.
@@ -19,6 +19,9 @@ use crate::types::{
 /// `plant_bicarbonate_efficiency_root_rosette`; Iversen et al. 2019;
 /// Maberly & Madsen 2002). Both CO₂ and electroneutral HCO₃⁻ fixation
 /// remove DIC while conserving total alkalinity (Brewer & Goldman 1976).
+///
+/// What leaves and roots find goes into the tissue, and growth follows what the tissue holds (Droop). A plant
+/// that finds little thins its nitrogen and phosphorus over more mass before growth ends.
 ///
 /// Half-saturation constants are concentration-based:
 ///   - Water-column Ks: mg nutrient / L  (volumetric)
@@ -102,6 +105,8 @@ pub(crate) struct Canopy {
 #[derive(Default)]
 struct GuildGrowth {
     carbon: Taker,
+    /// Nitrogen and phosphorus that it finds in the step, mg.
+    found_mg: [f64; 2],
     n_shares: [f64; 2],
     p_shares: [f64; 2],
 }
@@ -181,11 +186,13 @@ impl GuildGrowth {
                 uptake_shares(p_supply),
             ),
         };
-        let full_g = plant.biomass_g * max_rate * room * habitat_factor(state, plant.guild);
+        let full_g =
+            (plant.biomass_g * max_rate * room * habitat_factor(state, plant.guild)).max(0.0);
+        let [full_n, full_p] = FULL_PLANT_TISSUE;
         Self {
             carbon: Taker {
-                full_mg_c: plant_carbon_mg(full_g.max(0.0)),
-                nutrients: f_n.min(f_p),
+                full_mg_c: plant_carbon_mg(full_g),
+                nutrients: growth_by_tissue(plant.tissue_mg_per_g),
                 half_saturation_mg_c_per_l: params
                     .plant_half_saturation_c_mg_c_per_l
                     .max(f64::MIN_POSITIVE),
@@ -194,10 +201,20 @@ impl GuildGrowth {
                 most_from_tan: 1.0,
                 taken_mg_c: 0.0,
             },
+            found_mg: [full_g * full_n * f_n, full_g * full_p * f_p],
             n_shares,
             p_shares,
         }
     }
+}
+
+/// Share of its full growth that a plant with this tissue reaches, by the element it is shorter of.
+fn growth_by_tissue(tissue_mg_per_g: [f64; 2]) -> f64 {
+    let of = |x: usize| {
+        let least = LEAST_PLANT_TISSUE[x];
+        (1.0 - least / tissue_mg_per_g[x]) / (1.0 - least / FULL_PLANT_TISSUE[x])
+    };
+    of(0).min(of(1)).clamp(0.0, 1.0)
 }
 
 fn step_plants(
@@ -214,6 +231,7 @@ fn step_plants(
     for index in 0..state.plant_guilds.len() {
         let guild = state.plant_guilds[index].guild;
         let biomass_g = state.plant_guilds[index].biomass_g;
+        let tissue = state.plant_guilds[index].tissue_mg_per_g;
         let health_index = state.plant_guilds[index].health_index;
         let habitat_index = habitat_factor(state, guild);
         let [_, s_norm] = uptake_bias(&state.plant_guilds[index]);
@@ -264,76 +282,55 @@ fn step_plants(
         let c_demand = growth.carbon.taken_mg_c;
         let realized_growth_g = c_demand / plant_carbon_mg(1.0);
 
-        let n_demand = realized_growth_g * PLANT_N_MG_PER_G_BIOMASS;
-        let p_demand = realized_growth_g * crate::PLANT_P_MG_PER_G_BIOMASS;
+        // It takes what it finds, up to full tissue.
+        let [n_demand, p_demand] = [0, 1].map(|x| {
+            let lacks =
+                FULL_PLANT_TISSUE[x] * (biomass_g + realized_growth_g) - tissue[x] * biomass_g;
+            growth.found_mg[x].min(lacks).max(0.0)
+        });
         let (nh3_removed, no3_removed, sub_n_removals, water_p_removed, sub_p_removals) =
             remove_plant_nutrients(state, n_demand, p_demand, n_shares, p_shares);
         let p_removed = water_p_removed + sub_p_removals.iter().sum::<f64>();
         let n_removed = nh3_removed + no3_removed + sub_n_removals.iter().sum::<f64>();
-        // Cap growth by what nutrients were actually available, and refund
-        // the non-limiting nutrient so mass balance is maintained.
-        let cap_frac = if realized_growth_g > f64::EPSILON {
-            let n_frac = if n_demand > f64::EPSILON {
-                n_removed / n_demand
-            } else {
-                1.0
-            };
-            let p_frac = if p_demand > f64::EPSILON {
-                p_removed / p_demand
-            } else {
-                1.0
-            };
-            let charge = super::chemistry::nitrogen_uptake_alkalinity_meq(nh3_removed, no3_removed);
-            let c_frac = headroom.claim(c_demand, charge / n_frac.max(f64::EPSILON));
-            n_frac.min(p_frac).min(c_frac).min(1.0)
-        } else {
-            0.0
-        };
-        let nutrient_cap_g = realized_growth_g * cap_frac;
-
-        // Refund the over-removed non-limiting nutrient only.
-        // n_used/p_used = what the capped growth actually consumed.
-        let n_used = n_demand * cap_frac;
-        let p_used = p_demand * cap_frac;
-        let n_refund = (n_removed - n_used).max(0.0);
-        let p_refund = (p_removed - p_used).max(0.0);
-        // Split N refund proportionally across the pools it was removed from.
-        let n_refund_frac = if n_removed > f64::EPSILON {
-            n_refund / n_removed
-        } else {
-            0.0
-        };
+        let charge = super::chemistry::nitrogen_uptake_alkalinity_meq(nh3_removed, no3_removed);
+        // Give back what pH leaves no room for.
+        let share = headroom.claim(c_demand, charge);
+        let refund_frac = 1.0 - share;
         refund_plant_nutrients(
             state,
-            n_refund_frac,
+            refund_frac,
             nh3_removed,
             no3_removed,
             &sub_n_removals,
         );
-        if p_refund > 0.0 {
-            let refund_frac = p_refund / p_removed;
-            state.water.phosphate_mg_p_total += water_p_removed * refund_frac;
-            for (layer, removed) in state.substrate_layers.iter_mut().zip(sub_p_removals) {
-                layer.nutrient_store_mg_p_total += removed * refund_frac;
-            }
+        state.water.phosphate_mg_p_total += water_p_removed * refund_frac;
+        for (layer, removed) in state.substrate_layers.iter_mut().zip(sub_p_removals) {
+            layer.nutrient_store_mg_p_total += removed * refund_frac;
         }
-        let c_used = plant_carbon_mg(nutrient_cap_g);
-        let charge = super::chemistry::nitrogen_uptake_alkalinity_meq(
-            nh3_removed * (1.0 - n_refund_frac),
-            no3_removed * (1.0 - n_refund_frac),
-        );
-        super::chemistry::consume_producer_carbon(state, headroom, c_used, charge);
+        let grown_g = realized_growth_g * share;
+        let c_used = plant_carbon_mg(grown_g);
+        super::chemistry::consume_producer_carbon(state, headroom, c_used, charge * share);
 
-        let biomass_after_growth_g = biomass_g + nutrient_cap_g;
+        let biomass_after_growth_g = biomass_g + grown_g;
         let tissue_loss_g = (daily_turnover_g * day_share).min(biomass_after_growth_g);
-        state.plant_guilds[index].biomass_g = biomass_after_growth_g - tissue_loss_g;
+        let plant = &mut state.plant_guilds[index];
+        plant.biomass_g = biomass_after_growth_g - tissue_loss_g;
+        if biomass_after_growth_g > 0.0 {
+            let taken = [n_removed, p_removed];
+            // Growth slows down long before the least, so this only cuts off rounding.
+            plant.tissue_mg_per_g = [0, 1].map(|x| {
+                let held = tissue[x] * biomass_g + taken[x] * share;
+                (held / biomass_after_growth_g).clamp(LEAST_PLANT_TISSUE[x], FULL_PLANT_TISSUE[x])
+            });
+        }
         // Particulate loss is tissue turnover. Hourly water chemistry and
         // dissolved oxygen already account for metabolic gas exchange.
-        route_plant_loss_to_fine_detritus(state, tissue_loss_g);
+        let lost = crate::OrganicMass::plant(tissue_loss_g, plant.tissue_mg_per_g);
+        state.detritus.fine_detritus += lost;
 
         state.plant_guilds[index].health_index = health_after_balance(
             health_index,
-            nutrient_cap_g,
+            grown_g,
             turnover_share_g,
             health_share,
             &state.process_params,
@@ -341,7 +338,7 @@ fn step_plants(
         record_balance(
             guild,
             PlantBalance {
-                growth_g: nutrient_cap_g,
+                growth_g: grown_g,
                 tissue_loss_g,
                 turnover_share_g,
             },
@@ -598,11 +595,6 @@ fn remove_substrate_pool(state: &mut TankState, target_mg: f64, is_nitrogen: boo
     removals
 }
 
-/// Route detached tissue to the same decomposition pathway as feed residue.
-fn route_plant_loss_to_fine_detritus(state: &mut TankState, biomass_g: f64) {
-    state.detritus.fine_detritus += crate::OrganicMass::plant(biomass_g);
-}
-
 fn half_saturation(value: f64, half_sat: f64) -> f64 {
     let half_sat = half_sat.max(f64::MIN_POSITIVE);
     (value / (value + half_sat)).clamp(0.0, 1.0)
@@ -760,10 +752,11 @@ mod tests {
             growth > 0.005,
             "rosette grew only {growth} g with nitrate available"
         );
-        assert!(
-            (10.0 - state.water.nitrate_mg_n_total - PLANT_N_MG_PER_G_BIOMASS * growth).abs()
-                < 1e-10
-        );
+        let plant = &state.plant_guilds[0];
+        let taken =
+            plant.biomass_g * plant.tissue_mg_per_g[0] - before_biomass * PLANT_N_MG_PER_G_BIOMASS;
+        assert!(taken > 0.0);
+        assert!((10.0 - state.water.nitrate_mg_n_total - taken).abs() < 1e-10);
     }
 
     #[test]

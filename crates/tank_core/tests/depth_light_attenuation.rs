@@ -141,10 +141,11 @@ fn plant_grows_more_in_shallow_tank() {
     let build = |fill_height_cm: f64| -> TankState {
         let mut state = growth_state(SimSeed(9300), fill_height_cm);
         // A day's carbon at once, before the shallow water would run short of it.
-        state.water.dissolved_inorganic_carbon_mg_c_total = 45.0 * state.water_volume_l();
+        state.water.dissolved_inorganic_carbon_mg_c_total = 200.0 * state.water_volume_l();
         state.plant_guilds = vec![PlantGuildState {
             guild: PlantGuild::FastStem,
             biomass_g: 4.0,
+            tissue_mg_per_g: tank_core::FULL_PLANT_TISSUE,
             health_index: 0.8,
             crowding_index: 0.0,
             habitat_index: 0.8,
@@ -245,6 +246,7 @@ fn shallow_vs_deep_200h_plant_growth() -> Result<(), tank_core::SimError> {
         state.plant_guilds = vec![PlantGuildState {
             guild: PlantGuild::FastStem,
             biomass_g: 4.0,
+            tissue_mg_per_g: tank_core::FULL_PLANT_TISSUE,
             health_index: 0.8,
             crowding_index: 0.0,
             habitat_index: 0.8,
