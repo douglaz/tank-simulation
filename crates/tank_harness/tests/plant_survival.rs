@@ -3,7 +3,9 @@ use std::error::Error;
 use tank_core::PlantGuild::{FastStem, RootFeedingRosette};
 use tank_core::{PlantGuild, PlayerAction, SaveFile, SimSeed, SimulationEngine};
 use tank_harness::HarnessRun;
-use tank_scenarios::{startup_defaults_for_scenario, usual_feed_g};
+use tank_scenarios::{
+    startup_defaults_for_scenario, usual_feed_g, StartupPlantSelection, StartupSubstratePreset,
+};
 
 const SEEDS: [u64; 3] = [42, 7, 1001];
 const STARTING_TANKS: [(&str, &[PlantGuild]); 5] = [
@@ -222,6 +224,53 @@ fn plants_live_a_year_on_what_the_animals_leave() {
                 }
             });
         }
+    });
+}
+
+/// Keepers grow *Cryptocoryne* on plain gravel for years on what the animals leave, slowly. Without animals and
+/// food the poorest of the tanks starves them.
+#[test]
+fn rosettes_hold_on_gravel_with_animals() {
+    let two_years = |scenario: &str, animals: bool| -> Result<[f64; 2], Box<dyn Error>> {
+        let mut options = startup_defaults_for_scenario(scenario)?;
+        options.substrate_preset = Some(StartupSubstratePreset::InertGravel);
+        options.fresh_exchange_acidity = Some(false);
+        options.plant_selection = Some(StartupPlantSelection::RootFeedingRosetteOnly);
+        if !animals {
+            options.initial_adult_shrimp_count = Some(0);
+        }
+        let source = options.source_water_profile_id.clone().unwrap();
+        let mut run = HarnessRun::with_overrides(SimSeed(42), scenario, options)?;
+        let start = run.engine().full_state().plant_guilds[0].biomass_g;
+        for day in 1..=730 {
+            if animals {
+                if day == 60 && scenario == "nano_cycle" {
+                    run.apply_action(PlayerAction::AddShrimp { count: 10 })?;
+                }
+                let grams = usual_feed_g(&run.engine().full_state().shrimp_params);
+                run.apply_action(PlayerAction::Feed { grams })?;
+            }
+            if day % 7 == 0 {
+                run.apply_action(PlayerAction::WaterChangePercent {
+                    percent: 25.0,
+                    source_profile_id: source.clone(),
+                })?;
+            }
+            run.step_hours(24)?;
+        }
+        Ok([start, run.engine().full_state().plant_guilds[0].biomass_g])
+    };
+    std::thread::scope(|scope| {
+        for (scenario, _) in STARTING_TANKS {
+            scope.spawn(move || {
+                let [start, end] = two_years(scenario, true).unwrap();
+                assert!(end >= start, "{scenario}: {start} to {end} g");
+            });
+        }
+        scope.spawn(move || {
+            let [start, end] = two_years("sulawesi_tank", false).unwrap();
+            assert!(end < start, "without animals: {start} to {end} g");
+        });
     });
 }
 

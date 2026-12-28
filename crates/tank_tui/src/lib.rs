@@ -5,8 +5,8 @@ pub mod screens;
 use std::{
     collections::VecDeque,
     fs,
-    io::Read,
-    path::PathBuf,
+    io::{self, Read, Write},
+    path::{Path, PathBuf},
     time::{Duration, Instant},
 };
 
@@ -147,6 +147,10 @@ pub struct TuiApp {
     pub status_message: Option<StatusMessage>,
     pub action_form: ActionFormState,
     pub save_file_path: PathBuf,
+    /// What the file held when this session loaded or wrote it, as long as its tank is the one that runs.
+    known_save: Option<Vec<u8>>,
+    /// What the file holds that the next key may overwrite, if it is `y`.
+    asks_to_overwrite: Option<Vec<u8>>,
     pub scenario_label: String,
     snapshot_history: VecDeque<TankSnapshot>,
     log_scroll: LogScroll,
@@ -171,6 +175,8 @@ impl TuiApp {
             status_message: None,
             action_form: ActionFormState::new(source_water_ids),
             save_file_path,
+            known_save: None,
+            asks_to_overwrite: None,
             scenario_label: scenario_label.into(),
             snapshot_history,
             log_scroll: LogScroll::default(),
@@ -207,7 +213,8 @@ impl TuiApp {
     }
 
     pub fn step_hours(&mut self, hours: u32) {
-        match self.api.step_hours(hours) {
+        let stepped = self.look_for_another_tank();
+        match stepped.and_then(|()| self.api.step_hours(hours)) {
             Ok(snapshot) => {
                 self.show_snapshot(snapshot);
                 let label = match hours {
@@ -224,11 +231,27 @@ impl TuiApp {
         }
     }
 
-    pub fn save_to_disk(&mut self) -> anyhow::Result<()> {
+    /// Another program may have put another tank on the server. Then the file is not known to hold this one.
+    fn look_for_another_tank(&mut self) -> anyhow::Result<()> {
+        if self.api.get_snapshot()? != self.snapshot {
+            self.known_save = None;
+        }
+        Ok(())
+    }
+
+    /// Save the tank. A file that may hold another tank is only replaced if it still holds what was `agreed` to go.
+    pub fn save_to_disk(&mut self, agreed: Option<Vec<u8>>) -> anyhow::Result<()> {
+        self.look_for_another_tank()?;
+        let older = self.read_save_file()?;
+        if older.is_some() && older != self.known_save && older != agreed {
+            self.asks_to_overwrite = older;
+            return Ok(());
+        }
         let save = self.api.get_save().context("failed to fetch save state")?;
-        let json = serde_json::to_string_pretty(&save).context("failed to serialize save file")?;
-        fs::write(&self.save_file_path, &json)
+        let json = serde_json::to_vec_pretty(&save).context("failed to serialize save file")?;
+        replace_file(&self.save_file_path, &json)
             .with_context(|| format!("failed to write {}", self.save_file_path.display()))?;
+        self.known_save = Some(json);
         self.set_status(
             StatusLevel::Info,
             format!("Saved to {}", self.save_file_path.display()),
@@ -236,26 +259,36 @@ impl TuiApp {
         Ok(())
     }
 
-    pub fn load_from_disk(&mut self) -> anyhow::Result<()> {
-        let read = || format!("failed to read {}", self.save_file_path.display());
-        let mut raw = String::new();
+    /// What the file holds, or nothing if there is none. A link that leads nowhere is an error.
+    fn read_save_file(&self) -> anyhow::Result<Option<Vec<u8>>> {
+        let path = &self.save_file_path;
+        if fs::symlink_metadata(path).is_err_and(|error| error.kind() == io::ErrorKind::NotFound) {
+            return Ok(None);
+        }
+        let mut raw = Vec::new();
         // A year of the largest tank takes some 70 kB. Reading stops there, however long the file grows.
-        fs::File::open(&self.save_file_path)
-            .with_context(read)?
-            .take(MAX_SAVE_BYTES + 1)
-            .read_to_string(&mut raw)
-            .with_context(read)?;
+        fs::File::open(path)
+            .and_then(|file| file.take(MAX_SAVE_BYTES + 1).read_to_end(&mut raw))
+            .with_context(|| format!("failed to read {}", path.display()))?;
+        Ok(Some(raw))
+    }
+
+    pub fn load_from_disk(&mut self) -> anyhow::Result<()> {
+        let path = self.save_file_path.display();
+        let raw = self
+            .read_save_file()?
+            .with_context(|| format!("there is no {path}"))?;
         anyhow::ensure!(
             raw.len() as u64 <= MAX_SAVE_BYTES,
-            "{} is larger than 16 MiB",
-            self.save_file_path.display()
+            "{path} is larger than 16 MiB"
         );
         let save: serde_json::Value =
-            serde_json::from_str(&raw).context("failed to parse save file")?;
+            serde_json::from_slice(&raw).context("failed to parse save file")?;
         let snapshot = self
             .api
             .post_load(&save)
             .context("failed to load save to API")?;
+        self.known_save = Some(raw);
         self.snapshot = snapshot;
         self.snapshot_history.clear();
         self.push_history();
@@ -391,7 +424,14 @@ impl TuiApp {
             Span::raw(" quit"),
         ]);
         let mut lines = vec![shortcuts];
-        if let Some(message) = &self.status_message {
+        if self.asks_to_overwrite.is_some() {
+            // It stays until a key answers it, also while the tank runs on.
+            let path = self.save_file_path.display();
+            lines.push(Line::styled(
+                format!("Press y to overwrite {path}, which may hold another tank"),
+                Style::default().fg(Color::Yellow),
+            ));
+        } else if let Some(message) = &self.status_message {
             let color = match message.level {
                 StatusLevel::Info => Color::Green,
                 StatusLevel::Warning => Color::Yellow,
@@ -406,10 +446,44 @@ impl TuiApp {
     }
 }
 
+/// Write a new file beside `path` and rename it over that, so that the old one stays whole if anything fails.
+/// A link stays, and a file that is protected from writing is refused.
+fn replace_file(path: &Path, text: &[u8]) -> io::Result<()> {
+    let path = &fs::canonicalize(path).unwrap_or_else(|_| path.to_owned());
+    let old = fs::metadata(path).ok().map(|file| file.permissions());
+    if old.as_ref().is_some_and(|old| old.readonly()) {
+        return Err(io::ErrorKind::PermissionDenied.into());
+    }
+    let mut name = path.file_name().unwrap_or_default().to_owned();
+    name.push(format!(".{}.new", std::process::id()));
+    let new = path.with_file_name(name);
+    let written = fs::File::create(&new)
+        .and_then(|mut file| {
+            if let Some(old) = old {
+                file.set_permissions(old)?;
+            }
+            file.write_all(text)?;
+            file.sync_all()
+        })
+        .and_then(|()| fs::rename(&new, path));
+    if written.is_err() {
+        let _ = fs::remove_file(&new);
+    }
+    written
+}
+
 #[cfg(test)]
 mod tests {
+    use std::{
+        io::BufRead,
+        sync::{Arc, Mutex},
+    };
+
     use ratatui::backend::TestBackend;
-    use tank_core::{EventCause, EventKind, EventSeverity, SimEvent};
+    use serde_json::json;
+    use tank_core::{
+        Engine, EventCause, EventKind, EventSeverity, SaveFile, SimEvent, SimSeed, SimulationEngine,
+    };
 
     use super::*;
     use crossterm::event::KeyCode;
@@ -437,6 +511,129 @@ mod tests {
             fs::remove_file(&app.save_file_path)?;
             assert!(error.contains(refusal), "{bytes} bytes: {error}");
         }
+        Ok(())
+    }
+
+    /// A server of one tank, as far as steps and saves need it.
+    fn serve(tank: Arc<Mutex<Engine>>) -> anyhow::Result<ApiClient> {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0")?;
+        let api = ApiClient::new(&format!("http://{}", listener.local_addr()?))?;
+        std::thread::spawn(move || {
+            for stream in listener.incoming() {
+                let mut stream = io::BufReader::new(stream.unwrap());
+                let (mut head, mut length) = (String::new(), 0);
+                while !head.ends_with("\r\n\r\n") {
+                    let start = head.len();
+                    stream.read_line(&mut head).unwrap();
+                    if let Some(bytes) =
+                        head[start..].to_lowercase().strip_prefix("content-length:")
+                    {
+                        length = bytes.trim().parse().unwrap();
+                    }
+                }
+                let mut sent = vec![0; length];
+                stream.read_exact(&mut sent).unwrap();
+                let mut tank = tank.lock().unwrap();
+                let body = match head.split(' ').nth(1).unwrap() {
+                    "/save" => json!(SaveFile::from_engine(&tank).unwrap()),
+                    "/snapshot" => json!(tank.snapshot()),
+                    "/time/step" => {
+                        tank.step_hours(1).unwrap();
+                        json!(tank.snapshot())
+                    }
+                    "/load" => {
+                        let save = serde_json::from_slice(&sent).unwrap();
+                        *tank = SaveFile::load_engine_value(save).unwrap();
+                        json!({ "snapshot": tank.snapshot() })
+                    }
+                    "/actions" => {
+                        let action = serde_json::from_slice(&sent).unwrap();
+                        json!(tank.apply_action(action).unwrap())
+                    }
+                    _ => json!([]),
+                }
+                .to_string();
+                let head = "HTTP/1.1 200 OK\r\nConnection: close\r\nContent-Length:";
+                let answer = format!("{head} {}\r\n\r\n{body}", body.len());
+                stream.get_mut().write_all(answer.as_bytes()).unwrap();
+            }
+        });
+        Ok(api)
+    }
+
+    #[test]
+    fn a_save_that_may_hold_another_tank_is_overwritten_only_after_a_yes() -> anyhow::Result<()> {
+        let aged = |seed| {
+            let state = tank_core::TankState::seeded_example(SimSeed(seed));
+            let mut tank = Engine::from_parts(state, vec![]);
+            tank.apply_action(PlayerAction::AddShrimp { count: seed as u32 })
+                .unwrap();
+            tank.step_hours(5).unwrap();
+            tank
+        };
+        let tank = Arc::new(Mutex::new(aged(1)));
+        let mut app = test_app()?;
+        app.api = serve(tank.clone())?;
+        app.snapshot = app.api.get_snapshot()?;
+        let folder = std::env::temp_dir().join(format!("tank-saves-{}", std::process::id()));
+        fs::create_dir_all(&folder)?;
+        let path = folder.join("save.json");
+        app.save_file_path = path.clone();
+        let now =
+            || serde_json::to_vec_pretty(&SaveFile::from_engine(&tank.lock().unwrap()).unwrap());
+        // Press the keys, and tell whether the last one asks. If not, it has saved.
+        let asks = |app: &mut TuiApp, keys: &str| {
+            keys.chars().for_each(|key| press(app, KeyCode::Char(key)));
+            let asks = app.asks_to_overwrite.is_some();
+            assert_eq!(fs::read(&path).unwrap() == now().unwrap(), !asks, "{keys}");
+            asks
+        };
+
+        // Ordinary use: nothing there, a step, an action that waits, a load.
+        assert!(!asks(&mut app, "s"));
+        assert!(!asks(&mut app, "hs"));
+        app.apply_action(PlayerAction::Feed { grams: 0.02 });
+        assert!(!asks(&mut app, "s"));
+        assert!(!asks(&mut app, "hhlhs"));
+
+        // Another file. A held key and any other than `y` leave it.
+        fs::write(&path, "older")?;
+        assert!(asks(&mut app, "ysssjys"));
+        // It changes once more before the answer.
+        fs::write(&path, "newer")?;
+        assert!(asks(&mut app, "y"));
+        assert!(!asks(&mut app, "y"));
+        // One that is loaded first is known.
+        fs::write(&path, SaveFile::from_engine(&aged(3))?.to_json()?)?;
+        assert!(!asks(&mut app, "lhs"));
+
+        // Another tank of the same age, seen when it is saved or when it steps.
+        for keys in ["s", "hs"] {
+            let mut other = aged(2);
+            let hours = app.snapshot.day * 24 + u32::from(app.snapshot.hour);
+            other.step_hours(hours - 5)?;
+            *tank.lock().unwrap() = other;
+            assert!(asks(&mut app, keys), "{keys}");
+            assert!(!asks(&mut app, "ylhs"));
+            *tank.lock().unwrap() = aged(1);
+            assert!(!asks(&mut app, "hsyhs"));
+        }
+
+        // Nothing can be renamed over a folder, and the new file goes.
+        fs::create_dir(folder.join("taken"))?;
+        assert!(replace_file(&folder.join("taken"), b"new").is_err());
+        assert_eq!(fs::read_dir(&folder)?.count(), 2);
+        #[cfg(unix)]
+        {
+            app.save_file_path = folder.join("link.json");
+            std::os::unix::fs::symlink(&path, &app.save_file_path)?;
+            assert!(!asks(&mut app, "hs"));
+            // Now it leads nowhere.
+            fs::remove_file(&path)?;
+            assert!(app.save_to_disk(None).is_err());
+            assert!(fs::symlink_metadata(&app.save_file_path)?.is_symlink());
+        }
+        fs::remove_dir_all(&folder)?;
         Ok(())
     }
 

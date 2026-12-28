@@ -17,9 +17,9 @@ Nothing else on the page changed. There is no fertilizer, no new care and no new
 
 ## What still looks wrong
 
-- **The Nano Cycle is above pH 8.5 four times as long,** 1296 hours of its first year with ten shrimp from day 60, where it was 322. Its stems take more carbon by day from only 9 liters. The most is 8.73, 8.64 before. The Warm Room has 2573 hours for 1952. [All tanks](#hours-above-ph-85).
+- **The Nano Cycle is above pH 8.5 four times as long,** 1296 hours of its first year with ten shrimp from day 60, where it was 322. Its stems take more carbon by day from only 9 liters. The most is 8.73, 8.64 before. The Warm Room has 2573 hours for 1952. [M34](REALISM_M34.md#hours-above-ph-85) compares that with measured tanks. [All tanks](#hours-above-ph-85).
 - **The Sulawesi Tank still fills up in its second year,** to 2.7 Cardinals a liter in sight, 3.1 before. The most that guides give is 2.6, and the check for it looks at one year. Its pH is above 8.5, where guides end, for 217 hours of the first year, 149 before.
-- **Rosettes on gravel still shrink** within two years in every tank, though more slowly. [How much](#each-kind-of-plant-on-gravel).
+- **Rosettes on gravel still shrink** within two years in every tank, though more slowly, until [M34](REALISM_M34.md). [How much](#each-kind-of-plant-on-gravel).
 - **Stems shrink in the soft water of the Bee Tank,** on soil and on gravel. Their tissue is full there. They lack carbon, and the page says so when you choose them.
 
 ## Where nitrogen and phosphorus go
@@ -95,7 +95,7 @@ Beside stems the rosettes of Medium Planted fall to 0.12 g, for the stems take t
 
 **All eleven lake species:** stems grow with each, from 0.91 g to between 2.37 g (*C. spongicola*, *C. loehae*) and 6.34 (*C. ensifera*) in two years, where eight of them ended below the start before. Rosettes end at 0.04 to 0.10 g with each.
 
-**Why rosettes shrink:** gravel feeds no roots and holds them badly, so that they lose more, and they can hardly use bicarbonate, which is nearly all the carbon of hard water. Keepers grow *Cryptocoryne* and *Sagittaria* on gravel, mostly with food at the roots. How fast they shrink without it has no source yet.
+**Why rosettes shrink:** gravel feeds no roots and holds them badly, so that they lose more, and they can hardly use bicarbonate, which is nearly all the carbon of hard water. Keepers grow *Cryptocoryne* and *Sagittaria* on gravel, mostly with food at the roots. How fast they shrink without it has no source yet. [M34](REALISM_M34.md#the-term) found that the bed itself slowed them.
 
 **Gravel without animals,** g on day 90, 180 and 365, in brackets day 365 before:
 

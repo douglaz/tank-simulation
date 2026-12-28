@@ -20,16 +20,20 @@ the [shipped manifests](../../experiments).
 
 ## Reading the shipped sensitivity study
 
-Nitrite peak responded most to the NOB maximum rate. Lowering it by 10%
-raised the peak by 0.0109 mg N/L on average. Increasing the rate had a
-smaller effect in the opposite direction. Attached algae's maximum
-growth had the largest normalized effect on final algae biomass, then fast-stem maximum growth.
+Each parameter was moved by 10% down and up. The planted tank ran 120 days on 5 seeds each time. What moves a
+result most, by the tables of the [report](sensitivity.md):
 
-The hatch success ceiling ranked first for population-wide survival. Raising it
-by 10% lowered mean survival by 0.94 percentage points, with a paired seed
-standard deviation of 0.80 percentage points. Increasing the ceiling also
-changes who enters the population through hatching, so the response combines
-recruitment and mortality. The 10% increase to baseline daily mortality lowered
-mean survival by 0.81 percentage points, with paired spread of 0.82 points.
-These are responses of the planted setup over 120 simulated days. Different
-stock, feed, durations and perturbation sizes can change the rankings.
+| Result | Most | Then |
+|---|---|---|
+| `shrimp_survival_fraction` | `periphyton_max_growth_rate_per_day` | `shrimp_base_mortality_per_day` |
+| `peak_nitrite_mg_n_per_l` | `nob_vmax_mg_n_per_g_per_hour` | `aob_vmax_mg_n_per_g_per_hour` |
+| `final_algae_biomass_g` | `periphyton_max_growth_rate_per_day` | `plant_max_growth_rate_fast_stem_per_day` |
+
+- **Nitrite** peaks 0.0097 mg N/L higher when the bacteria that take it are 10% slower, and 0.0080 lower when they are
+  10% faster. That is about as much in percent as the change.
+- **Algae** answer at more than twice the change in their own growth. Faster stems leave less of them.
+- **Survival has no clear order.** Its largest changes are 3 of 100 shrimp, and between seeds they scatter by 2 to 4.
+  Survival even falls whether the daily deaths go up or down.
+
+The setup, its stock, food and time, and the size of the changes all decide the order. A test compares the names in
+this table with the report.

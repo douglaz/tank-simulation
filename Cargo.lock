@@ -1433,7 +1433,6 @@ dependencies = [
  "tank_scenarios",
  "tokio",
  "tower",
- "tower-http",
 ]
 
 [[package]]

@@ -1115,13 +1115,13 @@ fn run_vs05_shrimp_breeding() -> Result<ProbeResult, Box<dyn std::error::Error>>
 // VS-06: Algae-plant competition
 // ---------------------------------------------------------------------------
 
-/// High light + low nutrients favors algae over slow-growing plants.
+/// Under strong light algae take light, carbon and nutrients that slow-growing plants would use.
 ///
-/// **Literature**: Tilman 1982 (R* theory); Stevenson 1996.
+/// **Literature**: Tilman 1982 (competition for shared resources); Stevenson 1996.
 ///
-/// A tank with moderate initial plant biomass, high light, very low dissolved
-/// N and P, no fertilization, no shrimp. Algae nuisance should rise while
-/// plant biomass declines.
+/// A tank with moderate initial plant biomass, high light, a little food each day and
+/// no shrimp. Algae should hold, plants should hardly grow, and without algae the same
+/// plants should end larger.
 pub fn vs06_algae_plant_competition() -> Result<(), Box<dyn Error>> {
     require_probe_pass(run_vs06_algae_plant_competition())
 }
@@ -1136,9 +1136,7 @@ fn algae_competition_fixture(seed: SimSeed) -> TankState {
     state.plant_guilds[0].biomass_g = 0.0; // fast stem removed
     state.plant_guilds[1].biomass_g = 8.0; // rosette only
 
-    // Low but non-zero dissolved N and P — enough for algae to grow but
-    // limiting for the larger plant guild. Tilman's R* theory predicts the
-    // organism with the lower half-saturation constant wins at low resources.
+    // Little dissolved N and P at the start. The daily food adds more than both guilds take.
     state.water.ammonia_total_mg_n_total = 0.5 * volume_l;
     state.water.nitrate_mg_n_total = 2.0 * volume_l;
     state.water.phosphate_mg_p_total = 0.1 * volume_l;
@@ -1167,6 +1165,22 @@ fn algae_competition_fixture(seed: SimSeed) -> TankState {
     state
 }
 
+/// Plant mass after the 90 days of VS-06 in the same tank without algae.
+fn plants_without_algae_g(seed: SimSeed) -> Result<f64, tank_core::SimError> {
+    let mut state = algae_competition_fixture(seed);
+    state.algae.suspended_biomass_g = 0.0;
+    state.algae.set_periphyton_total(0.0);
+    // Growth would begin again from spores.
+    state.process_params.algae_max_growth_rate_per_day = 0.0;
+    state.process_params.periphyton_max_growth_rate_per_day = 0.0;
+    let mut engine = validation_engine(state);
+    for _ in 0..90 {
+        engine.apply_action(PlayerAction::Feed { grams: 0.02 })?;
+        engine.step_hours(24)?;
+    }
+    Ok(engine.snapshot().total_plant_biomass_g)
+}
+
 fn run_vs06_algae_plant_competition() -> Result<ProbeResult, tank_core::SimError> {
     let state = algae_competition_fixture(SimSeed(7306));
     let initial_snap = TankSnapshot::from_state(&state);
@@ -1178,8 +1192,7 @@ fn run_vs06_algae_plant_competition() -> Result<ProbeResult, tank_core::SimError
         engine.enable_tracing(SimTracer::new(Verbosity::Detail));
     }
 
-    // Run 90 days with small daily feed to provide a trickle of nutrients
-    // that favors fast-uptake algae over slower rosettes.
+    // Run 90 days with small daily feed to provide a trickle of nutrients.
     for _ in 0..90 {
         engine.apply_action(PlayerAction::Feed { grams: 0.02 })?;
         engine.step_hours(24)?;
@@ -1191,19 +1204,18 @@ fn run_vs06_algae_plant_competition() -> Result<ProbeResult, tank_core::SimError
     let initial_algae_total =
         initial_snap.suspended_algae_biomass_g + initial_snap.periphyton_biomass_g;
     let final_health = final_snap.root_feeding_rosette_health_index;
+    let without_algae = plants_without_algae_g(SimSeed(7306))?;
 
     let observed = format!(
-        "plants: {initial_plant:.2}g->{final_plant:.2}g health: {initial_health:.3}->{final_health:.3} | \
+        "plants: {initial_plant:.2}g->{final_plant:.2}g, without algae {without_algae:.2}g, health: {initial_health:.3}->{final_health:.3} | \
          algae_biomass: {initial_algae_total:.3}g->{final_algae_total:.3}g nuisance: {:.3}->{:.3}",
         initial_snap.algae_nuisance_index, final_snap.algae_nuisance_index,
     );
 
     let mut failures = Vec::new();
 
-    // Core directional claim: under high-light, low-nutrient conditions
-    // with a trickle feed, algae should gain biomass relative to plants.
-    // We check total algae biomass (not nuisance index, which may have
-    // complex normalization) and plant health decline.
+    // Core directional claim: algae and plants compete. We check total algae
+    // biomass, not the nuisance index, which may have complex normalization.
 
     // Algae total biomass should increase (or at least not collapse).
     if final_algae_total < initial_algae_total * 0.5 {
@@ -1213,8 +1225,7 @@ fn run_vs06_algae_plant_competition() -> Result<ProbeResult, tank_core::SimError
         ));
     }
 
-    // Plant biomass should decline or stagnate under nutrient limitation
-    // and algae competition for light.
+    // Plant biomass should decline or stagnate beside algae.
     if final_plant > initial_plant * 1.2 {
         failures.push(format!(
             "plants should not grow significantly: \
@@ -1222,11 +1233,11 @@ fn run_vs06_algae_plant_competition() -> Result<ProbeResult, tank_core::SimError
         ));
     }
 
-    // Plant health should decline.
-    if final_health >= initial_health && initial_health > 0.0 {
+    // What algae take is lost to the plants.
+    if final_plant >= without_algae {
         failures.push(format!(
-            "plant health should decline under nutrient limitation: \
-             initial={initial_health:.3}, final={final_health:.3}"
+            "plants should end larger without algae: \
+             with={final_plant:.2}g, without={without_algae:.2}g"
         ));
     }
 
@@ -1990,8 +2001,9 @@ fn calibrate_vs06(parameter_variant: &str) -> Result<ScenarioRow, Box<dyn Error>
     let final_plant = final_snap.total_plant_biomass_g;
     let final_algae_total = final_snap.suspended_algae_biomass_g + final_snap.periphyton_biomass_g;
     let final_health = final_snap.root_feeding_rosette_health_index;
+    let without_algae = plants_without_algae_g(definition.seed)?;
     let observed = format!(
-        "plants: {initial_plant:.2}g->{final_plant:.2}g health: {initial_health:.3}->{final_health:.3} | algae: {initial_algae_total:.3}g->{final_algae_total:.3}g nuisance: {:.3}->{:.3}",
+        "plants: {initial_plant:.2}g->{final_plant:.2}g, without algae {without_algae:.2}g, health: {initial_health:.3}->{final_health:.3} | algae: {initial_algae_total:.3}g->{final_algae_total:.3}g nuisance: {:.3}->{:.3}",
         initial_snap.algae_nuisance_index,
         final_snap.algae_nuisance_index,
     );
@@ -2011,8 +2023,8 @@ fn calibrate_vs06(parameter_variant: &str) -> Result<ScenarioRow, Box<dyn Error>
             1.2,
         ),
         classify_field_f64(
-            "plant_health_drop",
-            initial_health - final_health,
+            "plant_g_without_minus_with_algae",
+            without_algae - final_plant,
             0.001,
             f64::INFINITY,
         ),

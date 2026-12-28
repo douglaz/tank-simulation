@@ -189,10 +189,15 @@ impl GuildGrowth {
         let full_g =
             (plant.biomass_g * max_rate * room * habitat_factor(state, plant.guild)).max(0.0);
         let [full_n, full_p] = FULL_PLANT_TISSUE;
+        // No more than thins the tissue to its least. That binds in a whole day at once, not in an hour.
+        let tissue = plant.tissue_mg_per_g;
+        let spare = [0, 1].map(|x| tissue[x] / LEAST_PLANT_TISSUE[x] - 1.0);
+        let most =
+            plant.biomass_g * spare[0].min(spare[1]).max(0.0) / full_g.max(f64::MIN_POSITIVE);
         Self {
             carbon: Taker {
                 full_mg_c: plant_carbon_mg(full_g),
-                nutrients: growth_by_tissue(plant.tissue_mg_per_g),
+                nutrients: growth_by_tissue(tissue).min(most),
                 half_saturation_mg_c_per_l: params
                     .plant_half_saturation_c_mg_c_per_l
                     .max(f64::MIN_POSITIVE),
@@ -279,10 +284,7 @@ fn step_plants(
         let dark = GuildGrowth::default();
         let growth = canopy.guilds.get(index).unwrap_or(&dark);
         let (n_shares, p_shares) = (growth.n_shares, growth.p_shares);
-        // No more than thins the tissue to its least. That binds in a whole day at once, not in an hour.
-        let spare = [0, 1].map(|x| tissue[x] / LEAST_PLANT_TISSUE[x] - 1.0);
-        let most_g = biomass_g * spare[0].min(spare[1]).max(0.0);
-        let c_demand = growth.carbon.taken_mg_c.min(plant_carbon_mg(most_g));
+        let c_demand = growth.carbon.taken_mg_c;
         let realized_growth_g = c_demand / plant_carbon_mg(1.0);
 
         // It takes what it finds, up to full tissue.
@@ -420,36 +422,20 @@ fn plant_light_factor(state: &TankState) -> f64 {
 fn habitat_factor(state: &TankState, guild: PlantGuild) -> f64 {
     match guild {
         PlantGuild::FastStem => 0.95,
-        PlantGuild::RootFeedingRosette => {
-            if state.substrate_layers.is_empty() {
-                return 0.2;
-            }
-
-            let total_depth_cm: f64 = state
-                .substrate_layers
-                .iter()
-                .map(|layer| layer.depth_cm)
-                .sum();
-            let depth_factor = (total_depth_cm / 5.0).clamp(0.0, 1.0);
-            let weighted_cec = state
-                .substrate_layers
-                .iter()
-                .map(|layer| layer.cation_exchange_capacity_index * layer.depth_cm.max(0.1))
-                .sum::<f64>()
-                / total_depth_cm.max(0.1);
-            let active_bonus = if state
-                .substrate_layers
-                .iter()
-                .any(|layer| matches!(layer.kind, crate::types::SubstrateKind::ActivePlanted))
-            {
-                0.15
-            } else {
-                0.0
-            };
-
-            (0.2 + (0.35 * depth_factor) + (0.3 * weighted_cec) + active_bonus).clamp(0.0, 1.0)
-        }
+        PlantGuild::RootFeedingRosette => rosette_habitat_index(state.substrate_depth_cm()),
     }
+}
+
+/// How well a bed holds roots by its depth, by which rosettes grow and lose tissue.
+///
+/// What it feeds them is no part of it: that goes into the tissue, and growth follows from there. Plants on
+/// sand fall short for want of nutrients (Barko and Smart 1986), and roots hold best where there is little
+/// organic matter (Sand-Jensen and Møller 2014), so inert grains are no worse than soil of the same depth.
+pub fn rosette_habitat_index(bed_depth_cm: f64) -> f64 {
+    if bed_depth_cm <= 0.0 {
+        return 0.2;
+    }
+    0.65 + 0.35 * (bed_depth_cm / 5.0).min(1.0)
 }
 
 /// Return excess nutrients proportionally to the pools they were removed from.
@@ -699,6 +685,32 @@ mod tests {
     }
 
     #[test]
+    fn a_day_of_growth_leaves_each_guild_its_least_tissue() {
+        let mut state = TankState::new(SimSeed(42));
+        state.water.ammonia_total_mg_n_total = 0.0;
+        state.water.nitrate_mg_n_total = 0.0;
+        state.water.dissolved_inorganic_carbon_mg_c_total *= 100.0;
+        for layer in &mut state.substrate_layers {
+            layer.nutrient_store_mg_n_total = 0.0;
+        }
+        state.process_params.plant_light_half_saturation = 0.0;
+        state.process_params.plant_max_growth_rate_fast_stem_per_day = 1.0;
+        state
+            .process_params
+            .plant_max_growth_rate_root_rosette_per_day = 1.0;
+        for plant in &mut state.plant_guilds {
+            plant.biomass_g = 0.5;
+            plant.tissue_mg_per_g[0] = 1.05 * LEAST_PLANT_TISSUE[0];
+        }
+        let before = crate::total_nitrogen_mg(&state);
+        step_daily_plants(&mut state);
+        for plant in &state.plant_guilds {
+            assert!(plant.tissue_mg_per_g[0] < 1.01 * LEAST_PLANT_TISSUE[0]);
+        }
+        assert!((crate::total_nitrogen_mg(&state) - before).abs() < 1e-9 * before);
+    }
+
+    #[test]
     fn rosette_turnover_approaches_unanchored_rate_as_bed_depth_goes_to_zero() {
         let mut bare = TankState::new(SimSeed(42));
         bare.hardware.light.enabled = false;
@@ -723,12 +735,20 @@ mod tests {
         };
         assert!((loss(bare.clone()) - unanchored_loss).abs() < 1e-12);
         bare.substrate_layers.push(SubstrateLayerState::default());
+        // A layer without depth is no bed.
+        bare.substrate_layers[0].depth_cm = 0.0;
+        assert_eq!(habitat_factor(&bare, PlantGuild::RootFeedingRosette), 0.2);
         for (depth, support) in [(0.5, 1.0 / 6.0), (5.0, 1.0)] {
             bare.substrate_layers[0].depth_cm = depth;
             let habitat = habitat_factor(&bare, PlantGuild::RootFeedingRosette);
             let anchored = support * (substrate_share * habitat / 0.65).min(1.0);
             let expected = unanchored_loss - anchored * (shoot_loss + 0.3 * leaf_loss);
             assert!((loss(bare.clone()) - expected).abs() < 1e-12, "{depth} cm");
+            // Grains that feed nothing hold as well as soil.
+            let mut soil = bare.clone();
+            soil.substrate_layers[0].kind = crate::types::SubstrateKind::ActivePlanted;
+            soil.substrate_layers[0].cation_exchange_capacity_index = 0.8;
+            assert_eq!(loss(soil), loss(bare.clone()), "{depth} cm of soil");
         }
     }
 

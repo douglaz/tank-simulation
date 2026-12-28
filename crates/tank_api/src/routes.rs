@@ -3,7 +3,6 @@ use axum::{
     routing::{get, post},
     Router,
 };
-use tower_http::cors::CorsLayer;
 
 use crate::{
     handlers,
@@ -42,7 +41,6 @@ pub fn build_router(state: AppState) -> Router {
         .route("/save", get(handlers::save::get_save))
         .route("/load", post(handlers::save::post_load))
         .layer(DefaultBodyLimit::max(MAX_SAVE_BYTES))
-        .layer(CorsLayer::permissive())
         .with_state(state)
 }
 
@@ -51,7 +49,7 @@ mod tests {
     use super::*;
     use axum::{
         body::{to_bytes, Body},
-        http::{Request, StatusCode},
+        http::{header, Request, StatusCode},
     };
     use serde_json::{json, Value};
     use tank_core::{Engine, SimError, SimSeed};
@@ -73,6 +71,24 @@ mod tests {
         let response = router.clone().oneshot(req.unwrap()).await.unwrap();
         assert_eq!(response.status(), status);
         serde_json::from_slice(&to_bytes(response.into_body(), usize::MAX).await.unwrap()).unwrap()
+    }
+
+    #[tokio::test]
+    async fn a_page_of_another_origin_gets_no_permission() {
+        let router = build_router(AppState::new(Engine::new(SimSeed(42))).unwrap());
+        // Reading a tank, and the question of a browser before it sends JSON to change one.
+        for (method, path) in [("GET", "/save"), ("OPTIONS", "/load")] {
+            let request = Request::builder()
+                .method(method)
+                .uri(path)
+                .header("Origin", "https://example.com")
+                .header("Access-Control-Request-Method", "POST")
+                .header("Access-Control-Request-Headers", "content-type")
+                .body(Body::empty());
+            let response = router.clone().oneshot(request.unwrap()).await.unwrap();
+            let allowed = |name: &header::HeaderName| name.as_str().starts_with("access-control-");
+            assert!(!response.headers().keys().any(allowed), "{method} {path}");
+        }
     }
 
     #[tokio::test]

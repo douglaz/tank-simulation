@@ -1,9 +1,10 @@
 use std::collections::BTreeMap;
 
 use tank_core::{
-    compute_habitat_registry, AnimalState, FilterState, HabitatKind, MicrobeState, PlantGuild,
-    PlantGuildState, ProcessParams, ShrimpRuntimeParams, SimMeta, SimSeed, SimulationEngine,
-    SourceWaterProfile, SubstrateLayerState, TankGeometry, TankState, WaterState,
+    compute_habitat_registry, systems::plant_growth::rosette_habitat_index, AnimalState,
+    FilterState, HabitatKind, MicrobeState, PlantGuild, PlantGuildState, ProcessParams,
+    ShrimpRuntimeParams, SimMeta, SimSeed, SimulationEngine, SourceWaterProfile,
+    SubstrateLayerState, TankGeometry, TankState, WaterState,
 };
 use tank_data::{load_scenario, ScenarioPreset};
 
@@ -1118,7 +1119,7 @@ fn build_plant_guilds(
             health_index: 0.8,
             crowding_index: 0.1,
             habitat_index: if guild == PlantGuild::RootFeedingRosette {
-                root_rosette_habitat_index(substrate_layers)
+                rosette_habitat_index(substrate_layers.iter().map(|layer| layer.depth_cm).sum())
             } else {
                 0.8
             },
@@ -1130,14 +1131,6 @@ fn build_plant_guilds(
         plant_guilds.push(PlantGuildState::default());
     }
     Ok(plant_guilds)
-}
-
-fn root_rosette_habitat_index(substrate_layers: &[SubstrateLayerState]) -> f64 {
-    substrate_layers
-        .iter()
-        .map(|layer| layer.cation_exchange_capacity_index)
-        .fold(0.0_f64, f64::max)
-        .max(0.3)
 }
 
 fn validate_geometry_overrides(
