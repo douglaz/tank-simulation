@@ -350,6 +350,11 @@ fn plant_guilds_of_a_step_find_the_same_water() {
     assert!(first.biomass_g > 4.0);
     assert!((first.biomass_g - second.biomass_g).abs() < 1e-12);
     assert_eq!(first.health_index, second.health_index);
+    // Both start full and find less than their growth thins out.
+    assert!(first.tissue_mg_per_g[0] < tank_core::FULL_PLANT_TISSUE[0]);
+    for (first, second) in first.tissue_mg_per_g.iter().zip(second.tissue_mg_per_g) {
+        assert!((first - second).abs() < 1e-12);
+    }
 }
 
 #[test]
@@ -730,6 +735,7 @@ fn low_buffer_uptake_and_mineralization_restore_starting_charge() {
     step_daily_plants(&mut state);
     let growth_g = state.plant_guilds[0].biomass_g - start_biomass;
     assert!(growth_g > 0.0);
+    assert!(state.water.ammonia_total_mg_n_total < start_tan);
     state.plant_guilds[0].biomass_g = start_biomass;
     state.water.dissolved_oxygen_mg_total = 1e6;
     state.microbe.ammonia_oxidizer_biomass_g = 0.0;

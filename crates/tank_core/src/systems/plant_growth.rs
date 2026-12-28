@@ -189,10 +189,15 @@ impl GuildGrowth {
         let full_g =
             (plant.biomass_g * max_rate * room * habitat_factor(state, plant.guild)).max(0.0);
         let [full_n, full_p] = FULL_PLANT_TISSUE;
+        // No more than thins the tissue to its least. That binds in a whole day at once, not in an hour.
+        let tissue = plant.tissue_mg_per_g;
+        let spare = [0, 1].map(|x| tissue[x] / LEAST_PLANT_TISSUE[x] - 1.0);
+        let most =
+            plant.biomass_g * spare[0].min(spare[1]).max(0.0) / full_g.max(f64::MIN_POSITIVE);
         Self {
             carbon: Taker {
                 full_mg_c: plant_carbon_mg(full_g),
-                nutrients: growth_by_tissue(plant.tissue_mg_per_g),
+                nutrients: growth_by_tissue(tissue).min(most),
                 half_saturation_mg_c_per_l: params
                     .plant_half_saturation_c_mg_c_per_l
                     .max(f64::MIN_POSITIVE),
@@ -279,10 +284,7 @@ fn step_plants(
         let dark = GuildGrowth::default();
         let growth = canopy.guilds.get(index).unwrap_or(&dark);
         let (n_shares, p_shares) = (growth.n_shares, growth.p_shares);
-        // No more than thins the tissue to its least. That binds in a whole day at once, not in an hour.
-        let spare = [0, 1].map(|x| tissue[x] / LEAST_PLANT_TISSUE[x] - 1.0);
-        let most_g = biomass_g * spare[0].min(spare[1]).max(0.0);
-        let c_demand = growth.carbon.taken_mg_c.min(plant_carbon_mg(most_g));
+        let c_demand = growth.carbon.taken_mg_c;
         let realized_growth_g = c_demand / plant_carbon_mg(1.0);
 
         // It takes what it finds, up to full tissue.

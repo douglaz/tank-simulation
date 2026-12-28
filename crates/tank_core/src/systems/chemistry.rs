@@ -842,7 +842,11 @@ impl Headroom {
     /// mind, so it only cuts off what the plan of the step got wrong.
     pub(super) fn claim(&self, demand_mg_c: f64, charge_meq: f64) -> f64 {
         let way = demand_mg_c + self.end_mg_c_per_meq * charge_meq;
-        (self.left_mg_c.max(0.0) / way.max(f64::MIN_POSITIVE)).min(1.0)
+        if way <= 0.0 {
+            // It leads away from the end, so it fits even where nothing is left.
+            return 1.0;
+        }
+        (self.left_mg_c.max(0.0) / way).min(1.0)
     }
 }
 
@@ -868,6 +872,18 @@ pub(super) fn consume_producer_carbon(
 #[cfg(test)]
 mod cancellation_tests {
     use super::*;
+
+    #[test]
+    fn without_headroom_only_what_uses_it_up_is_refused() {
+        let spent = Headroom {
+            left_mg_c: 0.0,
+            end_mg_c_per_meq: 12.0,
+        };
+        // Ammonium takes alkalinity along, and pH falls.
+        assert_eq!(spent.claim(1.0, -0.1), 1.0);
+        assert_eq!(spent.claim(1.0, 0.0), 0.0);
+        assert_eq!(spent.claim(1.0, 0.1), 0.0);
+    }
 
     #[test]
     fn carbonate_quadratic_preserves_a_small_positive_root() {
