@@ -12,7 +12,6 @@ mime = "0.3"
 tokio = { version = "1", features = ["full"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["float_roundtrip"] }
-tower-http = { version = "0.6", features = ["cors"] }
 
 [[bin]]
 name = "tank_api"

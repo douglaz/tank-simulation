@@ -4,6 +4,9 @@ The API provides local control and inspection of a running simulation.
 Use matching TUI and server builds. At startup the TUI materializes the chosen
 scenario locally and submits a save to `POST /load`.
 
+The server gives no web page of another origin permission to read or change
+the tank.
+
 Routes include the following.
 
 - `GET /snapshot`
