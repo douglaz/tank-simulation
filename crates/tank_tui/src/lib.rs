@@ -147,9 +147,9 @@ pub struct TuiApp {
     pub status_message: Option<StatusMessage>,
     pub action_form: ActionFormState,
     pub save_file_path: PathBuf,
-    /// The file holds what this session has saved or loaded, not a tank that it knows nothing of.
-    save_file_is_ours: bool,
-    /// The next key may be the second `s`, which overwrites the save of another tank.
+    /// What the file held when this session loaded or wrote it, as long as its tank is the one that runs.
+    known_save: Option<String>,
+    /// The next key may be the `y` that overwrites the save of another tank.
     asks_to_overwrite: bool,
     pub scenario_label: String,
     snapshot_history: VecDeque<TankSnapshot>,
@@ -175,7 +175,7 @@ impl TuiApp {
             status_message: None,
             action_form: ActionFormState::new(source_water_ids),
             save_file_path,
-            save_file_is_ours: false,
+            known_save: None,
             asks_to_overwrite: false,
             scenario_label: scenario_label.into(),
             snapshot_history,
@@ -215,6 +215,10 @@ impl TuiApp {
     pub fn step_hours(&mut self, hours: u32) {
         match self.api.step_hours(hours) {
             Ok(snapshot) => {
+                if hours_run(&snapshot) != hours_run(&self.snapshot) + u64::from(hours) {
+                    // Another program has put another tank on the server.
+                    self.known_save = None;
+                }
                 self.show_snapshot(snapshot);
                 let label = match hours {
                     1 => "Stepped 1 hour".to_string(),
@@ -230,22 +234,37 @@ impl TuiApp {
         }
     }
 
-    /// Save the tank. A file that this session has neither loaded nor written is only replaced with `overwrite`.
+    /// Save the tank. A file that may hold another tank is only replaced with `overwrite`.
     pub fn save_to_disk(&mut self, overwrite: bool) -> anyhow::Result<()> {
-        if !self.save_file_is_ours && !overwrite && self.save_file_path.exists() {
+        let save = self.api.get_save().context("failed to fetch save state")?;
+        let shown = hours_run(&TankSnapshot::from_state(&save.state)) == hours_run(&self.snapshot);
+        let of_this_tank = shown && self.knows_save_file();
+        if !(overwrite || of_this_tank || self.save_file_is_missing()) {
             self.asks_to_overwrite = true;
             return Ok(());
         }
-        let save = self.api.get_save().context("failed to fetch save state")?;
         let json = serde_json::to_string_pretty(&save).context("failed to serialize save file")?;
         replace_file(&self.save_file_path, &json)
             .with_context(|| format!("failed to write {}", self.save_file_path.display()))?;
-        self.save_file_is_ours = true;
+        self.known_save = Some(json);
         self.set_status(
             StatusLevel::Info,
             format!("Saved to {}", self.save_file_path.display()),
         );
         Ok(())
+    }
+
+    /// Whether the file is as this session left it.
+    fn knows_save_file(&self) -> bool {
+        self.known_save.as_ref().is_some_and(|known| {
+            fs::metadata(&self.save_file_path).is_ok_and(|file| file.len() == known.len() as u64)
+                && fs::read(&self.save_file_path).is_ok_and(|bytes| bytes == known.as_bytes())
+        })
+    }
+
+    fn save_file_is_missing(&self) -> bool {
+        fs::symlink_metadata(&self.save_file_path)
+            .is_err_and(|error| error.kind() == io::ErrorKind::NotFound)
     }
 
     pub fn load_from_disk(&mut self) -> anyhow::Result<()> {
@@ -268,7 +287,7 @@ impl TuiApp {
             .api
             .post_load(&save)
             .context("failed to load save to API")?;
-        self.save_file_is_ours = true;
+        self.known_save = Some(raw);
         self.snapshot = snapshot;
         self.snapshot_history.clear();
         self.push_history();
@@ -399,11 +418,7 @@ impl TuiApp {
             Span::styled("space", Style::default().fg(Color::Cyan)),
             Span::raw(" auto  "),
             Span::styled("s/l", Style::default().fg(Color::Cyan)),
-            Span::raw(if self.asks_to_overwrite {
-                " overwrite/load  "
-            } else {
-                " save/load  "
-            }),
+            Span::raw(" save/load  "),
             Span::styled("q", Style::default().fg(Color::Cyan)),
             Span::raw(" quit"),
         ]);
@@ -412,7 +427,7 @@ impl TuiApp {
             // It stays until a key answers it, also while the tank runs on.
             let path = self.save_file_path.display();
             lines.push(Line::styled(
-                format!("Press s again to overwrite the older save in {path}"),
+                format!("Press y to overwrite {path}, which may hold another tank"),
                 Style::default().fg(Color::Yellow),
             ));
         } else if let Some(message) = &self.status_message {
@@ -430,13 +445,26 @@ impl TuiApp {
     }
 }
 
+fn hours_run(snapshot: &TankSnapshot) -> u64 {
+    u64::from(snapshot.day) * 24 + u64::from(snapshot.hour)
+}
+
 /// Write a new file beside `path` and rename it over that, so that the old one stays whole if anything fails.
+/// A link stays, and a file that is protected from writing is refused.
 fn replace_file(path: &Path, text: &str) -> io::Result<()> {
+    let path = &fs::canonicalize(path).unwrap_or_else(|_| path.to_owned());
+    let old = fs::metadata(path).ok().map(|file| file.permissions());
+    if old.as_ref().is_some_and(|old| old.readonly()) {
+        return Err(io::ErrorKind::PermissionDenied.into());
+    }
     let mut name = path.file_name().unwrap_or_default().to_owned();
     name.push(format!(".{}.new", std::process::id()));
     let new = path.with_file_name(name);
     let written = fs::File::create(&new)
         .and_then(|mut file| {
+            if let Some(old) = old {
+                file.set_permissions(old)?;
+            }
             file.write_all(text.as_bytes())?;
             file.sync_all()
         })
@@ -482,20 +510,28 @@ mod tests {
     }
 
     #[test]
-    fn a_save_of_another_tank_is_overwritten_only_by_a_second_s() -> anyhow::Result<()> {
+    fn a_save_that_may_hold_another_tank_is_overwritten_only_after_a_yes() -> anyhow::Result<()> {
         let listener = std::net::TcpListener::bind("127.0.0.1:0")?;
         let mut app = test_app()?;
         app.api = ApiClient::new(&format!("http://{}", listener.local_addr()?))?;
         std::thread::spawn(move || {
             let state = tank_core::TankState::new(tank_core::SimSeed(42));
+            let snapshot = serde_json::to_string(&TankSnapshot::from_state(&state)).unwrap();
             let save = serde_json::to_string(&tank_core::SaveFile::new(state, vec![])).unwrap();
             for stream in listener.incoming() {
                 let mut stream = stream.unwrap();
-                let _ = stream.read(&mut [0; 4096]).unwrap();
-                let bytes = save.len();
+                let mut request = [0; 4096];
+                let _ = stream.read(&mut request).unwrap();
+                // Whoever asks for a step gets a tank that has just been set up.
+                let body = if request.starts_with(b"POST") {
+                    &snapshot
+                } else {
+                    &save
+                };
+                let bytes = body.len();
                 let head =
                     format!("HTTP/1.1 200 OK\r\nConnection: close\r\nContent-Length: {bytes}");
-                write!(stream, "{head}\r\n\r\n{save}").unwrap();
+                write!(stream, "{head}\r\n\r\n{body}").unwrap();
             }
         });
         let folder = std::env::temp_dir().join(format!("tank-saves-{}", std::process::id()));
@@ -503,22 +539,41 @@ mod tests {
         app.save_file_path = folder.join("save.json");
         let kept = |app: &TuiApp| fs::read_to_string(&app.save_file_path).unwrap() == "older";
         fs::write(&app.save_file_path, "older")?;
-        for key in ['s', 'j', 's'] {
+        for key in ['y', 's', 's', 'j', 'y', 's'] {
             press(&mut app, KeyCode::Char(key));
             assert_eq!(app.asks_to_overwrite, key == 's');
             assert!(kept(&app), "{key}");
         }
-        press(&mut app, KeyCode::Char('s'));
+        press(&mut app, KeyCode::Char('y'));
         assert!(!kept(&app) && !app.asks_to_overwrite);
-        // Now the file is of this session.
+        // The file is of this session now.
+        press(&mut app, KeyCode::Char('s'));
+        assert!(!app.asks_to_overwrite);
+        // Another program has written to it.
         fs::write(&app.save_file_path, "older")?;
         press(&mut app, KeyCode::Char('s'));
-        assert!(!kept(&app));
+        assert!(app.asks_to_overwrite && kept(&app));
+        press(&mut app, KeyCode::Char('y'));
+        // Another program has put another tank on the server, seen when it steps or when it is saved.
+        press(&mut app, KeyCode::Char('h'));
+        press(&mut app, KeyCode::Char('s'));
+        assert!(app.asks_to_overwrite);
+        press(&mut app, KeyCode::Char('y'));
+        app.snapshot.day += 1;
+        press(&mut app, KeyCode::Char('s'));
+        assert!(app.asks_to_overwrite);
 
         // Nothing can be renamed over a folder, and the new file goes.
         fs::create_dir(folder.join("taken"))?;
         assert!(replace_file(&folder.join("taken"), "new").is_err());
         assert_eq!(fs::read_dir(&folder)?.count(), 2);
+        #[cfg(unix)]
+        {
+            let link = folder.join("link.json");
+            std::os::unix::fs::symlink(&app.save_file_path, &link)?;
+            replace_file(&link, "older")?;
+            assert!(fs::symlink_metadata(&link)?.is_symlink() && kept(&app));
+        }
         fs::remove_dir_all(&folder)?;
         Ok(())
     }

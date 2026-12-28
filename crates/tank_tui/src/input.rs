@@ -13,7 +13,7 @@ pub fn handle_key_event(app: &mut TuiApp, key: KeyEvent) -> InputOutcome {
         return InputOutcome::Continue;
     }
 
-    let overwrite = std::mem::take(&mut app.asks_to_overwrite);
+    let asked = std::mem::take(&mut app.asks_to_overwrite);
     match key.code {
         KeyCode::Char('q') => return InputOutcome::Quit,
         KeyCode::Tab => app.next_screen(),
@@ -21,8 +21,9 @@ pub fn handle_key_event(app: &mut TuiApp, key: KeyEvent) -> InputOutcome {
         KeyCode::Char('h') => app.step_hours(1),
         KeyCode::Char('d') => app.step_hours(24),
         KeyCode::Char('w') => app.step_hours(24 * 7),
-        KeyCode::Char('s') => {
-            if let Err(error) = app.save_to_disk(overwrite) {
+        // Another key than `s`, which may be held down.
+        KeyCode::Char(key) if key == 's' || (asked && key == 'y') => {
+            if let Err(error) = app.save_to_disk(key == 'y') {
                 app.show_status(StatusLevel::Error, format!("Save failed: {error:#}"));
             }
         }

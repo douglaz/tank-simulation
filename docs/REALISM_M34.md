@@ -149,7 +149,7 @@ The comparison is thin. These are few readings, the bowls stood in the sun, and 
 | Photosynthesis at a fixed rate ends with uptake | 3289 | 197 | 1321 | 2555 |
 | Uptake ends at pH 9.2, not 8.75 | 4331 | 219 | 1378 | 3226 |
 
-Only the hours of light move the number much. They are a choice of the tank and not a fault of the model. More air does little. The model already trades gas faster than still ponds do.
+In the tanks that spend the most hours up there only the light moves the number much, and it is a choice of the tank and not a fault of the model. More air does little for them. The Sulawesi Tank peaks just at 8.5, so small changes take it over or under: none of its 218 hours is left with twice the exchange, and ten times the breath makes them 831. The model already trades gas faster than still ponds do.
 
 ## Algae against plants
 
@@ -174,7 +174,7 @@ The other two bounds stay as they were. The calibration rates the scenario as ma
 ## Small mends
 
 - **A loaded save runs on as the tank that it was made from,** also when as many shrimp came as went within the same hour. The tank kept the feeding plan of those that had left until midnight, and no save holds that plan. By that the figures above moved by three shrimp at most.
-- **The terminal program asks before it writes over a save** that it has neither loaded nor written since it was started. A second `s` does it. The old file stays whole until the new one is written, and the terminal comes back after an error.
+- **The terminal program asks before it writes over a save** that may hold another tank: one that it has neither loaded nor written since it was started, one that changed since, or its own when another program put a new tank on the server. `y` does it. The old file stays whole until the new one is written, and the terminal comes back after an error.
 - **A web page of another origin gets no permission any more** to read or change the tank of a running API server.
 - A layer without depth counts as a bare floor. The starting tanks begin with the bed term too, where they had a number for ion exchange until the first light.
 - Growth that lowers pH is no longer refused in water that has reached the end of uptake, and a whole day of growth stops at the least tissue before carbon is shared. No starting tank changes.
