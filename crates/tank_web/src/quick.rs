@@ -337,14 +337,13 @@ impl QuickAction {
         let [does] = does.as_slice() else {
             return None;
         };
-        let was_tapped = match quick.is_on(planned) {
+        let was_tapped = if quick == Self::Light && !planned.light_on() {
             // A save does not hold what a light that is off returns to, so what counts is that the care switches it on.
-            Some(false) => {
-                let mut after = planned.clone();
-                after.apply(care);
-                discriminant(care) == discriminant(does) && quick.is_on(&after) == Some(true)
-            }
-            _ => care == does,
+            let mut after = planned.clone();
+            after.apply(care);
+            discriminant(care) == discriminant(does) && after.light_on()
+        } else {
+            care == does
         };
         was_tapped.then_some(quick)
     }
