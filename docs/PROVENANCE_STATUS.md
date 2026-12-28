@@ -320,10 +320,17 @@ A modeled gram of plant biomass represents a gram of dry tissue. W3b uses a
 representative **18 mol C per mol N** within the 15–30 design band. The code
 uses the mass ratio (N:C = 14.007 / (18 \times 12.011)), about 0.06479 mg N/mg C.
 At 28 mg N/g and 4 mg P/g, C is about 432.18 mg/g and the three elements total
-about 464.18 mg/g. N and P per gram retain their previous values. This bulk
+about 464.18 mg/g. These are the most that tissue holds. Where they are scarce it thins to the least below, and its carbon stays. This bulk
 composition is provisional across species, plant parts, and nutrient supply.
 Duarte's cross-species survey is the composition anchor.
 [Duarte (1992)](https://doi.org/10.4319/lo.1992.37.4.0882)
+
+| Constant | Value | Range | Status | Basis |
+|---|---:|---|---|---|
+| `LEAST_PLANT_TISSUE`, N | 10 mg/g | 7–13 | literature | PCLake 6.13.16, `cNDVegMin` of submerged plants, code and parameters read in full. Upper end: Gerloff and Krombholz (1966), read as an excerpt |
+| `LEAST_PLANT_TISSUE`, P | 0.8 mg/g | 0.5–1.3 | literature | The same, `cPDVegMin` |
+
+Growth by the tissue has the form of PCLake too. See [REALISM_M33](REALISM_M33.md#the-term).
 
 ## Phosphorus composition and scope
 

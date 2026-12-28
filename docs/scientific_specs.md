@@ -18,8 +18,8 @@ C and P independently after known boundary flows. Dissolved O₂ reconciles
 gross gas exchange, photosynthesis and consumption. These are bookkeeping
 guarantees within the tracked model.
 
-Plant biomass uses dry composition of 28 mg N, about 432 mg C and 4 mg P
-per gram. The 18:1 molar C:N converts to 0.06479 mg N per mg C. Algae,
+Plant biomass uses dry composition of about 432 mg C and up to 28 mg N and 4 mg P
+per gram, down to [10 and 0.8](REALISM_M33.md#the-term) where they are scarce. The 18:1 molar C:N of full tissue converts to 0.06479 mg N per mg C. Algae,
 microbes and shrimp have their own tissue coefficients, and feed P is set
 per modeled feed gram. Oxygen availability limits the fraction of a meal
 that can be assimilated. The remaining material routes to detritus.

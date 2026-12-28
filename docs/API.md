@@ -96,8 +96,8 @@ budget-ledger or stage-trace endpoint.
 
 ## Save compatibility
 
-`GET /save` writes schema 29. The API, browser and TUI migrate schema 19–28 saves
-on load. Older (< 19) and newer (> 29) saves are
+`GET /save` writes schema 30. The API, browser and TUI migrate schema 19–29 saves
+on load. Older (< 19) and newer (> 30) saves are
 refused with an error that names the supported version. A missing or invalid
 version produces an error naming `schema_version`. A terminal that knows
 only an older schema than the API writes cannot back a tank up for that reason, so upgrade the two together. Migrating a schema 19 save
@@ -138,6 +138,8 @@ The snapshot shows the film as `surface_film_g_per_m2`.
 Schema 29 puts `molts` into each of `ages`, from 0 to 5, in the place of one molt timer for each stage. In an older save all shrimp stand anywhere
 between two molts, so that [no wave of them](REALISM_M31.md#saves) sheds on the first night.
 Each stage also gets `shells`, the empty ones in the tank, and `animal` gets `shed_last_night`, by stage. Older saves have none of either. A shell with nothing left, or a night with none, is refused.
+Schema 30 adds `tissue_mg_per_g` to each of `plant_guilds`, the [nitrogen and phosphorus](REALISM_M33.md#the-term) of a gram of its tissue: 10 to 28 and 0.8 to 4 mg.
+Plants of older saves start with 28 and 4, which is what they had. Other values are refused.
 A saved tank keeps its water and goes on in [the air of a room](REALISM_M28.md#saves).
 A save keeps the `instability_ph_swing` it was written with.
 JSON and in-memory save loaders check raw ranges before rebuilding habitats.

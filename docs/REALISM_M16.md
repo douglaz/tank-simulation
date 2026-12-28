@@ -1,7 +1,7 @@
 # Plant survival in the starting tanks
 
 Plant health now follows the ratio of realized growth to tissue turnover.
-Growth first pays for its nitrogen, phosphorus and carbon. The health index
+Growth pays for its carbon, and since [M33](REALISM_M33.md#the-term) it follows the nitrogen and phosphorus that the tissue holds. The health index
 moves toward the resulting growth-to-turnover ratio at the same response
 rate in both directions, 0.06 per day by default. Each hour compares growth
 with 1/24 of daily turnover, including hours in the dark and days when the
@@ -10,7 +10,7 @@ index stays between zero and one. A plant that steadily replaces 80% of its
 daily turnover approaches a health index near 0.8 while it slowly loses mass.
 A rosette can still display as healthy while losing a little mass late in a
 run. In the routine-care run with seed 42, the Medium Planted rosette went
-from 6.0914 g on day 90 to 6.0742 g on day 180 and ended at 0.9170 health.
+from 6.0914 g on day 90 to 6.0742 g on day 180 and ended at 0.9170 health, before [M33](REALISM_M33.md).
 The display marks health at or above 0.7 as healthy and below 0.4 as dying.
 
 Outside the daily turnover hour, the plant step updates only health in
@@ -31,8 +31,7 @@ is discarded.
   split of nitrogen and phosphorus between leaves and roots is a heuristic
   screened against the starting-tank targets. It weights each pathway by
   nutrient availability, so leaves supply a greater fraction as the root
-  store runs down. Uptake draws from tracked inventories and returns unused
-  nutrients to their sources. [Madsen and Cedergreen (2002)](https://doi.org/10.1046/j.1365-2427.2002.00802.x)
+  store runs down. Uptake draws from tracked inventories. [Madsen and Cedergreen (2002)](https://doi.org/10.1046/j.1365-2427.2002.00802.x)
 - Hourly gas fluxes represent metabolic respiration in both guilds.
   Both daily losses already routed detached tissue to detritus before M16.
   The default shoot attrition rate under the legacy
@@ -53,23 +52,23 @@ and that mechanism would need a tracked sediment carbon supply. [Winkel and Boru
 
 With the feed that the page gives, 0.02 g per day or [less for small species](REALISM_M32.md#the-ration), and a weekly 25% water change using the setup water,
 all six starting guilds retain their biomass through day 180. The table spans
-seeds 42, 7 and 1001, last measured with [M32](REALISM_M32.md). Relative growth uses `ln(final mass / initial mass) / days`.
+seeds 42, 7 and 1001, last measured with [M33](REALISM_M33.md). Relative growth uses `ln(final mass / initial mass) / days`.
 
 | Tank and guild | Initial g | Day 90 g | Day 180 g | Lowest health from day 60 | Relative growth per day |
 |---|---:|---:|---:|---:|---:|
-| Nano Cycle stem | 1.80 | 1.85 | 1.84 | 0.95 | 0.00012 |
-| Medium Planted stem | 5.40 | 8.42–8.44 | 9.98–9.99 | 0.97 | 0.00341–0.00342 |
-| Medium Planted rosette | 5.40 | 6.08 | 6.03 | 0.87 | 0.00061 |
-| Warm Room stem | 3.24 | 4.07 | 4.70–4.78 | 0.96 | 0.00207–0.00216 |
-| Bee Tank rosette | 7.29 | 8.11 | 8.74–8.75 | 0.97 | 0.00101 |
-| Sulawesi Tank stem | 0.91 | 1.08 | 1.16–1.18 | 0.96 | 0.00135–0.00143 |
+| Nano Cycle stem | 1.80 | 2.18 | 2.25 | 0.96 | 0.00125 |
+| Medium Planted stem | 5.40 | 8.63–8.64 | 10.83–10.85 | 0.97 | 0.00387–0.00388 |
+| Medium Planted rosette | 5.40 | 6.16 | 6.55 | 0.97 | 0.00108 |
+| Warm Room stem | 3.24 | 4.87–4.88 | 5.83–5.96 | 0.96 | 0.00327–0.00338 |
+| Bee Tank rosette | 7.29 | 8.11 | 8.88 | 0.97 | 0.00110 |
+| Sulawesi Tank stem | 0.91 | 2.00 | 3.29–3.31 | 0.96 | 0.00713–0.00716 |
 
 Rates over 180 days in the starting tanks are below the short-term rates
 reported for *Elodea canadensis* (0.009–0.049 per day) and the rooted rosette
 *Eriocaulon aquaticum* (0.006–0.019 per day). The aquarium runs include
 resource and crowding limits over a longer period. [Pagano and Titus (2004)](https://www.sciencedirect.com/science/article/abs/pii/S0304377004000129)
 
-Cardinals get 0.004 g a day, which starves stems on gravel, so the Sulawesi Tank [stands on aged planted soil](REALISM_M32.md#the-bed-of-the-sulawesi-tank) since M32.
+The Sulawesi Tank [stands on aged planted soil](REALISM_M32.md#the-bed-of-the-sulawesi-tank) since M32. Its stems [live on gravel too](REALISM_M33.md) since M33. A shorter run of the usual suite holds every guild of the starting tanks, and those stems, to their mass over a year.
 
 To repeat the full matrix, including alternate waters, unattended starts and
 legacy saves starting at full and zero health, run the extended plant survival test.
