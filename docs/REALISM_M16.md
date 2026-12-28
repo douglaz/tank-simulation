@@ -51,25 +51,25 @@ and that mechanism would need a tracked sediment carbon supply. [Winkel and Boru
 
 ## Starting tanks under routine care
 
-With 0.02 g feed per day and a weekly 25% water change using the setup water,
+With the feed that the page gives, 0.02 g per day or [less for small species](REALISM_M32.md#the-ration), and a weekly 25% water change using the setup water,
 all six starting guilds retain their biomass through day 180. The table spans
-seeds 42, 7 and 1001, last measured with [M29](REALISM_M29.md). Relative growth uses `ln(final mass / initial mass) / days`.
+seeds 42, 7 and 1001, last measured with [M32](REALISM_M32.md). Relative growth uses `ln(final mass / initial mass) / days`.
 
 | Tank and guild | Initial g | Day 90 g | Day 180 g | Lowest health from day 60 | Relative growth per day |
 |---|---:|---:|---:|---:|---:|
-| Nano Cycle stem | 1.80 | 1.85 | 1.85 | 0.95 | 0.00015 |
-| Medium Planted stem | 5.40 | 8.42–8.43 | 9.96–9.98 | 0.97 | 0.00340–0.00341 |
-| Medium Planted rosette | 5.40 | 6.08 | 6.03 | 0.87–0.88 | 0.00061 |
-| Warm Room stem | 3.24 | 4.07 | 4.70–4.76 | 0.96 | 0.00207–0.00214 |
-| Bee Tank rosette | 7.29 | 8.19 | 8.96–8.97 | 0.97 | 0.00114–0.00115 |
-| Sulawesi Tank stem | 0.91 | 0.96 | 1.11 | 0.96 | 0.00111 |
+| Nano Cycle stem | 1.80 | 1.85 | 1.84 | 0.95 | 0.00012 |
+| Medium Planted stem | 5.40 | 8.42–8.44 | 9.98–9.99 | 0.97 | 0.00341–0.00342 |
+| Medium Planted rosette | 5.40 | 6.08 | 6.03 | 0.87 | 0.00061 |
+| Warm Room stem | 3.24 | 4.07 | 4.70–4.78 | 0.96 | 0.00207–0.00216 |
+| Bee Tank rosette | 7.29 | 8.11 | 8.74–8.75 | 0.97 | 0.00101 |
+| Sulawesi Tank stem | 0.91 | 1.08 | 1.16–1.18 | 0.96 | 0.00135–0.00143 |
 
 Rates over 180 days in the starting tanks are below the short-term rates
 reported for *Elodea canadensis* (0.009–0.049 per day) and the rooted rosette
 *Eriocaulon aquaticum* (0.006–0.019 per day). The aquarium runs include
 resource and crowding limits over a longer period. [Pagano and Titus (2004)](https://www.sciencedirect.com/science/article/abs/pii/S0304377004000129)
 
-The page has given Cardinals 0.004 g a day since M32. On that the stems of the Sulawesi Tank [shrink](REALISM_M32.md#the-ration).
+Cardinals get 0.004 g a day, which starves stems on gravel, so the Sulawesi Tank [stands on aged planted soil](REALISM_M32.md#the-bed-of-the-sulawesi-tank) since M32.
 
 To repeat the full matrix, including alternate waters, unattended starts and
 legacy saves starting at full and zero health, run the extended plant survival test.

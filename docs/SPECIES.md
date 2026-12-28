@@ -220,8 +220,9 @@ without the Neocaridina, on a grid of 6 columns by 9 rows.
 
 ## Gravel and wood
 
-The engine's inert gravel has a chemistry but no colour. In the rocky lake tank it is drawn
-as the black gravel sold for Sulawesi shrimp, on which clear shrimp show. Species with a dark
+The engine's inert gravel has a chemistry but no colour. When you pick it for the rocky lake
+tank, which starts on planted soil, it is drawn as the black gravel sold for
+Sulawesi shrimp, on which clear shrimp show. Species with a dark
 colour line, such as *Neocaridina*, bee and tiger shrimp, *C. conghuensis* and *C. holthuisi*,
 keep the pale gravel, because their dark lines would vanish on black. `pale` in `species.js`
 marks them. The rule goes by species, so another colour line never changes the ground, and

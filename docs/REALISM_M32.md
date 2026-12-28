@@ -3,14 +3,15 @@
 Two things looked odd. In the first year of a tank young shrimp nearly vanish in one month and are most of the colony three months later. And the Sulawesi Tank held 21 shrimp a liter.
 
 **The waves remain, as strong as they were.** Their cause is known, but no source says how to mend it.
-**The crowd of Cardinals is gone.** Young ones died too seldom, and the **Feed** button gave them five times what they eat. Both are mended. The price is that the few plants of the Sulawesi Tank now shrink.
+**The crowd of Cardinals is gone.** Young ones died too seldom, and the **Feed** button gave them five times what they eat. Both are mended.
+**The plants of the Sulawesi Tank still grow.** They had lived on the food that was too much, so the tank now stands on planted soil and not on gravel.
 
 ## What a keeper sees change
 
 - **Feed gives small species a smaller pinch,** and the line that confirms a tap says how much: 0.004 g for Cardinals, 0.014 g for Bee shrimp, 0.02 g as before for *Neocaridina* and all larger species. The Care tab still gives any amount.
-- **The Sulawesi Tank holds far fewer.** After a year it has 123 shrimp where it had 526, and still 123 after two. Those longer than 5 mm, which are the ones that anybody sees, are 1.3 a liter where they were 6.8. 24 are grown, about one a liter, as keepers report.
-- **Its stem plants shrink,** from 0.9 g to 0.2 g in a year. They grew to 1.6 g before.
-- **Its front pane stays clearer** for most of the year, 1.2 g/m² of algae on day 90 where it had 3.3. At the end of the year it is a little greener, 1.7 for 1.4.
+- **The Sulawesi Tank holds far fewer.** After a year it has 147 shrimp where it had 526, and 187 after two. Those longer than 5 mm, which are the ones that anybody sees, are 1.6 a liter where they were 6.8. 31 are grown, 1.3 a liter, a little more than keepers report.
+- **Its stem plants grow** from 0.9 g to 1.6 g in a year, as they did. **Its bed is brown planted soil** where it was black gravel.
+- **Its front pane stays clearer** for most of the year, 1.3 g/m² of algae on day 90 where it had 3.3. At the end of the year it is a little greener, 1.5 for 1.4.
 - **Grown Cardinals live as long as before:** of the full-grown, half are alive after 257 days and nearly one in four after a year. More of the young die instead.
 - **The Bee Tank holds fewer too,** 123 after a year where it had 182, and 16 grown ones for 21.
 - **Tanks with *Neocaridina* are the same to the last digit.**
@@ -18,8 +19,9 @@ Two things looked odd. In the first year of a tank young shrimp nearly vanish in
 ## What still looks wrong
 
 - **Waves.** In Medium Planted 1% of the shrimp in sight are young on day 180, 65% on day 270 and 26% on day 365.
-- **Plants that starve in the Sulawesi Tank.** Shrimp food was their fertilizer, and the page has no other.
-- **A Sulawesi Tank that nobody feeds or cleans** has 6 shrimp left after a year, where there were 28. After two years it is empty on 6 of 16 seeds.
+- **Stems on gravel with Cardinals starve,** in a tank that you set up so and in one saved before M32, which keeps its gravel. The page has no fertilizer.
+- **The Sulawesi Tank goes on filling in its second year,** to 2.7 a liter in sight on day 730. The limit of 2.6 was set for one year.
+- **A Sulawesi Tank that nobody feeds or cleans** has 10 shrimp left after a year, where there were 28. After two years it is empty on 2 of 16 seeds.
 
 ## The Cardinals
 
@@ -40,7 +42,7 @@ The line comes from fish of 1 g and more, and what keepers see of the species it
 **Species larger than *Neocaridina*** are four. Their grown ones die as before. The young of Amano, Red Nose and Mandarin need salt water and never grow up in a tank. That leaves the Princess Bee, whose hatchlings now die at 3.5% a day and not 3.7.
 
 **How many are too many** was set from reports before the measurement: at most 2.6 a liter of those longer than 5 mm, the ten a US gallon at which guides stop. Colonies in reports are smaller: about 50 grown ones and some young in 45 liters, 40 to 50 in 60, more than 60 in 54 after some years.
-With the pinch that the page gives now the tank has 1.3, and `cardinals_do_not_crowd_their_tank` in `crates/tank_harness/tests/growing_up.rs` is green and part of the usual run. With 0.02 g it has 7.0.
+With the pinch and the bed that it has now the tank has 1.6, and `cardinals_do_not_crowd_their_tank` in `crates/tank_harness/tests/growing_up.rs` is green and part of the usual run. On gravel it has 1.3, and 7.0 with 0.02 g.
 
 ### The ration
 
@@ -49,25 +51,41 @@ It is what the keeper gives. The engine does not know it.
 
 **Species larger than *Neocaridina* get no more than 0.02 g.** Amano would get 0.07 g, and the Nano Cycle cannot take that: TAN reaches 10 mg N/L there after day 60, where 0.02 g gives 0.08. On the 0.032 g of Red Nose 6 of 80 are left there on day 180, not 50 (8 seeds). In Medium Planted and the Warm Room as many grown ones live on the one as on the other.
 
-A year of care, 16 seeds. The second row of each tank is what the page gave until now:
+A year of care, 16 seeds. The last row of each tank is what the page gave until now:
 
 | Tank, food a day | In sight a liter, day 365, 730 | Alive on day 180, 365, 730 | Adults, fewest of any seed | Colonies lost in two years | Front pane day 30, 90, 180, 365, g/m² |
 |---|---:|---:|---:|---:|---:|
-| **Sulawesi Tank, 0.004 g** | **1.3**, 1.8 | 78, 123, 123 | 24, 16 | 0 | 0.44, 1.23, 1.63, 1.74 |
-| 0.02 g, five times the appetite | 7.0, 5.7 | 90, 410, 407 | 119, 99 | 0 | 0.76, 3.29, 3.76, 2.03 |
+| **Sulawesi Tank, 0.004 g, on soil** | **1.6**, 2.7 | 83, 147, 187 | 31, 26 | 0 | 0.47, 1.29, 1.61, 1.52 |
+| 0.004 g, on gravel | 1.3, 1.8 | 78, 123, 123 | 24, 16 | 0 | 0.44, 1.23, 1.63, 1.74 |
+| 0.02 g, five times the appetite, on gravel | 7.0, 5.7 | 90, 410, 407 | 119, 99 | 0 | 0.76, 3.29, 3.76, 2.03 |
 | **Bee Tank, 0.014 g** | **1.7**, 1.7 | 86, 123, 112 | 16, 13 | 0 | 0.52, 0.68, 0.67, 0.58 |
 | 0.02 g, 1.4 times the appetite | 2.1, 2.3 | 101, 180, 136 | 19, 12 | 0 | 0.52, 0.74, 0.64, 0.53 |
 
 | Tank, food a day | TAN, nitrite, nitrate, mg N/L | Phosphate, mg P/L | Lowest and highest pH | Lowest oxygen, mg/L | Plants, g |
 |---|---:|---:|---:|---:|---:|
-| **Sulawesi Tank, 0.004 g** | 0.020, 0.040, 0.25 | 0.06 | 7.98, 8.40 | 7.87 | 0.17 |
-| 0.02 g | 0.025, 0.046, 2.15 | 0.25 | 7.98, 8.65 | 7.77 | 1.59 |
+| **Sulawesi Tank, 0.004 g, on soil** | 0.024, 0.044, 0.27 | 0.06 | 7.99, 8.56 | 7.85 | 1.59 |
+| 0.004 g, on gravel | 0.020, 0.040, 0.25 | 0.06 | 7.98, 8.40 | 7.87 | 0.17 |
+| 0.02 g, on gravel | 0.025, 0.046, 2.15 | 0.25 | 7.98, 8.65 | 7.77 | 1.59 |
 | **Bee Tank, 0.014 g** | 0.033, 0.062, 1.48 | 0.19 | 6.06, 6.55 | 8.69 | 9.75 |
 | 0.02 g | 0.036, 0.065, 2.23 | 0.26 | 6.04, 6.54 | 8.67 | 10.26 |
 
-**Nobody starves.** Grown shrimp keep their full condition, and the Cardinals still hatch 600 young in a year. Most of those stay specks: 91 of the 123 are shorter than 5 mm.
+**Nobody starves.** Grown shrimp keep their full condition, and the Cardinals still hatch 650 young in a year. Most of those stay specks: 108 of the 147 are shorter than 5 mm.
 
-**The stems of the Sulawesi Tank do starve,** from 0.91 g to 0.17. With nitrate and phosphate held at 2 and 0.2 mg/L beside the small pinch they grow to 1.6 g as before, and with only one of the two they shrink (one seed). So [what M16 found](REALISM_M16.md#starting-tanks-under-routine-care), that all starting plants keep their mass, holds for this tank at 0.02 g only.
+### The bed of the Sulawesi Tank
+
+On gravel the small pinch starves the stems, from 0.91 g to 0.17 in a year, for food was their only fertilizer. Fewer stems starve as fast, because the water is too lean for each of them.
+Three ways were looked at in this order, and the first with a source that also works was taken:
+
+1. **Richer water: no source.** Lake Matano holds less than 0.002 mg/L of nitrogen as nitrate and of phosphorus, the water of the page 0.10 and 0.02. One keeper of Cardinals measured 0.5 mg/L of nitrate, which is 0.11 of nitrogen, and less than 0.02 of phosphate.
+   Guides and keepers of these shrimp say not to fertilize, or only before the shrimp come. So the water stays.
+2. **Rosettes in place of stems: they die.** Keepers do grow *Cryptocoryne*, *Sagittaria* and dwarf sword plants with Cardinals. In the model rosettes can hardly use the carbon of water at pH 8.3, and gravel feeds no roots: 0.91 g becomes 0.26 in half a year. Java fern, *Anubias* and moss on rock are more usual, but the model has no such plants.
+3. **Planted soil that has lost its acidity: taken.** It is the bed that the page calls "Aged planted soil", with nothing changed. The stems go from 0.91 g to 1.17 on day 180, 1.59 on day 365 on 16 seeds, and to 1.89 on day 730 on 4. Hardness and TAN stay as they were.
+
+**The source for soil is thin.** One keeper tells of a planted tank with Sulawesi salt, nutrient soil under a cap, berried Cardinals and young. Another advises porous soil that is not active. Most guides ask for an inert bed and few plants, because active soil lowers the pH, which this soil does not do.
+That the soil would work was seen in a trial before these two were searched for.
+
+**All eleven lake species** were kept on it for two years with 4 seeds each. Every colony lives, no tank ends with less plant than it started with, and the mean pH of a day stays between 8.2 and 8.3. On gravel seven of them end with about a quarter of their plants or less.
+The pH passes 8.5 for 149 hours of the year with Cardinals, where it did so for 688 before.
 
 ### Each cause alone
 
@@ -172,6 +190,7 @@ But a guide says that a healthy colony always shows every size. No count by size
 
 The engine alone: a year of each starting tank with its usual filter, 16 seeds, 25% new water a week and **0.02 g of food a day in every tank**, which is five times the appetite in the Sulawesi Tank. What the page gives now is under [The ration](#the-ration). Means, before → now, where before is the end of M31. The Nano Cycle gets ten shrimp on day 60.
 **Medium Planted, Nano Cycle and Warm Room did not move at all,** so they have one figure.
+The Sulawesi Tank stands on gravel in these tables, as in those of the causes and the waves above, so that they show the engine alone.
 
 | | Medium Planted | Bee Tank | Sulawesi Tank | Nano Cycle | Warm Room |
 |---|---:|---:|---:|---:|---:|
@@ -195,7 +214,7 @@ The engine alone: a year of each starting tank with its usual filter, 16 seeds, 
 
 The sizes go by the share of the full length of a species, as in [M29](REALISM_M29.md), so every Cardinal counts, for it hatches at a quarter of its length. The row of 5 mm goes by true length.
 
-**Left alone, without food or new water,** alive on day 365, fewest adults of any seed: Medium Planted 48, 9; Bee Tank 25 → 19, 0; Sulawesi Tank 28 → 6, 0; Warm Room 4, 0. The Nano Cycle starts without shrimp.
+**Left alone, without food or new water,** alive on day 365, fewest adults of any seed: Medium Planted 48, 9; Bee Tank 25 → 19, 0; Sulawesi Tank 28 → 6, 0 on gravel and 10, 0 on soil; Warm Room 4, 0. The Nano Cycle starts without shrimp.
 
 Water, plants and algae of the two tanks that moved:
 
@@ -226,6 +245,9 @@ All were read as excerpts of a search only, none in full.
 
 - Deaths by size: Lorenzen 1996. Ground searched: Pawar, Dell and Savage 2012, [doi:10.1038/nature11131](https://doi.org/10.1038/nature11131).
 - *Caridina dennerli*: its description, von Rintelen and Cai 2009; keepers' guides on eggs, days, colonies and age; colonies in threads of [garnelenforum.de](https://www.garnelenforum.de/board/threads/sulawesigarnelen.118256/) ([another](https://www.garnelenforum.de/board/threads/mein-54liter-sulawesibecken-kardinalsgarnelen.89067/)) and [aquariumforum-ost.de](https://aquariumforum-ost.de/forum/index.php?thread/12189-sulawesibecken-mit-kardinalsgarnelen-und-tylos/).
+- Water of the lakes: phosphate below 50 nM and nitrate below 100 nM in Lake Matano ([a review of its microbes](https://pmc.ncbi.nlm.nih.gov/articles/PMC4928248/), Crowe and others 2011 at second hand); both below 5 µM in [Lake Towuti](https://bg.copernicus.org/articles/17/1955/2020/).
+- Fertilizer, plants and beds with Cardinals: [my-fish.org](https://my-fish.org/my-fishothek/caridina-dennerli-kardinalsgarnele/), [aquasabi](https://www.aquasabi.com/aquascaping-wiki_invertebrate_shrimp-in-a-planted-tank), [sulawesikeepers.org](https://sulawesikeepers.org/what-is-so-difficult-about-keeping-sulawesi-shrimps/), [shrimpkeepers.com](https://www.shrimpkeepers.com/guides/sulawesi/), [flowgrow](https://www.flowgrow.de/threads/planung-eines-sulawesi-becken.30732/).
+  For soil: [a planted tank](https://plantedtank.net/forums/88-shrimp-other-invertebrates/744193-planted-sulawesi-tank.html), [soil that is not active](https://www.wirbellotse.de/thread/2253-welcher-bodengrund-und-welchen-filter-f%C3%BCr-kardinalsgarnelen/).
 - Young on moss: [Vazquez and others 2022](https://doi.org/10.1111/are.15812). Grown *N. davidi* sit in moss as well, 82% of all in some shelter ([Nauplius 31, 2023](https://www.scielo.br/j/nau/a/PwFWjsCR64qPNSfGgYPK3xv/?lang=en)), so it is no place of the young alone.
 - Where young and grown live: juveniles of a Brazilian *Palaemon* in banks of water grass and egg-bearing females elsewhere; only juvenile atyids buried in the gravel of rivers on Guam. Small *Palaemonetes pugio* were found farther from structure than large ones, so not all agree. No width of gaps in moss for shrimp was found.
 - Surface by body length: Morse and others 1985; a review of water plants with fractal dimensions from 1.29 to 1.62; body sizes on pond plants, [McAbendroth and others 2005](https://doi.org/10.1111/j.0030-1299.2005.13804.x).

@@ -284,6 +284,8 @@ instability. It moved from 0.5 to 1.0 pH, range 0.5–2.0, because planted tanks
 with CO₂ swing by up to one unit a day without harm to shrimp.
 The two new source waters carry synthetic ion compositions and DIC. Commercial
 GH-only bee salts and a Sulawesi remineralizer anchor their hardness targets.
+The Sulawesi Tank stands on `active_planted` with its acidity spent. The choice is heuristic: two reports of
+keepers support it, and most guides ask for an inert bed. See [REALISM_M32](REALISM_M32.md#the-bed-of-the-sulawesi-tank).
 
 ## Parameters Not Yet Annotated
 
