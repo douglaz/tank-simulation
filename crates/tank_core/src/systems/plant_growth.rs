@@ -317,7 +317,7 @@ fn step_plants(
         plant.biomass_g = biomass_after_growth_g - tissue_loss_g;
         if biomass_after_growth_g > 0.0 {
             let taken = [n_removed, p_removed];
-            // Growth slows down long before the least, so this only cuts off rounding.
+            // An hour adds at most a tenth to a plant and less the leaner it is, so this only cuts off rounding.
             plant.tissue_mg_per_g = [0, 1].map(|x| {
                 let held = tissue[x] * biomass_g + taken[x] * share;
                 (held / biomass_after_growth_g).clamp(LEAST_PLANT_TISSUE[x], FULL_PLANT_TISSUE[x])
