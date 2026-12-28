@@ -842,15 +842,15 @@ const journeys = {
       // With reduced motion a new one is there at once, though the clock runs.
       clock([shell('l')], { alive: false, reduced: true });
       const reduced = shells.all[0].seen;
-      // They rest on the ground, not above it.
+      // They rest on the ground or the cushion of a tuft, not above it and not in a stone beside it.
       let [hover, buried] = [0, 0];
       for (let i = 0; i < 40; i++) {
         clock([], paused);
         clock(Array.from({ length: 12 }, (_, k) => shell(i + ' ' + k)), paused);
         for (const { spot: { leaf, p }, size } of shells.all) {
-          const above = leaf ? 0 : herd.ground.near(p.x, p.y - herd.planting.holds(p), p.z) / size;
-          if (above > 0.15) hover++;
-          if (above < -0.15) buried++;
+          const above = (y) => (leaf ? 0 : herd.ground.near(p.x, y, p.z) / size);
+          if (above(p.y - herd.planting.holds(p)) > 0.15) hover++;
+          if (above(p.y) < -0.15) buried++;
         }
       }
       // In running water one fades away once its stock is gone.
