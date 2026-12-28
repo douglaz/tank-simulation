@@ -16,7 +16,7 @@ use ratatui::{
     widgets::{Block, Borders, Paragraph, Tabs, Wrap},
 };
 use screens::{actions::ActionFormState, log::LogScroll};
-use tank_core::{PlayerAction, TankSnapshot};
+use tank_core::{PlayerAction, SaveFile, TankSnapshot};
 
 use api_client::ApiClient;
 
@@ -149,7 +149,7 @@ pub struct TuiApp {
     pub save_file_path: PathBuf,
     /// What the file held when this session loaded or wrote it, as long as its tank is the one that runs.
     known_save: Option<Vec<u8>>,
-    /// The care that waited in this tank when it was last saved or loaded. More may join it until the hour runs.
+    /// The care that waited in this tank when it was last looked at. More may join it until the hour runs.
     waiting: Vec<PlayerAction>,
     /// What the file holds that the next key may overwrite, if it is `y`, and `swaps` as it stood then.
     asks_to_overwrite: Option<(Vec<u8>, u32)>,
@@ -219,7 +219,8 @@ impl TuiApp {
     }
 
     pub fn step_hours(&mut self, hours: u32) {
-        let stepped = self.look_for_another_tank();
+        let save = self.api.get_save().ok();
+        let stepped = self.look_for_another_tank(save.as_ref());
         match stepped.and_then(|()| self.api.step_hours(hours)) {
             Ok(snapshot) => {
                 self.waiting.clear();
@@ -239,12 +240,17 @@ impl TuiApp {
     }
 
     /// Another program may have put another tank on the server. Then the file is not known to hold this one, and a yes
-    /// was not meant for it.
-    fn look_for_another_tank(&mut self) -> anyhow::Result<()> {
+    /// was not meant for it. `save` is the tank as it was fetched just before.
+    fn look_for_another_tank(&mut self, save: Option<&SaveFile>) -> anyhow::Result<()> {
         let snapshot = self.api.get_snapshot()?;
-        if snapshot != self.snapshot {
+        let waiting = save.map_or(&[][..], |save| &save.queued_actions);
+        // Readings do not show the care that waits. If some of it is gone, this is a copy from before it.
+        if snapshot != self.snapshot || !waiting.starts_with(&self.waiting) {
             self.known_save = None;
             self.swaps += 1;
+        }
+        self.waiting = waiting.to_vec();
+        if snapshot != self.snapshot {
             self.show_snapshot(snapshot);
         }
         Ok(())
@@ -255,13 +261,7 @@ impl TuiApp {
     pub fn save_to_disk(&mut self, agreed: Option<(Vec<u8>, u32)>) -> anyhow::Result<()> {
         // The tank to save comes first, so that one which replaces it meanwhile is noticed.
         let save = self.api.get_save().context("failed to fetch save state")?;
-        self.look_for_another_tank()?;
-        // Readings do not show the care that waits. If some of it is gone, this is a copy from before it.
-        if !save.queued_actions.starts_with(&self.waiting) {
-            self.known_save = None;
-            self.swaps += 1;
-        }
-        self.waiting.clone_from(&save.queued_actions);
+        self.look_for_another_tank(Some(&save))?;
         let older = self.read_save_file()?;
         if older.is_some() && older != self.known_save {
             let question = older.map(|older| (older, self.swaps));
@@ -310,8 +310,12 @@ impl TuiApp {
             .api
             .post_load(&save)
             .context("failed to load save to API")?;
-        self.known_save = Some(raw);
-        self.waiting = self.api.get_save().map_or(vec![], |save| save.queued_actions);
+        // The file is only known to hold this tank if the care that waits in it is there too.
+        let waits = save["queued_actions"].as_array().map(Vec::len);
+        let now = self.api.get_save().map(|save| save.queued_actions);
+        let now = now.ok().filter(|now| Some(now.len()) == waits);
+        self.known_save = now.is_some().then_some(raw);
+        self.waiting = now.unwrap_or_default();
         self.snapshot = snapshot;
         self.snapshot_history.clear();
         self.push_history();
@@ -503,7 +507,7 @@ mod tests {
     use ratatui::backend::TestBackend;
     use serde_json::json;
     use tank_core::{
-        Engine, EventCause, EventKind, EventSeverity, SaveFile, SimEvent, SimSeed, SimulationEngine,
+        Engine, EventCause, EventKind, EventSeverity, SimEvent, SimSeed, SimulationEngine,
     };
 
     use super::*;
@@ -629,13 +633,13 @@ mod tests {
         assert!(!asks(&mut app, "lhs"));
 
         // A copy of the tank from before the care that waits in it.
-        for keys in ["s", "l"] {
+        for (before, after) in [('s', "s"), ('l', "hs")] {
             let bare = SaveFile::load_engine_json(std::str::from_utf8(&now()?)?)?;
             app.apply_action(PlayerAction::Feed { grams: 0.02 });
             assert!(!asks(&mut app, "s"));
-            press(&mut app, KeyCode::Char(keys.chars().next().unwrap()));
+            press(&mut app, KeyCode::Char(before));
             *tank.lock().unwrap() = bare;
-            assert!(asks(&mut app, "s"));
+            assert!(asks(&mut app, after));
             assert!(!asks(&mut app, "yhs"));
         }
 

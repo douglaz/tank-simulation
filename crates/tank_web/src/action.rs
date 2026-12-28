@@ -87,9 +87,10 @@ impl ActionKind {
         let Some(now) = planned.setting(self) else {
             return usual.into();
         };
-        // Without the last digits, which are left from the reckoning.
+        // As it is, but for last digits that are left from the reckoning.
         let short = (now * 1e9).round() / 1e9;
-        let text = if short == 0.0 { now } else { short }.to_string();
+        let near = (short - now).abs() < 1e-12 * now.abs().max(1.0);
+        let text = if near { short } else { now }.to_string();
         // A file may hold a setting that no care can give.
         match self.build(&text, "", true, (GlassPane::Front, GlassPart::Whole)) {
             Ok(_) => text,

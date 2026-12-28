@@ -1226,9 +1226,9 @@ const journeys = {
         // Every other one is startled just then, and does not feed where it comes down.
         const flips = i % 4 > 1 && moves.dart(s);
         herd.move(1 / 60, []);
-        for (let k = 0; flips && k < 1800 && s.mode !== 'graze'; k++) herd.move(1 / 60, []);
+        for (let k = 0; flips && k < 3600 && s.mode !== 'graze'; k++) herd.move(1 / 60, []);
         seen.flips = (seen.flips ?? 0) + !!flips;
-        seen.astray += (flips ? s.meal : s.way) ? 100 : 1;
+        seen.astray += (flips ? s.meal || s.mode !== 'graze' : s.way) ? 100 : 1;
       }
       return seen;`);
     const said = JSON.stringify(seen);

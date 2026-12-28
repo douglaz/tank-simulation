@@ -148,12 +148,20 @@ fn the_care_form_begins_with_what_this_tank_has() {
             before,
             "{id} changed by its own settings"
         );
-        let set = ["0.5", "26.5432", "19", "0", "0.333", "3.3333", "0.25"];
+        let set = ["0.5", "26.5432109876", "19", "0", "0.333", "3.3333", "0.25"];
         for (kind, text) in settings.into_iter().zip(set) {
             tank.queue(kind.build(text, "", true, pane).unwrap())
                 .unwrap();
         }
-        let shown = [expected[0], "26.5432", "19", "0", "0.333", "3.3333", "0.25"];
+        let shown = [
+            expected[0],
+            "26.5432109876",
+            "19",
+            "0",
+            "0.333",
+            "3.3333",
+            "0.25",
+        ];
         assert_eq!(opening(&tank), shown, "{id} with care that waits");
         tank.step_hour().unwrap();
         let mut file: serde_json::Value = serde_json::from_str(&tank.save().unwrap()).unwrap();
