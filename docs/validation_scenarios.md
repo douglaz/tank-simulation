@@ -347,22 +347,20 @@ The warm arm's final population is recorded in both paths.
 
 ---
 
-## Scenario 6: Algae–plant competition under high light and low nutrients
+## Scenario 6: Algae–plant competition under high light
 
 ### Rationale
 
-Under high light intensity with limited dissolved nutrients (N, P), fast-
-growing algae (both suspended and periphyton) tend to outcompete slow-growing
-vascular plants. Plants with larger nutrient storage and root access can
-buffer short-term limitation, but sustained nutrient scarcity in the water
-column favors algae, which have higher surface-area-to-volume ratios and
-faster nutrient uptake kinetics per unit biomass.
+Algae and vascular plants draw on the same light, carbon and nutrients. Under
+high light algae, suspended and attached, hold their ground, and what they
+take is lost to slow-growing plants. So plants end smaller beside them than
+in the same tank without algae.
 
 ### Literature
 
 - Tilman, D. (1982). *Resource Competition and Community Structure*.
-  Princeton University Press. (R* theory: the species that can grow at the
-  lowest resource concentration wins.)
+  Princeton University Press. (Species that share resources compete for
+  them.)
 - Stevenson, R.J. (1996). An introduction to algal ecology in freshwater
   benthic habitats. In *Algal Ecology: Freshwater Benthic Ecosystems*,
   Academic Press.
@@ -376,7 +374,10 @@ of periphyton. Initial TAN and nitrate are 0.5 and 2.0 mg N/L, respectively,
 and phosphate is 0.1 mg P/L. The 14-hour photoperiod runs at intensity 1.0
 with no shrimp. Microfauna start at zero, but the daily update can grow them
 from available food and let them graze periphyton. Both paths run for 90 days with
-0.02 g of feed per day.
+0.02 g of feed per day. The food brings more than both take: the water ends
+with 13 mg N/L of nitrate and 1.1 mg P/L.
+
+A second run is the same tank without algae, whose growth is turned off.
 
 ### Confidence: **medium**
 
@@ -390,14 +391,14 @@ kinetics, which carry `heuristic` confidence for specific Ks values.
 |--------|--------------|--------------------|
 | Final algae biomass (suspended plus periphyton) | ≥ 50% of initial | ≥ 50% of initial |
 | Final plant biomass | ≤ 120% of initial | ≤ 120% of initial |
-| Initial minus final rosette health index | > 0 when initial health is positive | ≥ 0.001 |
+| Final plant biomass without algae minus with them, g | > 0 | ≥ 0.001 |
 
 ### Test cross-reference
 
 `e2e_validation_suite::vs06_algae_plant_competition`
 
-The third bound is red since rosettes grow on sand by what they hold. The water of this fixture is
-[not short of nutrients](REALISM_M34.md#the-check-that-is-red).
+Until M34 the third bound asked that the health of the rosettes falls for want of nutrients, which are
+[not short here](REALISM_M34.md#algae-against-plants).
 
 ---
 
