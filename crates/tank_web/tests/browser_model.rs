@@ -36,10 +36,12 @@ fn builds_and_checks_care_actions() {
             intensity: 0.4
         }
     );
+    let options = startup_defaults_for_scenario("nano_cycle").unwrap();
+    let tank = Tank::start("nano_cycle", SimSeed(1), options).unwrap();
     for kind in ActionKind::ALL {
         assert!(
             kind.build(
-                kind.field().1,
+                &kind.opening(tank.equipment()),
                 "moderate",
                 true,
                 (GlassPane::Left, GlassPart::Whole)

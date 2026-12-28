@@ -5,6 +5,8 @@ use std::mem::discriminant;
 use tank_core::{GlassPane, GlassPart, PlayerAction, TankGeometry, TankState};
 use tank_scenarios::{usual_feed_g, FILTER_FLOW_TURNOVERS_PER_HOUR};
 
+use crate::action::ActionKind;
+
 pub(crate) const HOUR_S: f64 = 3_600.0;
 const DAY_S: f64 = 24.0 * HOUR_S;
 const SHRIMP: u32 = 5;
@@ -90,7 +92,7 @@ impl Flow {
     }
 }
 
-/// A tank's light, air and filter settings, with what light and air return to when switched on, and the usual feed.
+/// A tank's light, air, filter and heat settings, with what light and air return to when switched on, and the usual feed.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Equipment {
     /// Whether the light works at all. Only a save can hold one that does not,
@@ -102,6 +104,8 @@ pub struct Equipment {
     /// Outflow, if there is a filter.
     filter_lph: Option<f64>,
     geometry: TankGeometry,
+    heater_c: f64,
+    room_c: f64,
     feed_g: f64,
 }
 
@@ -115,6 +119,8 @@ impl Equipment {
             air: Level::new(0.0, DEFAULT_AIR),
             filter_lph: (hardware.filter.enabled).then_some(hardware.filter.flow_lph),
             geometry: state.geometry.clone(),
+            heater_c: hardware.heater.setpoint_c,
+            room_c: state.environment.ambient_temp_c,
             feed_g: usual_feed_g(&state.shrimp_params),
         };
         equipment.set_air(hardware.aeration.enabled, hardware.aeration.intensity);
@@ -132,6 +138,8 @@ impl Equipment {
                 let lph = self.geometry.filter_flow_lph(turnovers_per_hour);
                 self.filter_lph = self.filter_lph.map(|_| lph);
             }
+            PlayerAction::ChangeHeaterSetpoint { setpoint_c } => self.heater_c = setpoint_c,
+            PlayerAction::ChangeAmbientTemperature { target_c } => self.room_c = target_c,
             _ => {}
         }
     }
@@ -141,6 +149,21 @@ impl Equipment {
         self.air.set(intensity);
         if !enabled {
             self.air.now = 0.0;
+        }
+    }
+
+    /// What this has for `kind`, or gives by the Feed button. None for an amount that no tank sets, and without a filter.
+    pub(crate) fn setting(&self, kind: ActionKind) -> Option<f64> {
+        match kind {
+            ActionKind::Feed => Some(self.feed_g),
+            ActionKind::FilterFlow => self.turnovers_per_hour(),
+            ActionKind::Photoperiod => Some(self.photoperiod_h.now),
+            ActionKind::LightIntensity => Some(self.light.now),
+            ActionKind::Heater => Some(self.heater_c),
+            ActionKind::Ambient => Some(self.room_c),
+            // Air that is off keeps what it comes back on at.
+            ActionKind::Aeration => Some(self.air.last_on),
+            _ => None,
         }
     }
 

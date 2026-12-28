@@ -19,10 +19,14 @@ export function carePanel({ catalog, act, tap, side }) {
     form.source = view.sources[index].id;
     act({ do: 'source', side: side(), id: form.source });
   });
-  const enabled = toggle('Air pump on', () => {});
+  const enabled = toggle('Air pump on', () => (switched = true));
   const pane = picker('Pane', () => {});
   const part = picker('Part of the pane', () => {});
   const form = { source: '' };
+  // The person has changed the value or the switch, which then stays as it is. Else both follow the tank.
+  let typed = false;
+  let switched = false;
+  value.addEventListener('input', () => (typed = true));
 
   // One tap sets the flow. The same again within the hour takes it back, and the flow that is set needs none.
   const flows = catalog.flows.map((name, index) =>
@@ -42,18 +46,23 @@ export function carePanel({ catalog, act, tap, side }) {
   );
 
   const pick = (index) => {
-    const { field, initial, range: hint } = catalog.care[index];
+    const { field, range: hint } = catalog.care[index];
     kind.set(
       catalog.care.map(({ label }) => label),
       index,
     );
     write(caption, field);
     write(range, hint);
-    value.value = initial;
-    enabled.input.checked = true;
+    typed = switched = false;
+    suit();
     pane.set(catalog.panes, 0);
     part.set(catalog.parts, 0);
     draw();
+  };
+  const suit = () => {
+    const now = view?.opening[kind.select.selectedIndex] ?? '';
+    if (!typed && value.value !== now) value.value = now;
+    if (!switched) enabled.input.checked = !!view?.air;
   };
   const read = () => ({
     kind: kind.select.selectedIndex,
@@ -119,8 +128,13 @@ export function carePanel({ catalog, act, tap, side }) {
     act({ do: 'care', side: side(), form: read(), index: editing });
   }
   function stop() {
-    editing = null;
+    leave();
     draw();
+  }
+  // The values of a rule go with it.
+  function leave() {
+    if (editing !== null) typed = switched = false;
+    editing = null;
   }
   function edit(index) {
     const rule = view.panel[index];
@@ -140,6 +154,7 @@ export function carePanel({ catalog, act, tap, side }) {
 
   function draw() {
     const chosen = catalog.care[kind.select.selectedIndex];
+    if (editing === null) suit();
     if (editing === null) part.set(catalog.parts, part.select.selectedIndex % catalog.parts.length);
     reveal(source.el, chosen.source);
     reveal(enabled.el, chosen.switch);
@@ -160,10 +175,10 @@ export function carePanel({ catalog, act, tap, side }) {
 
   const update = (next) => {
     const paired = next.stage === 'compare';
-    if (shownSide !== next.side || !paired) editing = null;
+    if (shownSide !== next.side || !paired) leave();
     shownSide = next.side;
     view = next;
-    if (editing !== null && editing >= view.panel.length) editing = null;
+    if (editing !== null && editing >= view.panel.length) leave();
     if (editing === null) form.source = view.source;
     for (const part of [name, plan, ruleBox]) reveal(part, paired);
     const taps = flowsOf(view);
@@ -207,5 +222,5 @@ export function carePanel({ catalog, act, tap, side }) {
     reveal(noRules, !view.panel.length);
   };
   pick(0);
-  return { el, update, reset: () => { editing = null; } };
+  return { el, update, reset: () => { typed = switched = false; editing = null; } };
 }

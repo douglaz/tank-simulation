@@ -572,8 +572,27 @@ const journeys = {
     assert.equal(await page.get('T.view.queued.length'), kinds.length);
     await page.fits('care');
     await page.shot('desktop-care');
+    // The form begins with what this tank has, waiting care included. What the person typed stays through an update.
+    const value = () => page.get("$('#care-value').value");
+    const type = (text) => page.run(`$('#care-value').value = '${text}'; $('#care-value').dispatchEvent(new Event('input'));`);
     await page.pick('Action', 'Feed');
-    await page.run("$('#care-value').value = 'much'");
+    assert.equal(`Feed ${await value()} g`, await page.get('T.view.quick[0].label'));
+    await page.pick('Action', 'Heater');
+    const heat = (to) => page.run(`T.act({ do: 'care', side: 0, form: { kind: ${kinds.indexOf('Heater setpoint')}, value: '${to}' } });`);
+    await heat(26.5);
+    assert.equal(await value(), '26.5', 'the heater that waits');
+    await type('21');
+    await heat(23);
+    assert.equal(await value(), '21', 'a typed value is overwritten');
+    await page.pick('Action', 'Heater');
+    assert.equal(await value(), '23');
+    await page.pick('Action', 'Aeration');
+    for (const _ of [1, 2]) {
+      await page.run("T.act({ do: 'quick', side: 0, index: 4, part: 0 })");
+      assert.equal(await page.get("named('Air pump on').checked"), await page.get('T.view.air'), 'the switch of the pump');
+    }
+    await page.pick('Action', 'Feed');
+    await type('much');
     await page.tap('Queue for next hour');
     assert.equal(await page.get("$('#message').dataset.ok"), 'false', 'a bad amount is refused');
     assert.equal(await page.get("$('#alarm').textContent"), await page.get('T.view.message.text'));
@@ -1500,9 +1519,16 @@ const journeys = {
     await page.pick('Action', 'Feed');
     await page.type('Every … days (1–365)', '1');
     await page.tap('Add rule');
+    const value = () => page.get("$('#care-value').value");
+    const usual = await value();
     await page.tap('Edit rule 1');
+    await page.run("$('#care-value').value = '0.5'");
     await page.type('At hour (0–23)', '9');
     await page.tap('Update rule 1');
+    assert.equal(await value(), usual, 'the amount of the rule stays in the form');
+    await page.tap('Edit rule 1');
+    assert.equal(await value(), '0.5');
+    await page.tap('Cancel edit');
     assert.match(await page.get("$('.rules li span').textContent"), /09:00/);
     await page.type('Every … days (1–365)', '0');
     await page.tap('Add rule');
