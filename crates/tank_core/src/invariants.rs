@@ -2,7 +2,7 @@ use crate::bounds::check_range;
 use crate::systems::chemistry::{CARBONATE_PH_MAX, CARBONATE_PH_MIN};
 use crate::types::{
     glass,
-    growing::{MANY_MOLTS, MAX_STAGE_DAYS},
+    growing::{MANY_MOLTS, MAX_STAGE_DAYS, MOST_NIGHTS_OF_SHELLS},
     ShrimpRuntimeParams, SimError, TankState, MAX_SHRIMP,
 };
 
@@ -12,9 +12,6 @@ const MAX_JUVENILE_RESERVE_G: f64 = MAX_ORGANIC_GRAMS + 498.0;
 const MAX_JUVENILE_RESERVE_COMPONENT_MG: f64 = *crate::bounds::MASS_MG.end() + 498_000.0;
 
 pub const MAX_EVENT_LOG_ENTRIES: usize = 200;
-
-/// Shells have fallen apart within 31 nights, and each stage has one entry for a night.
-const MOST_NIGHTS_OF_SHELLS: f64 = 32.0;
 
 const SHRIMP_ROUTE_SUM_TOLERANCE: f64 = 1e-9;
 
@@ -229,7 +226,7 @@ pub(crate) fn validate_mutable_state(state: &TankState) -> Result<(), SimError> 
     crate::bounds::validate_state_bounds(state)
 }
 
-/// Dozens of shells lie in a tank, and only midnight and a siphon change them, so this is not for every hour.
+/// Every hour adds to the crumbs, so their sum with the shells is for every hour too.
 pub(crate) fn validate_shells(state: &TankState) -> Result<(), SimError> {
     let fields = [
         "animal.adult.shells",
@@ -239,7 +236,11 @@ pub(crate) fn validate_shells(state: &TankState) -> Result<(), SimError> {
     // All of them may fall into it as crumbs.
     let mut crumbs = state.detritus.fine_detritus;
     for (field, shells) in fields.into_iter().zip(state.animal.shells()) {
-        check_range(field, shells.len() as f64, 0.0..=MOST_NIGHTS_OF_SHELLS)?;
+        check_range(
+            field,
+            shells.len() as f64,
+            0.0..=MOST_NIGHTS_OF_SHELLS as f64,
+        )?;
         for shell in shells {
             check_organic(field, shell.shed)?;
             check_range(field, shell.body_g, 0.0..=MAX_ORGANIC_GRAMS)?;

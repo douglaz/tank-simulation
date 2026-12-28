@@ -46,6 +46,8 @@ const DAYS_WITHOUT_GROWTH: f64 = 2.0;
 /// dies as its mass says and a full-grown shrimp as its profile says. Between them the chance follows a straight line in
 /// the logarithms of mass and chance, which for a cherry shrimp is the line through all species.
 const DEATH_POWER: f64 = 0.43;
+/// The least factor of mortality that counts as any.
+const LEAST_MORTALITY: f64 = 1e-9;
 /// Days since it matured at which age has doubled the chance of a shrimp to die. From there on it rises with their cube.
 ///
 /// Half are dead some 11 months after hatching, nine of ten after 16 and all but one of a hundred after 20. *Neocaridina
@@ -54,6 +56,9 @@ const DEATH_POWER: f64 = 0.43;
 const OLD_DAYS: f64 = 230.0;
 /// Days since they matured that bought shrimp have behind them: they are five months old and full grown. A choice.
 const BOUGHT_DAYS: f64 = 90.0;
+
+/// Shells have fallen apart within 31 nights, and each stage has one entry for a night.
+pub(crate) const MOST_NIGHTS_OF_SHELLS: usize = 32;
 
 /// The most days that a brood may have behind it, unless its stage takes longer.
 pub(crate) const MAX_STAGE_DAYS: f64 = 3660.0;
@@ -401,12 +406,21 @@ impl ShrimpRuntimeParams {
         }
     }
 
+    /// Chance of a grown one to die, of that of a cherry shrimp. Where any die, enough do to draw a line through them.
+    pub(crate) fn mortality_factor(&self) -> f64 {
+        if self.base_mortality_factor > 0.0 {
+            self.base_mortality_factor.max(LEAST_MORTALITY)
+        } else {
+            0.0
+        }
+    }
+
     /// The chance to die falls from a hatchling to a grown one of the species with the mass raised to this. Where a profile
     /// gives the grown a higher chance than the line has for a hatchling, all sizes share that chance.
     fn death_power(&self) -> f64 {
         let to_hatchling = |mass_g: f64| (mass_g / self.juvenile_mass_g).ln();
         // The mass at which the line of all species has the chance of a grown one of this. A file may say that none die.
-        let factor = self.base_mortality_factor.max(1e-9);
+        let factor = self.mortality_factor().max(LEAST_MORTALITY);
         let as_grown = to_hatchling(ADULT_SHRIMP_BIOMASS_G) - factor.ln() / DEATH_POWER;
         DEATH_POWER * as_grown / to_hatchling(self.adult_mass_g)
     }
@@ -684,7 +698,7 @@ impl AnimalState {
         for one in &self.diet_now(params, 0.0).eaters {
             // Species that die less often at their best age later.
             let days = match one.stage {
-                0 => ages.next().map_or(0.0, |group| group.days) * params.base_mortality_factor,
+                0 => ages.next().map_or(0.0, |group| group.days) * params.mortality_factor(),
                 _ => 0.0,
             };
             let lacking = one.full.upkeep * WEIGHT_KEEPING - one.eaten;
@@ -723,7 +737,14 @@ impl AnimalState {
 
     /// Let a day pass over the shells. Return the crumbs.
     pub(crate) fn shells_fall_apart(&mut self) -> OrganicMass {
-        self.each_shell(Shells::fall_apart)
+        let mut crumbs = self.each_shell(Shells::fall_apart);
+        // Only a file can bring so many that the next night finds no room.
+        for stage in self.stages_mut() {
+            while stage.shells.len() >= MOST_NIGHTS_OF_SHELLS {
+                crumbs += stage.shells.remove(0).matter();
+            }
+        }
+        crumbs
     }
 
     fn each_shell(&mut self, mut take: impl FnMut(&mut Shells) -> OrganicMass) -> OrganicMass {
@@ -1117,6 +1138,14 @@ mod tests {
         let [adult, _, young] = animal.frailty(&steady, 0.4 * 0.002);
         assert_eq!(adult[0].small, 0.0);
         assert!((0.4 * 0.002 + young[0].small - 0.002 - of_small[0].small).abs() < 1e-9);
+        // Also where next to none die.
+        let hardly = ShrimpRuntimeParams {
+            base_mortality_factor: 1e-300,
+            ..small.clone()
+        };
+        let base = hardly.mortality_factor() * 0.002;
+        let young = animal.frailty(&hardly, base)[2][0].small;
+        assert!((base + young - 0.002 - of_small[0].small).abs() < 1e-9);
         let deathless = ShrimpRuntimeParams {
             base_mortality_factor: 0.0,
             ..small

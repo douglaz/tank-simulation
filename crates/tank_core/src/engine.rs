@@ -364,7 +364,6 @@ impl Engine {
         state: TankState,
         queued_actions: Vec<PlayerAction>,
     ) -> Self {
-        // The shells too are checked once here, and later as they change.
         let configuration = validate_configuration(&state).and(validate_shells(&state));
         Self::initialize(state, queued_actions, configuration)
     }
@@ -1031,10 +1030,8 @@ impl Engine {
         self.state.join_glass_patches();
 
         self.maybe_record_stage(&mut ctx, "system:invariants", |engine, stage_trace| {
-            if engine.state.environment.hour_of_day == 0 {
-                validate_shells(&engine.state)?;
-            }
             engine.enforce_boundary_invariants()?;
+            validate_shells(&engine.state)?;
             stage_trace.do_floor_debt(std::mem::take(&mut engine.pending_do_floor_debt_mg));
             Ok::<_, SimError>(())
         })?;
