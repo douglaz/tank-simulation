@@ -419,37 +419,17 @@ fn plant_light_factor(state: &TankState) -> f64 {
     ) * photoperiod_factor
 }
 
+/// How well a bed holds roots by its depth, in which rosettes grow and lose tissue.
+///
+/// What it feeds them is no part of it: that goes into the tissue, and growth follows from there. Plants on
+/// sand fall short for want of nutrients (Barko and Smart 1986), and roots hold best where there is little
+/// organic matter (Sand-Jensen and Møller 2014), so inert grains are no worse than soil of the same depth.
 fn habitat_factor(state: &TankState, guild: PlantGuild) -> f64 {
     match guild {
         PlantGuild::FastStem => 0.95,
+        PlantGuild::RootFeedingRosette if state.substrate_layers.is_empty() => 0.2,
         PlantGuild::RootFeedingRosette => {
-            if state.substrate_layers.is_empty() {
-                return 0.2;
-            }
-
-            let total_depth_cm: f64 = state
-                .substrate_layers
-                .iter()
-                .map(|layer| layer.depth_cm)
-                .sum();
-            let depth_factor = (total_depth_cm / 5.0).clamp(0.0, 1.0);
-            let weighted_cec = state
-                .substrate_layers
-                .iter()
-                .map(|layer| layer.cation_exchange_capacity_index * layer.depth_cm.max(0.1))
-                .sum::<f64>()
-                / total_depth_cm.max(0.1);
-            let active_bonus = if state
-                .substrate_layers
-                .iter()
-                .any(|layer| matches!(layer.kind, crate::types::SubstrateKind::ActivePlanted))
-            {
-                0.15
-            } else {
-                0.0
-            };
-
-            (0.2 + (0.35 * depth_factor) + (0.3 * weighted_cec) + active_bonus).clamp(0.0, 1.0)
+            0.65 + 0.35 * (state.substrate_depth_cm() / 5.0).clamp(0.0, 1.0)
         }
     }
 }
@@ -731,6 +711,11 @@ mod tests {
             let anchored = support * (substrate_share * habitat / 0.65).min(1.0);
             let expected = unanchored_loss - anchored * (shoot_loss + 0.3 * leaf_loss);
             assert!((loss(bare.clone()) - expected).abs() < 1e-12, "{depth} cm");
+            // Grains that feed nothing hold as well as soil.
+            let mut soil = bare.clone();
+            soil.substrate_layers[0].kind = crate::types::SubstrateKind::ActivePlanted;
+            soil.substrate_layers[0].cation_exchange_capacity_index = 0.8;
+            assert_eq!(loss(soil), loss(bare.clone()), "{depth} cm of soil");
         }
     }
 

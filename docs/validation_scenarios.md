@@ -396,6 +396,9 @@ kinetics, which carry `heuristic` confidence for specific Ks values.
 
 `e2e_validation_suite::vs06_algae_plant_competition`
 
+The third bound is red since rosettes grow on sand by what they hold. The water of this fixture is
+[not short of nutrients](REALISM_M34.md#the-check-that-is-red).
+
 ---
 
 ## Scenario 7: Nitrate removal via substrate denitrification

@@ -38,7 +38,8 @@ is discarded.
   `plant_respiration_fraction_per_day` key was halved from 0.01 to 0.005
   per day after screening against the starting-tank targets. The rooting
   formula and its 0.65 divisor are also screened heuristics. The formula
-  combines the normalized substrate uptake bias and habitat quality, with
+  combines the normalized substrate uptake bias and habitat quality, which since
+  [M34](REALISM_M34.md#the-term) is the depth of the bed alone, with
   depth support increasing from zero on a bare bottom to full support at
   3 cm, the shallowest packaged bed. Fully rooted rosettes use a 70% leaf
   share drawn from the dry biomass of one *Vallisneria* stand.
@@ -52,15 +53,15 @@ and that mechanism would need a tracked sediment carbon supply. [Winkel and Boru
 
 With the feed that the page gives, 0.02 g per day or [less for small species](REALISM_M32.md#the-ration), and a weekly 25% water change using the setup water,
 all six starting guilds retain their biomass through day 180. The table spans
-seeds 42, 7 and 1001, last measured with [M33](REALISM_M33.md). Relative growth uses `ln(final mass / initial mass) / days`.
+seeds 42, 7 and 1001, last measured with [M34](REALISM_M34.md). Relative growth uses `ln(final mass / initial mass) / days`.
 
 | Tank and guild | Initial g | Day 90 g | Day 180 g | Lowest health from day 60 | Relative growth per day |
 |---|---:|---:|---:|---:|---:|
 | Nano Cycle stem | 1.80 | 2.18 | 2.25 | 0.96 | 0.00125 |
-| Medium Planted stem | 5.40 | 8.63–8.64 | 10.83–10.85 | 0.97 | 0.00387–0.00388 |
-| Medium Planted rosette | 5.40 | 6.16 | 6.55 | 0.97 | 0.00108 |
+| Medium Planted stem | 5.40 | 8.42–8.43 | 10.46–10.49 | 0.97 | 0.00367–0.00369 |
+| Medium Planted rosette | 5.40 | 6.45–6.46 | 7.15–7.16 | 0.97 | 0.00156–0.00157 |
 | Warm Room stem | 3.24 | 4.87–4.88 | 5.83–5.96 | 0.96 | 0.00327–0.00338 |
-| Bee Tank rosette | 7.29 | 8.11 | 8.88 | 0.97 | 0.00110 |
+| Bee Tank rosette | 7.29 | 8.19 | 9.03 | 0.97 | 0.00119 |
 | Sulawesi Tank stem | 0.91 | 1.56 | 1.73–1.75 | 0.96 | 0.00357–0.00361 |
 
 Rates over 180 days in the starting tanks are below the short-term rates

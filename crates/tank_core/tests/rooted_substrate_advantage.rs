@@ -16,7 +16,7 @@ fn rosette_state(seed: SimSeed, substrate_kind: SubstrateKind) -> TankState {
     state.plant_guilds = vec![PlantGuildState {
         guild: PlantGuild::RootFeedingRosette,
         biomass_g: 4.0,
-        tissue_mg_per_g: tank_core::FULL_PLANT_TISSUE,
+        tissue_mg_per_g: tank_core::LEAST_PLANT_TISSUE,
         health_index: 0.85,
         crowding_index: 0.0,
         habitat_index: 0.5,
