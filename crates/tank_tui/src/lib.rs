@@ -149,6 +149,8 @@ pub struct TuiApp {
     pub save_file_path: PathBuf,
     /// What the file held when this session loaded or wrote it, as long as its tank is the one that runs.
     known_save: Option<Vec<u8>>,
+    /// The care that waited in this tank when it was last saved or loaded. More may join it until the hour runs.
+    waiting: Vec<PlayerAction>,
     /// What the file holds that the next key may overwrite, if it is `y`, and `swaps` as it stood then.
     asks_to_overwrite: Option<(Vec<u8>, u32)>,
     /// How often another tank has come to the server.
@@ -178,6 +180,7 @@ impl TuiApp {
             action_form: ActionFormState::new(source_water_ids),
             save_file_path,
             known_save: None,
+            waiting: Vec::new(),
             asks_to_overwrite: None,
             swaps: 0,
             scenario_label: scenario_label.into(),
@@ -219,6 +222,7 @@ impl TuiApp {
         let stepped = self.look_for_another_tank();
         match stepped.and_then(|()| self.api.step_hours(hours)) {
             Ok(snapshot) => {
+                self.waiting.clear();
                 self.show_snapshot(snapshot);
                 let label = match hours {
                     1 => "Stepped 1 hour".to_string(),
@@ -249,7 +253,15 @@ impl TuiApp {
     /// Save the tank. A file that may hold another tank is only replaced if it still holds what was `agreed` to go,
     /// for the tank that was there then.
     pub fn save_to_disk(&mut self, agreed: Option<(Vec<u8>, u32)>) -> anyhow::Result<()> {
+        // The tank to save comes first, so that one which replaces it meanwhile is noticed.
+        let save = self.api.get_save().context("failed to fetch save state")?;
         self.look_for_another_tank()?;
+        // Readings do not show the care that waits. If some of it is gone, this is a copy from before it.
+        if !save.queued_actions.starts_with(&self.waiting) {
+            self.known_save = None;
+            self.swaps += 1;
+        }
+        self.waiting.clone_from(&save.queued_actions);
         let older = self.read_save_file()?;
         if older.is_some() && older != self.known_save {
             let question = older.map(|older| (older, self.swaps));
@@ -258,7 +270,6 @@ impl TuiApp {
                 return Ok(());
             }
         }
-        let save = self.api.get_save().context("failed to fetch save state")?;
         let json = serde_json::to_vec_pretty(&save).context("failed to serialize save file")?;
         replace_file(&self.save_file_path, &json)
             .with_context(|| format!("failed to write {}", self.save_file_path.display()))?;
@@ -300,6 +311,7 @@ impl TuiApp {
             .post_load(&save)
             .context("failed to load save to API")?;
         self.known_save = Some(raw);
+        self.waiting = self.api.get_save().map_or(vec![], |save| save.queued_actions);
         self.snapshot = snapshot;
         self.snapshot_history.clear();
         self.push_history();
@@ -615,6 +627,17 @@ mod tests {
         // One that is loaded first is known.
         fs::write(&path, SaveFile::from_engine(&aged(3))?.to_json()?)?;
         assert!(!asks(&mut app, "lhs"));
+
+        // A copy of the tank from before the care that waits in it.
+        for keys in ["s", "l"] {
+            let bare = SaveFile::load_engine_json(std::str::from_utf8(&now()?)?)?;
+            app.apply_action(PlayerAction::Feed { grams: 0.02 });
+            assert!(!asks(&mut app, "s"));
+            press(&mut app, KeyCode::Char(keys.chars().next().unwrap()));
+            *tank.lock().unwrap() = bare;
+            assert!(asks(&mut app, "s"));
+            assert!(!asks(&mut app, "yhs"));
+        }
 
         // Another tank of the same age, seen when it is saved or when it steps.
         for keys in ["s", "hs"] {
