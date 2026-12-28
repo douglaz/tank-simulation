@@ -313,7 +313,7 @@ pub(crate) fn step_daily_shrimp_with_budget(state: &mut TankState) -> DailyShrim
 }
 
 pub(crate) fn step_hourly_shrimp_digestion(state: &mut TankState) -> FoodRouting {
-    refresh_diet(state);
+    plan_diet(state);
     eat_given_food(state);
     digest_shrimp(state, hourly_share(state.environment.hour_of_day))
 }
@@ -336,6 +336,8 @@ fn daily_shrimp(
         return DailyShrimpOutput::default();
     }
 
+    // The meal goes by the appetite of the day that ends, before what they ate in it makes them larger.
+    plan_diet(state);
     share_out(state);
     shrimp_feeding(state);
     after_meal(state);
@@ -487,8 +489,8 @@ fn graze_surfaces(
     eaten
 }
 
-/// What the colony eats in a day at full appetite, on the routing basis of `daily_food_consumed_g`, as it was
-/// planned at the last midnight, before what they ate since made them larger.
+/// What the colony eats in a day at full appetite, on the routing basis of `daily_food_consumed_g`, as it is
+/// planned.
 fn planned_route_g(state: &TankState) -> f64 {
     let units = state.animal.diet.full() * state.shrimp_params.metabolic_scale();
     food_route_g(state, units)
@@ -527,7 +529,6 @@ fn eat_given_food(state: &mut TankState) {
 /// The daily meal of algae, film and crumbs, of what the food given since the last one has left of the
 /// appetite.
 fn shrimp_feeding(state: &mut TankState) {
-    refresh_diet(state);
     let appetite_g = planned_route_g(state);
     if appetite_g <= f64::EPSILON {
         state.animal.fed = Fed::default();
@@ -599,7 +600,7 @@ fn digest_shrimp(state: &mut TankState, share: f64) -> FoodRouting {
         state.detritus.fine_detritus += std::mem::take(&mut state.animal.digesting);
         return FoodRouting::default();
     }
-    refresh_diet(state);
+    plan_diet(state);
     let params = &state.process_params;
     // Upkeep excretes as in a grown shrimp, whatever the stage. What is neither kept nor excreted is
     // breathed out.
@@ -627,11 +628,6 @@ fn digest_shrimp(state: &mut TankState, share: f64) -> FoodRouting {
 fn plan_diet(state: &mut TankState) {
     let share = state.process_params.shrimp_growth_fraction_of_assimilated;
     state.animal.plan_diet(&state.shrimp_params, share);
-}
-
-fn refresh_diet(state: &mut TankState) {
-    let share = state.process_params.shrimp_growth_fraction_of_assimilated;
-    state.animal.refresh_diet(&state.shrimp_params, share);
 }
 
 fn share_out(state: &mut TankState) {
@@ -1442,7 +1438,7 @@ fn grow_up(
 /// Take adults out with their eggs, what they have in store and what is in their guts, and return that. Clutches and
 /// broods of all ages lose the same share.
 pub(crate) fn remove_adults(state: &mut TankState, count: u32) -> OrganicMass {
-    refresh_diet(state);
+    plan_diet(state);
     let adults = state.animal.adult.count;
     let (mut seen, mut gone) = (0, 0);
     let eggs = state.animal.take_carriers(|clutches| {
@@ -1480,7 +1476,7 @@ fn take_adult_store(
 }
 
 fn mortality(state: &mut TankState) {
-    refresh_diet(state);
+    plan_diet(state);
     let params = &state.shrimp_params;
     let base = state.process_params.shrimp_base_mortality_per_day * params.mortality_factor();
     let frailty = state.animal.frailty(params, base);
@@ -1507,7 +1503,7 @@ fn apply_mortality(
     probabilities: MortalityProbabilities,
     [of_adults, of_sub_adults, of_juveniles]: [Vec<Frailty>; 3],
 ) -> ([u32; 3], u32) {
-    refresh_diet(state);
+    plan_diet(state);
     let mut starved = 0;
     let mut dies = |probability: f64,
                     Frailty {
@@ -2331,7 +2327,7 @@ fn molt_condition_breakdown(
 mod tests {
     use super::{
         compute_effective_nitrite_hazard, compute_mortality_probabilities, compute_nh3_mg_n_per_l,
-        digest_shrimp, food_route_g, refresh_carbonate_state, shrimp_feeding,
+        digest_shrimp, food_route_g, plan_diet, refresh_carbonate_state, shrimp_feeding,
         shrimp_grazing_access_factor, step_daily_shrimp, step_hourly_shrimp_stress,
         temp_condition_factor, update_condition, update_molt_stress,
     };
@@ -2584,6 +2580,7 @@ mod tests {
         state.detritus.fine_detritus = Default::default();
         state.animal.adult.count = 10;
 
+        plan_diet(&mut state);
         shrimp_feeding(&mut state);
 
         let grazed_g = 5.0 - state.algae.periphyton_biomass_g;
@@ -2637,7 +2634,7 @@ mod tests {
             state.animal.stages_mut()[stage].count = 20;
             state.microbe.surface_film_biomass_g = 0.1;
             state.algae.set_periphyton_total(3.0);
-            super::plan_diet(&mut state);
+            plan_diet(&mut state);
             let algae_g = state.algae.periphyton_biomass_g;
             let eaten = graze_surfaces(&mut state, 0.01, 1.0);
             let film_g = 0.1 - state.microbe.surface_film_biomass_g;
@@ -2670,6 +2667,7 @@ mod tests {
         let max_daily_intake_route_g =
             food_route_g(&state, state.animal.feeding_units(&state.shrimp_params));
 
+        plan_diet(&mut state);
         shrimp_feeding(&mut state);
 
         let periphyton_consumed_biomass_g = grown_g - state.algae.periphyton_biomass_g;
@@ -2869,6 +2867,7 @@ mod tests {
     #[test]
     fn step_daily_shrimp_refreshes_carbonate_before_condition() {
         let mut expected = carbonate_condition_test_state();
+        plan_diet(&mut expected);
         shrimp_feeding(&mut expected);
         digest_shrimp(&mut expected, 1.0);
         refresh_carbonate_state(&mut expected);

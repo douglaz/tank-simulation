@@ -821,18 +821,11 @@ impl AnimalState {
         })
     }
 
-    /// Work out who eats and keeps what until the next midnight. Upkeep keeps `share` of its food.
+    /// Work out who eats and keeps what until the next midnight, unless the plan is still for the shrimp that there are.
+    /// Upkeep keeps `share` of its food.
     pub(crate) fn plan_diet(&mut self, params: &ShrimpRuntimeParams, share: f64) {
         if !self.diet_holds(params) {
             self.diet = self.diet_at(params, share);
-        }
-    }
-
-    /// Plan again if shrimp have come or gone since. As many may have come as went, but newcomers to an
-    /// empty tank have eaten nothing yet.
-    pub(crate) fn refresh_diet(&mut self, params: &ShrimpRuntimeParams, share: f64) {
-        if self.diet.counts != self.counts() || self.diet.fed != self.fed {
-            self.plan_diet(params, share);
         }
     }
 
@@ -1074,10 +1067,10 @@ mod tests {
         let mut animal = AnimalState::default();
         animal.adult.count = 10;
         animal.fed.found = 0.1;
-        animal.refresh_diet(&params, ADULT_KEPT);
+        animal.plan_diet(&params, ADULT_KEPT);
         assert!(animal.diet.eaten[0] < 0.2 * animal.diet.appetite[0]);
         animal.fed = Fed::default();
-        animal.refresh_diet(&params, ADULT_KEPT);
+        animal.plan_diet(&params, ADULT_KEPT);
         assert_eq!(animal.diet.eaten, animal.diet.appetite);
     }
 

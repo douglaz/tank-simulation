@@ -1870,3 +1870,19 @@ fn current_saves_preserve_caridina_and_schema_21_ages_soil() {
         .suitability(22.0, 5.0, 50.0, 9.0)
         .is_empty());
 }
+
+#[test]
+fn a_save_after_shrimp_were_exchanged_within_an_hour_runs_on_alike() -> Result<(), SimError> {
+    let state = tank_scenarios::seeded_state(SimSeed(42), "medium_planted").unwrap();
+    let mut engine = Engine::from_parts(state, vec![PlayerAction::AddShrimp { count: 20 }]);
+    engine.step_hours(10 * 24 + 1)?;
+    // As many come as went, of another mass.
+    engine.apply_action(PlayerAction::RemoveShrimp { count: 5 })?;
+    engine.apply_action(PlayerAction::AddShrimp { count: 5 })?;
+    engine.step_hours(1)?;
+    let mut loaded = SaveFile::load_engine_json(&SaveFile::from_engine(&engine)?.to_json()?)?;
+    engine.step_hours(1)?;
+    loaded.step_hours(1)?;
+    assert_eq!(engine.full_state(), loaded.full_state());
+    Ok(())
+}
