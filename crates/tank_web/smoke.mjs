@@ -362,6 +362,47 @@ const journeys = {
     assert.equal((await page.snapshot()).variety, 'dream');
   },
 
+  // A tap picks the shrimp under the finger, and the browser's click after it presses no control that the tap made appear.
+  async touch(open) {
+    const page = await open({ size: '360x740' });
+    await page.drawn();
+    await page.tap('Start');
+    await page.tap('Pause');
+    await page.run('T.tank.shrimpAt = () => T.tank.herd.all[0];');
+    await page.press(180, 300);
+    await page.until("named('Whole tank')", 'the button that lets go');
+    const under = await page.run("const r = $('#whole').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2];");
+    await page.tap('Whole tank');
+    const settled = () => page.run("await new Promise((ready) => setTimeout(ready, 500)); return !!T.tank.followed && named('Whole tank') === $('#whole');");
+    const mouse = (type) => page.send('Input.dispatchMouseEvent', { type, x: under[0], y: under[1], button: 'left', clickCount: 1 });
+    const click = async () => (await mouse('mousePressed'), await mouse('mouseReleased'));
+    const letGo = (how) => page.until("!T.tank.followed && $('#near').hidden", `the whole tank by ${how}`);
+    await page.press(...under);
+    assert(await settled(), 'the tap that picked a shrimp let it go');
+    await page.press(...under);
+    await letGo('touch');
+    // At once after the first, as a quick second tap.
+    await page.press(...under);
+    await page.press(...under);
+    await letGo('a quick second tap');
+    await click();
+    assert(await settled(), 'the mouse let go of the shrimp that it picked');
+    await click();
+    await letGo('mouse');
+    await page.press(...under);
+    await page.run("$('#whole').focus()");
+    await page.key('Enter');
+    await letGo('keyboard');
+    // A panel that such a tap closes uncovers what lies below it, and a tap still takes the cursor out of a field.
+    await page.run('T.tank.shrimpAt = () => null');
+    await page.tap('Details');
+    await page.tap('Care');
+    await page.run("$('#care-value').focus(); window.pressed = 0; addEventListener('click', () => window.pressed++, true);");
+    await page.press(180, 200);
+    await page.until("$('#sheet').hidden", 'the panel to close');
+    assert.deepEqual(await page.run("await new Promise((ready) => setTimeout(ready, 500)); return [window.pressed, document.activeElement.id];"), [0, 'tank']);
+  },
+
   // Shrimp with other needs: a mismatch and its fix, both new tanks, a save, and two species side by side.
   async species(open) {
     const page = await open({ size: '412x915' });
