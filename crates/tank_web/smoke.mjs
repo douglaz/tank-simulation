@@ -404,7 +404,6 @@ const journeys = {
     await page.tap('Harlequin');
     assert.equal(await tank(), 'Sulawesi tank');
     assert.match(await page.get("$('.fitted').textContent"), /Changed to suit Harlequin: Tank: Sulawesi tank/);
-    await page.run(`T.act({ do: 'pick', field: 'substrate', index: 1 });`); // Gravel
     await page.tap('Replace your tank');
     await page.tap('Pause');
     assert.deepEqual(await look(), ['spongicola', 'lava', 'DarkGravel']);
@@ -430,7 +429,7 @@ const journeys = {
       return JSON.stringify({ ...lake, sides: [lake.sides[0], planted.sides[1]] });`);
     await page.load(pair);
     await page.until("T.view.message?.text === 'Comparison loaded.'", 'the comparison to load');
-    assert.deepEqual(await look(), ['dennerli', 'lava', 'ActivePlanted']);
+    assert.deepEqual(await look(), ['dennerli', 'lava', 'DarkGravel']);
     await page.tap('Show B');
     assert.deepEqual(await look(), ['amano', 'ryuoh', 'ActivePlanted']);
     const [a, b] = await page.get('T.view.sides.map(({ shrimp }) => shrimp.wants[1].wanted)');

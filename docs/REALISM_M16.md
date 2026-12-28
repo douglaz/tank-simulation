@@ -61,14 +61,14 @@ seeds 42, 7 and 1001, last measured with [M33](REALISM_M33.md). Relative growth 
 | Medium Planted rosette | 5.40 | 6.16 | 6.55 | 0.97 | 0.00108 |
 | Warm Room stem | 3.24 | 4.87–4.88 | 5.83–5.96 | 0.96 | 0.00327–0.00338 |
 | Bee Tank rosette | 7.29 | 8.11 | 8.88 | 0.97 | 0.00110 |
-| Sulawesi Tank stem | 0.91 | 2.00 | 3.29–3.31 | 0.96 | 0.00713–0.00716 |
+| Sulawesi Tank stem | 0.91 | 1.56 | 1.73–1.75 | 0.96 | 0.00357–0.00361 |
 
 Rates over 180 days in the starting tanks are below the short-term rates
 reported for *Elodea canadensis* (0.009–0.049 per day) and the rooted rosette
 *Eriocaulon aquaticum* (0.006–0.019 per day). The aquarium runs include
 resource and crowding limits over a longer period. [Pagano and Titus (2004)](https://www.sciencedirect.com/science/article/abs/pii/S0304377004000129)
 
-The Sulawesi Tank [stands on aged planted soil](REALISM_M32.md#the-bed-of-the-sulawesi-tank) since M32. Its stems [live on gravel too](REALISM_M33.md) since M33. A shorter run of the usual suite holds every guild of the starting tanks, and those stems, to their mass over a year.
+The Sulawesi Tank stands on gravel, where its stems [live on what the shrimp leave](REALISM_M33.md). A shorter run of the usual suite holds every guild of the starting tanks to its mass over a year.
 
 To repeat the full matrix, including alternate waters, unattended starts and
 legacy saves starting at full and zero health, run the extended plant survival test.
