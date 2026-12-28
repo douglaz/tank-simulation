@@ -134,6 +134,19 @@ fn lean_plants_close_every_budget_and_keep_their_least_tissue() -> Result<(), Si
     // One guild runs out of each.
     state.plant_guilds[0].tissue_mg_per_g = [10.1, 4.0];
     state.plant_guilds[1].tissue_mg_per_g = [28.0, 0.81];
+    // A whole day at once, with all the light, room and carbon that they can use.
+    let mut day = state.clone();
+    day.process_params.plant_light_half_saturation = 1e-9;
+    day.process_params.plant_half_saturation_c_mg_c_per_l = 1e-9;
+    day.hardware.light.photoperiod_hours = 10.0;
+    day.plant_guilds
+        .iter_mut()
+        .for_each(|plant| plant.biomass_g = 0.1);
+    let start = day.clone();
+    systems::plant_growth::step_daily_plants(&mut day);
+    let [was, is] = [&start, &day].map(|state| BudgetSnapshot::from_state(state).totals);
+    assert!((is.nitrogen_mg - was.nitrogen_mg).abs() < 1e-9);
+    assert!((is.phosphorus_mg - was.phosphorus_mg).abs() < 1e-9);
     let mut engine = Engine::from_parts(state, vec![]);
     engine.enable_budget_tracking();
     engine.step_hours(24)?;

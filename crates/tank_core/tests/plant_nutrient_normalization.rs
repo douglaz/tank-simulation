@@ -133,7 +133,7 @@ fn rooted_plant_limitation_is_tank_size_independent() -> Result<(), tank_core::S
     let tan = 0.2;
     let no3 = 0.5;
     let po4 = 0.1;
-    let dic = 15.0;
+    let dic = 45.0;
 
     let mut small = state_at_volume_with_concentrations(SimSeed(9001), 10.0, tan, no3, po4, dic);
     let mut large = state_at_volume_with_concentrations(SimSeed(9001), 100.0, tan, no3, po4, dic);
@@ -157,15 +157,27 @@ fn rooted_plant_limitation_is_tank_size_independent() -> Result<(), tank_core::S
         ..SubstrateLayerState::default()
     };
 
-    small.substrate_layers = vec![make_substrate(area_m2)];
-    // Large tank has 5× the footprint to get the same fill height ratio.
-    // But we keep same footprint so substrate density is the same.
-    large.substrate_layers = vec![make_substrate(area_m2)];
+    for state in [&mut small, &mut large] {
+        let full_l = state.water_volume_l();
+        state.substrate_layers = vec![make_substrate(area_m2)];
+        // The bed takes the place of water, not of what is in each liter.
+        let share = state.water_volume_l() / full_l;
+        let water = &mut state.water;
+        for total in [
+            &mut water.ammonia_total_mg_n_total,
+            &mut water.nitrate_mg_n_total,
+            &mut water.phosphate_mg_p_total,
+            &mut water.dissolved_inorganic_carbon_mg_c_total,
+            &mut water.alkalinity_meq_total,
+        ] {
+            *total *= share;
+        }
+    }
 
     let guild_state = PlantGuildState {
         guild: PlantGuild::RootFeedingRosette,
         biomass_g: 4.0,
-        tissue_mg_per_g: tank_core::FULL_PLANT_TISSUE,
+        tissue_mg_per_g: [12.0, 2.0],
         health_index: 0.8,
         crowding_index: 0.0,
         habitat_index: 0.8,
@@ -173,22 +185,17 @@ fn rooted_plant_limitation_is_tank_size_independent() -> Result<(), tank_core::S
         substrate_uptake_bias: Some(0.9),
     };
     small.plant_guilds = vec![guild_state.clone()];
-    large.plant_guilds = vec![guild_state];
+    large.plant_guilds = vec![guild_state.clone()];
 
     step_daily_plants(&mut small);
     step_daily_plants(&mut large);
 
-    // Biomass won't be *exactly* identical because the two tanks have
-    // different volumes but the same absolute substrate mass, so nutrient
-    // removal (absolute mg) differs.  However, the *limitation factor*
-    // that drives gross growth should be identical; any difference comes
-    // only from the cap_frac adjustment.  We allow a wider tolerance.
-    assert!(
-        (small.plant_guilds[0].biomass_g - large.plant_guilds[0].biomass_g).abs() < 0.05,
-        "rooted plant biomass should be very close at same concentrations (small={}, large={})",
-        small.plant_guilds[0].biomass_g,
-        large.plant_guilds[0].biomass_g,
-    );
+    // What the day took up is in the tissue, and growth follows it on the next.
+    for x in 0..2 {
+        let [small, large] = [&small, &large].map(|state| state.plant_guilds[0].tissue_mg_per_g[x]);
+        assert!(small > guild_state.tissue_mg_per_g[x]);
+        assert_close(small, large, 1e-9, "rooted plants should take up the same");
+    }
 
     Ok(())
 }

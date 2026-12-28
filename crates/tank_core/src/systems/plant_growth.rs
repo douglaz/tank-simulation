@@ -279,7 +279,10 @@ fn step_plants(
         let dark = GuildGrowth::default();
         let growth = canopy.guilds.get(index).unwrap_or(&dark);
         let (n_shares, p_shares) = (growth.n_shares, growth.p_shares);
-        let c_demand = growth.carbon.taken_mg_c;
+        // No more than thins the tissue to its least. That binds in a whole day at once, not in an hour.
+        let spare = [0, 1].map(|x| tissue[x] / LEAST_PLANT_TISSUE[x] - 1.0);
+        let most_g = biomass_g * spare[0].min(spare[1]).max(0.0);
+        let c_demand = growth.carbon.taken_mg_c.min(plant_carbon_mg(most_g));
         let realized_growth_g = c_demand / plant_carbon_mg(1.0);
 
         // It takes what it finds, up to full tissue.
@@ -317,7 +320,7 @@ fn step_plants(
         plant.biomass_g = biomass_after_growth_g - tissue_loss_g;
         if biomass_after_growth_g > 0.0 {
             let taken = [n_removed, p_removed];
-            // An hour adds at most a tenth to a plant and less the leaner it is, so this only cuts off rounding.
+            // Growth and uptake stay within both, so this only cuts off rounding.
             plant.tissue_mg_per_g = [0, 1].map(|x| {
                 let held = tissue[x] * biomass_g + taken[x] * share;
                 (held / biomass_after_growth_g).clamp(LEAST_PLANT_TISSUE[x], FULL_PLANT_TISSUE[x])
