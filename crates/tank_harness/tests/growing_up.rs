@@ -320,7 +320,7 @@ fn young_do_not_come_in_waves() {
 /// in 45 liters, 40 to 50 in 60 and more than 60 in 54, which is 0.7 to 1.1 a liter (all read in excerpts). The limit was
 /// set from that before the colony was measured. It counts those above 5 mm, which a keeper can see, by their true length.
 ///
-/// It has 7 on the 0.02 g a day that suit shrimp of nine times their mass, see docs/REALISM_M32.md.
+/// On gravel and the 0.02 g a day that suit shrimp of nine times their mass it has 7, see docs/REALISM_M32.md.
 #[test]
 fn cardinals_do_not_crowd_their_tank() {
     let a_liter = std::thread::scope(|scope| {

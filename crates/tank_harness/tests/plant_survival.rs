@@ -3,7 +3,7 @@ use std::error::Error;
 use tank_core::PlantGuild::{FastStem, RootFeedingRosette};
 use tank_core::{PlantGuild, PlayerAction, SaveFile, SimSeed, SimulationEngine};
 use tank_harness::HarnessRun;
-use tank_scenarios::startup_defaults_for_scenario;
+use tank_scenarios::{startup_defaults_for_scenario, usual_feed_g};
 
 const SEEDS: [u64; 3] = [42, 7, 1001];
 const STARTING_TANKS: [(&str, &[PlantGuild]); 5] = [
@@ -97,7 +97,8 @@ fn measure(
             care,
             Care::Routine | Care::Dark | Care::Hot | Care::RecoveredSave(_)
         ) {
-            run.apply_action(PlayerAction::Feed { grams: 0.02 })?;
+            let grams = usual_feed_g(&run.engine().full_state().shrimp_params);
+            run.apply_action(PlayerAction::Feed { grams })?;
             if day % 7 == 0 {
                 run.apply_action(PlayerAction::WaterChangePercent {
                     percent: 25.0,
