@@ -149,7 +149,7 @@ The comparison is thin. These are few readings, the bowls stood in the sun, and 
 | Photosynthesis at a fixed rate ends with uptake | 3289 | 197 | 1321 | 2555 |
 | Uptake ends at pH 9.2, not 8.75 | 4331 | 219 | 1378 | 3226 |
 
-In the tanks that spend the most hours up there only the light moves the number much, and it is a choice of the tank and not a fault of the model. More air does little for them. The Sulawesi Tank peaks just at 8.5, so small changes take it over or under: none of its 218 hours is left with twice the exchange, and ten times the breath makes them 831. The model already trades gas faster than still ponds do.
+In the tanks that spend the most hours up there only shorter light lowers the number much, and it is a choice of the tank and not a fault of the model. More air does little for them. The Sulawesi Tank peaks just at 8.5, so small changes take it over or under: none of its 218 hours is left with twice the exchange, and ten times the breath makes them 831. The model already trades gas faster than still ponds do.
 
 ## Algae against plants
 
