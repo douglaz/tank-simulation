@@ -843,11 +843,15 @@ const journeys = {
       clock([shell('l')], { alive: false, reduced: true });
       const reduced = shells.all[0].seen;
       // They rest on the ground, not above it.
-      let hover = 0;
+      let [hover, buried] = [0, 0];
       for (let i = 0; i < 40; i++) {
         clock([], paused);
         clock(Array.from({ length: 12 }, (_, k) => shell(i + ' ' + k)), paused);
-        for (const { spot: { leaf, p }, size } of shells.all) if (!leaf && herd.ground.near(p.x, p.y - herd.planting.holds(p), p.z) > 0.15 * size) hover++;
+        for (const { spot: { leaf, p }, size } of shells.all) {
+          const above = leaf ? 0 : herd.ground.near(p.x, p.y - herd.planting.holds(p), p.z) / size;
+          if (above > 0.15) hover++;
+          if (above < -0.15) buried++;
+        }
       }
       // In running water one fades away once its stock is gone.
       draw({ shells: [shell('z')] }, { alive: true });
@@ -855,14 +859,14 @@ const journeys = {
       for (let n = 0; n < 100; n++) herd.move(0.05, [], null);
       herd.pose();
       const late = drawn();
-      return { dead, one, near, fades, gone, quick, act, stuck, late, pause, leap, rests, rested, aside, back, sunk, reduced, hover };`);
+      return { dead, one, near, fades, gone, quick, act, stuck, late, pause, leap, rests, rested, aside, back, sunk, reduced, hover, buried };`);
     assert.equal(seen.stuck, false, 'nobody stays in a shell that is gone');
     assert.deepEqual([seen.pause, seen.leap], [['molt', true], ['graze', true, 1]], 'a pause holds the act, a leap ends it');
     assert.deepEqual([seen.rests, seen.rested], [true, true], 'nobody keeps still for longer than the clock says');
     assert.deepEqual(seen.aside, [[[true, 0, 0.7], [true, 0, 0.95], [true, 0, 0.95]], false], 'those of another tank lie there');
     assert.deepEqual(seen.back, [true, true], 'the shells of the other side are where they were');
     assert.deepEqual([seen.sunk, seen.reduced], [0, 1], 'in place at once');
-    assert.equal(seen.hover, 0, 'shells that hang above the ground');
+    assert.deepEqual([seen.hover, seen.buried], [0, 0], 'shells that hang above the ground, and in it');
     assert.deepEqual([seen.dead, seen.one, seen.gone, seen.late], [[1, 0], [0, 1], [0, 0], [0, 0]], 'a shell is no dead shrimp');
     assert(seen.near < 3, `the shell lies ${seen.near} lengths from its shrimp`);
     assert.deepEqual(seen.fades, [true, true], 'it fades where it lies');
