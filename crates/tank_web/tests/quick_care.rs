@@ -457,4 +457,11 @@ fn care_that_waits_in_a_save_can_be_taken_back_like_a_tap() {
     queue(&mut tank, &[photoperiod(9.0), light(0.5), light(0.3)]);
     let mut tank = Tank::load(&tank.save().unwrap()).unwrap();
     assert_eq!(tap(&mut tank, QuickAction::Light), [photoperiod(0.0)]);
+
+    // Nor is one that switches the air off with a strength of its own, which the next tap keeps.
+    tank.queue(air(true, 0.6)).unwrap();
+    tank.step_hour().unwrap();
+    tank.queue(air(false, 0.3)).unwrap();
+    let mut tank = Tank::load(&tank.save().unwrap()).unwrap();
+    assert_eq!(tap(&mut tank, QuickAction::Air), [air(true, 0.3)]);
 }

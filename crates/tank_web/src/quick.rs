@@ -338,13 +338,13 @@ impl QuickAction {
             return None;
         };
         let was_tapped = match quick.is_on(planned) {
-            // A save does not hold what a light that is off returns to, so what counts is what the care switches.
-            Some(on) => {
+            // A save does not hold what a light that is off returns to, so what counts is that the care switches it on.
+            Some(false) => {
                 let mut after = planned.clone();
                 after.apply(care);
-                discriminant(care) == discriminant(does) && quick.is_on(&after) == Some(!on)
+                discriminant(care) == discriminant(does) && quick.is_on(&after) == Some(true)
             }
-            None => care == does,
+            _ => care == does,
         };
         was_tapped.then_some(quick)
     }
