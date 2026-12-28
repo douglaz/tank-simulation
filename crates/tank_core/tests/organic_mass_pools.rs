@@ -43,7 +43,7 @@ fn organic_mass_split_conserves() {
 
 #[test]
 fn plant_dry_mass_has_macrophyte_cn_and_algae_preserves_projection_bits() {
-    let plant = OrganicMass::plant(1.0);
+    let plant = OrganicMass::plant(1.0, tank_core::FULL_PLANT_TISSUE);
     let molar_cn = (plant.c_mg / 12.011) / (plant.n_mg / 14.007);
     assert!((15.0..=30.0).contains(&molar_cn));
     close(molar_cn, 18.0);
@@ -736,8 +736,8 @@ fn growing_tissue_draws_the_same_carbon_under_different_feeds() {
         if guild == "plant" {
             let biomass =
                 |tank: &TankState| tank.plant_guilds.iter().map(|p| p.biomass_g).sum::<f64>();
-            let shed_g =
-                (s.detritus.fine_detritus.n_mg - before.detritus.fine_detritus.n_mg) / 28.0;
+            let shed_g = (s.detritus.fine_detritus.c_mg - before.detritus.fine_detritus.c_mg)
+                / plant_carbon_mg(1.0);
             let growth_g = biomass(&s) - biomass(&before) + shed_g;
             close(dic_draw, growth_g * 28.0 * 18.0 * 12.011 / 14.007);
             assert!(dic_draw > growth_g * 175.0);

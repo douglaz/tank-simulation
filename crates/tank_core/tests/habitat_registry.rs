@@ -121,6 +121,7 @@ fn plant_surfaces_area_from_biomass_and_sla() -> Result<(), Box<dyn std::error::
         PlantGuildState {
             guild: PlantGuild::FastStem,
             biomass_g: 10.0,
+            tissue_mg_per_g: tank_core::FULL_PLANT_TISSUE,
             health_index: 0.8,
             crowding_index: 0.1,
             habitat_index: 0.8,
@@ -130,6 +131,7 @@ fn plant_surfaces_area_from_biomass_and_sla() -> Result<(), Box<dyn std::error::
         PlantGuildState {
             guild: PlantGuild::RootFeedingRosette,
             biomass_g: 8.0,
+            tissue_mg_per_g: tank_core::FULL_PLANT_TISSUE,
             health_index: 0.8,
             crowding_index: 0.1,
             habitat_index: 0.7,
@@ -401,6 +403,7 @@ fn rooted_plants_do_not_add_binary_substrate_surface_oxygen_bonus(
     with_roots.plant_guilds = vec![PlantGuildState {
         guild: PlantGuild::RootFeedingRosette,
         biomass_g: 5.0,
+        tissue_mg_per_g: tank_core::FULL_PLANT_TISSUE,
         health_index: 0.8,
         crowding_index: 0.1,
         habitat_index: 0.7,
@@ -620,6 +623,7 @@ fn plant_biomass_change_updates_area() -> Result<(), Box<dyn std::error::Error>>
     state.plant_guilds = vec![PlantGuildState {
         guild: PlantGuild::FastStem,
         biomass_g: 5.0,
+        tissue_mg_per_g: tank_core::FULL_PLANT_TISSUE,
         health_index: 0.8,
         crowding_index: 0.1,
         habitat_index: 0.8,
@@ -668,6 +672,7 @@ fn trim_action_hourly_step_keeps_stored_registry_current() -> Result<(), tank_co
     state.plant_guilds = vec![PlantGuildState {
         guild: PlantGuild::FastStem,
         biomass_g: 20.0,
+        tissue_mg_per_g: tank_core::FULL_PLANT_TISSUE,
         health_index: 0.8,
         crowding_index: 0.1,
         habitat_index: 0.8,

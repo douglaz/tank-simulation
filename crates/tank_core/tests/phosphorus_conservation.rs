@@ -112,3 +112,51 @@ fn decomposers_mineralize_consumed_material_when_growth_cannot_be_distributed() 
     assert!((after.carbon_mg - before.carbon_mg).abs() < 1e-8);
     assert!((after.phosphorus_mg - before.phosphorus_mg).abs() < 1e-10);
 }
+
+/// Plants near the least that they live with grow no more than their nitrogen and phosphorus allow. An hour that lost
+/// or made any N, C, P or O2 would be an error, and so would leaner plants.
+#[test]
+fn lean_plants_close_every_budget_and_keep_their_least_tissue() -> Result<(), SimError> {
+    let mut state = planted();
+    let rates = &mut state.process_params;
+    rates.plant_max_growth_rate_fast_stem_per_day = 1.0;
+    rates.plant_max_growth_rate_root_rosette_per_day = 1.0;
+    rates.decomposer_decay_rate_per_hour = 0.0;
+    state.water.ammonia_total_mg_n_total = 0.0;
+    state.water.nitrate_mg_n_total = 0.0;
+    state.water.phosphate_mg_p_total = 0.0;
+    state.water.dissolved_organic_nitrogen_mg_n_total = 0.0;
+    state.detritus = Default::default();
+    for layer in &mut state.substrate_layers {
+        layer.nutrient_store_mg_n_total = 0.0;
+        layer.nutrient_store_mg_p_total = 0.0;
+    }
+    // One guild runs out of each.
+    state.plant_guilds[0].tissue_mg_per_g = [10.1, 4.0];
+    state.plant_guilds[1].tissue_mg_per_g = [28.0, 0.81];
+    // A whole day at once, with all the light, room and carbon that they can use.
+    let mut day = state.clone();
+    day.process_params.plant_light_half_saturation = 1e-9;
+    day.process_params.plant_half_saturation_c_mg_c_per_l = 1e-9;
+    day.hardware.light.photoperiod_hours = 10.0;
+    day.plant_guilds
+        .iter_mut()
+        .for_each(|plant| plant.biomass_g = 0.1);
+    let start = day.clone();
+    systems::plant_growth::step_daily_plants(&mut day);
+    let [was, is] = [&start, &day].map(|state| BudgetSnapshot::from_state(state).totals);
+    assert!((is.nitrogen_mg - was.nitrogen_mg).abs() < 1e-9);
+    assert!((is.phosphorus_mg - was.phosphorus_mg).abs() < 1e-9);
+    let mut engine = Engine::from_parts(state, vec![]);
+    engine.enable_budget_tracking();
+    engine.step_hours(24)?;
+    // Little comes from microbes that die, so they are still lean.
+    let plants = &engine.full_state().plant_guilds;
+    assert!(plants[0].tissue_mg_per_g[0] < 10.3 && plants[1].tissue_mg_per_g[1] < 0.83);
+    // The dead feed the living from here on.
+    engine.apply_action(PlayerAction::TrimPlantsAndLeaveCuttings { fraction: 0.3 })?;
+    engine.step_hours(96)?;
+    engine.apply_action(PlayerAction::TrimPlantsAndRemove { fraction: 0.3 })?;
+    engine.step_hours(96)?;
+    Ok(())
+}

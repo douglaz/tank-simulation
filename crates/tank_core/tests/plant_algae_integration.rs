@@ -277,6 +277,7 @@ fn plant_water_column_limitation_is_volume_invariant_at_fixed_concentration() {
         state.plant_guilds = vec![PlantGuildState {
             guild: PlantGuild::FastStem,
             biomass_g: 4.0,
+            tissue_mg_per_g: [12.0, 2.0],
             health_index: 0.8,
             crowding_index: 0.0,
             habitat_index: 0.8,
@@ -296,8 +297,11 @@ fn plant_water_column_limitation_is_volume_invariant_at_fixed_concentration() {
     let mut shallow = build_state(8.0);
     let mut deep = build_state(18.0);
 
-    step_daily_plants(&mut shallow);
-    step_daily_plants(&mut deep);
+    // The second day's growth follows what the tissue took up on the first.
+    for _ in 0..2 {
+        step_daily_plants(&mut shallow);
+        step_daily_plants(&mut deep);
+    }
 
     assert!(
         (shallow.plant_guilds[0].biomass_g - deep.plant_guilds[0].biomass_g).abs() <= 1e-9,
@@ -313,6 +317,7 @@ fn plant_guilds_of_a_step_find_the_same_water() {
         PlantGuildState {
             guild: PlantGuild::FastStem,
             biomass_g: 4.0,
+            tissue_mg_per_g: tank_core::FULL_PLANT_TISSUE,
             health_index: 0.8,
             crowding_index: 0.0,
             habitat_index: 0.8,
@@ -322,6 +327,7 @@ fn plant_guilds_of_a_step_find_the_same_water() {
         PlantGuildState {
             guild: PlantGuild::FastStem,
             biomass_g: 4.0,
+            tissue_mg_per_g: tank_core::FULL_PLANT_TISSUE,
             health_index: 0.8,
             crowding_index: 0.0,
             habitat_index: 0.8,
@@ -354,6 +360,7 @@ fn plant_substrate_limitation_drops_when_areal_store_is_depleted() {
         state.plant_guilds = vec![PlantGuildState {
             guild: PlantGuild::RootFeedingRosette,
             biomass_g: 4.0,
+            tissue_mg_per_g: [12.0, 2.0],
             health_index: 0.8,
             crowding_index: 0.0,
             habitat_index: 0.8,
@@ -395,8 +402,11 @@ fn plant_substrate_limitation_drops_when_areal_store_is_depleted() {
         "rich substrate should start with a higher areal P density"
     );
 
-    step_daily_plants(&mut rich);
-    step_daily_plants(&mut depleted);
+    // Growth follows the tissue, which fills or thins over days.
+    for _ in 0..6 {
+        step_daily_plants(&mut rich);
+        step_daily_plants(&mut depleted);
+    }
 
     assert!(
         rich.plant_guilds[0].biomass_g > depleted.plant_guilds[0].biomass_g + 0.03,
@@ -730,7 +740,8 @@ fn low_buffer_uptake_and_mineralization_restore_starting_charge() {
     state.process_params.decomposer_vmax_per_hour = 1e6;
     state.process_params.decomposer_k_doc_mg_c_per_l = 0.0;
     state.water.dissolved_organic_carbon_mg_c_total = plant_carbon_mg(growth_g);
-    state.water.dissolved_organic_nitrogen_mg_n_total = plant_nitrogen_mg(growth_g);
+    state.water.dissolved_organic_nitrogen_mg_n_total =
+        start_tan - state.water.ammonia_total_mg_n_total;
     tank_core::systems::nitrogen_cycle::step_nitrogen_cycle(&mut state);
 
     assert!(
@@ -848,6 +859,7 @@ fn fast_stems_outgrow_rosettes_in_hard_alkaline_water_via_bicarbonate(
             guild,
             // Too few to use up the carbon of their tank, which would level the guilds.
             biomass_g: 1.0,
+            tissue_mg_per_g: tank_core::FULL_PLANT_TISSUE,
             health_index: 0.85,
             crowding_index: 0.0,
             habitat_index: 0.95,

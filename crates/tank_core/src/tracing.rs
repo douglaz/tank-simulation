@@ -218,6 +218,12 @@ impl PoolSnapshot {
     /// Capture current values of all tracked pools from state.
     pub(crate) fn capture(state: &TankState) -> Self {
         let plant_biomass_g: f64 = state.plant_guilds.iter().map(|p| p.biomass_g).sum();
+        let plant_tissue_mg = |element: usize| -> f64 {
+            let plants = state.plant_guilds.iter();
+            plants
+                .map(|p| p.biomass_g * p.tissue_mg_per_g[element])
+                .sum()
+        };
         let substrate_n_mg: f64 = state
             .substrate_layers
             .iter()
@@ -301,6 +307,8 @@ impl PoolSnapshot {
                 ("water.temperature_c", state.water.temperature_c),
                 // Biology
                 ("plants.biomass_g", plant_biomass_g),
+                ("plants.tissue_mg_n", plant_tissue_mg(0)),
+                ("plants.tissue_mg_p", plant_tissue_mg(1)),
                 ("plants.fast_stem_biomass_g", fast_stem_biomass_g),
                 ("plants.fast_stem_health", fast_stem_health),
                 ("plants.fast_stem_crowding", fast_stem_crowding),
@@ -688,6 +696,8 @@ const TRACKED_POOL_NAMES: &[&str] = &[
     "water.ph",
     "water.temperature_c",
     "plants.biomass_g",
+    "plants.tissue_mg_n",
+    "plants.tissue_mg_p",
     "plants.fast_stem_biomass_g",
     "plants.fast_stem_health",
     "plants.fast_stem_crowding",

@@ -1,6 +1,6 @@
 use tank_core::systems::shrimp::step_daily_shrimp;
 use tank_core::{
-    AgeGroup, AnimalState, Engine, OrganicMass, PlayerAction, Shells, SimError, SimSeed,
+    AgeGroup, AnimalState, Engine, OrganicMass, PlayerAction, SaveFile, Shells, SimError, SimSeed,
     SimulationEngine, TankState,
 };
 
@@ -105,6 +105,33 @@ fn shells_are_paid_for_by_the_store_and_end_as_crumbs() {
     }
     assert!((25..=35).contains(&days), "{days}");
     assert!((held(&state).c_mg - whole.c_mg).abs() < 1e-9);
+}
+
+/// Only a file made by hand holds so much. As many shells as may load run on, and too much matter stops the tank
+/// in a state that can still be saved.
+#[test]
+fn a_tank_full_of_shells_runs_on_and_saves() {
+    let mut state = colony(10);
+    let shell = Shells {
+        count: 1,
+        days: 1,
+        body_g: 0.1,
+        shed: OrganicMass::shrimp(0.001, &state.shrimp_params),
+        left: 1.0,
+    };
+    state.animal.adult.shells = vec![shell; 32];
+    let mut engine = Engine::from_parts(state.clone(), vec![]);
+    engine.step_hours(24 * 40).unwrap();
+    assert!((1..32).contains(&engine.full_state().animal.adult.shells.len()));
+
+    // Shells just within what may lie as crumbs, and food that adds to those within the hour.
+    state.animal.adult.shells[0].shed = OrganicMass::from_nc(1e8, 8.999e8);
+    state.detritus.particulate_organics = OrganicMass::from_nc(1e6, 8e6);
+    let mut engine = Engine::from_parts(state, vec![]);
+    SaveFile::from_engine(&engine).unwrap();
+    let hours = (0..23).take_while(|_| engine.step_hours(1).is_ok()).count();
+    assert!(hours < 23);
+    SaveFile::from_engine(&engine).unwrap();
 }
 
 #[test]

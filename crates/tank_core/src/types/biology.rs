@@ -29,6 +29,9 @@ pub enum PlantGuild {
 pub struct PlantGuildState {
     pub guild: PlantGuild,
     pub biomass_g: f64,
+    /// Nitrogen and phosphorus of a gram of its tissue, mg. Between [`super::LEAST_PLANT_TISSUE`] and
+    /// [`super::FULL_PLANT_TISSUE`].
+    pub tissue_mg_per_g: [f64; 2],
     pub health_index: f64,
     pub crowding_index: f64,
     pub habitat_index: f64,
@@ -535,6 +538,7 @@ impl Default for PlantGuildState {
         Self {
             guild: PlantGuild::FastStem,
             biomass_g: 5.0,
+            tissue_mg_per_g: super::FULL_PLANT_TISSUE,
             health_index: 0.8,
             crowding_index: 0.1,
             habitat_index: 0.8,

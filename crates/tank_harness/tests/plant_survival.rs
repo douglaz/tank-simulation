@@ -209,6 +209,22 @@ fn starting_plants_survive_documented_care_and_startup() -> Result<(), Box<dyn E
     Ok(())
 }
 
+/// The food of the shrimp feeds the plants. On the gravel of the Sulawesi Tank the leaves find all there is.
+#[test]
+fn plants_live_a_year_on_what_the_animals_leave() {
+    std::thread::scope(|scope| {
+        for (scenario, _) in STARTING_TANKS {
+            scope.spawn(move || {
+                for row in measure(42, scenario, None, Care::Routine, 365).unwrap() {
+                    let (start, end) = (row.initial_mass, row.final_mass);
+                    let guild = row.guild;
+                    assert!(end >= start, "{scenario} {guild:?}: {start} to {end}");
+                }
+            });
+        }
+    });
+}
+
 #[test]
 fn plant_health_and_mass_decline_without_resources_or_in_heat() -> Result<(), Box<dyn Error>> {
     let mut failures = Vec::new();

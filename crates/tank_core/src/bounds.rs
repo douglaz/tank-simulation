@@ -373,6 +373,13 @@ pub(crate) fn validate_state_bounds(state: &TankState) -> Result<(), SimError> {
     }
     for plant in &state.plant_guilds {
         check_range("plant.biomass_g", plant.biomass_g, BIOMASS_G)?;
+        for (x, field) in ["plant.tissue_mg_per_g[0]", "plant.tissue_mg_per_g[1]"]
+            .into_iter()
+            .enumerate()
+        {
+            let range = crate::LEAST_PLANT_TISSUE[x]..=crate::FULL_PLANT_TISSUE[x];
+            check_range(field, plant.tissue_mg_per_g[x], range)?;
+        }
         for (field, bias) in [
             (
                 "plant.water_column_uptake_bias",

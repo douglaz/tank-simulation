@@ -14,7 +14,7 @@ use crate::{
 
 /// Current save schema. When adding support for a previous schema after a
 /// version bump, transform its JSON to the current shape before deserializing.
-pub const SCHEMA_VERSION: u32 = 29;
+pub const SCHEMA_VERSION: u32 = 30;
 /// Oldest save schema accepted and migrated to [`SCHEMA_VERSION`] on load.
 pub const MIN_SUPPORTED_SCHEMA_VERSION: u32 = 19;
 pub const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -178,6 +178,9 @@ impl SaveFile {
         }
         if version <= 28 {
             migrate_schema_28_to_29(&mut value);
+        }
+        if version <= 29 {
+            migrate_schema_29_to_30(&mut value);
         }
 
         serde_path_to_error::deserialize(value)
@@ -625,6 +628,20 @@ fn migrate_schema_27_to_28(value: &mut Value) {
 fn migrate_schema_28_to_29(value: &mut Value) {
     spread_molts(&mut value["state"]["animal"]);
     value["schema_version"] = Value::from(29);
+}
+
+/// Until schema 30 all plant tissue held the same nitrogen and phosphorus.
+fn migrate_schema_29_to_30(value: &mut Value) {
+    let plants = value.pointer_mut("/state/plant_guilds");
+    for plant in plants.and_then(Value::as_array_mut).into_iter().flatten() {
+        if let Some(plant) = plant.as_object_mut() {
+            plant.insert(
+                "tissue_mg_per_g".into(),
+                serde_json::json!(crate::FULL_PLANT_TISSUE),
+            );
+        }
+    }
+    value["schema_version"] = Value::from(30);
 }
 
 /// Until schema 29 all of a stage shed at once. Nobody knew when each had shed last, so they are taken to stand anywhere

@@ -368,6 +368,7 @@ fn run_probe_aeration_co2_stripping() -> Result<ProbeResult, tank_core::SimError
         state
             .process_params
             .plant_photosynthesis_o2_mg_per_g_per_hour = 0.0;
+        state.plant_guilds.clear();
         // Set aeration.
         state.hardware.aeration.enabled = aerated;
         state.hardware.aeration.intensity = if aerated { 1.0 } else { 0.0 };

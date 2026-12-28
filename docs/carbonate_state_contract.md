@@ -225,8 +225,8 @@ d(DIC)/dt = steady + k × (CO₂ of air − CO₂) − Σ full_i × min(nutrient
 The sum goes over each guild of plants, attached and drifting algae, and all read the same water. `systems/shared_carbon.rs`
 follows it in steps that are exact for a rate linear in DIC. Each step solves for its own mean DIC, and all rates are read there, so none carries the gas past its
 balance with the air. A step is shortened where CO₂ changes by more than half, and cut where DIC falls to the end or rises above it. Below the end nothing grows. The result is what each
-takes, what the air gives and how much of the fixed photosynthesis there was carbon for. That part goes on below the end, and takes nothing from what grew before. Growth then draws nitrogen and phosphorus in order. What a producer cannot pair with them stays in the
-water. Nitrification and mineralization of the hour may still move pH either way. [Measures](REALISM_M28.md).
+takes, what the air gives and how much of the fixed photosynthesis there was carbon for. That part goes on below the end, and takes nothing from what grew before. Algae then draw nitrogen and phosphorus with their growth, in order, and what they cannot pair with them stays in the
+water. Plants fill [their tissue](MASS_FLOW.md#7-plant-uptake-gas-exchange-and-oxygen) with what they find, also in an hour without growth, and its charge uses headroom too. Their `nutrients` follows the tissue. Nitrification and mineralization of the hour may still move pH either way. [Measures](REALISM_M28.md).
 
 A tank already above pH 8.75 has no headroom, and its plants and algae do not grow until air or breath brings CO₂ back.
 

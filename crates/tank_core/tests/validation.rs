@@ -776,6 +776,10 @@ fn fractional_photoperiod_supplies_a_proportional_hour_of_photosynthesis() {
     state.environment.hour_of_day = 11;
     // Hold nutrient supply fixed to isolate the light-driven oxygen flux.
     state.process_params.decomposer_vmax_per_hour = 0.0;
+    // Plants that grow would photosynthesize more within the hour.
+    for plant in &mut state.plant_guilds {
+        plant.tissue_mg_per_g = tank_core::LEAST_PLANT_TISSUE;
+    }
     state.hardware.light.photoperiod_hours = 0.5;
     let mut partial = Engine::from_parts(state.clone(), vec![]);
     state.hardware.light.photoperiod_hours = 2.0;

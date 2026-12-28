@@ -364,7 +364,6 @@ impl Engine {
         state: TankState,
         queued_actions: Vec<PlayerAction>,
     ) -> Self {
-        // The shells too are checked once here, and later as they change.
         let configuration = validate_configuration(&state).and(validate_shells(&state));
         Self::initialize(state, queued_actions, configuration)
     }
@@ -1031,10 +1030,8 @@ impl Engine {
         self.state.join_glass_patches();
 
         self.maybe_record_stage(&mut ctx, "system:invariants", |engine, stage_trace| {
-            if engine.state.environment.hour_of_day == 0 {
-                validate_shells(&engine.state)?;
-            }
             engine.enforce_boundary_invariants()?;
+            validate_shells(&engine.state)?;
             stage_trace.do_floor_debt(std::mem::take(&mut engine.pending_do_floor_debt_mg));
             Ok::<_, SimError>(())
         })?;
@@ -1337,12 +1334,7 @@ impl Engine {
                 }
             }
             PlayerAction::TrimPlantsAndRemove { fraction } => {
-                let mut trimmed_biomass_g = 0.0;
-                for plant in &mut self.state.plant_guilds {
-                    let trimmed = plant.biomass_g * fraction;
-                    plant.biomass_g -= trimmed;
-                    trimmed_biomass_g += trimmed;
-                }
+                let (trimmed_biomass_g, cuttings) = self.trim_plants(fraction);
                 self.push_event(
                     EventSeverity::Info,
                     EventKind::CycleProgressing,
@@ -1352,18 +1344,11 @@ impl Engine {
                         fraction = fraction * 100.0,
                     ),
                 );
-                tracking_budget.then(|| {
-                    BudgetDelta::organic_transfer(OrganicMass::plant(trimmed_biomass_g), -1.0)
-                })
+                tracking_budget.then(|| BudgetDelta::organic_transfer(cuttings, -1.0))
             }
             PlayerAction::TrimPlantsAndLeaveCuttings { fraction } => {
-                let mut trimmed_biomass_g = 0.0;
-                for plant in &mut self.state.plant_guilds {
-                    let trimmed = plant.biomass_g * fraction;
-                    plant.biomass_g -= trimmed;
-                    trimmed_biomass_g += trimmed;
-                }
-                self.state.detritus.fine_detritus += OrganicMass::plant(trimmed_biomass_g);
+                let (trimmed_biomass_g, cuttings) = self.trim_plants(fraction);
+                self.state.detritus.fine_detritus += cuttings;
                 self.push_event(
                     EventSeverity::Info,
                     EventKind::CycleProgressing,
@@ -1518,6 +1503,19 @@ impl Engine {
             self.state.refresh_habitat_registry();
         }
         delta
+    }
+
+    /// Cut a share of every plant. Returns the dry mass of the cuttings and what is in them.
+    fn trim_plants(&mut self, fraction: f64) -> (f64, OrganicMass) {
+        let mut trimmed_g = 0.0;
+        let mut cuttings = OrganicMass::default();
+        for plant in &mut self.state.plant_guilds {
+            let trimmed = plant.biomass_g * fraction;
+            plant.biomass_g -= trimmed;
+            trimmed_g += trimmed;
+            cuttings += OrganicMass::plant(trimmed, plant.tissue_mg_per_g);
+        }
+        (trimmed_g, cuttings)
     }
 
     fn push_event(

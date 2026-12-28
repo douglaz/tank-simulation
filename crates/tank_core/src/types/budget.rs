@@ -18,14 +18,18 @@ pub const SUB_ADULT_SHRIMP_BIOMASS_G: f64 = 0.024;
 /// Average wet mass of one juvenile shrimp (grams).
 pub const JUVENILE_SHRIMP_BIOMASS_G: f64 = 0.0002;
 
-/// Plant nitrogen content: mg N per modeled gram of dry plant biomass.
+/// Nitrogen of plants that lack none: mg N per modeled gram of dry plant biomass.
 pub const PLANT_N_MG_PER_G_BIOMASS: f64 = 28.0;
 /// Algae nitrogen content: mg N per gram wet biomass.
 pub const ALGAE_N_MG_PER_G_BIOMASS: f64 = 35.0;
 
-/// Phosphorus content in mg P per gram of plant or algae biomass.
+/// Phosphorus content in mg P per gram of algae biomass, and of plants that lack none.
 pub const PLANT_P_MG_PER_G_BIOMASS: f64 = 4.0;
 pub const ALGAE_P_MG_PER_G_BIOMASS: f64 = 5.0;
+/// Nitrogen and phosphorus of a gram of plant that lacks none, mg.
+pub const FULL_PLANT_TISSUE: [f64; 2] = [PLANT_N_MG_PER_G_BIOMASS, PLANT_P_MG_PER_G_BIOMASS];
+/// The least that a gram of plant lives with, mg. Growth ends there.
+pub const LEAST_PLANT_TISSUE: [f64; 2] = [10.0, 0.8];
 /// Approximate 60:1 molar microbial C:P at 172.4 mg C per modeled gram.
 pub const MICROBE_P_MG_PER_G_BIOMASS: f64 = 7.4;
 
@@ -64,7 +68,7 @@ pub fn composition_param_meta() -> std::collections::BTreeMap<String, super::Par
         valid_range: Some([14.007 / (30.0 * 12.011), 14.007 / (15.0 * 12.011)]),
     });
     for (name, source, notes) in [
-        ("plant_p_mg_per_g_biomass", "docs/impl_spec_v0.7.md, W1b", "Fixed macrophyte tissue P; inherited uptake coefficient."),
+        ("plant_p_mg_per_g_biomass", "docs/impl_spec_v0.7.md, W1b", "P of macrophytes that lack none; inherited uptake coefficient."),
         ("algae_p_mg_per_g_biomass", "docs/impl_spec_v0.7.md, W1b", "Fixed algae tissue P; inherited uptake coefficient."),
         ("microbe_p_mg_per_g_biomass", "Cleveland & Liptzin (2007), Biogeochemistry 85:235–252", "Soil microbial C:P is a proxy for aquarium guilds. 60 mol C/mol P at 172.4 mg C per model gram gives 7.4 mg P."),
     ] {
@@ -74,6 +78,26 @@ pub fn composition_param_meta() -> std::collections::BTreeMap<String, super::Par
             source: Some(source.into()),
             notes: Some(notes.into()),
             valid_range: None,
+        });
+    }
+    for (name, unit, range) in [
+        (
+            "least_plant_n_mg_per_g_biomass",
+            "mg N/g biomass",
+            [7.0, 13.0],
+        ),
+        (
+            "least_plant_p_mg_per_g_biomass",
+            "mg P/g biomass",
+            [0.5, 1.3],
+        ),
+    ] {
+        meta.insert(name.into(), super::ParamMeta {
+            unit: Some(unit.into()),
+            confidence: Some(super::ConfidenceLevel::Literature),
+            source: Some("PCLake 6.13.16, parameters cNDVegMin and cPDVegMin of submerged plants (github.com/pcmodel/PCModel)".into()),
+            notes: Some("Growth follows (1 - least/held) / (1 - least/full) of the scarcer element, as there. The range reaches from below the model's value to the 1.3% N and 0.13% P under which growth falls short (Gerloff & Krombholz 1966, abstract).".into()),
+            valid_range: Some(range),
         });
     }
     meta
@@ -135,11 +159,13 @@ impl OrganicMass {
             .min(self.p_mg / body.p_mg)
     }
 
-    pub fn plant(biomass_g: f64) -> Self {
+    /// Of plants with so much nitrogen and phosphorus in a gram, mg.
+    pub fn plant(biomass_g: f64, tissue_mg_per_g: [f64; 2]) -> Self {
+        let [n_mg, p_mg] = tissue_mg_per_g.map(|content| biomass_g.max(0.0) * content);
         Self {
-            n_mg: plant_nitrogen_mg(biomass_g),
+            n_mg,
             c_mg: plant_carbon_mg(biomass_g),
-            p_mg: biomass_g.max(0.0) * PLANT_P_MG_PER_G_BIOMASS,
+            p_mg,
         }
     }
 
@@ -534,7 +560,7 @@ pub fn phosphorus_budget_components(state: &TankState) -> [BudgetComponent; 20] 
             amount_mg: state
                 .plant_guilds
                 .iter()
-                .map(|plant| plant.biomass_g * PLANT_P_MG_PER_G_BIOMASS)
+                .map(|plant| plant.biomass_g * plant.tissue_mg_per_g[1])
                 .sum(),
         },
         BudgetComponent {
@@ -642,7 +668,7 @@ pub fn nitrogen_budget_components(state: &TankState) -> [BudgetComponent; 25] {
     let plant_n_mg: f64 = state
         .plant_guilds
         .iter()
-        .map(|plant| plant_nitrogen_mg(plant.biomass_g))
+        .map(|plant| plant.biomass_g * plant.tissue_mg_per_g[0])
         .sum();
 
     [

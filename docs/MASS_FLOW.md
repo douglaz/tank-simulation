@@ -26,7 +26,7 @@ carbon inventory.
 | Tissue or input | mg N/g | mg C/g | mg P/g | Basis |
 |---|---:|---:|---:|---|
 | Default feed | 137.93 | 862.07 | 13.8 | Modeled feed gram on the N+C routing scale |
-| Macrophytes | 28 | 432.18 | 4 | Dry plant gram, 18 mol C/mol N |
+| Macrophytes | 10–28 | 432.18 | 0.8–4 | Dry plant gram, 18 mol C/mol N when full. [Each guild holds its own](#7-plant-uptake-gas-exchange-and-oxygen) |
 | Algae and periphyton | 35 | 218.75 | 5 | Modeled algae biomass gram |
 | Microbes | 27.59 | 172.41 | 7.4 | Modeled biomass gram, legacy N/C composition |
 | Default shrimp body | 27.59 | 172.41 | 2 | Wet shrimp gram |
@@ -154,11 +154,12 @@ DIC while conserving alkalinity (`ΔAlk = 0`). Plants and algae [share the carbo
 hour](REALISM_M28.md#the-hour) while it runs down, together with respiration and the air,
 and stop where their uptake brings the water to
 [pH 8.75](carbonate_state_contract.md#where-uptake-ends).
-Growth draws the tissue ratios simultaneously and refunds unsupported
-uptake. Unused nitrogen and phosphorus return to the water or the substrate
-layer they came from. Rosette root and leaf withdrawals use their
+Each guild keeps the N and P of a gram of its tissue, `tissue_mg_per_g`, between a [least and the full
+28 and 4 mg](REALISM_M33.md#the-term). It takes what leaves and roots find until the tissue is full, and grows
+at `(1 − least/held) / (1 − least/full)` of the scarcer element. What the end of carbon uptake leaves no room for returns
+to the water or the substrate layer it came from. Rosette root and leaf withdrawals use their
 availability-weighted shares separately for N and P. Daily tissue turnover
-carries the plant's composition to detritus. Realized growth and turnover
+carries the plant's own composition to detritus, as cuttings do. Realized growth and turnover
 also drive the [plant health index](REALISM_M16.md).
 
 Hourly light and basal respiration use the live DIC rates of 0.075 and

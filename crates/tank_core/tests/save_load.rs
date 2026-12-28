@@ -1072,6 +1072,34 @@ fn a_colony_of_schema_28_sheds_no_more_on_the_first_night_than_later() {
     }
 }
 
+/// All plants held the same nitrogen and phosphorus until schema 30.
+#[test]
+fn plants_of_schema_29_lack_no_nutrients() {
+    let engine = Engine::from_parts(TankState::new(SimSeed(1)), vec![]);
+    let new = serde_json::to_value(SaveFile::from_engine(&engine).unwrap()).unwrap();
+    let mut old = new.clone();
+    let plant = |file: &mut serde_json::Value, tissue: Option<[f64; 2]>| {
+        let plant = file["state"]["plant_guilds"][0].as_object_mut().unwrap();
+        plant.remove("tissue_mg_per_g").unwrap();
+        plant.extend(tissue.map(|tissue| ("tissue_mg_per_g".into(), serde_json::json!(tissue))));
+    };
+    plant(&mut old, None);
+    assert!(SaveFile::load_engine_value(old.clone()).is_err());
+    old["schema_version"] = 29.into();
+    let loaded = SaveFile::load_engine_value(old).unwrap();
+    assert_eq!(loaded.full_state(), engine.full_state());
+
+    let loads = |tissue| {
+        let mut file = new.clone();
+        plant(&mut file, Some(tissue));
+        SaveFile::load_engine_value(file).is_ok()
+    };
+    assert!(loads(tank_core::LEAST_PLANT_TISSUE));
+    for tissue in [[9.9, 4.0], [28.1, 4.0], [28.0, 0.7], [28.0, 4.1]] {
+        assert!(!loads(tissue), "{tissue:?}");
+    }
+}
+
 /// Broods that no tank can come to hold would stop it in the first days.
 #[test]
 fn a_save_with_impossible_broods_is_refused() {

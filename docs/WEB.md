@@ -53,7 +53,7 @@ speed it up while time runs, until this browser's first press of a speed button.
 |---|---|
 | Medium planted | Neocaridina, Amano and most others. Aged planted soil, 25 °C. |
 | Bee tank | Bee, tiger and stream species. Soft water in balance with its active soil, rosettes, 22 °C. |
-| Sulawesi tank | Lake species. Rocks, few plants on aged soil, warm hard water, 28 °C. |
+| Sulawesi tank | Lake species. Rocks, few plants, warm hard water, 28 °C. |
 | Nano cycle | Watching a filter mature, without shrimp at first. |
 | Warm room | A 29 °C room. |
 
@@ -343,7 +343,7 @@ The chemistry labels follow the [unit policy](UNITS.md).
 **Download save** keeps the tank, its seed and any care that waits for the hour,
 but whole hours only: a tank saved at 08:37 opens at 08:00 with that care still
 waiting. **Load a save**
-accepts [save schema 29 and migrates schemas 19 to 28](API.md#save-compatibility).
+accepts [save schema 30 and migrates schemas 19 to 29](API.md#save-compatibility).
 A care or time action, or a setup button, cancels an older file load that is
 still pending. A refused file leaves the tank as it was.
 

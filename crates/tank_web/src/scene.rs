@@ -957,6 +957,7 @@ mod tests {
         let plant = |guild, biomass_g, health_index| PlantGuildState {
             guild,
             biomass_g,
+            tissue_mg_per_g: tank_core::FULL_PLANT_TISSUE,
             health_index,
             crowding_index: 0.0,
             habitat_index: 1.0,

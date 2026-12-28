@@ -6,6 +6,8 @@ Two things looked odd. In the first year of a tank young shrimp nearly vanish in
 **The crowd of Cardinals is gone.** Young ones died too seldom, and the **Feed** button gave them five times what they eat. Both are mended.
 **The plants of the Sulawesi Tank still grow.** They had lived on the food that was too much, so the tank now stands on planted soil and not on gravel.
 
+**Since [M33](REALISM_M33.md#the-bed-of-the-sulawesi-tank) it stands on gravel again,** where its stems now live. The tables here are as M32 left them.
+
 ## What a keeper sees change
 
 - **Feed gives small species a smaller pinch,** and the line that confirms a tap says how much: 0.004 g for Cardinals, 0.014 g for Bee shrimp, 0.02 g as before for *Neocaridina* and all larger species. The Care tab still gives any amount.
@@ -19,8 +21,8 @@ Two things looked odd. In the first year of a tank young shrimp nearly vanish in
 ## What still looks wrong
 
 - **Waves.** In Medium Planted 1% of the shrimp in sight are young on day 180, 65% on day 270 and 26% on day 365.
-- **Stems on gravel with Cardinals starve,** in a tank that you set up so and in one saved before M32, which keeps its gravel. The page has no fertilizer.
-- **The Sulawesi Tank goes on filling in its second year,** to 3.1 a liter in sight on day 730. The limit of 2.6 was set for one year.
+- **Stems on gravel with Cardinals starved,** until [M33](REALISM_M33.md) let their tissue thin. The figures of plants here are from before that.
+- **The Sulawesi Tank goes on filling in its second year,** to 3.1 a liter in sight on day 730. The limit of 2.6 was set for one year. Since [M33](REALISM_M33.md#the-bed-of-the-sulawesi-tank), on gravel, it holds 1.8 after one and 2.7 after two.
 - **A Sulawesi Tank that nobody feeds or cleans** has 10 shrimp left after a year, where there were 28. After two years it is empty on 2 of 16 seeds.
 
 ## The Cardinals
@@ -42,7 +44,7 @@ The line comes from fish of 1 g and more, and what keepers see of the species it
 **Species larger than *Neocaridina*** are four. Their grown ones die as before. The young of Amano, Red Nose and Mandarin need salt water and never grow up in a tank. That leaves the Princess Bee, whose hatchlings now die at 3.5% a day and not 3.7.
 
 **How many are too many** was set from reports before the measurement: at most 2.6 a liter of those longer than 5 mm, the ten a US gallon at which guides stop. It holds the mean of several seeds after a year, not each tank. Colonies in reports are smaller: about 50 grown ones and some young in 45 liters, 40 to 50 in 60, more than 60 in 54 after some years.
-With the pinch and the bed that it has now the tank has 2.1, 2.9 in the fullest of 16 seeds, and `cardinals_do_not_crowd_their_tank` in `crates/tank_harness/tests/growing_up.rs` is green and part of the usual run. On gravel it has 1.5, and 7.2 with 0.02 g.
+With this pinch, on soil, the tank had 2.1, 2.9 in the fullest of 16 seeds, and `cardinals_do_not_crowd_their_tank` in `crates/tank_harness/tests/growing_up.rs` is green and part of the usual run. On gravel it had 1.5, and 7.2 with 0.02 g.
 
 ### The ration
 
@@ -73,7 +75,7 @@ A year of care, 16 seeds. The last row of each tank is what the page gave until 
 
 ### The bed of the Sulawesi Tank
 
-On gravel the small pinch starves the stems, from 0.91 g to 0.17 in a year, for food was their only fertilizer. Fewer stems starve as fast, because the water is too lean for each of them.
+On gravel the small pinch starved the stems before [M33](REALISM_M33.md), from 0.91 g to 0.17 in a year, for food was their only fertilizer. Fewer stems starved as fast, because the water is too lean for each of them.
 Three ways were looked at in this order, and the first with a source that also works was taken:
 
 1. **Richer water: no source.** Lake Matano holds less than 0.002 mg/L of nitrogen as nitrate and of phosphorus, the water of the page 0.10 and 0.02. One keeper of Cardinals measured 0.5 mg/L of nitrate, which is 0.11 of nitrogen, and less than 0.02 of phosphate.
@@ -85,7 +87,7 @@ Three ways were looked at in this order, and the first with a source that also w
 That the soil would work was seen in a trial before these two were searched for.
 
 **All eleven lake species** were kept on it for two years with 4 seeds each. Every colony lives, no tank ends with less plant than it started with, and the mean pH of a day stays between 8.2 and 8.3. On gravel seven of them end with about a quarter of their plants or less.
-The pH passes 8.5 for 149 hours of the year with Cardinals, where it did so for 688 before.
+The pH passes 8.5 for 149 hours of the year with Cardinals, where it did so for 688 before, and since [M33](REALISM_M33.md#hours-above-ph-85) on gravel for 217.
 
 ### Each cause alone
 

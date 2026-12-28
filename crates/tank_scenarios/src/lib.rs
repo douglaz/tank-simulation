@@ -1114,6 +1114,7 @@ fn build_plant_guilds(
         plant_guilds.push(PlantGuildState {
             guild,
             biomass_g,
+            tissue_mg_per_g: tank_core::FULL_PLANT_TISSUE,
             health_index: 0.8,
             crowding_index: 0.1,
             habitat_index: if guild == PlantGuild::RootFeedingRosette {
@@ -1285,6 +1286,7 @@ fn cycling_base_state(seed: SimSeed) -> TankState {
     state.plant_guilds = vec![PlantGuildState {
         guild: PlantGuild::FastStem,
         biomass_g: 3.0,
+        tissue_mg_per_g: tank_core::FULL_PLANT_TISSUE,
         health_index: 0.8,
         crowding_index: 0.1,
         habitat_index: 0.8,

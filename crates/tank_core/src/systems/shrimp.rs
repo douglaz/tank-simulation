@@ -1482,7 +1482,7 @@ fn take_adult_store(
 fn mortality(state: &mut TankState) {
     refresh_diet(state);
     let params = &state.shrimp_params;
-    let base = state.process_params.shrimp_base_mortality_per_day * params.base_mortality_factor;
+    let base = state.process_params.shrimp_base_mortality_per_day * params.mortality_factor();
     let frailty = state.animal.frailty(params, base);
     let probabilities = compute_mortality_probabilities(state);
     let ([adult, sub_adult, juvenile], starved) = apply_mortality(state, probabilities, frailty);
@@ -1553,8 +1553,8 @@ fn apply_mortality(
 }
 
 fn compute_mortality_probabilities(state: &TankState) -> MortalityProbabilities {
-    let base_rate = state.process_params.shrimp_base_mortality_per_day
-        * state.shrimp_params.base_mortality_factor;
+    let base_rate =
+        state.process_params.shrimp_base_mortality_per_day * state.shrimp_params.mortality_factor();
     let stress_scale = state.process_params.shrimp_stress_mortality_scale;
 
     let stress_total = state.animal.hourly_nh3_stress_accum
