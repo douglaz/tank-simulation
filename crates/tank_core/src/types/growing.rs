@@ -985,7 +985,7 @@ impl AnimalState {
         }
     }
 
-    /// Take the part that `leaving` of the planned eaters have in the meal that the colony is digesting.
+    /// Take the part that `leaving` of the planned eaters have in what the colony is digesting.
     pub(crate) fn take_meal(&mut self, leaving: [u32; 3]) -> OrganicMass {
         let stages = self.diet.appetite.iter().zip(self.diet.counts).zip(leaving);
         let theirs: f64 = stages
@@ -993,8 +993,13 @@ impl AnimalState {
                 appetite * f64::from(leaving) / f64::from(count.max(1))
             })
             .sum();
-        let share = theirs / self.diet.full().max(f64::MIN_POSITIVE);
-        self.digesting.take_fraction(share.min(1.0))
+        let share = (theirs / self.diet.full().max(f64::MIN_POSITIVE)).min(1.0);
+        self.digesting.take_fraction(share) + self.digesting_given.take_fraction(share)
+    }
+
+    /// All that the colony is digesting.
+    pub fn meal(&self) -> OrganicMass {
+        self.digesting + self.digesting_given
     }
 }
 

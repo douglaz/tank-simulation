@@ -25,14 +25,14 @@ result most, by the tables of the [report](sensitivity.md):
 
 | Result | Most | Then |
 |---|---|---|
-| `shrimp_survival_fraction` | `periphyton_max_growth_rate_per_day` | `shrimp_base_mortality_per_day` |
+| `shrimp_survival_fraction` | `periphyton_max_growth_rate_per_day` | `reaeration_kla_base` |
 | `peak_nitrite_mg_n_per_l` | `nob_vmax_mg_n_per_g_per_hour` | `aob_vmax_mg_n_per_g_per_hour` |
 | `final_algae_biomass_g` | `periphyton_max_growth_rate_per_day` | `plant_max_growth_rate_fast_stem_per_day` |
 
-- **Nitrite** peaks 0.0097 mg N/L higher when the bacteria that take it are 10% slower, and 0.0080 lower when they are
+- **Nitrite** peaks 0.0101 mg N/L higher when the bacteria that take it are 10% slower, and 0.0083 lower when they are
   10% faster. That is about as much in percent as the change.
 - **Algae** answer at more than twice the change in their own growth. Faster stems leave less of them.
-- **Survival has no clear order.** Its largest changes are 3 of 100 shrimp, and between seeds they scatter by 2 to 4.
+- **Survival has no clear order.** Its largest change is 4 of 100 shrimp, and between seeds the changes scatter by 2 to 6.
   Survival even falls whether the daily deaths go up or down.
 
 The setup, its stock, food and time, and the size of the changes all decide the order. A test compares the names in

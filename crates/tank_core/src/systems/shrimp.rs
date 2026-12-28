@@ -27,6 +27,14 @@ const DAYS_OF_HUNGER: f64 = 3.0;
 /// Condition below which shrimp die of it. Hunger alone does not lower it further, since a body that goes for
 /// upkeep has its own chance to die.
 const DEADLY_CONDITION: f64 = 0.5;
+/// Share of the food given by hand that leaves the gut in an hour, whatever the clock says. Half is gone in 3 hours.
+///
+/// *Neocaridina palmata* egested 59% of plastic beads within 4 hours, and 18% of fragments (Klein et al. 2021,
+/// doi:10.1007/s11356-021-15068-x), and freshwater prawns empty their guts in 8 to 24. Range 0.05 to 0.3. That a shrimp
+/// breathes a meal out as fast as it leaves the gut is a choice.
+const GIVEN_SHARE_PER_HOUR: f64 = 0.2;
+/// With no more carbon than this left the meal ends: what a grown shrimp assimilates in 2.4 minutes.
+const LAST_BITE_MG_C: f64 = 1e-3;
 const DEATH_DETRITUS_FRACTION_TOLERANCE: f64 = 1e-9;
 const DETERMINISTIC_CARRY_LIMIT: f64 = 1.0;
 const PARTIAL_HATCH_DIAGNOSTIC_THRESHOLD: f64 = 0.8;
@@ -303,7 +311,7 @@ pub fn step_hourly_shrimp_stress(state: &mut TankState) {
 /// mortality -> events. The meal is digested at once here, and over the next day in the engine.
 pub fn step_daily_shrimp(state: &mut TankState) {
     daily_shrimp(state, |state| {
-        digest_shrimp(state, 1.0);
+        digest_shrimp(state, [1.0; 2]);
         refresh_carbonate_state(state);
     });
 }
@@ -315,7 +323,12 @@ pub(crate) fn step_daily_shrimp_with_budget(state: &mut TankState) -> DailyShrim
 pub(crate) fn step_hourly_shrimp_digestion(state: &mut TankState) -> FoodRouting {
     plan_diet(state);
     eat_given_food(state);
-    digest_shrimp(state, hourly_share(state.environment.hour_of_day))
+    let given = if state.animal.digesting_given.c_mg > LAST_BITE_MG_C {
+        GIVEN_SHARE_PER_HOUR
+    } else {
+        1.0
+    };
+    digest_shrimp(state, [hourly_share(state.environment.hour_of_day), given])
 }
 
 fn daily_shrimp(
@@ -520,7 +533,7 @@ fn eat_given_food(state: &mut TankState) {
     state.animal.daily_food_consumed_g += eaten.dry_mass_g();
     swallow(
         &mut state.detritus.fine_detritus,
-        &mut state.animal.digesting,
+        &mut state.animal.digesting_given,
         eaten,
         state.process_params.shrimp_assimilation_efficiency,
     );
@@ -581,7 +594,7 @@ fn shrimp_feeding(state: &mut TankState) {
     );
 }
 
-/// Route `share` of what is being digested through the consumer routing contract:
+/// Route a share of the meal of midnight, and one of the food given by hand, through the consumer routing contract:
 ///
 /// ```text
 /// assimilated = respired + excreted + retained
@@ -594,10 +607,12 @@ fn shrimp_feeding(state: &mut TankState) {
 /// - respired C -> dissolved_inorganic_carbon_mg_c_total (DIC)
 /// - respired -> O2 demand (dissolved_oxygen_mg_total)
 /// - retained -> per-stage reserve_g (organic matter grams, by what each stage keeps of its food)
-fn digest_shrimp(state: &mut TankState, share: f64) -> FoodRouting {
+fn digest_shrimp(state: &mut TankState, [share, given]: [f64; 2]) -> FoodRouting {
     if state.animal.total_count() == 0 {
         // Only a file can hold a meal that nobody is left to digest.
-        state.detritus.fine_detritus += std::mem::take(&mut state.animal.digesting);
+        state.detritus.fine_detritus += state.animal.meal();
+        state.animal.digesting = OrganicMass::default();
+        state.animal.digesting_given = OrganicMass::default();
         return FoodRouting::default();
     }
     plan_diet(state);
@@ -618,7 +633,8 @@ fn digest_shrimp(state: &mut TankState, share: f64) -> FoodRouting {
     let routing = route_food(
         &mut state.water,
         &mut state.detritus.fine_detritus,
-        state.animal.digesting.take_fraction(share),
+        state.animal.digesting.take_fraction(share)
+            + state.animal.digesting_given.take_fraction(given),
         partition,
     );
     state.animal.keep(routing.retained);
@@ -2869,7 +2885,7 @@ mod tests {
         let mut expected = carbonate_condition_test_state();
         plan_diet(&mut expected);
         shrimp_feeding(&mut expected);
-        digest_shrimp(&mut expected, 1.0);
+        digest_shrimp(&mut expected, [1.0; 2]);
         refresh_carbonate_state(&mut expected);
         update_condition(&mut expected);
 

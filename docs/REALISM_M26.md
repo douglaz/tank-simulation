@@ -32,7 +32,7 @@ A rule of ours about [cardinals and bee shrimp](#cardinals-and-bee-shrimp) had n
 Shrimp and microfauna still eat once a day, at midnight. What they cannot assimilate becomes detritus at once. The
 rest now waits in a pool, `digesting`, which every budget counts, and each hour digests an equal part of it: 1/24 in the first
 hour, then 1/23 of what is left, and so on. CO₂, ammonium and oxygen use follow that hour by hour, and so do the
-reserves from which shrimp grow. An hour still uses no more oxygen than there is.
+reserves from which shrimp grow. An hour still uses no more oxygen than there is. Food given by hand has [its own time](REALISM_M36.md).
 
 **An even spread is a choice.** Dwarf shrimp may well breathe more at one time of day than at another. No measured rhythm for
 *Caridina* or *Neocaridina* was used, so none is claimed.

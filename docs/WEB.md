@@ -344,7 +344,7 @@ The chemistry labels follow the [unit policy](UNITS.md).
 **Download save** keeps the tank, its seed and any care that waits for the hour,
 but whole hours only: a tank saved at 08:37 opens at 08:00 with that care still
 waiting. **Load a save**
-accepts [save schema 30 and migrates schemas 19 to 29](API.md#save-compatibility).
+accepts [save schema 31 and migrates schemas 19 to 30](API.md#save-compatibility).
 A care or time action, or a setup button, cancels an older file load that is
 still pending. A refused file leaves the tank as it was.
 

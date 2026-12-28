@@ -448,6 +448,18 @@ impl PoolSnapshot {
                 ("animal.digesting.n_mg", state.animal.digesting.n_mg),
                 ("animal.digesting.c_mg", state.animal.digesting.c_mg),
                 ("animal.digesting.p_mg", state.animal.digesting.p_mg),
+                (
+                    "animal.digesting_given.n_mg",
+                    state.animal.digesting_given.n_mg,
+                ),
+                (
+                    "animal.digesting_given.c_mg",
+                    state.animal.digesting_given.c_mg,
+                ),
+                (
+                    "animal.digesting_given.p_mg",
+                    state.animal.digesting_given.p_mg,
+                ),
                 ("animal.shells.n_mg", state.animal.shell_matter().n_mg),
                 ("animal.shells.c_mg", state.animal.shell_matter().c_mg),
                 ("animal.shells.p_mg", state.animal.shell_matter().p_mg),
@@ -761,6 +773,9 @@ const TRACKED_POOL_NAMES: &[&str] = &[
     "animal.digesting.n_mg",
     "animal.digesting.c_mg",
     "animal.digesting.p_mg",
+    "animal.digesting_given.n_mg",
+    "animal.digesting_given.c_mg",
+    "animal.digesting_given.p_mg",
     "animal.shells.n_mg",
     "animal.shells.c_mg",
     "animal.shells.p_mg",
