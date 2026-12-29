@@ -23,7 +23,7 @@ A single number that drains by the hour would be smaller. But it lets a full col
 - **Shrimp that are added** else come hungry. In a tank that others had just left they used to be as full as those.
 - **Growth** adds the little that the larger body wants.
 
-Saves have schema 32. In one of schema 19 to 31 what was eaten since midnight counts as eaten in the first hour of that day. So they are full until midnight and hungry after it, as they were in the older program. A year takes 0.3 to 0.4% more instructions.
+Saves have schema 32. In one of schema 19 to 31 what was eaten since midnight counts as eaten in the first hour of that day. After midnight only what the old file had counted is gone, not what they ate after it was loaded. So shrimp that were full are hungry again then, as they were in the older program, and those that ate after loading stay as full as that made them. A year takes 0.3 to 0.4% more instructions.
 
 ## Before and now
 

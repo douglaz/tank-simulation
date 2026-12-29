@@ -316,14 +316,15 @@ export class Water {
   }
 
   // Food reaches the bed in about two seconds, well before it is eaten at 1 hour/s, or
-  // `atOnce` when hours pass too fast to watch it sink.
-  feed(atOnce = false) {
+  // `atOnce` when hours pass too fast to watch it sink. `portions` of one hour come down side by side.
+  feed(portions, atOnce = false) {
     const { r } = this;
     const { w, d, fill } = this.box;
-    const x = r.r(-0.18, 0.3) * w;
+    const places = min(max(portions, 0), floor(PELLETS / MEAL));
     // The oldest food makes room.
-    this.pellets.splice(0, this.pellets.length + MEAL - PELLETS);
-    for (let i = 0; i < MEAL; i++) {
+    this.pellets.splice(0, this.pellets.length + places * MEAL - PELLETS);
+    for (let i = 0, x; i < places * MEAL; i++) {
+      if (i % MEAL === 0) x = mix(-0.18, 0.3, (i / MEAL + r()) / places) * w;
       const p = new V3(x + r.r(-0.09, 0.09) * w, fill - r() * 0.35, r.r(0.12, 0.4) * d);
       p.x = clamp(p.x, 0.2 - w / 2, w / 2 - 0.2);
       if (atOnce) p.y = this.ground.floor(p.x, p.z) + 0.018;
@@ -452,10 +453,10 @@ export class Water {
   }
 
   // A picture that does not move: food has landed and the air and water columns stand.
-  still({ air, flow, murk, fed, waterChanged }) {
+  still({ air, flow, murk, fed, portions, waterChanged }) {
     const { r } = this;
     this.pour = waterChanged * this.ebb;
-    if (fed > 0 && !this.pellets.length) this.feed();
+    if (fed > 0 && !this.pellets.length) this.feed(portions);
     if (fed <= 0) this.pellets = [];
     for (const f of this.pellets) {
       f.p.y = this.ground.floor(f.p.x, f.p.z) + 0.018;

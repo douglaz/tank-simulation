@@ -270,17 +270,21 @@ export class TankView {
     this.herd.sync(scene, still, reduced || (other && !aside), other, speed, hours);
     if (this.eye.on && !this.herd.all.includes(this.eye.on)) this.follow(false);
     if (!other && before) {
-      const [fed, changed] = scene.given.map(([at, n], i) => at > before.given[i][0] || n > before.given[i][1]);
-      if (fed) this.water.feed(still || !sinking);
-      if (changed) this.water.poured = 0;
-      // Algae grow in slowly, but a wipe takes them at once, also while they still come in.
-      const { now } = this, goal = this.targets();
+      // How many are new since the last picture. One that was taken back leaves an earlier hour, and nothing new.
+      const [fed, changed, wiped] = scene.given.map(([at, n], i) => {
+        const [last, had] = before.given[i];
+        return at > last ? n : at === last ? n - had : 0;
+      });
+      this.water.feed(fed, still || !sinking);
+      if (changed > 0) this.water.poured = 0;
+      // Algae come and go slowly, but a wipe takes them at once, also while they still come in.
       ['front', 'back', 'left', 'right'].forEach((pane, i) => {
-        if (now[pane] <= goal[pane] && scene.algae[i] >= before.algae[i]) return;
-        now[pane] = goal[pane];
+        if (!(wiped > 0 || this.rubbed) || scene.algae[i] >= before.algae[i]) return;
+        this.now[pane] = this.targets()[pane];
         this.panes.step(1, i);
       });
     }
+    this.rubbed = false;
     if (still) this.rest();
     if (dawn && alive && !reduced) [this.now.day, this.dawn] = [0, true];
     this.changed = true;
@@ -289,7 +293,7 @@ export class TankView {
   // Put everything where it would come to rest.
   rest() {
     this.water.still({
-      ...this.targets(), fed: this.state.fed, waterChanged: this.state.water_changed,
+      ...this.targets(), fed: this.state.fed, portions: this.state.given[0][1], waterChanged: this.state.water_changed,
     });
     this.herd.pose();
   }
@@ -545,6 +549,8 @@ export class TankView {
     const cells = a && b ? stroke(a, b, this.box) : [];
     if (!cells.some(Boolean)) return null;
     this.panes.wipe(cells);
+    // One rubbing is one wipe for the engine, however many strokes it takes.
+    this.rubbed = true;
     return cells;
   }
 
