@@ -1206,7 +1206,7 @@ const journeys = {
       }
       // Food on the bed below the stone or the wood that one grazes on: it goes the way that is there, or swims.
       const { ground, box, herd: { moves } } = T.tank, none = { adults: 0, females: 0, sub_adults: 0, juveniles: 0, berried: 0 };
-      [seen.sets, seen.comes, seen.hop, seen.onFoot] = [0, 0, 0, 0];
+      [seen.sets, seen.comes, seen.hop, seen.onFoot, seen.behind] = [0, 0, 0, 0, 0];
       for (let i = 0; i < 40; i++) {
         const r = (herd.r = rng(i)), young = i % 4 > 1;
         herd.clear();
@@ -1226,7 +1226,10 @@ const journeys = {
         let swam = false;
         for (let k = 0; k < 3600 && !near(); k++) {
           const was = s.pos.clone();
+          // It grows on the way, and its body keeps up with its feet.
+          if (young && k % 300 === 0) s.fullSize *= 1.01;
           herd.move(1 / 60, [at]);
+          if (s.way) seen.behind = Math.max(seen.behind, s.pos.distanceTo(s.foot) / s.size);
           swam ||= s.mode === 'swim';
           seen.hop = Math.max(seen.hop, was.distanceTo(s.pos) / s.size);
         }
@@ -1311,7 +1314,7 @@ const journeys = {
     assert(seen.deep < 0.02 && seen.off < 0.12, `in or off something solid: ${said}`);
     assert(seen.bark > 0.8, `wood turned inside out: ${said}`);
     assert(seen.comes >= 0.7 * seen.sets && seen.hop < 0.08, `no way down to food close by: ${said}`);
-    assert(seen.onFoot >= 10, `the young do not walk down to food: ${said}`);
+    assert(seen.onFoot >= 10 && seen.behind < 0.5, `the young do not walk down to food: ${said}`);
     assert(stuck.wait < 2 && stuck.wet < 30 && stuck.leaps > 10 && !stuck.stood, `waits, treads water or goes where nothing is left: ${JSON.stringify(stuck)}`);
     assert(seen.astray > 5 && seen.astray <= 40 && seen.flips > 2, `goes on to food that is gone: ${said}`);
   },

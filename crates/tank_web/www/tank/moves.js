@@ -291,23 +291,22 @@ export class Moves {
   seek(s, food) {
     const last = s.search;
     if (last?.food !== food || last.from.distanceTo(s.foot) > 0.05 * s.size) {
-      if (last) last.over = true;
-      s.search = { food, from: s.foot.clone(), looks: this.way(s, food), since: last?.since ?? this.herd.pasture.time };
+      s.search = { s, food, from: s.foot.clone(), looks: this.way(s, food), since: last?.since ?? this.herd.pasture.time };
       this.searches.push(s.search);
     }
     const { found, since } = s.search;
     if (found === undefined && this.herd.pasture.time - since < PATIENCE) return;
-    s.search.over = true;
     s.search = null;
     return found ?? null;
   }
 
-  // All that look for a way take turns, so that one with a long search holds up nobody.
+  // All that look for a way take turns, so that one with a long search holds up nobody. Nor does one that was given up.
   glance(looks) {
     const { searches } = this;
     for (; looks > 0 && searches.length; looks--) {
       const search = searches.shift();
-      const { done, value } = search.over ? { done: true } : search.looks.next();
+      const wanted = search.s.search === search && this.herd.all.includes(search.s);
+      const { done, value } = wanted ? search.looks.next() : { done: true };
       if (done) search.found = value;
       else searches.push(search);
     }
@@ -373,6 +372,7 @@ export class Moves {
   tread(s, dt, { vf, vs, spin }) {
     const { herd } = this;
     const ease = dt * 2.2;
+    const bound = !!s.way || s.lift > 0.08 * s.size;
     s.vf = toward(s.vf, vf, ease);
     s.vs = toward(s.vs, vs, ease);
     s.spin = toward(s.spin, spin, dt * 7);
@@ -381,7 +381,7 @@ export class Moves {
       const aside = side.crossVectors(s.dir, s.n).clone();
       const dir = s.dir.clone().applyAxisAngle(s.n, s.spin * dt);
       const go = s.dir.clone().multiplyScalar(s.vf).addScaledVector(aside, s.vs).multiplyScalar(s.size * dt);
-      const next = this.pace(s, go, dir, s.size, !!s.way || s.lift > 0.08 * s.size);
+      const next = this.pace(s, go, dir, s.size, bound);
       const room = next && !(s.mode === 'graze' && this.poorer(s, next, s.over ?? s)) && this.room(s, next.p);
       if (!room) {
         for (const v of ['vf', 'vs', 'spin']) s[v] *= 0.7;
@@ -406,7 +406,7 @@ export class Moves {
     if (s.loose <= 0 && s.size === s.fullSize) return;
     // The body follows the feet, a little softer than the ground is rough.
     s.loose -= dt;
-    const over = (s.size === s.fullSize && s.over) || this.stand(s.foot, s.dir, s.size);
+    const over = (s.size === s.fullSize && s.over) || this.stand(s.foot, s.dir, s.size, bound);
     if (!over) return;
     const soft = min(1, dt * 9);
     s.n.lerp(over.n, soft).normalize();
@@ -834,7 +834,7 @@ export class Moves {
       const way = s.dir.clone().applyAxisAngle(s.n, turn).multiplyScalar(-0.8).addScaledVector(s.n, 0.6).normalize();
       const from = s.pos.clone().addScaledVector(s.n, 0.25 * s.size);
       if (!ground.clear(from.clone().addScaledVector(way, 0.2 * s.size), from.clone().addScaledVector(way, 3.8 * s.size), 0.2 * s.size)) continue;
-      Object.assign(s, { mode: 'dart', age: 0, flip: way, act: null, vf: 0, vs: 0, spin: 0, peak: r.r(8, 10) });
+      Object.assign(s, { mode: 'dart', age: 0, flip: way, act: null, search: null, vf: 0, vs: 0, spin: 0, peak: r.r(8, 10) });
       s.vel.set(0, 0, 0);
       this.calm = r.r(...CALM);
       return true;
