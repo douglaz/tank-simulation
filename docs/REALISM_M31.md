@@ -18,7 +18,7 @@ Failed molts keep their warning, [about every two weeks](#failed-molts) while th
 ## Who sheds when
 
 Each brood counts the molts that it has behind it, `molts`. The profile gives the days between two, 14, 21 and 28 for *Neocaridina* as shipped, and they now hold for a shrimp at the end of its stage.
-In between they go with the size, about as the length of the body does, so a hatchling sheds every four days. Cold and heat draw them out as before.
+In between they go with the size, about as the length of the body does, so a hatchling sheds every four days. Cold and heat draw them out as before; since M39 warmth does so [only near the limit of life](REALISM_M39.md#warm-water).
 
 A brood that hatched on one night sheds together at first. The time from one molt to the next differs by 15% from shrimp to shrimp, which draws the brood out until after four molts it stands evenly over the whole interval.
 Bought shrimp come from all days between two molts, and those that come on the same day count as one brood. No chance is drawn for this, so the same seed gives the same days.

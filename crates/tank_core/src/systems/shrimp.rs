@@ -806,9 +806,7 @@ fn molt_cycle(state: &mut TankState) {
     let gh_d = chemistry.gh_d();
     let ca_mg_per_l = chemistry.calcium_mg_per_l();
     let mg_mg_per_l = chemistry.magnesium_mg_per_l();
-    // A floor of zero stops all molts in water that is far too cold or too warm.
-    let pace = temp_condition_factor(state.water.temperature_c, &params)
-        .max(params.temp_condition_min_factor);
+    let pace = molt_pace(state.water.temperature_c, &params);
     let molting = state.animal.molt(&params, pace);
 
     let mineral_factor = molt_mineral_modifier(gh_d, ca_mg_per_l, mg_mg_per_l, &params);
@@ -2030,6 +2028,19 @@ fn temp_condition_factor(temp: f64, params: &ShrimpRuntimeParams) -> f64 {
     }
 }
 
+/// Way to the next molt that a day brings, as a share of that at the best temperature.
+///
+/// Warm water does not hold molts back up to the temperature at which the profile ends all breeding, near the limit of
+/// life. The freshwater shrimp *Palaemon paucidens* shed the more often the warmer it was from 16 to 28 °C (Kamiguchi,
+/// J. Fac. Sci. Hokkaido Univ. 18, 15, read in an excerpt). No figure was read in full, so the pace does not rise above one.
+fn molt_pace(temp: f64, params: &ShrimpRuntimeParams) -> f64 {
+    if (params.optimal_temp_max_c..=params.high_temp_repro_penalty_full_c).contains(&temp) {
+        return 1.0;
+    }
+    // A floor of zero stops all molts in water that is far too cold or too warm.
+    temp_condition_factor(temp, params).max(params.temp_condition_min_factor)
+}
+
 /// Density-dependent per-capita reproduction suppression.
 /// Returns 1.0 below the threshold, then declines hyperbolically toward the
 /// half-suppression point.
@@ -3136,6 +3147,23 @@ mod tests {
             (temp_condition_factor(severe_cold, &lowered_floor) - 0.05).abs() < 1e-9,
             "lowering the named temperature-condition floor should allow deeper thermal suppression"
         );
+    }
+
+    #[test]
+    fn warm_water_holds_no_molt_back_where_the_species_lives() {
+        let params = crate::types::ShrimpRuntimeParams::default();
+        let [best, last] = [
+            params.optimal_temp_max_c,
+            params.high_temp_repro_penalty_full_c,
+        ];
+        for temp in [best, 0.5 * (best + last), last] {
+            assert_eq!(super::molt_pace(temp, &params), 1.0, "{temp} °C");
+        }
+        for temp in [params.optimal_temp_min_c - 2.0, last + 0.1] {
+            let factor = temp_condition_factor(temp, &params);
+            assert!(factor < 1.0);
+            assert_eq!(super::molt_pace(temp, &params), factor, "{temp} °C");
+        }
     }
 
     #[test]
