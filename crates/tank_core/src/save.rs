@@ -4,11 +4,12 @@ use serde::{Deserialize, Serialize, Serializer};
 use serde_json::Value;
 
 use crate::{
+    bounds::check_length,
     engine::{Engine, SimulationEngine},
     invariants::{validate_configuration, validate_stored_state, MAX_ORGANIC_GRAMS},
     types::{
         growing::MANY_MOLTS, AnimalState, HabitatKind, PlayerAction, ShrimpRuntimeParams, SimError,
-        StageCohort, TankState,
+        StageCohort, TankState, MAX_QUEUED_ACTIONS,
     },
 };
 
@@ -120,12 +121,26 @@ impl SaveFile {
 
     /// Load pre-parsed save JSON directly into an engine.
     pub fn load_engine_value(value: Value) -> Result<Engine, SimError> {
-        Self::from_value(value)?.resume()
+        Self::read(value)?.resume()
     }
 
     /// Load a save from pre-parsed JSON, such as an HTTP request body.
     pub fn from_value(value: Value) -> Result<Self, SimError> {
+        let save = Self::read(value)?;
+        if !save.queued_actions.is_empty() {
+            save.clone().resume()?;
+        }
+        Ok(save)
+    }
+
+    /// All but whether the tank takes the queued actions, which `resume` finds out.
+    fn read(value: Value) -> Result<Self, SimError> {
         let mut save = Self::decode(value)?;
+        check_length(
+            "queued_actions",
+            save.queued_actions.len(),
+            MAX_QUEUED_ACTIONS,
+        )?;
         validate_loaded_state(&save.state)?;
         save.state
             .animal

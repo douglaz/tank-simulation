@@ -91,8 +91,9 @@ impl ApiClient {
             .get(format!("{}/source-water", self.base_url))
             .send()
             .context("GET /source-water failed")?;
-        let ids = json(resp, "source water IDs")?;
-        serde_json::from_value(ids).context("failed to parse source water IDs")
+        // As they are, for a water change names one of them.
+        serde_json::from_slice(&body(check_status(resp)?)?)
+            .context("failed to parse source water IDs")
     }
 }
 
@@ -222,6 +223,11 @@ mod tests {
             let error = format!("{:#}", read(&answer).unwrap_err());
             assert!(error.contains(reason), "{error}");
         }
+        let ids = |client: &ApiClient| client.get_source_water_ids();
+        assert_eq!(
+            answered(0, "200 OK", br#"["a\tb"]"#, ids).unwrap(),
+            ["a\tb"]
+        );
     }
 
     fn canonical_snapshot_value(seed: SimSeed) -> serde_json::Value {

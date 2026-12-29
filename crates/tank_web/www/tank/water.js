@@ -25,7 +25,7 @@ const SKIN = `uniform float uSkin; ${NOISE}
 const WORLD = `varying vec3 w; varying vec2 v; void main(){ v = position.xy;
   w = (modelMatrix * vec4(position, 1.)).xyz; gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.); }`;
 
-const PELLETS = 40;
+const PELLETS = 36;
 const MEAL = 12;
 // Seconds that a water change pours before it ebbs away. In real time its hours are too long to pour through.
 const POUR_S = 30;
@@ -319,7 +319,7 @@ export class Water {
   // `atOnce` when hours pass too fast to watch it sink. `portions` of one hour come down side by side.
   // Below zero the last ones are taken out again, as far as fewer are drawn of the `left` ones of that hour.
   feed(portions, atOnce = false, left = 0) {
-    const drawn = (n) => min(max(n, 0), floor(PELLETS / MEAL));
+    const drawn = (n) => min(max(n, 0), PELLETS / MEAL);
     const gone = portions < 0 ? drawn(left - portions) - drawn(left) : 0;
     this.pellets.splice(max(0, this.pellets.length - gone * MEAL));
     const { r } = this;

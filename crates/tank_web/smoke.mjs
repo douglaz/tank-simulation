@@ -738,7 +738,7 @@ const journeys = {
       return [2, 1, 4, 3].map((n) => {
         tank.show({ ...state, fed: 1, given: [[state.given[0][0] + 1, n], ...state.given.slice(1)] }, { key, alive: false });
         return tank.water.pellets.length;
-      });`), [24, 12, 40, 40]);
+      });`), [24, 12, 36, 36]);
   },
 
   // In the close-up, leaves and twigs give way, and the view goes round what stays in front.

@@ -72,8 +72,9 @@ geometry, chemistry and population share bounds at load and at hourly commit.
 The clock ends at day 36,500, hour 23. That boundary can be saved and
 loaded. It rejects further actions and advancement.
 
-Lists and names in a save have bounds, far above what a tank reaches. An error names the list, its length and
-the most that it may have.
+Lists in a save, and names in them, have bounds, far above what a tank reaches. Shells and patches of the glass are
+the exception: the engine keeps them to theirs. An error names the list, and most give its length and the most that it
+may have.
 
 | List | Most allowed | Most in a tank |
 | --- | ---: | --- |
@@ -90,12 +91,12 @@ the most that it may have.
 | `last_event_day` | 128, names of 100 bytes | 23, 32 bytes |
 | `shrimp_params.species_name` | 100 bytes | 18 bytes |
 
-`meta.notes` may be as long as the body of a request.
+`app_version`, `meta.scenario_id` and `meta.notes` may be as long as the body of a request.
 
 A long step runs on a copy of the tank, beside the server's other work. Requests that read, `GET /save` included,
 are answered at once with the tank as it was before the step. Requests that change the tank (`/actions`, `/time/step`,
 `/load` and `/scenarios/load`) wait in line until it has ended, and then act on what it left. If a request fails, the
-tank stays as it was. A step whose client hangs up still runs to its end.
+tank stays as it was. A step that runs goes on to its end if its client hangs up, and one that still waits in line is dropped.
 
 What a tank refuses is HTTP 400, a full queue and a list that is too long included. A body that is not declared as JSON is
 HTTP 415, one over 2 MiB is HTTP 413, and a failure of the server itself is HTTP 500.

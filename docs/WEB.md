@@ -541,8 +541,8 @@ minutes and then has it ask whether the file changed. For up to ten minutes afte
 an update a browser can therefore join files of two versions, and a reload after
 that puts it right.
 
-A content policy in `index.html` lets the page load and run only the files beside it. It
-names the import map, the one script in the page itself, by its hash. `build.sh`
+A content policy in `index.html` lets the page load and run only files of its own site, and
+pictures that the page makes itself. It names the import map, the one script in the page itself, by its hash. `build.sh`
 stops when the hash is not that of the map, and says which one is.
 
 ## Browser smoke test

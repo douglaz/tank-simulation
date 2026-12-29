@@ -1163,7 +1163,9 @@ fn lists_and_names_of_a_save_have_bounds() {
             let mut save = save.clone();
             save["state"]["event_log"] = json!([event]);
             *save.pointer_mut(field).unwrap() = long(&item, n);
-            SaveFile::load_engine_value(save).map(drop)
+            let read = SaveFile::from_value(save.clone()).map(drop);
+            assert_eq!(SaveFile::load_engine_value(save).map(drop), read);
+            read
         };
         assert_eq!(load(most), Ok(()), "{field}");
         let error = load(most + 1).expect_err(field).to_string();
@@ -1409,11 +1411,7 @@ fn excessive_queued_actions_name_the_action_and_limit() {
         ),
     ] {
         save["queued_actions"] = serde_json::json!([action]);
-        let error = SaveFile::from_value(save.clone())
-            .unwrap()
-            .into_engine()
-            .unwrap_err()
-            .to_string();
+        let error = SaveFile::from_value(save.clone()).unwrap_err().to_string();
         assert!(error.contains(name) && error.contains(limit), "{error}");
     }
 }
