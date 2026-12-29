@@ -39,7 +39,7 @@ Crowding is the wet mass of the colony over that of one adult Neocaridina.
 Each shrimp sheds its shell [on a day of its own](REALISM_M31.md#who-sheds-when). The profile gives the days between two molts at
 the end of each stage, 14, 21 and 28 for *Neocaridina* as shipped. In between they go with the size of the body, so a hatchling sheds every
 four days. Cold and heat lengthen them. `molts` counts those behind a brood, whose shrimp stand in a row around that mean,
-spread over a whole interval after four of them.
+spread over a whole interval after four of them. Those that shed are counted among the adults without eggs, as far as there are any.
 Minerals, stage condition, reserve, chemistry stability and
 thermal stress affect the molt score, which is that of the stage. A failed molt may kill those that shed on that day, by the days since their last one,
 and holds a population-wide stress floor while failures remain
@@ -57,7 +57,8 @@ Adult condition, food and the other applicable limiting factors govern
 spawning readiness. Incubating clutches use a separate set of water and
 temperature factors. The Neocaridina profile uses a 21-day incubation duration
 and 25 juveniles per clutch of a full-grown female. A smaller one carries fewer, by her body. A clutch keeps the eggs that it was laid with. Females are half of the adults, and their half of the adult reserve must hold the body
-N/C/P of the eggs that they carry and of those that they lay; otherwise they wait. They also lay only as far as [their food](REALISM_M29.md#eggs) reaches beyond what keeps their weight. The
+N/C/P of the eggs that they carry and of those that they lay; otherwise they wait. They lay [on the night of a molt](REALISM_M39.md): half of the adults that shed and lived are females, and
+of an odd one a coin decides. `spawn_progress_accum` counts those that are ready and wait for their molt, never more than carry nothing. They also lay only as far as [their food](REALISM_M29.md#eggs) reaches beyond what keeps their weight. The
 reserve pays when the eggs hatch, are dropped or fail. Lost eggs become fine detritus.
 
 Hourly pH and KH distance from the species band accumulates over the day.

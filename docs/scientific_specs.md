@@ -39,7 +39,7 @@ DIC difference without rewriting either total. The contract gives the
 approximation's temperature and pH limitations.
 [Carbonate state contract](carbonate_state_contract.md).
 
-Adult condition contributes to spawning readiness. Both readiness and hatch
+Females lay on the night of a molt ([M39](REALISM_M39.md)). Adult condition contributes to spawning readiness. Both readiness and hatch
 use the smallest normalized factor from their applicable inputs. Existing
 eggs depend on direct incubation conditions and each successful hatch needs
 adult reserve N/C/P to fund the clutch. The comparison with a

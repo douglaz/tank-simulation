@@ -64,7 +64,8 @@ pub(crate) fn enforce_mutable_invariants(state: &mut TankState) -> Result<(), Si
     state.animal.reproductive_readiness_index =
         state.animal.reproductive_readiness_index.clamp(0.0, 1.0);
     state.animal.failed_molt_accum = state.animal.failed_molt_accum.clamp(0.0, 1.0);
-    state.animal.spawn_progress_accum = state.animal.spawn_progress_accum.clamp(-1.0, 1.0);
+    let most_waiting = state.animal.most_waiting();
+    state.animal.spawn_progress_accum = state.animal.spawn_progress_accum.clamp(-1.0, most_waiting);
     state.animal.hatch_success_carry = state.animal.hatch_success_carry.clamp(-1.0, 1.0);
     state.animal.egg_progress_days = state.animal.egg_progress_days.max(0.0);
     state.animal.egg_cohorts.retain(|c| c.count > 0);
@@ -314,11 +315,19 @@ fn validate_storage_ranges(state: &TankState) -> Result<(), SimError> {
     let animal = &state.animal;
     let params = &state.shrimp_params;
     check_non_negative("animal.egg_progress_days", animal.egg_progress_days)?;
-    for (field, value) in [
-        ("animal.spawn_progress_accum", animal.spawn_progress_accum),
-        ("animal.hatch_success_carry", animal.hatch_success_carry),
+    for (field, value, most) in [
+        (
+            "animal.spawn_progress_accum",
+            animal.spawn_progress_accum,
+            animal.most_waiting(),
+        ),
+        (
+            "animal.hatch_success_carry",
+            animal.hatch_success_carry,
+            1.0,
+        ),
     ] {
-        check_range(field, value, -1.0..=1.0)?;
+        check_range(field, value, -1.0..=most)?;
     }
     for (stage, [condition, reserve, ages], full_days) in [
         (

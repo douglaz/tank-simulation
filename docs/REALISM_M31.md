@@ -33,7 +33,7 @@ A colony of 56 grown shrimp leaves two shells a night in the mean and never more
 
 The laboratory's 10 days are far from what keepers report. The profile's figures stay as they were, on the side of the keepers.
 
-**Females lay after a molt in life.** Here they lay when they are ready and fed, whatever day they shed on. To tie the two would take a new rule for who among the females is due, and a brood does not know that. It is left out.
+**Females lay after a molt in life.** Here they lay when they are ready and fed, whatever day they shed on ([until M39](REALISM_M39.md)).
 
 ## A shell is matter
 

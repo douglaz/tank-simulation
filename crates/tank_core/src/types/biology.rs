@@ -220,7 +220,7 @@ pub struct AnimalState {
     /// Given food that the colony ate in each hour of the last day, by the hour of the clock, in g of organic
     /// matter. An hour gives way to the same one of the next day.
     pub given_by_hour: [f64; 24],
-    /// Signed rounding carry for deterministic adult -> berried transfers.
+    /// Females that are ready to lay and wait for their next molt, with what rounding left over, which may be below zero.
     pub spawn_progress_accum: f64,
     /// Signed rounding carry for deterministic clutch-resolution counts.
     pub hatch_success_carry: f64,
@@ -1619,6 +1619,11 @@ impl AnimalState {
         let eggs = f64::from(params.base_clutch_size) * (body_g / params.adult_mass_g).min(1.0);
         // There is no clutch without an egg.
         (eggs.round() as u32).max(params.base_clutch_size.min(1))
+    }
+
+    /// The most that `spawn_progress_accum` may hold: every female, and one in any tank.
+    pub(crate) fn most_waiting(&self) -> f64 {
+        (super::growing::FEMALES * f64::from(self.adult.count)).max(1.0)
     }
 
     /// Eggs that all females together carry.

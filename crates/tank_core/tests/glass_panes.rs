@@ -390,8 +390,8 @@ fn at(state: &TankState, column: usize, row: usize) -> [f64; 2] {
 }
 
 /// The figures were first taken before panes could be cleaned in part, at 4d06787, and held until then.
-/// An engine change that is meant to move results takes new ones, last when food given by hand
-/// got its own time in the gut.
+/// An engine change that is meant to move results takes new ones, last when females came to lay only
+/// after a molt.
 #[test]
 fn a_tank_that_is_never_wiped_in_part_runs_as_before() {
     let mut state = stocked(500.0);
@@ -418,10 +418,10 @@ fn a_tank_that_is_never_wiped_in_part_runs_as_before() {
             state.water.ph,
         ],
         [
-            0.005837357419940792,
-            0.029434504140291282,
-            394.1344673465117,
-            7.877953134268702,
+            0.005854006500842385,
+            0.0298530587376463,
+            397.69740642454957,
+            7.859207520250391,
         ]
     );
 }

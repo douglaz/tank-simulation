@@ -225,6 +225,14 @@ fn controlled_ideal_reproduction_path_still_hatches() -> Result<(), Box<dyn std:
     state.shrimp_params.juvenile_molt_interval_days = 200.0;
     state.shrimp_params.sub_adult_molt_interval_days = 300.0;
     state.shrimp_params.base_molt_interval_days = 365.0;
+    // Two of them shed every third day, for females lay after a molt.
+    state.animal.adult.ages = (0..10)
+        .map(|n| tank_core::AgeGroup {
+            count: 1,
+            molts: 5.0 - f64::from(n / 2 + 1) * 3.0 / 365.0,
+            ..Default::default()
+        })
+        .collect();
 
     let mut run = HarnessRun::from_state(SimSeed(42), "medium_planted", state)
         .with_artifact_label("medium_planted_controlled_reproduction_ideal");

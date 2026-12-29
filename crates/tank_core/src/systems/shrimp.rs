@@ -926,7 +926,9 @@ fn molt_cycle(state: &mut TankState) {
             sub_adult: 0.0,
             juvenile: 0.0,
         };
-        (dead, _) = apply_mortality(state, everyone, injured);
+        // Those that carry eggs do not shed.
+        let free = state.animal.adult.count - state.animal.berried_females_count;
+        (dead, _) = apply_mortality(state, everyone, injured, free);
     }
     let shells = molting.map(|(_, shells)| shells);
     state.animal.shed_last_night = std::array::from_fn(|i| shells[i].count - dead[i]);
@@ -980,6 +982,9 @@ fn spawning(state: &mut TankState, eaten_g: f64) {
         return;
     }
 
+    // A female mates and lays within hours of shedding her shell. One that got out of it badly and lived does too: what
+    // made it go badly has held up her readiness already.
+    let shed = state.animal.shed_last_night[0];
     let params = &state.shrimp_params;
     let volume_l = state.water_volume_l();
     let density_per_l = if volume_l > f64::EPSILON {
@@ -1014,10 +1019,16 @@ fn spawning(state: &mut TankState, eaten_g: f64) {
         .saturating_sub(carried)
         .checked_div(eggs)
         .unwrap_or(eligible);
-    let progress = &mut state.animal.spawn_progress_accum;
-    let ready = deterministic_transfer_count(eligible, spawn_rate, progress);
-    let new_berried = ready.min(paid);
-    *progress = (*progress + f64::from(ready - new_berried)).min(DETERMINISTIC_CARRY_LIMIT);
+    // Those who are ready wait for their molt, and none is ready twice.
+    let waiting = &mut state.animal.spawn_progress_accum;
+    *waiting = (*waiting + f64::from(eligible) * spawn_rate).min(f64::from(eligible));
+    let due = (waiting.round() as u32).min(paid);
+    // Those that carry do not shed, so all females among those that did are free to lay while there are such. Half are
+    // females, and of an odd one nobody knows.
+    let sure = shed / 2;
+    let odd = due > sure && shed % 2 == 1 && state.rng.next_f64() < FEMALES;
+    let new_berried = due.min(sure + u32::from(odd));
+    *waiting -= f64::from(new_berried);
 
     if new_berried > 0 {
         state.animal.berried_females_count += new_berried;
@@ -1052,7 +1063,7 @@ fn spawning(state: &mut TankState, eaten_g: f64) {
             EventSeverity::Info,
             EventKind::ShrimpBerried,
             causes,
-            format!("{new_berried} female(s) became berried ({readiness_detail})"),
+            format!("{new_berried} female(s) became berried after a molt ({readiness_detail})"),
         );
     }
 }
@@ -1502,7 +1513,7 @@ fn mortality(state: &mut TankState) {
     let base = state.process_params.shrimp_base_mortality_per_day * params.mortality_factor();
     let frailty = state.animal.frailty(params, base);
     let probabilities = compute_mortality_probabilities(state);
-    let ([adult, sub_adult, juvenile], starved) = apply_mortality(state, probabilities, frailty);
+    let ([adult, sub_adult, juvenile], starved) = apply_mortality(state, probabilities, frailty, 0);
     if adult + sub_adult + juvenile > 0 {
         let mut causes = vec![EventCause::RoutineMortality];
         if starved > 0 {
@@ -1518,11 +1529,12 @@ fn mortality(state: &mut TankState) {
     }
 }
 
-/// Return the dead of each stage, and how many of them only hunger took.
+/// Return the dead of each stage, and how many of them only hunger took. The first `free` adults to die carry no eggs.
 fn apply_mortality(
     state: &mut TankState,
     probabilities: MortalityProbabilities,
     [of_adults, of_sub_adults, of_juveniles]: [Vec<Frailty>; 3],
+    free: u32,
 ) -> ([u32; 3], u32) {
     plan_diet(state);
     let mut starved = 0;
@@ -1551,8 +1563,8 @@ fn apply_mortality(
     let (juvenile, of_store) = deaths(&mut animal.juvenile, of_juveniles, probabilities.juvenile);
     store += animal.juvenile.reserve.take_fraction(of_store);
     if adult > 0 {
-        // Any of the adults may be those that carry eggs.
-        let [mut left, mut gone] = [adults, adult].map(f64::from);
+        // Any of the others may be those that carry eggs.
+        let [mut left, mut gone] = [adults, adult].map(|all| f64::from(all.saturating_sub(free)));
         let eggs = animal.take_carriers(|clutches| {
             let dead = (0..clutches).filter(|_| {
                 let dies = state.rng.next_f64() * left < gone;

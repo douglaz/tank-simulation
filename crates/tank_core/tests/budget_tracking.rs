@@ -216,7 +216,7 @@ fn shrimp_reproduction_budget_state(seed: SimSeed) -> TankState {
     state.microbe.nitrite_oxidizer_biomass_g = 1.2;
     state.microbe.comammox_biomass_g = 0.4;
     state.filter_state.biofilter_maturity_index = 1.0;
-    state.animal.adult.count = 10;
+    state.animal = tank_core::AnimalState::with_adults(10, &state.shrimp_params);
     state.animal.adult.condition_index = 0.95;
     state.animal.molt_stress_index = 0.02;
     state.animal.reproductive_readiness_index = 0.95;

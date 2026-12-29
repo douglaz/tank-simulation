@@ -4,6 +4,16 @@ use tank_core::{
     SimError, SimSeed, SimulationEngine, SourceWaterProfile, TankGeometry, TankState, WaterState,
 };
 
+/// All adults shed at the next midnight.
+fn all_shed(state: &mut TankState) {
+    state.animal.adult.ages = [tank_core::AgeGroup {
+        count: 1,
+        molts: 4.999,
+        ..Default::default()
+    }]
+    .repeat(state.animal.adult.count as usize);
+}
+
 // ── Test fixture ───────────────────────────────────────────────────────────
 
 /// Creates a well-maintained tank at optimal conditions with shrimp ready to breed.
@@ -637,6 +647,7 @@ fn test_high_density_berried_events_report_density_cause() -> Result<(), SimErro
     state.shrimp_params.base_spawn_rate = 0.3;
     state.shrimp_params.density_repro_threshold_per_l = 0.1;
     state.shrimp_params.density_repro_half_suppression_per_l = 0.2;
+    all_shed(&mut state);
 
     let mut engine = Engine::from_parts(state, vec![]);
     engine.apply_action(PlayerAction::Feed { grams: 0.1 })?;
@@ -690,6 +701,8 @@ fn test_density_suppression_applies_immediately_to_spawning() -> Result<(), SimE
     high_density.animal.adult.count = 150;
     high_density.animal.adult.reserve = tank_core::OrganicMass::from_grams(75.0, 0.16)
         .with_shrimp_reserve_phosphorus(&high_density.shrimp_params);
+    all_shed(&mut low_density);
+    all_shed(&mut high_density);
 
     let low_eligible = ((0.5 * f64::from(low_density.animal.adult.count))
         - f64::from(low_density.animal.berried_females_count))
@@ -742,6 +755,8 @@ fn test_mineral_suppression_is_applied_once_in_spawning() {
     let mineral_factor = (state.gh_d() / state.shrimp_params.gh_min_d.max(0.01))
         .clamp(state.shrimp_params.molt_mineral_factor_floor, 1.0);
     state.animal.reproductive_readiness_index = mineral_factor;
+    all_shed(&mut state);
+    state.shrimp_params.failed_molt_mortality_scale = 0.0;
 
     let eligible = ((0.5 * f64::from(state.animal.adult.count))
         - f64::from(state.animal.berried_females_count))
