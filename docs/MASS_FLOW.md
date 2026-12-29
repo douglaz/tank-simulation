@@ -116,7 +116,7 @@ alkalinity, and records exported N₂.
 ## 6. Consumers partition ingested food
 
 Shrimp and microfauna ingest periphyton and fine detritus, and shrimp empty shells, once a day, at
-midnight, and shrimp also the film on the water. Shrimp also eat the food you give [within the hour](REALISM_M27.md#who-eats).
+midnight, and shrimp also the film on the water. Shrimp also eat the food you give [within the hour](REALISM_M27.md#who-eats), up to a day's appetite [in any 24 hours](REALISM_M37.md).
 Feces carry the unassimilated fraction of N/C/P back to
 fine detritus at once. The rest of the meal of midnight waits in a pool of its own, `digesting`, that is
 empty by the next midnight: each hour digests what is left over the hours left, 1/24 and then
@@ -133,7 +133,7 @@ budget sets the attainable fraction by comparing available O₂ with that
 hour's respiration demand. What an hour cannot support for want of oxygen
 goes to fine detritus.
 
-Shrimp that die or are taken out carry their share of the meal with them, by
+Shrimp that die or are taken out carry their share of the meal, and of what they ate in the last 24 hours, with them, by
 the appetite of their stage: to fine detritus with the dead,
 out of the tank with the removed. Shrimp that are added bring no meal;
 until they eat they share in the pool, which is one for the colony. A meal without shrimp goes to fine detritus.

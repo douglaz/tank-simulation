@@ -1,7 +1,7 @@
 # Shrimp state contract
 
 A tank models one shrimp species in juvenile, sub-adult and adult cohorts.
-Species identity and materialized parameters persist in schema 31. Each stage stores its count, condition,
+Species identity and materialized parameters persist in schema 32. Each stage stores its count, condition,
 reserve and `ages`: its broods, each with a count, the days of the stage it has behind it, the body
 that each of them has grown since the stage began and its `molts`. The stores are parts of the reserve. An adult has the days since it matured, and grows on to the full
 body of its species. An egg cohort stores the number of females carrying
@@ -16,7 +16,7 @@ Neocaridina, so an Amano wants 3.5 times as much and a Harlequin a seventh.
 The reserve a molt needs per gram, the pace at which condition changes and the
 daily chance to die of hunger follow the metabolic rate per gram, mass to the
 power −0.28. See [M19 food by size](REALISM_M19.md#food-by-size).
-Shrimp eat food that was given within the hour, and at midnight periphyton, fine detritus and empty shells for what is left of their appetite.
+Shrimp eat food that was given within the hour, up to a day's appetite [in any 24 hours](REALISM_M37.md), which `animal.given_by_hour` keeps, and at midnight periphyton, fine detritus and empty shells for what is left of their appetite.
 The largest take given food first. What is found is shared [by mass](REALISM_M29.md#who-finds-film), so where it is short the small go hungry first. `animal.fed` holds the shares of the full appetite
 that given and found food met in the last days. Respiratory oxygen
 limits assimilation. The meal of midnight is digested by the next ([mass flow](MASS_FLOW.md#6-consumers-partition-ingested-food)):

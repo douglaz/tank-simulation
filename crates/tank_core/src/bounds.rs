@@ -242,11 +242,6 @@ pub(crate) fn validate_state_bounds(state: &TankState) -> Result<(), SimError> {
             BIOMASS_G,
         ),
         (
-            "animal.daily_food_consumed_g",
-            animal.daily_food_consumed_g,
-            BIOMASS_G,
-        ),
-        (
             "animal.hourly_nh3_stress_accum",
             animal.hourly_nh3_stress_accum,
             0.0..=1.0e40,
@@ -334,6 +329,9 @@ pub(crate) fn validate_state_bounds(state: &TankState) -> Result<(), SimError> {
         animal.daily_water_mismatch,
         FRACTION,
     )?;
+    for eaten_g in animal.given_by_hour {
+        check_range("animal.given_by_hour", eaten_g, BIOMASS_G)?;
+    }
     let larvae_max = if state.shrimp_params.saltwater_development {
         MAX_SHRIMP
     } else {

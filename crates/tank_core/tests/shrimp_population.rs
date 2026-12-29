@@ -145,7 +145,7 @@ fn females_lay_what_they_have_eaten_for_and_lost_eggs_rot() {
     let mut hungry = state.clone();
     hungry.animal.adult.reserve = OrganicMass::shrimp(20.0 * clutch_g, &state.shrimp_params);
     (hungry.animal.fed.given, hungry.animal.fed.found) = (0.4, 0.0);
-    hungry.animal.daily_food_consumed_g = 1e-6;
+    hungry.animal.given_by_hour[0] = 1e-6;
     hungry.algae.set_periphyton_total(0.0);
     hungry.detritus = Default::default();
     step_daily_shrimp(&mut hungry);

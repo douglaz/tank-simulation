@@ -99,8 +99,8 @@ budget-ledger or stage-trace endpoint.
 
 ## Save compatibility
 
-`GET /save` writes schema 31. The API, browser and TUI migrate schema 19–30 saves
-on load. Older (< 19) and newer (> 31) saves are
+`GET /save` writes schema 32. The API, browser and TUI migrate schema 19–31 saves
+on load. Older (< 19) and newer (> 32) saves are
 refused with an error that names the supported version. A missing or invalid
 version produces an error naming `schema_version`. A terminal that knows
 only an older schema than the API writes cannot back a tank up for that reason, so upgrade the two together. Migrating a schema 19 save
@@ -145,6 +145,8 @@ Schema 30 adds `tissue_mg_per_g` to each of `plant_guilds`, the [nitrogen and ph
 Plants of older saves start with 28 and 4, which is what they had. Other values are refused.
 Schema 31 adds `animal.digesting_given`, what is left of the [food given by hand](REALISM_M36.md), in mg of N, C and P. In older saves it is part of
 `animal.digesting`, where it stays and is digested by midnight.
+Schema 32 puts `animal.given_by_hour` in the place of `daily_food_consumed_g`: the given food that the colony ate in each hour of
+[the last day](REALISM_M37.md), 24 numbers in g from 00:00 on, each from 0 to 1,000,000. What an older save had counted since midnight goes to the first.
 A saved tank keeps its water and goes on in [the air of a room](REALISM_M28.md#saves).
 A save keeps the `instability_ph_swing` it was written with.
 JSON and in-memory save loaders check raw ranges before rebuilding habitats.

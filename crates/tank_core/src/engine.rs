@@ -1453,6 +1453,8 @@ impl Engine {
                 if was_empty && added_count > 0 {
                     self.state.reseed_shrimp_acclimation();
                     self.state.animal.fed = crate::types::Fed::default();
+                    // Nobody is full from what others ate.
+                    self.state.animal.given_by_hour = [0.0; 24];
                 }
                 tracking_budget.then(|| {
                     BudgetDelta::organic_transfer(
