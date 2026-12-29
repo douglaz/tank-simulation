@@ -29,6 +29,8 @@ const HUNGRY = 0.2;
 const SWIMS = { female: 0.06, berried: 0.025, male: 0.1, subAdult: 0.05, juvenile: 0.025 };
 // Body lengths from its place within which a swimmer touches down. Held off for longer, it looks for another place.
 const TOUCH = 0.25;
+// Room around the middle of a body, in lengths, that lets it pass, and that counts as open water.
+const [BODY, OPEN] = [0.14, 0.6];
 // Most body lengths that a leaf sways in one frame. One that is further off has jumped.
 const SWAY = 0.3;
 // Food within so many body lengths draws shrimp on foot, by a way no longer than this. Going aside counts double.
@@ -126,7 +128,7 @@ export class Moves {
     s.pos.copy(spot.p);
     Object.assign(s, { what: spot.what, lift: spot.lift, flex: spot.curl, swim: spot.afloat ? 1 : 0, goal: null, act: null });
     Object.assign(s, { walk: 0, vf: 0, vs: 0, spin: 0, whirl: 0, step: this.r(), stuck: 0, legs: 0, loose: 0, mode: 'graze' });
-    Object.assign(s, { rest: s.ph % 4, afloat: false, poured: false, hope: 0, meal: false, way: null, fed: null, given: false, search: null });
+    Object.assign(s, { rest: s.ph % 4, afloat: false, poured: false, hope: 0, meal: false, way: null, fed: null, given: false, search: null, balks: 0, wet: 0 });
     s.found = spot.afloat ? 0 : this.appeal(s, spot);
     s.eats = Number(s.found > 0);
     s.bare = !s.found;
@@ -527,7 +529,8 @@ export class Moves {
       if (lost || (away && r() < 0.6) || (!way && r() < urge) || penned) {
         const goal = this.haven(s, away || lost ? nearest : null);
         if (goal) return this.launch(s, goal);
-        if (penned) return this.hover(s, { p: s.pos.clone().addScaledVector(s.n, 0.3 * s.size), n: up.clone(), dir: s.dir.clone(), curl: 0 });
+        const out = penned && this.outward(s);
+        if (out) return this.hover(s, { p: out.pop(), n: up.clone(), dir: s.dir.clone(), curl: 0 }, out);
       }
     }
     s.mode = 'walk';
@@ -614,9 +617,56 @@ export class Moves {
     if (fit.length) Object.assign(goal, fit.map((way) => [turn(way), way]).sort((a, b) => b[0] - a[0])[0][1]);
   }
 
-  // Tread water at `spot` until a place is free.
-  hover(s, spot) {
-    Object.assign(s, { mode: 'swim', goal: { ...spot }, what: BED, path: [], cruise: 0.6, idle: 0, age: 0, afloat: true, sinks: false });
+  // The way out of a nook to where the water is more open, for a body that does not turn on it, or null. First where there
+  // is most room.
+  outward(s) {
+    const { ground } = this.herd;
+    const parts = [-0.4, 0, 0.4].map((k) => s.dir.clone().multiplyScalar(k * s.size));
+    const room = (p) => min(...parts.map(({ x, y, z }) => ground.near(p.x + x, p.y + y, p.z + z))) / s.size;
+    const at = s.pos.clone().addScaledVector(s.n, 0.2 * s.size);
+    const [open, seen] = [[{ p: at, i: [0, 0, 0], room: room(at), gone: 0 }], new Set(['0,0,0'])];
+    const enough = max(OPEN, 1.2 * open[0].room);
+    for (let k = 0; k < 80 && open.length; k++) {
+      const next = open.reduce((best, o, j) => (o.room - 0.1 * o.gone > open[best].room - 0.1 * open[best].gone ? j : best), 0);
+      const [from] = open.splice(next, 1);
+      if (from.room > enough) {
+        const points = [];
+        for (let on = from; on.from; on = on.from) points.unshift(on.p);
+        return points;
+      }
+      for (let c = 0; c < 27; c++) {
+        const i = [c % 3, floor(c / 3) % 3, floor(c / 9)].map((x, q) => from.i[q] + x - 1);
+        if (seen.has(i.join())) continue;
+        seen.add(i.join());
+        const p = new V3(...i).multiplyScalar(0.3 * s.size).add(at);
+        const wide = room(p);
+        // Past the others rather than through them.
+        if (wide > min(BODY, from.room)) open.push({ p, i, room: wide, gone: from.gone + (this.herd.free(p, s, 0.4, from.p) ? 1 : 5), from });
+      }
+    }
+    return null;
+  }
+
+  // A hold within reach of a swimmer's legs, on what is beside it. A film without food is none, nor is one that its body
+  // would pass through a stone to.
+  perch(s, gap) {
+    const { r, herd } = this;
+    const fits = (spot) => [0.35, 0.7].every((k) => {
+      const [p, dir, n] = [[s.pos, spot.p], [s.dir, spot.dir], [s.n, spot.n]].map(([a, b]) => a.clone().lerp(b, k));
+      return SPINE.every(([x, y]) => herd.ground.near(...p.clone().addScaledVector(dir, x * s.size).addScaledVector(n, y * s.size)) > 0);
+    });
+    for (let i = 0; i < 16; i++) {
+      const foot = s.pos.clone().add(new V3(r.r(-1, 1), r.r(-1, 1), r.r(-1, 1)).multiplyScalar(0.4 * s.size));
+      const spot = this.stand(foot, s.dir.clone().applyAxisAngle(s.n, r.r(-0.6, 0.6)), s.size);
+      if (!spot || spot.p.distanceTo(s.pos) > 0.7 * s.size || (spot.what === FILM && !this.appeal(s, spot))) continue;
+      if (fits(spot) && herd.free(spot.p, s, gap, s.pos)) return { ...spot, path: [], gap };
+    }
+    return null;
+  }
+
+  // Tread water at `spot`, once it got there by the points of `path`, until a place is free.
+  hover(s, spot, path = []) {
+    Object.assign(s, { mode: 'swim', goal: { ...spot }, what: BED, path, cruise: 0.6, idle: 0, age: 0, afloat: true, sinks: false });
     Object.assign(s, { act: null, penned: 0, vf: 0, vs: 0, spin: 0, left: Infinity, late: 0, touching: 0 });
     s.vel.set(0, 0, 0);
   }
@@ -625,6 +675,7 @@ export class Moves {
     const { herd } = this;
     const { size, goal } = s;
     s.age += dt;
+    s.wet += dt;
     // The leaf that it swims to sways, and close by the same water carries the shrimp along.
     if (goal.leaf) {
       const blade = herd.blades.get(goal.leaf.key, size);
@@ -647,16 +698,15 @@ export class Moves {
     const lost = s.afloat ? floor(s.age) % 3 === 0 : stalled || !herd.free(goal.p, s, (goal.gap ?? GAP) * 0.96);
     if (lost && floor(s.age * 2) !== floor((s.age - dt) * 2)) {
       // In a crowd it settles closer to the others after a while.
-      const other = this.haven(s, null, s.age > 60 ? 0.3 : s.age > 12 ? 0.42 : GAP);
+      s.balks += stalled;
+      const gap = s.wet > 40 ? 0.3 : s.wet > 12 ? 0.42 : GAP;
+      const other = (s.balks > 1 && this.perch(s, gap)) || this.haven(s, null, gap);
       if (other) {
         s.afloat = false;
         this.launch(s, other);
-      } else if (s.afloat) {
-        // Out of a nook, bit by bit, to where the water is open.
-        const { r } = this;
-        const p = s.pos.clone().add(new V3(r.r(-1, 1), r.r(-1, 1), r.r(-1, 1)).multiplyScalar(size));
-        const open = (q) => herd.ground.near(q.x, q.y, q.z);
-        if (open(p) > open(s.pos)) goal.p.copy(p);
+      } else if (s.afloat && !s.path.length) {
+        const out = this.outward(s);
+        if (out) Object.assign(s, { goal: { ...goal, p: out.pop(), leaf: null }, path: out, left: Infinity, late: 0 });
       }
     }
     const last = !s.path.length;
@@ -671,7 +721,9 @@ export class Moves {
     to.addScaledVector(aside, weave * sin(s.age * 1.3 + s.ph)).addScaledVector(up, weave * 0.6 * sin(s.age * 0.9 + s.ph * 2)).normalize();
     const level = along(to, up);
     const ahead = along(s.dir, up) ?? heading(s.ph);
-    const facing = level && !last ? ahead.dot(level) : 1;
+    // Out of a nook it goes as it stands, for there is no room to turn.
+    const nook = s.afloat && !last;
+    const facing = level && !last && !nook ? ahead.dot(level) : 1;
     let speed = min(s.cruise * (1 + 0.15 * sin(s.age * 0.8 + s.ph)), 0.2 + left * 1.5) * mix(0.25, 1, smooth(-0.3, 0.8, facing));
     if (s.idle > 0 && left > 2 && s.age > 1.6) {
       s.idle -= dt;
@@ -685,6 +737,7 @@ export class Moves {
     const dir = nose.clone().multiplyScalar(cos(pitch)).addScaledVector(up, sin(pitch));
     const n = nose.clone().multiplyScalar(-sin(pitch)).addScaledVector(up, cos(pitch));
     attitude(q0, dir, n);
+    if (nook) attitude(q0, s.dir, s.n);
     if (near > 0) q0.slerp(attitude(q1, s.goal.dir, s.goal.n), near);
     // Off the ground first, or the tail would sweep into it.
     const off = this.turn(s, q0, dt, mix(0.4, 2.4, smooth(0.2, 0.9, s.age)));
@@ -698,6 +751,8 @@ export class Moves {
       if (o !== s && gap < reach) push.addScaledVector(s.pos.clone().sub(o.pos), (settling * (1 - gap / reach) * 24 * size) / max(gap, 0.01));
     }
     s.vel.addScaledVector(push.clampLength(0, 5 * size), dt);
+    // What is close by must not squeeze it out of a nook like a dart.
+    s.vel.clampLength(0, (s.afloat ? 1 : 3) * size);
     this.drift(s, dt, max(0.12, 0.015 / size) * min(1, 0.4 + s.age) * settling);
     s.swim = toward(s.swim, last && far < 0.6 && !s.afloat ? 0 : s.sinks ? 0.45 : 1, dt * 2.2);
     s.walk = toward(s.walk, 0, dt * 4);
@@ -739,10 +794,12 @@ export class Moves {
     s.over = goal;
     s.lift = goal.lift;
     s.leaf = goal.leaf ?? null;
-    Object.assign(s, { goal: null, path: null, poured: false, whirl: 0, stuck: 0, loose: 1.5, vf: 0, vs: 0, spin: 0 });
+    Object.assign(s, { goal: null, path: null, poured: false, whirl: 0, stuck: 0, balks: 0, wet: 0, loose: 1.5, vf: 0, vs: 0, spin: 0 });
     // Thrown off its walk to given food, it has come down elsewhere.
     if (s.given) s.fed = null;
     this.graze(s);
+    // Come down askew, where its body does not fit, it soon goes on.
+    if (!s.leaf && !this.stand(s.foot, s.dir, s.size)) s.t = 1;
   }
 
   // A tail flip: the tail folds under and throws the animal backwards, off the ground.

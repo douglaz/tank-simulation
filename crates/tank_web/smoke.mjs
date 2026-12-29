@@ -1023,7 +1023,7 @@ const journeys = {
     await page.until('T.tank.alive', 'the shrimp to start');
     await page.tap('Pause');
     await page.until('!T.tank.alive', 'the pause to reach the shrimp');
-    // In two calls, for on a busy machine one would take longer than an answer may.
+    // In three calls, for on a busy machine one would take longer than an answer may.
     await page.run(`
       const { rng, shared, V3 } = await import('./tank/kit.js'), { FILM, GLASS, WOOD } = await import('./tank/ground.js');
       const { herd, ground, world, swaps } = T.tank, was = new Map();
@@ -1246,6 +1246,28 @@ const journeys = {
         seen.astray += (flips ? s.meal || s.mode !== 'graze' : s.way) ? 100 : 1;
       }
       return seen;`);
+    const stuck = await page.run(`
+      const { rng } = await import('./tank/kit.js'), { STONE } = await import('./tank/ground.js');
+      const { herd } = T.tank, { moves } = herd, { shrimp, food } = window.walked, seen = { wet: 0 };
+      const crowd = { ...T.view.scene, shrimp, lengths: [Array(40).fill(1), Array(5).fill(0.9), Array(15).fill(0.4)], dead: [], food };
+      const start = (scene, seed) => (herd.clear(), (herd.r = rng(seed)), herd.sync(scene, true), herd.all);
+      // One in a nook, whose every way out ends at the stone, takes hold of what is beside it.
+      const one = { ...crowd, shrimp: { adults: 1, females: 1, sub_adults: 0, juveniles: 0, berried: 0 }, lengths: [[1], [], []] };
+      for (let i = 0; i < 6; i++) {
+        const [s] = start(one, i);
+        let spot;
+        while (spot?.what !== STONE) spot = moves.spot(s);
+        moves.place(s, spot);
+        const behind = () => ({ ...spot, p: spot.p.clone().addScaledVector(spot.n, -2 * s.size), path: [] });
+        moves.haven = behind;
+        s.pos.addScaledVector(s.n, 0.3 * s.size);
+        moves.launch(s, behind());
+        let k = 0;
+        while (k < 3600 && s.mode === 'swim') herd.move(1 / 60, []), k++;
+        delete moves.haven;
+        seen.wet = Math.max(seen.wet, k / 60);
+      }
+      return seen;`);
     const said = JSON.stringify(seen);
     assert(seen.clean < 0.001 && seen.green > 0.15 && seen.filmed > 0.06, `not where their food is: ${said}`);
     assert(seen.under.green < 0.001, `they hang where there is no film: ${said}`);
@@ -1261,6 +1283,7 @@ const journeys = {
     assert(seen.bark > 0.8, `wood turned inside out: ${said}`);
     assert(seen.comes >= 0.7 * seen.sets && seen.hop < 0.08, `no way down to food close by: ${said}`);
     assert(seen.onFoot >= 10, `the young do not walk down to food: ${said}`);
+    assert(stuck.wet < 30, `treads water: ${JSON.stringify(stuck)}`);
     assert(seen.astray > 5 && seen.astray <= 40 && seen.flips > 2, `goes on to food that is gone: ${said}`);
   },
 
