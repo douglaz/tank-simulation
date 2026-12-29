@@ -1308,7 +1308,7 @@ const journeys = {
       }
       // One that swims off beside something solid does not turn into it.
       const [s] = start(one, 1), r = herd.r, { w, d } = T.tank.box;
-      const room = () => Math.min(...[-0.45, -0.2, 0, 0.2, 0.46].map((k) => ground.near(...s.pos.clone().addScaledVector(s.dir, k * s.size).addScaledVector(s.n, 0.2 * s.size)))) / s.size;
+      const room = () => Math.min(...[[-0.45, 0.2], [-0.2, 0.2], [0, 0.2], [0.2, 0.2], [0.46, 0.27]].map(([x, y]) => ground.near(...s.pos.clone().addScaledVector(s.dir, x * s.size).addScaledVector(s.n, y * s.size)))) / s.size;
       for (let i = 0; i < 4000; i++) {
         const a = r() * 7, x = r.r(-0.45, 0.45) * w, z = r.r(-0.45, 0.45) * d;
         s.pos.set(x, ground.floor(x, z) + r.r(0.1, 1.5) * s.size, z);

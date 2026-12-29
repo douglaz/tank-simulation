@@ -53,7 +53,7 @@ Bold ones moved by more than the seeds scatter, from fewer clutches in the first
 **Two checks and one rating stay red or worse** (tanksim-ugsn), and no limit was touched:
 
 - `a_mature_colony_is_seen_in_all_sizes` wants 15 to 40% small, 35 to 60% medium and 15 to 40% large shrimp in sixteen seeds, and finds 43, 33 and 24%. Over 128 seeds it is 35, 41 and 25%, and was 38, 39 and 24%. Of eight groups of sixteen three miss a limit, and four did before.
-- `test_neglected_tank_breeding_stalls` compares the nights with new eggs in one tank with care and one without. With one seed it finds 5 and 7. Over sixteen it is 11 and 9.
+- `test_neglected_tank_breeding_stalls` compares the nights with new eggs in one tank with care and one without. With one seed it finds 5 and 7. Over sixteen it is 11 and 9. `nix build` runs it, so the package does not build either.
 - VS05 counts two whole cycles in 60 days where it was ten, which is just the limit, so it is marginal. Its ten shrimp all begin right after a molt.
 
 ## Sources
