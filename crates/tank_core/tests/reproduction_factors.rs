@@ -4,6 +4,16 @@ use tank_core::{
     SimError, SimSeed, SimulationEngine, SourceWaterProfile, TankGeometry, TankState, WaterState,
 };
 
+/// All adults shed at the next midnight.
+fn all_shed(state: &mut TankState) {
+    state.animal.adult.ages = [tank_core::AgeGroup {
+        count: 1,
+        molts: 4.999,
+        ..Default::default()
+    }]
+    .repeat(state.animal.adult.count as usize);
+}
+
 // ── Test fixture ───────────────────────────────────────────────────────────
 
 /// Creates a well-maintained tank at optimal conditions with shrimp ready to breed.
@@ -637,6 +647,7 @@ fn test_high_density_berried_events_report_density_cause() -> Result<(), SimErro
     state.shrimp_params.base_spawn_rate = 0.3;
     state.shrimp_params.density_repro_threshold_per_l = 0.1;
     state.shrimp_params.density_repro_half_suppression_per_l = 0.2;
+    all_shed(&mut state);
 
     let mut engine = Engine::from_parts(state, vec![]);
     engine.apply_action(PlayerAction::Feed { grams: 0.1 })?;
@@ -690,6 +701,8 @@ fn test_density_suppression_applies_immediately_to_spawning() -> Result<(), SimE
     high_density.animal.adult.count = 150;
     high_density.animal.adult.reserve = tank_core::OrganicMass::from_grams(75.0, 0.16)
         .with_shrimp_reserve_phosphorus(&high_density.shrimp_params);
+    all_shed(&mut low_density);
+    all_shed(&mut high_density);
 
     let low_eligible = ((0.5 * f64::from(low_density.animal.adult.count))
         - f64::from(low_density.animal.berried_females_count))
@@ -742,6 +755,8 @@ fn test_mineral_suppression_is_applied_once_in_spawning() {
     let mineral_factor = (state.gh_d() / state.shrimp_params.gh_min_d.max(0.01))
         .clamp(state.shrimp_params.molt_mineral_factor_floor, 1.0);
     state.animal.reproductive_readiness_index = mineral_factor;
+    all_shed(&mut state);
+    state.shrimp_params.failed_molt_mortality_scale = 0.0;
 
     let eligible = ((0.5 * f64::from(state.animal.adult.count))
         - f64::from(state.animal.berried_females_count))
@@ -1471,8 +1486,26 @@ fn test_mature_stable_tank_breeds_well() -> Result<(), SimError> {
 /// Neglected tank: same initial conditions but no water changes, overfeeding.
 /// Chemistry degrades, breeding stalls, population plateaus or declines.
 #[test]
-fn test_neglected_tank_breeding_stalls() -> Result<(), SimError> {
-    let mut baseline_state = breeding_fixture(SimSeed(9002));
+fn test_neglected_tank_breeding_stalls() {
+    let tanks: Vec<_> = std::thread::scope(|scope| {
+        let run = |seed| scope.spawn(move || neglected_and_maintained(SimSeed(seed)).unwrap());
+        let runs: Vec<_> = (1..=16).map(run).collect();
+        runs.into_iter().map(|run| run.join().unwrap()).collect()
+    });
+    let sum = |tank: usize, of: usize| tanks.iter().map(|run| run[tank][of]).sum::<usize>();
+    let [neglected, neglected_berried, stable, stable_berried] =
+        [sum(0, 0), sum(0, 1), sum(1, 0), sum(1, 1)];
+    assert!(
+        neglected + 5 * tanks.len() < stable && neglected_berried < stable_berried,
+        "Neglected tanks should underperform the maintained ones. \
+         neglected total={neglected} stable total={stable}, \
+         neglected berried={neglected_berried} stable berried={stable_berried}"
+    );
+}
+
+/// Shrimp at the end and nights with new eggs, in a tank without care and in one with it.
+fn neglected_and_maintained(seed: SimSeed) -> Result<[[usize; 2]; 2], SimError> {
+    let mut baseline_state = breeding_fixture(seed);
     baseline_state.process_params.shrimp_base_mortality_per_day = 0.002;
     baseline_state.process_params.shrimp_stress_mortality_scale = 0.15;
     baseline_state.animal.adult.count = 15;
@@ -1539,20 +1572,6 @@ fn test_neglected_tank_breeding_stalls() -> Result<(), SimError> {
     }
 
     let neglected_snap = neglected_engine.snapshot();
-    let stable_snap = stable_engine.snapshot();
-    let neglected_berried_events = neglected_engine
-        .full_state()
-        .event_log
-        .iter()
-        .filter(|event| event.kind == EventKind::ShrimpBerried)
-        .count();
-    let stable_berried_events = stable_engine
-        .full_state()
-        .event_log
-        .iter()
-        .filter(|event| event.kind == EventKind::ShrimpBerried)
-        .count();
-
     assert!(
         (neglected_peak_tan > 0.5 || neglected_peak_no2 > 0.2) && neglected_peak_instability > 0.15,
         "Neglected tank should show chemistry and stability degradation. \
@@ -1567,21 +1586,16 @@ fn test_neglected_tank_breeding_stalls() -> Result<(), SimError> {
         neglected_snap.total_shrimp_count,
     );
     assert!(
-        neglected_snap.total_shrimp_count + 5 < stable_snap.total_shrimp_count
-            && neglected_berried_events < stable_berried_events,
-        "Neglected tank should underperform the maintained control. \
-         neglected total={} stable total={}, neglected berried={} stable berried={}",
-        neglected_snap.total_shrimp_count,
-        stable_snap.total_shrimp_count,
-        neglected_berried_events,
-        stable_berried_events,
-    );
-    assert!(
         neglected_snap.repro_dominant_suppression != "none",
         "Neglected tank should report a dominant suppression factor"
     );
 
-    Ok(())
+    Ok([&neglected_engine, &stable_engine].map(|engine| {
+        let state = engine.full_state();
+        let kinds = state.event_log.iter().map(|event| &event.kind);
+        let nights = kinds.filter(|&kind| *kind == EventKind::ShrimpBerried);
+        [state.animal.total_count() as usize, nights.count()]
+    }))
 }
 
 /// Verify snapshot reports the dominant suppression factor.

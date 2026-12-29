@@ -222,9 +222,6 @@ fn controlled_ideal_reproduction_path_still_hatches() -> Result<(), Box<dyn std:
     state
         .shrimp_params
         .apply_legacy_total_maturation_days(120.0);
-    state.shrimp_params.juvenile_molt_interval_days = 200.0;
-    state.shrimp_params.sub_adult_molt_interval_days = 300.0;
-    state.shrimp_params.base_molt_interval_days = 365.0;
 
     let mut run = HarnessRun::from_state(SimSeed(42), "medium_planted", state)
         .with_artifact_label("medium_planted_controlled_reproduction_ideal");

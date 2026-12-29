@@ -574,6 +574,8 @@ fn w0_nondefault_shrimp_composition_conserves_n_and_c() -> Result<(), SimError> 
 
     let mut next = born.clone();
     next.environment.hour_of_day = 23;
+    // Nobody sheds a shell on this day.
+    next.animal.adult.ages[0].molts = 0.0;
     next.process_params.shrimp_base_mortality_per_day = 1.0;
     let mut deaths = Engine::from_parts(next, vec![]);
     deaths.enable_budget_tracking();

@@ -341,6 +341,7 @@ fn daily_shrimp(
     state.animal.shed_last_night = [0; 3];
     state.detritus.fine_detritus += state.animal.shells_fall_apart();
     if state.animal.total_count() == 0 && state.animal.berried_females_count == 0 {
+        state.animal.spawn_progress_accum = 0.0;
         reset_hourly_accumulators(state);
         return DailyShrimpOutput::default();
     }
@@ -806,9 +807,7 @@ fn molt_cycle(state: &mut TankState) {
     let gh_d = chemistry.gh_d();
     let ca_mg_per_l = chemistry.calcium_mg_per_l();
     let mg_mg_per_l = chemistry.magnesium_mg_per_l();
-    // A floor of zero stops all molts in water that is far too cold or too warm.
-    let pace = temp_condition_factor(state.water.temperature_c, &params)
-        .max(params.temp_condition_min_factor);
+    let pace = molt_pace(state.water.temperature_c, &params);
     let molting = state.animal.molt(&params, pace);
 
     let mineral_factor = molt_mineral_modifier(gh_d, ca_mg_per_l, mg_mg_per_l, &params);
@@ -926,7 +925,9 @@ fn molt_cycle(state: &mut TankState) {
             sub_adult: 0.0,
             juvenile: 0.0,
         };
-        (dead, _) = apply_mortality(state, everyone, injured);
+        // Those that carry eggs do not shed.
+        let free = state.animal.adult.count - state.animal.berried_females_count;
+        (dead, _) = apply_mortality(state, everyone, injured, free);
     }
     let shells = molting.map(|(_, shells)| shells);
     state.animal.shed_last_night = std::array::from_fn(|i| shells[i].count - dead[i]);
@@ -980,6 +981,9 @@ fn spawning(state: &mut TankState, eaten_g: f64) {
         return;
     }
 
+    // A female mates and lays within hours of shedding her shell. One that got out of it badly and lived does too: what
+    // made it go badly has held up her readiness already.
+    let shed = state.animal.shed_last_night[0];
     let params = &state.shrimp_params;
     let volume_l = state.water_volume_l();
     let density_per_l = if volume_l > f64::EPSILON {
@@ -1014,10 +1018,16 @@ fn spawning(state: &mut TankState, eaten_g: f64) {
         .saturating_sub(carried)
         .checked_div(eggs)
         .unwrap_or(eligible);
-    let progress = &mut state.animal.spawn_progress_accum;
-    let ready = deterministic_transfer_count(eligible, spawn_rate, progress);
-    let new_berried = ready.min(paid);
-    *progress = (*progress + f64::from(ready - new_berried)).min(DETERMINISTIC_CARRY_LIMIT);
+    // Those who are ready wait for their molt, and none is ready twice.
+    let waiting = &mut state.animal.spawn_progress_accum;
+    *waiting = (*waiting + f64::from(eligible) * spawn_rate).min(f64::from(eligible));
+    let due = (waiting.round() as u32).min(paid);
+    // Those that carry do not shed, so all females among those that did are free to lay while there are such. Half are
+    // females, and of an odd one nobody knows.
+    let sure = shed / 2;
+    let odd = due > sure && shed % 2 == 1 && state.rng.next_f64() < FEMALES;
+    let new_berried = due.min(sure + u32::from(odd));
+    *waiting -= f64::from(new_berried);
 
     if new_berried > 0 {
         state.animal.berried_females_count += new_berried;
@@ -1052,7 +1062,7 @@ fn spawning(state: &mut TankState, eaten_g: f64) {
             EventSeverity::Info,
             EventKind::ShrimpBerried,
             causes,
-            format!("{new_berried} female(s) became berried ({readiness_detail})"),
+            format!("{new_berried} female(s) became berried after a molt ({readiness_detail})"),
         );
     }
 }
@@ -1281,6 +1291,10 @@ fn egg_development(state: &mut TankState) -> Option<HatchOutput> {
                 OrganicMass::default(),
                 state.animal.adult.condition_index,
             );
+            state.animal.juvenile.ages.push(AgeGroup {
+                count: hatched,
+                ..AgeGroup::default()
+            });
         }
 
         let stage = if params.saltwater_development {
@@ -1502,7 +1516,7 @@ fn mortality(state: &mut TankState) {
     let base = state.process_params.shrimp_base_mortality_per_day * params.mortality_factor();
     let frailty = state.animal.frailty(params, base);
     let probabilities = compute_mortality_probabilities(state);
-    let ([adult, sub_adult, juvenile], starved) = apply_mortality(state, probabilities, frailty);
+    let ([adult, sub_adult, juvenile], starved) = apply_mortality(state, probabilities, frailty, 0);
     if adult + sub_adult + juvenile > 0 {
         let mut causes = vec![EventCause::RoutineMortality];
         if starved > 0 {
@@ -1518,11 +1532,12 @@ fn mortality(state: &mut TankState) {
     }
 }
 
-/// Return the dead of each stage, and how many of them only hunger took.
+/// Return the dead of each stage, and how many of them only hunger took. The first `free` adults to die carry no eggs.
 fn apply_mortality(
     state: &mut TankState,
     probabilities: MortalityProbabilities,
     [of_adults, of_sub_adults, of_juveniles]: [Vec<Frailty>; 3],
+    free: u32,
 ) -> ([u32; 3], u32) {
     plan_diet(state);
     let mut starved = 0;
@@ -1551,8 +1566,8 @@ fn apply_mortality(
     let (juvenile, of_store) = deaths(&mut animal.juvenile, of_juveniles, probabilities.juvenile);
     store += animal.juvenile.reserve.take_fraction(of_store);
     if adult > 0 {
-        // Any of the adults may be those that carry eggs.
-        let [mut left, mut gone] = [adults, adult].map(f64::from);
+        // Any of the others may be those that carry eggs.
+        let [mut left, mut gone] = [adults, adult].map(|all| f64::from(all.saturating_sub(free)));
         let eggs = animal.take_carriers(|clutches| {
             let dead = (0..clutches).filter(|_| {
                 let dies = state.rng.next_f64() * left < gone;
@@ -2018,6 +2033,20 @@ fn temp_condition_factor(temp: f64, params: &ShrimpRuntimeParams) -> f64 {
     }
 }
 
+/// Way to the next molt that a day brings, as a share of that at the best temperature.
+///
+/// Warm water does not hold molts back up to the temperature at which the profile leaves hardly any breeding, near the
+/// limit of life. The freshwater shrimp *Palaemon paucidens* shed the more often the warmer it was from 16 to 28 °C
+/// (Kamiguchi, J. Fac. Sci. Hokkaido Univ. 18, 15, read in an excerpt). No figure was read in full, so the pace does not
+/// rise above one.
+fn molt_pace(temp: f64, params: &ShrimpRuntimeParams) -> f64 {
+    if (params.optimal_temp_max_c..=params.high_temp_repro_penalty_full_c).contains(&temp) {
+        return 1.0;
+    }
+    // A floor of zero stops all molts in water that is far too cold or too warm.
+    temp_condition_factor(temp, params).max(params.temp_condition_min_factor)
+}
+
 /// Density-dependent per-capita reproduction suppression.
 /// Returns 1.0 below the threshold, then declines hyperbolically toward the
 /// half-suppression point.
@@ -2442,6 +2471,10 @@ mod tests {
             ..super::AgeGroup::default()
         };
         state.animal.adult.ages = vec![due; state.animal.adult.count as usize];
+        state.animal.juvenile.ages = vec![super::AgeGroup {
+            count: 100,
+            ..super::AgeGroup::default()
+        }];
         state.animal.adult.reserve = crate::types::OrganicMass::shrimp(1.0, &state.shrimp_params);
         state.animal.set_population_condition_index(1.0);
         state.process_params.shrimp_base_mortality_per_day = 0.0;
@@ -3124,6 +3157,23 @@ mod tests {
             (temp_condition_factor(severe_cold, &lowered_floor) - 0.05).abs() < 1e-9,
             "lowering the named temperature-condition floor should allow deeper thermal suppression"
         );
+    }
+
+    #[test]
+    fn warm_water_holds_no_molt_back_where_the_species_lives() {
+        let params = crate::types::ShrimpRuntimeParams::default();
+        let [best, last] = [
+            params.optimal_temp_max_c,
+            params.high_temp_repro_penalty_full_c,
+        ];
+        for temp in [best, 0.5 * (best + last), last] {
+            assert_eq!(super::molt_pace(temp, &params), 1.0, "{temp} °C");
+        }
+        for temp in [params.optimal_temp_min_c - 2.0, last + 0.1] {
+            let factor = temp_condition_factor(temp, &params);
+            assert!(factor < 1.0);
+            assert_eq!(super::molt_pace(temp, &params), factor, "{temp} °C");
+        }
     }
 
     #[test]

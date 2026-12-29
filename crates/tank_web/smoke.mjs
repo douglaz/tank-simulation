@@ -729,24 +729,33 @@ const journeys = {
     await page.until('T.tank.now.day > 0.5', 'the lamp to follow the bar', 30000);
     const [clock, [from]] = await page.get('[T.bridge.clock(0) % 86400, T.view.lit]');
     assert(clock >= from * 3600 && clock < 10 * 3600, `lit at ${clock} s, light from ${from} h`);
-    // Two feeds in one hour, as by two rules, come in one picture and are two portions.
-    assert.equal(await page.run(`const { tank } = T, { key, state } = tank;
+    // Two feeds in one hour, as by two rules, come in one picture and are two portions. One that is taken back is gone.
+    assert.deepEqual(await page.run(`const { tank } = T, { key, state } = tank;
       tank.water.pellets = [];
-      tank.show({ ...state, fed: 1, given: [[state.given[0][0] + 1, 2], ...state.given.slice(1)] }, { key, alive: false });
-      return tank.water.pellets.length;`), 24);
+      return [2, 1].map((n) => {
+        tank.show({ ...state, fed: 1, given: [[state.given[0][0] + 1, n], ...state.given.slice(1)] }, { key, alive: false });
+        return tank.water.pellets.length;
+      });`), [24, 12]);
   },
 
   // In the close-up, leaves and twigs give way, and the view goes round what stays in front.
   async close(open) {
     const page = await open({ size: '900x600' });
     await page.drawn();
+    // The same tank in every round, and the same shrimp in the same place: against one in the shade a trace of wood
+    // would count for much.
+    await page.run(`T.act({ do: 'seed', text: '42' });`);
     await page.tap('Start');
     await page.tap('Pause');
     const [wood, leaf, stayed, mirrored] = await page.run(`
-      const THREE = await import('three'), { shared } = await import('./tank/kit.js'), { Swap } = await import('./tank/swap.js');
-      const { tank } = T, { renderer, camera, ground, eye, world } = tank, frame = tank.frame.bind(tank);
-      const [s] = tank.herd.all.filter(({ stage }) => stage === 'female').sort((a, b) => a.pos.y - b.pos.y);
+      const THREE = await import('three'), { rng, shared } = await import('./tank/kit.js'), { Swap } = await import('./tank/swap.js');
+      const { tank } = T, { herd, renderer, camera, ground, eye, world } = tank, frame = tank.frame.bind(tank);
       tank.frame = () => false;
+      shared.uTime.value = 0;
+      herd.clear();
+      herd.r = rng(5);
+      herd.sync(T.view.scene, true);
+      const [s] = herd.all.filter(({ stage }) => stage === 'female').sort((a, b) => a.pos.y - b.pos.y);
       // Move on, and draw only the last frames: each takes long without a graphics card.
       const draw = tank.draw.bind(tank);
       const run = (frames, drawn = 0) => {
@@ -942,19 +951,36 @@ const journeys = {
           if (above(p.y) < -0.15) buried++;
         }
       }
+      // The one that sheds is the one that lays, and nobody loses or gets eggs while as many carry them, nor by a look at
+      // the other side of a comparison where more do, or none.
+      const carry = (berried, name, count, side = '') => {
+        from.length = 0;
+        clock(Array.from({ length: count }, (_, k) => shell(name + k)), { ...paused, key: key + side }, { shrimp: { ...scene.shrimp, berried } });
+        return [herd.all.filter((s) => s.berried), [...from]];
+      };
+      carry(0, '', 0);
+      const [first, shedders] = carry(2, 'A', 3), [same, others] = carry(2, 'B', 4);
+      carry(4, '', 0, '1');
+      const [again] = carry(2, 'B', 4);
+      carry(0, '', 0, '1');
+      const [anew] = carry(2, 'B', 4), [more, last] = carry(3, 'C', 2);
+      const third = more.find((s) => !first.includes(s)), [left] = carry(1, '', 0);
+      const stay = (list) => list.length === 2 && first.every((s) => list.includes(s));
+      const eggs = [stay(same), stay(again), stay(anew), first.every((s) => shedders.includes(s)), !others.some((s) => first.includes(s)), last.includes(third), left[0] === third];
       // In running water one fades away once its stock is gone.
       draw({ shells: [shell('z')] }, { alive: true });
       draw({}, { alive: true });
       for (let n = 0; n < 100; n++) herd.move(0.05, [], null);
       herd.pose();
       const late = drawn();
-      return { dead, one, near, fades, gone, quick, act, stuck, late, pause, leap, rests, rested, aside, back, sunk, reduced, hover, buried };`);
+      return { dead, one, near, fades, gone, quick, act, stuck, late, pause, leap, rests, rested, aside, back, sunk, reduced, hover, buried, eggs };`);
     assert.equal(seen.stuck, false, 'nobody stays in a shell that is gone');
     assert.deepEqual([seen.pause, seen.leap], [['molt', true], ['graze', true, 1]], 'a pause holds the act, a leap ends it');
     assert.deepEqual([seen.rests, seen.rested], [true, true], 'nobody keeps still for longer than the clock says');
     assert.deepEqual(seen.aside, [[[true, 0, 0.7], [true, 0, 0.95], [true, 0, 0.95]], false], 'those of another tank lie there');
     assert.deepEqual(seen.back, [true, true], 'the shells of the other side are where they were');
     assert.deepEqual([seen.sunk, seen.reduced], [0, 1], 'in place at once');
+    assert.deepEqual(seen.eggs, Array(7).fill(true), 'eggs that jump, or are not where a shell was shed');
     assert.deepEqual([seen.hover, seen.buried], [0, 0], 'shells that hang above the ground, and in it');
     assert.deepEqual([seen.dead, seen.one, seen.gone, seen.late], [[1, 0], [0, 1], [0, 0], [0, 0]], 'a shell is no dead shrimp');
     assert(seen.near < 3, `the shell lies ${seen.near} lengths from its shrimp`);
@@ -1256,7 +1282,7 @@ const journeys = {
       return seen;`);
     const stuck = await page.run(`
       const { rng, V3 } = await import('./tank/kit.js'), { FILM, STONE } = await import('./tank/ground.js');
-      const { herd, ground } = T.tank, { moves } = herd, { shrimp, food } = window.walked, seen = { wet: 0, wait: 0, stood: 0, leaps: 0 };
+      const { herd, ground } = T.tank, { moves } = herd, { shrimp, food } = window.walked, seen = { wet: 0, wait: 0, stood: 0, leaps: 0, turned: 0, swum: 0, nearer: 0, grazes: 0, tight: 0, swept: 0 };
       const crowd = { ...T.view.scene, shrimp, lengths: [Array(40).fill(1), Array(5).fill(0.9), Array(15).fill(0.4)], dead: [], food };
       const start = (scene, seed) => (herd.clear(), (herd.r = rng(seed)), herd.sync(scene, true), herd.all);
       // All look for a way to food at once: nobody stands and waits for long.
@@ -1284,6 +1310,47 @@ const journeys = {
         while (k < 3600 && s.mode === 'swim') herd.move(1 / 60, []), k++;
         delete moves.haven;
         seen.wet = Math.max(seen.wet, k / 60);
+      }
+      // Whoever takes hold of what is beside it does so the way it has room for.
+      for (let i = 0; i < 40; i++) {
+        const [s] = start(one, i), goal = { ...moves.spot(s), path: [] }, dir = goal.dir?.clone();
+        if (!dir || goal.leaf) continue;
+        moves.launch(s, goal);
+        seen.turned = Math.max(seen.turned, dir.angleTo(goal.dir));
+      }
+      // One that swims off beside something solid does not turn into it.
+      const [s] = start(one, 1), r = herd.r, { w, d } = T.tank.box;
+      const room = () => Math.min(...[[-0.45, 0.2], [-0.2, 0.2], [0, 0.2], [0.2, 0.2], [0.46, 0.27]].map(([x, y]) => ground.near(...s.pos.clone().addScaledVector(s.dir, x * s.size).addScaledVector(s.n, y * s.size)))) / s.size;
+      for (let i = 0; i < 4000; i++) {
+        const a = r() * 7, x = r.r(-0.45, 0.45) * w, z = r.r(-0.45, 0.45) * d;
+        s.pos.set(x, ground.floor(x, z) + r.r(0.1, 1.5) * s.size, z);
+        [s.dir, s.n].forEach((v, k) => v.set(...[[Math.cos(a), 0, Math.sin(a)], [0, 1, 0]][k]));
+        const was = room();
+        if (was < 0.01 || was > 0.05) continue;
+        const p = s.pos.clone().addScaledVector(new V3(-s.dir.z, 0, s.dir.x), (i % 2 ? 4 : -4) * s.size);
+        moves.hover(s, { p, n: s.n.clone(), dir: s.dir.clone(), curl: 0 }, [p.clone()]);
+        Object.assign(s, { afloat: false, age: 1, whirl: 2.4 });
+        moves.swim(s, 1 / 60);
+        seen.tight++;
+        seen.swept = Math.max(seen.swept, was - room());
+      }
+      // A hatchling goes to food at the other end of the tank in stages, each within half a minute. So it does to the
+      // wood when nothing else has anything to graze.
+      const small = { ...one, shrimp: { ...one.shrimp, adults: 0, females: 0, juveniles: 1 }, lengths: [[], [], [0.12]] };
+      const bare = { ...small, food: { ...food, hard: [0, 0, 0, 0, 0.3], bed: 0, film: 0, leaves: 0 } };
+      for (let i = 0; i < 12; i++) {
+        const given = i < 6, [s] = start(given ? small : bare, i % 6), { box } = T.tank;
+        moves.place(s, moves.spot(s, { near: new V3(-0.4 * box.w, 0, 0.3 * box.d), on: 'floor' }) ?? s.over);
+        const at = new V3(0.2 * box.w, 0, 0.3 * box.d);
+        at.y = ground.floor(at.x, at.z) + 0.018;
+        const far = at.distanceTo(s.foot);
+        const there = () => (given ? at.distanceTo(s.foot) < 0.1 * far : s.mode === 'graze' && s.eats > 0);
+        for (let k = 0, wet = 0; k < 7200 && !there(); k++) {
+          herd.move(1 / 20, given ? [at] : []);
+          wet = s.mode === 'swim' ? wet + 1 / 20 : 0;
+          seen.swum = Math.max(seen.swum, wet);
+        }
+        seen[given ? 'nearer' : 'grazes'] += given ? at.distanceTo(s.foot) < 0.5 * far : there();
       }
       // The film that one swims to is gone after a leap of time: it goes elsewhere.
       const filmed = { ...one, food: { ...food, film: 0.6 } };
@@ -1316,6 +1383,8 @@ const journeys = {
     assert(seen.comes >= 0.7 * seen.sets && seen.hop < 0.08, `no way down to food close by: ${said}`);
     assert(seen.onFoot >= 10 && seen.behind < 0.5, `the young do not walk down to food: ${said}`);
     assert(stuck.wait < 2 && stuck.wet < 30 && stuck.leaps > 10 && !stuck.stood, `waits, treads water or goes where nothing is left: ${JSON.stringify(stuck)}`);
+    assert(stuck.turned < 1e-6 && stuck.tight > 9 && stuck.swept < 0.005, `turns into what is beside it: ${JSON.stringify(stuck)}`);
+    assert(stuck.swum > 1 && stuck.swum < 30 && stuck.nearer > 3 && stuck.grazes > 3, `a hatchling swims far, or not to its food: ${JSON.stringify(stuck)}`);
     assert(seen.astray > 5 && seen.astray <= 40 && seen.flips > 2, `goes on to food that is gone: ${said}`);
   },
 

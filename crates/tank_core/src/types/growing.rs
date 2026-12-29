@@ -72,6 +72,8 @@ const MOLT_SPREAD: f64 = 0.15;
 /// Molts behind a brood that is spread over the whole interval. Only the part beyond whole ones tells from then on, so
 /// the count goes back by one at five.
 pub(crate) const MANY_MOLTS: f64 = 4.0;
+/// Molts of a brood of whom some are at each day between two of them.
+const SPREAD_MOLTS: f64 = MANY_MOLTS + 0.5;
 
 /// Share of its body that a shrimp sheds with its shell, as the body that its store can build. What the store holds
 /// beyond that of an element goes along in the same share. The minerals of the shell are not modeled.
@@ -433,7 +435,7 @@ impl ShrimpRuntimeParams {
 
 impl StageCohort {
     /// Hold the groups to the count of the stage, the oldest first, and give those in none a group of
-    /// their own.
+    /// their own. Nobody knows when each of them shed last, so they stand anywhere between two molts.
     pub(crate) fn fit_ages(&mut self) {
         let (held, none_empty) = self.ages.iter().fold((0, true), |(held, all), group| {
             (held + u64::from(group.count), all & (group.count > 0))
@@ -450,6 +452,7 @@ impl StageCohort {
         if left > 0 {
             self.ages.push(AgeGroup {
                 count: left,
+                molts: SPREAD_MOLTS,
                 ..AgeGroup::default()
             });
         }
@@ -847,8 +850,7 @@ impl AnimalState {
             count,
             days: BOUGHT_DAYS,
             stored_g,
-            // Of all days between two molts.
-            molts: MANY_MOLTS + 0.5,
+            molts: SPREAD_MOLTS,
         };
         // Those that came on the same day are one brood, or each lot of them would shed on the same nights.
         let alike = |group: &&mut AgeGroup| AgeGroup { count, ..**group } == bought;

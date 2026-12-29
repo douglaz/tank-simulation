@@ -68,8 +68,9 @@ export class Shells {
   // Draw the shells of the scene. One that is new appears where a shrimp of its size stands. `still` puts it in place at
   // once, and one that lies there already as it is now; `landed` those too that a shrimp is getting out of. At a `speed`
   // above zero the first new ones are seen to be shed, but not those that lay there before anything was drawn. `hours`
-  // is the tank's age: when it leaps nobody goes on with what they did.
-  sync(wanted, still, landed, speed, hours) {
+  // is the tank's age: when it leaps nobody goes on with what they did. The first `laying` new ones are of females without
+  // eggs, who are returned.
+  sync(wanted, still, landed, speed, hours, laying = 0) {
     const passed = landed ? Infinity : speed ? 0 : max(0, hours - this.hours);
     if (passed) for (const s of this.herd.all) if (s.spent > 0) s.spent -= passed * 3600;
     [this.speed, this.hours] = [speed, hours];
@@ -80,10 +81,13 @@ export class Shells {
     const act = speed > 0 && !still && this.laid;
     this.laid = true;
     let acts = 0;
+    const laid = [];
     const before = this.all;
     this.all = wanted.map(({ key, stage, length, left }) => {
       const old = known.get(name(key, length));
-      const shell = old ?? this.shed(key, stage, length, used, act);
+      const lays = !old && stage === 'adult' && laid.length < laying;
+      const shell = old ?? this.shed(key, stage, length, used, act, lays);
+      if (lays && shell.by?.stage === 'female' && !shell.by.berried) laid.push(shell.by);
       known.delete(name(key, length));
       shell.left = left;
       if (old ? passed || (still && shell.t === Infinity) || !before.includes(old) : !act) this.finish(shell);
@@ -99,15 +103,18 @@ export class Shells {
       this.away = this.away.filter((shell) => left.includes(shell));
     }
     for (const shell of [...this.gone, ...this.away]) Object.assign(shell, { by: null, left: 0, t: Infinity });
+    return laid;
   }
 
-  // A new shell, of the living shrimp that fits it best.
-  shed(key, stage, length, used, act) {
+  // A new shell, of the living shrimp that fits it best: of a female with a saddle if she `lays`, and of none with eggs.
+  shed(key, stage, length, used, act, lays) {
     const { herd } = this;
     const adult = (s) => s.stage === 'female' || s.stage === 'male';
     const fits = herd.all.filter((s) => (stage === 'adult' ? adult(s) : s.stage === stage) && !used.has(s) && !s.fresh);
+    const waits = (s) => s.stage === 'female' && s.ripe;
+    const unfit = (s) => (s.berried ? 9 : lays ? (s.stage !== 'female' ? 2 : waits(s) ? 0 : 1) : waits(s) ? 0.1 : 0);
     // Of those as long as each other, one that has room to be seen getting out.
-    const off = (s) => abs(s.share - length) + (act && !herd.moves.calmly(s) ? 0.05 : 0);
+    const off = (s) => abs(s.share - length) + (act && !herd.moves.calmly(s) ? 0.05 : 0) + unfit(s);
     const by = fits.reduce((best, s) => (!best || off(s) < off(best) ? s : best), null);
     used.add(by);
     if (by) by.fresh = true;

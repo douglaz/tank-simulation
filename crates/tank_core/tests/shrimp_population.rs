@@ -70,6 +70,16 @@ fn shrimp_test_state(seed: SimSeed) -> TankState {
     state
 }
 
+/// The first `due` adults shed at the next midnight, and the others weeks later.
+fn shed_next(state: &mut TankState, due: u32) {
+    let one = |i| AgeGroup {
+        count: 1,
+        molts: if i < due { 4.999 } else { 4.2 },
+        ..AgeGroup::default()
+    };
+    state.animal.adult.ages = (0..state.animal.adult.count).map(one).collect();
+}
+
 fn assert_close(actual: f64, expected: f64, tolerance: f64) {
     assert!(
         (actual - expected).abs() <= tolerance,
@@ -131,9 +141,12 @@ fn females_lay_what_they_have_eaten_for_and_lost_eggs_rot() {
     let clutch_g = 25.0 * state.shrimp_params.juvenile_mass_g;
     let laid = |clutches: f64| {
         let mut state = state.clone();
-        // Nothing of the meal is kept, so the store is all that there is.
+        // Nothing of the meal is kept, so the store is all that there is once ten shells of 3% are paid.
         state.process_params.shrimp_growth_fraction_of_assimilated = 0.0;
-        state.animal.adult.reserve = OrganicMass::shrimp(clutches * clutch_g, &state.shrimp_params);
+        let shells_g = 0.3 * state.shrimp_params.adult_mass_g;
+        state.animal.adult.reserve =
+            OrganicMass::shrimp(clutches * clutch_g + shells_g, &state.shrimp_params);
+        shed_next(&mut state, 10);
         step_daily_shrimp(&mut state);
         step_daily_shrimp(&mut state);
         state
@@ -148,7 +161,10 @@ fn females_lay_what_they_have_eaten_for_and_lost_eggs_rot() {
     hungry.animal.given_by_hour[0] = 1e-6;
     hungry.algae.set_periphyton_total(0.0);
     hungry.detritus = Default::default();
+    // All shed every night, as one brood, or the first ones would eat for all.
+    hungry.shrimp_params.base_molt_interval_days = 1.0;
     step_daily_shrimp(&mut hungry);
+    assert!(hungry.animal.shed_last_night[0] >= 2);
     assert_eq!(hungry.animal.berried_females_count, 0);
 
     // None hatches on the last day, or all are dropped on the next.
@@ -212,7 +228,9 @@ fn a_clutch_keeps_its_eggs_when_others_are_bought() {
     state.animal.adult.count = 2;
     state.animal.set_population_condition_index(1.0);
     state.animal.reproductive_readiness_index = 1.0;
-    state.animal.adult.reserve = OrganicMass::shrimp(0.03, &state.shrimp_params);
+    // Two shells of it are shed before the eggs are laid.
+    state.animal.adult.reserve = OrganicMass::shrimp(0.034, &state.shrimp_params);
+    shed_next(&mut state, 2);
     step_daily_shrimp(&mut state);
     step_daily_shrimp(&mut state);
     let eggs = state.animal.egg_cohorts[0].eggs;
@@ -228,6 +246,7 @@ fn a_clutch_keeps_its_eggs_when_others_are_bought() {
     state.shrimp_params.base_spawn_rate = 0.0;
     // They find nothing to eat, so only the eggs move the store.
     state.animal.digesting = Default::default();
+    state.animal.adult.shells.clear();
     state.algae.set_periphyton_total(0.0);
     state.microbe.surface_film_biomass_g = 0.0;
     state.detritus = Default::default();
@@ -357,8 +376,9 @@ fn those_that_grow_up_keep_their_surplus() {
     }
 }
 
+/// How many are ready adds up by food and condition from night to night, and only those who shed lay.
 #[test]
-fn spawning_uses_deterministic_fractional_progress() {
+fn females_that_are_ready_lay_on_the_night_of_their_molt() {
     let mut state = shrimp_test_state(SimSeed(7_005));
     state.algae.set_periphyton_total(5.0);
     // They have had their fill for days.
@@ -367,33 +387,92 @@ fn spawning_uses_deterministic_fractional_progress() {
     state.process_params.shrimp_stress_mortality_scale = 0.0;
     state.shrimp_params.base_spawn_rate = 0.24;
     state.shrimp_params.egg_duration_days = 99;
-    state.animal.adult.count = 10;
     state.animal.set_population_condition_index(1.0);
     state.animal.molt_stress_index = 0.0;
     state.animal.reproductive_readiness_index = 1.0;
     state.stability_tracker.instability_index = 0.0;
     state.animal.adult.reserve = OrganicMass::shrimp(0.1, &state.shrimp_params);
+    shed_next(&mut state, 0);
 
     let mut unfed = state.clone();
     unfed.algae.set_periphyton_total(0.0);
     unfed.detritus.fine_detritus = Default::default();
     step_daily_shrimp(&mut unfed);
-    assert_eq!(unfed.animal.berried_females_count, 0);
+    assert_eq!(unfed.animal.spawn_progress_accum, 0.0);
+    // Shrimp bought for an empty tank are no readier for those that lived there.
+    unfed.animal = tank_core::AnimalState::default();
+    unfed.animal.spawn_progress_accum = 1.0;
+    step_daily_shrimp(&mut unfed);
     assert_eq!(unfed.animal.spawn_progress_accum, 0.0);
 
-    step_daily_shrimp(&mut state);
+    for ready in [1.2, 2.4] {
+        step_daily_shrimp(&mut state);
+        assert_eq!(state.animal.berried_females_count, 0);
+        assert_close(state.animal.spawn_progress_accum, ready, 1e-9);
+    }
+    // Of two that shed one is a female. Of one nobody knows.
+    let laid = |due, seed| {
+        let mut state = state.clone();
+        state.rng = tank_core::SimRng::new(SimSeed(seed));
+        shed_next(&mut state, due);
+        step_daily_shrimp(&mut state);
+        assert_close(
+            state.animal.spawn_progress_accum,
+            3.6 - f64::from(state.animal.berried_females_count),
+            1e-9,
+        );
+        state.animal.berried_females_count
+    };
+    assert_eq!(laid(2, 1), 1);
+    let odd: u32 = (0..40).map(|seed| laid(1, seed)).sum();
+    assert!((12..=28).contains(&odd), "{odd}");
+    // All shed, and only those lay that are ready.
+    assert_eq!(laid(10, 1), 4);
 
-    assert_eq!(state.animal.berried_females_count, 1);
-    assert_eq!(state.animal.egg_cohorts.len(), 1);
-    assert_eq!(state.animal.egg_cohorts[0].count, 1);
-    assert_close(state.animal.spawn_progress_accum, 0.2, 1e-9);
+    // A save on the night before the molt goes on the same.
+    shed_next(&mut state, 3);
+    state.environment.hour_of_day = 23;
+    let mut engine = Engine::from_parts(state, vec![]);
+    let saved = tank_core::SaveFile::from_engine(&engine).unwrap();
+    let mut loaded = tank_core::SaveFile::load_engine_json(&saved.to_json().unwrap()).unwrap();
+    for engine in [&mut engine, &mut loaded] {
+        engine.step_hours(1).unwrap();
+        assert!(engine.full_state().animal.berried_females_count > 0);
+    }
+    assert_eq!(engine.full_state(), loaded.full_state());
+}
 
-    step_daily_shrimp(&mut state);
-
-    assert_eq!(state.animal.berried_females_count, 2);
-    assert_eq!(state.animal.egg_cohorts.len(), 2);
-    assert_eq!(state.animal.egg_cohorts[1].count, 1);
-    assert_close(state.animal.spawn_progress_accum, 0.16, 1e-9);
+/// Of ten, three carry eggs and do not shed. Two others do, in water without minerals, and each lives or dies.
+#[test]
+fn who_dies_of_her_molt_lays_nothing_and_carried_none() {
+    let mut state = shrimp_test_state(SimSeed(7_010));
+    state.process_params.shrimp_base_mortality_per_day = 0.0;
+    state.process_params.shrimp_stress_mortality_scale = 0.0;
+    state.shrimp_params.failed_molt_mortality_scale = 9.0;
+    (state.water.calcium_mg_total, state.water.magnesium_mg_total) = (0.0, 0.0);
+    state.animal.fed.given = 1.0;
+    state.animal.adult.reserve = OrganicMass::shrimp(0.2, &state.shrimp_params);
+    state.animal.spawn_progress_accum = 2.0;
+    state.animal.berried_females_count = 3;
+    state.animal.egg_cohorts = vec![EggCohort {
+        count: 3,
+        progress_days: 1.0,
+        eggs: 5,
+    }];
+    let mut seen = [0; 3];
+    for seed in 0..60 {
+        let mut state = state.clone();
+        state.rng = tank_core::SimRng::new(SimSeed(seed));
+        shed_next(&mut state, 2);
+        step_daily_shrimp(&mut state);
+        let animal = &state.animal;
+        let dead = 10 - animal.adult.count;
+        let new = animal.berried_females_count - 3;
+        assert_eq!(animal.egg_cohorts[0].count, 3);
+        assert!(new <= 2 - dead, "{new} of {dead} dead");
+        seen[dead as usize] += new;
+    }
+    assert!(seen[0] > 0 && seen[1] > 0, "{seen:?}");
 }
 
 #[test]
