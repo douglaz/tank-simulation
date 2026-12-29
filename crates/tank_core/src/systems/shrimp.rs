@@ -309,6 +309,8 @@ pub fn step_hourly_shrimp_stress(state: &mut TankState) {
 /// molt cycle -> reproductive readiness -> spawning -> egg dropping ->
 /// egg development/hatching -> juvenile recruitment (two-stage) ->
 /// mortality -> events. The meal is digested at once here, and over the next day in the engine.
+/// It needs the 24 hourly steps of the day before it: only they move the 24 hours of `given_by_hour` on, so without them
+/// whoever once ate its fill of given food stays full.
 pub fn step_daily_shrimp(state: &mut TankState) {
     daily_shrimp(state, |state| {
         digest_shrimp(state, [1.0; 2]);

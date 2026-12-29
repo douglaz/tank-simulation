@@ -1603,11 +1603,11 @@ const journeys = {
       tank.frame(0);
       tank.show({ ...state, algae: [0, 1, 1, 1, 1] }, { key, alive: true });
       const wiped = [tank.now.front, tank.now.back];
-      // And one wiped in part while algae still come in goes to what is left.
+      // And one wiped in part while algae still come in goes to what is left. The little that a night takes does not end that.
       tank.show({ ...state, algae: [0.1, 0.1, 1, 1, 1] }, { key, alive: false });
       tank.frame(0);
       tank.show({ ...state, algae: [1, 1, 1, 1, 1] }, { key, alive: true });
-      tank.show({ ...state, algae: [0.8, 1, 1, 1, 1] }, { key, alive: true });
+      tank.show({ ...state, algae: [0.8, 0.98, 1, 1, 1] }, { key, alive: true });
       return [...wiped, tank.now.front, tank.now.back];`), [0, 1, 0.8, 0.1]);
   },
 

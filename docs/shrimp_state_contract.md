@@ -20,8 +20,8 @@ Shrimp eat food that was given within the hour, up to a day's appetite [in any 2
 The largest take given food first. What is found is shared [by mass](REALISM_M29.md#who-finds-film), so where it is short the small go hungry first. `animal.fed` holds the shares of the full appetite
 that given and found food met in the last days. Respiratory oxygen
 limits assimilation. The meal of midnight is digested by the next ([mass flow](MASS_FLOW.md#6-consumers-partition-ingested-food)):
-until then `animal.digesting` holds it for all stages together. Of the food that was given each hour digests a fifth, [whatever the hour](REALISM_M36.md), and `animal.digesting_given` holds the rest, of which at most 0.001 mg C goes at once.
-Crumbs that join so small a rest can take it above that again, and then a fifth of both goes each hour until so little is left. In a save up to schema 30 the given food is part of `animal.digesting` and goes by midnight. The retained material enters each stage's reserve as
+until then `animal.digesting` holds it for all stages together. Of the food that was given `animal.digesting_given` holds what is not digested yet. While that is above 0.001 mg C a fifth of it goes each hour, [whatever the hour](REALISM_M36.md); at or below this cutoff all of it goes in the next.
+Crumbs that join so small a rest can take it above the cutoff again, and then a fifth of both goes each hour. In a save up to schema 30 the given food is part of `animal.digesting` and goes by midnight. The retained material enters each stage's reserve as
 an explicit nitrogen, carbon and phosphorus vector. When juveniles or
 sub-adults advance, the source reserve funds their body mass increase.
 A brood advances once it has lived the days of its stage and stored that increase, and keeps what it stored beyond as its own store in the next stage.

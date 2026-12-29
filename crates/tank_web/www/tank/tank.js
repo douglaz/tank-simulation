@@ -277,11 +277,10 @@ export class TankView {
       });
       this.water.feed(fed, still || !sinking);
       if (changed > 0) this.water.poured = 0;
-      // Algae grow in slowly, but a wipe takes them at once, also while they still come in.
-      const { now } = this, goal = this.targets();
+      // Algae come and go slowly, but a wipe takes them at once, also while they still come in. A night takes less than 5%.
       ['front', 'back', 'left', 'right'].forEach((pane, i) => {
-        if (now[pane] <= goal[pane] && scene.algae[i] >= before.algae[i]) return;
-        now[pane] = goal[pane];
+        if (scene.algae[i] >= 0.95 * before.algae[i]) return;
+        this.now[pane] = this.targets()[pane];
         this.panes.step(1, i);
       });
     }
