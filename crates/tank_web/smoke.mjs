@@ -742,13 +742,20 @@ const journeys = {
   async close(open) {
     const page = await open({ size: '900x600' });
     await page.drawn();
+    // The same tank in every round, and the same shrimp in the same place: against one in the shade a trace of wood
+    // would count for much.
+    await page.run(`T.act({ do: 'seed', text: '42' });`);
     await page.tap('Start');
     await page.tap('Pause');
     const [wood, leaf, stayed, mirrored] = await page.run(`
-      const THREE = await import('three'), { shared } = await import('./tank/kit.js'), { Swap } = await import('./tank/swap.js');
-      const { tank } = T, { renderer, camera, ground, eye, world } = tank, frame = tank.frame.bind(tank);
-      const [s] = tank.herd.all.filter(({ stage }) => stage === 'female').sort((a, b) => a.pos.y - b.pos.y);
+      const THREE = await import('three'), { rng, shared } = await import('./tank/kit.js'), { Swap } = await import('./tank/swap.js');
+      const { tank } = T, { herd, renderer, camera, ground, eye, world } = tank, frame = tank.frame.bind(tank);
       tank.frame = () => false;
+      shared.uTime.value = 0;
+      herd.clear();
+      herd.r = rng(5);
+      herd.sync(T.view.scene, true);
+      const [s] = herd.all.filter(({ stage }) => stage === 'female').sort((a, b) => a.pos.y - b.pos.y);
       // Move on, and draw only the last frames: each takes long without a graphics card.
       const draw = tank.draw.bind(tank);
       const run = (frames, drawn = 0) => {
