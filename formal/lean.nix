@@ -2,10 +2,10 @@
 { stdenv, fetchurl, zstd, patchelf, openssl }:
 stdenv.mkDerivation rec {
   pname = "lean4-bin";
-  version = "4.35.0";
+  version = "4.37.1";
   src = fetchurl {
     url = "https://github.com/leanprover/lean4/releases/download/v${version}/lean-${version}-linux.tar.zst";
-    hash = "sha256-colZekRUMkbJInuMrlAXZ+CVzhf21Ei5X8So3Jcmj20=";
+    hash = "sha256-3TVNjxJBTePKnFMpDHDDj0JyvW1sm2Wdok/TQ4hzvqE=";
   };
   nativeBuildInputs = [ zstd patchelf ];
   dontStrip = true;

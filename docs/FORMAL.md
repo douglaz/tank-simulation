@@ -16,7 +16,7 @@ nix develop -c cargo test --locked -p tank_core --lib properties
 PROPTEST_CASES=16384 nix develop -c cargo test --locked -p tank_core --lib properties
 ```
 
-The formal shell uses the SHA-256 pinned Lean and Lake 4.35.0 release.
+The formal shell uses the SHA-256 pinned Lean and Lake 4.37.1 release.
 The Lake manifest pins Mathlib and its dependencies. The first run needs
 network access. The script hashes the sorted archive checksums for the
 requested Mathlib imports before extraction. A changed import closure needs a

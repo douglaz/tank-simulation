@@ -40,7 +40,7 @@ lake exe cache get- Mathlib.Analysis.Real.Sqrt Mathlib.Tactic.FieldSimp \
     cd "$MATHLIB_CACHE_DIR"
     export LC_ALL=C
     sha256sum *.ltar > checksums
-    echo 'd5b4b1aa30d0744c8351a91312510df2695331afc5c1fdcf64d9e9a0da2fbd84  checksums' | sha256sum -c -
+    echo '3571d72cd1c3f27ce985caa4a8f6e5e090fae28c8e5ef4b6f4104b5717f66f68  checksums' | sha256sum -c -
 )
 lake exe cache unpack
 lake build
