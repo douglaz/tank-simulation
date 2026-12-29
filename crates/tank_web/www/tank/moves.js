@@ -433,6 +433,11 @@ export class Moves {
     return !other;
   }
 
+  // Whether the food that drew a swimmer is gone.
+  jilted(s) {
+    return s.goal.fed && !this.appeal(s, s.goal);
+  }
+
   // How freely `s` can go on: it slows down before it reaches someone ahead.
   berth(s) {
     let free = 1;
@@ -617,6 +622,7 @@ export class Moves {
     const sinking = goal.p.y < s.pos.y - 1.6 * hypot(goal.p.x - s.pos.x, goal.p.z - s.pos.z) && r() < 0.5;
     s.mode = 'swim';
     s.goal = goal;
+    goal.fed = this.appeal(s, goal) > 0;
     s.what = goal.what;
     s.path = goal.path;
     s.act = null;
@@ -709,9 +715,10 @@ export class Moves {
     let left = 0;
     for (let i = 0; i <= s.path.length; i++) left += (s.path[i] ?? goal.p).distanceTo(s.path[i - 1] ?? s.pos) / size;
     [s.left, s.late] = left < s.left - 0.05 ? [left, 0] : [s.left, s.late + dt];
-    // A place that someone took meanwhile, a way that is blocked, or no place yet: look for another now and then.
+    // A place that someone took meanwhile or whose food is gone, a way that is blocked, or no place yet: look for another
+    // now and then.
     const stalled = s.late > 2.5 && left > TOUCH;
-    const lost = s.afloat ? floor(s.age) % 3 === 0 : stalled || !herd.free(goal.p, s, (goal.gap ?? GAP) * 0.96);
+    const lost = s.afloat ? floor(s.age) % 3 === 0 : stalled || !herd.free(goal.p, s, (goal.gap ?? GAP) * 0.96) || this.jilted(s);
     if (lost && floor(s.age * 2) !== floor((s.age - dt) * 2)) {
       // In a crowd it settles closer to the others after a while.
       s.balks += stalled;

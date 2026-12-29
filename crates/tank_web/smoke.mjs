@@ -1247,8 +1247,8 @@ const journeys = {
       }
       return seen;`);
     const stuck = await page.run(`
-      const { rng, V3 } = await import('./tank/kit.js'), { STONE } = await import('./tank/ground.js');
-      const { herd, ground } = T.tank, { moves } = herd, { shrimp, food } = window.walked, seen = { wet: 0, wait: 0 };
+      const { rng, V3 } = await import('./tank/kit.js'), { FILM, STONE } = await import('./tank/ground.js');
+      const { herd, ground } = T.tank, { moves } = herd, { shrimp, food } = window.walked, seen = { wet: 0, wait: 0, stood: 0, leaps: 0 };
       const crowd = { ...T.view.scene, shrimp, lengths: [Array(40).fill(1), Array(5).fill(0.9), Array(15).fill(0.4)], dead: [], food };
       const start = (scene, seed) => (herd.clear(), (herd.r = rng(seed)), herd.sync(scene, true), herd.all);
       // All look for a way to food at once: nobody stands and waits for long.
@@ -1277,6 +1277,20 @@ const journeys = {
         delete moves.haven;
         seen.wet = Math.max(seen.wet, k / 60);
       }
+      // The film that one swims to is gone after a leap of time: it goes elsewhere.
+      const filmed = { ...one, food: { ...food, film: 0.6 } };
+      for (let i = 0; i < 20; i++) {
+        const [s] = start(filmed, i);
+        let goal;
+        for (let k = 0; k < 400 && goal?.what !== FILM; k++) goal = moves.haven(s);
+        if (goal?.what !== FILM) continue;
+        seen.leaps++;
+        moves.launch(s, goal);
+        for (let k = 0; k < 30; k++) herd.move(1 / 60, []);
+        herd.sync({ ...one, food: { ...food, film: 0 } }, i % 2 > 0, i % 2 > 0);
+        for (let k = 0; k < 1800 && s.mode === 'swim'; k++) herd.move(1 / 60, []);
+        seen.stood += s.what === FILM;
+      }
       return seen;`);
     const said = JSON.stringify(seen);
     assert(seen.clean < 0.001 && seen.green > 0.15 && seen.filmed > 0.06, `not where their food is: ${said}`);
@@ -1293,7 +1307,7 @@ const journeys = {
     assert(seen.bark > 0.8, `wood turned inside out: ${said}`);
     assert(seen.comes >= 0.7 * seen.sets && seen.hop < 0.08, `no way down to food close by: ${said}`);
     assert(seen.onFoot >= 10, `the young do not walk down to food: ${said}`);
-    assert(stuck.wait < 2 && stuck.wet < 30, `waits or treads water: ${JSON.stringify(stuck)}`);
+    assert(stuck.wait < 2 && stuck.wet < 30 && stuck.leaps > 10 && !stuck.stood, `waits, treads water or goes where nothing is left: ${JSON.stringify(stuck)}`);
     assert(seen.astray > 5 && seen.astray <= 40 && seen.flips > 2, `goes on to food that is gone: ${said}`);
   },
 

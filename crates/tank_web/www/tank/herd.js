@@ -190,7 +190,8 @@ export class Herd {
     this.dead.forEach((s, i) => (s.opacity = scene.dead[i].opacity));
     this.graves = [];
     // Nobody is left where the days have taken the food.
-    const lost = (s) => s.mode === 'dart' || (s.mode !== 'swim' && s.mode !== 'molt' && !s.found !== !this.moves.appeal(s, s));
+    const lost = (s) =>
+      s.mode === 'dart' || (s.mode === 'swim' ? this.moves.jilted(s) : s.mode !== 'molt' && !s.found !== !this.moves.appeal(s, s));
     if (still) for (const s of this.all) this.settle(s, !landed || s.afloat ? null : lost(s) ? this.findSpot(s) : s.goal, landed || another);
     if (still) this.regrown();
     this.shells.sync(scene.shells, still, landed || another, speed, hours);
