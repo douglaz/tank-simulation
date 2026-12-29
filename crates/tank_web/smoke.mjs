@@ -951,17 +951,20 @@ const journeys = {
           if (above(p.y) < -0.15) buried++;
         }
       }
-      // The one that sheds is the one that lays, and nobody loses or gets eggs while as many carry them.
-      const carry = (berried, name, count) => {
+      // The one that sheds is the one that lays, and nobody loses or gets eggs while as many carry them, nor by a look at
+      // the other side of a comparison where more do.
+      const carry = (berried, name, count, side = '') => {
         from.length = 0;
-        clock(Array.from({ length: count }, (_, k) => shell(name + k)), paused, { shrimp: { ...scene.shrimp, berried } });
+        clock(Array.from({ length: count }, (_, k) => shell(name + k)), { ...paused, key: key + side }, { shrimp: { ...scene.shrimp, berried } });
         return [herd.all.filter((s) => s.berried), [...from]];
       };
       carry(0, '', 0);
-      const [first, shedders] = carry(2, 'A', 3), [same, others] = carry(2, 'B', 4), [more, last] = carry(3, 'C', 2);
+      const [first, shedders] = carry(2, 'A', 3), [same, others] = carry(2, 'B', 4);
+      carry(4, '', 0, '1');
+      const [again] = carry(2, 'B', 4), [more, last] = carry(3, 'C', 2);
       const third = more.find((s) => !first.includes(s)), [left] = carry(1, '', 0);
       const stay = (list) => list.length === 2 && first.every((s) => list.includes(s));
-      const eggs = [stay(same), first.every((s) => shedders.includes(s)), !others.some((s) => first.includes(s)), last.includes(third), left[0] === third];
+      const eggs = [stay(same), stay(again), first.every((s) => shedders.includes(s)), !others.some((s) => first.includes(s)), last.includes(third), left[0] === third];
       // In running water one fades away once its stock is gone.
       draw({ shells: [shell('z')] }, { alive: true });
       draw({}, { alive: true });
@@ -975,7 +978,7 @@ const journeys = {
     assert.deepEqual(seen.aside, [[[true, 0, 0.7], [true, 0, 0.95], [true, 0, 0.95]], false], 'those of another tank lie there');
     assert.deepEqual(seen.back, [true, true], 'the shells of the other side are where they were');
     assert.deepEqual([seen.sunk, seen.reduced], [0, 1], 'in place at once');
-    assert.deepEqual(seen.eggs, Array(5).fill(true), 'eggs that jump, or are not where a shell was shed');
+    assert.deepEqual(seen.eggs, Array(6).fill(true), 'eggs that jump, or are not where a shell was shed');
     assert.deepEqual([seen.hover, seen.buried], [0, 0], 'shells that hang above the ground, and in it');
     assert.deepEqual([seen.dead, seen.one, seen.gone, seen.late], [[1, 0], [0, 1], [0, 0], [0, 0]], 'a shell is no dead shrimp');
     assert(seen.near < 3, `the shell lies ${seen.near} lengths from its shrimp`);

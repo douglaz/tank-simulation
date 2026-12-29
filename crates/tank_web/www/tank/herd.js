@@ -163,8 +163,9 @@ export class Herd {
     for (const s of this.all) kept[s.stage].push(s);
     // The longest grow up first.
     for (const stage in kept) kept[stage].sort((a, b) => b.share - a.share);
-    // The oldest eggs hatch first, and the next ones ripen then.
-    const carry = kept.female.filter((s) => s.berried).sort((a, b) => a.berried - b.berried);
+    // The oldest eggs hatch first, and the next ones ripen then. The other side of a comparison leaves them to those who
+    // carried them here.
+    const carry = kept.female.filter((s) => s.berried).sort((a, b) => (another ? b.berried - a.berried : a.berried - b.berried));
     for (const s of carry.slice(0, max(0, carry.length - berried))) Object.assign(s, { berried: 0, ripe: true });
     // Young grow into the next stage before anyone leaves or arrives.
     for (const [from, to] of [
