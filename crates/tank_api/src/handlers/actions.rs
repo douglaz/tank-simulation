@@ -14,6 +14,6 @@ pub async fn post_action(
     State(state): State<AppState>,
     JsonBody(action): JsonBody<PlayerAction>,
 ) -> Result<impl IntoResponse, ApiError> {
-    state.lock().apply_action(action)?;
+    state.change(|tank| tank.apply_action(action)).await?;
     Ok((StatusCode::OK, Json(ActionResponse { status: "queued" })))
 }

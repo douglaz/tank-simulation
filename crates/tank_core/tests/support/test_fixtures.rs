@@ -208,6 +208,7 @@ pub fn trim_fixture() -> TankState {
     disable_dic_shortcuts(&mut state);
     state.hardware.light.enabled = false;
     state.plant_guilds = vec![PlantGuildState::default(), PlantGuildState::default()];
+    state.plant_guilds[1].guild = tank_core::PlantGuild::RootFeedingRosette;
     state.plant_guilds[0].biomass_g = 2.0;
     state.plant_guilds[1].biomass_g = 3.5;
 

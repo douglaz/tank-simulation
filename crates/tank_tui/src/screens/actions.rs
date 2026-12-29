@@ -189,7 +189,7 @@ impl ActionFormState {
                     value: self
                         .source_water_ids
                         .get(self.water_change_source_index)
-                        .cloned()
+                        .map(|id| crate::printable(id))
                         .unwrap_or_default(),
                     hint: "[ / ] cycle source profile",
                 },

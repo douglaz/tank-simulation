@@ -1,4 +1,4 @@
-use std::sync::{Arc, Mutex, MutexGuard};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use tank_core::{Engine, PlayerAction, SaveFile, SimError, SimulationEngine};
 
@@ -7,18 +7,47 @@ use crate::error::ApiError;
 pub const MAX_SAVE_BYTES: usize = 2 * 1024 * 1024;
 
 #[derive(Clone)]
-pub struct AppState(Arc<Mutex<Tank>>);
+pub struct AppState {
+    tank: Arc<Mutex<Tank>>,
+    /// Held by the request that changes the tank. The others that would change it wait in line.
+    turn: Arc<tokio::sync::Mutex<()>>,
+}
 
 impl AppState {
     pub fn new(engine: Engine) -> Result<Self, ApiError> {
-        Ok(Self(Arc::new(Mutex::new(Tank::new(engine)?))))
+        Ok(Self {
+            tank: Arc::new(Mutex::new(Tank::new(engine)?)),
+            turn: Arc::default(),
+        })
     }
 
+    /// The tank as the last change left it. Take it for a moment only: a long change runs on a copy.
     pub fn lock(&self) -> MutexGuard<'_, Tank> {
-        self.0.lock().unwrap()
+        // Changes are put in whole, so what a panic leaves behind is a tank like any other.
+        self.tank.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Run `work` on a copy of the tank, on a thread that answers nobody else, and keep the copy if it succeeds.
+    /// Until then readers see the tank as it was.
+    pub async fn change<T: Send + 'static>(
+        &self,
+        work: impl FnOnce(&mut Tank) -> Result<T, ApiError> + Send + 'static,
+    ) -> Result<T, ApiError> {
+        let turn = self.turn.clone().lock_owned().await;
+        let state = self.clone();
+        tokio::task::spawn_blocking(move || {
+            let _turn = turn;
+            let mut tank = state.lock().clone();
+            let answer = work(&mut tank)?;
+            *state.lock() = tank;
+            Ok(answer)
+        })
+        .await
+        .unwrap_or_else(|_| Err(ApiError::failed()))
     }
 }
 
+#[derive(Clone)]
 pub struct Tank {
     engine: Engine,
     save_bytes: usize,

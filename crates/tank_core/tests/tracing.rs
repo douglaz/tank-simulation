@@ -134,6 +134,26 @@ fn detail_verbosity_captures_per_system_pool_deltas() -> Result<(), tank_core::S
     Ok(())
 }
 
+/// The sand of a new tank exchanges no ammonium, so only the warmth moves its pH there.
+#[test]
+fn nitrifiers_on_an_inert_bed_meet_the_ph_of_the_hours_temperature(
+) -> Result<(), tank_core::SimError> {
+    let mut state = active_state(SimSeed(250));
+    state.water.dissolved_inorganic_carbon_mg_c_total = 20.0 * state.water_volume_l();
+    state.hardware.heater.enabled = false;
+    state.environment.ambient_temp_c = state.water.temperature_c + 6.0;
+    let mut engine = Engine::from_parts(state, vec![]);
+    engine.step_hours(1)?;
+    engine.enable_tracing(SimTracer::new(Verbosity::Detail));
+    engine.step_hours(1)?;
+
+    let hour = &engine.tracer().unwrap().ticks()[0];
+    let stage = hour.system("system:substrate_cec_exchange").unwrap();
+    assert!(stage.delta_for("water.ph") != 0.0, "{stage:?}");
+    assert_eq!(stage.delta_for("water.ammonia_mg_n"), 0.0);
+    Ok(())
+}
+
 #[test]
 fn summary_verbosity_records_systems_without_pool_deltas() -> Result<(), tank_core::SimError> {
     let mut engine = Engine::from_parts(active_state(SimSeed(300)), vec![]);
@@ -608,6 +628,19 @@ fn verbosity_off_records_no_ticks_and_emits_no_sink_output() -> Result<(), tank_
         emitted_ticks.load(Ordering::SeqCst),
         0,
         "off verbosity should not emit sink output"
+    );
+
+    // What a sink has taken is not kept a second time.
+    let sink = CountingSink {
+        emitted_ticks: Arc::clone(&emitted_ticks),
+    };
+    engine.enable_tracing(SimTracer::with_sink(Verbosity::Summary, Box::new(sink)));
+    engine.step_hours(3)?;
+    let tracer = engine.tracer().expect("tracer should stay attached");
+    let taken = emitted_ticks.load(Ordering::SeqCst);
+    assert_eq!(
+        (taken, tracer.total_tick_count(), tracer.tick_count()),
+        (3, 3, 0)
     );
 
     Ok(())

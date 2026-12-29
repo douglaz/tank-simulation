@@ -4,11 +4,12 @@ use serde::{Deserialize, Serialize, Serializer};
 use serde_json::Value;
 
 use crate::{
+    bounds::check_length,
     engine::{Engine, SimulationEngine},
     invariants::{validate_configuration, validate_stored_state, MAX_ORGANIC_GRAMS},
     types::{
         growing::MANY_MOLTS, AnimalState, HabitatKind, PlayerAction, ShrimpRuntimeParams, SimError,
-        StageCohort, TankState,
+        StageCohort, TankState, MAX_QUEUED_ACTIONS,
     },
 };
 
@@ -19,12 +20,22 @@ pub const SCHEMA_VERSION: u32 = 32;
 pub const MIN_SUPPORTED_SCHEMA_VERSION: u32 = 19;
 pub const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
 
-#[derive(Debug, Clone, Deserialize, PartialEq)]
+/// A save. [`Self::from_json`] and [`Self::from_value`] are the only ways to read one, so that each passes its checks.
+#[derive(Debug, Clone, PartialEq)]
 pub struct SaveFile {
     pub schema_version: u32,
     pub app_version: String,
     pub state: TankState,
     pub queued_actions: Vec<PlayerAction>,
+}
+
+/// A save as a file holds it, before any check of its tank.
+#[derive(Deserialize)]
+struct RawSave {
+    schema_version: u32,
+    app_version: String,
+    state: TankState,
+    queued_actions: Vec<PlayerAction>,
 }
 
 #[derive(Serialize)]
@@ -110,12 +121,26 @@ impl SaveFile {
 
     /// Load pre-parsed save JSON directly into an engine.
     pub fn load_engine_value(value: Value) -> Result<Engine, SimError> {
-        Self::from_value(value)?.resume()
+        Self::read(value)?.resume()
     }
 
     /// Load a save from pre-parsed JSON, such as an HTTP request body.
     pub fn from_value(value: Value) -> Result<Self, SimError> {
+        let save = Self::read(value)?;
+        if !save.queued_actions.is_empty() {
+            save.clone().resume()?;
+        }
+        Ok(save)
+    }
+
+    /// All but whether the tank takes the queued actions, which `resume` finds out.
+    fn read(value: Value) -> Result<Self, SimError> {
         let mut save = Self::decode(value)?;
+        check_length(
+            "queued_actions",
+            save.queued_actions.len(),
+            MAX_QUEUED_ACTIONS,
+        )?;
         validate_loaded_state(&save.state)?;
         save.state
             .animal
@@ -189,8 +214,14 @@ impl SaveFile {
             migrate_schema_31_to_32(&mut value);
         }
 
-        serde_path_to_error::deserialize(value)
-            .map_err(|error| SimError::Deserialization(error.to_string()))
+        let raw: RawSave = serde_path_to_error::deserialize(value)
+            .map_err(|error| SimError::Deserialization(error.to_string()))?;
+        Ok(Self {
+            schema_version: raw.schema_version,
+            app_version: raw.app_version,
+            state: raw.state,
+            queued_actions: raw.queued_actions,
+        })
     }
 
     /// Resume an in-memory save, retaining its admitted carbonate state and stability baseline.

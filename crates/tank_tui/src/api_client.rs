@@ -1,7 +1,11 @@
+use std::io::Read;
+
 use anyhow::{bail, Context};
 use reqwest::blocking::Client;
 use serde_json::Value;
 use tank_core::{PlayerAction, SaveFile, TankSnapshot};
+
+use crate::{printable, MAX_SAVE_BYTES};
 
 #[derive(Debug, Clone)]
 pub struct ApiClient {
@@ -37,9 +41,7 @@ impl ApiClient {
             .get(format!("{}/snapshot", self.base_url))
             .send()
             .context("GET /snapshot failed")?;
-        let resp = check_status(resp)?;
-        let body: Value = resp.json().context("failed to parse snapshot JSON")?;
-        parse_snapshot_value(body)
+        parse_snapshot_value(json(resp, "snapshot")?)
     }
 
     pub fn step_hours(&self, hours: u32) -> anyhow::Result<TankSnapshot> {
@@ -49,9 +51,7 @@ impl ApiClient {
             .json(&StepRequest { hours })
             .send()
             .context("POST /time/step failed")?;
-        let resp = check_status(resp)?;
-        let body: Value = resp.json().context("failed to parse step response JSON")?;
-        parse_snapshot_value(body)
+        parse_snapshot_value(json(resp, "step response")?)
     }
 
     pub fn apply_action(&self, action: &PlayerAction) -> anyhow::Result<()> {
@@ -71,8 +71,8 @@ impl ApiClient {
             .get(format!("{}/save", self.base_url))
             .send()
             .context("GET /save failed")?;
-        let resp = check_status(resp)?;
-        resp.json().context("failed to parse save file")
+        let text = String::from_utf8(body(check_status(resp)?)?)?;
+        SaveFile::from_json(&text).context("the server sent a save that cannot be loaded")
     }
 
     pub fn post_load(&self, save: &impl serde::Serialize) -> anyhow::Result<TankSnapshot> {
@@ -82,9 +82,7 @@ impl ApiClient {
             .json(save)
             .send()
             .context("POST /load failed")?;
-        let resp = check_status(resp)?;
-        let body: Value = resp.json().context("failed to parse load response JSON")?;
-        parse_load_response(body)
+        parse_load_response(json(resp, "load response")?)
     }
 
     pub fn get_source_water_ids(&self) -> anyhow::Result<Vec<String>> {
@@ -93,8 +91,9 @@ impl ApiClient {
             .get(format!("{}/source-water", self.base_url))
             .send()
             .context("GET /source-water failed")?;
-        let resp = check_status(resp)?;
-        resp.json().context("failed to parse source water IDs")
+        // As they are, for a water change names one of them.
+        serde_json::from_slice(&body(check_status(resp)?)?)
+            .context("failed to parse source water IDs")
     }
 }
 
@@ -103,10 +102,40 @@ fn check_status(resp: reqwest::blocking::Response) -> anyhow::Result<reqwest::bl
     if status.is_success() {
         return Ok(resp);
     }
-    if let Ok(body) = resp.json::<ApiErrorBody>() {
-        bail!("HTTP {status}: {}", body.error);
+    let error =
+        body(resp).and_then(|body| Ok(serde_json::from_slice::<ApiErrorBody>(&body)?.error));
+    if let Ok(error) = error {
+        bail!("HTTP {status}: {error}");
     }
     bail!("HTTP {status}")
+}
+
+/// What a server sends, as far as a file of a save may be long.
+fn body(resp: reqwest::blocking::Response) -> anyhow::Result<Vec<u8>> {
+    let mut body = Vec::new();
+    resp.take(MAX_SAVE_BYTES + 1).read_to_end(&mut body)?;
+    anyhow::ensure!(
+        body.len() as u64 <= MAX_SAVE_BYTES,
+        "the server sent more than 16 MiB"
+    );
+    Ok(body)
+}
+
+/// A successful answer for the screen, without what a terminal takes for a command.
+fn json(resp: reqwest::blocking::Response, what: &str) -> anyhow::Result<Value> {
+    let mut answer = serde_json::from_slice(&body(check_status(resp)?)?)
+        .with_context(|| format!("failed to parse {what} JSON"))?;
+    make_printable(&mut answer);
+    Ok(answer)
+}
+
+fn make_printable(value: &mut Value) {
+    match value {
+        Value::String(text) => *text = printable(text),
+        Value::Array(items) => items.iter_mut().for_each(make_printable),
+        Value::Object(fields) => fields.values_mut().for_each(make_printable),
+        _ => {}
+    }
 }
 
 fn parse_load_response(mut value: Value) -> anyhow::Result<TankSnapshot> {
@@ -131,37 +160,74 @@ mod tests {
 
     use super::{parse_load_response, parse_snapshot_value, ApiClient};
 
-    #[test]
-    fn load_surfaces_the_server_rejection_reason() {
+    /// What `call` gets from a server that answers one request, with a body of `sent` bytes, by `answer`.
+    fn answered<T>(
+        sent: usize,
+        status: &str,
+        answer: &[u8],
+        call: impl FnOnce(&ApiClient) -> anyhow::Result<T>,
+    ) -> anyhow::Result<T> {
         use std::io::{BufRead, BufReader, Read, Write};
-        use std::net::TcpListener;
-
-        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         let client = ApiClient::new(&format!("http://{}", listener.local_addr().unwrap())).unwrap();
         std::thread::scope(|scope| {
-            scope.spawn(|| {
+            scope.spawn(move || {
                 let (mut stream, _) = listener.accept().unwrap();
                 let mut request = BufReader::new(&mut stream);
                 let mut line = String::new();
                 while request.read_line(&mut line).unwrap() > 0 && line != "\r\n" {
                     line.clear();
                 }
-                request
-                    .read_exact(&mut [0; br#"{"schema_version":20}"#.len()])
-                    .unwrap();
-                let response = r#"{"error":"save schema 20 is newer than supported version 19"}"#;
-                write!(
-                    stream,
-                    "HTTP/1.1 400 Bad Request\r\nContent-Length: {}\r\n\r\n{response}",
-                    response.len()
-                )
-                .unwrap();
+                request.read_exact(&mut vec![0; sent]).unwrap();
+                let head = format!(
+                    "HTTP/1.1 {status}\r\nContent-Length: {}\r\n\r\n",
+                    answer.len()
+                );
+                stream.write_all(head.as_bytes()).unwrap();
+                // A client that has enough hangs up.
+                let _ = stream.write_all(answer);
             });
-            let error = client
-                .post_load(&json!({"schema_version": 20}))
-                .unwrap_err();
-            assert!(error.to_string().contains("save schema 20 is newer"));
-        });
+            call(&client)
+        })
+    }
+
+    #[test]
+    fn load_surfaces_the_server_rejection_reason() {
+        let save = json!({"schema_version": 20});
+        let reason = br#"{"error":"save schema 20 is newer than supported version 19"}"#;
+        let error = answered(
+            save.to_string().len(),
+            "400 Bad Request",
+            reason,
+            |client| client.post_load(&save),
+        );
+        assert!(error
+            .unwrap_err()
+            .to_string()
+            .contains("save schema 20 is newer"));
+    }
+
+    #[test]
+    fn a_save_of_a_server_passes_the_checks_of_a_file() {
+        let save = tank_core::SaveFile::new(TankState::new(SimSeed(7)), vec![]);
+        let read = |answer: &[u8]| answered(0, "200 OK", answer, |client| client.get_save());
+        assert_eq!(read(&serde_json::to_vec(&save).unwrap()).unwrap(), save);
+        let mut long = serde_json::to_vec(&save).unwrap();
+        long.resize(17 << 20, b' ');
+        let mut wrong = serde_json::to_value(&save).unwrap();
+        wrong["state"]["water"]["nitrate_mg_n_total"] = json!(-1.0);
+        for (answer, reason) in [
+            (long, "more than 16 MiB"),
+            (serde_json::to_vec(&wrong).unwrap(), "nitrate_mg_n_total"),
+        ] {
+            let error = format!("{:#}", read(&answer).unwrap_err());
+            assert!(error.contains(reason), "{error}");
+        }
+        let ids = |client: &ApiClient| client.get_source_water_ids();
+        assert_eq!(
+            answered(0, "200 OK", br#"["a\tb"]"#, ids).unwrap(),
+            ["a\tb"]
+        );
     }
 
     fn canonical_snapshot_value(seed: SimSeed) -> serde_json::Value {

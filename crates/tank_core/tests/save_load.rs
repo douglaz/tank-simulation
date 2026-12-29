@@ -1108,6 +1108,75 @@ fn plants_of_schema_29_lack_no_nutrients() {
 }
 
 /// Broods that no tank can come to hold would stop it in the first days.
+/// Each list and name may be as long as its bound and no longer. No tank comes near one.
+#[test]
+fn lists_and_names_of_a_save_have_bounds() {
+    use serde_json::{json, Value};
+    let mut engine = Engine::from_parts(TankState::seeded_example(SimSeed(1)), vec![]);
+    let feed = PlayerAction::Feed { grams: 0.0 };
+    let full = (0..=1000).try_for_each(|_| engine.apply_action(feed.clone()));
+    assert_eq!(full, Err(SimError::QueueFull));
+    assert_eq!(engine.queued_len(), 1000);
+    engine.step_hours(1).unwrap();
+    engine.apply_action(feed.clone()).unwrap();
+
+    let save = serde_json::to_value(SaveFile::from_engine(&engine).unwrap()).unwrap();
+    let first = |list: &str| save["state"][list][0].clone();
+    let event = json!({"day": 0, "hour": 0, "severity": "Info", "kind": "Feeding", "cause_codes": [], "summary": ""});
+    let water = json!(tank_core::SourceWaterProfile::zero());
+    let cohort = json!({"count": 0, "progress_days": 0.0, "eggs": 1});
+    let mut layer = first("substrate_layers");
+    layer["depth_cm"] = 0.0.into();
+    layer["o2_penetration_depth_cm"] = 0.0.into();
+    let list = |item: &Value, n| json!(vec![item; n]);
+    let map = |item: &Value, n| (0..n).map(|i| (i.to_string(), item.clone())).collect();
+    let name = |item: &Value, n| json!({ "x".repeat(n): item });
+    let text = |_: &Value, n| json!("x".repeat(n));
+    type Long = fn(&Value, usize) -> Value;
+    let bounds: [(&str, usize, Long, Value); 13] = [
+        ("/queued_actions", 1000, list, json!(feed)),
+        ("/state/plant_guilds", 1, list, first("plant_guilds")),
+        ("/state/substrate_layers", 16, list, layer),
+        (
+            "/state/habitat_registry",
+            64,
+            list,
+            first("habitat_registry"),
+        ),
+        ("/state/source_water_catalog", 64, map, water.clone()),
+        ("/state/source_water_catalog", 64, name, water),
+        ("/state/animal/egg_cohorts", 4000, list, cohort),
+        ("/state/last_event_day", 128, map, json!(0)),
+        ("/state/last_event_day", 100, name, json!(0)),
+        ("/state/event_log", 1000, list, event.clone()),
+        ("/state/event_log/0/summary", 1000, text, json!(0)),
+        (
+            "/state/event_log/0/cause_codes",
+            32,
+            list,
+            json!("RoutineAction"),
+        ),
+        ("/state/shrimp_params/species_name", 100, text, json!(0)),
+    ];
+    for (field, most, long, item) in bounds {
+        let load = |n| {
+            let mut save = save.clone();
+            save["state"]["event_log"] = json!([event]);
+            *save.pointer_mut(field).unwrap() = long(&item, n);
+            let read = SaveFile::from_value(save.clone()).map(drop);
+            assert_eq!(SaveFile::load_engine_value(save).map(drop), read);
+            read
+        };
+        assert_eq!(load(most), Ok(()), "{field}");
+        let error = load(most + 1).expect_err(field).to_string();
+        let name = field.rsplit(['/', '_']).next().unwrap();
+        assert!(
+            error.contains(name) && error.contains(&format!("at most {most}")),
+            "{field}: {error}"
+        );
+    }
+}
+
 #[test]
 fn a_save_with_impossible_broods_is_refused() {
     let mut state = TankState::new(SimSeed(1));
@@ -1342,11 +1411,7 @@ fn excessive_queued_actions_name_the_action_and_limit() {
         ),
     ] {
         save["queued_actions"] = serde_json::json!([action]);
-        let error = SaveFile::from_value(save.clone())
-            .unwrap()
-            .into_engine()
-            .unwrap_err()
-            .to_string();
+        let error = SaveFile::from_value(save.clone()).unwrap_err().to_string();
         assert!(error.contains(name) && error.contains(limit), "{error}");
     }
 }
@@ -1607,9 +1672,11 @@ fn assert_save_and_hourly_reject(invalid: serde_json::Value, name: &str, value: 
             if field.ends_with(name) && found == value),
         "{name}: {json_error}"
     );
-    let save: SaveFile = serde_json::from_value(invalid).unwrap();
-    assert_eq!(save.clone().into_engine().unwrap_err(), json_error);
-    let raw = SaveFile::new(save.state, vec![]);
+    let raw = SaveFile::new(
+        serde_json::from_value(invalid["state"].clone()).unwrap(),
+        vec![],
+    );
+    assert_eq!(raw.clone().into_engine().unwrap_err(), json_error);
     assert_eq!(raw.to_json().unwrap_err(), json_error);
     assert_eq!(raw.to_json_pretty().unwrap_err(), json_error);
     assert_eq!(

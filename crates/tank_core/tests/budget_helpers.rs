@@ -250,6 +250,7 @@ fn water_change_shows_n_export_via_system_deltas() -> Result<(), SimError> {
 fn trim_plants_and_leave_cuttings_is_closed_system_via_helpers() -> Result<(), SimError> {
     let mut state = quiescent_budget_state(SimSeed(9_055));
     state.plant_guilds = vec![PlantGuildState::default(), PlantGuildState::default()];
+    state.plant_guilds[1].guild = tank_core::PlantGuild::RootFeedingRosette;
     state.plant_guilds[0].biomass_g = 2.0;
     state.plant_guilds[1].biomass_g = 3.5;
     let mut engine = Engine::from_parts(state, vec![]);

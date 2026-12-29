@@ -106,13 +106,14 @@ export class Shells {
     return laid;
   }
 
-  // A new shell, of the living shrimp that fits it best: of a female with a saddle if she `lays`, and of none with eggs.
+  // A new shell, of the living shrimp that fits it best: of a female with a saddle if she `lays`. Of none with eggs: where
+  // only such are left, nobody was seen to shed it.
   shed(key, stage, length, used, act, lays) {
     const { herd } = this;
     const adult = (s) => s.stage === 'female' || s.stage === 'male';
-    const fits = herd.all.filter((s) => (stage === 'adult' ? adult(s) : s.stage === stage) && !used.has(s) && !s.fresh);
+    const fits = herd.all.filter((s) => (stage === 'adult' ? adult(s) : s.stage === stage) && !used.has(s) && !s.fresh && !s.berried);
     const waits = (s) => s.stage === 'female' && s.ripe;
-    const unfit = (s) => (s.berried ? 9 : lays ? (s.stage !== 'female' ? 2 : waits(s) ? 0 : 1) : waits(s) ? 0.1 : 0);
+    const unfit = (s) => (lays ? (s.stage !== 'female' ? 2 : waits(s) ? 0 : 1) : waits(s) ? 0.1 : 0);
     // Of those as long as each other, one that has room to be seen getting out.
     const off = (s) => abs(s.share - length) + (act && !herd.moves.calmly(s) ? 0.05 : 0) + unfit(s);
     const by = fits.reduce((best, s) => (!best || off(s) < off(best) ? s : best), null);

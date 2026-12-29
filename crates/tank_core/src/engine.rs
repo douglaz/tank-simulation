@@ -1,4 +1,4 @@
-use std::collections::VecDeque;
+use std::collections::{BTreeMap, VecDeque};
 
 use crate::{
     invariants::{
@@ -12,7 +12,7 @@ use crate::{
         BudgetDelta, BudgetEntry, BudgetLedger, BudgetMetric, BudgetMetricUnit,
         BudgetRecordingKind, BudgetSnapshot, BudgetTotals, ElementBudget, EventCause, EventKind,
         EventSeverity, HabitatKind, OrganicMass, PlayerAction, SimError, SimEvent, TankSnapshot,
-        TankState, TickBudgetRecord, MAX_SHRIMP, MAX_SIMULATION_DAY,
+        TankState, TickBudgetRecord, MAX_QUEUED_ACTIONS, MAX_SHRIMP, MAX_SIMULATION_DAY,
     },
 };
 
@@ -27,20 +27,45 @@ pub trait SimulationEngine {
 
 #[derive(Clone, Copy)]
 struct QueuedProjection {
+    actions: usize,
     adults: u32,
     particulate: OrganicMass,
+    /// Crumbs and the shells that become some.
+    crumbs: OrganicMass,
+    /// Share of the plants that earlier trims leave.
+    uncut: f64,
 }
 
 impl QueuedProjection {
     fn from_state(state: &TankState) -> Self {
         Self {
+            actions: 0,
             adults: state.animal.adult.count,
             particulate: state.detritus.particulate_organics,
+            crumbs: (state.animal.shells().into_iter().flatten())
+                .fold(state.detritus.fine_detritus, |sum, shell| {
+                    sum + shell.matter()
+                }),
+            uncut: 1.0,
         }
+    }
+
+    fn add_crumbs(&mut self, crumbs: OrganicMass) -> Result<(), SimError> {
+        self.crumbs += crumbs;
+        if self.crumbs.dry_mass_g() > MAX_ORGANIC_GRAMS {
+            return Err(SimError::QueuedCrumbsExceedCapacity {
+                max_grams: MAX_ORGANIC_GRAMS,
+            });
+        }
+        Ok(())
     }
 
     fn after(mut self, state: &TankState, action: &PlayerAction) -> Result<Self, SimError> {
         action.validate()?;
+        self.actions += 1;
+        if self.actions > MAX_QUEUED_ACTIONS {
+            return Err(SimError::QueueFull);
+        }
         match action {
             PlayerAction::AddShrimp { count } => {
                 self.adults = self.adults.saturating_add(*count);
@@ -70,6 +95,30 @@ impl QueuedProjection {
             }
             PlayerAction::SiphonDetritus { fraction } => {
                 self.particulate.take_fraction(*fraction);
+                self.crumbs.take_fraction(*fraction);
+            }
+            PlayerAction::TrimPlantsAndRemove { fraction } => self.uncut *= 1.0 - fraction,
+            PlayerAction::TrimPlantsAndLeaveCuttings { fraction } => {
+                let cut = self.uncut * fraction;
+                self.uncut -= cut;
+                for plant in &state.plant_guilds {
+                    self.add_crumbs(OrganicMass::plant(
+                        plant.biomass_g * cut,
+                        plant.tissue_mg_per_g,
+                    ))?;
+                }
+            }
+            // At most this much. Another wipe of the same pane finds less.
+            PlayerAction::CleanGlass { pane, fraction, .. } => {
+                let on = |pools: &BTreeMap<HabitatKind, f64>| -> f64 {
+                    (pane.habitats().iter())
+                        .filter_map(|kind| pools.get(kind))
+                        .sum::<f64>()
+                        * fraction
+                };
+                self.add_crumbs(OrganicMass::algae(on(&state.algae.periphyton_by_habitat)))?;
+                let biofilm = on(&state.microbe.decomposer_by_habitat);
+                self.add_crumbs(OrganicMass::microbe(biofilm))?;
             }
             PlayerAction::WaterChangePercent {
                 source_profile_id, ..
@@ -605,9 +654,11 @@ impl Engine {
         }
 
         // Step 4: update water temperature from ambient and heater
+        let temperature_c = self.state.water.temperature_c;
         self.maybe_record_stage(&mut ctx, "system:temperature", |engine, _stage_trace| {
             systems::temperature::step_temperature(&mut engine.state);
         });
+        let moved = self.state.water.temperature_c != temperature_c;
 
         // Step 5: compute light state for the current hour.
         let light_fraction = if self.state.hardware.light.enabled {
@@ -622,13 +673,14 @@ impl Engine {
 
         // Step 5b: reversible substrate CEC ammonium exchange and finite
         // initial aquasoil leaching (conserves N and paired alkalinity within floating-point rounding).
+        // Nitrifiers read the pH of the water as it is now, its temperature included.
         self.maybe_record_stage(
             &mut ctx,
             "system:substrate_cec_exchange",
             |engine, stage_trace| {
                 let output = systems::substrate::step_substrate_cec_exchange(&mut engine.state);
                 let acidity_meq = systems::substrate::step_substrate_acidity(&mut engine.state);
-                if output.net_desorbed_mg_n != 0.0 || acidity_meq != 0.0 {
+                if moved || output.net_desorbed_mg_n != 0.0 || acidity_meq != 0.0 {
                     let volume_l = engine.state.water_volume_l();
                     systems::chemistry::resolve_carbonate_state(&mut engine.state.water, volume_l);
                 }

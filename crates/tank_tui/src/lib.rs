@@ -27,6 +27,11 @@ const HISTORY_CAPACITY: usize = 96;
 /// which take up to eight times that.
 const MAX_SAVE_BYTES: u64 = 16 * 1024 * 1024;
 
+/// Text of a file or a server. A control character would reach the terminal as a command.
+fn printable(text: &str) -> String {
+    text.replace(char::is_control, "\u{fffd}")
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Screen {
     Overview,
@@ -429,7 +434,7 @@ impl TuiApp {
 
     fn set_status(&mut self, level: StatusLevel, text: impl Into<String>) {
         self.status_message = Some(StatusMessage {
-            text: text.into(),
+            text: printable(&text.into()),
             level,
             expires_at: Instant::now() + STATUS_TTL,
         });
@@ -935,6 +940,28 @@ mod tests {
             press(&mut app, KeyCode::End);
             let (_, text) = draw_log(&mut app, size)?;
             assert!(text.ends_with(&summary(122)), "{size:?} {text}");
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn a_loaded_text_gives_the_terminal_no_command() -> anyhow::Result<()> {
+        let mut state = tank_core::TankState::new(SimSeed(1));
+        state.shrimp_params.species_name = "red\u{1b}[2J\u{9b}2J".into();
+        let kind = (EventSeverity::Info, EventKind::MoltSucceeded);
+        let summary = "\u{1b}]0;title\u{7}";
+        state.event_log = vec![SimEvent::new(0, 0, kind.0, kind.1, vec![], summary)];
+        let mut app = test_app()?;
+        app.api = serve(Arc::new(Mutex::new(Engine::from_parts(state, vec![]))))?;
+        app.snapshot = app.api.get_snapshot()?;
+        app.show_status(StatusLevel::Error, "no \u{1b}[31m file");
+        for screen in Screen::ALL {
+            app.set_screen(screen);
+            let mut terminal = Terminal::new(TestBackend::new(100, 40))?;
+            terminal.draw(|frame| app.render(frame))?;
+            let cells = terminal.backend().buffer().content().iter();
+            let sent: String = cells.map(|cell| cell.symbol()).collect();
+            assert!(!sent.contains(char::is_control), "{screen:?}: {sent:?}");
         }
         Ok(())
     }

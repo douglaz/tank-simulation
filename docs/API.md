@@ -62,13 +62,44 @@ pH or KH stress can add `UnsuitableWater` to hatch diagnostics.
 
 Feed actions allow up to 100 g each and admission checks
 the combined pending feed against the particulate pool's 1,000,000 g limit.
-That check respects the order of feeds and siphons. The tank supports 10,000
+That check respects the order of feeds and siphons. Trims whose cuttings stay and wipes of the glass are
+checked in the same way against the limit of fine detritus. At most 1,000 actions wait for the next
+hour, and the next one is refused. The tank supports 10,000
 shrimp across all three life stages. Temperature actions and source profiles
 accept values above 0 °C through 40 °C. Water, ambient and heater temperatures
 stored in saves must be above 0 °C and below 100 °C. Recorded settings,
 geometry, chemistry and population share bounds at load and at hourly commit.
 The clock ends at day 36,500, hour 23. That boundary can be saved and
 loaded. It rejects further actions and advancement.
+
+Lists in a save, and names in them, have bounds, far above what a tank reaches. Shells and patches of the glass are
+the exception: the engine keeps them to theirs. An error names the list, and most give its length and the most that it
+may have.
+
+| List | Most allowed | Most in a tank |
+| --- | ---: | --- |
+| `queued_actions` | 1,000 | those of one hour; one rubbing of a pane is one |
+| `plant_guilds` | 1 of each guild | 2 |
+| `substrate_layers` | 16 | 2 |
+| `habitat_registry` | 64 | 9 |
+| `source_water_catalog` | 64, names of 64 bytes | 6, 16 bytes |
+| `animal.egg_cohorts` | 4,000 | one for each night that eggs take, 21 to 34 as shipped |
+| `animal.*.ages` | the shrimp of the stage | one for each day or molt that sets some apart |
+| `animal.*.shells` | 32 | 32 |
+| `glass_patches` | 6 for a pane | 6 |
+| `event_log` | 1,000, summaries of 1,000 bytes, 32 causes | 200, some 210 bytes, 5 causes |
+| `last_event_day` | 128, names of 100 bytes | 23, 32 bytes |
+| `shrimp_params.species_name` | 100 bytes | 18 bytes |
+
+`app_version`, `meta.scenario_id` and `meta.notes` may be as long as the body of a request.
+
+A long step runs on a copy of the tank, beside the server's other work. Requests that read, `GET /save` included,
+are answered at once with the tank as it was before the step. Requests that change the tank (`/actions`, `/time/step`,
+`/load` and `/scenarios/load`) wait in line until it has ended, and then act on what it left. If a request fails, the
+tank stays as it was. A step that runs goes on to its end if its client hangs up, and one that still waits in line is dropped.
+
+What a tank refuses is HTTP 400, a full queue and a list that is too long included. A body that is not declared as JSON is
+HTTP 415, one over 2 MiB is HTTP 413, and a failure of the server itself is HTTP 500.
 
 `POST /time/step` accepts 1 through 8,760 hours. `GET /events` accepts an optional
 `limit` of 0 through 200. The API accepts JSON bodies up to 2 MiB and keeps
@@ -147,7 +178,7 @@ Schema 31 adds `animal.digesting_given`, what is left of the [food given by hand
 `animal.digesting`, where it stays and is digested by midnight.
 Schema 32 puts `animal.given_by_hour` in the place of `daily_food_consumed_g`: the given food that the colony ate in each hour of
 [the last day](REALISM_M37.md), 24 numbers in g from 00:00 on, each from 0 to 1,000,000. What an older save had counted since midnight goes to the first.
-Since [M39](REALISM_M39.md) `animal.spawn_progress_accum` counts the females that wait for their molt, up to half of the adults. A build from before then refuses more than 1.
+Since [M39](REALISM_M39.md) `animal.spawn_progress_accum` counts the females that wait for their molt, up to half of the adults, and up to 1 in a tank with fewer than two. A build from before then refuses more than 1.
 A saved tank keeps its water and goes on in [the air of a room](REALISM_M28.md#saves).
 A save keeps the `instability_ph_swing` it was written with.
 JSON and in-memory save loaders check raw ranges before rebuilding habitats.
@@ -164,7 +195,9 @@ carbonate equilibrium would put bicarbonate above the storage ceiling.
 `shrimp_molt_stress_index` and `shrimp_condition_index`.
 `shrimp_molted_last_night` counts the shrimp that shed their shell last midnight and lived, whether or not the shells still lie in the tank.
 
-Readers require a supported schema version. Current readers preserve positive
+Readers require a supported schema version. `SaveFile::from_json` and `SaveFile::from_value` are the only
+ways to read a save in Rust. `SaveFile` itself is not `Deserialize`, so nothing goes around their checks. The terminal
+client reads a save of its server through them too, and no more than 16 MiB of it. Current readers preserve positive
 decomposer stock at trace scale and use a glass pool if no habitat clears
 the allocation cutoff.
 

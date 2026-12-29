@@ -133,7 +133,7 @@ impl Session {
     fn running(&mut self, side: usize) -> Result<&mut Tank, String> {
         match self {
             Self::Tank(tank) => Ok(tank),
-            Self::Compare(comparison) => comparison.side_mut(side).running(),
+            Self::Compare(comparison) => comparison.side_mut(side)?.running(),
         }
     }
 
@@ -607,7 +607,7 @@ impl App {
                 let result = match session {
                     Session::Tank(tank) => tank.queue_quick(quick, &source),
                     Session::Compare(comparison) => {
-                        comparison.side_mut(side).queue_quick(quick, &source)
+                        comparison.side_mut(side)?.queue_quick(quick, &source)
                     }
                 };
                 let was_on = quick.is_on(&planned);
@@ -655,7 +655,7 @@ impl App {
                         String::new()
                     }
                     Session::Compare(comparison) => {
-                        let side = side_of(comparison, side)?;
+                        let side = comparison.side_mut(side)?;
                         side.queue(action)?;
                         format!(" on {}", side.name)
                     }
@@ -692,7 +692,7 @@ impl App {
                         every,
                         at,
                     } => {
-                        let side = side_of(comparison, side)?;
+                        let side = comparison.side_mut(side)?;
                         let edited = index.and_then(|index| side.rules.get(index));
                         let action = form.build(edited.map(|rule| &rule.action))?;
                         told = Some(if let Some(index) = index {
@@ -707,7 +707,7 @@ impl App {
                         });
                     }
                     Command::RemoveRule { side, index } => {
-                        let side = side_of(comparison, side)?;
+                        let side = comparison.side_mut(side)?;
                         if index >= side.rules.len() {
                             return Err("No such rule.".into());
                         }
@@ -715,7 +715,7 @@ impl App {
                         told = Some(format!("Rule {} removed from {}.", index + 1, side.name));
                     }
                     Command::Rename { side: index, name } => {
-                        let side = side_of(comparison, index)?;
+                        let side = comparison.side_mut(index)?;
                         let name: String = name.trim().chars().take(MAX_NAME_CHARS).collect();
                         side.name = match name.trim_end() {
                             "" => LETTERS[index].into(),
@@ -725,7 +725,7 @@ impl App {
                     Command::Keep { side } => {
                         told = Some(format!(
                             "Kept {}. Its care rules no longer run.",
-                            side_of(comparison, side)?.name
+                            comparison.side_mut(side)?.name
                         ));
                         self.playback.playing = false;
                         self.playback.into_s = [self.past_hour_s(side); 2];
@@ -733,7 +733,7 @@ impl App {
                         let Some(Session::Compare(comparison)) = self.session.take() else {
                             unreachable!()
                         };
-                        let kept = comparison.keep(side);
+                        let kept = comparison.keep(side).ok_or("No such side.")?;
                         self.source.swap(0, side);
                         self.session = Some(Session::Tank(Box::new(kept)));
                     }
@@ -756,6 +756,9 @@ impl App {
 
     /// Seconds since day 0, 00:00 on the clock of `side`, never earlier than before.
     pub fn clock(&self, side: usize) -> f64 {
+        if side >= LETTERS.len() {
+            return 0.0;
+        }
         let hour = |session: &Session| session.tank(side).hour() as f64;
         self.session.as_ref().map_or(0.0, hour) * HOUR_S + self.past_hour_s(side)
     }
@@ -1114,14 +1117,6 @@ impl App {
             }),
             (panel, _) => readings::rows_of(panel, pairs),
         }
-    }
-}
-
-fn side_of(comparison: &mut Comparison, index: usize) -> Result<&mut compare::Side, String> {
-    if index < LETTERS.len() {
-        Ok(comparison.side_mut(index))
-    } else {
-        Err("No such side.".into())
     }
 }
 
@@ -1904,7 +1899,7 @@ mod tests {
             json!({ "do": "rule", "side": 0, "form": form, "every": "2", "at": "9" }),
         );
         let side = |app: &mut App, act: &dyn Fn(&mut compare::Side)| match &mut app.session {
-            Some(Session::Compare(comparison)) => act(comparison.side_mut(0)),
+            Some(Session::Compare(comparison)) => act(comparison.side_mut(0).unwrap()),
             _ => panic!("no comparison"),
         };
         // Only a file may hold one.
@@ -1963,6 +1958,7 @@ mod tests {
         );
         run(&mut app, json!({ "do": "quick", "side": 2, "index": 0 }));
         assert_eq!(app.view(&side_b(""))["message"]["text"], "No such side.");
+        assert_eq!(app.clock(2), 0.0);
         assert_eq!(app.view(&side_b(""))["queued"], json!(["Feed 0.02 g"]));
         let mut edit = rule;
         edit["index"] = 0.into();

@@ -593,7 +593,9 @@ export class Moves {
     const { r, herd } = this;
     let best = null;
     // Who looks again on the way takes something closer, and only when that is in vain for long what is further.
-    const reach = small(s) ? min(REACH, max(8, abs(24 - s.wet))) * s.size : Infinity;
+    // Nobody stays in open water because nothing worth it is in reach: a way there may lead further, and back.
+    const adrift = climb && s.afloat;
+    const reach = small(s) ? min(adrift ? Infinity : REACH, max(8, abs(24 - s.wet))) * s.size : Infinity;
     // The grown push the small away from further off than they stand.
     if (small(s)) gap *= PUSH;
     const off = near ? near.distanceTo(s.pos) : 0;
@@ -611,9 +613,11 @@ export class Moves {
       if (!path) continue;
       // Drawn by lot, each with the share that it deserves.
       const score = stage ? off - near.distanceTo(spot.p) : r() ** ((STAY + TOLL * far) / (STAY * this.open(s, spot)));
-      if (score > (best?.score ?? 0)) best = { ...spot, path, gap, score, stage };
+      if (score > (best?.score ?? (adrift ? -Infinity : 0))) best = { ...spot, path, gap, score, stage };
     }
-    return best ?? (!near && s.aim ? this.haven(s, s.aim.foot, gap, true) : null);
+    if (best || near) return best;
+    if (s.afloat && small(s) && !(s.aim && this.appeal(s, s.aim))) s.aim = this.spot(s, { any: !herd.pasture.best });
+    return s.aim ? this.haven(s, s.aim.foot, gap, true) : null;
   }
 
   // The points a swim passes: clear of where it starts, over what is in the way, and out from where it lands.

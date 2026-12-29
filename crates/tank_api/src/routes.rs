@@ -52,7 +52,7 @@ mod tests {
         http::{header, Request, StatusCode},
     };
     use serde_json::{json, Value};
-    use tank_core::{Engine, SimError, SimSeed};
+    use tank_core::{Engine, SimError, SimSeed, SimulationEngine};
     use tower::ServiceExt;
 
     async fn request(
@@ -162,6 +162,46 @@ mod tests {
         );
         assert_eq!(loaded.to_string(), checkpoint.to_string());
         assert_eq!(step().await.to_string(), expected.to_string());
+    }
+
+    #[tokio::test]
+    async fn a_long_step_or_a_fault_keeps_nobody_from_the_tank() {
+        let app = AppState::new(Engine::new(SimSeed(717))).unwrap();
+        let router = build_router(app.clone());
+        let before = request(&router, "/snapshot", None, StatusCode::OK).await;
+        let (end, ends) = std::sync::mpsc::channel();
+        let steps = app.change(move |tank| {
+            tank.step_hours(2)?;
+            ends.recv().unwrap();
+            Ok(())
+        });
+        let feed = Some(json!({"Feed": {"grams": 0.1}}));
+        let feeds = request(&router, "/actions", feed, StatusCode::OK);
+        let reads = async {
+            // Whoever reads gets the tank from before, at once. The feed waits for the step.
+            let read = request(&router, "/snapshot", None, StatusCode::OK).await;
+            assert_eq!((read, app.lock().engine().queued_len()), (before, 0));
+            end.send(()).unwrap();
+        };
+        let (steps, _, ()) = tokio::join!(steps, feeds, reads);
+        assert!(steps.is_ok());
+        assert_eq!(app.lock().engine().snapshot().hour, 2);
+        assert_eq!(app.lock().engine().queued_len(), 1);
+
+        let fault = app.change(|_| -> Result<(), _> { panic!("in a change") });
+        assert_eq!(
+            fault.await.unwrap_err().status,
+            StatusCode::INTERNAL_SERVER_ERROR
+        );
+        let locked = app.clone();
+        let fault = std::thread::spawn(move || {
+            let _tank = locked.lock();
+            panic!("in a reader");
+        });
+        fault.join().unwrap_err();
+        let step = Some(json!({"hours": 1}));
+        let after = request(&router, "/time/step", step, StatusCode::OK).await;
+        assert_eq!(after["hour"], 3);
     }
 
     #[tokio::test]
