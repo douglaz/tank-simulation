@@ -334,6 +334,11 @@ fn an_older_save_has_nothing_left_to_digest_and_a_false_meal_is_refused() -> Res
     }
     nobody["state"]["animal"]["adult"]["ages"] = serde_json::json!([]);
     nobody["state"]["animal"]["given_by_hour"][20] = 1.0.into();
+    let mut much = nobody.clone();
+    for pool in ["digesting", "digesting_given"] {
+        much["state"]["animal"][pool]["c_mg"] = 6e8.into();
+    }
+    assert!(SaveFile::load_engine_value(much).is_err());
     let mut engine = SaveFile::load_engine_value(nobody)?;
     engine.step_hours(1)?;
     assert_eq!(engine.full_state().animal.digesting, OrganicMass::default());

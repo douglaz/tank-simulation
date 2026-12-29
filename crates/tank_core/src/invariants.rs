@@ -197,6 +197,11 @@ pub(crate) fn validate_mutable_state(state: &TankState) -> Result<(), SimError> 
     check_organic("microfauna.digesting", state.microfauna.digesting)?;
     check_organic("animal.digesting", state.animal.digesting)?;
     check_organic("animal.digesting_given", state.animal.digesting_given)?;
+    if state.animal.total_count() == 0 {
+        // The next hour makes crumbs of a meal without shrimp.
+        let crumbs = state.detritus.fine_detritus + state.animal.meal();
+        check_organic("detritus.fine_detritus", crumbs)?;
+    }
     check_organic("animal.adult.reserve", state.animal.adult.reserve)?;
     check_organic("animal.sub_adult.reserve", state.animal.sub_adult.reserve)?;
     check_organic_with_limits(
