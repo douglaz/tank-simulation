@@ -489,15 +489,21 @@ pub(crate) fn validate_state_bounds(state: &TankState) -> Result<(), SimError> {
 }
 
 pub(crate) fn validate_events(state: &TankState) -> Result<(), SimError> {
+    let today = state.environment.day;
     for event in &state.event_log {
+        let (text, causes) = (event.summary.len(), event.cause_codes.len());
+        // Every hour looks at the whole log, so what is wrong is asked only of one that is.
+        if event.day <= today && event.hour <= 23 && text <= 1000 && causes <= 32 {
+            continue;
+        }
         check_range(
             "event_log.day",
             f64::from(event.day),
-            0.0..=f64::from(state.environment.day),
+            0.0..=f64::from(today),
         )?;
         check_range("event_log.hour", f64::from(event.hour), 0.0..=23.0)?;
-        check_length("event_log.summary", event.summary.len(), 1000)?;
-        check_length("event_log.cause_codes", event.cause_codes.len(), 32)?;
+        check_length("event_log.summary", text, 1000)?;
+        check_length("event_log.cause_codes", causes, 32)?;
     }
     Ok(())
 }
