@@ -8,13 +8,13 @@ use crate::{
     invariants::{validate_configuration, validate_stored_state, MAX_ORGANIC_GRAMS},
     types::{
         growing::MANY_MOLTS, AnimalState, HabitatKind, PlayerAction, ShrimpRuntimeParams, SimError,
-        TankState,
+        StageCohort, TankState,
     },
 };
 
 /// Current save schema. When adding support for a previous schema after a
 /// version bump, transform its JSON to the current shape before deserializing.
-pub const SCHEMA_VERSION: u32 = 30;
+pub const SCHEMA_VERSION: u32 = 31;
 /// Oldest save schema accepted and migrated to [`SCHEMA_VERSION`] on load.
 pub const MIN_SUPPORTED_SCHEMA_VERSION: u32 = 19;
 pub const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -181,6 +181,9 @@ impl SaveFile {
         }
         if version <= 29 {
             migrate_schema_29_to_30(&mut value);
+        }
+        if version <= 30 {
+            migrate_schema_30_to_31(&mut value);
         }
 
         serde_path_to_error::deserialize(value)
@@ -616,10 +619,14 @@ fn migrate_schema_27_to_28(value: &mut Value) {
     };
     lay(state, 0);
     spread_molts(&mut state["animal"]);
-    // Files that lack any of these are refused once they are read.
-    let animal = AnimalState::deserialize(&state["animal"]);
+    // Files that lack any of these are refused once they are read. The rest of the animals has yet to get later fields.
+    let adult = StageCohort::deserialize(&state["animal"]["adult"]);
     let params = ShrimpRuntimeParams::deserialize(&state["shrimp_params"]);
-    if let (Ok(animal), Ok(params)) = (animal, params) {
+    if let (Ok(adult), Ok(params)) = (adult, params) {
+        let animal = AnimalState {
+            adult,
+            ..AnimalState::default()
+        };
         lay(state, animal.clutch(&params));
     }
     value["schema_version"] = Value::from(28);
@@ -642,6 +649,15 @@ fn migrate_schema_29_to_30(value: &mut Value) {
         }
     }
     value["schema_version"] = Value::from(30);
+}
+
+/// Until schema 31 the food given by hand was digested with the meal of midnight, where what is left of it stays.
+fn migrate_schema_30_to_31(value: &mut Value) {
+    if let Some(animal) = value["state"]["animal"].as_object_mut() {
+        let nothing = serde_json::json!({"n_mg": 0.0, "c_mg": 0.0, "p_mg": 0.0});
+        animal.insert("digesting_given".into(), nothing);
+    }
+    value["schema_version"] = Value::from(31);
 }
 
 /// Until schema 29 all of a stage shed at once. Nobody knew when each had shed last, so they are taken to stand anywhere

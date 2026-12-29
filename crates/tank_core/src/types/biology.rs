@@ -177,8 +177,10 @@ pub struct AnimalState {
     /// Juvenile stage cohort.
     pub juvenile: StageCohort,
     /// What is left of the last daily meal of all stages, digested and breathed out until the next
-    /// one. Each animal holds a share by its appetite.
+    /// one. Each animal holds a share by its appetite, here and of the food that was given.
     pub digesting: OrganicMass,
+    /// What is left of the food given by hand, of which each hour digests the same share.
+    pub digesting_given: OrganicMass,
     pub fed: Fed,
     #[serde(skip)]
     pub diet: Diet,
@@ -877,6 +879,7 @@ impl Default for AnimalState {
             sub_adult: StageCohort::default(),
             juvenile: StageCohort::default(),
             digesting: OrganicMass::default(),
+            digesting_given: OrganicMass::default(),
             fed: Fed::default(),
             diet: Diet::default(),
             berried_females_count: 0,

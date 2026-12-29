@@ -265,7 +265,11 @@ async function openPage(browser, { size, path = '', reduced, before }) {
   // Nothing may stick out sideways or lie over something else, and every control is at least 44 px high.
   const fits = async (where) => {
     const wrong =
-      await run(`await Promise.all($('#sheet').getAnimations().map((a) => a.finished));
+      await run(`// A pressed button is drawn smaller. The browser lets go of it some time after a tap, and only then does it grow back.
+      const moving = () => ($('#dock button:active').tagName ? ['a press'] : [...$('#sheet').getAnimations(),
+        ...$('#dock').getAnimations({ subtree: true })].map((a) => a.transitionProperty ?? a.animationName ?? 'an animation'));
+      for (const end = performance.now() + 10000; moving().length; await new Promise(requestAnimationFrame))
+        if (performance.now() > end) return ['still moving after 10 s: ' + moving()];
       const over = document.documentElement.scrollWidth > innerWidth ? ['the page scrolls sideways'] : [];
       const parts = all('#top > *, #bottom > *').map((e) => [e.id, e.getBoundingClientRect()]);
       parts.forEach(([a, r], i) => parts.slice(i + 1).forEach(([b, s]) => {
@@ -1567,6 +1571,11 @@ const journeys = {
     assert.equal(await value(), usual, 'the amount of the rule stays in the form');
     await page.tap('Edit rule 1');
     assert.equal(await value(), '0.5');
+    // The rule under edit, with what was typed, survives a look at the setup page.
+    await page.run("$('#care-value').value = '0.7'; T.act({ do: 'new_tank' }); T.act({ do: 'back' });");
+    await page.tap('Details');
+    await page.tap('Care');
+    assert.deepEqual([await value(), await page.get("!!named('Update rule 1')")], ['0.7', true], 'the setup page ends the edit');
     await page.tap('Cancel edit');
     assert.match(await page.get("$('.rules li span').textContent"), /09:00/);
     await page.type('Every … days (1–365)', '0');

@@ -1,7 +1,8 @@
 //! Consumers eat at midnight and breathe the meal out over the day. The debug engine also checks in every
 //! hour of these tests that N, C, P and O₂ close.
 use tank_core::{
-    Engine, OrganicMass, PlayerAction, SaveFile, SimError, SimSeed, SimulationEngine, TankState,
+    carbon_budget_components, Engine, OrganicMass, PlayerAction, SaveFile, SimError, SimSeed,
+    SimulationEngine, TankState,
 };
 
 /// Medium Planted a few hours after its shrimp and microfauna ate.
@@ -74,6 +75,91 @@ fn the_meal_goes_with_the_shrimp_that_leave() -> Result<(), SimError> {
     engine.apply_action(PlayerAction::RemoveShrimp { count: 35 })?;
     engine.step_hours(1)?;
     assert_eq!(engine.full_state().animal.digesting, OrganicMass::default());
+    Ok(())
+}
+
+/// Ten shrimp eat their fill of given food in the hour that begins at `hour`, and find nothing else after it.
+fn fed_at(hour: u8) -> Result<Engine, SimError> {
+    let mut state = tank_scenarios::seeded_state(SimSeed(26), "medium_planted").unwrap();
+    state.animal.adult.count = 10;
+    state.process_params.shrimp_base_mortality_per_day = 0.0;
+    state.process_params.shrimp_stress_mortality_scale = 0.0;
+    state.environment.hour_of_day = hour;
+    let mut engine = Engine::from_parts(state, vec![PlayerAction::Feed { grams: 0.5 }]);
+    engine.step_hours(1)?;
+    engine.apply_action(PlayerAction::SiphonDetritus { fraction: 1.0 })?;
+    Ok(engine)
+}
+
+#[test]
+fn given_food_takes_as_long_in_the_evening_as_in_the_morning() -> Result<(), SimError> {
+    let digesting = |engine: &Engine| {
+        let parts = carbon_budget_components(engine.full_state());
+        let guts = parts
+            .iter()
+            .filter(|c| c.label.starts_with("animal.digesting"));
+        guts.map(|c| c.amount_mg).sum::<f64>()
+    };
+    let (mut morning, mut evening) = (fed_at(8)?, fed_at(23)?);
+    let first = digesting(&morning);
+    assert!(first > 1.0);
+    for (hours, all) in [(0, 1), (5, 6), (6, 12)] {
+        morning.step_hours(hours)?;
+        evening.step_hours(hours)?;
+        let left = [&morning, &evening].map(|engine| digesting(engine) / first);
+        assert!((left[0] - left[1]).abs() < 1e-9, "{all} h: {left:?}");
+        assert!((left[0] - 0.8_f64.powi(all - 1)).abs() < 1e-9, "{all} h");
+    }
+    // The meal ends, and does not only shrink.
+    evening.step_hours(48)?;
+    let given = evening.full_state().animal.digesting_given;
+    assert_eq!(given, OrganicMass::default());
+    Ok(())
+}
+
+/// Some are taken out before midnight and some die in the night, while the food of the evening is in their guts.
+#[test]
+fn an_evening_meal_closes_over_a_removal_deaths_and_a_save() -> Result<(), SimError> {
+    let mut state = after_a_meal(0).full_state().clone();
+    state.animal.adult.count = 100;
+    state.shrimp_params.base_spawn_rate = 0.0;
+    state.process_params.shrimp_base_mortality_per_day = 0.2;
+    let mut engine = Engine::from_parts(state, vec![]);
+    engine.step_hours(22)?;
+    engine.apply_action(PlayerAction::Feed { grams: 0.1 })?;
+    engine.step_hours(1)?;
+    let fed = engine.full_state().animal.digesting_given.c_mg;
+    engine.apply_action(PlayerAction::RemoveShrimp { count: 50 })?;
+    engine.step_hours(1)?;
+    let animal = &engine.full_state().animal;
+    assert!((1..50).contains(&animal.adult.count));
+    let alive = f64::from(animal.adult.count) / 100.0;
+    assert!((animal.digesting_given.c_mg / fed - 0.8 * alive).abs() < 1e-9);
+
+    let json = SaveFile::from_engine(&engine)?.to_json()?;
+    let mut loaded = SaveFile::load_engine_json(&json)?;
+    engine.step_hours(50)?;
+    loaded.step_hours(50)?;
+    assert_eq!(engine.full_state(), loaded.full_state());
+    Ok(())
+}
+
+/// Schema 30 had one pool, that was empty by midnight. What is left in it is digested by then, and once.
+#[test]
+fn an_older_save_digests_the_rest_of_its_meal_once() -> Result<(), SimError> {
+    let mut engine = after_a_meal(10);
+    let mut old = serde_json::to_value(SaveFile::from_engine(&engine)?).unwrap();
+    let animal = old["state"]["animal"].as_object_mut().unwrap();
+    animal.remove("digesting_given").unwrap();
+    assert!(SaveFile::load_engine_value(old.clone()).is_err());
+    old["schema_version"] = 30.into();
+    let mut loaded = SaveFile::load_engine_value(old)?;
+    assert!(loaded.full_state().animal.meal().c_mg > 0.0);
+    for hours in [1, 13, 24] {
+        engine.step_hours(hours)?;
+        loaded.step_hours(hours)?;
+        assert_eq!(engine.full_state(), loaded.full_state());
+    }
     Ok(())
 }
 

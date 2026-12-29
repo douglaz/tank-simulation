@@ -15,6 +15,7 @@ A rule of ours about [cardinals and bee shrimp](#cardinals-and-bee-shrimp) had n
 ## What a keeper sees change
 
 - **The night is calm.** pH falls slowly from dusk to dawn and is lowest just before the lamp comes on, as in a real tank.
+  A tank that is fed by day can reach its low some hours earlier [since M36](REALISM_M36.md#the-night).
   Only in the acid Bee Tank, where it hardly moves by night, does the low come by day. There is no dip at midnight.
   In a nano tank stocked on day 60 no hour of the night moves pH by more than 0.03; it was 0.25.
 - **pH by day tops out near 8.7** in planted tanks with buffered water. A nano tank without shrimp no longer sits at 9.0,
@@ -32,7 +33,7 @@ A rule of ours about [cardinals and bee shrimp](#cardinals-and-bee-shrimp) had n
 Shrimp and microfauna still eat once a day, at midnight. What they cannot assimilate becomes detritus at once. The
 rest now waits in a pool, `digesting`, which every budget counts, and each hour digests an equal part of it: 1/24 in the first
 hour, then 1/23 of what is left, and so on. CO₂, ammonium and oxygen use follow that hour by hour, and so do the
-reserves from which shrimp grow. An hour still uses no more oxygen than there is.
+reserves from which shrimp grow. An hour still uses no more oxygen than there is. Food given by hand has [its own time](REALISM_M36.md).
 
 **An even spread is a choice.** Dwarf shrimp may well breathe more at one time of day than at another. No measured rhythm for
 *Caridina* or *Neocaridina* was used, so none is claimed.

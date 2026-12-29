@@ -31,7 +31,7 @@ fn held(state: &TankState) -> OrganicMass {
     ] {
         all += stage.reserve;
     }
-    all + state.animal.digesting
+    all + state.animal.meal()
 }
 
 #[test]

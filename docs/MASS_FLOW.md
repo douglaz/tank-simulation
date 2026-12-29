@@ -118,10 +118,11 @@ alkalinity, and records exported N₂.
 Shrimp and microfauna ingest periphyton and fine detritus, and shrimp empty shells, once a day, at
 midnight, and shrimp also the film on the water. Shrimp also eat the food you give [within the hour](REALISM_M27.md#who-eats).
 Feces carry the unassimilated fraction of N/C/P back to
-fine detritus at once. The rest waits in a pool of its own, `digesting`, that is
+fine detritus at once. The rest of the meal of midnight waits in a pool of its own, `digesting`, that is
 empty by the next midnight: each hour digests what is left over the hours left, 1/24 and then
-1/23 of the meal of midnight, so the clock alone says what is due. Food given at noon is
-digested in 12 hours, and food given at 23:00 in one, which is too fast (tanksim-618h). That
+1/23 of the meal, so the clock alone says what is due. The rest of the food you give waits in
+`animal.digesting_given`, of which each hour digests [a fifth](REALISM_M36.md#the-time) at any time of day,
+and all once no more than 0.001 mg of carbon is left. That
 shrimp breathe as much by day as by night is a choice. Shrimp graze each
 surface by how thick its algae lie and leave what lies too close to it
 ([grazing](REALISM_M24.md#grazing)). The default
