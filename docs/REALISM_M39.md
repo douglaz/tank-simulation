@@ -5,8 +5,9 @@ Females laid on any night on which they were ready and fed. In life one mates an
 ## What a keeper sees change
 
 - **A female carries eggs only after a molt.** In a year of care 32 to 44 clutches of a tank came on nights on which fewer grown shrimp had shed than laid. Now none does.
-- **The first eggs of a new tank take longer.** Ten bought shrimp have some after 4 days, and after 22 at the latest of 32 tries. Five take 14 days in the middle and up to 52. It was 2 and 4 days. Keepers tell of two to six weeks.
-- **Without food it is much the same,** since bought females bring what the first clutch needs. In the Warm Room five shrimp take 14 days with food and 17 without, and the longest of 32 tries 129, when hardly a grown one was left.
+- **The first eggs of a new tank take longer.** Ten bought shrimp have some after 4 days, and after 22 at the latest of 32 tries. Five take 14 days in the middle and up to 52. It was 2 and 4 days, and is the same in the Warm Room. Keepers tell of two to six weeks.
+- **Without food it is much the same,** since bought females bring what the first clutch needs. Only ten in the Warm Room take 7 days and not 4.
+- **In warm water shrimp shed as often as at their best temperature,** every 27 days in the Warm Room where it was 43. More old shells lie there.
 - **A little fewer clutches,** see below, and about as many shrimp.
 - **A female that is ready and waits for her molt has no fault,** so nothing warns of it.
 
@@ -25,6 +26,15 @@ On the page:
 
 No profile changed: not the pace of laying, nor the days between molts, nor those of the eggs.
 
+## Warm water
+
+Warmth slowed the molts, where in life it brings them on. That went unseen until laying hung on them: the Warm Room lost 18% of its clutches.
+
+- **From the best temperature up to `high_temp_repro_penalty_full_c` molts keep their full pace.** That is where the profile ends all breeding, 33 °C for *Neocaridina* and near the limit of life. Above it and in the cold nothing changed.
+- **The pace does not rise above that of the best temperature,** since no source was read in full.
+- **What goes with a molt goes with it:** more shells and what they cost, which the appetite had counted at this pace all along, and the chance to die of a failed molt. That chance is set for the days of the profile, so over a month it was too low in the warmth and is now right.
+- **The young still grow more slowly in warm water** (tanksim-bch0).
+
 ## A year of usual care
 
 Sixteen seeds. Clutches of a female in a year, days between two of them, and the share of her molts after which she carries eggs:
@@ -36,9 +46,9 @@ Sixteen seeds. Clutches of a female in a year, days between two of them, and the
 | Bee Tank | 11.1 | 10.2 (−8%) | 33 | 36 | 79% | 72% |
 | Sulawesi Tank | 10.8 | 10.3 (−4%) | 34 | 35 | 84% | 80% |
 | Nano Cycle | 11.3 | 10.2 (−10%) | 32 | 36 | 86% | 78% |
-| Warm Room | 9.9 | 8.1 (−18%) | 37 | 45 | 117% | 96% |
+| Warm Room | 9.9 | 9.6 (−3%) | 37 | 38 | 117% | 71% |
 
-**The wait for the molt is what limits now, not the food.** With a molt twice as often the clutches are within 5% of before in every tank. The Warm Room is out of the 10% that was set as the limit. Its shrimp shed every 43 days, and before they laid more often than that, which no female can. That its warmth slows the molts is the model's own flaw (tanksim-fnfq).
+**The wait for the molt is what limits now, not the food.** With a molt twice as often four of the tanks come to within about 5% of before. All five are inside the 10% that was set as the limit.
 
 | Shrimp on day 180, 365 | Adults before | now | Sub-adults before | now | Juveniles before | now |
 |---|---|---|---|---|---|---|
@@ -46,15 +56,16 @@ Sixteen seeds. Clutches of a female in a year, days between two of them, and the
 | Bee Tank | 17, 15 | 18, 15 | 6, 3 | 5, 2 | 67, 107 | 54, 104 |
 | Sulawesi Tank | 23, 31 | 19, **35** | 16, 5 | 15, 5 | 42, 107 | **29**, 101 |
 | Nano Cycle | 13, 14 | 14, 13 | 4, 2 | 4, 1 | 26, 49 | 23, 50 |
-| Warm Room | 17, 20 | 17, 24 | 9, 5 | **1**, 2 | 28, 49 | 20, 31 |
+| Warm Room | 17, 20 | 17, 21 | 9, 5 | 5, 4 | 28, 49 | 26, 46 |
 
 Bold ones moved by more than the seeds scatter, from fewer clutches in the first months. Oxygen, pH, ammonia, nitrite, nitrate and plants stay within 2%.
 
-**Two checks and one rating stay red or worse** (tanksim-ugsn), and no limit was touched:
+**Two checks judged one wave or one seed.** They now ask more seeds the same, with the limits as they were:
 
-- `a_mature_colony_is_seen_in_all_sizes` wants 15 to 40% small, 35 to 60% medium and 15 to 40% large shrimp in sixteen seeds, and finds 43, 33 and 24%. Over 128 seeds it is 35, 41 and 25%, and was 38, 39 and 24%. Of eight groups of sixteen three miss a limit, and four did before.
-- `test_neglected_tank_breeding_stalls` compares the nights with new eggs in one tank with care and one without. With one seed it finds 5 and 7. Over sixteen it is 11 and 9. `nix build` runs it, so the package does not build either.
-- VS05 counts two whole cycles in 60 days where it was ten, which is just the limit, so it is marginal. Its ten shrimp all begin right after a molt.
+- `a_mature_colony_is_seen_in_all_sizes`: 36% small, 40% medium and 24% large over seeds 1 to 64, and 34, 43 and 24% before. Of eight groups of 16 four missed a limit before, and three do now.
+- `test_neglected_tank_breeding_stalls`: over 16 seeds 143 nights with new eggs without care and 180 with it.
+
+**VS05 passes** with 7 whole cycles in 60 days where it was ten. Its ten adults, of whom nothing is known but their number, no longer all start right after a molt but stand anywhere between two, as bought ones do. That moved VS08 and the [reaeration report](experiments/reaeration.md) by under 1% too, and no rating. The five tanks stock bought shrimp, so nothing changed in them.
 
 ## Sources
 
@@ -62,6 +73,8 @@ All were read as excerpts of a search only.
 
 | Animal | What was found |
 |---|---|
-| *Neocaridina davidi* | Lays after a molt. The next clutch comes at about the same interval each time ([Marciano and others 2018](https://doi.org/10.1111/ivb.12206)), and ovaries are ripe again about 45 days after the last. The model has 29 to 45 days |
+| *Neocaridina davidi* | Lays after a molt. The next clutch comes at about the same interval each time ([Marciano and others 2018](https://doi.org/10.1111/ivb.12206)), and ovaries are ripe again about 45 days after the last. The model has 29 to 38 days |
 | *Stenopus hispidus* | Eggs take 22.8 ± 2.1 days and a molt of a female 25.5 ± 2.3, and she mates after it ([Gregati and others 2010](https://www.researchgate.net/publication/223634831)) |
 | *Palaemon pugio* | Mates within seven hours of the molt |
+| *Palaemon paucidens*, fresh water | The days between molts fell with warmth from 16 to 28 °C, and at about 10 °C none came ([Kamiguchi](https://eprints.lib.hokudai.ac.jp/repo/huscap/all/27513/18%281%29_P15-23.pdf)). The figures could not be read in the excerpt |
+| *Palaemon pugio* with a parasite | 37 days between molts at 15 °C and 12 at 23 °C ([2015](https://pubmed.ncbi.nlm.nih.gov/25826017/)) |
