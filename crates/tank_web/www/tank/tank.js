@@ -270,9 +270,13 @@ export class TankView {
     this.herd.sync(scene, still, reduced || (other && !aside), other, speed, hours);
     if (this.eye.on && !this.herd.all.includes(this.eye.on)) this.follow(false);
     if (!other && before) {
-      const [fed, changed] = scene.given.map(([at, n], i) => at > before.given[i][0] || n > before.given[i][1]);
-      if (fed) this.water.feed(still || !sinking);
-      if (changed) this.water.poured = 0;
+      // How many are new since the last picture. One that was taken back leaves an earlier hour, and nothing new.
+      const [fed, changed] = scene.given.map(([at, n], i) => {
+        const [last, had] = before.given[i];
+        return at > last ? n : at === last ? n - had : 0;
+      });
+      this.water.feed(fed, still || !sinking);
+      if (changed > 0) this.water.poured = 0;
       // Algae grow in slowly, but a wipe takes them at once, also while they still come in.
       const { now } = this, goal = this.targets();
       ['front', 'back', 'left', 'right'].forEach((pane, i) => {
@@ -289,7 +293,7 @@ export class TankView {
   // Put everything where it would come to rest.
   rest() {
     this.water.still({
-      ...this.targets(), fed: this.state.fed, waterChanged: this.state.water_changed,
+      ...this.targets(), fed: this.state.fed, portions: this.state.given[0][1], waterChanged: this.state.water_changed,
     });
     this.herd.pose();
   }

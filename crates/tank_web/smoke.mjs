@@ -729,6 +729,11 @@ const journeys = {
     await page.until('T.tank.now.day > 0.5', 'the lamp to follow the bar', 30000);
     const [clock, [from]] = await page.get('[T.bridge.clock(0) % 86400, T.view.lit]');
     assert(clock >= from * 3600 && clock < 10 * 3600, `lit at ${clock} s, light from ${from} h`);
+    // Two feeds in one hour, as by two rules, come in one picture and are two portions.
+    assert.equal(await page.run(`const { tank } = T, { key, state } = tank;
+      tank.water.pellets = [];
+      tank.show({ ...state, fed: 1, given: [[state.given[0][0] + 1, 2], state.given[1]] }, { key, alive: false });
+      return tank.water.pellets.length;`), 24);
   },
 
   // In the close-up, leaves and twigs give way, and the view goes round what stays in front.

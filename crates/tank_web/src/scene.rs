@@ -20,7 +20,7 @@ use tank_core::{
 };
 
 use crate::{
-    model::{Deaths, Tank},
+    model::{again, Cue, Deaths, Tank},
     quick::{Equipment, HOUR_S},
 };
 
@@ -232,9 +232,9 @@ pub struct Scene {
     pub fed: f32,
     /// Remaining visibility of the swirl after a water change, 0 to 1.
     pub water_changed: f32,
-    /// For the latest feed and water change, the hour whose reading shows it and
-    /// how many still wait for that hour. The drawing tells a new one by these.
-    pub given: [(Option<u64>, u32); 2],
+    /// For the latest feed and water change, the hour whose reading shows it and how many that hour has, given or still
+    /// waiting. The drawing tells new ones by these.
+    pub given: [Cue; 2],
 }
 
 impl Scene {
@@ -267,10 +267,10 @@ impl Scene {
             clock_s,
         );
         let cues = tank.care_cues();
-        scene.fed = care_visibility(cues.fed, tank.hour());
-        scene.water_changed = care_visibility(cues.water_changed, tank.hour());
-        scene.given = [cues.fed, cues.water_changed].map(|at| (at, 0));
-        let next = |given: (_, u32)| (Some(tank.hour() + 1), given.1 + 1);
+        scene.fed = care_visibility(cues.fed.0, tank.hour());
+        scene.water_changed = care_visibility(cues.water_changed.0, tank.hour());
+        scene.given = [cues.fed, cues.water_changed];
+        let next = |given| again(given, tank.hour() + 1);
         for action in care {
             match action {
                 PlayerAction::Feed { grams } if *grams > 0.0 => {
