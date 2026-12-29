@@ -275,7 +275,8 @@ export class TankView {
         const [last, had] = before.given[i];
         return at > last ? n : at === last ? n - had : -had;
       });
-      this.water.feed(fed, still || !sinking);
+      const [at, left] = scene.given[0];
+      this.water.feed(fed, still || !sinking, at === before.given[0][0] ? left : 0);
       if (changed > 0) this.water.poured = 0;
       // Algae come and go slowly, but a wipe takes them at once, also while they still come in.
       ['front', 'back', 'left', 'right'].forEach((pane, i) => {

@@ -88,6 +88,7 @@ fn add_shrimp_reseeds_empty_adult_stage() -> Result<(), tank_core::SimError> {
     state.animal.adult.reserve = tank_core::OrganicMass::from_grams(1.25, 0.16)
         .with_shrimp_reserve_phosphorus(&state.shrimp_params);
     state.animal.adult.condition_index = 0.1;
+    state.animal.spawn_progress_accum = 1.0;
     state.animal.adult.ages = vec![AgeGroup {
         count: 4,
         days: 4.0,
@@ -99,6 +100,7 @@ fn add_shrimp_reseeds_empty_adult_stage() -> Result<(), tank_core::SimError> {
     engine.apply_action(PlayerAction::AddShrimp { count: 2 })?;
     engine.step_hours(1)?;
 
+    assert_eq!(engine.full_state().animal.spawn_progress_accum, 0.0);
     let adult = &engine.full_state().animal.adult;
     assert_eq!(adult.count, 2);
     let grown = tank_core::OrganicMass::shrimp(2.0 * 0.07, &engine.full_state().shrimp_params);

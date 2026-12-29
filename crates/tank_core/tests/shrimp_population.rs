@@ -428,6 +428,14 @@ fn females_that_are_ready_lay_on_the_night_of_their_molt() {
     assert!((12..=28).contains(&odd), "{odd}");
     // All shed, and only those lay that are ready.
     assert_eq!(laid(10, 1), 4);
+    // In a sudden crowd few of the five stay so.
+    let mut crowd = state.clone();
+    crowd.shrimp_params.density_repro_threshold_per_l = 1e-3;
+    crowd.shrimp_params.density_repro_half_suppression_per_l = 2e-3;
+    shed_next(&mut crowd, 10);
+    step_daily_shrimp(&mut crowd);
+    assert_eq!(crowd.animal.berried_females_count, 0);
+    assert_close(crowd.animal.spawn_progress_accum, 0.25, 1e-9);
 
     // A save on the night before the molt goes on the same.
     shed_next(&mut state, 3);

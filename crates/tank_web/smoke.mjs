@@ -232,7 +232,9 @@ async function openPage(browser, { size, path = '', reduced, before }) {
   };
   // How many different colours a coarse copy of the picture holds: a blank tank has a handful.
   const colours = async () =>
-    run(`const image = await createImageBitmap(await (await fetch('data:image/png;base64,${await shot()}')).blob());
+    run(`const image = new Image();
+      image.src = 'data:image/png;base64,${await shot()}';
+      await image.decode();
       const c = new OffscreenCanvas(96, 64).getContext('2d'); c.drawImage(image, 0, 0, 96, 64);
       const d = c.getImageData(0, 0, 96, 64).data, seen = new Set();
       for (let i = 0; i < d.length; i += 4) seen.add((d[i] >> 4) * 256 + (d[i + 1] >> 4) * 16 + (d[i + 2] >> 4));
@@ -729,13 +731,14 @@ const journeys = {
     await page.until('T.tank.now.day > 0.5', 'the lamp to follow the bar', 30000);
     const [clock, [from]] = await page.get('[T.bridge.clock(0) % 86400, T.view.lit]');
     assert(clock >= from * 3600 && clock < 10 * 3600, `lit at ${clock} s, light from ${from} h`);
-    // Two feeds in one hour, as by two rules, come in one picture and are two portions. One that is taken back is gone.
+    // Two feeds in one hour, as by two rules, come in one picture and are two portions. One that is taken back is gone,
+    // unless there are more than are drawn.
     assert.deepEqual(await page.run(`const { tank } = T, { key, state } = tank;
       tank.water.pellets = [];
-      return [2, 1].map((n) => {
+      return [2, 1, 4, 3].map((n) => {
         tank.show({ ...state, fed: 1, given: [[state.given[0][0] + 1, n], ...state.given.slice(1)] }, { key, alive: false });
         return tank.water.pellets.length;
-      });`), [24, 12]);
+      });`), [24, 12, 40, 40]);
   },
 
   // In the close-up, leaves and twigs give way, and the view goes round what stays in front.
@@ -966,7 +969,8 @@ const journeys = {
       const [anew] = carry(2, 'B', 4), [more, last] = carry(3, 'C', 2);
       const third = more.find((s) => !first.includes(s)), [left] = carry(1, '', 0);
       const stay = (list) => list.length === 2 && first.every((s) => list.includes(s));
-      const eggs = [stay(same), stay(again), stay(anew), first.every((s) => shedders.includes(s)), !others.some((s) => first.includes(s)), last.includes(third), left[0] === third];
+      const eggs = [stay(same), stay(again), stay(anew), first.every((s) => shedders.includes(s)), !others.some((s) => first.includes(s)), last.includes(third), left[0] === third,
+        !carry(1, 'D', scene.shrimp.adults)[1].includes(third)];
       // In running water one fades away once its stock is gone.
       draw({ shells: [shell('z')] }, { alive: true });
       draw({}, { alive: true });
@@ -980,7 +984,7 @@ const journeys = {
     assert.deepEqual(seen.aside, [[[true, 0, 0.7], [true, 0, 0.95], [true, 0, 0.95]], false], 'those of another tank lie there');
     assert.deepEqual(seen.back, [true, true], 'the shells of the other side are where they were');
     assert.deepEqual([seen.sunk, seen.reduced], [0, 1], 'in place at once');
-    assert.deepEqual(seen.eggs, Array(7).fill(true), 'eggs that jump, or are not where a shell was shed');
+    assert.deepEqual(seen.eggs, Array(8).fill(true), 'eggs that jump, or are not where a shell was shed');
     assert.deepEqual([seen.hover, seen.buried], [0, 0], 'shells that hang above the ground, and in it');
     assert.deepEqual([seen.dead, seen.one, seen.gone, seen.late], [[1, 0], [0, 1], [0, 0], [0, 0]], 'a shell is no dead shrimp');
     assert(seen.near < 3, `the shell lies ${seen.near} lengths from its shrimp`);
@@ -1282,7 +1286,7 @@ const journeys = {
       return seen;`);
     const stuck = await page.run(`
       const { rng, V3 } = await import('./tank/kit.js'), { FILM, STONE } = await import('./tank/ground.js');
-      const { herd, ground } = T.tank, { moves } = herd, { shrimp, food } = window.walked, seen = { wet: 0, wait: 0, stood: 0, leaps: 0, turned: 0, swum: 0, nearer: 0, grazes: 0, tight: 0, swept: 0 };
+      const { herd, ground } = T.tank, { moves } = herd, { shrimp, food } = window.walked, seen = { wet: 0, wait: 0, stood: 0, leaps: 0, turned: 0, swum: 0, nearer: 0, grazes: 0, landed: 0, tight: 0, swept: 0 };
       const crowd = { ...T.view.scene, shrimp, lengths: [Array(40).fill(1), Array(5).fill(0.9), Array(15).fill(0.4)], dead: [], food };
       const start = (scene, seed) => (herd.clear(), (herd.r = rng(seed)), herd.sync(scene, true), herd.all);
       // All look for a way to food at once: nobody stands and waits for long.
@@ -1352,6 +1356,14 @@ const journeys = {
         }
         seen[given ? 'nearer' : 'grazes'] += given ? at.distanceTo(s.foot) < 0.5 * far : there();
       }
+      // One whose leaf went while it swam lands, however far off the only food is.
+      for (let i = 0; i < 6; i++) {
+        const [s] = start({ ...bare, food: { ...bare.food, hard: [0, 0, 0, 0, 0], film: 0.6 } }, i), { box } = T.tank;
+        s.pos.set((0.1 * i - 0.3) * box.w, 0.6 * box.fill, 0.1 * box.d);
+        moves.hover(s, { p: s.pos.clone(), n: new V3(0, 1, 0), dir: s.dir.clone(), curl: 0 });
+        for (let k = 0; k < 1800 && s.mode === 'swim'; k++) herd.move(1 / 20, []);
+        seen.landed += s.mode !== 'swim';
+      }
       // The film that one swims to is gone after a leap of time: it goes elsewhere.
       const filmed = { ...one, food: { ...food, film: 0.6 } };
       for (let i = 0; i < 20; i++) {
@@ -1384,7 +1396,7 @@ const journeys = {
     assert(seen.onFoot >= 10 && seen.behind < 0.5, `the young do not walk down to food: ${said}`);
     assert(stuck.wait < 2 && stuck.wet < 30 && stuck.leaps > 10 && !stuck.stood, `waits, treads water or goes where nothing is left: ${JSON.stringify(stuck)}`);
     assert(stuck.turned < 1e-6 && stuck.tight > 9 && stuck.swept < 0.005, `turns into what is beside it: ${JSON.stringify(stuck)}`);
-    assert(stuck.swum > 1 && stuck.swum < 30 && stuck.nearer > 3 && stuck.grazes > 3, `a hatchling swims far, or not to its food: ${JSON.stringify(stuck)}`);
+    assert(stuck.swum > 1 && stuck.swum < 30 && stuck.nearer > 3 && stuck.grazes > 3 && stuck.landed === 6, `a hatchling swims far, or not to its food: ${JSON.stringify(stuck)}`);
     assert(seen.astray > 5 && seen.astray <= 40 && seen.flips > 2, `goes on to food that is gone: ${said}`);
   },
 

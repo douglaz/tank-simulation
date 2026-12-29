@@ -841,6 +841,10 @@ impl AnimalState {
     pub(crate) fn stock(&mut self, count: u32, params: &ShrimpRuntimeParams) -> OrganicMass {
         let stored_g = params.adult_mass_g - params.mature_mass_g;
         let count = count.min(u32::MAX - self.adult.count);
+        if self.adult.count == 0 {
+            // They are no readier to lay for those that lived here.
+            self.spawn_progress_accum = 0.0;
+        }
         let displaced = self.adult.receive_entrants(
             count,
             OrganicMass::shrimp(f64::from(count) * stored_g, params),

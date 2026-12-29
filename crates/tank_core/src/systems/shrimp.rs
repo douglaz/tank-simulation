@@ -993,9 +993,8 @@ fn spawning(state: &mut TankState, eaten_g: f64) {
     };
     let density_factor =
         density_repro_factor(state.animal.crowding_units(params), volume_l, params);
-    // Readiness is smoothed over multiple days, but crowding should still cap
-    // spawning immediately so sudden stock increases do not wait for the EMA
-    // to catch up.
+    // Readiness is smoothed over multiple days, but crowding caps laying at
+    // once: it holds back who becomes ready, and below how many stay so.
     let spawn_readiness = state
         .animal
         .reproductive_readiness_index
@@ -1020,7 +1019,8 @@ fn spawning(state: &mut TankState, eaten_g: f64) {
         .unwrap_or(eligible);
     // Those who are ready wait for their molt, and none is ready twice.
     let waiting = &mut state.animal.spawn_progress_accum;
-    *waiting = (*waiting + f64::from(eligible) * spawn_rate).min(f64::from(eligible));
+    *waiting =
+        (*waiting + f64::from(eligible) * spawn_rate).min(f64::from(eligible) * density_factor);
     let due = (waiting.round() as u32).min(paid);
     // Those that carry do not shed, so all females among those that did are free to lay while there are such. Half are
     // females, and of an odd one nobody knows.

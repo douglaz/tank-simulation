@@ -174,7 +174,7 @@ Schema 31 adds `animal.digesting_given`, what is left of the [food given by hand
 `animal.digesting`, where it stays and is digested by midnight.
 Schema 32 puts `animal.given_by_hour` in the place of `daily_food_consumed_g`: the given food that the colony ate in each hour of
 [the last day](REALISM_M37.md), 24 numbers in g from 00:00 on, each from 0 to 1,000,000. What an older save had counted since midnight goes to the first.
-Since [M39](REALISM_M39.md) `animal.spawn_progress_accum` counts the females that wait for their molt, up to half of the adults. A build from before then refuses more than 1.
+Since [M39](REALISM_M39.md) `animal.spawn_progress_accum` counts the females that wait for their molt, up to half of the adults, and up to 1 in a tank with fewer than two. A build from before then refuses more than 1.
 A saved tank keeps its water and goes on in [the air of a room](REALISM_M28.md#saves).
 A save keeps the `instability_ph_swing` it was written with.
 JSON and in-memory save loaders check raw ranges before rebuilding habitats.
