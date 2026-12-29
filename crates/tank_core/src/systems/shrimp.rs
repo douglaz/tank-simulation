@@ -1290,6 +1290,10 @@ fn egg_development(state: &mut TankState) -> Option<HatchOutput> {
                 OrganicMass::default(),
                 state.animal.adult.condition_index,
             );
+            state.animal.juvenile.ages.push(AgeGroup {
+                count: hatched,
+                ..AgeGroup::default()
+            });
         }
 
         let stage = if params.saltwater_development {
@@ -2465,6 +2469,10 @@ mod tests {
             ..super::AgeGroup::default()
         };
         state.animal.adult.ages = vec![due; state.animal.adult.count as usize];
+        state.animal.juvenile.ages = vec![super::AgeGroup {
+            count: 100,
+            ..super::AgeGroup::default()
+        }];
         state.animal.adult.reserve = crate::types::OrganicMass::shrimp(1.0, &state.shrimp_params);
         state.animal.set_population_condition_index(1.0);
         state.process_params.shrimp_base_mortality_per_day = 0.0;
