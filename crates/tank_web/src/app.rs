@@ -1790,7 +1790,15 @@ mod tests {
     fn care_in_two_hours_running_is_told_apart() {
         let mut app = started("medium_planted");
         run(&mut app, json!({ "do": "compare" }));
-        for (kind, at) in [(0, "7"), (0, "7"), (0, "8"), (0, "8"), (1, "8"), (1, "9")] {
+        for (kind, at) in [
+            (0, "7"),
+            (0, "7"),
+            (0, "8"),
+            (0, "8"),
+            (1, "8"),
+            (1, "9"),
+            (7, "9"),
+        ] {
             let form = json!({ "kind": kind, "value": "1", "source": "moderate" });
             let rule = json!({ "do": "rule", "side": 0, "form": form, "every": "1", "at": at });
             run(&mut app, rule);
@@ -1806,10 +1814,10 @@ mod tests {
         assert_eq!(
             json!(given),
             json!([
-                [[8, 2], [null, 0]],
-                [[9, 2], [9, 1]],
-                [[9, 2], [10, 1]],
-                [[9, 2], [10, 1]]
+                [[8, 2], [null, 0], [null, 0]],
+                [[9, 2], [9, 1], [null, 0]],
+                [[9, 2], [10, 1], [10, 1]],
+                [[9, 2], [10, 1], [10, 1]]
             ])
         );
     }

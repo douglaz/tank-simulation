@@ -271,18 +271,19 @@ export class TankView {
     if (this.eye.on && !this.herd.all.includes(this.eye.on)) this.follow(false);
     if (!other && before) {
       // How many are new since the last picture. One that was taken back leaves an earlier hour, and nothing new.
-      const [fed, changed] = scene.given.map(([at, n], i) => {
+      const [fed, changed, wiped] = scene.given.map(([at, n], i) => {
         const [last, had] = before.given[i];
         return at > last ? n : at === last ? n - had : 0;
       });
       this.water.feed(fed, still || !sinking);
       if (changed > 0) this.water.poured = 0;
-      // Algae come and go slowly, but a wipe takes them at once, also while they still come in. A night takes less than 5%.
+      // Algae come and go slowly, but a wipe takes them at once, also while they still come in.
       ['front', 'back', 'left', 'right'].forEach((pane, i) => {
-        if (scene.algae[i] >= 0.95 * before.algae[i]) return;
+        if (!(wiped > 0 || this.rubbed) || scene.algae[i] >= before.algae[i]) return;
         this.now[pane] = this.targets()[pane];
         this.panes.step(1, i);
       });
+      this.rubbed = false;
     }
     if (still) this.rest();
     if (dawn && alive && !reduced) [this.now.day, this.dawn] = [0, true];
@@ -548,6 +549,8 @@ export class TankView {
     const cells = a && b ? stroke(a, b, this.box) : [];
     if (!cells.some(Boolean)) return null;
     this.panes.wipe(cells);
+    // One rubbing is one wipe for the engine, however many strokes it takes.
+    this.rubbed = true;
     return cells;
   }
 

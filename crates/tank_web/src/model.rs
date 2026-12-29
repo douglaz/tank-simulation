@@ -41,6 +41,7 @@ pub(crate) fn again(cue: Cue, hour: u64) -> Cue {
 pub(crate) struct CareCues {
     pub fed: Cue,
     pub water_changed: Cue,
+    pub wiped: Cue,
 }
 
 impl CareCues {
@@ -62,6 +63,7 @@ impl CareCues {
         Self {
             fed: latest(EventKind::Feeding),
             water_changed: latest(EventKind::WaterChanged),
+            wiped: latest(EventKind::GlassCleaned),
         }
     }
 }
@@ -489,9 +491,9 @@ impl Tank {
     }
 
     /// Check the frame deadline before starting each hour. Once started, an
-    /// hour runs to completion even if it exceeds the slice. An hour that feeds
-    /// or changes water ends the slice, so that its cue is drawn before the rest
-    /// of the batch can outlast it.
+    /// hour runs to completion even if it exceeds the slice. An hour that feeds,
+    /// changes water or wipes glass ends the slice, so that its cue is drawn before the
+    /// rest of the batch can outlast it.
     pub fn advance_slice(&mut self, mut has_time: impl FnMut() -> bool) -> Result<(), SimError> {
         let before = self.hour();
         let result = (|| {
@@ -544,6 +546,7 @@ impl Tank {
                     care_cues.water_changed = again(care_cues.water_changed, hour);
                 }
                 PlayerAction::CleanGlass { pane, fraction, .. } if *fraction > 0.0 => {
+                    care_cues.wiped = again(care_cues.wiped, hour);
                     wiped |= pane.habitats().contains(&HabitatKind::FrontGlass);
                 }
                 _ => {}

@@ -732,7 +732,7 @@ const journeys = {
     // Two feeds in one hour, as by two rules, come in one picture and are two portions.
     assert.equal(await page.run(`const { tank } = T, { key, state } = tank;
       tank.water.pellets = [];
-      tank.show({ ...state, fed: 1, given: [[state.given[0][0] + 1, 2], state.given[1]] }, { key, alive: false });
+      tank.show({ ...state, fed: 1, given: [[state.given[0][0] + 1, 2], ...state.given.slice(1)] }, { key, alive: false });
       return tank.water.pellets.length;`), 24);
   },
 
@@ -1604,14 +1604,17 @@ const journeys = {
     assert.deepEqual(await page.run(`const { tank } = T, { key, state } = tank;
       tank.show({ ...state, algae: [1, 1, 1, 1, 1] }, { key, alive: false });
       tank.frame(0);
-      tank.show({ ...state, algae: [0, 1, 1, 1, 1] }, { key, alive: true });
+      const given = (n) => [...state.given.slice(0, 2), [1e6, n]];
+      tank.show({ ...state, algae: [0, 1, 1, 1, 1], given: given(1) }, { key, alive: true });
       const wiped = [tank.now.front, tank.now.back];
-      // And one wiped in part while algae still come in goes to what is left. The little that a night takes does not end that.
+      // And one wiped a little while algae still come in goes to what is left. What a night takes does not end that.
       tank.show({ ...state, algae: [0.1, 0.1, 1, 1, 1] }, { key, alive: false });
       tank.frame(0);
       tank.show({ ...state, algae: [1, 1, 1, 1, 1] }, { key, alive: true });
-      tank.show({ ...state, algae: [0.8, 0.98, 1, 1, 1] }, { key, alive: true });
-      return [...wiped, tank.now.front, tank.now.back];`), [0, 1, 0.8, 0.1]);
+      tank.show({ ...state, algae: [0.99, 0.8, 1, 1, 1] }, { key, alive: true });
+      const night = [tank.now.front, tank.now.back];
+      tank.show({ ...state, algae: [0.98, 0.8, 1, 1, 1], given: given(1) }, { key, alive: true });
+      return [...wiped, ...night, tank.now.front];`), [0, 1, 0.1, 0.1, 0.98]);
   },
 
   // Two tanks with different care, on a phone held sideways.

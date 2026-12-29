@@ -232,9 +232,9 @@ pub struct Scene {
     pub fed: f32,
     /// Remaining visibility of the swirl after a water change, 0 to 1.
     pub water_changed: f32,
-    /// For the latest feed and water change, the hour whose reading shows it and how many that hour has, given or still
-    /// waiting. The drawing tells new ones by these.
-    pub given: [Cue; 2],
+    /// For the latest feed, water change and wipe of the glass, the hour whose reading shows it and how many that hour has,
+    /// given or still waiting. The drawing tells new ones by these.
+    pub given: [Cue; 3],
 }
 
 impl Scene {
@@ -269,7 +269,7 @@ impl Scene {
         let cues = tank.care_cues();
         scene.fed = care_visibility(cues.fed.0, tank.hour());
         scene.water_changed = care_visibility(cues.water_changed.0, tank.hour());
-        scene.given = [cues.fed, cues.water_changed];
+        scene.given = [cues.fed, cues.water_changed, cues.wiped];
         let next = |given| again(given, tank.hour() + 1);
         for action in care {
             match action {
@@ -280,6 +280,9 @@ impl Scene {
                 PlayerAction::WaterChangePercent { percent, .. } if *percent > 0.0 => {
                     scene.water_changed = 1.0;
                     scene.given[1] = next(scene.given[1]);
+                }
+                PlayerAction::CleanGlass { fraction, .. } if *fraction > 0.0 => {
+                    scene.given[2] = next(scene.given[2]);
                 }
                 _ => {}
             }
@@ -373,7 +376,7 @@ impl Scene {
             stress,
             fed: 0.0,
             water_changed: 0.0,
-            given: [(None, 0); 2],
+            given: [(None, 0); 3],
         }
     }
 }
@@ -1293,6 +1296,7 @@ mod tests {
             Scene::with_care(&tank, &care.collect::<Vec<_>>(), 0.0)
         });
         assert!(before.algae[2] > 0.02 && after.algae[2] == 0.0);
+        assert_eq!((before.given[2].1, after.given[2].1), (0, 1));
         assert!((after.food.hard[2] - 0.01).abs() < 1e-6);
         for i in [0, 1, 3, 4] {
             assert_eq!(
