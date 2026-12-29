@@ -135,7 +135,7 @@ export class Moves {
     s.pos.copy(spot.p);
     Object.assign(s, { what: spot.what, lift: spot.lift, flex: spot.curl, swim: spot.afloat ? 1 : 0, goal: null, act: null });
     Object.assign(s, { walk: 0, vf: 0, vs: 0, spin: 0, whirl: 0, step: this.r(), stuck: 0, legs: 0, loose: 0, mode: 'graze' });
-    Object.assign(s, { rest: s.ph % 4, afloat: false, poured: false, hope: 0, meal: false, way: null, fed: null, given: false, search: null, balks: 0, wet: 0 });
+    Object.assign(s, { rest: s.ph % 4, afloat: false, poured: false, hope: 0, meal: false, way: null, fed: null, aim: null, given: false, search: null, balks: 0, wet: 0 });
     s.found = spot.afloat ? 0 : this.appeal(s, spot);
     s.eats = Number(s.found > 0);
     s.bare = !s.found;
@@ -149,8 +149,8 @@ export class Moves {
 
   // A place drawn by what is worth grazing there, each patch of the surfaces within `me`'s means, or null when that one is
   // taken or holds nobody. `near` keeps it within `spread` of a point on the floor, and `on` to the floor; `reach` keeps
-  // it as close to where `me` is.
-  spot(me, { near = null, spread = 0.5, gap = GAP, on = null, reach = Infinity } = {}) {
+  // it as close to where `me` is. With `any` a bare place will do.
+  spot(me, { near = null, spread = 0.5, gap = GAP, on = null, reach = Infinity, any = false } = {}) {
     const { r, herd } = this;
     const { box, ground } = herd;
     const { w, d, fill, bed } = box;
@@ -200,7 +200,7 @@ export class Moves {
       // By given food, and where nothing grows at all, the floor is as good as any.
       const what = kind <= 0 ? (ground.onStone(foot.x, foot.z) ? STONE : BED) : [WOOD, GLASS, FILM][kind - 1];
       const drawn = best ? (this.appeal(me, { foot, n, what }) / best) ** KEEN : Number(kind <= 0);
-      if (!on && r() > drawn) continue;
+      if (!on && !any && r() > drawn) continue;
       const spot = this.stand(foot, dir, me.size);
       if (!spot || (kind > 0 && spot.what !== what)) return null;
       return herd.free(spot.p, me, gap) ? spot : null;
@@ -544,6 +544,10 @@ export class Moves {
     // The young come from afar in stages, and look again after each.
     const long = small(s) && far > REACH;
     s.sated = !!nearest && !long;
+    // The young that find nothing to graze where they are set out for a place that has it, as if it were given food.
+    const bare = small(s) && !nearest && herd.pasture.best && !this.appeal(s, s);
+    if (!bare) s.aim = null;
+    else if (!s.aim || !this.appeal(s, s.aim)) s.aim = this.spot(s);
     // How often it set out and came no further than half its length.
     s.penned = s.camp?.distanceTo(s.foot) < 0.5 * s.size ? s.penned + 1 : 0;
     if (!s.penned) s.camp = s.foot.clone();
@@ -552,7 +556,7 @@ export class Moves {
     if (swimmers < max(1, herd.all.length / 20) && !(s.leaf?.t < 0.5 && s.penned < 8)) {
       const usual = s.berried ? SWIMS.berried : SWIMS[s.stage];
       const found = herd.all.reduce((sum, o) => sum + o.found, 0) / herd.all.length;
-      const urge = found ? mix(HUNGRY, usual, clamp((2 * s.found) / found)) : usual;
+      const urge = s.aim ? 0.6 : found ? mix(HUNGRY, usual, clamp((2 * s.found) / found)) : usual;
       // Who found no way on foot, time and again, swims out.
       const penned = s.penned > 7;
       // To given food on foot when it is near, and by a swim from afar or from a leaf.
@@ -584,8 +588,8 @@ export class Moves {
   // --- in the water -------------------------------------------------------------
 
   // Where a swim from `s` can lead: open water all the way, room to land, and worth the way. The young come to food far
-  // off in stages, each the best of what is in their reach.
-  haven(s, near = null, gap = GAP) {
+  // off in stages, each the best of what is in their reach, and where nothing is they `climb` towards what they aim for.
+  haven(s, near = null, gap = GAP, climb = false) {
     const { r, herd } = this;
     let best = null;
     // Who looks again on the way takes something closer, and only when that is in vain for long what is further.
@@ -597,8 +601,8 @@ export class Moves {
     const ahead = stage ? s.pos.clone().lerp(near, (0.7 * reach) / off) : near;
     const spread = stage ? 0.3 * reach : min(0.5, 1.5 * s.size);
     for (let i = 0; i < 16; i++) {
-      const on = near && !(stage && i % 2) && 'floor';
-      const spot = this.spot(s, on ? { near: ahead, spread, gap, on } : { gap, reach });
+      const on = near && !climb && !(stage && i % 2) && 'floor';
+      const spot = this.spot(s, on ? { near: ahead, spread, gap, on } : { gap, reach, any: climb });
       if (!spot) continue;
       const far = spot.p.distanceTo(s.pos) / s.size;
       if (far * s.size > reach) continue;
@@ -609,7 +613,7 @@ export class Moves {
       const score = stage ? off - near.distanceTo(spot.p) : r() ** ((STAY + TOLL * far) / (STAY * this.open(s, spot)));
       if (score > (best?.score ?? 0)) best = { ...spot, path, gap, score, stage };
     }
-    return best;
+    return best ?? (!near && s.aim ? this.haven(s, s.aim.foot, gap, true) : null);
   }
 
   // The points a swim passes: clear of where it starts, over what is in the way, and out from where it lands.

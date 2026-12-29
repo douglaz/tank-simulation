@@ -1277,7 +1277,7 @@ const journeys = {
       return seen;`);
     const stuck = await page.run(`
       const { rng, V3 } = await import('./tank/kit.js'), { FILM, STONE } = await import('./tank/ground.js');
-      const { herd, ground } = T.tank, { moves } = herd, { shrimp, food } = window.walked, seen = { wet: 0, wait: 0, stood: 0, leaps: 0, turned: 0, swum: 0, nearer: 0, tight: 0, swept: 0 };
+      const { herd, ground } = T.tank, { moves } = herd, { shrimp, food } = window.walked, seen = { wet: 0, wait: 0, stood: 0, leaps: 0, turned: 0, swum: 0, nearer: 0, grazes: 0, tight: 0, swept: 0 };
       const crowd = { ...T.view.scene, shrimp, lengths: [Array(40).fill(1), Array(5).fill(0.9), Array(15).fill(0.4)], dead: [], food };
       const start = (scene, seed) => (herd.clear(), (herd.r = rng(seed)), herd.sync(scene, true), herd.all);
       // All look for a way to food at once: nobody stands and waits for long.
@@ -1329,20 +1329,23 @@ const journeys = {
         seen.tight++;
         seen.swept = Math.max(seen.swept, was - room());
       }
-      // A hatchling goes to food at the other end of the tank in stages, each within half a minute.
+      // A hatchling goes to food at the other end of the tank in stages, each within half a minute. So it does to the
+      // wood when nothing else has anything to graze.
       const small = { ...one, shrimp: { ...one.shrimp, adults: 0, females: 0, juveniles: 1 }, lengths: [[], [], [0.12]] };
-      for (let i = 0; i < 6; i++) {
-        const [s] = start(small, i), { box } = T.tank;
+      const bare = { ...small, food: { ...food, hard: [0, 0, 0, 0, 0.3], bed: 0, film: 0, leaves: 0 } };
+      for (let i = 0; i < 12; i++) {
+        const given = i < 6, [s] = start(given ? small : bare, i % 6), { box } = T.tank;
         moves.place(s, moves.spot(s, { near: new V3(-0.4 * box.w, 0, 0.3 * box.d), on: 'floor' }) ?? s.over);
         const at = new V3(0.2 * box.w, 0, 0.3 * box.d);
         at.y = ground.floor(at.x, at.z) + 0.018;
         const far = at.distanceTo(s.foot);
-        for (let k = 0, wet = 0; k < 7200 && at.distanceTo(s.foot) > 0.1 * far; k++) {
-          herd.move(1 / 20, [at]);
+        const there = () => (given ? at.distanceTo(s.foot) < 0.1 * far : s.mode === 'graze' && s.eats > 0);
+        for (let k = 0, wet = 0; k < 7200 && !there(); k++) {
+          herd.move(1 / 20, given ? [at] : []);
           wet = s.mode === 'swim' ? wet + 1 / 20 : 0;
           seen.swum = Math.max(seen.swum, wet);
         }
-        seen.nearer += at.distanceTo(s.foot) < 0.5 * far;
+        seen[given ? 'nearer' : 'grazes'] += given ? at.distanceTo(s.foot) < 0.5 * far : there();
       }
       // The film that one swims to is gone after a leap of time: it goes elsewhere.
       const filmed = { ...one, food: { ...food, film: 0.6 } };
@@ -1376,7 +1379,7 @@ const journeys = {
     assert(seen.onFoot >= 10 && seen.behind < 0.5, `the young do not walk down to food: ${said}`);
     assert(stuck.wait < 2 && stuck.wet < 30 && stuck.leaps > 10 && !stuck.stood, `waits, treads water or goes where nothing is left: ${JSON.stringify(stuck)}`);
     assert(stuck.turned < 1e-6 && stuck.tight > 9 && stuck.swept < 0.005, `turns into what is beside it: ${JSON.stringify(stuck)}`);
-    assert(stuck.swum > 1 && stuck.swum < 30 && stuck.nearer > 3, `a hatchling swims far, or not to its food: ${JSON.stringify(stuck)}`);
+    assert(stuck.swum > 1 && stuck.swum < 30 && stuck.nearer > 3 && stuck.grazes > 3, `a hatchling swims far, or not to its food: ${JSON.stringify(stuck)}`);
     assert(seen.astray > 5 && seen.astray <= 40 && seen.flips > 2, `goes on to food that is gone: ${said}`);
   },
 
