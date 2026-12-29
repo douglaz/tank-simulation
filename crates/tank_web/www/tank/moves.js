@@ -652,7 +652,8 @@ export class Moves {
     s.idle = r() < 0.25 ? r.r(0.8, 2.2) : 0;
     s.age = s.touching = s.late = 0;
     s.left = Infinity;
-    // Of the ways it could stand there, the one that takes the least turning.
+    // Of the ways it could stand there, the one that takes the least turning. A `perch` has room for one only.
+    if (!goal.path.length) return;
     const swimming = goal.p.clone().sub(s.pos).normalize();
     const ways = goal.leaf ? [] : [0, 0.8, -0.8, 1.6, -1.6, 2.4, -2.4, PI].map((a) => this.stand(goal.foot, goal.dir.clone().applyAxisAngle(goal.n, a), s.size));
     const fit = ways.filter((way) => way && way.p.distanceTo(goal.p) < s.size && this.herd.free(way.p, s, goal.gap ?? GAP));
@@ -784,7 +785,10 @@ export class Moves {
     if (nook) attitude(q0, s.dir, s.n);
     if (near > 0) q0.slerp(attitude(q1, s.goal.dir, s.goal.n), near);
     // Off the ground first, or the tail would sweep into it.
+    const [was, room] = [[s.dir.clone(), s.n.clone()], last ? 1 : this.clearance(s)];
     const off = this.turn(s, q0, dt, mix(0.4, 2.4, smooth(0.2, 0.9, s.age)));
+    // Between stones it turns no further than its body has room for, and goes on as it stands.
+    if (room < 0.3 && this.clearance(s) < min(0.06, room)) [s.dir, s.n].forEach((v, i) => v.copy(was[i]));
     if (last && far < 0.4) speed *= smooth(0.9, 0.25, off);
     const settling = last && !s.afloat ? smooth(0.3, 1, far) : 1;
     // Thrust against drag: the water never lets it start, stop or turn at once.
@@ -804,6 +808,12 @@ export class Moves {
     s.step = (s.step + dt * mix(3, 6, min(1, s.vel.length() / size / 2))) % 1;
     if (!last || s.afloat || far > TOUCH) s.touching = 0;
     else if ((s.touching += dt) > 1.5 || (far < 0.08 && off < 0.2)) this.land(s);
+  }
+
+  // Body lengths between the body and what is solid.
+  clearance({ pos, dir, n, size }) {
+    const { ground } = this.herd;
+    return min(...SPINE.map(([x, y]) => ground.near(...pos.clone().addScaledVector(dir, x * size).addScaledVector(n, y * size)))) / size;
   }
 
   // Move, and keep every part of the body `berth` clear of what is solid.

@@ -1268,7 +1268,7 @@ const journeys = {
       return seen;`);
     const stuck = await page.run(`
       const { rng, V3 } = await import('./tank/kit.js'), { FILM, STONE } = await import('./tank/ground.js');
-      const { herd, ground } = T.tank, { moves } = herd, { shrimp, food } = window.walked, seen = { wet: 0, wait: 0, stood: 0, leaps: 0, swum: 0, nearer: 0 };
+      const { herd, ground } = T.tank, { moves } = herd, { shrimp, food } = window.walked, seen = { wet: 0, wait: 0, stood: 0, leaps: 0, turned: 0, swum: 0, nearer: 0, tight: 0, swept: 0 };
       const crowd = { ...T.view.scene, shrimp, lengths: [Array(40).fill(1), Array(5).fill(0.9), Array(15).fill(0.4)], dead: [], food };
       const start = (scene, seed) => (herd.clear(), (herd.r = rng(seed)), herd.sync(scene, true), herd.all);
       // All look for a way to food at once: nobody stands and waits for long.
@@ -1296,6 +1296,29 @@ const journeys = {
         while (k < 3600 && s.mode === 'swim') herd.move(1 / 60, []), k++;
         delete moves.haven;
         seen.wet = Math.max(seen.wet, k / 60);
+      }
+      // Whoever takes hold of what is beside it does so the way it has room for.
+      for (let i = 0; i < 40; i++) {
+        const [s] = start(one, i), goal = { ...moves.spot(s), path: [] }, dir = goal.dir?.clone();
+        if (!dir || goal.leaf) continue;
+        moves.launch(s, goal);
+        seen.turned = Math.max(seen.turned, dir.angleTo(goal.dir));
+      }
+      // One that swims off beside something solid does not turn into it.
+      const [s] = start(one, 1), r = herd.r, { w, d } = T.tank.box;
+      const room = () => Math.min(...[-0.45, -0.2, 0, 0.2, 0.46].map((k) => ground.near(...s.pos.clone().addScaledVector(s.dir, k * s.size).addScaledVector(s.n, 0.2 * s.size)))) / s.size;
+      for (let i = 0; i < 4000; i++) {
+        const a = r() * 7, x = r.r(-0.45, 0.45) * w, z = r.r(-0.45, 0.45) * d;
+        s.pos.set(x, ground.floor(x, z) + r.r(0.1, 1.5) * s.size, z);
+        [s.dir, s.n].forEach((v, k) => v.set(...[[Math.cos(a), 0, Math.sin(a)], [0, 1, 0]][k]));
+        const was = room();
+        if (was < 0.01 || was > 0.05) continue;
+        const p = s.pos.clone().addScaledVector(new V3(-s.dir.z, 0, s.dir.x), (i % 2 ? 4 : -4) * s.size);
+        moves.hover(s, { p, n: s.n.clone(), dir: s.dir.clone(), curl: 0 }, [p.clone()]);
+        Object.assign(s, { afloat: false, age: 1, whirl: 2.4 });
+        moves.swim(s, 1 / 60);
+        seen.tight++;
+        seen.swept = Math.max(seen.swept, was - room());
       }
       // A hatchling goes to food at the other end of the tank in stages, each within half a minute.
       const small = { ...one, shrimp: { ...one.shrimp, adults: 0, females: 0, juveniles: 1 }, lengths: [[], [], [0.12]] };
@@ -1343,6 +1366,7 @@ const journeys = {
     assert(seen.comes >= 0.7 * seen.sets && seen.hop < 0.08, `no way down to food close by: ${said}`);
     assert(seen.onFoot >= 10 && seen.behind < 0.5, `the young do not walk down to food: ${said}`);
     assert(stuck.wait < 2 && stuck.wet < 30 && stuck.leaps > 10 && !stuck.stood, `waits, treads water or goes where nothing is left: ${JSON.stringify(stuck)}`);
+    assert(stuck.turned < 1e-6 && stuck.tight > 9 && stuck.swept < 0.005, `turns into what is beside it: ${JSON.stringify(stuck)}`);
     assert(stuck.swum > 1 && stuck.swum < 30 && stuck.nearer > 3, `a hatchling swims far, or not to its food: ${JSON.stringify(stuck)}`);
     assert(seen.astray > 5 && seen.astray <= 40 && seen.flips > 2, `goes on to food that is gone: ${said}`);
   },
