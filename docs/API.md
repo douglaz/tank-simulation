@@ -86,8 +86,8 @@ the most that it may have.
 | `animal.*.ages` | the shrimp of the stage | one for each day or molt that sets some apart |
 | `animal.*.shells` | 32 | 32 |
 | `glass_patches` | 6 for a pane | 6 |
-| `event_log` | 1,000, summaries of 1,000 bytes, 32 causes | 200, some 150 bytes, 3 causes |
-| `last_event_day` | 128, names of 100 bytes | 48, 44 bytes |
+| `event_log` | 1,000, summaries of 1,000 bytes, 32 causes | 200, some 210 bytes, 5 causes |
+| `last_event_day` | 128, names of 100 bytes | 23, 32 bytes |
 | `shrimp_params.species_name` | 100 bytes | 18 bytes |
 
 `meta.notes` may be as long as the body of a request.
@@ -96,6 +96,9 @@ A long step runs on a copy of the tank, beside the server's other work. Requests
 are answered at once with the tank as it was before the step. Requests that change the tank (`/actions`, `/time/step`,
 `/load` and `/scenarios/load`) wait in line until it has ended, and then act on what it left. If a request fails, the
 tank stays as it was. A step whose client hangs up still runs to its end.
+
+What a tank refuses is HTTP 400, a full queue and a list that is too long included. A body that is not declared as JSON is
+HTTP 415, one over 2 MiB is HTTP 413, and a failure of the server itself is HTTP 500.
 
 `POST /time/step` accepts 1 through 8,760 hours. `GET /events` accepts an optional
 `limit` of 0 through 200. The API accepts JSON bodies up to 2 MiB and keeps
