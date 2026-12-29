@@ -31,8 +31,10 @@ impl GlassCells {
     pub const NONE: Self = Self([0; GLASS_ROWS]);
     pub const ALL: Self = Self([u32::MAX; GLASS_ROWS]);
 
+    /// Whether that cell is one of them. A pane has no others than [`GLASS_COLUMNS`] by [`GLASS_ROWS`].
     pub fn has(&self, column: usize, row: usize) -> bool {
-        self.0[row] >> column & 1 == 1
+        let row = self.0.get(row);
+        row.is_some_and(|row| column < GLASS_COLUMNS && row >> column & 1 == 1)
     }
 
     /// Part of the pane that the cells cover.

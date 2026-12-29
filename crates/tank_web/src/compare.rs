@@ -348,20 +348,21 @@ impl Side {
         if self.rules.len() >= MAX_RULES {
             return Err(format!("Each side holds at most {MAX_RULES} rules."));
         }
-        self.check_source(&rule)?;
+        self.check_rule(&rule)?;
         self.rules.push(rule);
         Ok(())
     }
 
     pub fn replace_rule(&mut self, index: usize, rule: Rule) -> Result<(), String> {
-        self.check_source(&rule)?;
-        self.rules[index] = rule;
+        self.check_rule(&rule)?;
+        *self.rules.get_mut(index).ok_or("No such rule.")? = rule;
         Ok(())
     }
 
     /// The engine checks a water change's source only when the action is queued,
     /// so a rule naming a source this tank lacks would stop the side later.
-    fn check_source(&self, rule: &Rule) -> Result<(), String> {
+    fn check_rule(&self, rule: &Rule) -> Result<(), String> {
+        rule.check()?;
         match &rule.action {
             PlayerAction::WaterChangePercent {
                 source_profile_id, ..
@@ -479,8 +480,9 @@ impl Comparison {
         &self.sides
     }
 
-    pub fn side_mut(&mut self, index: usize) -> &mut Side {
-        &mut self.sides[index]
+    pub fn side_mut(&mut self, index: usize) -> Result<&mut Side, String> {
+        let side = self.sides.get_mut(index);
+        side.ok_or_else(|| "No such side.".into())
     }
 
     pub fn start_hour(&self) -> u64 {
@@ -507,8 +509,8 @@ impl Comparison {
 
     /// Whether this side still has hours of the batch to run.
     pub fn is_behind(&self, index: usize) -> bool {
-        let side = &self.sides[index];
-        side.stopped.is_none() && side.tank.hour() < self.target
+        let behind = |side: &Side| side.stopped.is_none() && side.tank.hour() < self.target;
+        self.sides.get(index).is_some_and(behind)
     }
 
     pub fn available_hours(&self) -> u32 {
@@ -577,8 +579,8 @@ impl Comparison {
     }
 
     /// End the comparison and continue with one side as a normal tank.
-    pub fn keep(self, index: usize) -> Tank {
-        self.sides.into_iter().nth(index).unwrap().tank
+    pub fn keep(self, index: usize) -> Option<Tank> {
+        self.sides.into_iter().nth(index).map(|side| side.tank)
     }
 
     /// Whether the running sides share one hour, as a comparison file requires.
@@ -655,8 +657,7 @@ impl Comparison {
             }
             let mut side = Side::new(name, tank, file.totals, file.stopped);
             for (index, rule) in file.rules.into_iter().enumerate() {
-                rule.check()
-                    .and_then(|()| side.add_rule(rule))
+                side.add_rule(rule)
                     .map_err(|error| context(format!("rule {}: {error}", index + 1)))?;
             }
             Ok(side)
@@ -769,7 +770,7 @@ mod tests {
         options.initial_adult_shrimp_count = Some(20);
         let tank = Tank::start("medium_planted", SimSeed(42), options).unwrap();
         let mut comparison = Comparison::fork(&tank);
-        let side = comparison.side_mut(0);
+        let side = comparison.side_mut(0).unwrap();
         let volume_l = tank.snapshot().water_volume_l;
         // Nobody feeds them, so it takes weeks until a female has eaten enough for a clutch.
         let outcome = (0..60 * 24)

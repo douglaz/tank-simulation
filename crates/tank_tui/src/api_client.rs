@@ -5,7 +5,7 @@ use reqwest::blocking::Client;
 use serde_json::Value;
 use tank_core::{PlayerAction, SaveFile, TankSnapshot};
 
-use crate::MAX_SAVE_BYTES;
+use crate::{printable, MAX_SAVE_BYTES};
 
 #[derive(Debug, Clone)]
 pub struct ApiClient {
@@ -120,10 +120,21 @@ fn body(resp: reqwest::blocking::Response) -> anyhow::Result<Vec<u8>> {
     Ok(body)
 }
 
-/// A successful answer for the screen.
+/// A successful answer for the screen, without what a terminal takes for a command.
 fn json(resp: reqwest::blocking::Response, what: &str) -> anyhow::Result<Value> {
-    serde_json::from_slice(&body(check_status(resp)?)?)
-        .with_context(|| format!("failed to parse {what} JSON"))
+    let mut answer = serde_json::from_slice(&body(check_status(resp)?)?)
+        .with_context(|| format!("failed to parse {what} JSON"))?;
+    make_printable(&mut answer);
+    Ok(answer)
+}
+
+fn make_printable(value: &mut Value) {
+    match value {
+        Value::String(text) => *text = printable(text),
+        Value::Array(items) => items.iter_mut().for_each(make_printable),
+        Value::Object(fields) => fields.values_mut().for_each(make_printable),
+        _ => {}
+    }
 }
 
 fn parse_load_response(mut value: Value) -> anyhow::Result<TankSnapshot> {

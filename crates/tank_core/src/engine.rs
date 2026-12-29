@@ -1,4 +1,4 @@
-use std::collections::VecDeque;
+use std::collections::{BTreeMap, VecDeque};
 
 use crate::{
     invariants::{
@@ -30,6 +30,10 @@ struct QueuedProjection {
     actions: usize,
     adults: u32,
     particulate: OrganicMass,
+    /// Crumbs and the shells that become some.
+    crumbs: OrganicMass,
+    /// Share of the plants that earlier trims leave.
+    uncut: f64,
 }
 
 impl QueuedProjection {
@@ -38,7 +42,22 @@ impl QueuedProjection {
             actions: 0,
             adults: state.animal.adult.count,
             particulate: state.detritus.particulate_organics,
+            crumbs: (state.animal.shells().into_iter().flatten())
+                .fold(state.detritus.fine_detritus, |sum, shell| {
+                    sum + shell.matter()
+                }),
+            uncut: 1.0,
         }
+    }
+
+    fn add_crumbs(&mut self, crumbs: OrganicMass) -> Result<(), SimError> {
+        self.crumbs += crumbs;
+        if self.crumbs.dry_mass_g() > MAX_ORGANIC_GRAMS {
+            return Err(SimError::QueuedCrumbsExceedCapacity {
+                max_grams: MAX_ORGANIC_GRAMS,
+            });
+        }
+        Ok(())
     }
 
     fn after(mut self, state: &TankState, action: &PlayerAction) -> Result<Self, SimError> {
@@ -76,6 +95,30 @@ impl QueuedProjection {
             }
             PlayerAction::SiphonDetritus { fraction } => {
                 self.particulate.take_fraction(*fraction);
+                self.crumbs.take_fraction(*fraction);
+            }
+            PlayerAction::TrimPlantsAndRemove { fraction } => self.uncut *= 1.0 - fraction,
+            PlayerAction::TrimPlantsAndLeaveCuttings { fraction } => {
+                let cut = self.uncut * fraction;
+                self.uncut -= cut;
+                for plant in &state.plant_guilds {
+                    self.add_crumbs(OrganicMass::plant(
+                        plant.biomass_g * cut,
+                        plant.tissue_mg_per_g,
+                    ))?;
+                }
+            }
+            // At most this much. Another wipe of the same pane finds less.
+            PlayerAction::CleanGlass { pane, fraction, .. } => {
+                let on = |pools: &BTreeMap<HabitatKind, f64>| -> f64 {
+                    (pane.habitats().iter())
+                        .filter_map(|kind| pools.get(kind))
+                        .sum::<f64>()
+                        * fraction
+                };
+                self.add_crumbs(OrganicMass::algae(on(&state.algae.periphyton_by_habitat)))?;
+                let biofilm = on(&state.microbe.decomposer_by_habitat);
+                self.add_crumbs(OrganicMass::microbe(biofilm))?;
             }
             PlayerAction::WaterChangePercent {
                 source_profile_id, ..

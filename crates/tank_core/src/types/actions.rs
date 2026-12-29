@@ -96,6 +96,8 @@ pub enum SimError {
     FeedTooLarge(f64),
     #[error("pending Feed actions would exceed the {max_grams} g particulate organics limit")]
     QueuedFeedExceedsCapacity { max_grams: f64 },
+    #[error("pending trims and wipes would exceed the {max_grams} g fine detritus limit")]
+    QueuedCrumbsExceedCapacity { max_grams: f64 },
     #[error("at most {MAX_QUEUED_ACTIONS} actions may wait for the next hour")]
     QueueFull,
     #[error("total shrimp count must be at most {MAX_SHRIMP}, including queued AddShrimp actions")]

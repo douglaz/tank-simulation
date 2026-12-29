@@ -608,7 +608,7 @@ impl SimTracer {
         }
     }
 
-    /// Create a tracer that records in-memory and writes to an external sink.
+    /// Create a tracer that hands each tick to `sink`. It keeps in memory only those that the sink failed to take.
     pub fn with_sink(verbosity: Verbosity, sink: Box<dyn TraceSink>) -> Self {
         Self {
             verbosity,
@@ -669,18 +669,18 @@ impl SimTracer {
         }
     }
 
-    /// Finalize a tick's trace record: write to sink (if any) and store.
+    /// Finalize a tick's trace record: write it to the sink, or store it.
     pub(crate) fn finish_tick(&mut self, builder: TickTraceBuilder) {
         let tick = builder.into_tick_trace();
-        if let Some(sink) = self.sink.as_mut() {
-            if let Err(err) = sink.emit_tick(&tick) {
-                self.sink_failures.push(TraceSinkFailure {
-                    tick_index: tick.tick_index,
-                    error: err.to_string(),
-                });
-            }
-        }
         self.next_tick_index = tick.tick_index + 1;
+        match self.sink.as_mut().map(|sink| sink.emit_tick(&tick)) {
+            Some(Ok(())) => return,
+            Some(Err(err)) => self.sink_failures.push(TraceSinkFailure {
+                tick_index: tick.tick_index,
+                error: err.to_string(),
+            }),
+            None => {}
+        }
         self.ticks.push(tick);
     }
 }

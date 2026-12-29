@@ -610,6 +610,19 @@ fn verbosity_off_records_no_ticks_and_emits_no_sink_output() -> Result<(), tank_
         "off verbosity should not emit sink output"
     );
 
+    // What a sink has taken is not kept a second time.
+    let sink = CountingSink {
+        emitted_ticks: Arc::clone(&emitted_ticks),
+    };
+    engine.enable_tracing(SimTracer::with_sink(Verbosity::Summary, Box::new(sink)));
+    engine.step_hours(3)?;
+    let tracer = engine.tracer().expect("tracer should stay attached");
+    let taken = emitted_ticks.load(Ordering::SeqCst);
+    assert_eq!(
+        (taken, tracer.total_tick_count(), tracer.tick_count()),
+        (3, 3, 0)
+    );
+
     Ok(())
 }
 

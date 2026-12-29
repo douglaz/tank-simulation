@@ -103,13 +103,13 @@ fn rules_follow_one_off_actions_in_list_order() {
 
     let (tank, mut native) = stocked(3);
     let mut comparison = Comparison::fork(&tank);
-    let b = comparison.side_mut(1);
+    let b = comparison.side_mut(1).unwrap();
     b.rules = vec![
         Rule::new(water_change(30.0), "1", "2", 0).unwrap(),
         Rule::new(FEED, "1", "2", 0).unwrap(),
     ];
     run(&mut comparison, 2);
-    comparison.side_mut(1).queue(FEED).unwrap();
+    comparison.side_mut(1).unwrap().queue(FEED).unwrap();
     run(&mut comparison, 25);
     let [a, b] = comparison
         .sides()
@@ -154,29 +154,44 @@ fn rules_follow_one_off_actions_in_list_order() {
         percent: 30.0,
         source_profile_id: "spring".into(),
     };
-    let b = comparison.side_mut(1);
+    let b = comparison.side_mut(1).unwrap();
     let rule = Rule::new(spring, "7", "0", 0).unwrap();
     assert!(b.add_rule(rule.clone()).is_err());
     assert!(b.replace_rule(0, rule).is_err());
+    // Nor are there other rules, sides or days than these.
+    let meal = Rule::new(FEED, "1", "2", 0).unwrap();
+    assert!(b.replace_rule(2, meal.clone()).is_err());
+    let never = Rule {
+        every_days: 0,
+        ..meal
+    };
+    assert!(b.replace_rule(0, never.clone()).is_err());
+    assert!(b.add_rule(never).is_err());
     assert_eq!(b.rules.len(), 2);
+    assert!(comparison.side_mut(2).is_err() && !comparison.is_behind(2));
+    assert!(comparison.keep(2).is_none());
 }
 
 #[test]
 fn failed_side_stops_while_the_other_continues() {
     let (tank, _) = stocked(5);
     let mut comparison = Comparison::fork(&tank);
-    comparison.side_mut(0).rules = vec![
+    comparison.side_mut(0).unwrap().rules = vec![
         Rule::new(FEED, "1", "3", 0).unwrap(),
         Rule::new(PlayerAction::RemoveShrimp { count: 500 }, "1", "3", 0).unwrap(),
     ];
     run(&mut comparison, 3);
     let one_off = PlayerAction::SiphonDetritus { fraction: 0.5 };
-    comparison.side_mut(0).queue(one_off.clone()).unwrap();
+    comparison
+        .side_mut(0)
+        .unwrap()
+        .queue(one_off.clone())
+        .unwrap();
     comparison.schedule(7).unwrap();
     let stopped = comparison.advance_slice(|| true);
     assert_eq!(stopped.len(), 1);
     assert!(stopped[0].starts_with("A stopped: rule 2 (Remove shrimp) failed on day 0 at 03:00"));
-    assert!(comparison.side_mut(0).queue(FEED).is_err());
+    assert!(comparison.side_mut(0).unwrap().queue(FEED).is_err());
     // The earlier rule's Feed from that hour is not left queued.
     assert_eq!(comparison.sides()[0].tank().queued_actions(), [one_off]);
     run(&mut comparison, 10);
@@ -187,20 +202,19 @@ fn failed_side_stops_while_the_other_continues() {
         panic!("comparison did not load")
     };
     assert_eq!(loaded.save().unwrap(), saved);
-    let kept = loaded.keep(1);
+    let kept = loaded.keep(1).unwrap();
     assert_eq!(kept.save().unwrap(), save(&comparison, 1));
 
     // An hour that fails after its rules queue also keeps only the one-off actions.
     let mut state = TankState::new(SimSeed(15));
     state.process_params.fine_detritus_dissolution_rate_per_hour = 0.0;
-    state.plant_guilds[0].biomass_g = 800_000.0;
-    state.plant_guilds[1].biomass_g = 800_000.0;
-    state.detritus.fine_detritus = OrganicMass::from_nc(0.0, 900_000_000.0);
+    state.process_params.feed_leach_rate_per_hour = 1.0;
+    state.detritus.fine_detritus = OrganicMass::from_nc(0.0, 999_950_000.0);
     let tank = Tank::load(&SaveFile::new(state, vec![]).to_json().unwrap()).unwrap();
     let mut comparison = Comparison::fork(&tank);
-    let trim = PlayerAction::TrimPlantsAndLeaveCuttings { fraction: 1.0 };
-    comparison.side_mut(0).rules = vec![Rule::new(trim, "1", "0", 0).unwrap()];
-    comparison.side_mut(0).queue(FEED).unwrap();
+    let meal = PlayerAction::Feed { grams: 100.0 };
+    comparison.side_mut(0).unwrap().rules = vec![Rule::new(meal, "1", "0", 0).unwrap()];
+    comparison.side_mut(0).unwrap().queue(FEED).unwrap();
     comparison.schedule(1).unwrap();
     let stopped = comparison.advance_slice(|| true);
     assert_eq!(stopped.len(), 1);
@@ -210,7 +224,7 @@ fn failed_side_stops_while_the_other_continues() {
     assert_eq!(Scene::new(a.tank()).fed, 0.0);
     assert!(a.markers().is_empty());
     assert_eq!([a.tank().hour(), b.tank().hour()], [0, 1]);
-    assert_eq!(comparison.keep(0).save().unwrap(), {
+    assert_eq!(comparison.keep(0).unwrap().save().unwrap(), {
         let mut single = tank.fork();
         single.queue(FEED).unwrap();
         single.save().unwrap()
@@ -221,10 +235,11 @@ fn failed_side_stops_while_the_other_continues() {
 fn comparison_save_round_trips_and_rejects_bad_files() {
     let (tank, _) = stocked(11);
     let mut comparison = Comparison::fork(&tank);
-    comparison.side_mut(0).name = "Weekly".into();
-    comparison.side_mut(1).rules = vec![Rule::new(water_change(30.0), "7", "0", 0).unwrap()];
+    comparison.side_mut(0).unwrap().name = "Weekly".into();
+    comparison.side_mut(1).unwrap().rules =
+        vec![Rule::new(water_change(30.0), "7", "0", 0).unwrap()];
     run(&mut comparison, 30);
-    comparison.side_mut(1).queue(FEED).unwrap();
+    comparison.side_mut(1).unwrap().queue(FEED).unwrap();
     let saved = comparison.save().unwrap();
     let Ok(Loaded::Comparison(mut loaded)) = compare::load(&saved) else {
         panic!("comparison did not load")
@@ -303,13 +318,15 @@ fn comparison_save_round_trips_and_rejects_bad_files() {
         panic!("totals at their limit did not load")
     };
     full.side_mut(0)
+        .unwrap()
         .queue(PlayerAction::AddShrimp { count: 5 })
         .unwrap();
     full.side_mut(0)
+        .unwrap()
         .queue(PlayerAction::RemoveShrimp { count: 5 })
         .unwrap();
-    full.side_mut(1).queue(FEED).unwrap();
-    full.side_mut(1).queue(water_change(10.0)).unwrap();
+    full.side_mut(1).unwrap().queue(FEED).unwrap();
+    full.side_mut(1).unwrap().queue(water_change(10.0)).unwrap();
     run(&mut full, 2);
     let [a, b] = full.sides();
     assert_eq!(a.totals().shrimp_entrants, max_count);
@@ -354,7 +371,7 @@ fn a_kept_side_offers_its_own_source_water() {
         "moderate"
     );
     // Side B does not, so keeping B selects water that it has.
-    let mut kept = comparison.keep(1);
+    let mut kept = comparison.keep(1).unwrap();
     assert!(kept
         .queue_quick(QuickAction::WaterChange, selected)
         .is_err());
@@ -371,13 +388,14 @@ fn summary_and_csv_follow_a_known_run() {
     let mut comparison = Comparison::fork(&tank);
     // Without food no female lays in time.
     let meal = PlayerAction::Feed { grams: 0.02 };
-    comparison.side_mut(0).rules = vec![Rule::new(meal.clone(), "1", "8", 0).unwrap()];
-    comparison.side_mut(1).rules = vec![
+    comparison.side_mut(0).unwrap().rules = vec![Rule::new(meal.clone(), "1", "8", 0).unwrap()];
+    comparison.side_mut(1).unwrap().rules = vec![
         Rule::new(water_change(30.0), "7", "0", 0).unwrap(),
         Rule::new(PlayerAction::Feed { grams: 0.05 }, "1", "8", 0).unwrap(),
     ];
     comparison
         .side_mut(1)
+        .unwrap()
         .queue(PlayerAction::RemoveShrimp { count: 2 })
         .unwrap();
     let mut peak_nitrite = [0.0f64; 2];

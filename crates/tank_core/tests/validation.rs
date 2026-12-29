@@ -714,6 +714,36 @@ fn queued_additions_and_feed_respect_stage_and_pool_limits() {
 }
 
 #[test]
+fn queued_trims_and_wipes_leave_room_for_their_crumbs() {
+    let mut state = tank_core::TankState::seeded_example(SimSeed(15));
+    state.detritus.fine_detritus = tank_core::OrganicMass::from_nc(0.0, 999_000_000.0);
+    state.plant_guilds[0].biomass_g = 100_000.0;
+    state.algae.set_periphyton_total(100_000.0);
+    let mut engine = Engine::from_parts(state, vec![]);
+    let wipe = PlayerAction::CleanGlass {
+        pane: tank_core::GlassPane::Front,
+        fraction: 1.0,
+        part: tank_core::GlassPart::Whole,
+    };
+    let leave = PlayerAction::TrimPlantsAndLeaveCuttings { fraction: 1.0 };
+    for action in [&wipe, &leave] {
+        assert!(matches!(
+            engine.apply_action(action.clone()),
+            Err(SimError::QueuedCrumbsExceedCapacity { .. })
+        ));
+    }
+    let bare = PlayerAction::TrimPlantsAndRemove { fraction: 1.0 };
+    let mut trimmed = engine.clone();
+    trimmed.apply_action(bare).unwrap();
+    trimmed.apply_action(leave.clone()).unwrap();
+    let siphon = PlayerAction::SiphonDetritus { fraction: 0.5 };
+    for action in [siphon, wipe, leave] {
+        engine.apply_action(action).unwrap();
+    }
+    engine.step_hours(1).unwrap();
+}
+
+#[test]
 fn clock_limit_preserves_state_and_final_hour_reloads() {
     let mut state = tank_core::TankState::new(SimSeed(15));
     state.environment.day = tank_core::MAX_SIMULATION_DAY;
@@ -742,13 +772,12 @@ fn clock_limit_preserves_state_and_final_hour_reloads() {
 fn advance_rejects_unreloadable_organic_growth_without_consuming_actions() {
     let mut state = tank_core::TankState::new(SimSeed(15));
     state.process_params.fine_detritus_dissolution_rate_per_hour = 0.0;
-    state.plant_guilds[0].biomass_g = 800_000.0;
-    state.plant_guilds[1].biomass_g = 800_000.0;
-    state.detritus.fine_detritus = tank_core::OrganicMass::from_nc(0.0, 900_000_000.0);
+    state.process_params.feed_leach_rate_per_hour = 1.0;
+    state.detritus.fine_detritus = tank_core::OrganicMass::from_nc(0.0, 999_950_000.0);
     let mut engine = Engine::from_parts(state, vec![]);
     engine.disable_budget_tracking();
     engine
-        .apply_action(PlayerAction::TrimPlantsAndLeaveCuttings { fraction: 1.0 })
+        .apply_action(PlayerAction::Feed { grams: 100.0 })
         .unwrap();
     let before = engine.clone();
     assert!(matches!(
