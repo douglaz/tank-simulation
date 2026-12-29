@@ -13,6 +13,7 @@ Females laid on any night on which they were ready and fed. In life one mates an
 On the page:
 
 - **Who shed carries.** The female beside her old shell is the one with eggs as soon as she is out of it, and one with eggs does not shed. [When it may fail](WEB.md#what-the-picture-shows)
+- **A hatchling stays near.** In 40 minutes of the planted and the bee tank, eight walks each, no swim of a shrimp under 6 mm lasts over 27 seconds. Before, some 40 of each walk lasted over 30, the longest 142. They come to food that is far off in short stages, and more of them are at it, 46 to 71% of them where it was 28 to 56%. An hour later they lie no closer together than their food does.
 
 ## The rule
 

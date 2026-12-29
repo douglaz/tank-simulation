@@ -13,6 +13,8 @@ export const STRIDE = 0.16;
 const FEEL = 0.2;
 // Closest that two animals stand, as a share of their lengths together.
 export const GAP = 0.54;
+// Swimmers keep that much further from each other.
+const PUSH = 1.35;
 // Choices of the drawing, explained in docs/WEB.md. How much more a place twice as good draws, as a power.
 const KEEN = 2;
 // Seconds of a stay that pay for a swim, and what each body length of the way costs.
@@ -29,6 +31,9 @@ const HUNGRY = 0.2;
 const SWIMS = { female: 0.06, berried: 0.025, male: 0.1, subAdult: 0.05, juvenile: 0.025 };
 // Body lengths from its place within which a swimmer touches down. Held off for longer, it looks for another place.
 const TOUCH = 0.25;
+// The young swim no further than so many body lengths at a time, and rest for so many seconds on the way to given food.
+const [REACH, REST] = [16, [3, 10]];
+const small = (s) => s.young > 0.5;
 // Room around the middle of a body, in lengths, that lets it pass, and that counts as open water.
 const [BODY, OPEN] = [0.14, 0.6];
 // Most body lengths that a leaf sways in one frame. One that is further off has jumped.
@@ -143,8 +148,9 @@ export class Moves {
   }
 
   // A place drawn by what is worth grazing there, each patch of the surfaces within `me`'s means, or null when that one is
-  // taken or holds nobody. `near` keeps it within `spread` of a point on the floor, and `on` to the floor.
-  spot(me, { near = null, spread = 0.5, gap = GAP, on = null } = {}) {
+  // taken or holds nobody. `near` keeps it within `spread` of a point on the floor, and `on` to the floor; `reach` keeps
+  // it as close to where `me` is.
+  spot(me, { near = null, spread = 0.5, gap = GAP, on = null, reach = Infinity } = {}) {
     const { r, herd } = this;
     const { box, ground } = herd;
     const { w, d, fill, bed } = box;
@@ -153,11 +159,12 @@ export class Moves {
     const all = areas.reduce((a, b) => a + b);
     // The best that there is sets the scale, so that a poor tank takes no longer to search.
     const { best } = herd.pasture;
-    for (let i = 0; i < 60; i++) {
+    for (let i = reach < Infinity ? -240 : 0; i < 60; i++) {
       let k = r() * all;
       const kind = areas.findIndex((area) => (k -= area) < 0);
       if (kind === 4) {
         const spot = herd.blades.any(r, me.size);
+        if (spot?.p.distanceTo(me.pos) > reach) continue;
         if (!spot || !best || r() > (this.appeal(me, spot) / best) ** KEEN) continue;
         return herd.free(spot.p, me, gap) ? spot : null;
       }
@@ -189,6 +196,7 @@ export class Moves {
           n = new V3(0, -1, 0);
         }
       }
+      if (foot.distanceTo(me.pos) > reach) continue;
       // By given food, and where nothing grows at all, the floor is as good as any.
       const what = kind <= 0 ? (ground.onStone(foot.x, foot.z) ? STONE : BED) : [WOOD, GLASS, FILM][kind - 1];
       const drawn = best ? (this.appeal(me, { foot, n, what }) / best) ** KEEN : Number(kind <= 0);
@@ -204,7 +212,7 @@ export class Moves {
   // few of them climb the glass.
   appeal(me, spot) {
     const worth = this.herd.pasture.worth(spot, me.share);
-    if (!worth || me.young < 0.5) return worth;
+    if (!worth || !small(me)) return worth;
     return worth * mix(1, 0.2, clamp(spot.foot.y / this.herd.box.fill)) * (spot.what === GLASS ? 0.4 : 1);
   }
 
@@ -342,7 +350,7 @@ export class Moves {
       if (!way || way.far < 0.3 * s.size) continue;
       let score = way.far / length + r() * 0.9 - abs(turn) * 0.16;
       if (food) score -= (way.foot.distanceTo(food) / s.size) * 1.5;
-      else if (s.young > 0.5) score -= (way.p.y / herd.box.fill) * 1.5;
+      else if (small(s)) score -= (way.p.y / herd.box.fill) * 1.5;
       // The grown keep to the open, above all the one that is watched.
       else score -= herd.covered(way, s.size) * (s === herd.star ? 1 : 0.4);
       const appeal = this.appeal(s, way);
@@ -533,7 +541,9 @@ export class Moves {
     if (way === undefined) return;
     // Food close by that no walk leads to, or none that it could take, time and again.
     const lost = close && !way;
-    s.sated = !!nearest;
+    // The young come from afar in stages, and look again after each.
+    const long = small(s) && far > REACH;
+    s.sated = !!nearest && !long;
     // How often it set out and came no further than half its length.
     s.penned = s.camp?.distanceTo(s.foot) < 0.5 * s.size ? s.penned + 1 : 0;
     if (!s.penned) s.camp = s.foot.clone();
@@ -563,7 +573,7 @@ export class Moves {
     if (lost) s.sated = false;
     s.given = !!nearest && !lost;
     s.fed = s.given ? nearest : herd.shells.near(s);
-    s.legs = way ? way.length : s.fed ? ceil(s.foot.distanceTo(s.fed) / s.size) + 2 : floor(r.r(1, 6));
+    s.legs = way ? way.length : s.fed ? min(ceil(s.foot.distanceTo(s.fed) / s.size) + 2, long ? 5 : Infinity) : floor(r.r(1, 6));
     s.rest = 0;
     // A leaf close by, when it has more to graze.
     const leaf = !s.fed && herd.blades.near(s);
@@ -573,20 +583,31 @@ export class Moves {
 
   // --- in the water -------------------------------------------------------------
 
-  // Where a swim from `s` can lead: open water all the way, room to land, and worth the way.
+  // Where a swim from `s` can lead: open water all the way, room to land, and worth the way. The young come to food far
+  // off in stages, each the best of what is in their reach.
   haven(s, near = null, gap = GAP) {
     const { r, herd } = this;
     let best = null;
+    // Who looks again on the way takes something closer, and only when that is in vain for long what is further.
+    const reach = small(s) ? min(REACH, max(8, abs(24 - s.wet))) * s.size : Infinity;
+    // The grown push the small away from further off than they stand.
+    if (small(s)) gap *= PUSH;
+    const off = near ? near.distanceTo(s.pos) : 0;
+    const stage = off > reach;
+    const ahead = stage ? s.pos.clone().lerp(near, (0.7 * reach) / off) : near;
+    const spread = stage ? 0.3 * reach : min(0.5, 1.5 * s.size);
     for (let i = 0; i < 16; i++) {
-      const spot = this.spot(s, { near, spread: min(0.5, 1.5 * s.size), gap, on: near && 'floor' });
+      const on = near && !(stage && i % 2) && 'floor';
+      const spot = this.spot(s, on ? { near: ahead, spread, gap, on } : { gap, reach });
       if (!spot) continue;
       const far = spot.p.distanceTo(s.pos) / s.size;
+      if (far * s.size > reach) continue;
       if (!near && far < 3) continue;
       const path = this.route(s, spot);
       if (!path) continue;
       // Drawn by lot, each with the share that it deserves.
-      const score = r() ** ((STAY + TOLL * far) / (STAY * this.open(s, spot)));
-      if (!best || score > best.score) best = { ...spot, path, gap, score };
+      const score = stage ? off - near.distanceTo(spot.p) : r() ** ((STAY + TOLL * far) / (STAY * this.open(s, spot)));
+      if (score > (best?.score ?? 0)) best = { ...spot, path, gap, score, stage };
     }
     return best;
   }
@@ -619,7 +640,7 @@ export class Moves {
     // From the ground it takes along the pace of its walk.
     if (s.mode !== 'swim' && s.mode !== 'dart') s.vel.copy(s.dir).multiplyScalar(s.vf * s.size);
     [s.vf, s.vs, s.spin] = [0, 0, 0];
-    const sinking = goal.p.y < s.pos.y - 1.6 * hypot(goal.p.x - s.pos.x, goal.p.z - s.pos.z) && r() < 0.5;
+    const sinking = goal.p.y < s.pos.y - 1.6 * hypot(goal.p.x - s.pos.x, goal.p.z - s.pos.z) && r() < 0.5 && !small(s);
     s.mode = 'swim';
     s.goal = goal;
     goal.fed = this.appeal(s, goal) > 0;
@@ -717,17 +738,17 @@ export class Moves {
     [s.left, s.late] = left < s.left - 0.05 ? [left, 0] : [s.left, s.late + dt];
     // A place that someone took meanwhile or whose food is gone, a way that is blocked, or no place yet: look for another
     // now and then.
-    const stalled = s.late > 2.5 && left > TOUCH;
+    const stalled = (s.late > 2.5 && left > TOUCH) || (small(s) && s.age > 14 && left > 4);
     const lost = s.afloat ? floor(s.age) % 3 === 0 : stalled || !herd.free(goal.p, s, (goal.gap ?? GAP) * 0.96) || this.jilted(s);
     if (lost && floor(s.age * 2) !== floor((s.age - dt) * 2)) {
-      // In a crowd it settles closer to the others after a while.
+      // In a crowd it settles closer to the others after a while. The young take hold of the next best thing.
       s.balks += stalled;
       const gap = s.wet > 40 ? 0.3 : s.wet > 12 ? 0.42 : GAP;
-      const other = (s.balks > 1 && this.perch(s, gap)) || this.haven(s, null, gap);
+      const other = ((s.balks > 1 || small(s)) && this.perch(s, gap)) || this.haven(s, null, gap);
       if (other) {
         s.afloat = false;
         this.launch(s, other);
-      } else if (s.afloat && !s.path.length) {
+      } else if (s.afloat && (!s.path.length || (stalled && small(s)))) {
         const out = this.outward(s);
         if (out) Object.assign(s, { goal: { ...goal, p: out.pop(), leaf: null }, path: out, left: Infinity, late: 0 });
       }
@@ -770,7 +791,7 @@ export class Moves {
     const push = to.multiplyScalar(speed * size).sub(s.vel).divideScalar(last ? 0.16 : 0.42);
     for (const o of herd.all) {
       const gap = s.pos.distanceTo(o.pos);
-      const reach = GAP * 1.35 * (size + o.size);
+      const reach = GAP * PUSH * (size + o.size);
       if (o !== s && gap < reach) push.addScaledVector(s.pos.clone().sub(o.pos), (settling * (1 - gap / reach) * 24 * size) / max(gap, 0.01));
     }
     s.vel.addScaledVector(push.clampLength(0, 5 * size), dt);
@@ -821,6 +842,7 @@ export class Moves {
     // Thrown off its walk to given food, it has come down elsewhere.
     if (s.given) s.fed = null;
     this.graze(s);
+    if (goal.stage) s.t = this.r.r(...REST);
     // Come down askew, where its body does not fit, it soon goes on.
     if (!s.leaf && !this.stand(s.foot, s.dir, s.size)) s.t = 1;
   }
