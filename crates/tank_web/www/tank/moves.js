@@ -36,7 +36,7 @@ const [CLOSE, HIKE] = [5, 12];
 // Such a way goes from place to place by so many body lengths, each time in a few steps. It looks at most at so many
 // places, and all shrimp together at no more than GLANCE in a sixtieth of a second, so that no frame waits for them.
 const [STRETCH, STEPS, LOOKS, GLANCE] = [0.4, 3, 400, 8];
-// Most that the ground may lift the body along it, in body lengths: a little room to spare for those that walk it.
+// Most that the shape of the ground may lift the body along it, in body lengths: a little room to spare for those that walk it.
 const SPARE = 0.05;
 // Seconds before a shrimp may be startled again, anywhere in the tank.
 const CALM = [80, 200];
@@ -79,8 +79,8 @@ export class Moves {
   // --- standing -------------------------------------------------------------
 
   // The body over feet at `foot`, heading along `dir`: its place, its back, and how the tail gives way to what is
-  // behind it. Null where feet find no hold or the body does not fit.
-  stand(foot, dir, size) {
+  // behind it. Null where feet find no hold or the body does not fit. `bound` for food, the small also cross rough ground.
+  stand(foot, dir, size, bound = false) {
     const { ground } = this.herd;
     const at = foot.clone();
     const n = ground.hold(at, FEEL * size);
@@ -113,9 +113,11 @@ export class Moves {
       return least;
     };
     const need = max(0, 0.1 + rough - room(0));
-    if (need > 0.08 || (need && room(need) < 0.06)) return null;
+    // Rough ground lifts the small even where it is level. Only what its shape adds to that takes their room.
+    const tight = need - max(0, rough - 0.078);
+    if ((bound ? tight : need) > 0.08 || (need && room(need) < 0.06)) return null;
     const lift = need * size;
-    return { foot: at, dir: ahead, n, what, curl, lift, p: middle.addScaledVector(n, lift) };
+    return { foot: at, dir: ahead, n, what, curl, tight, lift, p: middle.addScaledVector(n, lift) };
   }
 
   // Put `s` where `spot` says.
@@ -222,8 +224,8 @@ export class Moves {
 
   // Where feet at `at` come to with the step `go`, while the body heads along `dir`. Null where they find no hold: they
   // would leap on to something else, or slide back.
-  pace(at, go, dir, size) {
-    const next = this.stand(at.foot.clone().add(go), dir, size);
+  pace(at, go, dir, size, bound = false) {
+    const next = this.stand(at.foot.clone().add(go), dir, size, bound);
     const gone = next && side.copy(next.foot).sub(at.foot);
     const leap = next && (gone.length() > 2 * go.length() + 0.004 * size || gone.dot(go) < 0.2 * go.lengthSq());
     return next && !leap && next.n.dot(at.n) > 0.1 ? next : null;
@@ -242,7 +244,7 @@ export class Moves {
       if (gone + left < HIKE) open.push({ at, gone, left, cost: gone + 1.5 * left });
     };
     const start = s.pos.clone();
-    const fits = (at, gone) => at && at.lift < SPARE * size && (gone > 2 || this.herd.free(at.p, s, GAP, start));
+    const fits = (at, gone) => at && at.tight < SPARE && (gone > 2 || this.herd.free(at.p, s, GAP, start));
     add({ foot: s.foot.clone(), dir: s.dir.clone(), n: s.n.clone() }, 0);
     while (open.length && seen.size < LOOKS) {
       const next = open.reduce((best, { cost }, i) => (cost < open[best].cost ? i : best), 0);
@@ -257,11 +259,11 @@ export class Moves {
       // From `at` towards `turn` of its heading. Without a turn of the body it goes aside.
       const go = (turn, off) => {
         const parts = ceil(abs(turn) / 0.4);
-        for (let i = 1; i <= parts; i++) if (!fits(this.stand(at.foot, at.dir.clone().applyAxisAngle(at.n, (i / parts) * turn), size), gone)) return null;
+        for (let i = 1; i <= parts; i++) if (!fits(this.stand(at.foot, at.dir.clone().applyAxisAngle(at.n, (i / parts) * turn), size, true), gone)) return null;
         let on = { ...at, dir: at.dir.clone().applyAxisAngle(at.n, turn) };
         for (let i = 0; i < STEPS; i++) {
           const step = on.dir.clone().applyAxisAngle(on.n, off).multiplyScalar((STRETCH / STEPS) * size);
-          const to = this.pace(on, step, on.dir, size);
+          const to = this.pace(on, step, on.dir, size, true);
           if (!fits(to, gone)) return null;
           on = { ...to, from: i ? on : at };
         }
@@ -361,7 +363,7 @@ export class Moves {
       const aside = side.crossVectors(s.dir, s.n).clone();
       const dir = s.dir.clone().applyAxisAngle(s.n, s.spin * dt);
       const go = s.dir.clone().multiplyScalar(s.vf).addScaledVector(aside, s.vs).multiplyScalar(s.size * dt);
-      const next = this.pace(s, go, dir, s.size);
+      const next = this.pace(s, go, dir, s.size, !!s.way || s.lift > 0.08 * s.size);
       const room = next && !(s.mode === 'graze' && this.poorer(s, next, s.over ?? s)) && this.room(s, next.p);
       if (!room) {
         for (const v of ['vf', 'vs', 'spin']) s[v] *= 0.7;

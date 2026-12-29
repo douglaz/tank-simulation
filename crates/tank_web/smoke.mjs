@@ -1172,14 +1172,18 @@ const journeys = {
       seen.long = {}; // standing on the back and on the front pane, for whatever reason
       const wiped = { hard: [0.01, 1.5, 1.5, 1.5, 1.5] };
       for (const [name, more] of [['clean', { hard: over(0) }], ['green', { hard: over(1.5) }], ['filmed', { film: 0.6 }], ['wiped', wiped]]) {
-        herd.clear();
-        herd.sync({ ...T.view.scene, shrimp, lengths: [Array(40).fill(1), [], []], dead: [], food: { ...food, ...more } }, true);
         [seen[name], seen.under[name], seen.long[name]] = [0, 0, [0, 0]];
-        for (let i = 0; i < 2400; i++) {
+        // Few find the film, so that one walk alone says little of it.
+        const steps = name === 'filmed' ? 7200 : 2400;
+        for (let i = 0; i < steps; i++) {
+          if (i % 2400 === 0) {
+            herd.clear();
+            herd.sync({ ...T.view.scene, shrimp, lengths: [Array(40).fill(1), [], []], dead: [], food: { ...food, ...more } }, true);
+          }
           herd.move(1 / 20, []);
           const there = ({ mode, what }) => mode === 'graze' && what === (name === 'filmed' ? FILM : GLASS);
-          seen[name] += herd.all.filter((s) => there(s) && s.eats > 0.5).length / 2400 / herd.all.length;
-          seen.under[name] += herd.all.filter(({ mode, what }) => mode === 'graze' && what === FILM).length / 2400 / herd.all.length;
+          seen[name] += herd.all.filter((s) => there(s) && s.eats > 0.5).length / steps / herd.all.length;
+          seen.under[name] += herd.all.filter(({ mode, what }) => mode === 'graze' && what === FILM).length / steps / herd.all.length;
           for (const { mode, what, n } of herd.all)
             if (mode !== 'swim' && what === GLASS && Math.abs(n.z) > 0.75) seen.long[name][Number(n.z < 0)]++;
         }
@@ -1197,9 +1201,9 @@ const journeys = {
       }
       // Food on the bed below the stone or the wood that one grazes on: it goes the way that is there, or swims.
       const { ground, box, herd: { moves } } = T.tank, none = { adults: 0, females: 0, sub_adults: 0, juveniles: 0, berried: 0 };
-      [seen.sets, seen.comes, seen.hop] = [0, 0, 0];
+      [seen.sets, seen.comes, seen.hop, seen.onFoot] = [0, 0, 0, 0];
       for (let i = 0; i < 40; i++) {
-        const r = (herd.r = rng(i)), young = i % 4 === 3;
+        const r = (herd.r = rng(i)), young = i % 4 > 1;
         herd.clear();
         herd.sync({ ...T.view.scene, shrimp: { ...none, ...(young ? { juveniles: 1 } : { adults: 1, females: 1 }) }, lengths: young ? [[], [], [0.4]] : [[1], [], []], dead: [], food }, true);
         const [s] = herd.all, at = new V3();
@@ -1214,12 +1218,15 @@ const journeys = {
         Object.assign(s, { t: 0, rest: 0, sated: false });
         const near = () => s.mode !== 'swim' && s.foot.distanceTo(at) < 1.5 * s.size;
         seen.sets++;
+        let swam = false;
         for (let k = 0; k < 3600 && !near(); k++) {
           const was = s.pos.clone();
           herd.move(1 / 60, [at]);
+          swam ||= s.mode === 'swim';
           seen.hop = Math.max(seen.hop, was.distanceTo(s.pos) / s.size);
         }
         seen.comes += near();
+        seen.onFoot += young && near() && !swam;
       }
       // The food goes while it is on its way there.
       const [s] = herd.all;
@@ -1253,6 +1260,7 @@ const journeys = {
     assert(seen.deep < 0.02 && seen.off < 0.12, `in or off something solid: ${said}`);
     assert(seen.bark > 0.8, `wood turned inside out: ${said}`);
     assert(seen.comes >= 0.7 * seen.sets && seen.hop < 0.08, `no way down to food close by: ${said}`);
+    assert(seen.onFoot >= 10, `the young do not walk down to food: ${said}`);
     assert(seen.astray > 5 && seen.astray <= 40 && seen.flips > 2, `goes on to food that is gone: ${said}`);
   },
 
