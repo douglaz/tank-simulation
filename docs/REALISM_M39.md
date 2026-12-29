@@ -10,6 +10,10 @@ Females laid on any night on which they were ready and fed. In life one mates an
 - **A little fewer clutches,** see below, and about as many shrimp.
 - **A female that is ready and waits for her molt has no fault,** so nothing warns of it.
 
+On the page:
+
+- **Who shed carries.** The female beside her old shell is the one with eggs as soon as she is out of it, and one with eggs does not shed. [When it may fail](WEB.md#what-the-picture-shows)
+
 ## The rule
 
 - **Half of the adults that shed and lived are females,** and of an odd one a coin decides. As many of them lay as were ready: they had the food for it, and the days since the last clutch.

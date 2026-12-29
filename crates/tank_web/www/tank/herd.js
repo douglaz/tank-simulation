@@ -40,6 +40,7 @@ export class Herd {
     this.all = [];
     this.dead = [];
     this.graves = [];
+    this.clutches = 0;
     this.skins = skins;
     this.low = low;
     this.material = shrimpMaterial(skins);
@@ -162,6 +163,9 @@ export class Herd {
     for (const s of this.all) kept[s.stage].push(s);
     // The longest grow up first.
     for (const stage in kept) kept[stage].sort((a, b) => b.share - a.share);
+    // The oldest eggs hatch first, and the next ones ripen then.
+    const carry = kept.female.filter((s) => s.berried).sort((a, b) => a.berried - b.berried);
+    for (const s of carry.slice(0, max(0, carry.length - berried))) Object.assign(s, { berried: 0, ripe: true });
     // Young grow into the next stage before anyone leaves or arrives.
     for (const [from, to] of [
       ['subAdult', 'female'],
@@ -173,7 +177,7 @@ export class Herd {
       ['male', 'female'],
     ])
       while (kept[from].length > wanted[from] && kept[to].length < wanted[to]) {
-        const s = kept[from].shift();
+        const [s] = kept[from].splice(max(0, kept[from].findIndex((s) => !s.berried)), 1);
         this.become(s, to);
         kept[to].push(s);
       }
@@ -181,7 +185,6 @@ export class Herd {
       this.raise(Object.keys(room).flatMap((stage) => kept[stage]), scene.lengths[i], room, still, another),
     );
     this.graves = this.graves.slice(-6);
-    this.all.filter((s) => s.stage === 'female').forEach((s, i) => (s.berried = i < berried));
     this.sluggish = scene.sluggish;
 
     // Bodies lie where an animal was last seen.
@@ -194,7 +197,11 @@ export class Herd {
       s.mode === 'dart' || (s.mode === 'swim' ? this.moves.jilted(s) : s.mode !== 'molt' && !s.found !== !this.moves.appeal(s, s));
     if (still) for (const s of this.all) this.settle(s, !landed || s.afloat ? null : lost(s) ? this.findSpot(s) : s.goal, landed || another);
     if (still) this.regrown();
-    this.shells.sync(scene.shells, still, landed || another, speed, hours);
+    // Whoever sheds lays. Where no shell tells who did, one with a saddle does.
+    const free = this.all.filter((s) => s.stage === 'female' && !s.berried).sort((a, b) => b.ripe - a.ripe);
+    const laying = max(0, berried - females + free.length);
+    const shed = this.shells.sync(scene.shells, still, landed || another, speed, hours, laying);
+    for (const s of [...new Set([...shed, ...free])].slice(0, laying)) Object.assign(s, { berried: ++this.clutches, ripe: false });
   }
 
   // Give each length to an animal. `wanted` says how many of each stage there are to be.
@@ -211,7 +218,8 @@ export class Herd {
       if ('female' in wanted) {
         const able = animals.filter((s) => room[s.stage]);
         const spare = able.length - (lengths.length - i);
-        const off = (s, length = share) => abs(length - s.share);
+        // Of two that are nearly as long, one with eggs stays.
+        const off = (s, length = share) => abs(length - s.share) - (s.berried ? 0.1 : 0);
         s = able.slice(1, 1 + max(spare, 0)).reduce((best, s) => (off(s) < off(best) ? s : best), able[0]);
         // Bought shrimp are longer than many that live here.
         if (s && lengths.slice(i + 1, i + 1 + max(-spare, 0)).some((next) => off(s, next) < off(s))) s = null;
@@ -235,7 +243,7 @@ export class Herd {
 
   become(s, stage) {
     s.stage = stage;
-    s.berried = false; // `sync` gives the eggs to those who carry them now
+    s.berried = 0; // or the number of her clutch
     s.young = STAGES[stage].young;
     this.grow(s);
   }
@@ -248,7 +256,7 @@ export class Herd {
 
   arrive(stage, still, share = 1) {
     const { r } = this;
-    const s = { share, luck: r(), seed: r(), ph: r() * 50, ripe: r() < 0.5, opacity: 1, pale: 0, pos: new V3(), berried: false };
+    const s = { share, luck: r(), seed: r(), ph: r() * 50, ripe: r() < 0.5, opacity: 1, pale: 0, pos: new V3() };
     this.become(s, stage);
     s.size = s.fullSize;
     const spot = this.findSpot(s);
@@ -386,10 +394,12 @@ export class Herd {
       cast.mesh.setMatrixAt(i, m);
       cast.aAnim.setXYZW(i, s.ph, s.walk ?? 0, s.swim ?? 0, curl);
       cast.aGait.setXYZW(i, s.step ?? 0, ...(s.stride ?? [0, 0, 0]));
-      const saddle = s.stage === 'female' && !s.lies && !s.berried && s.ripe;
+      // Until she is out of her shell she has laid nothing.
+      const eggs = s.berried && !s.fresh;
+      const saddle = s.stage === 'female' && !s.lies && !eggs && (s.ripe || s.berried);
       cast.aLook.setXYZW(i, this.layers[kind], saddle ? 1 : 0, s.young, s.seed);
       cast.aFade.setXYZ(i, s.pale * (s.lies ? 1 : 0.62), s.opacity, s.eats ?? 0);
-      if (s.berried) {
+      if (eggs) {
         const j = used.eggs++;
         cast.eggs.setMatrixAt(j, m);
         cast.eggAnim.setXYZW(j, s.ph, s.walk, s.swim, curl);
