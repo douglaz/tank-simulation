@@ -317,7 +317,9 @@ export class Water {
 
   // Food reaches the bed in about two seconds, well before it is eaten at 1 hour/s, or
   // `atOnce` when hours pass too fast to watch it sink. `portions` of one hour come down side by side.
+  // Below zero the last ones are taken out again.
   feed(portions, atOnce = false) {
+    if (portions < 0) this.pellets.splice(portions * MEAL);
     const { r } = this;
     const { w, d, fill } = this.box;
     const places = min(max(portions, 0), floor(PELLETS / MEAL));

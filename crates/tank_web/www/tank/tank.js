@@ -270,10 +270,10 @@ export class TankView {
     this.herd.sync(scene, still, reduced || (other && !aside), other, speed, hours);
     if (this.eye.on && !this.herd.all.includes(this.eye.on)) this.follow(false);
     if (!other && before) {
-      // How many are new since the last picture. One that was taken back leaves an earlier hour, and nothing new.
+      // How many are new since the last picture, or below zero how many were taken back.
       const [fed, changed, wiped] = scene.given.map(([at, n], i) => {
         const [last, had] = before.given[i];
-        return at > last ? n : at === last ? n - had : 0;
+        return at > last ? n : at === last ? n - had : -had;
       });
       this.water.feed(fed, still || !sinking);
       if (changed > 0) this.water.poured = 0;
