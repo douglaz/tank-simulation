@@ -1247,10 +1247,20 @@ const journeys = {
       }
       return seen;`);
     const stuck = await page.run(`
-      const { rng } = await import('./tank/kit.js'), { STONE } = await import('./tank/ground.js');
-      const { herd } = T.tank, { moves } = herd, { shrimp, food } = window.walked, seen = { wet: 0 };
+      const { rng, V3 } = await import('./tank/kit.js'), { STONE } = await import('./tank/ground.js');
+      const { herd, ground } = T.tank, { moves } = herd, { shrimp, food } = window.walked, seen = { wet: 0, wait: 0 };
       const crowd = { ...T.view.scene, shrimp, lengths: [Array(40).fill(1), Array(5).fill(0.9), Array(15).fill(0.4)], dead: [], food };
       const start = (scene, seed) => (herd.clear(), (herd.r = rng(seed)), herd.sync(scene, true), herd.all);
+      // All look for a way to food at once: nobody stands and waits for long.
+      for (const s of start(crowd, 7)) s.t = 0;
+      const fed = herd.all.map((s) => s.foot.clone().addScaledVector(s.dir, 3 * s.size)).map(({ x, z }) => new V3(x, ground.floor(x, z) + 0.018, z));
+      for (let i = 0; i < 900; i++) {
+        herd.move(1 / 60, fed);
+        for (const s of herd.all) {
+          s.held = s.search && s.t < 0 ? (s.held ?? 0) + 1 / 60 : 0;
+          seen.wait = Math.max(seen.wait, s.held);
+        }
+      }
       // One in a nook, whose every way out ends at the stone, takes hold of what is beside it.
       const one = { ...crowd, shrimp: { adults: 1, females: 1, sub_adults: 0, juveniles: 0, berried: 0 }, lengths: [[1], [], []] };
       for (let i = 0; i < 6; i++) {
@@ -1283,7 +1293,7 @@ const journeys = {
     assert(seen.bark > 0.8, `wood turned inside out: ${said}`);
     assert(seen.comes >= 0.7 * seen.sets && seen.hop < 0.08, `no way down to food close by: ${said}`);
     assert(seen.onFoot >= 10, `the young do not walk down to food: ${said}`);
-    assert(stuck.wet < 30, `treads water: ${JSON.stringify(stuck)}`);
+    assert(stuck.wait < 2 && stuck.wet < 30, `waits or treads water: ${JSON.stringify(stuck)}`);
     assert(seen.astray > 5 && seen.astray <= 40 && seen.flips > 2, `goes on to food that is gone: ${said}`);
   },
 

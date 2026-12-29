@@ -36,8 +36,9 @@ const SWAY = 0.3;
 // Food within so many body lengths draws shrimp on foot, by a way no longer than this. Going aside counts double.
 const [CLOSE, HIKE] = [5, 12];
 // Such a way goes from place to place by so many body lengths, each time in a few steps. It looks at most at so many
-// places, and all shrimp together at no more than GLANCE in a sixtieth of a second, so that no frame waits for them.
-const [STRETCH, STEPS, LOOKS, GLANCE] = [0.4, 3, 400, 8];
+// places, and all shrimp together at no more than GLANCE in a sixtieth of a second, so that no frame waits for them. Who
+// found none within PATIENCE seconds goes without.
+const [STRETCH, STEPS, LOOKS, GLANCE, PATIENCE] = [0.4, 3, 400, 8, 1.8];
 // Most that the shape of the ground may lift the body along it, in body lengths: a little room to spare for those that walk it.
 const SPARE = 0.05;
 // Seconds before a shrimp may be startled again, anywhere in the tank.
@@ -72,6 +73,7 @@ export class Moves {
     this.herd = herd;
     this.calm = 30;
     this.due = 0;
+    this.searches = [];
   }
 
   get r() {
@@ -243,7 +245,7 @@ export class Moves {
     const open = [];
     const add = (at, gone) => {
       const left = at.foot.distanceTo(food) / size;
-      if (gone + left < HIKE) open.push({ at, gone, left, cost: gone + 1.5 * left });
+      if (gone + left < HIKE) open.push({ at, gone, left, cost: gone + 4 * left });
     };
     const start = s.pos.clone();
     const fits = (at, gone) => at && at.tight < SPARE && (gone > 2 || this.herd.free(at.p, s, GAP, start));
@@ -287,13 +289,27 @@ export class Moves {
 
   // That way, or undefined while `s` is still looking for it.
   seek(s, food) {
-    const { search } = s;
-    if (search?.food !== food || search.from.distanceTo(s.foot) > 0.05 * s.size) s.search = { food, from: s.foot.clone(), looks: this.way(s, food) };
-    while (this.glances-- > 0) {
-      const { done, value } = s.search.looks.next();
-      if (!done) continue;
-      s.search = null;
-      return value;
+    const last = s.search;
+    if (last?.food !== food || last.from.distanceTo(s.foot) > 0.05 * s.size) {
+      if (last) last.over = true;
+      s.search = { food, from: s.foot.clone(), looks: this.way(s, food), since: last?.since ?? this.herd.pasture.time };
+      this.searches.push(s.search);
+    }
+    const { found, since } = s.search;
+    if (found === undefined && this.herd.pasture.time - since < PATIENCE) return;
+    s.search.over = true;
+    s.search = null;
+    return found ?? null;
+  }
+
+  // All that look for a way take turns, so that one with a long search holds up nobody.
+  glance(looks) {
+    const { searches } = this;
+    for (; looks > 0 && searches.length; looks--) {
+      const search = searches.shift();
+      const { done, value } = search.over ? { done: true } : search.looks.next();
+      if (done) search.found = value;
+      else searches.push(search);
     }
   }
 
@@ -508,7 +524,7 @@ export class Moves {
     const nearest = food.length && !s.sated ? food.reduce((a, b) => (s.foot.distanceTo(b) < s.foot.distanceTo(a) ? b : a)) : null;
     const far = nearest ? s.foot.distanceTo(nearest) / s.size : 0;
     const close = nearest && far <= CLOSE && !s.leaf;
-    const way = close && !(s.penned > 2) ? this.seek(s, nearest) : null;
+    const way = close && !(s.penned > 2) ? this.seek(s, nearest) : (s.search = null);
     if (way === undefined) return;
     // Food close by that no walk leads to, or none that it could take, time and again.
     const lost = close && !way;
@@ -853,7 +869,7 @@ export class Moves {
     }
     this.pouring = !!pour;
     this.due = (this.due % 1) + GLANCE * 60 * dt;
-    this.glances = floor(this.due);
+    this.glance(floor(this.due));
     const slow = herd.sluggish ? 0.4 : 1;
     for (const s of herd.all) {
       if (s.mode === 'swim' || s.mode === 'dart') s.leaf = null;
