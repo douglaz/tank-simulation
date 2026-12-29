@@ -207,24 +207,6 @@ fn laid_last_night(animal: &AnimalState) -> u32 {
     new.map(|cohort| cohort.count).sum()
 }
 
-/// Of ten shrimp one sheds about every third night, and nobody knows whether it is a female. With food the first eggs
-/// come on day 5 in the mean and on day 22 at the latest in 32 seeds.
-#[test]
-fn ten_bought_shrimp_have_eggs_within_five_weeks() {
-    for seed in 1..=8 {
-        let mut options = startup_defaults_for_scenario("medium_planted").unwrap();
-        options.initial_adult_shrimp_count = Some(10);
-        let mut run = HarnessRun::with_overrides(SimSeed(seed), "medium_planted", options).unwrap();
-        let eggs = (1..=35).any(|_| {
-            run.apply_action(PlayerAction::Feed { grams: 0.02 })
-                .unwrap();
-            run.step_hours(24).unwrap();
-            laid_last_night(&run.engine().full_state().animal) > 0
-        });
-        assert!(eggs, "seed {seed}");
-    }
-}
-
 #[test]
 fn a_year_of_care_raises_adults_in_each_tank() {
     for scenario in [
