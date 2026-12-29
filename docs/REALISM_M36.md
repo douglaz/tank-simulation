@@ -14,13 +14,19 @@ Shrimp digested everything by midnight. Food given at 23:00 was breathed out in 
 
 Nothing else on the page changed: no setting, no button, no line of help.
 
+## The night
+
+A nano tank with ten shrimp, fed when its lamp comes on, over 102 nights of eleven seeds:
+
+- **It stays calm.** One hour moves pH by 0.008 at most.
+- **pH is at its lowest at dawn or some hours before,** when little of the meal is left to breathe out. Dawn is then up to 0.0035 above the low, less than a pH meter shows. Before, fed at that hour, it was up to 0.044 above.
+- **Fed at midnight** it has its low four or five hours after the meal and up to 0.03 more at dawn, and one hour moves it by up to 0.058.
+
+`the_night_of_a_stocked_nano_tank_is_calm_and_ends_at_its_lowest_ph` holds the first two within wider limits, on three seeds, and was changed for it in two ways. It fed at midnight, which no keeper does and which was the one hour from which given food was spread evenly over 24. It now feeds when the lamp comes on. And it asked for the lowest pH exactly at dawn. It now allows dawn to be 0.01 above the low, the step that a common pH meter shows. The limit for one hour is still 0.05.
+
 ## What still looks wrong
 
 - **Too much food late in the evening is eaten twice.** The appetite of a day begins anew at midnight, so shrimp fill up at 23:00 and again an hour later from what still lies there. That is most of what is left between 08:00 and 23:00 above: with the leftovers taken out after an hour the lows are 6.99, 6.91 and 6.85 at the three hours (tanksim-gaxn).
-- **One check is red, in half of what it asks** (tanksim-ckb2), and `nix build` with it, which runs the tests: `the_night_of_a_stocked_nano_tank_is_calm_and_ends_at_its_lowest_ph`. It used to feed at midnight. No keeper does, and it was the one hour from which given food was spread evenly over 24, so the check never saw what feeding by day did. It now feeds when the lamp comes on, at 09:00 in that tank.
-  - *The night is calm:* one hour moves pH by 0.008 at most, where 0.05 is allowed.
-  - *pH is not always lowest at dawn:* it is on 25 to 31 of 102 nights by seed. On the others the low comes earlier, mostly at 07:00 or 08:00, and dawn is up to 0.0035 above it, since by then little of the meal is left to breathe out. Before this change, fed at that hour, it was lowest at dawn on one night at most, and dawn was up to 0.043 above the low.
-  - *A tank fed at midnight* now has its lowest pH four or five hours after the meal and up to 0.03 more at dawn, and one hour moves it by up to 0.058.
 - **What shrimp graze is still digested evenly from midnight to midnight.** No source gives them an hour for it.
 
 ## The time
@@ -68,8 +74,8 @@ The five starting tanks after a year, 16 seeds, the page's food at 08:00 and a q
 
 What moved by more than the scatter between seeds, and why:
 
-- **TAN and nitrite** are read at midnight, 16 hours after the meal, and by then nearly all of it is digested. Before, some of it was still to come. Over the whole day the mean of TAN moves by 4% at most, and of nitrite by 2%.
-- **Oxygen** falls further in the first hours after the meal and less in the later ones. Where the lamp is on for the first ones and off for the later ones the low of the year rises, and in the small Nano Cycle, whose lamp comes on after the meal, it falls. Fed at midnight every tank has all of the meal in the dark, and the low falls in all five, most in the Nano Cycle, from 8.07 to 7.87.
+- **TAN and nitrite** are read at midnight, 16 hours after the meal, and by then nearly all of it is digested. Before, an even part of it was digested in each hour up to midnight. Over the whole day the mean of TAN moves by 4% at most, and of nitrite by 2%.
+- **Oxygen** falls further in the first hours after the meal and less in the later ones. Where the lamp is on for the first ones and off for the later ones the low of the year rises, and in the small Nano Cycle, whose lamp comes on after the meal, it falls. Fed at midnight every tank digests most of the meal in the dark, and the low falls in all five, most in the Nano Cycle, from 8.07 to 7.87.
 - **Plants** by the carbon dioxide, as above. **pH** by up to 0.01, by the same.
 
 No figure of the colony, nitrate, phosphate or the algae on the front pane moved by more than that scatter, at either hour.
