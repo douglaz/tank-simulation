@@ -17,7 +17,10 @@ Nothing else on the page changed: no setting, no button, no line of help.
 ## What still looks wrong
 
 - **Too much food late in the evening is eaten twice.** The appetite of a day begins anew at midnight, so shrimp fill up at 23:00 and again an hour later from what still lies there. That is most of what is left between 08:00 and 23:00 above: with the leftovers taken out after an hour the lows are 6.99, 6.91 and 6.85 at the three hours (tanksim-gaxn).
-- **One check is red:** `the_night_of_a_stocked_nano_tank_is_calm_and_ends_at_its_lowest_ph`. It feeds at midnight, the one hour from which food used to be spread evenly over 24. Now pH is lowest four or five hours after that meal and up to 0.03 higher at dawn, and one hour moves it by up to 0.058, where 0.05 is allowed. Fed at 08:00 the same tank now has its lowest pH at dawn on all of 102 nights, where it had on 1 to 5, but its widest step is 0.047 to 0.052 by seed, for at most 0.018 before. `nix build` runs this check, so it is red too (tanksim-ckb2).
+- **One check is red, in half of what it asks** (tanksim-ckb2), and `nix build` with it, which runs the tests: `the_night_of_a_stocked_nano_tank_is_calm_and_ends_at_its_lowest_ph`. It used to feed at midnight. No keeper does, and it was the one hour from which given food was spread evenly over 24, so the check never saw what feeding by day did. It now feeds when the lamp comes on, at 09:00 in that tank.
+  - *The night is calm:* one hour moves pH by 0.008 at most, where 0.05 is allowed.
+  - *pH is not always lowest at dawn:* it is on 25 to 31 of 102 nights by seed. On the others the low comes earlier, mostly at 07:00 or 08:00, and dawn is up to 0.0035 above it, since by then little of the meal is left to breathe out. Before this change, fed at that hour, it was lowest at dawn on one night at most, and dawn was up to 0.043 above the low.
+  - *A tank fed at midnight* now has its lowest pH four or five hours after the meal and up to 0.03 more at dawn, and one hour moves it by up to 0.058.
 - **What shrimp graze is still digested evenly from midnight to midnight.** No source gives them an hour for it.
 
 ## The time

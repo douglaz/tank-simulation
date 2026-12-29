@@ -211,14 +211,17 @@ fn the_night_of_a_stocked_nano_tank_is_calm_and_ends_at_its_lowest_ph(
             if day == 60 {
                 run.apply_action(PlayerAction::AddShrimp { count: 10 })?;
             }
-            run.apply_action(PlayerAction::Feed { grams: 0.02 })?;
             if day % 7 == 0 {
                 run.apply_action(PlayerAction::WaterChangePercent {
                     percent: 25.0,
                     source_profile_id: "moderate".into(),
                 })?;
             }
-            for _ in 0..24 {
+            for hour in 0..24 {
+                // Fed by day, as a keeper does.
+                if hour == dawn {
+                    run.apply_action(PlayerAction::Feed { grams: 0.02 })?;
+                }
                 ph.push(run.snapshot().ph);
                 run.step_hours(1)?;
             }

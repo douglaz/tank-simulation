@@ -15,6 +15,7 @@ A rule of ours about [cardinals and bee shrimp](#cardinals-and-bee-shrimp) had n
 ## What a keeper sees change
 
 - **The night is calm.** pH falls slowly from dusk to dawn and is lowest just before the lamp comes on, as in a real tank.
+  A tank that is fed by day can reach its low some hours earlier [since M36](REALISM_M36.md#what-still-looks-wrong).
   Only in the acid Bee Tank, where it hardly moves by night, does the low come by day. There is no dip at midnight.
   In a nano tank stocked on day 60 no hour of the night moves pH by more than 0.03; it was 0.25.
 - **pH by day tops out near 8.7** in planted tanks with buffered water. A nano tank without shrimp no longer sits at 9.0,
