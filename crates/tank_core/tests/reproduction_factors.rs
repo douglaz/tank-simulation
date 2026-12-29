@@ -1487,16 +1487,10 @@ fn test_mature_stable_tank_breeds_well() -> Result<(), SimError> {
 /// Chemistry degrades, breeding stalls, population plateaus or declines.
 #[test]
 fn test_neglected_tank_breeding_stalls() {
-    let seeds: Vec<_> = (1..=16).collect();
     let tanks: Vec<_> = std::thread::scope(|scope| {
-        let runs = seeds.chunks(4).map(|some| {
-            let run = |&seed| neglected_and_maintained(SimSeed(seed)).unwrap();
-            scope.spawn(move || some.iter().map(run).collect::<Vec<_>>())
-        });
-        let runs: Vec<_> = runs.collect();
-        runs.into_iter()
-            .flat_map(|run| run.join().unwrap())
-            .collect()
+        let run = |seed| scope.spawn(move || neglected_and_maintained(SimSeed(seed)).unwrap());
+        let runs: Vec<_> = (1..=16).map(run).collect();
+        runs.into_iter().map(|run| run.join().unwrap()).collect()
     });
     let sum = |tank: usize, of: usize| tanks.iter().map(|run| run[tank][of]).sum::<usize>();
     let [neglected, neglected_berried, stable, stable_berried] =
