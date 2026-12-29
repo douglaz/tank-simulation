@@ -541,6 +541,10 @@ minutes and then has it ask whether the file changed. For up to ten minutes afte
 an update a browser can therefore join files of two versions, and a reload after
 that puts it right.
 
+A content policy in `index.html` lets the page load and run only the files beside it. It
+names the import map, the one script in the page itself, by its hash: whoever changes the map has
+to change the hash, or nothing starts.
+
 ## Browser smoke test
 
 Build the release bundle first, then run from the repository root with Chromium
