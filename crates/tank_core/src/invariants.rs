@@ -1,4 +1,4 @@
-use crate::bounds::check_range;
+use crate::bounds::{check_length, check_range};
 use crate::systems::chemistry::{CARBONATE_PH_MAX, CARBONATE_PH_MIN};
 use crate::types::{
     glass,
@@ -21,6 +21,12 @@ pub fn validate_invariants(state: &TankState) -> Result<(), SimError> {
 }
 
 pub(crate) fn validate_stored_state(state: &TankState) -> Result<(), SimError> {
+    // An hour drops what is over [`MAX_EVENT_LOG_ENTRIES`], so only a file can bring a long log.
+    check_length(
+        "event_log",
+        state.event_log.len(),
+        5 * MAX_EVENT_LOG_ENTRIES,
+    )?;
     validate_mutable_state(state)?;
     validate_storage_ranges(state)?;
     validate_shells(state)

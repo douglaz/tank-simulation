@@ -6,9 +6,9 @@ use axum::{
 };
 use serde::Serialize;
 use serde_json::Value;
-use tank_core::{Engine, SaveFile, SimulationEngine};
+use tank_core::{SaveFile, SimulationEngine};
 
-use crate::json_body::JsonBody;
+use crate::json_body::JsonValue;
 use crate::{
     error::ApiError,
     handlers::snapshot::snapshot_response_json,
@@ -30,13 +30,17 @@ pub struct LoadResponse {
 
 pub async fn post_load(
     State(state): State<AppState>,
-    JsonBody(payload): JsonBody<Value>,
+    JsonValue(payload): JsonValue,
 ) -> Result<impl IntoResponse, ApiError> {
-    // Migration and admission errors describe the submitted save.
-    let engine: Engine = SaveFile::load_engine_value(payload)
-        .map_err(|err| ApiError::bad_request(err.to_string()))?;
-    let snapshot = engine.snapshot();
-    *state.lock() = Tank::new(engine)?;
+    let snapshot = state
+        .change(|tank| {
+            // Migration and admission errors describe the submitted save.
+            let engine = SaveFile::load_engine_value(payload)
+                .map_err(|err| ApiError::bad_request(err.to_string()))?;
+            *tank = Tank::new(engine)?;
+            Ok(tank.engine().snapshot())
+        })
+        .await?;
 
     Ok((
         StatusCode::OK,

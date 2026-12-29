@@ -145,6 +145,7 @@ fn quiescent_budget_state(seed: SimSeed) -> TankState {
 fn trim_plants_budget_state(seed: SimSeed) -> TankState {
     let mut state = quiescent_budget_state(seed);
     state.plant_guilds = vec![PlantGuildState::default(), PlantGuildState::default()];
+    state.plant_guilds[1].guild = tank_core::PlantGuild::RootFeedingRosette;
     state.plant_guilds[0].biomass_g = 2.0;
     state.plant_guilds[1].biomass_g = 3.5;
     state
@@ -654,6 +655,7 @@ fn test_plant_loss_routing_is_clamped_to_available_biomass_and_stays_particulate
     let mut state = quiescent_budget_state(SimSeed(9_018));
     state.hardware.light.enabled = false;
     state.plant_guilds = vec![PlantGuildState::default(), PlantGuildState::default()];
+    state.plant_guilds[1].guild = tank_core::PlantGuild::RootFeedingRosette;
     state.plant_guilds[0].biomass_g = 0.8;
     state.plant_guilds[1].biomass_g = 0.0;
     state.process_params.plant_respiration_fraction_per_day = 1.5;
@@ -1530,15 +1532,12 @@ fn test_weekly_trim_and_remove_exports_nutrients_over_500_hours() -> Result<(), 
 
     state.plant_guilds = vec![
         PlantGuildState {
+            biomass_g: 10.0,
+            ..PlantGuildState::default()
+        },
+        PlantGuildState {
+            guild: tank_core::PlantGuild::RootFeedingRosette,
             biomass_g: 8.0,
-            ..PlantGuildState::default()
-        },
-        PlantGuildState {
-            biomass_g: 6.0,
-            ..PlantGuildState::default()
-        },
-        PlantGuildState {
-            biomass_g: 4.0,
             ..PlantGuildState::default()
         },
     ];

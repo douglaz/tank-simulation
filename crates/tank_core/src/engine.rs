@@ -12,7 +12,7 @@ use crate::{
         BudgetDelta, BudgetEntry, BudgetLedger, BudgetMetric, BudgetMetricUnit,
         BudgetRecordingKind, BudgetSnapshot, BudgetTotals, ElementBudget, EventCause, EventKind,
         EventSeverity, HabitatKind, OrganicMass, PlayerAction, SimError, SimEvent, TankSnapshot,
-        TankState, TickBudgetRecord, MAX_SHRIMP, MAX_SIMULATION_DAY,
+        TankState, TickBudgetRecord, MAX_QUEUED_ACTIONS, MAX_SHRIMP, MAX_SIMULATION_DAY,
     },
 };
 
@@ -27,6 +27,7 @@ pub trait SimulationEngine {
 
 #[derive(Clone, Copy)]
 struct QueuedProjection {
+    actions: usize,
     adults: u32,
     particulate: OrganicMass,
 }
@@ -34,6 +35,7 @@ struct QueuedProjection {
 impl QueuedProjection {
     fn from_state(state: &TankState) -> Self {
         Self {
+            actions: 0,
             adults: state.animal.adult.count,
             particulate: state.detritus.particulate_organics,
         }
@@ -41,6 +43,10 @@ impl QueuedProjection {
 
     fn after(mut self, state: &TankState, action: &PlayerAction) -> Result<Self, SimError> {
         action.validate()?;
+        self.actions += 1;
+        if self.actions > MAX_QUEUED_ACTIONS {
+            return Err(SimError::QueueFull);
+        }
         match action {
             PlayerAction::AddShrimp { count } => {
                 self.adults = self.adults.saturating_add(*count);

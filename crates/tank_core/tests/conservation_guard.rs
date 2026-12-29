@@ -223,7 +223,10 @@ fn invalid_routing_inputs_fail_before_inventory_changes() {
             ),
             "{field}"
         );
-        let bad: SaveFile = serde_json::from_value(save).unwrap();
+        let bad = SaveFile::new(
+            serde_json::from_value(save["state"].take()).unwrap(),
+            vec![],
+        );
         let mut engine = Engine::from_parts(bad.state.clone(), vec![]);
         assert!(
             matches!(

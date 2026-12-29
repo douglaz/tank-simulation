@@ -20,6 +20,13 @@ impl ApiError {
             status: StatusCode::BAD_REQUEST,
         }
     }
+
+    pub fn failed() -> Self {
+        Self {
+            error: "the server failed at this request; the tank is as it was before it".into(),
+            status: StatusCode::INTERNAL_SERVER_ERROR,
+        }
+    }
 }
 
 impl IntoResponse for ApiError {

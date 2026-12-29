@@ -19,12 +19,22 @@ pub const SCHEMA_VERSION: u32 = 32;
 pub const MIN_SUPPORTED_SCHEMA_VERSION: u32 = 19;
 pub const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
 
-#[derive(Debug, Clone, Deserialize, PartialEq)]
+/// A save. [`Self::from_json`] and [`Self::from_value`] are the only ways to read one, so that each passes its checks.
+#[derive(Debug, Clone, PartialEq)]
 pub struct SaveFile {
     pub schema_version: u32,
     pub app_version: String,
     pub state: TankState,
     pub queued_actions: Vec<PlayerAction>,
+}
+
+/// A save as a file holds it, before any check of its tank.
+#[derive(Deserialize)]
+struct RawSave {
+    schema_version: u32,
+    app_version: String,
+    state: TankState,
+    queued_actions: Vec<PlayerAction>,
 }
 
 #[derive(Serialize)]
@@ -189,8 +199,14 @@ impl SaveFile {
             migrate_schema_31_to_32(&mut value);
         }
 
-        serde_path_to_error::deserialize(value)
-            .map_err(|error| SimError::Deserialization(error.to_string()))
+        let raw: RawSave = serde_path_to_error::deserialize(value)
+            .map_err(|error| SimError::Deserialization(error.to_string()))?;
+        Ok(Self {
+            schema_version: raw.schema_version,
+            app_version: raw.app_version,
+            state: raw.state,
+            queued_actions: raw.queued_actions,
+        })
     }
 
     /// Resume an in-memory save, retaining its admitted carbonate state and stability baseline.

@@ -17,7 +17,8 @@ pub mod substrate;
 pub mod water;
 
 pub use actions::{
-    PlayerAction, SimError, MAX_FEED_GRAMS, MAX_FILTER_TURNOVERS_PER_HOUR, MAX_SHRIMP,
+    PlayerAction, SimError, MAX_FEED_GRAMS, MAX_FILTER_TURNOVERS_PER_HOUR, MAX_QUEUED_ACTIONS,
+    MAX_SHRIMP,
 };
 pub use biology::{
     carriers_among, total_colonizable_area_cm2, AlgaeState, AnimalState, DetritusState, EggCohort,

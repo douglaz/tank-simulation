@@ -24,9 +24,12 @@ pub async fn post_step(
             req.hours
         )));
     }
-    let mut tank = state.lock();
-    tank.step_hours(req.hours)?;
-    let snapshot = tank.engine().snapshot();
+    let snapshot = state
+        .change(move |tank| {
+            tank.step_hours(req.hours)?;
+            Ok(tank.engine().snapshot())
+        })
+        .await?;
     let response: Value = snapshot_response_json(&snapshot);
     Ok(Json(response))
 }

@@ -5,6 +5,8 @@ use super::{GlassCells, GlassPane, GlassPart, MAX_SIMULATION_DAY};
 
 pub const MAX_SHRIMP: u32 = 10_000;
 pub const MAX_FEED_GRAMS: f64 = 100.0;
+/// Actions that may wait for the next hour. A keeper gives a few in an hour, and one rubbing of a pane is one action.
+pub const MAX_QUEUED_ACTIONS: usize = 1000;
 pub(crate) const MAX_INPUT_TEMP_C: f64 = 40.0;
 /// Outflow that a filter can be set to, in tank volumes an hour. Twice the usual guideline of 5 to 10.
 pub const MAX_FILTER_TURNOVERS_PER_HOUR: f64 = 20.0;
@@ -94,6 +96,8 @@ pub enum SimError {
     FeedTooLarge(f64),
     #[error("pending Feed actions would exceed the {max_grams} g particulate organics limit")]
     QueuedFeedExceedsCapacity { max_grams: f64 },
+    #[error("at most {MAX_QUEUED_ACTIONS} actions may wait for the next hour")]
+    QueueFull,
     #[error("total shrimp count must be at most {MAX_SHRIMP}, including queued AddShrimp actions")]
     ShrimpCapacityExceeded,
     #[error("simulation clock ends at day {MAX_SIMULATION_DAY}, hour 23")]
@@ -104,6 +108,12 @@ pub enum SimError {
     EmptySourceProfileId,
     #[error("invariant violation for `{field}` with value {value}")]
     InvariantViolation { field: &'static str, value: f64 },
+    #[error("`{field}` has a length of {length} and may have at most {max}")]
+    TooLong {
+        field: &'static str,
+        length: usize,
+        max: usize,
+    },
     #[error("`{lower_field}` ({lower_value}) must be less than `{upper_field}` ({upper_value})")]
     OrderingViolation {
         lower_field: &'static str,

@@ -4,7 +4,7 @@ use crate::{
     invariants::MAX_ORGANIC_GRAMS,
     rng::SimRng,
     systems::chemistry::{bicarbonate_mass_upper_bound_mg, resolve_carbonate_state},
-    types::{ProcessParams, SimError, TankState, MAX_SHRIMP, MAX_SIMULATION_DAY},
+    types::{PlantGuild, ProcessParams, SimError, TankState, MAX_SHRIMP, MAX_SIMULATION_DAY},
 };
 
 const FRACTION: RangeInclusive<f64> = 0.0..=1.0;
@@ -25,6 +25,44 @@ pub(crate) fn check_range(
     } else {
         Err(SimError::InvariantViolation { field, value })
     }
+}
+
+pub(crate) fn check_length(field: &'static str, length: usize, max: usize) -> Result<(), SimError> {
+    if length <= max {
+        Ok(())
+    } else {
+        Err(SimError::TooLong { field, length, max })
+    }
+}
+
+/// Every hour works through these lists. Ages and shells have bounds of their own, and a list of habitats that is a
+/// map has one entry for each. `docs/API.md` says how long they get in a tank.
+fn validate_lengths(state: &TankState) -> Result<(), SimError> {
+    let plants = &state.plant_guilds;
+    let stems = plants.iter().filter(|p| p.guild == PlantGuild::FastStem);
+    let stems = stems.count();
+    let params = &state.shrimp_params;
+    for (field, length, max) in [
+        ("plant_guilds of one guild", stems, 1),
+        ("plant_guilds of one guild", plants.len() - stems, 1),
+        ("substrate_layers", state.substrate_layers.len(), 16),
+        ("habitat_registry", state.habitat_registry.len(), 64),
+        ("source_water_catalog", state.source_water_catalog.len(), 64),
+        // One of each night. No eggs take more than 3660 days.
+        ("animal.egg_cohorts", state.animal.egg_cohorts.len(), 4000),
+        // Kinds of events, and those of a failed molt for each cause.
+        ("last_event_day", state.last_event_day.len(), 128),
+        ("shrimp_params.species_name", params.species_name.len(), 100),
+    ] {
+        check_length(field, length, max)?;
+    }
+    for name in state.source_water_catalog.keys() {
+        check_length("source_water_catalog name", name.len(), 64)?;
+    }
+    for kind in state.last_event_day.keys() {
+        check_length("last_event_day name", kind.len(), 100)?;
+    }
+    Ok(())
 }
 
 pub(crate) fn validate_state_bounds(state: &TankState) -> Result<(), SimError> {
@@ -342,6 +380,7 @@ pub(crate) fn validate_state_bounds(state: &TankState) -> Result<(), SimError> {
         f64::from(animal.saltwater_larvae_count()),
         0.0..=f64::from(larvae_max),
     )?;
+    validate_lengths(state)?;
     if animal.total_count() > MAX_SHRIMP {
         return Err(SimError::ShrimpCapacityExceeded);
     }
@@ -457,6 +496,8 @@ pub(crate) fn validate_events(state: &TankState) -> Result<(), SimError> {
             0.0..=f64::from(state.environment.day),
         )?;
         check_range("event_log.hour", f64::from(event.hour), 0.0..=23.0)?;
+        check_length("event_log.summary", event.summary.len(), 1000)?;
+        check_length("event_log.cause_codes", event.cause_codes.len(), 32)?;
     }
     Ok(())
 }

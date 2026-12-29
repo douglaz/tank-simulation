@@ -125,8 +125,13 @@ pub async fn load_scenario(
 
     let engine = Engine::from_parts(tank_state, vec![]);
     let snapshot = engine.snapshot();
-
-    *state.lock() = Tank::new(engine)?;
+    let loaded = Tank::new(engine)?;
+    state
+        .change(|tank| {
+            *tank = loaded;
+            Ok(())
+        })
+        .await?;
 
     Ok((
         StatusCode::OK,
