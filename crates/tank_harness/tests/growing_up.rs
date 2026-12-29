@@ -201,12 +201,6 @@ fn a_watched_year(
     (run, raised)
 }
 
-/// Eggs of the last night are a day old.
-fn laid_last_night(animal: &AnimalState) -> u32 {
-    let new = animal.egg_cohorts.iter().filter(|c| c.progress_days == 1.0);
-    new.map(|cohort| cohort.count).sum()
-}
-
 #[test]
 fn a_year_of_care_raises_adults_in_each_tank() {
     for scenario in [
@@ -217,7 +211,10 @@ fn a_year_of_care_raises_adults_in_each_tank() {
         "nano_cycle",
     ] {
         let (run, raised) = a_watched_year(scenario, 42, |day, state| {
-            let laid = laid_last_night(&state.animal);
+            // Eggs of the last night are a day old.
+            let new = state.animal.egg_cohorts.iter();
+            let new = new.filter(|cohort| cohort.progress_days == 1.0);
+            let laid: u32 = new.map(|cohort| cohort.count).sum();
             let [shed, ..] = state.animal.shed_last_night;
             assert!(
                 laid <= shed,
@@ -266,13 +263,13 @@ fn sizes(state: &TankState) -> [f64; 3] {
 
 /// One keeper's estimate for a mature tank is that of ten shrimp in sight two or three are young of less than a
 /// centimetre, four or five are medium, and two or three are large and old. The bands leave room for another tank and
-/// for one estimate by eye. Those below 5 mm are not counted, for hardly anybody sees them. The seeds are the 16 of
-/// docs/REALISM_M29.md.
+/// for one estimate by eye. Those below 5 mm are not counted, for hardly anybody sees them. The young come in waves, so
+/// three or four of eight groups of 16 seeds miss a band. 64 show the mean.
 #[test]
 fn a_mature_colony_is_seen_in_all_sizes() {
     let mut seen = [0.0; 3];
     std::thread::scope(|scope| {
-        let years: Vec<_> = (1..=16)
+        let years: Vec<_> = (1..=64)
             .map(|seed| scope.spawn(move || a_year("medium_planted", seed).0))
             .collect();
         for year in years {
