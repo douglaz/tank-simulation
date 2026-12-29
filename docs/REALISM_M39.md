@@ -4,8 +4,8 @@ Females laid on any night on which they were ready and fed. In life one mates an
 
 ## What a keeper sees change
 
-- **A female carries eggs only after a molt.** In a year of care 32 to 44 clutches of a tank came on nights on which fewer grown shrimp had shed than laid. Now none does.
-- **The first eggs of a new tank take longer.** Ten bought shrimp have some after 4 days, and after 22 at the latest of 32 tries. Five take 14 days in the middle and up to 52. It was 2 and 4 days, and is the same in the Warm Room. Keepers tell of two to six weeks.
+- **A female carries eggs only after a molt.** On 32 to 44 nights of a year of care more females of a tank laid than grown shrimp had shed. Now there is no such night.
+- **The first eggs of a new tank take longer.** Ten bought shrimp have some after 4 days, and after 22 at the latest of 32 tries. Five take 14 days in the middle and up to 52. It was 2 and 4 days, and is the same in the Warm Room. Keepers tell of two to six weeks. The other species wait about as long: five of any of the 29 have eggs after 9 to 16 days in the middle, and after 59 at the latest of 64 tries.
 - **Without food it is much the same,** since bought females bring what the first clutch needs. Only ten in the Warm Room take 7 days and not 4.
 - **In warm water shrimp shed as often as at their best temperature,** every 27 days in the Warm Room where it was 43. More old shells lie there.
 - **A little fewer clutches,** see below, and about as many shrimp.
@@ -22,7 +22,7 @@ On the page:
 - **Half of the adults that shed and lived are females,** and of an odd one a coin decides. As many of them lay as were ready: they had the food for it, and the days since the last clutch.
 - **Who is ready waits.** Nights without a molt add to `spawn_progress_accum`, and a night with one spends it. There is no new state, and saves keep their schema.
 - **Who dies of her molt lays nothing.** One that got out of it badly and lived does lay. Her old shell is off, and what made the molt bad has held up all females by then.
-- **Who sheds carried nothing,** as far as there are adults without eggs, which is always half of them. A failed molt so takes no clutch along. In *Caridina* the eggs take 28 to 34 days, as long as a molt or longer. There the eggs set the pace, and more shells fall than in life, where a female with eggs keeps hers.
+- **Who sheds carried nothing,** as far as there are adults without eggs, which is always half of them. A failed molt so takes no clutch along. In *Caridina* the eggs take 24 to 34 days and a molt 27 to 34, and in four of the eleven profiles the eggs take as long or longer. There they set the pace, and more shells fall than in life, where a female with eggs keeps hers. *C. typus* lays 30% less often than before, with eggs of 25 days and 32 between molts. Its larvae need salt water, so its colony is the same.
 
 No profile changed: not the pace of laying, nor the days between molts, nor those of the eggs.
 
