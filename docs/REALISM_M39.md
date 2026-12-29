@@ -14,7 +14,7 @@ Females laid on any night on which they were ready and fed. In life one mates an
 On the page:
 
 - **Who shed carries.** The female beside her old shell is the one with eggs as soon as she is out of it, and one with eggs does not shed. [When it may fail](WEB.md#what-the-picture-shows)
-- **A hatchling stays near.** In 40 minutes of the planted and the bee tank, eight walks each, no swim of a shrimp under 6 mm lasts over 27 seconds. Before, some 40 of each walk lasted over 30, the longest 142. They come to food that is far off in short stages, and more of them are at it, 46 to 71% of them where it was 28 to 56%. An hour later they lie no closer together than their food does. One that has nothing to graze within reach goes on in such stages to where something grows. Before, it stayed.
+- **A hatchling stays near.** In 40 minutes of the planted and the bee tank, eight walks each, no swim of a shrimp under 6 mm lasts over 27 seconds. Before, some 40 of each walk lasted over 30, the longest 142. They come to food that is far off in short stages, and more of them are at it, 46 to 71% of them where it was 28 to 56%. An hour later they lie no closer together than their food does. One that has nothing to graze within reach goes on in such stages to where something grows.
 - **Large shrimp leave a nook clear of the stone.** With 60 Amano in the Sulawesi tank no body is deeper than 0.045 of its length in one, in twelve walks of two hours. Before it was up to 0.2. They turn only as far as there is room, and hold on the way that was looked at.
 
 ## The rule
