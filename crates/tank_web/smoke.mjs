@@ -265,8 +265,11 @@ async function openPage(browser, { size, path = '', reduced, before }) {
   // Nothing may stick out sideways or lie over something else, and every control is at least 44 px high.
   const fits = async (where) => {
     const wrong =
-      await run(`const moving = [...$('#sheet').getAnimations(), ...$('#dock').getAnimations({ subtree: true })];
-      await Promise.all(moving.map((a) => a.finished.catch(() => {})));
+      await run(`// A pressed button is drawn smaller. The browser lets go of it some time after a tap, and only then does it grow back.
+      const moving = () => ($('#dock button:active').tagName ? ['a press'] : [...$('#sheet').getAnimations(),
+        ...$('#dock').getAnimations({ subtree: true })].map((a) => a.transitionProperty ?? a.animationName ?? 'an animation'));
+      for (const end = performance.now() + 10000; moving().length; await new Promise(requestAnimationFrame))
+        if (performance.now() > end) return ['still moving after 10 s: ' + moving()];
       const over = document.documentElement.scrollWidth > innerWidth ? ['the page scrolls sideways'] : [];
       const parts = all('#top > *, #bottom > *').map((e) => [e.id, e.getBoundingClientRect()]);
       parts.forEach(([a, r], i) => parts.slice(i + 1).forEach(([b, s]) => {
