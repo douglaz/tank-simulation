@@ -921,6 +921,14 @@ mod properties {
 
             let dic = carbon / 12_000.0 / volume;
             let a = charge / 1_000.0 / volume;
+            // Producers and the air plan with the quadratic of the buffer.
+            if dic > NEGLIGIBLE_DIC_MOL_PER_L && eq.ph < CARBONATE_PH_MAX {
+                let ka1 = 10.0_f64.powf(-pka1(temp));
+                let ka1_ka2 = ka1 * 10.0_f64.powf(-PKA2);
+                let buffer = Buffer { ka1, ka1_ka2, alkalinity: 12_000.0 * a };
+                let ratio = buffer.carbon(12_000.0 * dic)[0] / (12.0 * eq.co2_aq_mmol_per_l);
+                prop_assert!((ratio - 1.0).abs() < 1e-9, "free CO2 {ratio} of the solver's");
+            }
             if dic > NEGLIGIBLE_DIC_MOL_PER_L && a > NEGLIGIBLE_ALK_EQ_PER_L && a < 2.0 * dic {
                 let k = 10.0_f64.powf(-pka1(temp));
                 let b = k * (a - dic);

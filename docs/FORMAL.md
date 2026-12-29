@@ -42,8 +42,8 @@ the Rust source is maintained by review.
 
 | Lean declarations | Rust function and lines | Meaning and hypotheses |
 |---|---|---|
-| [Carbonate](../formal/TankSim/Carbonate.lean) · `largerRoot`, **`quadratic`** | `chemistry.rs:254–263` · `larger_quadratic_root` | For a positive leading coefficient and negative constant, the discriminant is positive, the second root is negative and the selected root is the unique positive zero. The rationalized expression equals the textbook expression even outside the switch region. |
-| **`carbonate`** | `chemistry.rs:428–489` · `solve_carbonate_equilibrium_outcome` | Substitute molar DIC and alkalinity with 0 < Alk < 2 DIC and both dissociation constants positive. After the volume, DIC and alkalinity guards, the selected root before pH conversion is the textbook positive root. |
+| [Carbonate](../formal/TankSim/Carbonate.lean) · `largerRoot`, **`quadratic`** | `chemistry.rs:257–266` · `larger_quadratic_root` | For a positive leading coefficient and negative constant, the discriminant is positive, the second root is negative and the selected root is the unique positive zero. The rationalized expression equals the textbook expression even outside the switch region. |
+| **`carbonate`** | `chemistry.rs:431–497` · `solve_carbonate_equilibrium_outcome` | Substitute molar DIC and alkalinity with 0 < Alk < 2 DIC and both dissociation constants positive. After the volume, DIC and alkalinity guards, the selected root before pH conversion is the textbook positive root. |
 | [Food](../formal/TankSim/Food.lean) · `support`, `Routing`, `routeFood`, **`food_error`**, **`food_error_bound`**, **`food_conserves`** | `consumer.rs:50–94` · `route_food` | P balances exactly. For N and C the signed excess of fine detritus, retention and water credits over ingestion is the oxygen-supported assimilated amount times (growth + excretion + respiration − 1). Exact balance follows for unit sums. Both N releases go to TAN, C goes to DOC and DIC, and all unretained assimilated P goes to phosphate. |
 | [Nitrifier](../formal/TankSim/Nitrifier.lean) · `nG`, `cG`, `pG` | `types/budget.rs:34,41,264,962–974` · `live_biomass_nitrogen_mg`, `live_biomass_carbon_mg` | Fixed mg/g from a 20% organic fraction by mass, an N:C mass ratio of 0.16 and 7.4 mg P/g. |
 | `eps`, `Step`, `nutrientGrowth`, `resolve`, `Fits`, **`resolve_fits`** | `nitrogen_cycle.rs:753–771,793–856` · `carbon_limited_live_growth_g`, `resolve_nitrifier_step` | Given nonnegative C and P, a ceiling between zero and source N and an effective yield with logistic scaling already applied, both outputs are nonnegative. Oxidation stays below the ceiling and leaves enough N for growth. Growth fits C and P. Includes the direct maximum of yield, nutrient and negligible-growth limits and the final N clamp. |
@@ -77,12 +77,13 @@ the Rust source is maintained by review.
   equal the sum of `decomposer_by_habitat`. The proof uses that one stock
   and assumes the distributed growth sums to the credited growth. Rust
   reads the aggregate at `nitrogen_cycle.rs:210` and recomputes it from
-  the habitats at line 281. Engine construction and loads refresh the
+  the habitats at line 337. Engine construction and loads refresh the
   registry. Filter cleaning and each substep resynchronize the sum.
   For ordinary stocks `set_decomposer_total` retains the requested target,
   so summing rounded shares can differ by floating-point roundoff until
   refresh. Callers that edit public fields directly must restore the
-  invariant before calling `step_nitrogen_cycle`.
+  invariant before calling `step_nitrogen_cycle`. `validate_invariants` and
+  `enforce_invariants` refuse a total that is not the sum of its habitats.
 - Each guild receives its effective potential and yield after environmental
   factors, safe-rate filtering and logistic scaling. Positive biomass
   coefficients make the proportional carbon clamp equivalent to a minimum
@@ -101,7 +102,7 @@ the Rust source is maintained by review.
   carbon as the demand basis and valid fractions in [0,1] so the Rust
   fraction clamps are identities. Only destination increments are summed.
   Rust accepts a computed share sum within 10⁻⁹ of one without normalization
-  (`invariants.rs:541–546,563–568,1121–1127`). For nonnegative assimilated
+  (`invariants.rs:580–585,602–607,1160–1166`). For nonnegative assimilated
   mass A and exact share sum S, the absolute discrepancy is at most
   A × |S − 1|, hence at most A × 10⁻⁹ if the same tolerance holds over
   the reals. The theorem excludes subsequent growth and oxygen/charge balance.
@@ -109,9 +110,12 @@ the Rust source is maintained by review.
   quadratic after the volume, negligible-DIC and negligible-alkalinity guards.
   Passing those guards alone does not imply the strict regime. At Alk = 2 DIC,
   c = 0 and the roots are zero and negative. Rust takes the no-positive-root
-  fallback (`chemistry.rs:490–492`). The identity explains why the near-cancellation branch can divide by
+  fallback (`chemistry.rs:494–495`). The identity explains why the near-cancellation branch can divide by
   √Δ + b. It gives no floating-point error bound. Temperature conversion,
   fallbacks, pH limits, species projections and gas exchange are outside it.
+  Producers and the air plan their hour with `Buffer::carbon` (`chemistry.rs`), which
+  solves the same quadratic in one line and is outside the proof too. The property test
+  of the solver compares the free CO₂ of the two.
 
 ## Floating-point checks
 

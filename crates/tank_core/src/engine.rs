@@ -654,9 +654,11 @@ impl Engine {
         }
 
         // Step 4: update water temperature from ambient and heater
+        let temperature_c = self.state.water.temperature_c;
         self.maybe_record_stage(&mut ctx, "system:temperature", |engine, _stage_trace| {
             systems::temperature::step_temperature(&mut engine.state);
         });
+        let moved = self.state.water.temperature_c != temperature_c;
 
         // Step 5: compute light state for the current hour.
         let light_fraction = if self.state.hardware.light.enabled {
@@ -671,13 +673,14 @@ impl Engine {
 
         // Step 5b: reversible substrate CEC ammonium exchange and finite
         // initial aquasoil leaching (conserves N and paired alkalinity within floating-point rounding).
+        // Nitrifiers read the pH of the water as it is now, its temperature included.
         self.maybe_record_stage(
             &mut ctx,
             "system:substrate_cec_exchange",
             |engine, stage_trace| {
                 let output = systems::substrate::step_substrate_cec_exchange(&mut engine.state);
                 let acidity_meq = systems::substrate::step_substrate_acidity(&mut engine.state);
-                if output.net_desorbed_mg_n != 0.0 || acidity_meq != 0.0 {
+                if moved || output.net_desorbed_mg_n != 0.0 || acidity_meq != 0.0 {
                     let volume_l = engine.state.water_volume_l();
                     systems::chemistry::resolve_carbonate_state(&mut engine.state.water, volume_l);
                 }

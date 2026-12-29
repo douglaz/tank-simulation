@@ -1,6 +1,6 @@
 use tank_core::{
-    enforce_invariants, find_habitat, AgeGroup, EggCohort, Engine, HabitatKind, PlayerAction,
-    SimError, SimSeed, SimulationEngine,
+    enforce_invariants, find_habitat, invariants::validate_invariants, AgeGroup, EggCohort, Engine,
+    HabitatKind, PlayerAction, SimError, SimSeed, SimulationEngine,
 };
 
 #[test]
@@ -204,6 +204,25 @@ fn from_parts_preserves_invalid_state_with_stale_habitat_fields() {
         })
     );
     assert_eq!(engine.full_state(), &expected);
+}
+
+/// The proof of the nitrogen cycle starts from one stock. A save spreads its total over the habitats.
+#[test]
+fn a_total_that_its_habitats_do_not_add_up_to_is_refused() -> Result<(), SimError> {
+    let whole = Engine::new(SimSeed(24)).full_state().clone();
+    validate_invariants(&whole)?;
+    for write in [
+        (|state| state.algae.periphyton_biomass_g += 1e-3) as fn(&mut tank_core::TankState),
+        |state| state.microbe.decomposer_biomass_g += 1e-3,
+    ] {
+        let mut state = whole.clone();
+        write(&mut state);
+        assert!(validate_invariants(&state).is_err());
+        let engine = Engine::from_parts(state.clone(), vec![]);
+        validate_invariants(engine.full_state())?;
+        assert!(enforce_invariants(&mut state).is_err());
+    }
+    Ok(())
 }
 
 #[test]

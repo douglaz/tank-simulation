@@ -17,7 +17,30 @@ const SHRIMP_ROUTE_SUM_TOLERANCE: f64 = 1e-9;
 
 pub fn validate_invariants(state: &TankState) -> Result<(), SimError> {
     validate_mutable_state(state)?;
-    validate_configuration(state)
+    validate_configuration(state)?;
+    validate_sums(state)
+}
+
+/// A caller may write a total without its habitats. Loading a save spreads the total over them instead.
+fn validate_sums(state: &TankState) -> Result<(), SimError> {
+    let (algae, microbe) = (&state.algae, &state.microbe);
+    for (field, total, pools) in [
+        (
+            "algae.periphyton_biomass_g (sum of its habitats)",
+            algae.periphyton_biomass_g,
+            &algae.periphyton_by_habitat,
+        ),
+        (
+            "microbe.decomposer_biomass_g (sum of its habitats)",
+            microbe.decomposer_biomass_g,
+            &microbe.decomposer_by_habitat,
+        ),
+    ] {
+        let sum: f64 = pools.values().sum();
+        let rounding = 1e-9 * total.max(sum);
+        check_range(field, total, sum - rounding..=sum + rounding)?;
+    }
+    Ok(())
 }
 
 pub(crate) fn validate_stored_state(state: &TankState) -> Result<(), SimError> {
@@ -35,7 +58,8 @@ pub(crate) fn validate_stored_state(state: &TankState) -> Result<(), SimError> {
 pub fn enforce_invariants(state: &mut TankState) -> Result<(), SimError> {
     validate_configuration(state)?;
     enforce_mutable_invariants(state)?;
-    validate_shells(state)
+    validate_shells(state)?;
+    validate_sums(state)
 }
 
 pub(crate) fn enforce_mutable_invariants(state: &mut TankState) -> Result<(), SimError> {
