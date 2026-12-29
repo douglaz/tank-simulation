@@ -9,7 +9,7 @@ Shrimp ate the food that you give until they had the food of a day, and the coun
 - **Too much food late in the day costs a crowded tank less oxygen.** With 150 shrimp and 0.8 g at 23:00 the low of the night is 6.85 mg/L, where it was 5.50. Fed at 16:00 it is 6.90 for 6.12.
 - **More is left on the bottom,** and it feeds the bacteria instead. In that tank ammonia and nitrite still peak lower, since less of the food is digested on the first day. After late feeding the second and third day are a little lower in oxygen than before, but never as low as the first.
 - **A meal that comes early may have to wait.** The usual ration of Medium Planted is most of what its shrimp eat in a day, so if you feed at 07:00 after 08:00 the day before, three quarters lie there for an hour. The other way round, nothing waits.
-- **Fed at the same hour every day, or never, your tank stays as it was.**
+- **Never fed, or fed at the same hour with no more than they eat, your tank stays as it was.** What is too much for a small colony now lies until the next meal, where they used to eat of it at midnight.
 
 No setting, button or line of help changed.
 
