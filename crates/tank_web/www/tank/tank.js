@@ -283,8 +283,8 @@ export class TankView {
         this.now[pane] = this.targets()[pane];
         this.panes.step(1, i);
       });
-      this.rubbed = false;
     }
+    this.rubbed = false;
     if (still) this.rest();
     if (dawn && alive && !reduced) [this.now.day, this.dawn] = [0, true];
     this.changed = true;
