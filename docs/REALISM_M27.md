@@ -88,7 +88,7 @@ two to six months. Over 30 days a young shrimp would have to eat two thirds of i
 ## Who eats
 
 Given food draws shrimp from the whole tank, and they eat it within the hour until their appetite for the day is met. What they
-leave crumbles and dissolves as before. How long they digest it: [M36](REALISM_M36.md). When food is short, the largest take given food first. Film and crumbs lie everywhere, so all find of them by their appetite, and since [M29](REALISM_M29.md#who-finds-film) by their mass.
+leave crumbles and dissolves as before. How long they digest it: [M36](REALISM_M36.md). When they are hungry again: [M37](REALISM_M37.md). When food is short, the largest take given food first. Film and crumbs lie everywhere, so all find of them by their appetite, and since [M29](REALISM_M29.md#who-finds-film) by their mass.
 
 **This is a choice.** No study of it in dwarf shrimp was found. In farmed *Litopenaeus* and *Macrobrachium* large shrimp hold back the small when food is
 short, and keepers say that shrimplets live on film and do not come to the food. If all food is shared by size, nobody grows up (term 4). If the

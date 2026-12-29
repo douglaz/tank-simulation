@@ -22,11 +22,11 @@ A nano tank with ten shrimp, fed when its lamp comes on, over 102 nights of elev
 - **pH is at its lowest at dawn or some hours before,** when little of the meal is left to breathe out. Dawn is then up to 0.0035 above the low, less than a pH meter shows. Before, fed at that hour, it was up to 0.044 above.
 - **Fed at midnight** it has its low four or five hours after the meal and up to 0.03 more at dawn, and one hour moves it by up to 0.058.
 
-`the_night_of_a_stocked_nano_tank_is_calm_and_ends_at_its_lowest_ph` holds the first two within wider limits, on three seeds, and was changed for it in two ways. It fed at midnight, which no keeper does and which was the one hour from which given food was spread evenly over 24. It now feeds when the lamp comes on. And it asked for the lowest pH exactly at dawn. It now allows dawn to be 0.01 above the low, the step that a common pH meter shows. The limit for one hour is still 0.05.
+`the_night_of_a_stocked_nano_tank_is_calm_and_ends_at_its_lowest_ph` holds the first two from 23:00 on, within wider limits, on three seeds, and was changed for it in two ways. It fed at midnight, which no keeper does and which was the one hour from which given food was spread evenly over 24. It now feeds when the lamp comes on. And it asked for the lowest pH exactly at dawn. It now allows dawn to be 0.01 above the low, the step that a common pH meter shows. The limit for one hour is still 0.05.
 
 ## What still looks wrong
 
-- **Too much food late in the evening is eaten twice.** The appetite of a day begins anew at midnight, so shrimp fill up at 23:00 and again an hour later from what still lies there. That is most of what is left between 08:00 and 23:00 above: with the leftovers taken out after an hour the lows are 6.99, 6.91 and 6.85 at the three hours (tanksim-gaxn).
+- **Too much food late in the evening is eaten twice** ([mended in M37](REALISM_M37.md)). The appetite of a day begins anew at midnight, so shrimp fill up at 23:00 and again an hour later from what still lies there. That is most of what is left between 08:00 and 23:00 above: with the leftovers taken out after an hour the lows are 6.99, 6.91 and 6.85 at the three hours (tanksim-gaxn).
 - **What shrimp graze is still digested evenly from midnight to midnight.** No source gives them an hour for it.
 
 ## The time

@@ -104,7 +104,7 @@ Scenario `medium_planted`, 45 days, 3 seeds per configuration.
 | 13 | peak_molt_stress_index | 3 | 4.944286e-1 | 4.933492e-1 | 4.961653e-1 | 1.240082e-3 |
 | 13 | shrimp_survival_fraction | 3 | 3.314103e-1 | 3.000000e-1 | 3.692308e-1 | 2.862450e-2 |
 | 13 | final_adult_shrimp_count | 3 | 4.333333e0 | 3.000000e0 | 6.000000e0 | 1.247219e0 |
-| 13 | max_budget_residual_mg | 3 | 5.254278e-12 | 4.867162e-12 | 6.028511e-12 | 5.474651e-13 |
+| 13 | max_budget_residual_mg | 3 | 5.294857e-12 | 4.867162e-12 | 6.028511e-12 | 5.211468e-13 |
 | 14 | peak_osmotic_stress_index | 3 | 1.000000e0 | 1.000000e0 | 1.000000e0 | 0.000000e0 |
 | 14 | peak_molt_stress_index | 3 | 3.075141e-1 | 3.074182e-1 | 3.075884e-1 | 7.116836e-5 |
 | 14 | shrimp_survival_fraction | 3 | 5.025641e-1 | 4.461538e-1 | 6.000000e-1 | 6.918327e-2 |
@@ -169,7 +169,7 @@ Mean paired response changes direction over the tested values for osmotic_molt_r
 | Parameter | Change (%) | Normalized effect | Mean paired change | Baseline seed SD | Variant seed SD | Paired-change SD | Paired seeds |
 |:---|---:|---:|---:|---:|---:|---:|---:|
 | `osmotic_stress_response_scale` | -50.0000 | -7.446101e-2 | 1.812069e-13 | 0.000000e0 | 2.562653e-13 | 2.562653e-13 | 3 |
-| `osmotic_stress_response_scale` | +50.0000 | 1.590727e-1 | 3.871163e-13 | 0.000000e0 | 5.474651e-13 | 5.474651e-13 | 3 |
+| `osmotic_stress_response_scale` | +50.0000 | 1.757471e-1 | 4.276949e-13 | 0.000000e0 | 5.211468e-13 | 5.211468e-13 | 3 |
 | `osmotic_acclimation_tau_days` | -50.0000 | -3.343256e-2 | 8.136084e-14 | 0.000000e0 | 1.150616e-13 | 1.150616e-13 | 3 |
 | `osmotic_acclimation_tau_days` | +50.0000 | 0.000000e0 | 0.000000e0 | 0.000000e0 | 0.000000e0 | 0.000000e0 | 3 |
 | `osmotic_molt_risk_weight` | -50.0000 | -3.049001e-3 | 7.419991e-15 | 0.000000e0 | 1.049345e-14 | 1.049345e-14 | 3 |
@@ -189,7 +189,7 @@ Mean paired response changes direction over the tested values for osmotic_stress
 | 16 | peak_molt_stress_index | 3 | 4.873468e-1 | 4.862981e-1 | 4.879743e-1 | 7.462743e-4 |
 | 16 | shrimp_survival_fraction | 3 | 7.424501e-1 | 7.111111e-1 | 7.777778e-1 | 2.736230e-2 |
 | 16 | final_adult_shrimp_count | 3 | 9.333333e0 | 7.000000e0 | 1.100000e1 | 1.699673e0 |
-| 16 | max_budget_residual_mg | 3 | 4.875711e-12 | 4.867162e-12 | 4.892808e-12 | 1.208971e-14 |
+| 16 | max_budget_residual_mg | 3 | 4.875729e-12 | 4.867162e-12 | 4.892864e-12 | 1.211588e-14 |
 
 ## equal_replacement_staged
 

@@ -78,14 +78,19 @@ fn the_meal_goes_with_the_shrimp_that_leave() -> Result<(), SimError> {
     Ok(())
 }
 
-/// Ten shrimp eat their fill of given food in the hour that begins at `hour`, and find nothing else after it.
-fn fed_at(hour: u8) -> Result<Engine, SimError> {
+/// Ten shrimp of whom none dies, with so much food at `hour`.
+fn ten_at(hour: u8, grams: f64) -> Engine {
     let mut state = tank_scenarios::seeded_state(SimSeed(26), "medium_planted").unwrap();
     state.animal.adult.count = 10;
     state.process_params.shrimp_base_mortality_per_day = 0.0;
     state.process_params.shrimp_stress_mortality_scale = 0.0;
     state.environment.hour_of_day = hour;
-    let mut engine = Engine::from_parts(state, vec![PlayerAction::Feed { grams: 0.5 }]);
+    Engine::from_parts(state, vec![PlayerAction::Feed { grams }])
+}
+
+/// They eat their fill in the hour that begins at `hour`, and find nothing else after it.
+fn fed_at(hour: u8) -> Result<Engine, SimError> {
+    let mut engine = ten_at(hour, 0.5);
     engine.step_hours(1)?;
     engine.apply_action(PlayerAction::SiphonDetritus { fraction: 1.0 })?;
     Ok(engine)
@@ -117,6 +122,95 @@ fn given_food_takes_as_long_in_the_evening_as_in_the_morning() -> Result<(), Sim
     Ok(())
 }
 
+/// Given food that goes into the guts in each hour, in mg of C. A fifth of all in there is digested after it.
+fn meals(engine: &mut Engine, hours: usize) -> Vec<f64> {
+    let mut hour = || {
+        let before = engine.full_state().animal.digesting_given.c_mg;
+        engine.step_hours(1).unwrap();
+        engine.full_state().animal.digesting_given.c_mg / 0.8 - before
+    };
+    (0..hours).map(|_| hour()).collect()
+}
+
+/// Too much food is eaten at the same pace whether midnight comes after one hour or after 16.
+#[test]
+fn too_much_food_fills_once_in_24_hours_whatever_the_clock_says() {
+    for at in [8, 23] {
+        let meals = meals(&mut ten_at(at, 0.5), 25);
+        for (hours, fills) in [(2, 1.0), (6, 1.0), (12, 1.0), (24, 1.0), (25, 2.0)] {
+            let all: f64 = meals[..hours].iter().sum();
+            assert!((all / meals[0] - fills).abs() < 0.02, "{at}: {meals:?}");
+        }
+    }
+}
+
+#[test]
+fn no_24_hours_hold_more_than_a_day_and_a_moved_ration_is_eaten() -> Result<(), SimError> {
+    let mut engine = ten_at(8, 0.5);
+    let mut all = vec![];
+    for hours in [23, 17, 25, 31, 15, 24, 25, 56] {
+        all.extend(meals(&mut engine, hours));
+        engine.apply_action(PlayerAction::Feed { grams: 0.1 })?;
+    }
+    let days = all.windows(24).map(|day| day.iter().sum::<f64>());
+    // They grow by 3% in these days, and their appetite with them.
+    let most = days.fold(0.0, f64::max) / all[0];
+    assert!((1.0..1.05).contains(&most), "{most}");
+    // A ration of nearly half the appetite, and the next one 12, 20 or 23 hours later.
+    for hours in [12, 20, 23] {
+        let mut engine = ten_at(8, 0.0065);
+        engine.step_hours(hours)?;
+        engine.apply_action(PlayerAction::Feed { grams: 0.0065 })?;
+        engine.step_hours(1)?;
+        let left = engine.full_state().detritus.particulate_organics;
+        assert_eq!(left, OrganicMass::default(), "{hours}");
+    }
+    Ok(())
+}
+
+#[test]
+fn those_that_leave_take_their_meal_along_and_those_that_come_are_hungry() -> Result<(), SimError> {
+    let mut engine = ten_at(8, 0.5);
+    engine.step_hours(1)?;
+    for (out, new) in [(5, 0), (0, 5), (10, 10)] {
+        let animal = &engine.full_state().animal;
+        let gone = animal.digesting_given.c_mg * f64::from(out) / f64::from(animal.adult.count);
+        engine.apply_action(PlayerAction::RemoveShrimp { count: out })?;
+        engine.apply_action(PlayerAction::AddShrimp { count: new })?;
+        let meal = meals(&mut engine, 1)[0] + gone;
+        // New ones are full-grown.
+        let fills = f64::from(new) * 0.6015625;
+        assert!((meal - fills).abs() < 0.01, "{out} {new}: {meal}");
+    }
+    Ok(())
+}
+
+/// What schema 31 had counted since midnight fills until the next one, and no longer.
+#[test]
+fn an_older_save_neither_eats_its_day_twice_nor_goes_hungry() -> Result<(), SimError> {
+    let mut engine = ten_at(8, 0.5);
+    let fill = meals(&mut engine, 4)[0];
+    let new = serde_json::to_value(SaveFile::from_engine(&engine)?).unwrap();
+    let mut old = new.clone();
+    old["schema_version"] = 31.into();
+    let animal = old["state"]["animal"].as_object_mut().unwrap();
+    animal.remove("given_by_hour");
+    let eaten_g = engine.full_state().animal.given_last_day_g() / 2.0;
+    animal.insert("daily_food_consumed_g".into(), eaten_g.into());
+    let mut loaded = SaveFile::load_engine_value(old)?;
+    for (hours, fills) in [(1, 0.5), (11, 0.0), (1, 0.5), (12, 0.5)] {
+        let meal: f64 = meals(&mut loaded, hours).iter().sum();
+        assert!((meal / fill - fills).abs() < 0.02, "{hours} h: {meal}");
+    }
+    for bad in [(-1.0).into(), 1e300.into(), serde_json::Value::Null] {
+        let mut json = new.clone();
+        json["state"]["animal"]["given_by_hour"][5] = bad;
+        let error = SaveFile::load_engine_value(json).err().unwrap().to_string();
+        assert!(error.contains("animal.given_by_hour"), "{error}");
+    }
+    Ok(())
+}
+
 /// Some are taken out before midnight and some die in the night, while the food of the evening is in their guts.
 #[test]
 fn an_evening_meal_closes_over_a_removal_deaths_and_a_save() -> Result<(), SimError> {
@@ -126,7 +220,7 @@ fn an_evening_meal_closes_over_a_removal_deaths_and_a_save() -> Result<(), SimEr
     state.process_params.shrimp_base_mortality_per_day = 0.2;
     let mut engine = Engine::from_parts(state, vec![]);
     engine.step_hours(22)?;
-    engine.apply_action(PlayerAction::Feed { grams: 0.1 })?;
+    engine.apply_action(PlayerAction::Feed { grams: 1.0 })?;
     engine.step_hours(1)?;
     let fed = engine.full_state().animal.digesting_given.c_mg;
     engine.apply_action(PlayerAction::RemoveShrimp { count: 50 })?;
@@ -239,9 +333,19 @@ fn an_older_save_has_nothing_left_to_digest_and_a_false_meal_is_refused() -> Res
         *nobody["state"]["animal"].pointer_mut(count).unwrap() = 0.into();
     }
     nobody["state"]["animal"]["adult"]["ages"] = serde_json::json!([]);
+    nobody["state"]["animal"]["given_by_hour"][20] = 1.0.into();
+    let mut much = nobody.clone();
+    for pool in ["digesting", "digesting_given"] {
+        much["state"]["animal"][pool]["c_mg"] = 6e8.into();
+    }
+    assert!(SaveFile::load_engine_value(much).is_err());
     let mut engine = SaveFile::load_engine_value(nobody)?;
     engine.step_hours(1)?;
     assert_eq!(engine.full_state().animal.digesting, OrganicMass::default());
+    // Those that come then are not full from what others ate.
+    engine.apply_action(PlayerAction::AddShrimp { count: 5 })?;
+    engine.apply_action(PlayerAction::Feed { grams: 0.1 })?;
+    assert!(meals(&mut engine, 1)[0] > 1.0);
 
     let mut engine = SaveFile::load_engine_value(old)?;
     engine.step_hours(13)?;

@@ -38,7 +38,7 @@ Scenario `nano_cycle`, 84 days, 3 seeds per configuration.
 | 1 | nitrite_clearance_day | 3 | 4.902778e1 | 4.900000e1 | 4.904167e1 | 1.964186e-2 |
 | 1 | final_nitrate_mg_n_per_l | 3 | 1.236173e1 | 1.232824e1 | 1.238767e1 | 2.484485e-2 |
 | 1 | final_alkalinity_meq_per_l | 3 | 2.542117e0 | 2.540033e0 | 2.544627e0 | 1.899639e-3 |
-| 1 | max_budget_residual_mg | 3 | 5.174824e-12 | 4.902301e-12 | 5.544898e-12 | 2.712563e-13 |
+| 1 | max_budget_residual_mg | 3 | 5.281497e-12 | 4.772405e-12 | 5.758727e-12 | 4.032942e-13 |
 | 2 | peak_tan_mg_n_per_l | 3 | 3.462102e-1 | 3.462102e-1 | 3.462102e-1 | 0.000000e0 |
 | 2 | peak_nitrite_mg_n_per_l | 3 | 1.888050e0 | 1.888050e0 | 1.888050e0 | 0.000000e0 |
 | 2 | nitrite_clearance_day | 3 | 4.491667e1 | 4.491667e1 | 4.491667e1 | 0.000000e0 |
@@ -50,7 +50,7 @@ Scenario `nano_cycle`, 84 days, 3 seeds per configuration.
 | 3 | nitrite_clearance_day | 3 | 4.469444e1 | 4.466667e1 | 4.470833e1 | 1.964186e-2 |
 | 3 | final_nitrate_mg_n_per_l | 3 | 1.229264e1 | 1.221995e1 | 1.241951e1 | 9.003274e-2 |
 | 3 | final_alkalinity_meq_per_l | 3 | 2.547370e0 | 2.538204e0 | 2.552586e0 | 6.502150e-3 |
-| 3 | max_budget_residual_mg | 3 | 4.913329e-12 | 4.811040e-12 | 5.007994e-12 | 8.058646e-14 |
+| 3 | max_budget_residual_mg | 3 | 4.804879e-12 | 4.682865e-12 | 4.920730e-12 | 9.720579e-14 |
 | 4 | peak_tan_mg_n_per_l | 3 | 4.373145e-1 | 4.373145e-1 | 4.373145e-1 | 0.000000e0 |
 | 4 | peak_nitrite_mg_n_per_l | 3 | 2.158080e0 | 2.158080e0 | 2.158080e0 | 0.000000e0 |
 | 4 | nitrite_clearance_day | 3 | 4.875000e1 | 4.875000e1 | 4.875000e1 | 0.000000e0 |
@@ -62,7 +62,7 @@ Scenario `nano_cycle`, 84 days, 3 seeds per configuration.
 | 5 | nitrite_clearance_day | 3 | 4.866667e1 | 4.862500e1 | 4.870833e1 | 3.402069e-2 |
 | 5 | final_nitrate_mg_n_per_l | 3 | 1.238410e1 | 1.236957e1 | 1.240713e1 | 1.647282e-2 |
 | 5 | final_alkalinity_meq_per_l | 3 | 2.540728e0 | 2.538884e0 | 2.541879e0 | 1.317286e-3 |
-| 5 | max_budget_residual_mg | 3 | 4.727959e-12 | 4.410805e-12 | 4.997336e-12 | 2.418216e-13 |
+| 5 | max_budget_residual_mg | 3 | 5.029384e-12 | 4.764855e-12 | 5.448086e-12 | 2.994753e-13 |
 | 6 | peak_tan_mg_n_per_l | 3 | 3.507126e-1 | 3.507126e-1 | 3.507126e-1 | 0.000000e0 |
 | 6 | peak_nitrite_mg_n_per_l | 3 | 1.909247e0 | 1.909247e0 | 1.909247e0 | 0.000000e0 |
 | 6 | nitrite_clearance_day | 3 | 4.470833e1 | 4.470833e1 | 4.470833e1 | 0.000000e0 |
@@ -86,7 +86,7 @@ Scenario `nano_cycle`, 84 days, 3 seeds per configuration.
 | 9 | nitrite_clearance_day | 3 | 4.569444e1 | 4.566667e1 | 4.570833e1 | 1.964186e-2 |
 | 9 | final_nitrate_mg_n_per_l | 3 | 1.722168e1 | 1.712253e1 | 1.729730e1 | 7.326301e-2 |
 | 9 | final_alkalinity_meq_per_l | 3 | 2.195179e0 | 2.189747e0 | 2.202293e0 | 5.257979e-3 |
-| 9 | max_budget_residual_mg | 3 | 5.555519e-12 | 4.852563e-12 | 6.741718e-12 | 8.435520e-13 |
+| 9 | max_budget_residual_mg | 3 | 5.557739e-12 | 4.859224e-12 | 6.741718e-12 | 8.417055e-13 |
 | 10 | peak_tan_mg_n_per_l | 3 | 4.683341e-1 | 4.683341e-1 | 4.683341e-1 | 0.000000e0 |
 | 10 | peak_nitrite_mg_n_per_l | 3 | 3.771929e0 | 3.771929e0 | 3.771929e0 | 0.000000e0 |
 | 10 | nitrite_clearance_day | 3 | 4.183333e1 | 4.183333e1 | 4.183333e1 | 0.000000e0 |
@@ -98,7 +98,7 @@ Scenario `nano_cycle`, 84 days, 3 seeds per configuration.
 | 11 | nitrite_clearance_day | 3 | 4.166667e1 | 4.166667e1 | 4.166667e1 | 0.000000e0 |
 | 11 | final_nitrate_mg_n_per_l | 3 | 1.709323e1 | 1.707361e1 | 1.712317e1 | 2.150424e-2 |
 | 11 | final_alkalinity_meq_per_l | 3 | 2.204698e0 | 2.202583e0 | 2.206124e0 | 1.525396e-3 |
-| 11 | max_budget_residual_mg | 3 | 4.668266e-12 | 4.668266e-12 | 4.668266e-12 | 0.000000e0 |
+| 11 | max_budget_residual_mg | 3 | 4.782545e-12 | 4.668266e-12 | 4.891754e-12 | 9.130896e-14 |
 | 12 | peak_tan_mg_n_per_l | 3 | 5.943989e-1 | 5.943989e-1 | 5.943989e-1 | 0.000000e0 |
 | 12 | peak_nitrite_mg_n_per_l | 3 | 4.319449e0 | 4.319449e0 | 4.319449e0 | 0.000000e0 |
 | 12 | nitrite_clearance_day | 3 | 4.487500e1 | 4.487500e1 | 4.487500e1 | 0.000000e0 |
@@ -110,7 +110,7 @@ Scenario `nano_cycle`, 84 days, 3 seeds per configuration.
 | 13 | nitrite_clearance_day | 3 | 4.465278e1 | 4.462500e1 | 4.466667e1 | 1.964186e-2 |
 | 13 | final_nitrate_mg_n_per_l | 3 | 1.722840e1 | 1.712971e1 | 1.730145e1 | 7.241889e-2 |
 | 13 | final_alkalinity_meq_per_l | 3 | 2.194868e0 | 2.189620e0 | 2.201955e0 | 5.201094e-3 |
-| 13 | max_budget_residual_mg | 3 | 4.892457e-12 | 4.722889e-12 | 5.075940e-12 | 1.444679e-13 |
+| 13 | max_budget_residual_mg | 3 | 4.911701e-12 | 4.696687e-12 | 5.159873e-12 | 1.905426e-13 |
 | 14 | peak_tan_mg_n_per_l | 3 | 4.736946e-1 | 4.736946e-1 | 4.736946e-1 | 0.000000e0 |
 | 14 | peak_nitrite_mg_n_per_l | 3 | 3.799616e0 | 3.799616e0 | 3.799616e0 | 0.000000e0 |
 | 14 | nitrite_clearance_day | 3 | 4.158333e1 | 4.158333e1 | 4.158333e1 | 0.000000e0 |
@@ -122,4 +122,4 @@ Scenario `nano_cycle`, 84 days, 3 seeds per configuration.
 | 15 | nitrite_clearance_day | 3 | 4.145833e1 | 4.145833e1 | 4.145833e1 | 0.000000e0 |
 | 15 | final_nitrate_mg_n_per_l | 3 | 1.708417e1 | 1.702272e1 | 1.715182e1 | 5.288864e-2 |
 | 15 | final_alkalinity_meq_per_l | 3 | 2.205407e0 | 2.200553e0 | 2.209820e0 | 3.795685e-3 |
-| 15 | max_budget_residual_mg | 3 | 5.171271e-12 | 4.879652e-12 | 5.397460e-12 | 2.163978e-13 |
+| 15 | max_budget_residual_mg | 3 | 5.224191e-12 | 5.089928e-12 | 5.345946e-12 | 1.048923e-13 |

@@ -217,10 +217,9 @@ pub struct AnimalState {
     /// Shrimp acclimated 7-ion estimated TDS baseline (mg/L). Relaxes
     /// exponentially toward ambient estimated TDS over `osmotic_acclimation_tau_days`.
     pub acclimated_tds_mg_per_l: f64,
-    /// Daily consumed food on the shrimp-routing organic-matter basis.
-    /// Periphyton source biomass is converted onto that basis before this
-    /// field is recorded so satiation and reserve routing use the same units.
-    pub daily_food_consumed_g: f64,
+    /// Given food that the colony ate in each hour of the last day, by the hour of the clock, in g of organic
+    /// matter. An hour gives way to the same one of the next day.
+    pub given_by_hour: [f64; 24],
     /// Signed rounding carry for deterministic adult -> berried transfers.
     pub spawn_progress_accum: f64,
     /// Signed rounding carry for deterministic clutch-resolution counts.
@@ -900,7 +899,7 @@ impl Default for AnimalState {
             acclimated_gh_d: 7.0,
             acclimated_kh_d: 4.0,
             acclimated_tds_mg_per_l: 150.0,
-            daily_food_consumed_g: 0.0,
+            given_by_hour: [0.0; 24],
             spawn_progress_accum: 0.0,
             hatch_success_carry: 0.0,
             failed_molt_accum: 0.0,

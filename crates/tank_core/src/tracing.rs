@@ -381,10 +381,7 @@ impl PoolSnapshot {
                     "animal.osmotic_stress_index",
                     state.animal.osmotic_stress_index,
                 ),
-                (
-                    "animal.daily_food_consumed_g",
-                    state.animal.daily_food_consumed_g,
-                ),
+                ("animal.given_last_day_g", state.animal.given_last_day_g()),
                 (
                     "animal.juvenile_days_lived",
                     state.animal.juvenile.days_lived(),
@@ -746,7 +743,7 @@ const TRACKED_POOL_NAMES: &[&str] = &[
     "animal.instability_stress_accum",
     "animal.osmotic_stress_accum",
     "animal.osmotic_stress_index",
-    "animal.daily_food_consumed_g",
+    "animal.given_last_day_g",
     "animal.juvenile_days_lived",
     "animal.reserve_g",
     "microfauna.population",

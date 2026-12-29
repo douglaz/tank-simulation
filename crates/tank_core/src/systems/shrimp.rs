@@ -352,13 +352,13 @@ fn daily_shrimp(
     // The meal goes by the appetite of the day that ends, before what they ate in it makes them larger.
     plan_diet(state);
     share_out(state);
-    shrimp_feeding(state);
+    let eaten_g = shrimp_feeding(state);
     after_meal(state);
     update_condition(state);
     update_molt_stress(state);
     molt_cycle(state);
     let readiness_target = update_reproductive_readiness(state);
-    spawning(state);
+    spawning(state, eaten_g);
     egg_dropping(state);
     let hatch = egg_development(state);
     // Where the meal was digested at once, it has filled the stores by now.
@@ -502,8 +502,7 @@ fn graze_surfaces(
     eaten
 }
 
-/// What the colony eats in a day at full appetite, on the routing basis of `daily_food_consumed_g`, as it is
-/// planned.
+/// What the colony eats in a day at full appetite, in g of organic matter as in `given_by_hour`, as it is planned.
 fn planned_route_g(state: &TankState) -> f64 {
     let units = state.animal.diet.full() * state.shrimp_params.metabolic_scale();
     food_route_g(state, units)
@@ -518,19 +517,22 @@ fn food_route_g(state: &TankState, feeding_units: f64) -> f64 {
     )
 }
 
-/// Food that was given draws shrimp from the whole tank, so they eat it where it lies until the appetite of
-/// the day is met. Within the hour is a choice: what they leave crumbles and dissolves.
+/// Food that was given draws shrimp from the whole tank, so they eat it where it lies until they have had the
+/// food of a day within the last 24 hours, whatever the clock says. What they ate at this hour a day ago no longer
+/// fills them. Within the hour is a choice: what they leave crumbles and dissolves.
 fn eat_given_food(state: &mut TankState) {
+    let hour = usize::from(state.environment.hour_of_day);
+    state.animal.given_by_hour[hour] = 0.0;
     let lies_g = state.detritus.particulate_organics_g_total();
     if lies_g <= 0.0 || state.animal.total_count() == 0 {
         return;
     }
-    let wanted_g = planned_route_g(state) - state.animal.daily_food_consumed_g;
+    let wanted_g = planned_route_g(state) - state.animal.given_last_day_g();
     let eaten = state
         .detritus
         .particulate_organics
         .take_fraction((wanted_g / lies_g).clamp(0.0, 1.0));
-    state.animal.daily_food_consumed_g += eaten.dry_mass_g();
+    state.animal.given_by_hour[hour] = eaten.dry_mass_g();
     swallow(
         &mut state.detritus.fine_detritus,
         &mut state.animal.digesting_given,
@@ -540,14 +542,15 @@ fn eat_given_food(state: &mut TankState) {
 }
 
 /// The daily meal of algae, film and crumbs, of what the food given since the last one has left of the
-/// appetite.
-fn shrimp_feeding(state: &mut TankState) {
+/// appetite. Return what they ate in this day, given and found.
+fn shrimp_feeding(state: &mut TankState) -> f64 {
     let appetite_g = planned_route_g(state);
+    // At midnight the last 24 hours are the day that ends.
+    let given_g = state.animal.given_last_day_g();
     if appetite_g <= f64::EPSILON {
         state.animal.fed = Fed::default();
-        return;
+        return given_g;
     }
-    let given_g = state.animal.daily_food_consumed_g;
     let food_demand_route_g = (appetite_g * shrimp_grazing_access_factor(state))
         .min(appetite_g - given_g)
         .max(0.0);
@@ -559,7 +562,7 @@ fn shrimp_feeding(state: &mut TankState) {
     let grazed_route_g = grazed.dry_mass_g();
 
     // Fine detritus only fills the remaining appetite on the same routing
-    // organic-matter basis used by daily_food_consumed_g and reserve routing.
+    // organic-matter basis used by given_by_hour and reserve routing.
     // Shrimp pick at empty shells, their own and those of others, as they do at crumbs.
     let detritus_demand_route_g = (food_demand_route_g - grazed_route_g).max(0.0);
     let loose_g = state.detritus.fine_detritus_g_total() + state.animal.shell_matter().dry_mass_g();
@@ -574,7 +577,6 @@ fn shrimp_feeding(state: &mut TankState) {
         + state.animal.take_shells(fraction);
 
     let foraged_g = grazed_route_g + detritus_consumed_route_g;
-    state.animal.daily_food_consumed_g += foraged_g;
     let fed = &mut state.animal.fed;
     for (mean, today_g) in [(&mut fed.given, given_g), (&mut fed.found, foraged_g)] {
         *mean += ((today_g / appetite_g).clamp(0.0, 1.0) - *mean) / DAYS_OF_HUNGER;
@@ -592,6 +594,7 @@ fn shrimp_feeding(state: &mut TankState) {
         consumed,
         state.process_params.shrimp_assimilation_efficiency,
     );
+    given_g + foraged_g
 }
 
 /// Route a share of the meal of midnight, and one of the food given by hand, through the consumer routing contract:
@@ -960,7 +963,7 @@ fn update_reproductive_readiness(state: &mut TankState) -> f64 {
     target
 }
 
-fn spawning(state: &mut TankState) {
+fn spawning(state: &mut TankState, eaten_g: f64) {
     if state.animal.adult.count == 0 {
         state.animal.spawn_progress_accum = 0.0;
         return;
@@ -993,7 +996,7 @@ fn spawning(state: &mut TankState) {
         .min(density_factor);
     // Condition can remain high on reserves during a day without intake.
     // Accumulated spawning progress can resume once shrimp feed again.
-    if state.animal.daily_food_consumed_g == 0.0 {
+    if eaten_g == 0.0 {
         return;
     }
     // How often a female lays follows what she eats beyond her upkeep. The clutch itself comes out of her store.
@@ -1854,7 +1857,6 @@ fn reset_hourly_accumulators(state: &mut TankState) {
     state.animal.hourly_instability_stress_accum = 0.0;
     state.animal.hourly_osmotic_stress_accum = 0.0;
     state.animal.daily_water_mismatch = 0.0;
-    state.animal.daily_food_consumed_g = 0.0;
 }
 
 // ── Factor functions ────────────────────────────────────────────────────────
@@ -2597,15 +2599,11 @@ mod tests {
         state.animal.adult.count = 10;
 
         plan_diet(&mut state);
-        shrimp_feeding(&mut state);
+        let eaten_g = shrimp_feeding(&mut state);
 
         let grazed_g = 5.0 - state.algae.periphyton_biomass_g;
         assert!(grazed_g > 0.0);
-        assert_close(
-            state.animal.daily_food_consumed_g,
-            algae_detrital_mass_g(grazed_g),
-            1e-12,
-        );
+        assert_close(eaten_g, algae_detrital_mass_g(grazed_g), 1e-12);
     }
 
     #[test]
@@ -2684,7 +2682,7 @@ mod tests {
             food_route_g(&state, state.animal.feeding_units(&state.shrimp_params));
 
         plan_diet(&mut state);
-        shrimp_feeding(&mut state);
+        let eaten_g = shrimp_feeding(&mut state);
 
         let periphyton_consumed_biomass_g = grown_g - state.algae.periphyton_biomass_g;
         let periphyton_consumed_route_g = algae_detrital_mass_g(periphyton_consumed_biomass_g);
@@ -2697,7 +2695,7 @@ mod tests {
             1e-9,
         );
         assert_close(
-            state.animal.daily_food_consumed_g,
+            eaten_g,
             periphyton_consumed_route_g + detritus_consumed_route_g,
             1e-9,
         );

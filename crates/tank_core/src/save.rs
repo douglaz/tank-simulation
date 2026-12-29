@@ -14,7 +14,7 @@ use crate::{
 
 /// Current save schema. When adding support for a previous schema after a
 /// version bump, transform its JSON to the current shape before deserializing.
-pub const SCHEMA_VERSION: u32 = 31;
+pub const SCHEMA_VERSION: u32 = 32;
 /// Oldest save schema accepted and migrated to [`SCHEMA_VERSION`] on load.
 pub const MIN_SUPPORTED_SCHEMA_VERSION: u32 = 19;
 pub const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -184,6 +184,9 @@ impl SaveFile {
         }
         if version <= 30 {
             migrate_schema_30_to_31(&mut value);
+        }
+        if version <= 31 {
+            migrate_schema_31_to_32(&mut value);
         }
 
         serde_path_to_error::deserialize(value)
@@ -658,6 +661,20 @@ fn migrate_schema_30_to_31(value: &mut Value) {
         animal.insert("digesting_given".into(), nothing);
     }
     value["schema_version"] = Value::from(31);
+}
+
+/// Until schema 32 only the sum of the food eaten since midnight was known. It counts as eaten in the first hour of
+/// its day, so that the next day begins without it, as it did then.
+fn migrate_schema_31_to_32(value: &mut Value) {
+    if let Some(animal) = value["state"]["animal"].as_object_mut() {
+        // A file without it is refused once it is read.
+        if let Some(eaten_g) = animal.remove("daily_food_consumed_g") {
+            let mut hours = vec![Value::from(0.0); 24];
+            hours[0] = eaten_g;
+            animal.insert("given_by_hour".into(), hours.into());
+        }
+    }
+    value["schema_version"] = Value::from(32);
 }
 
 /// Until schema 29 all of a stage shed at once. Nobody knew when each had shed last, so they are taken to stand anywhere
