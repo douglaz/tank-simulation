@@ -269,7 +269,7 @@ pub struct ShrimpRuntimeParams {
     pub hatch_success_base: f64,
     pub juvenile_sensitivity: f64,
     pub high_temp_repro_penalty_start_c: f64,
-    /// Where all breeding ends, and the last temperature at which warmth holds no molt back.
+    /// Where hardly any breeding is left, and the last temperature at which warmth holds no molt back.
     pub high_temp_repro_penalty_full_c: f64,
     /// Width of the cold-side reproduction ramp below `optimal_temp_min_c`
     /// before the fixed minimum temperature factor is reached.

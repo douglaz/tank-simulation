@@ -341,6 +341,7 @@ fn daily_shrimp(
     state.animal.shed_last_night = [0; 3];
     state.detritus.fine_detritus += state.animal.shells_fall_apart();
     if state.animal.total_count() == 0 && state.animal.berried_females_count == 0 {
+        state.animal.spawn_progress_accum = 0.0;
         reset_hourly_accumulators(state);
         return DailyShrimpOutput::default();
     }
@@ -2034,9 +2035,10 @@ fn temp_condition_factor(temp: f64, params: &ShrimpRuntimeParams) -> f64 {
 
 /// Way to the next molt that a day brings, as a share of that at the best temperature.
 ///
-/// Warm water does not hold molts back up to the temperature at which the profile ends all breeding, near the limit of
-/// life. The freshwater shrimp *Palaemon paucidens* shed the more often the warmer it was from 16 to 28 °C (Kamiguchi,
-/// J. Fac. Sci. Hokkaido Univ. 18, 15, read in an excerpt). No figure was read in full, so the pace does not rise above one.
+/// Warm water does not hold molts back up to the temperature at which the profile leaves hardly any breeding, near the
+/// limit of life. The freshwater shrimp *Palaemon paucidens* shed the more often the warmer it was from 16 to 28 °C
+/// (Kamiguchi, J. Fac. Sci. Hokkaido Univ. 18, 15, read in an excerpt). No figure was read in full, so the pace does not
+/// rise above one.
 fn molt_pace(temp: f64, params: &ShrimpRuntimeParams) -> f64 {
     if (params.optimal_temp_max_c..=params.high_temp_repro_penalty_full_c).contains(&temp) {
         return 1.0;

@@ -30,7 +30,7 @@ No profile changed: not the pace of laying, nor the days between molts, nor thos
 
 Warmth slowed the molts, where in life it brings them on. That went unseen until laying hung on them: the Warm Room lost 18% of its clutches.
 
-- **From the best temperature up to `high_temp_repro_penalty_full_c` molts keep their full pace.** That is where the profile ends all breeding, 33 °C for *Neocaridina* and near the limit of life. Above it and in the cold nothing changed.
+- **From the best temperature up to `high_temp_repro_penalty_full_c` molts keep their full pace.** That is where the profile leaves a twentieth of the breeding, 33 °C for *Neocaridina* and near the limit of life. Above it and in the cold nothing changed.
 - **The pace does not rise above that of the best temperature,** since no source was read in full.
 - **What goes with a molt goes with it:** more shells and what they cost, which the appetite had counted at this pace all along, and the chance to die of a failed molt. That chance is set for the days of the profile, so over a month it was too low in the warmth and is now right.
 - **The young still grow more slowly in warm water** (tanksim-bch0).

@@ -399,6 +399,11 @@ fn females_that_are_ready_lay_on_the_night_of_their_molt() {
     unfed.detritus.fine_detritus = Default::default();
     step_daily_shrimp(&mut unfed);
     assert_eq!(unfed.animal.spawn_progress_accum, 0.0);
+    // Shrimp bought for an empty tank are no readier for those that lived there.
+    unfed.animal = tank_core::AnimalState::default();
+    unfed.animal.spawn_progress_accum = 1.0;
+    step_daily_shrimp(&mut unfed);
+    assert_eq!(unfed.animal.spawn_progress_accum, 0.0);
 
     for ready in [1.2, 2.4] {
         step_daily_shrimp(&mut state);

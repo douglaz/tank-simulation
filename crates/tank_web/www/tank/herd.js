@@ -166,7 +166,7 @@ export class Herd {
     // The oldest eggs hatch first, and the next ones ripen then. The other side of a comparison leaves them to those who
     // carried them here.
     const carry = kept.female.filter((s) => s.berried).sort((a, b) => (another ? b.berried - a.berried : a.berried - b.berried));
-    for (const s of carry.slice(0, max(0, carry.length - berried))) Object.assign(s, { berried: 0, ripe: true });
+    for (const s of carry.slice(0, max(0, carry.length - berried))) Object.assign(s, { berried: 0, ripe: true, had: another && s.berried });
     // Young grow into the next stage before anyone leaves or arrives.
     for (const [from, to] of [
       ['subAdult', 'female'],
@@ -198,11 +198,13 @@ export class Herd {
       s.mode === 'dart' || (s.mode === 'swim' ? this.moves.jilted(s) : s.mode !== 'molt' && !s.found !== !this.moves.appeal(s, s));
     if (still) for (const s of this.all) this.settle(s, !landed || s.afloat ? null : lost(s) ? this.findSpot(s) : s.goal, landed || another);
     if (still) this.regrown();
-    // Whoever sheds lays. Where no shell tells who did, one with a saddle does.
+    // Whoever sheds lays. Where no shell tells who did, one with a saddle does. Back from the other side of a comparison
+    // those who had eggs here have them again.
     const free = this.all.filter((s) => s.stage === 'female' && !s.berried).sort((a, b) => b.ripe - a.ripe);
     const laying = max(0, berried - females + free.length);
     const shed = this.shells.sync(scene.shells, still, landed || another, speed, hours, laying);
-    for (const s of [...new Set([...shed, ...free])].slice(0, laying)) Object.assign(s, { berried: ++this.clutches, ripe: false });
+    const had = free.filter((s) => another && s.had).sort((a, b) => a.had - b.had);
+    for (const s of [...new Set([...had, ...shed, ...free])].slice(0, laying)) Object.assign(s, { berried: ++this.clutches, ripe: false, had: 0 });
   }
 
   // Give each length to an animal. `wanted` says how many of each stage there are to be.
