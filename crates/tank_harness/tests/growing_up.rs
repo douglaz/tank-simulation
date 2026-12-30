@@ -99,6 +99,25 @@ fn grows_up(species: &str) {
     assert_eq!(raise(&state, 0.0, 1), [None; 3], "{species}");
 }
 
+#[test]
+fn warm_water_makes_no_fed_shrimp_adult_later() {
+    for (species, best_c, warm_c) in [
+        ("neocaridina_davidi", 26.0, 28.0),
+        ("caridina_logemanni", 24.0, 26.0),
+    ] {
+        let adult = |temp_c| {
+            let mut state = tank(species);
+            state.water.temperature_c = temp_c;
+            state.environment.ambient_temp_c = temp_c;
+            state.hardware.heater.setpoint_c = temp_c;
+            state.stability_tracker.prev_temp_c = temp_c;
+            raise(&state, 2.0, 1)[1].unwrap()
+        };
+        let [best, warm] = [best_c, warm_c].map(adult);
+        assert!(warm <= best, "{species}: {warm} nights, not {best}");
+    }
+}
+
 /// Shrimp of a species mature long before they are full grown, and then stop. What the full keep is for their eggs.
 #[test]
 fn adults_grow_on_to_the_full_body_and_no_further() {

@@ -807,7 +807,7 @@ fn molt_cycle(state: &mut TankState) {
     let gh_d = chemistry.gh_d();
     let ca_mg_per_l = chemistry.calcium_mg_per_l();
     let mg_mg_per_l = chemistry.magnesium_mg_per_l();
-    let pace = molt_pace(state.water.temperature_c, &params);
+    let pace = growth_pace(state.water.temperature_c, &params);
     let molting = state.animal.molt(&params, pace);
 
     let mineral_factor = molt_mineral_modifier(gh_d, ca_mg_per_l, mg_mg_per_l, &params);
@@ -1416,7 +1416,7 @@ fn juvenile_to_subadult(state: &mut TankState) {
         params,
         params.juvenile_span(),
         params.juvenile_maturation_condition_threshold,
-        temp_condition_factor(state.water.temperature_c, params),
+        growth_pace(state.water.temperature_c, params),
     );
     animal.sub_adult.ages.extend(broods);
     state.detritus.fine_detritus += displaced;
@@ -1436,7 +1436,7 @@ fn subadult_to_adult(state: &mut TankState) {
         params,
         params.sub_adult_span(),
         params.subadult_maturation_condition_threshold,
-        temp_condition_factor(state.water.temperature_c, params),
+        growth_pace(state.water.temperature_c, params),
     );
     animal.adult.ages.extend(broods);
     state.detritus.fine_detritus += displaced;
@@ -2033,13 +2033,14 @@ fn temp_condition_factor(temp: f64, params: &ShrimpRuntimeParams) -> f64 {
     }
 }
 
-/// Way to the next molt that a day brings, as a share of that at the best temperature.
+/// Way to the next molt and to the next stage that a day brings, as a share of that at the best temperature.
 ///
-/// Warm water does not hold molts back up to the temperature at which the profile leaves hardly any breeding, near the
+/// Warm water holds neither back up to the temperature at which the profile leaves hardly any breeding, near the
 /// limit of life. The freshwater shrimp *Palaemon paucidens* shed the more often the warmer it was from 16 to 28 °C
-/// (Kamiguchi, J. Fac. Sci. Hokkaido Univ. 18, 15, read in an excerpt). No figure was read in full, so the pace does not
-/// rise above one.
-fn molt_pace(temp: f64, params: &ShrimpRuntimeParams) -> f64 {
+/// (Kamiguchi, J. Fac. Sci. Hokkaido Univ. 18, 15), and young *Neocaridina* were heavier after 30 days at 28 and 32 °C
+/// than at 24 °C (Tropea and others 2015, doi:10.1371/journal.pone.0119468). Both were read in excerpts without
+/// figures, so the pace does not rise above one.
+fn growth_pace(temp: f64, params: &ShrimpRuntimeParams) -> f64 {
     if (params.optimal_temp_max_c..=params.high_temp_repro_penalty_full_c).contains(&temp) {
         return 1.0;
     }
@@ -3167,12 +3168,12 @@ mod tests {
             params.high_temp_repro_penalty_full_c,
         ];
         for temp in [best, 0.5 * (best + last), last] {
-            assert_eq!(super::molt_pace(temp, &params), 1.0, "{temp} °C");
+            assert_eq!(super::growth_pace(temp, &params), 1.0, "{temp} °C");
         }
         for temp in [params.optimal_temp_min_c - 2.0, last + 0.1] {
             let factor = temp_condition_factor(temp, &params);
             assert!(factor < 1.0);
-            assert_eq!(super::molt_pace(temp, &params), factor, "{temp} °C");
+            assert_eq!(super::growth_pace(temp, &params), factor, "{temp} °C");
         }
     }
 
