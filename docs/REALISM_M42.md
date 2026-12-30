@@ -7,7 +7,7 @@ A brood aged by the factor that its condition goes by, which falls on both sides
 Only tanks warmer than the best range of their species (22 to 26 °C for *Neocaridina*) are different. Of the five starting tanks that is the Warm Room, at 29 °C.
 
 - **The first young adults come sooner,** after 104 nights in the middle and not after 141.
-- **The colony fills up sooner.** On day 180 there are 62 shrimp where there were 47. After a year it is the same size as before, 73 and 70, and in the second year too: food holds it then, not the days.
+- **The colony fills up sooner.** On day 180 there are 62 shrimp where there were 47. After a year it is about as large as before, 73 shrimp where there were 70, and after two years 64 where there were 69, both within the scatter of the seeds: food holds it then, not the days.
 - **More clutches,** 82 in the first year where there were 69, since there are more females. Each lays as often as before.
 
 The other four tanks are the same to the last bit.
@@ -49,6 +49,7 @@ Sixteen seeds, the Warm Room also with 16 others and for a second year. Adults /
 |---|---|---|
 | Born | 374 | 423 |
 | Dead adults, sub-adults, juveniles | 15, 4, 288 | 19, 4, 331 |
+| of them on nights on which hunger took some | 180 | 212 |
 | Dead of a failed molt | 0.8 | 0.5 |
 | Clutches, and of a female | 69, 9.6 | 82, 9.7 |
 | Young / medium / large of those above 5 mm on day 365, % | 22 / 26 / 51 | 33 / 21 / 46 |
@@ -72,4 +73,4 @@ All were read as excerpts of a search only.
 
 ## What is left
 
-At 32 °C the source had shrimp live for 90 days, mature and mate. In the model they die from about 31 °C on ([tanksim-hbqj]). That is condition and deaths, which this change leaves as they were.
+At 32 °C the source had shrimp live for 90 days, mature and mate. In the model they die from about 31 °C on (tanksim-hbqj). That is condition and deaths, which this change leaves as they were.
