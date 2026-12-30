@@ -592,21 +592,26 @@ fn reserve_funds_hatching_before_dissolved_pools() {
     state.process_params.shrimp_base_mortality_per_day = 0.0;
     state.process_params.shrimp_stress_mortality_scale = 0.0;
     state.shrimp_params.base_spawn_rate = 0.0;
-    state.shrimp_params.hatch_success_base = 1.0;
+    // Both clutches would hatch, and the reserve pays for one.
+    state.shrimp_params.hatch_success_base = 0.7;
+    state.animal.hatch_success_carry = 0.5;
     state.water.ammonia_total_mg_n_total = 0.0;
     state.water.dissolved_organic_nitrogen_mg_n_total = 0.0;
     state.water.dissolved_organic_carbon_mg_c_total = 0.0;
     state.water.dissolved_inorganic_carbon_mg_c_total = 0.0;
-    state.animal.adult.count = 1;
+    state.animal.adult.count = 4;
     state.animal.juvenile.count = 0;
-    state.animal.berried_females_count = 1;
+    state.animal.berried_females_count = 2;
     state.animal.egg_progress_days = 20.0;
-    state.animal.egg_cohorts = vec![EggCohort {
-        count: 1,
-        progress_days: 20.0,
-        eggs: 25,
-        ripened_c: None,
-    }];
+    state.animal.egg_cohorts = vec![
+        EggCohort {
+            count: 1,
+            progress_days: 20.0,
+            eggs: 25,
+            ripened_c: None,
+        };
+        2
+    ];
     state.animal.adult.reserve = tank_core::OrganicMass::from_grams(
         f64::from(25) * JUVENILE_SHRIMP_BIOMASS_G * LIVE_BIOMASS_ORGANIC_FRACTION_G_PER_G,
         0.16,
@@ -622,6 +627,18 @@ fn reserve_funds_hatching_before_dissolved_pools() {
     assert_close(state.water.dissolved_organic_nitrogen_mg_n_total, 0.0, 1e-9);
     assert_close(state.water.dissolved_organic_carbon_mg_c_total, 0.0, 1e-9);
     assert_close(state.water.dissolved_inorganic_carbon_mg_c_total, 0.0, 1e-9);
+    let says = |kind| {
+        let mut events = state.event_log.iter().filter(|event| event.kind == kind);
+        events
+            .next()
+            .unwrap()
+            .cause_codes
+            .contains(&EventCause::Starvation)
+    };
+    assert_eq!(
+        [EventKind::ShrimpHatched, EventKind::EggFailure].map(says),
+        [false, true]
+    );
 }
 
 #[test]

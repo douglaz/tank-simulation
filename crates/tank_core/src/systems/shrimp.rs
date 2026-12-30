@@ -1321,12 +1321,14 @@ fn egg_development(state: &mut TankState) -> Option<HatchOutput> {
     });
     state.animal.egg_cohorts = cohorts;
 
-    let causes_of = |(rate, factors, temp_c): (f64, HatchOutcomeFactors, f64)| {
-        let short = total_resource_limited > 0;
-        (rate, hatch_outcome_causes(factors, temp_c, short, &params))
-    };
+    // The reserve paid for all that hatched, whatever a later clutch lacked.
+    let [of_hatched, of_lost] =
+        [(worst[0], false), (worst[1], total_resource_limited > 0)].map(|(worst, short)| {
+            let (rate, factors, temp_c) = worst?;
+            Some((rate, hatch_outcome_causes(factors, temp_c, short, &params)))
+        });
 
-    if let Some((hatch_rate, hatch_causes)) = worst[0].map(causes_of) {
+    if let Some((hatch_rate, hatch_causes)) = of_hatched {
         fund_biomass(
             &mut state.animal.adult.reserve,
             params.juvenile_mass_g,
@@ -1385,7 +1387,7 @@ fn egg_development(state: &mut TankState) -> Option<HatchOutput> {
         .saturating_sub(resolved_berried);
 
     let total_unhatched = total_failed + total_resource_limited + total_capacity_limited;
-    if let Some((_, mut causes)) = worst[1].map(causes_of) {
+    if let Some((_, mut causes)) = of_lost {
         lose_clutches(state, &lost);
         if total_capacity_limited > 0 {
             push_unique_cause(&mut causes, EventCause::HighDensity);

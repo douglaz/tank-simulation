@@ -2369,6 +2369,10 @@ valid_range = [20.0, 40.0]
         let max_clutch = tank_core::MAX_SHRIMP;
         preset.egg_duration_days = 3660;
         preset.base_clutch_size = Some(max_clutch);
+        // In the cold the curve makes more days of them than any eggs may take.
+        assert!(preset.validate().unwrap_err().contains("egg_days_at_c"));
+        preset.egg_days_at_c = None;
+        preset.param_meta.remove("egg_days_at_c");
         preset.validate().unwrap();
 
         for (days, clutch, field) in [

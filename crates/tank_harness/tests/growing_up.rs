@@ -198,7 +198,10 @@ fn cherry_shrimp_lay_as_often_at_28_c_as_at_24_c() {
         }
         laid
     });
-    assert!(clutches[1] * 20 >= clutches[0] * 19, "{clutches:?}");
+    assert!(
+        clutches[0] > 100 && clutches[1] * 20 >= clutches[0] * 19,
+        "{clutches:?}"
+    );
 }
 
 /// Tropea and others 2015: eggs laid at 27 °C took 20.84, 14.62 and 12.4 days at 24, 28 and 32 °C, and as many hatched.
