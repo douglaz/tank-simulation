@@ -269,6 +269,10 @@ pub struct ShrimpRuntimeParams {
     pub high_temp_repro_penalty_start_c: f64,
     /// Where hardly any breeding is left, and the last temperature at which warmth holds no molt back.
     pub high_temp_repro_penalty_full_c: f64,
+    /// Temperature from which no egg hatches, for a species of which a source tells it. No eggs are laid then from
+    /// `high_temp_repro_penalty_full_c` on. Omitted, a twentieth of both is left in any warmth.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub no_hatch_from_c: Option<f64>,
     /// Width of the cold-side reproduction ramp below `optimal_temp_min_c`
     /// before the fixed minimum temperature factor is reached.
     pub low_temp_repro_ramp_width_c: f64,
@@ -337,9 +341,9 @@ pub struct ShrimpRuntimeParams {
     /// Degrees Celsius below `optimal_temp_min_c` required to reach the cold
     /// floor in `temp_condition_factor`.
     pub temp_condition_low_divisor_c: f64,
-    /// Degrees Celsius above `optimal_temp_max_c` required to reach the hot
-    /// floor in `temp_condition_factor` and the daily thermal contribution to
-    /// `molt_stress_index`.
+    /// Degrees Celsius above `optimal_temp_max_c` over which heat would take all condition in
+    /// `temp_condition_factor`. Half of them lead to the condition that kills. The daily thermal
+    /// contribution to `molt_stress_index` goes by the same degrees.
     pub temp_condition_high_divisor_c: f64,
     /// Minimum temperature-support factor allowed by `temp_condition_factor`
     /// once the cold/hot penalty ramps have fully saturated.
@@ -956,6 +960,7 @@ impl Default for ShrimpRuntimeParams {
             juvenile_sensitivity: 1.5,
             high_temp_repro_penalty_start_c: 28.0,
             high_temp_repro_penalty_full_c: 33.0,
+            no_hatch_from_c: Some(32.0),
             low_temp_repro_ramp_width_c: default_low_temp_repro_ramp_width_c(),
             body_nitrogen_mg_per_g_wet_mass: default_shrimp_body_nitrogen_mg_per_g_wet_mass(),
             body_carbon_mg_per_g_wet_mass: default_shrimp_body_carbon_mg_per_g_wet_mass(),
@@ -1220,7 +1225,7 @@ fn default_temp_condition_low_divisor_c() -> f64 {
 }
 
 fn default_temp_condition_high_divisor_c() -> f64 {
-    8.0
+    16.4
 }
 
 fn default_temp_condition_min_factor() -> f64 {

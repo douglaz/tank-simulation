@@ -415,6 +415,8 @@ macro_rules! shrimp_preset {
             pub species: String,
             #[serde(default)]
             pub saltwater_development: bool,
+            #[serde(default, skip_serializing_if = "Option::is_none")]
+            pub no_hatch_from_c: Option<f64>,
             $( $(#[$required_attr])* pub $required: $required_type, )*
             $( #[serde(default)] pub $optional: Option<$optional_type>, )*
             pub provenance: Option<Provenance>,
@@ -432,6 +434,7 @@ macro_rules! shrimp_preset {
                     species_id: self.id.clone(),
                     species_name: self.name.clone(),
                     saltwater_development: self.saltwater_development,
+                    no_hatch_from_c: self.no_hatch_from_c,
                     $( $required: self.$required, )*
                     ..ShrimpRuntimeParams::default()
                 };
@@ -454,6 +457,7 @@ macro_rules! shrimp_preset {
 
             fn lookup_param_value(&self, name: &str) -> Option<f64> {
                 match name {
+                    "no_hatch_from_c" => self.no_hatch_from_c,
                     $( stringify!($required) => Some(f64::from(self.$required)), )*
                     $( stringify!($optional) => Some(f64::from(self.$optional
                         .unwrap_or_else(|| ShrimpRuntimeParams::default().$optional))), )*

@@ -118,6 +118,41 @@ fn warm_water_makes_no_fed_shrimp_adult_later() {
     }
 }
 
+/// As Tropea and others (2015) and Baliña and others (2018) found: *Neocaridina* lives and matures at 32 and 33 °C, loses
+/// all eggs at 32, carries none at 33, and lays again in cooler water.
+#[test]
+fn cherry_shrimp_live_in_the_heat_and_raise_no_young() {
+    for (temp_c, lays, hatches) in [
+        (28.0, true, true),
+        (32.0, true, false),
+        (33.0, false, false),
+    ] {
+        let mut state = tank("neocaridina_davidi");
+        let mut animal = AnimalState::default();
+        animal.juvenile.count = 60;
+        let mut live = |animal: &mut AnimalState, temp_c: f64, nights: std::ops::Range<u32>| {
+            state.water.temperature_c = temp_c;
+            state.environment.ambient_temp_c = temp_c;
+            state.hardware.heater.setpoint_c = temp_c;
+            state.stability_tracker.prev_temp_c = temp_c;
+            let mut laid = false;
+            for day in nights {
+                *animal = a_day(&state, animal.clone(), 2.0, day);
+                laid |= !animal.egg_cohorts.is_empty();
+            }
+            laid
+        };
+        assert_eq!(live(&mut animal, temp_c, 0..100), lays, "{temp_c} °C");
+        assert!(
+            animal.adult.count > 20,
+            "{temp_c} °C: {}",
+            animal.adult.count
+        );
+        assert_eq!(animal.juvenile.count > 0, hatches, "{temp_c} °C");
+        assert!(live(&mut animal, 28.0, 100..142), "from {temp_c} °C");
+    }
+}
+
 /// Shrimp of a species mature long before they are full grown, and then stop. What the full keep is for their eggs.
 #[test]
 fn adults_grow_on_to_the_full_body_and_no_further() {

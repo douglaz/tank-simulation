@@ -483,6 +483,19 @@ pub(crate) fn species(tank: &Tank) -> Value {
     if params.kh_max_d <= 4.0 {
         notes.push("It needs soft water: plain tap water harms it.");
     }
+    // Half of the degrees in which heat takes all condition lead to the condition that kills.
+    let deadly_c = params.optimal_temp_max_c + 0.5 * params.temp_condition_high_divisor_c;
+    let warm_c = tank.snapshot().water_temp_c;
+    if params
+        .no_hatch_from_c
+        .is_some_and(|from_c| warm_c >= from_c)
+    {
+        notes.push(if warm_c < deadly_c {
+            "It lives in water this warm, but no eggs hatch, so the colony cannot grow."
+        } else {
+            "Water this warm kills it."
+        });
+    }
     let wants: Vec<Value> = [TEMPERATURE, PH]
         .iter()
         .chain(WATER.iter().filter(|row| row.label.starts_with(['K', 'G'])))
@@ -1112,6 +1125,32 @@ mod tests {
             let said = opened(home, Some(id));
             let calm = [HELD_BY_KH[0], "Water readings in range."];
             assert!(calm.contains(&said[0].as_str()), "{id} in {home}: {said:?}");
+        }
+    }
+
+    #[test]
+    fn a_keeper_reads_what_warm_water_does_to_cherry_shrimp() {
+        for (temp_c, expected) in [
+            (31.0, None),
+            (32.0, Some("no eggs hatch")),
+            (35.0, Some("kills")),
+        ] {
+            let options = tank_scenarios::startup_defaults_for_scenario("medium_planted").unwrap();
+            let mut tank = Tank::open("medium_planted", SimSeed(42), options).unwrap();
+            for action in [
+                PlayerAction::ChangeAmbientTemperature { target_c: temp_c },
+                PlayerAction::ChangeHeaterSetpoint { setpoint_c: temp_c },
+            ] {
+                tank.queue(action).unwrap();
+            }
+            for _ in 0..96 {
+                tank.step_hour().unwrap();
+            }
+            let notes = species(&tank)["notes"].to_string();
+            match expected {
+                Some(text) => assert!(notes.contains(text), "{temp_c} °C: {notes}"),
+                None => assert_eq!(notes, "[]", "{temp_c} °C"),
+            }
         }
     }
 
