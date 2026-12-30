@@ -75,6 +75,7 @@ impl SaveFile {
         let state = engine.full_state();
         check_species(state)?;
         validate_stored_state(state)?;
+        check_event_names(state)?;
         Ok(Self::capture(state.clone(), engine.queued_actions()))
     }
 
@@ -247,6 +248,11 @@ fn parse_json(json: &str) -> Result<Value, SimError> {
 fn validate_loaded_state(state: &TankState) -> Result<(), SimError> {
     check_species(state)?;
     validate_stored_state(state)?;
+    check_event_names(state)?;
+    validate_configuration(state)
+}
+
+fn check_event_names(state: &TankState) -> Result<(), SimError> {
     // With other names in it the next new event could make more of them than a save may hold.
     let unknown = |name: &&String| match name.split_once(' ') {
         Some(("MoltFailure", cause)) => EventCause::deserialize(Value::from(cause)).is_err(),
@@ -256,7 +262,7 @@ fn validate_loaded_state(state: &TankState) -> Result<(), SimError> {
         let error = format!("`state.last_event_day` has `{name}`, which is no event");
         return Err(SimError::Deserialization(error));
     }
-    validate_configuration(state)
+    Ok(())
 }
 
 fn check_species(state: &TankState) -> Result<(), SimError> {

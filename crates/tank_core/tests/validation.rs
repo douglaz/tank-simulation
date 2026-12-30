@@ -792,6 +792,25 @@ fn waiting_wipes_count_what_they_find() {
     assert!(engine(&state, 0.8, vec![whole.clone()])
         .step_hours(1)
         .is_err());
+    // What grew on the leaves of plants that are gone is on the glass.
+    let trim = PlayerAction::TrimPlantsAndRemove { fraction: 1.0 };
+    let all = PlayerAction::CleanGlass {
+        pane: GlassPane::All,
+        fraction: 1.0,
+        part: GlassPart::Whole,
+    };
+    let mut bare = engine(&state, 0.0, vec![trim.clone()]);
+    bare.step_hours(1).unwrap();
+    let on_glass = |state: &tank_core::TankState| -> f64 {
+        let panes = GlassPane::All.habitats().iter();
+        panes
+            .map(|kind| state.algae.periphyton_by_habitat[kind])
+            .sum()
+    };
+    let [before, after] = [&state, bare.full_state()].map(on_glass);
+    assert!(after > 1.1 * before, "{before} {after}");
+    let mut full = engine(&state, 0.5 * (before + after) / grown, vec![trim]);
+    assert!(full.apply_action(all).is_err());
     // In another tank everything that grows on the back pane is spread over all of them first.
     let pools = &mut state.algae.periphyton_by_habitat;
     let hard = HabitatKind::HARD.map(|kind| std::mem::take(pools.get_mut(&kind).unwrap()));

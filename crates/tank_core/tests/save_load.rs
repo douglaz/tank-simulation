@@ -1180,9 +1180,12 @@ fn a_save_names_only_events_that_there_are() {
     state.last_event_day.insert("Feeding".into(), 0);
     let cause = "MoltFailure LowMinerals";
     state.last_event_day.insert(cause.into(), 0);
-    let mut save = serde_json::to_value(SaveFile::new(state, vec![])).unwrap();
+    let mut save = serde_json::to_value(SaveFile::new(state.clone(), vec![])).unwrap();
     SaveFile::from_value(save.clone()).unwrap();
     for name in ["Feeding LowMinerals", "MoltFailure Fed", "Fed"] {
+        let mut other = state.clone();
+        other.last_event_day.insert(name.into(), 0);
+        assert!(SaveFile::from_engine(&Engine::from_parts(other, vec![])).is_err());
         save["state"]["last_event_day"] = serde_json::json!({ name: 0 });
         let error = SaveFile::from_value(save.clone()).unwrap_err().to_string();
         assert!(error.contains(name), "{error}");

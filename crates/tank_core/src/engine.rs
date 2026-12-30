@@ -32,10 +32,8 @@ struct QueuedProjection {
     particulate: OrganicMass,
     /// Crumbs and the shells that become some.
     crumbs: OrganicMass,
-    /// Share of the plants that earlier trims leave.
-    uncut: f64,
-    /// The tank as earlier wipes leave its glass.
-    wiped: Option<Box<TankState>>,
+    /// The tank as earlier trims and wipes leave its plants and its glass, without texts that cost to copy.
+    tended: Option<Box<TankState>>,
 }
 
 impl QueuedProjection {
@@ -48,8 +46,7 @@ impl QueuedProjection {
                 .fold(state.detritus.fine_detritus, |sum, shell| {
                     sum + shell.matter()
                 }),
-            uncut: 1.0,
-            wiped: None,
+            tended: None,
         }
     }
 
@@ -59,6 +56,15 @@ impl QueuedProjection {
     ) -> Result<Self, SimError> {
         actions.try_fold(Self::from_state(state), |sum, action| {
             sum.after(state, action)
+        })
+    }
+
+    fn tended(&mut self, state: &TankState) -> &mut TankState {
+        self.tended.get_or_insert_with(|| {
+            let mut tank = Box::new(state.clone());
+            tank.event_log.clear();
+            tank.meta = Default::default();
+            tank
         })
     }
 
@@ -109,15 +115,14 @@ impl QueuedProjection {
                 self.particulate.take_fraction(*fraction);
                 self.crumbs.take_fraction(*fraction);
             }
-            PlayerAction::TrimPlantsAndRemove { fraction } => self.uncut *= 1.0 - fraction,
-            PlayerAction::TrimPlantsAndLeaveCuttings { fraction } => {
-                let cut = self.uncut * fraction;
-                self.uncut -= cut;
-                for plant in &state.plant_guilds {
-                    self.add_crumbs(OrganicMass::plant(
-                        plant.biomass_g * cut,
-                        plant.tissue_mg_per_g,
-                    ))?;
+            // What grew on the leaves moves to the glass once no plant is left.
+            PlayerAction::TrimPlantsAndRemove { fraction }
+            | PlayerAction::TrimPlantsAndLeaveCuttings { fraction } => {
+                let tank = self.tended(state);
+                let (_, cuttings) = tank.trim_plants(*fraction);
+                tank.refresh_habitat_registry();
+                if matches!(action, PlayerAction::TrimPlantsAndLeaveCuttings { .. }) {
+                    self.add_crumbs(cuttings)?;
                 }
             }
             // Another wipe of the same place finds less.
@@ -126,7 +131,7 @@ impl QueuedProjection {
                 fraction,
                 part,
             } => {
-                let tank = self.wiped.get_or_insert_with(|| Box::new(state.clone()));
+                let tank = self.tended(state);
                 tank.detritus.fine_detritus = OrganicMass::default();
                 tank.clean_glass(*pane, part, *fraction);
                 let crumbs = tank.detritus.fine_detritus;
@@ -1397,7 +1402,7 @@ impl Engine {
                 }
             }
             PlayerAction::TrimPlantsAndRemove { fraction } => {
-                let (trimmed_biomass_g, cuttings) = self.trim_plants(fraction);
+                let (trimmed_biomass_g, cuttings) = self.state.trim_plants(fraction);
                 self.push_event(
                     EventSeverity::Info,
                     EventKind::CycleProgressing,
@@ -1410,7 +1415,7 @@ impl Engine {
                 tracking_budget.then(|| BudgetDelta::organic_transfer(cuttings, -1.0))
             }
             PlayerAction::TrimPlantsAndLeaveCuttings { fraction } => {
-                let (trimmed_biomass_g, cuttings) = self.trim_plants(fraction);
+                let (trimmed_biomass_g, cuttings) = self.state.trim_plants(fraction);
                 self.state.detritus.fine_detritus += cuttings;
                 self.push_event(
                     EventSeverity::Info,
@@ -1568,19 +1573,6 @@ impl Engine {
             self.state.refresh_habitat_registry();
         }
         delta
-    }
-
-    /// Cut a share of every plant. Returns the dry mass of the cuttings and what is in them.
-    fn trim_plants(&mut self, fraction: f64) -> (f64, OrganicMass) {
-        let mut trimmed_g = 0.0;
-        let mut cuttings = OrganicMass::default();
-        for plant in &mut self.state.plant_guilds {
-            let trimmed = plant.biomass_g * fraction;
-            plant.biomass_g -= trimmed;
-            trimmed_g += trimmed;
-            cuttings += OrganicMass::plant(trimmed, plant.tissue_mg_per_g);
-        }
-        (trimmed_g, cuttings)
     }
 
     fn push_event(
