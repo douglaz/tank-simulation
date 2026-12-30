@@ -389,19 +389,21 @@ fn sizes(state: &TankState) -> [f64; 3] {
 /// One keeper's estimate for a mature tank is that of ten shrimp in sight two or three are young of less than a
 /// centimetre, four or five are medium, and two or three are large and old. The bands leave room for another tank and
 /// for one estimate by eye. Those below 5 mm are not counted, for hardly anybody sees them. The young come in waves, so
-/// three or four of eight groups of 16 seeds miss a band. 64 show the mean.
+/// groups of 64 seeds have from 34 to 44% of them. The mean of 384 has a standard error of 1.3 points.
 #[test]
 fn a_mature_colony_is_seen_in_all_sizes() {
     let mut seen = [0.0; 3];
-    std::thread::scope(|scope| {
-        let years: Vec<_> = (1..=64)
-            .map(|seed| scope.spawn(move || a_year("medium_planted", seed).0))
-            .collect();
-        for year in years {
-            let now = sizes(year.join().unwrap().engine().full_state());
-            seen = std::array::from_fn(|size| seen[size] + now[size]);
-        }
-    });
+    for group in 0..6 {
+        std::thread::scope(|scope| {
+            let years: Vec<_> = (group * 64 + 1..=group * 64 + 64)
+                .map(|seed| scope.spawn(move || a_year("medium_planted", seed).0))
+                .collect();
+            for year in years {
+                let now = sizes(year.join().unwrap().engine().full_state());
+                seen = std::array::from_fn(|size| seen[size] + now[size]);
+            }
+        });
+    }
     let all: f64 = seen.iter().sum();
     let [young, medium, large] = seen.map(|seen| seen / all);
     assert!(
