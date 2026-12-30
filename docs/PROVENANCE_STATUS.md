@@ -184,6 +184,8 @@ capacity. Other substrate indices and nutrient-charge fields are still pending a
 |-----------|-------|------|--------|
 | `body_nitrogen_mg_per_g_wet_mass` | 27.6 | mg N/g | Anger 2001 (crustacean stoichiometry) |
 | `body_carbon_mg_per_g_wet_mass` | 172.4 | mg C/g | Anger 2001 |
+| `high_temp_repro_penalty_full_c` | 33.0 | °C | No female with eggs at 33 °C, Baliña 2018, read in excerpts |
+| `no_hatch_from_c` | 32.0 | °C | All eggs lost at 32 °C, Tropea 2015, read in excerpts. Only *Neocaridina* |
 
 ### Expert-level (well-supported but not quantitatively precise)
 | Parameter | Value | Unit | Notes |
@@ -198,9 +200,8 @@ capacity. Other substrate indices and nutrient-charge fields are still pending a
 ### Provisional (heuristic / placeholder)
 | Parameter | Value | Confidence | Why provisional |
 |-----------|-------|------------|-----------------|
-| `high_temp_repro_penalty_full_c` | 33.0 | heuristic | Near lethal limit; exact cessation point unknown |
 | `low_temp_repro_ramp_width_c` | 4.0 | **placeholder** | Pure tuning parameter; no literature support |
-| `temp_condition_low_divisor_c` / `temp_condition_high_divisor_c` | 10.0 / 8.0 | heuristic | Broad condition-envelope shape controls; calibrated for gradual cold/hot taper rather than measured physiology slopes |
+| `temp_condition_low_divisor_c` / `temp_condition_high_divisor_c` | 10.0 / 16.4 | heuristic | Cold: a gradual taper, no measured slope. Hot: condition 0.5 at 34.2 °C, the end of the range given for the species ([M43](REALISM_M43.md)). *Caridina* has 8.0, without a source |
 | `temp_condition_min_factor` | 0.2 | heuristic | Floor that keeps temperature stress from forcing condition fully to zero by itself |
 | `failed_molt_mortality_scale` | 0.15 | heuristic | Maximum mortality probability of a failed molt after the days that the profile gives the stage; smaller shrimp shed more often and risk less each time. The score shortfall scales the probability. No species-specific survival curve is available at the modeled hardness. |
 | `molt_stress_condition_midpoint` | 0.5 | heuristic | Model threshold that turns low condition into daily molt-stress pressure |
@@ -262,8 +263,9 @@ draw the remaining mass from reserves. Direct heat stress accumulates above
 With only baseline and direct heat mortality, the model predicts about 95.5%
 adult survival over 12 days at 32 °C. Tropea and colleagues reported 95.4%
 survival pooled across incubation treatments, with similar survival at each
-temperature. Their 32 °C growth arm lost second-generation broods. Warm-water
-condition and reproduction penalties are separate from the direct heat curve.
+temperature. Their 32 °C growth arm lost second-generation broods. The condition
+curve, which takes over near 33.6 °C, and the end of hatching at 32 °C are
+separate from it ([M43](REALISM_M43.md)).
 [Tropea, Stumpf and López Greco (2015)](https://doi.org/10.1371/journal.pone.0119468).
 
 ## Caridina profiles and active soil (M18)
