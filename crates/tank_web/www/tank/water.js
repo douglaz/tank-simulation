@@ -134,15 +134,12 @@ export class Water {
           vec3 c = mix(vec3(.070, .125, .022) * mix(.12, 1., uDay), uWater, 1. - exp(-far * uFog));
           gl_FragColor = vec4(c, a * .85); }`,
     });
-    this.glassMaterial = new THREE.MeshStandardMaterial({
-      color: 0xb9d6cf,
-      roughness: 0.03,
-      transparent: true,
-      opacity: 0.085,
-      side: THREE.DoubleSide,
-      envMapIntensity: 3,
-      depthWrite: false,
-    });
+    // The far side and then the near one. For a see-through material of two sides three does the same,
+    // but works its program out anew for each side in every picture.
+    const glass = { color: 0xb9d6cf, roughness: 0.03, transparent: true, opacity: 0.085, envMapIntensity: 3 };
+    this.glassMaterials = [THREE.BackSide, THREE.FrontSide].map(
+      (side) => new THREE.MeshStandardMaterial({ ...glass, side, depthWrite: false }),
+    );
     this.stoneMaterial = aquatic(new THREE.MeshStandardMaterial({ color: 0x8b9490, roughness: 1 }));
 
     this.bubbles = new Specks(bubbles, BUBBLE, THREE.NormalBlending);
@@ -254,10 +251,15 @@ export class Water {
       true,
     );
     ground.addSolid(hose, PIPE);
-    this.air.add(stone, new THREE.Mesh(hose, this.glassMaterial));
+    this.air.add(stone, this.glassy(hose));
     this.source = new V3(x, y + 0.12, z);
     group.add(this.air, this.bubbles.points, this.specks.points, this.jet.points, this.food);
     return group;
+  }
+
+  glassy(geometry) {
+    this.glassMaterials.forEach((_, i) => geometry.addGroup(0, Infinity, i));
+    return new THREE.Mesh(geometry, this.glassMaterials);
   }
 
   // Lily pipe outlet and intake, hung over the left or right rim.
@@ -269,7 +271,7 @@ export class Water {
     // Distances from the rim, scaled with the glassware.
     const at = ([out, y, z]) => new V3(-fit.flip * (w / 2 + out * k), y, (z * d) / 3);
     const add = (geometry) => {
-      const mesh = new THREE.Mesh(geometry, this.glassMaterial);
+      const mesh = this.glassy(geometry);
       mesh.renderOrder = 6;
       pipes.add(mesh);
     };
