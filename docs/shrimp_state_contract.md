@@ -38,7 +38,7 @@ Crowding is the wet mass of the colony over that of one adult Neocaridina.
 
 Each shrimp sheds its shell [on a day of its own](REALISM_M31.md#who-sheds-when). The profile gives the days between two molts at
 the end of each stage, 14, 21 and 28 for *Neocaridina* as shipped. In between they go with the size of the body, so a hatchling sheds every
-four days. Cold lengthens them, and so does heat [beyond `high_temp_repro_penalty_full_c`](REALISM_M39.md#warm-water). `molts` counts those behind a brood, whose shrimp stand in a row around that mean,
+four days. Cold lengthens them, and so does heat [beyond `high_temp_repro_penalty_full_c`](REALISM_M39.md#warm-water). [The days of a stage](REALISM_M42.md) go the same way. `molts` counts those behind a brood, whose shrimp stand in a row around that mean,
 spread over a whole interval after four of them. Shrimp in no brood get one that is spread like that. Those that shed are counted among the adults without eggs, as far as there are any.
 Minerals, stage condition, reserve, chemistry stability and
 thermal stress affect the molt score, which is that of the stage. A failed molt may kill those that shed on that day, by the days since their last one,

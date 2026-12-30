@@ -28,11 +28,12 @@ const HISTORY_CAPACITY: usize = 96;
 const MAX_SAVE_BYTES: u64 = 16 * 1024 * 1024;
 
 /// Text of a file or a server. A control character would reach the terminal as a command. It is spelled out, so that
-/// two names that differ only there still differ.
+/// two names that differ only there still differ, also from one that has the spelling as its text.
 fn printable(text: &str) -> String {
-    let spell = |c: char| match c.is_control() {
-        true => c.escape_unicode().to_string(),
-        false => c.into(),
+    let spell = |c: char| match c {
+        '\\' => r"\\".into(),
+        c if c.is_control() => c.escape_unicode().to_string(),
+        c => c.into(),
     };
     text.chars().map(spell).collect()
 }
@@ -968,7 +969,9 @@ mod tests {
             let sent: String = cells.map(|cell| cell.symbol()).collect();
             assert!(!sent.contains(char::is_control), "{screen:?}: {sent:?}");
         }
-        assert_ne!(printable("red\u{1b}"), printable("red\u{7}"));
+        for other in ["red\u{7}", r"red\u{1b}"] {
+            assert_ne!(printable("red\u{1b}"), printable(other));
+        }
         Ok(())
     }
 

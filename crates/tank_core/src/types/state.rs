@@ -451,6 +451,19 @@ impl TankState {
         self.ensure_habitat_pools();
     }
 
+    /// Cut a share of every plant. Returns the dry mass of the cuttings and what is in them.
+    pub(crate) fn trim_plants(&mut self, fraction: f64) -> (f64, OrganicMass) {
+        let mut trimmed_g = 0.0;
+        let mut cuttings = OrganicMass::default();
+        for plant in &mut self.plant_guilds {
+            let trimmed = plant.biomass_g * fraction;
+            plant.biomass_g -= trimmed;
+            trimmed_g += trimmed;
+            cuttings += OrganicMass::plant(trimmed, plant.tissue_mg_per_g);
+        }
+        (trimmed_g, cuttings)
+    }
+
     /// Scrape `fraction` of the algae and biofilm off `part` of `pane`. Returns the grams that settle
     /// as fine detritus. A thorough wipe takes every alga, for spores settle on clean glass, but
     /// leaves a trace of biofilm, which only grows from what is there.
