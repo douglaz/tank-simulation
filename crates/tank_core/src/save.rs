@@ -6,8 +6,8 @@ use crate::{
     engine::{Engine, SimulationEngine},
     invariants::{validate_configuration, validate_stored_state, MAX_ORGANIC_GRAMS},
     types::{
-        growing::MANY_MOLTS, AnimalState, HabitatMap, PlayerAction, ShrimpRuntimeParams, SimError,
-        StageCohort, TankState, MAX_QUEUED_ACTIONS,
+        growing::MANY_MOLTS, AnimalState, EventCause, EventKind, HabitatMap, PlayerAction,
+        ShrimpRuntimeParams, SimError, StageCohort, TankState, MAX_QUEUED_ACTIONS,
     },
 };
 
@@ -247,6 +247,15 @@ fn parse_json(json: &str) -> Result<Value, SimError> {
 fn validate_loaded_state(state: &TankState) -> Result<(), SimError> {
     check_species(state)?;
     validate_stored_state(state)?;
+    // With other names in it the next new event could make more of them than a save may hold.
+    let unknown = |name: &&String| match name.split_once(' ') {
+        Some(("MoltFailure", cause)) => EventCause::deserialize(Value::from(cause)).is_err(),
+        _ => EventKind::deserialize(Value::from(name.as_str())).is_err(),
+    };
+    if let Some(name) = state.last_event_day.keys().find(unknown) {
+        let error = format!("`state.last_event_day` has `{name}`, which is no event");
+        return Err(SimError::Deserialization(error));
+    }
     validate_configuration(state)
 }
 

@@ -1132,7 +1132,7 @@ fn lists_and_names_of_a_save_have_bounds() {
     let name = |item: &Value, n| json!({ "x".repeat(n): item });
     let text = |_: &Value, n| json!("x".repeat(n));
     type Long = fn(&Value, usize) -> Value;
-    let bounds: [(&str, usize, Long, Value); 13] = [
+    let bounds: [(&str, usize, Long, Value); 11] = [
         ("/queued_actions", 1000, list, json!(feed)),
         ("/state/plant_guilds", 1, list, first("plant_guilds")),
         ("/state/substrate_layers", 16, list, layer),
@@ -1145,8 +1145,6 @@ fn lists_and_names_of_a_save_have_bounds() {
         ("/state/source_water_catalog", 64, map, water.clone()),
         ("/state/source_water_catalog", 64, name, water),
         ("/state/animal/egg_cohorts", 4000, list, cohort),
-        ("/state/last_event_day", 128, map, json!(0)),
-        ("/state/last_event_day", 100, name, json!(0)),
         ("/state/event_log", 1000, list, event.clone()),
         ("/state/event_log/0/summary", 1000, text, json!(0)),
         (
@@ -1173,6 +1171,21 @@ fn lists_and_names_of_a_save_have_bounds() {
             error.contains(name) && error.contains(&format!("at most {most}")),
             "{field}: {error}"
         );
+    }
+}
+
+#[test]
+fn a_save_names_only_events_that_there_are() {
+    let mut state = TankState::seeded_example(SimSeed(1));
+    state.last_event_day.insert("Feeding".into(), 0);
+    let cause = "MoltFailure LowMinerals";
+    state.last_event_day.insert(cause.into(), 0);
+    let mut save = serde_json::to_value(SaveFile::new(state, vec![])).unwrap();
+    SaveFile::from_value(save.clone()).unwrap();
+    for name in ["Feeding LowMinerals", "MoltFailure Fed", "Fed"] {
+        save["state"]["last_event_day"] = serde_json::json!({ name: 0 });
+        let error = SaveFile::from_value(save.clone()).unwrap_err().to_string();
+        assert!(error.contains(name), "{error}");
     }
 }
 

@@ -11,9 +11,8 @@ use crate::{
     types::{
         BudgetDelta, BudgetEntry, BudgetLedger, BudgetMetric, BudgetMetricUnit,
         BudgetRecordingKind, BudgetSnapshot, BudgetTotals, ElementBudget, EventCause, EventKind,
-        EventSeverity, HabitatKind, HabitatMap, OrganicMass, PlayerAction, SimError, SimEvent,
-        TankSnapshot, TankState, TickBudgetRecord, MAX_QUEUED_ACTIONS, MAX_SHRIMP,
-        MAX_SIMULATION_DAY,
+        EventSeverity, HabitatKind, OrganicMass, PlayerAction, SimError, SimEvent, TankSnapshot,
+        TankState, TickBudgetRecord, MAX_QUEUED_ACTIONS, MAX_SHRIMP, MAX_SIMULATION_DAY,
     },
 };
 
@@ -26,7 +25,7 @@ pub trait SimulationEngine {
     fn full_state(&self) -> &TankState;
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone)]
 struct QueuedProjection {
     actions: usize,
     adults: u32,
@@ -35,6 +34,8 @@ struct QueuedProjection {
     crumbs: OrganicMass,
     /// Share of the plants that earlier trims leave.
     uncut: f64,
+    /// The tank as earlier wipes leave its glass.
+    wiped: Option<Box<TankState>>,
 }
 
 impl QueuedProjection {
@@ -48,7 +49,17 @@ impl QueuedProjection {
                     sum + shell.matter()
                 }),
             uncut: 1.0,
+            wiped: None,
         }
+    }
+
+    fn after_all<'a>(
+        state: &TankState,
+        mut actions: impl Iterator<Item = &'a PlayerAction>,
+    ) -> Result<Self, SimError> {
+        actions.try_fold(Self::from_state(state), |sum, action| {
+            sum.after(state, action)
+        })
     }
 
     fn add_crumbs(&mut self, crumbs: OrganicMass) -> Result<(), SimError> {
@@ -109,17 +120,17 @@ impl QueuedProjection {
                     ))?;
                 }
             }
-            // At most this much. Another wipe of the same pane finds less.
-            PlayerAction::CleanGlass { pane, fraction, .. } => {
-                let on = |pools: &HabitatMap| -> f64 {
-                    (pane.habitats().iter())
-                        .filter_map(|kind| pools.get(kind))
-                        .sum::<f64>()
-                        * fraction
-                };
-                self.add_crumbs(OrganicMass::algae(on(&state.algae.periphyton_by_habitat)))?;
-                let biofilm = on(&state.microbe.decomposer_by_habitat);
-                self.add_crumbs(OrganicMass::microbe(biofilm))?;
+            // Another wipe of the same place finds less.
+            PlayerAction::CleanGlass {
+                pane,
+                fraction,
+                part,
+            } => {
+                let tank = self.wiped.get_or_insert_with(|| Box::new(state.clone()));
+                tank.detritus.fine_detritus = OrganicMass::default();
+                tank.clean_glass(*pane, part, *fraction);
+                let crumbs = tank.detritus.fine_detritus;
+                self.add_crumbs(crumbs)?;
             }
             PlayerAction::WaterChangePercent {
                 source_profile_id, ..
@@ -404,6 +415,8 @@ impl Engine {
             engine.state.refresh_habitat_registry();
             systems::substrate::step_substrate_zones(&mut engine.state);
             engine.state.refresh_habitat_registry();
+            let waiting = engine.queued_actions.iter();
+            engine.pending = QueuedProjection::after_all(&engine.state, waiting);
         }
         engine
     }
@@ -427,10 +440,7 @@ impl Engine {
         queued_actions: Vec<PlayerAction>,
         configuration: Result<(), SimError>,
     ) -> Self {
-        let pending = queued_actions.iter().try_fold(
-            QueuedProjection::from_state(&state),
-            |projection, action| projection.after(&state, action),
-        );
+        let pending = QueuedProjection::after_all(&state, queued_actions.iter());
         Self {
             state,
             queued_actions: queued_actions.into(),
@@ -1594,11 +1604,7 @@ impl Engine {
 impl SimulationEngine for Engine {
     fn apply_action(&mut self, action: PlayerAction) -> Result<(), SimError> {
         self.check_action_clock()?;
-        let projected = self
-            .pending
-            .as_ref()
-            .map_err(Clone::clone)?
-            .after(&self.state, &action)?;
+        let projected = self.pending.clone()?.after(&self.state, &action)?;
         self.queued_actions.push_back(action);
         self.pending = Ok(projected);
         Ok(())
