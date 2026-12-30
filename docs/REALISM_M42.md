@@ -10,11 +10,11 @@ Only tanks warmer than the best range of their species (22 to 26 °C for *Neocar
 - **The colony fills up sooner.** On day 180 there are 62 shrimp where there were 47. After a year it is about as large as before, 73 shrimp where there were 70, and after two years 64 where there were 69, both within the scatter of the seeds: food holds it then, not the days.
 - **More clutches,** 82 in the first year where there were 69, since there are more females. Each lays as often as before.
 
-The other four tanks are the same to the last bit.
+The other four tanks are the same to the last bit. After a year they hold, before and now, adults / sub-adults / juveniles: Medium Planted 20 / 2 / 227, Bee Tank 15 / 2 / 104, Sulawesi Tank 35 / 5 / 101, Nano Cycle 13 / 1 / 50.
 
 ## The rule
 
-**A brood ages at the pace at which it molts** (`growth_pace`): full from the best range up to `high_temp_repro_penalty_full_c`, 33 °C for *Neocaridina* and 29 to 34 °C in *Caridina*. Above that and in the cold nothing changed, nor did condition, breeding, lost eggs or deaths. There is no new parameter and no new state.
+**A brood ages at the pace at which it molts** (`growth_pace`): full from the best range up to `high_temp_repro_penalty_full_c`, 33 °C for *Neocaridina* and 29 to 34 °C in *Caridina*. Above that and in the cold nothing changed, nor did the rules for condition, breeding, lost eggs and deaths. What they lead to can move, since young ones reach the next stage sooner: of 400 fed hatchlings at 31 °C 32 live after 90 nights where 18 did. There is no new parameter and no new state.
 
 Hatchlings alone in clean water with all the food that they want:
 
