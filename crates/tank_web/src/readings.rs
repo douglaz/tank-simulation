@@ -496,7 +496,11 @@ pub(crate) fn species(tank: &Tank) -> Value {
         .no_hatch_from_c
         .is_some_and(|from_c| warm_c >= from_c)
     {
-        notes.push("It lives in water this warm, but no eggs hatch, so the colony cannot grow.");
+        notes.push(if params.high_temp_repro_shoulder.is_some() {
+            "It lives in water this warm, but eggs laid in it do not hatch, so the colony cannot last."
+        } else {
+            "It lives in water this warm, but no eggs hatch in it, so the colony cannot last."
+        });
     }
     let wants: Vec<Value> = [TEMPERATURE, PH]
         .iter()
@@ -1134,7 +1138,7 @@ mod tests {
     fn a_keeper_reads_what_warm_water_does_to_cherry_shrimp() {
         for (temp_c, expected) in [
             (31.0, None),
-            (32.0, Some("no eggs hatch")),
+            (32.0, Some("do not hatch")),
             (33.5, Some("kills")),
         ] {
             let options = tank_scenarios::startup_defaults_for_scenario("medium_planted").unwrap();

@@ -972,14 +972,6 @@ fn spawning(state: &mut TankState, eaten_g: f64) {
         return;
     }
 
-    // Those who were ready before the heat came wait too, where a source says that none carries eggs in it.
-    let params = &state.shrimp_params;
-    if params.no_hatch_from_c.is_some()
-        && state.water.temperature_c >= params.high_temp_repro_penalty_full_c
-    {
-        return;
-    }
-
     let eligible = ((FEMALES * state.animal.adult.count as f64)
         - state.animal.berried_females_count as f64)
         .max(0.0) as u32;
@@ -989,10 +981,16 @@ fn spawning(state: &mut TankState, eaten_g: f64) {
         return;
     }
 
+    // Those who were ready before the heat came wait too, where a source says that none carries eggs in it.
+    let params = &state.shrimp_params;
+    let temp_c = state.water.temperature_c;
+    if params.no_hatch_from_c.is_some() && temp_c >= params.high_temp_repro_penalty_full_c {
+        return;
+    }
+
     // A female mates and lays within hours of shedding her shell. One that got out of it badly and lived does too: what
     // made it go badly has held up her readiness already.
     let shed = state.animal.shed_last_night[0];
-    let params = &state.shrimp_params;
     let volume_l = state.water_volume_l();
     let density_per_l = if volume_l > f64::EPSILON {
         state.animal.crowding_units(params) / volume_l
@@ -1036,6 +1034,7 @@ fn spawning(state: &mut TankState, eaten_g: f64) {
     let odd = due > sure && shed % 2 == 1 && state.rng.next_f64() < FEMALES;
     let new_berried = due.min(sure + u32::from(odd));
     *waiting -= f64::from(new_berried);
+    let ripened_c = params.high_temp_repro_shoulder.map(|_| temp_c);
 
     if new_berried > 0 {
         state.animal.berried_females_count += new_berried;
@@ -1044,6 +1043,7 @@ fn spawning(state: &mut TankState, eaten_g: f64) {
             count: new_berried,
             progress_days: 0.0,
             eggs,
+            ripened_c,
         });
 
         let mut causes = vec![EventCause::RoutineAction];
@@ -1181,6 +1181,7 @@ fn egg_development(state: &mut TankState) -> Option<HatchOutput> {
                 count: state.animal.berried_females_count,
                 progress_days: state.animal.egg_progress_days,
                 eggs: state.animal.clutch(&state.shrimp_params),
+                ripened_c: None,
             });
         } else {
             return None;
@@ -1198,7 +1199,21 @@ fn egg_development(state: &mut TankState) -> Option<HatchOutput> {
     let last_c = params
         .no_hatch_from_c
         .unwrap_or(params.high_temp_repro_penalty_full_c);
-    let f_temp = temp_repro_factor(temp, last_c, &params);
+    let factor_at = |temp_c| (temp_repro_factor(temp_c, last_c, &params), temp_c);
+    // Of a clutch that knows where it ripened, heat was over and done with when it was laid. Cold holds it back as it
+    // hatches.
+    let temperature_of = |cohort: &EggCohort| match cohort.ripened_c {
+        Some(ripened_c) => {
+            let laid = factor_at(ripened_c.max(params.optimal_temp_min_c));
+            let now = factor_at(temp.min(params.optimal_temp_max_c));
+            if laid.0 < now.0 {
+                laid
+            } else {
+                now
+            }
+        }
+        None => factor_at(temp),
+    };
     let f_stability = (1.0 - state.stability_tracker.instability_index).clamp(0.0, 1.0);
     let f_tan = tan_repro_factor(tan_mg_n_per_l, &params);
     let f_no2 = no2_repro_factor(nitrite_mg_n_per_l, &params);
@@ -1210,16 +1225,19 @@ fn egg_development(state: &mut TankState) -> Option<HatchOutput> {
 
     let hatch_factors = HatchOutcomeFactors {
         oxygen: f_oxygen,
-        temperature: f_temp,
+        temperature: 1.0,
         stability: f_stability,
         minerals: f_mineral,
         tan: f_tan,
         nitrite: f_no2,
         water_chemistry: chemistry_hatch_support(state.animal.daily_water_mismatch),
     };
-    let hatch_rate = hatch_success(&params, hatch_factors);
+    // Rate, factors and temperature of the worst clutch, of those that hatched and of those that did not.
+    let mut worst: [Option<(f64, HatchOutcomeFactors, f64)>; 2] = [None; 2];
 
     let egg_duration = params.egg_duration_days as f64;
+    let pace = params.egg_pace(temp);
+    let mut laid_too_warm = 0u32;
     let mut total_successful = 0u32;
     let mut total_failed = 0u32;
     let mut total_resource_limited = 0u32;
@@ -1245,9 +1263,18 @@ fn egg_development(state: &mut TankState) -> Option<HatchOutput> {
         room,
     );
     cohorts.retain_mut(|cohort| {
-        cohort.progress_days += 1.0;
+        cohort.progress_days += pace;
         if cohort.progress_days >= egg_duration {
             resolved_berried += cohort.count;
+            let (temperature, temp_c) = temperature_of(cohort);
+            let factors = HatchOutcomeFactors {
+                temperature,
+                ..hatch_factors
+            };
+            let hatch_rate = hatch_success(&params, factors);
+            if temperature == 0.0 && cohort.ripened_c.is_some() {
+                laid_too_warm += cohort.count;
+            }
 
             resolved_eggs = resolved_eggs.saturating_add(cohort.count.saturating_mul(cohort.eggs));
 
@@ -1269,8 +1296,17 @@ fn egg_development(state: &mut TankState) -> Option<HatchOutput> {
             paid_eggs -= hatchlings;
             room -= hatchlings;
             hatched += hatchlings;
+            let unhatched = cohort.count - funded_successful;
+            for (worst, count) in worst.iter_mut().zip([funded_successful, unhatched]) {
+                let milder = |(rate, factors, _): (f64, HatchOutcomeFactors, f64)| {
+                    (hatch_rate, temperature) < (rate, factors.temperature)
+                };
+                if count > 0 && worst.is_none_or(milder) {
+                    *worst = Some((hatch_rate, factors, temp_c));
+                }
+            }
             lost.push(EggCohort {
-                count: cohort.count - funded_successful,
+                count: unhatched,
                 ..*cohort
             });
 
@@ -1285,10 +1321,12 @@ fn egg_development(state: &mut TankState) -> Option<HatchOutput> {
     });
     state.animal.egg_cohorts = cohorts;
 
-    let hatch_causes =
-        hatch_outcome_causes(hatch_factors, temp, total_resource_limited > 0, &params);
+    let causes_of = |(rate, factors, temp_c): (f64, HatchOutcomeFactors, f64)| {
+        let short = total_resource_limited > 0;
+        (rate, hatch_outcome_causes(factors, temp_c, short, &params))
+    };
 
-    if total_successful > 0 {
+    if let Some((hatch_rate, hatch_causes)) = worst[0].map(causes_of) {
         fund_biomass(
             &mut state.animal.adult.reserve,
             params.juvenile_mass_g,
@@ -1347,9 +1385,8 @@ fn egg_development(state: &mut TankState) -> Option<HatchOutput> {
         .saturating_sub(resolved_berried);
 
     let total_unhatched = total_failed + total_resource_limited + total_capacity_limited;
-    if total_unhatched > 0 {
+    if let Some((_, mut causes)) = worst[1].map(causes_of) {
         lose_clutches(state, &lost);
-        let mut causes = hatch_causes;
         if total_capacity_limited > 0 {
             push_unique_cause(&mut causes, EventCause::HighDensity);
         }
@@ -1364,10 +1401,12 @@ fn egg_development(state: &mut TankState) -> Option<HatchOutput> {
             causes,
             format!(
                 "{total_unhatched} clutch(es) failed to hatch{}",
-                if params.no_hatch_from_c.is_some_and(|from_c| temp >= from_c) {
-                    ": none does in water this warm"
+                if laid_too_warm > 0 {
+                    format!(", {laid_too_warm} laid in water too warm for any to hatch")
+                } else if worst[1].is_some_and(|(_, factors, _)| factors.temperature == 0.0) {
+                    ": none does in water this warm".into()
                 } else {
-                    ""
+                    String::new()
                 }
             ),
         );
@@ -1376,7 +1415,10 @@ fn egg_development(state: &mut TankState) -> Option<HatchOutput> {
     // Update egg_progress_days from remaining cohorts for display/snapshot
     state.animal.sync_egg_progress_from_cohorts();
     (resolved_berried > 0).then(|| HatchOutput {
-        probability: hatch_rate,
+        probability: worst
+            .iter()
+            .flatten()
+            .fold(1.0, |least, (rate, ..)| rate.min(least)),
         clutch_size: resolved_eggs / resolved_berried,
         juveniles_hatched: if params.saltwater_development {
             0
@@ -2001,6 +2043,7 @@ pub(crate) fn dominant_repro_suppression_label(state: &TankState) -> &'static st
 }
 
 const LOW_TEMP_REPRO_MIN_FACTOR: f64 = 0.1;
+/// What is left at the warm shoulder of a profile that does not say it.
 const HIGH_TEMP_REPRO_SHOULDER_FACTOR: f64 = 0.5;
 const MIN_REPRO_SUPPRESSION_FACTOR: f64 = 0.05;
 
@@ -2013,6 +2056,9 @@ fn temp_repro_factor(temp: f64, last_c: f64, params: &ShrimpRuntimeParams) -> f6
         Some(_) => 0.0,
         None => MIN_REPRO_SUPPRESSION_FACTOR,
     };
+    let shoulder = params
+        .high_temp_repro_shoulder
+        .unwrap_or(HIGH_TEMP_REPRO_SHOULDER_FACTOR);
     let cold_ramp_width = params.low_temp_repro_ramp_width_c.max(0.01);
 
     if temp < opt_min - cold_ramp_width {
@@ -2025,14 +2071,10 @@ fn temp_repro_factor(temp: f64, last_c: f64, params: &ShrimpRuntimeParams) -> f6
         1.0
     } else if temp <= penalty_start {
         let range = (penalty_start - opt_max).max(0.01);
-        // Keep the warm-side curve anchored at fixed, interpretable factors for
-        // the first-pass model: 1.0 at the optimal edge, 0.5 at the warm-stress
-        // shoulder, and the least from `last_c` on.
-        1.0 - (1.0 - HIGH_TEMP_REPRO_SHOULDER_FACTOR) * (temp - opt_max) / range
+        // Straight lines from 1.0 at the optimal edge to the shoulder, and from there to the least at `last_c`.
+        1.0 - (1.0 - shoulder) * (temp - opt_max) / range
     } else if temp <= last_c {
-        let range = (last_c - penalty_start).max(0.01);
-        HIGH_TEMP_REPRO_SHOULDER_FACTOR
-            - (HIGH_TEMP_REPRO_SHOULDER_FACTOR - least) * (temp - penalty_start) / range
+        shoulder - (shoulder - least) * (temp - penalty_start) / (last_c - penalty_start)
     } else {
         least
     }
@@ -2579,6 +2621,7 @@ mod tests {
                 count,
                 progress_days: f64::from(state.shrimp_params.egg_duration_days) - 1.0,
                 eggs: 5,
+                ripened_c: None,
             })
             .into();
 

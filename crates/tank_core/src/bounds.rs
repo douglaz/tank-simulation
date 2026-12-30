@@ -407,6 +407,9 @@ pub(crate) fn validate_state_bounds(state: &TankState) -> Result<(), SimError> {
             f64::from(state.shrimp_params.base_clutch_size.min(1))
                 ..=f64::from(state.shrimp_params.base_clutch_size),
         )?;
+        if let Some(ripened_c) = cohort.ripened_c {
+            check_range("animal.egg_cohorts.ripened_c", ripened_c, TEMPERATURE_C)?;
+        }
     }
     for plant in &state.plant_guilds {
         check_range("plant.biomass_g", plant.biomass_g, BIOMASS_G)?;

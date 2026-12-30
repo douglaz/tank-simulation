@@ -10,6 +10,10 @@ members = [
 ]
 resolver = "2"
 
+# Tests run whole years of tanks. Checks of the debug build stay on.
+[profile.test]
+opt-level = 1
+
 # The engine for the browser: a fifth less to download, and a year of a tank takes a third longer than at `release`.
 [profile.web]
 inherits = "release"

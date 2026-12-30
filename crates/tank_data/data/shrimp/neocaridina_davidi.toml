@@ -7,10 +7,12 @@ gh_min_d = 5.0
 gh_max_d = 10.0
 base_spawn_rate = 0.15
 egg_duration_days = 21
+egg_days_at_c = [[24.0, 20.84], [28.0, 14.62], [32.0, 12.4]]
 hatch_success_base = 0.7
 juvenile_sensitivity = 1.5
 high_temp_repro_penalty_start_c = 28.0
 high_temp_repro_penalty_full_c = 33.0
+high_temp_repro_shoulder = 1.0
 no_hatch_from_c = 32.0
 low_temp_repro_ramp_width_c = 4.0
 body_nitrogen_mg_per_g_wet_mass = 27.586206896551722
@@ -104,7 +106,7 @@ Neocaridina davidi reproduction and thermal sensitivity profile. \
 body_nitrogen (27.6 mg N/g wet) and body_carbon (172.4 mg C/g wet) are \
 stoichiometric constants used for N/C budget accounting when shrimp die — \
 they are not affected by the kinetics normalization. Breeding slows from \
-28°C, and no eggs hatch from 32°C, where the shrimp themselves live. \
+28°C, and no eggs laid from 32°C on hatch, where the shrimp themselves live. \
 chloride_protection_factor (0.5) models Cl- competition with NO2- at gill \
 uptake sites; calibrated so Cl:NO2 > 10:1 yields < 20% of unprotected \
 nitrite hazard. Directionally supported by freshwater crustacean literature; \
@@ -122,7 +124,8 @@ source = "Tropea et al. 2015; Weber & Traunspurger 2016; hobbyist consensus"
 confidence = "expert"
 valid_range = [26.0, 30.0]
 notes = """\
-Temperature at which Neocaridina reproduction begins declining. 28°C is a \
+Temperature at which Neocaridina reproduction begins declining; how much is \
+left there is high_temp_repro_shoulder. 28°C is a \
 widely-cited threshold in shrimp husbandry literature and hobbyist guides. \
 Peer-reviewed data on exact inflection points is sparse; most studies report \
 binary outcomes (breeds / does not breed) rather than graded curves."""
@@ -137,13 +140,39 @@ Temperature at which reproduction is fully suppressed. Baliña et al. \
 (2018, doi:10.1086/698266) found no female with eggs at 33°C, and eggs again \
 once half of them were moved to 28°C. Read in excerpts."""
 
+[param_meta.high_temp_repro_shoulder]
+unit = "fraction"
+source = "Tropea et al. 2015, doi:10.1371/journal.pone.0119468"
+confidence = "expert"
+valid_range = [0.5, 1.0]
+notes = """\
+Share of laying and of hatching left at high_temp_repro_penalty_start_c. Of \
+three temperatures most females with eggs were at 28°C, and clutches gave as \
+many young there as at 24°C. The females were raised at each temperature, so \
+the study does not show that a grown one lays more often at 28°C, and none is \
+modeled to. In the wild fewer carried eggs above 25°C than at 15 to 20°C \
+(Prati et al. 2024, doi:10.1007/s10530-024-03324-3), with season, size and \
+food mixed in. Both read in excerpts."""
+
+[param_meta.egg_days_at_c]
+unit = "°C, days"
+source = "Tropea et al. 2015, doi:10.1371/journal.pone.0119468"
+confidence = "literature"
+valid_range = [16.0, 30.0]
+notes = """\
+Days from laying to hatching at 24, 28 and 32°C, of 19, 26 and 20 females that \
+had laid at 27°C. The range is that of the first. In between the logarithm of \
+the days goes straight. Below 24°C it goes on to 18°C and holds there, above \
+32°C it holds. Read in excerpts."""
+
 [param_meta.no_hatch_from_c]
 unit = "°C"
 source = "Tropea et al. 2015, doi:10.1371/journal.pone.0119468"
 confidence = "literature"
 valid_range = [30.0, 33.0]
 notes = """\
-All females that mated at 32°C lost their eggs. At 28°C they hatched. No \
+All females that matured and mated at 32°C lost their eggs. Eggs laid at 27°C \
+hatched at 32°C as at 24 and 28°C, so the water at laying counts. No \
 temperature between was tried, so the straight line from 28°C is a choice. \
 Read in excerpts."""
 

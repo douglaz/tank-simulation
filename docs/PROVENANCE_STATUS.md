@@ -185,12 +185,14 @@ capacity. Other substrate indices and nutrient-charge fields are still pending a
 | `body_nitrogen_mg_per_g_wet_mass` | 27.6 | mg N/g | Anger 2001 (crustacean stoichiometry) |
 | `body_carbon_mg_per_g_wet_mass` | 172.4 | mg C/g | Anger 2001 |
 | `high_temp_repro_penalty_full_c` | 33.0 | °C | No female with eggs at 33 °C, Baliña 2018, read in excerpts |
-| `no_hatch_from_c` | 32.0 | °C | All eggs lost at 32 °C, Tropea 2015, read in excerpts. Only *Neocaridina* |
+| `no_hatch_from_c` | 32.0 | °C | All eggs lost of females that matured at 32 °C, Tropea 2015, read in excerpts. It counts at laying ([M44](REALISM_M44.md)). Only *Neocaridina* |
+| `egg_days_at_c` | 20.84, 14.62, 12.4 at 24, 28, 32 °C | days | Eggs laid at 27 °C and moved, Tropea 2015, read in excerpts. Only *Neocaridina* |
 
 ### Expert-level (well-supported but not quantitatively precise)
 | Parameter | Value | Unit | Notes |
 |-----------|-------|------|-------|
 | `high_temp_repro_penalty_start_c` | 28.0 | °C | Widely cited hobbyist + Tropea 2015 |
+| `high_temp_repro_shoulder` | 1.0 | fraction | Most females with eggs at 28 °C, Tropea 2015; in the wild fewer above 25 °C, Prati 2024. Only *Neocaridina*, others have a half |
 | `ca_min_mg_per_l` | 20.0 | mg/L | Crustacean mineralization literature |
 | `mg_min_mg_per_l` | 5.0 | mg/L | Less studied than Ca for dwarf shrimp |
 | `tan_repro_threshold_mg_n_per_l` | 1.0 | mg N/L | EPA criteria + invertebrate sensitivity |

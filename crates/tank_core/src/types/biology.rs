@@ -12,9 +12,13 @@ use crate::types::substrate::SubstrateLayerState;
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct EggCohort {
     pub count: u32,
+    /// Days of development, of which `egg_duration_days` make a hatchling.
     pub progress_days: f64,
     /// Eggs that each of them laid. They stay as many until they hatch, however the adults grow or change.
     pub eggs: u32,
+    /// Water temperature on the night of laying, for a species whose eggs heat spoils before they are laid.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ripened_c: Option<f64>,
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
@@ -263,12 +267,21 @@ pub struct ShrimpRuntimeParams {
     pub saltwater_development: bool,
     pub base_mortality_factor: f64,
     pub base_spawn_rate: f64,
+    /// Days from laying to hatching, at the first temperature of `egg_days_at_c` if there is one.
     pub egg_duration_days: u32,
+    /// Three temperatures, the coldest first, and the days that eggs took to hatch there. Omitted, they take as long
+    /// in any water.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub egg_days_at_c: Option<[[f64; 2]; 3]>,
     pub hatch_success_base: f64,
     pub juvenile_sensitivity: f64,
     pub high_temp_repro_penalty_start_c: f64,
     /// Where hardly any breeding is left, and the last temperature at which warmth holds no molt back.
     pub high_temp_repro_penalty_full_c: f64,
+    /// Share of laying and hatching that is left at `high_temp_repro_penalty_start_c`. With it heat spoils eggs by the
+    /// water in which they were laid. Omitted, it is a half, and the water in which they hatch counts.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub high_temp_repro_shoulder: Option<f64>,
     /// Temperature from which no egg hatches, for a species of which a source tells it. No eggs are laid then from
     /// `high_temp_repro_penalty_full_c` on. Omitted, a twentieth of both is left in any warmth.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -956,10 +969,12 @@ impl Default for ShrimpRuntimeParams {
             base_mortality_factor: 1.0,
             base_spawn_rate: 0.15,
             egg_duration_days: 21,
+            egg_days_at_c: Some([[24.0, 20.84], [28.0, 14.62], [32.0, 12.4]]),
             hatch_success_base: 0.7,
             juvenile_sensitivity: 1.5,
             high_temp_repro_penalty_start_c: 28.0,
             high_temp_repro_penalty_full_c: 33.0,
+            high_temp_repro_shoulder: Some(1.0),
             no_hatch_from_c: Some(32.0),
             low_temp_repro_ramp_width_c: default_low_temp_repro_ramp_width_c(),
             body_nitrogen_mg_per_g_wet_mass: default_shrimp_body_nitrogen_mg_per_g_wet_mass(),

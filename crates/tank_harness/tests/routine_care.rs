@@ -130,23 +130,26 @@ fn routine_care_cycles_and_supports_recruitment() -> Result<(), Box<dyn std::err
                 cool.max_daily_swing,
                 cool.ceiling_hours
             );
-            if scenario == "warm_room" {
-                let warm = routine(seed, scenario, 29.0, None, 180, false)?;
+            // Shrimp breed at 29 °C about as well as at 24 °C, and at 31 °C clearly worse.
+            let rooms: &[f64] = if scenario == "warm_room" {
+                &[29.0, 31.0]
+            } else {
+                &[]
+            };
+            for &room_c in rooms {
+                let warm = routine(seed, scenario, room_c, None, 180, false)?;
                 assert!(
-                    warm.adults_at_six_weeks > 0 && warm.final_count > 0,
-                    "warm room must retain adults through six weeks and a colony through day 180, seed {seed}"
+                    warm.adults_at_six_weeks > 0 && warm.final_count > 0 && warm.hatch_days > 0,
+                    "{room_c} °C must keep adults for six weeks and a colony for 180 days, seed {seed}"
                 );
                 assert!(
-                    warm.hatch_days > 0 && warm.hatch_days < cool.hatch_days,
-                    "warm room must have fewer hatch days than the paired cool arm, seed {seed}"
-                );
-                assert_eq!(
-                    warm.ceiling_hours, 0,
-                    "warm room must avoid the pH ceiling, seed {seed}"
+                    warm.ceiling_hours == 0 && warm.peak_count < 600,
+                    "{room_c} °C must avoid the pH ceiling and a crowd, seed {seed}"
                 );
                 assert!(
-                    warm.final_count < cool.final_count && warm.peak_count < 600,
-                    "seed {seed}"
+                    room_c < 31.0
+                        || warm.hatch_days < cool.hatch_days && warm.final_count < cool.final_count,
+                    "31 °C must have fewer hatch days and shrimp than 24 °C, seed {seed}"
                 );
             }
         }

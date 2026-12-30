@@ -417,6 +417,10 @@ macro_rules! shrimp_preset {
             pub saltwater_development: bool,
             #[serde(default, skip_serializing_if = "Option::is_none")]
             pub no_hatch_from_c: Option<f64>,
+            #[serde(default, skip_serializing_if = "Option::is_none")]
+            pub high_temp_repro_shoulder: Option<f64>,
+            #[serde(default, skip_serializing_if = "Option::is_none")]
+            pub egg_days_at_c: Option<[[f64; 2]; 3]>,
             $( $(#[$required_attr])* pub $required: $required_type, )*
             $( #[serde(default)] pub $optional: Option<$optional_type>, )*
             pub provenance: Option<Provenance>,
@@ -435,6 +439,8 @@ macro_rules! shrimp_preset {
                     species_name: self.name.clone(),
                     saltwater_development: self.saltwater_development,
                     no_hatch_from_c: self.no_hatch_from_c,
+                    high_temp_repro_shoulder: self.high_temp_repro_shoulder,
+                    egg_days_at_c: self.egg_days_at_c,
                     $( $required: self.$required, )*
                     ..ShrimpRuntimeParams::default()
                 };
@@ -458,6 +464,8 @@ macro_rules! shrimp_preset {
             fn lookup_param_value(&self, name: &str) -> Option<f64> {
                 match name {
                     "no_hatch_from_c" => self.no_hatch_from_c,
+                    "high_temp_repro_shoulder" => self.high_temp_repro_shoulder,
+                    "egg_days_at_c" => self.egg_days_at_c.map(|[[_, days], ..]| days),
                     $( stringify!($required) => Some(f64::from(self.$required)), )*
                     $( stringify!($optional) => Some(f64::from(self.$optional
                         .unwrap_or_else(|| ShrimpRuntimeParams::default().$optional))), )*

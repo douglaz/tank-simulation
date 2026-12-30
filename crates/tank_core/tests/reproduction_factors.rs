@@ -548,6 +548,7 @@ fn test_egg_dropping_from_sudden_change() -> Result<(), SimError> {
         count: 10,
         progress_days: 10.0,
         eggs: 25,
+        ripened_c: None,
     }];
     state.water.temperature_c = 28.0;
     state.environment.ambient_temp_c = 28.0;
@@ -614,6 +615,7 @@ fn test_egg_dropping_from_sudden_change() -> Result<(), SimError> {
         count: 10,
         progress_days: 10.0,
         eggs: 25,
+        ripened_c: None,
     }];
     stable_state.stability_tracker.instability_index = 0.0;
 
@@ -1030,6 +1032,7 @@ fn test_all_reproduction_factors_are_named_parameters() -> Result<(), SimError> 
         count: 40,
         progress_days: 10.0,
         eggs: 25,
+        ripened_c: None,
     }];
     swing_sensitive.shrimp_params.instability_temp_swing_c = 2.0;
     swing_sensitive.shrimp_params.egg_drop_temp_swing_c = 2.0;
@@ -1285,6 +1288,7 @@ fn test_extracted_reproduction_tuning_parameters_change_behavior() {
         count: 60,
         progress_days: 5.0,
         eggs: 25,
+        ripened_c: None,
     }];
     low_cap.shrimp_params.base_spawn_rate = 0.0;
     low_cap.shrimp_params.egg_duration_days = 30;
@@ -1314,6 +1318,7 @@ fn test_extracted_reproduction_tuning_parameters_change_behavior() {
         count: 10,
         progress_days: f64::from(oxygen_easy.shrimp_params.egg_duration_days) - 1.0,
         eggs: 4,
+        ripened_c: None,
     }];
     oxygen_easy.shrimp_params.base_spawn_rate = 0.0;
     oxygen_easy.shrimp_params.hatch_success_base = 1.0;
@@ -1351,6 +1356,7 @@ fn test_extracted_reproduction_tuning_parameters_change_behavior() {
         count: 6,
         progress_days: f64::from(relaxed_clutch.shrimp_params.egg_duration_days) - 1.0,
         eggs: 10,
+        ripened_c: None,
     }];
     relaxed_clutch.shrimp_params.base_spawn_rate = 0.0;
     relaxed_clutch.shrimp_params.hatch_success_base = 1.0;

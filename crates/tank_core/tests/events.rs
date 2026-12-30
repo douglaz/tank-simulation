@@ -275,13 +275,17 @@ fn shrimp_hatched_event_has_cause_codes() -> Result<(), tank_core::SimError> {
     state.animal.adult.condition_index = 0.95;
     state.animal.adult.reserve = tank_core::OrganicMass::from_grams(1.0, 0.16)
         .with_shrimp_reserve_phosphorus(&state.shrimp_params);
-    state.animal.berried_females_count = 2;
+    state.animal.berried_females_count = 3;
     state.animal.egg_progress_days = 20.0;
-    state.animal.egg_cohorts = vec![EggCohort {
-        count: 2,
-        progress_days: 20.0,
-        eggs: 25,
-    }];
+    // Two were laid in good water, and one of the same night in water too warm.
+    state.animal.egg_cohorts = [(2, 27.0), (1, 32.0)]
+        .map(|(count, ripened_c)| EggCohort {
+            count,
+            progress_days: 20.0,
+            eggs: 25,
+            ripened_c: Some(ripened_c),
+        })
+        .into();
     state.animal.molt_stress_index = 0.0;
     state.animal.reproductive_readiness_index = 1.0;
     state.stability_tracker.instability_index = 0.0;
@@ -304,10 +308,19 @@ fn shrimp_hatched_event_has_cause_codes() -> Result<(), tank_core::SimError> {
     );
     for event in &hatch_events {
         assert!(
-            !event.cause_codes.is_empty(),
-            "ShrimpHatched events must have non-empty cause_codes"
+            !event.cause_codes.is_empty()
+                && !event.cause_codes.contains(&EventCause::HighTemperature),
+            "{event:?}"
         );
     }
+    let lost = engine.full_state().event_log.iter();
+    let lost = lost.rev().find(|event| event.kind == EventKind::EggFailure);
+    let lost = lost.unwrap();
+    assert!(
+        lost.cause_codes.contains(&EventCause::HighTemperature)
+            && lost.summary.contains("1 laid in water too warm"),
+        "{lost:?}"
+    );
 
     Ok(())
 }
@@ -344,6 +357,7 @@ fn shrimp_hatched_event_reports_limiting_causes_when_suppressed() -> Result<(), 
         count: 6,
         progress_days: 20.0,
         eggs: 25,
+        ripened_c: None,
     }];
     state.animal.molt_stress_index = 0.0;
     state.animal.reproductive_readiness_index = 1.0;
@@ -401,6 +415,7 @@ fn egg_failure_event_has_cause_codes() -> Result<(), tank_core::SimError> {
         count: 3,
         progress_days: 20.0,
         eggs: 25,
+        ripened_c: None,
     }];
     state.animal.adult.condition_index = 0.3;
     state.hardware.aeration.enabled = false;

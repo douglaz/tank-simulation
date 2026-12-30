@@ -32,9 +32,27 @@ fn tank(species: &str) -> TankState {
     state
 }
 
+/// Water that has been at `temp_c` for long.
+fn hold_at(state: &mut TankState, temp_c: f64) {
+    state.water.temperature_c = temp_c;
+    state.environment.ambient_temp_c = temp_c;
+    state.hardware.heater.setpoint_c = temp_c;
+    state.stability_tracker.prev_temp_c = temp_c;
+}
+
 /// Let `animal` live a day in the tank on `share` of its appetite and nothing else. Some of it dissolves before
 /// they eat it.
 fn a_day(state: &TankState, animal: AnimalState, share: f64, day: u32) -> AnimalState {
+    a_night(state, animal, share, day).0
+}
+
+/// The same, with what happened.
+fn a_night(
+    state: &TankState,
+    animal: AnimalState,
+    share: f64,
+    day: u32,
+) -> (AnimalState, Vec<EventKind>) {
     let mut state = state.clone();
     state.animal = animal;
     state.environment.day = day;
@@ -45,7 +63,9 @@ fn a_day(state: &TankState, animal: AnimalState, share: f64, day: u32) -> Animal
     state.detritus.particulate_organics = OrganicMass::algae(share * appetite_g);
     let mut engine = Engine::from_parts(state, vec![]);
     engine.step_hours(24).unwrap();
-    engine.full_state().animal.clone()
+    let state = engine.full_state();
+    let events = state.event_log.iter().map(|event| event.kind.clone());
+    (state.animal.clone(), events.collect())
 }
 
 /// Offer twelve hatchlings `share` of their appetite each day. Return the days on which
@@ -107,10 +127,7 @@ fn warm_water_makes_no_fed_shrimp_adult_later() {
     ] {
         let adult = |temp_c| {
             let mut state = tank(species);
-            state.water.temperature_c = temp_c;
-            state.environment.ambient_temp_c = temp_c;
-            state.hardware.heater.setpoint_c = temp_c;
-            state.stability_tracker.prev_temp_c = temp_c;
+            hold_at(&mut state, temp_c);
             raise(&state, 2.0, 1)[1].unwrap()
         };
         let [best, warm] = [best_c, warm_c].map(adult);
@@ -131,19 +148,13 @@ fn cherry_shrimp_live_in_the_heat_and_raise_no_young() {
         let mut animal = AnimalState::default();
         animal.juvenile.count = 60;
         let mut live = |animal: &mut AnimalState, temp_c: f64, nights: std::ops::Range<u32>| {
-            state.water.temperature_c = temp_c;
-            state.environment.ambient_temp_c = temp_c;
-            state.hardware.heater.setpoint_c = temp_c;
-            state.stability_tracker.prev_temp_c = temp_c;
+            hold_at(&mut state, temp_c);
             let (mut laid, mut hatched) = (false, false);
             for day in nights {
-                let young = animal.juvenile.count;
-                *animal = a_day(&state, animal.clone(), 2.0, day);
-                laid |= animal
-                    .egg_cohorts
-                    .iter()
-                    .any(|eggs| eggs.progress_days < 1.5);
-                hatched |= animal.juvenile.count > young;
+                let events;
+                (*animal, events) = a_night(&state, animal.clone(), 2.0, day);
+                laid |= events.contains(&EventKind::ShrimpBerried);
+                hatched |= events.contains(&EventKind::ShrimpHatched);
             }
             (laid, hatched)
         };
@@ -155,13 +166,71 @@ fn cherry_shrimp_live_in_the_heat_and_raise_no_young() {
             animal.adult.count
         );
         assert!(live(&mut animal, 28.0, 100..142).0, "from {temp_c} °C");
-        // Females that were ready before the heat came lay no more in it than others.
-        assert_eq!(
-            live(&mut animal, temp_c, 142..172),
-            expected,
-            "back to {temp_c} °C"
-        );
+        // Females that were ready before the heat came lay no more in it than others. What was laid before hatches in it.
+        let back = live(&mut animal, temp_c, 142..157);
+        assert_eq!(back, (lays, true), "back to {temp_c} °C");
+        let later = live(&mut animal, temp_c, 157..172);
+        assert_eq!(later, expected, "back at {temp_c} °C");
     }
+}
+
+/// Clutches of ten times five females in 150 nights. The eggs never hatch, so that the ten shrimp stay alone, and are
+/// carried as long in both waters, for eggs that are gone sooner would hide that fewer are laid. Shrimp are in slightly
+/// worse condition at 28 °C, which may cost a twentieth.
+#[test]
+fn cherry_shrimp_lay_as_often_at_28_c_as_at_24_c() {
+    let clutches = [24.0, 28.0].map(|temp_c| {
+        let mut state = tank("neocaridina_davidi");
+        state.shrimp_params.hatch_success_base = 0.0;
+        state.shrimp_params.egg_days_at_c = None;
+        hold_at(&mut state, temp_c);
+        let mut laid = 0;
+        for seed in 0..10 {
+            let mut animal = AnimalState::with_adults(10, &state.shrimp_params);
+            for day in 0..150 {
+                state.rng = SimRng::new(SimSeed(seed * 1000 + u64::from(day)));
+                let events;
+                (animal, events) = a_night(&state, animal, 2.0, day);
+                if events.contains(&EventKind::ShrimpBerried) {
+                    laid += animal.egg_cohorts.last().unwrap().count;
+                }
+            }
+        }
+        laid
+    });
+    assert!(clutches[1] * 20 >= clutches[0] * 19, "{clutches:?}");
+}
+
+/// Tropea and others 2015: eggs laid at 27 °C took 20.84, 14.62 and 12.4 days at 24, 28 and 32 °C, and as many hatched.
+#[test]
+fn heat_hurries_eggs_that_were_laid_before_it_and_spoils_none() {
+    let mut state = tank("neocaridina_davidi");
+    let mut hatched = vec![];
+    for (temp_c, days) in [(24.0, 20.84), (28.0, 14.62), (32.0, 12.4)] {
+        let (mut animal, mut laid) = (AnimalState::default(), None);
+        animal.adult.count = 200;
+        for day in 0..60 {
+            let temp_c = if laid.is_some() { temp_c } else { 27.0 };
+            hold_at(&mut state, temp_c);
+            let events;
+            (animal, events) = a_night(&state, animal, 2.0, day);
+            if laid.is_none() && events.contains(&EventKind::ShrimpBerried) {
+                laid = Some(day);
+                state.shrimp_params.base_spawn_rate = 0.0;
+            }
+            if events.contains(&EventKind::ShrimpHatched) {
+                let took = f64::from(day - laid.unwrap());
+                assert!((took - days).abs() < 1.0, "{temp_c} °C: {took} days");
+                break;
+            }
+        }
+        state.shrimp_params.base_spawn_rate = 0.15;
+        hatched.push(animal.juvenile.count);
+    }
+    assert!(
+        hatched[0] > 0 && hatched.iter().all(|&young| young == hatched[0]),
+        "{hatched:?}"
+    );
 }
 
 /// Shrimp of a species mature long before they are full grown, and then stop. What the full keep is for their eggs.
@@ -329,19 +398,21 @@ fn sizes(state: &TankState) -> [f64; 3] {
 /// One keeper's estimate for a mature tank is that of ten shrimp in sight two or three are young of less than a
 /// centimetre, four or five are medium, and two or three are large and old. The bands leave room for another tank and
 /// for one estimate by eye. Those below 5 mm are not counted, for hardly anybody sees them. The young come in waves, so
-/// three or four of eight groups of 16 seeds miss a band. 64 show the mean.
+/// groups of 64 seeds have from 34 to 44% of them. The mean of 384 has a standard error of 1.3 points.
 #[test]
 fn a_mature_colony_is_seen_in_all_sizes() {
     let mut seen = [0.0; 3];
-    std::thread::scope(|scope| {
-        let years: Vec<_> = (1..=64)
-            .map(|seed| scope.spawn(move || a_year("medium_planted", seed).0))
-            .collect();
-        for year in years {
-            let now = sizes(year.join().unwrap().engine().full_state());
-            seen = std::array::from_fn(|size| seen[size] + now[size]);
-        }
-    });
+    for group in 0..6 {
+        std::thread::scope(|scope| {
+            let years: Vec<_> = (group * 64 + 1..=group * 64 + 64)
+                .map(|seed| scope.spawn(move || a_year("medium_planted", seed).0))
+                .collect();
+            for year in years {
+                let now = sizes(year.join().unwrap().engine().full_state());
+                seen = std::array::from_fn(|size| seen[size] + now[size]);
+            }
+        });
+    }
     let all: f64 = seen.iter().sum();
     let [young, medium, large] = seen.map(|seen| seen / all);
     assert!(
