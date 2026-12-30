@@ -4,9 +4,24 @@
 use std::collections::BTreeMap;
 
 use tank_core::{
-    live_biomass_carbon_mg, live_biomass_nitrogen_mg, Engine, HabitatKind, PlayerAction, SaveFile,
-    SimSeed, SimulationEngine, SubstrateKind, SubstrateLayerState, TankState,
+    live_biomass_carbon_mg, live_biomass_nitrogen_mg, Engine, HabitatKind, HabitatMap,
+    PlayerAction, SaveFile, SimSeed, SimulationEngine, SubstrateKind, SubstrateLayerState,
+    TankState,
 };
+
+#[test]
+fn a_file_has_the_pools_as_the_map_that_they_are() {
+    for absent in HabitatKind::ALL {
+        let grams = [0.1, -0.0, 2e-320, 0.0, 1.0 / 3.0, 7.0, 1e6, 3.0, 4.0];
+        let kinds = HabitatKind::ALL.into_iter().rev().zip(grams);
+        let map: BTreeMap<_, _> = kinds.filter(|(kind, _)| *kind != absent).collect();
+        let pools: HabitatMap = map.clone().into_iter().collect();
+        assert!(pools.iter().eq(&map));
+        let text = serde_json::to_string(&pools).unwrap();
+        assert_eq!(text, serde_json::to_string(&map).unwrap());
+        assert_eq!(serde_json::from_str::<HabitatMap>(&text).unwrap(), pools);
+    }
+}
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -236,7 +251,7 @@ fn test_grazing_targets_habitat_periphyton() -> Result<(), tank_core::SimError> 
 
     // Start exposed and protected habitats at equal biomass so accessibility,
     // not starting abundance, determines which habitats lose more.
-    state.algae.periphyton_by_habitat = BTreeMap::from([
+    state.algae.periphyton_by_habitat = HabitatMap::from([
         (HabitatKind::BackGlass, 1.0),
         (HabitatKind::SubstrateSurface, 1.0),
         (HabitatKind::PlantSurfaces, 1.0),
@@ -313,7 +328,7 @@ fn test_grazing_targets_habitat_periphyton() -> Result<(), tank_core::SimError> 
 #[test]
 fn test_microfauna_grazing_prefers_accessible_habitats() -> Result<(), tank_core::SimError> {
     let mut state = growth_state(SimSeed(5011));
-    state.algae.periphyton_by_habitat = BTreeMap::from([
+    state.algae.periphyton_by_habitat = HabitatMap::from([
         (HabitatKind::BackGlass, 1.0),
         (HabitatKind::SubstrateSurface, 1.0),
         (HabitatKind::PlantSurfaces, 1.0),
@@ -375,7 +390,7 @@ fn test_save_load_habitat_pools() -> Result<(), tank_core::SimError> {
     let mut state = growth_state(SimSeed(5006));
 
     // Set specific per-habitat values.
-    state.algae.periphyton_by_habitat = BTreeMap::from([
+    state.algae.periphyton_by_habitat = HabitatMap::from([
         (HabitatKind::BackGlass, 0.5),
         (HabitatKind::SubstrateSurface, 0.3),
         (HabitatKind::PlantSurfaces, 0.15),
@@ -383,7 +398,7 @@ fn test_save_load_habitat_pools() -> Result<(), tank_core::SimError> {
         (HabitatKind::SubstrateDeep, 0.0),
     ]);
     state.algae.sync_periphyton_total();
-    state.microbe.decomposer_by_habitat = BTreeMap::from([
+    state.microbe.decomposer_by_habitat = HabitatMap::from([
         (HabitatKind::FilterMedia, 0.04),
         (HabitatKind::SubstrateSurface, 0.03),
         (HabitatKind::SubstrateDeep, 0.02),
@@ -577,14 +592,14 @@ fn test_200hr_lit_surface_periphyton_preference() -> Result<(), tank_core::SimEr
 fn test_refresh_habitat_registry_redistributes_removed_habitats() -> Result<(), tank_core::SimError>
 {
     let mut state = growth_state(SimSeed(5012));
-    state.algae.periphyton_by_habitat = BTreeMap::from([
+    state.algae.periphyton_by_habitat = HabitatMap::from([
         (HabitatKind::BackGlass, 0.4),
         (HabitatKind::SubstrateSurface, 0.3),
         (HabitatKind::PlantSurfaces, 0.2),
         (HabitatKind::FilterMedia, 0.1),
     ]);
     state.algae.sync_periphyton_total();
-    state.microbe.decomposer_by_habitat = BTreeMap::from([
+    state.microbe.decomposer_by_habitat = HabitatMap::from([
         (HabitatKind::FilterMedia, 0.05),
         (HabitatKind::SubstrateSurface, 0.03),
         (HabitatKind::SubstrateDeep, 0.02),
@@ -626,7 +641,7 @@ fn test_habitat_split_conservation() -> Result<(), tank_core::SimError> {
     let mut state = growth_state(SimSeed(5009));
 
     // Set known totals.
-    state.algae.periphyton_by_habitat = BTreeMap::from([
+    state.algae.periphyton_by_habitat = HabitatMap::from([
         (HabitatKind::BackGlass, 0.4),
         (HabitatKind::SubstrateSurface, 0.3),
         (HabitatKind::PlantSurfaces, 0.2),
@@ -636,7 +651,7 @@ fn test_habitat_split_conservation() -> Result<(), tank_core::SimError> {
     state.algae.sync_periphyton_total();
     let periphyton_total = state.algae.periphyton_biomass_g;
 
-    state.microbe.decomposer_by_habitat = BTreeMap::from([
+    state.microbe.decomposer_by_habitat = HabitatMap::from([
         (HabitatKind::FilterMedia, 0.05),
         (HabitatKind::SubstrateSurface, 0.03),
         (HabitatKind::SubstrateDeep, 0.01),
@@ -681,7 +696,7 @@ fn test_decomposer_decay_conserved_when_do_zero_and_habitats_uneven(
     state.microbe.ammonia_oxidizer_biomass_g = 0.0;
     state.microbe.nitrite_oxidizer_biomass_g = 0.0;
     state.microbe.comammox_biomass_g = 0.0;
-    state.microbe.decomposer_by_habitat = BTreeMap::from([
+    state.microbe.decomposer_by_habitat = HabitatMap::from([
         (HabitatKind::FilterMedia, 0.19),
         (HabitatKind::BackGlass, 0.01),
     ]);
@@ -768,7 +783,7 @@ fn test_filter_cleaning_focuses_decomposer_setback_on_filter_media(
     state.microbe.ammonia_oxidizer_biomass_g = 0.0;
     state.microbe.nitrite_oxidizer_biomass_g = 0.0;
     state.microbe.comammox_biomass_g = 0.0;
-    state.microbe.decomposer_by_habitat = BTreeMap::from([
+    state.microbe.decomposer_by_habitat = HabitatMap::from([
         (HabitatKind::FilterMedia, 0.30),
         (HabitatKind::SubstrateSurface, 0.20),
         (HabitatKind::BackGlass, 0.10),

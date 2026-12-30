@@ -88,7 +88,7 @@ may have.
 | `animal.*.shells` | 32 | 32 |
 | `glass_patches` | 6 for a pane | 6 |
 | `event_log` | 1,000, summaries of 1,000 bytes, 32 causes | 200, some 210 bytes, 5 causes |
-| `last_event_day` | 128, names of 100 bytes | 23, 32 bytes |
+| `last_event_day` | 128, names of 100 bytes; a save may only hold names of events | 23, 32 bytes |
 | `shrimp_params.species_name` | 100 bytes | 18 bytes |
 
 `app_version`, `meta.scenario_id` and `meta.notes` may be as long as the body of a request.

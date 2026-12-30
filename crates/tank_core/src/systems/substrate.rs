@@ -742,11 +742,9 @@ fn substrate_root_activity_factor(
 
 #[cfg(test)]
 mod tests {
-    use std::collections::BTreeMap;
-
     use crate::{
-        compute_habitat_registry, find_habitat, rng::SimSeed, HabitatKind, SubstrateKind,
-        SubstrateLayerState, TankState,
+        compute_habitat_registry, find_habitat, rng::SimSeed, HabitatKind, HabitatMap,
+        SubstrateKind, SubstrateLayerState, TankState,
     };
 
     use super::*;
@@ -1071,7 +1069,7 @@ mod tests {
         without_microfauna.microbe.decomposer_biomass_g = 0.0;
         without_microfauna.plant_guilds.clear();
         without_microfauna.detritus.fine_detritus = crate::OrganicMass::from_grams(3.0, 0.16);
-        without_microfauna.algae.periphyton_by_habitat = BTreeMap::from([
+        without_microfauna.algae.periphyton_by_habitat = HabitatMap::from([
             (HabitatKind::SubstrateSurface, 10.0),
             (HabitatKind::PlantSurfaces, 0.0),
             (HabitatKind::FilterMedia, 0.0),

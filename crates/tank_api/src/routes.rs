@@ -169,15 +169,18 @@ mod tests {
         let app = AppState::new(Engine::new(SimSeed(717))).unwrap();
         let router = build_router(app.clone());
         let before = request(&router, "/snapshot", None, StatusCode::OK).await;
+        let (run, runs) = tokio::sync::oneshot::channel();
         let (end, ends) = std::sync::mpsc::channel();
         let steps = app.change(move |tank| {
             tank.step_hours(2)?;
+            run.send(()).unwrap();
             ends.recv().unwrap();
             Ok(())
         });
         let feed = Some(json!({"Feed": {"grams": 0.1}}));
         let feeds = request(&router, "/actions", feed, StatusCode::OK);
         let reads = async {
+            runs.await.unwrap();
             // Whoever reads gets the tank from before, at once. The feed waits for the step.
             let read = request(&router, "/snapshot", None, StatusCode::OK).await;
             assert_eq!((read, app.lock().engine().queued_len()), (before, 0));

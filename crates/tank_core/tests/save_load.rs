@@ -1,9 +1,8 @@
-use std::collections::BTreeMap;
 use tank_core::systems::chemistry::solve_carbonate_equilibrium;
 use tank_core::{
-    compute_habitat_registry, AgeGroup, Engine, HabitatKind, MicrobeState, OrganicMass, PlantGuild,
-    PlayerAction, ProcessParams, SaveFile, SimError, SimSeed, SimulationEngine, SourceWaterProfile,
-    TankState, APP_VERSION, SCHEMA_VERSION,
+    compute_habitat_registry, AgeGroup, Engine, HabitatKind, HabitatMap, MicrobeState, OrganicMass,
+    PlantGuild, PlayerAction, ProcessParams, SaveFile, SimError, SimSeed, SimulationEngine,
+    SourceWaterProfile, TankState, APP_VERSION, SCHEMA_VERSION,
 };
 
 // Loader fixtures can contain data the public exporter refuses to write.
@@ -295,7 +294,7 @@ fn save_load_with_active_cycle_state() -> Result<(), tank_core::SimError> {
         maturity_index: 0.5,
         // Empty map: ensure_habitat_pools() will distribute using registry
         // weights on engine creation, keeping scalar and map in sync.
-        decomposer_by_habitat: BTreeMap::new(),
+        decomposer_by_habitat: HabitatMap::default(),
         denitrifier_activity_index: 0.0,
         surface_film_biomass_g: 0.03,
     };
@@ -1133,7 +1132,7 @@ fn lists_and_names_of_a_save_have_bounds() {
     let name = |item: &Value, n| json!({ "x".repeat(n): item });
     let text = |_: &Value, n| json!("x".repeat(n));
     type Long = fn(&Value, usize) -> Value;
-    let bounds: [(&str, usize, Long, Value); 13] = [
+    let bounds: [(&str, usize, Long, Value); 11] = [
         ("/queued_actions", 1000, list, json!(feed)),
         ("/state/plant_guilds", 1, list, first("plant_guilds")),
         ("/state/substrate_layers", 16, list, layer),
@@ -1146,8 +1145,6 @@ fn lists_and_names_of_a_save_have_bounds() {
         ("/state/source_water_catalog", 64, map, water.clone()),
         ("/state/source_water_catalog", 64, name, water),
         ("/state/animal/egg_cohorts", 4000, list, cohort),
-        ("/state/last_event_day", 128, map, json!(0)),
-        ("/state/last_event_day", 100, name, json!(0)),
         ("/state/event_log", 1000, list, event.clone()),
         ("/state/event_log/0/summary", 1000, text, json!(0)),
         (
@@ -1174,6 +1171,21 @@ fn lists_and_names_of_a_save_have_bounds() {
             error.contains(name) && error.contains(&format!("at most {most}")),
             "{field}: {error}"
         );
+    }
+}
+
+#[test]
+fn a_save_names_only_events_that_there_are() {
+    let mut state = TankState::seeded_example(SimSeed(1));
+    state.last_event_day.insert("Feeding".into(), 0);
+    let cause = "MoltFailure LowMinerals";
+    state.last_event_day.insert(cause.into(), 0);
+    let mut save = serde_json::to_value(SaveFile::new(state, vec![])).unwrap();
+    SaveFile::from_value(save.clone()).unwrap();
+    for name in ["Feeding LowMinerals", "MoltFailure Fed", "Fed"] {
+        save["state"]["last_event_day"] = serde_json::json!({ name: 0 });
+        let error = SaveFile::from_value(save.clone()).unwrap_err().to_string();
+        assert!(error.contains(name), "{error}");
     }
 }
 
@@ -1729,7 +1741,7 @@ fn rejects_corrupt_pools_before_rebuilding_derived_state() {
 fn loaders_reject_oversized_habitat_biomass_before_reconstruction() -> Result<(), SimError> {
     let mut state = TankState::new(SimSeed(42));
     state.microbe.decomposer_biomass_g = 0.1;
-    state.microbe.decomposer_by_habitat = BTreeMap::from([(HabitatKind::BackGlass, 2e6)]);
+    state.microbe.decomposer_by_habitat = HabitatMap::from([(HabitatKind::BackGlass, 2e6)]);
     state.algae.periphyton_biomass_g = 0.1;
     let mut save = SaveFile::new(state, vec![]);
     for field in [
@@ -1749,10 +1761,11 @@ fn loaders_reject_oversized_habitat_biomass_before_reconstruction() -> Result<()
             SaveFile::new(resized, vec![]).to_json().unwrap_err(),
             expected
         );
-        save.state.microbe.decomposer_by_habitat = BTreeMap::from([(HabitatKind::BackGlass, 0.05)]);
-        save.state.algae.periphyton_by_habitat = BTreeMap::from([(HabitatKind::BackGlass, 2e6)]);
+        save.state.microbe.decomposer_by_habitat =
+            HabitatMap::from([(HabitatKind::BackGlass, 0.05)]);
+        save.state.algae.periphyton_by_habitat = HabitatMap::from([(HabitatKind::BackGlass, 2e6)]);
     }
-    save.state.algae.periphyton_by_habitat = BTreeMap::from([(HabitatKind::BackGlass, 0.2)]);
+    save.state.algae.periphyton_by_habitat = HabitatMap::from([(HabitatKind::BackGlass, 0.2)]);
     for loaded in [
         SaveFile::load_engine_json(&save.to_json()?)?,
         save.into_engine()?,
@@ -1864,7 +1877,7 @@ fn save_load_keeps_exact_subnormal_decomposer_totals() -> Result<(), SimError> {
         let mut state = TankState::seeded_example(SimSeed(42));
         state.hardware.filter.enabled = false;
         state.microbe.decomposer_biomass_g = total;
-        state.microbe.decomposer_by_habitat = BTreeMap::from([
+        state.microbe.decomposer_by_habitat = HabitatMap::from([
             (HabitatKind::BackGlass, f64::from_bits(pools[0])),
             (HabitatKind::PlantSurfaces, f64::from_bits(pools[1])),
             (HabitatKind::FilterMedia, f64::from_bits(pools[2])),
@@ -1896,7 +1909,7 @@ fn save_load_keeps_decomposers_when_all_habitat_weights_are_tiny() -> Result<(),
     state.hardware.filter.enabled = false;
     state.hardware.aeration.enabled = false;
     state.microbe.decomposer_biomass_g = 0.1;
-    state.microbe.decomposer_by_habitat = BTreeMap::from([(HabitatKind::BackGlass, 0.1)]);
+    state.microbe.decomposer_by_habitat = HabitatMap::from([(HabitatKind::BackGlass, 0.1)]);
 
     let save = SaveFile::new(state, vec![]);
     let loaded = SaveFile::load_engine_json(&save.to_json()?)?;
@@ -1904,7 +1917,7 @@ fn save_load_keeps_decomposers_when_all_habitat_weights_are_tiny() -> Result<(),
     assert_eq!(microbe.decomposer_biomass_g, 0.1);
     assert_eq!(
         microbe.decomposer_by_habitat,
-        BTreeMap::from([(HabitatKind::BackGlass, 0.1)])
+        HabitatMap::from([(HabitatKind::BackGlass, 0.1)])
     );
     Ok(())
 }

@@ -629,6 +629,8 @@ fn hours_that_are_refused_leave_a_full_log_as_it_was() -> Result<(), SimError> {
         let log = &ran.full_state().event_log;
         assert_eq!(log.len(), MAX_EVENT_LOG_ENTRIES);
         assert_ne!(log, &before.full_state().event_log);
+        let told = &ran.full_state().last_event_day;
+        assert_ne!(told, &before.full_state().last_event_day);
         Err::<(), _>(SimError::EmptyGlassPart)
     });
     assert_eq!(refused, Err(SimError::EmptyGlassPart));

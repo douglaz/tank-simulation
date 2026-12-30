@@ -9,7 +9,7 @@ experiment = []
 [dependencies]
 rand_core = "0.6"
 rand_chacha = "0.3"
-serde = { version = "1", features = ["derive"] }
+serde = { version = "1", features = ["derive", "rc"] }
 serde_path_to_error = "0.1"
 serde_json = { version = "1", features = ["float_roundtrip"] }
 thiserror = "1"

@@ -47,7 +47,9 @@ pub use events::{EventCause, EventKind, EventSeverity, SimEvent};
 pub use geometry::TankGeometry;
 pub use glass::{GlassCells, GlassPart, GlassPatch, GlassPatches, GLASS_COLUMNS, GLASS_ROWS};
 pub use growing::{AgeGroup, Diet, Fed, Shells};
-pub use habitat::{compute_habitat_registry, find_habitat, GlassPane, HabitatEntry, HabitatKind};
+pub use habitat::{
+    compute_habitat_registry, find_habitat, GlassPane, HabitatEntry, HabitatKind, HabitatMap,
+};
 pub use hardware::{
     AerationState, FilterHardware, FilterState, HardwareState, HeaterState, LightState,
 };
@@ -62,7 +64,7 @@ pub use provenance::{
 };
 pub use snapshot::{TankSnapshot, LEGACY_SNAPSHOT_CHEMISTRY_FIELD_ALIASES};
 pub use source_water::SourceWaterProfile;
-pub use state::{SimMeta, TankState};
+pub use state::{Shared, SimMeta, TankState};
 pub use substrate::{
     SoilAcidity, SubstrateKind, SubstrateLayerState, SubstrateZone, SubstrateZoneGeometry,
     SubstrateZoneNutrientAvailability,

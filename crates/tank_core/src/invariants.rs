@@ -463,7 +463,7 @@ fn validate_storage_ranges(state: &TankState) -> Result<(), SimError> {
 pub(crate) fn validate_configuration(state: &TankState) -> Result<(), SimError> {
     validate_process_params(&state.process_params)?;
     validate_shrimp_runtime_params(&state.shrimp_params)?;
-    for (id, profile) in &state.source_water_catalog {
+    for (id, profile) in state.source_water_catalog.iter() {
         profile.validate(id)?;
     }
     Ok(())

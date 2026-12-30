@@ -765,6 +765,42 @@ fn queued_trims_and_wipes_leave_room_for_their_crumbs() {
 }
 
 #[test]
+fn waiting_wipes_count_what_they_find() {
+    use tank_core::{GlassPane, GlassPart, HabitatKind, OrganicMass};
+    let wipe = |part| PlayerAction::CleanGlass {
+        pane: GlassPane::Back,
+        fraction: 1.0,
+        part,
+    };
+    let mut state = tank_core::TankState::seeded_example(SimSeed(15));
+    state.algae.set_periphyton_total(100_000.0);
+    let grown = state.algae.periphyton_by_habitat[&HabitatKind::BackGlass];
+    // Room for so many times what is on the pane.
+    let engine = |state: &tank_core::TankState, times: f64, waiting| {
+        let mut state = state.clone();
+        let room = OrganicMass::algae(grown * times).dry_mass_g();
+        state.detritus.fine_detritus = OrganicMass::from_nc(0.0, (1e6 - room) * 1e3);
+        Engine::from_parts(state, waiting)
+    };
+    // The second wipe of a pane finds nothing, and one of a part only what is there.
+    let whole = wipe(GlassPart::Whole);
+    engine(&state, 1.5, vec![whole.clone(); 2])
+        .step_hours(1)
+        .unwrap();
+    let part = GlassPart::NAMED[1];
+    engine(&state, 0.8, vec![wipe(part)]).step_hours(1).unwrap();
+    assert!(engine(&state, 0.8, vec![whole.clone()])
+        .step_hours(1)
+        .is_err());
+    // In another tank everything that grows on the back pane is spread over all of them first.
+    let pools = &mut state.algae.periphyton_by_habitat;
+    let hard = HabitatKind::HARD.map(|kind| std::mem::take(pools.get_mut(&kind).unwrap()));
+    pools.insert(HabitatKind::BackGlass, hard.iter().sum());
+    state.geometry.length_cm += 1.0;
+    engine(&state, 1.5, vec![whole]).step_hours(1).unwrap();
+}
+
+#[test]
 fn clock_limit_preserves_state_and_final_hour_reloads() {
     let mut state = tank_core::TankState::new(SimSeed(15));
     state.environment.day = tank_core::MAX_SIMULATION_DAY;

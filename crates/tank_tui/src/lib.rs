@@ -27,9 +27,14 @@ const HISTORY_CAPACITY: usize = 96;
 /// which take up to eight times that.
 const MAX_SAVE_BYTES: u64 = 16 * 1024 * 1024;
 
-/// Text of a file or a server. A control character would reach the terminal as a command.
+/// Text of a file or a server. A control character would reach the terminal as a command. It is spelled out, so that
+/// two names that differ only there still differ.
 fn printable(text: &str) -> String {
-    text.replace(char::is_control, "\u{fffd}")
+    let spell = |c: char| match c.is_control() {
+        true => c.escape_unicode().to_string(),
+        false => c.into(),
+    };
+    text.chars().map(spell).collect()
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -963,6 +968,7 @@ mod tests {
             let sent: String = cells.map(|cell| cell.symbol()).collect();
             assert!(!sent.contains(char::is_control), "{screen:?}: {sent:?}");
         }
+        assert_ne!(printable("red\u{1b}"), printable("red\u{7}"));
         Ok(())
     }
 

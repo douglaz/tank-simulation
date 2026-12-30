@@ -58,7 +58,7 @@ spawning readiness. Incubating clutches use a separate set of water and
 temperature factors. The Neocaridina profile uses a 21-day incubation duration
 and 25 juveniles per clutch of a full-grown female. A smaller one carries fewer, by her body. A clutch keeps the eggs that it was laid with. Females are half of the adults, and their half of the adult reserve must hold the body
 N/C/P of the eggs that they carry and of those that they lay; otherwise they wait. They lay [on the night of a molt](REALISM_M39.md): half of the adults that shed and lived are females, and
-of an odd one a coin decides. `spawn_progress_accum` counts those that are ready and wait for their molt, never more than carry nothing. Crowding slows how they become ready and caps how many stay so. They also lay only as far as [their food](REALISM_M29.md#eggs) reaches beyond what keeps their weight. The
+of an odd one a coin decides. `spawn_progress_accum` counts those that are ready and wait for their molt, never more than carry nothing. On a day when the colony eats nothing the count stays as it is, over that limit too, unless no female is free of eggs: then it is zero. Crowding slows how they become ready and caps how many stay so. They also lay only as far as [their food](REALISM_M29.md#eggs) reaches beyond what keeps their weight. The
 reserve pays when the eggs hatch, are dropped or fail. Lost eggs become fine detritus.
 
 Hourly pH and KH distance from the species band accumulates over the day.

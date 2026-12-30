@@ -122,9 +122,9 @@ where it was. A hidden tab stops time, with no catching
 up, and a frame that takes longer than a second counts as one second.
 
 Each frame starts simulated hours within a 5 ms slice. An hour runs to
-completion and can take longer: the slowest one measured in release WebAssembly
-over 360-day runs of all three tanks took 5.7 ms. At high speeds the clock waits
-for the engine. Time stops at the simulation's clock limit.
+completion: the slowest one measured in a year of each of five tanks took 0.16 ms
+on a laptop, and 0.21 ms before the browser had optimized the engine. At high
+speeds the clock waits for the engine. Time stops at the simulation's clock limit.
 
 ## Care
 
@@ -523,8 +523,9 @@ host.
   journey compares the links with the imports in the files.
 - The engine is the largest file and is asked for once the modules of the page
   are there. `build.sh` compiles it with the `web` profile of `Cargo.toml`, for
-  size. A year of a tank takes a third longer than with `release`, some 20 ms on a
-  desktop.
+  size. A year of a tank takes some 45% more instructions than with `release`, and
+  60% more before the browser has optimized the engine. Once it has, the
+  year takes some 0.1 s on a laptop at best. The download is 96 kB smaller with Brotli.
 - While the engine loads, `TankView.ahead` builds the world of the tank that
   setup opens with and draws it once, unseen, so that its shaders are ready. It
   works in pieces and leaves the page free in between. The first picture still

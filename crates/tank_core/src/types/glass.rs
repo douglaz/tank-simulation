@@ -8,7 +8,7 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
-use super::{find_habitat, HabitatEntry, HabitatKind, SimError};
+use super::{find_habitat, HabitatEntry, HabitatKind, HabitatMap, SimError};
 use crate::bounds::check_range;
 
 pub const GLASS_COLUMNS: usize = 32;
@@ -253,13 +253,13 @@ pub(crate) struct Surface {
 }
 
 pub(crate) fn algae_surfaces(
-    pools: &BTreeMap<HabitatKind, f64>,
+    pools: &HabitatMap,
     patches: &GlassPatches,
     registry: &[HabitatEntry],
 ) -> Vec<Surface> {
     let more: usize = patches.values().map(Vec::len).sum();
     let mut surfaces = Vec::with_capacity(pools.len() + more);
-    for (&kind, &algae_g) in pools {
+    for (&kind, &algae_g) in pools.iter() {
         let area_m2 = find_habitat(registry, kind)
             .map_or(0.0, |habitat| habitat.colonizable_area_cm2 / 10_000.0);
         let whole = Surface {
@@ -281,7 +281,7 @@ pub(crate) fn algae_surfaces(
 
 /// Put back what [`algae_surfaces`] gave, in the same order.
 pub(crate) fn store_algae(
-    pools: &mut BTreeMap<HabitatKind, f64>,
+    pools: &mut HabitatMap,
     patches: &mut GlassPatches,
     surfaces: &[Surface],
 ) {

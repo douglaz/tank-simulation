@@ -1,4 +1,7 @@
-use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
+use std::ops::Index;
+
+use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 use super::{PlantGuild, TankState};
 use crate::systems::light::{beer_lambert_at_depth, column_average_attenuation_factor};
@@ -61,6 +64,98 @@ impl HabitatKind {
 
     pub fn is_hard(self) -> bool {
         Self::HARD.contains(&self)
+    }
+}
+
+/// Grams on each habitat that is there, walked in the order of [`HabitatKind::ALL`]. A save holds a map.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct HabitatMap([Option<f64>; HabitatKind::ALL.len()]);
+
+impl HabitatMap {
+    pub fn get(&self, kind: &HabitatKind) -> Option<&f64> {
+        self.0[*kind as usize].as_ref()
+    }
+
+    pub fn get_mut(&mut self, kind: &HabitatKind) -> Option<&mut f64> {
+        self.0[*kind as usize].as_mut()
+    }
+
+    pub fn contains_key(&self, kind: &HabitatKind) -> bool {
+        self.get(kind).is_some()
+    }
+
+    pub fn insert(&mut self, kind: HabitatKind, grams: f64) {
+        self.0[kind as usize] = Some(grams);
+    }
+
+    pub fn clear(&mut self) {
+        *self = Self::default();
+    }
+
+    pub fn len(&self) -> usize {
+        self.values().count()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.len() == 0
+    }
+
+    pub fn iter(&self) -> impl Iterator<Item = (&HabitatKind, &f64)> {
+        let all = HabitatKind::ALL.iter().zip(&self.0);
+        all.filter_map(|(kind, grams)| Some((kind, grams.as_ref()?)))
+    }
+
+    pub fn iter_mut(&mut self) -> impl Iterator<Item = (&HabitatKind, &mut f64)> {
+        let all = HabitatKind::ALL.iter().zip(&mut self.0);
+        all.filter_map(|(kind, grams)| Some((kind, grams.as_mut()?)))
+    }
+
+    pub fn keys(&self) -> impl Iterator<Item = &HabitatKind> {
+        self.iter().map(|(kind, _)| kind)
+    }
+
+    pub fn values(&self) -> impl Iterator<Item = &f64> {
+        self.0.iter().flatten()
+    }
+
+    pub fn values_mut(&mut self) -> impl Iterator<Item = &mut f64> {
+        self.0.iter_mut().flatten()
+    }
+}
+
+impl Index<&HabitatKind> for HabitatMap {
+    type Output = f64;
+
+    fn index(&self, kind: &HabitatKind) -> &f64 {
+        self.get(kind).expect("the habitat is there")
+    }
+}
+
+impl FromIterator<(HabitatKind, f64)> for HabitatMap {
+    fn from_iter<I: IntoIterator<Item = (HabitatKind, f64)>>(pools: I) -> Self {
+        let mut map = Self::default();
+        for (kind, grams) in pools {
+            map.insert(kind, grams);
+        }
+        map
+    }
+}
+
+impl<const N: usize> From<[(HabitatKind, f64); N]> for HabitatMap {
+    fn from(pools: [(HabitatKind, f64); N]) -> Self {
+        pools.into_iter().collect()
+    }
+}
+
+impl Serialize for HabitatMap {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.collect_map(self.iter())
+    }
+}
+
+impl<'de> Deserialize<'de> for HabitatMap {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        Ok(BTreeMap::deserialize(deserializer)?.into_iter().collect())
     }
 }
 

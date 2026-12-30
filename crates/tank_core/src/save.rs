@@ -1,5 +1,3 @@
-use std::collections::BTreeMap;
-
 use serde::{Deserialize, Serialize, Serializer};
 use serde_json::Value;
 
@@ -8,8 +6,8 @@ use crate::{
     engine::{Engine, SimulationEngine},
     invariants::{validate_configuration, validate_stored_state, MAX_ORGANIC_GRAMS},
     types::{
-        growing::MANY_MOLTS, AnimalState, HabitatKind, PlayerAction, ShrimpRuntimeParams, SimError,
-        StageCohort, TankState, MAX_QUEUED_ACTIONS,
+        growing::MANY_MOLTS, AnimalState, EventCause, EventKind, HabitatMap, PlayerAction,
+        ShrimpRuntimeParams, SimError, StageCohort, TankState, MAX_QUEUED_ACTIONS,
     },
 };
 
@@ -249,6 +247,15 @@ fn parse_json(json: &str) -> Result<Value, SimError> {
 fn validate_loaded_state(state: &TankState) -> Result<(), SimError> {
     check_species(state)?;
     validate_stored_state(state)?;
+    // With other names in it the next new event could make more of them than a save may hold.
+    let unknown = |name: &&String| match name.split_once(' ') {
+        Some(("MoltFailure", cause)) => EventCause::deserialize(Value::from(cause)).is_err(),
+        _ => EventKind::deserialize(Value::from(name.as_str())).is_err(),
+    };
+    if let Some(name) = state.last_event_day.keys().find(unknown) {
+        let error = format!("`state.last_event_day` has `{name}`, which is no event");
+        return Err(SimError::Deserialization(error));
+    }
     validate_configuration(state)
 }
 
@@ -286,7 +293,7 @@ fn rebuild_loaded_habitats(state: &mut TankState) {
     );
 }
 
-fn correct_biomass_rounding(total: &mut f64, pools: &mut BTreeMap<HabitatKind, f64>) {
+fn correct_biomass_rounding(total: &mut f64, pools: &mut HabitatMap) {
     while *total > MAX_ORGANIC_GRAMS {
         let largest = pools
             .values_mut()
@@ -818,7 +825,7 @@ fn normalize_loaded_carbonate_state(state: &mut TankState) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::SimSeed;
+    use crate::{HabitatKind, SimSeed};
 
     fn decomposer_at_storage_limit() -> TankState {
         let mut state = TankState::new(SimSeed(42));
@@ -826,7 +833,7 @@ mod tests {
         state.hardware.filter.flow_lph = 0.0;
         state.hardware.filter.media_area_cm2 = 3e-16;
         state.microbe.decomposer_biomass_g = 1e6;
-        state.microbe.decomposer_by_habitat = BTreeMap::from([
+        state.microbe.decomposer_by_habitat = HabitatMap::from([
             (HabitatKind::FilterMedia, 999_993.0),
             (HabitatKind::BackGlass, 7.0),
         ]);

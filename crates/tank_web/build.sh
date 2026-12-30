@@ -5,7 +5,7 @@ set -eu
 page=crates/tank_web/www/index.html
 hash=$(sed -n '/<script type="importmap">/,/<\/script>/{s/.*<script type="importmap">//;s/<\/script>.*//;p}' $page |
     head -c -1 | sha256sum | cut -c 1-64 | tr a-f A-F | basenc --base16 -d | base64)
-grep -F 'content="default-src' $page | grep -qF "'sha256-$hash'" || { echo "$page: the hash of the import map is sha256-$hash" >&2; exit 1; }
+sed -n 's/.*content="default-src[^"]*script-src \([^;"]*\).*/\1/p' $page | grep -qF "'sha256-$hash'" || { echo "$page: the hash of the import map is sha256-$hash" >&2; exit 1; }
 
 cargo build --profile web --locked --target wasm32-unknown-unknown -p tank_web
 target_dir=${CARGO_TARGET_DIR:-target}
