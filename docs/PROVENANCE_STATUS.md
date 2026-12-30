@@ -209,6 +209,7 @@ capacity. Other substrate indices and nutrient-charge fields are still pending a
 | `molt_stress_condition_midpoint` | 0.5 | heuristic | Model threshold that turns low condition into daily molt-stress pressure |
 | `molt_stress_thermal_cap` | 0.5 | heuristic | Blend cap preventing heat alone from saturating daily molt stress |
 | `tan_repro_full_suppression_mg_n_per_l` | 3.0 | heuristic | Derived from the corrected TAN onset threshold plus the legacy decline-span formula |
+| `density_repro_threshold_per_l` / `density_repro_half_suppression_per_l` | 10 / 20 | **placeholder** | Grown *Neocaridina* a liter, by mass, from which crowding slows laying and at which it halves it. No source is written. Females had eggs at 2.5, 5 and 10 a liter (Vazquez 2017, read in excerpts). [What ends births in a crowd is open](REALISM_M45.md#what-is-left) |
 | `no2_repro_full_suppression_mg_n_per_l` | 1.5 | heuristic | Derived from the corrected NO₂ onset threshold plus the legacy decline-span formula |
 | `chloride_protection_factor` | 0.5 | heuristic | Mechanism well-established in fish; transfer to Neocaridina is medium-confidence |
 | `nh3_stress_response_scale` | 2.0 | heuristic | Converts NH3 excess into hourly stress; curve-shape calibration, not a toxicology datum |
@@ -237,7 +238,7 @@ they are 36 and 24, together 60 (range 45–90); until M27 they were 18 and 12.
 | `DAYS_OF_HUNGER` in `systems/shrimp.rs` | 3 | | choice | Food on every other day counts like half of it every day |
 | `DEADLY_CONDITION` in `systems/shrimp.rs` | 0.5 | | choice | The condition from which it killed before. Hunger alone stops there, since it has its own chance to kill |
 | `FEMALES` | 0.5 | | choice | An even sex ratio, as before |
-| Power of the mass by which found food is shared | 1 | 0.85–1.06 | choice within a literature range | Pawar, Dell and Savage (2012): ground searched on a surface and in the open. No study within a colony was found, and [the waves of a colony](REALISM_M32.md#the-waves) come from it. All reach the same film: [places that only the young reach](REALISM_M32.md#places-that-only-the-young-reach) were measured and changed little |
+| Power of the mass by which found food is shared | 1 | 0.85–1.06 | choice within a literature range | Pawar, Dell and Savage (2012): ground searched on a surface and in the open. No study within a colony was found, and [the waves of a colony](REALISM_M32.md#the-waves) come from it. All reach the same film: [places that only the young reach](REALISM_M32.md#places-that-only-the-young-reach) were measured and changed little. At 0.85 two of three in sight are young, [measured in M45](REALISM_M45.md) |
 | `DEATH_POWER` | 0.43 | 0.29–0.43 | literature proxy | Lorenzen (1996): fish in ponds, cages and tanks; 0.29 in nature. One line for species of all sizes, through a grown *Neocaridina*. It holds for hatchlings. A full-grown shrimp has the chance of its profile, and [between them](REALISM_M32.md#the-cardinals) the power follows from both ends, 0.66 for a Cardinal |
 | `OLD_DAYS` | 230 | | choice | With it half of the well kept that mature reach 10.5 months and one in six 15. Mitsugi and Suzuki (2018): 10 to 15 months in a river |
 | `BOUGHT_DAYS` | 90 | | choice | A shrimp from the shop is five months old |

@@ -1359,6 +1359,8 @@ fn load_rejects_eggs_that_never_were() {
     let cohort =
         serde_json::json!({"count": 1, "progress_days": 1.0, "eggs": 25, "ripened_c": 27.0});
     state.animal.egg_cohorts = vec![serde_json::from_value(cohort).unwrap()];
+    // The curve only shares out these days, so a steep one makes too many of them in the cold or in the heat.
+    state.shrimp_params.egg_duration_days = 1000;
     let save = serde_json::to_value(SaveFile::new(state, vec![])).unwrap();
     SaveFile::load_engine_value(save.clone()).unwrap();
     for (at, bad) in [
@@ -1367,6 +1369,8 @@ fn load_rejects_eggs_that_never_were() {
         ("shrimp_params/egg_days_at_c/1/0", 24.0.into()),
         ("shrimp_params/egg_days_at_c/2/1", 0.5.into()),
         ("shrimp_params/egg_days_at_c/1/0", 24.001.into()),
+        ("shrimp_params/egg_days_at_c/0/1", 100.0.into()),
+        ("shrimp_params/egg_days_at_c/2/1", 100.0.into()),
     ] {
         let mut save = save.clone();
         *save.pointer_mut(&format!("/state/{at}")).unwrap() = bad;

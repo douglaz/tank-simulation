@@ -36,7 +36,7 @@ seeds give 32%, 44% and 24% on day 365 and 36%, 37% and 27% over the second year
 are inside. For that reason the test now takes the 16 seeds of this page. The bands are the same.
 
 **How the large hold back the small is a rule of thumb.** A larger animal searches more ground, and that is measured across species. No controlled study of
-shrimp of one colony at scarce food was found (tanksim-bi3t).
+shrimp of one colony at scarce food was found (tanksim-bi3t). The mix hangs on it: 67% young at a power of 0.85 and 24% at 1.06, [measured in M45](REALISM_M45.md).
 
 **Specks still outnumber the rest:** of all shrimp in Medium Planted 71% are below 10 mm, most of them below 5 mm. Nothing eats them in the model.
 

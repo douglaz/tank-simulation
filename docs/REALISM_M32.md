@@ -185,6 +185,8 @@ Each alone, Medium Planted, 16 seeds:
 **Do real colonies do this?** Partly, as far as was found. Recruits come in one season in the Tomoe River and in one to three episodes a year among *Caridina* of Hong Kong. One keeper's log goes from 12 shrimp to 85, then 180, then back to 150.
 But a guide says that a healthy colony always shows every size. No count by size over a first year in a tank was found, so nobody can say how much of a swing of 72 is wrong.
 
+**[M45](REALISM_M45.md) tried again,** with a ration for the colony that is there, slower growth in a crowd and the share at 0.85, in all combinations. None met the limits that were set for it, and the waves remain.
+
 **The test for it is red.** The limits were set beforehand: a swing of at most 50 points, and the [bands of sizes](REALISM_M29.md) over days 181 to 360. The tank has 72, and 50% young, 22% medium and 29% large where 15 to 40, 35 to 60 and 15 to 40 are asked.
 `young_do_not_come_in_waves` in `crates/tank_harness/tests/growing_up.rs` is left out of the usual run and named as red. The test of day 365 passes with its bands and seeds as they were.
 
