@@ -156,7 +156,7 @@ No survival of eggs by temperature, laying interval by temperature or days to ha
 ## What is left
 
 - The age of maturity does not depend on temperature between 22 and 30 °C (tanksim-w8l5).
-- 38 to 39% of the shrimp in sight in Medium Planted are young, where a keeper sees two or three in ten (tanksim-7fjn).
+- 38 to 39% of the shrimp in sight in Medium Planted are young, where a keeper sees two or three in ten (tanksim-7fjn). [M45](REALISM_M45.md) tried a ration for the colony, slower growth in a crowd and fairer shares, and took none.
 - Direct heat stress of Amano shrimp at 32 °C (tanksim-l5hn).
 - The water of the days before laying does not count, only that of the night.
 - Adults at 35 °C (tanksim-n8t2).
