@@ -360,6 +360,25 @@ impl Span {
 }
 
 impl ShrimpRuntimeParams {
+    /// How much faster eggs develop than at the first temperature of `egg_days_at_c`.
+    ///
+    /// The logarithm of the days goes straight from one temperature to the next. Below the first it goes on as far as
+    /// cold slows laying, and beyond that and the last nothing more changes.
+    pub(crate) fn egg_pace(&self, temp_c: f64) -> f64 {
+        let Some([first, middle, last]) = self.egg_days_at_c else {
+            return 1.0;
+        };
+        let coldest_c = self.optimal_temp_min_c - self.low_temp_repro_ramp_width_c;
+        let temp_c = temp_c.max(coldest_c).min(last[0]);
+        let [from, to] = if temp_c < middle[0] {
+            [first, middle]
+        } else {
+            [middle, last]
+        };
+        let way = (temp_c - from[0]) / (to[0] - from[0]);
+        first[1] / from[1] * (from[1] / to[1]).powf(way)
+    }
+
     /// From maturity to the full body, on the curve of the sub-adults.
     pub(crate) fn adult_span(&self) -> Span {
         let clutch_g = f64::from(self.base_clutch_size) * self.juvenile_mass_g;

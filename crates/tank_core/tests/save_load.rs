@@ -655,11 +655,13 @@ fn current_save_rejects_missing_shrimp_egg_cohort_bookkeeping() -> Result<(), Si
             count: 2,
             progress_days: 4.0,
             eggs: 25,
+            ripened_c: None,
         },
         tank_core::EggCohort {
             count: 0,
             progress_days: 9.0,
             eggs: 25,
+            ripened_c: None,
         },
     ];
 
@@ -931,6 +933,7 @@ fn a_clutch_of_schema_27_has_what_it_would_have_hatched() {
         count: 1,
         progress_days: 3.0,
         eggs,
+        ripened_c: None,
     }];
     let engine = Engine::from_parts(state, vec![]);
     let new = serde_json::to_value(SaveFile::from_engine(&engine).unwrap()).unwrap();
@@ -1329,11 +1332,13 @@ fn load_rejects_excess_eggs() {
             count: u32::MAX,
             progress_days: 1.0,
             eggs: 25,
+            ripened_c: None,
         },
         tank_core::EggCohort {
             count: 4,
             progress_days: 2.0,
             eggs: 25,
+            ripened_c: None,
         },
     ];
     let json = save_fixture_json(&SaveFile::new(state, vec![]));
@@ -1344,6 +1349,32 @@ fn load_rejects_excess_eggs() {
             ..
         })
     ));
+}
+
+#[test]
+fn load_rejects_eggs_that_never_were() {
+    let mut state = TankState::new(SimSeed(42));
+    state.animal.adult.count = 2;
+    state.animal.berried_females_count = 1;
+    let cohort =
+        serde_json::json!({"count": 1, "progress_days": 1.0, "eggs": 25, "ripened_c": 27.0});
+    state.animal.egg_cohorts = vec![serde_json::from_value(cohort).unwrap()];
+    let save = serde_json::to_value(SaveFile::new(state, vec![])).unwrap();
+    SaveFile::load_engine_value(save.clone()).unwrap();
+    for (at, bad) in [
+        ("animal/egg_cohorts/0/ripened_c", serde_json::json!(100.0)),
+        ("shrimp_params/high_temp_repro_shoulder", 1.1.into()),
+        ("shrimp_params/egg_days_at_c/1/0", 24.0.into()),
+        ("shrimp_params/egg_days_at_c/2/1", 0.5.into()),
+    ] {
+        let mut save = save.clone();
+        *save.pointer_mut(&format!("/state/{at}")).unwrap() = bad;
+        let error = SaveFile::load_engine_value(save).unwrap_err().to_string();
+        assert!(
+            error.contains(at.split('/').nth(1).unwrap()),
+            "{at}: {error}"
+        );
+    }
 }
 
 #[test]

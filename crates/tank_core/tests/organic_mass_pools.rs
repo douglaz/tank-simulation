@@ -514,6 +514,7 @@ fn prepare_hatch(s: &mut TankState, count: u32) {
         count,
         progress_days,
         eggs: s.shrimp_params.base_clutch_size,
+        ripened_c: None,
     }];
 }
 

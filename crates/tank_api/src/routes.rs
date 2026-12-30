@@ -131,6 +131,7 @@ mod tests {
             count: 2,
             progress_days: 4.5,
             eggs: 25,
+            ripened_c: None,
         }];
         state.animal.sync_egg_progress_from_cohorts();
         let engine = Engine::from_parts(state, vec![]);

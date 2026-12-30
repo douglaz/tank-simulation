@@ -194,6 +194,7 @@ fn a_small_female_carries_fewer_eggs() {
         count: 1,
         progress_days: 99.0,
         eggs: 25,
+        ripened_c: None,
     }];
     // They find nothing to eat, so only the eggs move the store.
     state.algae.set_periphyton_total(0.0);
@@ -288,6 +289,7 @@ fn no_clutch_stays_unpaid_when_adults_leave() {
             count,
             progress_days,
             eggs: 25,
+            ripened_c: None,
         })
         .into();
     let clutch = OrganicMass::shrimp(
@@ -466,6 +468,7 @@ fn who_dies_of_her_molt_lays_nothing_and_carried_none() {
         count: 3,
         progress_days: 1.0,
         eggs: 5,
+        ripened_c: None,
     }];
     let mut seen = [0; 3];
     for seed in 0..60 {
@@ -503,6 +506,7 @@ fn hatch_produces_juveniles() {
         count: 1,
         progress_days: 20.0,
         eggs: 25,
+        ripened_c: None,
     }];
     state.animal.adult.reserve = tank_core::OrganicMass::from_grams(
         f64::from(25) * JUVENILE_SHRIMP_BIOMASS_G * LIVE_BIOMASS_ORGANIC_FRACTION_G_PER_G,
@@ -561,6 +565,7 @@ fn hatch_resolution_uses_deterministic_counts() {
         count: 3,
         progress_days: 20.0,
         eggs: 2,
+        ripened_c: None,
     }];
     state.animal.adult.reserve = tank_core::OrganicMass::from_grams(
         f64::from(4) * JUVENILE_SHRIMP_BIOMASS_G * LIVE_BIOMASS_ORGANIC_FRACTION_G_PER_G,
@@ -600,6 +605,7 @@ fn reserve_funds_hatching_before_dissolved_pools() {
         count: 1,
         progress_days: 20.0,
         eggs: 25,
+        ripened_c: None,
     }];
     state.animal.adult.reserve = tank_core::OrganicMass::from_grams(
         f64::from(25) * JUVENILE_SHRIMP_BIOMASS_G * LIVE_BIOMASS_ORGANIC_FRACTION_G_PER_G,
@@ -636,6 +642,7 @@ fn dissolved_pools_do_not_fund_hatching_when_reserve_is_short() {
         count: 1,
         progress_days: 20.0,
         eggs: 25,
+        ripened_c: None,
     }];
     state.animal.adult.reserve = Default::default();
     state.water.ammonia_total_mg_n_total = 100.0;
@@ -776,6 +783,7 @@ fn hatch_into_empty_juvenile_resets_stale_stage_state() {
         count: 1,
         progress_days: 20.0,
         eggs: 1,
+        ripened_c: None,
     }];
     state.animal.adult.reserve = tank_core::OrganicMass::from_grams(
         JUVENILE_SHRIMP_BIOMASS_G * LIVE_BIOMASS_ORGANIC_FRACTION_G_PER_G,
@@ -868,6 +876,7 @@ fn stage_model_conserves_population_counts_across_births_and_deaths() {
         count: 1,
         progress_days: 20.0,
         eggs: 4,
+        ripened_c: None,
     }];
     state.animal.adult.reserve = tank_core::OrganicMass::from_grams(
         4.0 * JUVENILE_SHRIMP_BIOMASS_G * LIVE_BIOMASS_ORGANIC_FRACTION_G_PER_G,
@@ -922,6 +931,7 @@ fn egg_failure_under_stress() -> Result<(), SimError> {
         count: 3,
         progress_days: 20.0,
         eggs: 25,
+        ripened_c: None,
     }];
 
     // Create stressful conditions: low DO, high temp
@@ -1030,6 +1040,7 @@ fn shrimp_removal_validation() -> Result<(), SimError> {
         count: 2,
         progress_days: 5.0,
         eggs: 25,
+        ripened_c: None,
     }];
 
     let mut engine = Engine::from_parts(state, vec![]);
@@ -1218,6 +1229,7 @@ fn a_hatch_needs_room_for_the_whole_clutch() {
         count: 1,
         progress_days: f64::from(state.shrimp_params.egg_duration_days),
         eggs: 2,
+        ripened_c: None,
     }];
     for (room, hatched) in [(1, 0), (2, 2)] {
         let mut tank = state.clone();

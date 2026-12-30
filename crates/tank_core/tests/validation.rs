@@ -162,6 +162,7 @@ fn step_hours_leaves_state_untouched_when_clamps_precede_a_validation_error() {
         count: 0,
         progress_days: 4.0,
         eggs: 25,
+        ripened_c: None,
     });
     state.process_params.shrimp_assimilation_efficiency = 1.2;
     state.refresh_habitat_registry();
@@ -371,6 +372,7 @@ fn step_hours_rejects_mismatched_shrimp_cohort_bookkeeping() {
         count: 2,
         progress_days: 4.0,
         eggs: 25,
+        ripened_c: None,
     }];
     let expected = state.clone();
 
@@ -399,11 +401,13 @@ fn enforce_invariants_still_trims_zero_count_cohorts_and_clamps_stage_progress(
             count: 2,
             progress_days: 4.0,
             eggs: 25,
+            ripened_c: None,
         },
         EggCohort {
             count: 0,
             progress_days: 9.0,
             eggs: 25,
+            ripened_c: None,
         },
     ];
     state.animal.juvenile.count = 2;
