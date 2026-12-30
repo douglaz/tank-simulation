@@ -64,7 +64,7 @@ pub use provenance::{
 };
 pub use snapshot::{TankSnapshot, LEGACY_SNAPSHOT_CHEMISTRY_FIELD_ALIASES};
 pub use source_water::SourceWaterProfile;
-pub use state::{SimMeta, TankState};
+pub use state::{Shared, SimMeta, TankState};
 pub use substrate::{
     SoilAcidity, SubstrateKind, SubstrateLayerState, SubstrateZone, SubstrateZoneGeometry,
     SubstrateZoneNutrientAvailability,

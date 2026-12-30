@@ -1,4 +1,6 @@
 use std::collections::BTreeMap;
+use std::ops::{Deref, DerefMut};
+use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
 
@@ -12,6 +14,32 @@ use super::{
     StabilityTracker, SubstrateKind, SubstrateLayerState, SubstrateZone, SubstrateZoneGeometry,
     SubstrateZoneNutrientAvailability, TankGeometry, WaterState,
 };
+
+/// What the copies of a state share until one of them writes to it. Every hour keeps a copy for the
+/// way back, and most hours leave this alone.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(transparent)]
+pub struct Shared<T>(Arc<T>);
+
+impl<T> Deref for Shared<T> {
+    type Target = T;
+
+    fn deref(&self) -> &T {
+        &self.0
+    }
+}
+
+impl<T: Clone> DerefMut for Shared<T> {
+    fn deref_mut(&mut self) -> &mut T {
+        Arc::make_mut(&mut self.0)
+    }
+}
+
+impl<T> From<T> for Shared<T> {
+    fn from(value: T) -> Self {
+        Self(Arc::new(value))
+    }
+}
 
 /// Biofilm that no wipe gets off the glass, too thin for a shrimp to stop at.
 const BIOFILM_LEFT_G_PER_M2: f64 = 0.01;
@@ -38,10 +66,10 @@ pub struct TankState {
     pub animal: AnimalState,
     pub detritus: DetritusState,
     pub event_log: Vec<SimEvent>,
-    pub last_event_day: BTreeMap<String, u32>,
+    pub last_event_day: Shared<BTreeMap<String, u32>>,
     pub rng: SimRng,
     /// Runtime-resolved source-water catalog keyed by preset id.
-    pub source_water_catalog: BTreeMap<String, SourceWaterProfile>,
+    pub source_water_catalog: Shared<BTreeMap<String, SourceWaterProfile>>,
     /// Runtime-resolved process parameters for heat transfer and chemistry systems.
     pub process_params: ProcessParams,
     /// Materialized shrimp species parameters for deterministic save/load.
@@ -104,9 +132,9 @@ impl TankState {
             animal: AnimalState::default(),
             detritus: DetritusState::default(),
             event_log: Vec::new(),
-            last_event_day: BTreeMap::new(),
+            last_event_day: Default::default(),
             rng: SimRng::new(seed),
-            source_water_catalog: BTreeMap::new(),
+            source_water_catalog: Default::default(),
             process_params: ProcessParams::default(),
             shrimp_params: ShrimpRuntimeParams::default(),
             stability_tracker: StabilityTracker::default(),

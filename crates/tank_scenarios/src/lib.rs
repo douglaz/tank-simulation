@@ -860,7 +860,7 @@ fn materialize_scenario(
     state.water = water;
     state.substrate_layers = substrate_layers;
     state.plant_guilds = plant_guilds;
-    state.source_water_catalog = source_water_catalog;
+    state.source_water_catalog = source_water_catalog.into();
     state.process_params = process_params;
     state.shrimp_params = shrimp_params;
     if let Some(count) = scenario.initial_adult_shrimp_count {
