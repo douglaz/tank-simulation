@@ -972,14 +972,6 @@ fn spawning(state: &mut TankState, eaten_g: f64) {
         return;
     }
 
-    // Those who were ready before the heat came wait too, where a source says that none carries eggs in it.
-    let params = &state.shrimp_params;
-    if params.no_hatch_from_c.is_some()
-        && state.water.temperature_c >= params.high_temp_repro_penalty_full_c
-    {
-        return;
-    }
-
     let eligible = ((FEMALES * state.animal.adult.count as f64)
         - state.animal.berried_females_count as f64)
         .max(0.0) as u32;
@@ -989,10 +981,16 @@ fn spawning(state: &mut TankState, eaten_g: f64) {
         return;
     }
 
+    // Those who were ready before the heat came wait too, where a source says that none carries eggs in it.
+    let params = &state.shrimp_params;
+    let temp_c = state.water.temperature_c;
+    if params.no_hatch_from_c.is_some() && temp_c >= params.high_temp_repro_penalty_full_c {
+        return;
+    }
+
     // A female mates and lays within hours of shedding her shell. One that got out of it badly and lived does too: what
     // made it go badly has held up her readiness already.
     let shed = state.animal.shed_last_night[0];
-    let params = &state.shrimp_params;
     let volume_l = state.water_volume_l();
     let density_per_l = if volume_l > f64::EPSILON {
         state.animal.crowding_units(params) / volume_l
@@ -2030,9 +2028,9 @@ fn temp_repro_factor(temp: f64, last_c: f64, params: &ShrimpRuntimeParams) -> f6
         // shoulder, and the least from `last_c` on.
         1.0 - (1.0 - HIGH_TEMP_REPRO_SHOULDER_FACTOR) * (temp - opt_max) / range
     } else if temp <= last_c {
-        let range = (last_c - penalty_start).max(0.01);
         HIGH_TEMP_REPRO_SHOULDER_FACTOR
-            - (HIGH_TEMP_REPRO_SHOULDER_FACTOR - least) * (temp - penalty_start) / range
+            - (HIGH_TEMP_REPRO_SHOULDER_FACTOR - least) * (temp - penalty_start)
+                / (last_c - penalty_start)
     } else {
         least
     }

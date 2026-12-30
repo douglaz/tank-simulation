@@ -35,6 +35,16 @@ fn tank(species: &str) -> TankState {
 /// Let `animal` live a day in the tank on `share` of its appetite and nothing else. Some of it dissolves before
 /// they eat it.
 fn a_day(state: &TankState, animal: AnimalState, share: f64, day: u32) -> AnimalState {
+    a_night(state, animal, share, day).0
+}
+
+/// The same, with what happened.
+fn a_night(
+    state: &TankState,
+    animal: AnimalState,
+    share: f64,
+    day: u32,
+) -> (AnimalState, Vec<EventKind>) {
     let mut state = state.clone();
     state.animal = animal;
     state.environment.day = day;
@@ -45,7 +55,9 @@ fn a_day(state: &TankState, animal: AnimalState, share: f64, day: u32) -> Animal
     state.detritus.particulate_organics = OrganicMass::algae(share * appetite_g);
     let mut engine = Engine::from_parts(state, vec![]);
     engine.step_hours(24).unwrap();
-    engine.full_state().animal.clone()
+    let state = engine.full_state();
+    let events = state.event_log.iter().map(|event| event.kind.clone());
+    (state.animal.clone(), events.collect())
 }
 
 /// Offer twelve hatchlings `share` of their appetite each day. Return the days on which
@@ -137,13 +149,10 @@ fn cherry_shrimp_live_in_the_heat_and_raise_no_young() {
             state.stability_tracker.prev_temp_c = temp_c;
             let (mut laid, mut hatched) = (false, false);
             for day in nights {
-                let young = animal.juvenile.count;
-                *animal = a_day(&state, animal.clone(), 2.0, day);
-                laid |= animal
-                    .egg_cohorts
-                    .iter()
-                    .any(|eggs| eggs.progress_days < 1.5);
-                hatched |= animal.juvenile.count > young;
+                let events;
+                (*animal, events) = a_night(&state, animal.clone(), 2.0, day);
+                laid |= events.contains(&EventKind::ShrimpBerried);
+                hatched |= events.contains(&EventKind::ShrimpHatched);
             }
             (laid, hatched)
         };
