@@ -55,9 +55,12 @@ at the lowest, and only below that does bad condition kill.
 
 Adult condition, food and the other applicable limiting factors govern
 spawning readiness. Incubating clutches use a separate set of water and
-temperature factors. Where the profile has `no_hatch_from_c`, [no egg hatches from there on](REALISM_M43.md#the-rule) and none is laid from
-`high_temp_repro_penalty_full_c` on; without it a twentieth of both is left. The Neocaridina profile uses a 21-day incubation duration
-and 25 juveniles per clutch of a full-grown female. A smaller one carries fewer, by her body. A clutch keeps the eggs that it was laid with. Females are half of the adults, and their half of the adult reserve must hold the body
+temperature factors. Where the profile has `no_hatch_from_c`, no egg hatches from there on and [none is laid](REALISM_M43.md#the-rule) from
+`high_temp_repro_penalty_full_c` on; without it a twentieth of both is left. `high_temp_repro_shoulder` is what is left at `high_temp_repro_penalty_start_c`, a half where
+the profile does not name it. With it [heat spoils a clutch by the water in which it was laid](REALISM_M44.md#the-rule), which `ripened_c` of the clutch holds, and otherwise, as in
+older saves, by the water in which it hatches. Cold always counts on the day of hatching. `progress_days` of a clutch grow by one a night, and with `egg_days_at_c` faster in water
+warmer than its first temperature and slower in colder. At `egg_duration_days` it hatches. That is 21 for Neocaridina, at 24 °C. A clutch
+of a full-grown female has 25 eggs. A smaller one carries fewer, by her body. A clutch keeps the eggs that it was laid with. Females are half of the adults, and their half of the adult reserve must hold the body
 N/C/P of the eggs that they carry and of those that they lay; otherwise they wait. They lay [on the night of a molt](REALISM_M39.md): half of the adults that shed and lived are females, and
 of an odd one a coin decides. `spawn_progress_accum` counts those that are ready and wait for their molt, never more than carry nothing. On a day when the colony eats nothing the count stays as it is, over that limit too, unless no female is free of eggs: then it is zero. Crowding slows how they become ready and caps how many stay so. They also lay only as far as [their food](REALISM_M29.md#eggs) reaches beyond what keeps their weight. The
 reserve pays when the eggs hatch, are dropped or fail. Lost eggs become fine detritus.
