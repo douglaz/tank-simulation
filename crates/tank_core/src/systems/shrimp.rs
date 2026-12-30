@@ -972,6 +972,14 @@ fn spawning(state: &mut TankState, eaten_g: f64) {
         return;
     }
 
+    // Those who were ready before the heat came wait too, where a source says that none carries eggs in it.
+    let params = &state.shrimp_params;
+    if params.no_hatch_from_c.is_some()
+        && state.water.temperature_c >= params.high_temp_repro_penalty_full_c
+    {
+        return;
+    }
+
     let eligible = ((FEMALES * state.animal.adult.count as f64)
         - state.animal.berried_females_count as f64)
         .max(0.0) as u32;
@@ -1187,7 +1195,10 @@ fn egg_development(state: &mut TankState) -> Option<HatchOutput> {
     let params = state.shrimp_params.clone();
 
     let f_oxygen = (do_mg_l / params.egg_oxygen_reference_mg_l.max(0.01)).clamp(0.0, 1.0);
-    let f_temp = temp_repro_factor(temp, &params);
+    let last_c = params
+        .no_hatch_from_c
+        .unwrap_or(params.high_temp_repro_penalty_full_c);
+    let f_temp = temp_repro_factor(temp, last_c, &params);
     let f_stability = (1.0 - state.stability_tracker.instability_index).clamp(0.0, 1.0);
     let f_tan = tan_repro_factor(tan_mg_n_per_l, &params);
     let f_no2 = no2_repro_factor(nitrite_mg_n_per_l, &params);
@@ -1241,7 +1252,8 @@ fn egg_development(state: &mut TankState) -> Option<HatchOutput> {
             resolved_eggs = resolved_eggs.saturating_add(cohort.count.saturating_mul(cohort.eggs));
 
             let clutches_of = |eggs: u32| eggs.checked_div(cohort.eggs).unwrap_or(0);
-            let successful_clutches = if cohort.eggs == 0 {
+            // What is left over from other days hatches none where none can.
+            let successful_clutches = if cohort.eggs == 0 || hatch_rate == 0.0 {
                 0
             } else {
                 deterministic_transfer_count(
@@ -1350,7 +1362,14 @@ fn egg_development(state: &mut TankState) -> Option<HatchOutput> {
             EventSeverity::Warning,
             EventKind::EggFailure,
             causes,
-            format!("{total_unhatched} clutch(es) failed to hatch"),
+            format!(
+                "{total_unhatched} clutch(es) failed to hatch{}",
+                if params.no_hatch_from_c.is_some_and(|from_c| temp >= from_c) {
+                    ": none does in water this warm"
+                } else {
+                    ""
+                }
+            ),
         );
     }
 
@@ -1899,7 +1918,11 @@ fn reproductive_readiness_factors(
     [
         (
             "temperature",
-            temp_repro_factor(state.water.temperature_c, params),
+            temp_repro_factor(
+                state.water.temperature_c,
+                params.high_temp_repro_penalty_full_c,
+                params,
+            ),
         ),
         (
             "condition",
@@ -1981,13 +2004,15 @@ const LOW_TEMP_REPRO_MIN_FACTOR: f64 = 0.1;
 const HIGH_TEMP_REPRO_SHOULDER_FACTOR: f64 = 0.5;
 const MIN_REPRO_SUPPRESSION_FACTOR: f64 = 0.05;
 
-/// Temperature factor for reproduction.
-/// Best 22-26 C, clearly worse by 30 C, near-zero by 33 C.
-fn temp_repro_factor(temp: f64, params: &ShrimpRuntimeParams) -> f64 {
+/// Temperature factor for laying or hatching, of which hardly any is left at `last_c`, and none if a source says so.
+fn temp_repro_factor(temp: f64, last_c: f64, params: &ShrimpRuntimeParams) -> f64 {
     let opt_min = params.optimal_temp_min_c;
     let opt_max = params.optimal_temp_max_c;
     let penalty_start = params.high_temp_repro_penalty_start_c;
-    let penalty_full = params.high_temp_repro_penalty_full_c;
+    let least = match params.no_hatch_from_c {
+        Some(_) => 0.0,
+        None => MIN_REPRO_SUPPRESSION_FACTOR,
+    };
     let cold_ramp_width = params.low_temp_repro_ramp_width_c.max(0.01);
 
     if temp < opt_min - cold_ramp_width {
@@ -2002,16 +2027,14 @@ fn temp_repro_factor(temp: f64, params: &ShrimpRuntimeParams) -> f64 {
         let range = (penalty_start - opt_max).max(0.01);
         // Keep the warm-side curve anchored at fixed, interpretable factors for
         // the first-pass model: 1.0 at the optimal edge, 0.5 at the warm-stress
-        // shoulder, and 0.05 beyond the full-penalty point.
+        // shoulder, and the least from `last_c` on.
         1.0 - (1.0 - HIGH_TEMP_REPRO_SHOULDER_FACTOR) * (temp - opt_max) / range
-    } else if temp <= penalty_full {
-        let range = (penalty_full - penalty_start).max(0.01);
+    } else if temp <= last_c {
+        let range = (last_c - penalty_start).max(0.01);
         HIGH_TEMP_REPRO_SHOULDER_FACTOR
-            - (HIGH_TEMP_REPRO_SHOULDER_FACTOR - MIN_REPRO_SUPPRESSION_FACTOR)
-                * (temp - penalty_start)
-                / range
+            - (HIGH_TEMP_REPRO_SHOULDER_FACTOR - least) * (temp - penalty_start) / range
     } else {
-        MIN_REPRO_SUPPRESSION_FACTOR
+        least
     }
 }
 
@@ -3133,7 +3156,7 @@ mod tests {
 
         let mut relaxed = params.clone();
         relaxed.temp_condition_low_divisor_c = 20.0;
-        relaxed.temp_condition_high_divisor_c = 16.0;
+        relaxed.temp_condition_high_divisor_c = 32.0;
 
         assert!(
             temp_condition_factor(cold_temp, &relaxed) > baseline_cold,
@@ -3241,7 +3264,7 @@ mod tests {
         thermal_baseline.shrimp_params.molt_stress_rise_smoothing = 1.0;
 
         let mut thermal_relaxed = thermal_baseline.clone();
-        thermal_relaxed.shrimp_params.temp_condition_high_divisor_c = 16.0;
+        thermal_relaxed.shrimp_params.temp_condition_high_divisor_c = 32.0;
         thermal_relaxed.shrimp_params.molt_stress_thermal_cap = 0.25;
 
         update_molt_stress(&mut thermal_baseline);

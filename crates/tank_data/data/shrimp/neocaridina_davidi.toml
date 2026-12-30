@@ -11,6 +11,7 @@ hatch_success_base = 0.7
 juvenile_sensitivity = 1.5
 high_temp_repro_penalty_start_c = 28.0
 high_temp_repro_penalty_full_c = 33.0
+no_hatch_from_c = 32.0
 low_temp_repro_ramp_width_c = 4.0
 body_nitrogen_mg_per_g_wet_mass = 27.586206896551722
 body_carbon_mg_per_g_wet_mass = 172.41379310344828
@@ -35,7 +36,7 @@ molt_reserve_weight = 0.25
 molt_failure_poor_condition_threshold = 0.65
 molt_failure_instability_threshold = 0.3
 temp_condition_low_divisor_c = 10.0
-temp_condition_high_divisor_c = 8.0
+temp_condition_high_divisor_c = 16.4
 temp_condition_min_factor = 0.2
 molt_stress_warning_threshold = 0.6
 molt_stress_mortality_threshold = 0.5
@@ -102,8 +103,8 @@ notes = """
 Neocaridina davidi reproduction and thermal sensitivity profile. \
 body_nitrogen (27.6 mg N/g wet) and body_carbon (172.4 mg C/g wet) are \
 stoichiometric constants used for N/C budget accounting when shrimp die — \
-they are not affected by the kinetics normalization. Thermal penalty starts \
-at 28°C, which drives the warm_room scenario's shrimp mortality story. \
+they are not affected by the kinetics normalization. Breeding slows from \
+28°C, and no eggs hatch from 32°C, where the shrimp themselves live. \
 chloride_protection_factor (0.5) models Cl- competition with NO2- at gill \
 uptake sites; calibrated so Cl:NO2 > 10:1 yields < 20% of unprotected \
 nitrite hazard. Directionally supported by freshwater crustacean literature; \
@@ -128,14 +129,23 @@ binary outcomes (breeds / does not breed) rather than graded curves."""
 
 [param_meta.high_temp_repro_penalty_full_c]
 unit = "°C"
-source = "Tropea et al. 2015; inference from thermal mortality studies"
-confidence = "heuristic"
+source = "Baliña et al. 2018"
+confidence = "literature"
 valid_range = [30.0, 35.0]
 notes = """\
-Temperature at which reproduction is fully suppressed. 33°C is near the \
-upper lethal limit for Neocaridina davidi. The exact reproduction-cessation \
-point is not well-documented; 33°C is set conservatively below the ~35°C \
-acute lethal threshold."""
+Temperature at which reproduction is fully suppressed. Baliña et al. \
+(2018, doi:10.1086/698266) found no female with eggs at 33°C, and eggs again \
+once half of them were moved to 28°C. Read in excerpts."""
+
+[param_meta.no_hatch_from_c]
+unit = "°C"
+source = "Tropea et al. 2015, doi:10.1371/journal.pone.0119468"
+confidence = "literature"
+valid_range = [30.0, 33.0]
+notes = """\
+All females that mated at 32°C lost their eggs. At 28°C they hatched. No \
+temperature between was tried, so the straight line from 28°C is a choice. \
+Read in excerpts."""
 
 [param_meta.low_temp_repro_ramp_width_c]
 unit = "°C"
@@ -162,14 +172,15 @@ not a measured physiology slope."""
 
 [param_meta.temp_condition_high_divisor_c]
 unit = "°C"
-source = "Calibration heuristic aligned to temp_condition_factor()"
+source = "Range of 6 to 34.2°C given for N. davidi, cited to Maciaszek et al. 2021 and Weiperth et al. 2019; Tropea et al. 2015; Baliña et al. 2018"
 confidence = "heuristic"
-valid_range = [5.0, 12.0]
+valid_range = [14.0, 20.0]
 notes = """\
-Degrees above optimal_temp_max_c needed for the general condition factor to \
-reach its 0.2 hot-side floor. 8.0°C keeps condition losses gradual through the \
-upper 20s while still allowing sustained low-30s heat to register as severe \
-stress. Curve-shape heuristic, not a direct literature fit."""
+Heat alone brings condition to 0.5, below which shrimp die of it, at the \
+highest temperature that the species is said to live at: 26 + 16.4 / 2 = 34.2°C. \
+The straight line is a choice, and 34.2°C the end of a range and no measured \
+lethal limit. Range: 33°C, where young were raised for 200 days, to 36°C. \
+All sources were read in excerpts."""
 
 [param_meta.temp_condition_min_factor]
 unit = "condition factor floor"

@@ -375,7 +375,7 @@ fn test_mineral_modifier_named_parameters() {
     assert_eq!(params.molt_failure_poor_condition_threshold, 0.65);
     assert_eq!(params.molt_failure_instability_threshold, 0.3);
     assert_eq!(params.temp_condition_low_divisor_c, 10.0);
-    assert_eq!(params.temp_condition_high_divisor_c, 8.0);
+    assert_eq!(params.temp_condition_high_divisor_c, 16.4);
     assert_eq!(params.molt_stress_warning_threshold, 0.6);
     assert_eq!(params.molt_stress_mortality_threshold, 0.5);
     assert_eq!(params.molt_stress_mineral_gh_weight, 0.5);
