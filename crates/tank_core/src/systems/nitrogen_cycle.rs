@@ -1,8 +1,6 @@
-use std::collections::BTreeMap;
-
 use crate::types::biology::decomposer_habitat_affinity;
 use crate::types::glass::{scale_to_mean, Layer};
-use crate::types::habitat::hard_areas_cm2;
+use crate::types::habitat::{hard_areas_cm2, HabitatMap};
 use crate::types::{
     concentration_from_total, find_habitat, live_biomass_carbon_mg, live_biomass_nitrogen_mg,
     HabitatKind, ProcessParams, TankState, DENITRIFICATION_ALK_MEQ_PER_MG_N,
@@ -233,7 +231,7 @@ fn nitrogen_substep(
     let f_do_decomp = monod_factor(do_mg_per_l, decomposer_k_do_mg_per_l);
     let mut habitat_effective = [0.0; HabitatKind::ALL.len()];
     let mut total_effective_biomass = 0.0_f64;
-    for (&kind, &biomass_g) in &state.microbe.decomposer_by_habitat {
+    for (&kind, &biomass_g) in state.microbe.decomposer_by_habitat.iter() {
         // Per-habitat oxygen modulation: lookup the habitat entry's oxygen
         // exposure and use it to scale the base Monod DO factor.
         let habitat_o2_factor = find_habitat(&state.habitat_registry, kind)
@@ -285,7 +283,7 @@ fn nitrogen_substep(
         if total <= f64::EPSILON {
             (settling, total) = (habitat_effective, total_effective_biomass);
         }
-        for (&kind, current) in &mut state.microbe.decomposer_by_habitat {
+        for (&kind, current) in state.microbe.decomposer_by_habitat.iter_mut() {
             settled[kind as usize] = decomp_growth * (settling[kind as usize] / total);
             *current = (*current + settled[kind as usize]).max(0.0);
         }
@@ -888,7 +886,7 @@ pub(crate) fn route_live_biomass_to_dissolved_organics(state: &mut TankState, bi
 }
 
 fn remove_weighted_biomass(
-    pools: &mut BTreeMap<HabitatKind, f64>,
+    pools: &mut HabitatMap,
     requested_g: f64,
     weights: &[f64; HabitatKind::ALL.len()],
 ) -> f64 {
@@ -1199,7 +1197,7 @@ mod tests {
     #[test]
     fn weighted_decay_credits_only_available_stock() {
         let e = f64::EPSILON;
-        let mut pools = BTreeMap::from([
+        let mut pools = HabitatMap::from([
             (HabitatKind::FilterMedia, 1.5 * e),
             (HabitatKind::FrontGlass, 0.5 * e),
         ]);

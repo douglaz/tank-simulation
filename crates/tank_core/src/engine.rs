@@ -1,4 +1,4 @@
-use std::collections::{BTreeMap, VecDeque};
+use std::collections::VecDeque;
 
 use crate::{
     invariants::{
@@ -11,8 +11,9 @@ use crate::{
     types::{
         BudgetDelta, BudgetEntry, BudgetLedger, BudgetMetric, BudgetMetricUnit,
         BudgetRecordingKind, BudgetSnapshot, BudgetTotals, ElementBudget, EventCause, EventKind,
-        EventSeverity, HabitatKind, OrganicMass, PlayerAction, SimError, SimEvent, TankSnapshot,
-        TankState, TickBudgetRecord, MAX_QUEUED_ACTIONS, MAX_SHRIMP, MAX_SIMULATION_DAY,
+        EventSeverity, HabitatKind, HabitatMap, OrganicMass, PlayerAction, SimError, SimEvent,
+        TankSnapshot, TankState, TickBudgetRecord, MAX_QUEUED_ACTIONS, MAX_SHRIMP,
+        MAX_SIMULATION_DAY,
     },
 };
 
@@ -110,7 +111,7 @@ impl QueuedProjection {
             }
             // At most this much. Another wipe of the same pane finds less.
             PlayerAction::CleanGlass { pane, fraction, .. } => {
-                let on = |pools: &BTreeMap<HabitatKind, f64>| -> f64 {
+                let on = |pools: &HabitatMap| -> f64 {
                     (pane.habitats().iter())
                         .filter_map(|kind| pools.get(kind))
                         .sum::<f64>()
@@ -1441,7 +1442,7 @@ impl Engine {
                 let removed_aob = self.state.microbe.ammonia_oxidizer_biomass_g * setback;
                 let removed_nob = self.state.microbe.nitrite_oxidizer_biomass_g * setback;
                 let removed_comammox = self.state.microbe.comammox_biomass_g * setback;
-                for (kind, biomass) in &mut self.state.microbe.decomposer_by_habitat {
+                for (kind, biomass) in self.state.microbe.decomposer_by_habitat.iter_mut() {
                     let habitat_setback =
                         setback * filter_cleaning_decomposer_setback_factor(*kind);
                     let before = *biomass;

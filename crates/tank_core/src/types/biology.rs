@@ -1,11 +1,9 @@
-use std::collections::BTreeMap;
-
 use serde::{Deserialize, Serialize};
 
 use super::growing::{AgeGroup, Diet, Fed, Shells};
 use super::OrganicMass;
 use crate::invariants::MAX_ORGANIC_GRAMS;
-use crate::types::habitat::HabitatKind;
+use crate::types::habitat::{HabitatKind, HabitatMap};
 use crate::types::substrate::SubstrateLayerState;
 
 /// A cohort of berried females that became berried on the same day.
@@ -54,7 +52,7 @@ pub struct AlgaeState {
     /// Habitats with meaningful periphyton: the panes, Hardscape, PlantSurfaces,
     /// SubstrateSurface. FilterMedia carries minimal periphyton (dark).
     /// SubstrateDeep carries none (no light).
-    pub periphyton_by_habitat: BTreeMap<HabitatKind, f64>,
+    pub periphyton_by_habitat: HabitatMap,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -70,7 +68,7 @@ pub struct MicrobeState {
     /// Decomposers thrive in FilterMedia (high flow/O2), SubstrateSurface
     /// (detritus processing), SubstrateDeep (anaerobic/suboxic).
     /// The panes, Hardscape and PlantSurfaces carry modest decomposer biofilm.
-    pub decomposer_by_habitat: BTreeMap<HabitatKind, f64>,
+    pub decomposer_by_habitat: HabitatMap,
     /// Denitrifier community activity index (0.0–1.0).
     /// Represents the maturation of the anaerobic microbial community in
     /// suboxic substrate zones. Starts near zero in fresh substrate and
@@ -587,8 +585,12 @@ impl AlgaeState {
     /// Called when per-habitat pools are empty.
     pub fn distribute_periphyton_to_habitats(&mut self, registry: &[super::habitat::HabitatEntry]) {
         let total = self.active_periphyton_g();
-        self.periphyton_by_habitat =
-            distribute_biomass_by_weight(total, registry, periphyton_habitat_affinity);
+        self.periphyton_by_habitat = normalize_biomass_by_weight(
+            total,
+            &HabitatMap::default(),
+            registry,
+            periphyton_habitat_affinity,
+        );
     }
 
     /// Reconcile persisted per-habitat pools with the current habitat registry.
@@ -670,8 +672,12 @@ impl MicrobeState {
     /// Called when per-habitat pools are empty.
     pub fn distribute_decomposer_to_habitats(&mut self, registry: &[super::habitat::HabitatEntry]) {
         let total = self.decomposer_biomass_g;
-        self.decomposer_by_habitat =
-            distribute_biomass_by_weight(total, registry, decomposer_habitat_affinity);
+        self.decomposer_by_habitat = normalize_biomass_by_weight(
+            total,
+            &HabitatMap::default(),
+            registry,
+            decomposer_habitat_affinity,
+        );
         self.finish_decomposer_allocation(total);
     }
 
@@ -693,7 +699,7 @@ impl MicrobeState {
 
 /// Lay what grows on the panes and the hardscape over `areas`, in the order of
 /// [`HabitatKind::HARD`], as thick on each. A stock out of range stays as it is, for the checks to find.
-pub(super) fn spread_evenly(pools: &mut BTreeMap<HabitatKind, f64>, areas: &[f64]) {
+pub(super) fn spread_evenly(pools: &mut HabitatMap, areas: &[f64]) {
     let total_g: f64 = HabitatKind::HARD
         .iter()
         .filter_map(|kind| pools.get(kind))
@@ -711,10 +717,10 @@ pub(super) fn spread_evenly(pools: &mut BTreeMap<HabitatKind, f64>, areas: &[f64
 }
 
 /// Give every habitat in `pools` the same amount, with the panes and the hardscape as one.
-fn share_equally(pools: &mut BTreeMap<HabitatKind, f64>, total_g: f64) {
+fn share_equally(pools: &mut HabitatMap, total_g: f64) {
     let hard = pools.keys().filter(|kind| kind.is_hard()).count();
     let share = total_g / (pools.len() - hard + usize::from(hard > 0)) as f64;
-    for (kind, biomass) in pools {
+    for (kind, biomass) in pools.iter_mut() {
         *biomass = share / if kind.is_hard() { hard as f64 } else { 1.0 };
     }
 }
@@ -743,76 +749,34 @@ pub(crate) fn decomposer_habitat_affinity(entry: &super::habitat::HabitatEntry) 
     (o2_factor * 0.6 + flow_factor * 0.4) * entry.colonizable_area_cm2
 }
 
-/// Generic helper: distribute a total biomass across habitats weighted
-/// by an affinity function.
-fn distribute_biomass_by_weight(
-    total_g: f64,
-    registry: &[super::habitat::HabitatEntry],
-    affinity: fn(&super::habitat::HabitatEntry) -> f64,
-) -> BTreeMap<HabitatKind, f64> {
-    let weights: Vec<(HabitatKind, f64)> = registry
-        .iter()
-        .filter_map(|entry| {
-            let weight = affinity(entry).max(0.0);
-            (weight > f64::EPSILON).then_some((entry.kind, weight))
-        })
-        .collect();
-    if weights.is_empty() {
-        return BTreeMap::new();
-    }
-
-    if total_g <= 0.0 {
-        return weights.into_iter().map(|(kind, _)| (kind, 0.0)).collect();
-    }
-
-    let total_weight: f64 = weights.iter().map(|(_, w)| w).sum();
-    weights
-        .into_iter()
-        .map(|(kind, w)| (kind, total_g * w / total_weight))
-        .collect()
-}
-
+/// Share a stock out over the habitats that suit it: as `current` has it, or by `affinity` if that has none.
 fn normalize_biomass_by_weight(
     total_g: f64,
-    current: &BTreeMap<HabitatKind, f64>,
+    current: &HabitatMap,
     registry: &[super::habitat::HabitatEntry],
     affinity: fn(&super::habitat::HabitatEntry) -> f64,
-) -> BTreeMap<HabitatKind, f64> {
-    let available: Vec<(HabitatKind, f64, f64)> = registry
-        .iter()
-        .filter_map(|entry| {
+) -> HabitatMap {
+    let available = || {
+        registry.iter().filter_map(|entry| {
             let weight = affinity(entry).max(0.0);
-            (weight > f64::EPSILON).then_some((
-                entry.kind,
-                weight,
-                current.get(&entry.kind).copied().unwrap_or(0.0).max(0.0),
-            ))
+            let biomass = current.get(&entry.kind).copied().unwrap_or(0.0).max(0.0);
+            (weight > f64::EPSILON).then_some((entry.kind, weight, biomass))
         })
-        .collect();
-
-    if available.is_empty() {
-        return BTreeMap::new();
-    }
-
+    };
     if total_g <= 0.0 {
-        return available
-            .into_iter()
-            .map(|(kind, _, _)| (kind, 0.0))
-            .collect();
+        return available().map(|(kind, _, _)| (kind, 0.0)).collect();
     }
 
-    let retained_sum: f64 = available.iter().map(|(_, _, biomass)| *biomass).sum();
+    let retained_sum: f64 = available().map(|(_, _, biomass)| biomass).sum();
     if retained_sum > f64::EPSILON || (retained_sum > 0.0 && total_g <= f64::EPSILON) {
         let scale = total_g / retained_sum;
-        return available
-            .into_iter()
+        return available()
             .map(|(kind, _, biomass)| (kind, biomass * scale))
             .collect();
     }
 
-    let total_weight: f64 = available.iter().map(|(_, weight, _)| *weight).sum();
-    available
-        .into_iter()
+    let total_weight: f64 = available().map(|(_, weight, _)| weight).sum();
+    available()
         .map(|(kind, weight, _)| (kind, total_g * weight / total_weight))
         .collect()
 }
@@ -822,7 +786,7 @@ impl Default for AlgaeState {
         // Default habitat distribution for 0.2 g total periphyton:
         // mostly on glass (lit), some on substrate surface, trace elsewhere.
         // The first registry spreads what is on glass over the panes.
-        let periphyton_by_habitat = BTreeMap::from([
+        let periphyton_by_habitat = HabitatMap::from([
             (HabitatKind::BackGlass, 0.10),
             (HabitatKind::SubstrateSurface, 0.06),
             (HabitatKind::PlantSurfaces, 0.03),
@@ -841,7 +805,7 @@ impl Default for MicrobeState {
     fn default() -> Self {
         // Default habitat distribution for 0.1 g total decomposers:
         // concentrated on filter media and substrate.
-        let decomposer_by_habitat = BTreeMap::from([
+        let decomposer_by_habitat = HabitatMap::from([
             (HabitatKind::FilterMedia, 0.04),
             (HabitatKind::SubstrateSurface, 0.03),
             (HabitatKind::SubstrateDeep, 0.015),

@@ -1,6 +1,4 @@
-use tank_core::{
-    PlantGuildState, SimSeed, SourceWaterProfile, TankState, WaterState,
-};
+use tank_core::{PlantGuildState, SimSeed, SourceWaterProfile, TankState, WaterState};
 
 /// Disable atmospheric gas exchange for closed-system tests.
 pub fn close_gas_exchange(state: &mut TankState) {

@@ -1320,7 +1320,7 @@ mod tests {
         let mut state = tank().state().clone();
         let before = scene_of(&state).food;
         let algae = &mut state.algae.periphyton_by_habitat;
-        *algae.entry(HabitatKind::BackGlass).or_default() += 1.0;
+        *algae.get_mut(&HabitatKind::BackGlass).unwrap() += 1.0;
         let after = scene_of(&state).food;
         let area_m2 = find_habitat(&state.habitat_registry, HabitatKind::BackGlass)
             .unwrap()

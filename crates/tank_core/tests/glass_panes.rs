@@ -1,13 +1,11 @@
 //! What grows on each pane is kept apart, and a keeper can clean one of them.
 
-use std::collections::BTreeMap;
-
 use tank_core::{
     find_habitat, systems, Engine, EventKind, GlassCells, GlassPane, GlassPart, HabitatKind,
-    PlayerAction, SaveFile, SimError, SimSeed, SimulationEngine, TankState, GLASS_ROWS,
+    HabitatMap, PlayerAction, SaveFile, SimError, SimSeed, SimulationEngine, TankState, GLASS_ROWS,
 };
 
-type Pools = BTreeMap<HabitatKind, f64>;
+type Pools = HabitatMap;
 
 fn stocked(hardscape_cm2: f64) -> TankState {
     let mut state = tank_scenarios::seeded_state(SimSeed(9), "medium_planted").unwrap();
@@ -52,7 +50,8 @@ fn undivided(state: &TankState) -> TankState {
         &mut one.microbe.decomposer_by_habitat,
     ] {
         let grown = hard(pools);
-        pools.retain(|kind, _| !kind.is_hard());
+        let soft = pools.iter().filter(|(kind, _)| !kind.is_hard());
+        *pools = soft.map(|(kind, grams)| (*kind, *grams)).collect();
         pools.insert(HabitatKind::BackGlass, grown);
     }
     one
@@ -246,7 +245,7 @@ fn cleaning_takes_from_that_pane_only_and_keeps_every_element() {
                 tank_core::MICROBE_P_MG_PER_G_BIOMASS,
             ),
         ] {
-            for (kind, &grown) in untouched {
+            for (kind, &grown) in untouched.iter() {
                 let left = if wiped.contains(kind) {
                     1.0 - fraction
                 } else {

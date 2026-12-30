@@ -56,7 +56,7 @@ fn format_habitat_debug(state: &TankState) -> String {
     }
 
     out.push_str("=== Periphyton by habitat ===\n");
-    for (kind, biomass) in &state.algae.periphyton_by_habitat {
+    for (kind, biomass) in state.algae.periphyton_by_habitat.iter() {
         out.push_str(&format!("  {:?}: {:.6} g\n", kind, biomass));
     }
     out.push_str(&format!(
@@ -65,7 +65,7 @@ fn format_habitat_debug(state: &TankState) -> String {
     ));
 
     out.push_str("=== Decomposer by habitat ===\n");
-    for (kind, biomass) in &state.microbe.decomposer_by_habitat {
+    for (kind, biomass) in state.microbe.decomposer_by_habitat.iter() {
         out.push_str(&format!("  {:?}: {:.6} g\n", kind, biomass));
     }
     out.push_str(&format!(

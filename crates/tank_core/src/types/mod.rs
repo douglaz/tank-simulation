@@ -47,7 +47,9 @@ pub use events::{EventCause, EventKind, EventSeverity, SimEvent};
 pub use geometry::TankGeometry;
 pub use glass::{GlassCells, GlassPart, GlassPatch, GlassPatches, GLASS_COLUMNS, GLASS_ROWS};
 pub use growing::{AgeGroup, Diet, Fed, Shells};
-pub use habitat::{compute_habitat_registry, find_habitat, GlassPane, HabitatEntry, HabitatKind};
+pub use habitat::{
+    compute_habitat_registry, find_habitat, GlassPane, HabitatEntry, HabitatKind, HabitatMap,
+};
 pub use hardware::{
     AerationState, FilterHardware, FilterState, HardwareState, HeaterState, LightState,
 };

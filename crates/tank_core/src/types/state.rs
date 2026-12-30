@@ -7,7 +7,7 @@ use crate::rng::{SimRng, SimSeed};
 use super::{
     find_habitat, glass, AlgaeState, AnimalState, BudgetTotals, ConcentrationView, DetritusState,
     EnvironmentState, FilterState, GlassCells, GlassPane, GlassPart, GlassPatches, HabitatEntry,
-    HabitatKind, HardwareState, MicrobeState, MicrofaunaState, OrganicMass, PlantGuild,
+    HabitatKind, HabitatMap, HardwareState, MicrobeState, MicrofaunaState, OrganicMass, PlantGuild,
     PlantGuildState, ProcessParams, ShrimpRuntimeParams, SimEvent, SourceWaterProfile,
     StabilityTracker, SubstrateKind, SubstrateLayerState, SubstrateZone, SubstrateZoneGeometry,
     SubstrateZoneNutrientAvailability, TankGeometry, WaterState,
@@ -435,7 +435,7 @@ impl TankState {
         }
         let patches = &mut self.glass_patches;
         let registry = &self.habitat_registry;
-        let mut scrape = |pools: &mut BTreeMap<HabitatKind, f64>, layer, trace_g_per_m2: f64| {
+        let mut scrape = |pools: &mut HabitatMap, layer, trace_g_per_m2: f64| {
             let off = pane.habitats().iter().filter_map(|kind| {
                 let biomass = pools.get_mut(kind)?;
                 let area_m2 = find_habitat(registry, *kind)?.colonizable_area_cm2 / 10_000.0;
