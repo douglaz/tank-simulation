@@ -6,7 +6,7 @@ Direct heat stress came from a source, but the condition curve beside it did not
 
 - **Months at 31 to 33 °C no longer kill nearly all cherry shrimp.** Of 400 fed hatchlings 219, 181 and 103 live for 90 nights at 31, 32 and 33 °C, where 27, 1 and 0 did, and they grow up there. A heat wave of ten days killed few before and does so now.
 - **No colony grows at 32 °C.** Females carry eggs, and all are lost. At 33 °C none carries any. Moved to 28 °C they lay again within days.
-- **The page says so** under the species from 32 °C on, and above 33 °C that water this warm kills, and the log of page, terminal and server says of a lost clutch that none hatches in water this warm.
+- **The page says so** under the species from 32 °C on, and above 33 °C that water this warm kills. Of other species and of tanks saved before it says that by their own curve, of bee shrimp above 28 °C. The log of page, terminal and server says of a lost clutch that none hatches in water this warm.
 - **At 34 °C and above they still die,** more slowly than before.
 
 The Bee Tank, Sulawesi Tank, Nano Cycle and Medium Planted as shipped, and all 28 *Caridina*, go on bit for bit as before. In their saves only the two values of the species are new. A year costs as much computing as before, within 0.1%.
