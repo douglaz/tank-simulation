@@ -368,7 +368,7 @@ impl ShrimpRuntimeParams {
         let Some([first, middle, last]) = self.egg_days_at_c else {
             return 1.0;
         };
-        let coldest_c = self.optimal_temp_min_c - self.low_temp_repro_ramp_width_c;
+        let coldest_c = (self.optimal_temp_min_c - self.low_temp_repro_ramp_width_c).min(first[0]);
         let temp_c = temp_c.max(coldest_c).min(last[0]);
         let [from, to] = if temp_c < middle[0] {
             [first, middle]

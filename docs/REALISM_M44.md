@@ -7,9 +7,9 @@ Breeding of *Neocaridina* halved by 28 °C, where its best source has most femal
 - **Warm tanks fill.** The Warm Room, at 29 °C, has 153 shrimp on day 365 where it had 69, and at most 220 in its first year where it had 92. Three times as many hatch, 1197 in the first year where it was 394, and 1024 of them die young, 645 on nights with hunger. It is more crowded, not better off.
 - **Eggs hatch after 14 nights at 28 °C** and after 12 at 32 °C, 20 at 24 °C as before, and 29 at 20 °C. So a colony at 20 °C has a fifth fewer young.
 - **A slow heat wave no longer takes the broods that were laid before it.** A sudden one still does: water that warms by more than 2 °C in a day makes females drop their eggs, as before.
-- **From 32 °C on the page says** that eggs laid in such water do not hatch. The log says of a lost clutch that it was laid in water too warm for any to hatch.
+- **From 32 °C on the page says** that eggs laid in such water do not hatch, and of a tank saved before that none hatches in it. The log says of a lost clutch that it was laid in water too warm for any to hatch.
 
-At 24 °C the year of Medium Planted is the same to the bit in 16 of 16 seeds. A saved tank keeps the rule that it was started with, as the values lie in the save.
+At 24 °C all that was measured of a year of Medium Planted is the same in 16 of 16 seeds. A saved tank keeps the rule that it was started with, as the values lie in the save.
 
 ## The rule
 
@@ -121,7 +121,7 @@ Six times as many years are quick enough because tests are now built with `opt-l
 
 **One expectation was turned round.** A test wanted fewer days with hatching in the Warm Room at 29 °C than at 24 °C, and fewer shrimp on day 180. That was the halved breeding. In 19 seeds there are now 14 to 23 such days at 29 °C and 12 to 22 at 24 °C. The test asks the same of 31 °C, where laying is 0.4: 3 to 5 days.
 
-**Older saves:** all 828 behave for ten days as before, 225 of which are refused before and now, and 28 *Caridina* at 15 temperatures from 20 to 34 °C are the same. A year of the Warm Room takes 5% more instructions, for twice as many shrimp, and the four other tanks at most 0.5% more.
+**Older saves:** of 828, 603 run on for ten days to the same state as before, and 225 are refused before and now. And 28 *Caridina* at 15 temperatures from 20 to 34 °C are the same. A year of the Warm Room takes 5% more instructions, for twice as many shrimp, and the four other tanks at most 0.5% more.
 
 ## Amano shrimp at 32 °C
 

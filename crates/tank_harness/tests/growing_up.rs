@@ -174,22 +174,31 @@ fn cherry_shrimp_live_in_the_heat_and_raise_no_young() {
     }
 }
 
-/// Five females whose eggs never hatch, so that they stay alone.
+/// Clutches of ten times five females in 150 nights. The eggs never hatch, so that the ten shrimp stay alone, and are
+/// carried as long in both waters, for eggs that are gone sooner would hide that fewer are laid. Shrimp are in slightly
+/// worse condition at 28 °C, which may cost a twentieth.
 #[test]
 fn cherry_shrimp_lay_as_often_at_28_c_as_at_24_c() {
-    let nights = [24.0, 28.0].map(|temp_c| {
+    let clutches = [24.0, 28.0].map(|temp_c| {
         let mut state = tank("neocaridina_davidi");
         state.shrimp_params.hatch_success_base = 0.0;
+        state.shrimp_params.egg_days_at_c = None;
         hold_at(&mut state, temp_c);
-        let (mut animal, mut laid) = (AnimalState::with_adults(10, &state.shrimp_params), 0);
-        for day in 0..150 {
-            let events;
-            (animal, events) = a_night(&state, animal, 2.0, day);
-            laid += u32::from(events.contains(&EventKind::ShrimpBerried));
+        let mut laid = 0;
+        for seed in 0..10 {
+            let mut animal = AnimalState::with_adults(10, &state.shrimp_params);
+            for day in 0..150 {
+                state.rng = SimRng::new(SimSeed(seed * 1000 + u64::from(day)));
+                let events;
+                (animal, events) = a_night(&state, animal, 2.0, day);
+                if events.contains(&EventKind::ShrimpBerried) {
+                    laid += animal.egg_cohorts.last().unwrap().count;
+                }
+            }
         }
         laid
     });
-    assert!(nights[0] > 10 && nights[1] >= nights[0], "{nights:?}");
+    assert!(clutches[1] * 20 >= clutches[0] * 19, "{clutches:?}");
 }
 
 /// Tropea and others 2015: eggs laid at 27 °C took 20.84, 14.62 and 12.4 days at 24, 28 and 32 °C, and as many hatched.

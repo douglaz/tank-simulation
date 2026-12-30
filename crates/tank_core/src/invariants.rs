@@ -700,9 +700,11 @@ pub fn validate_shrimp_runtime_params(params: &ShrimpRuntimeParams) -> Result<()
         check_positive(field, temp_c)?;
         check_range(field, days, 1.0..=3660.0)?;
     }
-    if let Some([[a, _], [b, _], [c, _]]) = params.egg_days_at_c {
+    if let Some([[a, days], [b, _], [c, _]]) = params.egg_days_at_c {
         check_strictly_increasing(field, a, field, b)?;
         check_strictly_increasing(field, b, field, c)?;
+        // The curve goes on into the cold, where a steep one would take for ever.
+        check_range(field, days / params.egg_pace(0.0), 1.0..=3660.0)?;
     }
     check_unit_interval(
         "shrimp_params.high_temp_repro_shoulder",

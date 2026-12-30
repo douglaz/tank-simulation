@@ -1232,8 +1232,8 @@ fn egg_development(state: &mut TankState) -> Option<HatchOutput> {
         nitrite: f_no2,
         water_chemistry: chemistry_hatch_support(state.animal.daily_water_mismatch),
     };
-    // The clutch of the night that hatched worst, with what its temperature did to it.
-    let mut worst = (hatch_success(&params, hatch_factors), hatch_factors, temp);
+    // Rate, factors and temperature of the worst clutch, of those that hatched and of those that did not.
+    let mut worst: [Option<(f64, HatchOutcomeFactors, f64)>; 2] = [None; 2];
 
     let egg_duration = params.egg_duration_days as f64;
     let pace = params.egg_pace(temp);
@@ -1272,9 +1272,6 @@ fn egg_development(state: &mut TankState) -> Option<HatchOutput> {
                 ..hatch_factors
             };
             let hatch_rate = hatch_success(&params, factors);
-            if hatch_rate <= worst.0 {
-                worst = (hatch_rate, factors, temp_c);
-            }
             if temperature == 0.0 && cohort.ripened_c.is_some() {
                 laid_too_warm += cohort.count;
             }
@@ -1299,8 +1296,17 @@ fn egg_development(state: &mut TankState) -> Option<HatchOutput> {
             paid_eggs -= hatchlings;
             room -= hatchlings;
             hatched += hatchlings;
+            let unhatched = cohort.count - funded_successful;
+            for (worst, count) in worst.iter_mut().zip([funded_successful, unhatched]) {
+                let milder = |(rate, factors, _): (f64, HatchOutcomeFactors, f64)| {
+                    (hatch_rate, temperature) < (rate, factors.temperature)
+                };
+                if count > 0 && worst.is_none_or(milder) {
+                    *worst = Some((hatch_rate, factors, temp_c));
+                }
+            }
             lost.push(EggCohort {
-                count: cohort.count - funded_successful,
+                count: unhatched,
                 ..*cohort
             });
 
@@ -1315,15 +1321,12 @@ fn egg_development(state: &mut TankState) -> Option<HatchOutput> {
     });
     state.animal.egg_cohorts = cohorts;
 
-    let (hatch_rate, hatch_factors, hatch_temp_c) = worst;
-    let hatch_causes = hatch_outcome_causes(
-        hatch_factors,
-        hatch_temp_c,
-        total_resource_limited > 0,
-        &params,
-    );
+    let causes_of = |(rate, factors, temp_c): (f64, HatchOutcomeFactors, f64)| {
+        let short = total_resource_limited > 0;
+        (rate, hatch_outcome_causes(factors, temp_c, short, &params))
+    };
 
-    if total_successful > 0 {
+    if let Some((hatch_rate, hatch_causes)) = worst[0].map(causes_of) {
         fund_biomass(
             &mut state.animal.adult.reserve,
             params.juvenile_mass_g,
@@ -1382,9 +1385,8 @@ fn egg_development(state: &mut TankState) -> Option<HatchOutput> {
         .saturating_sub(resolved_berried);
 
     let total_unhatched = total_failed + total_resource_limited + total_capacity_limited;
-    if total_unhatched > 0 {
+    if let Some((_, mut causes)) = worst[1].map(causes_of) {
         lose_clutches(state, &lost);
-        let mut causes = hatch_causes;
         if total_capacity_limited > 0 {
             push_unique_cause(&mut causes, EventCause::HighDensity);
         }
@@ -1401,7 +1403,7 @@ fn egg_development(state: &mut TankState) -> Option<HatchOutput> {
                 "{total_unhatched} clutch(es) failed to hatch{}",
                 if laid_too_warm > 0 {
                     format!(", {laid_too_warm} laid in water too warm for any to hatch")
-                } else if hatch_factors.temperature == 0.0 {
+                } else if worst[1].is_some_and(|(_, factors, _)| factors.temperature == 0.0) {
                     ": none does in water this warm".into()
                 } else {
                     String::new()
@@ -1413,7 +1415,10 @@ fn egg_development(state: &mut TankState) -> Option<HatchOutput> {
     // Update egg_progress_days from remaining cohorts for display/snapshot
     state.animal.sync_egg_progress_from_cohorts();
     (resolved_berried > 0).then(|| HatchOutput {
-        probability: hatch_rate,
+        probability: worst
+            .iter()
+            .flatten()
+            .fold(1.0, |least, (rate, ..)| rate.min(least)),
         clutch_size: resolved_eggs / resolved_berried,
         juveniles_hatched: if params.saltwater_development {
             0

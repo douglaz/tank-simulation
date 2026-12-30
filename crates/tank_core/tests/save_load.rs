@@ -1366,6 +1366,7 @@ fn load_rejects_eggs_that_never_were() {
         ("shrimp_params/high_temp_repro_shoulder", 1.1.into()),
         ("shrimp_params/egg_days_at_c/1/0", 24.0.into()),
         ("shrimp_params/egg_days_at_c/2/1", 0.5.into()),
+        ("shrimp_params/egg_days_at_c/1/0", 24.001.into()),
     ] {
         let mut save = save.clone();
         *save.pointer_mut(&format!("/state/{at}")).unwrap() = bad;
