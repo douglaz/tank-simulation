@@ -972,6 +972,14 @@ fn spawning(state: &mut TankState, eaten_g: f64) {
         return;
     }
 
+    // Those who were ready before the heat came wait too, where a source says that none carries eggs in it.
+    let params = &state.shrimp_params;
+    if params.no_hatch_from_c.is_some()
+        && state.water.temperature_c >= params.high_temp_repro_penalty_full_c
+    {
+        return;
+    }
+
     let eligible = ((FEMALES * state.animal.adult.count as f64)
         - state.animal.berried_females_count as f64)
         .max(0.0) as u32;
@@ -1244,7 +1252,8 @@ fn egg_development(state: &mut TankState) -> Option<HatchOutput> {
             resolved_eggs = resolved_eggs.saturating_add(cohort.count.saturating_mul(cohort.eggs));
 
             let clutches_of = |eggs: u32| eggs.checked_div(cohort.eggs).unwrap_or(0);
-            let successful_clutches = if cohort.eggs == 0 {
+            // What is left over from other days hatches none where none can.
+            let successful_clutches = if cohort.eggs == 0 || hatch_rate == 0.0 {
                 0
             } else {
                 deterministic_transfer_count(

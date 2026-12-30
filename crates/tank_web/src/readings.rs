@@ -483,18 +483,20 @@ pub(crate) fn species(tank: &Tank) -> Value {
     if params.kh_max_d <= 4.0 {
         notes.push("It needs soft water: plain tap water harms it.");
     }
-    // Half of the degrees in which heat takes all condition lead to the condition that kills.
-    let deadly_c = params.optimal_temp_max_c + 0.5 * params.temp_condition_high_divisor_c;
+    // Half of the degrees in which heat takes all condition lead to the condition that kills. Where a source has shrimp
+    // live in the heat without eggs, they do up to the temperature at which none is laid.
+    let mut deadly_c = params.optimal_temp_max_c + 0.5 * params.temp_condition_high_divisor_c;
+    if params.no_hatch_from_c.is_some() {
+        deadly_c = deadly_c.min(params.high_temp_repro_penalty_full_c);
+    }
     let warm_c = tank.snapshot().water_temp_c;
-    if params
+    if warm_c > deadly_c {
+        notes.push("Water this warm kills it.");
+    } else if params
         .no_hatch_from_c
         .is_some_and(|from_c| warm_c >= from_c)
     {
-        notes.push(if warm_c < deadly_c {
-            "It lives in water this warm, but no eggs hatch, so the colony cannot grow."
-        } else {
-            "Water this warm kills it."
-        });
+        notes.push("It lives in water this warm, but no eggs hatch, so the colony cannot grow.");
     }
     let wants: Vec<Value> = [TEMPERATURE, PH]
         .iter()
@@ -1133,7 +1135,7 @@ mod tests {
         for (temp_c, expected) in [
             (31.0, None),
             (32.0, Some("no eggs hatch")),
-            (35.0, Some("kills")),
+            (33.5, Some("kills")),
         ] {
             let options = tank_scenarios::startup_defaults_for_scenario("medium_planted").unwrap();
             let mut tank = Tank::open("medium_planted", SimSeed(42), options).unwrap();

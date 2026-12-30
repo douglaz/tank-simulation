@@ -73,4 +73,4 @@ All were read as excerpts of a search only.
 
 ## What is left
 
-At 32 °C the source had shrimp live for 90 days, mature and mate. In the model none of 400 fed young lives that long at 32 °C, and at 31 °C 32 do, none of them adult (tanksim-hbqj). That is condition and deaths, which this change leaves as they were. Since then most live there: [M43](REALISM_M43.md).
+At 32 °C the source had shrimp live for 90 days, mature and mate. In the model none of 400 fed young lives that long at 32 °C, and at 31 °C 32 do, none of them adult (tanksim-hbqj). That is condition and deaths, which this change leaves as they were. Since then 181 of 400 live that long at 32 °C and 225 at 28 °C: [M43](REALISM_M43.md).

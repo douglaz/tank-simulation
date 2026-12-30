@@ -719,12 +719,23 @@ pub fn validate_shrimp_runtime_params(params: &ShrimpRuntimeParams) -> Result<()
     )?;
     if let Some(no_hatch_from_c) = params.no_hatch_from_c {
         check_positive("shrimp_params.no_hatch_from_c", no_hatch_from_c)?;
-        check_strictly_increasing(
-            "shrimp_params.high_temp_repro_penalty_start_c",
-            params.high_temp_repro_penalty_start_c,
-            "shrimp_params.no_hatch_from_c",
-            no_hatch_from_c,
-        )?;
+        for (field, below) in [
+            (
+                "shrimp_params.optimal_temp_max_c",
+                params.optimal_temp_max_c,
+            ),
+            (
+                "shrimp_params.high_temp_repro_penalty_start_c",
+                params.high_temp_repro_penalty_start_c,
+            ),
+        ] {
+            check_strictly_increasing(
+                field,
+                below,
+                "shrimp_params.no_hatch_from_c",
+                no_hatch_from_c,
+            )?;
+        }
     }
     check_positive(
         "shrimp_params.low_temp_repro_ramp_width_c",

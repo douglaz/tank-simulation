@@ -135,21 +135,32 @@ fn cherry_shrimp_live_in_the_heat_and_raise_no_young() {
             state.environment.ambient_temp_c = temp_c;
             state.hardware.heater.setpoint_c = temp_c;
             state.stability_tracker.prev_temp_c = temp_c;
-            let mut laid = false;
+            let (mut laid, mut hatched) = (false, false);
             for day in nights {
+                let young = animal.juvenile.count;
                 *animal = a_day(&state, animal.clone(), 2.0, day);
-                laid |= !animal.egg_cohorts.is_empty();
+                laid |= animal
+                    .egg_cohorts
+                    .iter()
+                    .any(|eggs| eggs.progress_days < 1.5);
+                hatched |= animal.juvenile.count > young;
             }
-            laid
+            (laid, hatched)
         };
-        assert_eq!(live(&mut animal, temp_c, 0..100), lays, "{temp_c} °C");
+        let expected = (lays, hatches);
+        assert_eq!(live(&mut animal, temp_c, 0..100), expected, "{temp_c} °C");
         assert!(
             animal.adult.count > 20,
             "{temp_c} °C: {}",
             animal.adult.count
         );
-        assert_eq!(animal.juvenile.count > 0, hatches, "{temp_c} °C");
-        assert!(live(&mut animal, 28.0, 100..142), "from {temp_c} °C");
+        assert!(live(&mut animal, 28.0, 100..142).0, "from {temp_c} °C");
+        // Females that were ready before the heat came lay no more in it than others.
+        assert_eq!(
+            live(&mut animal, temp_c, 142..172),
+            expected,
+            "back to {temp_c} °C"
+        );
     }
 }
 

@@ -6,10 +6,10 @@ Direct heat stress came from a source, but the condition curve beside it did not
 
 - **Months at 31 to 33 °C no longer kill nearly all cherry shrimp.** Of 400 fed hatchlings 219, 181 and 103 live for 90 nights at 31, 32 and 33 °C, where 27, 1 and 0 did, and they grow up there. A heat wave of ten days killed few before and does so now.
 - **No colony grows at 32 °C.** Females carry eggs, and all are lost. At 33 °C none carries any. Moved to 28 °C they lay again within days.
-- **The page says so** under the species from 32 °C on, and the log of page, terminal and server says of a lost clutch that none hatches in water this warm.
+- **The page says so** under the species from 32 °C on, and above 33 °C that water this warm kills, and the log of page, terminal and server says of a lost clutch that none hatches in water this warm.
 - **At 34 °C and above they still die,** more slowly than before.
 
-The Bee Tank, Sulawesi Tank, Nano Cycle and Medium Planted as shipped, and all 28 *Caridina*, are the same to the last bit. A year costs as much computing as before, within 0.1%.
+The Bee Tank, Sulawesi Tank, Nano Cycle and Medium Planted as shipped, and all 28 *Caridina*, go on bit for bit as before. In their saves only the two values of the species are new. A year costs as much computing as before, within 0.1%.
 
 **A saved tank keeps its old curve,** since the values of the species lie in the save. 828 older saves run on to the same bit for ten days. Who wants the new one starts a new tank.
 
@@ -22,7 +22,7 @@ The same value stands in two other places:
 - **Failed molts:** the share of the heat in molt stress is (T − 26) / 16.4, at most a half. At 32 °C it is 0.37 where it was 0.5.
 - **Pace above 33 °C:** broods age and shrimp molt there at the pace of the condition factor, 0.57 just above 33 °C where it was 0.2.
 
-**Eggs have a last temperature.** `no_hatch_from_c`, 32 °C, is an optional value of the profile, which only *Neocaridina* has. No value there was could carry it: the curve of breeding ends in a twentieth for every species, and six *Caridina* have the same two temperatures. With it both lines start from a half at 28 °C as before and end at nothing:
+**Eggs have a last temperature.** `no_hatch_from_c`, 32 °C, is an optional value of the profile, which only *Neocaridina* has. No value there was could carry it: the curve of breeding ends in a twentieth for every species, and six *Caridina* have the same two temperatures. With it both lines start from a half at 28 °C as before and end at nothing. Females that were ready before the heat came lay none at 33 °C either:
 
 | Factor | 28 °C | 29 | 30 | 31 | 32 | 33 |
 |---|---|---|---|---|---|---|
