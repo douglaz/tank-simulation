@@ -3,7 +3,7 @@
 Of the shrimp in sight in Medium Planted after a year 38% are young, where a keeper sees two or three in ten. Their share swings by 74 points from month to month, and in the Warm Room 645 shrimp die on nights with hunger in a year in which 1197 are born.
 Three causes were tried, in all eight combinations, against limits that were set before. **None meets them, so none was built. Tanks run as before.**
 
-**What seems to be missing is something that ends births in a crowd.** With half of the ration, slower growth in a crowd and fairer shares together the sizes came right, and the number did not.
+**What seems to be missing is something that ends births in a crowd.** With half of the ration, slower growth in a crowd and fairer shares together the sizes came right, and the number did not. [M46](REALISM_M46.md) tried that: under today's pinch it hardly acts, and with more food it leaves the mass of a colony as it is.
 
 ## What a keeper sees change
 
@@ -66,7 +66,7 @@ Vazquez and others was read as an excerpt when the values were chosen, and in fu
 
 | Found | What it does not say |
 |---|---|
-| Vazquez and others 2017, read in full: mean weights of 21.8, 51.9 and 68.0 mg on days 30, 60 and 90 at 2.5 a liter, 24.9, 49.6 and 62.4 at 5, 18.1, 36.3 and 47.9 at 10, food without limit, survival high and the same at all densities, eggs at all after two months, offspring taken out | How many females carried eggs ("data not shown"), anything below 2.5 a liter, and how a crowd of mixed sizes grows |
+| Vazquez and others 2017, read in full: mean weights of 21.8, 51.9 and 68.0 mg on days 30, 60 and 90 at 2.5 a liter, 24.9, 49.6 and 62.4 at 5, 18.1, 36.3 and 47.9 at 10 (estimates of their model), food at 4% of the weight a day, survival of 87 to 93% without a significant difference between densities, eggs at all after two months, offspring taken out | How many females carried eggs ("data not shown"), anything below 2.5 a liter, and how a crowd of mixed sizes grows |
 | Fewer females of *Atya lanipes* and *Xiphocaris elongata* carried eggs in the drought of 1994 in Puerto Rico, when they went from 22 to 75 and from 5 to 14 a square meter ([Covich, Crowl and Scatena 2003](https://doi.org/10.1046/j.1365-2427.2003.01093.x)) | The shares with eggs, and whether the crowd or the drought did it. It is the nearest thing to a source for births |
 | Hobby guides: a pellet or a pinch for 10 to 20, a pea for 20 to 30 every other day, three or four times a week for 20 to 50, daily for hundreds, no more than is gone in two to three hours | How much a pinch weighs. One says that twice the shrimp do not need twice the food |
 
