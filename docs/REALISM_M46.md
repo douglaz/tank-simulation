@@ -36,7 +36,7 @@ With B the 90 liters also hold fewer than the 40, which is a miss.
 
 With C the starting tanks do better than now in some things: sizes within their bands, waves of 41 points for 73 in Medium Planted, 8 deaths by hunger for 54 among 100 born in the Warm Room. But without cleaning the filter is clogged to the end within three years in five of the seven tanks, VS-03 turns red, and in the overfed tank of VS-08 TAN reaches 3.75 mg N/L in week 4 where at least 5 is asked.
 
-VS-03 is a closed box. Its light takes more carbon in a day than all breath returns, and its evenings sit at pH 9.0, the most that the engine allows. Now rot brings the pH down by morning. With row C it stays at 9.0 from the second evening on. The soil of the model gives off no CO2 but by denitrification. With the breath of a lake's soil added as a trial, the swing is back within the scenario's limits with row C too (tanksim-s9bq).
+VS-03 is a closed box. Its light takes more carbon in a day than all breath returns, and its evenings sit at pH 9.0, the most that the engine allows. Now rot brings the pH down by morning. With row C it stays at 9.0 from the second evening on. The soil of the model gives off no CO2 but by denitrification. With the CO2 that cores of a lake's bed give off added as a trial, the swing is back within the scenario's limits with row C too (tanksim-s9bq).
 
 ## Sources
 
@@ -45,7 +45,7 @@ The keeper speaks from memory, without a count. The studies here were read as ex
 - Rot, first order a day: [organic matter in the soil of fish ponds, 0.237](https://research.wur.nl/en/publications/nitrogen-budget-and-fluxes-in-colossoma-macropomum-ponds/); [feed 0.26 with oxygen, second hand](https://edepot.wur.nl/121646); [*Hydrilla* 0.008 and *Chara* 0.003](https://www.tandfonline.com/doi/abs/10.1080/15226514.2020.1774500), in a laboratory at 40 °C; [*Egeria najas* at 17 and 27 °C](https://pubmed.ncbi.nlm.nih.gov/16025903); [small dead crustaceans, 0.36 to 0.71](https://academic.oup.com/plankt/article/44/3/386/6581995).
 - Worth of litter: [plants 45 to 55% taken up, a review](https://cdnsciencepub.com/doi/10.1139/f72-064), [*Caridina nilotica*, as low as 10%](https://deepblue.lib.umich.edu/handle/2027.42/42892). None says what litter is worth to *Neocaridina* beside fish food.
 - *N. davidi* lives through its whole cycle on biofilm alone ([Viau and others 2020](https://doi.org/10.1111/are.14733)).
-- [CO2 from the soil of a small lake](https://bg.copernicus.org/articles/17/5057/2020/bg-17-5057-2020.html).
+- [CO2 from cores of the bed of a small lake](https://bg.copernicus.org/articles/17/5057/2020/bg-17-5057-2020.html), measured where the water meets the air. The water above the bed may add to it, so it is no rate of the soil alone.
 
 **Choices, set before the runs and not measured by anybody:** the 5% a day for litter, the middle of a range drawn from such figures, most of them for leaves in bags; the half for litter and for feces; all of the tank but its liters. No rate was found for fine matter at 20 to 28 °C.
 
