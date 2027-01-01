@@ -293,6 +293,16 @@ async function openPage(browser, { size, path = '', reduced, before }) {
     await until(`!T.view.stepping && T.view.day * 24 + T.view.hour === ${from + hours}`, `${button} to end`);
   };
   await send('Page.navigate', { url: `${base}${path}?quality=${gpu ? 'full' : 'test'}` });
+  // Where the network of this machine changed while the page loaded, it is loaded once more, and for no other error.
+  const cut = () => errors.some((text) => text.includes('net::ERR_NETWORK_CHANGED'));
+  const end = Date.now() + 20000;
+  const up = "$('#startup').hidden ? !!T?.tank || $('#flat').hidden === false : /could|needs|Still/.test($('#startup').textContent)";
+  while (!cut() && Date.now() < end && !(await get(up))) await delay(40);
+  if (cut()) {
+    console.log(`     loaded again after ERR_NETWORK_CHANGED: /${path}`);
+    await send('Page.reload');
+    [errors.length, crashed] = [0, false];
+  }
   const close = () => browser.send('Target.closeTarget', { targetId });
   return {
     ...{ run, get, until, tap, drag, type, pick, key, press, shot, colours, load, saved, fits, drawn, hour, step, inForce },
@@ -2020,7 +2030,7 @@ const journeys = {
     await page.fits('moss');
     await page.tap('Start');
     await page.tap('Pause');
-    const { changed, lifted, above, hides, covers, jump, hang } = await page.get(`(() => {
+    const { changed, lifted, above, hides, covers, jump, hang, sinks, early, late } = await page.get(`(() => {
       const t = T.tank, { herd, planting, ground } = t, { moss } = planting, gl = t.renderer.getContext();
       const draw = (fronds, shrimp = true) => {
         for (const [kind, { mesh }] of planting.meshes) if (/^(java|under)/.test(kind)) mesh.visible = fronds;
@@ -2035,8 +2045,10 @@ const journeys = {
       const green = (a, i) => 2 * a[i] - a[i - 1] - a[i + 1];
       const [grown, gone] = [draw(true), draw(false)];
       const changed = grown.filter((_, i) => i % 4 === 1 && green(grown, i) - green(gone, i) > 24).length;
-      // Sixty are placed anew twenty times: how many of them stand where moss hides them. None do without moss.
-      const scene = { ...T.view.scene, shrimp: { adults: 18, females: 9, sub_adults: 27, juveniles: 15, berried: 3 }, lengths: [Array(18).fill(1), Array(27).fill(0.7), Array(15).fill(0.35)] };
+      // Sixty are placed anew twenty times: how many of them stand where moss hides them. None do without moss. Food draws
+      // them first, and the soil of a new tank has more than its stones. Here it has as little as they.
+      const food = { ...T.view.scene.food, bed: 0.14 };
+      const scene = { ...T.view.scene, food, shrimp: { adults: 18, females: 9, sub_adults: 27, juveniles: 15, berried: 3 }, lengths: [Array(18).fill(1), Array(27).fill(0.7), Array(15).fill(0.35)] };
       const away = (s) => herd.moves.hidden(s, s) > 0.5;
       let hides = 0;
       for (let i = 0; i < 20; i++) {
@@ -2073,8 +2085,22 @@ const journeys = {
       for (let i = 0; i < 4; i++) herd.move(0.03, 0, 0);
       herd.regrown();
       const hang = Math.max(...herd.all.filter((s) => s.mode !== 'swim' && s.mode !== 'dart' && !s.leaf).map((s) => high(s) - s.over.lift + s.over.soft));
+      // One on its way into the moss comes down on what is left of it.
       moss.edge = edge;
-      return { changed, hides, covers: 1 - seen / bare, lifted, above, jump, hang };
+      const swimmer = herd.all.find((s) => !s.leaf && herd.moves.stand(s.foot, s.dir, s.size, true)?.soft > 0.02);
+      const goal = herd.moves.stand(swimmer.foot, swimmer.dir, swimmer.size, true);
+      const deep = goal.p.clone();
+      Object.assign(swimmer, { goal, mode: 'swim', afloat: false });
+      moss.edge = 0;
+      herd.regrown(false);
+      const sinks = [goal.soft, deep.sub(goal.p).dot(goal.n)];
+      Object.assign(swimmer, { goal: null, mode: 'graze' });
+      moss.edge = edge;
+      // A new cushion carries nobody before its fronds are on the screen.
+      const growing = planting.grow({ moss: { share: 0.01, health: 1 } });
+      let early = 0;
+      for (const shown = planting.drawn; !growing.next().done; ) early += moss.edge !== edge || planting.drawn !== shown;
+      return { changed, hides, covers: 1 - seen / bare, lifted, above, jump, hang, sinks, early, late: moss.edge < edge };
     })()`);
     assert(changed > 2000, `the moss is in the picture: ${changed}`);
     assert(lifted > 0.02 && above > 0.02, `the shrimp stands in the moss, not under it: ${lifted}, ${above}`);
@@ -2083,6 +2109,8 @@ const journeys = {
     assert(covers > 0.15, `fronds stand before those that moss hides: ${covers}`);
     assert(jump < 1e-6, `a pause moves nobody while the moss stays as it is: ${jump}`);
     assert(hang < 0.005, `nobody hangs over moss that is cut: ${hang}`);
+    assert(sinks[0] === 0 && sinks[1] > 0.02, `a swimmer comes down on the cut moss: ${sinks}`);
+    assert(early === 0 && late, `the cushion changes with its fronds: ${early}, ${late}`);
   },
 };
 
