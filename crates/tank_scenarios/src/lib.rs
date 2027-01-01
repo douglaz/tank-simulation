@@ -409,6 +409,8 @@ pub fn load_named_scenario(id: &str) -> Result<ScenarioPreset, tank_data::Preset
     load_scenario(id)
 }
 
+/// A scenario in a tank of another size. It starts without moss, for that comes with the startup defaults
+/// (`startup_defaults_for_scenario`) and not with the preset.
 pub fn seeded_state_with_overrides(
     seed: SimSeed,
     scenario_id: &str,
@@ -424,6 +426,7 @@ pub fn seeded_state_with_overrides(
     )
 }
 
+/// A scenario with all choices of the setup. Without a choice of moss there is none.
 pub fn seeded_state_with_full_overrides(
     seed: SimSeed,
     scenario_id: &str,
@@ -780,6 +783,10 @@ fn scale_hardware_to_geometry(state: &mut TankState, process_params: &ProcessPar
 /// - Plant guilds come from the scenario's plant preset IDs.
 /// - Source-water catalog is populated with all known source-water presets.
 /// - Process parameters come from the scenario's process params preset.
+///
+/// A scenario that starts with shrimp, as Bee Tank does, takes its startup defaults and with them its moss. Medium Planted
+/// starts without moss here, and with some when its `startup_defaults_for_scenario` are passed on, as page, API and
+/// terminal do.
 pub fn seeded_state(seed: SimSeed, scenario_id: &str) -> Result<TankState, tank_data::PresetError> {
     let scenario = load_named_scenario(scenario_id)?;
     if scenario.initial_adult_shrimp_count.is_some() {

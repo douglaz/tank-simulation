@@ -126,20 +126,19 @@ export class Herd {
   }
 
   // Leaves have grown or gone while nobody moves: whoever stands on one stays with it, or finds another place.
-  // Moss that has grown or gone lifts or lowers those in it, at once when all is `still`.
+  // Moss that has grown or gone lifts or lowers those in it, at once when all is `still`, also those still on their way.
   regrown(still = true) {
     for (const s of this.all) {
       if (s.leaf && still && !this.blades.cling(s)) this.settle(s, this.findSpot(s));
       const { over } = s;
       const now = over && !s.leaf && s.mode !== 'swim' && this.moves.stand(s.foot, s.dir, s.size, true);
       const more = now ? now.soft - over.soft : 0;
-      if (!more) continue;
-      s.over = { ...over, soft: over.soft + more, lift: over.lift + more };
-      if (!still) s.loose = max(s.loose, 1);
-      else {
-        s.lift += more;
-        s.pos.addScaledVector(s.n, more);
-      }
+      if (more) s.over = { ...over, soft: over.soft + more, lift: over.lift + more };
+      if (more && !still) s.loose = max(s.loose, 1);
+      const left = s.over?.lift - s.lift;
+      if (!still || !now || !left || !this.planting.moss.spots) continue;
+      s.lift += left;
+      s.pos.addScaledVector(s.n, left);
     }
   }
 

@@ -69,7 +69,7 @@ The rule was run on top of row C. 64 seeds, against the same tank fed every day,
 
 The 90 liters meet every mark with it: 432 to 553 shrimp, −2%, −16% and −4%.
 
-**It was not built.** The 40 liters miss two marks. Slow rot of food keeps ammonia in VS-08 at 3.75 mg N/L in week 4, where at least 5 is asked, and 51% of the shrimp in sight are young, where a keeper sees two or three in ten.
+**It was not built.** The 40 liters miss two marks, as the table shows. Besides, slow rot of food keeps ammonia in VS-08 at 3.75 mg N/L in week 4, where at least 5 is asked, and in Medium Planted, a starting tank, 51% of the shrimp in sight are young, where a keeper sees two or three in ten.
 
 - An excerpt speaks against the 51%: *Atyaephyra desmarestii* ate a tenth of its dry weight of alder a day. On that the limit would be under the one of now.
 - The next limit has no source either: a night takes at most a fifth of all loose matter (tanksim-hllq).

@@ -201,7 +201,7 @@ export class Moss {
       const s = spots[i];
       const { p, n, luck, high } = s;
       // New ones at the edge start small.
-      const age = smooth(-0.1, 0.22, 1 - s.far / this.edge);
+      const age = smooth(-0.1, 0.22, 1 - s.far / (this.edge || 1));
       const tall = this.depth(p, n);
       const at = p.clone().addScaledVector(n, tall * high * 0.75 - 0.012);
       // No frond through a pane, out of the water or into the bed.

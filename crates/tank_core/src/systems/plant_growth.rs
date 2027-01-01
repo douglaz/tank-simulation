@@ -422,8 +422,11 @@ fn health_after_balance(
 }
 
 /// Bias to the water and to the substrate, normalized so that presets that sum above 1.0 do not inflate
-/// nutrient availability or anchorage.
+/// nutrient availability or anchorage. Moss has no roots, whatever a save says.
 fn uptake_bias(plant: &PlantGuildState) -> [f64; 2] {
+    if plant.guild == PlantGuild::Moss {
+        return [1.0, 0.0];
+    }
     let [water, substrate] = [
         plant.water_column_uptake_bias(),
         plant.substrate_uptake_bias(),

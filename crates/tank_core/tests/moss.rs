@@ -51,6 +51,8 @@ fn every_budget_closes_while_moss_grows_and_is_cut() -> Result<(), SimError> {
 fn moss_shrinks_in_heat_shade_and_on_stones_that_it_covers() {
     let grows = after(20, 1.0, |_| {});
     assert!(grows > 1.03, "{grows}");
+    let rooted = |state: &mut TankState| state.plant_guilds[2].substrate_uptake_bias = Some(0.9);
+    assert_eq!(after(20, 1.0, rooted), grows, "moss feeds from the soil");
     let hot = after(20, 1.0, |state| {
         state.water.temperature_c = 34.0;
         state.environment.ambient_temp_c = 34.0;

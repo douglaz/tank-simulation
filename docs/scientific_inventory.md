@@ -53,9 +53,9 @@ Quick orientation:
 
 | Field name | Location | Unit | Meaning | Compartment | Known shortcuts |
 | --- | --- | --- | --- | --- | --- |
-| `plant_guilds[].guild` | `crates/tank_core/src/types/biology.rs:22` | enum | Plant guild identity (`FastStem` or `RootFeedingRosette`). | Biology | Only two guilds; no per-species physiological differentiation. |
+| `plant_guilds[].guild` | `crates/tank_core/src/types/biology.rs:22` | enum | Plant guild identity (`FastStem`, `RootFeedingRosette` or `Moss`). | Biology | Only three guilds; no per-species physiological differentiation. |
 | `plant_guilds[].biomass_g` | `crates/tank_core/src/types/biology.rs:23` | `g biomass` | Standing plant biomass for each guild instance. | Biology | All scenario materialization starts each guild at `5.0 g` regardless of tank size. |
-| `plant_guilds[].tissue_mg_per_g` | `crates/tank_core/src/types/biology.rs` | `mg N/g, mg P/g` | Nitrogen and phosphorus of a gram of the guild's tissue. | Biology | One value for leaves, stems and roots; the least and the full content are the same for both guilds. |
+| `plant_guilds[].tissue_mg_per_g` | `crates/tank_core/src/types/biology.rs` | `mg N/g, mg P/g` | Nitrogen and phosphorus of a gram of the guild's tissue. | Biology | One value for leaves, stems and roots; the least and the full content are the same for all guilds. |
 | `plant_guilds[].health_index`, `crowding_index`, `habitat_index` | `crates/tank_core/src/types/biology.rs:24-26` | `0..1 index` | Plant condition, density stress, and habitat suitability proxies. | Biology | Derived heuristics, not conserved pools; `habitat_index` is partly hardcoded (`FastStem` gets `0.95`). |
 | `plant_guilds[].water_column_uptake_bias`, `substrate_uptake_bias` | `crates/tank_core/src/types/biology.rs:27-32` | relative weight | Biases that route nutrient demand between water and substrate. | Biology / routing | Biases can sum above `1.0`; code renormalizes them each step. |
 | `suspended_biomass_g`, `periphyton_biomass_g` | `crates/tank_core/src/types/biology.rs:37-38` | `g biomass` | Free-water algae biomass and attached periphyton biomass. | Biology | No species split; suspended seed floor scales with volume (`0.02 * volume / 10`). |
