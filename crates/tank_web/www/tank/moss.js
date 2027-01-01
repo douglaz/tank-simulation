@@ -300,11 +300,11 @@ export class Moss {
     return this.tufts.reduce((least, t) => min(least, t.p.distanceTo(p) / t.by), Infinity);
   }
 
-  // How high the cushion stands over a place.
-  depth(p, n) {
-    if (!this.edge) return 0;
-    const inner = 1 - this.far(p) / this.edge;
-    return inner > 0 ? min(TALL * this.size, 0.35 * this.edge) * sqrt(inner) * this.suits(p, n) : 0;
+  // How high the cushion stands over a place, or one that reaches to another `edge`.
+  depth(p, n, edge = this.edge) {
+    if (!edge) return 0;
+    const inner = 1 - this.far(p) / edge;
+    return inner > 0 ? min(TALL * this.size, 0.35 * edge) * sqrt(inner) * this.suits(p, n) : 0;
   }
 
   // The same as a share of the highest that there is.
@@ -330,12 +330,12 @@ export class Moss {
   }
 
   // The fronds for a `share` of a full mass, and the crumbs between them, each given to `put` with its colour for a health.
+  // Returns how many there are and the cushion that they make, which the shrimp stand in once `place` has it.
   *grow(share, put) {
     if (!this.spots) yield* this.layOut();
     const { spots, ground, box } = this;
     const count = min(spots.length, cover(share) * spots.length);
-    this.edge = count ? spots[min(spots.length - 1, floor(count))].far : 0;
-    this.area = floor(count) * this.each;
+    const edge = count ? spots[min(spots.length - 1, floor(count))].far : 0;
     const christmas = this.kind === 'christmas';
     const size = mix(0.6, 1, this.size);
     // Those in front first: what they hide is not painted.
@@ -347,8 +347,8 @@ export class Moss {
       columns.get(column).push(s.p.z);
       const { p, n, luck, high } = s;
       // New ones at the edge start small.
-      const age = smooth(-0.1, 0.22, 1 - s.far / (this.edge || 1));
-      const tall = this.depth(p, n);
+      const age = smooth(-0.1, 0.22, 1 - s.far / (edge || 1));
+      const tall = this.depth(p, n, edge);
       const at = p.clone().addScaledVector(n, tall * high * 0.75 - 0.012);
       // No frond through a pane, out of the water or into the bed.
       const [wide, deep] = [box.w / 2 - 0.07, box.d / 2 - 0.07];
@@ -378,7 +378,11 @@ export class Moss {
       }
       if (i % 24 === 23) yield;
     }
-    this.columns = columns;
-    return drawn.length;
+    return { fronds: drawn.length, cushion: { edge, area: floor(count) * this.each, columns } };
+  }
+
+  // Put a cushion in place, in the frame that shows its fronds. Without one there is no moss.
+  place(cushion = { edge: 0, area: 0, columns: new Map() }) {
+    Object.assign(this, cushion);
   }
 }

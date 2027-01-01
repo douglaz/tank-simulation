@@ -416,10 +416,11 @@ export class Planting {
       }
       put(kind, [at.x, at.y - 0.12, at.z, az]);
     };
-    if (moss) drawn.fronds = yield* this.moss.grow(moss.share, tuft);
-    else Object.assign(this.moss, { edge: 0, area: 0 });
+    const { fronds, cushion } = moss ? yield* this.moss.grow(moss.share, tuft) : { fronds: 0 };
+    drawn.fronds = fronds;
     yield;
     this.show(leaves);
+    this.moss.place(cushion);
     this.tips = tips;
     this.blades = new Blades(blades, this.ground, this.shapes.crypt[0]);
     this.drawn = drawn;
