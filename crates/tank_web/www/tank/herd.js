@@ -139,13 +139,15 @@ export class Herd {
       }
       if (s.leaf && still && !this.blades.cling(s)) this.settle(s, this.findSpot(s));
       const { over } = s;
-      const now = over && !s.leaf && s.mode !== 'swim' && this.moves.stand(s.foot, s.dir, s.size, true);
-      const more = now ? now.soft - over.soft : 0;
+      const on = over && !s.leaf && s.mode !== 'swim';
+      // Where its body hardly fits nobody could come to stand now, but whoever does sinks too.
+      const soft = on && (this.moves.stand(s.foot, s.dir, s.size, true)?.soft ?? min(over.soft, this.moves.cushion(s.foot, over.n, over.what)));
+      const more = on ? soft - over.soft : 0;
       // A tenth of a millimetre is no change, and small ones add up until it is one.
       const moved = abs(more) > 0.001;
       if (moved) Object.assign(s, { shifted: true, over: { ...over, soft: over.soft + more, lift: over.lift + more } });
       if (moved && !still) s.loose = max(s.loose, 1);
-      if (!still || !now || !s.shifted || s.mode === 'dart' || s.mode === 'molt') continue;
+      if (!still || !on || !s.shifted || s.mode === 'dart' || s.mode === 'molt') continue;
       // On its way the body is behind its `lift`, so it is set by its feet.
       s.shifted = false;
       s.lift = s.over.lift;
