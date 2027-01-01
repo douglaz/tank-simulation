@@ -224,6 +224,9 @@ from the bed or land on the blade, stand on its upper or lower side while it swa
 or swim off. Leaves that lie against wood or reach a pane stay empty, and so do those too small for the shrimp. The legs keep time with the ground
 they cover. Few of the young climb the glass.
 
+In moss they stand part way down, with fronds around the body. They come for the food on it and, as on any place, go by how
+much of that is left; its shelter draws the grown 1.25 times as often and the young 1.5 times ([why](REALISM_M48.md#shrimp-in-the-moss)).
+
 Swimming is the exception. The swimmerets beat, the legs fold, and the water slows every start,
 turn and stop; the animal comes down feet first on any surface. A tail flip backwards is rarer still:
 it needs a cause, such as a bump or fresh water poured in. Males swim more than females and berried

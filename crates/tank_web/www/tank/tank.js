@@ -691,7 +691,7 @@ export class TankView {
           this.growing = null;
           // The scene may have moved on meanwhile.
           this.plant();
-          if (!this.alive) this.herd.regrown();
+          this.herd.regrown(!this.alive);
           this.changed = true;
           break;
         }

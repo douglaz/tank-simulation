@@ -2003,6 +2003,41 @@ const journeys = {
       assert.equal(await note(), '', tank);
     }
   },
+
+  // Moss is chosen like the plants, grows on stones and wood, and carries the shrimp that stand in it.
+  async moss(open) {
+    const page = await open({ size: '412x915' });
+    await page.drawn();
+    const fronds = () => page.get('T.tank.snapshot.plants.fronds');
+    const some = await fronds();
+    assert(some > 0, 'this tank starts with moss');
+    await page.tap('Size, water and equipment');
+    for (const [amount, right] of [['None', '=== 0'], ['Plenty', `> ${3 * some}`]]) {
+      await page.pick('Moss', amount);
+      await page.until(`T.tank.snapshot.plants.fronds ${right}`, `${amount} of the moss`);
+    }
+    assert.match(await page.get("$('#plant-note').textContent"), /^Moss may thin out/);
+    await page.fits('moss');
+    await page.tap('Start');
+    await page.tap('Pause');
+    const { changed, lifted, above } = await page.get(`(() => {
+      const t = T.tank, { herd, planting, ground } = t, gl = t.renderer.getContext();
+      const draw = (visible) => {
+        for (const [kind, { mesh }] of planting.meshes) if (kind.startsWith('java')) mesh.visible = visible;
+        t.changed = true; t.frame(0);
+        const all = new Uint8Array(4 * gl.drawingBufferWidth * gl.drawingBufferHeight);
+        gl.readPixels(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight, gl.RGBA, gl.UNSIGNED_BYTE, all);
+        return all;
+      };
+      const [without, drawn] = [draw(false), draw(true)];
+      const s = herd.all[0], { moss } = planting;
+      const spot = moss.spots.filter(({ p, n }) => moss.depth(p, n) > 0.12).map(({ p }) => herd.moves.stand(p, s.dir, s.size)).find((at) => at?.soft > 0);
+      if (spot) herd.settle(s, spot);
+      return { changed: drawn.filter((x, i) => Math.abs(x - without[i]) > 12).length, lifted: spot?.soft ?? 0, above: ground.near(...s.pos) };
+    })()`);
+    assert(changed > 2000, `the moss is in the picture: ${changed}`);
+    assert(lifted > 0.04 && above > 0.04, `the shrimp stands in the moss, not under it: ${lifted}, ${above}`);
+  },
 };
 
 // --- running them -----------------------------------------------------------

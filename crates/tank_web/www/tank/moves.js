@@ -38,6 +38,10 @@ const small = (s) => s.young > 0.5;
 const [BODY, OPEN] = [0.14, 0.6];
 // Most body lengths that a leaf sways in one frame. One that is further off has jumped.
 const SWAY = 0.3;
+// How much of a cushion of moss lies under the feet: the rest stands around the body. Choices, like the draw of moss for the
+// grown. The young sat on moss in 9 of 10 cases and in 6 of 10 on other grounds, so they come 1.5 times as often.
+const SINK = 0.6;
+const SHELTER = [1.25, 1.5];
 // Food within so many body lengths draws shrimp on foot, by a way no longer than this. Going aside counts double.
 const [CLOSE, HIKE] = [5, 12];
 // Such a way goes from place to place by so many body lengths, each time in a few steps. It looks at most at so many
@@ -125,8 +129,25 @@ export class Moves {
     // Rough ground lifts the small even where it is level. Only what its shape adds to that takes their room.
     const tight = need - max(0, rough - 0.078);
     if ((bound ? tight : need) > 0.08 || (need && room(need) < 0.06)) return null;
-    const lift = need * size;
-    return { foot: at, dir: ahead, n, what, curl, tight, lift, p: middle.addScaledVector(n, lift) };
+    // Moss lifts it, a quarter of its length at a time, until something above is near.
+    const high = this.cushion(at, n, what) / size;
+    let up = 0;
+    for (let now = high && room(need); up < high; ) {
+      const step = min(0.25, high - up);
+      const next = room(need + up + step);
+      const shut = next < 0.1 && next < now;
+      up += shut ? step * clamp((now - 0.1) / (now - next)) : step;
+      if (shut) break;
+      now = next;
+    }
+    const soft = up * size;
+    const lift = need * size + soft;
+    return { foot: at, dir: ahead, n, what, curl, tight, lift, soft, p: middle.addScaledVector(n, lift) };
+  }
+
+  // How high the moss on a stone or on wood carries those who stand in it.
+  cushion(foot, n, what) {
+    return what === STONE || what === WOOD ? SINK * this.herd.planting.moss.depth(foot, n) : 0;
   }
 
   // Put `s` where `spot` says.
@@ -208,10 +229,12 @@ export class Moves {
     return null;
   }
 
-  // What a place is worth to `me`: the food there, how easily one so long hangs, and for the young how low it is, for
+  // What a place is worth to `me`: the food there, the shelter of moss, how easily one so long hangs, and for the young how low it is, for
   // few of them climb the glass.
   appeal(me, spot) {
-    const worth = this.herd.pasture.worth(spot, me.share);
+    let worth = this.herd.pasture.worth(spot, me.share);
+    if (spot.what === STONE || spot.what === WOOD)
+      worth *= mix(1, SHELTER[Number(small(me))] ** (1 / KEEN), this.herd.planting.moss.cover(spot.foot, spot.n));
     if (!worth || !small(me)) return worth;
     return worth * mix(1, 0.2, clamp(spot.foot.y / this.herd.box.fill)) * (spot.what === GLASS ? 0.4 : 1);
   }
@@ -380,7 +403,7 @@ export class Moves {
   tread(s, dt, { vf, vs, spin }) {
     const { herd } = this;
     const ease = dt * 2.2;
-    const bound = !!s.way || s.lift > 0.08 * s.size;
+    const bound = !!s.way || s.lift - (s.over?.soft ?? 0) > 0.08 * s.size;
     s.vf = toward(s.vf, vf, ease);
     s.vs = toward(s.vs, vs, ease);
     s.spin = toward(s.spin, spin, dt * 7);

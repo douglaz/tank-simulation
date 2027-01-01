@@ -116,7 +116,7 @@ export class Herd {
 
   // Move into a new tank. Everyone is placed again on the next `sync`.
   enter(box, ground, planting) {
-    Object.assign(this, { box, ground, planting, pasture: new Pasture(box) });
+    Object.assign(this, { box, ground, planting, pasture: new Pasture(box, planting.moss) });
     this.clear();
   }
 
@@ -126,8 +126,21 @@ export class Herd {
   }
 
   // Leaves have grown or gone while nobody moves: whoever stands on one stays with it, or finds another place.
-  regrown() {
-    for (const s of this.all) if (s.leaf && !this.blades.cling(s)) this.settle(s, this.findSpot(s));
+  // Moss that has grown or gone lifts or lowers those in it, at once when all is `still`.
+  regrown(still = true) {
+    for (const s of this.all) {
+      if (s.leaf && still && !this.blades.cling(s)) this.settle(s, this.findSpot(s));
+      const { over } = s;
+      const now = over && !s.leaf && s.mode !== 'swim' && this.moves.stand(s.foot, s.dir, s.size, true);
+      const more = now ? now.soft - over.soft : 0;
+      if (!more) continue;
+      s.over = { ...over, soft: over.soft + more, lift: over.lift + more };
+      if (!still) s.loose = max(s.loose, 1);
+      else {
+        s.lift += more;
+        s.pos.addScaledVector(s.n, more);
+      }
+    }
   }
 
   clear() {
@@ -156,7 +169,7 @@ export class Herd {
   // `speed` is how fast time runs where shrimp are seen to shed their shells, and `hours` the age of the tank.
   sync(scene, still, landed = still, another = false, speed = 0, hours = 0) {
     const { adults, females, sub_adults, juveniles, berried } = scene.shrimp;
-    this.pasture.sow(scene.food, this.blades.area > 0, scene.patches);
+    this.pasture.sow(scene.food, this.blades.area > 0 || this.planting.moss.edge > 0, scene.patches);
     const rooms = [{ female: females, male: adults - females }, { subAdult: sub_adults }, { juvenile: juveniles }];
     const wanted = Object.assign({}, ...rooms);
     const kept = { female: [], male: [], subAdult: [], juvenile: [] };
