@@ -146,8 +146,7 @@ outgoingLight = L0 * mix(1.10, .56, bar * .75 * smoothstep(.08, .2, x)) * (1. + 
 outgoingLight = mix(outgoingLight, L0 * vec3(1.5, 1.25, 1.1), clamp(v, 0., 1.) * .62);
 if (under) outgoingLight = mix(outgoingLight, L0 * vec3(1.45, .85, .80), .6); }`,
   tenellum: `${COMMON} outgoingLight = L0 * (1. + .22 * (1. - smoothstep(.0, .35, x)));`,
-  java: MOSS_FRAG,
-  christmas: MOSS_FRAG,
+  ...MOSS_FRAG,
   mulm: '',
   stalk: '',
 };
@@ -157,7 +156,7 @@ export function plantMaterials(samples) {
   const make = (k, giveWay) => {
     const m = aquatic(
         new THREE.MeshStandardMaterial({
-          roughness: k === 'crypt' ? 0.36 : 0.48,
+          roughness: k === 'crypt' ? 0.36 : k in MOSS_FRAG ? 0.75 : 0.48,
           side: THREE.DoubleSide,
           envMapIntensity: 0.35,
           alphaToCoverage: giveWay > 0,
@@ -182,7 +181,8 @@ export function plantMaterials(samples) {
     return m;
   };
   const out = {};
-  for (const k in FRAG) out[k] = Object.assign(make(k, null), { open: make(k, samples) });
+  // All moss shares one.
+  for (const k in FRAG) out[k] = (k in MOSS_FRAG && out.under) || Object.assign(make(k, null), { open: make(k, samples) });
   return out;
 }
 
@@ -253,8 +253,9 @@ const fullness = (share) => (1 - exp(-6 * share)) / 0.78;
 // What falls into the lawn hangs in its blades this high.
 const HOLD = 0.17;
 const CHUNKS = 4;
-// Crumbs are few and too small for a shadow.
-const chunksOf = (kind) => (kind === 'mulm' ? 1 : CHUNKS);
+// Crumbs and what lies under the moss are too low for a shadow.
+const low = (kind) => kind === 'mulm' || kind === 'under';
+const chunksOf = (kind) => (low(kind) ? 1 : CHUNKS);
 
 // The leaves of one kind in one slice of the tank, while they are being placed.
 class Leaves {
@@ -408,11 +409,15 @@ export class Planting {
       o.quaternion.setFromRotationMatrix(turn.makeBasis(...axes));
       o.scale.setScalar(size);
       c.setRGB(...colour);
-      if (kind !== 'mulm') ail(c, moss.health, luck);
+      if (kind !== 'mulm') {
+        ail(c, moss.health, luck);
+        // Sick moss lets less light through.
+        c.multiplyScalar(mix(0.5, 1, smooth(0.3, 0.7, moss.health)));
+      }
       put(kind, [at.x, at.y - 0.12, at.z, az]);
     };
     if (moss) drawn.fronds = yield* this.moss.grow(moss.share, tuft);
-    else this.moss.edge = 0;
+    else Object.assign(this.moss, { edge: 0, area: 0 });
     yield;
     this.show(leaves);
     this.tips = tips;
@@ -572,7 +577,7 @@ export class Planting {
       : new V3(width / 2 + 0.6, box.h / 2, box.d / 2);
     mesh.boundingSphere = new THREE.Sphere(centre, spread.length());
     mesh.receiveShadow = true;
-    mesh.castShadow = kind !== 'mulm';
+    mesh.castShadow = !low(kind);
     this.group.add(mesh);
     const swap = new Swap(
       mesh,
