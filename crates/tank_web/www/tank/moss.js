@@ -2,7 +2,7 @@
 // docs/SPECIES.md names the sources of the sizes.
 import * as THREE from 'three';
 import { V3, TAU, clamp, mix, rng, smooth } from './kit.js';
-const { sin, cos, PI, abs, min, max, pow, sqrt, floor, round } = Math;
+const { sin, cos, PI, abs, min, max, pow, sqrt, ceil, floor, round } = Math;
 
 // The shoots of each moss: length, how far they bend down and wind about, and the side shoots as place, side, angle,
 // length, how far out of the plane and how far they bend. Leaves: length, breadth, angle to the shoot and the gap between
@@ -15,7 +15,7 @@ const FORMS = {};
 LOOSE.forEach(([len, n, bow], i) => {
   const r = rng(70 + i);
   const twigs = Array.from({ length: n }, (_, k) => [(k + r.r(0.3, 1)) / (n + 1), r() < 0.5 ? -1 : 1, r.r(0.45, 1.35), len * r.r(0.12, 0.62) ** 1.3, r.r(-0.8, 0.8), r.r(-0.6, 1.2)]);
-  FORMS[`java${i}`] = { len, bow, wind: 0.16, leaf: LEAVES.java, twigs, slim: 1.5, far: [4, 7] };
+  FORMS[`java${i}`] = { len, bow, wind: 0.16, leaf: LEAVES.java, twigs };
 });
 EVEN.forEach(([len, n, bow], i) => {
   const r = rng(80 + i);
@@ -23,16 +23,15 @@ EVEN.forEach(([len, n, bow], i) => {
     const at = 0.1 + (0.84 * (k + r.r(-0.22, 0.22))) / n;
     return [at, k % 2 ? 1 : -1, mix(1.35, 1, at) + r.r(-0.12, 0.12), 0.058 * pow(1 - at, 0.8) * r.r(0.72, 1.12), r.r(-0.12, 0.12), r.r(0.2, 0.9)];
   });
-  FORMS[`christmas${i}`] = { len, bow, wind: 0.035, leaf: LEAVES.christmas, twigs, slim: 1, far: [6, 11] };
+  FORMS[`christmas${i}`] = { len, bow, wind: 0.035, leaf: LEAVES.christmas, twigs };
 });
 const KINDS = Object.keys(FORMS);
 // Old shoots that lie along the stone to all sides and fill a cushion from below.
 const UNDER = { len: 0.13, bow: 0.5, wind: 0.2, leaf: LEAVES.java, twigs: [1.1, 2, 2.9, 4, 5.2].map((a) => [0, 1, a, 0.12 + 0.02 * sin(a * 5), 0.1, 0.6]) };
 
 // The frond lies along +y with its upper side towards -z. uv.y is 0 in its old part and 1 at each tip, and uv.x is 2 on
-// bare stems. Far off one leaf stands for `merge` of them, `slim` times as long and narrower still so that it looks like one
-// of a moss, and where `merge` is 0 for the whole shoot.
-function frond({ len, bow, wind, leaf: [long, wide, lean, gap], twigs, slim = 1 }, merge, fine) {
+// bare stems. One leaf stands for `merge` of them, and where that is 0 for the whole shoot.
+function frond({ len, bow, wind, leaf: [long, wide, lean, gap], twigs }, merge, fine) {
   const [p, uv, idx] = [[], [], []];
   const r = rng(9);
   const leaf = (at, dir, face, l, w, t) => {
@@ -63,9 +62,7 @@ function frond({ len, bow, wind, leaf: [long, wide, lean, gap], twigs, slim = 1 
   };
   const face = new V3(0, 0, -1);
   const shoot = (from, dir, up, length, bend, t0, t1) => {
-    const n = max(merge > 2 ? 1 : 2, round(length / (gap * max(1, merge))));
-    // So many leaves one of them stands for, and some more for the layers that are not drawn.
-    const all = merge > 2 ? (1.4 * length) / n / gap : max(1, merge);
+    const n = max(2, round(length / (gap * max(1, merge))));
     const at = from.clone();
     const places = [];
     const [d, f] = [dir.clone(), up.clone()];
@@ -78,9 +75,9 @@ function frond({ len, bow, wind, leaf: [long, wide, lean, gap], twigs, slim = 1 
       if (merge && i < n)
         for (const s of [-1, 1]) {
           const out = d.clone().applyAxisAngle(f, s * lean * r.r(0.85, 1.2)).addScaledVector(f, r.r(-0.05, 0.22)).normalize();
-          leaf(at, out, f, long * size * (merge > 2 ? 1.25 * slim : 1), (wide * size * all) / (merge > 2 ? slim ** 2.5 : 1), mix(t0, t1, t));
+          leaf(at, out, f, long * size, wide * size * merge, mix(t0, t1, t));
         }
-      else if (merge) leaf(at, d, f, long * 0.6, wide * min(all, 3), t1);
+      else if (merge) leaf(at, d, f, long * 0.6, wide * merge, t1);
       at.addScaledVector(d, length / n);
       const side = new V3().crossVectors(d, f).normalize();
       const turn = (wind * length) / n / 0.01;
@@ -88,7 +85,7 @@ function frond({ len, bow, wind, leaf: [long, wide, lean, gap], twigs, slim = 1 
       for (const v of [d, f]) v.applyAxisAngle(side, a);
       d.applyAxisAngle(f, b);
     }
-    if (merge === 1 || merge === 2) stem(places.filter((_, i) => fine || i % 3 === 0 || i === n), 0.0011, t0, t1);
+    if (merge) stem(places.filter((_, i) => fine || i % 3 === 0 || i === n), 0.0011, t0, t1);
     if (!merge) leaf(from, places[n >> 1][1], up, length + long * 0.4, 1.5 * long * sin(lean), (t0 + t1) / 2);
     return places;
   };
@@ -99,6 +96,10 @@ function frond({ len, bow, wind, leaf: [long, wide, lean, gap], twigs, slim = 1 
     const up = f.clone().addScaledVector(dir, -f.dot(dir)).normalize();
     shoot(from, dir, up, length, bend, at * 0.6, mix(at, 1, 0.75));
   }
+  return geometry(p, uv, idx);
+}
+
+function geometry(p, uv, idx) {
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3));
   g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
@@ -107,16 +108,84 @@ function frond({ len, bow, wind, leaf: [long, wide, lean, gap], twigs, slim = 1 
   return g;
 }
 
+// Across the room a leaf is smaller than a pixel. There a frond is a picture of its own leaves from above and one from the
+// side, on two strips that cross along its stem and bend as it does.
+const STRIPS = 4;
+function strips(form, sides, pictures) {
+  const shape = frond({ ...form, bow: 0 }, 1);
+  const { array } = shape.attributes.position;
+  const bend = form.bow / form.len;
+  const [p, uv, idx] = [[], [], []];
+  shape.computeBoundingBox();
+  const [low, high] = [shape.boundingBox.min.y, shape.boundingBox.max.y];
+  for (let side = 0; side < sides; side++) {
+    // No wider at any place than its leaves reach.
+    const rows = Array.from({ length: STRIPS + 1 }, () => [Infinity, -Infinity]);
+    for (let i = 0; i < array.length; i += 3) {
+      const at = ((array[i + 1] - low) / (high - low)) * STRIPS;
+      const out = side ? -array[i + 2] : array[i];
+      for (const row of [rows[floor(at)], rows[ceil(at)]]) [row[0], row[1]] = [min(row[0], out), max(row[1], out)];
+    }
+    const [left, right] = [min(...rows.map((row) => row[0])), max(...rows.map((row) => row[1]))];
+    for (const [i, row] of rows.entries()) {
+      const along = mix(low, high, i / STRIPS);
+      const [s, c] = [sin(bend * along), cos(bend * along)];
+      for (const out of row) {
+        const off = side ? out : 0;
+        p.push(out - off, s / bend + off * s, (1 - c) / bend - off * c);
+        uv.push(2 * pictures.length + (out - left) / (right - left), i / STRIPS);
+      }
+      const n = 2 * (side * (STRIPS + 1) + i);
+      if (i) idx.push(n + 1, n, n - 2, n + 1, n - 2, n - 1);
+    }
+    pictures.push({ shape, side, span: [left, low, right - left, high - low] });
+  }
+  return geometry(p, uv, idx);
+}
+
 // Each moss up close, across the room, and for shadows and reflections; `fine` when a shrimp fills the picture.
 export const mossShapes = () => {
-  const [fine, ...under] = [2, 6, 0, 0].map((by) => frond(UNDER, by));
-  const out = { under: Object.assign(under, { fine: [fine] }) };
-  for (const kind of KINDS) {
-    const [fine, near, room, far, simple] = [[1, true], [1], ...FORMS[kind].far.map((by) => [by]), [0]].map((by) => frond(FORMS[kind], ...by));
-    out[kind] = Object.assign([room, far, simple], { fine: [fine, near] });
-  }
-  return out;
+  const pictures = [];
+  const levels = (form, sides, ...fine) => {
+    const far = strips(form, sides, pictures);
+    return Object.assign([far, far, frond(form, 0)], { fine: fine.map((by) => frond(form, ...by)) });
+  };
+  const out = { under: levels(UNDER, 1, [2]) };
+  for (const kind of KINDS) out[kind] = levels(FORMS[kind], 2, [1, true], [1]);
+  return Object.assign(out, { strips: Object.assign([out.under[0]], { pictures }) });
 };
+
+// The pictures, drawn once into the layers of `uFronds`. They hold how young and bright the leaves are, how bare and how
+// far turned away, and where there is one. Their smaller copies so keep what share of a place a frond hides.
+const uFronds = { value: null };
+export function drawFronds(renderer, pictures) {
+  const target = new THREE.WebGLArrayRenderTarget(256, 512, pictures.length, { minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, anisotropy: 4 });
+  const material = new THREE.ShaderMaterial({
+    side: THREE.DoubleSide,
+    uniforms: { side: { value: 0 }, span: { value: null } },
+    vertexShader: `uniform float side; uniform vec4 span; varying vec2 v; varying float vAway;
+      vec3 seen(vec3 p) { return side > .5 ? vec3(-p.z, p.y, p.x) : vec3(p.xy, -p.z); }
+      void main() { vec3 p = seen(position); v = uv; vAway = seen(normal).z; gl_Position = vec4((p.xy - span.xy) / span.zw * 2. - 1., -p.z, 1.); }`,
+    fragmentShader: `varying vec2 v; varying float vAway;
+      void main() { float tip = smoothstep(.25, 1., v.y), away = 1. - abs(vAway); gl_FragColor = vec4(tip, step(1.5, v.x) * (1. - .6 * tip), away * away, 1.); }`,
+  });
+  const mesh = new THREE.Mesh(undefined, material);
+  mesh.frustumCulled = false;
+  renderer.setClearAlpha(0);
+  for (const [i, { shape, side, span }] of pictures.entries()) {
+    mesh.geometry = shape;
+    [material.uniforms.side.value, material.uniforms.span.value] = [side, span];
+    target.texture.generateMipmaps = i === pictures.length - 1;
+    renderer.setRenderTarget(target, i);
+    renderer.render(mesh, new THREE.Camera());
+  }
+  for (const { shape } of pictures) shape.dispose();
+  renderer.setClearAlpha(1);
+  renderer.setRenderTarget(null);
+  material.dispose();
+  uFronds.value = target.texture;
+  return target;
+}
 
 // A flat uneven flake of mulm.
 export const flake = (detail) => {
@@ -133,12 +202,29 @@ export const flake = (detail) => {
 
 // A leaf is one cell thick: light goes through it, most at the young tips, and its edges shine. Old parts and bare stems
 // are brown and dull.
-const FRAG = `float tip = smoothstep(.25, 1., vUvL.y), bare = step(1.5, vUvL.x);
-float flat_ = 1. - abs(dot(normal, normalize(vViewPosition)));
-vec3 glass = diffuseColor.rgb * uDay * mix(.7, 2.3, tip) * (.75 + .9 * flat_ * flat_);
-outgoingLight = mix(outgoingLight, glass, .6) * mix(vec3(.8, .68, .5), vec3(1.7, 1.6, 1.35), tip) * (.84 + .3 * smoothstep(.1, .5, abs(vUvL.x - .5)));
-outgoingLight = mix(outgoingLight, outgoingLight.g * vec3(.95, .7, .3), bare * (1. - .6 * tip));`;
-export const MOSS_FRAG = Object.fromEntries(['under', ...KINDS].map((kind) => [kind, FRAG]));
+const LEAF = `float tip = smoothstep(.25, 1., vUvL.y), bare = step(1.5, vUvL.x) * (1. - .6 * tip), edge = .84 + .3 * smoothstep(.1, .5, abs(vUvL.x - .5));
+float away = 1. - abs(dot(normal, normalize(vViewPosition))); away *= away;`;
+const GLOW = `vec3 glass = diffuseColor.rgb * uDay * mix(.7, 2.3, tip) * (.75 + .9 * away);
+outgoingLight = mix(outgoingLight, glass, .6) * mix(vec3(.8, .68, .5), vec3(1.7, 1.6, 1.35), tip) * edge;
+outgoingLight = mix(outgoingLight, outgoingLight.g * vec3(.95, .7, .3), bare);`;
+export const MOSS_FRAG = Object.fromEntries(['under', ...KINDS].map((kind) => [kind, LEAF + GLOW]));
+// The smaller a frond in the picture, the more it hides, for the leaves before and behind it that are not drawn, and the
+// darker is its inside against its tips. Each has a density of its own. A strip seen along its edge is left out. Without
+// `samples` to share a pixel between a frond and what is behind it, a pattern of whole pixels does it.
+export const STRIP = (samples) => ({
+  uniforms: { uFronds },
+  vary: 'varying vec2 vFrond;',
+  vert: 'vFrond = vec2(floor(uv.x * .5 + .01), 0.); vFrond.y = fract(aRoot.w * 7.3 + vFrond.x * .37);',
+  pars: 'uniform highp sampler2DArray uFronds;',
+  // Before the light is worked out: most of a strip is empty.
+  early: `vec2 spot = vec2(vUvL.x - 2. * vFrond.x, vUvL.y), dx = dFdx(spot) * vec2(256., 512.), dy = dFdy(spot) * vec2(256., 512.);
+vec4 own = texture(uFronds, vec3(spot, vFrond.x), -1.);
+float small = clamp(.5 * log2(max(dot(dx, dx), dot(dy, dy))) - 2., 0., 4.);
+diffuseColor.a = (1. - pow(1. - min(own.a, .999), (1. + .5 * small) * mix(.7, 1.3, vFrond.y))) * smoothstep(.02, .16, abs(dot(normalize(vNormal), normalize(vViewPosition))));
+if (diffuseColor.a < ${samples ? '.1' : 'fract(52.9829 * fract(dot(gl_FragCoord.xy, vec2(.06711, .00584))) + vFrond.y)'}) discard;
+own.rgb /= max(own.a, .004);`,
+  frag: `float tip = own.r, bare = own.g, away = own.b, edge = 1.1 + small * mix(-.16, .09, tip); ${GLOW}`,
+});
 
 // Fronds on each square unit of ground that faces the lamp, and where the young cushions are tied on at least so far apart.
 const DENSITY = 650;

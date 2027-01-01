@@ -2031,7 +2031,10 @@ const journeys = {
         return all;
       };
       const unlike = (a, b) => a.filter((x, i) => Math.abs(x - b[i]) > 12).length;
-      const changed = unlike(draw(true), draw(false));
+      // Greener, for its shadows alone change the picture too.
+      const green = (a, i) => 2 * a[i] - a[i - 1] - a[i + 1];
+      const [grown, gone] = [draw(true), draw(false)];
+      const changed = grown.filter((_, i) => i % 4 === 1 && green(grown, i) - green(gone, i) > 24).length;
       // Sixty are placed anew twenty times: how many of them stand where moss hides them. None do without moss.
       const scene = { ...T.view.scene, shrimp: { adults: 18, females: 9, sub_adults: 27, juveniles: 15, berried: 3 }, lengths: [Array(18).fill(1), Array(27).fill(0.7), Array(15).fill(0.35)] };
       const away = (s) => herd.moves.hidden(s, s) > 0.5;

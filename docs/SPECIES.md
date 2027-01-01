@@ -213,7 +213,8 @@ without the Neocaridina, on a grid of 6 columns by 9 rows.
 | *Vesicularia montagnei*, Christmas moss | moss | Flat triangular fronds like small fir branches that hang and lie over each other; side branches at even steps, each apart from the next, the lowest the longest; broad short leaves | [India Biodiversity Portal](https://indiabiodiversity.org/species/show/281217), [Flowgrow](https://www.flowgrow.de/db/aquaticplants/vesicularia-montagnei-christmas-moss), [NParks](https://www.nparks.gov.sg/florafaunaweb/flora/5/8/5829) |
 
 Christmas moss is drawn with bee, tiger and stream shrimp, Java moss with all others. One builder makes both from
-their numbers (`moss.js`), three shapes of each. `img/moss.webp` holds their two pictures.
+their numbers (`moss.js`), three shapes of each. Across the room, where a leaf is smaller than a pixel, a frond is a
+picture of these same leaves on two bent strips that cross. `img/moss.webp` shows both mosses in setup.
 
 **Only words could be had for the mosses.** The search showed no photograph that could be measured. The drawing was held
 beside descriptions and sizes, not beside pictures. All but the page of *Plants* was read as an excerpt of a search.

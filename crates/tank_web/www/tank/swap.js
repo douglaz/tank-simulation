@@ -22,7 +22,9 @@ export class Swap {
     const away = this.bounds.distanceToPoint(eye);
     const fine = this.fine[CLOSE.findIndex((reach) => away < reach)];
     this.mesh.geometry = fine ?? this.levels[away < NEAR ? 0 : 1];
-    if (at && this.plain.open && this.crosses(eye, at, long)) this.mesh.material = this.plain.open;
+    // Moss across the room is drawn on strips, which always leave the shrimp free.
+    if (!fine && this.plain.strips) this.mesh.material = this.plain.strips;
+    else if (at && this.plain.open && this.crosses(eye, at, long)) this.mesh.material = this.plain.open;
   }
 
   // Whether the mesh reaches into the view from `eye` to `at`.

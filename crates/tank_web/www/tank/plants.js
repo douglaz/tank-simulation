@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { V3, TAU, clamp, mix, smooth, rng, noise, aquatic } from './kit.js';
 import { Blades } from './blades.js';
-import { MOSS_FRAG, Moss, flake, mossShapes } from './moss.js';
+import { MOSS_FRAG, Moss, flake, mossShapes, STRIP } from './moss.js';
 import { Swap } from './swap.js';
 const { sin, cos, PI, abs, min, max, pow, sqrt, exp, floor, ceil, round, hypot } = Math;
 
@@ -153,36 +153,36 @@ if (under) outgoingLight = mix(outgoingLight, L0 * vec3(1.45, .85, .80), .6); }`
 
 // Each material has another one, `open`, that leaves the watched shrimp free.
 export function plantMaterials(samples) {
-  const make = (k, giveWay) => {
+  const make = (k, giveWay, own = {}) => {
+    const look = { side: THREE.DoubleSide, alphaToCoverage: giveWay > 0 };
     const m = aquatic(
-        new THREE.MeshStandardMaterial({
-          roughness: k === 'crypt' ? 0.36 : k in MOSS_FRAG ? 0.75 : 0.48,
-          side: THREE.DoubleSide,
-          envMapIntensity: 0.35,
-          alphaToCoverage: giveWay > 0,
-        }),
+        // So many strips lie over each other that only a simple light keeps the frame short.
+        own.early ? new THREE.MeshLambertMaterial(look) : new THREE.MeshStandardMaterial({ ...look, roughness: k === 'crypt' ? 0.36 : k in MOSS_FRAG ? 0.75 : 0.48, envMapIntensity: 0.35 }),
         {
           sway: true,
           trans: { crypt: 0.28, stalk: 0.15, ludwigia: 0.34, mulm: 0.1 }[k] ?? 0.42,
-          vertPars: 'varying vec2 vUvL;',
-          extraVert: 'vUvL = uv;',
-          extraFrag: `{ ${FRAG[k]} }`,
+          vertPars: `varying vec2 vUvL; ${own.vary ?? ''}`,
+          extraVert: `vUvL = uv; ${own.vert ?? ''}`,
+          extraFrag: `{ ${own.frag ?? FRAG[k]} }`,
           giveWay,
         },
       ),
       f = m.onBeforeCompile;
     m.onBeforeCompile = (s) => {
       f(s);
+      Object.assign(s.uniforms, own.uniforms);
       s.fragmentShader = s.fragmentShader.replace(
         'varying float vTip;',
-        'varying float vTip; varying vec2 vUvL;',
-      );
+        `varying float vTip; varying vec2 vUvL; ${own.vary ?? ''} ${own.pars ?? ''}`,
+      ).replace('#include <map_fragment>', own.early ?? '#include <map_fragment>');
     };
     return m;
   };
   const out = {};
   // All moss shares one.
   for (const k in FRAG) out[k] = (k in MOSS_FRAG && out.under) || Object.assign(make(k, null), { open: make(k, samples) });
+  out.strips = make('strips', samples, STRIP(samples));
+  out.under.strips = out.strips;
   return out;
 }
 

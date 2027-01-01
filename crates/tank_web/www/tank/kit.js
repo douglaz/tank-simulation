@@ -142,7 +142,7 @@ const GIVE_WAY = (samples, reach) => `if (uWatch.w > 0.) {
   p -= a * clamp(dot(p, a) / max(dot(a, a), 1e-6), -1., 1.);
   float gap = uWatch.w * (1. - smoothstep(.4, 1., length(p) / (s * ${reach.toFixed(2)}))) * smoothstep(.15, .5, (far - z) / s);
   float grid = fract(52.9829 * fract(dot(gl_FragCoord.xy, vec2(.06711, .00584))));
-  ${samples ? 'diffuseColor.a = clamp(1. - gap + (grid - .5) * .25 * step(.001, gap), 0., 1.); if (diffuseColor.a < .1) discard;' : 'if (gap > grid) discard;'} }`;
+  ${samples ? 'diffuseColor.a *= clamp(1. - gap + (grid - .5) * .25 * step(.001, gap), 0., 1.); if (diffuseColor.a < .1) discard;' : 'if (gap > grid) discard;'} }`;
 
 // Where the water has moved point `p` of a plant rooted at `root`, as the shader below does it.
 export function sway(p, [x, y, z, w]) {

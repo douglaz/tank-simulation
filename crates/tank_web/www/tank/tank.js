@@ -10,6 +10,7 @@ import { Ground, SOLID } from './ground.js';
 import { buildStones, buildWood, fitter, shapeStones } from './hardscape.js';
 import { Herd } from './herd.js';
 import { HALF_WIDTH, Panes, stroke } from './panes.js';
+import { drawFronds } from './moss.js';
 import { Planting, leafShapes, plantMaterials } from './plants.js';
 import { Room } from './room.js';
 import { Skins } from './shrimp.js';
@@ -72,7 +73,7 @@ export class TankView {
     // The driver works on the shaders while the shapes are cut. Plants come with the scene, but theirs are known.
     const leaves = new THREE.Group();
     for (const [kind, material] of Object.entries(view.leafMaterials))
-      for (const each of [material, material.open]) {
+      for (const each of [material, material.open ?? material]) {
         const leaf = new THREE.InstancedMesh(view.shapes[kind][0], each, 1);
         leaf.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(3), 3);
         leaf.castShadow = leaf.receiveShadow = true;
@@ -127,6 +128,7 @@ export class TankView {
     this.herd = new Herd(new Skins(renderer), !!this.q.low);
     this.herdSwaps = this.herd.swaps;
     this.shapes = leafShapes();
+    this.fronds = drawFronds(renderer, this.shapes.strips.pictures);
     this.leafMaterials = plantMaterials(this.q.samples);
     this.addPasses();
 
@@ -642,10 +644,12 @@ export class TankView {
     const { renderer } = this;
     this.compiled = false;
     renderer.setRenderTarget(this.composer.readBuffer);
-    // What gives way in the close-up too.
+    // What gives way in the close-up too, and moss across the room.
     const swaps = [...this.swaps].filter(({ plain }) => plain.open);
-    for (const { mesh, plain } of swaps) mesh.material = plain.open;
-    renderer.compile(this.scene, this.camera);
+    for (const other of ['open', 'strips']) {
+      for (const { mesh, plain } of swaps) mesh.material = plain[other] ?? plain;
+      renderer.compile(this.scene, this.camera);
+    }
     for (const { mesh, plain } of swaps) mesh.material = plain;
     renderer.compile(this.scene, this.camera);
     renderer.setRenderTarget(null);
@@ -860,6 +864,7 @@ export class TankView {
     this.planting?.dispose();
     this.water.mirror?.dispose();
     this.causticTarget.dispose();
+    this.fronds.dispose();
     this.scrap.dispose();
     for (const pass of this.composer.passes) pass.dispose();
     this.composer.dispose();

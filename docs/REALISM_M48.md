@@ -10,7 +10,7 @@ Moss is a third kind of plant. It has no roots, feeds from the water alone, and 
 - Setup says when moss may thin out.
 - Java moss, or Christmas moss with shrimp of soft water, stands on the tops of branches and the shoulders of stones. It yellows and browns as its health falls.
 - Shrimp sit and graze in it, and it hides them. With plenty about half of those drawn are out of sight.
-- Close up, Java moss is a tangle of thin winding shoots, and Christmas moss hangs in small triangles whose side branches stand apart ([sizes and sources](SPECIES.md#plants-submerged-forms)).
+- Close up, Java moss is a tangle of thin winding shoots, and Christmas moss hangs in small triangles whose side branches stand apart ([sizes and sources](SPECIES.md#plants-submerged-forms)). Across the room both are soft cushions of fine threads, dark inside and bright at the tips, and no single leaf is made out.
 
 ## What it does to the shrimp
 
@@ -67,7 +67,7 @@ Stems and rosettes shade moss by 0.7 of their crowding, as they shade algae. The
 
 ## Shrimp in the moss
 
-Who keeps such a tank sees few shrimp, for they are inside the moss. The owner says so of his own tanks: a few tens in sight, and surely hundreds if one counted. Papers agree. In [*Nauplius* 31](https://www.scielo.br/j/nau/a/PwFWjsCR64qPNSfGgYPK3xv/?lang=en) 82% of the grown sat in some shelter, and in a culture nine of ten young *N. davidi* sat on moss and six of ten on other grounds (Vazquez and others 2022, read as an excerpt).
+Few shrimp are seen in a tank with much moss, for they are inside it. The keeper of [REALISM_M46](REALISM_M46.md#the-tank-of-that-keeper) tells of a few tens in sight, and surely hundreds if one counted. Papers agree. In [*Nauplius* 31](https://www.scielo.br/j/nau/a/PwFWjsCR64qPNSfGgYPK3xv/?lang=en) 82% of the grown sat in some shelter, and in a culture nine of ten young *N. davidi* sat on moss and six of ten on other grounds (Vazquez and others 2022, read as an excerpt).
 
 - **Shelter draws.** Shrimp take places under moss the more, the higher it stands over them and the more fronds stand before them. So a little moss draws few, and there is no step. The back of stones and the under side of branches count most. The young are drawn 1.5 times as much as the grown.
 - **On foot they prefer a way that ends in moss.** After a rest in the open most look for moss within seven body lengths and walk there.
