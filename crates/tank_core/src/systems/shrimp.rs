@@ -352,6 +352,8 @@ fn daily_shrimp(
         return DailyShrimpOutput::default();
     }
 
+    let params = &state.shrimp_params;
+    state.animal.juvenile_pace = params.juvenile_pace(state.water.temperature_c);
     // The meal goes by the appetite of the day that ends, before what they ate in it makes them larger.
     plan_diet(state);
     share_out(state);
@@ -1484,7 +1486,7 @@ fn juvenile_to_subadult(state: &mut TankState) {
         params,
         params.juvenile_span(),
         params.juvenile_maturation_condition_threshold,
-        growth_pace(state.water.temperature_c, params),
+        growth_pace(state.water.temperature_c, params) * animal.juvenile_pace,
     );
     animal.sub_adult.ages.extend(broods);
     state.detritus.fine_detritus += displaced;
@@ -2109,9 +2111,8 @@ fn temp_condition_factor(temp: f64, params: &ShrimpRuntimeParams) -> f64 {
 ///
 /// Warm water holds neither back up to the temperature at which the profile leaves hardly any breeding, near the
 /// limit of life. The freshwater shrimp *Palaemon paucidens* shed the more often the warmer it was from 16 to 28 °C
-/// (Kamiguchi, J. Fac. Sci. Hokkaido Univ. 18, 15), and young *Neocaridina* were heavier after 30 days at 28 and 32 °C
-/// than at 24 °C (Tropea and others 2015, doi:10.1371/journal.pone.0119468). Both were read in excerpts without
-/// figures, so the pace does not rise above one.
+/// (Kamiguchi, J. Fac. Sci. Hokkaido Univ. 18, 15), read in an excerpt without figures, so this pace does not rise
+/// above one. How much faster juveniles of a species grow in the warmth is `juvenile_days_at_c`.
 fn growth_pace(temp: f64, params: &ShrimpRuntimeParams) -> f64 {
     if (params.optimal_temp_max_c..=params.high_temp_repro_penalty_full_c).contains(&temp) {
         return 1.0;

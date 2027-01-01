@@ -284,6 +284,11 @@ pub(crate) fn validate_state_bounds(state: &TankState) -> Result<(), SimError> {
             BIOMASS_G,
         ),
         (
+            "animal.juvenile_pace",
+            animal.juvenile_pace,
+            3660.0_f64.recip()..=3660.0,
+        ),
+        (
             "animal.hourly_nh3_stress_accum",
             animal.hourly_nh3_stress_accum,
             0.0..=1.0e40,

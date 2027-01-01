@@ -110,9 +110,9 @@ fn grows_up(species: &str) {
     let [Some(sub_adult), Some(adult), _] = full else {
         panic!("{species}: {full:?}");
     };
-    assert_eq!(f64::from(sub_adult), young, "{species}");
+    assert_eq!(f64::from(sub_adult), young.ceil(), "{species}");
     // The night on which they become sub-adult is their first as such.
-    assert_eq!(f64::from(adult), all - 1.0, "{species}");
+    assert_eq!(f64::from(adult), all.ceil() - 1.0, "{species}");
     let half = raise(&state, 0.5, 1);
     assert!(half[0].unwrap() > sub_adult + 14, "{species}: {half:?}");
     assert!(half[1].unwrap() > adult + 28, "{species}: {half:?}");
@@ -133,6 +133,66 @@ fn warm_water_makes_no_fed_shrimp_adult_later() {
         let [best, warm] = [best_c, warm_c].map(adult);
         assert!(warm <= best, "{species}: {warm} nights, not {best}");
     }
+}
+
+/// Tropea and others (2015) raised hatchlings for 90 days at 24, 28 and 32 °C. On day 30 they weighed 11, 28.5 and 24 mg,
+/// on day 60 those at 24 °C three quarters of those at 28, and by then the gap closed. Most females had carried eggs at 28 °C.
+#[test]
+fn warm_water_hurries_young_cherry_shrimp_and_their_first_eggs() {
+    let raised = [24.0, 28.0, 32.0].map(|temp_c| {
+        let mut state = tank("neocaridina_davidi");
+        hold_at(&mut state, temp_c);
+        let mut animal = AnimalState::default();
+        animal.juvenile.count = 40;
+        let (mut mg, mut laid) = (vec![], 0);
+        for day in 0..90 {
+            let events;
+            (animal, events) = a_night(&state, animal, 2.0, day);
+            if events.contains(&EventKind::ShrimpBerried) {
+                laid += animal.egg_cohorts.last().unwrap().count;
+            }
+            if animal.adult.count > 0 {
+                animal.juvenile = Default::default();
+            }
+            if day % 30 == 29 {
+                state.animal = animal.clone();
+                let all = broods(&state);
+                let count: f64 = all.iter().map(|one| one.1).sum();
+                mg.push(1000.0 * all.iter().map(|one| one.0 * one.1).sum::<f64>() / count);
+            }
+        }
+        (mg, laid.min(animal.adult.count / 2))
+    });
+    for ((mg, _), of_study) in raised.iter().zip([11.0, 28.5, 24.0]) {
+        assert!((mg[0] - of_study).abs() < 2.0, "{raised:?}");
+    }
+    let [cool, warm, hot] = raised;
+    let behind: Vec<_> = cool.0.iter().zip(&warm.0).map(|(a, b)| a / b).collect();
+    assert!(
+        behind.is_sorted() && behind[1] < 0.8 && behind[2] > 0.8,
+        "{behind:?}"
+    );
+    assert!(
+        warm.1 > cool.1 && warm.1 > hot.1,
+        "{cool:?} {warm:?} {hot:?}"
+    );
+}
+
+/// What the young eat goes by the water of the last midnight, and a save knows it.
+#[test]
+fn a_tank_with_growing_young_goes_on_from_its_save() {
+    let mut state = tank("neocaridina_davidi");
+    hold_at(&mut state, 28.0);
+    state.animal.juvenile.count = 40;
+    state.detritus.fine_detritus = OrganicMass::algae(1.0);
+    let mut engine = Engine::from_parts(state, vec![]);
+    engine.step_hours(53).unwrap();
+    let save = SaveFile::from_engine(&engine).unwrap().to_json().unwrap();
+    let mut loaded = SaveFile::load_engine_json(&save).unwrap();
+    for engine in [&mut engine, &mut loaded] {
+        engine.step_hours(48).unwrap();
+    }
+    assert!(engine.full_state().animal == loaded.full_state().animal);
 }
 
 /// As Tropea and others (2015) and Baliña and others (2018) found: *Neocaridina* lives and matures at 32 and 33 °C, loses

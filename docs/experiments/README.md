@@ -31,9 +31,9 @@ result most, by the tables of the [report](sensitivity.md):
 
 - **Nitrite** peaks 0.0143 mg N/L higher when the bacteria that take it are 10% slower, and 0.0112 lower when they are
   10% faster. That is about as much in percent as the change.
-- **Algae** answer at nearly twice the change in their own growth. Faster stems leave less of them. Hatching stands
-  second by its mean alone: algae end higher whether more or fewer eggs hatch, by little more than seeds scatter.
-- **Survival has no clear order.** Its largest change is 6 of 100 shrimp, and between seeds the changes scatter by up to 7.
+- **Algae** answer at about twice the change in their own growth. Faster stems leave less of them, and so do more eggs
+  that hatch. Fewer eggs change them by less than seeds scatter.
+- **Survival has no clear order.** Its largest change is 5 of 100 shrimp, and between seeds the changes scatter by as much.
   Survival even rises whether algae grow slower or faster.
 
 The setup, its stock, food and time, and the size of the changes all decide the order. A test compares the names in

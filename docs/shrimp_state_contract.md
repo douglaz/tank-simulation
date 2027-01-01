@@ -50,6 +50,8 @@ The store of a shrimp pays what builds 3% of its body for each [shell](REALISM_M
 that lie in the tank, one entry for each night: how many, the midnights since, the mean body of those that shed them, what they held and the share of it that is left.
 Half of a shell falls into fine detritus in a week, and shrimp that find too little film pick at shells as they do at crumbs. The minerals of a shell are not modeled: water hardness is a signal, and no molt takes from it.
 
+Juveniles grow faster in warm water where the profile has [`juvenile_days_at_c`](REALISM_M53.md). `juvenile_pace` holds how much, by the water of the last midnight.
+
 Each stage is in the condition of its own food and of the water that all share. Hunger alone takes condition to 0.5
 at the lowest, and only below that does bad condition kill.
 

@@ -187,14 +187,15 @@ capacity. Other substrate indices and nutrient-charge fields are still pending a
 | `body_nitrogen_mg_per_g_wet_mass` | 27.6 | mg N/g | Anger 2001 (crustacean stoichiometry) |
 | `body_carbon_mg_per_g_wet_mass` | 172.4 | mg C/g | Anger 2001 |
 | `high_temp_repro_penalty_full_c` | 33.0 | °C | No female with eggs at 33 °C, Baliña 2018, read in excerpts |
-| `no_hatch_from_c` | 32.0 | °C | All eggs lost of females that matured at 32 °C, Tropea 2015, read in excerpts. It counts at laying ([M44](REALISM_M44.md)). Only *Neocaridina* |
-| `egg_days_at_c` | 20.84, 14.62, 12.4 at 24, 28, 32 °C | days | Eggs laid at 27 °C and moved, Tropea 2015, read in excerpts. Only *Neocaridina* |
+| `no_hatch_from_c` | 32.0 | °C | All eggs lost of females that matured at 32 °C, Tropea 2015. It counts at laying ([M44](REALISM_M44.md)). Only *Neocaridina* |
+| `egg_days_at_c` | 20.84, 14.62, 12.4 at 24, 28, 32 °C | days | Eggs laid at 27 °C and moved, Tropea 2015. Only *Neocaridina* |
+| `juvenile_days_at_c` | 48.5, 29, 32 at 24, 28, 32 °C | days | Set so that a fed brood weighs on day 30 what those of Tropea 2015 did, 11, 28.5 and 24 mg ([M53](REALISM_M53.md)). Flat below 24 and above 32 °C. Only *Neocaridina* |
 
 ### Expert-level (well-supported but not quantitatively precise)
 | Parameter | Value | Unit | Notes |
 |-----------|-------|------|-------|
 | `high_temp_repro_penalty_start_c` | 28.0 | °C | Widely cited hobbyist + Tropea 2015 |
-| `high_temp_repro_shoulder` | 1.0 | fraction | Most females with eggs at 28 °C, Tropea 2015; in the wild fewer above 25 °C, Prati 2024. Only *Neocaridina*, others have a half |
+| `high_temp_repro_shoulder` | 1.0 | fraction | Most females seen with eggs at 28 °C, Tropea 2015; in the wild fewer above 25 °C, Prati 2024. Only *Neocaridina*, others have a half |
 | `ca_min_mg_per_l` | 20.0 | mg/L | Crustacean mineralization literature |
 | `mg_min_mg_per_l` | 5.0 | mg/L | Less studied than Ca for dwarf shrimp |
 | `tan_repro_threshold_mg_n_per_l` | 1.0 | mg N/L | EPA criteria + invertebrate sensitivity |
@@ -244,7 +245,7 @@ they are 36 and 24, together 60 (range 45–90); until M27 they were 18 and 12.
 | `DEATH_POWER` | 0.43 | 0.29–0.43 | literature proxy | Lorenzen (1996): fish in ponds, cages and tanks; 0.29 in nature. One line for species of all sizes, through a grown *Neocaridina*. It holds for hatchlings. A full-grown shrimp has the chance of its profile, and [between them](REALISM_M32.md#the-cardinals) the power follows from both ends, 0.66 for a Cardinal |
 | `OLD_DAYS` | 230 | | choice | With it half of the well kept that mature reach 10.5 months and one in six 15. Mitsugi and Suzuki (2018): 10 to 15 months in a river |
 | `BOUGHT_DAYS` | 90 | | choice | A shrimp from the shop is five months old |
-| `MATURE_SHRIMP_BIOMASS_G` in `types/budget.rs` | 0.05 g | | literature | Tropea et al. (2015): *N. davidi* matures at about 50 mg. *Caridina* have the same share, 5/12 of the adult |
+| `MATURE_SHRIMP_BIOMASS_G` in `types/budget.rs` | 0.05 g | | literature | Tropea et al. (2015): *N. davidi* has ovaries from about 40 mg and eggs from 60; this lies between. *Caridina* have the same share, 5/12 of the adult |
 | `SUB_ADULT_SHRIMP_BIOMASS_G` | 0.024 g | | choice | A fifth of the adult, 0.58 of its length |
 
 The [film on the water](REALISM_M30.md) has its constants in `systems/surface_film.rs`, and shrimp reach it by one in `systems/shrimp.rs`. It takes up organics with

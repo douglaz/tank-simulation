@@ -695,19 +695,30 @@ pub fn validate_shrimp_runtime_params(params: &ShrimpRuntimeParams) -> Result<()
         f64::from(params.egg_duration_days),
         1.0..=3660.0,
     )?;
-    let field = "shrimp_params.egg_days_at_c";
-    for [temp_c, days] in params.egg_days_at_c.into_iter().flatten() {
-        check_positive(field, temp_c)?;
-        check_range(field, days, 1.0..=3660.0)?;
-    }
-    if let Some([[a, _], [b, _], [c, _]]) = params.egg_days_at_c {
+    let eggs = |temp_c| f64::from(params.egg_duration_days) / params.egg_pace(temp_c);
+    let young = |temp_c| params.juvenile_to_subadult_days / params.juvenile_pace(temp_c);
+    let curves: [(_, _, &dyn Fn(f64) -> f64); 2] = [
+        ("shrimp_params.egg_days_at_c", params.egg_days_at_c, &eggs),
+        (
+            "shrimp_params.juvenile_days_at_c",
+            params.juvenile_days_at_c,
+            &young,
+        ),
+    ];
+    for (field, curve, days_at) in curves {
+        let Some([[a, _], [b, _], [c, _]]) = curve else {
+            continue;
+        };
+        for [temp_c, days] in curve.into_iter().flatten() {
+            check_positive(field, temp_c)?;
+            check_range(field, days, 1.0..=3660.0)?;
+        }
         check_strictly_increasing(field, a, field, b)?;
         check_strictly_increasing(field, b, field, c)?;
-        // The curve only shares out `egg_duration_days`, so a steep one could take for ever.
-        // It goes on into the cold below its first point.
+        // The curve only shares out the days of the profile, so a steep one could take for ever. That of the eggs
+        // goes on into the cold below its first point.
         for temp_c in [0.0, a, b, c] {
-            let days = f64::from(params.egg_duration_days) / params.egg_pace(temp_c);
-            check_range(field, days, 0.0..=3660.0)?;
+            check_range(field, days_at(temp_c), 0.0..=3660.0)?;
         }
     }
     check_unit_interval(

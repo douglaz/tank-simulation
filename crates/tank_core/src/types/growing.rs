@@ -206,6 +206,7 @@ pub struct Diet {
     kept: [f64; 3],
     eaters: Vec<Eaters>,
     fed: Fed,
+    juvenile_pace: f64,
 }
 
 /// What adds to the daily chance to die.
@@ -365,18 +366,14 @@ impl ShrimpRuntimeParams {
     /// The logarithm of the days goes straight from one temperature to the next. Below the first it goes on as far as
     /// cold slows laying, and beyond that and the last nothing more changes.
     pub(crate) fn egg_pace(&self, temp_c: f64) -> f64 {
-        let Some([first, middle, last]) = self.egg_days_at_c else {
-            return 1.0;
-        };
-        let coldest_c = (self.optimal_temp_min_c - self.low_temp_repro_ramp_width_c).min(first[0]);
-        let temp_c = temp_c.max(coldest_c).min(last[0]);
-        let [from, to] = if temp_c < middle[0] {
-            [first, middle]
-        } else {
-            [middle, last]
-        };
-        let way = (temp_c - from[0]) / (to[0] - from[0]);
-        first[1] / from[1] * (from[1] / to[1]).powf(way)
+        let coldest_c = self.optimal_temp_min_c - self.low_temp_repro_ramp_width_c;
+        pace_at(self.egg_days_at_c, temp_c, coldest_c)
+    }
+
+    /// How much faster juveniles grow than at the first temperature of `juvenile_days_at_c`. Beyond the first and the
+    /// last nothing more changes.
+    pub(crate) fn juvenile_pace(&self, temp_c: f64) -> f64 {
+        pace_at(self.juvenile_days_at_c, temp_c, f64::INFINITY)
     }
 
     /// From maturity to the full body, on the curve of the sub-adults.
@@ -400,10 +397,15 @@ impl ShrimpRuntimeParams {
     }
 
     pub(crate) fn juvenile_span(&self) -> Span {
+        self.juvenile_span_at(1.0)
+    }
+
+    /// The stage of juveniles that grow at `pace`.
+    fn juvenile_span_at(&self, pace: f64) -> Span {
         self.span(
             self.juvenile_mass_g,
             self.sub_adult_mass_g,
-            self.juvenile_to_subadult_days,
+            self.juvenile_to_subadult_days / pace,
         )
     }
 
@@ -450,6 +452,21 @@ impl ShrimpRuntimeParams {
     fn adult_food_g(&self) -> f64 {
         ADULT_ASSIMILATED_MG_C * self.metabolic_scale() / self.body_carbon_mg_per_g_wet_mass
     }
+}
+
+/// How much faster something goes on at `temp_c` than at the first temperature of `curve`, which gives its days at three.
+fn pace_at(curve: Option<[[f64; 2]; 3]>, temp_c: f64, coldest_c: f64) -> f64 {
+    let Some([first, middle, last]) = curve else {
+        return 1.0;
+    };
+    let temp_c = temp_c.max(coldest_c.min(first[0])).min(last[0]);
+    let [from, to] = if temp_c < middle[0] {
+        [first, middle]
+    } else {
+        [middle, last]
+    };
+    let way = (temp_c - from[0]) / (to[0] - from[0]);
+    first[1] / from[1] * (from[1] / to[1]).powf(way)
 }
 
 impl StageCohort {
@@ -907,6 +924,7 @@ impl AnimalState {
         };
         self.diet.counts == self.counts()
             && self.diet.fed == self.fed
+            && self.diet.juvenile_pace == self.juvenile_pace
             && [
                 (&self.adult, params.mature_mass_g),
                 (&self.sub_adult, params.sub_adult_mass_g),
@@ -927,6 +945,7 @@ impl AnimalState {
         };
         diet.eaters = self.eaters(params);
         diet.fed = self.fed;
+        diet.juvenile_pace = self.juvenile_pace;
         for one in &diet.eaters {
             diet.appetite[one.stage] += one.count * one.full.total();
             diet.eaten[one.stage] += one.count * one.eaten;
@@ -950,12 +969,18 @@ impl AnimalState {
         for (i, stage, span) in [
             (0, &self.adult, params.adult_span()),
             (1, &self.sub_adult, params.sub_adult_span()),
-            (2, &self.juvenile, params.juvenile_span()),
+            (
+                2,
+                &self.juvenile,
+                params.juvenile_span_at(self.juvenile_pace),
+            ),
         ] {
             let mut left = stage.count;
             // Broods whose stores are as they were want what they wanted. They keep their order, and new
             // ones come last.
-            let mut known = self.diet.eaters.iter().filter(|one| one.stage == i);
+            let same_pace = self.diet.juvenile_pace == self.juvenile_pace;
+            let known = self.diet.eaters.iter();
+            let mut known = known.filter(|one| one.stage == i && same_pace);
             for group in &stage.ages {
                 let count = group.count.min(left);
                 left -= count;

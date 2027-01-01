@@ -172,17 +172,14 @@ fn warm_room_materializes_with_high_ambient() {
 }
 
 #[test]
-fn materialized_scenarios_preserve_total_shrimp_maturation_days() {
+fn materialized_scenarios_keep_the_legacy_days_of_sub_adults() {
     let state = tank_scenarios::seeded_state(SimSeed(45), "nano_cycle")
         .expect("nano_cycle should materialize");
 
-    let total_stage_days =
-        state.shrimp_params.juvenile_to_subadult_days + state.shrimp_params.subadult_to_adult_days;
-    assert!(
-        (total_stage_days - state.process_params.shrimp_juvenile_maturation_days).abs()
-            < f64::EPSILON,
-        "scenario materialization should preserve the legacy total maturation schedule"
-    );
+    // Neocaridina names its days as a juvenile, so the legacy schedule gives it those as a sub-adult alone.
+    let sub_adult_days = 0.4 * state.process_params.shrimp_juvenile_maturation_days;
+    let days = state.shrimp_params.subadult_to_adult_days;
+    assert!((days - sub_adult_days).abs() < 1e-9, "{days}");
 }
 
 #[test]

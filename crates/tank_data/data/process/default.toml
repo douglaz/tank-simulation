@@ -407,10 +407,11 @@ source = "Tropea et al. 2015, doi:10.1371/journal.pone.0119468; Pantaleao et al.
 confidence = "expert"
 valid_range = [45.0, 90.0]
 notes = """\
-From hatching to breeding at the best temperature, for a profile that names no days of its own, as \
-Neocaridina davidi. It matures about 50 days after hatching at 28 °C, grows more slowly at 24 °C, and is \
-mature within three months. Keepers say two to six months. 60 is a choice within these. Over the 30 days \
-used before, a young shrimp would have to eat two thirds of its body a day."""
+From hatching to breeding at the best temperature, for a profile that names no days of its own: three fifths as a \
+juvenile and two as a sub-adult. Neocaridina davidi names those as a juvenile (juvenile_days_at_c), so it takes \
+only its 24 days as a sub-adult from here. First eggs were seen from day 50 on at 24, 28 and 32 °C. Keepers say \
+two to six months. 60 is a choice within these. Over the 30 days used before, a young shrimp would have to eat \
+two thirds of its body a day."""
 
 [param_meta.denitrification_activity_maturation_days]
 unit = "days"

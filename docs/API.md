@@ -161,7 +161,7 @@ Schema 26 puts `ages` in the place of `maturation_accum` in each stage of `anima
 of the stage that they have behind them and `stored_g`, the body that each has in store. It also adds `animal.fed`, the shares of the full
 appetite that `given` and `found` food met in the last days. In an older save the young of a stage are spread over the ages
 around their mean, so that they grow up over time, and all count as fed. Neocaridina with the former 18 and 12
-days to grow up get the present 36 and 24; other days stay as they are. A `maturation_accum` that is missing, below 0, above the count of its stage or not a
+days to grow up get 36 and 24, in any water; other days stay as they are. A `maturation_accum` that is missing, below 0, above the count of its stage or not a
 number is refused, and so is a body of less than 1 mg of N, C and P together per g. A file is also refused if a brood in it has no shrimp, if
 it has more than 3660 days behind it and more than its stage takes, or if what a stage holds in reserve is worth over 1,000,000 g of shrimp.
 Schema 27 adds `shrimp_params.mature_mass_g`, the mass at which a shrimp matures, and `ages` of `adult` now counts the days since then and
@@ -182,6 +182,7 @@ Schema 32 puts `animal.given_by_hour` in the place of `daily_food_consumed_g`: t
 [the last day](REALISM_M37.md), 24 numbers in g from 00:00 on, each from 0 to 1,000,000. What an older save had counted since midnight goes to the first.
 Schema 34 adds `organic_matter` to each of `substrate_layers`, what the microbes of a [soil](REALISM_M49.md) live on, in mg of N, C and P. An older save
 gets what its kind and depth of soil has left at its age. Any in sand, gravel or rock is refused.
+A save may hold `shrimp_params.juvenile_days_at_c`, [the days of juveniles at three temperatures](REALISM_M53.md), and then `animal.juvenile_pace`, how much faster than in the first of them they grow by the water of the last midnight. One without them is as valid, and its young grow as before.
 Since [M39](REALISM_M39.md) `animal.spawn_progress_accum` counts the females that wait for their molt, up to half of the adults, and up to 1 in a tank with fewer than two. A build from before then refuses more than 1.
 A saved tank keeps its water and goes on in [the air of a room](REALISM_M28.md#saves).
 A save keeps the `instability_ph_swing` it was written with.

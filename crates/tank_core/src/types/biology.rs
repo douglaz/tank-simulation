@@ -186,6 +186,9 @@ pub struct AnimalState {
     /// What is left of the food given by hand, of which each hour digests the same share.
     pub digesting_given: OrganicMass,
     pub fed: Fed,
+    /// How much faster juveniles grow in the water of the last midnight than in the days of their profile.
+    #[serde(default = "no_faster", skip_serializing_if = "is_no_faster")]
+    pub juvenile_pace: f64,
     #[serde(skip)]
     pub diet: Diet,
     /// Subset bookkeeping only: these shrimp are already included in
@@ -305,8 +308,13 @@ pub struct ShrimpRuntimeParams {
     pub body_carbon_mg_per_g_wet_mass: f64,
     /// Elemental phosphorus in mg per gram of wet shrimp tissue.
     pub body_phosphorus_mg_per_g_wet_mass: f64,
-    /// Base days for juvenile -> sub-adult transition at optimal conditions.
+    /// Base days for juvenile -> sub-adult transition at optimal conditions, and at the first temperature of
+    /// `juvenile_days_at_c` if there is one.
     pub juvenile_to_subadult_days: f64,
+    /// Three temperatures, the coldest first, and the days that fed juveniles took to grow into sub-adults there.
+    /// Omitted, they grow as fast in any water.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub juvenile_days_at_c: Option<[[f64; 2]; 3]>,
     /// Base days for sub-adult -> adult transition at optimal conditions.
     pub subadult_to_adult_days: f64,
     /// Minimum condition for juvenile maturation to proceed.
@@ -864,6 +872,7 @@ impl Default for AnimalState {
             digesting: OrganicMass::default(),
             digesting_given: OrganicMass::default(),
             fed: Fed::default(),
+            juvenile_pace: no_faster(),
             diet: Diet::default(),
             berried_females_count: 0,
             molt_stress_index: 0.1,
@@ -983,6 +992,7 @@ impl Default for ShrimpRuntimeParams {
             body_carbon_mg_per_g_wet_mass: default_shrimp_body_carbon_mg_per_g_wet_mass(),
             body_phosphorus_mg_per_g_wet_mass: 2.0,
             juvenile_to_subadult_days: default_juvenile_to_subadult_days(),
+            juvenile_days_at_c: None,
             subadult_to_adult_days: default_subadult_to_adult_days(),
             juvenile_maturation_condition_threshold:
                 default_juvenile_maturation_condition_threshold(),
@@ -1151,6 +1161,14 @@ fn default_shrimp_body_nitrogen_mg_per_g_wet_mass() -> f64 {
 
 fn default_shrimp_body_carbon_mg_per_g_wet_mass() -> f64 {
     DEFAULT_SHRIMP_BODY_CARBON_MG_PER_G_WET_MASS
+}
+
+fn no_faster() -> f64 {
+    1.0
+}
+
+fn is_no_faster(pace: &f64) -> bool {
+    *pace == no_faster()
 }
 
 fn default_juvenile_to_subadult_days() -> f64 {
