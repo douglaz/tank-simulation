@@ -253,6 +253,7 @@ impl StageTrace {
             let guild = match guild {
                 crate::PlantGuild::FastStem => "stem",
                 crate::PlantGuild::RootFeedingRosette => "rosette",
+                crate::PlantGuild::Moss => "moss",
             };
             for (metric, value) in [
                 ("growth_g", balance.growth_g),

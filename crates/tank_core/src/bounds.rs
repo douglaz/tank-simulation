@@ -39,12 +39,16 @@ pub(crate) fn check_length(field: &'static str, length: usize, max: usize) -> Re
 /// map has one entry for each. `docs/API.md` says how long they get in a tank.
 fn validate_lengths(state: &TankState) -> Result<(), SimError> {
     let plants = &state.plant_guilds;
-    let stems = plants.iter().filter(|p| p.guild == PlantGuild::FastStem);
-    let stems = stems.count();
+    let of = |guild| plants.iter().filter(|p| p.guild == guild).count();
     let params = &state.shrimp_params;
     for (field, length, max) in [
-        ("plant_guilds of one guild", stems, 1),
-        ("plant_guilds of one guild", plants.len() - stems, 1),
+        ("plant_guilds of one guild", of(PlantGuild::FastStem), 1),
+        (
+            "plant_guilds of one guild",
+            of(PlantGuild::RootFeedingRosette),
+            1,
+        ),
+        ("plant_guilds of one guild", of(PlantGuild::Moss), 1),
         ("substrate_layers", state.substrate_layers.len(), 16),
         ("habitat_registry", state.habitat_registry.len(), 64),
         ("source_water_catalog", state.source_water_catalog.len(), 64),

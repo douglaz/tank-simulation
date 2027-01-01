@@ -1,7 +1,7 @@
 # Shrimp state contract
 
 A tank models one shrimp species in juvenile, sub-adult and adult cohorts.
-Species identity and materialized parameters persist in schema 32. Each stage stores its count, condition,
+Species identity and materialized parameters persist in schema 33. Each stage stores its count, condition,
 reserve and `ages`: its broods, each with a count, the days of the stage it has behind it, the body
 that each of them has grown since the stage began and its `molts`. The stores are parts of the reserve. An adult has the days since it matured, and grows on to the full
 body of its species. An egg cohort stores the number of females carrying

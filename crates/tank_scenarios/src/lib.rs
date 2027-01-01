@@ -933,9 +933,10 @@ fn apply_startup_overrides(
             state
                 .plant_guilds
                 .iter()
-                .map(|plant| match plant.guild {
-                    PlantGuild::FastStem => "fast_stem".to_string(),
-                    PlantGuild::RootFeedingRosette => "root_rosette".to_string(),
+                .filter_map(|plant| match plant.guild {
+                    PlantGuild::FastStem => Some("fast_stem".to_string()),
+                    PlantGuild::RootFeedingRosette => Some("root_rosette".to_string()),
+                    PlantGuild::Moss => None,
                 })
                 .collect::<Vec<_>>()
         };
