@@ -91,5 +91,5 @@ A meal draws 14 to 22 of 60. Five to ten minutes after it is gone as many are in
 ## What is left
 
 - Moss holds no litter back. The brown crumbs in it are only drawn (tanksim-tzci).
-- It is no refuge in the engine: it changes nothing in how shrimp breed or die, but for the food on it. That it hides them is only drawn.
+- It is no refuge in the engine. Like any plant it changes the food, the oxygen and the water of a tank, and through them how shrimp breed and die. That it hides them is only drawn.
 - How little CO2 moss can live on was derived and not measured. In Sulawesi, with hardly any CO2, Some grows to 3.6 to 10 times its start in a year, and no source was found that says whether it does.

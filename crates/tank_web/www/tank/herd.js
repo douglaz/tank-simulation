@@ -135,10 +135,10 @@ export class Herd {
       const more = now ? now.soft - over.soft : 0;
       if (more) s.over = { ...over, soft: over.soft + more, lift: over.lift + more };
       if (more && !still) s.loose = max(s.loose, 1);
-      const left = s.over?.lift - s.lift;
-      if (!still || !now || !left || !this.planting.moss.spots) continue;
-      s.lift += left;
-      s.pos.addScaledVector(s.n, left);
+      if (!still || !now || s.mode === 'dart' || !this.planting.moss.spots) continue;
+      // On its way the body is behind its `lift`, so it is set by its feet.
+      s.lift = s.over.lift;
+      s.pos.addScaledVector(s.n, s.lift - s.pos.clone().sub(s.foot).dot(s.n));
     }
   }
 

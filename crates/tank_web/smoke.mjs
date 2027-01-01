@@ -2020,7 +2020,7 @@ const journeys = {
     await page.fits('moss');
     await page.tap('Start');
     await page.tap('Pause');
-    const { changed, lifted, above, hides, covers } = await page.get(`(() => {
+    const { changed, lifted, above, hides, covers, hang } = await page.get(`(() => {
       const t = T.tank, { herd, planting, ground } = t, { moss } = planting, gl = t.renderer.getContext();
       const draw = (fronds, shrimp = true) => {
         for (const [kind, { mesh }] of planting.meshes) if (/^(java|under)/.test(kind)) mesh.visible = fronds;
@@ -2058,13 +2058,23 @@ const journeys = {
       const middle = (of) => herd.all.map(of).sort((a, b) => a - b)[30];
       const [bare, seen] = [false, true].map((fronds) => unlike(draw(fronds), draw(fronds, false)));
       herd.group.visible = true;
-      return { changed, hides, covers: 1 - seen / bare, lifted: middle((s) => s.over.soft), above: middle((s) => ground.near(...s.pos)) };
+      const [lifted, above] = [middle((s) => s.over.soft), middle((s) => ground.near(...s.pos))];
+      // All of it is cut, and a pause comes while they sink.
+      const { edge } = moss;
+      moss.edge = 0;
+      herd.regrown(false);
+      for (let i = 0; i < 4; i++) herd.move(0.03, 0, 0);
+      herd.regrown();
+      const hang = Math.max(...herd.all.filter((s) => s.mode !== 'swim' && s.mode !== 'dart' && !s.leaf).map((s) => s.pos.clone().sub(s.foot).dot(s.n) - s.over.lift));
+      moss.edge = edge;
+      return { changed, hides, covers: 1 - seen / bare, lifted, above, hang };
     })()`);
     assert(changed > 2000, `the moss is in the picture: ${changed}`);
     assert(lifted > 0.02 && above > 0.02, `the shrimp stands in the moss, not under it: ${lifted}, ${above}`);
     // 16 with the draw of moss as shelter and 2 without it.
     assert(hides > 8, `of sixty shrimp moss hides ${hides}`);
     assert(covers > 0.15, `fronds stand before those that moss hides: ${covers}`);
+    assert(hang < 0.005, `nobody hangs over moss that is cut: ${hang}`);
   },
 };
 

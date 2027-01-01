@@ -225,7 +225,7 @@ or swim off. Leaves that lie against wood or reach a pane stay empty, and so do 
 they cover. Few of the young climb the glass.
 
 Moss is their cover. They sit low in it, most of all where it is thick and where fronds stand before them, at the back of
-stones and under branches too, so with much moss most are out of sight: a leg, a back or the feelers show now and then. The
+stones and under branches too, so with much moss about half are out of sight: a leg, a back or the feelers show now and then. The
 young hide more than the grown. They come out for given food and go back within minutes, mostly on foot. The watched shrimp
 does not hide ([why, and the counts](REALISM_M48.md#shrimp-in-the-moss)).
 
