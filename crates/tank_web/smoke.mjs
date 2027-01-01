@@ -122,6 +122,7 @@ async function openPage(browser, { size, path = '', reduced, before }) {
   const { sessionId } = await browser.send('Target.attachToTarget', { targetId, flatten: true });
   const send = (method, params) => browser.send(method, params, sessionId);
   const errors = [];
+  const cuts = new Set();
   let crashed = false;
   browser.listen(({ method, params, sessionId: from }) => {
     if (from !== sessionId) return;
@@ -129,8 +130,11 @@ async function openPage(browser, { size, path = '', reduced, before }) {
       crashed = errors.push(params.exceptionDetails.exception?.description);
     if (method === 'Runtime.consoleAPICalled' && ['error', 'warning', 'assert'].includes(params.type))
       errors.push(params.args.map((a) => a.value ?? a.description).join(' '));
-    if (method === 'Log.entryAdded' && params.entry.level === 'error')
-      errors.push(`${params.entry.text} ${params.entry.url ?? ''}`);
+    if (method === 'Log.entryAdded' && params.entry.level === 'error') {
+      const { source, text, url = '' } = params.entry;
+      errors.push(`${text} ${url}`);
+      if (source === 'network' && text.includes('net::ERR_NETWORK_CHANGED')) cuts.add(errors.at(-1));
+    }
   });
   for (const domain of ['Runtime', 'Page', 'Log']) await send(`${domain}.enable`);
   await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: touch });
@@ -294,15 +298,15 @@ async function openPage(browser, { size, path = '', reduced, before }) {
   };
   await send('Page.navigate', { url: `${base}${path}?quality=${gpu ? 'full' : 'test'}` });
   // Where the network of this machine changed while the page loaded, it is loaded once more. Any other error stays.
-  const network = (text) => `${text}`.includes('net::ERR_NETWORK_CHANGED');
-  const cut = () => errors.some(network);
   const end = Date.now() + 20000;
   const up = "$('#startup').hidden ? !!T?.tank || $('#flat').hidden === false : /could|needs|Still/.test($('#startup').textContent)";
-  while (!cut() && Date.now() < end && !(await get(up))) await delay(40);
-  if (cut()) {
+  while (!cuts.size && Date.now() < end && !(await get(up))) await delay(40);
+  if (cuts.size) {
+    // The other files that were cut off with it tell so too.
+    await delay(500);
     console.log(`     loaded again after ERR_NETWORK_CHANGED: /${path}`);
+    errors.splice(0, errors.length, ...errors.filter((text) => !cuts.has(text)));
     await send('Page.reload');
-    errors.splice(0, errors.length, ...errors.filter((text) => !network(text)));
   }
   const close = () => browser.send('Target.closeTarget', { targetId });
   return {
