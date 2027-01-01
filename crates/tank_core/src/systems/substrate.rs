@@ -295,6 +295,54 @@ pub(crate) fn step_substrate_acidity(state: &mut TankState) -> f64 {
     initial_alk - water.alkalinity_meq_total
 }
 
+/// Share of the organic matter of a soil that rots in a day at [`SOIL_ROT_C`]: 0.5 to 2.9% in 120 days in six
+/// volcanic soils (SOIL 9, 443, 2023), at its middle.
+pub(crate) const SOIL_ROT_PER_DAY: f64 = 1.43e-4;
+const SOIL_ROT_C: f64 = 25.0;
+/// A bed of a lake gave twice the CO₂ at 10 °C more (Biogeosciences 17, 5057, 2020).
+const SOIL_ROT_Q10: f64 = 2.0;
+/// Beds give 0.63 to 1.17 CO₂ for each O₂ that they take. At the middle, 0.9, that is this much O₂ for a mg of carbon.
+const SOIL_O2_PER_MG_C: f64 = 32.0 / 12.0 / 0.9;
+
+/// Share of the organic matter of the soil that rots in this hour, and the O₂ that takes from the water, mg.
+fn soil_rot(state: &TankState) -> (f64, f64) {
+    let carbon_mg: f64 = state
+        .substrate_layers
+        .iter()
+        .map(|layer| layer.organic_matter.c_mg)
+        .sum();
+    let oxygen = state.do_mg_per_l();
+    if carbon_mg <= 0.0 || oxygen <= 0.0 {
+        return (0.0, 0.0);
+    }
+    let warmth = SOIL_ROT_Q10.powf((state.water.temperature_c - SOIL_ROT_C) / 10.0);
+    let enough = oxygen / (oxygen + state.process_params.decomposer_k_do_mg_per_l.max(0.01));
+    let share = -(-SOIL_ROT_PER_DAY / 24.0 * warmth * enough).exp_m1();
+    let most = state.water.dissolved_oxygen_mg_total / (carbon_mg * SOIL_O2_PER_MG_C);
+    let share = share.min(most);
+    (share, share * carbon_mg * SOIL_O2_PER_MG_C)
+}
+
+/// An hour of the breath of the bed: microbes rot the organic matter of the soil, take O₂ from the water and give
+/// it CO₂. Its nitrogen stays on the exchange sites as ammonium, from where the exchange brings it to the water
+/// with its alkalinity. Its phosphorus, which soil binds, stays for the roots.
+///
+/// Denitrification lives on organic carbon from the water instead. Returns the O₂ taken, mg.
+pub(crate) fn step_soil_breath(state: &mut TankState) -> f64 {
+    let (share, oxygen_mg) = soil_rot(state);
+    if share > 0.0 {
+        for layer in &mut state.substrate_layers {
+            let rotted = layer.organic_matter.take_fraction(share);
+            state.water.dissolved_inorganic_carbon_mg_c_total += rotted.c_mg;
+            layer.exchangeable_ammonia_mg_n_total += rotted.n_mg;
+            layer.nutrient_store_mg_p_total += rotted.p_mg;
+        }
+        let oxygen = &mut state.water.dissolved_oxygen_mg_total;
+        *oxygen = (*oxygen - oxygen_mg).max(0.0);
+    }
+    oxygen_mg
+}
+
 // Preserve the usual rounding of well-resolved fluxes. Use whole steps
 // of the larger pool when an ULP reaches the budget trace floor
 // or subtracting the flux would lose at least half its significant bits.
@@ -575,6 +623,7 @@ fn d_o2_free_cm2_per_s(temperature_c: f64) -> f64 {
 ///   1. Decomposer biomass × BOD rate × substrate habitat fraction
 ///   2. Root respiration from substrate-active rooted biomass
 ///   3. Microfauna respiration tied to substrate periphyton/detritus use
+///   4. Rot of the organic matter of the soil
 ///
 /// Root-zone plant oxygenation is then modeled as a separate additive ROL
 /// bonus on top of this diffusive-demand baseline.
@@ -614,7 +663,9 @@ fn estimate_substrate_o2_demand_rate(
     let microfauna_demand =
         estimate_substrate_microfauna_o2_demand_mg_per_s(state, habitat_registry);
 
-    (decomposer_demand + root_demand + microfauna_demand) / substrate_bulk_volume_cm3
+    let soil_demand = soil_rot(state).1 / 3600.0;
+
+    (decomposer_demand + root_demand + microfauna_demand + soil_demand) / substrate_bulk_volume_cm3
 }
 
 fn effective_substrate_porosity(state: &TankState) -> f64 {

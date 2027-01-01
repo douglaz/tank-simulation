@@ -166,6 +166,7 @@ impl TankState {
                 nutrient_store_mg_p_total: 10.0,
                 exchangeable_ammonia_mg_n_total: 0.0,
                 acidity: Default::default(),
+                organic_matter: Default::default(),
                 cation_exchange_capacity_index: 0.8,
                 detritus_trapping_index: 0.4,
                 colonizable_area_factor: SubstrateKind::ActivePlanted
@@ -183,6 +184,7 @@ impl TankState {
                 nutrient_store_mg_p_total: 1.0,
                 exchangeable_ammonia_mg_n_total: 0.0,
                 acidity: Default::default(),
+                organic_matter: Default::default(),
                 cation_exchange_capacity_index: 0.2,
                 detritus_trapping_index: 0.6,
                 colonizable_area_factor: SubstrateKind::CoarsePorous

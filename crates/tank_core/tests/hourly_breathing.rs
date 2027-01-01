@@ -241,8 +241,10 @@ fn an_evening_meal_closes_over_a_removal_deaths_and_a_save() -> Result<(), SimEr
 /// Schema 30 had one pool, that was empty by midnight. What is left in it is digested by then, and once.
 #[test]
 fn an_older_save_digests_the_rest_of_its_meal_once() -> Result<(), SimError> {
-    let mut engine = after_a_meal(10);
-    let mut old = serde_json::to_value(SaveFile::from_engine(&engine)?).unwrap();
+    let mut old = serde_json::to_value(SaveFile::from_engine(&after_a_meal(10))?).unwrap();
+    // Both get the same store of the soil.
+    old["schema_version"] = 33.into();
+    let mut engine = SaveFile::load_engine_value(old.clone())?;
     let animal = old["state"]["animal"].as_object_mut().unwrap();
     animal.remove("digesting_given").unwrap();
     assert!(SaveFile::load_engine_value(old.clone()).is_err());

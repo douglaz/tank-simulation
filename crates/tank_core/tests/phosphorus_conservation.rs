@@ -15,9 +15,11 @@ fn phosphorus_structural_coverage() {
     s.substrate_layers[0].nutrient_store_mg_p_total = 2.0;
     s.substrate_layers[1].nutrient_store_mg_p_total = 3.5;
     s.detritus.fine_detritus.p_mg = 100.0;
+    s.substrate_layers[0].organic_matter.p_mg = 50.0;
     let expected = 1.25
         + 5.5
         + 100.0
+        + 50.0
         + 4.0 * s.plant_guilds.iter().map(|p| p.biomass_g).sum::<f64>()
         + 5.0 * (s.algae.suspended_biomass_g + s.algae.periphyton_biomass_g)
         + 7.4
@@ -130,6 +132,7 @@ fn lean_plants_close_every_budget_and_keep_their_least_tissue() -> Result<(), Si
     for layer in &mut state.substrate_layers {
         layer.nutrient_store_mg_n_total = 0.0;
         layer.nutrient_store_mg_p_total = 0.0;
+        layer.organic_matter = Default::default();
     }
     // One guild runs out of each.
     state.plant_guilds[0].tissue_mg_per_g = [10.1, 4.0];

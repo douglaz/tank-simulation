@@ -1110,6 +1110,7 @@ fn build_substrate_layers(
                 });
             }
         };
+        let bed_l = footprint * sub_preset.depth_cm / 1000.0;
         substrate_layers.push(SubstrateLayerState {
             kind,
             depth_cm: sub_preset.depth_cm,
@@ -1117,7 +1118,6 @@ fn build_substrate_layers(
             nutrient_store_mg_p_total: sub_preset.nutrient_charge_mg_p_total,
             exchangeable_ammonia_mg_n_total: sub_preset.exchangeable_ammonia_mg_n_total,
             acidity: if fresh_exchange_acidity {
-                let bed_l = footprint * sub_preset.depth_cm / 1000.0;
                 tank_core::SoilAcidity::fresh(
                     sub_preset.exchange_acidity_meq_per_l * bed_l,
                     sub_preset.exchange_bases_meq_per_l * bed_l,
@@ -1125,6 +1125,7 @@ fn build_substrate_layers(
             } else {
                 tank_core::SoilAcidity::default()
             },
+            organic_matter: kind.fresh_organic_matter(bed_l),
             cation_exchange_capacity_index: sub_preset.cation_exchange_capacity_index,
             detritus_trapping_index: sub_preset.detritus_trapping_index,
             colonizable_area_factor: sub_preset.colonizable_area_factor,

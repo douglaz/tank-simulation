@@ -183,6 +183,8 @@ fn cherry_shrimp_lay_as_often_at_28_c_as_at_24_c() {
         let mut state = tank("neocaridina_davidi");
         state.shrimp_params.hatch_success_base = 0.0;
         state.shrimp_params.egg_days_at_c = None;
+        // Every night starts in the same water. One in which the soil moves the pH would cost eggs.
+        state.substrate_layers[0].organic_matter = Default::default();
         hold_at(&mut state, temp_c);
         let mut laid = 0;
         for seed in 0..10 {
