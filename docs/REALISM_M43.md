@@ -112,5 +112,5 @@ The range of the divisor, 14 to 20 °C, puts the limit at 33 to 36 °C.
 The first two were taken up in [M44](REALISM_M44.md).
 
 - In the source most females with eggs were at 28 °C. The model already halves breeding there: 58% of adult females carry eggs, and 64% at 22 to 27 °C (tanksim-gdc4).
-- *Caridina* keeps the old divisor of 8 °C, for which there is no source. *Caridina multidentata* lived for a month at up to 32 °C in Ravaux and others 2025 (J. Therm. Biol. 129, 104121), 96 to 100% of them. In the model it is 94% at 32 °C (tanksim-l5hn).
+- *Caridina* keeps the old divisor of 8 °C, for which there is no source. *Caridina multidentata* lived for a month at up to 32 °C in Ravaux and others 2025 (J. Therm. Biol. 129, 104121), 96 to 100% of them. In the model it is 93% at 32 °C. In the weeks after it the source has 74% and the model 79%, so they got [no onset of their own](REALISM_M44.md#amano-shrimp-at-32-c) (tanksim-l5hn).
 - Adults at 35 °C, the mark that was missed (tanksim-n8t2).

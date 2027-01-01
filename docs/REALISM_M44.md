@@ -135,7 +135,17 @@ Nothing was changed. Of 1469 settled adults, in 160 tanks of ten, 98.1% live for
 | Direct heat stress and what poor condition adds | 97.7% |
 | The baseline | 94.8% |
 
-It is the direct heat stress, which all species share and which fits its own source for *Neocaridina*. The condition curve keeps them at 0.63 and kills only below 0.5, so a divisor of their own would not help. No source gives the deaths of Amano shrimp in the heat by days, and the shared rule was not bent for 5 points (tanksim-l5hn stays open for that). For the divisor of 8 °C no source was found for any *Caridina*, and each profile says so.
+It is the direct heat stress, which all species share and which fits its own source for *Neocaridina*. The condition curve keeps them at 0.63 and kills only below 0.5, so a divisor of their own would not help. The shared rule was not bent for 5 points. For the divisor of 8 °C no source was found for any *Caridina*, and each profile says so.
+
+**Why they have no onset of their own.** The same study followed its shrimp for longer. After the good first month those at 32 °C fell to 74% in the weeks that followed, those at 14 and 29 °C to 83%, while 92 to 100% lived for three months at 17 to 26 °C. In the model, measured again in M52 on 1469 adults:
+
+| Alive at 32 °C | After 30 nights | 60 | 90 |
+|---|---|---|---|
+| In the source | 96 to 100% | | 74% |
+| Heat stress above 30 °C, as it is | 93.3% | 86.0% | 79.0% |
+| Above 32 °C, tried and not taken | 98.1% | 96.0% | 93.6% |
+
+The excerpts do not tell the day on which the 74% were counted; the table takes it for the end of the three months. Then an onset of 32 °C would mend the month and miss the time after it by 20 points, where the shared one misses it by 5. At 29 °C 93.6% live for 90 nights, more than in the source. Shrimp of the source die late, those of the model evenly. Harm that comes late would need a state of its own in the save and two values, tuned to two figures, of which one is clouded: of ten that were tested for their critical maximum at 29 and at 32 °C three died a day later and count among the dead. So nothing was built (tanksim-l5hn).
 
 ## Sources
 
@@ -148,7 +158,8 @@ All were read as excerpts of a search only.
 | None with eggs at 33 °C, and eggs again soon at 28 °C ([Baliña and others 2018](https://doi.org/10.1086/698266)) | Eggs laid before the heat |
 | 16 to 19 days to hatching at 25 °C (Pantaleão and others 2017, as a later paper cites it) | How it was measured |
 | About 32.5 days at 20 °C and 29.4 at 23 °C (Serezli and others 2017), and 30 to 10 days between 20.3 and 30.0 °C (paper not named). A second search did not find the figures again | Why they differ. At 23 °C the model is 6.6 days shorter than the first, at 30 °C 3.5 days longer than the second |
-| *Caridina multidentata*: 96 to 100% alive after a month at 14 to 32 °C, critical maximum 40.1 °C after a month at 32 °C (Ravaux and others 2025, J. Therm. Biol. 129, 104121) | Deaths by days. Another excerpt gives 36.9 to 41.9 °C |
+| *Caridina multidentata*: 96 to 100% alive after a month at 14 to 32 °C, 74% in the weeks after it at 32 °C, 83% at 14 and 29 °C, 92 to 100% over three months at 17 to 26 °C. Critical maximum 31.5 °C when kept at 14 °C to 40.1 °C when kept at 32 °C (Ravaux and others 2025, J. Therm. Biol. 129, 104121) | Deaths by days, the size of the batches, and whether the 74 and 83% are of the end of the three months, as the table above takes them. Another excerpt gives 36.9 to 41.9 °C |
+| *Caridina multidentata* kept at 23 °C: lethal at 37.2 to 37.4 °C, *Caridina typus* at 36.6 °C (Kobayashi and others 2024, Biogeography 26, as a table of Ravaux cites it) | Where slow harm begins. These are limits of hours |
 | *Caridina multidentata* hatch poorly at 26 °C, and at that temperature 10 to 40% of females lived in one experiment and 85 to 90% in another (Ohara and others 2024, Aquatic Animals, AA2024-5) | Days to hatching. The ranges are too wide for a curve, so *Caridina* keep fixed days |
 
 No survival of eggs by temperature, laying interval by temperature or days to hatching of *Caridina* by temperature was found beyond these.
@@ -157,6 +168,6 @@ No survival of eggs by temperature, laying interval by temperature or days to ha
 
 - The age of maturity does not depend on temperature between 22 and 30 °C (tanksim-w8l5).
 - 38 to 39% of the shrimp in sight in Medium Planted are young, where a keeper sees two or three in ten (tanksim-7fjn). [M45](REALISM_M45.md) tried a ration for the colony, slower growth in a crowd and fairer shares, and took none.
-- Direct heat stress of Amano shrimp at 32 °C (tanksim-l5hn).
+- Amano shrimp at 29 and 32 °C die evenly, where in the source they die after the first month (tanksim-l5hn).
 - The water of the days before laying does not count, only that of the night.
 - Adults at 35 °C (tanksim-n8t2).
