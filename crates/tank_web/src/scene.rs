@@ -27,8 +27,7 @@ use crate::{
 /// Most living shrimp drawn one by one; the rest are shown as a number.
 pub const MAX_DRAWN_SHRIMP: u32 = 60;
 /// Lengths in cm between which a young shrimp comes into sight. Estimates of the sizes in a colony count those above
-/// 5 mm, for hardly anybody sees smaller ones. It is a slope, so that a brood that grows past it does not change a
-/// dozen of the drawn in one hour.
+/// 5 mm, for hardly anybody sees smaller ones. It is a slope, so that a brood comes into sight over some days.
 const IN_SIGHT_CM: [f64; 2] = [0.4, 0.5];
 /// What a hatchling counts against a shrimp in sight, where not all can be drawn. A choice for the drawing.
 const HATCHLING: f64 = 0.05;
@@ -603,8 +602,8 @@ fn plants(state: &TankState) -> Vec<Plant> {
     .collect()
 }
 
-/// The chance of a living shrimp to be one of those drawn, by its mass in g: so that of the drawn as many are young,
-/// medium and large as of all in sight.
+/// The chance of a living shrimp to be one of those drawn, by its mass in g: so that of the drawn about as many are
+/// young, medium and large as of all in sight. Adults and sub-adults count in full, for in every species they are longer.
 fn chances(view: &TankSnapshot, state: &TankState) -> impl Fn(f64) -> f64 {
     let params = &state.shrimp_params;
     let grown_cm = tank_data::shrimp_length_cm(&params.species_id).unwrap_or(2.5);

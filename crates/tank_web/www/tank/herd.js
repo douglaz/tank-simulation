@@ -290,7 +290,8 @@ export class Herd {
     const spot = this.findSpot(s);
     this.settle(s, spot);
     this.all.push(s);
-    if (still) return s;
+    // Only grown ones are bought. A half-grown one that is drawn in another's stead was there all along.
+    if (still || stage === 'subAdult') return s;
     if (stage === 'juvenile') {
       s.size *= 0.3;
     } else if (!spot.afloat) {
