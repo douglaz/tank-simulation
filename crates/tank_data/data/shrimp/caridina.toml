@@ -147,7 +147,7 @@ mg_min_mg_per_l = 3.5
 source_title = "Ohara et al. 2024 and Garnelio Amano husbandry"
 source_url = "https://www.jstage.jst.go.jp/article/aquaticanimals/2024/0/2024_AA2024-5/_article/-char/en"
 confidence = "heuristic"
-notes = "Temperature and observed reproduction anchor the broad adult profile and the high clutch size. Fixed incubation is heuristic. Baseline mortality is scaled down to represent the longer adult lifespan. No source was found for temp_condition_high_divisor_c. At 32 C it leaves condition above the 0.5 that kills: 93% of settled adults live there for 30 nights and 98% at 26 C, where Ravaux et al. 2025 (J. Therm. Biol. 129, 104121, read in excerpts) had 96 to 100% at 14 to 32 C. The rest is the direct heat stress that all species share."
+notes = "Temperature and observed reproduction anchor the broad adult profile and the high clutch size. Fixed incubation is heuristic. Baseline mortality is scaled down to represent the longer adult lifespan. No source was found for temp_condition_high_divisor_c. At 32 C it leaves condition above the 0.5 that kills: 93% of settled adults live there for 30 nights and 98% at 26 C, where Ravaux et al. 2025 (J. Therm. Biol. 129, 104121, read in excerpts) had 96 to 100% at 14 to 32 C. In the weeks after it that source has 74% at 32 C and 83% at 29 C, the model 79% and 94% after 90 nights. The heat stress is that of all species: no source tells where it begins for this one."
 
 [red_nose]
 ph_min = 6.5

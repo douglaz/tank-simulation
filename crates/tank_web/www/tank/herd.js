@@ -49,6 +49,7 @@ export class Herd {
     this.moves = new Moves(this);
     this.shells = new Shells(this);
     this.casts = {};
+    this.bought = 0;
     for (const kind of ['female', 'male']) {
       const attribute = (size) => new THREE.InstancedBufferAttribute(new Float32Array(MOST * size), size);
       const shared = { aAnim: attribute(4), aGait: attribute(4), aLook: attribute(4), aFade: attribute(3) };
@@ -192,6 +193,18 @@ export class Herd {
     // carried them here.
     const carry = kept.female.filter((s) => s.berried).sort((a, b) => (another ? b.berried - a.berried : a.berried - b.berried));
     for (const s of carry.slice(0, max(0, carry.length - berried))) Object.assign(s, { berried: 0, ripe: true, had: another && s.berried });
+    // Of the grown that are new only so many were bought. The others matured, and the young behind them took their place.
+    const more = another ? 0 : max(0, scene.bought - this.bought);
+    Object.assign(this, { bought: scene.bought, pour: more });
+    const promote = (from, to) => {
+      const [s] = kept[from].splice(0, 1);
+      this.become(s, to);
+      kept[to].push(s);
+    };
+    for (let up = another ? 0 : adults - kept.female.length - kept.male.length - more; up > 0 && kept.subAdult.length; up--) {
+      promote('subAdult', kept.female.length < females ? 'female' : 'male');
+      if (kept.subAdult.length < sub_adults && kept.juvenile.length) promote('juvenile', 'subAdult');
+    }
     // Young grow into the next stage before anyone leaves or arrives.
     for (const [from, to] of [
       ['subAdult', 'female'],
@@ -290,8 +303,8 @@ export class Herd {
     const spot = this.findSpot(s);
     this.settle(s, spot);
     this.all.push(s);
-    // Only grown ones are bought. A half-grown one that is drawn in another's stead was there all along.
-    if (still || stage === 'subAdult') return s;
+    // Only grown ones are bought. Any other that is drawn in another's stead was there all along.
+    if (still || stage === 'subAdult' || (stage !== 'juvenile' && this.pour-- <= 0)) return s;
     if (stage === 'juvenile') {
       s.size *= 0.3;
     } else if (!spot.afloat) {

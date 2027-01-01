@@ -95,6 +95,8 @@ pub struct Tank {
     hid_at: Option<u64>,
     remaining: u32,
     deaths: Vec<Deaths>,
+    /// Shrimp that a keeper added here, in this session.
+    bought: u32,
     care_cues: CareCues,
     equipment: Equipment,
     toggles: Option<Toggles>,
@@ -181,6 +183,7 @@ impl Tank {
             last_day: VecDeque::new(),
             remaining: 0,
             deaths: Vec::new(),
+            bought: 0,
             care_cues,
             equipment,
             toggles: None,
@@ -392,6 +395,10 @@ impl Tank {
         &self.deaths
     }
 
+    pub(crate) fn bought(&self) -> u32 {
+        self.bought
+    }
+
     pub(crate) fn care_cues(&self) -> CareCues {
         self.care_cues
     }
@@ -553,6 +560,7 @@ impl Tank {
             }
         }
         let hatched = self.engine.step_hour_with_hatches()?;
+        self.bought = self.bought.saturating_add(added);
         self.care_cues = care_cues;
         self.equipment = equipment;
         self.toggles = None;

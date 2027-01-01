@@ -264,7 +264,9 @@ the rates of the decomposers above. No figure for its growth in an aquarium was 
 New recruits begin at 0.0002 g wet body mass, with an observed mean of
 0.00015–0.00020 g across the two experiments. Subsequent stage transitions
 draw the remaining mass from reserves. Direct heat stress accumulates above
-30 °C at 0.0015 per degree cubed per day (heuristic range 0.0012–0.0018).
+30 °C at 0.0015 per degree cubed per day (heuristic range 0.0012–0.0018),
+for every species: [no source gives an onset](REALISM_M44.md#amano-shrimp-at-32-c)
+for one of them.
 With only baseline and direct heat mortality, the model predicts about 95.5%
 adult survival over 12 days at 32 °C. Tropea and colleagues reported 95.4%
 survival pooled across incubation treatments, with similar survival at each
