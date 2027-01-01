@@ -166,7 +166,7 @@ export class Moves {
     for (const key of ['foot', 'dir', 'n']) (s[key] ??= new V3()).copy(spot[key]);
     s.pos.copy(spot.p);
     Object.assign(s, { what: spot.what, lift: spot.lift, flex: spot.curl, swim: spot.afloat ? 1 : 0, goal: null, act: null });
-    Object.assign(s, { walk: 0, vf: 0, vs: 0, spin: 0, whirl: 0, step: this.r(), stuck: 0, legs: 0, loose: 0, mode: 'graze' });
+    Object.assign(s, { walk: 0, vf: 0, vs: 0, spin: 0, whirl: 0, step: this.r(), stuck: 0, legs: 0, loose: 0, shifted: false, mode: 'graze' });
     Object.assign(s, { rest: s.ph % 4, afloat: false, poured: false, hope: 0, meal: false, way: null, fed: null, aim: null, given: false, search: null, balks: 0, wet: 0 });
     s.found = spot.afloat ? 0 : this.appeal(s, spot);
     s.eats = Number(s.found > 0);
@@ -470,6 +470,7 @@ export class Moves {
     const behind = p.sub(s.pos);
     const most = (speed * 1.25 + 0.15) * s.size * dt;
     if (behind.length() > most) s.loose = max(s.loose, 0.2);
+    else s.shifted = false;
     s.pos.add(behind.clampLength(0, most));
   }
 

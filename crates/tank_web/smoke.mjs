@@ -2020,7 +2020,7 @@ const journeys = {
     await page.fits('moss');
     await page.tap('Start');
     await page.tap('Pause');
-    const { changed, lifted, above, hides, covers, hang } = await page.get(`(() => {
+    const { changed, lifted, above, hides, covers, jump, hang } = await page.get(`(() => {
       const t = T.tank, { herd, planting, ground } = t, { moss } = planting, gl = t.renderer.getContext();
       const draw = (fronds, shrimp = true) => {
         for (const [kind, { mesh }] of planting.meshes) if (/^(java|under)/.test(kind)) mesh.visible = fronds;
@@ -2059,21 +2059,29 @@ const journeys = {
       const [bare, seen] = [false, true].map((fronds) => unlike(draw(fronds), draw(fronds, false)));
       herd.group.visible = true;
       const [lifted, above] = [middle((s) => s.over.soft), middle((s) => ground.near(...s.pos))];
+      // A body off its feet, as in a molt or after a landing, stays where it is in a pause.
+      const high = (s) => s.pos.clone().sub(s.foot).dot(s.n);
+      for (const s of herd.all) s.pos.addScaledVector(s.n, 0.1);
+      const before = herd.all.map(high);
+      herd.regrown();
+      const jump = Math.max(...herd.all.map((s, i) => Math.abs(high(s) - before[i])));
+      for (const s of herd.all) s.pos.addScaledVector(s.n, -0.1);
       // All of it is cut, and a pause comes while they sink.
       const { edge } = moss;
       moss.edge = 0;
       herd.regrown(false);
       for (let i = 0; i < 4; i++) herd.move(0.03, 0, 0);
       herd.regrown();
-      const hang = Math.max(...herd.all.filter((s) => s.mode !== 'swim' && s.mode !== 'dart' && !s.leaf).map((s) => s.pos.clone().sub(s.foot).dot(s.n) - s.over.lift));
+      const hang = Math.max(...herd.all.filter((s) => s.mode !== 'swim' && s.mode !== 'dart' && !s.leaf).map((s) => high(s) - s.over.lift + s.over.soft));
       moss.edge = edge;
-      return { changed, hides, covers: 1 - seen / bare, lifted, above, hang };
+      return { changed, hides, covers: 1 - seen / bare, lifted, above, jump, hang };
     })()`);
     assert(changed > 2000, `the moss is in the picture: ${changed}`);
     assert(lifted > 0.02 && above > 0.02, `the shrimp stands in the moss, not under it: ${lifted}, ${above}`);
     // 16 with the draw of moss as shelter and 2 without it.
     assert(hides > 8, `of sixty shrimp moss hides ${hides}`);
     assert(covers > 0.15, `fronds stand before those that moss hides: ${covers}`);
+    assert(jump < 1e-6, `a pause moves nobody while the moss stays as it is: ${jump}`);
     assert(hang < 0.005, `nobody hangs over moss that is cut: ${hang}`);
   },
 };

@@ -133,10 +133,13 @@ export class Herd {
       const { over } = s;
       const now = over && !s.leaf && s.mode !== 'swim' && this.moves.stand(s.foot, s.dir, s.size, true);
       const more = now ? now.soft - over.soft : 0;
-      if (more) s.over = { ...over, soft: over.soft + more, lift: over.lift + more };
-      if (more && !still) s.loose = max(s.loose, 1);
-      if (!still || !now || s.mode === 'dart' || !this.planting.moss.spots) continue;
+      // A tenth of a millimetre is no change, and small ones add up until it is one.
+      const moved = abs(more) > 0.001;
+      if (moved) Object.assign(s, { shifted: true, over: { ...over, soft: over.soft + more, lift: over.lift + more } });
+      if (moved && !still) s.loose = max(s.loose, 1);
+      if (!still || !now || !s.shifted || s.mode === 'dart' || s.mode === 'molt') continue;
       // On its way the body is behind its `lift`, so it is set by its feet.
+      s.shifted = false;
       s.lift = s.over.lift;
       s.pos.addScaledVector(s.n, s.lift - s.pos.clone().sub(s.foot).dot(s.n));
     }
