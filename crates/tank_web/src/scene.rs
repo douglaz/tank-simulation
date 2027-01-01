@@ -29,7 +29,7 @@ pub const MAX_DRAWN_SHRIMP: u32 = 60;
 /// Lengths in cm between which a young shrimp comes into sight. Estimates of the sizes in a colony count those above
 /// 5 mm, for hardly anybody sees smaller ones. It is a slope, so that a brood that grows past it does not change a
 /// dozen of the drawn in one hour.
-const IN_SIGHT_CM: [f64; 2] = [0.4, 0.6];
+const IN_SIGHT_CM: [f64; 2] = [0.4, 0.5];
 /// What a hatchling counts against a shrimp in sight, where not all can be drawn. A choice for the drawing.
 const HATCHLING: f64 = 0.05;
 /// Most dead shrimp drawn at once.
@@ -1104,7 +1104,8 @@ mod tests {
             ages: vec![brood(30, 0.0), brood(10, 0.0598)],
             ..tank().state().animal.juvenile.clone()
         };
-        let drawn = |stage: &StageCohort, drawn| lengths(stage, [0.0002, 0.12], [40, 0], drawn, |_| 1.0);
+        let drawn =
+            |stage: &StageCohort, drawn| lengths(stage, [0.0002, 0.12], [40, 0], drawn, |_| 1.0);
         // 60 mg of a grown 120 is 0.794 of its length, and a hatchling of 0.2 mg is 0.119.
         let near = |lengths: Vec<f32>, expected: &[f32]| {
             assert_eq!(lengths.len(), expected.len());
