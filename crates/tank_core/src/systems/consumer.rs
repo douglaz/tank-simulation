@@ -6,6 +6,31 @@ pub(crate) struct FoodPartition {
     pub excretion: f64,
     pub growth: f64,
     pub o2_per_mg_c: f64,
+    pub scarce: Option<Scarce>,
+}
+
+/// Where food is poorer in N or P than the body, an animal excretes less of it.
+pub(crate) struct Scarce {
+    /// A gram of the body that is built.
+    pub body: OrganicMass,
+    /// The most of the assimilated N and P that it can keep.
+    pub kept: f64,
+}
+
+impl Scarce {
+    /// What is kept with its N and P raised to what the body needs for the carbon kept, as far as the food goes.
+    fn hold(&self, kept: OrganicMass, assimilated: OrganicMass) -> OrganicMass {
+        let built = kept.c_mg / self.body.c_mg;
+        OrganicMass {
+            n_mg: kept
+                .n_mg
+                .max((built * self.body.n_mg).min(assimilated.n_mg * self.kept)),
+            p_mg: kept
+                .p_mg
+                .max((built * self.body.p_mg).min(assimilated.p_mg * self.kept)),
+            ..kept
+        }
+    }
 }
 
 pub(crate) struct FoodRouting {
@@ -68,15 +93,17 @@ pub(crate) fn route_food(
     *fine_detritus +=
         consumed.scale(1.0 - partition.assimilation) + assimilable.scale(1.0 - oxygen_support);
     let retained = assimilated.scale(partition.growth);
+    let retained = match &partition.scarce {
+        Some(scarce) => scarce.hold(retained, assimilated),
+        None => retained,
+    };
 
-    let excreted_n_mg = assimilated.n_mg * partition.excretion;
+    // N is excreted whether its carbon was breathed out or given off.
+    let excreted_n_mg = assimilated.n_mg - retained.n_mg;
     water.ammonia_total_mg_n_total += excreted_n_mg;
     water.alkalinity_meq_total += excreted_n_mg / MG_N_PER_MEQ_AMMONIA;
     water.dissolved_organic_carbon_mg_c_total += assimilated.c_mg * partition.excretion;
 
-    let respired_n_mg = assimilated.n_mg * partition.respiration;
-    water.ammonia_total_mg_n_total += respired_n_mg;
-    water.alkalinity_meq_total += respired_n_mg / MG_N_PER_MEQ_AMMONIA;
     water.dissolved_inorganic_carbon_mg_c_total += assimilated.c_mg * partition.respiration;
     water.dissolved_oxygen_mg_total =
         (water.dissolved_oxygen_mg_total - oxygen_consumed_mg).max(0.0);

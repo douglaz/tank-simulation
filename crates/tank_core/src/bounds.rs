@@ -638,6 +638,7 @@ process_bounds! {
     litter_worth: WORTH,
     feces_worth: WORTH,
     shrimp_most_food_mg_per_day: 0.0..=10_000.0,
+    shrimp_scarce_nutrient_kept: FRACTION,
     shrimp_respiration_fraction_of_assimilated: FRACTION,
     shrimp_excretion_fraction_of_assimilated: FRACTION,
     shrimp_growth_fraction_of_assimilated: FRACTION,

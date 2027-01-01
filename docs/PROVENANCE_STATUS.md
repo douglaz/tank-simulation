@@ -84,7 +84,7 @@ weighted by flow and oxygen exposure.
 | `comammox_k_do_mg_per_l` | 0.6 | mg O₂/L | Analogy with Nitrospira; limited direct measurements |
 | `plant_max_growth_rate_fast_stem_per_day` | 0.08 | per day | Calibrated to Hygrophila observations, not from controlled studies |
 | `plant_max_growth_rate_root_rosette_per_day` | 0.06 | per day | Calibrated to Cryptocoryne/Echinodorus, limited quantitative data |
-| Litter: rot, worth, drifting share, and the most that a shrimp eats | `process/default.toml` | | Estimates and choices one by one, with ranges, in [M50](REALISM_M50.md#the-rules). No rate of rot was found for fine matter at 20 to 28 °C |
+| Litter: rot, worth, drifting share, the most that a shrimp eats, and the scarce N and P that it keeps | `process/default.toml` | | Estimates and choices one by one, with ranges, in [M50](REALISM_M50.md#the-rules). No rate of rot was found for fine matter at 20 to 28 °C |
 | Breath of planted soil: organic matter, rate of rot, warmth, O₂ for CO₂ | in code | | Sourced or chosen one by one, with ranges, in [M49](REALISM_M49.md#the-values). Sand, gravel and porous rock have none |
 | Moss: growth, CO2, bicarbonate, light, warmth, leaf area, full cover | in code | | Sourced, derived or chosen one by one, with ranges, in [M48](REALISM_M48.md#the-values). Half saturation of CO2 is derived and not measured |
 

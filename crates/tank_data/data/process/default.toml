@@ -176,6 +176,7 @@ shrimp_assimilation_efficiency = 0.50
 litter_worth = 0.5
 feces_worth = 0.5
 shrimp_most_food_mg_per_day = 6.0
+shrimp_scarce_nutrient_kept = 0.76
 shrimp_respiration_fraction_of_assimilated = 0.70
 shrimp_excretion_fraction_of_assimilated = 0.10
 shrimp_growth_fraction_of_assimilated = 0.20
@@ -629,3 +630,10 @@ source = "Schoolmann and Arndt 2017, as a summary: Neocaridina davidi ate 51.0% 
 confidence = "expert"
 valid_range = [3.0, 20.0]
 notes = "120 mg x 0.20 dry x 0.51 x 0.49 N + C in litter. The 0.20 and the 0.49 are choices. Given food fills a shrimp with 1.4 mg, so this only matters where food is poor."
+
+[param_meta.shrimp_scarce_nutrient_kept]
+unit = "share of the assimilated N and P"
+source = "Penaeus monodon, British Journal of Nutrition, as a search excerpt: at most 38% of the N eaten; docs/REALISM_M50.md"
+confidence = "expert"
+valid_range = [0.4, 1.0]
+notes = "0.38 over the half that is assimilated here. That P follows the same share is a choice."

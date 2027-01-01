@@ -118,6 +118,7 @@ fn digest_microfauna(state: &mut TankState, share: f64) -> FoodRouting {
         excretion: params.microfauna_excretion_fraction_of_assimilated,
         growth: params.microfauna_growth_fraction_of_assimilated,
         o2_per_mg_c: MICROFAUNA_O2_PER_MG_C_RESPIRED,
+        scarce: None,
     };
     let routing = route_food(
         &mut state.water,

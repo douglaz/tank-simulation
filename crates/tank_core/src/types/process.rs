@@ -302,6 +302,8 @@ pub struct ProcessParams {
     pub feces_worth: f64,
     /// The most N + C that a grown cherry shrimp eats in a day, when it makes up for poor food with more of it.
     pub shrimp_most_food_mg_per_day: f64,
+    /// The most of the assimilated N and P that shrimp can keep, where their food is poorer in them than their body.
+    pub shrimp_scarce_nutrient_kept: f64,
 
     /// Of the assimilated share, fraction routed to respiration (O2 demand + DIC).
     /// Literature range: 0.6–0.8.
@@ -469,6 +471,7 @@ impl Default for ProcessParams {
             litter_worth: 0.5,
             feces_worth: 0.5,
             shrimp_most_food_mg_per_day: 6.0,
+            shrimp_scarce_nutrient_kept: 0.76,
             shrimp_respiration_fraction_of_assimilated: default_shrimp_respiration_fraction(),
             shrimp_excretion_fraction_of_assimilated: default_shrimp_excretion_fraction(),
             shrimp_growth_fraction_of_assimilated: default_shrimp_growth_fraction(),

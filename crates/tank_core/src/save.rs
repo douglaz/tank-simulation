@@ -770,6 +770,7 @@ fn migrate_schema_34_to_35(value: &mut Value) {
         "litter_worth",
         "feces_worth",
         "shrimp_most_food_mg_per_day",
+        "shrimp_scarce_nutrient_kept",
     ] {
         state["process_params"][field] = defaults[field].clone();
     }

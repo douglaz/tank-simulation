@@ -116,6 +116,58 @@ fn shrimp_make_up_for_poor_food_with_more_as_far_as_their_gut_lets_them() -> Res
     Ok(())
 }
 
+/// What young shrimp keep of a night's meal of litter that has `share` of the N and P of their body for its carbon, as the
+/// N and P a mg of carbon kept, and as shares of the N and P assimilated.
+fn kept(share: f64) -> Result<([f64; 2], [f64; 2], OrganicMass), SimError> {
+    let mut state = on_litter();
+    state.animal = AnimalState::default();
+    state.animal.juvenile.count = 20;
+    // Microbes that die would add to the crumbs.
+    state.microbe.set_decomposer_total(0.0);
+    state.microbe.ammonia_oxidizer_biomass_g = 0.0;
+    state.microbe.nitrite_oxidizer_biomass_g = 0.0;
+    state.microbe.comammox_biomass_g = 0.0;
+    state.reseed_shrimp_acclimation();
+    let body = OrganicMass::shrimp(1.0, &state.shrimp_params);
+    state.detritus.fine_detritus = OrganicMass {
+        n_mg: 300.0 * share * body.n_mg,
+        c_mg: 300.0 * body.c_mg,
+        p_mg: 300.0 * share * body.p_mg,
+    };
+    state.shrimp_params.base_molt_interval_days = 1e6;
+    let before = state.clone();
+    let mut engine = Engine::from_parts(state, vec![]);
+    // They eat at the first midnight, and build their body at the second of what they kept.
+    engine.step_hours(47)?;
+    let after = engine.full_state();
+    let gained = after.animal.total_reserve() - before.animal.total_reserve();
+    let eaten = before.detritus.fine_detritus - after.detritus.fine_detritus;
+    let assimilated = eaten - after.animal.digesting;
+    assert!(gained.c_mg > 0.1, "{gained:?}");
+    Ok((
+        [gained.n_mg / gained.c_mg, gained.p_mg / gained.c_mg],
+        [
+            gained.n_mg / assimilated.n_mg,
+            gained.p_mg / assimilated.p_mg,
+        ],
+        body,
+    ))
+}
+
+#[test]
+fn shrimp_keep_the_nitrogen_and_phosphorus_that_their_food_is_short_of() -> Result<(), SimError> {
+    let (ratio, _, body) = kept(0.9)?;
+    for (ratio, body_mg) in ratio.into_iter().zip([body.n_mg, body.p_mg]) {
+        assert!((ratio * body.c_mg / body_mg - 1.0).abs() < 1e-6, "{ratio}");
+    }
+    // Of food that has half of what they need they cannot keep all.
+    let (_, shares, _) = kept(0.5)?;
+    for share in shares {
+        assert!((share - 0.76).abs() < 1e-6, "{share}");
+    }
+    Ok(())
+}
+
 // Saved by the page of schema 34 from medium_planted, seed 54, after 60 days of a 0.05 g feed a day and a quarter of the
 // water each week, at nine in the morning with the next feed waiting.
 #[test]

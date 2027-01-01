@@ -1,4 +1,4 @@
-use super::consumer::{hourly_share, route_food, FoodPartition, FoodRouting};
+use super::consumer::{hourly_share, route_food, FoodPartition, FoodRouting, Scarce};
 use crate::systems::chemistry::{compute_nh3_mg_n_per_l, resolve_carbonate_state};
 use crate::types::glass::{algae_surfaces, store_algae};
 use crate::types::growing::{AgeGroup, Fed, Frailty, Molting, Span, FEMALES, MAX_STAGE_DAYS};
@@ -639,6 +639,10 @@ fn digest_shrimp(state: &mut TankState, [share, given]: [f64; 2]) -> FoodRouting
         excretion,
         growth,
         o2_per_mg_c: params.shrimp_o2_per_mg_c_respired,
+        scarce: Some(Scarce {
+            body: OrganicMass::shrimp(1.0, &state.shrimp_params),
+            kept: params.shrimp_scarce_nutrient_kept,
+        }),
     };
     let routing = route_food(
         &mut state.water,

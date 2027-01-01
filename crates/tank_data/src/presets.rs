@@ -845,6 +845,8 @@ process_preset! {
     feces_worth,
     #[serde(default = "default_shrimp_most_food")]
     shrimp_most_food_mg_per_day,
+    #[serde(default = "default_shrimp_scarce_nutrient_kept")]
+    shrimp_scarce_nutrient_kept,
     #[serde(default = "default_shrimp_respiration_fraction")]
     shrimp_respiration_fraction_of_assimilated,
     #[serde(default = "default_shrimp_excretion_fraction")]
@@ -917,6 +919,9 @@ fn default_feces_worth() -> f64 {
 }
 fn default_shrimp_most_food() -> f64 {
     ProcessParams::default().shrimp_most_food_mg_per_day
+}
+fn default_shrimp_scarce_nutrient_kept() -> f64 {
+    ProcessParams::default().shrimp_scarce_nutrient_kept
 }
 fn default_feed_phosphorus_mg_per_g() -> f64 {
     tank_core::DEFAULT_FEED_PHOSPHORUS_MG_PER_G

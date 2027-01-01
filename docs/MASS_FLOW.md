@@ -135,7 +135,7 @@ surface by how thick its algae lie and leave what lies too close to it
 ([grazing](REALISM_M24.md#grazing)). The default
 potential assimilation is 50% of intake. Shrimp assimilate less of crumbs that are worth less than given food. In microfauna and in fully fed adult shrimp the assimilated fraction has
 70% respiration, 10% excretion, and 20% retention. Shrimp retain nothing of a food that only keeps their weight, and the young
-retain up to 75% of [what they eat to grow](REALISM_M27.md#food-by-the-body-they-have). What they do not retain or excrete is respired. In each hour the oxygen
+retain up to 75% of [what they eat to grow](REALISM_M27.md#food-by-the-body-they-have). What they do not retain or excrete is respired. Of a food with less N or P for its carbon than their body, they excrete less of it and [retain up to 76% of it](REALISM_M50.md#the-rules). In each hour the oxygen
 budget sets the attainable fraction by comparing available O₂ with that
 hour's respiration demand. What an hour cannot support for want of oxygen
 goes to fine detritus.
