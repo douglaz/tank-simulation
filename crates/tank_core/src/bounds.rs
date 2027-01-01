@@ -453,15 +453,17 @@ pub(crate) fn validate_state_bounds(state: &TankState) -> Result<(), SimError> {
             layer.exchangeable_ammonia_mg_n_total,
             MASS_MG,
         )?;
-        // What rots leaves ammonium on exchange sites, so a bed without them holds no organic matter.
-        let on_sites = if layer.kind.is_cec_reactive_substrate() {
-            MASS_MG
-        } else {
+        if !layer.kind.is_cec_reactive_substrate() {
             check_range(
                 "substrate.exchangeable_ammonia_mg_n_total (inert substrate)",
                 layer.exchangeable_ammonia_mg_n_total,
                 0.0..=0.0,
             )?;
+        }
+        // Only a planted soil has humus to rot.
+        let humus = if layer.kind == crate::SubstrateKind::ActivePlanted {
+            MASS_MG
+        } else {
             0.0..=0.0
         };
         for (field, value) in [
@@ -469,7 +471,7 @@ pub(crate) fn validate_state_bounds(state: &TankState) -> Result<(), SimError> {
             ("substrate.organic_matter.c_mg", layer.organic_matter.c_mg),
             ("substrate.organic_matter.p_mg", layer.organic_matter.p_mg),
         ] {
-            check_range(field, value, on_sites.clone())?;
+            check_range(field, value, humus.clone())?;
         }
         let acidity_bounds = if layer.kind == crate::SubstrateKind::ActivePlanted {
             MASS_MG

@@ -293,15 +293,16 @@ async function openPage(browser, { size, path = '', reduced, before }) {
     await until(`!T.view.stepping && T.view.day * 24 + T.view.hour === ${from + hours}`, `${button} to end`);
   };
   await send('Page.navigate', { url: `${base}${path}?quality=${gpu ? 'full' : 'test'}` });
-  // Where the network of this machine changed while the page loaded, it is loaded once more, and for no other error.
-  const cut = () => errors.some((text) => text.includes('net::ERR_NETWORK_CHANGED'));
+  // Where the network of this machine changed while the page loaded, it is loaded once more. Any other error stays.
+  const network = (text) => `${text}`.includes('net::ERR_NETWORK_CHANGED');
+  const cut = () => errors.some(network);
   const end = Date.now() + 20000;
   const up = "$('#startup').hidden ? !!T?.tank || $('#flat').hidden === false : /could|needs|Still/.test($('#startup').textContent)";
   while (!cut() && Date.now() < end && !(await get(up))) await delay(40);
   if (cut()) {
     console.log(`     loaded again after ERR_NETWORK_CHANGED: /${path}`);
     await send('Page.reload');
-    [errors.length, crashed] = [0, false];
+    errors.splice(0, errors.length, ...errors.filter((text) => !network(text)));
   }
   const close = () => browser.send('Target.closeTarget', { targetId });
   return {

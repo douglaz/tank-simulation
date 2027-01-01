@@ -41,6 +41,11 @@ fn a_save_of_schema_33_gets_the_store_of_its_soil_and_age() -> Result<(), SimErr
 
     old["state"]["environment"]["day"] = 730.into();
     let aged = SaveFile::load_engine_value(old)?;
+    let mut rock = serde_json::to_value(SaveFile::from_engine(&engine)?).unwrap();
+    rock["state"]["substrate_layers"][1]["kind"] = "CoarsePorous".into();
+    assert!(SaveFile::load_engine_value(rock.clone()).is_ok());
+    rock["state"]["substrate_layers"][1]["organic_matter"]["c_mg"] = 1.0.into();
+    assert!(SaveFile::load_engine_value(rock).is_err());
     near(
         store(aged.full_state()) / store(young.full_state()),
         (-1.43e-4 * 730.0_f64).exp(),

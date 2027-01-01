@@ -1140,7 +1140,7 @@ fn gross_element_budget<const N: usize>(
 }
 
 // Keep the absolute guard for ordinary tanks. At large inventories, allow
-// for rounding when comparing sums of up to 22 pools with summed transfers.
+// for rounding when comparing sums of up to 27 pools with summed transfers.
 impl BudgetTotals {
     pub(crate) fn tolerances(self, after: Self) -> Self {
         let tolerance = |before: f64, after: f64| {

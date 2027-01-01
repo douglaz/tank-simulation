@@ -5,10 +5,10 @@ Aquarium soil is a tenth humus. Microbes rot it, take oxygen from the water and 
 ## What a keeper sees
 
 - **Plants on soil grow better.** In Medium Planted stems weigh half as much again after a year, rosettes a fifth more, moss three fifths more. In the Bee Tank rosettes gain 18% and moss 27%.
-- **The pH falls lower at night**, by 0.13 in Medium Planted and 0.04 in the Bee Tank. By the evening the plants have used the CO2 up, and the pH stands as before.
+- **The pH falls lower at night**, by 0.13 in Medium Planted and 0.04 in the Bee Tank. By the evening the plants of Medium Planted have used the CO2 up, and its pH stands as before. The Bee Tank stays 0.04 lower all day.
 - **There is a little less oxygen at dawn:** 7.6 mg/L for 8.1 in Medium Planted.
 - **Nitrate rises**, for the humus holds nitrogen: by 0.6 mg N/L in Medium Planted and by 1.1, from 1.4, in the Bee Tank.
-- **Medium Planted carries about a sixth more shrimp** and fewer of them starve, for plants and algae feed them. The mix of sizes stays.
+- **Medium Planted carries about a sixth more shrimp** and fewer of them starve, for plants and algae feed them. After a year 3.9 of ten are medium ones, for 4.1 before, and 3.6 are young, for 3.4.
 - No tank shows a new kind of warning, and every starting tank keeps its plants for three years.
 - Oxygen reaches only 1.4 to 2 cm into a bed of soil, where it reached the bottom before. Below that nitrate turns to nitrogen gas, which beds of soil hardly did until now. Algae and biofilm live on the grains above, so they lie thicker there, and in the first months shrimp graze more on the bed.
 
@@ -85,7 +85,7 @@ Papers and pages were read as excerpts of a search, not in full. Each value is t
 ## What it does to the checks
 
 - **VS-03, the closed box, is not mended.** It stands on 3 cm of inert sand, which has no humus, so it runs as before: within its limits over 72 hours and over the 2.0 of its swing in pH after ten days (2.15). The same box on 3 cm of soil holds in 72 hours and in ten days, and also with litter that rots at 0.05 a day. At the low end of the rate it fails after ten days.
-- **VS-07, nitrate and the bed, now empties its bed of humus too.** Its bed is a planted soil that the scenario empties of nitrogen and phosphorus by hand, so that the two tanks differ in denitrification alone. With the new store left full it failed: the bed takes out nineteen times the nitrogen (1361 mg for 71), but the humus frees more, and the planted tank ended at 1.09 mg N/L of nitrate for 1.07 without a bed. No limit and no value was turned.
+- **VS-07, nitrate and the bed, now empties its bed of humus too.** Its bed is a planted soil that the scenario empties of nitrogen and phosphorus by hand, and so mainly shows what denitrification takes out. A fixed 30 mg of ammonium stay on the soil, as before. With the new store left full it failed: the bed takes out nineteen times the nitrogen (1361 mg for 71), but the humus frees more, and the planted tank ended at 1.09 mg N/L of nitrate for 1.07 without a bed. No limit and no value was turned.
 
 ## Shrimp in the picture
 
