@@ -52,5 +52,25 @@ The keeper speaks from memory, without a count. The studies here were read as ex
 ## What is left
 
 - How much more a shrimp eats when food is poor (tanksim-a7pe). Then the rates of rot again (tanksim-d4rw), with the breath of the soil (tanksim-s9bq).
-- Moss as a plant, a place to hide and a trap for litter.
+- Moss as a trap for litter (tanksim-tzci). It is a plant since [M48](REALISM_M48.md).
 - What ends births in a crowd has no source still (tanksim-p6it).
+
+## Appetite, tried after
+
+A shrimp eats until it has had its need, counted in the worth of fish food, but at most 6.00 mg of N and C a day for a grown one, where now it takes 1.40 of any food. The 6.00 comes from the 51.0% of its dry weight in leaf litter that *N. davidi* ate a day ([Schoolmann and Arndt 2017](https://kups.ub.uni-koeln.de/24511), read as a summary only: the site did not answer on 2026-12-31). Choices without a source are 0.20 for the dry share of a shrimp and 0.49 for N and C in litter.
+The rule was run on top of row C. 64 seeds, against the same tank fed every day, standard errors 1 to 4 points.
+
+| Row | All shrimp in 40 liters | Once a week | Every other day | Four weeks without; starved of 100 |
+|---|---:|---:|---:|---:|
+| Asked | 200–900 | ±20% | ±20% | ±10%; 5 |
+| now | **108–183** | **−52%** | **−37%** | **−49%; 85** |
+| C | 202–253 | **−68%** | **−57%** | **−28%; 36** |
+| C with the appetite | 298–410 | −17% | **−29%** | **−24%; 28** |
+
+The 90 liters meet every mark with it: 432 to 553 shrimp, −2%, −16% and −4%.
+
+**It was not built.** The 40 liters miss two marks. Slow rot of food keeps ammonia in VS-08 at 3.75 mg N/L in week 4, where at least 5 is asked, and 51% of the shrimp in sight are young, where a keeper sees two or three in ten.
+
+- An excerpt speaks against the 51%: *Atyaephyra desmarestii* ate a tenth of its dry weight of alder a day. On that the limit would be under the one of now.
+- The next limit has no source either: a night takes at most a fifth of all loose matter (tanksim-hllq).
+- CO2 from the soil mends VS-03 with this rule at the low end and the middle of its excerpt within the 72 hours of the scenario, and over ten days only at the middle (tanksim-s9bq).

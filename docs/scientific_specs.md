@@ -3,7 +3,7 @@
 The simulator represents a well-mixed, freshwater planted aquarium with
 habitat-specific biomass and a seeded hourly simulation clock. Source-water
 profiles include `soft_acidic`, `moderate`, `ro_like` and `hard_shrimp`. Packaged
-plant guilds are `fast_stem` and `root_rosette`. Substrate choices include
+plant guilds are `fast_stem` and `root_rosette`; moss has its values in code. Substrate choices include
 `inert_sand`, `inert_gravel`, `active_planted` and `coarse_porous`.
 
 ## Material and oxygen accounting
