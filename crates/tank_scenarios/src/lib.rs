@@ -257,6 +257,38 @@ impl StartupPlantSelection {
     }
 }
 
+/// Moss on the stones and wood when a tank starts.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum StartupMoss {
+    None,
+    /// What a keeper ties on at the start.
+    Some,
+    /// A grown cover of most wood and stone.
+    Plenty,
+}
+
+impl StartupMoss {
+    pub const ALL: [Self; 3] = [Self::None, Self::Some, Self::Plenty];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::None => "None",
+            Self::Some => "Some",
+            Self::Plenty => "Plenty",
+        }
+    }
+
+    /// Share of a full cover. Choices.
+    fn cover(self) -> f64 {
+        match self {
+            Self::None => 0.0,
+            Self::Some => 0.03,
+            Self::Plenty => 0.7,
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum StartupLightPreset {
@@ -340,6 +372,7 @@ pub struct StartupOverrides {
     pub fresh_exchange_acidity: Option<bool>,
     pub substrate_preset: Option<StartupSubstratePreset>,
     pub plant_selection: Option<StartupPlantSelection>,
+    pub moss: Option<StartupMoss>,
     pub filter_enabled: Option<bool>,
     /// Optional explicit biomedia area (cm²). When `None`, starter hardware
     /// scales the default filter media area with the tank volume.
@@ -376,6 +409,8 @@ pub fn load_named_scenario(id: &str) -> Result<ScenarioPreset, tank_data::Preset
     load_scenario(id)
 }
 
+/// A scenario in a tank of another size. It starts without moss, for that comes with the startup defaults
+/// (`startup_defaults_for_scenario`) and not with the preset.
 pub fn seeded_state_with_overrides(
     seed: SimSeed,
     scenario_id: &str,
@@ -391,6 +426,7 @@ pub fn seeded_state_with_overrides(
     )
 }
 
+/// A scenario with all choices of the setup. Without a choice of moss there is none.
 pub fn seeded_state_with_full_overrides(
     seed: SimSeed,
     scenario_id: &str,
@@ -414,6 +450,7 @@ pub fn seeded_state_with_full_overrides(
     let fresh_exchange_acidity = scenario.fresh_exchange_acidity;
     let settled = opens_settled(&scenario, &overrides);
     let plant_scale = scenario.initial_plant_biomass_scale;
+    let moss = overrides.moss.unwrap_or(StartupMoss::None);
     scenario.tank_length_cm *= overrides.geometry.size_scale;
     scenario.tank_width_cm *= overrides.geometry.size_scale;
     scenario.tank_height_cm *= overrides.geometry.size_scale;
@@ -438,6 +475,17 @@ pub fn seeded_state_with_full_overrides(
         for plant in &mut state.plant_guilds {
             plant.biomass_g *= scale;
         }
+        state.refresh_habitat_registry();
+    }
+    if moss != StartupMoss::None {
+        state.plant_guilds.push(PlantGuildState {
+            guild: PlantGuild::Moss,
+            biomass_g: moss.cover() * state.full_moss_g(),
+            habitat_index: 1.0,
+            water_column_uptake_bias: None,
+            substrate_uptake_bias: None,
+            ..PlantGuildState::default()
+        });
         state.refresh_habitat_registry();
     }
     if let Some(area) = startup_media_area {
@@ -493,37 +541,42 @@ pub fn startup_defaults_for_scenario(
             }
         })?;
 
-    let (light_preset, heater_preset, aeration_enabled, initial_adult_shrimp_count) =
+    let (light_preset, heater_preset, aeration_enabled, initial_adult_shrimp_count, moss) =
         match scenario_id {
             "bee_tank" => (
                 StartupLightPreset::Hours10,
                 StartupHeaterPreset::Celsius22,
                 true,
                 10,
+                StartupMoss::Some,
             ),
             "sulawesi_tank" => (
                 StartupLightPreset::Hours6,
                 StartupHeaterPreset::Celsius28,
                 true,
                 10,
+                StartupMoss::None,
             ),
             "medium_planted" => (
                 StartupLightPreset::Hours10,
                 StartupHeaterPreset::Celsius25,
                 false,
                 10,
+                StartupMoss::Some,
             ),
             "warm_room" => (
                 StartupLightPreset::Hours8,
                 StartupHeaterPreset::Off,
                 true,
                 5,
+                StartupMoss::None,
             ),
             _ => (
                 StartupLightPreset::Hours6,
                 StartupHeaterPreset::Off,
                 false,
                 0,
+                StartupMoss::None,
             ),
         };
 
@@ -534,6 +587,7 @@ pub fn startup_defaults_for_scenario(
         fresh_exchange_acidity: Some(scenario.fresh_exchange_acidity),
         substrate_preset: Some(substrate_preset),
         plant_selection: Some(plant_selection),
+        moss: Some(moss),
         filter_enabled: Some(true),
         filter_media_area_cm2: scenario.filter_media_area_cm2,
         light_preset: Some(light_preset),
@@ -729,6 +783,10 @@ fn scale_hardware_to_geometry(state: &mut TankState, process_params: &ProcessPar
 /// - Plant guilds come from the scenario's plant preset IDs.
 /// - Source-water catalog is populated with all known source-water presets.
 /// - Process parameters come from the scenario's process params preset.
+///
+/// A scenario that starts with shrimp, as Bee Tank does, takes its startup defaults and with them its moss. Medium Planted
+/// starts without moss here, and with some when its `startup_defaults_for_scenario` are passed on, as page, API and
+/// terminal do.
 pub fn seeded_state(seed: SimSeed, scenario_id: &str) -> Result<TankState, tank_data::PresetError> {
     let scenario = load_named_scenario(scenario_id)?;
     if scenario.initial_adult_shrimp_count.is_some() {
@@ -893,6 +951,7 @@ fn apply_startup_overrides(
         fresh_exchange_acidity: _,
         substrate_preset,
         plant_selection,
+        moss: _,
         filter_enabled,
         filter_media_area_cm2: _,
         light_preset,
@@ -933,9 +992,10 @@ fn apply_startup_overrides(
             state
                 .plant_guilds
                 .iter()
-                .map(|plant| match plant.guild {
-                    PlantGuild::FastStem => "fast_stem".to_string(),
-                    PlantGuild::RootFeedingRosette => "root_rosette".to_string(),
+                .filter_map(|plant| match plant.guild {
+                    PlantGuild::FastStem => Some("fast_stem".to_string()),
+                    PlantGuild::RootFeedingRosette => Some("root_rosette".to_string()),
+                    PlantGuild::Moss => None,
                 })
                 .collect::<Vec<_>>()
         };

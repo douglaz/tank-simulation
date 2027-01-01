@@ -55,8 +55,8 @@ and particulate feed in queue order. A failed advance rolls back its water,
 biology, clock, queue, budget ledger and tick traces. The HTTP API also
 checks the compact save size before committing the advance.
 
-The [API reference](API.md#save-compatibility) describes schema 32 (with
-automatic migration from schemas 19 to 31), and how to recover from a blocked advance.
+The [API reference](API.md#save-compatibility) describes schema 33 (with
+automatic migration from schemas 19 to 32), and how to recover from a blocked advance.
 
 ## Workspace layout
 

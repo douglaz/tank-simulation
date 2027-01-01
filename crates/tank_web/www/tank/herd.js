@@ -116,7 +116,7 @@ export class Herd {
 
   // Move into a new tank. Everyone is placed again on the next `sync`.
   enter(box, ground, planting) {
-    Object.assign(this, { box, ground, planting, pasture: new Pasture(box) });
+    Object.assign(this, { box, ground, planting, pasture: new Pasture(box, planting.moss) });
     this.clear();
   }
 
@@ -126,8 +126,23 @@ export class Herd {
   }
 
   // Leaves have grown or gone while nobody moves: whoever stands on one stays with it, or finds another place.
-  regrown() {
-    for (const s of this.all) if (s.leaf && !this.blades.cling(s)) this.settle(s, this.findSpot(s));
+  // Moss that has grown or gone lifts or lowers those in it, at once when all is `still`, also those still on their way.
+  regrown(still = true) {
+    for (const s of this.all) {
+      if (s.leaf && still && !this.blades.cling(s)) this.settle(s, this.findSpot(s));
+      const { over } = s;
+      const now = over && !s.leaf && s.mode !== 'swim' && this.moves.stand(s.foot, s.dir, s.size, true);
+      const more = now ? now.soft - over.soft : 0;
+      // A tenth of a millimetre is no change, and small ones add up until it is one.
+      const moved = abs(more) > 0.001;
+      if (moved) Object.assign(s, { shifted: true, over: { ...over, soft: over.soft + more, lift: over.lift + more } });
+      if (moved && !still) s.loose = max(s.loose, 1);
+      if (!still || !now || !s.shifted || s.mode === 'dart' || s.mode === 'molt') continue;
+      // On its way the body is behind its `lift`, so it is set by its feet.
+      s.shifted = false;
+      s.lift = s.over.lift;
+      s.pos.addScaledVector(s.n, s.lift - s.pos.clone().sub(s.foot).dot(s.n));
+    }
   }
 
   clear() {
@@ -156,7 +171,7 @@ export class Herd {
   // `speed` is how fast time runs where shrimp are seen to shed their shells, and `hours` the age of the tank.
   sync(scene, still, landed = still, another = false, speed = 0, hours = 0) {
     const { adults, females, sub_adults, juveniles, berried } = scene.shrimp;
-    this.pasture.sow(scene.food, this.blades.area > 0, scene.patches);
+    this.pasture.sow(scene.food, this.blades.area > 0 || this.planting.moss.edge > 0, scene.patches);
     const rooms = [{ female: females, male: adults - females }, { subAdult: sub_adults }, { juvenile: juveniles }];
     const wanted = Object.assign({}, ...rooms);
     const kept = { female: [], male: [], subAdult: [], juvenile: [] };
@@ -440,7 +455,8 @@ export class Herd {
       (s.what === WOOD || s.what === STONE ? 3 : s.what === GLASS ? -1 : 0) +
       (s.stage === 'female' ? 1 : 0) +
       (s.mode === 'graze' ? 1 : 0) -
-      3 * this.covered({ ...s, p: s.pos }, s.size) +
+      3 * this.covered({ ...s, p: s.pos }, s.size) -
+      3 * this.moves.hidden(s, s) +
       (s.pos.z / this.box.d) * 2.4 -
       abs(s.pos.x / this.box.w) +
       this.r() * 0.8;

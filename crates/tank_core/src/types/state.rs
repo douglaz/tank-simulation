@@ -15,6 +15,11 @@ use super::{
     SubstrateZoneNutrientAvailability, TankGeometry, WaterState,
 };
 
+/// Upper sides of the stones and wood that the page draws, against the floor: 0.48 to 0.53 in three tanks.
+const MOSS_GROUND_PER_FLOOR: f64 = 0.5;
+/// A moss canopy weighs 68 to 235 g/m² dry (ten land mosses, Waite and Sack 2010).
+const FULL_MOSS_G_PER_M2: f64 = 150.0;
+
 /// What the copies of a state share until one of them writes to it. Every hour keeps a copy for the
 /// way back, and most hours leave this alone.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -375,13 +380,32 @@ impl TankState {
             .max(0.0)
     }
 
+    /// How far the plants of the bed fill their room. Moss stands on stones and wood and takes none of it.
     pub fn derived_plant_crowding_index(&self) -> f64 {
         let surface_area_m2 = self.geometry.footprint_area_m2().max(f64::MIN_POSITIVE);
-        let total_plant_biomass_g: f64 =
-            self.plant_guilds.iter().map(|plant| plant.biomass_g).sum();
+        let rooted = |plant: &&PlantGuildState| plant.guild != PlantGuild::Moss;
+        let total_plant_biomass_g: f64 = (self.plant_guilds.iter().filter(rooted))
+            .map(|plant| plant.biomass_g)
+            .sum();
         (total_plant_biomass_g
             / (surface_area_m2 * self.process_params.plant_crowding_biomass_g_per_m2.max(1.0)))
         .clamp(0.0, 1.0)
+    }
+
+    /// The stones and wood that moss can cover, cm². A geometry that counts none still has those of the picture.
+    pub fn moss_ground_cm2(&self) -> f64 {
+        let counted = self.geometry.hardscape_area_cm2;
+        if counted > 0.0 {
+            counted
+        } else {
+            MOSS_GROUND_PER_FLOOR * self.geometry.footprint_area_cm2()
+        }
+        .max(f64::MIN_POSITIVE)
+    }
+
+    /// Dry mass of moss that covers all its ground in full cushions.
+    pub fn full_moss_g(&self) -> f64 {
+        FULL_MOSS_G_PER_M2 * self.moss_ground_cm2() / 1e4
     }
 
     pub fn substrate_n_mg_n_per_m2(&self) -> f64 {

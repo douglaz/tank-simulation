@@ -10,10 +10,11 @@ import { Ground, SOLID } from './ground.js';
 import { buildStones, buildWood, fitter, shapeStones } from './hardscape.js';
 import { Herd } from './herd.js';
 import { HALF_WIDTH, Panes, stroke } from './panes.js';
+import { drawFronds } from './moss.js';
 import { Planting, leafShapes, plantMaterials } from './plants.js';
 import { Room } from './room.js';
 import { Skins } from './shrimp.js';
-import { SPECIES } from './species.js';
+import { SPECIES, mossOf } from './species.js';
 import { buildSubstrate } from './substrate.js';
 import { Swap } from './swap.js';
 import { Water } from './water.js';
@@ -59,7 +60,7 @@ const srgb = (rgb) => new THREE.Color().setRGB(...rgb.map((x) => x / 255), THREE
 
 // What sets the shape of the world: another one is built when it changes.
 const layoutOf = (scene, look, substrate) =>
-  [scene.size_cm, scene.fill_cm, scene.substrate_cm, substrate, scene.layout_seed, scene.rocky, look.stone].join();
+  [scene.size_cm, scene.fill_cm, scene.substrate_cm, substrate, scene.layout_seed, scene.rocky, look.stone, mossOf(look.kind)].join();
 
 export class TankView {
   static worlds = 0; // built so far, by any view
@@ -72,7 +73,7 @@ export class TankView {
     // The driver works on the shaders while the shapes are cut. Plants come with the scene, but theirs are known.
     const leaves = new THREE.Group();
     for (const [kind, material] of Object.entries(view.leafMaterials))
-      for (const each of [material, material.open]) {
+      for (const each of [material, material.open ?? material]) {
         const leaf = new THREE.InstancedMesh(view.shapes[kind][0], each, 1);
         leaf.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(3), 3);
         leaf.castShadow = leaf.receiveShadow = true;
@@ -127,6 +128,7 @@ export class TankView {
     this.herd = new Herd(new Skins(renderer), !!this.q.low);
     this.herdSwaps = this.herd.swaps;
     this.shapes = leafShapes();
+    this.fronds = drawFronds(renderer, this.shapes.strips.pictures);
     this.leafMaterials = plantMaterials(this.q.samples);
     this.addPasses();
 
@@ -310,7 +312,7 @@ export class TankView {
       flow: s.filter ?? 0,
       air: s.aeration ?? 0,
       film: 1 - exp(-s.food.film / FULL_FILM),
-      grow: max(0, ...s.plants.map((p) => p.size)),
+      grow: max(0, ...s.plants.map((p) => (p.guild === 'Moss' ? 0 : p.size))),
     };
   }
 
@@ -371,6 +373,8 @@ export class TankView {
       ground,
       rocky,
       seed,
+      moss: mossOf(this.look.kind),
+      few: !!this.q.low,
       group: leaves,
       shapes: this.shapes,
       materials: this.leafMaterials,
@@ -419,11 +423,11 @@ export class TankView {
       const p = this.state.plants.find((p) => p.guild === guild);
       return p ? { share: p.size, health: p.health } : null;
     };
-    const next = { stems: of('FastStem'), rosettes: of('RootFeedingRosette') };
+    const next = { stems: of('FastStem'), rosettes: of('RootFeedingRosette'), moss: of('Moss') };
     const moved = (a, b) =>
       !a !== !b || (a && (abs(a.share - b.share) > 0.006 || abs(a.health - b.health) > 0.02));
     const last = this.grown;
-    if (!atOnce && last && !moved(last.stems, next.stems) && !moved(last.rosettes, next.rosettes)) return;
+    if (!atOnce && last && !Object.keys(next).some((guild) => moved(last[guild], next[guild]))) return;
     if (!atOnce && this.growing) return;
     this.grown = next;
     this.growing = this.planting.grow(next);
@@ -640,10 +644,12 @@ export class TankView {
     const { renderer } = this;
     this.compiled = false;
     renderer.setRenderTarget(this.composer.readBuffer);
-    // What gives way in the close-up too.
+    // What gives way in the close-up too, and moss across the room.
     const swaps = [...this.swaps].filter(({ plain }) => plain.open);
-    for (const { mesh, plain } of swaps) mesh.material = plain.open;
-    renderer.compile(this.scene, this.camera);
+    for (const other of ['open', 'strips']) {
+      for (const { mesh, plain } of swaps) mesh.material = plain[other] ?? plain;
+      renderer.compile(this.scene, this.camera);
+    }
     for (const { mesh, plain } of swaps) mesh.material = plain;
     renderer.compile(this.scene, this.camera);
     renderer.setRenderTarget(null);
@@ -689,7 +695,7 @@ export class TankView {
           this.growing = null;
           // The scene may have moved on meanwhile.
           this.plant();
-          if (!this.alive) this.herd.regrown();
+          this.herd.regrown(!this.alive);
           this.changed = true;
           break;
         }
@@ -858,6 +864,7 @@ export class TankView {
     this.planting?.dispose();
     this.water.mirror?.dispose();
     this.causticTarget.dispose();
+    this.fronds.dispose();
     this.scrap.dispose();
     for (const pass of this.composer.passes) pass.dispose();
     this.composer.dispose();

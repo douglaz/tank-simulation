@@ -262,6 +262,8 @@ impl PoolSnapshot {
             average_guild_metric(state, PlantGuild::RootFeedingRosette, |plant| {
                 plant.habitat_index
             });
+        let moss_biomass_g = total_guild_metric(state, PlantGuild::Moss, |plant| plant.biomass_g);
+        let moss_health = average_guild_metric(state, PlantGuild::Moss, |plant| plant.health_index);
         let egg_count: u32 = state
             .animal
             .egg_cohorts
@@ -317,6 +319,8 @@ impl PoolSnapshot {
                 ("plants.root_feeding_rosette_health", rosette_health),
                 ("plants.root_feeding_rosette_crowding", rosette_crowding),
                 ("plants.root_feeding_rosette_habitat", rosette_habitat),
+                ("plants.moss_biomass_g", moss_biomass_g),
+                ("plants.moss_health", moss_health),
                 ("algae.suspended_g", state.algae.suspended_biomass_g),
                 ("algae.periphyton_g", state.algae.periphyton_biomass_g),
                 ("algae.nuisance_index", state.algae.nuisance_index),
@@ -715,6 +719,8 @@ const TRACKED_POOL_NAMES: &[&str] = &[
     "plants.root_feeding_rosette_health",
     "plants.root_feeding_rosette_crowding",
     "plants.root_feeding_rosette_habitat",
+    "plants.moss_biomass_g",
+    "plants.moss_health",
     "algae.suspended_g",
     "algae.periphyton_g",
     "algae.nuisance_index",

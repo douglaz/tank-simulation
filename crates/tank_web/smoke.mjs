@@ -2003,6 +2003,87 @@ const journeys = {
       assert.equal(await note(), '', tank);
     }
   },
+
+  // Moss is chosen like the plants, grows on stones and wood, carries the shrimp that stand in it and hides many of them.
+  async moss(open) {
+    const page = await open({ size: '412x915' });
+    await page.drawn();
+    const fronds = () => page.get('T.tank.snapshot.plants.fronds');
+    const some = await fronds();
+    assert(some > 0, 'this tank starts with moss');
+    await page.tap('Size, water and equipment');
+    for (const [amount, right] of [['None', '=== 0'], ['Plenty', `> ${3 * some}`]]) {
+      await page.pick('Moss', amount);
+      await page.until(`T.tank.snapshot.plants.fronds ${right}`, `${amount} of the moss`);
+    }
+    assert.match(await page.get("$('#plant-note').textContent"), /^Moss may thin out/);
+    await page.fits('moss');
+    await page.tap('Start');
+    await page.tap('Pause');
+    const { changed, lifted, above, hides, covers, jump, hang } = await page.get(`(() => {
+      const t = T.tank, { herd, planting, ground } = t, { moss } = planting, gl = t.renderer.getContext();
+      const draw = (fronds, shrimp = true) => {
+        for (const [kind, { mesh }] of planting.meshes) if (/^(java|under)/.test(kind)) mesh.visible = fronds;
+        herd.group.visible = shrimp;
+        t.changed = true; t.frame(0);
+        const all = new Uint8Array(4 * gl.drawingBufferWidth * gl.drawingBufferHeight);
+        gl.readPixels(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight, gl.RGBA, gl.UNSIGNED_BYTE, all);
+        return all;
+      };
+      const unlike = (a, b) => a.filter((x, i) => Math.abs(x - b[i]) > 12).length;
+      // Greener, for its shadows alone change the picture too.
+      const green = (a, i) => 2 * a[i] - a[i - 1] - a[i + 1];
+      const [grown, gone] = [draw(true), draw(false)];
+      const changed = grown.filter((_, i) => i % 4 === 1 && green(grown, i) - green(gone, i) > 24).length;
+      // Sixty are placed anew twenty times: how many of them stand where moss hides them. None do without moss.
+      const scene = { ...T.view.scene, shrimp: { adults: 18, females: 9, sub_adults: 27, juveniles: 15, berried: 3 }, lengths: [Array(18).fill(1), Array(27).fill(0.7), Array(15).fill(0.35)] };
+      const away = (s) => herd.moves.hidden(s, s) > 0.5;
+      let hides = 0;
+      for (let i = 0; i < 20; i++) {
+        herd.sync({ ...scene, shrimp: { ...scene.shrimp, adults: 0, females: 0, sub_adults: 0, juveniles: 0, berried: 0 }, lengths: [[], [], []] }, true);
+        herd.sync(scene, true);
+        hides += herd.all.filter(away).length / 20;
+      }
+      // And how much of such shrimp the picture covers.
+      const places = moss.spots.filter(({ p, n }) => moss.depth(p, n) > 0.1);
+      for (const [i, s] of herd.all.entries()) {
+        const from = (i * 37) % places.length;
+        for (const { p } of [...places.slice(from), ...places.slice(0, from)]) {
+          const at = herd.moves.stand(p, s.dir, s.size);
+          if (!at || herd.moves.hidden(s, at) < 0.5) continue;
+          herd.settle(s, at);
+          break;
+        }
+      }
+      const middle = (of) => herd.all.map(of).sort((a, b) => a - b)[30];
+      const [bare, seen] = [false, true].map((fronds) => unlike(draw(fronds), draw(fronds, false)));
+      herd.group.visible = true;
+      const [lifted, above] = [middle((s) => s.over.soft), middle((s) => ground.near(...s.pos))];
+      // A body off its feet, as in a molt or after a landing, stays where it is in a pause.
+      const high = (s) => s.pos.clone().sub(s.foot).dot(s.n);
+      for (const s of herd.all) s.pos.addScaledVector(s.n, 0.1);
+      const before = herd.all.map(high);
+      herd.regrown();
+      const jump = Math.max(...herd.all.map((s, i) => Math.abs(high(s) - before[i])));
+      for (const s of herd.all) s.pos.addScaledVector(s.n, -0.1);
+      // All of it is cut, and a pause comes while they sink.
+      const { edge } = moss;
+      moss.edge = 0;
+      herd.regrown(false);
+      for (let i = 0; i < 4; i++) herd.move(0.03, 0, 0);
+      herd.regrown();
+      const hang = Math.max(...herd.all.filter((s) => s.mode !== 'swim' && s.mode !== 'dart' && !s.leaf).map((s) => high(s) - s.over.lift + s.over.soft));
+      moss.edge = edge;
+      return { changed, hides, covers: 1 - seen / bare, lifted, above, jump, hang };
+    })()`);
+    assert(changed > 2000, `the moss is in the picture: ${changed}`);
+    assert(lifted > 0.02 && above > 0.02, `the shrimp stands in the moss, not under it: ${lifted}, ${above}`);
+    // 16 with the draw of moss as shelter and 2 without it.
+    assert(hides > 8, `of sixty shrimp moss hides ${hides}`);
+    assert(covers > 0.15, `fronds stand before those that moss hides: ${covers}`);
+    assert(jump < 1e-6, `a pause moves nobody while the moss stays as it is: ${jump}`);
+    assert(hang < 0.005, `nobody hangs over moss that is cut: ${hang}`);
+  },
 };
 
 // --- running them -----------------------------------------------------------

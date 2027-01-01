@@ -6,7 +6,7 @@ use serde_json::Value;
 use tank_core::{Engine, SimSeed, SimulationEngine};
 use tank_scenarios::{
     seeded_state_with_full_overrides, startup_defaults_for_scenario, startup_shrimp_suitability,
-    StartupOverrides,
+    StartupMoss, StartupOverrides,
 };
 
 use crate::json_body::JsonBody;
@@ -73,6 +73,7 @@ pub struct LoadScenarioRequest {
     pub shrimp_profile_id: Option<String>,
     pub source_water_profile_id: Option<String>,
     pub fresh_exchange_acidity: Option<bool>,
+    pub moss: Option<StartupMoss>,
 }
 
 impl LoadScenarioRequest {
@@ -87,6 +88,9 @@ impl LoadScenarioRequest {
         }
         if let Some(fresh) = self.fresh_exchange_acidity {
             overrides.fresh_exchange_acidity = Some(fresh);
+        }
+        if let Some(moss) = self.moss {
+            overrides.moss = Some(moss);
         }
         Ok(overrides)
     }

@@ -1,6 +1,6 @@
 // The colour line and the stone to draw. They belong to this browser, not to the save.
 import { button, fill, h, pressed, reveal, write } from './dom.js';
-import { GROUPS, PLANTS, SPECIES, STONES, VARIETIES } from '../tank/species.js';
+import { GROUPS, PLANTS, SPECIES, STONES, VARIETIES, mossOf } from '../tank/species.js';
 
 const KEY = 'tank-look';
 // Colour lines on the first sheet of pictures; the second holds the rest.
@@ -60,7 +60,7 @@ function choose(part, key, id) {
 function picture(sheet, index, columns, rows) {
   const el = h('span', { class: `picture ${sheet}` });
   const [x, y] = [index % columns, Math.floor(index / columns)];
-  el.style.backgroundPosition = `${(x / (columns - 1)) * 100}% ${(y / (rows - 1)) * 100}%`;
+  el.style.backgroundPosition = `${(x / (columns - 1)) * 100}% ${(y / Math.max(1, rows - 1)) * 100}%`;
   return el;
 }
 
@@ -203,20 +203,23 @@ export function stoneCards() {
 }
 
 const STEMS = ['rotala', 'ludwigia', 'hygrophila'];
+const MOSSES = ['java', 'christmas'];
 
 // The plants drawn for each guild the tank holds.
 export function plantCards() {
   const box = h('div');
   const all = Object.entries(PLANTS).map(([id, { name, note }], index) => {
+    const moss = MOSSES.indexOf(id);
     const text = h('div', {}, h('b', {}, h('i', {}, name)), h('p', {}, `${note}.`));
-    const el = h('div', { class: 'plant' }, picture('flora', index, 4, 2), text);
+    const el = h('div', { class: 'plant' }, moss < 0 ? picture('flora', index, 4, 2) : picture('moss', moss, 2, 1), text);
     box.append(el);
-    return [STEMS.includes(id) ? 'FastStem' : 'RootFeedingRosette', el];
+    return [moss < 0 ? (STEMS.includes(id) ? 'FastStem' : 'RootFeedingRosette') : 'Moss', el, id];
   });
   const none = h('p', { class: 'note' }, 'No plants in this tank.');
   box.append(none);
-  const update = (guilds) => {
-    for (const [guild, el] of all) el.hidden = !guilds.includes(guild);
+  const update = (guilds, kind) => {
+    const other = mossOf(kind) === 'java' ? 'christmas' : 'java';
+    for (const [guild, el, id] of all) el.hidden = !guilds.includes(guild) || id === other;
     none.hidden = guilds.length > 0;
   };
   return { el: box, update };

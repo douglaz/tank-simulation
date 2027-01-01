@@ -1352,6 +1352,9 @@ export const VARIETIES = [
   },
 ];
 
+// The moss that keepers put with shrimp of soft water, and with the others.
+export const mossOf = (kind) => (kind === 'soft' ? 'christmas' : 'java');
+
 export const PLANTS = {
   rotala: {
     name: 'Rotala rotundifolia',
@@ -1370,6 +1373,14 @@ export const PLANTS = {
     note: 'Rosette of long-stalked lance leaves, wavy edges, dark cross-bars',
   },
   tenellum: { name: 'Helanthium tenellum', note: 'Grass-like tufts joined by runners' },
+  java: {
+    name: 'Taxiphyllum barbieri',
+    note: 'Java moss: loose, unevenly branched shoots on wood and stone, bright at the tips',
+  },
+  christmas: {
+    name: 'Vesicularia montagnei',
+    note: 'Christmas moss: hanging fronds like small fir branches that lie over each other',
+  },
 };
 
 export const STONES = {

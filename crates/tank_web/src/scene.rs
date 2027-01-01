@@ -561,33 +561,38 @@ fn finite(value: f64) -> f32 {
 }
 
 /// Each guild's size is its share of the biomass at which the model's
-/// crowding index reaches 1. Guilds with no biomass are not drawn.
+/// crowding index reaches 1, that of moss its share of a full cover of the
+/// stones and wood. Guilds with no biomass are not drawn.
 fn plants(state: &TankState) -> Vec<Plant> {
     let full_g = state.geometry.footprint_area_m2()
         * state
             .process_params
             .plant_crowding_biomass_g_per_m2
             .max(1.0);
-    [PlantGuild::FastStem, PlantGuild::RootFeedingRosette]
-        .into_iter()
-        .filter_map(|guild| {
-            let (biomass, health_weight) = state
-                .plant_guilds
-                .iter()
-                .filter(|plant| plant.guild == guild && plant.biomass_g > 0.0)
-                .fold((0.0, 0.0), |(biomass, health_weight), plant| {
-                    (
-                        biomass + plant.biomass_g,
-                        health_weight + plant.biomass_g * f64::from(unit(plant.health_index)),
-                    )
-                });
-            (biomass > 0.0).then(|| Plant {
-                guild,
-                size: unit(biomass / full_g.max(f64::MIN_POSITIVE)),
-                health: unit(health_weight / biomass),
-            })
+    [
+        (PlantGuild::FastStem, full_g),
+        (PlantGuild::RootFeedingRosette, full_g),
+        (PlantGuild::Moss, state.full_moss_g()),
+    ]
+    .into_iter()
+    .filter_map(|(guild, full_g)| {
+        let (biomass, health_weight) = state
+            .plant_guilds
+            .iter()
+            .filter(|plant| plant.guild == guild && plant.biomass_g > 0.0)
+            .fold((0.0, 0.0), |(biomass, health_weight), plant| {
+                (
+                    biomass + plant.biomass_g,
+                    health_weight + plant.biomass_g * f64::from(unit(plant.health_index)),
+                )
+            });
+        (biomass > 0.0).then(|| Plant {
+            guild,
+            size: unit(biomass / full_g.max(f64::MIN_POSITIVE)),
+            health: unit(health_weight / biomass),
         })
-        .collect()
+    })
+    .collect()
 }
 
 fn shrimp(view: &TankSnapshot) -> Shrimp {
@@ -762,9 +767,10 @@ pub fn describe(scene: &Scene, view: &TankSnapshot) -> String {
         parts.push("No plants.".into());
     }
     for plant in &scene.plants {
-        let name = match plant.guild {
-            PlantGuild::FastStem => "Stem plants",
-            PlantGuild::RootFeedingRosette => "Rosette plants",
+        let (name, full) = match plant.guild {
+            PlantGuild::FastStem => ("Stem plants", "the crowding level"),
+            PlantGuild::RootFeedingRosette => ("Rosette plants", "the crowding level"),
+            PlantGuild::Moss => ("Moss", "a full cover"),
         };
         let health = match plant.health {
             h if h >= 0.7 => "healthy",
@@ -772,10 +778,10 @@ pub fn describe(scene: &Scene, view: &TankSnapshot) -> String {
             _ => "dying",
         };
         parts.push(if plant.size >= 1.0 {
-            format!("{name} {health}, biomass at or above the crowding level.")
+            format!("{name} {health}, biomass at or above {full}.")
         } else {
             format!(
-                "{name} {health}, biomass at {:.0}% of the crowding level.",
+                "{name} {health}, biomass at {:.0}% of {full}.",
                 plant.size * 100.0
             )
         });

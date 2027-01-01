@@ -4,7 +4,7 @@ use serde_json::{json, Value};
 use tank_core::SimSeed;
 use tank_scenarios::{
     startup_defaults_for_scenario, startup_shrimp_suitability, startup_tank_for_shrimp,
-    StartupHeaterPreset, StartupLightPreset, StartupOverrides, StartupPlantSelection,
+    StartupHeaterPreset, StartupLightPreset, StartupMoss, StartupOverrides, StartupPlantSelection,
     StartupSubstrate,
 };
 
@@ -74,6 +74,10 @@ fn about(scenario: &str) -> &'static str {
 
 /// Below this KH the water holds too little carbon for stem plants to grow.
 const STEM_KH_D: f64 = 0.5;
+
+/// From here up, moss that is lit for six hours a day loses ground within a year in the two tanks
+/// named in `thins`. In the others some moss gains at every heater and light on offer.
+const MOSS_WARM_C: f64 = 28.0;
 
 fn plants(selection: StartupPlantSelection) -> &'static str {
     match selection {
@@ -246,6 +250,7 @@ impl Setup {
             "fill" => options.geometry.fill_ratio = at(&FILLS, index)?,
             "substrate" => at(&StartupSubstrate::ALL, index)?.apply(options),
             "plants" => options.plant_selection = Some(at(&StartupPlantSelection::ALL, index)?),
+            "moss" => options.moss = Some(at(&StartupMoss::ALL, index)?),
             "light" => options.light_preset = Some(at(&StartupLightPreset::ALL, index)?),
             "heater" => options.heater_preset = Some(at(&StartupHeaterPreset::ALL, index)?),
             "stock" => options.initial_adult_shrimp_count = Some(at(&STOCK, index)?),
@@ -297,6 +302,17 @@ impl Setup {
             Some(StartupPlantSelection::FastStemOnly | StartupPlantSelection::BothGuilds)
         );
         let starved = stems && preview.snapshot().kh_d < STEM_KH_D;
+        let notes = [
+            (
+                starved,
+                "Stem plants may shrink in water this soft. Rosettes cope better.",
+            ),
+            (
+                self.thins(preview),
+                "Moss may thin out: this water, heat and light feed less of it.",
+            ),
+        ];
+        let notes: Vec<_> = notes.iter().filter(|(on, _)| *on).map(|n| n.1).collect();
         let mut choices = self.choices();
         let switches = choices.split_off(choices.len() - 2);
         json!({
@@ -314,10 +330,24 @@ impl Setup {
                 }))
                 .collect::<Vec<_>>(),
             "fields": choices,
-            "plant_note": starved
-                .then_some("Stem plants may shrink in water this soft. Rosettes cope better."),
+            "plant_note": (!notes.is_empty()).then(|| notes.join(" ")),
             "switches": switches,
         })
+    }
+
+    /// Whether the moss weighs less after a year of the usual care. A grown cover does in every tank.
+    fn thins(&self, preview: &Tank) -> bool {
+        let now = preview.snapshot();
+        let warm = now.ambient_temp_c >= MOSS_WARM_C
+            || (now.heater_enabled && now.heater_setpoint_c >= MOSS_WARM_C);
+        match self.options.moss {
+            Some(StartupMoss::Plenty) => true,
+            Some(StartupMoss::Some) => {
+                warm && now.photoperiod_hours <= 6.0
+                    && matches!(self.scenario, "nano_cycle" | "warm_room")
+            }
+            _ => false,
+        }
     }
 
     /// Every field, then the two switches.
@@ -363,6 +393,9 @@ impl Setup {
                 options.plant_selection,
                 |selection| plants(selection).into(),
             ),
+            preset("moss", "Moss", &StartupMoss::ALL, options.moss, |moss| {
+                moss.label().into()
+            }),
             preset(
                 "stock",
                 "Adult shrimp",
@@ -443,6 +476,27 @@ mod tests {
             setup.choose("plants", index).unwrap();
             let stems = plants(*selection).starts_with("Stem");
             assert_eq!(view(&setup)["plant_note"].is_string(), stems);
+        }
+    }
+
+    #[test]
+    fn moss_that_would_thin_out_gets_a_note() {
+        let mut setup = Setup::new("42".into()).unwrap();
+        let note = |setup: &Setup| {
+            view(setup)["plant_note"]
+                .as_str()
+                .is_some_and(|n| n.contains("Moss"))
+        };
+        for (scenario, warm) in [("nano_cycle", 5), ("warm_room", 0), ("bee_tank", 5)] {
+            setup.choose_scenario(scenario).unwrap();
+            for (moss, thins) in [(0, false), (1, scenario != "bee_tank"), (2, true)] {
+                setup.choose("moss", moss).unwrap();
+                setup.choose("heater", warm).unwrap();
+                setup.choose("light", 0).unwrap();
+                assert_eq!(note(&setup), thins, "{scenario} {moss}");
+                setup.choose("light", 2).unwrap();
+                assert_eq!(note(&setup), moss == 2, "{scenario} {moss}");
+            }
         }
     }
 

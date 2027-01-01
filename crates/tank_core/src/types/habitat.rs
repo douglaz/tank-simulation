@@ -12,6 +12,17 @@ const FAST_STEM_SPECIFIC_LEAF_AREA_CM2_PER_G: f64 = 40.0;
 /// Specific leaf area for RootFeedingRosette guild (cm² per gram).
 const ROOT_ROSETTE_SPECIFIC_LEAF_AREA_CM2_PER_G: f64 = 25.0;
 
+/// Moss leaves weigh 6 to 31 g/m² (ten land mosses, Waite and Sack 2010), here 20.
+const MOSS_SPECIFIC_LEAF_AREA_CM2_PER_G: f64 = 500.0;
+/// Light that a layer of moss leaves takes, as a power of e. A choice, for leaves that point anywhere.
+const MOSS_EXTINCTION_PER_LAYER: f64 = 0.5;
+
+/// Share of the light that a leaf gets in the mean of a cushion, for all the moss of a tank.
+pub(crate) fn light_in_moss(state: &TankState, biomass_g: f64) -> f64 {
+    let layers = biomass_g * MOSS_SPECIFIC_LEAF_AREA_CM2_PER_G / state.moss_ground_cm2();
+    column_average_attenuation_factor(MOSS_EXTINCTION_PER_LAYER, layers)
+}
+
 /// Stands for the stones and wood of a tank whose geometry counts none, taken from the back pane:
 /// what they would carry stays known when a keeper scrapes the glass.
 const LEAST_HARDSCAPE_CM2: f64 = 0.01;
@@ -365,6 +376,10 @@ fn compute_plant_surfaces(state: &TankState, env: &HabitatEnv) -> (f64, f64, f64
             let sla = match p.guild {
                 PlantGuild::FastStem => FAST_STEM_SPECIFIC_LEAF_AREA_CM2_PER_G,
                 PlantGuild::RootFeedingRosette => ROOT_ROSETTE_SPECIFIC_LEAF_AREA_CM2_PER_G,
+                // Algae do not grow on leaves deep in a cushion.
+                PlantGuild::Moss => {
+                    MOSS_SPECIFIC_LEAF_AREA_CM2_PER_G * light_in_moss(state, p.biomass_g)
+                }
             };
             p.biomass_g * sla
         })

@@ -16,8 +16,8 @@ const EMPTIED = 30;
 const PATCH = 0.25;
 
 export class Pasture {
-  constructor(box) {
-    this.box = box;
+  constructor(box, moss) {
+    Object.assign(this, { box, moss });
     this.size = [box.w, box.fill, box.d].map((x) => ceil(x / PATCH) + 1);
     this.rest();
     this.sow({ hard: [0, 0, 0, 0, 0], bed: 0, film: 0, leaves: 0, bare: 0 });
@@ -56,7 +56,9 @@ export class Pasture {
       return grams * growth(foot, n, this.box);
     }
     const food = this.kinds[what] ?? 0;
-    return what === BED || what === FILM || what === LEAF ? food : food * growth(foot, n, this.box);
+    if (what === BED || what === FILM || what === LEAF) return food;
+    // On moss lies what its leaves carry.
+    return mix(food * growth(foot, n, this.box), this.food.leaves, this.moss.cover(foot, n));
   }
 
   // How far a patch is grazed down, 0 to 1.

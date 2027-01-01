@@ -78,6 +78,8 @@ pub struct TankSnapshot {
     pub fast_stem_health_index: f64,
     pub root_feeding_rosette_biomass_g: f64,
     pub root_feeding_rosette_health_index: f64,
+    pub moss_biomass_g: f64,
+    pub moss_health_index: f64,
     pub suspended_algae_biomass_g: f64,
     pub periphyton_biomass_g: f64,
     pub algae_nuisance_index: f64,
@@ -159,6 +161,10 @@ struct TankSnapshotRepr {
     fast_stem_health_index: f64,
     root_feeding_rosette_biomass_g: f64,
     root_feeding_rosette_health_index: f64,
+    #[serde(default)]
+    moss_biomass_g: f64,
+    #[serde(default)]
+    moss_health_index: f64,
     suspended_algae_biomass_g: f64,
     periphyton_biomass_g: f64,
     algae_nuisance_index: f64,
@@ -237,6 +243,8 @@ impl From<TankSnapshotRepr> for TankSnapshot {
             fast_stem_health_index: value.fast_stem_health_index,
             root_feeding_rosette_biomass_g: value.root_feeding_rosette_biomass_g,
             root_feeding_rosette_health_index: value.root_feeding_rosette_health_index,
+            moss_biomass_g: value.moss_biomass_g,
+            moss_health_index: value.moss_health_index,
             suspended_algae_biomass_g: value.suspended_algae_biomass_g,
             periphyton_biomass_g: value.periphyton_biomass_g,
             algae_nuisance_index: value.algae_nuisance_index,
@@ -305,18 +313,12 @@ impl TankSnapshot {
             chloride_mg_per_l,
             state.shrimp_params.chloride_protection_factor,
         );
-        let fast_stem_biomass_g: f64 = state
-            .plant_guilds
-            .iter()
-            .filter(|plant| plant.guild == PlantGuild::FastStem)
-            .map(|plant| plant.biomass_g)
-            .sum();
-        let root_feeding_rosette_biomass_g: f64 = state
-            .plant_guilds
-            .iter()
-            .filter(|plant| plant.guild == PlantGuild::RootFeedingRosette)
-            .map(|plant| plant.biomass_g)
-            .sum();
+        let guild_biomass_g = |guild| -> f64 {
+            let plants = state.plant_guilds.iter().filter(|p| p.guild == guild);
+            plants.map(|plant| plant.biomass_g).sum()
+        };
+        let fast_stem_biomass_g = guild_biomass_g(PlantGuild::FastStem);
+        let root_feeding_rosette_biomass_g = guild_biomass_g(PlantGuild::RootFeedingRosette);
         let fast_stem_health_index =
             average_guild_health_index(state, PlantGuild::FastStem).unwrap_or(0.0);
         let root_feeding_rosette_health_index =
@@ -379,6 +381,8 @@ impl TankSnapshot {
             fast_stem_health_index,
             root_feeding_rosette_biomass_g,
             root_feeding_rosette_health_index,
+            moss_biomass_g: guild_biomass_g(PlantGuild::Moss),
+            moss_health_index: average_guild_health_index(state, PlantGuild::Moss).unwrap_or(0.0),
             suspended_algae_biomass_g: state.algae.suspended_biomass_g,
             periphyton_biomass_g: state.algae.periphyton_biomass_g,
             algae_nuisance_index: state.algae.nuisance_index,

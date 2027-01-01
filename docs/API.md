@@ -42,8 +42,10 @@ profile per species or documented trade identification. A tank has a single
 profile and keeps it in its save.
 
 `POST /scenarios/load` accepts `scenario_id` and optional `seed`,
-`shrimp_profile_id`, `source_water_profile_id`, and `fresh_exchange_acidity`.
-Omitted values use the scenario template. Use the same JSON with
+`shrimp_profile_id`, `source_water_profile_id`, `fresh_exchange_acidity`, and
+`moss` (`none`, `some` or `plenty`).
+Omitted values use the scenario's startup defaults. Moss comes with these: in Rust,
+`seeded_state` gives Medium Planted none. Use the same JSON with
 `POST /scenarios/suitability` to preview the chosen water and maintained
 temperature. It returns `suitable` and a `reasons` array of plain messages.
 The preview leaves the current tank and queued actions intact.
@@ -79,7 +81,7 @@ may have.
 | List | Most allowed | Most in a tank |
 | --- | ---: | --- |
 | `queued_actions` | 1,000 | those of one hour; one rubbing of a pane is one |
-| `plant_guilds` | 1 of each guild | 2 |
+| `plant_guilds` | 1 of each guild | 3 |
 | `substrate_layers` | 16 | 2 |
 | `habitat_registry` | 64 | 9 |
 | `source_water_catalog` | 64, names of 64 bytes | 6, 16 bytes |
@@ -130,8 +132,8 @@ budget-ledger or stage-trace endpoint.
 
 ## Save compatibility
 
-`GET /save` writes schema 32. The API, browser and TUI migrate schema 19–31 saves
-on load. Older (< 19) and newer (> 32) saves are
+`GET /save` writes schema 33. The API, browser and TUI migrate schema 19–32 saves
+on load. Older (< 19) and newer (> 33) saves are
 refused with an error that names the supported version. A missing or invalid
 version produces an error naming `schema_version`. A terminal that knows
 only an older schema than the API writes cannot back a tank up for that reason, so upgrade the two together. Migrating a schema 19 save

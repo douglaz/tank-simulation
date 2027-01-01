@@ -1,5 +1,6 @@
 use crate::systems::chemistry::{resolve_carbonate_state, Headroom};
 use crate::systems::shared_carbon::{share_carbon, Background, Taker};
+use crate::types::habitat::light_in_moss;
 use crate::types::{
     plant_carbon_mg, PlantGuild, PlantGuildState, ProcessParams, TankState, FULL_PLANT_TISSUE,
     LEAST_PLANT_TISSUE, PLANT_N_MG_PER_G_BIOMASS,
@@ -61,6 +62,21 @@ pub(crate) struct PlantBalance {
 // The fully rooted leaf fraction comes from one Vallisneria stand in
 // Caraco & Cole (2002), Table 1.
 const ROSETTE_LEAF_MASS_FRACTION: f64 = 0.7;
+// Moss, by what docs/REALISM_M48.md names as its sources.
+/// 0.049 a day net in temporary immersion (Taxiphyllum barbieri or Leptodictyum riparium), and what dies.
+const MOSS_MAX_GROWTH_PER_DAY: f64 = 0.055;
+/// Derived from how much slower moss grew in flasks than in air. Water in balance with air has 0.17 mg C/L.
+const MOSS_HALF_SATURATION_C_MG_C_PER_L: f64 = 0.4;
+/// Most water mosses live on CO2 alone. Fontinalis was found to use a little. A choice between.
+const MOSS_BICARBONATE_EFFICIENCY: f64 = 0.02;
+/// Mosses live in shade. A choice, for the lamp of the model has no unit of light.
+const MOSS_LIGHT_HALF_SATURATION: f64 = 0.25;
+/// Keepers see it grow best near 24 °C and live from 12 to 34.
+const MOSS_TEMP_OPTIMUM_C: f64 = 24.0;
+const MOSS_TEMP_SIGMA_C: f64 = 5.0;
+/// Light that a crowded bed takes from what stands between its plants, as it does from algae.
+const CANOPY_SHADE: f64 = 0.7;
+
 // Canopy height ceiling selected by screening against starting-tank targets.
 const PLANT_CANOPY_HEIGHT_CM: f64 = 30.0;
 
@@ -90,6 +106,7 @@ fn guild_bicarbonate_efficiency(state: &TankState, guild: PlantGuild) -> f64 {
                 .process_params
                 .plant_bicarbonate_efficiency_root_rosette
         }
+        PlantGuild::Moss => MOSS_BICARBONATE_EFFICIENCY,
     }
     .clamp(0.0, 1.0)
 }
@@ -119,7 +136,7 @@ impl Canopy {
         } else {
             let params = &state.process_params;
             let light_and_warmth = lit_share
-                * plant_light_factor(state)
+                * plant_light_factor(state, 1.0, params.plant_light_half_saturation)
                 * gaussian_response(
                     state.water.temperature_c,
                     params.plant_temp_optimum_c,
@@ -128,7 +145,12 @@ impl Canopy {
             let plants = state.plant_guilds.iter();
             plants
                 .map(|plant| {
-                    let room = light_and_warmth * (1.0 - crowding_index);
+                    let room = match plant.guild {
+                        PlantGuild::Moss => {
+                            lit_share * moss_room(state, plant.biomass_g, crowding_index)
+                        }
+                        _ => light_and_warmth * (1.0 - crowding_index),
+                    };
                     GuildGrowth::of(state, plant, room)
                 })
                 .collect()
@@ -143,6 +165,18 @@ impl Canopy {
     pub(crate) fn takers(&mut self) -> Vec<&mut Taker> {
         self.guilds.iter_mut().map(|g| &mut g.carbon).collect()
     }
+}
+
+/// Share of its full growth that light, warmth and the free stone and wood leave to moss.
+fn moss_room(state: &TankState, biomass_g: f64, crowding_index: f64) -> f64 {
+    let light = light_in_moss(state, biomass_g) * (1.0 - CANOPY_SHADE * crowding_index);
+    plant_light_factor(state, light, MOSS_LIGHT_HALF_SATURATION)
+        * gaussian_response(
+            state.water.temperature_c,
+            MOSS_TEMP_OPTIMUM_C,
+            MOSS_TEMP_SIGMA_C,
+        )
+        * (1.0 - biomass_g / state.full_moss_g()).max(0.0)
 }
 
 impl GuildGrowth {
@@ -185,6 +219,11 @@ impl GuildGrowth {
                 uptake_shares(n_supply),
                 uptake_shares(p_supply),
             ),
+            PlantGuild::Moss => (MOSS_MAX_GROWTH_PER_DAY, [w_norm, s_norm], [w_norm, s_norm]),
+        };
+        let half_saturation_c = match plant.guild {
+            PlantGuild::Moss => MOSS_HALF_SATURATION_C_MG_C_PER_L,
+            _ => params.plant_half_saturation_c_mg_c_per_l,
         };
         let full_g =
             (plant.biomass_g * max_rate * room * habitat_factor(state, plant.guild)).max(0.0);
@@ -198,9 +237,7 @@ impl GuildGrowth {
             carbon: Taker {
                 full_mg_c: plant_carbon_mg(full_g),
                 nutrients: growth_by_tissue(tissue).min(most),
-                half_saturation_mg_c_per_l: params
-                    .plant_half_saturation_c_mg_c_per_l
-                    .max(f64::MIN_POSITIVE),
+                half_saturation_mg_c_per_l: half_saturation_c.max(f64::MIN_POSITIVE),
                 bicarbonate: guild_bicarbonate_efficiency(state, plant.guild),
                 nitrogen: n_shares[0] * PLANT_N_MG_PER_G_BIOMASS / plant_carbon_mg(1.0),
                 most_from_tan: 1.0,
@@ -244,6 +281,8 @@ fn step_plants(
         // the shallowest packaged bed. The divisor scales habitat access.
         let rooted_fraction = match guild {
             PlantGuild::FastStem => 0.0,
+            // It holds on to stone and bark.
+            PlantGuild::Moss => 1.0,
             PlantGuild::RootFeedingRosette => {
                 (state.substrate_depth_cm() / 3.0).clamp(0.0, 1.0)
                     * (s_norm * habitat_index / 0.65).min(1.0)
@@ -251,7 +290,10 @@ fn step_plants(
         };
         let shoot_attrition =
             state.process_params.plant_respiration_fraction_per_day * (1.0 - rooted_fraction);
-        let leaf_fraction = 1.0 - rooted_fraction * (1.0 - ROSETTE_LEAF_MASS_FRACTION);
+        let leaf_fraction = match guild {
+            PlantGuild::Moss => 1.0,
+            _ => 1.0 - rooted_fraction * (1.0 - ROSETTE_LEAF_MASS_FRACTION),
+        };
         let senescence = state.process_params.plant_senescence_fraction_per_day
             * leaf_fraction
             * (1.0 + 0.5 * (1.0 - health_index));
@@ -380,8 +422,11 @@ fn health_after_balance(
 }
 
 /// Bias to the water and to the substrate, normalized so that presets that sum above 1.0 do not inflate
-/// nutrient availability or anchorage.
+/// nutrient availability or anchorage. Moss has no roots, whatever a save says.
 fn uptake_bias(plant: &PlantGuildState) -> [f64; 2] {
+    if plant.guild == PlantGuild::Moss {
+        return [1.0, 0.0];
+    }
     let [water, substrate] = [
         plant.water_column_uptake_bias(),
         plant.substrate_uptake_bias(),
@@ -399,7 +444,8 @@ fn uptake_shares(supply: [f64; 2]) -> [f64; 2] {
     }
 }
 
-fn plant_light_factor(state: &TankState) -> f64 {
+/// By the light that reaches a canopy, or the `share` of it that reaches the leaves in question.
+fn plant_light_factor(state: &TankState, share: f64, half_sat: f64) -> f64 {
     if !state.hardware.light.enabled {
         return 0.0;
     }
@@ -414,14 +460,15 @@ fn plant_light_factor(state: &TankState) -> f64 {
     let depth_factor =
         canopy_top_light * super::light::column_average_attenuation_factor(k, canopy_height_cm);
     half_saturation(
-        state.hardware.light.intensity_index * depth_factor,
-        state.process_params.plant_light_half_saturation,
+        state.hardware.light.intensity_index * depth_factor * share,
+        half_sat,
     ) * photoperiod_factor
 }
 
 fn habitat_factor(state: &TankState, guild: PlantGuild) -> f64 {
     match guild {
         PlantGuild::FastStem => 0.95,
+        PlantGuild::Moss => 1.0,
         PlantGuild::RootFeedingRosette => rosette_habitat_index(state.substrate_depth_cm()),
     }
 }

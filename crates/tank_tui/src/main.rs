@@ -14,15 +14,15 @@ use crossterm::{
 use ratatui::{
     backend::CrosstermBackend,
     prelude::*,
-    widgets::{Block, Borders, List, ListItem, Paragraph},
+    widgets::{Block, Borders, List, ListItem, ListState, Paragraph},
     Terminal,
 };
 use tank_core::{SaveFile, SimSeed, TankGeometry};
 use tank_scenarios::{
     load_named_scenario, seeded_state_with_full_overrides, startup_defaults_for_scenario,
     startup_shrimp_ids, startup_shrimp_profile, startup_shrimp_suitability,
-    startup_source_water_ids, StartupHeaterPreset, StartupLightPreset, StartupOverrides,
-    StartupPlantSelection, StartupSubstrate,
+    startup_source_water_ids, StartupHeaterPreset, StartupLightPreset, StartupMoss,
+    StartupOverrides, StartupPlantSelection, StartupSubstrate,
 };
 use tank_tui::{
     api_client::ApiClient,
@@ -158,6 +158,7 @@ enum SelectionField {
     SourceWater,
     Substrate,
     Plants,
+    Moss,
     Filter,
     Light,
     Heater,
@@ -168,13 +169,14 @@ enum SelectionField {
 }
 
 impl SelectionField {
-    const ALL: [Self; 13] = [
+    const ALL: [Self; 14] = [
         Self::Scenario,
         Self::Size,
         Self::Fill,
         Self::SourceWater,
         Self::Substrate,
         Self::Plants,
+        Self::Moss,
         Self::Filter,
         Self::Light,
         Self::Heater,
@@ -209,6 +211,7 @@ struct StartupSelection {
     source_water_id: String,
     substrate: StartupSubstrate,
     plant_selection: StartupPlantSelection,
+    moss: StartupMoss,
     filter_enabled: bool,
     light_preset: StartupLightPreset,
     heater_preset: StartupHeaterPreset,
@@ -227,6 +230,7 @@ impl Default for StartupSelection {
             source_water_id: String::new(),
             substrate: StartupSubstrate::ALL[0],
             plant_selection: StartupPlantSelection::FastStemOnly,
+            moss: StartupMoss::None,
             filter_enabled: true,
             light_preset: StartupLightPreset::Hours8,
             heater_preset: StartupHeaterPreset::Off,
@@ -280,6 +284,7 @@ impl StartupSelection {
         self.plant_selection = defaults
             .plant_selection
             .unwrap_or(StartupPlantSelection::FastStemOnly);
+        self.moss = defaults.moss.unwrap_or(StartupMoss::None);
         self.filter_enabled = defaults.filter_enabled.unwrap_or(true);
         self.light_preset = defaults.light_preset.unwrap_or(StartupLightPreset::Hours8);
         self.heater_preset = defaults.heater_preset.unwrap_or(StartupHeaterPreset::Off);
@@ -309,6 +314,7 @@ impl StartupSelection {
             substrate_preset: Some(self.substrate.preset),
             fresh_exchange_acidity: Some(self.substrate.fresh),
             plant_selection: Some(self.plant_selection),
+            moss: Some(self.moss),
             filter_enabled: Some(self.filter_enabled),
             light_preset: Some(self.light_preset),
             heater_preset: Some(self.heater_preset),
@@ -396,6 +402,7 @@ impl StartupSelection {
                     false,
                 );
             }
+            SelectionField::Moss => cycle_choice(&mut self.moss, &StartupMoss::ALL, false),
             SelectionField::Filter => self.filter_enabled = !self.filter_enabled,
             SelectionField::Light => {
                 cycle_choice(&mut self.light_preset, &StartupLightPreset::ALL, false);
@@ -447,6 +454,7 @@ impl StartupSelection {
             SelectionField::Plants => {
                 cycle_choice(&mut self.plant_selection, &StartupPlantSelection::ALL, true);
             }
+            SelectionField::Moss => cycle_choice(&mut self.moss, &StartupMoss::ALL, true),
             SelectionField::Filter => self.filter_enabled = !self.filter_enabled,
             SelectionField::Light => {
                 cycle_choice(&mut self.light_preset, &StartupLightPreset::ALL, true);
@@ -557,6 +565,11 @@ fn render_startup(frame: &mut Frame<'_>, selection: &StartupSelection) {
             selection.plant_selection.label().to_string(),
         ),
         startup_item(
+            selection.field == SelectionField::Moss,
+            "Moss",
+            selection.moss.label().to_string(),
+        ),
+        startup_item(
             selection.field == SelectionField::Filter,
             "Filter",
             on_off(selection.filter_enabled).to_string(),
@@ -599,7 +612,11 @@ fn render_startup(frame: &mut Frame<'_>, selection: &StartupSelection) {
             .title("Configuration")
             .borders(Borders::ALL),
     );
-    frame.render_widget(options, body[0]);
+    let at = SelectionField::ALL
+        .iter()
+        .position(|field| *field == selection.field);
+    let mut rows = ListState::default().with_selected(at);
+    frame.render_stateful_widget(options, body[0], &mut rows);
 
     let mut summary = scenario
         .map(|item| {
@@ -634,6 +651,7 @@ fn render_startup(frame: &mut Frame<'_>, selection: &StartupSelection) {
                 )),
                 Line::from(format!("Substrate {}", selection.substrate.name())),
                 Line::from(format!("Plants {}", selection.plant_selection.label())),
+                Line::from(format!("Moss {}", selection.moss.label())),
                 Line::from(format!("Filter {}", on_off(selection.filter_enabled))),
                 Line::from(format!(
                     "Light photoperiod {}",

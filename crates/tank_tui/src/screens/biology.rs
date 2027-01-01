@@ -28,6 +28,10 @@ pub fn render(frame: &mut Frame<'_>, area: Rect, app: &TuiApp) {
             snapshot.root_feeding_rosette_biomass_g, snapshot.root_feeding_rosette_health_index
         )),
         Line::from(format!(
+            "Moss {:.2} g  health {:.2}",
+            snapshot.moss_biomass_g, snapshot.moss_health_index
+        )),
+        Line::from(format!(
             "Substrate N {:.1} mg  P {:.1} mg",
             snapshot.substrate_nutrient_remaining_mg_n_total,
             snapshot.substrate_nutrient_remaining_mg_p_total

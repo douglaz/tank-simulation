@@ -1,9 +1,9 @@
 use tank_core::systems::shrimp::water_mismatch;
-use tank_core::{compute_habitat_registry, SimSeed, SimulationEngine};
+use tank_core::{compute_habitat_registry, PlantGuild, SimSeed, SimulationEngine};
 use tank_scenarios::{
     load_named_scenario, seeded_state_with_full_overrides, startup_defaults_for_scenario,
     startup_shrimp_suitability, startup_tank_for_shrimp, ScenarioGeometryOverrides,
-    StartupHeaterPreset, StartupLightPreset, StartupOverrides, StartupPlantSelection,
+    StartupHeaterPreset, StartupLightPreset, StartupMoss, StartupOverrides, StartupPlantSelection,
     StartupSubstratePreset,
 };
 
@@ -291,4 +291,27 @@ fn the_bee_tank_opens_settled_and_new_water_meets_its_soil(
         assert!(fresh(&state.substrate_layers[0].acidity) < soil.calcium_mg);
     }
     Ok(())
+}
+
+#[test]
+fn moss_starts_as_the_tank_or_the_person_chooses() {
+    let share = |tank: &str, moss: Option<StartupMoss>| {
+        let mut choices = startup_defaults_for_scenario(tank).unwrap();
+        choices.moss = moss.or(choices.moss);
+        let state = seeded_state_with_full_overrides(SimSeed(503), tank, choices).unwrap();
+        let plants = &state.plant_guilds;
+        let moss = plants.iter().find(|plant| plant.guild == PlantGuild::Moss);
+        moss.map_or(0.0, |plant| plant.biomass_g / state.full_moss_g())
+    };
+    for (tank, some) in [
+        ("medium_planted", true),
+        ("bee_tank", true),
+        ("nano_cycle", false),
+        ("warm_room", false),
+        ("sulawesi_tank", false),
+    ] {
+        assert_eq!(share(tank, None) > 0.0, some, "{tank}");
+        let [none, tied, grown] = StartupMoss::ALL.map(|moss| share(tank, Some(moss)));
+        assert!(none == 0.0 && tied > 0.0 && grown > 0.5, "{tank}");
+    }
 }

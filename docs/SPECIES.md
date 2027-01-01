@@ -6,7 +6,7 @@ and trade names are conventions; sellers use them differently.
 
 A species decides the biology: the [engine](REALISM_M18.md) has the same list, and
 takes each body mass from the length drawn here. Colour line and stone are only
-drawn. The engine knows two plant guilds and no stone.
+drawn. The engine knows three plant guilds and no stone.
 
 ## Shrimp
 
@@ -209,6 +209,27 @@ without the Neocaridina, on a grid of 6 columns by 9 rows.
 | *Hygrophila polysperma* | stem | Opposite long blunt leaves, about 4–5 cm, light green, pale midrib | [UF/IFAS AG413](https://ask.ifas.ufl.edu/publication/ag413), [IUCN GISD](https://www.iucngisd.org/gisd/species.php?sc=759) |
 | *Cryptocoryne wendtii* | rosette | Long-stalked lance leaves, wavy edge, veins that meet at the tip, dark cross-bars; green and brown forms | [Wikipedia](https://en.wikipedia.org/wiki/Cryptocoryne_wendtii), [aquasabi](https://www.aquasabi.com/Cryptocoryne-wendtii-Rubella) |
 | *Helanthium tenellum* | rosette | Tufts of linear leaves about 2 mm wide, joined by runners | [aquasabi](https://aquasabi.com/Helanthium-tenellum-parvulum), [Missouri Plants](https://missouriplants.com/Helanthium_tenellum_page.html) |
+| *Taxiphyllum barbieri*, Java moss | moss | Thin limp shoots of very uneven length that wind about and branch here and there to all sides; narrow pointed leaves in two flat rows; glassy and bright at the tips, darker and browner inside | [*Plants* 15, 391](https://www.mdpi.com/2223-7747/15/3/391), [Wikipedia](https://en.wikipedia.org/wiki/Taxiphyllum_barbieri), [Mosses of Australia (genus)](https://www.anbg.gov.au/abrs/Mosses_online/Hypnaceae_Taxiphyllum.pdf) |
+| *Vesicularia montagnei*, Christmas moss | moss | Flat triangular fronds like small fir branches that hang and lie over each other; side branches at even steps, each apart from the next, the lowest the longest; broad short leaves | [India Biodiversity Portal](https://indiabiodiversity.org/species/show/281217), [Flowgrow](https://www.flowgrow.de/db/aquaticplants/vesicularia-montagnei-christmas-moss), [NParks](https://www.nparks.gov.sg/florafaunaweb/flora/5/8/5829) |
+
+Christmas moss is drawn with bee, tiger and stream shrimp, Java moss with all others. One builder makes both from
+their numbers (`moss.js`), three shapes of each. Across the room, where a leaf is smaller than a pixel, a frond is a
+picture of these same leaves on two bent strips that cross. `img/moss.webp` shows both mosses in setup.
+
+**Only words could be had for the mosses.** The search showed no photograph that could be measured. The drawing was held
+beside descriptions and sizes, not beside pictures. All but the page of *Plants* was read as an excerpt of a search.
+
+| Measure | Java moss, drawn | Java moss, source | Christmas moss, drawn | Christmas moss, source |
+|---|---|---|---|---|
+| Leaf, length | 2.5 mm | 2.5 to 3 mm (*Plants*), about 2 mm (trade pages) | 1.2 mm | 1.5 to 1.8 mm (India Biodiversity Portal), 1.2 to 1.5 mm (trade pages) |
+| Leaf, breadth | 0.42 mm | none found | 0.5 mm | 0.7 to 0.85 mm; the page prints 7.0 to 8.5 mm, which must be a slip |
+| Leaves on a shoot | a pair each mm | two on each mm (*Plants*) | a pair each 0.56 mm | none found |
+| Side branches | 3 to 6 on a shoot, at 26 to 77° | "irregular branching" | 5 a centimeter on each side, at 50 to 84° | "regularly pinnate", nearly at right angles |
+| Breadth of a side branch, and gap to the next | – | – | 1.1 mm and about 0.9 mm | none found |
+| Length of a frond or free shoot | 1 to 4.4 cm | cushions to about 10 cm | 1.1 to 2.1 cm | main stems to 6 to 8 cm |
+
+Sizes are those of a full-grown frond in a tank of 60 cm. Where no source is named the number is a choice. Christmas moss
+has leaves a little under the source, so that its side branches stay apart.
 
 ## Stone
 

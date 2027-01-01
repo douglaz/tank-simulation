@@ -84,6 +84,7 @@ weighted by flow and oxygen exposure.
 | `comammox_k_do_mg_per_l` | 0.6 | mg O₂/L | Analogy with Nitrospira; limited direct measurements |
 | `plant_max_growth_rate_fast_stem_per_day` | 0.08 | per day | Calibrated to Hygrophila observations, not from controlled studies |
 | `plant_max_growth_rate_root_rosette_per_day` | 0.06 | per day | Calibrated to Cryptocoryne/Echinodorus, limited quantitative data |
+| Moss: growth, CO2, bicarbonate, light, warmth, leaf area, full cover | in code | | Sourced, derived or chosen one by one, with ranges, in [M48](REALISM_M48.md#the-values). Half saturation of CO2 is derived and not measured |
 
 ### Starting-tank plant turnover and health (M16)
 

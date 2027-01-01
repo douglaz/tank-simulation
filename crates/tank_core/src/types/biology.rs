@@ -25,6 +25,8 @@ pub struct EggCohort {
 pub enum PlantGuild {
     FastStem,
     RootFeedingRosette,
+    /// Without roots, on stones and wood. Feeds from the water alone.
+    Moss,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -1498,6 +1500,7 @@ impl PlantGuildState {
         self.water_column_uptake_bias.unwrap_or(match self.guild {
             PlantGuild::FastStem => 0.9,
             PlantGuild::RootFeedingRosette => 0.3,
+            PlantGuild::Moss => 1.0,
         })
     }
 
@@ -1505,6 +1508,7 @@ impl PlantGuildState {
         self.substrate_uptake_bias.unwrap_or(match self.guild {
             PlantGuild::FastStem => 0.2,
             PlantGuild::RootFeedingRosette => 0.9,
+            PlantGuild::Moss => 0.0,
         })
     }
 }

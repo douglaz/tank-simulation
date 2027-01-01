@@ -1,7 +1,8 @@
-// Five aquarium plants in their underwater form, with real leaf sizes, leaf arrangement and veins. 1 unit = 10 cm.
+// Aquarium plants in their underwater form, with real leaf sizes, leaf arrangement and veins. 1 unit = 10 cm.
 import * as THREE from 'three';
 import { V3, TAU, clamp, mix, smooth, rng, noise, aquatic } from './kit.js';
 import { Blades } from './blades.js';
+import { MOSS_FRAG, Moss, flake, mossShapes, STRIP } from './moss.js';
 import { Swap } from './swap.js';
 const { sin, cos, PI, abs, min, max, pow, sqrt, exp, floor, ceil, round, hypot } = Math;
 
@@ -118,6 +119,8 @@ export const leafShapes = () => ({
   ].map(([seg, across]) =>
     leaf({ len: 1, wid: 0.036, at: 0.5, blunt: 0.7, base: 0.5, arch: 0.85, fold: 0.25, seg, across }),
   ),
+  ...mossShapes(),
+  mulm: [1, 0, 0].map(flake),
   stalk: [6, 4, 3].map((sides) => new THREE.CylinderGeometry(1, 1, 1, sides, 1, true).translate(0, 0.5, 0)),
 });
 const COMMON =
@@ -143,40 +146,43 @@ outgoingLight = L0 * mix(1.10, .56, bar * .75 * smoothstep(.08, .2, x)) * (1. + 
 outgoingLight = mix(outgoingLight, L0 * vec3(1.5, 1.25, 1.1), clamp(v, 0., 1.) * .62);
 if (under) outgoingLight = mix(outgoingLight, L0 * vec3(1.45, .85, .80), .6); }`,
   tenellum: `${COMMON} outgoingLight = L0 * (1. + .22 * (1. - smoothstep(.0, .35, x)));`,
+  ...MOSS_FRAG,
+  mulm: '',
   stalk: '',
 };
 
 // Each material has another one, `open`, that leaves the watched shrimp free.
 export function plantMaterials(samples) {
-  const make = (k, giveWay) => {
+  const make = (k, giveWay, own = {}) => {
+    const look = { side: THREE.DoubleSide, alphaToCoverage: giveWay > 0 };
     const m = aquatic(
-        new THREE.MeshStandardMaterial({
-          roughness: k === 'crypt' ? 0.36 : 0.48,
-          side: THREE.DoubleSide,
-          envMapIntensity: 0.35,
-          alphaToCoverage: giveWay > 0,
-        }),
+        // So many strips lie over each other that only a simple light keeps the frame short.
+        own.early ? new THREE.MeshLambertMaterial(look) : new THREE.MeshStandardMaterial({ ...look, roughness: k === 'crypt' ? 0.36 : k in MOSS_FRAG ? 0.75 : 0.48, envMapIntensity: 0.35 }),
         {
           sway: true,
-          trans: { crypt: 0.28, stalk: 0.15, ludwigia: 0.34 }[k] ?? 0.42,
-          vertPars: 'varying vec2 vUvL;',
-          extraVert: 'vUvL = uv;',
-          extraFrag: `{ ${FRAG[k]} }`,
+          trans: { crypt: 0.28, stalk: 0.15, ludwigia: 0.34, mulm: 0.1 }[k] ?? 0.42,
+          vertPars: `varying vec2 vUvL; ${own.vary ?? ''}`,
+          extraVert: `vUvL = uv; ${own.vert ?? ''}`,
+          extraFrag: `{ ${own.frag ?? FRAG[k]} }`,
           giveWay,
         },
       ),
       f = m.onBeforeCompile;
     m.onBeforeCompile = (s) => {
       f(s);
+      Object.assign(s.uniforms, own.uniforms);
       s.fragmentShader = s.fragmentShader.replace(
         'varying float vTip;',
-        'varying float vTip; varying vec2 vUvL;',
-      );
+        `varying float vTip; varying vec2 vUvL; ${own.vary ?? ''} ${own.pars ?? ''}`,
+      ).replace('#include <map_fragment>', own.early ?? '#include <map_fragment>');
     };
     return m;
   };
   const out = {};
-  for (const k in FRAG) out[k] = Object.assign(make(k, null), { open: make(k, samples) });
+  // All moss shares one.
+  for (const k in FRAG) out[k] = (k in MOSS_FRAG && out.under) || Object.assign(make(k, null), { open: make(k, samples) });
+  out.strips = make('strips', samples, STRIP(samples));
+  out.under.strips = out.strips;
   return out;
 }
 
@@ -227,6 +233,7 @@ const up = new V3(0, 1, 0);
 const across = new V3(1, 0, 0);
 const o = new THREE.Object3D();
 const q = new THREE.Quaternion();
+const turn = new THREE.Matrix4();
 const c = new THREE.Color();
 const yellow = new THREE.Color(0.36, 0.27, 0.06);
 const brown = new THREE.Color(0.13, 0.085, 0.035);
@@ -246,6 +253,9 @@ const fullness = (share) => (1 - exp(-6 * share)) / 0.78;
 // What falls into the lawn hangs in its blades this high.
 const HOLD = 0.17;
 const CHUNKS = 4;
+// Crumbs and what lies under the moss are too low for a shadow.
+const low = (kind) => kind === 'mulm' || kind === 'under';
+const chunksOf = (kind) => (low(kind) ? 1 : CHUNKS);
 
 // The leaves of one kind in one slice of the tank, while they are being placed.
 class Leaves {
@@ -275,12 +285,13 @@ class Leaves {
 }
 
 export class Planting {
-  constructor({ box, fit, ground, rocky, seed, group, shapes, materials, swaps }) {
+  constructor({ box, fit, ground, rocky, seed, moss, few, group, shapes, materials, swaps }) {
     Object.assign(this, { box, fit, ground, group, shapes, materials, swaps });
     this.meshes = new Map();
     this.tips = [];
     this.blades = new Blades([], ground, shapes.crypt[0]);
-    this.drawn = { stems: 0, crypts: 0, tufts: 0, leaves: 0 };
+    this.drawn = { stems: 0, crypts: 0, tufts: 0, fronds: 0, leaves: 0 };
+    this.moss = new Moss({ box, fit, ground, seed, kind: moss, few });
     this.layOut(seed, rocky ? LAKE_GROUPS : GROUPS);
   }
 
@@ -338,22 +349,22 @@ export class Planting {
     );
   }
 
-  // How far above the bed the low leaves around `p` hold something light.
+  // How far above the bed the low leaves around `p`, or the moss on a stone, hold something light.
   holds(p) {
     const near = ({ at }) => hypot(at.x - p.x, at.z - p.z) < 0.3;
-    return this.tufts.slice(0, this.drawn.tufts).some(near) ? HOLD : 0;
+    return max(this.tufts.slice(0, this.drawn.tufts).some(near) ? HOLD : 0, this.ground.onStone(p.x, p.z) ? this.moss.depth(p, up) / 2 : 0);
   }
 
   // Place every leaf for the given guilds, pausing often so that a caller can
   // spread the work over frames. The picture changes only once it is done.
-  *grow({ stems, rosettes }) {
+  *grow({ stems, rosettes, moss }) {
     const leaves = new Map();
     const tips = [];
     const blades = [];
-    const drawn = { stems: 0, crypts: 0, tufts: 0, leaves: 0 };
+    const drawn = { stems: 0, crypts: 0, tufts: 0, fronds: 0, leaves: 0 };
     const put = (kind, root) => {
       o.updateMatrix();
-      const chunk = clamp(floor((root[0] / this.box.w + 0.5) * CHUNKS), 0, CHUNKS - 1);
+      const chunk = clamp(floor((root[0] / this.box.w + 0.5) * chunksOf(kind)), 0, chunksOf(kind) - 1);
       const key = `${kind} ${chunk}`;
       if (!leaves.has(key)) leaves.set(key, new Leaves());
       leaves.get(key).add(o.matrix, c, root);
@@ -393,6 +404,20 @@ export class Planting {
         if (i % 24 === 23) yield;
       }
     }
+    const tuft = (kind, at, axes, size, colour, { luck, az }) => {
+      o.position.copy(at);
+      o.quaternion.setFromRotationMatrix(turn.makeBasis(...axes));
+      o.scale.setScalar(size);
+      c.setRGB(...colour);
+      if (kind !== 'mulm') {
+        ail(c, moss.health, luck);
+        // Sick moss lets less light through.
+        c.multiplyScalar(mix(0.5, 1, smooth(0.3, 0.7, moss.health)));
+      }
+      put(kind, [at.x, at.y - 0.12, at.z, az]);
+    };
+    if (moss) drawn.fronds = yield* this.moss.grow(moss.share, tuft);
+    else Object.assign(this.moss, { edge: 0, area: 0 });
     yield;
     this.show(leaves);
     this.tips = tips;
@@ -532,17 +557,18 @@ export class Planting {
   mesh(key, room) {
     const [kind, chunk] = key.split(' ');
     const root = new THREE.InstancedBufferAttribute(new Float32Array(room * 4), 4);
-    const levels = this.shapes[kind].map((shape) => {
+    const instanced = (shape) => {
       const g = new THREE.BufferGeometry();
       g.setIndex(shape.index);
       for (const name of ['position', 'normal', 'uv']) g.setAttribute(name, shape.attributes[name]);
       g.setAttribute('aRoot', root);
       return g;
-    });
+    };
+    const levels = this.shapes[kind].map(instanced);
     const mesh = new THREE.InstancedMesh(levels[1], this.materials[kind], room);
     mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(room * 3), 3);
     const { box } = this;
-    const width = box.w / CHUNKS;
+    const width = box.w / chunksOf(kind);
     const centre = new V3((+chunk + 0.5) * width - box.w / 2, box.fill / 2, 0);
     const lawn = kind === 'tenellum';
     if (lawn) centre.y = box.bed;
@@ -550,13 +576,15 @@ export class Planting {
       ? new V3(width / 2 + 0.3, 1.2, box.d / 2)
       : new V3(width / 2 + 0.6, box.h / 2, box.d / 2);
     mesh.boundingSphere = new THREE.Sphere(centre, spread.length());
-    mesh.castShadow = mesh.receiveShadow = true;
+    mesh.receiveShadow = true;
+    mesh.castShadow = !low(kind);
     this.group.add(mesh);
     const swap = new Swap(
       mesh,
       levels,
       new THREE.Box3().setFromCenterAndSize(centre, spread.multiplyScalar(2)),
     );
+    swap.fine = (this.shapes[kind].fine ?? []).map(instanced);
     this.swaps.add(swap);
     return { mesh, root, room, levels, swap };
   }
@@ -564,7 +592,7 @@ export class Planting {
   drop({ mesh, levels, swap }) {
     this.swaps.delete(swap);
     this.group.remove(mesh);
-    for (const g of levels) g.dispose();
+    for (const g of [...levels, ...swap.fine]) g.dispose();
     mesh.dispose();
   }
 

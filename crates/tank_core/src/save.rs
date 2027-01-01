@@ -13,7 +13,7 @@ use crate::{
 
 /// Current save schema. When adding support for a previous schema after a
 /// version bump, transform its JSON to the current shape before deserializing.
-pub const SCHEMA_VERSION: u32 = 32;
+pub const SCHEMA_VERSION: u32 = 33;
 /// Oldest save schema accepted and migrated to [`SCHEMA_VERSION`] on load.
 pub const MIN_SUPPORTED_SCHEMA_VERSION: u32 = 19;
 pub const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -211,6 +211,9 @@ impl SaveFile {
         }
         if version <= 31 {
             migrate_schema_31_to_32(&mut value);
+        }
+        if version <= 32 {
+            migrate_schema_32_to_33(&mut value);
         }
 
         let raw: RawSave = serde_path_to_error::deserialize(value)
@@ -719,6 +722,11 @@ fn migrate_schema_31_to_32(value: &mut Value) {
         }
     }
     value["schema_version"] = Value::from(32);
+}
+
+/// Until schema 33 no moss grew on stones and wood. A tank without it stays as it was.
+fn migrate_schema_32_to_33(value: &mut Value) {
+    value["schema_version"] = Value::from(33);
 }
 
 /// Until schema 29 all of a stage shed at once. Nobody knew when each had shed last, so they are taken to stand anywhere
