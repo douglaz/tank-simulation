@@ -849,6 +849,7 @@ fn short(value: f64) -> f64 {
 mod tests {
     use super::*;
     use tank_core::{GlassPane, PlayerAction, SimSeed};
+    use tank_scenarios::StartupSubstratePreset;
 
     fn tank(scenario: &str) -> Tank {
         let options = tank_scenarios::startup_defaults_for_scenario(scenario).unwrap();
@@ -1035,12 +1036,17 @@ mod tests {
 
     #[test]
     fn plants_do_not_excuse_a_ph_that_never_comes_back() {
-        // KH 2.5 water holds pH near 7.8 all night, above the 7.5 that this shrimp bears.
+        // KH 2.5 water holds pH near 7.7 all night, above the 7.5 that this shrimp bears, once the new water has lost the
+        // CO₂ that it came with.
         let days = four_days("medium_planted", "soft_acidic", "caridina_cantonensis");
         let excused: Vec<_> = (0..days.len())
             .filter(|hour| days[*hour].1[1].contains("No action is needed."))
             .collect();
-        assert!(excused.is_empty(), "{excused:?}");
+        assert_eq!(
+            excused,
+            [7, 8],
+            "only the first morning came after a night in range"
+        );
     }
 
     #[test]
@@ -1078,6 +1084,8 @@ mod tests {
     fn a_loaded_tank_does_not_claim_to_know_the_last_night() {
         let mut options = tank_scenarios::startup_defaults_for_scenario("medium_planted").unwrap();
         options.shrimp_profile_id = Some("caridina_cf_babaulti".into());
+        // The CO₂ of a soil brings the pH back within an hour of dark.
+        options.substrate_preset = Some(StartupSubstratePreset::InertGravel);
         let mut tank = Tank::open("medium_planted", SimSeed(42), options).unwrap();
         let said = |tank: &Tank| headline(tank, &Scene::new(tank));
         // A new tank has had its night.
@@ -1124,7 +1132,14 @@ mod tests {
             let tank = Tank::open(scenario, SimSeed(42), options).unwrap();
             headline(&tank, &Scene::new(&tank))
         };
-        assert_eq!(opened("medium_planted", None)[0], HELD_BY_KH[0]);
+        let [title, _] = opened("medium_planted", None);
+        assert_eq!(title, "Water readings in range.");
+        // After its first day the KH holds the pH up through the night.
+        let mut held = tank("medium_planted");
+        for _ in 0..30 {
+            held.step_hour().unwrap();
+        }
+        assert_eq!(headline(&held, &Scene::new(&held))[0], HELD_BY_KH[0]);
         // Soft water and a hot room are worth a warning.
         for (scenario, reading) in [("nano_cycle", "GH"), ("warm_room", "Temperature")] {
             let [title, detail] = opened(scenario, None);

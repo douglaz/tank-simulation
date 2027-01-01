@@ -239,6 +239,11 @@ impl PoolSnapshot {
             .iter()
             .map(|l| l.exchangeable_ammonia_mg_n_total)
             .sum();
+        let substrate_organic_c_mg: f64 = state
+            .substrate_layers
+            .iter()
+            .map(|l| l.organic_matter.c_mg)
+            .sum();
         let fast_stem_biomass_g =
             total_guild_metric(state, PlantGuild::FastStem, |plant| plant.biomass_g);
         let fast_stem_health =
@@ -479,6 +484,7 @@ impl PoolSnapshot {
                     "substrate.exchangeable_ammonium_mg_n",
                     substrate_exchangeable_ammonium_mg_n,
                 ),
+                ("substrate.organic_c_mg", substrate_organic_c_mg),
                 (
                     "substrate.o2_penetration_depth_cm",
                     state.substrate_o2_penetration_depth_cm(),
@@ -790,6 +796,7 @@ const TRACKED_POOL_NAMES: &[&str] = &[
     "substrate.n_mg",
     "substrate.p_mg",
     "substrate.exchangeable_ammonium_mg_n",
+    "substrate.organic_c_mg",
     "substrate.o2_penetration_depth_cm",
     "substrate.root_oxygenation_bonus_cm",
     "filter.maturity",

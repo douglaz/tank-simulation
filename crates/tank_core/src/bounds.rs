@@ -460,6 +460,19 @@ pub(crate) fn validate_state_bounds(state: &TankState) -> Result<(), SimError> {
                 0.0..=0.0,
             )?;
         }
+        // Only a planted soil has humus to rot.
+        let humus = if layer.kind == crate::SubstrateKind::ActivePlanted {
+            MASS_MG
+        } else {
+            0.0..=0.0
+        };
+        for (field, value) in [
+            ("substrate.organic_matter.n_mg", layer.organic_matter.n_mg),
+            ("substrate.organic_matter.c_mg", layer.organic_matter.c_mg),
+            ("substrate.organic_matter.p_mg", layer.organic_matter.p_mg),
+        ] {
+            check_range(field, value, humus.clone())?;
+        }
         let acidity_bounds = if layer.kind == crate::SubstrateKind::ActivePlanted {
             MASS_MG
         } else {

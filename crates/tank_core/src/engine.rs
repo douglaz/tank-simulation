@@ -838,6 +838,11 @@ impl Engine {
             ));
         });
 
+        self.maybe_record_stage(&mut ctx, "system:soil_breath", |engine, stage_trace| {
+            let oxygen_mg = systems::substrate::step_soil_breath(&mut engine.state);
+            stage_trace.oxygen_consumed_mg = Some(oxygen_mg);
+        });
+
         let daily_producer_turnover = self.state.environment.hour_of_day == 23;
         let lit_share = systems::light::daily_light_share(&self.state, light_fraction);
         let mut canopy = systems::plant_growth::Canopy::of(&self.state, lit_share);

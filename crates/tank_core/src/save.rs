@@ -13,7 +13,7 @@ use crate::{
 
 /// Current save schema. When adding support for a previous schema after a
 /// version bump, transform its JSON to the current shape before deserializing.
-pub const SCHEMA_VERSION: u32 = 33;
+pub const SCHEMA_VERSION: u32 = 34;
 /// Oldest save schema accepted and migrated to [`SCHEMA_VERSION`] on load.
 pub const MIN_SUPPORTED_SCHEMA_VERSION: u32 = 19;
 pub const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -214,6 +214,9 @@ impl SaveFile {
         }
         if version <= 32 {
             migrate_schema_32_to_33(&mut value);
+        }
+        if version <= 33 {
+            migrate_schema_33_to_34(&mut value);
         }
 
         let raw: RawSave = serde_path_to_error::deserialize(value)
@@ -727,6 +730,28 @@ fn migrate_schema_31_to_32(value: &mut Value) {
 /// Until schema 33 no moss grew on stones and wood. A tank without it stays as it was.
 fn migrate_schema_32_to_33(value: &mut Value) {
     value["schema_version"] = Value::from(33);
+}
+
+/// Until schema 34 nobody kept the organic matter of a soil. It was there all along, so a tank gets what its kind and
+/// depth of soil has left at its age, at 25 °C.
+fn migrate_schema_33_to_34(value: &mut Value) {
+    let state = &value["state"];
+    let day = state["environment"]["day"].as_f64().unwrap_or(0.0);
+    let left = (-crate::systems::substrate::SOIL_ROT_PER_DAY * day).exp();
+    // Files that lack any of these are refused once they are read.
+    let geometry = crate::TankGeometry::deserialize(&state["geometry"]);
+    let footprint_cm2 = geometry.map_or(0.0, |tank| tank.footprint_area_cm2());
+    let layers = value.pointer_mut("/state/substrate_layers");
+    for layer in layers.and_then(Value::as_array_mut).into_iter().flatten() {
+        let depth_cm = layer["depth_cm"].as_f64().unwrap_or(0.0).max(0.0);
+        let matter = crate::SubstrateKind::deserialize(&layer["kind"])
+            .map(|kind| kind.fresh_organic_matter(footprint_cm2 * depth_cm / 1000.0 * left))
+            .unwrap_or_default();
+        if let Some(layer) = layer.as_object_mut() {
+            layer.insert("organic_matter".into(), serde_json::json!(matter));
+        }
+    }
+    value["schema_version"] = Value::from(34);
 }
 
 /// Until schema 29 all of a stage shed at once. Nobody knew when each had shed last, so they are taken to stand anywhere

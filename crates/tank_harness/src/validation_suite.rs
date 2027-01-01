@@ -1347,6 +1347,7 @@ fn vs07_arms(seed: SimSeed) -> Result<(HarnessRun, HarnessRun), Box<dyn Error>> 
         layer.porosity = 0.32;
         layer.nutrient_store_mg_n_total = 0.0;
         layer.nutrient_store_mg_p_total = 0.0;
+        layer.organic_matter = Default::default();
     }
 
     // Keep the mature-bed fixture at its calibrated inventory, independent

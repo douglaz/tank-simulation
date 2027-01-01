@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 
-use super::TankGeometry;
+use super::{OrganicMass, TankGeometry};
 
 /// Canonical redox zones within the substrate bed.
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
@@ -40,6 +40,25 @@ pub enum SubstrateKind {
 impl SubstrateKind {
     pub(crate) fn is_cec_reactive_substrate(self) -> bool {
         matches!(self, Self::ActivePlanted | Self::CoarsePorous)
+    }
+
+    /// The organic matter of so many liters of fresh bed: what a planted soil is made of, and none in washed sand,
+    /// gravel and rock.
+    ///
+    /// Aquarium soils hold 7 to 12% humus, 1 / 1.724 of it carbon, and 2.3 to 4.8 g N a kg (laboratory analysis by
+    /// Golias). A liter weighs 0.48 to 1.0 kg. Each is taken at its middle. P by the C:P of soils, 186 atoms to 1
+    /// (Cleveland and Liptzin 2007).
+    pub fn fresh_organic_matter(self, liters: f64) -> OrganicMass {
+        if self != Self::ActivePlanted {
+            return OrganicMass::default();
+        }
+        let kg = 0.74 * liters;
+        let c_mg = 55_100.0 * kg;
+        OrganicMass {
+            n_mg: 3_550.0 * kg,
+            c_mg,
+            p_mg: c_mg / 72.0,
+        }
     }
 
     /// Default interstitial colonizable-area multiplier per cm of substrate
@@ -112,6 +131,8 @@ pub struct SubstrateLayerState {
     /// proton-ammonium exchange (Okamura & Wada 1984; Rosenfeld 1979).
     pub exchangeable_ammonia_mg_n_total: f64,
     pub acidity: SoilAcidity,
+    /// What the microbes of the bed live on. It rots away over the years.
+    pub organic_matter: OrganicMass,
     pub cation_exchange_capacity_index: f64,
     pub detritus_trapping_index: f64,
     /// Serialized source-of-truth multiplier for interstitial colonizable
@@ -396,6 +417,7 @@ impl Default for SubstrateLayerState {
             nutrient_store_mg_p_total: 0.0,
             exchangeable_ammonia_mg_n_total: 0.0,
             acidity: Default::default(),
+            organic_matter: OrganicMass::default(),
             cation_exchange_capacity_index: 0.1,
             detritus_trapping_index: 0.3,
             colonizable_area_factor: 0.0,

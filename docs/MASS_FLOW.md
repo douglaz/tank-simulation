@@ -9,7 +9,7 @@ flux balance. The [unit contract](UNITS.md) defines the names and conversions.
 | Store | Quantity |
 |---|---|
 | Water | TAN, nitrite, nitrate and DON as mg N; DOC and DIC as mg C; phosphate as mg P; dissolved oxygen as mg O₂ |
-| Substrate | Layer nutrient stores in mg N and mg P, plus finite exchangeable NH₄⁺ (`exchangeable_ammonia_mg_n_total`) in mg N |
+| Substrate | Layer nutrient stores in mg N and mg P, plus finite exchangeable NH₄⁺ (`exchangeable_ammonia_mg_n_total`) in mg N, and the [organic matter of a soil](#4d-the-breath-of-the-bed) |
 | Organic particles and reserves | `OrganicMass { n_mg, c_mg, p_mg }` in coarse feed, fine detritus, each shrimp-stage reserve and microfauna reserve, the empty shells that shrimp shed, and the meal that shrimp and microfauna are digesting |
 | Producers | Plant guilds, suspended algae and attached periphyton use tissue composition per biomass gram |
 | Microbes | Decomposer, AOB, NOB and comammox biomass and the [film on the water](#4c-the-film-on-the-water) use guild composition per modeled biomass gram. Habitat subdivisions contribute through their aggregate biomass. |
@@ -91,6 +91,12 @@ After the nitrogen steps of the hour, a [film under a calm surface](REALISM_M30.
 that reaches the surface and proportional DON through the function of section 4, so growth, TAN with its alkalinity, DIC and oxygen are
 booked alike. Decay returns DOC, DON and phosphate. What moving water tears off goes to fine detritus with its N, C and P, and so does what shrimp
 eat of it through their feces.
+
+## 4d. The breath of the bed
+
+A planted soil holds `organic_matter`, and each hour a [share of it rots](REALISM_M49.md). Its carbon becomes DIC in the water and takes O₂ from it, 2.96 mg for
+1 mg of carbon. Its nitrogen joins the exchangeable ammonium of its layer, from where section 4b brings it to the water with its alkalinity. Its
+phosphorus joins the store of the layer that roots draw on. Denitrification takes its carbon from the DOC of the water, so no carbon is counted twice.
 
 ## 5. Nitrifiers oxidize nitrogen and build biomass
 
