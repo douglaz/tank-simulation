@@ -595,6 +595,31 @@ fn w0_nondefault_shrimp_composition_conserves_n_and_c() -> Result<(), SimError> 
     Ok(())
 }
 
+/// Larvae that need salt water die the next night, so the room in the colony does not limit how many hatch.
+#[test]
+fn larvae_that_need_salt_water_want_no_room_in_the_colony() -> Result<(), SimError> {
+    let mut s = breeder();
+    s.shrimp_params.saltwater_development = true;
+    s.shrimp_params.base_clutch_size = 2400;
+    prepare_hatch(&mut s, 7);
+    s.animal.adult.reserve = OrganicMass {
+        n_mg: 400.0,
+        c_mg: 2000.0,
+        p_mg: 50.0,
+    };
+    let mut engine = Engine::from_parts(s.clone(), vec![]);
+    engine.enable_budget_tracking();
+    engine.step_hours(1)?;
+    let after = engine.full_state();
+    let says = |kind| after.event_log.iter().find(|event| event.kind == kind);
+    assert_eq!(says(EventKind::EggFailure), None);
+    let hatched = says(EventKind::ShrimpHatched).unwrap();
+    assert!(hatched.summary.contains("16800 larva"), "{hatched:?}");
+    assert_eq!(after.animal.saltwater_larvae_count(), MAX_SHRIMP);
+    closed(&s, after);
+    Ok(())
+}
+
 #[test]
 fn limiting_element_caps_whole_clutches_and_both_promotions() {
     for limited in ["N", "C", "P"] {

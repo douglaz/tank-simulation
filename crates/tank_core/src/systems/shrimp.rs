@@ -1247,12 +1247,12 @@ fn egg_development(state: &mut TankState) -> Option<HatchOutput> {
 
     // Resolve in cohort order, leaving space for every funded clutch.
     let mut cohorts = std::mem::take(&mut state.animal.egg_cohorts);
-    let entrants = if params.saltwater_development {
-        state.animal.saltwater_larvae_count()
+    let mut room = if params.saltwater_development {
+        // Larvae of these species never join the colony.
+        u32::MAX
     } else {
-        state.animal.total_count()
+        crate::MAX_SHRIMP.saturating_sub(state.animal.total_count())
     };
-    let mut room = crate::MAX_SHRIMP.saturating_sub(entrants);
     // Price all ready cohorts against the same reserve and round the debit
     // once, so a subnormal cost cannot round away between cohorts.
     let mut available_reserve = state.animal.adult.reserve;
@@ -1336,7 +1336,12 @@ fn egg_development(state: &mut TankState) -> Option<HatchOutput> {
             hatched,
         );
         if params.saltwater_development {
-            state.animal.saltwater_larvae[0] = hatched;
+            // More than the state can count die at once instead of the next night.
+            let room = crate::MAX_SHRIMP.saturating_sub(state.animal.saltwater_larvae_count());
+            let kept = hatched.min(room);
+            state.animal.saltwater_larvae[0] = kept;
+            let wet_mass_g = f64::from(hatched - kept) * params.juvenile_mass_g;
+            state.detritus.fine_detritus += OrganicMass::shrimp(wet_mass_g, &params);
         } else {
             state.detritus.fine_detritus += state.animal.juvenile.receive_entrants(
                 hatched,
