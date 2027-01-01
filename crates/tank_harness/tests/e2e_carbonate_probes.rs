@@ -460,6 +460,7 @@ fn probe_2_aeration_driven_co2_stripping() -> Result<(), Box<dyn std::error::Err
 fn run_probe_day_night_ph_drift() -> Result<ProbeResult, tank_core::SimError> {
     let mut state = TankState::new(SimSeed(9_003));
     let volume_l = state.water_volume_l();
+    tank_harness::validation_suite::lay_planted_soil(&mut state);
 
     // Heavily planted, high-productivity tank for a clear day/night signal.
     state.plant_guilds[0].biomass_g = 18.0;

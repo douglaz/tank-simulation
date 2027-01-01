@@ -209,8 +209,8 @@ is a well-documented phenomenon in planted aquaria.
 ### Expected qualitative outcome
 
 A high-productivity planted tank with 30 g total plant biomass, a 12-hour
-light and 12-hour dark cycle, moderate buffering, and suppressed gas exchange
-runs for 72 hours. Both paths sample the light and dark transitions from
+light and 12-hour dark cycle, moderate buffering, 3 cm of planted soil, and suppressed gas exchange
+runs for 72 hours. The soil gives the closed box the carbon that its plants take. Both paths sample the light and dark transitions from
 day 2 onward and require at least two samples of each.
 
 1. End-of-light pH exceeds end-of-dark pH every cycle.

@@ -18,7 +18,8 @@ use std::error::Error;
 use tank_core::{
     systems::chemistry::resolve_carbonate_state, systems::light::is_light_on, Engine, EventKind,
     JsonLinesSink, PlantGuild, PlayerAction, ProcessParams, SimSeed, SimTracer, SimulationEngine,
-    SourceWaterProfile, TankGeometry, TankSnapshot, TankState, TraceSink, Verbosity, WaterState,
+    SourceWaterProfile, SubstrateKind, TankGeometry, TankSnapshot, TankState, TraceSink, Verbosity,
+    WaterState,
 };
 use tank_scenarios::{
     ScenarioGeometryOverrides, StartupHeaterPreset, StartupLightPreset, StartupOverrides,
@@ -628,9 +629,22 @@ pub fn vs03_day_night_ph_swing() -> Result<(), Box<dyn Error>> {
     require_probe_pass(run_vs03_day_night_ph_swing())
 }
 
+/// Lay planted soil where the sand of a closed box lies, as deep. It breathes out the carbon that the plants take, and
+/// without it the closed water runs out. The fish ponds of SRAC 464 stand on soil as well.
+pub fn lay_planted_soil(state: &mut TankState) {
+    let footprint_cm2 = state.geometry.footprint_area_cm2();
+    let bed = &mut state.substrate_layers[0];
+    bed.kind = SubstrateKind::ActivePlanted;
+    bed.organic_matter = bed
+        .kind
+        .fresh_organic_matter(footprint_cm2 * bed.depth_cm / 1000.0);
+    state.refresh_habitat_registry();
+}
+
 fn day_night_fixture(seed: SimSeed) -> TankState {
     let mut state = TankState::new(seed);
     let volume_l = state.water_volume_l();
+    lay_planted_soil(&mut state);
 
     // Heavily planted, moderate-buffer tank to expose a literature-scale
     // diurnal signal without pushing the chemistry into unrealistic extremes.
