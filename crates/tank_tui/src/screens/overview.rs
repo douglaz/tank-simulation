@@ -51,6 +51,10 @@ pub fn render(frame: &mut Frame<'_>, area: Rect, app: &TuiApp) {
             "Rosette {:.2} g  health {:.2}",
             snapshot.root_feeding_rosette_biomass_g, snapshot.root_feeding_rosette_health_index
         )),
+        Line::from(format!(
+            "Moss {:.2} g  health {:.2}",
+            snapshot.moss_biomass_g, snapshot.moss_health_index
+        )),
     ])
     .block(Block::default().title("Plant status").borders(Borders::ALL));
     frame.render_widget(plant_summary, middle[0]);

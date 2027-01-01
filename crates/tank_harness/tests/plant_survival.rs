@@ -1,6 +1,6 @@
 use std::error::Error;
 
-use tank_core::PlantGuild::{FastStem, RootFeedingRosette};
+use tank_core::PlantGuild::{FastStem, Moss, RootFeedingRosette};
 use tank_core::{PlantGuild, PlayerAction, SaveFile, SimSeed, SimulationEngine};
 use tank_harness::HarnessRun;
 use tank_scenarios::{
@@ -10,9 +10,9 @@ use tank_scenarios::{
 const SEEDS: [u64; 3] = [42, 7, 1001];
 const STARTING_TANKS: [(&str, &[PlantGuild]); 5] = [
     ("nano_cycle", &[FastStem]),
-    ("medium_planted", &[FastStem, RootFeedingRosette]),
+    ("medium_planted", &[FastStem, RootFeedingRosette, Moss]),
     ("warm_room", &[FastStem]),
-    ("bee_tank", &[RootFeedingRosette]),
+    ("bee_tank", &[RootFeedingRosette, Moss]),
     ("sulawesi_tank", &[FastStem]),
 ];
 

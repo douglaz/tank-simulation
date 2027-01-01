@@ -309,6 +309,13 @@ const PLANTS: &[Row] = &[
         "The broad leaves and the lawn. They feed from the soil.",
     ),
     row(
+        "Moss",
+        2,
+        "g",
+        |s| Some(s.moss_biomass_g),
+        "The cushions on stones and wood. They feed from the water.",
+    ),
+    row(
         "Suspended algae",
         2,
         "g",

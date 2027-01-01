@@ -42,7 +42,8 @@ profile per species or documented trade identification. A tank has a single
 profile and keeps it in its save.
 
 `POST /scenarios/load` accepts `scenario_id` and optional `seed`,
-`shrimp_profile_id`, `source_water_profile_id`, and `fresh_exchange_acidity`.
+`shrimp_profile_id`, `source_water_profile_id`, `fresh_exchange_acidity`, and
+`moss` (`none`, `some` or `plenty`).
 Omitted values use the scenario template. Use the same JSON with
 `POST /scenarios/suitability` to preview the chosen water and maintained
 temperature. It returns `suitable` and a `reasons` array of plain messages.
