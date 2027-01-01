@@ -1051,15 +1051,26 @@ const journeys = {
     assert.equal(grown[0][0], born[0][0], 'the same one has grown');
     assert.deepEqual(older, grown, 'nobody changes on the day it becomes a sub-adult');
     assert(crowd[1][1] > 2 * crowd[2][1], 'the largest brood is the longest');
-    const poured = await page.run(`const { herd } = T.tank;
-      return [[2, 0], [1, 1], [2, 1]].map(([adults, sub_adults], i) => {
-        const shrimp = { adults, females: 1, berried: 0, sub_adults, juveniles: 0 };
-        herd.sync({ ...T.view.scene, shrimp, lengths: [Array(adults).fill(1), Array(sub_adults).fill(0.7), []], dead: [] }, !i);
-        return herd.all.filter((s) => s.poured).map((s) => s.stage);
+    // Adults, sub-adults, juveniles, and how many were ever bought. In the last two hours all grow up by a stage and a brood
+    // hatches, and in the last one is bought as well.
+    const hours = await page.run(`const { herd } = T.tank;
+      return [[2, 0, 0, 0], [1, 1, 0, 0], [2, 1, 0, 1], [2, 1, 1, 1], [3, 1, 1, 1], [5, 1, 1, 2]].map(([adults, sub_adults, juveniles, bought], i) => {
+        const shrimp = { adults, females: 1, berried: 0, sub_adults, juveniles }, lengths = [Array(adults).fill(1), Array(sub_adults).fill(0.7), Array(juveniles).fill(0.2)];
+        herd.sync({ ...T.view.scene, shrimp, lengths, bought: T.view.scene.bought + bought, dead: [] }, !i);
+        return herd.all.map((s) => [s.seed, s.young ? s.stage : 'adult', !!s.poured]);
       });`);
-    assert.deepEqual(poured.map((stages) => stages.length), [0, 0, 1], 'a sub-adult that is newly drawn does not swim down from the surface, and a bought adult does');
+    const fresh = hours.slice(1).map((now, i) => now.filter(([seed]) => !hours[i].some((s) => s[0] === seed)).map(([, ...s]) => s.join(' ')));
+    const hatched = 'juvenile false';
+    assert.deepEqual(fresh, [['subAdult false'], ['adult true'], [hatched], [hatched], ['adult true', hatched]], 'only bought adults swim down from the surface');
+    for (const i of [4, 5])
+      for (const [was, is] of [['subAdult', 'adult'], ['juvenile', 'subAdult']]) {
+        const [seed] = hours[i - 1].find((s) => s[1] === was);
+        assert.equal(hours[i].find((s) => s[0] === seed)?.[1], is, `the ${was} of the hour before is a stage older`);
+      }
     const lengths = await page.run(`const { herd } = T.tank, { SPECIES, VARIETIES } = await import('./tank/species.js');
       const shrimp = { adults: 0, females: 0, berried: 0, sub_adults: 0, juveniles: 0 };
+      herd.clear();
+      herd.sync({ ...T.view.scene, shrimp: { ...shrimp, juveniles: 1 }, lengths: [[], [], [0.4]], dead: [] }, true);
       herd.sync({ ...T.view.scene, shrimp, lengths: [[], [], []], dead: [{ opacity: 1 }] }, true);
       const [s] = herd.dead, { share } = s;
       // Its length, and the same share of one of its luck grown up in that species.

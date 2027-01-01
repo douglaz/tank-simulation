@@ -224,6 +224,8 @@ pub struct Scene {
     pub shrimp: Shrimp,
     /// Body lengths of the adults, sub-adults and juveniles drawn, as shares of a grown one's, the longest first.
     pub lengths: [Vec<f32>; 3],
+    /// Shrimp bought since the tank was opened, with those that wait for the hour. The drawing tells new ones by it.
+    pub bought: u32,
     pub dead: Vec<Dead>,
     pub shells: Vec<Shell>,
     /// Deaths within the last [`DEATH_CUE_HOURS`], drawn or not.
@@ -275,9 +277,13 @@ impl Scene {
         scene.fed = care_visibility(cues.fed.0, tank.hour());
         scene.water_changed = care_visibility(cues.water_changed.0, tank.hour());
         scene.given = [cues.fed, cues.water_changed, cues.wiped];
+        scene.bought = tank.bought();
         let next = |given| again(given, tank.hour() + 1);
         for action in care {
             match action {
+                PlayerAction::AddShrimp { count } => {
+                    scene.bought = scene.bought.saturating_add(*count);
+                }
                 PlayerAction::Feed { grams } if *grams > 0.0 => {
                     scene.fed = 1.0;
                     scene.given[0] = next(scene.given[0]);
@@ -374,6 +380,7 @@ impl Scene {
             .map(|(stage, from_g, counts, drawn)| {
                 lengths(stage, [from_g, params.adult_mass_g], counts, drawn, &chance)
             }),
+            bought: 0,
             dead: dead(deaths, hour),
             shells: shells(state),
             recent_deaths: recent(deaths, hour)
@@ -1164,11 +1171,14 @@ mod tests {
             |tank: &Tank, care: &[_]| Scene::with_care(tank, care, 0.0).lengths[0].clone();
         near(lengths(&one, &turn), &[1.0]);
         let mut after = one.fork();
+        // The one that waits for the hour is the one that came with it.
+        assert_eq!(Scene::with_care(&one, &turn, 0.0).bought, 1);
         for care in turn {
             after.queue(care).unwrap();
         }
         after.step_hour().unwrap();
         near(lengths(&after, &[]), &[1.0]);
+        assert_eq!(Scene::new(&after).bought, 1);
     }
 
     #[test]
