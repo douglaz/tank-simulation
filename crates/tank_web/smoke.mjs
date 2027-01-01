@@ -2035,7 +2035,7 @@ const journeys = {
     await page.fits('moss');
     await page.tap('Start');
     await page.tap('Pause');
-    const { changed, lifted, above, hides, covers, jump, hang, sinks, early, late } = await page.get(`(() => {
+    const { changed, lifted, above, hides, covers, settles, jump, hang, sinks, early, late } = await page.get(`(() => {
       const t = T.tank, { herd, planting, ground } = t, { moss } = planting, gl = t.renderer.getContext();
       const draw = (fronds, shrimp = true) => {
         for (const [kind, { mesh }] of planting.meshes) if (/^(java|under)/.test(kind)) mesh.visible = fronds;
@@ -2077,7 +2077,11 @@ const journeys = {
       herd.group.visible = true;
       const [lifted, above] = [middle((s) => s.over.soft), middle((s) => ground.near(...s.pos))];
       // A body off its feet, as in a molt or after a landing, stays where it is in a pause.
+      // Those put by hand above stand up to a fifth of a millimetre off, which the first pause takes up.
       const high = (s) => s.pos.clone().sub(s.foot).dot(s.n);
+      const put = herd.all.map(high);
+      herd.regrown();
+      const settles = Math.max(...herd.all.map((s, i) => Math.abs(high(s) - put[i])));
       for (const s of herd.all) s.pos.addScaledVector(s.n, 0.1);
       const before = herd.all.map(high);
       herd.regrown();
@@ -2105,13 +2109,14 @@ const journeys = {
       const growing = planting.grow({ moss: { share: 0.01, health: 1 } });
       let early = 0;
       for (const shown = planting.drawn; !growing.next().done; ) early += moss.edge !== edge || planting.drawn !== shown;
-      return { changed, hides, covers: 1 - seen / bare, lifted, above, jump, hang, sinks, early, late: moss.edge < edge };
+      return { changed, hides, covers: 1 - seen / bare, lifted, above, settles, jump, hang, sinks, early, late: moss.edge < edge };
     })()`);
     assert(changed > 2000, `the moss is in the picture: ${changed}`);
     assert(lifted > 0.02 && above > 0.02, `the shrimp stands in the moss, not under it: ${lifted}, ${above}`);
     // 16 with the draw of moss as shelter and 2 without it.
     assert(hides > 8, `of sixty shrimp moss hides ${hides}`);
     assert(covers > 0.15, `fronds stand before those that moss hides: ${covers}`);
+    assert(settles < 0.005, `the first pause moves nobody that one can see: ${settles}`);
     assert(jump < 1e-6, `a pause moves nobody while the moss stays as it is: ${jump}`);
     assert(hang < 0.005, `nobody hangs over moss that is cut: ${hang}`);
     assert(sinks[0] === 0 && sinks[1] > 0.02, `a swimmer comes down on the cut moss: ${sinks}`);

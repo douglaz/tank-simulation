@@ -47,7 +47,7 @@ Each layer of soil holds organic matter with its carbon, nitrogen and phosphorus
 
 `k / 24 × 2^((T − 25 °C) / 10) × O₂ / (O₂ + 0.5 mg/L)`
 
-of it rots, and never more than the oxygen in the water allows. Carbon goes to the water as CO2 and takes oxygen from it. Nitrogen stays on the soil as ammonium, from where it reaches the water with its alkalinity. Phosphorus stays for the roots. The [book of the flows](MASS_FLOW.md#4d-the-breath-of-the-bed) closes every hour. What is gone does not come back, so the breath fades by 5% a year at 25 °C. Denitrification lives on carbon dissolved in the water and not on this store, so nothing is counted twice.
+of it rots (as 1 − e^−x of that, which is the same at such rates), and never more than the oxygen in the water allows. Carbon goes to the water as CO2 and takes oxygen from it. Nitrogen stays on the soil as ammonium, from where it reaches the water with its alkalinity. Phosphorus stays for the roots. The [book of the flows](MASS_FLOW.md#4d-the-breath-of-the-bed) closes every hour. What is gone does not come back, so the breath fades by 5% a year at 25 °C. Denitrification lives on carbon dissolved in the water and not on this store, so nothing is counted twice.
 
 Fresh and aged soil hold the same store, for a year or two take little of it. Older saves get what their soil would have left at their age. The first hour after loading moves the pH by 0.06 at most in 335 older saves with soil.
 
@@ -64,7 +64,7 @@ Papers and pages were read as excerpts of a search, not in full. Each value is t
 | Weight of a liter of bed, kg | 0.74 | 0.48 to 1.0 | Shops, which disagree |
 | Warmth | doubles in 10 °C | 2 to 5 | The bed of a lake (*Biogeosciences* 17, 5057, 2020). One paddy soil gave 5.1 |
 | CO2 given for O2 taken, by moles | 0.90 | 0.63 to 1.17 | Beds of lakes and estuaries |
-| Half saturation of oxygen, mg/L | 0.5 | none sought | The engine's for its other microbes |
+| Half saturation of oxygen, mg/L | 0.5 | none sought | The engine's for its other microbes, `decomposer_k_do_mg_per_l` |
 | Gravel, sand, porous rock | none | none found | They are washed mineral |
 
 **A check from outside.** Five centimeters of soil give 24 mmol CO2 a square meter a day at 25 °C. Cores from the bed of a small lake gave 4.5 to 26.9, measured at the water's surface.
