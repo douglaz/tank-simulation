@@ -452,7 +452,8 @@ export class Herd {
       (s.what === WOOD || s.what === STONE ? 3 : s.what === GLASS ? -1 : 0) +
       (s.stage === 'female' ? 1 : 0) +
       (s.mode === 'graze' ? 1 : 0) -
-      3 * this.covered({ ...s, p: s.pos }, s.size) +
+      3 * this.covered({ ...s, p: s.pos }, s.size) -
+      3 * this.moves.hidden(s, s) +
       (s.pos.z / this.box.d) * 2.4 -
       abs(s.pos.x / this.box.w) +
       this.r() * 0.8;

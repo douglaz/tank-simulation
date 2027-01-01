@@ -9,7 +9,8 @@ Moss is a third kind of plant. It has no roots, feeds from the water alone, and 
 - It grows slowly. Some is five times its start after a year in Medium Planted and seven times in the Bee Tank, and keeps growing. Plenty thins to half or two thirds in that year, for so much moss shades itself.
 - Setup says when moss may thin out.
 - Java moss, or Christmas moss with shrimp of soft water, stands on the tops of branches and the shoulders of stones. It yellows and browns as its health falls.
-- Shrimp walk, sit and graze in it with fronds around them.
+- Shrimp sit and graze in it, and it hides them. With plenty about half of those drawn are out of sight.
+- Close up, Java moss is a tangle of thin winding shoots, and Christmas moss hangs in small triangles whose side branches stand apart ([sizes and sources](SPECIES.md#plants-submerged-forms)).
 
 ## What it does to the shrimp
 
@@ -31,7 +32,7 @@ Moss is a third kind of plant. It has no roots, feeds from the water alone, and 
 
 The mix of Medium Planted is of 384 seeds, with a standard error of 0.1. With some moss its numbers, births and deaths differ from before by chance only. With plenty more are born and more starve. Bee Tank holds more shrimp. Moss carries algae and biofilm that they eat.
 
-**Other plants lose what moss gains.** The tanks are short of carbon, and moss takes its part. Stems in Medium Planted end the year 9% smaller and the third year 18% smaller. With 10% of a full cover at the start they lost 16% in a year, so "Some" was cut to 3%.
+**Other plants lose what moss gains.** The tanks are short of carbon, and moss takes its part. Stems in Medium Planted end the year 9% smaller and the third year 18% smaller than without it. Against their own start they still grow: from 5.4 g to 11.4 g in three years, 2.1 times, and without moss to 13.8 g, 2.6 times (4 seeds). With moss they are at their most, 11.8 g, after a year and a half. With 10% of a full cover at the start they lost 16% in a year, so "Some" was cut to 3%.
 
 | Moss, g (4 seeds) | Start | Day 180 | Day 365 | Three years | Full cover |
 |---|---:|---:|---:|---:|---:|
@@ -39,6 +40,8 @@ The mix of Medium Planted is of 384 seeds, with a standard error of 0.1. With so
 | Medium Planted, plenty | 9.45 | | 5.05 | 4.80 | 13.5 |
 | Bee Tank, some | 0.27 | 0.88 | 1.94 | 3.77 | 9.1 |
 | Bee Tank, plenty | 6.38 | | 4.03 | 3.85 | 9.1 |
+
+**A check from outside.** Java moss in plain tap water at 22 °C, with 16 hours of light and nothing added, gained [about 10% a month](https://www.mdpi.com/2223-7747/15/3/391). Some in Medium Planted gains 16% a month over its first 180 days and in Bee Tank 22%. The tanks differ: food and shrimp give nitrogen and phosphorus, and the days are shorter. No value was changed for it.
 
 With light for 6 hours a day, Some shrinks by 6% a year in Nano Cycle at 28 °C and by 7% in the Warm Room.
 
@@ -64,17 +67,29 @@ Stems and rosettes shade moss by 0.7 of their crowding, as they shade algae. The
 
 ## Shrimp in the moss
 
-- Moss carries a shrimp at 0.6 of its height. The rest stands around the body. This is a choice.
-- On moss lies the food that its leaves carry, and how many sit there goes by what is left of it.
-- Shelter draws the young 1.5 times as often. In a culture nine of ten young *N. davidi* sat on moss and six of ten on other grounds (Vazquez and others 2022, read as an excerpt).
-- The 1.25 for the grown is a choice. In [*Nauplius* 31](https://www.scielo.br/j/nau/a/PwFWjsCR64qPNSfGgYPK3xv/?lang=en) 82% of them sat in some shelter.
+Who keeps such a tank sees few shrimp, for they are inside the moss. The owner says so of his own tanks: a few tens in sight, and surely hundreds if one counted. Papers agree. In [*Nauplius* 31](https://www.scielo.br/j/nau/a/PwFWjsCR64qPNSfGgYPK3xv/?lang=en) 82% of the grown sat in some shelter, and in a culture nine of ten young *N. davidi* sat on moss and six of ten on other grounds (Vazquez and others 2022, read as an excerpt).
 
-Of 60 drawn shrimp in Medium Planted 52 are seen from the front without moss, 51 with its start, 50 with 14% of a full cover and 47 with 70%. In Bee Tank it is 46, 46, 45 and 43 (8 seeds). At 70% twelve and nine sit in moss, and three of four of them can be seen. The mix of those in sight moves by at most 0.15 in ten.
+- **Shelter draws.** Shrimp take places under moss the more, the higher it stands over them and the more fronds stand before them. So a little moss draws few, and there is no step. The back of stones and the under side of branches count most. The young are drawn 1.5 times as much as the grown.
+- **On foot they prefer a way that ends in moss.** After a rest in the open most look for moss within seven body lengths and walk there.
+- **Food comes first.** Given food brings them out. On moss lies the food that its leaves carry, and it draws as food does anywhere.
+- **They sit low.** At most 3 mm of the cushion lies under the feet. The rest stands around and over the body.
+- **The watched shrimp takes no part in this**, so it stays in sight.
 
-Food that falls into moss is found as on bare wood and stone: in 12 falls 6 to 13 of 60 shrimp came within five minutes, and 6 to 12 to the same places without moss.
+Nobody is taken out of the picture: hidden means that fronds stand before the body. But for the 1.5, all values are choices, set so that 20 to 35 of 60 are seen with plenty of moss.
+
+Of 60 drawn, seen from the front at rest (8 seeds, 20 minutes each):
+
+| Moss, share of a full cover | none | 3%, the start | 14% | 40% | 70%, plenty |
+|---|---:|---:|---:|---:|---:|
+| Medium Planted | 52 | 52 | 46 | 40 | 32 |
+| Bee Tank | 46 | 44 | 42 | 37 | 32 |
+
+With plenty 30 and 22 of them sit in moss, and one in three of those is seen. Of the young two in five are seen, of the others nearly three in five. Those in sight are 1.9 young, 4.8 medium and 3.3 large in ten in Medium Planted, and 2.4, 4.5 and 3.1 without moss. In Bee Tank the mix moves by 0.1 at most.
+
+A meal draws 14 to 22 of 60. Five to ten minutes after it is gone as many are in the moss as before, and seven of ten went there on foot. They swim no more often than without moss. Food that falls into moss is found as on bare wood and stone: in 12 falls 7 to 12 of 60 came within five minutes, and 5 to 11 to the same places without moss.
 
 ## What is left
 
 - Moss holds no litter back. The brown crumbs in it are only drawn (tanksim-tzci).
-- It is no refuge: it changes nothing in how shrimp breed or die, but for the food on it.
+- It is no refuge in the engine: it changes nothing in how shrimp breed or die, but for the food on it. That it hides them is only drawn.
 - How little CO2 moss can live on was derived and not measured. In Sulawesi, with hardly any CO2, Some grows to 3.6 to 10 times its start in a year, and no source was found that says whether it does.

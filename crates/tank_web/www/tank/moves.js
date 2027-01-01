@@ -38,10 +38,16 @@ const small = (s) => s.young > 0.5;
 const [BODY, OPEN] = [0.14, 0.6];
 // Most body lengths that a leaf sways in one frame. One that is further off has jumped.
 const SWAY = 0.3;
-// How much of a cushion of moss lies under the feet: the rest stands around the body. Choices, like the draw of moss for the
-// grown. The young sat on moss in 9 of 10 cases and in 6 of 10 on other grounds, so they come 1.5 times as often.
-const SINK = 0.6;
+// How much of a thin cushion of moss lies under the feet, and the most that does in a thick one, 1 = 10 cm: the rest stands
+// around the body and over it. Choices, like all that follows for the grown. The young sat on moss in 9 of 10 cases and in 6
+// of 10 on other grounds, so for them it is 1.5 times as much.
+const [SINK, MOST] = [0.6, 0.03];
 const SHELTER = [1.25, 1.5];
+// What ground under the thickest moss counts for among the places drawn, against as much of the best open ground, and how
+// far moss turns a walk.
+const [LURE, HOLD] = [100, 3].map((grown) => [grown, 1.5 * grown]);
+// Share of the pauses in the open after which one looks for moss within so many body lengths, and how many places it tries.
+const [HOME, NEARBY, TRIES] = [0.8, 7, 40];
 // Food within so many body lengths draws shrimp on foot, by a way no longer than this. Going aside counts double.
 const [CLOSE, HIKE] = [5, 12];
 // Such a way goes from place to place by so many body lengths, each time in a few steps. It looks at most at so many
@@ -147,7 +153,12 @@ export class Moves {
 
   // How high the moss on a stone or on wood carries those who stand in it.
   cushion(foot, n, what) {
-    return what === STONE || what === WOOD ? SINK * this.herd.planting.moss.depth(foot, n) : 0;
+    return what === STONE || what === WOOD ? MOST * (1 - exp((-SINK / MOST) * this.herd.planting.moss.depth(foot, n))) : 0;
+  }
+
+  // How well moss hides `me` at a place, 0 to 1. The one that is watched does not care for it.
+  hidden(me, { foot, n, what }) {
+    return me !== this.herd.star && (what === STONE || what === WOOD) ? this.herd.planting.moss.cover(foot, n) * mix(0.4, 1, this.herd.planting.moss.veil(foot)) : 0;
   }
 
   // Put `s` where `spot` says.
@@ -175,8 +186,9 @@ export class Moves {
     const { r, herd } = this;
     const { box, ground } = herd;
     const { w, d, fill, bed } = box;
+    const { moss } = herd.planting;
     const pane = fill - bed;
-    const areas = [0.68 * w * d, on ? 0 : ground.barkArea, on ? 0 : 2 * (w + d) * pane, on ? 0 : w * d, on ? 0 : herd.blades.area];
+    const areas = [0.68 * w * d, on ? 0 : ground.barkArea, on ? 0 : 2 * (w + d) * pane, on ? 0 : w * d, on ? 0 : herd.blades.area, on || me === herd.star ? 0 : LURE[Number(small(me))] * moss.area];
     const all = areas.reduce((a, b) => a + b);
     // The best that there is sets the scale, so that a poor tank takes no longer to search.
     const { best } = herd.pasture;
@@ -192,7 +204,14 @@ export class Moves {
       let foot;
       let n = up;
       let dir = heading(r() * TAU);
-      if (kind <= 0) {
+      const tuft = kind === 5 && moss.any(r);
+      if (kind === 5) {
+        if (!tuft) continue;
+        foot = tuft.p.clone();
+        n = ground.hold(foot, FEEL * me.size);
+        dir = new V3(r.r(-1, 1), r.r(-1, 1), r.r(-1, 1)).normalize();
+        if (!n) continue;
+      } else if (kind <= 0) {
         const off = near ? r.r(min(0.05, spread / 2), spread) : 0;
         const turn = r() * TAU;
         const x = near ? near.x + cos(turn) * off : r.r(-0.48, 0.48) * w;
@@ -219,7 +238,7 @@ export class Moves {
       }
       if (foot.distanceTo(me.pos) > reach) continue;
       // By given food, and where nothing grows at all, the floor is as good as any.
-      const what = kind <= 0 ? (ground.onStone(foot.x, foot.z) ? STONE : BED) : [WOOD, GLASS, FILM][kind - 1];
+      const what = kind <= 0 ? (ground.onStone(foot.x, foot.z) ? STONE : BED) : tuft ? ground.kind(foot) : [WOOD, GLASS, FILM][kind - 1];
       const drawn = best ? (this.appeal(me, { foot, n, what }) / best) ** KEEN : Number(kind <= 0);
       if (!on && !any && r() > drawn) continue;
       const spot = this.stand(foot, dir, me.size);
@@ -242,7 +261,8 @@ export class Moves {
   // How much of the draw of a place is left for the grown, who keep to the open. The panes at the back and the sides
   // are for everyone, plants before them or not.
   open(me, spot) {
-    return me.young ? 1 : 1 / (1 + (spot.what === GLASS ? 0.5 : 1) * this.herd.covered(spot, me.size));
+    const open = me.young ? 1 : 1 / (1 + (spot.what === GLASS ? 0.5 : 1) * this.herd.covered(spot, me.size));
+    return mix(open, 1, this.hidden(me, spot));
   }
 
   // Whether the food all but ends on the way from `at` to `next`.
@@ -374,8 +394,9 @@ export class Moves {
       let score = way.far / length + r() * 0.9 - abs(turn) * 0.16;
       if (food) score -= (way.foot.distanceTo(food) / s.size) * 1.5;
       else if (small(s)) score -= (way.p.y / herd.box.fill) * 1.5;
-      // The grown keep to the open, above all the one that is watched.
-      else score -= herd.covered(way, s.size) * (s === herd.star ? 1 : 0.4);
+      // The grown keep to the open, above all the one that is watched, but where moss hides them.
+      else score -= herd.covered(way, s.size) * (s === herd.star ? 1 : 0.4) * (1 - this.hidden(s, way));
+      if (!food) score += HOLD[Number(small(s))] * this.hidden(s, way);
       const appeal = this.appeal(s, way);
       s.hope = max(s.hope, appeal);
       if (!food && herd.pasture.best) score += (KEEN * appeal) / herd.pasture.best;
@@ -419,7 +440,7 @@ export class Moves {
         s.act = null;
         s.stuck++;
         // Held up at the food it feeds.
-        if (s.way && s.foot.distanceTo(s.fed) < 1.5 * s.size) this.graze(s);
+        if (s.way && s.fed && s.foot.distanceTo(s.fed) < 1.5 * s.size) this.graze(s);
         else if (s.way) this.stray(s);
       } else {
         s.foot.copy(next.foot);
@@ -554,14 +575,29 @@ export class Moves {
     s.given = false;
   }
 
+  // A place in the moss close by for one in the open, or null.
+  den(s) {
+    const { r, herd } = this;
+    const { moss } = herd.planting;
+    if (!moss.edge || s.leaf || s === herd.star || r() > HOME * (1 - this.hidden(s, s))) return null;
+    for (let i = 0; i < TRIES; i++) {
+      const at = moss.any(r)?.p;
+      if (at?.distanceTo(s.foot) < NEARBY * s.size && this.stand(at, s.dir, s.size, true)) return at;
+    }
+    return null;
+  }
+
   // Its patch is grazed: walk on, or swim.
   decide(s, food) {
     const { r, herd } = this;
     const nearest = food.length && !s.sated ? food.reduce((a, b) => (s.foot.distanceTo(b) < s.foot.distanceTo(a) ? b : a)) : null;
     const far = nearest ? s.foot.distanceTo(nearest) / s.size : 0;
     const close = nearest && far <= CLOSE && !s.leaf;
-    const way = close && !(s.penned > 2) ? this.seek(s, nearest) : (s.search = null);
+    s.den = nearest ? null : (s.den ?? this.den(s));
+    const goal = close ? nearest : s.den;
+    const way = goal && !(s.penned > 2) ? this.seek(s, goal) : (s.search = null);
     if (way === undefined) return;
+    s.den = null;
     // Food close by that no walk leads to, or none that it could take, time and again.
     const lost = close && !way;
     // The young come from afar in stages, and look again after each.
@@ -579,9 +615,9 @@ export class Moves {
     if (swimmers < max(1, herd.all.length / 20) && !(s.leaf?.t < 0.5 && s.penned < 8)) {
       const usual = s.berried ? SWIMS.berried : SWIMS[s.stage];
       const found = herd.all.reduce((sum, o) => sum + o.found, 0) / herd.all.length;
-      const urge = s.aim ? 0.6 : found ? mix(HUNGRY, usual, clamp((2 * s.found) / found)) : usual;
-      // Who found no way on foot, time and again, swims out.
-      const penned = s.penned > 7;
+      const urge = (s.aim ? 0.6 : found ? mix(HUNGRY, usual, clamp((2 * s.found) / found)) : usual) * (1 - 0.5 * this.hidden(s, s));
+      // Who found no way on foot, time and again, swims out. Where moss hides it, it is in no hurry.
+      const penned = s.penned > 7 + 40 * this.hidden(s, s);
       // To given food on foot when it is near, and by a swim from afar or from a leaf.
       const away = nearest && !close;
       if (lost || (away && r() < 0.6) || (!way && r() < urge) || penned) {
@@ -599,7 +635,7 @@ export class Moves {
     // Who cannot swim there now goes on as if there were none, and tries again.
     if (lost) s.sated = false;
     s.given = !!nearest && !lost;
-    s.fed = s.given ? nearest : herd.shells.near(s);
+    s.fed = s.given ? nearest : way ? null : herd.shells.near(s);
     s.legs = way ? way.length : s.fed ? min(ceil(s.foot.distanceTo(s.fed) / s.size) + 2, long ? 5 : Infinity) : floor(r.r(1, 6));
     s.rest = 0;
     // A leaf close by, when it has more to graze.
