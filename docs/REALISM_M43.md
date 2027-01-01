@@ -101,7 +101,7 @@ All were read as excerpts of a search only.
 
 | Found | What it does not say |
 |---|---|
-| *Neocaridina*, 90 days from hatching: 63 ± 5% and 72 ± 7% live at 32 °C, about 83 and 85% at 28 °C. 95.4% of adults live for 12 days. At 32 °C all females that mated lost their eggs ([Tropea and others 2015](https://doi.org/10.1371/journal.pone.0119468)) | Nothing between 28 and 32 °C. The straight line of hatching there is a choice |
+| *Neocaridina*, 90 days from hatching: 63 ± 5% and 72 ± 7% live at 32 °C, 83 ± 6% and 85 ± 3% at 28 °C, 82 ± 4% and 65 ± 5% at 24 °C. 95.4% of adults live for 12 days. At 32 °C all females that mated lost their eggs ([Tropea and others 2015](https://doi.org/10.1371/journal.pone.0119468)) | Nothing between 28 and 32 °C. The straight line of hatching there is a choice |
 | *Neocaridina* kept at 28 or 33 °C from hatching: none with eggs at 33 °C. After 200 days half were moved to 28 °C and soon spawned ([Baliña and others 2018](https://doi.org/10.1086/698266)) | How many lived at 33 °C |
 | 6 to 34.2 °C as the range of *Neocaridina*, in a later paper that cites Maciaszek and others 2021 and Weiperth and others 2019 | Where 34.2 °C was measured. The thermal pond of Weiperth had 24.1 to 31.6 °C. It is the end of a range and **no measured lethal limit** |
 
@@ -111,6 +111,6 @@ The range of the divisor, 14 to 20 °C, puts the limit at 33 to 36 °C.
 
 The first two were taken up in [M44](REALISM_M44.md).
 
-- In the source most females with eggs were at 28 °C. The model already halves breeding there: 58% of adult females carry eggs, and 64% at 22 to 27 °C (tanksim-gdc4).
+- In the source most females that were seen with eggs were at 28 °C. The model already halves breeding there: 58% of adult females carry eggs, and 64% at 22 to 27 °C (tanksim-gdc4).
 - *Caridina* keeps the old divisor of 8 °C, for which there is no source. *Caridina multidentata* lived for a month at up to 32 °C in Ravaux and others 2025 (J. Therm. Biol. 129, 104121), 96 to 100% of them. In the model it is 93% at 32 °C. In the weeks after it the source has 74% and the model 79%, so they got [no onset of their own](REALISM_M44.md#amano-shrimp-at-32-c) (tanksim-l5hn).
 - Adults at 35 °C, the mark that was missed (tanksim-n8t2).

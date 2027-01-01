@@ -102,7 +102,7 @@ Each added to those above, Medium Planted on day 365. Rows 1 to 5 have 8 seeds, 
 
 ### Growth after maturity
 
-An adult weighed 120 mg from the day it matured. *Neocaridina davidi* matures at about 50 mg from day 50 on
+An adult weighed 120 mg from the day it matured. *Neocaridina davidi* has ovaries from about 40 mg on and eggs from 60, seen from day 50 on
 ([Tropea and others 2015](https://doi.org/10.1371/journal.pone.0119468)) and grows on. So a sub-adult now becomes an adult at 50 mg, and a juvenile a sub-adult at
 24 mg instead of 80. *Caridina* have the same shares of their own body. The days to grow up stay as they were.
 
@@ -144,7 +144,7 @@ term the mix stays at 82%, 3% and 15%. Fish stand in for shrimp here, since no f
 
 | Figure | Source | Before | Now |
 |---|---|---:|---:|
-| Mature at about 50 mg from day 50, 28 °C | Tropea and others | 120 mg, day 60 | 50 mg, day 60 |
+| Ovaries from 40 mg, eggs from 60, from day 50 on | Tropea and others | 120 mg, day 60 | 50 mg, day 60 |
 | 22, 43 and 53 eggs by size | Budi and others | 25 | 10 to 25 |
 | 10 to 15 months in the wild, one to two years with keepers | Mitsugi and Suzuki; keepers | no limit | Half of those that mature reach 10.5 months, one in six 15 |
 | 0.5 to 2.6 a litre advised, 2.5 to 10 did well | Keepers' guides, Vazquez and others 2017 | 14.4 | 4.8 |

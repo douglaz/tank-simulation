@@ -71,8 +71,8 @@ This is what each term did when added to those above it: a year of care, means o
 ## Days to grow up
 
 Neocaridina had 18 days as a juvenile and 12 as a sub-adult. They now have 36 and 24. This is a choice within 45 to 90 days. Neocaridina
-matures at about 50 mg from day 50 on, at 28 °C ([Tropea and others 2015](https://doi.org/10.1371/journal.pone.0119468) and work of the same group), and keepers say
-two to six months. Over 30 days a young shrimp would have to eat two thirds of its body a day. The *Caridina* keep the days of their profiles.
+has ovaries from about 40 mg on, and eggs at 60 to 120 mg were seen from day 50 on at 24, 28 and 32 °C ([Tropea and others 2015](https://doi.org/10.1371/journal.pone.0119468)), and keepers say
+two to six months. Since [M53](REALISM_M53.md) its juveniles take 48.5 days at 24 °C and fewer in warmer water. Over 30 days a young shrimp would have to eat two thirds of its body a day. The *Caridina* keep the days of their profiles.
 
 ## Food by the body they have
 
@@ -136,7 +136,7 @@ shrimp or a crab, only in smaller crustaceans, which lay later or half as much. 
 
 | Figure | Source | Model |
 |---|---|---|
-| Neocaridina adult at about 50 days, 28 °C | Tropea and others | 60 days, fed |
+| Neocaridina with eggs from day 50 on, 24 to 32 °C | Tropea and others | 60 days, fed |
 | 10 to 15 shrimp make the low hundreds in 8 to 12 months | A keepers' guide | 245 from 10 by day 180, 532 in a year |
 | 0.5 to 2.6 a litre advised, 2.5 to 10 a litre did well in tanks | Keepers' guides, [Vazquez and others 2017](https://bibliotecadigital.exactas.uba.ar/collection/paper/document/paper_02780372_v37_n4_p367_Vazquez) | 13 a litre in Medium Planted, nearly all of it too small for a keeper to see |
 | 34 to 180 a m² in Korean streams | Oh and others 2003 | About 170 of 10 mg and more in Medium Planted |
