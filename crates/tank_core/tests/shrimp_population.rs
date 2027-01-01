@@ -383,8 +383,10 @@ fn those_that_grow_up_keep_their_surplus() {
 fn females_that_are_ready_lay_on_the_night_of_their_molt() {
     let mut state = shrimp_test_state(SimSeed(7_005));
     state.algae.set_periphyton_total(5.0);
-    // They have had their fill for days.
+    // They have had their fill for days, and enough crumbs of food lie there.
     state.animal.fed.given = 1.0;
+    state.detritus.fine_detritus = OrganicMass::feed(2.0, &state.process_params);
+    state.detritus.origins.food = state.detritus.fine_detritus;
     state.process_params.shrimp_base_mortality_per_day = 0.0;
     state.process_params.shrimp_stress_mortality_scale = 0.0;
     state.shrimp_params.base_spawn_rate = 0.24;

@@ -547,11 +547,135 @@ pub struct StabilityTracker {
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct DetritusState {
     pub particulate_organics: OrganicMass,
+    /// All crumbs, whatever they came from.
     pub fine_detritus: OrganicMass,
+    /// What is known of their origin. The rest is litter that nobody ate yet.
+    pub origins: CrumbOrigins,
     pub dissolved_feed_residue_g_total: f64,
 }
 
+/// Parts of the crumbs, all of them counted in `fine_detritus`.
+#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq)]
+pub struct CrumbOrigins {
+    /// Food that was given, and what shrimp left of it.
+    pub food: OrganicMass,
+    /// Dead shrimp, dead larvae and eggs that were lost.
+    pub bodies: OrganicMass,
+    /// What shrimp left of all else that they ate.
+    pub feces: OrganicMass,
+    /// What a gram of these feces is worth, as a part of what a gram of food given is.
+    pub feces_worth: f64,
+}
+
+/// Crumbs taken from a tank, by origin.
+pub(crate) struct Crumbs {
+    of: CrumbOrigins,
+    litter: OrganicMass,
+}
+
+impl Crumbs {
+    pub fn total(&self) -> OrganicMass {
+        self.of.food + self.of.bodies + self.of.feces + self.litter
+    }
+
+    /// What they are worth, in g of food given.
+    pub fn worth_g(&self, params: &super::ProcessParams) -> f64 {
+        (self.of.food + self.of.bodies).dry_mass_g()
+            + self.litter.dry_mass_g() * params.litter_worth
+            + self.of.feces.dry_mass_g() * self.of.feces_worth
+    }
+}
+
 impl DetritusState {
+    /// All crumbs by origin.
+    pub(crate) fn crumbs(&self) -> Crumbs {
+        let all = self.fine_detritus;
+        let mut of = self.origins;
+        // No part is more than the whole, by rounding or because somebody took crumbs away by hand.
+        let known = of.food + of.bodies + of.feces;
+        let fits = [
+            (all.n_mg, known.n_mg),
+            (all.c_mg, known.c_mg),
+            (all.p_mg, known.p_mg),
+        ]
+        .into_iter()
+        .filter(|(all, known)| known > all)
+        .map(|(all, known)| all / known)
+        .fold(1.0, f64::min);
+        if fits < 1.0 {
+            for part in [&mut of.food, &mut of.bodies, &mut of.feces] {
+                *part = part.scale(fits);
+            }
+        }
+        let rest = all - (of.food + of.bodies + of.feces);
+        let litter = OrganicMass {
+            n_mg: rest.n_mg.max(0.0),
+            c_mg: rest.c_mg.max(0.0),
+            p_mg: rest.p_mg.max(0.0),
+        };
+        Crumbs { of, litter }
+    }
+
+    /// Take a share of what was food given, of bodies and of all else.
+    pub(crate) fn take_crumbs(&mut self, [food, bodies, rest]: [f64; 3]) -> Crumbs {
+        let mut left = self.crumbs();
+        let taken = Crumbs {
+            of: CrumbOrigins {
+                food: left.of.food.take_fraction(food),
+                bodies: left.of.bodies.take_fraction(bodies),
+                feces: left.of.feces.take_fraction(rest),
+                feces_worth: left.of.feces_worth,
+            },
+            litter: left.litter.take_fraction(rest),
+        };
+        self.fine_detritus = left.total();
+        self.origins = left.of;
+        taken
+    }
+
+    pub(crate) fn add_food(&mut self, crumbs: OrganicMass) {
+        self.fine_detritus += crumbs;
+        self.origins.food += crumbs;
+    }
+
+    pub(crate) fn add_bodies(&mut self, dead: OrganicMass) {
+        self.fine_detritus += dead;
+        self.origins.bodies += dead;
+    }
+
+    fn add_feces(&mut self, feces: OrganicMass, worth: f64) {
+        let (new_g, old_g) = (feces.dry_mass_g(), self.origins.feces.dry_mass_g());
+        if new_g > 0.0 {
+            let worth_g = worth * new_g + self.origins.feces_worth * old_g;
+            self.origins.feces_worth = (worth_g / (new_g + old_g)).min(1.0);
+        }
+        self.fine_detritus += feces;
+        self.origins.feces += feces;
+    }
+
+    /// Shrimp have eaten these crumbs, and `fresh` that is worth as much as food given. Return what they assimilate. They
+    /// get less out of poor food, and what they leave of it lies here again.
+    pub(crate) fn leave_feces(
+        &mut self,
+        eaten: &Crumbs,
+        fresh: OrganicMass,
+        params: &super::ProcessParams,
+    ) -> OrganicMass {
+        let share = params.shrimp_assimilation_efficiency;
+        let mut gut = eaten.of.food.scale(share);
+        self.add_food(eaten.of.food - gut);
+        for (food, worth) in [
+            (fresh + eaten.of.bodies, 1.0),
+            (eaten.litter, params.litter_worth),
+            (eaten.of.feces, eaten.of.feces_worth),
+        ] {
+            let assimilated = food.scale(share * worth);
+            gut += assimilated;
+            self.add_feces(food - assimilated, worth * params.feces_worth);
+        }
+        gut
+    }
+
     pub fn particulate_organics_g_total(&self) -> f64 {
         self.particulate_organics.dry_mass_g()
     }
@@ -1508,6 +1632,7 @@ impl Default for DetritusState {
         Self {
             particulate_organics: OrganicMass::default(),
             fine_detritus: OrganicMass::default(),
+            origins: CrumbOrigins::default(),
             dissolved_feed_residue_g_total: 0.0,
         }
     }

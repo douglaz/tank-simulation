@@ -81,6 +81,7 @@ fn feeding_test_state() -> TankState {
         .photosynthesis_dic_rate_mg_c_per_g_per_hour = 0.0;
     // Zero out detritus dissolution so feeding is the only source of change
     state.process_params.fine_detritus_dissolution_rate_per_hour = 0.0;
+    state.process_params.litter_dissolution_rate_per_hour = 0.0;
     state.process_params.feed_leach_rate_per_hour = 0.0;
 
     state.reseed_stability_tracker();

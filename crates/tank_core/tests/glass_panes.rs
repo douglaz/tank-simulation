@@ -391,8 +391,8 @@ fn at(state: &TankState, column: usize, row: usize) -> [f64; 2] {
 }
 
 /// The figures were first taken before panes could be cleaned in part, at 4d06787, and held until then.
-/// An engine change that is meant to move results takes new ones, last when young shrimp came to
-/// grow by the warmth of the water.
+/// An engine change that is meant to move results takes new ones, last when litter came to rot
+/// slowly.
 #[test]
 fn a_tank_that_is_never_wiped_in_part_runs_as_before() {
     let mut state = stocked(500.0);
@@ -419,10 +419,10 @@ fn a_tank_that_is_never_wiped_in_part_runs_as_before() {
             state.water.ph,
         ],
         [
-            0.005629945607051651,
-            0.030769845468186872,
-            467.2559900333319,
-            7.69431110957597,
+            0.004684666635680473,
+            0.026337120149431098,
+            412.4685250994576,
+            7.745104893338276,
         ]
     );
 }

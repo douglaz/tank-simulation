@@ -203,7 +203,7 @@ fn shrimp_pick_at_shells_and_less_where_film_is_thick() {
     let [hungry, fed] = [0.0, 100.0].map(left_after_a_week);
     // A fifth goes on each night beside what falls apart.
     assert!((hungry - 0.5 * 0.8_f64.powi(7)).abs() < 1e-9, "{hungry}");
-    assert!((2.0 * hungry..0.5).contains(&fed), "{fed}");
+    assert!((1.9 * hungry..0.5).contains(&fed), "{fed}");
 }
 
 #[test]

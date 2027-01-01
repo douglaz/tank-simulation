@@ -8,6 +8,8 @@ use crate::{
 };
 
 const FRACTION: RangeInclusive<f64> = 0.0..=1.0;
+/// Shrimp eat the more of a thing the less it is worth, so nothing is worth next to nothing.
+const WORTH: RangeInclusive<f64> = 0.01..=1.0;
 pub(crate) const MAX_HOURLY_HEAT_STRESS: f64 = 100.0;
 pub(crate) const MASS_MG: RangeInclusive<f64> = 0.0..=1.0e15;
 pub(crate) const MAX_ACCLIMATED_IONIC_BASELINE: f64 = 1.0e32;
@@ -559,6 +561,9 @@ process_bounds! {
     k_wall_w_per_m2_k: 0.0..=10_000.0,
     feed_leach_rate_per_hour: FRACTION,
     fine_detritus_dissolution_rate_per_hour: FRACTION,
+    litter_dissolution_rate_per_hour: FRACTION,
+    body_dissolution_rate_per_hour: FRACTION,
+    drifting_crumb_share: FRACTION,
     feed_n_to_c_ratio: FRACTION,
     feed_phosphorus_mg_per_g: 0.0..=1000.0,
     decomposer_vmax_per_hour: FRACTION,
@@ -630,6 +635,9 @@ process_bounds! {
     shrimp_periphyton_grazing_g_per_shrimp_per_day: 0.0..=100.0,
     shrimp_condition_smoothing: FRACTION,
     shrimp_assimilation_efficiency: FRACTION,
+    litter_worth: WORTH,
+    feces_worth: WORTH,
+    shrimp_most_food_mg_per_day: 0.0..=10_000.0,
     shrimp_respiration_fraction_of_assimilated: FRACTION,
     shrimp_excretion_fraction_of_assimilated: FRACTION,
     shrimp_growth_fraction_of_assimilated: FRACTION,

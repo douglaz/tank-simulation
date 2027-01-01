@@ -27,6 +27,9 @@ k_wall_w_per_m2_k = 5.0
 # ── Nitrogen cycle: feed leaching ────────────────────────────────────
 feed_leach_rate_per_hour = 0.12
 fine_detritus_dissolution_rate_per_hour = 0.08
+litter_dissolution_rate_per_hour = 0.0020833333333333333  # 0.05 a day
+body_dissolution_rate_per_hour = 0.022291666666666668  # 0.535 a day
+drifting_crumb_share = 0.003
 feed_n_to_c_ratio = 0.16
 feed_phosphorus_mg_per_g = 13.8
 
@@ -170,6 +173,9 @@ shrimp_juvenile_maturation_days = 60.0
 # Constraint: respiration + excretion + growth = 1.0
 shrimp_periphyton_grazing_g_per_shrimp_per_day = 0.0055
 shrimp_assimilation_efficiency = 0.50
+litter_worth = 0.5
+feces_worth = 0.5
+shrimp_most_food_mg_per_day = 6.0
 shrimp_respiration_fraction_of_assimilated = 0.70
 shrimp_excretion_fraction_of_assimilated = 0.10
 shrimp_growth_fraction_of_assimilated = 0.20
@@ -580,3 +586,46 @@ source = "Routine-care grazing and recruitment calibration"
 confidence = "heuristic"
 valid_range = [0.0044, 0.0066]
 notes = "The intake target scales the existing periphyton and detritus routing. The lower target reflects the available ration under light daily feeding, with food competition retained as the stock grows."
+
+# ── Litter: its rot, its worth and where it lies ─────────────────────
+[param_meta.litter_dissolution_rate_per_hour]
+unit = "1/h"
+source = "Estimate within rates of dead water plants, feed and pond soil, read as search excerpts and listed in docs/REALISM_M46.md"
+confidence = "expert"
+valid_range = [0.0008, 0.01]
+notes = "An estimate. Dead water plants, feed and the organic matter of pond soil lose from under 1% to some 25% a day; 5% is a middle of that. No rate was found for fine matter at 20 to 28 °C."
+
+[param_meta.body_dissolution_rate_per_hour]
+unit = "1/h"
+source = "https://academic.oup.com/plankt/article/44/3/386/6581995, as a search excerpt: small dead crustaceans, 0.36 to 0.71 a day"
+confidence = "expert"
+valid_range = [0.015, 0.03]
+notes = "0.535 a day is the middle of that range. Dead shrimp are larger and may take longer."
+
+[param_meta.drifting_crumb_share]
+unit = "share of the crumbs"
+source = "Minshall et al. 2000, sinking of stream detritus, and two studies of what is stirred up in shrimp ponds, as search excerpts; docs/REALISM_M50.md"
+confidence = "expert"
+valid_range = [0.0003, 0.05]
+notes = "An estimate from how fast crumbs sink (0.06 to 1.10 mm/s) and how much shrimp and flow stir up in a day. Between 0.01 and 2% it changes next to nothing."
+
+[param_meta.litter_worth]
+unit = "share of the worth of given food"
+source = "doi:10.1139/f72-064, a review, as a search excerpt: 45 to 55% of plants taken up; Caridina nilotica as low as 10%; docs/REALISM_M46.md"
+confidence = "expert"
+valid_range = [0.2, 1.0]
+notes = "An estimate. Nobody was found who compared litter with fish food for Neocaridina."
+
+[param_meta.feces_worth]
+unit = "share of the worth of what was eaten"
+source = "A choice"
+confidence = "heuristic"
+valid_range = [0.1, 1.0]
+notes = "What was best to take is gone after each pass through a gut. No source gives a figure."
+
+[param_meta.shrimp_most_food_mg_per_day]
+unit = "mg N + C per day for a grown cherry shrimp"
+source = "Schoolmann and Arndt 2017, as a summary: Neocaridina davidi ate 51.0% of its dry weight in leaf litter a day"
+confidence = "expert"
+valid_range = [3.0, 20.0]
+notes = "120 mg x 0.20 dry x 0.51 x 0.49 N + C in litter. The 0.20 and the 0.49 are choices. Given food fills a shrimp with 1.4 mg, so this only matters where food is poor."

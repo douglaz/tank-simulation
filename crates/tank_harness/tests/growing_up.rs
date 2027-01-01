@@ -74,7 +74,8 @@ fn raise(state: &TankState, share: f64, until: usize) -> [Option<u32>; 3] {
     let mut animal = state.animal.clone();
     animal.juvenile.count = 12;
     let mut reached = [None; 3];
-    for day in 0..400 {
+    // The slowest species on half its food needs 402 nights.
+    for day in 0..500 {
         animal = a_day(state, animal, share, day);
         let done = [
             animal.sub_adult.count > 0,

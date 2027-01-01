@@ -175,6 +175,7 @@ fn mixed_imports_trims_siphon_stocking_and_removal() {
         .shrimp_periphyton_grazing_g_per_shrimp_per_day = 0.0;
     s.process_params.feed_leach_rate_per_hour = 0.0;
     s.process_params.fine_detritus_dissolution_rate_per_hour = 0.0;
+    s.process_params.litter_dissolution_rate_per_hour = 0.0;
     let (fed, _) = action(&s, Feed { grams: 0.25 }, 50.0, 200.0, 3.45);
     check_mass(fed.detritus.particulate_organics, 70.0, 680.0);
     let (siphoned, _) = action(
@@ -276,6 +277,7 @@ fn microbial_turnover_and_filter_cleaning_use_tissue_composition() {
     let mut s = mixed_state();
     s.process_params.feed_leach_rate_per_hour = 0.0;
     s.process_params.fine_detritus_dissolution_rate_per_hour = 0.0;
+    s.process_params.litter_dissolution_rate_per_hour = 0.0;
     s.process_params.decomposer_vmax_per_hour = 0.0;
     s.process_params.denitrification_vmax_mg_n_per_l_per_hour = 0.0;
     s.process_params
@@ -325,6 +327,7 @@ fn leaching_dissolution_and_mineralization_preserve_mixed_elements() {
     s.substrate_layers[0].detritus_trapping_index = 0.0;
     s.process_params.feed_leach_rate_per_hour = 0.5;
     s.process_params.fine_detritus_dissolution_rate_per_hour = 0.25;
+    s.process_params.litter_dissolution_rate_per_hour = 0.25;
     s.microbe.set_decomposer_total(0.0);
     s.microbe.ammonia_oxidizer_biomass_g = 0.0;
     s.microbe.nitrite_oxidizer_biomass_g = 0.0;
@@ -357,6 +360,7 @@ fn leaching_dissolution_and_mineralization_preserve_mixed_elements() {
 
     s.process_params.feed_leach_rate_per_hour = 0.0;
     s.process_params.fine_detritus_dissolution_rate_per_hour = 0.0;
+    s.process_params.litter_dissolution_rate_per_hour = 0.0;
     s.microbe.set_decomposer_total(0.1);
     let before = s.clone();
     systems::nitrogen_cycle::step_nitrogen_cycle(&mut s);
@@ -418,6 +422,8 @@ fn mixed_grazing_feces_excretion_respiration_and_retention() {
         s.process_params
             .shrimp_periphyton_grazing_g_per_shrimp_per_day = 1.0;
         s.process_params.microfauna_population_smoothing = 0.0;
+        // Crumbs are worth as much as algae here, so that the shares of the meal are those of both.
+        s.process_params.litter_worth = 1.0;
         s.microfauna.population_index = 1.0;
         s.animal.juvenile = Default::default();
         s.animal.sub_adult = Default::default();
@@ -731,6 +737,7 @@ fn reseeding_empty_stage_preserves_displaced_reserve() {
     s.animal.adult.count = 0;
     s.animal.adult.reserve = OrganicMass::from_nc(1.25, 4.5);
     s.process_params.fine_detritus_dissolution_rate_per_hour = 0.0;
+    s.process_params.litter_dissolution_rate_per_hour = 0.0;
     let (stocked, _) = action(&s, PlayerAction::AddShrimp { count: 1 }, 4.8, 22.8, 0.24);
     check_mass(stocked.animal.adult.reserve, 0.0, 0.0);
     check_mass(stocked.detritus.fine_detritus, 1.25, 4.5);

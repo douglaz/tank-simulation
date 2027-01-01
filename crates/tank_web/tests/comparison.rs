@@ -208,6 +208,7 @@ fn failed_side_stops_while_the_other_continues() {
     // An hour that fails after its rules queue also keeps only the one-off actions.
     let mut state = TankState::new(SimSeed(15));
     state.process_params.fine_detritus_dissolution_rate_per_hour = 0.0;
+    state.process_params.litter_dissolution_rate_per_hour = 0.0;
     state.process_params.feed_leach_rate_per_hour = 1.0;
     state.detritus.fine_detritus = OrganicMass::from_nc(0.0, 999_950_000.0);
     let tank = Tank::load(&SaveFile::new(state, vec![]).to_json().unwrap()).unwrap();

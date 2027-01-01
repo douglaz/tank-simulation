@@ -27,6 +27,9 @@ const GROWTH_EFFICIENCY: f64 = 0.75;
 /// young *Neocaridina davidi* were past saving after 16 days without food from hatching, and after 9 from
 /// their third stage on (Pantaleão et al. 2015, J. Crustacean Biology 35, 676).
 const WEIGHT_KEEPING: f64 = 0.3;
+/// The ground that an animal searches in a day grows with the mass raised to 0.85 on a surface and to 1.06 in the open
+/// (Pawar, Dell and Savage 2012, doi:10.1038/nature11131). Crumbs, film and algae lie on surfaces.
+const SEARCH_POWER: f64 = 0.85;
 /// Share of its body that a shrimp can burn before it dies of hunger. A choice, range 0.4 to 0.6.
 const BODY_TO_BURN: f64 = 0.5;
 /// Share of the adults that are females.
@@ -177,8 +180,12 @@ pub(crate) struct Molting {
 pub struct Fed {
     /// Of food that was given.
     pub given: f64,
-    /// Of film and crumbs.
+    /// Of film and crumbs, in the worth of given food.
     pub found: f64,
+    /// What a gram of film and crumbs was worth in those days, as a part of what a gram of given food is.
+    pub worth: f64,
+    /// The most that a grown one can eat in a day, in the food of its day.
+    pub most: f64,
 }
 
 impl Default for Fed {
@@ -186,6 +193,8 @@ impl Default for Fed {
         Self {
             given: 0.0,
             found: 1.0,
+            worth: 1.0,
+            most: 0.0,
         }
     }
 }
@@ -229,7 +238,16 @@ struct Eaters {
     count: f64,
     mass_g: f64,
     full: Appetite,
+    /// The ground that it searches, as the mass raised to `SEARCH_POWER`.
+    search: f64,
     eaten: f64,
+}
+
+impl Eaters {
+    /// The most that it can eat in a day. It goes with the metabolic rate, and is never less than its appetite.
+    fn ceiling(&self, most: f64) -> f64 {
+        (most * self.full.upkeep).max(self.full.total())
+    }
 }
 
 impl PartialEq for Diet {
@@ -243,6 +261,35 @@ impl Diet {
     pub(crate) fn mean(&self, of_one: impl Fn(f64) -> f64) -> f64 {
         let weighted = |one: &Eaters| one.count * one.full.total() * of_one(one.mass_g);
         self.eaters.iter().map(weighted).sum::<f64>() / self.full().max(f64::MIN_POSITIVE)
+    }
+
+    /// What they want of crumbs, in the worth of given food as `given_and_grazed`, which they had before. A gram of them is worth
+    /// `worth`, and nobody eats more than its ceiling. `unit_g` is the food of a day of a grown one.
+    pub(crate) fn wanted(
+        &self,
+        given_and_grazed: [f64; 2],
+        unit_g: f64,
+        worth: f64,
+        most: f64,
+    ) -> f64 {
+        let [mut given, grazed] = given_and_grazed.map(|food_g| food_g / unit_g);
+        let mut order: Vec<&Eaters> = self.eaters.iter().collect();
+        order.sort_by(|a, b| b.mass_g.total_cmp(&a.mass_g));
+        // What each still wants after the food given, of which the large take first, and what then fits into it.
+        let rooms: Vec<[f64; 3]> = (order.into_iter())
+            .map(|one| {
+                let ate = one.full.total().min(given / one.count.max(1.0));
+                given = (given - ate * one.count).max(0.0);
+                let left = one.full.total() - ate;
+                [one.count, left, one.ceiling(most) - ate]
+            })
+            .collect();
+        let all: f64 = rooms.iter().map(|[count, left, _]| count * left).sum();
+        let part = (grazed / all.max(f64::MIN_POSITIVE)).min(1.0);
+        let wants = |[count, left, room]: [f64; 3]| {
+            count * (left * (1.0 - part)).min(worth * (room - left * part).max(0.0))
+        };
+        unit_g * rooms.into_iter().map(wants).sum::<f64>()
     }
 
     /// Full appetite of the colony.
@@ -957,13 +1004,15 @@ impl AnimalState {
 
     /// All shrimp by stage and brood, with what they get of the food of these days.
     fn eaters(&self, params: &ShrimpRuntimeParams) -> Vec<Eaters> {
-        let eaters = |stage, count, mass_g, full| Eaters {
+        let eaters = |stage, count, mass_g: f64, full, search| Eaters {
             stage,
             count: f64::from(count),
             mass_g,
             full,
+            search,
             eaten: 0.0,
         };
+        let search = |mass_g: f64| mass_g.min(params.adult_mass_g).powf(SEARCH_POWER);
         let broods = self.adult.ages.len() + self.sub_adult.ages.len() + self.juvenile.ages.len();
         let mut all = Vec::with_capacity(3 + broods);
         for (i, stage, span) in [
@@ -985,12 +1034,15 @@ impl AnimalState {
                 let count = group.count.min(left);
                 left -= count;
                 let mass_g = span.from_g + group.stored_g;
-                let full = known.find(|one| one.mass_g == mass_g);
-                let full = full.map_or_else(|| span.appetite(group.stored_g), |one| one.full);
-                all.push(eaters(i, count, mass_g, full));
+                let (full, search) = known.find(|one| one.mass_g == mass_g).map_or_else(
+                    || (span.appetite(group.stored_g), search(mass_g)),
+                    |one| (one.full, one.search),
+                );
+                all.push(eaters(i, count, mass_g, full, search));
             }
             if left > 0 {
-                all.push(eaters(i, left, span.from_g, span.appetite(0.0)));
+                let full = span.appetite(0.0);
+                all.push(eaters(i, left, span.from_g, full, search(span.from_g)));
             }
         }
         let mut order: Vec<&mut Eaters> = all.iter_mut().collect();
@@ -1003,23 +1055,34 @@ impl AnimalState {
             given = (given - one.eaten * one.count).max(0.0);
         }
         // Film and crumbs lie everywhere. All search as much as their body lets them, and those that have enough
-        // leave the rest to the others.
-        //
-        // The ground that an animal searches in a day grows with the mass raised to 0.85 on a surface and to 1.06 in
-        // the open (Pawar, Dell and Savage 2012, doi:10.1038/nature11131). Shrimp do both, on glass and leaves and
-        // among them, so mass itself is taken. Appetite rises more slowly, so when food is short the small go
-        // hungry first.
+        // leave the rest to the others. Appetite rises more slowly than the ground that they search, so when food is
+        // short the small go hungry first. Where the food is poor, some are full before they have had their need.
         let mut found = self.fed.found * full;
-        let body_g = |one: &Eaters| one.mass_g.min(params.adult_mass_g);
-        let mut mass_g: f64 = order.iter().map(|one| one.count * body_g(one)).sum();
-        let room = |one: &Eaters| (one.full.total() - one.eaten) / body_g(one);
+        let mut searched: f64 = order.iter().map(|one| one.count * one.search).sum();
+        let Fed { worth, most, .. } = self.fed;
+        let room = |one: &Eaters| {
+            let mut left = one.full.total() - one.eaten;
+            if worth < 1.0 {
+                left = left.min(worth * (one.ceiling(most) - one.eaten));
+            }
+            left / one.search
+        };
         order.sort_by(|a, b| room(a).total_cmp(&room(b)));
         for one in order {
-            let part = found / mass_g.max(f64::MIN_POSITIVE);
-            let more = (part.min(room(one)) * body_g(one)).max(0.0);
+            let part = found / searched.max(f64::MIN_POSITIVE);
+            let more = (part.min(room(one)) * one.search).max(0.0);
             one.eaten += more;
             found = (found - one.count * more).max(0.0);
-            mass_g -= one.count * body_g(one);
+            searched -= one.count * one.search;
+        }
+        // The means of several days may hold more than all ceilings together. It goes by what each still wants.
+        let left = |one: &Eaters| one.full.total() - one.eaten;
+        let wanted: f64 = all.iter().map(|one| one.count * left(one)).sum();
+        if found > 0.0 && wanted > 0.0 {
+            let part = (found / wanted).min(1.0);
+            for one in &mut all {
+                one.eaten += part * left(one);
+            }
         }
         all
     }
@@ -1156,7 +1219,7 @@ mod tests {
             let diet = animal.diet_at(&params, ADULT_KEPT);
             [0, 1, 2].map(|i| {
                 let one = &diet.eaters[i];
-                (one.eaten / one.full.total(), one.eaten / one.mass_g)
+                (one.eaten / one.full.total(), one.eaten / one.search)
             })
         };
         let [adults, larger, hatchlings] = sated(0.5);

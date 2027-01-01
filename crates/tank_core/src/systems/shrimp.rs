@@ -1,4 +1,4 @@
-use super::consumer::{hourly_share, route_food, swallow, FoodPartition, FoodRouting};
+use super::consumer::{hourly_share, route_food, FoodPartition, FoodRouting};
 use crate::systems::chemistry::{compute_nh3_mg_n_per_l, resolve_carbonate_state};
 use crate::types::glass::{algae_surfaces, store_algae};
 use crate::types::growing::{AgeGroup, Fed, Frailty, Molting, Span, FEMALES, MAX_STAGE_DAYS};
@@ -6,7 +6,10 @@ use crate::types::{
     algae_detrital_mass_g, carriers_among, AnimalState, EggCohort, EventCause, EventKind,
     EventSeverity, HabitatKind, OrganicMass, ShrimpRuntimeParams, StageCohort, TankState,
 };
-const ROUTING_MASS_ASSERT_TOLERANCE_G: f64 = 1e-12;
+/// Crumbs worth less than this are eaten as if they were worth this, which keeps the division finite.
+const LEAST_WORTH: f64 = 1e-9;
+/// Share of all crumbs that the colony finds in a night. A choice.
+const MOST_OF_CRUMBS_A_NIGHT: f64 = 0.2;
 /// Periphyton within reach at which shrimp feed at half their full rate, g of biomass per m².
 ///
 /// The snail *Potamopyrgus antipodarum* assimilates at half its full rate at 0.98 g AFDM/m² (Broekhuizen et
@@ -538,12 +541,9 @@ fn eat_given_food(state: &mut TankState) {
         .particulate_organics
         .take_fraction((wanted_g / lies_g).clamp(0.0, 1.0));
     state.animal.given_by_hour[hour] = eaten.dry_mass_g();
-    swallow(
-        &mut state.detritus.fine_detritus,
-        &mut state.animal.digesting_given,
-        eaten,
-        state.process_params.shrimp_assimilation_efficiency,
-    );
+    let assimilated = eaten.scale(state.process_params.shrimp_assimilation_efficiency);
+    state.animal.digesting_given += assimilated;
+    state.detritus.add_food(eaten - assimilated);
 }
 
 /// The daily meal of algae, film and crumbs, of what the food given since the last one has left of the
@@ -566,39 +566,41 @@ fn shrimp_feeding(state: &mut TankState) -> f64 {
     let grazed = graze_surfaces(state, food_demand_biomass_g, substrate_surface_access);
     let grazed_route_g = grazed.dry_mass_g();
 
-    // Fine detritus only fills the remaining appetite on the same routing
-    // organic-matter basis used by given_by_hour and reserve routing.
-    // Shrimp pick at empty shells, their own and those of others, as they do at crumbs.
-    let detritus_demand_route_g = (food_demand_route_g - grazed_route_g).max(0.0);
-    let loose_g = state.detritus.fine_detritus_g_total() + state.animal.shell_matter().dry_mass_g();
-    let detritus_consumed_route_g = detritus_demand_route_g.min(loose_g * 0.2).max(0.0);
+    // Crumbs and shells fill what is left of the appetite. Poor ones fill it less, so shrimp eat more of them, as far as
+    // their gut lets them. They pick at empty shells, their own and those of others, as they do at crumbs.
+    let need_g = (food_demand_route_g - grazed_route_g).max(0.0);
+    let shells_g = state.animal.shell_matter().dry_mass_g();
+    let loose_g = state.detritus.fine_detritus_g_total() + shells_g;
+    let params = &state.process_params;
+    // The food of a day of a grown one, here in N + C, is the unit of the diet.
+    let unit_g = food_route_g(state, state.shrimp_params.metabolic_scale());
+    state.animal.fed.most = params.shrimp_most_food_mg_per_day / 1000.0
+        * growth_pace(state.water.temperature_c, &state.shrimp_params)
+        / food_route_g(state, 1.0);
     let fraction = if loose_g > 0.0 {
-        detritus_consumed_route_g / loose_g
+        let worth = (state.detritus.crumbs().worth_g(params) + shells_g) / loose_g;
+        let worth = worth.max(LEAST_WORTH);
+        let most = state.animal.fed.most;
+        let wanted = (state.animal.diet).wanted([given_g, grazed_route_g], unit_g, worth, most);
+        (need_g.min(wanted) / worth / loose_g).min(MOST_OF_CRUMBS_A_NIGHT)
     } else {
         0.0
     };
-    let consumed = grazed
-        + state.detritus.fine_detritus.take_fraction(fraction)
-        + state.animal.take_shells(fraction);
+    let crumbs = state.detritus.take_crumbs([fraction; 3]);
+    let fresh = grazed + state.animal.take_shells(fraction);
 
-    let foraged_g = grazed_route_g + detritus_consumed_route_g;
+    let foraged_g = (fresh + crumbs.total()).dry_mass_g();
+    let worth_g = fresh.dry_mass_g() + crumbs.worth_g(params);
     let fed = &mut state.animal.fed;
-    for (mean, today_g) in [(&mut fed.given, given_g), (&mut fed.found, foraged_g)] {
+    for (mean, today_g) in [(&mut fed.given, given_g), (&mut fed.found, worth_g)] {
         *mean += ((today_g / appetite_g).clamp(0.0, 1.0) - *mean) / DAYS_OF_HUNGER;
     }
+    if foraged_g > 0.0 {
+        fed.worth += ((worth_g / foraged_g).clamp(0.0, 1.0) - fed.worth) / DAYS_OF_HUNGER;
+    }
+    let assimilated = state.detritus.leave_feces(&crumbs, fresh, params);
+    state.animal.digesting += assimilated;
     plan_diet(state);
-    let elemental_food_mass_g = consumed.dry_mass_g();
-    debug_assert!(
-        (foraged_g - elemental_food_mass_g).abs() <= ROUTING_MASS_ASSERT_TOLERANCE_G,
-        "shrimp feeding routed {foraged_g} g but elemental bookkeeping implies {elemental_food_mass_g} g",
-    );
-
-    swallow(
-        &mut state.detritus.fine_detritus,
-        &mut state.animal.digesting,
-        consumed,
-        state.process_params.shrimp_assimilation_efficiency,
-    );
     given_g + foraged_g
 }
 
@@ -1084,7 +1086,7 @@ fn lose_clutches(state: &mut TankState, lost: &[EggCohort]) {
         let clutch_g = f64::from(cohort.eggs) * params.juvenile_mass_g;
         let reserve = &mut state.animal.adult.reserve;
         let paid = f64::from(fund_biomass(reserve, clutch_g, params, cohort.count));
-        state.detritus.fine_detritus += OrganicMass::shrimp(paid * clutch_g, params);
+        (state.detritus).add_bodies(OrganicMass::shrimp(paid * clutch_g, params));
     }
 }
 
@@ -1343,7 +1345,7 @@ fn egg_development(state: &mut TankState) -> Option<HatchOutput> {
             let kept = hatched.min(room);
             state.animal.saltwater_larvae[0] = kept;
             let wet_mass_g = f64::from(hatched - kept) * params.juvenile_mass_g;
-            state.detritus.fine_detritus += OrganicMass::shrimp(wet_mass_g, &params);
+            (state.detritus).add_bodies(OrganicMass::shrimp(wet_mass_g, &params));
         } else {
             state.detritus.fine_detritus += state.animal.juvenile.receive_entrants(
                 hatched,
@@ -1447,7 +1449,7 @@ fn expire_freshwater_larvae(state: &mut TankState) {
     state.animal.saltwater_larvae = [0, today];
     if expired > 0 {
         let wet_mass_g = f64::from(expired) * state.shrimp_params.juvenile_mass_g;
-        state.detritus.fine_detritus += OrganicMass::shrimp(wet_mass_g, &state.shrimp_params);
+        (state.detritus).add_bodies(OrganicMass::shrimp(wet_mass_g, &state.shrimp_params));
         crate::systems::events::emit_once_per_day_pub(
             state,
             EventSeverity::Info,
@@ -1692,7 +1694,7 @@ fn compute_mortality_probabilities(state: &TankState) -> MortalityProbabilities 
 /// proportional reserve share enter the same fine_detritus_g_total pool
 /// as feed-derived waste, plant senescence, and algae loss. From there,
 /// the hourly nitrogen cycle (dissolution -> mineralization) processes
-/// it identically to any other fine detritus.
+/// it as any other fine detritus, but faster than litter.
 /// See docs/MASS_FLOW.md, section 9.
 fn route_dead_shrimp_to_detritus(state: &mut TankState, dead: [u32; 3], stores: OrganicMass) {
     if dead == [0; 3] {
@@ -1713,7 +1715,7 @@ fn route_dead_shrimp_to_detritus(state: &mut TankState, dead: [u32; 3], stores: 
         + (juveniles * state.shrimp_params.juvenile_mass_g);
     let bodies = OrganicMass::shrimp(dead_biomass_g, &state.shrimp_params);
     let meal = state.animal.take_meal(dead);
-    state.detritus.fine_detritus += bodies + stores + meal;
+    state.detritus.add_bodies(bodies + stores + meal);
 }
 
 fn deterministic_transfer_count(available: u32, rate: f64, carry: &mut f64) -> u32 {
@@ -2784,6 +2786,7 @@ mod tests {
             .process_params
             .shrimp_periphyton_grazing_g_per_shrimp_per_day = 0.01;
         state.process_params.shrimp_assimilation_efficiency = 1.0 - 1e-12;
+        state.process_params.litter_worth = 1.0;
         for layer in &mut state.substrate_layers {
             layer.grazing_surface_index = 1.0;
         }

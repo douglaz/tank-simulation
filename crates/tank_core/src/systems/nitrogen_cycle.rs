@@ -154,7 +154,12 @@ pub(crate) fn step_nitrogen_cycle_with_substeps(
     let trapping_factor =
         1.0 - (0.5 * state.avg_substrate_index(|layer| layer.detritus_trapping_index));
     let leach = fraction(pp.feed_leach_rate_per_hour * trapping_factor);
-    let dissolve = fraction(pp.fine_detritus_dissolution_rate_per_hour);
+    let dissolve = [
+        pp.fine_detritus_dissolution_rate_per_hour,
+        pp.body_dissolution_rate_per_hour,
+        pp.litter_dissolution_rate_per_hour,
+    ]
+    .map(fraction);
 
     let mut output = NitrogenCycleOutput::default();
     for _ in 0..substeps {
@@ -169,7 +174,7 @@ fn nitrogen_substep(
     volume_l: f64,
     dt_h: f64,
     leach_rate: f64,
-    diss_rate: f64,
+    diss_rates: [f64; 3],
     output: &mut NitrogenCycleOutput,
 ) {
     let n_to_c = crate::MICROBE_N_TO_C_RATIO;
@@ -180,10 +185,10 @@ fn nitrogen_substep(
         .detritus
         .particulate_organics
         .take_fraction(leach_rate);
-    state.detritus.fine_detritus += leached;
+    state.detritus.add_food(leached);
 
     // ---- 2. Fine detritus dissolution: fine detritus -> dissolved organic pools ----
-    let dissolved = state.detritus.fine_detritus.take_fraction(diss_rate);
+    let dissolved = state.detritus.take_crumbs(diss_rates).total();
     let doc_mg = dissolved.c_mg;
     let don_mg = dissolved.n_mg;
     state.water.dissolved_organic_carbon_mg_c_total += doc_mg;
@@ -1115,7 +1120,7 @@ pub fn update_daily_filter_clogging(state: &mut TankState) -> f64 {
         return 0.0;
     }
 
-    let fine_detritus_g_l = state.detritus.fine_detritus_g_total() / volume_l;
+    let fine_detritus_g_l = state.drifting_crumbs_g() / volume_l;
     let particulate_detritus_g_l = state.detritus.particulate_organics_g_total() / volume_l;
     let dissolved_residue_g_l = state.detritus.dissolved_feed_residue_g_total / volume_l;
     let detritus_pressure =

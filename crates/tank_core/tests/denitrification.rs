@@ -73,6 +73,7 @@ fn denitrifying_state(seed: SimSeed) -> TankState {
     // Disable feed leaching and decomposer activity
     state.process_params.feed_leach_rate_per_hour = 0.0;
     state.process_params.fine_detritus_dissolution_rate_per_hour = 0.0;
+    state.process_params.litter_dissolution_rate_per_hour = 0.0;
     state.process_params.decomposer_vmax_per_hour = 0.0;
     state.detritus.particulate_organics = Default::default();
     state.detritus.fine_detritus = Default::default();
@@ -152,7 +153,7 @@ fn long_horizon_denitrification_state(seed: SimSeed, active_denitrification: boo
     state.process_params.plant_respiration_fraction_per_day = 0.0;
     state.process_params.plant_senescence_fraction_per_day = 0.0;
     state.process_params.feed_leach_rate_per_hour = 0.0;
-    state.process_params.fine_detritus_dissolution_rate_per_hour = 0.02;
+    state.process_params.litter_dissolution_rate_per_hour = 0.02;
     state.process_params.decomposer_vmax_per_hour = 0.0;
     state.process_params.reaeration_kla_base = 0.0;
     state

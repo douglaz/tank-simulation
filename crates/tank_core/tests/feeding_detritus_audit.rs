@@ -529,9 +529,7 @@ fn doc_pathway_quantitative_rates() -> Result<(), SimError> {
     state_a.water.dissolved_organic_carbon_mg_c_total = 0.0;
     state_a.water.dissolved_organic_nitrogen_mg_n_total = 0.0;
 
-    let diss_rate = state_a
-        .process_params
-        .fine_detritus_dissolution_rate_per_hour;
+    let diss_rate = state_a.process_params.litter_dissolution_rate_per_hour;
     let n_to_c = state_a.process_params.feed_n_to_c_ratio;
     let initial_fine_detritus_a = state_a.detritus.fine_detritus_g_total();
 

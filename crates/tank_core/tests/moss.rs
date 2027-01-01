@@ -59,9 +59,10 @@ fn moss_shrinks_in_heat_shade_and_on_stones_that_it_covers() {
         state.hardware.heater.enabled = false;
     });
     assert!(hot < 1.0, "{hot}");
-    let crowd = |state: &mut TankState| state.plant_guilds[0].biomass_g = 60.0;
-    let shaded = after(20, 1.0, crowd);
-    assert!(shaded < grows, "{shaded} of {grows}");
+    // Beside a few grams the moss runs short of phosphorus, and 60 g that thin out give it some.
+    let [alone, shaded] =
+        [0.0, 60.0].map(|grams| after(20, 1.0, |state| state.plant_guilds[0].biomass_g = grams));
+    assert!(shaded < alone, "{shaded} of {alone}");
     let full = with_moss("medium_planted", 1.0).full_moss_g();
     let covered = after(20, full, |_| {});
     assert!(covered < full, "{covered} of {full}");

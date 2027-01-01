@@ -675,6 +675,12 @@ process_preset! {
     feed_leach_rate_per_hour,
     #[serde(default = "default_fine_detritus_dissolution_rate")]
     fine_detritus_dissolution_rate_per_hour,
+    #[serde(default = "default_litter_dissolution_rate")]
+    litter_dissolution_rate_per_hour,
+    #[serde(default = "default_body_dissolution_rate")]
+    body_dissolution_rate_per_hour,
+    #[serde(default = "default_drifting_crumb_share")]
+    drifting_crumb_share,
     #[serde(default = "default_feed_n_to_c_ratio")]
     feed_n_to_c_ratio,
     #[serde(default = "default_feed_phosphorus_mg_per_g")]
@@ -833,6 +839,12 @@ process_preset! {
     shrimp_condition_smoothing,
     #[serde(default = "default_shrimp_assimilation_efficiency")]
     shrimp_assimilation_efficiency,
+    #[serde(default = "default_litter_worth")]
+    litter_worth,
+    #[serde(default = "default_feces_worth")]
+    feces_worth,
+    #[serde(default = "default_shrimp_most_food")]
+    shrimp_most_food_mg_per_day,
     #[serde(default = "default_shrimp_respiration_fraction")]
     shrimp_respiration_fraction_of_assimilated,
     #[serde(default = "default_shrimp_excretion_fraction")]
@@ -887,6 +899,24 @@ fn default_feed_leach_rate() -> f64 {
 }
 fn default_fine_detritus_dissolution_rate() -> f64 {
     0.08
+}
+fn default_litter_dissolution_rate() -> f64 {
+    ProcessParams::default().litter_dissolution_rate_per_hour
+}
+fn default_body_dissolution_rate() -> f64 {
+    ProcessParams::default().body_dissolution_rate_per_hour
+}
+fn default_drifting_crumb_share() -> f64 {
+    ProcessParams::default().drifting_crumb_share
+}
+fn default_litter_worth() -> f64 {
+    ProcessParams::default().litter_worth
+}
+fn default_feces_worth() -> f64 {
+    ProcessParams::default().feces_worth
+}
+fn default_shrimp_most_food() -> f64 {
+    ProcessParams::default().shrimp_most_food_mg_per_day
 }
 fn default_feed_phosphorus_mg_per_g() -> f64 {
     tank_core::DEFAULT_FEED_PHOSPHORUS_MG_PER_G

@@ -132,8 +132,8 @@ budget-ledger or stage-trace endpoint.
 
 ## Save compatibility
 
-`GET /save` writes schema 34. The API, browser and TUI migrate schema 19–33 saves
-on load. Older (< 19) and newer (> 34) saves are
+`GET /save` writes schema 35. The API, browser and TUI migrate schema 19–34 saves
+on load. Older (< 19) and newer (> 35) saves are
 refused with an error that names the supported version. A missing or invalid
 version produces an error naming `schema_version`. A terminal that knows
 only an older schema than the API writes cannot back a tank up for that reason, so upgrade the two together. Migrating a schema 19 save
@@ -182,6 +182,9 @@ Schema 32 puts `animal.given_by_hour` in the place of `daily_food_consumed_g`: t
 [the last day](REALISM_M37.md), 24 numbers in g from 00:00 on, each from 0 to 1,000,000. What an older save had counted since midnight goes to the first.
 Schema 34 adds `organic_matter` to each of `substrate_layers`, what the microbes of a [soil](REALISM_M49.md) live on, in mg of N, C and P. An older save
 gets what its kind and depth of soil has left at its age. Any in sand, gravel or rock is refused.
+Schema 35 adds `detritus.origins`, the parts of `fine_detritus` that are [crumbs of given food, bodies and feces](REALISM_M50.md), in mg of N, C and P, and
+`feces_worth`, 0 to 1. The rest is litter, and in an older save all of it is. `animal.fed` gets `worth`, what a gram of the found food was worth, and `most`, the food of
+a day that a grown shrimp can hold at most.
 A save may hold `shrimp_params.juvenile_days_at_c`, [the days of juveniles at three temperatures](REALISM_M53.md), and then `animal.juvenile_pace`, how much faster than in the first of them they grow by the water of the last midnight. One without them is as valid, and its young grow as before.
 Since [M39](REALISM_M39.md) `animal.spawn_progress_accum` counts the females that wait for their molt, up to half of the adults, and up to 1 in a tank with fewer than two. A build from before then refuses more than 1.
 A saved tank keeps its water and goes on in [the air of a room](REALISM_M28.md#saves).

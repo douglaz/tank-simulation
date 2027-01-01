@@ -174,6 +174,11 @@ pub(crate) fn validate_mutable_state(state: &TankState) -> Result<(), SimError> 
         state.detritus.particulate_organics,
     )?;
     check_organic("detritus.fine_detritus", state.detritus.fine_detritus)?;
+    let origins = &state.detritus.origins;
+    for part in [origins.food, origins.bodies, origins.feces] {
+        check_organic("detritus.origins", part)?;
+    }
+    check_unit_interval("detritus.origins.feces_worth", origins.feces_worth)?;
     check_non_negative(
         "dissolved_feed_residue_g_total",
         state.detritus.dissolved_feed_residue_g_total,
@@ -224,6 +229,7 @@ pub(crate) fn validate_mutable_state(state: &TankState) -> Result<(), SimError> 
         });
     }
 
+    check_non_negative("animal.fed.most", state.animal.fed.most)?;
     check_organic("microfauna.reserve", state.microfauna.reserve)?;
     check_organic("microfauna.digesting", state.microfauna.digesting)?;
     check_organic("animal.digesting", state.animal.digesting)?;
@@ -333,6 +339,7 @@ fn validate_storage_ranges(state: &TankState) -> Result<(), SimError> {
         ),
         ("animal.fed.given", state.animal.fed.given),
         ("animal.fed.found", state.animal.fed.found),
+        ("animal.fed.worth", state.animal.fed.worth),
         ("animal.failed_molt_accum", state.animal.failed_molt_accum),
         (
             "stability_tracker.instability_index",

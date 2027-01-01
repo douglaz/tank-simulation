@@ -13,7 +13,7 @@ use crate::{
 
 /// Current save schema. When adding support for a previous schema after a
 /// version bump, transform its JSON to the current shape before deserializing.
-pub const SCHEMA_VERSION: u32 = 34;
+pub const SCHEMA_VERSION: u32 = 35;
 /// Oldest save schema accepted and migrated to [`SCHEMA_VERSION`] on load.
 pub const MIN_SUPPORTED_SCHEMA_VERSION: u32 = 19;
 pub const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -217,6 +217,9 @@ impl SaveFile {
         }
         if version <= 33 {
             migrate_schema_33_to_34(&mut value);
+        }
+        if version <= 34 {
+            migrate_schema_34_to_35(&mut value);
         }
 
         let raw: RawSave = serde_path_to_error::deserialize(value)
@@ -752,6 +755,34 @@ fn migrate_schema_33_to_34(value: &mut Value) {
         }
     }
     value["schema_version"] = Value::from(34);
+}
+
+/// Until schema 35 all crumbs rotted alike and were worth as much as the food given. Nobody kept what they came from, so those
+/// that lie there are litter, and the shrimp have their fill of the last days as they had it.
+fn migrate_schema_34_to_35(value: &mut Value) {
+    let defaults = serde_json::to_value(crate::ProcessParams::default())
+        .expect("default process parameters serialize");
+    let state = &mut value["state"];
+    for field in [
+        "litter_dissolution_rate_per_hour",
+        "body_dissolution_rate_per_hour",
+        "drifting_crumb_share",
+        "litter_worth",
+        "feces_worth",
+        "shrimp_most_food_mg_per_day",
+    ] {
+        state["process_params"][field] = defaults[field].clone();
+    }
+    // Files that lack any of these are refused once they are read.
+    if let Some(detritus) = state.get_mut("detritus").and_then(Value::as_object_mut) {
+        let nothing = serde_json::json!(crate::CrumbOrigins::default());
+        detritus.insert("origins".into(), nothing);
+    }
+    if let Some(fed) = (state.pointer_mut("/animal/fed")).and_then(Value::as_object_mut) {
+        fed.insert("worth".into(), 1.0.into());
+        fed.insert("most".into(), 0.0.into());
+    }
+    value["schema_version"] = Value::from(35);
 }
 
 /// Until schema 29 all of a stage shed at once. Nobody knew when each had shed last, so they are taken to stand anywhere

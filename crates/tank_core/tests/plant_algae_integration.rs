@@ -236,6 +236,7 @@ fn algae_bloom_conditions_emit_events_and_overfeeding_raises_nuisance(
 fn trim_plants_and_leave_cuttings_routes_mass_to_detritus() -> Result<(), tank_core::SimError> {
     let mut state = base_growth_state(SimSeed(8103));
     state.process_params.fine_detritus_dissolution_rate_per_hour = 0.0;
+    state.process_params.litter_dissolution_rate_per_hour = 0.0;
     state.plant_guilds = vec![PlantGuildState {
         guild: PlantGuild::FastStem,
         biomass_g: 10.0,

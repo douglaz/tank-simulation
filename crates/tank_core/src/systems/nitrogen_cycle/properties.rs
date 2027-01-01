@@ -71,7 +71,7 @@ proptest! {
         let mut output = NitrogenCycleOutput::default();
         let volume = s.water_volume_l();
         let before = totals(&s);
-        nitrogen_substep(&mut s, &pp, volume, 0.25, rates[0], rates[1], &mut output);
+        nitrogen_substep(&mut s, &pp, volume, 0.25, rates[0], [rates[1]; 3], &mut output);
         for (a,b) in before.into_iter().zip(totals(&s)) { balance(a,b); }
         for component in crate::nitrogen_budget_components(&s).into_iter()
             .chain(crate::carbon_budget_components(&s)).chain(crate::phosphorus_budget_components(&s)) {

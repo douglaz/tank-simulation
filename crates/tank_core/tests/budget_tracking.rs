@@ -173,6 +173,7 @@ fn siphon_detritus_budget_state(seed: SimSeed) -> TankState {
     state.detritus.particulate_organics = tank_core::OrganicMass::from_grams(1.2, 0.16);
     state.detritus.fine_detritus = tank_core::OrganicMass::from_grams(0.6, 0.16);
     state.process_params.fine_detritus_dissolution_rate_per_hour = 0.0;
+    state.process_params.litter_dissolution_rate_per_hour = 0.0;
     state.process_params.decomposer_vmax_per_hour = 0.0;
     state.process_params.decomposer_decay_rate_per_hour = 0.0;
     state
@@ -465,6 +466,9 @@ fn test_budget_component_labels_cover_all_element_bearing_fields() {
         "",
         &mut numeric_paths,
     );
+
+    // The crumbs by origin are parts of all crumbs, which count once.
+    numeric_paths.retain(|path| !path.starts_with("detritus.origins."));
 
     let nitrogen_paths: BTreeSet<_> = numeric_paths
         .iter()
@@ -1228,6 +1232,7 @@ fn high_mortality_shrimp_state(seed: SimSeed) -> TankState {
         .process_params
         .background_bod_mg_o2_per_g_biomass_per_hour = 0.0;
     state.process_params.fine_detritus_dissolution_rate_per_hour = 0.0;
+    state.process_params.litter_dissolution_rate_per_hour = 0.0;
     state.process_params.feed_leach_rate_per_hour = 0.0;
 
     state.reseed_stability_tracker();
@@ -1319,6 +1324,7 @@ fn test_shrimp_death_detritus_amount_matches_expected_body_mass() {
         .process_params
         .background_bod_mg_o2_per_g_biomass_per_hour = 0.0;
     state.process_params.fine_detritus_dissolution_rate_per_hour = 0.0;
+    state.process_params.litter_dissolution_rate_per_hour = 0.0;
     state.process_params.feed_leach_rate_per_hour = 0.0;
     state.reseed_stability_tracker();
 
@@ -1436,6 +1442,7 @@ fn test_high_mortality_200_hours_conserves_n_c_and_accumulates_detritus() -> Res
         .process_params
         .photosynthesis_dic_rate_mg_c_per_g_per_hour = 0.0;
     state.process_params.fine_detritus_dissolution_rate_per_hour = 0.0;
+    state.process_params.litter_dissolution_rate_per_hour = 0.0;
     state.hardware.filter.flow_lph = 0.0;
     // Elevated base mortality for this stress scenario
     state.process_params.shrimp_base_mortality_per_day = 0.01;
