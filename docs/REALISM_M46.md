@@ -73,4 +73,4 @@ The 90 liters meet every mark with it: 432 to 553 shrimp, −2%, −16% and −4
 
 - An excerpt speaks against the 51%: *Atyaephyra desmarestii* ate a tenth of its dry weight of alder a day. On that the limit would be under the one of now.
 - The next limit has no source either: a night takes at most a fifth of all loose matter (tanksim-hllq).
-- CO2 from the soil mends VS-03 with this rule at the low end and the middle of its excerpt within the 72 hours of the scenario, and over ten days only at the middle (tanksim-s9bq).
+- CO2 from the soil mends VS-03 with this rule at the low end and the middle of its excerpt within the 72 hours of the scenario, and over ten days only at the middle (tanksim-s9bq). Since [M49](REALISM_M49.md#what-it-does-to-the-checks) planted soil breathes, but the box stands on sand, which has no humus.

@@ -1821,4 +1821,48 @@ mod tests {
 
         Ok(())
     }
+
+    #[test]
+    fn soil_rots_by_kind_warmth_and_oxygen_and_each_pool_gets_its_part() {
+        // An hour of 10 liters of bed, in mg of C. 0.0143% of 55.1 g C a kg rot in a day, and a liter weighs 0.74 kg.
+        let most = 10.0 * 0.74 * 55_100.0 * 1.43e-4 / 24.0;
+        let soil = SubstrateKind::ActivePlanted;
+        for (kind, left, celsius, oxygen, rots) in [
+            (soil, 1.0, 25.0, 8.0, most * 8.0 / 8.5),
+            (soil, 1.0, 15.0, 8.0, most * 4.0 / 8.5),
+            (soil, 0.25, 25.0, 8.0, most * 2.0 / 8.5),
+            (soil, 1.0, 25.0, 0.5, most / 2.0),
+            (soil, 1.0, 25.0, 0.0, 0.0),
+            (SubstrateKind::InertSand, 1.0, 25.0, 8.0, 0.0),
+            (SubstrateKind::InertGravel, 1.0, 25.0, 8.0, 0.0),
+            (SubstrateKind::CoarsePorous, 1.0, 25.0, 8.0, 0.0),
+        ] {
+            let mut state = TankState::new(SimSeed(49));
+            state.substrate_layers[0].kind = kind;
+            state.substrate_layers[0].organic_matter = kind.fresh_organic_matter(10.0 * left);
+            state.water.temperature_c = celsius;
+            state.water.dissolved_oxygen_mg_total = oxygen * state.water_volume_l();
+            let pools = |state: &TankState| {
+                let (water, bed) = (&state.water, &state.substrate_layers[0]);
+                [
+                    bed.organic_matter.c_mg,
+                    water.dissolved_inorganic_carbon_mg_c_total,
+                    bed.exchangeable_ammonia_mg_n_total,
+                    bed.nutrient_store_mg_p_total,
+                    water.dissolved_oxygen_mg_total,
+                ]
+            };
+            let before = pools(&state);
+            step_soil_breath(&mut state);
+            let parts = [-1.0, 1.0, 3.55 / 55.1, 1.0 / 72.0, -32.0 / 12.0 / 0.9];
+            for ((old, new), part) in before.into_iter().zip(pools(&state)).zip(parts) {
+                let moved = new - old;
+                assert!(
+                    (moved - part * rots).abs() < 1e-4 * most,
+                    "{kind:?} {moved} for {}",
+                    part * rots
+                );
+            }
+        }
+    }
 }
