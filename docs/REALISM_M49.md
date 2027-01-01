@@ -85,7 +85,7 @@ Papers and pages were read as excerpts of a search, not in full. Each value is t
 ## What it does to the checks
 
 - **VS-03, the closed box, is not mended.** It stands on 3 cm of inert sand, which has no humus, so it runs as before: within its limits over 72 hours and over the 2.0 of its swing in pH after ten days (2.15). The same box on 3 cm of soil holds in 72 hours and in ten days, and also with litter that rots at 0.05 a day. At the low end of the rate it fails after ten days.
-- **VS-07, nitrate and the bed, fails.** Its bed is a planted soil that the scenario empties of nitrogen and phosphorus by hand, so that the two tanks differ in denitrification alone. The new store is not emptied. The bed now takes out nineteen times the nitrogen (1361 mg for 71), but the humus frees more, and the planted tank ends at 1.09 mg N/L of nitrate for 1.07 without a bed. No value was turned and the scenario was left as it is. Emptied of humus too, it passes.
+- **VS-07, nitrate and the bed, now empties its bed of humus too.** Its bed is a planted soil that the scenario empties of nitrogen and phosphorus by hand, so that the two tanks differ in denitrification alone. With the new store left full it failed: the bed takes out nineteen times the nitrogen (1361 mg for 71), but the humus frees more, and the planted tank ended at 1.09 mg N/L of nitrate for 1.07 without a bed. No limit and no value was turned.
 
 ## Shrimp in the picture
 
@@ -93,6 +93,7 @@ The drawn shrimp go where food lies. With more of it on the bed, 23 of 60 are in
 
 ## What is left
 
+- The whole depth of a soil rots at one rate, also below the 1.4 to 2 cm that oxygen reaches, and takes its oxygen from the water. So a bed much deeper than 5 cm breathes too much.
 - Roots feed the microbes around them, and a bed without oxygen still rots a little and gives methane. Neither is here, and no figure for an aquarium was found.
 - One store with one rate: the soft part of a new soil rots faster, the hard part later slower. So the first weeks may breathe more than here.
 - Nobody was found who measured the CO2 or the oxygen of an aquarium's soil. That would settle the rate.
