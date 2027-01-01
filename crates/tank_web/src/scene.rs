@@ -26,6 +26,11 @@ use crate::{
 
 /// Most living shrimp drawn one by one; the rest are shown as a number.
 pub const MAX_DRAWN_SHRIMP: u32 = 60;
+/// Lengths in cm between which a young shrimp comes into sight. Estimates of the sizes in a colony count those above
+/// 5 mm, for hardly anybody sees smaller ones. It is a slope, so that a brood comes into sight over some days.
+const IN_SIGHT_CM: [f64; 2] = [0.4, 0.5];
+/// What a hatchling counts against a shrimp in sight, where not all can be drawn. A choice for the drawing.
+const HATCHLING: f64 = 0.05;
 /// Most dead shrimp drawn at once.
 pub const MAX_DRAWN_DEAD: u32 = 6;
 /// Most empty shells drawn at once, those that are easiest to see.
@@ -314,7 +319,9 @@ impl Scene {
             .sum();
         let (murk, murk_rgb) = haze(state);
         let stress = stress(state, view);
-        let (shrimp, params) = (shrimp(view), &state.shrimp_params);
+        let params = &state.shrimp_params;
+        let chance = chances(view, state);
+        let shrimp = shrimp(view, state, &chance);
         let filter = equipment.turnovers_per_hour().map(|turnover| {
             (turnover / 10.0).clamp(0.0, 1.5) as f32
                 * unit(state.hardware.filter.cleanliness_index).max(0.15)
@@ -365,7 +372,7 @@ impl Scene {
                 ),
             ]
             .map(|(stage, from_g, counts, drawn)| {
-                lengths(stage, [from_g, params.adult_mass_g], counts, drawn)
+                lengths(stage, [from_g, params.adult_mass_g], counts, drawn, &chance)
             }),
             dead: dead(deaths, hour),
             shells: shells(state),
@@ -595,13 +602,62 @@ fn plants(state: &TankState) -> Vec<Plant> {
     .collect()
 }
 
-fn shrimp(view: &TankSnapshot) -> Shrimp {
+/// The chance of a living shrimp to be one of those drawn, by its mass in g: so that of the drawn about as many are
+/// young, medium and large as of all in sight. Adults and sub-adults count in full, for in every species they are longer.
+fn chances(view: &TankSnapshot, state: &TankState) -> impl Fn(f64) -> f64 {
+    let params = &state.shrimp_params;
+    let grown_cm = tank_data::shrimp_length_cm(&params.species_id).unwrap_or(2.5);
+    let (grown_g, hatched_g) = (params.adult_mass_g, params.juvenile_mass_g);
+    let worth = move |mass_g: f64| {
+        let [from, to] = IN_SIGHT_CM;
+        let length_cm = grown_cm * (mass_g / grown_g).cbrt();
+        ((length_cm - from) / (to - from)).clamp(HATCHLING, 1.0)
+    };
+    let older = f64::from(view.adult_shrimp_count) + f64::from(view.sub_adult_count);
+    let mut groups: Vec<_> = young(&state.animal.juvenile, view.juveniles_count)
+        .map(|(count, stored_g)| (count, worth(hatched_g + stored_g)))
+        .collect();
+    groups.push((older, 1.0));
+    groups.sort_by(|a, b| b.1.total_cmp(&a.1));
+    // Of those that count most all are drawn, as long as the places last for them.
+    let mut room = f64::from(MAX_DRAWN_SHRIMP);
+    let mut rest: f64 = groups.iter().map(|(count, worth)| count * worth).sum();
+    let mut rate = f64::INFINITY;
+    for (count, worth) in groups {
+        if count > 0.0 && room * worth < rest {
+            rate = room / rest;
+            break;
+        }
+        room -= count;
+        rest -= count * worth;
+    }
+    move |mass_g| (rate * worth(mass_g)).min(1.0)
+}
+
+/// The broods of a stage of `all`, as their number and what each of them has stored. Those in no brood have just come.
+fn young(stage: &StageCohort, all: u32) -> impl Iterator<Item = (f64, f64)> + '_ {
+    let known: u64 = stage.ages.iter().map(|brood| u64::from(brood.count)).sum();
+    let broods = stage.ages.iter();
+    broods
+        .map(|brood| (f64::from(brood.count), brood.stored_g))
+        .chain([(u64::from(all).saturating_sub(known) as f64, 0.0)])
+}
+
+fn shrimp(view: &TankSnapshot, state: &TankState, chance: impl Fn(f64) -> f64) -> Shrimp {
+    let params = &state.shrimp_params;
     let counts = [
         view.adult_shrimp_count,
         view.sub_adult_count,
         view.juveniles_count,
     ];
-    let [adults, sub_adults, juveniles] = allocate(counts, MAX_DRAWN_SHRIMP);
+    let total = counts.iter().copied().fold(0u32, u32::saturating_add);
+    let share = chance(params.adult_mass_g);
+    let drawn = total.min(MAX_DRAWN_SHRIMP);
+    // Rounded one after the other, so that they make up the whole.
+    let upto = |older: f64| ((older * share).round() as u32).min(drawn);
+    let adults = upto(f64::from(counts[0]));
+    let grown = upto(f64::from(counts[0]) + f64::from(counts[1]));
+    let (sub_adults, juveniles) = (grown - adults, drawn - grown);
     let berried = if view.berried_females_count == 0 || adults == 0 {
         0
     } else {
@@ -610,7 +666,6 @@ fn shrimp(view: &TankSnapshot) -> Shrimp {
             / u64::from(view.adult_shrimp_count);
         (share as u32).clamp(1, adults)
     };
-    let total = counts.iter().copied().fold(0u32, u32::saturating_add);
     Shrimp {
         adults,
         females: adults.div_ceil(2).max(berried),
@@ -621,45 +676,36 @@ fn shrimp(view: &TankSnapshot) -> Shrimp {
     }
 }
 
-/// Lengths of `drawn` shrimp picked evenly from the `all` of a stage that begins at the body `from_g`. Full-grown ones
-/// were `bought` for it, and the others are as those of the stage. A body of the same shape is as long as the cube root
-/// of its mass.
+/// Lengths of `drawn` shrimp picked from the `all` of a stage that begins at the body `from_g`, each by its `chance`.
+/// Full-grown ones were `bought` for it, and the others are as those of the stage. A body of the same shape is as long
+/// as the cube root of its mass.
 fn lengths(
     stage: &StageCohort,
     [from_g, adult_g]: [f64; 2],
     [all, bought]: [u32; 2],
     drawn: u32,
+    chance: impl Fn(f64) -> f64,
 ) -> Vec<f32> {
     // Of the others only their number is known, so each brood counts by its share of them.
-    let [here, all, bought] = [stage.count.max(1), all, bought].map(u64::from);
-    let others = all.saturating_sub(bought);
-    let ages = stage.ages.iter();
-    let mut broods: Vec<_> = ages
-        .map(|brood| (brood.stored_g, u64::from(brood.count) * others))
+    let here = f64::from(stage.count.max(1));
+    let others = f64::from(all.saturating_sub(bought));
+    let mut broods: Vec<_> = young(stage, stage.count.max(1))
+        .map(|(count, stored_g)| (stored_g, count * others * chance(from_g + stored_g)))
         .collect();
-    broods.push((adult_g - from_g, bought * here));
+    broods.push((adult_g - from_g, f64::from(bought) * here * chance(adult_g)));
     broods.sort_by(|a, b| b.0.total_cmp(&a.0));
-    (0..u64::from(drawn))
+    let whole: f64 = broods.iter().map(|(_, weight)| weight).sum();
+    (0..drawn)
         .map(|i| {
-            let mut place = (2 * i + 1) * all * here / (2 * u64::from(drawn));
-            let brood = broods.iter().find(|(_, count)| {
-                let found = place < *count;
-                place = place.saturating_sub(*count);
-                found
+            let mut place = (f64::from(i) + 0.5) * whole / f64::from(drawn);
+            let brood = broods.iter().find(|(_, weight)| {
+                place -= weight;
+                place < 0.0
             });
             let stored_g = brood.map_or(0.0, |brood| brood.0);
             unit(((from_g + stored_g) / adult_g).cbrt())
         })
         .collect()
-}
-
-/// Split `cap` drawn shrimp across adults, sub-adults and juveniles. The older ones come first,
-/// because a hatchling is a few pixels long; the young keep up to a quarter of the places.
-pub fn allocate([adults, sub_adults, juveniles]: [u32; 3], cap: u32) -> [u32; 3] {
-    let take = |older: u32, younger: u32, room: u32| older.min(room - younger.min(room / 4));
-    let adults = take(adults, sub_adults.saturating_add(juveniles), cap);
-    let sub_adults = take(sub_adults, juveniles, cap - adults);
-    [adults, sub_adults, juveniles.min(cap - adults - sub_adults)]
 }
 
 fn recent(deaths: &[Deaths], hour: u64) -> impl DoubleEndedIterator<Item = &Deaths> {
@@ -953,8 +999,12 @@ mod tests {
 
     fn scene_of(state: &TankState) -> Scene {
         let view = tank_core::Engine::from_parts(state.clone(), vec![]).snapshot();
+        scene_of_view(state, &view)
+    }
+
+    fn scene_of_view(state: &TankState, view: &TankSnapshot) -> Scene {
         let clock_s = (f64::from(view.day) * 24.0 + f64::from(view.hour)) * HOUR_S;
-        Scene::from_state(state, &view, 0, &Equipment::new(state), &[], 7, clock_s)
+        Scene::from_state(state, view, 0, &Equipment::new(state), &[], 7, clock_s)
     }
 
     #[test]
@@ -993,42 +1043,51 @@ mod tests {
 
     #[test]
     fn shrimp_are_capped_with_the_rest_counted() {
-        assert_eq!(allocate([3, 2, 1], 24), [3, 2, 1]);
-        assert_eq!(allocate([24, 0, 0], 24), [24, 0, 0]);
-        assert_eq!(allocate([25, 0, 0], 24), [24, 0, 0]);
-        // Every adult of a young colony is drawn, and the young stay in sight among many adults.
-        assert_eq!(allocate([12, 2, 124], 60), [12, 2, 46]);
-        assert_eq!(allocate([1000, 0, 1], 24), [23, 0, 1]);
-        assert_eq!(allocate([100, 100, 200], 24), [18, 5, 1]);
-        assert_eq!(allocate([10, 45, 10], 60), [10, 40, 10]);
-        assert_eq!(allocate([u32::MAX, u32::MAX, u32::MAX], 24), [18, 5, 1]);
-
+        let mut state = tank().state().clone();
         let mut view = tank().snapshot().clone();
-        (
-            view.adult_shrimp_count,
-            view.sub_adult_count,
-            view.juveniles_count,
-        ) = (60, 0, 20);
-        view.berried_females_count = 6;
-        view.total_shrimp_count = 80;
-        let shrimp = shrimp(&view);
-        assert_eq!(shrimp.drawn(), MAX_DRAWN_SHRIMP);
-        assert_eq!(shrimp.hidden, 20);
-        assert_eq!((shrimp.adults, shrimp.juveniles), (45, 15));
-        assert_eq!(
-            (shrimp.berried, shrimp.females),
-            (4, 23),
-            "6 of 60 adults berried is 4.5 of 45 drawn"
-        );
-        view.berried_females_count = 60;
-        let shrimp = super::shrimp(&view);
-        assert_eq!((shrimp.berried, shrimp.females), (45, 45));
-        view.berried_females_count = 1;
-        assert_eq!(
-            super::shrimp(&view).berried,
-            1,
-            "one berried female always shows"
-        );
+        let mut drawn = |[adults, sub_adults, juveniles]: [u32; 3], berried, grown: u32| {
+            view.adult_shrimp_count = adults;
+            view.sub_adult_count = sub_adults;
+            view.juveniles_count = juveniles;
+            view.berried_females_count = berried;
+            let animal = &mut state.animal;
+            (animal.adult.count, animal.sub_adult.count) = (adults, sub_adults);
+            animal.juvenile.count = juveniles;
+            animal.juvenile.ages = vec![AgeGroup {
+                count: grown,
+                days: 30.0,
+                stored_g: 0.01,
+                molts: 0.0,
+            }];
+            let scene = scene_of_view(&state, &view);
+            let long = scene.lengths[2].iter().filter(|long| **long > 0.4).count();
+            (scene.shrimp, long)
+        };
+        let mut places = |counts, grown| {
+            let (shrimp, long) = drawn(counts, 0, grown);
+            let all: u32 = counts.iter().copied().fold(0, u32::saturating_add);
+            assert_eq!(shrimp.drawn(), all.min(MAX_DRAWN_SHRIMP));
+            assert_eq!(shrimp.hidden, all - shrimp.drawn());
+            ([shrimp.adults, shrimp.sub_adults, shrimp.juveniles], long)
+        };
+        assert_eq!(places([30, 20, 10], 4), ([30, 20, 10], 4));
+        assert_eq!(places([61, 0, 0], 0), ([60, 0, 0], 0));
+        // Of a large colony as many are young as of all that can be seen in it.
+        assert_eq!(places([60, 90, 50], 50), ([18, 27, 15], 15));
+        // Twenty hatchlings count as one of the others.
+        assert_eq!(places([60, 90, 350], 50), ([17, 25, 18], 14));
+        // All that can be seen in a young colony are drawn, and hatchlings take the places that are left.
+        assert_eq!(places([12, 2, 124], 6), ([12, 2, 46], 6));
+        assert_eq!(places([u32::MAX; 3], 0), ([29, 30, 1], 0));
+
+        let mut eggs = |berried| {
+            let shrimp = drawn([90, 0, 30], berried, 30).0;
+            assert_eq!(shrimp.adults, 45);
+            (shrimp.berried, shrimp.females)
+        };
+        assert_eq!(eggs(9), (4, 23), "9 of 90 adults berried is 4.5 of 45");
+        assert_eq!(eggs(90), (45, 45));
+        assert_eq!(eggs(1), (1, 23), "one berried female always shows");
     }
 
     #[test]
@@ -1044,7 +1103,8 @@ mod tests {
             ages: vec![brood(30, 0.0), brood(10, 0.0598)],
             ..tank().state().animal.juvenile.clone()
         };
-        let drawn = |stage: &StageCohort, drawn| lengths(stage, [0.0002, 0.12], [40, 0], drawn);
+        let drawn =
+            |stage: &StageCohort, drawn| lengths(stage, [0.0002, 0.12], [40, 0], drawn, |_| 1.0);
         // 60 mg of a grown 120 is 0.794 of its length, and a hatchling of 0.2 mg is 0.119.
         let near = |lengths: Vec<f32>, expected: &[f32]| {
             assert_eq!(lengths.len(), expected.len());
@@ -1056,7 +1116,7 @@ mod tests {
         assert!(drawn(&stage, 40)[..10].iter().all(|length| *length > 0.7));
         // Store beyond the full body makes nobody longer.
         near(
-            lengths(&stage, [0.1, 0.12], [40, 0], 4),
+            lengths(&stage, [0.1, 0.12], [40, 0], 4, |_| 1.0),
             &[1.0, 0.941, 0.941, 0.941],
         );
         // Those in no brood have just begun the stage.
