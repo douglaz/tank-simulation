@@ -2042,14 +2042,16 @@ const journeys = {
         hides += herd.all.filter(away).length / 20;
       }
       // And how much of such shrimp the picture covers.
-      const places = moss.spots.filter((_, i) => i % 9 === 0);
-      for (const s of herd.all)
-        while (places.length) {
-          const at = herd.moves.stand(places.pop().p, s.dir, s.size);
+      const places = moss.spots.filter(({ p, n }) => moss.depth(p, n) > 0.1);
+      for (const [i, s] of herd.all.entries()) {
+        const from = (i * 37) % places.length;
+        for (const { p } of [...places.slice(from), ...places.slice(0, from)]) {
+          const at = herd.moves.stand(p, s.dir, s.size);
           if (!at || herd.moves.hidden(s, at) < 0.5) continue;
           herd.settle(s, at);
           break;
         }
+      }
       const middle = (of) => herd.all.map(of).sort((a, b) => a - b)[30];
       const [bare, seen] = [false, true].map((fronds) => unlike(draw(fronds), draw(fronds, false)));
       herd.group.visible = true;
