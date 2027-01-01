@@ -657,14 +657,15 @@ const journeys = {
     await page.key('Escape');
     await page.tap('Menu');
     const save = await page.saved('Download save');
-    // Deaths before a load are not shown again, nor named as hunger.
-    const scene = () => page.run('const { dead, recent_deaths, starved, ...rest } = T.view.scene; return rest;');
+    // Deaths before a load are not shown again, nor named as hunger. What was bought counts from the load on.
+    const scene = () => page.run('const { dead, recent_deaths, starved, bought, ...rest } = T.view.scene; return rest;');
     const [then, state] = [await page.hour(), await scene()];
     await page.step('Skip ahead, +1 day', 24);
     await page.load(save.text);
     await page.until("T.view.message?.text === 'Save loaded.'", 'the save to load');
     assert.equal(await page.hour(), then);
     assert.deepEqual(await scene(), state);
+    assert.equal(await page.get('T.view.scene.bought'), 0);
     await page.load('{"nonsense": 1}');
     await page.until("$('#message').dataset.ok === 'false'", 'a broken save to be refused');
     assert.equal(await page.hour(), then, 'a refused save changes nothing');
