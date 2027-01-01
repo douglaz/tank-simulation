@@ -6,7 +6,7 @@ and trade names are conventions; sellers use them differently.
 
 A species decides the biology: the [engine](REALISM_M18.md) has the same list, and
 takes each body mass from the length drawn here. Colour line and stone are only
-drawn. The engine knows two plant guilds and no stone.
+drawn. The engine knows three plant guilds and no stone.
 
 ## Shrimp
 
@@ -209,6 +209,12 @@ without the Neocaridina, on a grid of 6 columns by 9 rows.
 | *Hygrophila polysperma* | stem | Opposite long blunt leaves, about 4–5 cm, light green, pale midrib | [UF/IFAS AG413](https://ask.ifas.ufl.edu/publication/ag413), [IUCN GISD](https://www.iucngisd.org/gisd/species.php?sc=759) |
 | *Cryptocoryne wendtii* | rosette | Long-stalked lance leaves, wavy edge, veins that meet at the tip, dark cross-bars; green and brown forms | [Wikipedia](https://en.wikipedia.org/wiki/Cryptocoryne_wendtii), [aquasabi](https://www.aquasabi.com/Cryptocoryne-wendtii-Rubella) |
 | *Helanthium tenellum* | rosette | Tufts of linear leaves about 2 mm wide, joined by runners | [aquasabi](https://aquasabi.com/Helanthium-tenellum-parvulum), [Missouri Plants](https://missouriplants.com/Helanthium_tenellum_page.html) |
+| *Taxiphyllum barbieri*, Java moss | moss | Long loose shoots that branch unevenly to all sides; narrow leaves of about 2 mm in two flat rows; bright tips, older parts dark | [Wikipedia](https://en.wikipedia.org/wiki/Taxiphyllum_barbieri), [Mosses of Australia (genus)](https://www.anbg.gov.au/abrs/Mosses_online/Hypnaceae_Taxiphyllum.pdf) |
+| *Vesicularia montagnei*, Christmas moss | moss | Flat triangular fronds like small fir branches, side shoots at even steps, broad short leaves of 1.2 to 1.5 mm; fronds hang and lie over each other | [The Aquarium Wiki](https://theaquariumwiki.com/wiki/Xmas_moss), [Flowgrow](https://www.flowgrow.de/db/aquaticplants/vesicularia-montagnei-christmas-moss), [NParks](https://www.nparks.gov.sg/florafaunaweb/flora/5/8/5829) |
+
+Christmas moss is drawn with bee, tiger and stream shrimp, Java moss with all others. One builder makes both from
+their numbers (`moss.js`). The sources of the mosses were read as excerpts of a search. No angle of branching was
+found for Java moss, and the length of a frond, 1.9 cm and 1.7 cm, is a choice. `img/moss.webp` holds their two pictures.
 
 ## Stone
 

@@ -65,7 +65,7 @@ export function plantsPanel() {
   const update = (view) => {
     rows.update(view.panel, names(view));
     stone.update(view.look);
-    plants.update(view.scene.plants.map((plant) => plant.guild));
+    plants.update(view.scene.plants.map((plant) => plant.guild), view.look.kind);
   };
   return { el, update };
 }

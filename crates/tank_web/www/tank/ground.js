@@ -21,6 +21,7 @@ export class Ground {
     this.nz = ceil(box.d / CELL);
     this.tops = new Float32Array(this.nx * this.nz).fill(-1);
     this.bark = [];
+    this.hard = []; // the shapes of stones and wood
     this.barkArea = 0;
     this.fill();
   }
@@ -208,6 +209,7 @@ export class Ground {
   }
 
   addStone(geometry) {
+    this.hard.push(geometry);
     const P = geometry.attributes.position;
     const N = geometry.attributes.normal;
     for (let i = 0; i < P.count; i++) {
@@ -222,6 +224,7 @@ export class Ground {
   }
 
   addWood(geometry) {
+    this.hard.push(geometry);
     const P = geometry.attributes.position;
     const { array: I } = geometry.index;
     const [a, b, c] = [new V3(), new V3(), new V3()];

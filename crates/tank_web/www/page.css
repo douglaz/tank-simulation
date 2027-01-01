@@ -875,6 +875,11 @@ h3 {
   background-image: url(img/flora.webp);
   background-size: 400% 200%;
 }
+.moss {
+  aspect-ratio: 1.6;
+  background-image: url(img/moss.webp);
+  background-size: 200% 100%;
+}
 .plant {
   display: grid;
   grid-template-columns: 8.25rem 1fr;
