@@ -365,7 +365,15 @@ const journeys = {
       '77',
     ]);
     await page.fits('tank');
+    await page.until('!T.asked', 'the whole tank to settle');
+    const rightEdge = `(() => {
+      const { box, camera } = T.tank, V = camera.position.constructor;
+      return new V(box.w / 2, box.bed, box.d / 2).project(camera).x;
+    })()`;
+    assert(await page.get(rightEdge) > 1, 'the phone opens close enough to crop the edges of the tank');
     await page.shot('phone-tank');
+    await page.drag([310, 420], [100, 420]);
+    await page.until(`${rightEdge} < 1`, 'the far edge of the tank to pan into view');
     await page.tap('Details');
     await page.fits('water');
     await page.shot('phone-water');
@@ -432,6 +440,18 @@ const journeys = {
       assert.equal(await page.hour(), hour + 1, 'the file waits for the held touch');
     });
     await page.until(`T.view.day * 24 + T.view.hour === ${hour}`, 'the file to load as the finger lifts', 6000);
+    await page.step('Skip ahead, +1 hour', 1);
+    await page.load(saved, true);
+    await page.run(`const canvas = $('#tank');
+      canvas.setPointerCapture = () => {};
+      window.finger = (type, id) => canvas.dispatchEvent(new PointerEvent(type, {
+        pointerType: 'touch', pointerId: id, isPrimary: id === 1, bubbles: true, clientX: 180, clientY: 220,
+      }));
+      finger('pointerdown', 1); finger('pointerdown', 2); finger('pointerup', 1);
+      releaseRead(); await pendingRead; await new Promise(requestAnimationFrame);`);
+    assert.equal(await page.hour(), hour + 1, 'the file waits for the last finger');
+    await page.run("finger('pointerup', 2); delete $('#tank').setPointerCapture");
+    await page.until(`T.view.day * 24 + T.view.hour === ${hour}`, 'the file to load as the last finger lifts');
   },
 
   // Shrimp with other needs: a mismatch and its fix, both new tanks, a save, and two species side by side.
@@ -1099,6 +1119,21 @@ const journeys = {
   async young(open) {
     const page = await open({ size: '900x600' });
     await page.drawn();
+    const sizes = await page.run(`const { tank } = T, { herd } = tank;
+      const scene = { ...T.view.scene,
+        shrimp: { adults: 0, females: 0, berried: 0, sub_adults: 0, juveniles: 1 }, lengths: [[], [], [0.2]] };
+      const show = (hours, alive) => tank.show(scene, { key: 'sizes', hours, alive });
+      show(1, false);
+      const s = herd.all[0], before = s.size;
+      scene.lengths[2][0] = 0.5;
+      show(2, true);
+      for (let i = 0; i < 30; i++) herd.move(0.05, []);
+      const running = s.size / before;
+      scene.lengths[2][0] = 0.6;
+      show(170, false);
+      return [herd.all[0] === s, running, s.size / s.fullSize];`);
+    assert(sizes[0] && sizes[2] === 1, 'a paused skip shows the same shrimp at its current length');
+    assert(sizes[1] > 1 && sizes[1] < 1.06, 'a running young shrimp grows gradually');
     const [mature, larger, lean, few, joined, aside, born, grown, older, crowd] = await page.run(`const { herd } = T.tank;
       const lengths = ([sub_adults, juveniles, adults = []], another = false) => {
         const shrimp = { adults: adults.length, females: adults.length / 2, berried: 0, sub_adults: sub_adults.length, juveniles: juveniles.length };
@@ -1193,6 +1228,33 @@ const journeys = {
       for (let i = 0; i < 40; i++) herd.finishArrivals(0.05);
       return [before, herd.arrivals.length];`);
     assert.deepEqual(undone, [2, 0], 'those given back one after the other do not swim on');
+    const fades = await page.run(`const { herd } = T.tank;
+      herd.clear();
+      const draw = (n, still) => herd.sync({ ...T.view.scene, dead: [],
+        shrimp: { adults: 0, females: 0, berried: 0, sub_adults: 0, juveniles: n, hidden: 20 },
+        lengths: [[], [], Array(n).fill(0.3)] }, still);
+      draw(62, true); const old = herd.all.slice(); draw(63, false);
+      const added = herd.all.find(s => !old.includes(s));
+      const first = added.opacity;
+      herd.fade(0.6);
+      const full = added.opacity;
+      draw(62, false);
+      const leaving = herd.departures.length;
+      herd.fade(0.6);
+      return [first, full, leaving, herd.departures.length, herd.all.every(s => old.includes(s))];`);
+    assert.deepEqual(fades, [0, 1, 1, 0, true], 'a changing sample fades shrimp in and out and keeps those already on screen');
+    const watched = await page.run(`const { herd } = T.tank;
+      herd.clear();
+      const draw = (lengths) => herd.sync({ ...T.view.scene, dead: [], lengths: [lengths, [], []],
+        shrimp: { adults: lengths.length, females: 1, berried: 0, sub_adults: 0, juveniles: 0, hidden: 20 } }, true);
+      draw([1, 0.9, 0.75]);
+      const s = (herd.star = herd.all.find(s => s.share === 0.75));
+      draw([1, 0.9, 0.75]);
+      const same = s.share;
+      draw([1, 0.9]);
+      herd.star = null;
+      return [same, s.share, herd.all.includes(s)];`);
+    assert.deepEqual(watched, [0.75, 0.9, true], 'the one being watched stays in a changing sample at its own length');
     const lengths = await page.run(`const { herd } = T.tank, { SPECIES, VARIETIES } = await import('./tank/species.js');
       const shrimp = { adults: 0, females: 0, berried: 0, sub_adults: 0, juveniles: 0 };
       herd.clear();

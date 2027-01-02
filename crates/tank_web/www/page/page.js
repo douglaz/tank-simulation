@@ -147,24 +147,33 @@ export function start(Bridge, seed, quality, drawing, report) {
     press.release();
   }
   addEventListener('pointerdown', (event) => {
-    if (!event.isPrimary || event.button !== 0) return;
+    const tankTouch = event.pointerType === 'touch' && event.target === $('tank');
+    if (tankTouch && pressing?.touches) {
+      pressing.touches.add(event.pointerId);
+      return;
+    }
+    if (!event.isPrimary || event.button !== 0 || pressing?.touches) return;
     if (pressing) endPress(pressing);
     const press = { id: event.pointerId };
     press.done = new Promise((resolve) => { press.release = resolve; });
-    press.timer = setTimeout(() => endPress(press), 1000);
+    if (tankTouch) press.touches = new Set([event.pointerId]);
+    else press.timer = setTimeout(() => endPress(press), 1000);
     pressing = press;
   }, true);
   addEventListener('pointercancel', (event) => {
-    if (pressing?.id === event.pointerId) endPress(pressing);
+    if (!pressing?.touches && pressing?.id === event.pointerId) endPress(pressing);
   }, true);
-  // The canvas handles a touch as it lifts and suppresses its later click.
-  addEventListener('pointerup', (event) => {
-    if (event.pointerType === 'touch' && event.target === $('tank') && pressing?.id === event.pointerId)
-      endPress(pressing);
-  });
+  // Let the canvas finish the gesture before a ready file can replace the tank.
+  const lift = ({ pointerId }) => {
+    const press = pressing;
+    if (press?.touches?.delete(pointerId) && !press.touches.size) endPress(press);
+  };
+  addEventListener('pointerup', lift);
+  addEventListener('pointercancel', lift);
+  addEventListener('lostpointercapture', lift);
   addEventListener('click', () => {
     const press = pressing;
-    if (press) setTimeout(() => endPress(press), 0);
+    if (press && !press.touches) setTimeout(() => endPress(press), 0);
   }, true);
 
   const load = () => $('file').click();
@@ -510,7 +519,7 @@ export function start(Bridge, seed, quality, drawing, report) {
     write($('say').lastElementChild, now.shell && !now.stopped && toldNow() ? `${detail} ${now.shell}`.trim() : detail);
     announce('state', title);
     const { hidden } = scene.shrimp;
-    write($('more'), `+${hidden} more shrimp, not drawn`);
+    write($('more'), `${hidden} more shrimp live here`);
     reveal($('more'), hidden > 0);
 
     mark($('vitals'), { 'data-paired': paired || null });
@@ -703,10 +712,10 @@ export function start(Bridge, seed, quality, drawing, report) {
 
   function drawTank() {
     if (!tank) return;
-    const { scene, stage, running, playing, speed, look, day, hour } = view;
+    const { scene, stage, playing, speed, look, day, hour } = view;
     const key = drawnAs();
     const stopped = stage === 'compare' && view.sides[side].stopped !== null;
-    const alive = !reduced && (stage === 'setup' || (running && !stopped));
+    const alive = !reduced && (stage === 'setup' || (playing && !stopped));
     const steady = playing && !stopped && speed >= DAY;
     // Hours that pass in a step, or faster than a day a second, leave no time to watch food sink.
     const sinking = playing && !steady;

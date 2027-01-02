@@ -24,8 +24,13 @@ use crate::{
     quick::{Equipment, HOUR_S},
 };
 
-/// Most living shrimp drawn one by one; the rest are shown as a number.
-pub const MAX_DRAWN_SHRIMP: u32 = 60;
+/// At most this many living shrimp are drawn one by one.
+pub const MAX_DRAWN_SHRIMP: u32 = 110;
+const BASE_DRAWN_SHRIMP: u32 = 60;
+/// Keep the original sample on floors up to the 45 × 24 cm Warm Room.
+const SMALL_FLOOR_CM2: f64 = 1080.0;
+/// Spare floor per extra place, in squared mean adult lengths.
+const FLOOR_PER_EXTRA_SHRIMP: f64 = 2.8;
 /// Lengths in cm between which a young shrimp comes into sight. Estimates of the sizes in a colony count those above
 /// 5 mm, for hardly anybody sees smaller ones. It is a slope, so that a brood comes into sight over some days.
 const IN_SIGHT_CM: [f64; 2] = [0.4, 0.5];
@@ -366,8 +371,10 @@ impl Scene {
         let (murk, murk_rgb) = haze(state);
         let stress = stress(state, view);
         let params = &state.shrimp_params;
-        let chance = chances(view, state);
-        let shrimp = shrimp(view, state, &chance);
+        let grown_cm = tank_data::shrimp_length_cm(&params.species_id).unwrap_or(2.5);
+        let limit = sample_limit(state.geometry.footprint_area_cm2(), grown_cm);
+        let chance = chances(view, state, grown_cm, limit);
+        let shrimp = shrimp(view, state, limit, &chance);
         let filter = equipment.turnovers_per_hour().map(|turnover| {
             (turnover / 10.0).clamp(0.0, 1.5) as f32
                 * unit(state.hardware.filter.cleanliness_index).max(0.15)
@@ -647,11 +654,23 @@ fn plants(state: &TankState) -> Vec<Plant> {
     .collect()
 }
 
+fn sample_limit(floor_cm2: f64, adult_cm: f64) -> u32 {
+    let spare = (floor_cm2 - SMALL_FLOOR_CM2).max(0.0);
+    let extra = spare / (FLOOR_PER_EXTRA_SHRIMP * adult_cm.powi(2));
+    (f64::from(BASE_DRAWN_SHRIMP) + extra)
+        .round()
+        .min(f64::from(MAX_DRAWN_SHRIMP)) as u32
+}
+
 /// The chance of a living shrimp to be one of those drawn, by its mass in g: so that of the drawn about as many are
 /// young, medium and large as of all in sight. Adults and sub-adults count in full, for in every species they are longer.
-fn chances(view: &TankSnapshot, state: &TankState) -> impl Fn(f64) -> f64 {
+fn chances(
+    view: &TankSnapshot,
+    state: &TankState,
+    grown_cm: f64,
+    limit: u32,
+) -> impl Fn(f64) -> f64 {
     let params = &state.shrimp_params;
-    let grown_cm = tank_data::shrimp_length_cm(&params.species_id).unwrap_or(2.5);
     let (grown_g, hatched_g) = (params.adult_mass_g, params.juvenile_mass_g);
     let worth = move |mass_g: f64| {
         let [from, to] = IN_SIGHT_CM;
@@ -665,7 +684,7 @@ fn chances(view: &TankSnapshot, state: &TankState) -> impl Fn(f64) -> f64 {
     groups.push((older, 1.0));
     groups.sort_by(|a, b| b.1.total_cmp(&a.1));
     // Of those that count most all are drawn, as long as the places last for them.
-    let mut room = f64::from(MAX_DRAWN_SHRIMP);
+    let mut room = f64::from(limit);
     let mut rest: f64 = groups.iter().map(|(count, worth)| count * worth).sum();
     let mut rate = f64::INFINITY;
     for (count, worth) in groups {
@@ -688,7 +707,12 @@ fn young(stage: &StageCohort, all: u32) -> impl Iterator<Item = (f64, f64)> + '_
         .chain([(u64::from(all).saturating_sub(known) as f64, 0.0)])
 }
 
-fn shrimp(view: &TankSnapshot, state: &TankState, chance: impl Fn(f64) -> f64) -> Shrimp {
+fn shrimp(
+    view: &TankSnapshot,
+    state: &TankState,
+    limit: u32,
+    chance: impl Fn(f64) -> f64,
+) -> Shrimp {
     let params = &state.shrimp_params;
     let counts = [
         view.adult_shrimp_count,
@@ -697,7 +721,7 @@ fn shrimp(view: &TankSnapshot, state: &TankState, chance: impl Fn(f64) -> f64) -
     ];
     let total = counts.iter().copied().fold(0u32, u32::saturating_add);
     let share = chance(params.adult_mass_g);
-    let drawn = total.min(MAX_DRAWN_SHRIMP);
+    let drawn = total.min(limit);
     // Rounded one after the other, so that they make up the whole.
     let upto = |older: f64| ((older * share).round() as u32).min(drawn);
     let adults = upto(f64::from(counts[0]));
@@ -1097,8 +1121,17 @@ mod tests {
     }
 
     #[test]
+    fn drawing_limit_uses_floor_area_and_species_length() {
+        assert_eq!(sample_limit(1_080.0, 2.0), 60);
+        assert_eq!(sample_limit(1_800.0, 2.725), 95);
+        assert!(sample_limit(1_800.0, 2.0) > sample_limit(1_800.0, 2.725));
+        assert_eq!(sample_limit(10_000.0, 2.0), MAX_DRAWN_SHRIMP);
+    }
+
+    #[test]
     fn shrimp_are_capped_with_the_rest_counted() {
         let mut state = tank().state().clone();
+        state.geometry.length_cm = 30.0;
         let mut view = tank().snapshot().clone();
         let mut drawn = |[adults, sub_adults, juveniles]: [u32; 3], berried, grown: u32| {
             view.adult_shrimp_count = adults;
@@ -1121,7 +1154,7 @@ mod tests {
         let mut places = |counts, grown| {
             let (shrimp, long) = drawn(counts, 0, grown);
             let all: u32 = counts.iter().copied().fold(0, u32::saturating_add);
-            assert_eq!(shrimp.drawn(), all.min(MAX_DRAWN_SHRIMP));
+            assert_eq!(shrimp.drawn(), all.min(BASE_DRAWN_SHRIMP));
             assert_eq!(shrimp.hidden, all - shrimp.drawn());
             ([shrimp.adults, shrimp.sub_adults, shrimp.juveniles], long)
         };

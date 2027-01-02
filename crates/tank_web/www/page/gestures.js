@@ -37,6 +37,7 @@ export function gestures(canvas, { tank, tap, moved, rub }) {
     canvas.setPointerCapture(event.pointerId);
     if (!down.size) [travel, pinched, over] = [0, false, false];
     down.set(event.pointerId, event);
+    if (down.size > 1) pinched = true;
     spread = 0;
     looks = down.size === 1 && (!rub() || !!tank()?.beside(point(event)));
     stroke = down.size === 1 && !looks ? point(event) : null;

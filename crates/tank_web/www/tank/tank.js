@@ -263,6 +263,8 @@ export class TankView {
     if (look.line !== this.look.line) this.herd.dress(look.line);
     this.look = look;
     const before = this.state;
+    const skipped = !alive && hours > this.hours;
+    this.hours = hours;
     this.state = scene;
     this.alive = alive;
     this.key = key;
@@ -283,7 +285,8 @@ export class TankView {
     this.plant(other);
     const still = !alive || other;
     // A pause holds swimmers where they are.
-    this.herd.sync(scene, still, reduced || (other && !aside), other, speed, hours);
+    const landed = reduced || (other && !aside);
+    this.herd.sync(scene, still, landed, other, speed, hours, skipped || landed || other);
     // What was drawn before is no other side of this tank.
     if (other && !aside) this.herd.unseen = null;
     if (this.eye.on && !this.herd.all.includes(this.eye.on)) this.follow(false);
@@ -718,7 +721,7 @@ export class TankView {
           break;
         }
     }
-    let moving = !!this.growing || this.changed;
+    let moving = this.herd.fade(this.reduced ? 1 : glide) || !!this.growing || this.changed;
     this.changed = false;
     const toward = (from, to, name, rate, close) => {
       const gap = to[name] - from[name];
