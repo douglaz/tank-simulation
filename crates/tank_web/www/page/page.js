@@ -444,9 +444,7 @@ export function start(Bridge, seed, quality, drawing, report) {
   function refresh(text = true, replace = false, same = false, stays = false) {
     // Only readable refreshes need the open panel's rows.
     const panel = (text && open) || '';
-    view = JSON.parse(bridge.view(JSON.stringify({
-      ...panels.history.showing(), panel, side, part: part % RUB, low: quality === 'test',
-    })));
+    view = JSON.parse(bridge.view(JSON.stringify({ ...panels.history.showing(), panel, side, part: part % RUB })));
     if (replace && view.message?.ok !== false) {
       session++;
       panels.care.reset(!same);

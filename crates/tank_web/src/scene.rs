@@ -25,17 +25,12 @@ use crate::{
 };
 
 /// At most this many living shrimp are drawn one by one.
-pub const MAX_DRAWN_SHRIMP: u32 = 112;
-/// Small tanks and large species keep the original sample limit.
-pub(crate) const BASE_DRAWN_SHRIMP: u32 = 60;
+pub const MAX_DRAWN_SHRIMP: u32 = 110;
+const BASE_DRAWN_SHRIMP: u32 = 60;
 /// Keep the original sample on floors up to the 45 × 24 cm Warm Room.
 const SMALL_FLOOR_CM2: f64 = 1080.0;
-/// Extra floor of the 60 × 30 cm Medium Planted, the reference tank for the larger sample.
-const EXTRA_FLOOR_CM2: f64 = 720.0;
-/// Full-size adult sample on the reference floor, selected in the sight trials.
-const REFERENCE_SAMPLE: f64 = 83.0;
-/// Adult Neocaridina length used for the Medium Planted measurements.
-const REFERENCE_LENGTH_CM: f64 = 2.725;
+/// Spare floor per extra place, in squared mean adult lengths.
+const FLOOR_PER_EXTRA_SHRIMP: f64 = 2.8;
 /// Lengths in cm between which a young shrimp comes into sight. Estimates of the sizes in a colony count those above
 /// 5 mm, for hardly anybody sees smaller ones. It is a slope, so that a brood comes into sight over some days.
 const IN_SIGHT_CM: [f64; 2] = [0.4, 0.5];
@@ -168,11 +163,6 @@ pub struct Shrimp {
     pub hidden: u32,
 }
 
-struct ShrimpDrawing {
-    bought: u32,
-    cap: u32,
-}
-
 impl Shrimp {
     pub fn drawn(&self) -> u32 {
         self.adults + self.sub_adults + self.juveniles
@@ -265,27 +255,14 @@ pub struct Scene {
 }
 
 impl Scene {
-    pub(crate) fn preview(tank: &Tank, sample_cap: u32) -> Self {
-        Self::with_sample(tank, &[], tank.hour() as f64 * HOUR_S, sample_cap)
-    }
-
     pub fn new(tank: &Tank) -> Self {
-        Self::preview(tank, MAX_DRAWN_SHRIMP)
-    }
-
-    pub fn with_care(tank: &Tank, care: &[PlayerAction], clock_s: f64) -> Self {
-        Self::with_sample(tank, care, clock_s, MAX_DRAWN_SHRIMP)
+        Self::with_care(tank, &[], tank.hour() as f64 * HOUR_S)
     }
 
     /// The tank as it looks at `clock_s`, in the hour under way, once the keeper has
     /// given `care`, which the engine applies with that hour. Only what a hand changes at once differs:
     /// food, new water, shrimp, light, air and clean glass.
-    pub(crate) fn with_sample(
-        tank: &Tank,
-        care: &[PlayerAction],
-        clock_s: f64,
-        sample_cap: u32,
-    ) -> Self {
+    pub fn with_care(tank: &Tank, care: &[PlayerAction], clock_s: f64) -> Self {
         let mut state = Cow::Borrowed(tank.state());
         for action in care {
             if let PlayerAction::CleanGlass {
@@ -301,10 +278,7 @@ impl Scene {
         let mut scene = Self::from_state(
             &state,
             &expected(tank, care),
-            ShrimpDrawing {
-                bought,
-                cap: sample_cap,
-            },
+            bought,
             &tank.equipment_after(care),
             tank.deaths(),
             tank.seed().0,
@@ -381,7 +355,7 @@ impl Scene {
     fn from_state(
         state: &TankState,
         view: &TankSnapshot,
-        ShrimpDrawing { bought, cap }: ShrimpDrawing,
+        bought: u32,
         equipment: &Equipment,
         deaths: &[Deaths],
         seed: u64,
@@ -397,9 +371,8 @@ impl Scene {
         let (murk, murk_rgb) = haze(state);
         let stress = stress(state, view);
         let params = &state.shrimp_params;
-        let grown_cm =
-            tank_data::shrimp_length_cm(&params.species_id).unwrap_or(REFERENCE_LENGTH_CM);
-        let limit = sample_limit(state, grown_cm, cap);
+        let grown_cm = tank_data::shrimp_length_cm(&params.species_id).unwrap_or(2.5);
+        let limit = sample_limit(state.geometry.footprint_area_cm2(), grown_cm);
         let chance = chances(view, state, grown_cm, limit);
         let shrimp = shrimp(view, state, limit, &chance);
         let filter = equipment.turnovers_per_hour().map(|turnover| {
@@ -681,30 +654,12 @@ fn plants(state: &TankState) -> Vec<Plant> {
     .collect()
 }
 
-/// More of a colony fits over spare floor when its adults take up less space.
-fn sample_limit(state: &TankState, grown_cm: f64, cap: u32) -> u32 {
-    let extra_floor = state.geometry.footprint_area_cm2() - SMALL_FLOOR_CM2;
-    if cap == BASE_DRAWN_SHRIMP || extra_floor <= 0.0 {
-        return BASE_DRAWN_SHRIMP;
-    }
-    let adult = &state.animal.adult;
-    let params = &state.shrimp_params;
-    let footprint: f64 = young(adult, adult.count)
-        .map(|(count, stored_g)| {
-            let length = ((params.mature_mass_g + stored_g) / params.adult_mass_g).cbrt();
-            count * length.min(1.0).powi(2)
-        })
-        .sum();
-    let adult_area = if adult.count == 0 {
-        1.0
-    } else {
-        (footprint / f64::from(adult.count)).max(0.6)
-    };
-    let base = f64::from(BASE_DRAWN_SHRIMP);
-    let extra_space = extra_floor / EXTRA_FLOOR_CM2 * (REFERENCE_LENGTH_CM / grown_cm).powi(2);
-    (base + extra_space * (REFERENCE_SAMPLE / adult_area - base))
+fn sample_limit(floor_cm2: f64, adult_cm: f64) -> u32 {
+    let spare = (floor_cm2 - SMALL_FLOOR_CM2).max(0.0);
+    let extra = spare / (FLOOR_PER_EXTRA_SHRIMP * adult_cm.powi(2));
+    (f64::from(BASE_DRAWN_SHRIMP) + extra)
         .round()
-        .min(f64::from(cap)) as u32
+        .min(f64::from(MAX_DRAWN_SHRIMP)) as u32
 }
 
 /// The chance of a living shrimp to be one of those drawn, by its mass in g: so that of the drawn about as many are
@@ -1136,18 +1091,7 @@ mod tests {
 
     fn scene_of_view(state: &TankState, view: &TankSnapshot) -> Scene {
         let clock_s = (f64::from(view.day) * 24.0 + f64::from(view.hour)) * HOUR_S;
-        Scene::from_state(
-            state,
-            view,
-            ShrimpDrawing {
-                bought: 0,
-                cap: MAX_DRAWN_SHRIMP,
-            },
-            &Equipment::new(state),
-            &[],
-            7,
-            clock_s,
-        )
+        Scene::from_state(state, view, 0, &Equipment::new(state), &[], 7, clock_s)
     }
 
     #[test]
@@ -1185,37 +1129,11 @@ mod tests {
     }
 
     #[test]
-    fn planted_tank_has_room_for_a_larger_sample() {
-        let mut state = tank().state().clone();
-        let mut view = tank().snapshot().clone();
-        state.animal.adult.count = 160;
-        view.adult_shrimp_count = 160;
-        let drawn = |state: &TankState, cap| {
-            let scene = Scene::from_state(
-                state,
-                &view,
-                ShrimpDrawing { bought: 0, cap },
-                &Equipment::new(state),
-                &[],
-                7,
-                0.0,
-            );
-            assert_eq!(scene.shrimp.drawn() + scene.shrimp.hidden, 160);
-            assert_eq!(scene.lengths[0].len(), scene.shrimp.drawn() as usize);
-            scene.shrimp.drawn()
-        };
-        assert_eq!(drawn(&state, MAX_DRAWN_SHRIMP), MAX_DRAWN_SHRIMP);
-        assert_eq!(drawn(&state, BASE_DRAWN_SHRIMP), BASE_DRAWN_SHRIMP);
-        state.animal.adult.ages = vec![AgeGroup {
-            count: 160,
-            days: 90.0,
-            stored_g: state.shrimp_params.adult_mass_g - state.shrimp_params.mature_mass_g,
-            molts: 0.0,
-        }];
-        assert_eq!(drawn(&state, MAX_DRAWN_SHRIMP), REFERENCE_SAMPLE as u32);
-        state.geometry.length_cm = 45.0;
-        state.geometry.width_cm = 24.0;
-        assert_eq!(drawn(&state, MAX_DRAWN_SHRIMP), BASE_DRAWN_SHRIMP);
+    fn drawing_limit_uses_floor_area_and_species_length() {
+        assert_eq!(sample_limit(1_080.0, 2.0), 60);
+        assert_eq!(sample_limit(1_800.0, 2.725), 95);
+        assert!(sample_limit(1_800.0, 2.0) > sample_limit(1_800.0, 2.725));
+        assert_eq!(sample_limit(10_000.0, 2.0), MAX_DRAWN_SHRIMP);
     }
 
     #[test]
@@ -1614,18 +1532,7 @@ mod tests {
         let tank = tank();
         let mut view = tank.snapshot().clone();
         (view.day, view.hour) = (6, 3);
-        let scene = Scene::from_state(
-            tank.state(),
-            &view,
-            ShrimpDrawing {
-                bought: 0,
-                cap: MAX_DRAWN_SHRIMP,
-            },
-            tank.equipment(),
-            &deaths,
-            7,
-            0.0,
-        );
+        let scene = Scene::from_state(tank.state(), &view, 0, tank.equipment(), &deaths, 7, 0.0);
         assert_eq!(scene.died, toll(9, 2), "the count is not capped");
         assert_eq!(scene.hatchlings_died, toll(12, 0));
     }
@@ -1640,18 +1547,7 @@ mod tests {
             hatchlings: toll(4, 0),
         }];
         let view = tank.snapshot();
-        let scene = Scene::from_state(
-            &state,
-            view,
-            ShrimpDrawing {
-                bought: 0,
-                cap: MAX_DRAWN_SHRIMP,
-            },
-            tank.equipment(),
-            &died,
-            7,
-            0.0,
-        );
+        let scene = Scene::from_state(&state, view, 0, tank.equipment(), &died, 7, 0.0);
         assert_eq!(
             (scene.dead.len(), scene.shells.len()),
             (3, 0),

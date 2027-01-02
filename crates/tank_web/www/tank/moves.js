@@ -17,9 +17,6 @@ export const GAP = 0.54;
 const PUSH = 1.35;
 // Choices of the drawing, explained in docs/WEB.md. How much more a place twice as good draws, as a power.
 const KEEN = 2;
-// When filling a large sample at once, accept more of the places that have food.
-// The same food, shelter and space checks apply to those places.
-const OPENING_KEEN = 0.6;
 // Seconds of a stay that pay for a swim, and what each body length of the way costs.
 const STAY = 30;
 const TOLL = 4;
@@ -192,7 +189,7 @@ export class Moves {
   // A place drawn by what is worth grazing there, each patch of the surfaces within `me`'s means, or null when that one is
   // taken or holds nobody. `near` keeps it within `spread` of a point on the floor, and `on` to the floor; `reach` keeps
   // it as close to where `me` is. With `any` a bare place will do.
-  spot(me, { near = null, spread = 0.5, gap = GAP, on = null, reach = Infinity, any = false, opening = false } = {}) {
+  spot(me, { near = null, spread = 0.5, gap = GAP, on = null, reach = Infinity, any = false } = {}) {
     const { r, herd } = this;
     const { box, ground } = herd;
     const { w, d, fill, bed } = box;
@@ -202,14 +199,13 @@ export class Moves {
     const all = areas.reduce((a, b) => a + b);
     // The best that there is sets the scale, so that a poor tank takes no longer to search.
     const { best } = herd.pasture;
-    const keen = opening ? OPENING_KEEN : KEEN;
     for (let i = reach < Infinity ? -240 : 0; i < 60; i++) {
       let k = r() * all;
       const kind = areas.findIndex((area) => (k -= area) < 0);
       if (kind === 4) {
         const spot = herd.blades.any(r, me.size);
         if (spot?.p.distanceTo(me.pos) > reach) continue;
-        if (!spot || !best || r() > (this.appeal(me, spot) / best) ** keen) continue;
+        if (!spot || !best || r() > (this.appeal(me, spot) / best) ** KEEN) continue;
         return herd.free(spot.p, me, gap) ? spot : null;
       }
       let foot;
@@ -250,7 +246,7 @@ export class Moves {
       if (foot.distanceTo(me.pos) > reach) continue;
       // By given food, and where nothing grows at all, the floor is as good as any.
       const what = kind <= 0 ? (ground.onStone(foot.x, foot.z) ? STONE : BED) : tuft ? ground.kind(foot) : [WOOD, GLASS, FILM][kind - 1];
-      const drawn = best ? (this.appeal(me, { foot, n, what }) / best) ** keen : Number(kind <= 0);
+      const drawn = best ? (this.appeal(me, { foot, n, what }) / best) ** KEEN : Number(kind <= 0);
       if (!on && (!any || what === FILM) && r() > drawn) continue;
       const spot = this.stand(foot, dir, me.size);
       if (!spot || (kind > 0 && spot.what !== what)) return null;
@@ -272,8 +268,7 @@ export class Moves {
   // How much of the draw of a place is left for the grown, who keep to the open. The panes at the back and the sides
   // are for everyone, plants before them or not.
   open(me, spot) {
-    if (me.young) return 1;
-    const open = 1 / (1 + (spot.what === GLASS ? 0.5 : 1) * this.herd.covered(spot, me.size));
+    const open = me.young ? 1 : 1 / (1 + (spot.what === GLASS ? 0.5 : 1) * this.herd.covered(spot, me.size));
     return mix(open, 1, this.hidden(me, spot));
   }
 

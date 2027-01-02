@@ -11,7 +11,7 @@ import { Swap } from './swap.js';
 const { sin, cos, abs, min, max, hypot, ceil } = Math;
 
 const BASE_SAMPLE = 60;
-const MAX_SAMPLE = 112; // Matches MAX_DRAWN_SHRIMP in scene.rs.
+const MAX_SAMPLE = 110; // Matches MAX_DRAWN_SHRIMP in scene.rs.
 // One spare place per ten residents for purchases that are still swimming in.
 const spares = (drawn) => ceil(max(BASE_SAMPLE, drawn) / 10);
 const MOST = 2 * MAX_SAMPLE + 6 + spares(MAX_SAMPLE); // Residents, fading departures, bodies and newcomers.
@@ -25,7 +25,7 @@ const STAGES = {
 };
 const withinReach = (at, point, reachSq, from) => {
   const gapSq = at.distanceToSquared(point);
-  return gapSq < reachSq && (!from || Math.sqrt(gapSq) <= at.distanceTo(from) - 1e-6);
+  return gapSq < reachSq && (!from || !(Math.sqrt(gapSq) > at.distanceTo(from) - 1e-6));
 };
 // What a shrimp is on one side of a comparison, and may not be on the other.
 const OWN = ['stage', 'young', 'share', 'berried', 'ripe'];
@@ -272,9 +272,8 @@ export class Herd {
         this.become(s, to);
         kept[to].push(s);
       }
-    const opening = still && !this.all.length && drawn > BASE_SAMPLE;
     this.all = rooms.flatMap((room, i) =>
-      this.raise(Object.keys(room).flatMap((stage) => kept[stage]), scene.lengths[i], room, still, first, previous, opening),
+      this.raise(Object.keys(room).flatMap((stage) => kept[stage]), scene.lengths[i], room, still, first, previous),
     );
     if (previous) {
       for (const s of this.all) if (!previous.delete(s)) s.opacity = 0;
@@ -311,7 +310,7 @@ export class Herd {
   // The young grow with their broods, so the longest that has not outgrown a length gets it. Adults that lay in lean days
   // weigh less than before and stay as long as they were. So they are paired in order of length, and of those that one too
   // many leaves or joins, the one that fits least does.
-  raise(animals, lengths, wanted, still, first, previous, opening) {
+  raise(animals, lengths, wanted, still, first, previous) {
     const [room, missing] = [{ ...wanted }, { ...wanted }];
     const watched = previous && animals.includes(this.star) ? this.star : null;
     for (const s of animals) missing[s.stage]--;
@@ -343,7 +342,7 @@ export class Herd {
         if (s) {
           this.become(Object.assign(s, { share }), stage);
           this.all.push(s);
-        } else s = this.arrive(stage, still, share, opening);
+        } else s = this.arrive(stage, still, share);
       }
       room[s.stage]--;
       return s;
@@ -365,12 +364,12 @@ export class Herd {
     return s;
   }
 
-  arrive(stage, still, share = 1, opening = false) {
+  arrive(stage, still, share = 1) {
     const { r } = this;
     const s = { share, luck: r(), seed: r(), ph: r() * 50, ripe: r() < 0.5, opacity: 1, pale: 0, pos: new V3() };
     this.become(s, stage);
     s.size = s.fullSize;
-    const spot = this.findSpot(s, opening);
+    const spot = this.findSpot(s);
     this.settle(s, spot);
     this.all.push(s);
     // Only grown ones are bought. Any other that is drawn in another's stead was there all along.
@@ -438,12 +437,12 @@ export class Herd {
   }
 
   // A place for a newcomer, drawn as those are that a swim leads to. The one being watched insists on an open one.
-  findSpot(me, opening = false) {
+  findSpot(me) {
     const { r, moves } = this;
     const watched = me === this.star;
     let spot;
     for (let i = 0; i < (watched ? 60 : 24); i++) {
-      const next = moves.spot(me, { opening });
+      const next = moves.spot(me);
       if (!next) continue;
       spot = next;
       const open = moves.open(me, next);
