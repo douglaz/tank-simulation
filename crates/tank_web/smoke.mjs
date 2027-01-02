@@ -1070,8 +1070,9 @@ const journeys = {
         tank.show({ ...scene, shrimp, lengths: [Array(adults).fill(1), [], Array(4).fill(0.3)], dead: [] }, { key: 'eggs:' + side, alive: false, steady: true });
         return tank.herd.all.map((s) => s.seed + ' ' + !!s.berried).sort();
       };
-      draw('a', 8, 2);
-      return [draw('a', 12, 4), draw('b', 12, 4)];`);
+      // The first two clutches hatch, so those who carry are not the first in line.
+      draw('a', 12, 4);
+      return [draw('a', 14, 2), draw('b', 14, 2)];`);
     assert.deepEqual(twin, mine, 'the first look at the other side leaves shrimp and eggs as they are');
     // Adults, sub-adults, juveniles, and how many were ever bought. In the last two hours all grow up by a stage and a brood
     // hatches, and in the last one is bought as well.
