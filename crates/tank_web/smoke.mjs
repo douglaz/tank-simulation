@@ -1060,7 +1060,19 @@ const journeys = {
         herd.sync({ ...T.view.scene, shrimp, lengths: [Array(adults).fill(1), [], Array(4).fill(0.3)], dead: [] }, true, false, i > 0);
         return Object.fromEntries(herd.all.map((s) => [s.seed, !!s.berried]));
       });`);
-    assert.deepEqual([Object.keys(again).sort(), Object.keys(again).filter((k) => again[k] !== there[k]).length], [Object.keys(there).sort(), 1], 'the same shrimp carry eggs after a look at the other side');
+    const carriers = (herd) => Object.values(herd).filter(Boolean).length;
+    assert.deepEqual(Object.keys(again).sort(), Object.keys(there).sort(), 'the same shrimp are back after a look at the other side');
+    assert(Object.keys(there).every((k) => again[k] || !there[k]) && carriers(again) === 5, 'who carried eggs still does, and one more');
+    // The first look at a side just like this one changes nobody, also after the colony has grown.
+    const [mine, twin] = await page.run(`const { tank } = T, { scene } = T.view;
+      const draw = (side, adults, berried) => {
+        const shrimp = { adults, females: adults / 2, berried, sub_adults: 0, juveniles: 4 };
+        tank.show({ ...scene, shrimp, lengths: [Array(adults).fill(1), [], Array(4).fill(0.3)], dead: [] }, { key: 'eggs:' + side, alive: false, steady: true });
+        return tank.herd.all.map((s) => s.seed + ' ' + !!s.berried).sort();
+      };
+      draw('a', 8, 2);
+      return [draw('a', 12, 4), draw('b', 12, 4)];`);
+    assert.deepEqual(twin, mine, 'the first look at the other side leaves shrimp and eggs as they are');
     // Adults, sub-adults, juveniles, and how many were ever bought. In the last two hours all grow up by a stage and a brood
     // hatches, and in the last one is bought as well.
     const hours = await page.run(`const { herd } = T.tank;
@@ -1423,7 +1435,7 @@ const journeys = {
       }
       // A newborn on a leaf that sways beside wood or stone stays out of it, and keeps the leaf.
       const [newborn] = start(small, 1), { blades } = herd, { size } = newborn;
-      Object.assign(seen, { leaves: 0, kept: 0, sunk: 0, led: 0, back: 0, over: 0 });
+      Object.assign(seen, { leaves: 0, kept: 0, sunk: 0, led: 0, adrift: 0, back: 0, tops: 0, over: 0 });
       for (const blade of blades.list.filter(({ key }) => blades.get(key, size))) for (const t of [0.6, 0.72, 0.84]) {
         const leaf = { key: blade.key, t, yaw: 0, roll: 0 }, pose = blades.pose(blade, leaf, size);
         if (!blades.fits(pose, size) || ground.near(...pose.p) > 0.08) continue;
@@ -1446,7 +1458,8 @@ const journeys = {
         moves.decide(Object.assign(lost, { penned: 9, camp: at.foot }), []);
         if (lost.mode !== 'swim' || !lost.afloat) continue;
         seen.led++;
-        for (let k = 0; k < 1200 && lost.mode === 'swim'; k++) herd.move(1 / 20, []);
+        for (let k = 0; k < 600 && lost.mode === 'swim'; k++) herd.move(1 / 20, []);
+        seen.adrift += lost.mode === 'swim';
         seen.back += lost.pos.distanceTo(at.p) < 1.5 * size;
       }
       // Nobody walks over the top of a pane to hang where there is no film.
@@ -1457,6 +1470,7 @@ const journeys = {
         moves.place(climber, spot);
         Object.assign(climber, { mode: 'walk', t: 99, act: { to: spot.foot.clone().add(new V3(1.5, 0.3, 0.8).multiplyScalar(climber.size)), pace: 0.4, t: 14 } });
         for (let k = 0; k < 300 && climber.what !== FILM; k++) herd.move(1 / 20, []);
+        seen.tops++;
         seen.over += climber.what === FILM;
       }
       return seen;`);
@@ -1479,7 +1493,7 @@ const journeys = {
     assert(stuck.turned < 1e-6 && stuck.tight > 9 && stuck.swept < 0.005, `turns into what is beside it: ${JSON.stringify(stuck)}`);
     assert(stuck.swum > 1 && stuck.swum < 30 && stuck.nearer > 3 && stuck.grazes > 3 && stuck.landed === 6, `a hatchling swims far, or not to its food: ${JSON.stringify(stuck)}`);
     assert(stuck.leaves > 9 && stuck.kept > 0.8 * stuck.leaves && stuck.sunk < 0.05, `a newborn walks from its leaf into wood: ${JSON.stringify(stuck)}`);
-    assert(stuck.led === 20 && stuck.back < 3 && !stuck.over, `back into its nook, or under a bare surface: ${JSON.stringify(stuck)}`);
+    assert(stuck.led === 20 && !stuck.adrift && stuck.back < 3 && stuck.tops > 5 && !stuck.over, `back into its nook, or under a bare surface: ${JSON.stringify(stuck)}`);
     assert(seen.astray > 5 && seen.astray <= 40 && seen.flips > 2, `goes on to food that is gone: ${said}`);
   },
 

@@ -270,6 +270,8 @@ export class TankView {
     const still = !alive || other;
     // A pause holds swimmers where they are.
     this.herd.sync(scene, still, reduced || (other && !aside), other, speed, hours);
+    // What was drawn before is no other side of this tank.
+    if (other && !aside) this.herd.unseen = null;
     if (this.eye.on && !this.herd.all.includes(this.eye.on)) this.follow(false);
     if (!other && before) {
       // How many are new since the last picture, or below zero how many were taken back.

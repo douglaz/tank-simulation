@@ -826,7 +826,8 @@ export class Moves {
       // A leaf that it saw has swayed on since.
       const blade = next.leaf && herd.blades.get(next.leaf.key, size);
       if (blade) Object.assign(next, herd.blades.pose(blade, next.leaf, size));
-      if (left < 0.5 && (blade || !next.leaf) && herd.free(next.p, s, next.gap)) {
+      const bare = next.what === FILM && !this.appeal(s, next);
+      if (left < 0.5 && !bare && (blade || !next.leaf) && herd.free(next.p, s, next.gap)) {
         s.afloat = false;
         return this.launch(s, next);
       }
