@@ -197,7 +197,7 @@ represents](SPECIES.md) lists the features each species is drawn with.
 | Filter | Glass pipes whose outflow follows **Filter flow** and slows as the filter clogs. Absent when the filter is off. |
 | Film on the water | Patches that dull the surface where the water stands calm, by the grams that the engine has there. |
 | Air | An air stone with rising bubbles while air is on, more of them at higher intensity. |
-| Shrimp | Up to 60; the rest are given as a number below the clock. Of a larger colony the drawn are about as many young, medium and large ones as there are among all that can be seen, those above 5 mm. Twenty hatchlings count as one of them; where fewer than 60 can be seen, more hatchlings take the places that are left. Females, males, sub-adults and juveniles differ in build. Each one drawn stands for a part of its stage, the largest first, and is as long as the body of its brood makes it: the cube root of its share of a full-grown one. An adult that loses weight stays as long as it was. Only as many adults swim in from the surface as were bought; when others are new, those that were there grow up by a stage. Berried females carry eggs until the count falls, those that laid first lose theirs first. New eggs go to the females that shed that night, and who carries eggs does not shed. The saddle, the patch of ripe eggs behind the head that shows through a clear body, marks one that is likely to lay at her next molt. Where more than 60 live, or the shell is not among the twelve drawn, another female may get the eggs. When one clutch hatches and another is laid in the same night the count stands, and so do the eggs. |
+| Shrimp | Up to 60; the rest are given as a number below the clock. Of a larger colony the drawn are about as many young, medium and large ones as there are among all that can be seen, those above 5 mm. Twenty hatchlings count as one of them; where fewer than 60 can be seen, more hatchlings take the places that are left. Females, males, sub-adults and juveniles differ in build. Each one drawn stands for a part of its stage, the largest first, and is as long as the body of its brood makes it: the cube root of its share of a full-grown one. An adult that loses weight stays as long as it was. No more adults swim in from the surface than were bought; when others are new, those that were there grow up by a stage. Berried females carry eggs until the count falls, those that laid first lose theirs first. New eggs go to the females that shed that night, and who carries eggs does not shed. The saddle, the patch of ripe eggs behind the head that shows through a clear body, marks one that is likely to lay at her next molt. Where more than 60 live, or the shell is not among the twelve drawn, another female may get the eggs. When one clutch hatches and another is laid in the same night the count stands, and so do the eggs. |
 | Stress | Shrimp turn pale and slow when water crosses one of the model's stress thresholds: free ammonia above the species' threshold, effective nitrite hazard above 0.5 mg N/L, dissolved oxygen below 5 mg/L, water above 30 °C, or more than 4 °C below the species' optimal minimum. For a *Caridina*, pH or KH well outside its range counts too. |
 | Dead shrimp | Up to six lie on the bed and fade over 48 simulated hours. The page counts routine deaths and molt injuries from changes in the living population, allowing for shrimp added, hatched and removed alive. Deaths before a load or a fork are not shown, nor named as hunger. |
 | Empty shells | Up to twelve, those that are easiest to see, from shrimp of at least 35% of the grown length. Each is a clear, hollow copy of its shrimp, by sex and length, split behind the carapace, with legs and feelers in it. It lies on its side on the bed, on a broad leaf or in the lawn, near where its shrimp stood, and fades with what the engine has left of it. Shrimp close by may walk to it and pick at it, and a strong flow pushes it a little. In real time and at 1 hour/s the first three of a night are seen to be shed, where there is room: the shrimp strains, its front comes up out of the split, a flick frees the tail, and it keeps still for six simulated hours. At faster speeds the shell is simply there. The line at the tank says once for half a minute that it is no dead shrimp; a loaded tank says it again. [What this is taken from](REALISM_M31.md#on-the-page) |
@@ -223,8 +223,8 @@ meet. They keep off the filter pipes. Of leaves they use the broad ones of roset
 from the bed or land on the blade, stand on its upper or lower side while it sways, walk round its edge, and back down
 or swim off. Leaves that lie against wood or reach a pane stay empty, and so do those too small for the shrimp. A leaf
 sways as far as the smallest are long, so beside wood or a stone they keep to where it does not touch
-in the flow of that moment. The legs keep time with the ground
-they cover. Few of the young climb the glass.
+in the flow of that moment, and where a stronger one carries it further they stay outside. The legs keep time with the ground
+they cover, and off a leaf or over an edge the back turns by 2.5 rad a second at most. Few of the young climb the glass.
 
 Moss is their cover. They sit low in it, most of all where it is thick and where fronds stand before them, at the back of
 stones and under branches too, so with much moss about half are out of sight: a leg, a back or the feelers show now and then. The
@@ -238,7 +238,8 @@ females least, the young stay low, and stressed shrimp do less and do it slower.
 foot when it is near and a way leads there, along the wood or down the stone and over the bed, and by a
 slow swim when it is not. The young swim at most 16 body lengths at a time, about a quarter of a minute, and come to
 food that is further in stages, with a rest or a few steps between, and so to a place to graze when they find none close by.
-One that finds no way out of a nook on foot looks for a place outside before it swims out. The drawing decides all of this; the engine
+One that time and again finds no way out of a nook on foot, and sees no place to swim to from where it stands, looks from the mouth of the nook
+for one at least four lengths from its old place. After 20 seconds without one it takes hold wherever it can, in the nook too. The drawing decides all of this; the engine
 does not know where a shrimp is.
 
 | What | Drawn as | Taken from |
@@ -317,8 +318,8 @@ stand on have no place, shrimp reach under half of what grows there, and a tilte
 shrimp at a tenth of a body length a second at most, half its slowest walk.
 
 When days pass or the side of a comparison changes, shrimp set out from where they are. Back on a side that was shown
-before are the shrimp that were drawn there, with the eggs that they carried, unless the device asks for less motion. A tank that opens or
-loads starts with everyone where its food would have them, and so does the other side when the device asks for less motion.
+before are the shrimp that were drawn there, with the eggs that they carried. A tank that opens or
+loads starts with everyone where its food would have them.
 
 ### Up close
 

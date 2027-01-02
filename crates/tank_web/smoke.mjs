@@ -1063,28 +1063,28 @@ const journeys = {
     const carriers = (herd) => Object.values(herd).filter(Boolean).length;
     assert.deepEqual(Object.keys(again).sort(), Object.keys(there).sort(), 'the same shrimp are back after a look at the other side');
     assert(Object.keys(there).every((k) => again[k] || !there[k]) && carriers(again) === 5, 'who carried eggs still does, and one more');
-    // The first look at a side just like this one changes nobody, also after the colony has grown.
-    const [mine, twin] = await page.run(`const { tank } = T, { scene } = T.view;
+    // A look at a side just like this one and back changes nobody, also after the colony has grown and with reduced motion.
+    const [mine, ...looks] = await page.run(`const { tank } = T, { scene } = T.view;
       const draw = (side, adults, berried) => {
         const shrimp = { adults, females: adults / 2, berried, sub_adults: 0, juveniles: 4 };
-        tank.show({ ...scene, shrimp, lengths: [Array(adults).fill(1), [], Array(4).fill(0.3)], dead: [] }, { key: 'eggs:' + side, alive: false, steady: true });
+        tank.show({ ...scene, shrimp, lengths: [Array(adults).fill(1), [], Array(4).fill(0.3)], dead: [] }, { key: 'eggs:' + side, alive: false, steady: true, reduced: true });
         return tank.herd.all.map((s) => s.seed + ' ' + !!s.berried).sort();
       };
       // The first two clutches hatch, so those who carry are not the first in line.
       draw('a', 12, 4);
-      return [draw('a', 14, 2), draw('b', 14, 2)];`);
-    assert.deepEqual(twin, mine, 'the first look at the other side leaves shrimp and eggs as they are');
-    // Adults, sub-adults, juveniles, and how many were ever bought. In the last two hours all grow up by a stage and a brood
-    // hatches, and in the last one is bought as well.
+      return [draw('a', 14, 2), draw('b', 14, 2), draw('a', 14, 2)];`);
+    assert.deepEqual(looks, [mine, mine], 'a look at the other side leaves shrimp and eggs as they are');
+    // Adults, sub-adults, juveniles, those ever bought, and adults not full-grown. In three hours all grow up by a stage and a
+    // brood hatches: in the second one is bought, in the third one is taken out again. In the last one is bought as a sub-adult goes.
     const hours = await page.run(`const { herd } = T.tank;
-      return [[2, 0, 0, 0], [1, 1, 0, 0], [2, 1, 0, 1], [2, 1, 1, 1], [3, 1, 1, 1], [5, 1, 1, 2]].map(([adults, sub_adults, juveniles, bought], i) => {
-        const shrimp = { adults, females: 1, berried: 0, sub_adults, juveniles }, lengths = [Array(adults).fill(1), Array(sub_adults).fill(0.7), Array(juveniles).fill(0.2)];
+      return [[2, 0, 0, 0], [1, 1, 0, 0], [2, 1, 0, 1], [2, 1, 1, 1], [3, 1, 1, 1], [5, 1, 1, 2], [6, 1, 1, 3, 1], [7, 0, 1, 4, 1]].map(([adults, sub_adults, juveniles, bought, short = 0], i) => {
+        const shrimp = { adults, females: 1, berried: 0, sub_adults, juveniles }, lengths = [Array(adults).fill(1).fill(0.75, adults - short), Array(sub_adults).fill(0.7), Array(juveniles).fill(0.2)];
         herd.sync({ ...T.view.scene, shrimp, lengths, bought: T.view.scene.bought + bought, dead: [] }, !i);
         return herd.all.map((s) => [s.seed, s.young ? s.stage : 'adult', !!s.poured]);
       });`);
     const fresh = hours.slice(1).map((now, i) => now.filter(([seed]) => !hours[i].some((s) => s[0] === seed)).map(([, ...s]) => s.join(' ')));
     const hatched = 'juvenile false';
-    assert.deepEqual(fresh, [['subAdult false'], ['adult true'], [hatched], [hatched], ['adult true', hatched]], 'only bought adults swim down from the surface');
+    assert.deepEqual(fresh, [['subAdult false'], ['adult true'], [hatched], [hatched], ['adult true', hatched], [hatched], ['adult true']], 'only bought adults swim down from the surface');
     for (const i of [4, 5])
       for (const [was, is] of [['subAdult', 'adult'], ['juvenile', 'subAdult']]) {
         const [seed] = hours[i - 1].find((s) => s[1] === was);
@@ -1202,6 +1202,12 @@ const journeys = {
         let steps = 0;
         while (climber.leaf?.to && steps < 2400) steps += 1, blades.step(moves, climber, 1 / 20, food);
         most('walk', steps / 20);
+        // Once it is off the leaf its back turns with calm.
+        for (let k = 0; k < 30 && !climber.leaf; k++) {
+          const n = climber.n.clone();
+          moves.tread(climber, 1 / 60, { vf: 0, vs: 0, spin: 0 });
+          most('turn', n.angleTo(climber.n) * 60);
+        }
       }
       // Whoever steps on to a leaf has room there, and whoever swims to one lands where it has swayed to.
       const leaves = blades.list.filter(({ key }) => blades.get(key, climber.size) && blades.climbs(blades.get(key, climber.size), climber.size));
@@ -1436,7 +1442,7 @@ const journeys = {
       }
       // A newborn on a leaf that sways beside wood or stone stays out of it, and keeps the leaf.
       const [newborn] = start(small, 1), { blades } = herd, { size } = newborn;
-      Object.assign(seen, { leaves: 0, kept: 0, sunk: 0, led: 0, adrift: 0, back: 0, tops: 0, over: 0 });
+      Object.assign(seen, { leaves: 0, kept: 0, sunk: 0, beside: 0, carried: 0, led: 0, adrift: 0, near: 9, home: 0, tops: 0, over: 0 });
       for (const blade of blades.list.filter(({ key }) => blades.get(key, size))) for (const t of [0.6, 0.72, 0.84]) {
         const leaf = { key: blade.key, t, yaw: 0, roll: 0 }, pose = blades.pose(blade, leaf, size);
         if (!blades.fits(pose, size) || ground.near(...pose.p) > 0.08) continue;
@@ -1450,6 +1456,21 @@ const journeys = {
         }
         [seen.leaves, seen.kept] = [seen.leaves + 1, seen.kept + (newborn.leaf === leaf)];
       }
+      // Nor is one that sees nowhere to go carried through the pane beside its leaf when the flow gets stronger.
+      const nowhere = Object.assign(Object.create(moves), { haven: () => null, outward: () => null });
+      for (const blade of blades.list.filter(({ key }) => blades.get(key, size))) {
+        const leaf = { key: blade.key, t: 0.72, yaw: 0, roll: 0 }, { x } = blade.at;
+        shared.uFlow.value = 0.6;
+        blade.at.x += T.tank.box.w / 2 - 0.04 - blades.pose(blade, leaf, size).p.x;
+        Object.assign(newborn, { mode: 'graze', leaf, t: 99, penned: 0 });
+        seen.beside += blades.cling(newborn);
+        for (let i = 0; i < 240 && newborn.leaf; i++, shared.uTime.value += 1 / 60) {
+          shared.uFlow.value = Math.min(3, shared.uFlow.value + 1 / 30);
+          blades.step(nowhere, newborn, 1 / 60, []);
+          seen.carried = Math.max(seen.carried, newborn.leaf ? -moves.clearance(newborn) : 0);
+        }
+        [blade.at.x, shared.uFlow.value] = [x, 1];
+      }
       // One that found no way out of a nook on foot comes down outside it.
       const [lost] = start({ ...bare, food: { ...bare.food, hard: [0, 0, 0, 0, 0] } }, 2);
       for (let i = 0; i < 4000 && seen.led < 20; i++) {
@@ -1461,7 +1482,14 @@ const journeys = {
         seen.led++;
         for (let k = 0; k < 600 && lost.mode === 'swim'; k++) herd.move(1 / 20, []);
         seen.adrift += lost.mode === 'swim';
-        seen.back += lost.pos.distanceTo(at.p) < 1.5 * size;
+        seen.near = Math.min(seen.near, lost.pos.distanceTo(at.p) / size);
+      }
+      // Nor does it go back to its old place from a mouth that is four lengths off.
+      for (let i = 0; i < 40; i++) {
+        const at = moves.spot(lost, { on: 'floor' }) ?? lost.over, mouth = at.p.clone().addScaledVector(at.n, 4.2 * size);
+        moves.place(lost, at);
+        Object.assign(Object.create(moves), { outward: () => [mouth], spot: () => at }).decide(Object.assign(lost, { penned: 9, camp: at.foot }), []);
+        seen.home += !!lost.next;
       }
       // Nobody walks over the top of a pane to hang where there is no film.
       const [climber] = start(one, 1), { box } = T.tank;
@@ -1480,7 +1508,7 @@ const journeys = {
     assert(seen.under.green < 0.001, `they hang where there is no film: ${said}`);
     const front = ([back, front]) => front / back;
     assert(front(seen.long.green) > 0.4 && front(seen.long.wiped) < 0.2, `a wiped pane does not empty: ${said}`);
-    assert(seen.speed < 4 && seen.jolt < 90 && seen.turn < 6 && seen.dart < 12, `a jump: ${said}`);
+    assert(seen.speed < 4 && seen.jolt < 90 && seen.turn < 3 && seen.dart < 12, `a jump: ${said}`);
     assert(seen.swims > 0.002 && seen.swims < 0.06, `too much or too little in the water: ${said}`);
     assert(seen.glass > 0.1 && seen.glass < 0.22 && seen.wood > 0.1, `not spread over the tank: ${said}`);
     assert(seen.front <= 3 && seen.lit > 0.55 * seen.onWood && seen.offers === 300 && seen.offered > 0.72, `not where the light and the keeper's cloth leave food: ${said}`);
@@ -1493,8 +1521,8 @@ const journeys = {
     assert(stuck.wait < 2 && stuck.wet < 30 && stuck.leaps > 10 && !stuck.stood, `waits, treads water or goes where nothing is left: ${JSON.stringify(stuck)}`);
     assert(stuck.turned < 1e-6 && stuck.tight > 9 && stuck.swept < 0.005, `turns into what is beside it: ${JSON.stringify(stuck)}`);
     assert(stuck.swum > 1 && stuck.swum < 30 && stuck.nearer > 3 && stuck.grazes > 3 && stuck.landed === 6, `a hatchling swims far, or not to its food: ${JSON.stringify(stuck)}`);
-    assert(stuck.leaves > 9 && stuck.kept > 0.8 * stuck.leaves && stuck.sunk < 0.05, `a newborn walks from its leaf into wood: ${JSON.stringify(stuck)}`);
-    assert(stuck.led === 20 && !stuck.adrift && stuck.back < 3 && stuck.tops > 5 && !stuck.over, `back into its nook, or under a bare surface: ${JSON.stringify(stuck)}`);
+    assert(stuck.leaves > 9 && stuck.kept > 0.8 * stuck.leaves && stuck.sunk < 0.05 && stuck.beside > 9 && stuck.carried < 0.02, `a newborn walks from its leaf or is carried into wood: ${JSON.stringify(stuck)}`);
+    assert(stuck.led === 20 && !stuck.adrift && stuck.near > 3 && !stuck.home && stuck.tops > 5 && !stuck.over, `back into its nook, or under a bare surface: ${JSON.stringify(stuck)}`);
     assert(seen.astray > 5 && seen.astray <= 40 && seen.flips > 2, `goes on to food that is gone: ${said}`);
   },
 

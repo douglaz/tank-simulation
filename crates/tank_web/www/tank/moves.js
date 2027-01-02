@@ -38,6 +38,11 @@ const small = (s) => s.young > 0.5;
 const [BODY, OPEN] = [0.14, 0.6];
 // What a swim keeps clear of on its way, in lengths, and the least: twigs are as thin for the young as for the rest.
 const [WIDE, THIN] = [0.24, 0.03];
+// Most that the back turns in a second on foot, in rad: off a leaf and over an edge the ground turns at once.
+const TILT = 2.5;
+// Who swims out of a nook goes for places so many body lengths from where it was. As it lands it may be one closer. One that
+// has not got out after so many seconds takes hold where it can.
+const [AWAY, CAUGHT] = [4, 20];
 // Most body lengths that a leaf sways in one frame. One that is further off has jumped.
 const SWAY = 0.3;
 // How much of a thin cushion of moss lies under the feet, and the most that does in a thick one, 1 = 10 cm: the rest stands
@@ -168,7 +173,7 @@ export class Moves {
     for (const key of ['foot', 'dir', 'n']) (s[key] ??= new V3()).copy(spot[key]);
     s.pos.copy(spot.p);
     Object.assign(s, { what: spot.what, lift: spot.lift, flex: spot.curl, swim: spot.afloat ? 1 : 0, goal: null, act: null });
-    Object.assign(s, { walk: 0, vf: 0, vs: 0, spin: 0, whirl: 0, step: this.r(), stuck: 0, legs: 0, loose: 0, shifted: false, mode: 'graze' });
+    Object.assign(s, { walk: 0, vf: 0, vs: 0, spin: 0, whirl: 0, nook: null, step: this.r(), stuck: 0, legs: 0, loose: 0, shifted: false, mode: 'graze' });
     Object.assign(s, { rest: s.ph % 4, afloat: false, poured: false, hope: 0, meal: false, way: null, fed: null, aim: null, given: false, search: null, balks: 0, wet: 0 });
     s.found = spot.afloat ? 0 : this.appeal(s, spot);
     s.eats = Number(s.found > 0);
@@ -469,7 +474,7 @@ export class Moves {
     const over = (s.size === s.fullSize && s.over) || this.stand(s.foot, s.dir, s.size, bound);
     if (!over) return;
     const soft = min(1, dt * 9);
-    s.n.lerp(over.n, soft).normalize();
+    s.n.lerp(over.n, min(soft, (TILT * dt) / max(s.n.angleTo(over.n), 1e-6))).normalize();
     s.dir.copy(along(s.dir, s.n) ?? over.dir);
     s.lift += (over.lift - s.lift) * soft;
     s.flex += (over.curl - s.flex) * soft;
@@ -634,10 +639,11 @@ export class Moves {
         if (goal) return this.launch(s, goal);
         const out = penned && this.outward(s);
         // The young look from its mouth for a place outside first, or they would take hold in the nook again.
-        const next = out && small(s) && this.haven({ ...s, pos: out.at(-1), n: up, mode: 'swim', aim: s.aim ?? this.spot(s, { any: true }) });
+        const nook = s.pos.clone();
+        const next = out && small(s) && this.haven({ ...s, nook, pos: out.at(-1), n: up, mode: 'swim', aim: s.aim ?? this.spot(s, { any: true }) });
         if (out && (next || !small(s))) {
           this.hover(s, { p: out.pop(), n: up.clone(), dir: s.dir.clone(), curl: 0 }, out);
-          s.next = next;
+          Object.assign(s, { next, nook });
           return;
         }
       }
@@ -679,7 +685,7 @@ export class Moves {
     for (let i = 0; i < 16; i++) {
       const on = near && !climb && !(stage && i % 2) && 'floor';
       const spot = this.spot(s, on ? { near: ahead, spread, gap, on } : { gap, reach, any: climb });
-      if (!spot) continue;
+      if (!spot || this.within(s, spot)) continue;
       const far = spot.p.distanceTo(s.pos) / s.size;
       if (far * s.size > reach) continue;
       if ((!near || (climb && !s.afloat)) && far < 3) continue;
@@ -692,6 +698,11 @@ export class Moves {
     if (best || near) return best;
     if (s.afloat && small(s) && !(s.aim && this.appeal(s, s.aim))) s.aim = this.spot(s, { any: !herd.pasture.best });
     return s.aim ? this.haven(s, s.aim.foot, gap, true) : null;
+  }
+
+  // Whether that place is in or beside the nook that `s` is on its way out of.
+  within({ nook, size, wet }, { p }) {
+    return !!nook && wet < CAUGHT && p.distanceTo(nook) < AWAY * size;
   }
 
   // The points a swim passes: clear of where it starts, over what is in the way, and out from where it lands.
@@ -781,10 +792,12 @@ export class Moves {
       const [p, dir, n] = [[s.pos, spot.p], [s.dir, spot.dir], [s.n, spot.n]].map(([a, b]) => a.clone().lerp(b, k));
       return SPINE.every(([x, y]) => herd.ground.near(...p.clone().addScaledVector(dir, x * s.size).addScaledVector(n, y * s.size)) > 0);
     });
+    // One that is caught in its nook also goes back to what it stood on.
+    const [spread, most] = s.nook && s.wet > CAUGHT ? [0.9, 1.4] : [0.4, 0.7];
     for (let i = 0; i < 16; i++) {
-      const foot = s.pos.clone().add(new V3(r.r(-1, 1), r.r(-1, 1), r.r(-1, 1)).multiplyScalar(0.4 * s.size));
+      const foot = s.pos.clone().add(new V3(r.r(-1, 1), r.r(-1, 1), r.r(-1, 1)).multiplyScalar(spread * s.size));
       const spot = this.stand(foot, s.dir.clone().applyAxisAngle(s.n, r.r(-0.6, 0.6)), s.size);
-      if (!spot || spot.p.distanceTo(s.pos) > 0.7 * s.size || (spot.what === FILM && !this.appeal(s, spot))) continue;
+      if (!spot || this.within(s, spot) || spot.p.distanceTo(s.pos) > most * s.size || (spot.what === FILM && !this.appeal(s, spot))) continue;
       if (fits(spot) && herd.free(spot.p, s, gap, s.pos)) return { ...spot, path: [], gap };
     }
     return null;
@@ -844,9 +857,10 @@ export class Moves {
       if (other) {
         s.afloat = false;
         this.launch(s, other);
-      } else if (s.afloat && (!s.path.length || (stalled && small(s)))) {
+      } else if (s.afloat ? !s.path.length || (stalled && small(s)) : s.balks > 9) {
+        // Also one that is held off its place for long and sees no other from there.
         const out = this.outward(s);
-        if (out) Object.assign(s, { goal: { ...goal, p: out.pop(), leaf: null }, path: out, left: Infinity, late: 0 });
+        if (out) Object.assign(s, { afloat: true, goal: { ...goal, p: out.pop(), leaf: null }, path: out, left: Infinity, late: 0 });
       }
     }
     const last = !s.path.length;
@@ -926,6 +940,17 @@ export class Moves {
     }
   }
 
+  // Out of what is solid, as far as a part of the body is in it.
+  evade({ pos, dir, n, size }, dt) {
+    const { ground } = this.herd;
+    for (const [x, y] of SPINE) {
+      const p = pos.clone().addScaledVector(dir, x * size).addScaledVector(n, y * size);
+      const deep = -ground.near(p.x, p.y, p.z);
+      const out = deep > 0 && ground.hold(p, 0.1 * size);
+      if (out) pos.addScaledVector(out, min(deep, 3 * size * dt));
+    }
+  }
+
   // Turn the body towards `goal`, no faster than `most`, and return how far off it still is.
   turn(s, goal, dt, most) {
     attitude(q1, s.dir, s.n);
@@ -943,7 +968,7 @@ export class Moves {
     s.over = goal;
     s.lift = goal.lift;
     s.leaf = goal.leaf ?? null;
-    Object.assign(s, { goal: null, path: null, poured: false, whirl: 0, stuck: 0, balks: 0, wet: 0, loose: 1.5, vf: 0, vs: 0, spin: 0 });
+    Object.assign(s, { goal: null, path: null, nook: null, poured: false, whirl: 0, stuck: 0, balks: 0, wet: 0, loose: 1.5, vf: 0, vs: 0, spin: 0 });
     // Thrown off its walk to given food, it has come down elsewhere.
     if (s.given) s.fed = null;
     this.graze(s);
