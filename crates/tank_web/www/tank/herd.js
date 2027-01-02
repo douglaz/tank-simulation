@@ -8,12 +8,13 @@ import { clutchGeo, eggMaterial, shrimpGeo, shrimpMaterial } from './shrimp.js';
 import { Shells } from './shells.js';
 import { SPECIES, VARIETIES } from './species.js';
 import { Swap } from './swap.js';
-const { sin, cos, abs, min, max, hypot } = Math;
+const { sin, cos, abs, min, max, hypot, ceil } = Math;
 
-const SPARE = 6; // Drawing places for newcomers when the living sample is full.
 const BASE_SAMPLE = 60;
-const MAX_SAMPLE = 84; // Matches MAX_DRAWN_SHRIMP in scene.rs.
-const MOST = 2 * MAX_SAMPLE + 6 + SPARE; // Residents, fading departures, bodies and newcomers.
+const MAX_SAMPLE = 112; // Matches MAX_DRAWN_SHRIMP in scene.rs.
+// One spare place per ten residents for purchases that are still swimming in.
+const spares = (drawn) => ceil(max(BASE_SAMPLE, drawn) / 10);
+const MOST = 2 * MAX_SAMPLE + 6 + spares(MAX_SAMPLE); // Residents, fading departures, bodies and newcomers.
 // How young each stage looks. All have a share of the length of a grown one, by the body of their brood. The young are
 // measured by a male, and females grow on from there.
 const STAGES = {
@@ -21,6 +22,10 @@ const STAGES = {
   male: { young: 0 },
   subAdult: { young: 0.35 },
   juvenile: { young: 0.85 },
+};
+const withinReach = (at, point, reachSq, from) => {
+  const gapSq = at.distanceToSquared(point);
+  return gapSq < reachSq && (!from || Math.sqrt(gapSq) <= at.distanceTo(from) - 1e-6);
 };
 // What a shrimp is on one side of a comparison, and may not be on the other.
 const OWN = ['stage', 'young', 'share', 'berried', 'ripe'];
@@ -214,7 +219,8 @@ export class Herd {
   // `speed` is how fast time runs where shrimp are seen to shed their shells, and `hours` the age of the tank.
   sync(scene, still, landed = still, another = false, speed = 0, hours = 0, grown = landed || another) {
     const { adults, females, sub_adults, juveniles, berried } = scene.shrimp;
-    const crowd = scene.shrimp.hidden || max(this.all.length, adults + sub_adults + juveniles) > BASE_SAMPLE;
+    const drawn = adults + sub_adults + juveniles;
+    const crowd = scene.shrimp.hidden || max(this.all.length, drawn) > BASE_SAMPLE;
     const previous = !another && crowd && this.all.length ? new Set(this.all) : null;
     if (another) this.departures = [];
     this.spare = [];
@@ -266,14 +272,15 @@ export class Herd {
         this.become(s, to);
         kept[to].push(s);
       }
+    const opening = still && !this.all.length && drawn > BASE_SAMPLE;
     this.all = rooms.flatMap((room, i) =>
-      this.raise(Object.keys(room).flatMap((stage) => kept[stage]), scene.lengths[i], room, still, first, previous),
+      this.raise(Object.keys(room).flatMap((stage) => kept[stage]), scene.lengths[i], room, still, first, previous, opening),
     );
     if (previous) {
       for (const s of this.all) if (!previous.delete(s)) s.opacity = 0;
       this.departures = [...previous, ...this.departures].filter((s) => s.opacity > 0).slice(0, MAX_SAMPLE);
     }
-    if (!still && bought > 0 && more === 0 && scene.shrimp.hidden && this.arrivals.length < SPARE) {
+    if (!still && bought > 0 && more === 0 && scene.shrimp.hidden && this.arrivals.length < spares(drawn)) {
       // Full sample: use a spare drawing place for the swim instead of removing a resident on screen.
       this.pour = 1;
       this.arrivals.push(this.arrive(females ? 'female' : 'male', false));
@@ -304,7 +311,7 @@ export class Herd {
   // The young grow with their broods, so the longest that has not outgrown a length gets it. Adults that lay in lean days
   // weigh less than before and stay as long as they were. So they are paired in order of length, and of those that one too
   // many leaves or joins, the one that fits least does.
-  raise(animals, lengths, wanted, still, first, previous) {
+  raise(animals, lengths, wanted, still, first, previous, opening) {
     const [room, missing] = [{ ...wanted }, { ...wanted }];
     const watched = previous && animals.includes(this.star) ? this.star : null;
     for (const s of animals) missing[s.stage]--;
@@ -336,7 +343,7 @@ export class Herd {
         if (s) {
           this.become(Object.assign(s, { share }), stage);
           this.all.push(s);
-        } else s = this.arrive(stage, still, share);
+        } else s = this.arrive(stage, still, share, opening);
       }
       room[s.stage]--;
       return s;
@@ -358,12 +365,12 @@ export class Herd {
     return s;
   }
 
-  arrive(stage, still, share = 1) {
+  arrive(stage, still, share = 1, opening = false) {
     const { r } = this;
     const s = { share, luck: r(), seed: r(), ph: r() * 50, ripe: r() < 0.5, opacity: 1, pale: 0, pos: new V3() };
     this.become(s, stage);
     s.size = s.fullSize;
-    const spot = this.findSpot(s);
+    const spot = this.findSpot(s, opening);
     this.settle(s, spot);
     this.all.push(s);
     // Only grown ones are bought. Any other that is drawn in another's stead was there all along.
@@ -416,11 +423,8 @@ export class Herd {
       for (const s of list) {
         if (s === me) continue;
         const reach = gap * (s.size + me.size);
-        const near = (at) => {
-          const far = at.distanceTo(p);
-          return far < reach && !(from && far > at.distanceTo(from) - 1e-6);
-        };
-        if (near(s.pos) || (s.goal && near(s.goal.p))) return s;
+        const reachSq = reach * reach;
+        if (withinReach(s.pos, p, reachSq, from) || (s.goal && withinReach(s.goal.p, p, reachSq, from))) return s;
       }
     return null;
   }
@@ -434,12 +438,12 @@ export class Herd {
   }
 
   // A place for a newcomer, drawn as those are that a swim leads to. The one being watched insists on an open one.
-  findSpot(me) {
+  findSpot(me, opening = false) {
     const { r, moves } = this;
     const watched = me === this.star;
     let spot;
     for (let i = 0; i < (watched ? 60 : 24); i++) {
-      const next = moves.spot(me);
+      const next = moves.spot(me, { opening });
       if (!next) continue;
       spot = next;
       const open = moves.open(me, next);
@@ -504,6 +508,7 @@ export class Herd {
   }
 
   finishArrivals(dt) {
+    if (!this.arrivals.length) return;
     const { projectionMatrix, matrixWorldInverse } = this.camera;
     const sight = new THREE.Frustum().setFromProjectionMatrix(projectionMatrix.clone().multiply(matrixWorldInverse));
     this.arrivals = this.arrivals.filter((s) => {

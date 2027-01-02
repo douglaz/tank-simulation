@@ -366,14 +366,14 @@ const journeys = {
     ]);
     await page.fits('tank');
     await page.until('!T.asked', 'the whole tank to settle');
-    const inside = await page.run(`const { box, camera } = T.tank, V = camera.position.constructor;
-      const deck = $('#steps').getBoundingClientRect().top;
-      return [-box.w / 2, box.w / 2].every(x => {
-        const p = new V(x, box.bed, box.d / 2).project(camera);
-        return Math.abs(p.x) <= 1 && (1 - p.y) * innerHeight / 2 <= deck;
-      });`);
-    assert(inside, 'the whole front of the tank fits above the phone controls');
+    const rightEdge = `(() => {
+      const { box, camera } = T.tank, V = camera.position.constructor;
+      return new V(box.w / 2, box.bed, box.d / 2).project(camera).x;
+    })()`;
+    assert(await page.get(rightEdge) > 1, 'the phone opens close enough to crop the edges of the tank');
     await page.shot('phone-tank');
+    await page.drag([310, 420], [100, 420]);
+    await page.until(`${rightEdge} < 1`, 'the far edge of the tank to pan into view');
     await page.tap('Details');
     await page.fits('water');
     await page.shot('phone-water');

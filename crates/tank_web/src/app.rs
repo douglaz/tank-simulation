@@ -15,7 +15,7 @@ use crate::{
     model::Tank,
     quick::{preferred_source, Equipment, Flow, QuickAction, QuickResult, HOUR_S},
     readings,
-    scene::{describe, expected, Scene, SHELL_SAID},
+    scene::{describe, expected, Scene, BASE_DRAWN_SHRIMP, MAX_DRAWN_SHRIMP, SHELL_SAID},
     setup::{plain, Setup},
 };
 
@@ -415,6 +415,7 @@ pub enum Command {
 pub struct Showing {
     panel: String,
     side: usize,
+    low: bool,
     /// Which of [`GlassPart::NAMED`] the pane buttons clean.
     part: usize,
     chart: String,
@@ -919,8 +920,13 @@ impl App {
 
     pub fn view(&self, showing: &Showing) -> Value {
         let message = self.message.as_ref().map(outcome);
+        let sample_cap = if showing.low {
+            BASE_DRAWN_SHRIMP
+        } else {
+            MAX_DRAWN_SHRIMP
+        };
         let Some(session) = self.session.as_ref().filter(|_| !self.show_setup) else {
-            let scene = Scene::new(&self.preview);
+            let scene = Scene::preview(&self.preview, sample_cap);
             return json!({
                 "stage": "setup",
                 "setup": self.setup.view(&self.preview),
@@ -945,7 +951,9 @@ impl App {
             .iter()
             .zip(&waiting)
             .enumerate()
-            .map(|(side, ((_, tank), care))| Scene::with_care(tank, care, self.clock(side)))
+            .map(|(side, ((_, tank), care))| {
+                Scene::with_sample(tank, care, self.clock(side), sample_cap)
+            })
             .collect();
         let pairs: Vec<(&Tank, &Scene)> = tanks.iter().map(|t| t.1).zip(&scenes).collect();
         let comparison = match session {

@@ -444,7 +444,9 @@ export function start(Bridge, seed, quality, drawing, report) {
   function refresh(text = true, replace = false, same = false, stays = false) {
     // Only readable refreshes need the open panel's rows.
     const panel = (text && open) || '';
-    view = JSON.parse(bridge.view(JSON.stringify({ ...panels.history.showing(), panel, side, part: part % RUB })));
+    view = JSON.parse(bridge.view(JSON.stringify({
+      ...panels.history.showing(), panel, side, part: part % RUB, low: quality === 'test',
+    })));
     if (replace && view.message?.ok !== false) {
       session++;
       panels.care.reset(!same);
@@ -832,12 +834,11 @@ export function start(Bridge, seed, quality, drawing, report) {
     const narrow = w <= NARROW;
     // The player above the dock covers more than one row does.
     const stacked = bottom && edge('dock').top >= bottom.bottom;
-    const controls = narrow ? (edge('steps') ?? bottom) : bottom;
     const insets = {
       top: narrow && top && hgt > 520 ? Math.min(top.bottom, hgt * 0.3) : 20,
       right: beside ? w - cover.left : 0,
       bottom:
-        cover && !beside ? hgt - cover.top : bottom ? (narrow || stacked ? Math.max(0, hgt - controls.top) : 62) : 20,
+        cover && !beside ? hgt - cover.top : bottom ? (narrow || stacked ? Math.max(0, hgt - bottom.top) : 62) : 20,
     };
     insets.roam = document.body.classList.contains('rubbing');
     const ratio = Math.min(devicePixelRatio || 1, narrow ? 1.75 : 2);

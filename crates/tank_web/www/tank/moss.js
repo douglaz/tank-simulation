@@ -291,13 +291,17 @@ export class Moss {
     const most = clamp(round(spots.length * each * 1.5), 3, 60);
     this.tufts = [];
     for (const { p } of tops.length ? tops : spots)
-      if (this.tufts.length < most && this.tufts.every((t) => t.p.distanceTo(p) > APART * this.size)) this.tufts.push({ p, by: r.r(0.7, 1.3) });
+      if (this.tufts.length < most && this.tufts.every((t) => t.p.distanceTo(p) > APART * this.size)) {
+        this.tufts.push({ p, bySq: r.r(0.7, 1.3) ** 2 });
+      }
     for (const s of spots) s.far = this.far(s.p) * (1 + 0.25 * (s.luck - 0.5));
     this.spots = spots.sort((a, b) => a.far - b.far);
   }
 
   far(p) {
-    return this.tufts.reduce((least, t) => min(least, t.p.distanceTo(p) / t.by), Infinity);
+    let least = Infinity;
+    for (const t of this.tufts) least = min(least, t.p.distanceToSquared(p) / t.bySq);
+    return sqrt(least);
   }
 
   // How high the cushion stands over a place, or one that reaches to another `edge`.
