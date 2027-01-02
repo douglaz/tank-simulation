@@ -98,10 +98,12 @@ export function start(Bridge, seed, quality, drawing, report) {
   // Send a command. Returns what it told the user, if anything.
   function act(command) {
     const stage = view?.stage;
+    // A comparison that starts from the tank in view, or ends with it, draws the same shrimp.
+    const stays = (stage === 'tank' && command.do === 'compare') || (command.do === 'keep' && command.side === side);
     bridge.run(JSON.stringify({ do: 'dismiss' }));
     bridge.run(JSON.stringify(command));
     dawn = command.do === 'start';
-    refresh(true, [...NEW_TANK, ...SAME_TANK].includes(command.do), SAME_TANK.includes(command.do));
+    refresh(true, [...NEW_TANK, ...SAME_TANK].includes(command.do), SAME_TANK.includes(command.do), stays);
     if (view.stage !== stage) entered(stage);
     return view.message ?? { ok: true };
   }
@@ -425,8 +427,8 @@ export function start(Bridge, seed, quality, drawing, report) {
   let textAt = 0;
   let textDue = false;
 
-  // `replace` when another tank is drawn, and `same` when the one that ran lives on.
-  function refresh(text = true, replace = false, same = false) {
+  // `replace` when another tank is drawn, `same` when the one that ran lives on, and `stays` when it is still in view.
+  function refresh(text = true, replace = false, same = false, stays = false) {
     // Only readable refreshes need the open panel's rows.
     const panel = (text && open) || '';
     view = JSON.parse(bridge.view(JSON.stringify({ ...panels.history.showing(), panel, side, part: part % RUB })));
@@ -436,6 +438,7 @@ export function start(Bridge, seed, quality, drawing, report) {
     }
     const setting = view.stage === 'setup';
     if (!setting) side = view.side;
+    if (stays && view.message?.ok !== false) tank?.rename(drawnAs());
     view.look = lookOf((setting ? view.setup : view.sides[side]).shrimp.id, view.scene.rocky);
     drawTank();
     if (text) {
@@ -691,10 +694,12 @@ export function start(Bridge, seed, quality, drawing, report) {
   let flatText = 'The tank is being drawn.';
   let drawnKey = '';
 
+  const drawnAs = () => `${session}:${view.stage === 'compare' ? side : 0}`;
+
   function drawTank() {
     if (!tank) return;
     const { scene, stage, running, playing, speed, look, day, hour } = view;
-    const key = `${session}:${stage === 'compare' ? side : 0}`;
+    const key = drawnAs();
     const stopped = stage === 'compare' && view.sides[side].stopped !== null;
     const alive = !reduced && (stage === 'setup' || (running && !stopped));
     const steady = playing && !stopped && speed >= DAY;

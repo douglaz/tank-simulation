@@ -381,7 +381,9 @@ screen does the same with a new tank. Both open paused, so you can plan each
 side's care before pressing a speed.
 
 The picture shows one side. The board at the top gives both sides' readings, and
-tapping a row shows that tank. The clock and dock follow the selected side.
+tapping a row shows that tank. The clock and dock follow the selected side. The tank
+in view keeps its shrimp, their places and their eggs when a comparison starts from it, and when
+its side is kept.
 
 In the Care tab, choose the side, rename it (up to 12 characters) and use the
 usual fields:

@@ -230,6 +230,12 @@ export class TankView {
 
   // --- what to draw ---------------------------------------------------------
 
+  // The tank that is drawn goes on under another `key`, alone or beside a new other side.
+  rename(key) {
+    this.key = key;
+    this.herd.unseen = null;
+  }
+
   // Show `scene` from the simulation. `key` names the tank it belongs to: another
   // tank appears at once instead of growing out of this one. `alive` lets things
   // move; `steady` holds daylight while hours pass too fast to follow; `sinking`

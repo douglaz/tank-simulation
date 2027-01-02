@@ -1903,8 +1903,16 @@ const journeys = {
     assert.equal(await page.get('T.view.side'), 1);
     assert.deepEqual(await page.get('T.view.queued'), ['Feed 0.02 g']);
     await page.tap('Summary');
+    // The tank in view goes on as it is when it is kept, and when a comparison starts from it.
+    const herd = () => page.get("T.tank.herd.all.map((s) => [s.seed, s.berried, ...s.pos.toArray()].join(' '))");
+    const there = await herd();
     await page.tap('Keep B');
     assert.equal(await page.get('T.view.stage'), 'tank');
+    assert(there.length > 0);
+    assert.deepEqual(await herd(), there, 'the kept side draws the same shrimp');
+    await page.run("T.act({ do: 'compare' })");
+    assert.equal(await page.get('T.view.stage'), 'compare');
+    assert.deepEqual(await herd(), there, 'the comparison begins with the same shrimp');
     const comparison = JSON.parse(save.text);
     comparison.sides[1].stopped = '<sample>';
     comparison.sides[0].rules[0].action = { CleanGlass: { pane: 'Front', fraction: 1, part: { Cells: Array(20).fill(255) } } };
