@@ -708,6 +708,8 @@ const journeys = {
     await page.drawn();
     await page.tap('Start');
     await page.until('T.tank.snapshot.day > 0.9', 'the lamp to come on', 60000);
+    const dawn = await page.get('T.tank.now.sky');
+    assert(dawn > 0.45 && dawn < 0.6, `at seven the room is half light: ${dawn}`);
     assert.match(await page.get("$('#day').getAttribute('aria-label')"), /^Light from 07:00 to 17:00, now 07:/);
     // Software drawing can take seconds for one frame.
     const soon = gpu ? 1000 : 20000;
@@ -747,6 +749,28 @@ const journeys = {
     await page.until('T.tank.now.day > 0.5', 'the lamp to follow the bar', 30000);
     const [clock, [from]] = await page.get('[T.bridge.clock(0) % 86400, T.view.lit]');
     assert(clock >= from * 3600 && clock < 10 * 3600, `lit at ${clock} s, light from ${from} h`);
+    // The room has its own light, by the clock of the tank: how bright are the wall beside the tank and the water?
+    const light = await page.run(`const { tank } = T, { key, state } = tank, gl = tank.renderer.getContext();
+      const at = (hour, lights_on, steady = false) => {
+        tank.show({ ...state, lights_on }, { key, alive: false, steady });
+        tank.frame(0, hour);
+        return [0.985, 0.5].map((x) => {
+          const p = new Uint8Array(4 * 64);
+          gl.readPixels(gl.drawingBufferWidth * x - 4, gl.drawingBufferHeight * 0.55, 8, 8, gl.RGBA, gl.UNSIGNED_BYTE, p);
+          return p.reduce((sum, v, i) => sum + (i % 4 < 3 ? v : 0), 0) / 192;
+        });
+      };
+      const seen = { day: at(15, false), night: at(23, false), evening: at(21, true), noon: at(12, true), dusk: at(17.5, false), held: at(3, false, true) };
+      // Another tank is in its own light in its first picture, also while time runs.
+      tank.show({ ...state, lights_on: false }, { key: key + 'b', alive: true });
+      tank.frame(0.001, 23);
+      return { ...seen, other: [tank.now.sky, tank.now.day] };`);
+    const { day, night, evening, noon, dusk, held, other } = light, told = JSON.stringify(light);
+    assert(day[0] > 90 && day[1] > 40 && night[0] < 40, `by day the room is bright without the lamp: ${told}`);
+    assert(evening[0] < 0.6 * day[0] && evening[1] > 1.5 * day[1], `the lamp leaves the room dark at night: ${told}`);
+    assert(noon[1] > 1.5 * day[1], `the lamp is the brighter light: ${told}`);
+    assert(dusk[0] < day[0] - 15 && dusk[0] > night[0] + 15, `dusk comes by the clock: ${told}`);
+    assert.deepEqual([held, other], [noon, [0, 0]], `fast days hold both lights, another tank is dark at once: ${told}`);
     // Two feeds in one hour, as by two rules, come in one picture and are two portions. One that is taken back is gone,
     // unless there are more than are drawn.
     assert.deepEqual(await page.run(`const { tank } = T, { key, state } = tank;

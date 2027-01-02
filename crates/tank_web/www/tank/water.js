@@ -43,11 +43,11 @@ class Specks {
       transparent: true,
       depthWrite: false,
       blending,
-      uniforms: { uDay: shared.uDay, uPx: { value: 1 } },
+      uniforms: { uLight: shared.uLight, uPx: { value: 1 } },
       vertexShader: `attribute vec2 aS; varying float vA; uniform float uPx; void main(){ vA = aS.y;
         vec4 q = modelViewMatrix * vec4(position, 1.); gl_Position = projectionMatrix * q;
         gl_PointSize = vA > 0. ? max(1.2, aS.x * uPx / -q.z) : 0.; }`,
-      fragmentShader: `varying float vA; uniform float uDay; void main(){
+      fragmentShader: `varying float vA; uniform float uLight; void main(){
         vec2 q = gl_PointCoord * 2. - 1.; float r = length(q); if (r > 1.) discard; ${look} }`,
     });
     this.points = new THREE.Points(g, this.material);
@@ -66,9 +66,9 @@ class Specks {
 const BUBBLE = `float rim = smoothstep(.55, .95, r) * (1. - smoothstep(.95, 1., r));
   float hi = (1. - smoothstep(.0, .34, length(q - vec2(-.3, -.38))));
   float lo = (1. - smoothstep(.1, .45, length(q - vec2(.25, .4)))) * .3;
-  gl_FragColor = vec4(mix(vec3(.25, .32, .4), vec3(.9, 1., .98), uDay) * (rim * .75 + hi * 1.5 + lo + .10),
+  gl_FragColor = vec4(mix(vec3(.25, .32, .4), vec3(.9, 1., .98), uLight) * (rim * .75 + hi * 1.5 + lo + .10),
     vA * (rim * .8 + hi + lo + .10));`;
-const SPECK = 'gl_FragColor = vec4(mix(vec3(.12, .2, .3), vec3(.85, 1., .92), uDay), vA * (1. - r) * .55);';
+const SPECK = 'gl_FragColor = vec4(mix(vec3(.12, .2, .3), vec3(.85, 1., .92), uLight), vA * (1. - r) * .55);';
 
 export class Water {
   constructor({ bubbles, specks, mirror }) {
@@ -82,13 +82,13 @@ export class Water {
       depthWrite: false,
       uniforms,
       vertexShader: WORLD,
-      fragmentShader: `uniform float uTime, uDay; varying vec3 w; ${RIPPLE} ${SKIN}
+      fragmentShader: `uniform float uTime, uDay, uSky, uLight; varying vec3 w; ${RIPPLE} ${SKIN}
         void main(){ float k = skin(w.xz); vec2 g = rip(w.xz, uTime) * (1. - .7 * k); vec3 n = normalize(vec3(g.x * .05, 1., g.y * .05));
           vec3 v = normalize(cameraPosition - w); float f = .03 + .97 * pow(1. - max(0., dot(n, v)), 5.);
           vec3 r = reflect(-v, n);
           float l = (1. - smoothstep(.0, .25, abs(r.z / max(.05, r.y) * 1.1 + w.z))) * (1. - smoothstep(2., 3., abs(w.x + r.x)));
-          vec3 c = mix(vec3(.02, .03, .05), vec3(.55, .62, .6), uDay) + l * uDay * mix(5., 1.6, k);
-          c = mix(c, sheen(w.xz, f) * (.45 + l) * uDay, .45 * k);
+          vec3 c = mix(mix(vec3(.02, .03, .05), vec3(.16, .18, .18), uSky), vec3(.55, .62, .6), uDay) + l * uDay * mix(5., 1.6, k);
+          c = mix(c, sheen(w.xz, f) * (.45 + l) * uLight, .45 * k);
           gl_FragColor = vec4(c, clamp(f * 1.1 + l * .3 + k * .2, 0., .9)); }`,
     });
     // Without a mirror the surface from below is a plain silver sheet.
@@ -125,13 +125,13 @@ export class Water {
       uniforms,
       vertexShader: `varying vec3 w, n; void main(){ n = normal; w = (modelMatrix * vec4(position, 1.)).xyz;
         gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.); }`,
-      fragmentShader: `varying vec3 w, n; uniform float uDay, uFog; uniform vec4 uPanes; uniform vec3 uBox, uWater; ${GROWTH} ${LIE} ${NOISE}
+      fragmentShader: `varying vec3 w, n; uniform float uLight, uFog; uniform vec4 uPanes; uniform vec3 uBox, uWater; ${GROWTH} ${LIE} ${NOISE}
         void main(){ vec2 p = vec2(w.x + w.z, w.y) + 40.; float k = grain(p * 9.) * .6 + grain(p * 31.) * .4;
           vec2 at = vec2((abs(n.z) > .5 ? w.x / uBox.x : w.z / uBox.z) * .5 + .5, 1. - w.y / uBox.y);
           float grown = dot(uPanes * lie(at), step(.5, vec4(-n.z, n.z, n.x, -n.x)));
           float a = 1. - exp(-1.6 * grown * growth(w, n) * mix(.5, 1.5, k));
           vec3 rd = w - cameraPosition; float far = length(rd) * clamp(1. - (uBox.z - cameraPosition.z) / min(-1e-4, rd.z), 0., 1.);
-          vec3 c = mix(vec3(.070, .125, .022) * mix(.12, 1., uDay), uWater, 1. - exp(-far * uFog));
+          vec3 c = mix(vec3(.070, .125, .022) * mix(.12, 1., uLight), uWater, 1. - exp(-far * uFog));
           gl_FragColor = vec4(c, a * .85); }`,
     });
     // The far side and then the near one. For a see-through material of two sides three does the same,

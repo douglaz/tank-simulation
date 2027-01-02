@@ -866,7 +866,8 @@ export function start(Bridge, seed, quality, drawing, report) {
     // A lamp, of either side, goes on or off between two hours too.
     else if ((textDue && readable) || view.switch?.some((at, i) => at && bridge.clock(i) >= at)) refresh();
     else if (view.running && performance.now() - clockAt >= TEXT_MS) drawClock();
-    const moving = tank?.frame(dt);
+    // Setup shows its tank at noon.
+    const moving = tank?.frame(dt, view.stage === 'setup' ? 12 : (bridge.clock(side) % DAY) / HOUR);
     if (tank && !tank.fresh) $('tank').classList.add('on');
     drawFollowed();
     if (moving || view.running || textDue) wake();

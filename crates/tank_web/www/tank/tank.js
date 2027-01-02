@@ -5,7 +5,7 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { V3, clamp, mix, shared, smooth, tankBox } from './kit.js';
+import { V3, byLight, clamp, mix, shared, smooth, tankBox } from './kit.js';
 import { Ground, SOLID } from './ground.js';
 import { buildStones, buildWood, fitter, shapeStones } from './hardscape.js';
 import { Herd } from './herd.js';
@@ -18,7 +18,7 @@ import { SPECIES, mossOf } from './species.js';
 import { buildSubstrate } from './substrate.js';
 import { Swap } from './swap.js';
 import { Water } from './water.js';
-const { sin, cos, PI, abs, min, max, exp, log, tan } = Math;
+const { sin, cos, PI, abs, floor, min, max, exp, log, tan } = Math;
 
 const QUALITY = {
   full: { shadow: 2048, mirror: 640, bloom: true, samples: 4, grains: 1, bubbles: 320, specks: 220 },
@@ -43,6 +43,11 @@ const GROW_MS = 3;
 const FIELD = 26;
 // The film on the water, g/m², that looks two thirds of the way to a closed one. A choice.
 const FULL_FILM = 0.3;
+// How bright daylight is in the room, 0 to 1, by the hour of the day. Choices: the sun rises near 6 and sets near 18, and
+// the room is at its brightest from 9 to 15.
+const skyAt = (hour) => smooth(5, 9, 12 - abs(hour - 12));
+// Daylight against the lamp, as it falls on what is in the water.
+const SKY = 0.4;
 // The whole tank from in front.
 const FRONT = { yaw: 0, pitch: 0.05, pan: 0, rise: 0, zoom: 1 };
 const UP = new V3(0, 1, 0);
@@ -135,7 +140,8 @@ export class TankView {
     this.look = { line: this.herd.variety, stone: 'ryuoh' };
     this.state = null;
     this.key = '';
-    this.now = { day: 1, murk: 0, flow: 0, air: 0, grow: 0 };
+    this.hour = 12; // of the day, on the clock of the tank
+    this.now = { day: 1, sky: 1, murk: 0, flow: 0, air: 0, grow: 0 };
     this.view = { ...FRONT, near: 0 };
     // Size of a pixel at the front pane, once the camera is placed.
     this.perPixel = 0;
@@ -218,13 +224,14 @@ export class TankView {
       this.composer.addPass(this.bloom);
     }
     const grade = {
-      uniforms: { tDiffuse: { value: null } },
+      uniforms: { tDiffuse: { value: null }, uColour: { value: 1 } },
       vertexShader: 'varying vec2 v; void main(){ v = uv; gl_Position = vec4(position.xy, 0., 1.); }',
-      fragmentShader: `uniform sampler2D tDiffuse; varying vec2 v; void main(){ vec3 c = texture2D(tDiffuse, v).rgb;
+      fragmentShader: `uniform sampler2D tDiffuse; uniform float uColour; varying vec2 v; void main(){ vec3 c = texture2D(tDiffuse, v).rgb;
         vec2 q = v - .5; c *= 1. - .34 * smoothstep(.18, .75, dot(q, q) * 1.9);
-        c = mix(vec3(dot(c, vec3(.2126, .7152, .0722))), c, 1.12); gl_FragColor = vec4(max(c, 0.), 1.); }`,
+        c = mix(vec3(dot(c, vec3(.2126, .7152, .0722))), c, uColour); gl_FragColor = vec4(max(c, 0.), 1.); }`,
     };
-    this.composer.addPass(new ShaderPass(grade));
+    this.grade = new ShaderPass(grade);
+    this.composer.addPass(this.grade);
     this.composer.addPass(new OutputPass());
   }
 
@@ -249,6 +256,7 @@ export class TankView {
     this.substrate = dark ? 'DarkGravel' : scene.substrate;
     const size = layoutOf(scene, look, this.substrate);
     const other = key !== this.key;
+    if (other) this.unlit = true;
     // The other side of a comparison: its shrimp start where these are, and move to where their food is.
     const aside = other && size === this.size && key.split(':')[0] === this.key.split(':')[0];
     if (other && !aside) this.herd.clear();
@@ -315,6 +323,7 @@ export class TankView {
     const [front, back, left, right, rock] = s.algae;
     return {
       day: lit ? min(1, 0.6 + 0.57 * s.light) : 0,
+      sky: this.steady ? 1 : skyAt(this.reduced ? floor(this.hour) : this.hour),
       murk: s.murk,
       ...{ front, back, left, right, rock },
       flow: s.filter ?? 0,
@@ -678,9 +687,10 @@ export class TankView {
   // --- each frame -----------------------------------------------------------
 
   // Draw one frame. Returns false when nothing is left to change, so that a
-  // paused page can stop drawing until the next `show`.
-  frame(dt) {
+  // paused page can stop drawing until the next `show`. `hour` is the hour of the day.
+  frame(dt, hour = this.hour) {
     if (!this.state) return false;
+    this.hour = hour;
     if (this.compiled === undefined) {
       this.compile();
       return true;
@@ -720,9 +730,12 @@ export class TankView {
     };
     const goal = this.targets();
     if (this.fresh || !this.alive) Object.assign(now, goal);
+    // Another tank is in its own light at once.
+    else if (this.unlit) [now.day, now.sky] = [this.dawn ? now.day : goal.day, goal.sky];
+    this.unlit = false;
     if (this.panes.step(this.fresh || !this.alive || this.reduced ? 1 : min(1, glide * 2.2))) moving = true;
     if (now.day >= goal.day) this.dawn = false;
-    for (const name in goal) toward(now, goal, name, name !== 'day' ? 2.2 : this.dawn ? 1.3 : 4, 0.002);
+    for (const name in goal) toward(now, goal, name, name === 'sky' ? 4 : name !== 'day' ? 2.2 : this.dawn ? 1.3 : 4, 0.002);
     for (const name in aim) toward(view, aim, name, 7, 0.0005);
     toward(view, { near: eye.on ? 1 : 0 }, 'near', 2.6, 0.002);
     if (this.alive) shared.uTime.value += dt;
@@ -770,8 +783,10 @@ export class TankView {
 
   light() {
     const { now, view } = this;
-    const { day, murk } = now;
+    const { day, sky, murk } = now;
     shared.uDay.value = day;
+    shared.uSky.value = sky;
+    shared.uLight.value = byLight(0, SKY, 1);
     shared.uMurk.value = murk;
     // The page's murk is the haze through the whole width; clear water still has a little.
     shared.uFog.value = (0.036 - log(1 - 0.82 * min(1, murk))) / this.box.d;
@@ -784,24 +799,27 @@ export class TankView {
     this.water.pipes.visible = this.state.filter !== null;
     this.water.air.visible = this.state.aeration !== null;
     this.water.film.visible = shared.uUneven.value || max(now.front, now.back, now.left, now.right) > 0.005;
-    this.water.lineMaterial.opacity = mix(0.12, 0.6, day);
+    this.water.lineMaterial.opacity = byLight(0.12, 0.3, 0.6);
     this.room.uniforms.uGrow.value = clamp(now.grow * 3);
-    this.room.light(day);
+    this.room.light();
     const haze = srgb(this.state.murk_rgb).multiplyScalar(0.75);
-    shared.uWater.value
+    const water = shared.uWater.value
       .setRGB(0.075, 0.215, 0.225)
       .lerp(haze, clamp(murk * 1.3))
-      .multiplyScalar(mix(1, 0.8, murk))
-      .lerp(new THREE.Color(0.008, 0.022, 0.045), 1 - day);
+      .multiplyScalar(mix(1, 0.8, murk));
+    water.lerp(new THREE.Color(0.008, 0.022, 0.045).lerp(water.clone().multiplyScalar(SKY), sky), 1 - day);
     // At night a dim lamp follows the close-up.
-    const lamp = view.near * (1 - day);
-    this.sun.intensity = mix(0.85, 5.2, day) + lamp * 0.8;
-    this.sun.color.setHSL(mix(0.6, 0.1, day), mix(0.6, 0.55, day), mix(0.7, 0.93, day));
-    this.hemi.intensity = 0.42 + lamp * 0.5;
-    this.hemi.color.setHSL(0.55, 0.45, mix(0.6, 0.85, day));
-    this.front.intensity = mix(0.16, 0.5, day) + lamp * 0.5;
-    this.scene.environmentIntensity = mix(0.07, 0.38, day);
-    shared.uCausticOn.value = mix(0.35, 1, day);
+    const lamp = view.near * (1 - day) * (1 - sky);
+    this.sun.intensity = byLight(0.85, 0.9, 5.2) + lamp * 0.8;
+    this.sun.color.setHSL(byLight(0.6, 0.58, 0.1), byLight(0.6, 0.2, 0.55), byLight(0.7, 0.95, 0.93));
+    // Daylight comes from the window in front and from all over the room, so it casts next to no shadows.
+    this.sun.shadow.intensity = byLight(1, 0.4, 1);
+    this.hemi.intensity = byLight(0.42, 1.4, 0.42) + lamp * 0.5;
+    this.hemi.color.setHSL(0.55, byLight(0.45, 0.1, 0.45), byLight(0.6, 0.92, 0.85));
+    this.front.intensity = byLight(0.16, 1.9, 0.5) + lamp * 0.5;
+    this.scene.environmentIntensity = byLight(0.07, 0.25, 0.38);
+    shared.uCausticOn.value = byLight(0.35, 0, 1);
+    this.grade.uniforms.uColour.value = byLight(1.12, 0.88, 1.12);
   }
 
   draw(moving) {
