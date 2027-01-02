@@ -254,7 +254,7 @@ impl std::iter::Sum for Toll {
     }
 }
 
-/// How the number of shrimp changed in some hours without a keeper.
+/// How the number of shrimp changed in some hours without a keeper. Larvae that need salt water are not in it.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Turnover {
     pub hatched: u32,

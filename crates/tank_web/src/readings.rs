@@ -644,13 +644,16 @@ fn hidden(tank: &Tank, front: f32) -> bool {
 }
 
 /// Whether so many died that a keeper must look for the cause: a tenth of the shrimp, more than one old one among few, or
-/// a tenth of the hatchlings by something else than their usual lot. These shares are choices.
+/// a tenth of the hatchlings by something else than their usual lot, two where hardly any are left. These shares are
+/// choices.
 fn dying(scene: &Scene, living: u32) -> bool {
     let many = |dead: u32, of: u32, least| dead >= least && dead.saturating_mul(10) >= of;
     let (shrimp, hatchlings) = (scene.died, scene.hatchlings_died);
     let least = if shrimp.avoidable() > 0 { 1 } else { 2 };
+    let harmed = hatchlings.avoidable();
+    let few = if harmed > scene.hatchlings { 2 } else { 3 };
     many(shrimp.all(), living.saturating_sub(scene.hatchlings), least)
-        || many(hatchlings.avoidable(), scene.hatchlings, 3)
+        || many(harmed, scene.hatchlings, few)
 }
 
 /// The state of the tank in a few words, then what stands out.
@@ -1034,6 +1037,10 @@ mod tests {
         ] {
             assert_eq!(said(died, hatchlings), expected);
         }
+        // Two of the last three hatchlings.
+        scene.hatchlings = 1;
+        scene.hatchlings_died.harm = 2;
+        assert_eq!(headline(&tank, &scene)[0], "Shrimp are dying.");
     }
 
     #[test]

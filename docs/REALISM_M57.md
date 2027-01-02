@@ -1,6 +1,6 @@
-# Too many cherry shrimp lay early at 24 °C: two causes that do not hold
+# Too many cherry shrimp lay early at 24 °C: two causes that were looked at
 
-Of ten hatchlings raised at 24 °C two in three females have laid by day 90. A study saw one in four with eggs. Two causes were looked at, a brood that matures on one night and a mark of maturity that is too light. **Neither holds, so nothing was built and tanks run as before.**
+Of ten hatchlings raised at 24 °C two in three females have laid by day 90. A study saw one in four with eggs. Two causes were looked at, a brood that matures on one night and a mark of maturity that is too light. **The first does not hold, and the study's own text speaks against the second. So nothing was built and tanks run as before.**
 
 ## The study beside the model
 
