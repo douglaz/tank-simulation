@@ -177,6 +177,8 @@ pub(crate) struct Molting {
     pub count: u32,
     /// The days between their molts, as a share of those that the profile gives their stage.
     pub interval: f64,
+    /// Under 5 mm.
+    pub hatchlings: bool,
 }
 
 /// Shares of its full appetite that the colony ate in the last days.
@@ -222,6 +224,46 @@ pub struct Diet {
     juvenile_pace: f64,
 }
 
+/// The dead by what took them.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Toll {
+    /// Chance, age, or a crowd around a hatchling: what good water and enough food do not prevent.
+    pub usual: u32,
+    pub hunger: u32,
+    /// Bad water, a failed molt or a wasted body.
+    pub harm: u32,
+}
+
+impl Toll {
+    pub fn all(self) -> u32 {
+        self.usual + self.avoidable()
+    }
+
+    pub fn avoidable(self) -> u32 {
+        self.hunger + self.harm
+    }
+}
+
+impl std::iter::Sum for Toll {
+    fn sum<I: Iterator<Item = Self>>(tolls: I) -> Self {
+        tolls.fold(Self::default(), |sum, toll| Self {
+            usual: sum.usual + toll.usual,
+            hunger: sum.hunger + toll.hunger,
+            harm: sum.harm + toll.harm,
+        })
+    }
+}
+
+/// How the number of shrimp changed in some hours without a keeper. Larvae that need salt water are not in it.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Turnover {
+    pub hatched: u32,
+    /// The dead of 5 mm and more.
+    pub dead: Toll,
+    /// The dead below that.
+    pub dead_hatchlings: Toll,
+}
+
 /// What adds to the daily chance to die.
 #[derive(Debug, Clone, Copy, Default)]
 pub(crate) struct Frailty {
@@ -231,6 +273,10 @@ pub(crate) struct Frailty {
     pub hungry: f64,
     /// What the age of an adult adds.
     pub old: f64,
+    /// What a failed molt adds.
+    pub injured: f64,
+    /// Under 5 mm.
+    pub hatchling: bool,
     /// How many of the brood may die of it.
     pub heads: u32,
 }
@@ -797,11 +843,8 @@ impl AnimalState {
                 _ => 0.0,
             };
             let lacking = one.full.upkeep * WEIGHT_KEEPING - one.eaten;
-            let crowd = if one.mass_g < LOST_IN_A_CROWD_BELOW_G {
-                crowd
-            } else {
-                0.0
-            };
+            let hatchling = one.mass_g < LOST_IN_A_CROWD_BELOW_G;
+            let crowd = if hatchling { crowd } else { 0.0 };
             frailty[one.stage].push(Frailty {
                 small: base * ((adult_size / one.full.size).powf(power) - 1.0).max(0.0) + crowd,
                 hungry: if lacking > 0.0 {
@@ -810,10 +853,20 @@ impl AnimalState {
                     0.0
                 },
                 old: base * (days / OLD_DAYS).powi(3),
+                injured: 0.0,
+                hatchling,
                 heads: one.count as u32,
             });
         }
         frailty
+    }
+
+    /// How many are under 5 mm.
+    pub fn hatchlings(&self, params: &ShrimpRuntimeParams) -> u32 {
+        let small =
+            |brood: &&AgeGroup| params.juvenile_mass_g + brood.stored_g < LOST_IN_A_CROWD_BELOW_G;
+        let broods = self.juvenile.ages.iter().filter(small);
+        broods.map(|brood| brood.count).sum()
     }
 
     /// The shells in the tank, by the stage that shed them.
@@ -902,6 +955,7 @@ impl AnimalState {
                     count: shed,
                     // Nobody sheds more than once a day.
                     interval: days / interval.max(1.0),
+                    hatchlings: body_g < LOST_IN_A_CROWD_BELOW_G,
                 });
             }
             let reserve_g = stage.reserve.shrimp_body_g(params);

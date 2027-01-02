@@ -147,7 +147,7 @@ export function stoneMaterial(type) {
     f(s);
     s.fragmentShader = s.fragmentShader
       .replace(
-        'uniform float uTime, uDay',
+        'uniform float uTime, uLight',
         `
     float h3(vec3 p){ p = fract(p * vec3(.1031, .1030, .0973)); p += dot(p, p.yxz + 33.33);
     return fract((p.x + p.y) * p.z); }
@@ -160,7 +160,7 @@ export function stoneMaterial(type) {
     // Detail of f cells a unit gives way to its average before a cell is smaller than a few pixels.
     float px; float fine(float f, float mean, float v){ return mix(v, mean, smoothstep(.12, .38, f * px)); }
     float ht(vec3 p){ ${H} }
-    uniform float uTime, uDay`,
+    uniform float uTime, uLight`,
       )
       .replace('#include <color_fragment>', `#include <color_fragment>\n px = max(length(dFdx(vWp)), length(dFdy(vWp))); float relief = ht(vWp); ${col}`)
       .replace(

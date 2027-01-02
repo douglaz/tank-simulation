@@ -657,8 +657,8 @@ const journeys = {
     await page.key('Escape');
     await page.tap('Menu');
     const save = await page.saved('Download save');
-    // Deaths before a load are not shown again, nor named as hunger. What was bought counts from the load on.
-    const scene = () => page.run('const { dead, recent_deaths, starved, bought, ...rest } = T.view.scene; return rest;');
+    // Deaths before a load are not shown again. What was bought counts from the load on.
+    const scene = () => page.run('const { dead, bought, ...rest } = T.view.scene; return rest;');
     const [then, state] = [await page.hour(), await scene()];
     await page.step('Skip ahead, +1 day', 24);
     await page.load(save.text);
@@ -708,6 +708,8 @@ const journeys = {
     await page.drawn();
     await page.tap('Start');
     await page.until('T.tank.snapshot.day > 0.9', 'the lamp to come on', 60000);
+    const dawn = await page.get('T.tank.now.sky');
+    assert(dawn > 0.45 && dawn < 0.6, `at seven the room is half light: ${dawn}`);
     assert.match(await page.get("$('#day').getAttribute('aria-label')"), /^Light from 07:00 to 17:00, now 07:/);
     // Software drawing can take seconds for one frame.
     const soon = gpu ? 1000 : 20000;
@@ -747,6 +749,28 @@ const journeys = {
     await page.until('T.tank.now.day > 0.5', 'the lamp to follow the bar', 30000);
     const [clock, [from]] = await page.get('[T.bridge.clock(0) % 86400, T.view.lit]');
     assert(clock >= from * 3600 && clock < 10 * 3600, `lit at ${clock} s, light from ${from} h`);
+    // The room has its own light, by the clock of the tank: how bright are the wall beside the tank and the water?
+    const light = await page.run(`const { tank } = T, { key, state } = tank, gl = tank.renderer.getContext();
+      const at = (hour, lights_on, steady = false) => {
+        tank.show({ ...state, lights_on }, { key, alive: false, steady });
+        tank.frame(0, hour);
+        return [0.985, 0.5].map((x) => {
+          const p = new Uint8Array(4 * 64);
+          gl.readPixels(gl.drawingBufferWidth * x - 4, gl.drawingBufferHeight * 0.55, 8, 8, gl.RGBA, gl.UNSIGNED_BYTE, p);
+          return p.reduce((sum, v, i) => sum + (i % 4 < 3 ? v : 0), 0) / 192;
+        });
+      };
+      const seen = { day: at(15, false), night: at(23, false), evening: at(21, true), noon: at(12, true), dusk: at(17.5, false), held: at(3, false, true) };
+      // Another tank is in its own light in its first picture, also while time runs.
+      tank.show({ ...state, lights_on: false }, { key: key + 'b', alive: true });
+      tank.frame(0.001, 23);
+      return { ...seen, other: [tank.now.sky, tank.now.day] };`);
+    const { day, night, evening, noon, dusk, held, other } = light, told = JSON.stringify(light);
+    assert(day[0] > 90 && day[1] > 40 && night[0] < 40, `by day the room is bright without the lamp: ${told}`);
+    assert(evening[0] < 0.6 * day[0] && evening[1] > 1.5 * day[1], `the lamp leaves the room dark at night: ${told}`);
+    assert(noon[1] > 1.5 * day[1], `the lamp is the brighter light: ${told}`);
+    assert(dusk[0] < day[0] - 15 && dusk[0] > night[0] + 15, `dusk comes by the clock: ${told}`);
+    assert.deepEqual([held, other], [noon, [0, 0]], `fast days hold both lights, another tank is dark at once: ${told}`);
     // Two feeds in one hour, as by two rules, come in one picture and are two portions. One that is taken back is gone,
     // unless there are more than are drawn.
     assert.deepEqual(await page.run(`const { tank } = T, { key, state } = tank;
@@ -1074,10 +1098,10 @@ const journeys = {
       draw('a', 12, 4);
       return [draw('a', 14, 2), draw('b', 14, 2), draw('a', 14, 2)];`);
     assert.deepEqual(looks, [mine, mine], 'a look at the other side leaves shrimp and eggs as they are');
-    // Adults, sub-adults, juveniles, those ever bought, and adults not full-grown. In three hours all grow up by a stage and a
+    // Adults, sub-adults, juveniles, those ever bought who stayed, and adults not full-grown. In three hours all grow up by a stage and a
     // brood hatches: in the second one is bought, in the third one is taken out again. In the last one is bought as a sub-adult goes.
     const hours = await page.run(`const { herd } = T.tank;
-      return [[2, 0, 0, 0], [1, 1, 0, 0], [2, 1, 0, 1], [2, 1, 1, 1], [3, 1, 1, 1], [5, 1, 1, 2], [6, 1, 1, 3, 1], [7, 0, 1, 4, 1]].map(([adults, sub_adults, juveniles, bought, short = 0], i) => {
+      return [[2, 0, 0, 0], [1, 1, 0, 0], [2, 1, 0, 1], [2, 1, 1, 1], [3, 1, 1, 1], [5, 1, 1, 2], [6, 1, 1, 2, 1], [7, 0, 1, 3, 1]].map(([adults, sub_adults, juveniles, bought, short = 0], i) => {
         const shrimp = { adults, females: 1, berried: 0, sub_adults, juveniles }, lengths = [Array(adults).fill(1).fill(0.75, adults - short), Array(sub_adults).fill(0.7), Array(juveniles).fill(0.2)];
         herd.sync({ ...T.view.scene, shrimp, lengths, bought: T.view.scene.bought + bought, dead: [] }, !i);
         return herd.all.map((s) => [s.seed, s.young ? s.stage : 'adult', !!s.poured]);
@@ -1090,6 +1114,17 @@ const journeys = {
         const [seed] = hours[i - 1].find((s) => s[1] === was);
         assert.equal(hours[i].find((s) => s[0] === seed)?.[1], is, `the ${was} of the hour before is a stage older`);
       }
+    // Two are bought and one that lived here is taken out. And one is bought where the others have lost weight since they grew.
+    const poured = await page.run(`const { herd } = T.tank;
+      return [[[1, 1], [1, 1, 1], 2], [[1, 1], [0.92, 0.92], 0, [1, 0.92, 0.92], 1]].map((steps) => {
+        herd.clear();
+        let bought = T.view.scene.bought;
+        const draw = (adults, more) => herd.sync({ ...T.view.scene, shrimp: { adults: adults.length, females: 1, berried: 0, sub_adults: 0, juveniles: 0 }, lengths: [adults, [], []], bought: (bought += more), dead: [] }, !more);
+        draw(steps[0], 0);
+        for (let i = 1; i < steps.length; i += 2) draw(steps[i], steps[i + 1]);
+        return herd.all.filter((s) => s.poured).map((s) => s.share);
+      });`);
+    assert.deepEqual(poured, [[1, 1], [1]], 'as many full-grown ones swim in as were bought and stayed');
     const lengths = await page.run(`const { herd } = T.tank, { SPECIES, VARIETIES } = await import('./tank/species.js');
       const shrimp = { adults: 0, females: 0, berried: 0, sub_adults: 0, juveniles: 0 };
       herd.clear();
@@ -1903,14 +1938,23 @@ const journeys = {
     assert.equal(await page.get('T.view.side'), 1);
     assert.deepEqual(await page.get('T.view.queued'), ['Feed 0.02 g']);
     await page.tap('Summary');
+    // The tank in view goes on as it is when it is kept, and when a comparison starts from it.
+    const herd = () => page.get("T.tank.herd.all.map((s) => [s.seed, s.berried, ...s.pos.toArray()].join(' '))");
+    const there = await herd();
     await page.tap('Keep B');
     assert.equal(await page.get('T.view.stage'), 'tank');
+    assert(there.length > 0);
+    assert.deepEqual(await herd(), there, 'the kept side draws the same shrimp');
+    await page.run("T.act({ do: 'compare' })");
+    assert.equal(await page.get('T.view.stage'), 'compare');
+    assert.deepEqual(await herd(), there, 'the comparison begins with the same shrimp');
     const comparison = JSON.parse(save.text);
     comparison.sides[1].stopped = '<sample>';
     comparison.sides[0].rules[0].action = { CleanGlass: { pane: 'Front', fraction: 1, part: { Cells: Array(20).fill(255) } } };
     await page.load(JSON.stringify(comparison));
-    await page.until("T.view.stage === 'compare'", 'the comparison to load');
-    assert.equal(await page.get('T.view.sides[0].name'), 'Fed daily');
+    // A comparison is in view already, so its name tells when the file was read.
+    await page.until("T.view.sides[0].name === 'Fed daily'", 'the comparison to load');
+    assert.equal(await page.get('T.view.stage'), 'compare');
     // A rule that rubs keeps its cells while its days are edited.
     await page.tap('Care');
     await page.tap('Edit rule 1');

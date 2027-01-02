@@ -116,7 +116,9 @@ export const GROWTH = `float growth(vec3 p, vec3 n) {
 export const shared = {
   uTime: { value: 0 },
   uCaustic: { value: null },
-  uDay: { value: 1 },
+  uDay: { value: 1 }, // the lamp, 0 to 1
+  uSky: { value: 1 }, // daylight in the room, 0 to 1
+  uLight: { value: 1 }, // what falls on things in the water from both, 0 to 1
   uMurk: { value: 0.1 },
   uFog: { value: 0.02 }, // extinction per unit of water looked through
   uWater: { value: new THREE.Color(0.3, 0.56, 0.56) },
@@ -130,6 +132,9 @@ export const shared = {
   uWatch: { value: new THREE.Vector4() }, // the shrimp in the close-up, and how far leaves give way to it
   uAlong: { value: new V3() }, // from its middle to its head
 };
+
+// A value for the light of now, from those at night, by daylight alone and under the lamp.
+export const byLight = (night, sky, lamp) => mix(mix(night, sky, shared.uSky.value), lamp, shared.uDay.value);
 
 // Leaves and twigs between the lens and the watched shrimp are left out, softly towards the edge, as if the lens had
 // been pushed in past them. Those behind it, beside it and at its feet stay. Without samples to share a pixel
@@ -200,7 +205,7 @@ export function aquatic(
       .replace(
         '#include <common>',
         `#include <common>
-      uniform float uTime, uDay, uMurk, uFog, uCausticOn; uniform vec3 uWater, uBox; uniform sampler2D uCaustic;
+      uniform float uTime, uLight, uMurk, uFog, uCausticOn; uniform vec3 uWater, uBox; uniform sampler2D uCaustic;
       varying vec3 vWp; varying float vTip; ${giveWay === null ? '' : 'uniform vec4 uWatch; uniform vec3 uAlong;'}
       ${grows ? `uniform float uAlg; ${GROWTH}` : ''}`,
       )
@@ -217,13 +222,13 @@ export function aquatic(
         vec3 att = exp(-dep * mix(vec3(.20, .055, .07), .10 + .42 * (1. - own), clamp(uMurk * 1.6, 0., 1.)));
         vec3 k = mix(vec3(1.), ca * att, on);
         reflectedLight.directDiffuse *= k; reflectedLight.directSpecular *= k * .55;
-        ${trans ? `reflectedLight.directDiffuse += diffuseColor.rgb * ${trans.toFixed(2)} * uDay * k * (.45 + .55 * smoothstep(0., 1.6, vTip));` : ''}
+        ${trans ? `reflectedLight.directDiffuse += diffuseColor.rgb * ${trans.toFixed(2)} * uLight * k * (.45 + .55 * smoothstep(0., 1.6, vTip));` : ''}
       }`,
       )
       .replace(
         '#include <opaque_fragment>',
         `
-      ${grows ? 'if (uAlg > .005) outgoingLight = mix(outgoingLight, outgoingLight * vec3(.46, .80, .33) + vec3(.004, .010, .001) * uDay, 1. - exp(-2.5 * uAlg * growth(vWp, inverseTransformDirection(normal, viewMatrix))));' : ''}
+      ${grows ? 'if (uAlg > .005) outgoingLight = mix(outgoingLight, outgoingLight * vec3(.46, .80, .33) + vec3(.004, .010, .001) * uLight, 1. - exp(-2.5 * uAlg * growth(vWp, inverseTransformDirection(normal, viewMatrix))));' : ''}
       ${extraFrag} ${giveWay === null ? '' : GIVE_WAY(giveWay, reach)}
       #include <opaque_fragment>
       if (vWp.y < uBox.y + .02) {

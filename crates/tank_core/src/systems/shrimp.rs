@@ -6,7 +6,7 @@ use crate::types::habitat::hard_areas_cm2;
 use crate::types::{
     algae_detrital_mass_g, carriers_among, find_habitat, AnimalState, EggCohort, EventCause,
     EventKind, EventSeverity, HabitatKind, OrganicMass, ShrimpRuntimeParams, StageCohort,
-    TankState, ADULT_SHRIMP_BIOMASS_G,
+    TankState, Toll, ADULT_SHRIMP_BIOMASS_G,
 };
 /// Crumbs worth less than this are eaten as if they were worth this, which keeps the division finite.
 const LEAST_WORTH: f64 = 1e-9;
@@ -87,6 +87,8 @@ pub(crate) struct NitriteStressDiagnostics {
 
 #[derive(Debug, Clone, Copy)]
 struct MortalityProbabilities {
+    /// The part of each that is there in the best water too.
+    usual: f64,
     adult: f64,
     sub_adult: f64,
     juvenile: f64,
@@ -107,6 +109,8 @@ struct HatchOutcomeFactors {
 pub(crate) struct DailyShrimpOutput {
     pub readiness_target: Option<f64>,
     pub hatch: Option<HatchOutput>,
+    /// The dead of 5 mm and more, and those below.
+    pub dead: [Toll; 2],
 }
 
 pub(crate) struct HatchOutput {
@@ -366,7 +370,8 @@ fn daily_shrimp(
     after_meal(state);
     update_condition(state);
     update_molt_stress(state);
-    molt_cycle(state);
+    let mut tolls = [Toll::default(); 2];
+    molt_cycle(state, &mut tolls);
     let readiness_target = update_reproductive_readiness(state);
     spawning(state, eaten_g);
     egg_dropping(state);
@@ -375,7 +380,7 @@ fn daily_shrimp(
     share_out(state);
     juvenile_to_subadult(state);
     subadult_to_adult(state);
-    mortality(state);
+    mortality(state, &mut tolls);
     plan_diet(state);
     emit_molt_stress_warning(state);
 
@@ -383,6 +388,7 @@ fn daily_shrimp(
     DailyShrimpOutput {
         readiness_target: Some(readiness_target),
         hatch,
+        dead: tolls,
     }
 }
 
@@ -811,7 +817,7 @@ fn update_molt_stress(state: &mut TankState) {
 
 /// Every shrimp sheds its shell when its own time has come. Whether that succeeds follows from the water and from
 /// the condition of its stage. A shell that does not come off, or does not harden, may kill.
-fn molt_cycle(state: &mut TankState) {
+fn molt_cycle(state: &mut TankState, tolls: &mut [Toll; 2]) {
     let params = state.shrimp_params.clone();
     let chemistry = state.concentrations();
     let gh_d = chemistry.gh_d();
@@ -891,7 +897,8 @@ fn molt_cycle(state: &mut TankState) {
         // The small shed more often than the profile says of their stage. The chance to die of it is that of the days
         // since the last time, so that it stays the same over the weeks.
         injured.extend(molting.iter().map(|brood| Frailty {
-            small: severity * params.failed_molt_mortality_scale * brood.interval,
+            injured: severity * params.failed_molt_mortality_scale * brood.interval,
+            hatchling: brood.hatchlings,
             heads: brood.count,
             ..Frailty::default()
         }));
@@ -931,13 +938,14 @@ fn molt_cycle(state: &mut TankState) {
             diagnostics,
         );
         let everyone = MortalityProbabilities {
+            usual: 0.0,
             adult: 0.0,
             sub_adult: 0.0,
             juvenile: 0.0,
         };
         // Those that carry eggs do not shed.
         let free = state.animal.adult.count - state.animal.berried_females_count;
-        (dead, _) = apply_mortality(state, everyone, injured, free);
+        dead = apply_mortality(state, everyone, injured, free, tolls);
     }
     let shells = molting.map(|(_, shells)| shells);
     state.animal.shed_last_night = std::array::from_fn(|i| shells[i].count - dead[i]);
@@ -1606,16 +1614,16 @@ fn lost_in_a_crowd(state: &TankState) -> f64 {
     cleared_cm2 * grown * open_cm2 / (open_cm2 + leaves_cm2).powi(2)
 }
 
-fn mortality(state: &mut TankState) {
+fn mortality(state: &mut TankState, tolls: &mut [Toll; 2]) {
     plan_diet(state);
     let params = &state.shrimp_params;
     let base = state.process_params.shrimp_base_mortality_per_day * params.mortality_factor();
     let frailty = state.animal.frailty(params, base, lost_in_a_crowd(state));
     let probabilities = compute_mortality_probabilities(state);
-    let ([adult, sub_adult, juvenile], starved) = apply_mortality(state, probabilities, frailty, 0);
+    let [adult, sub_adult, juvenile] = apply_mortality(state, probabilities, frailty, 0, tolls);
     if adult + sub_adult + juvenile > 0 {
         let mut causes = vec![EventCause::RoutineMortality];
-        if starved > 0 {
+        if tolls.iter().any(|toll| toll.hunger > 0) {
             causes.push(EventCause::Starvation);
         }
         crate::systems::events::emit_once_per_day_pub(
@@ -1628,23 +1636,31 @@ fn mortality(state: &mut TankState) {
     }
 }
 
-/// Return the dead of each stage, and how many of them only hunger took. The first `free` adults to die carry no eggs.
+/// Return the dead of each stage, and add them to the `tolls` of those of 5 mm and more and of those below. Of each only
+/// the part of its chance that the draw fell into took it. The first `free` adults to die carry no eggs.
 fn apply_mortality(
     state: &mut TankState,
     probabilities: MortalityProbabilities,
     [of_adults, of_sub_adults, of_juveniles]: [Vec<Frailty>; 3],
     free: u32,
-) -> ([u32; 3], u32) {
+    tolls: &mut [Toll; 2],
+) -> [u32; 3] {
     plan_diet(state);
-    let mut starved = 0;
-    let mut dies = |probability: f64,
-                    Frailty {
-                        small, hungry, old, ..
-                    }: Frailty| {
-        let fed = probability + small + old;
+    let mut dies = |probability: f64, frailty: Frailty| {
+        let Frailty { small, old, .. } = frailty;
+        let fed = probability + small + old + frailty.injured;
         let draw = state.rng.next_f64();
-        let dead = draw < (fed + hungry).min(0.5);
-        starved += u32::from(dead && draw >= fed);
+        let dead = draw < (fed + frailty.hungry).min(0.5);
+        if dead {
+            let toll = &mut tolls[usize::from(frailty.hatchling)];
+            *if draw >= fed {
+                &mut toll.hunger
+            } else if draw >= probabilities.usual + small + old {
+                &mut toll.harm
+            } else {
+                &mut toll.usual
+            } += 1;
+        }
         dead
     };
     let adults = state.animal.adult.count;
@@ -1677,7 +1693,7 @@ fn apply_mortality(
     }
     let dead = [adult, sub_adult, juvenile];
     route_dead_shrimp_to_detritus(state, dead, store);
-    (dead, starved)
+    dead
 }
 
 fn compute_mortality_probabilities(state: &TankState) -> MortalityProbabilities {
@@ -1700,6 +1716,7 @@ fn compute_mortality_probabilities(state: &TankState) -> MortalityProbabilities 
     };
 
     MortalityProbabilities {
+        usual: base_rate,
         adult: probability(&state.animal.adult, 1.0),
         sub_adult: probability(
             &state.animal.sub_adult,
@@ -2524,7 +2541,7 @@ mod tests {
         state.animal.failed_molt_accum = 0.3;
         state.animal.molt_stress_index = 0.0;
         for _ in 0..7 {
-            super::molt_cycle(&mut state);
+            super::molt_cycle(&mut state, &mut Default::default());
         }
         assert_eq!(
             state.animal.molt_stress_index,
@@ -2539,7 +2556,7 @@ mod tests {
         state.animal.sub_adult.count = 50;
         state.animal.juvenile.count = 25;
         state.process_params.shrimp_base_mortality_per_day = 0.5;
-        super::mortality(&mut state);
+        super::mortality(&mut state, &mut Default::default());
 
         let adult = 100 - state.animal.adult.count;
         let sub_adult = 50 - state.animal.sub_adult.count;
@@ -2580,7 +2597,7 @@ mod tests {
         state.process_params.shrimp_base_mortality_per_day = 0.0;
         state.shrimp_params.hatchling_loss_cm2_per_day = 0.0;
 
-        super::molt_cycle(&mut state);
+        super::molt_cycle(&mut state, &mut Default::default());
         let surviving_adults = state.animal.adult.count;
         assert!(surviving_adults < 100);
         // The dead are still in their shells.
@@ -2588,8 +2605,8 @@ mod tests {
         assert_eq!(state.animal.juvenile.count, 100);
         assert!(state.animal.failed_molt_accum > 0.0);
 
-        super::molt_cycle(&mut state);
-        super::mortality(&mut state);
+        super::molt_cycle(&mut state, &mut Default::default());
+        super::mortality(&mut state, &mut Default::default());
         assert_eq!(state.animal.adult.count, surviving_adults);
         assert_eq!(state.animal.juvenile.count, 100);
     }
@@ -2612,7 +2629,7 @@ mod tests {
             state.shrimp_params.failed_molt_mortality_scale = 1.0;
             state.stability_tracker.instability_index = 1.0 - 0.75 * threshold;
 
-            super::molt_cycle(&mut state);
+            super::molt_cycle(&mut state, &mut Default::default());
             assert!(!state.animal.last_molt_success);
             assert!(state.animal.adult.count < 100);
             adults_after_molt.push(state.animal.adult.count);

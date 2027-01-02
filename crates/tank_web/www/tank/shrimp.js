@@ -1062,10 +1062,10 @@ vec4 sk = texture(uSkin, vec3(su, vLook.x), -1.5 * vFar); sk.rgb *= sk.rgb; sk.r
         `float rim_ = pow(max(0., 1. - abs(dot(normalize(vViewPosition), normal))), 3.);
         diffuseColor.a = max(diffuseColor.a, rim_ * .55) * vFade.y;
         // The lamp above lights a clear back from inside, in its own colour. The limit keeps the body see-through,
-        // and falls with the lamp so that none shines at night.
+        // and falls with the light so that none shines at night.
         float back = max(0., dot(normal, normalize((viewMatrix * vec4(0., 1., 0., 0.)).xyz)));
         vec3 lamp = reflectedLight.directDiffuse / max(diffuseColor.rgb, vec3(.03)) * mix(.3, 2.5, vFar) * back;
-        outgoingLight += glassy * tint * lamp / (1. + lamp / mix(.1, .6, uDay));
+        outgoingLight += glassy * tint * lamp / (1. + lamp / mix(.1, .6, uLight));
         #include <opaque_fragment>
         // Some drivers now and then hand a pixel of a moving leg no number at all, which the glow would spread over the
         // whole picture as a black flash.

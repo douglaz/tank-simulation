@@ -78,10 +78,19 @@ returns to it unchanged.
   tank is doing: what stresses the shrimp, deaths in the last two days, failing
   plants, eggs, or readings outside their usual range. When plants and algae alone take pH
   above the range and it was back within it when the light last came on, or does the
-  shrimp no harm, it says that no action is needed. A save holds no past readings,
+  shrimp no harm, it says that the pH needs no action. A save holds no past readings,
   so after a load the page says that it will show within a day. The planted tank opens with
   such a pH, because CO₂ has left its water overnight
   ([why](REALISM_M19.md#midday-ph)).
+- Deaths are told by what a keeper can see. In a full tank most of the dead are hatchlings
+  under 5 mm, lost to chance and the crowd, and hardly anybody sees one. They are
+  told apart, as usual, and not while stress, dying shrimp, failing plants, a reading out of
+  range, a high pH or algae on the front are to be told. **Shrimp are dying** appears when
+  within two days a tenth as many shrimp of 5 mm and more died as are left, and at least two
+  or one of hunger, bad water or a failed molt. It also appears when those three took a tenth
+  as many hatchlings as are left, and at least three, or two where at most one is left. The
+  shares are choices. The engine tells who was under 5 mm and what took each; this is not in
+  a save.
 - The top readings show temperature, pH, total ammonia nitrogen and oxygen on
   scales with the good range marked. Tap one for all readings. The good ranges
   are those of the tank's species, also when a comparison holds two.
@@ -194,12 +203,13 @@ represents](SPECIES.md) lists the features each species is drawn with.
 | Water | Haze from the model's light extinction above clear water. Suspended algae tint it green, dissolved organics amber and fine detritus grey-brown. |
 | Glass algae | Green patches on each pane, and on stones and wood, as dense as the share of its own periphyton capacity in use. They are thicker near the lamp and on upper sides. The front pane greens like the others and veils the tank until someone cleans it. From three tenths of the capacity, where about half of the shrimp no longer stand out, the line at the tank says so and names the Glass button, through the night too, when grazing takes a little back. A cleaned pane is clean at once, also in a pause and with less motion. Biofilm is not visible, so shrimp may graze glass that looks clean. |
 | Day and night | The lamp follows the photoperiod, centred on noon, to the minute, and its intensity. It starts to fade at that minute and takes about a second of real time, so at 1 hour/s the picture is some simulated minutes behind. The engine counts the lit part of each hour when it runs that hour, so the readings follow then. At 1 day/s and faster the lamp stays on, so that days do not flicker. |
+| Daylight | The room around the tank is light by day and dark by night, by the clock of the tank and whatever the lamp does. It gets light from 05:00 to 09:00 and dark from 15:00 to 19:00, with sunrise and sunset near 6 and 18; these hours are a choice. With the lamp off by day the tank is seen by the light of a window: softer, with quieter colours, without rays or ripples of light. With the lamp on, the room looks darker beside it, and only a little lighter than at night. At 1 day/s and faster it stays day. With reduced motion the light changes on the hour. Daylight is only drawn: shrimp keep to the lamp, and plants and algae get no light from the room, as the engine has none. |
 | Filter | Glass pipes whose outflow follows **Filter flow** and slows as the filter clogs. Absent when the filter is off. |
 | Film on the water | Patches that dull the surface where the water stands calm, by the grams that the engine has there. |
 | Air | An air stone with rising bubbles while air is on, more of them at higher intensity. |
-| Shrimp | Up to 60; the rest are given as a number below the clock. Of a larger colony the drawn are about as many young, medium and large ones as there are among all that can be seen, those above 5 mm. Twenty hatchlings count as one of them; where fewer than 60 can be seen, more hatchlings take the places that are left. Females, males, sub-adults and juveniles differ in build. Each one drawn stands for a part of its stage, the largest first, and is as long as the body of its brood makes it: the cube root of its share of a full-grown one. An adult that loses weight stays as long as it was. No more adults swim in from the surface than were bought; when others are new, those that were there grow up by a stage. Berried females carry eggs until the count falls, those that laid first lose theirs first. New eggs go to the females that shed that night, and who carries eggs does not shed. The saddle, the patch of ripe eggs behind the head that shows through a clear body, marks one that is likely to lay at her next molt. Where more than 60 live, or the shell is not among the twelve drawn, another female may get the eggs. When one clutch hatches and another is laid in the same night the count stands, and so do the eggs. |
+| Shrimp | Up to 60; the rest are given as a number below the clock. Of a larger colony the drawn are about as many young, medium and large ones as there are among all that can be seen, those above 5 mm. Twenty hatchlings count as one of them; where fewer than 60 can be seen, more hatchlings take the places that are left. Females, males, sub-adults and juveniles differ in build. Each one drawn stands for a part of its stage, the largest first, and is as long as the body of its brood makes it: the cube root of its share of a full-grown one. An adult that loses weight stays as long as it was. As many adults swim in from the surface as were bought and stayed, the longest first, but no more than places for full-grown ones were added, which in a tank full of grown shrimp can be none; when others are new, those that were there grow up by a stage. Berried females carry eggs until the count falls, those that laid first lose theirs first. New eggs go to the females that shed that night, and who carries eggs does not shed. The saddle, the patch of ripe eggs behind the head that shows through a clear body, marks one that is likely to lay at her next molt. Where more than 60 live, or the shell is not among the twelve drawn, another female may get the eggs. When one clutch hatches and another is laid in the same night the count stands, and so do the eggs. |
 | Stress | Shrimp turn pale and slow when water crosses one of the model's stress thresholds: free ammonia above the species' threshold, effective nitrite hazard above 0.5 mg N/L, dissolved oxygen below 5 mg/L, water above 30 °C, or more than 4 °C below the species' optimal minimum. For a *Caridina*, pH or KH well outside its range counts too. |
-| Dead shrimp | Up to six lie on the bed and fade over 48 simulated hours. The page counts routine deaths and molt injuries from changes in the living population, allowing for shrimp added, hatched and removed alive. Deaths before a load or a fork are not shown, nor named as hunger. |
+| Dead shrimp | Up to six of 5 mm and more lie on the bed and fade over 48 simulated hours. Nobody would see a dead hatchling. The engine counts the dead of each hour, those of failed molts too. Deaths before a load or a fork are not shown, nor named as hunger. |
 | Empty shells | Up to twelve, those that are easiest to see, from shrimp of at least 35% of the grown length. Each is a clear, hollow copy of its shrimp, by sex and length, split behind the carapace, with legs and feelers in it. It lies on its side on the bed, on a broad leaf or in the lawn, near where its shrimp stood, and fades with what the engine has left of it. Shrimp close by may walk to it and pick at it, and a strong flow pushes it a little. In real time and at 1 hour/s the first three of a night are seen to be shed, where there is room: the shrimp strains, its front comes up out of the split, a flick frees the tail, and it keeps still for six simulated hours. At faster speeds the shell is simply there. The line at the tank says once for half a minute that it is no dead shrimp; a loaded tank says it again. [What this is taken from](REALISM_M31.md#on-the-page) |
 | Care | Food sinks, a portion for each feed, and stays on the bed until 6 simulated hours after a feed; in a skip, or at 1 day/s and faster, it lands at once. Fresh water streams in for 6 hours after a water change, at most 30 seconds of watching. At any speed a frame stops at the hour that brings one, so it is always seen. Loading a save recovers both from retained events. |
 
@@ -348,7 +358,7 @@ the current reading. It starts from the loaded tank's clock.
 
 The event log shows the engine's recent events, including hatches, failed
 molts, routine deaths and water-quality warnings. Routine
-deaths report one count per life stage for the day. Molts that succeed come on most days and stand in **Details**.
+deaths report one count per life stage for the day, hatchlings among the juveniles. Molts that succeed come on most days and stand in **Details**.
 The chemistry labels follow the [unit policy](UNITS.md).
 
 ## Saves
@@ -381,7 +391,9 @@ screen does the same with a new tank. Both open paused, so you can plan each
 side's care before pressing a speed.
 
 The picture shows one side. The board at the top gives both sides' readings, and
-tapping a row shows that tank. The clock and dock follow the selected side.
+tapping a row shows that tank. The clock and dock follow the selected side. The tank
+in view keeps its shrimp, their places and their eggs when a comparison starts from it, and when
+its side is kept.
 
 In the Care tab, choose the side, rename it (up to 12 characters) and use the
 usual fields:
@@ -434,8 +446,8 @@ where one exists.
 | Final nitrate | `final_nitrate_mg_n_per_l` | Latest nitrate, mg N/L |
 | Min dissolved oxygen | `min_do_mg_per_l` | Lowest dissolved oxygen, mg O₂/L |
 | pH range | `ph_range` | Highest minus lowest pH |
-| Adults, Sub-adults, Juveniles | `final_adult_shrimp_count`, `final_sub_adult_shrimp_count`, `final_juvenile_shrimp_count` | Latest living count in each stage |
-| Shrimp survival | `shrimp_survival_fraction` | Living shrimp plus those removed alive, divided by those present at the start, added or hatched since, shown as a percentage. The engine provides the hatch count for each completed hour. A dash means no shrimp entered. |
+| Adults, Sub-adults, Juveniles and hatchlings | `final_adult_shrimp_count`, `final_sub_adult_shrimp_count`, `final_juvenile_shrimp_count` | Latest living count in each stage |
+| Survival with hatchlings | `shrimp_survival_fraction` | Living shrimp plus those removed alive, divided by those present at the start, added or hatched since, shown as a percentage. The engine provides the hatch count for each completed hour. A dash means no shrimp entered. |
 | Plant biomass | `final_plant_biomass_g` | Latest total plant biomass, g |
 | Algae biomass | `final_algae_biomass_g` | Latest suspended algae plus periphyton, g |
 | Water changed | `water_changed_l` | Sum of each water change's percentage of the water volume at the hour it was applied, L |

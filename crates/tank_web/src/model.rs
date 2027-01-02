@@ -1,9 +1,9 @@
 use std::{collections::VecDeque, ops::Range};
 
 use tank_core::{
-    systems::light::hourly_light_fraction, Engine, EventCause, EventKind, GlassCells, GlassPane,
-    GlassPart, HabitatKind, PlayerAction, SaveFile, SimError, SimEvent, SimSeed, SimulationEngine,
-    TankSnapshot, TankState, WaterState, MAX_SIMULATION_DAY,
+    systems::light::hourly_light_fraction, Engine, EventKind, GlassCells, GlassPane, GlassPart,
+    HabitatKind, PlayerAction, SaveFile, SimError, SimEvent, SimSeed, SimulationEngine,
+    TankSnapshot, TankState, Toll, Turnover, WaterState, MAX_SIMULATION_DAY,
 };
 use tank_scenarios::{seeded_state_with_full_overrides, StartupOverrides};
 
@@ -11,16 +11,16 @@ use crate::{
     history::{History, Reading},
     quick::{preferred_source, Equipment, QuickAction, QuickResult},
     readings::HIDING,
-    scene::{green, DEATH_CUE_HOURS},
+    scene::{green, newcomers, DEATH_CUE_HOURS},
 };
 
 /// Shrimp that died during the hour ending at `hour`, hours since day 0, 00:00.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Deaths {
     pub hour: u64,
-    pub count: u32,
-    /// Hunger took some of them.
-    pub starved: bool,
+    pub shrimp: Toll,
+    /// Those under 5 mm, whom hardly anybody sees.
+    pub hatchlings: Toll,
 }
 
 pub(crate) struct AdvancedHour {
@@ -95,7 +95,7 @@ pub struct Tank {
     hid_at: Option<u64>,
     remaining: u32,
     deaths: Vec<Deaths>,
-    /// Shrimp that a keeper added here, in this session.
+    /// Shrimp that a keeper added here, in this session, without those taken out within the hour.
     bought: u32,
     care_cues: CareCues,
     equipment: Equipment,
@@ -116,17 +116,6 @@ fn with_queue(
             .map_err(|error| error.to_string())?;
     }
     Ok(engine)
-}
-
-/// Whether hunger took some of those that died in the hour ending at `hour`. A molt or a clutch can fail for want of
-/// stores while others die of something else.
-pub(crate) fn hunger_killed(log: &[SimEvent], hour: u64) -> bool {
-    (log.iter().rev())
-        .take_while(|event| u64::from(event.day) * 24 + u64::from(event.hour) == hour)
-        .any(|event| {
-            event.kind == EventKind::ShrimpDied
-                && event.cause_codes.contains(&EventCause::Starvation)
-        })
 }
 
 impl Tank {
@@ -535,17 +524,15 @@ impl Tank {
     }
 
     fn advance_hour(&mut self) -> Result<AdvancedHour, SimError> {
-        let before = self.state().animal.total_count();
         let hour = self.hour() + 1;
-        let (mut added, mut removed, mut wiped) = (0u32, 0u32, false);
+        let mut wiped = false;
         let mut care_cues = self.care_cues;
         let mut equipment = self.equipment.clone();
         let applied = self.queued_actions();
+        let bought = newcomers(self.state().animal.adult.count, &applied);
         for action in &applied {
             equipment.apply(action);
             match action {
-                PlayerAction::AddShrimp { count } => added = added.saturating_add(*count),
-                PlayerAction::RemoveShrimp { count } => removed = removed.saturating_add(*count),
                 PlayerAction::Feed { grams } if *grams > 0.0 => {
                     care_cues.fed = again(care_cues.fed, hour);
                 }
@@ -559,8 +546,12 @@ impl Tank {
                 _ => {}
             }
         }
-        let hatched = self.engine.step_hour_with_hatches()?;
-        self.bought = self.bought.saturating_add(added);
+        let Turnover {
+            hatched,
+            dead: shrimp,
+            dead_hatchlings: hatchlings,
+        } = self.engine.step_hour_counted()?;
+        self.bought = self.bought.saturating_add(bought);
         self.care_cues = care_cues;
         self.equipment = equipment;
         self.toggles = None;
@@ -583,31 +574,19 @@ impl Tank {
                 && hourly_light_fraction(((hour - 1) % 24) as u8, light.photoperiod_hours) > 0.0,
         };
         self.last_day.push_back(past);
-        self.record_deaths(reading.hour, before, added, removed, hatched);
+        self.deaths
+            .retain(|deaths| hour - deaths.hour < DEATH_CUE_HOURS);
+        if shrimp.all() + hatchlings.all() > 0 {
+            self.deaths.push(Deaths {
+                hour,
+                shrimp,
+                hatchlings,
+            });
+        }
         Ok(AdvancedHour {
             applied,
             reading,
             hatched,
         })
-    }
-
-    /// Account for all deaths in this completed hour, including molt injuries,
-    /// by reconciling the living count with arrivals and live removals.
-    fn record_deaths(&mut self, hour: u64, before: u32, added: u32, removed: u32, hatched: u32) {
-        let count = before
-            .saturating_add(added)
-            .saturating_add(hatched)
-            .saturating_sub(removed)
-            .saturating_sub(self.state().animal.total_count());
-        self.deaths
-            .retain(|deaths| hour - deaths.hour < DEATH_CUE_HOURS);
-        if count > 0 {
-            let starved = hunger_killed(&self.state().event_log, hour);
-            self.deaths.push(Deaths {
-                hour,
-                count,
-                starved,
-            });
-        }
     }
 }

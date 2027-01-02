@@ -1,6 +1,6 @@
 // Everything around the water: wall, table, glass, the lit panel behind it and the light bar.
 import * as THREE from 'three';
-import { TAU, clamp, fbm, mix, shared, canvasTex } from './kit.js';
+import { TAU, byLight, clamp, fbm, mix, shared, canvasTex } from './kit.js';
 const { sin, PI } = Math;
 
 const HASH = 'float h(vec2 q){ return fract(sin(dot(q, vec2(12.9898, 78.233))) * 43758.5453); }';
@@ -12,6 +12,7 @@ export class Room {
   constructor() {
     this.uniforms = {
       uDay: shared.uDay,
+      uSky: shared.uSky,
       uWater: shared.uWater,
       uFog: shared.uFog,
       uTime: shared.uTime,
@@ -21,27 +22,30 @@ export class Room {
     };
     const shader = (fragmentShader) =>
       new THREE.ShaderMaterial({ uniforms: this.uniforms, vertexShader: WORLD, fragmentShader });
-    this.wall = shader(`varying vec3 p; uniform float uDay, uRoom; ${HASH}
+    this.wall = shader(`varying vec3 p; uniform float uDay, uSky, uRoom; ${HASH}
       void main(){ vec2 a = p.xy / uRoom;
         vec2 q = (a - vec2(0., 3.3)) / vec2(7.2, 4.6); float g = exp(-dot(q, q));
         vec2 l = (a - vec2(0., 5.1)) / vec2(4.4, 1.5); float up = exp(-dot(l, l));
         vec3 day = vec3(.012, .015, .015) + vec3(.070, .078, .072) * g + vec3(.17, .152, .12) * up;
         vec3 night = vec3(.006, .008, .012) + vec3(.012, .019, .034) * g;
-        vec3 c = mix(night, day, uDay) + (h(gl_FragCoord.xy) - .5) * .004;
+        // By daylight the eye is set for the room; beside the lamp the same wall looks nearly as dark as without it.
+        vec3 sky = vec3(.225, .212, .188) * mix(.62, 1.14, smoothstep(-9., 9., a.x)) * mix(.8, 1.05, smoothstep(-2., 8., a.y));
+        vec3 c = mix(mix(night, sky, uSky), day + sky * .12 * uSky, uDay) + (h(gl_FragCoord.xy) - .5) * .004;
         gl_FragColor = vec4(c, 1.); }`);
     // Bright where the eye rests, deep at the edges.
     this.back =
-      shader(`varying vec3 p; varying vec2 v; uniform float uDay, uFog; uniform vec3 uWater, uBox; ${HASH}
+      shader(`varying vec3 p; varying vec2 v; uniform float uDay, uSky, uFog; uniform vec3 uWater, uBox; ${HASH}
       void main(){ vec2 q = (v - vec2(.60, .50)) / vec2(.44, .56); float g = exp(-dot(q, q) * 1.25);
         vec3 deep = vec3(.004, .042, .058), mid = vec3(.018, .185, .215), hi = vec3(.42, .80, .74);
         vec3 c = mix(deep, mid, smoothstep(0., .55, g)); c = mix(c, hi, smoothstep(.34, 1.1, g));
         c *= mix(.62, 1.1, v.y);
-        c = mix(mix(vec3(.004, .013, .030), vec3(.022, .062, .118), g), c, uDay);
+        vec3 night = mix(vec3(.004, .013, .030), vec3(.022, .062, .118), g), sky = mix(vec3(.064, .084, .076), vec3(.100, .125, .110), g);
+        c = mix(mix(night, sky, uSky), c, uDay);
         if (p.y < uBox.y) c = mix(c, uWater, 1. - exp(-2. * uBox.z * uFog)); else c *= .82;
         c += (h(gl_FragCoord.xy) - .5) * .006; gl_FragColor = vec4(c, 1.); }`);
     // From the front the side panes act as mirrors: deep water with a blurred echo of the planting.
     this.side =
-      shader(`varying vec3 p; uniform float uDay, uFog, uGrow, uTime; uniform vec3 uWater, uBox; ${HASH}
+      shader(`varying vec3 p; uniform float uDay, uSky, uFog, uGrow, uTime; uniform vec3 uWater, uBox; ${HASH}
       float n(vec2 q){ vec2 i = floor(q), f = fract(q); f = f * f * (3. - 2. * f);
         return mix(mix(h(i), h(i + vec2(1, 0)), f.x), mix(h(i + vec2(0, 1)), h(i + 1.), f.x), f.y); }
       void main(){ float k = p.z / uBox.z * .5 + .5;
@@ -50,7 +54,7 @@ export class Room {
         float leaf = (1. - smoothstep(top - .5, top + .35, p.y)) * min(1., uGrow * 2.)
           * (.55 + .45 * n(vec2(p.z * 16. + sin(p.y * 3. + uTime * .5) * .15, p.y * 9.)));
         c = mix(c, vec3(.050, .115, .026) * mix(.5, 1.5, p.y / 2.6), leaf * .85);
-        c = mix(vec3(.004, .010, .018), c, uDay);
+        c = mix(mix(vec3(.004, .010, .018), mix(c, c.ggg, .45) * .5 + .022, uSky), c, uDay);
         if (p.y < uBox.y) c = mix(c, uWater, 1. - exp(-2. * uBox.z * uFog)); else c *= .5;
         gl_FragColor = vec4(c, 1.); }`);
     const grain = canvasTex(
@@ -129,8 +133,9 @@ export class Room {
     return group;
   }
 
-  light(day) {
-    this.glow.color.setRGB(mix(0.02, 7, day), mix(0.024, 6.8, day), mix(0.03, 6.2, day));
-    this.edge.emissiveIntensity = mix(0.03, 0.3, day);
+  light() {
+    this.glow.color.setRGB(byLight(0.02, 0.07, 7), byLight(0.024, 0.072, 6.8), byLight(0.03, 0.07, 6.2));
+    this.edge.emissiveIntensity = byLight(0.03, 0.1, 0.3);
+    this.table.color.setScalar(byLight(1, 2.2, 1));
   }
 }

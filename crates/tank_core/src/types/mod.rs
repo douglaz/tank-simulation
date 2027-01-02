@@ -47,7 +47,7 @@ pub use environment::{EnvironmentState, MAX_SIMULATION_DAY};
 pub use events::{EventCause, EventKind, EventSeverity, SimEvent};
 pub use geometry::TankGeometry;
 pub use glass::{GlassCells, GlassPart, GlassPatch, GlassPatches, GLASS_COLUMNS, GLASS_ROWS};
-pub use growing::{AgeGroup, Diet, Fed, Shells};
+pub use growing::{AgeGroup, Diet, Fed, Shells, Toll, Turnover};
 pub use habitat::{
     compute_habitat_registry, find_habitat, GlassPane, HabitatEntry, HabitatKind, HabitatMap,
 };

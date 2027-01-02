@@ -204,7 +204,7 @@ export const flake = (detail) => {
 // are brown and dull.
 const LEAF = `float tip = smoothstep(.25, 1., vUvL.y), bare = step(1.5, vUvL.x) * (1. - .6 * tip), edge = .84 + .3 * smoothstep(.1, .5, abs(vUvL.x - .5));
 float away = 1. - abs(dot(normal, normalize(vViewPosition))); away *= away;`;
-const GLOW = `vec3 glass = diffuseColor.rgb * uDay * mix(.7, 2.3, tip) * (.75 + .9 * away);
+const GLOW = `vec3 glass = diffuseColor.rgb * uLight * mix(.7, 2.3, tip) * (.75 + .9 * away);
 outgoingLight = mix(outgoingLight, glass, .6) * mix(vec3(.8, .68, .5), vec3(1.7, 1.6, 1.35), tip) * edge;
 outgoingLight = mix(outgoingLight, outgoingLight.g * vec3(.95, .7, .3), bare);`;
 export const MOSS_FRAG = Object.fromEntries(['under', ...KINDS].map((kind) => [kind, LEAF + GLOW]));

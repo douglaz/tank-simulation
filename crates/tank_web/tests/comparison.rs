@@ -405,7 +405,7 @@ fn summary_and_csv_follow_a_known_run() {
         if hour % 24 == 8 {
             native.apply_action(meal.clone()).unwrap();
         }
-        expected_hatches += u64::from(native.step_hour_with_hatches().unwrap());
+        expected_hatches += u64::from(native.step_hour_counted().unwrap().hatched);
         run(&mut comparison, 1);
         for (peak, side) in peak_nitrite.iter_mut().zip(comparison.sides()) {
             *peak = peak.max(side.tank().snapshot().nitrite_mg_n_per_l);

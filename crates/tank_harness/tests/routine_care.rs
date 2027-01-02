@@ -446,7 +446,7 @@ fn caridina_care(
         }
         let mut ph_sum = 0.0;
         for _ in 0..24 {
-            result.juveniles_hatched += run.engine_mut().step_hour_with_hatches()?;
+            result.juveniles_hatched += run.engine_mut().step_hour_counted()?.hatched;
             let state = run.engine().full_state();
             ph_sum += state.water.ph;
             result.peak_kh = result.peak_kh.max(state.concentrations().kh_d());

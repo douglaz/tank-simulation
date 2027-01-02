@@ -6,7 +6,7 @@ use tank_core::{
         chemistry::{co2_sat_mg_c_per_l, tracked_molecular_co2_mg_c},
         shrimp::water_mismatch,
     },
-    EventSeverity, HabitatKind, SimEvent, TankSnapshot, TankState,
+    EventKind, EventSeverity, HabitatKind, SimEvent, TankSnapshot, TankState,
 };
 
 use crate::{
@@ -260,7 +260,13 @@ const SHRIMP: &[Row] = &[
     ),
     row("Adults", 0, "", |s| Some(s.adult_shrimp_count.into()), ""),
     row("Sub-adults", 0, "", |s| Some(s.sub_adult_count.into()), ""),
-    row("Juveniles", 0, "", |s| Some(s.juveniles_count.into()), ""),
+    row(
+        "Juveniles",
+        0,
+        "",
+        |s| Some(s.juveniles_count.into()),
+        "With the hatchlings, which are hardly seen under 5 mm.",
+    ),
     row(
         "Berried females",
         0,
@@ -551,19 +557,18 @@ const PLANTED: f32 = 0.05;
 /// What to say of a pH that is high only because lit plants and algae take up carbon.
 const BY_DAY: &str = "Plants and algae are raising the pH.";
 const AFTER_DARK: &str = "Plants and algae raised the pH by day.";
-const COMES_BACK: &str = "It was in range before the light last came on. No action is needed.";
+const COMES_BACK: &str = "The pH was in range before the light last came on and needs no action.";
 /// For shrimp with a pH limit in a tank whose last night did not run here, as after a load.
 const UNKNOWN: [&str; 2] = [
     "The pH is high now.",
-    "Plants and algae raise it while the light is on. By this time tomorrow it will show whether it comes back into range.",
+    "Plants and algae raise the pH by day. This time tomorrow it will show whether the pH comes back into range.",
 ];
-const HARMLESS: &str =
-    "This is normal under light and does these shrimp no harm. No action is needed.";
+const HARMLESS: &str = "A high pH is normal under light, harms no shrimp here and needs no action.";
 /// For shrimp on which the model gives pH no effect, while the water holds at least the CO₂
 /// that room air gives it: in balance with the air, KH alone would hold the pH this high.
 const HELD_BY_KH: [&str; 2] = [
     "A high pH is normal here.",
-    "The KH of this water holds it up. These shrimp bear it. No action is needed.",
+    "KH holds the pH of this water up. These shrimp bear it, and it needs no action.",
 ];
 
 /// The water readings to check. When pH is the only one, it is high and that is
@@ -638,6 +643,19 @@ fn hidden(tank: &Tank, front: f32) -> bool {
     front >= HIDING || !wiped && front >= HIDING - OVERNIGHT && tank.hid_lately()
 }
 
+/// Whether so many died that a keeper must look for the cause: a tenth of the shrimp, more than one old one among few, or
+/// a tenth of the hatchlings by something else than their usual lot, two where hardly any are left. These shares are
+/// choices.
+fn dying(scene: &Scene, living: u32) -> bool {
+    let many = |dead: u32, of: u32, least| dead >= least && dead.saturating_mul(10) >= of;
+    let (shrimp, hatchlings) = (scene.died, scene.hatchlings_died);
+    let least = if shrimp.avoidable() > 0 { 1 } else { 2 };
+    let harmed = hatchlings.avoidable();
+    let few = if harmed > scene.hatchlings { 2 } else { 3 };
+    many(shrimp.all(), living.saturating_sub(scene.hatchlings), least)
+        || many(harmed, scene.hatchlings, few)
+}
+
 /// The state of the tank in a few words, then what stands out.
 pub(crate) fn headline(tank: &Tank, scene: &Scene) -> [String; 2] {
     let view = tank.snapshot();
@@ -659,10 +677,9 @@ pub(crate) fn headline(tank: &Tank, scene: &Scene) -> [String; 2] {
             ]
         };
     }
-    let deaths = scene.recent_deaths;
-    // A few deaths are ordinary in a large colony.
-    if deaths > 0 && deaths.saturating_mul(10) >= living {
-        return ["Shrimp are dying.".into(), scene.deaths_said()];
+    let deaths = scene.deaths_said();
+    if dying(scene, living) {
+        return ["Shrimp are dying.".into(), deaths.unwrap_or_default()];
     }
     if scene.plants.iter().any(|plant| plant.health < 0.4) {
         return ["Plants are failing.".into(), "Plant health is low.".into()];
@@ -670,16 +687,18 @@ pub(crate) fn headline(tank: &Tank, scene: &Scene) -> [String; 2] {
     let (outside, high_ph) = outside(tank, scene);
     let title = if !outside.is_empty() {
         "Check water readings."
-    } else if deaths > 0 {
+    } else if deaths.is_some() {
         "Recent shrimp deaths."
     } else if let Some([title, _]) = high_ph {
         title
     } else {
         "Water readings in range."
     };
-    let mut detail = Vec::new();
-    if deaths > 0 {
-        detail.push(scene.deaths_said());
+    let algae_hide = hidden(tank, scene.algae[0]);
+    let mut detail = Vec::from_iter(deaths);
+    // Only where nothing else is to be said of the tank.
+    if outside.is_empty() && high_ph.is_none() && !algae_hide {
+        detail.extend(scene.losses_said());
     }
     if living == 0 {
         detail.push("No shrimp in the tank.".into());
@@ -691,14 +710,13 @@ pub(crate) fn headline(tank: &Tank, scene: &Scene) -> [String; 2] {
         ));
     }
     if !outside.is_empty() {
-        detail.push(format!("Outside the usual range: {}.", list(outside)));
+        detail.push(format!("Out of range: {}.", list(outside)));
     }
     if let Some([_, why]) = high_ph {
         detail.push(why.into());
     }
-    if hidden(tank, scene.algae[0]) {
-        detail
-            .push("Algae on the front pane hide the tank. Clean it with the Glass button.".into());
+    if algae_hide {
+        detail.push("Algae hide the tank. Clean the front with the Glass button.".into());
     }
     [title.into(), detail.join(" ")]
 }
@@ -738,7 +756,10 @@ pub(crate) fn events(tanks: &[(&str, &Tank)], comparison: Option<&Comparison>) -
                 EventSeverity::Warning => "Warning",
                 EventSeverity::Critical => "Critical",
             },
-            "text": event.summary,
+            "text": match event.kind {
+                EventKind::ShrimpDied => event.summary.replace("juvenile", "juvenile or hatchling"),
+                _ => event.summary.clone(),
+            },
         })
     };
     let Some(comparison) = comparison else {
@@ -788,7 +809,7 @@ pub(crate) const CHARTS: [(&str, &str, &str, &[Series]); 6] = [
         &[
             ("Total", |r| r.shrimp),
             ("Adults", |r| r.stages[0]),
-            ("Young", |r| r.stages[1] + r.stages[2]),
+            ("Young and hatchlings", |r| r.stages[1] + r.stages[2]),
         ],
     ),
     (
@@ -917,7 +938,7 @@ mod tests {
     fn a_front_pane_that_hides_the_shrimp_asks_for_the_glass_button_until_it_is_wiped() {
         let told = |tank: &Tank, care: &[PlayerAction]| {
             let scene = Scene::with_care(tank, care, tank.hour() as f64 * 3600.0);
-            headline(tank, &scene)[1].contains("Clean it with the Glass button.")
+            headline(tank, &scene)[1].contains("with the Glass button.")
         };
         let wipe = |pane| PlayerAction::CleanGlass {
             pane,
@@ -959,7 +980,7 @@ mod tests {
         let tank = tank("medium_planted");
         let mut scene = Scene::new(&tank);
         assert_eq!(headline(&tank, &scene)[0], "Water readings in range.");
-        scene.recent_deaths = 2;
+        scene.died.usual = 2;
         assert_eq!(headline(&tank, &scene)[0], "Shrimp are dying.");
         let mut options = tank_scenarios::startup_defaults_for_scenario("medium_planted").unwrap();
         options.initial_adult_shrimp_count = Some(30);
@@ -972,7 +993,7 @@ mod tests {
                 "2 shrimp died in the last two days.".into()
             ]
         );
-        scene.starved = true;
+        (scene.died.usual, scene.died.hunger) = (1, 1);
         let [_, detail] = headline(&colony, &scene);
         assert_eq!(
             detail,
@@ -990,6 +1011,46 @@ mod tests {
     }
 
     #[test]
+    fn hatchlings_ring_the_alarm_only_when_something_harms_them() {
+        let tank = tank("medium_planted");
+        let mut scene = Scene::new(&tank);
+        // Ten grown ones and forty hatchlings.
+        (scene.shrimp.hidden, scene.hatchlings) = (40, 40);
+        let mut said = |died: [u32; 2], hatchlings: [u32; 3]| {
+            [scene.died.usual, scene.died.hunger] = died;
+            let [usual, hunger, harm] = hatchlings;
+            scene.hatchlings_died = tank_core::Toll {
+                usual,
+                hunger,
+                harm,
+            };
+            headline(&tank, &scene).join(" ")
+        };
+        for (died, hatchlings, expected) in [
+            ([0, 0], [34, 0, 0], "Water readings in range. 34 hatchlings were lost in the last two days, which is usual."),
+            ([1, 0], [1, 0, 0], "Recent shrimp deaths. 1 shrimp died in the last two days. 1 hatchling was lost too, which is usual."),
+            ([0, 1], [34, 0, 0], "Shrimp are dying. 1 shrimp died in the last two days, of hunger."),
+            ([2, 0], [34, 0, 0], "Shrimp are dying. 2 shrimp died in the last two days."),
+            ([0, 0], [34, 3, 0], "Recent shrimp deaths. 37 hatchlings died in the last two days, some of hunger."),
+            ([1, 0], [30, 4, 0], "Shrimp are dying. 1 shrimp and 34 hatchlings died in the last two days, some of hunger."),
+            ([0, 0], [0, 0, 4], "Shrimp are dying. 4 hatchlings died in the last two days."),
+        ] {
+            assert_eq!(said(died, hatchlings), expected);
+        }
+        // Two of the last three hatchlings.
+        scene.hatchlings = 1;
+        scene.hatchlings_died.harm = 2;
+        assert_eq!(headline(&tank, &scene)[0], "Shrimp are dying.");
+    }
+
+    #[test]
+    fn what_is_said_of_a_ph_names_it_under_any_title() {
+        for why in [HARMLESS, COMES_BACK, UNKNOWN[1], HELD_BY_KH[1]] {
+            assert!(why.contains("pH") && !why.contains("No action"), "{why}");
+        }
+    }
+
+    #[test]
     fn a_planted_tank_is_not_asked_to_mend_its_midday_ph() {
         let mut tank = tank("medium_planted");
         while tank.snapshot().ph < 8.7 {
@@ -998,7 +1059,7 @@ mod tests {
         let mut scene = Scene::new(&tank);
         let [title, detail] = headline(&tank, &scene);
         assert_eq!(title, BY_DAY);
-        assert!(detail.contains("No action is needed."), "{detail}");
+        assert!(detail.contains("needs no action."), "{detail}");
         scene.plants.clear();
         assert_eq!(headline(&tank, &scene)[0], "Check water readings.");
         // A tap on the glass or the lamp changes the picture at once, and this line with the readings.
@@ -1045,7 +1106,7 @@ mod tests {
         // CO₂ that it came with.
         let days = four_days("medium_planted", "soft_acidic", "caridina_cantonensis");
         let excused: Vec<_> = (0..days.len())
-            .filter(|hour| days[*hour].1[1].contains("No action is needed."))
+            .filter(|hour| days[*hour].1[1].contains("needs no action."))
             .collect();
         assert_eq!(
             excused,
