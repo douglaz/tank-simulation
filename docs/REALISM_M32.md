@@ -43,7 +43,7 @@ The line comes from fish of 1 g and more, and what keepers see of the species it
 
 **Species larger than *Neocaridina*** are four. Their grown ones die as before. The young of Amano, Red Nose and Mandarin need salt water and never grow up in a tank. That leaves the Princess Bee, whose hatchlings now die at 3.5% a day and not 3.7.
 
-**How many are too many** was set from reports before the measurement: at most 2.6 a liter of those longer than 5 mm, the ten a US gallon at which guides stop. It holds the mean of several seeds after a year, not each tank. Colonies in reports are smaller: about 50 grown ones and some young in 45 liters, 40 to 50 in 60, more than 60 in 54 after some years.
+**How many are too many** was set from reports before the measurement: at most 2.6 a liter of those longer than 5 mm, the ten a US gallon at which guides stop. [M50](REALISM_M50.md#what-it-misses) raised the limit of the check to 3.3. It holds the mean of several seeds after a year, not each tank. Colonies in reports are smaller: about 50 grown ones and some young in 45 liters, 40 to 50 in 60, more than 60 in 54 after some years.
 With this pinch, on soil, the tank had 2.1, 2.9 in the fullest of 16 seeds, and `cardinals_do_not_crowd_their_tank` in `crates/tank_harness/tests/growing_up.rs` is green and part of the usual run. On gravel it had 1.5, and 7.2 with 0.02 g.
 
 ### The ration
@@ -188,7 +188,7 @@ But a guide says that a healthy colony always shows every size. No count by size
 **[M45](REALISM_M45.md) tried again,** with a ration for the colony that is there, slower growth in a crowd and the share at 0.85, in all combinations. None met the limits that were set for it, and the waves remain.
 
 **The test for it is red.** The limits were set beforehand: a swing of at most 50 points, and the [bands of sizes](REALISM_M29.md) over days 181 to 360. The tank has 72, and 50% young, 22% medium and 29% large where 15 to 40, 35 to 60 and 15 to 40 are asked.
-`young_do_not_come_in_waves` in `crates/tank_harness/tests/growing_up.rs` is left out of the usual run and named as red. The test of day 365 passes with its bands and seeds as they were.
+`young_do_not_come_in_waves` in `crates/tank_harness/tests/growing_up.rs` is left out of the usual run and named as red. The test of day 365 passed with its bands and seeds as they were; since [M50](REALISM_M50.md#the-check-of-the-sizes) it looks at years 2 and 3.
 
 ## Measures
 

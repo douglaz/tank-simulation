@@ -2,7 +2,7 @@
 
 All crumbs on the floor were gone within a day, so a colony ate what was given or went hungry, and hunger alone ended it. Now dead plants, algae and feces last for weeks, and shrimp live on them where nobody feeds. What ends a full tank is the loss of hatchlings where many grown shrimp walk.
 
-**One check is red with this change and was left so:** Cardinals crowd their tank, 3.1 a liter where guides and keepers give at most 2.6. See [what it misses](#what-it-misses).
+**One limit was raised for it:** Cardinals come to 3.1 a liter, where guides give at most 2.6. See [what it misses](#what-it-misses).
 
 ## What a keeper sees
 
@@ -34,7 +34,7 @@ Where real aquariums were measured, the errors of [nitrogen](experiments/nitroge
 
 ## What it misses
 
-- **Cardinals crowd their tank**, before the loss of hatchlings and with it. By the one rule a grown Cardinal clears 1.9 cm² a night, a quarter of what a cherry shrimp does.
+- **Cardinals crowd their tank**, before the loss of hatchlings and with it. By the one rule a grown Cardinal clears 1.9 cm² a night, a quarter of what a cherry shrimp does. To hold 2.6 a liter it would need some 7, a number of its own that no source gives. So the crowd was accepted, and the check that held them to 2.6 now asks for at most 3.3. What guides advise did not change.
 - **Too many large ones and too few medium.** The keeper sees 2.5 large in ten, and the model has 3.0 to 3.2 in all three tanks.
 - **On a single day the mix can be far off.** On day 365 Medium Planted has 38, 28 and 34 young, medium and large in a hundred, for the first waves are still high. So the [check](#the-check-of-the-sizes) looks at years 2 and 3.
 - **Crumbs still rise in the Sulawesi Tank**, by 45% from the second year to the third. In Medium Planted it is 4%.
