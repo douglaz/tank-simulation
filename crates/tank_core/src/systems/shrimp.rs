@@ -1083,12 +1083,17 @@ fn spawning(state: &mut TankState, eaten_g: f64) {
             format!("readiness {:.2}", state.animal.reproductive_readiness_index)
         };
 
+        let females = if new_berried == 1 {
+            "female"
+        } else {
+            "females"
+        };
         crate::systems::events::emit_once_per_day_pub(
             state,
             EventSeverity::Info,
             EventKind::ShrimpBerried,
             causes,
-            format!("{new_berried} female(s) became berried after a molt ({readiness_detail})"),
+            format!("{new_berried} {females} became berried after a molt ({readiness_detail})"),
         );
     }
 }
@@ -1172,6 +1177,11 @@ fn egg_dropping(state: &mut TankState) {
         }
 
         let causes = vec![EventCause::ChemistryInstability];
+        let females = if total_dropped == 1 {
+            "female"
+        } else {
+            "females"
+        };
 
         crate::systems::events::emit_once_per_day_pub(
             state,
@@ -1179,7 +1189,7 @@ fn egg_dropping(state: &mut TankState) {
             EventKind::EggDropping,
             causes,
             format!(
-                "{total_dropped} berried female(s) dropped eggs \
+                "{total_dropped} berried {females} dropped eggs \
                  ({}; p={drop_prob:.2})",
                 details.join(", "),
             ),
@@ -1372,20 +1382,22 @@ fn egg_development(state: &mut TankState) -> Option<HatchOutput> {
             });
         }
 
-        let stage = if params.saltwater_development {
-            "larva(e)"
-        } else {
-            "juvenile(s)"
+        let stage = match (params.saltwater_development, hatched) {
+            (true, 1) => "larva",
+            (true, _) => "larvae",
+            (false, 1) => "hatchling",
+            (false, _) => "hatchlings",
         };
+        let clutches = clutch_word(total_successful);
         let hatch_summary =
             if hatch_rate < PARTIAL_HATCH_DIAGNOSTIC_THRESHOLD && !hatch_causes.is_empty() {
                 format!(
-                    "{total_successful} clutch(es) hatched into {hatched} {stage} \
+                    "{total_successful} {clutches} hatched into {hatched} {stage} \
                  (hatch rate {hatch_rate:.2}; limited by {})",
                     hatch_cause_summary(&hatch_causes)
                 )
             } else {
-                format!("{total_successful} clutch(es) hatched into {hatched} {stage}")
+                format!("{total_successful} {clutches} hatched into {hatched} {stage}")
             };
         let hatch_event_causes =
             if hatch_rate < PARTIAL_HATCH_DIAGNOSTIC_THRESHOLD && !hatch_causes.is_empty() {
@@ -1418,14 +1430,23 @@ fn egg_development(state: &mut TankState) -> Option<HatchOutput> {
         if causes.is_empty() {
             causes.push(EventCause::MarginalFailure);
         }
+        let severity = if causes
+            .iter()
+            .all(|cause| matches!(cause, EventCause::HighDensity | EventCause::MarginalFailure))
+        {
+            EventSeverity::Info
+        } else {
+            EventSeverity::Warning
+        };
+        let clutches = clutch_word(total_unhatched);
 
         crate::systems::events::emit_once_per_day_pub(
             state,
-            EventSeverity::Warning,
+            severity,
             EventKind::EggFailure,
             causes,
             format!(
-                "{total_unhatched} clutch(es) failed to hatch{}",
+                "{total_unhatched} {clutches} failed to hatch{}",
                 if laid_too_warm > 0 {
                     format!(", {laid_too_warm} laid in water too warm for any to hatch")
                 } else if worst[1].is_some_and(|(_, factors, _)| factors.temperature == 0.0) {
@@ -1458,18 +1479,31 @@ fn egg_development(state: &mut TankState) -> Option<HatchOutput> {
     })
 }
 
+fn clutch_word(count: u32) -> &'static str {
+    if count == 1 {
+        "clutch"
+    } else {
+        "clutches"
+    }
+}
+
 fn expire_freshwater_larvae(state: &mut TankState) {
     let [today, expired] = state.animal.saltwater_larvae;
     state.animal.saltwater_larvae = [0, today];
     if expired > 0 {
         let wet_mass_g = f64::from(expired) * state.shrimp_params.juvenile_mass_g;
         (state.detritus).add_bodies(OrganicMass::shrimp(wet_mass_g, &state.shrimp_params));
+        let (stage, need) = if expired == 1 {
+            ("larva", "It needs")
+        } else {
+            ("larvae", "They need")
+        };
         crate::systems::events::emit_once_per_day_pub(
             state,
             EventSeverity::Info,
             EventKind::ShrimpLarvaeDied,
             vec![EventCause::SaltwaterRequired],
-            format!("{expired} larvae died in freshwater. Their development requires saltwater."),
+            format!("{expired} {stage} died in freshwater. {need} saltwater to develop."),
         );
     }
 }
@@ -1622,16 +1656,22 @@ fn mortality(state: &mut TankState, tolls: &mut [Toll; 2]) {
     let probabilities = compute_mortality_probabilities(state);
     let [adult, sub_adult, juvenile] = apply_mortality(state, probabilities, frailty, 0, tolls);
     if adult + sub_adult + juvenile > 0 {
+        let lost: Toll = tolls.iter().copied().sum();
         let mut causes = vec![EventCause::RoutineMortality];
-        if tolls.iter().any(|toll| toll.hunger > 0) {
+        if lost.hunger > 0 {
             causes.push(EventCause::Starvation);
         }
+        let severity = if lost.avoidable() == 0 {
+            EventSeverity::Info
+        } else {
+            EventSeverity::Warning
+        };
         crate::systems::events::emit_once_per_day_pub(
             state,
-            EventSeverity::Warning,
+            severity,
             EventKind::ShrimpDied,
             causes,
-            format!("Shrimp died: {adult} adult, {sub_adult} sub-adult, {juvenile} juvenile"),
+            format!("Shrimp died: {adult} adult, {sub_adult} sub-adult, {juvenile} young"),
         );
     }
 }
@@ -2550,12 +2590,59 @@ mod tests {
     }
 
     #[test]
+    fn clutch_failure_reports_number_and_severity() {
+        for (count, temperature, severity, cause, words) in [
+            (
+                1,
+                24.0,
+                EventSeverity::Info,
+                EventCause::MarginalFailure,
+                "1 clutch",
+            ),
+            (
+                3,
+                34.0,
+                EventSeverity::Warning,
+                EventCause::HighTemperature,
+                "3 clutches",
+            ),
+        ] {
+            let mut state = TankState::new(SimSeed(42));
+            let liters = state.water_volume_l();
+            state.water.calcium_mg_total = 35.0 * liters;
+            state.water.magnesium_mg_total = 8.0 * liters;
+            state.water.temperature_c = temperature;
+            state.shrimp_params.hatch_success_base = 0.0;
+            state.animal.adult.count = count;
+            state.animal.berried_females_count = count;
+            state.animal.egg_cohorts.push(super::EggCohort {
+                count,
+                progress_days: 99.0,
+                eggs: 25,
+                ripened_c: None,
+            });
+            super::egg_development(&mut state);
+            let event = &state.event_log[0];
+            assert_eq!(event.kind, EventKind::EggFailure);
+            assert_eq!(event.cause_codes, [cause]);
+            assert_eq!(event.severity, severity);
+            assert!(event
+                .summary
+                .starts_with(&format!("{words} failed to hatch")));
+        }
+    }
+
+    #[test]
     fn routine_mortality_reports_actual_deaths_by_stage() {
         let mut state = TankState::new(SimSeed(42));
         state.animal.adult.count = 100;
         state.animal.sub_adult.count = 50;
         state.animal.juvenile.count = 25;
-        state.process_params.shrimp_base_mortality_per_day = 0.5;
+        state.process_params.shrimp_base_mortality_per_day = 0.2;
+        let mut stressed = state.clone();
+        stressed.animal.hourly_nh3_stress_accum = 10.0;
+        super::mortality(&mut stressed, &mut Default::default());
+        assert_eq!(stressed.event_log[0].severity, EventSeverity::Warning);
         super::mortality(&mut state, &mut Default::default());
 
         let adult = 100 - state.animal.adult.count;
@@ -2566,11 +2653,11 @@ mod tests {
             panic!("expected one routine mortality event");
         };
         assert_eq!(event.kind, EventKind::ShrimpDied);
-        assert_eq!(event.severity, EventSeverity::Warning);
+        assert_eq!(event.severity, EventSeverity::Info);
         assert_eq!(event.cause_codes, [EventCause::RoutineMortality]);
         assert_eq!(
             event.summary,
-            format!("Shrimp died: {adult} adult, {sub_adult} sub-adult, {juvenile} juvenile"),
+            format!("Shrimp died: {adult} adult, {sub_adult} sub-adult, {juvenile} young"),
         );
     }
 

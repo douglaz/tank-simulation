@@ -422,6 +422,16 @@ const journeys = {
     await page.press(180, 200);
     await page.until("$('#sheet').hidden", 'the panel to close');
     assert.deepEqual(await page.run("await new Promise((ready) => setTimeout(ready, 500)); return [window.pressed, document.activeElement.id];"), [0, 'tank']);
+    const [saved, hour] = [await page.get('T.bridge.file(false)'), await page.hour()];
+    await page.step('Skip ahead, +1 hour', 1);
+    await page.load(saved, true);
+    await page.run(`const { setTimeout } = window;
+      window.setTimeout = (what, ms) => setTimeout(what, ms === 1000 ? 20000 : ms);`);
+    await page.press(180, 220, async () => {
+      await page.run('releaseRead(); await pendingRead; await new Promise(requestAnimationFrame);');
+      assert.equal(await page.hour(), hour + 1, 'the file waits for the held touch');
+    });
+    await page.until(`T.view.day * 24 + T.view.hour === ${hour}`, 'the file to load as the finger lifts', 6000);
   },
 
   // Shrimp with other needs: a mismatch and its fix, both new tanks, a save, and two species side by side.
@@ -1049,6 +1059,39 @@ const journeys = {
     await page.close();
   },
 
+  async calm(open) {
+    const page = await open({ size: '412x915' });
+    await page.drawn();
+    await page.run("T.act({ do: 'seed', text: '42' });");
+    await page.tap('Start');
+    await page.tap('Pause');
+    await page.run("for (let i = 0; i < 12; i++) T.act({ do: 'quick', side: 0, index: 1 });");
+    await page.step('Skip ahead, +1 hour', 1);
+    const hour = await page.hour();
+    const save = JSON.parse(await page.get('T.bridge.file(false)'));
+    const old = 'Shrimp died: 2 adult, 0 sub-adult, 0 juvenile';
+    save.state.event_log.unshift({ day: 0, hour: 0, kind: 'ShrimpDied', severity: 'Warning', cause_codes: ['RoutineMortality'], summary: old });
+    save.state.process_params.shrimp_base_mortality_per_day = 0.035;
+    await page.tap('Details');
+    await page.tap('History');
+    for (const severity of ['Info', 'Warning']) {
+      if (severity === 'Warning') save.state.water.temperature_c = save.state.environment.ambient_temp_c = 34;
+      await page.load(JSON.stringify(save));
+      await page.until(`T.view.day * 24 + T.view.hour === ${hour} && T.view.message?.text === 'Save loaded.'`, 'the prepared tank to load');
+      await page.run("T.act({ do: 'step', hours: 24 });");
+      await page.until(`!T.view.stepping && T.view.day * 24 + T.view.hour === ${hour + 24}`, 'the next night and its History');
+      const rows = await page.get("$$('.events li').filter((li) => li.lastChild.textContent.startsWith('Shrimp died:')).map((li) => [li.dataset.severity, li.lastChild.textContent])");
+      assert.deepEqual([rows[0]?.[0], rows.at(-1)], [severity, ['Warning', old]]);
+      if (severity === 'Info') {
+        const [title, detail] = await page.get("[$('#say b').textContent, $('#say span').textContent]");
+        assert.notEqual(title, 'Recent shrimp deaths.');
+        assert.match(detail, /died of age or chance\./);
+      }
+      await page.fits('losses in History');
+      await page.shot(`log-${severity.toLowerCase()}`);
+    }
+  },
+
   // Shrimp are as long as their brood has grown, and nobody jumps on the day it becomes a sub-adult.
   async young(open) {
     const page = await open({ size: '900x600' });
@@ -1125,6 +1168,19 @@ const journeys = {
         return herd.all.filter((s) => s.poured).map((s) => s.share);
       });`);
     assert.deepEqual(poured, [[1, 1], [1]], 'as many full-grown ones swim in as were bought and stayed');
+    const full = await page.run(`const { herd } = T.tank;
+      herd.clear();
+      const scene = { ...T.view.scene, bought: herd.bought, dead: [], lengths: [Array(60).fill(1), [], []],
+        shrimp: { adults: 60, females: 30, berried: 0, sub_adults: 0, juveniles: 0, hidden: 1 } };
+      herd.sync(scene, true);
+      const residents = herd.all.map((s) => [s, s.pos.clone()]);
+      herd.star = herd.all.at(-1);
+      const bought = { ...scene, bought: scene.bought + 1, shrimp: { ...scene.shrimp, hidden: 2 } };
+      herd.sync(bought, false);
+      herd.sync(bought, false);
+      const seen = [...herd.all, ...(herd.arrivals ?? [])].filter((s) => s.poured && s.pos.y >= herd.box.fill - s.size);
+      return [seen.length, residents.every(([s, p]) => herd.all.includes(s) && s.pos.equals(p))];`);
+    assert.deepEqual(full, [1, true], 'a purchase swims in once without displacing anyone already visible');
     const lengths = await page.run(`const { herd } = T.tank, { SPECIES, VARIETIES } = await import('./tank/species.js');
       const shrimp = { adults: 0, females: 0, berried: 0, sub_adults: 0, juveniles: 0 };
       herd.clear();

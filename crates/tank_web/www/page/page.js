@@ -157,6 +157,11 @@ export function start(Bridge, seed, quality, drawing, report) {
   addEventListener('pointercancel', (event) => {
     if (pressing?.id === event.pointerId) endPress(pressing);
   }, true);
+  // The canvas handles a touch as it lifts and suppresses its later click.
+  addEventListener('pointerup', (event) => {
+    if (event.pointerType === 'touch' && event.target === $('tank') && pressing?.id === event.pointerId)
+      endPress(pressing);
+  });
   addEventListener('click', () => {
     const press = pressing;
     if (press) setTimeout(() => endPress(press), 0);

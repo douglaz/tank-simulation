@@ -130,7 +130,7 @@ export class TankView {
     this.room = new Room();
     this.water = new Water(this.q);
     this.panes = new Panes();
-    this.herd = new Herd(new Skins(renderer), !!this.q.low);
+    this.herd = new Herd(new Skins(renderer), !!this.q.low, this.camera);
     this.herdSwaps = this.herd.swaps;
     this.shapes = leafShapes();
     this.fronds = drawFronds(renderer, this.shapes.strips.pictures);
