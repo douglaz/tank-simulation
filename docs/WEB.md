@@ -218,10 +218,11 @@ the Sulawesi tank, is drawn as a rocky lake bed without driftwood.
 Shrimp move in real time at every clock speed. They spend most of the day on their feet: the front
 claws pick, the body shifts by a step or two or turns on the spot, and now and then the animal
 walks a few body lengths. Everything solid is ground to them: the bed, stones, wood on all sides,
-all four panes, and the underside of the water's surface. They walk from one to the next where they
+all four panes, and the underside of the water's surface where a film lies there. They walk from one to the next where they
 meet. They keep off the filter pipes. Of leaves they use the broad ones of rosettes: they climb the stalk
 from the bed or land on the blade, stand on its upper or lower side while it sways, walk round its edge, and back down
-or swim off. Leaves that lie against wood or reach a pane stay empty, and so do those too small for the shrimp. The legs keep time with the ground
+or swim off. Leaves that lie against wood or reach a pane stay empty, and so do those too small for the shrimp. A leaf
+sways as far as the smallest are long, so beside wood or a stone they keep to where it never touches. The legs keep time with the ground
 they cover. Few of the young climb the glass.
 
 Moss is their cover. They sit low in it, most of all where it is thick and where fronds stand before them, at the back of
@@ -235,7 +236,8 @@ it needs a cause, such as a bump or fresh water poured in. Males swim more than 
 females least, the young stay low, and stressed shrimp do less and do it slower. Food draws them, young and old, on
 foot when it is near and a way leads there, along the wood or down the stone and over the bed, and by a
 slow swim when it is not. The young swim at most 16 body lengths at a time, about a quarter of a minute, and come to
-food that is further in stages, with a rest or a few steps between, and so to a place to graze when they find none close by. The drawing decides all of this; the engine
+food that is further in stages, with a rest or a few steps between, and so to a place to graze when they find none close by.
+One that finds no way out of a nook on foot looks for a place outside before it swims out. The drawing decides all of this; the engine
 does not know where a shrimp is.
 
 | What | Drawn as | Taken from |

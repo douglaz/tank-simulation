@@ -1,7 +1,7 @@
 // Broad leaves to stand on. They sway as the shader draws them, so whoever stands on one is placed anew each frame,
 // by how far along the leaf it is, which way it heads and how far it has turned round the leaf's edge.
 import * as THREE from 'three';
-import { V3, clamp, mix, smooth, sway } from './kit.js';
+import { SWINGS, V3, clamp, mix, shared, smooth, sway } from './kit.js';
 import { BED, LEAF, STONE } from './ground.js';
 import { LEGS, STRIDE, attitude, toward } from './moves.js';
 const { sin, cos, PI, abs, min, max, floor, atan2 } = Math;
@@ -12,6 +12,8 @@ const turned = new THREE.Quaternion();
 const BLADE = [0.56, 0.88];
 // Body lengths before the root of a leaf at which a shrimp steps on to it from the bed.
 const RUNUP = 0.6;
+// Up to this long, 1 = 10 cm, a shrimp keeps less room than a leaf sways.
+const SMALL = 0.1;
 
 export class Blades {
   // `list` holds the leaves as drawn, each with its key, at, turn, len, wide and root; `shape` is that of them all.
@@ -69,15 +71,22 @@ export class Blades {
     const curl = clamp((tail.dot(n) / size - 0.02) / 0.23, -0.6, 0.35) * abs(cos(yaw));
     const foot = p.clone().addScaledVector(dir, LEGS * size);
     // Around the stalk it squeezes past what is there. The blade needs room to sway.
-    return { p, dir, n, foot, what: LEAF, lift: 0, curl, room: t < 0.5 ? 0.08 : 0.24 };
+    return { p, dir, n, foot, what: LEAF, lift: 0, curl, room: t < 0.5 ? 0.08 : 0.24, root: blade.root };
   }
 
   // Whether a body has room there: some leaves lie against wood, or reach through a pane.
-  // The tail bends out of the way, as far as it can.
-  fits({ p, dir, n, curl, room }, size) {
+  // The tail bends out of the way, as far as it can. The small, whom a leaf carries as far as they are long, need room
+  // wherever it sways to.
+  fits({ p, dir, n, curl, room, root }, size) {
     return [-0.45, -0.2, 0, 0.2, 0.45].every((x) => {
       const at = p.clone().addScaledVector(dir, x * size).addScaledVector(n, 0.2 * size);
-      return this.ground.near(at.x, at.y, at.z) > (x < -0.3 ? room - 0.23 * abs(curl) : room) * size;
+      const free = this.ground.near(at.x, at.y, at.z);
+      if (free <= (x < -0.3 ? room - 0.23 * abs(curl) : room) * size) return false;
+      if (size > SMALL) return true;
+      const [wide, deep] = SWINGS.map((most) => most * shared.uFlow.value * max(0, at.y - root[1]));
+      if (free > 2.2 * wide) return true;
+      const rest = at.clone().multiplyScalar(2).sub(sway(at, root));
+      return [-1, -0.5, 0, 0.5, 1].every((i) => [-1, 1].every((k) => this.ground.near(rest.x + i * wide, rest.y, rest.z + k * deep) > 0));
     });
   }
 

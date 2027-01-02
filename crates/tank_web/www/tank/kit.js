@@ -144,6 +144,8 @@ const GIVE_WAY = (samples, reach) => `if (uWatch.w > 0.) {
   float grid = fract(52.9829 * fract(dot(gl_FragCoord.xy, vec2(.06711, .00584))));
   ${samples ? 'diffuseColor.a *= clamp(1. - gap + (grid - .5) * .25 * step(.001, gap), 0., 1.); if (diffuseColor.a < .1) discard;' : 'if (gap > grid) discard;'} }`;
 
+// Most that the water moves a point of a plant along x and z, as shares of its height above the root.
+export const SWINGS = [0.053, 0.022];
 // Where the water has moved point `p` of a plant rooted at `root`, as the shader below does it.
 export function sway(p, [x, y, z, w]) {
   const [t, flow] = [shared.uTime.value, shared.uFlow.value];
