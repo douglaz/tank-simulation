@@ -115,6 +115,6 @@ So the check was kept as it was, and it was red.
 ## What is left
 
 - The mix on day 365, and the waves behind it (tanksim-7fjn). With M50 it is 38, 28 and 34%.
-- Young of a brood grow and mature all alike, so at 24 °C too many lay by day 90 (tanksim-athe).
+- At 24 °C too many lay by day 90 (tanksim-athe). That young of a brood mature all alike [is not the cause](REALISM_M57.md).
 - Ten young in an unfiltered aquarium of 1.8 liters, as in the study, meet up to 6 mg N/L of nitrite between two weekly changes of all water. One in ten lives to day 90 there, where the study had 63 to 85%. So they were raised in clean water here (tanksim-zsui).
 - Growth below 24 °C. At 20 °C young grew well, but ovaries came later (an excerpt of a study of 2020, without weights).

@@ -247,7 +247,7 @@ they are 36 and 24, together 60 (range 45–90); until M27 they were 18 and 12.
 | `DEATH_POWER` | 0.43 | 0.29–0.43 | literature proxy | Lorenzen (1996): fish in ponds, cages and tanks; 0.29 in nature. One line for species of all sizes, through a grown *Neocaridina*. It holds for hatchlings. A full-grown shrimp has the chance of its profile, and [between them](REALISM_M32.md#the-cardinals) the power follows from both ends, 0.66 for a Cardinal |
 | `OLD_DAYS` | 230 | | choice | With it half of the well kept that mature reach 10.5 months and one in six 15. Mitsugi and Suzuki (2018): 10 to 15 months in a river |
 | `BOUGHT_DAYS` | 90 | | choice | A shrimp from the shop is five months old |
-| `MATURE_SHRIMP_BIOMASS_G` in `types/budget.rs` | 0.05 g | | literature | Tropea et al. (2015): *N. davidi* has ovaries from about 40 mg and eggs from 60; this lies between. *Caridina* have the same share, 5/12 of the adult |
+| `MATURE_SHRIMP_BIOMASS_G` in `types/budget.rs` | 0.05 g | | literature | Tropea et al. (2015): *N. davidi* has ovaries from about 40 mg, and the lightest bought females that hatched young had about 53. Those raised there had eggs from 60 ([M57](REALISM_M57.md#a-mark-of-60-mg)). *Caridina* have the same share, 5/12 of the adult, without a source of their own |
 | `SUB_ADULT_SHRIMP_BIOMASS_G` | 0.024 g | | choice | A fifth of the adult, 0.58 of its length |
 
 The [film on the water](REALISM_M30.md) has its constants in `systems/surface_film.rs`, and shrimp reach it by one in `systems/shrimp.rs`. It takes up organics with
