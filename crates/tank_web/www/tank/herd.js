@@ -24,6 +24,8 @@ const OWN = ['stage', 'young', 'share', 'berried', 'ripe'];
 const UNSEEN = [0.6557, 0.918]; // a dead one that nobody saw alive, as shares of a grown female
 // Growth that is no reason to draw another animal: who is this much longer than its brood stays as it is.
 const SAME = 1.05;
+// Bought shrimp are full-grown, and those that just matured three quarters as long. Lean days take little off.
+const FULL = 0.95;
 // Body lengths of the grown, 1 = 10 cm.
 const sizes = (sp, sex) => SPECIES[sp][sex].map((cm) => cm / 10);
 // Length of a grown female against that of a cherry shrimp.
@@ -51,7 +53,7 @@ export class Herd {
     this.moves = new Moves(this);
     this.shells = new Shells(this);
     this.casts = {};
-    this.bought = 0;
+    this.bought = this.long = 0;
     for (const kind of ['female', 'male']) {
       const attribute = (size) => new THREE.InstancedBufferAttribute(new Float32Array(MOST * size), size);
       const shared = { aAnim: attribute(4), aGait: attribute(4), aLook: attribute(4), aFade: attribute(3) };
@@ -185,11 +187,11 @@ export class Herd {
   // the other. False when that side was not seen yet.
   turn() {
     const back = this.unseen;
-    this.unseen = { bought: this.bought, all: this.all.map((s) => [s, OWN.map((key) => s[key])]) };
+    this.unseen = { bought: this.bought, long: this.long, all: this.all.map((s) => [s, OWN.map((key) => s[key])]) };
     if (!back) return false;
     const mine = back.all.map(([s]) => s);
     for (const [s, own] of back.all) this.grow(Object.assign(s, Object.fromEntries(OWN.map((key, i) => [key, own[i]]))));
-    this.bought = back.bought;
+    [this.bought, this.long] = [back.bought, back.long];
     for (const s of mine.filter((s) => !this.all.includes(s))) {
       if (!this.free(s.pos, s, GAP * 0.9)) this.settle(s, this.findSpot(s));
       this.all.push(s);
@@ -217,14 +219,18 @@ export class Herd {
     const carry = kept.female.filter((s) => s.berried).sort((a, b) => a.berried - b.berried);
     for (const s of carry.slice(0, max(0, carry.length - berried))) Object.assign(s, { berried: 0, ripe: true });
     // Of the grown that are new only so many were bought. The others matured, and the young behind them took their place.
-    const more = first ? 0 : max(0, scene.bought - this.bought);
-    Object.assign(this, { bought: scene.bought, pour: more });
+    // One that was taken out again left no full-grown one behind.
+    const long = scene.lengths[0].filter((share) => share > FULL).length;
+    const more = first ? 0 : clamp(scene.bought - this.bought, 0, max(0, long - this.long));
+    Object.assign(this, { bought: scene.bought, long, pour: more });
     const promote = (from, to) => {
       const [s] = kept[from].splice(0, 1);
       this.become(s, to);
       kept[to].push(s);
     };
-    for (let up = first ? 0 : adults - kept.female.length - kept.male.length - more; up > 0 && kept.subAdult.length; up--) {
+    // Places among the grown that are for those who grew up here.
+    const left = () => adults - kept.female.length - kept.male.length - more;
+    while (!first && left() > 0 && kept.subAdult.length) {
       promote('subAdult', kept.female.length < females ? 'female' : 'male');
       if (kept.subAdult.length < sub_adults && kept.juvenile.length) promote('juvenile', 'subAdult');
     }
@@ -238,7 +244,7 @@ export class Herd {
       ['female', 'male'],
       ['male', 'female'],
     ])
-      while (kept[from].length > wanted[from] && kept[to].length < wanted[to]) {
+      while (kept[from].length > wanted[from] && kept[to].length < wanted[to] && !(more && left() <= 0 && STAGES[from].young && !STAGES[to].young)) {
         const [s] = kept[from].splice(max(0, kept[from].findIndex((s) => !s.berried)), 1);
         this.become(s, to);
         kept[to].push(s);

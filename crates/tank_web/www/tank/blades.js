@@ -219,5 +219,7 @@ export class Blades {
     // It catches up softly with where the leaf has it.
     const wanted = pose.p.sub(s.pos).multiplyScalar(7).clampLength(0, 0.8 * s.size);
     s.pos.addScaledVector(s.vel.lerp(wanted, min(1, dt * 12)), dt);
+    // Where a stronger flow carries the leaf into something solid, the shrimp stays outside.
+    moves.evade(s, dt);
   }
 }

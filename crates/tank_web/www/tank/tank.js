@@ -244,7 +244,7 @@ export class TankView {
     const size = layoutOf(scene, look, this.substrate);
     const other = key !== this.key;
     // The other side of a comparison: its shrimp start where these are, and move to where their food is.
-    const aside = other && !reduced && size === this.size && key.split(':')[0] === this.key.split(':')[0];
+    const aside = other && size === this.size && key.split(':')[0] === this.key.split(':')[0];
     if (other && !aside) this.herd.clear();
     if (look.line !== this.look.line) this.herd.dress(look.line);
     this.look = look;
