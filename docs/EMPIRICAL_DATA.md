@@ -16,9 +16,9 @@ of fitting. Its previous results were known. All three use the same
 
 | Aquarium and temperature | Stock MAE | Fitted MAE | Persistence MAE |
 |---|---|---|---|
-| 1, 27 °C | 0.228 / 0.345 / 0.381 | 0.150 / 0.283 / 0.619 | 0.160 / 0.465 / 0.433 |
-| 2, 23 °C | 0.070 / 0.080 / 0.910 | 0.031 / 0.074 / 0.820 | 0.030 / 0.439 / 1.000 |
-| 3, 24 °C | 0.709 / 0.303 / 3.110 | 0.721 / 0.357 / 3.564 | 0.626 / 0.390 / 3.650 |
+| 1, 27 °C | 0.226 / 0.342 / 0.380 | 0.149 / 0.279 / 0.617 | 0.160 / 0.465 / 0.433 |
+| 2, 23 °C | 0.069 / 0.078 / 0.911 | 0.030 / 0.072 / 0.821 | 0.030 / 0.439 / 1.000 |
+| 3, 24 °C | 0.709 / 0.300 / 3.098 | 0.721 / 0.356 / 3.549 | 0.626 / 0.390 / 3.650 |
 
 Each cell gives TAN / nitrite / nitrate in mg N/L. Stock has the rates of M6.
 Tanks 1 and 2 each have only one numeric follow-up for TAN and two

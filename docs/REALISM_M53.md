@@ -2,7 +2,7 @@
 
 Young *Neocaridina* grew as fast at 24 °C as at 28 or 32 °C, and all matured on the same night. In their best source they do not. Read in full, it gives the weights, and the model now follows them. *Caridina* stay as they were, to the last digit, since no source was found for them.
 
-**One check is red with this change and was left so:** the mix of sizes in Medium Planted on day 365. See [below](#the-mix-on-day-365).
+**One check was red with this change and was left so:** the mix of sizes in Medium Planted on day 365. See [below](#the-mix-on-day-365). Since [M50](REALISM_M50.md#the-check-of-the-sizes) that check looks at years 2 and 3 and holds.
 
 ## What a keeper sees
 
@@ -79,6 +79,24 @@ At 32 °C all eggs were lost that were laid there, and those laid at 27 °C hatc
 
 No tank shows a new kind of warning, and plants move by 3% at most. All 67 ratings of the calibration are the same, and so is every figure in them: its scenario of breeding has shrimp of its own, without the curve. Of 828 older saves 603 run on for ten days as before, and 225 are refused before and now.
 
+### With slow litter and the loss of hatchlings
+
+[M50](REALISM_M50.md) came after it, and the same 64 seeds, with M50 on top, give:
+
+| | Medium Planted | Warm Room | Nano Cycle | 40 liters | 90 liters |
+|---|---:|---:|---:|---:|---:|
+| Shrimp, mean of year 2 | 330 | 137 | 52 | 214 | 346 |
+| On day 365 | 317 | 138 | 50 | 215 | 334 |
+| On day 730 | 338 | 141 | 50 | 207 | 313 |
+| Born in year 1 | 3427 | 1665 | 435 | 2882 | 3716 |
+| Starved among 100 born | 0 | 1 | 0 | 0 | 0 |
+| Swing of the share of young, points | 59 | 57 | 51 | 66 | 66 |
+| Young of ten, day 365 | 3.8 | 3.4 | 2.8 | 3.0 | 0.3 |
+| Medium of ten, day 365 | 2.8 | 2.5 | 3.9 | 2.0 | 4.7 |
+| Large of ten, day 365 | 3.4 | 4.2 | 3.3 | 5.0 | 5.0 |
+
+The ten young in clean water grow as they did, to 0.1 mg on days 30 and 60, and as many of them live. Of their females 73, 96 and 64% have laid once by day 90 at 24, 28 and 32 °C, and 72, 44 and 21% carry eggs on that day.
+
 ## The mix on day 365
 
 One keeper sees two or three young in ten, four or five medium and two or three large. The check allows 15 to 40% young and 35 to 60% medium on day 365. It now finds 45 and 29%.
@@ -92,11 +110,11 @@ One keeper sees two or three young in ten, four or five medium and two or three 
 
 Laid 20 days back, the new curve differs from the old by 1.1 points, and by 6.9 as it stands. The old one failed the check on day 345, and the new one passes it on day 385. Over the whole second year the mix is 3.7, 3.6 and 2.7 of ten, where it was 3.5, 3.8 and 2.8.
 
-So the check was kept as it is, and it is red.
+So the check was kept as it was, and it was red.
 
 ## What is left
 
-- The mix on day 365, and the waves behind it (tanksim-7fjn).
+- The mix on day 365, and the waves behind it (tanksim-7fjn). With M50 it is 38, 28 and 34%.
 - Young of a brood grow and mature all alike, so at 24 °C too many lay by day 90 (tanksim-athe).
 - Ten young in an unfiltered aquarium of 1.8 liters, as in the study, meet up to 6 mg N/L of nitrite between two weekly changes of all water. One in ten lives to day 90 there, where the study had 63 to 85%. So they were raised in clean water here (tanksim-zsui).
 - Growth below 24 °C. At 20 °C young grew well, but ovaries came later (an excerpt of a study of 2020, without weights).

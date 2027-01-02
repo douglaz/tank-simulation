@@ -32,143 +32,147 @@ Scenario `medium_planted`, 120 days, 5 seeds per configuration.
 
 | Configuration | Metric | Seeds with value | Mean | Min | Max | Population SD |
 |---:|:---|---:|---:|---:|---:|---:|
-| 0 | shrimp_survival_fraction | 5 | 4.015138e-1 | 2.936170e-1 | 5.243243e-1 | 9.082432e-2 |
-| 0 | peak_nitrite_mg_n_per_l | 5 | 1.150491e-1 | 1.137865e-1 | 1.177570e-1 | 1.629766e-3 |
-| 0 | final_algae_biomass_g | 5 | 8.635640e-1 | 8.287028e-1 | 8.853802e-1 | 2.171481e-2 |
-| 1 | shrimp_survival_fraction | 5 | 4.083223e-1 | 2.936170e-1 | 5.243243e-1 | 9.045489e-2 |
-| 1 | peak_nitrite_mg_n_per_l | 5 | 1.124431e-1 | 1.109285e-1 | 1.154285e-1 | 1.909051e-3 |
-| 1 | final_algae_biomass_g | 5 | 8.629185e-1 | 8.274898e-1 | 8.840170e-1 | 2.125357e-2 |
-| 2 | shrimp_survival_fraction | 5 | 4.032159e-1 | 2.978723e-1 | 5.243243e-1 | 8.965601e-2 |
-| 2 | peak_nitrite_mg_n_per_l | 5 | 1.172303e-1 | 1.161868e-1 | 1.198197e-1 | 1.432777e-3 |
-| 2 | final_algae_biomass_g | 5 | 8.643804e-1 | 8.297318e-1 | 8.864579e-1 | 2.170927e-2 |
-| 3 | shrimp_survival_fraction | 5 | 4.015138e-1 | 2.936170e-1 | 5.243243e-1 | 9.082432e-2 |
-| 3 | peak_nitrite_mg_n_per_l | 5 | 1.293003e-1 | 1.280071e-1 | 1.321108e-1 | 1.676817e-3 |
-| 3 | final_algae_biomass_g | 5 | 8.635681e-1 | 8.287052e-1 | 8.853853e-1 | 2.171576e-2 |
-| 4 | shrimp_survival_fraction | 5 | 4.015138e-1 | 2.936170e-1 | 5.243243e-1 | 9.082432e-2 |
-| 4 | peak_nitrite_mg_n_per_l | 5 | 1.038288e-1 | 1.025806e-1 | 1.065012e-1 | 1.610330e-3 |
-| 4 | final_algae_biomass_g | 5 | 8.635613e-1 | 8.287013e-1 | 8.853767e-1 | 2.171407e-2 |
-| 5 | shrimp_survival_fraction | 5 | 4.015138e-1 | 2.936170e-1 | 5.243243e-1 | 9.082432e-2 |
-| 5 | peak_nitrite_mg_n_per_l | 5 | 1.162676e-1 | 1.150715e-1 | 1.189408e-1 | 1.566850e-3 |
-| 5 | final_algae_biomass_g | 5 | 8.634036e-1 | 8.285567e-1 | 8.852067e-1 | 2.170492e-2 |
-| 6 | shrimp_survival_fraction | 5 | 4.015138e-1 | 2.936170e-1 | 5.243243e-1 | 9.082432e-2 |
-| 6 | peak_nitrite_mg_n_per_l | 5 | 1.137996e-1 | 1.124871e-1 | 1.165298e-1 | 1.678102e-3 |
-| 6 | final_algae_biomass_g | 5 | 8.637441e-1 | 8.288967e-1 | 8.855666e-1 | 2.171351e-2 |
-| 7 | shrimp_survival_fraction | 5 | 4.004398e-1 | 2.978723e-1 | 5.243243e-1 | 9.167065e-2 |
-| 7 | peak_nitrite_mg_n_per_l | 5 | 1.147629e-1 | 1.136379e-1 | 1.174084e-1 | 1.505169e-3 |
-| 7 | final_algae_biomass_g | 5 | 9.190122e-1 | 8.774123e-1 | 9.449041e-1 | 2.560962e-2 |
-| 8 | shrimp_survival_fraction | 5 | 4.072491e-1 | 2.936170e-1 | 5.297297e-1 | 9.059516e-2 |
-| 8 | peak_nitrite_mg_n_per_l | 5 | 1.152538e-1 | 1.138825e-1 | 1.180358e-1 | 1.740968e-3 |
-| 8 | final_algae_biomass_g | 5 | 8.102553e-1 | 7.801307e-1 | 8.286806e-1 | 1.856392e-2 |
-| 9 | shrimp_survival_fraction | 5 | 4.125776e-1 | 3.063830e-1 | 5.243243e-1 | 8.749254e-2 |
-| 9 | peak_nitrite_mg_n_per_l | 5 | 1.150041e-1 | 1.137436e-1 | 1.177053e-1 | 1.626703e-3 |
-| 9 | final_algae_biomass_g | 5 | 8.645662e-1 | 8.281898e-1 | 8.872905e-1 | 2.212455e-2 |
-| 10 | shrimp_survival_fraction | 5 | 4.023649e-1 | 2.978723e-1 | 5.243243e-1 | 8.982372e-2 |
-| 10 | peak_nitrite_mg_n_per_l | 5 | 1.150940e-1 | 1.138294e-1 | 1.178085e-1 | 1.632819e-3 |
-| 10 | final_algae_biomass_g | 5 | 8.621347e-1 | 8.282409e-1 | 8.833917e-1 | 2.106315e-2 |
-| 11 | shrimp_survival_fraction | 5 | 4.137136e-1 | 3.423077e-1 | 5.027027e-1 | 5.716385e-2 |
-| 11 | peak_nitrite_mg_n_per_l | 5 | 1.146871e-1 | 1.135640e-1 | 1.173165e-1 | 1.499697e-3 |
-| 11 | final_algae_biomass_g | 5 | 6.879901e-1 | 6.724088e-1 | 7.011360e-1 | 9.389702e-3 |
-| 12 | shrimp_survival_fraction | 5 | 4.549340e-1 | 3.614035e-1 | 5.243243e-1 | 5.867955e-2 |
-| 12 | peak_nitrite_mg_n_per_l | 5 | 1.154381e-1 | 1.140181e-1 | 1.182321e-1 | 1.789104e-3 |
-| 12 | final_algae_biomass_g | 5 | 1.023033e0 | 9.455319e-1 | 1.075490e0 | 4.600715e-2 |
-| 13 | shrimp_survival_fraction | 5 | 4.015138e-1 | 2.936170e-1 | 5.243243e-1 | 9.082432e-2 |
-| 13 | peak_nitrite_mg_n_per_l | 5 | 1.150491e-1 | 1.137865e-1 | 1.177570e-1 | 1.629766e-3 |
-| 13 | final_algae_biomass_g | 5 | 8.635640e-1 | 8.287028e-1 | 8.853802e-1 | 2.171481e-2 |
-| 14 | shrimp_survival_fraction | 5 | 4.015138e-1 | 2.936170e-1 | 5.243243e-1 | 9.082432e-2 |
-| 14 | peak_nitrite_mg_n_per_l | 5 | 1.150491e-1 | 1.137865e-1 | 1.177570e-1 | 1.629766e-3 |
-| 14 | final_algae_biomass_g | 5 | 8.635640e-1 | 8.287028e-1 | 8.853802e-1 | 2.171481e-2 |
-| 15 | shrimp_survival_fraction | 5 | 4.439671e-1 | 3.387097e-1 | 5.783784e-1 | 8.843551e-2 |
-| 15 | peak_nitrite_mg_n_per_l | 5 | 1.150491e-1 | 1.137865e-1 | 1.177570e-1 | 1.629766e-3 |
-| 15 | final_algae_biomass_g | 5 | 8.547267e-1 | 8.034856e-1 | 9.589855e-1 | 5.473022e-2 |
-| 16 | shrimp_survival_fraction | 5 | 4.165818e-1 | 3.038462e-1 | 5.047619e-1 | 6.571959e-2 |
-| 16 | peak_nitrite_mg_n_per_l | 5 | 1.150491e-1 | 1.137865e-1 | 1.177570e-1 | 1.629766e-3 |
-| 16 | final_algae_biomass_g | 5 | 8.655020e-1 | 8.083993e-1 | 9.182196e-1 | 3.626404e-2 |
-| 17 | shrimp_survival_fraction | 5 | 4.555899e-1 | 3.423077e-1 | 5.625000e-1 | 7.137550e-2 |
-| 17 | peak_nitrite_mg_n_per_l | 5 | 1.150491e-1 | 1.137865e-1 | 1.177570e-1 | 1.629766e-3 |
-| 17 | final_algae_biomass_g | 5 | 8.709068e-1 | 8.259956e-1 | 9.078703e-1 | 2.963279e-2 |
-| 18 | shrimp_survival_fraction | 5 | 4.520015e-1 | 3.761194e-1 | 5.809524e-1 | 7.104871e-2 |
-| 18 | peak_nitrite_mg_n_per_l | 5 | 1.150491e-1 | 1.137865e-1 | 1.177570e-1 | 1.629766e-3 |
-| 18 | final_algae_biomass_g | 5 | 8.057259e-1 | 7.916783e-1 | 8.308451e-1 | 1.334410e-2 |
-| 19 | shrimp_survival_fraction | 5 | 4.023649e-1 | 2.978723e-1 | 5.243243e-1 | 8.982372e-2 |
-| 19 | peak_nitrite_mg_n_per_l | 5 | 1.149882e-1 | 1.137353e-1 | 1.176893e-1 | 1.620142e-3 |
-| 19 | final_algae_biomass_g | 5 | 8.564260e-1 | 8.226956e-1 | 8.775678e-1 | 2.095695e-2 |
-| 20 | shrimp_survival_fraction | 5 | 4.274575e-1 | 3.063830e-1 | 5.243243e-1 | 7.589580e-2 |
-| 20 | peak_nitrite_mg_n_per_l | 5 | 1.151132e-1 | 1.138387e-1 | 1.178297e-1 | 1.641797e-3 |
-| 20 | final_algae_biomass_g | 5 | 8.705869e-1 | 8.415196e-1 | 8.914695e-1 | 1.924159e-2 |
+| 0 | shrimp_survival_fraction | 5 | 4.594444e-1 | 4.285714e-1 | 5.062500e-1 | 2.803026e-2 |
+| 0 | peak_nitrite_mg_n_per_l | 5 | 9.967970e-2 | 9.757070e-2 | 1.027246e-1 | 1.762957e-3 |
+| 0 | final_algae_biomass_g | 5 | 6.789730e-1 | 6.253717e-1 | 7.616751e-1 | 5.807618e-2 |
+| 1 | shrimp_survival_fraction | 5 | 4.594444e-1 | 4.285714e-1 | 5.062500e-1 | 2.803026e-2 |
+| 1 | peak_nitrite_mg_n_per_l | 5 | 9.784998e-2 | 9.535110e-2 | 1.013524e-1 | 2.068682e-3 |
+| 1 | final_algae_biomass_g | 5 | 6.780803e-1 | 6.248139e-1 | 7.602277e-1 | 5.765488e-2 |
+| 2 | shrimp_survival_fraction | 5 | 4.594444e-1 | 4.285714e-1 | 5.062500e-1 | 2.803026e-2 |
+| 2 | peak_nitrite_mg_n_per_l | 5 | 1.012136e-1 | 9.946856e-2 | 1.038080e-1 | 1.492969e-3 |
+| 2 | final_algae_biomass_g | 5 | 6.796764e-1 | 6.258169e-1 | 7.626099e-1 | 5.833117e-2 |
+| 3 | shrimp_survival_fraction | 5 | 4.594444e-1 | 4.285714e-1 | 5.062500e-1 | 2.803026e-2 |
+| 3 | peak_nitrite_mg_n_per_l | 5 | 1.116810e-1 | 1.093137e-1 | 1.150371e-1 | 1.956401e-3 |
+| 3 | final_algae_biomass_g | 5 | 6.789779e-1 | 6.253739e-1 | 7.616846e-1 | 5.807907e-2 |
+| 4 | shrimp_survival_fraction | 5 | 4.594444e-1 | 4.285714e-1 | 5.062500e-1 | 2.803026e-2 |
+| 4 | peak_nitrite_mg_n_per_l | 5 | 9.022994e-2 | 8.829863e-2 | 9.309033e-2 | 1.642161e-3 |
+| 4 | final_algae_biomass_g | 5 | 6.789693e-1 | 6.253701e-1 | 7.616677e-1 | 5.807392e-2 |
+| 5 | shrimp_survival_fraction | 5 | 4.594444e-1 | 4.285714e-1 | 5.062500e-1 | 2.803026e-2 |
+| 5 | peak_nitrite_mg_n_per_l | 5 | 1.004393e-1 | 9.842394e-2 | 1.033744e-1 | 1.694238e-3 |
+| 5 | final_algae_biomass_g | 5 | 6.788520e-1 | 6.252984e-1 | 7.614790e-1 | 5.802432e-2 |
+| 6 | shrimp_survival_fraction | 5 | 4.594444e-1 | 4.285714e-1 | 5.062500e-1 | 2.803026e-2 |
+| 6 | peak_nitrite_mg_n_per_l | 5 | 9.884723e-2 | 9.667416e-2 | 1.019637e-1 | 1.810253e-3 |
+| 6 | final_algae_biomass_g | 5 | 6.791030e-1 | 6.254508e-1 | 7.618858e-1 | 5.813203e-2 |
+| 7 | shrimp_survival_fraction | 5 | 4.608454e-1 | 4.285714e-1 | 5.062500e-1 | 2.694627e-2 |
+| 7 | peak_nitrite_mg_n_per_l | 5 | 9.933076e-2 | 9.734157e-2 | 1.022093e-1 | 1.667814e-3 |
+| 7 | final_algae_biomass_g | 5 | 7.139993e-1 | 6.478997e-1 | 8.097030e-1 | 6.726292e-2 |
+| 8 | shrimp_survival_fraction | 5 | 4.750577e-1 | 4.387755e-1 | 5.000000e-1 | 2.127997e-2 |
+| 8 | peak_nitrite_mg_n_per_l | 5 | 1.000299e-1 | 9.781220e-2 | 1.032054e-1 | 1.839709e-3 |
+| 8 | final_algae_biomass_g | 5 | 6.449760e-1 | 6.017247e-1 | 7.065716e-1 | 4.584802e-2 |
+| 9 | shrimp_survival_fraction | 5 | 4.594444e-1 | 4.285714e-1 | 5.062500e-1 | 2.803026e-2 |
+| 9 | peak_nitrite_mg_n_per_l | 5 | 9.966323e-2 | 9.754116e-2 | 1.027265e-1 | 1.775562e-3 |
+| 9 | final_algae_biomass_g | 5 | 6.777835e-1 | 6.224745e-1 | 7.628908e-1 | 5.976142e-2 |
+| 10 | shrimp_survival_fraction | 5 | 4.601247e-1 | 4.285714e-1 | 5.062500e-1 | 2.747358e-2 |
+| 10 | peak_nitrite_mg_n_per_l | 5 | 9.969620e-2 | 9.760020e-2 | 1.027229e-1 | 1.750504e-3 |
+| 10 | final_algae_biomass_g | 5 | 6.801675e-1 | 6.280064e-1 | 7.607573e-1 | 5.649643e-2 |
+| 11 | shrimp_survival_fraction | 5 | 4.594917e-1 | 4.217687e-1 | 4.847458e-1 | 2.123179e-2 |
+| 11 | peak_nitrite_mg_n_per_l | 5 | 9.900498e-2 | 9.730784e-2 | 1.015894e-1 | 1.470349e-3 |
+| 11 | final_algae_biomass_g | 5 | 5.599895e-1 | 5.352062e-1 | 6.041374e-1 | 2.794130e-2 |
+| 12 | shrimp_survival_fraction | 5 | 4.921495e-1 | 4.239130e-1 | 5.437500e-1 | 3.955721e-2 |
+| 12 | peak_nitrite_mg_n_per_l | 5 | 1.004256e-1 | 9.785261e-2 | 1.039926e-1 | 2.151966e-3 |
+| 12 | final_algae_biomass_g | 5 | 7.801458e-1 | 6.846572e-1 | 9.114906e-1 | 9.377126e-2 |
+| 13 | shrimp_survival_fraction | 5 | 4.594444e-1 | 4.285714e-1 | 5.062500e-1 | 2.803026e-2 |
+| 13 | peak_nitrite_mg_n_per_l | 5 | 9.967970e-2 | 9.757070e-2 | 1.027246e-1 | 1.762957e-3 |
+| 13 | final_algae_biomass_g | 5 | 6.789730e-1 | 6.253717e-1 | 7.616751e-1 | 5.807618e-2 |
+| 14 | shrimp_survival_fraction | 5 | 4.594444e-1 | 4.285714e-1 | 5.062500e-1 | 2.803026e-2 |
+| 14 | peak_nitrite_mg_n_per_l | 5 | 9.967970e-2 | 9.757070e-2 | 1.027246e-1 | 1.762957e-3 |
+| 14 | final_algae_biomass_g | 5 | 6.789730e-1 | 6.253717e-1 | 7.616751e-1 | 5.807618e-2 |
+| 15 | shrimp_survival_fraction | 5 | 5.252156e-1 | 4.979424e-1 | 5.720000e-1 | 2.644137e-2 |
+| 15 | peak_nitrite_mg_n_per_l | 5 | 9.956994e-2 | 9.758017e-2 | 1.010254e-1 | 1.295053e-3 |
+| 15 | final_algae_biomass_g | 5 | 6.475061e-1 | 6.191138e-1 | 7.206917e-1 | 3.728616e-2 |
+| 16 | shrimp_survival_fraction | 5 | 4.454626e-1 | 3.913043e-1 | 4.897119e-1 | 3.670845e-2 |
+| 16 | peak_nitrite_mg_n_per_l | 5 | 1.000401e-1 | 9.838875e-2 | 1.010397e-1 | 9.511826e-4 |
+| 16 | final_algae_biomass_g | 5 | 6.638619e-1 | 6.355322e-1 | 6.824331e-1 | 1.745437e-2 |
+| 17 | shrimp_survival_fraction | 5 | 5.103152e-1 | 4.795539e-1 | 5.567568e-1 | 2.854277e-2 |
+| 17 | peak_nitrite_mg_n_per_l | 5 | 9.955632e-2 | 9.757070e-2 | 1.010254e-1 | 1.113613e-3 |
+| 17 | final_algae_biomass_g | 5 | 6.771083e-1 | 6.314884e-1 | 7.243947e-1 | 3.671733e-2 |
+| 18 | shrimp_survival_fraction | 5 | 4.872985e-1 | 4.572491e-1 | 5.405405e-1 | 3.016916e-2 |
+| 18 | peak_nitrite_mg_n_per_l | 5 | 9.906003e-2 | 9.757070e-2 | 1.007469e-1 | 1.139762e-3 |
+| 18 | final_algae_biomass_g | 5 | 6.563531e-1 | 5.948406e-1 | 7.413840e-1 | 5.154053e-2 |
+| 19 | shrimp_survival_fraction | 5 | 4.594444e-1 | 4.285714e-1 | 5.062500e-1 | 2.803026e-2 |
+| 19 | peak_nitrite_mg_n_per_l | 5 | 9.963826e-2 | 9.756725e-2 | 1.026381e-1 | 1.734390e-3 |
+| 19 | final_algae_biomass_g | 5 | 6.761458e-1 | 6.235156e-1 | 7.572347e-1 | 5.698685e-2 |
+| 20 | shrimp_survival_fraction | 5 | 4.594444e-1 | 4.285714e-1 | 5.062500e-1 | 2.803026e-2 |
+| 20 | peak_nitrite_mg_n_per_l | 5 | 9.972533e-2 | 9.757960e-2 | 1.028168e-1 | 1.791895e-3 |
+| 20 | final_algae_biomass_g | 5 | 6.809506e-1 | 6.266805e-1 | 7.646443e-1 | 5.871693e-2 |
 
 ### Sensitivity of `shrimp_survival_fraction`
 
 | Parameter | Change (%) | Normalized effect | Mean paired change | Baseline seed SD | Variant seed SD | Paired-change SD | Paired seeds |
 |:---|---:|---:|---:|---:|---:|---:|---:|
-| `hatch_success_base` | -10.0000 | -1.346806e0 | 5.407612e-2 | 9.082432e-2 | 7.137550e-2 | 5.006129e-2 | 5 |
-| `hatch_success_base` | +10.0000 | 1.257435e0 | 5.048774e-2 | 9.082432e-2 | 7.104871e-2 | 5.354851e-2 | 5 |
-| `periphyton_max_growth_rate_per_day` | -10.0000 | -3.038455e-1 | 1.219982e-2 | 9.082432e-2 | 5.716385e-2 | 4.321797e-2 | 5 |
-| `periphyton_max_growth_rate_per_day` | +10.0000 | 1.330471e0 | 5.342023e-2 | 9.082432e-2 | 5.867955e-2 | 5.354639e-2 | 5 |
-| `shrimp_base_mortality_per_day` | -10.0000 | -1.057330e0 | 4.245326e-2 | 9.082432e-2 | 8.843551e-2 | 3.565933e-2 | 5 |
-| `shrimp_base_mortality_per_day` | +10.0000 | 3.752803e-1 | 1.506802e-2 | 9.082432e-2 | 6.571959e-2 | 5.483703e-2 | 5 |
-| `reaeration_kla_base` | -10.0000 | -2.119638e-2 | 8.510638e-4 | 9.082432e-2 | 8.982372e-2 | 1.702128e-3 | 5 |
-| `reaeration_kla_base` | +10.0000 | 6.461477e-1 | 2.594372e-2 | 9.082432e-2 | 7.589580e-2 | 2.878763e-2 | 5 |
-| `algae_max_growth_rate_per_day` | -10.0000 | -2.755529e-1 | 1.106383e-2 | 9.082432e-2 | 8.749254e-2 | 1.650274e-2 | 5 |
-| `algae_max_growth_rate_per_day` | +10.0000 | 2.119638e-2 | 8.510638e-4 | 9.082432e-2 | 8.982372e-2 | 1.702128e-3 | 5 |
-| `aob_vmax_mg_n_per_g_per_hour` | -10.0000 | -1.695710e-1 | 6.808511e-3 | 9.082432e-2 | 9.045489e-2 | 1.361702e-2 | 5 |
-| `aob_vmax_mg_n_per_g_per_hour` | +10.0000 | 4.239276e-2 | 1.702128e-3 | 9.082432e-2 | 8.965601e-2 | 2.084672e-3 | 5 |
-| `plant_max_growth_rate_fast_stem_per_day` | -10.0000 | 2.674781e-2 | -1.073961e-3 | 9.082432e-2 | 9.167065e-2 | 4.582223e-3 | 5 |
-| `plant_max_growth_rate_fast_stem_per_day` | +10.0000 | 1.428428e-1 | 5.735336e-3 | 9.082432e-2 | 9.059516e-2 | 6.221484e-3 | 5 |
-| `comammox_vmax_fraction` | -10.0000 | -0.000000e0 | 0.000000e0 | 9.082432e-2 | 9.082432e-2 | 0.000000e0 | 5 |
-| `comammox_vmax_fraction` | +10.0000 | 0.000000e0 | 0.000000e0 | 9.082432e-2 | 9.082432e-2 | 0.000000e0 | 5 |
-| `nob_vmax_mg_n_per_g_per_hour` | -10.0000 | -0.000000e0 | 0.000000e0 | 9.082432e-2 | 9.082432e-2 | 0.000000e0 | 5 |
-| `nob_vmax_mg_n_per_g_per_hour` | +10.0000 | 0.000000e0 | 0.000000e0 | 9.082432e-2 | 9.082432e-2 | 0.000000e0 | 5 |
-| `shrimp_stress_mortality_scale` | -10.0000 | -0.000000e0 | 0.000000e0 | 9.082432e-2 | 9.082432e-2 | 0.000000e0 | 5 |
-| `shrimp_stress_mortality_scale` | +10.0000 | 0.000000e0 | 0.000000e0 | 9.082432e-2 | 9.082432e-2 | 0.000000e0 | 5 |
+| `shrimp_base_mortality_per_day` | -10.0000 | -1.431538e0 | 6.577123e-2 | 2.803026e-2 | 2.644137e-2 | 4.124354e-2 | 5 |
+| `shrimp_base_mortality_per_day` | +10.0000 | -3.043194e-1 | -1.398179e-2 | 2.803026e-2 | 3.670845e-2 | 4.757886e-2 | 5 |
+| `hatch_success_base` | -10.0000 | -1.107225e0 | 5.087081e-2 | 2.803026e-2 | 2.854277e-2 | 8.791465e-3 | 5 |
+| `hatch_success_base` | +10.0000 | 6.062558e-1 | 2.785408e-2 | 2.803026e-2 | 3.016916e-2 | 2.470772e-2 | 5 |
+| `periphyton_max_growth_rate_per_day` | -10.0000 | -1.028920e-3 | 4.727315e-5 | 2.803026e-2 | 2.123179e-2 | 3.074728e-2 | 5 |
+| `periphyton_max_growth_rate_per_day` | +10.0000 | 7.118398e-1 | 3.270508e-2 | 2.803026e-2 | 3.955721e-2 | 2.654200e-2 | 5 |
+| `plant_max_growth_rate_fast_stem_per_day` | -10.0000 | -3.049349e-2 | 1.401006e-3 | 2.803026e-2 | 2.694627e-2 | 2.802013e-3 | 5 |
+| `plant_max_growth_rate_fast_stem_per_day` | +10.0000 | 3.398296e-1 | 1.561328e-2 | 2.803026e-2 | 2.127997e-2 | 2.534035e-2 | 5 |
+| `algae_max_growth_rate_per_day` | -10.0000 | -0.000000e0 | 0.000000e0 | 2.803026e-2 | 2.803026e-2 | 0.000000e0 | 5 |
+| `algae_max_growth_rate_per_day` | +10.0000 | 1.480641e-2 | 6.802721e-4 | 2.803026e-2 | 2.747358e-2 | 1.360544e-3 | 5 |
+| `aob_vmax_mg_n_per_g_per_hour` | -10.0000 | -0.000000e0 | 0.000000e0 | 2.803026e-2 | 2.803026e-2 | 0.000000e0 | 5 |
+| `aob_vmax_mg_n_per_g_per_hour` | +10.0000 | 0.000000e0 | 0.000000e0 | 2.803026e-2 | 2.803026e-2 | 0.000000e0 | 5 |
+| `comammox_vmax_fraction` | -10.0000 | -0.000000e0 | 0.000000e0 | 2.803026e-2 | 2.803026e-2 | 0.000000e0 | 5 |
+| `comammox_vmax_fraction` | +10.0000 | 0.000000e0 | 0.000000e0 | 2.803026e-2 | 2.803026e-2 | 0.000000e0 | 5 |
+| `nob_vmax_mg_n_per_g_per_hour` | -10.0000 | -0.000000e0 | 0.000000e0 | 2.803026e-2 | 2.803026e-2 | 0.000000e0 | 5 |
+| `nob_vmax_mg_n_per_g_per_hour` | +10.0000 | 0.000000e0 | 0.000000e0 | 2.803026e-2 | 2.803026e-2 | 0.000000e0 | 5 |
+| `reaeration_kla_base` | -10.0000 | -0.000000e0 | 0.000000e0 | 2.803026e-2 | 2.803026e-2 | 0.000000e0 | 5 |
+| `reaeration_kla_base` | +10.0000 | 0.000000e0 | 0.000000e0 | 2.803026e-2 | 2.803026e-2 | 0.000000e0 | 5 |
+| `shrimp_stress_mortality_scale` | -10.0000 | -0.000000e0 | 0.000000e0 | 2.803026e-2 | 2.803026e-2 | 0.000000e0 | 5 |
+| `shrimp_stress_mortality_scale` | +10.0000 | 0.000000e0 | 0.000000e0 | 2.803026e-2 | 2.803026e-2 | 0.000000e0 | 5 |
 
-Mean paired response changes direction over the tested values for hatch_success_base, periphyton_max_growth_rate_per_day, shrimp_base_mortality_per_day, reaeration_kla_base, algae_max_growth_rate_per_day, aob_vmax_mg_n_per_g_per_hour.
+Mean paired response changes direction over the tested values for hatch_success_base, periphyton_max_growth_rate_per_day, plant_max_growth_rate_fast_stem_per_day.
 
 ### Sensitivity of `peak_nitrite_mg_n_per_l`
 
 | Parameter | Change (%) | Normalized effect | Mean paired change | Baseline seed SD | Variant seed SD | Paired-change SD | Paired seeds |
 |:---|---:|---:|---:|---:|---:|---:|---:|
-| `nob_vmax_mg_n_per_g_per_hour` | -10.0000 | -1.238705e0 | 1.425119e-2 | 1.629766e-3 | 1.676817e-3 | 5.190934e-5 | 5 |
-| `nob_vmax_mg_n_per_g_per_hour` | +10.0000 | -9.752591e-1 | -1.122027e-2 | 1.629766e-3 | 1.610330e-3 | 1.965271e-5 | 5 |
-| `aob_vmax_mg_n_per_g_per_hour` | -10.0000 | 2.265136e-1 | -2.606019e-3 | 1.629766e-3 | 1.909051e-3 | 3.150743e-4 | 5 |
-| `aob_vmax_mg_n_per_g_per_hour` | +10.0000 | 1.895868e-1 | 2.181179e-3 | 1.629766e-3 | 1.432777e-3 | 2.994908e-4 | 5 |
-| `comammox_vmax_fraction` | -10.0000 | -1.059137e-1 | 1.218528e-3 | 1.629766e-3 | 1.566850e-3 | 9.118216e-5 | 5 |
-| `comammox_vmax_fraction` | +10.0000 | -1.086029e-1 | -1.249467e-3 | 1.629766e-3 | 1.678102e-3 | 6.970291e-5 | 5 |
-| `periphyton_max_growth_rate_per_day` | -10.0000 | 3.146177e-2 | -3.619648e-4 | 1.629766e-3 | 1.499697e-3 | 1.896888e-4 | 5 |
-| `periphyton_max_growth_rate_per_day` | +10.0000 | 3.381429e-2 | 3.890304e-4 | 1.629766e-3 | 1.789104e-3 | 2.149040e-4 | 5 |
-| `plant_max_growth_rate_fast_stem_per_day` | -10.0000 | 2.487443e-2 | -2.861781e-4 | 1.629766e-3 | 1.505169e-3 | 1.915419e-4 | 5 |
-| `plant_max_growth_rate_fast_stem_per_day` | +10.0000 | 1.779154e-2 | 2.046901e-4 | 1.629766e-3 | 1.740968e-3 | 1.445813e-4 | 5 |
-| `reaeration_kla_base` | -10.0000 | 5.294022e-3 | -6.090725e-5 | 1.629766e-3 | 1.620142e-3 | 1.277217e-5 | 5 |
-| `reaeration_kla_base` | +10.0000 | 5.570490e-3 | 6.408798e-5 | 1.629766e-3 | 1.641797e-3 | 1.571797e-5 | 5 |
-| `algae_max_growth_rate_per_day` | -10.0000 | 3.906768e-3 | -4.494702e-5 | 1.629766e-3 | 1.626703e-3 | 3.384129e-6 | 5 |
-| `algae_max_growth_rate_per_day` | +10.0000 | 3.901546e-3 | 4.488693e-5 | 1.629766e-3 | 1.632819e-3 | 3.372205e-6 | 5 |
-| `hatch_success_base` | -10.0000 | -0.000000e0 | 0.000000e0 | 1.629766e-3 | 1.629766e-3 | 0.000000e0 | 5 |
-| `hatch_success_base` | +10.0000 | 0.000000e0 | 0.000000e0 | 1.629766e-3 | 1.629766e-3 | 0.000000e0 | 5 |
-| `shrimp_base_mortality_per_day` | -10.0000 | -0.000000e0 | 0.000000e0 | 1.629766e-3 | 1.629766e-3 | 0.000000e0 | 5 |
-| `shrimp_base_mortality_per_day` | +10.0000 | 0.000000e0 | 0.000000e0 | 1.629766e-3 | 1.629766e-3 | 0.000000e0 | 5 |
-| `shrimp_stress_mortality_scale` | -10.0000 | -0.000000e0 | 0.000000e0 | 1.629766e-3 | 1.629766e-3 | 0.000000e0 | 5 |
-| `shrimp_stress_mortality_scale` | +10.0000 | 0.000000e0 | 0.000000e0 | 1.629766e-3 | 1.629766e-3 | 0.000000e0 | 5 |
+| `nob_vmax_mg_n_per_g_per_hour` | -10.0000 | -1.203989e0 | 1.200133e-2 | 1.762957e-3 | 1.956401e-3 | 2.158898e-4 | 5 |
+| `nob_vmax_mg_n_per_g_per_hour` | +10.0000 | -9.480121e-1 | -9.449756e-3 | 1.762957e-3 | 1.642161e-3 | 1.439898e-4 | 5 |
+| `aob_vmax_mg_n_per_g_per_hour` | -10.0000 | 1.835593e-1 | -1.829714e-3 | 1.762957e-3 | 2.068682e-3 | 3.674393e-4 | 5 |
+| `aob_vmax_mg_n_per_g_per_hour` | +10.0000 | 1.538828e-1 | 1.533899e-3 | 1.762957e-3 | 1.492969e-3 | 3.706079e-4 | 5 |
+| `comammox_vmax_fraction` | -10.0000 | -7.620633e-2 | 7.596223e-4 | 1.762957e-3 | 1.694238e-3 | 1.001547e-4 | 5 |
+| `comammox_vmax_fraction` | +10.0000 | -8.351385e-2 | -8.324635e-4 | 1.762957e-3 | 1.810253e-3 | 7.141469e-5 | 5 |
+| `periphyton_max_growth_rate_per_day` | -10.0000 | 6.768846e-2 | -6.747165e-4 | 1.762957e-3 | 1.470349e-3 | 4.532876e-4 | 5 |
+| `periphyton_max_growth_rate_per_day` | +10.0000 | 7.483176e-2 | 7.459207e-4 | 1.762957e-3 | 2.151966e-3 | 4.940664e-4 | 5 |
+| `hatch_success_base` | -10.0000 | 1.237757e-2 | -1.233793e-4 | 1.762957e-3 | 1.113613e-3 | 9.804054e-4 | 5 |
+| `hatch_success_base` | +10.0000 | -6.216586e-2 | -6.196674e-4 | 1.762957e-3 | 1.139762e-3 | 1.177059e-3 | 5 |
+| `shrimp_base_mortality_per_day` | -10.0000 | 1.101125e-2 | -1.097599e-4 | 1.762957e-3 | 1.295053e-3 | 8.422891e-4 | 5 |
+| `shrimp_base_mortality_per_day` | +10.0000 | 3.615867e-2 | 3.604286e-4 | 1.762957e-3 | 9.511826e-4 | 1.574360e-3 | 5 |
+| `plant_max_growth_rate_fast_stem_per_day` | -10.0000 | 3.500524e-2 | -3.489312e-4 | 1.762957e-3 | 1.667814e-3 | 1.296366e-4 | 5 |
+| `plant_max_growth_rate_fast_stem_per_day` | +10.0000 | 3.513245e-2 | 3.501992e-4 | 1.762957e-3 | 1.839709e-3 | 9.175635e-5 | 5 |
+| `reaeration_kla_base` | -10.0000 | 4.156491e-3 | -4.143178e-5 | 1.762957e-3 | 1.734390e-3 | 3.515963e-5 | 5 |
+| `reaeration_kla_base` | +10.0000 | 4.578044e-3 | 4.563380e-5 | 1.762957e-3 | 1.791895e-3 | 3.507881e-5 | 5 |
+| `algae_max_growth_rate_per_day` | -10.0000 | 1.652188e-3 | -1.646896e-5 | 1.762957e-3 | 1.775562e-3 | 1.657834e-5 | 5 |
+| `algae_max_growth_rate_per_day` | +10.0000 | 1.656104e-3 | 1.650800e-5 | 1.762957e-3 | 1.750504e-3 | 1.646073e-5 | 5 |
+| `shrimp_stress_mortality_scale` | -10.0000 | -0.000000e0 | 0.000000e0 | 1.762957e-3 | 1.762957e-3 | 0.000000e0 | 5 |
+| `shrimp_stress_mortality_scale` | +10.0000 | 0.000000e0 | 0.000000e0 | 1.762957e-3 | 1.762957e-3 | 0.000000e0 | 5 |
+
+Mean paired response changes direction over the tested values for hatch_success_base.
 
 ### Sensitivity of `final_algae_biomass_g`
 
 | Parameter | Change (%) | Normalized effect | Mean paired change | Baseline seed SD | Variant seed SD | Paired-change SD | Paired seeds |
 |:---|---:|---:|---:|---:|---:|---:|---:|
-| `periphyton_max_growth_rate_per_day` | -10.0000 | 2.033132e0 | -1.755739e-1 | 2.171481e-2 | 9.389702e-3 | 1.575467e-2 | 5 |
-| `periphyton_max_growth_rate_per_day` | +10.0000 | 1.846643e0 | 1.594695e-1 | 2.171481e-2 | 4.600715e-2 | 2.802948e-2 | 5 |
-| `hatch_success_base` | -10.0000 | -8.502906e-2 | 7.342804e-3 | 2.171481e-2 | 2.963279e-2 | 9.560491e-3 | 5 |
-| `hatch_success_base` | +10.0000 | -6.697607e-1 | -5.783812e-2 | 2.171481e-2 | 1.334410e-2 | 1.766596e-2 | 5 |
-| `plant_max_growth_rate_fast_stem_per_day` | -10.0000 | -6.420849e-1 | 5.544815e-2 | 2.171481e-2 | 2.560962e-2 | 3.937711e-3 | 5 |
-| `plant_max_growth_rate_fast_stem_per_day` | +10.0000 | -6.173108e-1 | -5.330874e-2 | 2.171481e-2 | 1.856392e-2 | 3.169135e-3 | 5 |
-| `shrimp_base_mortality_per_day` | -10.0000 | 1.023350e-1 | -8.837282e-3 | 2.171481e-2 | 5.473022e-2 | 4.860386e-2 | 5 |
-| `shrimp_base_mortality_per_day` | +10.0000 | 2.244205e-2 | 1.938015e-3 | 2.171481e-2 | 3.626404e-2 | 2.732519e-2 | 5 |
-| `reaeration_kla_base` | -10.0000 | 8.265762e-2 | -7.138015e-3 | 2.171481e-2 | 2.095695e-2 | 7.654292e-4 | 5 |
-| `reaeration_kla_base` | +10.0000 | 8.132481e-2 | 7.022918e-3 | 2.171481e-2 | 1.924159e-2 | 2.997572e-3 | 5 |
-| `algae_max_growth_rate_per_day` | -10.0000 | -1.160538e-2 | 1.002199e-3 | 2.171481e-2 | 2.212455e-2 | 1.084767e-3 | 5 |
-| `algae_max_growth_rate_per_day` | +10.0000 | -1.655144e-2 | -1.429323e-3 | 2.171481e-2 | 2.106315e-2 | 6.621331e-4 | 5 |
-| `aob_vmax_mg_n_per_g_per_hour` | -10.0000 | 7.475528e-3 | -6.455597e-4 | 2.171481e-2 | 2.125357e-2 | 1.305030e-3 | 5 |
-| `aob_vmax_mg_n_per_g_per_hour` | +10.0000 | 9.453645e-3 | 8.163828e-4 | 2.171481e-2 | 2.170927e-2 | 2.781829e-4 | 5 |
-| `comammox_vmax_fraction` | -10.0000 | 1.858332e-3 | -1.604789e-4 | 2.171481e-2 | 2.170492e-2 | 1.009250e-5 | 5 |
-| `comammox_vmax_fraction` | +10.0000 | 2.084918e-3 | 1.800460e-4 | 2.171481e-2 | 2.171351e-2 | 1.011474e-5 | 5 |
-| `nob_vmax_mg_n_per_g_per_hour` | -10.0000 | -4.751261e-5 | 4.103018e-6 | 2.171481e-2 | 2.171576e-2 | 1.001118e-6 | 5 |
-| `nob_vmax_mg_n_per_g_per_hour` | +10.0000 | -3.191412e-5 | -2.755989e-6 | 2.171481e-2 | 2.171407e-2 | 7.781521e-7 | 5 |
-| `shrimp_stress_mortality_scale` | -10.0000 | -0.000000e0 | 0.000000e0 | 2.171481e-2 | 2.171481e-2 | 0.000000e0 | 5 |
-| `shrimp_stress_mortality_scale` | +10.0000 | 0.000000e0 | 0.000000e0 | 2.171481e-2 | 2.171481e-2 | 0.000000e0 | 5 |
+| `periphyton_max_growth_rate_per_day` | -10.0000 | 1.752403e0 | -1.189834e-1 | 5.807618e-2 | 2.794130e-2 | 3.051804e-2 | 5 |
+| `periphyton_max_growth_rate_per_day` | +10.0000 | 1.490086e0 | 1.011728e-1 | 5.807618e-2 | 9.377126e-2 | 3.665888e-2 | 5 |
+| `plant_max_growth_rate_fast_stem_per_day` | -10.0000 | -5.158722e-1 | 3.502633e-2 | 5.807618e-2 | 6.726292e-2 | 9.890061e-3 | 5 |
+| `plant_max_growth_rate_fast_stem_per_day` | +10.0000 | -5.007109e-1 | -3.399692e-2 | 5.807618e-2 | 4.584802e-2 | 1.256651e-2 | 5 |
+| `shrimp_base_mortality_per_day` | -10.0000 | 4.634479e-1 | -3.146686e-2 | 5.807618e-2 | 3.728616e-2 | 5.088203e-2 | 5 |
+| `shrimp_base_mortality_per_day` | +10.0000 | -2.225574e-1 | -1.511105e-2 | 5.807618e-2 | 1.745437e-2 | 4.352321e-2 | 5 |
+| `hatch_success_base` | -10.0000 | 2.746229e-2 | -1.864615e-3 | 5.807618e-2 | 3.671733e-2 | 2.502297e-2 | 5 |
+| `hatch_success_base` | +10.0000 | -3.331474e-1 | -2.261981e-2 | 5.807618e-2 | 5.154053e-2 | 2.923007e-2 | 5 |
+| `reaeration_kla_base` | -10.0000 | 4.163848e-2 | -2.827140e-3 | 5.807618e-2 | 5.698685e-2 | 1.091510e-3 | 5 |
+| `reaeration_kla_base` | +10.0000 | 2.912667e-2 | 1.977622e-3 | 5.807618e-2 | 5.871693e-2 | 6.474829e-4 | 5 |
+| `algae_max_growth_rate_per_day` | -10.0000 | 1.751810e-2 | -1.189432e-3 | 5.807618e-2 | 5.976142e-2 | 1.687531e-3 | 5 |
+| `algae_max_growth_rate_per_day` | +10.0000 | 1.759338e-2 | 1.194543e-3 | 5.807618e-2 | 5.649643e-2 | 1.584639e-3 | 5 |
+| `aob_vmax_mg_n_per_g_per_hour` | -10.0000 | 1.314715e-2 | -8.926562e-4 | 5.807618e-2 | 5.765488e-2 | 4.265354e-4 | 5 |
+| `aob_vmax_mg_n_per_g_per_hour` | +10.0000 | 1.036111e-2 | 7.034916e-4 | 5.807618e-2 | 5.833117e-2 | 2.716191e-4 | 5 |
+| `comammox_vmax_fraction` | -10.0000 | 1.781645e-3 | -1.209689e-4 | 5.807618e-2 | 5.802432e-2 | 5.187379e-5 | 5 |
+| `comammox_vmax_fraction` | +10.0000 | 1.915328e-3 | 1.300456e-4 | 5.807618e-2 | 5.813203e-2 | 5.585884e-5 | 5 |
+| `nob_vmax_mg_n_per_g_per_hour` | -10.0000 | -7.273939e-5 | 4.938808e-6 | 5.807618e-2 | 5.807907e-2 | 2.920338e-6 | 5 |
+| `nob_vmax_mg_n_per_g_per_hour` | +10.0000 | -5.406930e-5 | -3.671159e-6 | 5.807618e-2 | 5.807392e-2 | 2.285139e-6 | 5 |
+| `shrimp_stress_mortality_scale` | -10.0000 | -0.000000e0 | 0.000000e0 | 5.807618e-2 | 5.807618e-2 | 0.000000e0 | 5 |
+| `shrimp_stress_mortality_scale` | +10.0000 | 0.000000e0 | 0.000000e0 | 5.807618e-2 | 5.807618e-2 | 0.000000e0 | 5 |
+
+Mean paired response changes direction over the tested values for shrimp_base_mortality_per_day, hatch_success_base.

@@ -25,16 +25,16 @@ result most, by the tables of the [report](sensitivity.md):
 
 | Result | Most | Then |
 |---|---|---|
-| `shrimp_survival_fraction` | `hatch_success_base` | `periphyton_max_growth_rate_per_day` |
+| `shrimp_survival_fraction` | `shrimp_base_mortality_per_day` | `hatch_success_base` |
 | `peak_nitrite_mg_n_per_l` | `nob_vmax_mg_n_per_g_per_hour` | `aob_vmax_mg_n_per_g_per_hour` |
-| `final_algae_biomass_g` | `periphyton_max_growth_rate_per_day` | `hatch_success_base` |
+| `final_algae_biomass_g` | `periphyton_max_growth_rate_per_day` | `plant_max_growth_rate_fast_stem_per_day` |
 
-- **Nitrite** peaks 0.0143 mg N/L higher when the bacteria that take it are 10% slower, and 0.0112 lower when they are
+- **Nitrite** peaks 0.0120 mg N/L higher when the bacteria that take it are 10% slower, and 0.0094 lower when they are
   10% faster. That is about as much in percent as the change.
-- **Algae** answer at about twice the change in their own growth. Faster stems leave less of them, and so do more eggs
-  that hatch. Fewer eggs change them by less than seeds scatter.
-- **Survival has no clear order.** Its largest change is 5 of 100 shrimp, and between seeds the changes scatter by as much.
-  Survival even rises whether algae grow slower or faster.
+- **Algae** answer at one and a half times the change in their own growth or a little more. Faster stems leave less of
+  them. Fewer eggs, and more or fewer deaths of shrimp, change them by less than seeds scatter.
+- **Survival has no clear order.** It rises by 7 of 100 shrimp when a tenth fewer die of themselves, and falls by 1 when a
+  tenth more do, which is less than seeds scatter. It even rises whether fewer or more eggs hatch.
 
 The setup, its stock, food and time, and the size of the changes all decide the order. A test compares the names in
 this table with the report.

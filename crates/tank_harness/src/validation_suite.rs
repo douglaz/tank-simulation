@@ -630,7 +630,8 @@ pub fn vs03_day_night_ph_swing() -> Result<(), Box<dyn Error>> {
 }
 
 /// Lay planted soil where the sand of a closed box lies, as deep. It breathes out the carbon that the plants take, and
-/// without it the closed water runs out. The fish ponds of SRAC 464 stand on soil as well.
+/// without it the closed water runs out. The fish ponds of SRAC 464 have beds of soil as well,
+/// though its excerpts do not speak of them.
 pub fn lay_planted_soil(state: &mut TankState) {
     let footprint_cm2 = state.geometry.footprint_area_cm2();
     let bed = &mut state.substrate_layers[0];
