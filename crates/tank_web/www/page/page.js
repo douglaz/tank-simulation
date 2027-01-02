@@ -170,6 +170,7 @@ export function start(Bridge, seed, quality, drawing, report) {
   };
   addEventListener('pointerup', lift);
   addEventListener('pointercancel', lift);
+  addEventListener('lostpointercapture', lift);
   addEventListener('click', () => {
     const press = pressing;
     if (press && !press.touches) setTimeout(() => endPress(press), 0);

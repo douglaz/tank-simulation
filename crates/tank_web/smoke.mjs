@@ -1253,8 +1253,8 @@ const journeys = {
       const same = s.share;
       draw([1, 0.9]);
       herd.star = null;
-      return [same, herd.all.includes(s)];`);
-    assert.deepEqual(watched, [0.75, true], 'the one being watched stays in a changing sample at its own length');
+      return [same, s.share, herd.all.includes(s)];`);
+    assert.deepEqual(watched, [0.75, 0.9, true], 'the one being watched stays in a changing sample at its own length');
     const lengths = await page.run(`const { herd } = T.tank, { SPECIES, VARIETIES } = await import('./tank/species.js');
       const shrimp = { adults: 0, females: 0, berried: 0, sub_adults: 0, juveniles: 0 };
       herd.clear();

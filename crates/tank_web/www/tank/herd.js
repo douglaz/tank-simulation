@@ -339,7 +339,7 @@ export class Herd {
         const off = (s, length = share) => abs(length - s.share) - (s.berried ? 0.1 : 0);
         s = able.slice(1, 1 + max(spare, 0)).reduce((best, s) => (off(s) < off(best) ? s : best), able[0]);
         // Bought shrimp are longer than many that live here.
-        if (s && lengths.slice(i + 1, i + 1 + max(-spare, 0)).some((next) => off(s, next) < off(s))) s = null;
+        if (s && lengths.filter((_, j) => j > i && j !== own).slice(0, max(-spare, 0)).some((next) => off(s, next) < off(s))) s = null;
       }
       if (s) {
         animals.splice(animals.indexOf(s), 1);
