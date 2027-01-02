@@ -85,7 +85,8 @@ returns to it unchanged.
 - Deaths are told by what a keeper can see. In a full tank most of the dead are hatchlings
   under 5 mm, lost to chance and the crowd, and hardly anybody sees one. Usual
   hatchling losses have their own sentence when the detail has no other concern.
-  Visible shrimp that died of age or chance are mentioned in the detail. Their deaths take
+  Visible shrimp that died of age or chance are mentioned in the detail, unless stress or
+  failing plants are to be told. Their deaths take
   the title if at least a tenth as many died in two days as are left, so the loss of one
   among ten is easy to see. Harmful losses can take the title at any share.
   **Shrimp are dying** appears when within two days a tenth as many shrimp of 5 mm and more

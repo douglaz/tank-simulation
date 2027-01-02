@@ -326,7 +326,7 @@ impl Scene {
 
     pub(crate) fn usual_deaths_said(&self) -> Option<String> {
         let usual = self.died.usual;
-        (usual > 0).then(|| format!("{usual} shrimp died of age or chance."))
+        (usual > 0).then(|| format!("{usual} shrimp died lately of age or chance."))
     }
 
     /// The hatchlings that were lost as some are in every tank, and many in a full one.

@@ -227,6 +227,8 @@ export class Herd {
     // Of a crowd only some are drawn, and the full-grown among those that are new tell how many of the bought.
     const long = scene.lengths[0].filter((share) => share > FULL).length;
     const bought = first ? 0 : max(0, scene.bought - this.bought);
+    // Whoever was given back before the hour passed fades.
+    if (scene.bought < this.bought) for (const s of this.arrivals.slice(scene.bought - this.bought)) s.gone = true;
     const roomsForAdults = max(0, adults - kept.female.length - kept.male.length);
     const more = min(bought, scene.shrimp.hidden ? min(roomsForAdults, max(0, long - this.long)) : adults);
     Object.assign(this, { bought: scene.bought, long, pour: more });
@@ -470,12 +472,12 @@ export class Herd {
     const { projectionMatrix, matrixWorldInverse } = this.camera;
     const sight = new THREE.Frustum().setFromProjectionMatrix(projectionMatrix.clone().multiply(matrixWorldInverse));
     this.arrivals = this.arrivals.filter((s) => {
-      if (s.poured && s.wet < 20) return true;
+      if (!s.gone && s.poured && s.wet < 20) return true;
       // A settled newcomer can take the place of an adult of the same sex outside the picture.
       const room = this.all.findIndex((old) => old !== this.star && !old.berried && !old.poured
         && old.stage === s.stage && old.share > FULL
         && !sight.intersectsSphere(new THREE.Sphere(old.pos, old.size * 1.5)));
-      if (!s.poured && s.opacity === 1 && room >= 0) {
+      if (!s.gone && !s.poured && s.opacity === 1 && room >= 0) {
         this.all[room] = s;
         return false;
       }

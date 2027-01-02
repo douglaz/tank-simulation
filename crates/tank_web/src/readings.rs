@@ -995,7 +995,7 @@ mod tests {
             headline(&colony, &scene),
             [
                 "Water readings in range.".to_owned(),
-                "2 shrimp died of age or chance.".into()
+                "2 shrimp died lately of age or chance.".into()
             ]
         );
         (scene.died.usual, scene.died.hunger) = (1, 1);
@@ -1034,7 +1034,7 @@ mod tests {
         };
         for (died, hatchlings, expected) in [
             ([0, 0], [34, 0, 0], "Water readings in range. 34 hatchlings were lost in the last two days, which is usual."),
-            ([1, 0], [1, 0, 0], "Recent shrimp deaths. 1 shrimp died of age or chance. 1 hatchling was lost too, which is usual."),
+            ([1, 0], [1, 0, 0], "Recent shrimp deaths. 1 shrimp died lately of age or chance. 1 hatchling was lost too, which is usual."),
             ([0, 1], [34, 0, 0], "Shrimp are dying. 1 shrimp died in the last two days, of hunger."),
             ([2, 0], [34, 0, 0], "Shrimp are dying. 2 shrimp died in the last two days."),
             ([0, 0], [34, 3, 0], "Recent shrimp deaths. 37 hatchlings died in the last two days, some of hunger."),
