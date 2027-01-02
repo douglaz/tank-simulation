@@ -1030,7 +1030,8 @@ export class Moves {
     this.due = (this.due % 1) + GLANCE * 60 * dt;
     this.glance(floor(this.due));
     const slow = herd.sluggish ? 0.4 : 1;
-    for (const s of herd.all) {
+    const swimmers = herd.arrivals.length ? herd.all.concat(herd.arrivals) : herd.all;
+    for (const s of swimmers) {
       if (s.mode === 'swim' || s.mode === 'dart') s.leaf = null;
       if (s.mode === 'molt' || (s.spent > 0 && s.mode === 'graze')) {
         herd.shells.rest(s, dt);

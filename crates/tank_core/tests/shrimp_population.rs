@@ -266,7 +266,11 @@ fn a_clutch_keeps_its_eggs_when_others_are_bought() {
         let before = state.animal.adult.reserve.n_mg;
         step_daily_shrimp(&mut state);
         assert_eq!(state.animal.berried_females_count, 0);
-        let hatched = |event: &tank_core::SimEvent| event.summary.contains("into 14 juvenile(s)");
+        let hatched = |event: &tank_core::SimEvent| {
+            event
+                .summary
+                .contains("1 clutch hatched into 14 hatchlings")
+        };
         assert_eq!(state.event_log.iter().any(hatched), !dropped);
         let paid = (before - state.animal.adult.reserve.n_mg) / egg_mg.n_mg;
         assert_close(paid, f64::from(eggs), 1e-9);

@@ -10,7 +10,8 @@ import { SPECIES, VARIETIES } from './species.js';
 import { Swap } from './swap.js';
 const { sin, cos, abs, min, max, hypot } = Math;
 
-const MOST = 72; // 60 living, 6 dead and a few on their way out
+const SPARE = 6; // Drawing places for newcomers when the living sample is full.
+const MOST = 60 + 6 + SPARE; // 60 sampled living, 6 dead
 // How young each stage looks. All have a share of the length of a grown one, by the body of their brood. The young are
 // measured by a male, and females grow on from there.
 const STAGES = {
@@ -38,15 +39,17 @@ const up = new V3(0, 1, 0);
 const heading = (a) => new V3(cos(a), 0, sin(a));
 
 export class Herd {
-  constructor(skins, low) {
+  constructor(skins, low, camera) {
     this.r = rng(77);
     this.group = new THREE.Group();
     this.all = [];
+    this.arrivals = [];
     this.dead = [];
     this.graves = [];
     this.clutches = 0;
     this.skins = skins;
     this.low = low;
+    this.camera = camera;
     this.material = shrimpMaterial(skins);
     this.eggs = eggMaterial();
     this.swaps = [];
@@ -162,6 +165,7 @@ export class Herd {
 
   clear() {
     this.all = [];
+    this.arrivals = [];
     this.dead = [];
     this.graves = [];
     this.unseen = null;
@@ -207,6 +211,7 @@ export class Herd {
   sync(scene, still, landed = still, another = false, speed = 0, hours = 0) {
     const { adults, females, sub_adults, juveniles, berried } = scene.shrimp;
     this.spare = [];
+    if (another || (still && landed)) this.arrivals = [];
     const first = another && !this.turn();
     this.pasture.sow(scene.food, this.blades.area > 0 || this.planting.moss.edge > 0, scene.patches);
     const rooms = [{ female: females, male: adults - females }, { subAdult: sub_adults }, { juvenile: juveniles }];
@@ -221,7 +226,12 @@ export class Herd {
     // Of the grown that are new only so many were bought. The others matured, and the young behind them took their place.
     // Of a crowd only some are drawn, and the full-grown among those that are new tell how many of the bought.
     const long = scene.lengths[0].filter((share) => share > FULL).length;
-    const more = first ? 0 : clamp(scene.bought - this.bought, 0, scene.shrimp.hidden ? max(0, long - this.long) : adults);
+    const bought = first ? 0 : max(0, scene.bought - this.bought);
+    // Whoever was given back before the hour passed fades.
+    const back = this.bought - scene.bought;
+    if (back > 0) for (const s of this.arrivals.filter((s) => !s.gone).slice(-back)) s.gone = true;
+    const roomsForAdults = max(0, adults - kept.female.length - kept.male.length);
+    const more = min(bought, scene.shrimp.hidden ? min(roomsForAdults, max(0, long - this.long)) : adults);
     Object.assign(this, { bought: scene.bought, long, pour: more });
     const promote = (from, to) => {
       const [s] = kept[from].splice(0, 1);
@@ -252,6 +262,12 @@ export class Herd {
     this.all = rooms.flatMap((room, i) =>
       this.raise(Object.keys(room).flatMap((stage) => kept[stage]), scene.lengths[i], room, still, first),
     );
+    if (!still && bought > 0 && more === 0 && scene.shrimp.hidden && this.arrivals.length < SPARE) {
+      // Full sample: use a spare drawing place for the swim instead of removing a resident on screen.
+      this.pour = 1;
+      this.arrivals.push(this.arrive(females ? 'female' : 'male', false));
+      this.all.pop();
+    }
     this.graves = this.graves.slice(-6);
     this.sluggish = scene.sluggish;
 
@@ -341,18 +357,18 @@ export class Herd {
     if (still || stage === 'subAdult' || (stage !== 'juvenile' && this.pour-- <= 0)) return s;
     if (stage === 'juvenile') {
       s.size *= 0.3;
-    } else if (!spot.afloat) {
+    } else {
       // Bought shrimp are released at the surface and swim down.
       const { w, d, fill } = this.box;
       s.dir.copy(heading(r() * TAU));
       s.n.copy(up);
       Object.assign(s, { mode: 'swim', swim: 1, flex: 0, poured: true });
       let path = null;
-      for (let i = 0; i < 8 && !path; i++) {
+      for (let i = 0; i < (spot.afloat ? 1 : 8) && !path; i++) {
         s.pos.set(spot.p.x + r.r(-0.4, 0.4), fill - 0.5 * s.size, spot.p.z + r.r(-0.3, 0.3));
         s.pos.x = clamp(s.pos.x, 0.3 - w / 2, w / 2 - 0.3);
         s.pos.z = clamp(s.pos.z, 0.3 - d / 2, d / 2 - 0.3);
-        path = this.moves.route(s, spot);
+        if (!spot.afloat) path = this.moves.route(s, spot);
       }
       // Something is in the way: it treads water and looks for another place.
       if (path) this.moves.launch(s, { ...spot, path });
@@ -386,7 +402,7 @@ export class Herd {
   }
 
   inWay(p, me, gap, from) {
-    for (const list of [this.all, this.dead])
+    for (const list of [this.all, this.dead, this.arrivals])
       for (const s of list) {
         if (s === me) continue;
         const reach = gap * (s.size + me.size);
@@ -449,7 +465,27 @@ export class Herd {
     // A slow picture takes several steps a frame, or nobody could stop or turn in time.
     const steps = Math.ceil(dt / 0.05);
     for (let i = 0; i < steps; i++) this.moves.step(dt / steps, food, pour);
+    if (this.arrivals.length) this.finishArrivals(dt);
     this.shells.move(dt);
+  }
+
+  finishArrivals(dt) {
+    const { projectionMatrix, matrixWorldInverse } = this.camera;
+    const sight = new THREE.Frustum().setFromProjectionMatrix(projectionMatrix.clone().multiply(matrixWorldInverse));
+    this.arrivals = this.arrivals.filter((s) => {
+      if (!s.gone && s.poured && s.wet < 20) return true;
+      // A settled newcomer can take the place of an adult of the same sex outside the picture.
+      const room = this.all.findIndex((old) => old !== this.star && !old.berried && !old.poured
+        && old.stage === s.stage && old.share > FULL
+        && !sight.intersectsSphere(new THREE.Sphere(old.pos, old.size * 1.5)));
+      if (!s.gone && !s.poured && s.opacity === 1 && room >= 0) {
+        this.all[room] = s;
+        return false;
+      }
+      // With everyone in sight the newcomer blends back into the undrawn part of the colony.
+      s.opacity -= dt * 0.6;
+      return s.opacity > 0;
+    });
   }
 
   // Write everyone into the instance buffers.
@@ -457,7 +493,7 @@ export class Herd {
     const used = { female: 0, male: 0, eggs: 0 };
     const m = new THREE.Matrix4();
     const at = new V3();
-    for (const s of [...this.all, ...this.dead]) {
+    for (const s of [...this.all, ...this.dead, ...this.arrivals]) {
       const kind = s.stage === 'female' ? 'female' : 'male';
       const cast = this.casts[kind];
       const i = used[kind]++;

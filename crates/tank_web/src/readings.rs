@@ -6,7 +6,7 @@ use tank_core::{
         chemistry::{co2_sat_mg_c_per_l, tracked_molecular_co2_mg_c},
         shrimp::water_mismatch,
     },
-    EventKind, EventSeverity, HabitatKind, SimEvent, TankSnapshot, TankState,
+    EventSeverity, HabitatKind, SimEvent, TankSnapshot, TankState,
 };
 
 use crate::{
@@ -685,9 +685,13 @@ pub(crate) fn headline(tank: &Tank, scene: &Scene) -> [String; 2] {
         return ["Plants are failing.".into(), "Plant health is low.".into()];
     }
     let (outside, high_ph) = outside(tank, scene);
+    let harmful_losses = scene.died.avoidable() > 0 || scene.hatchlings_died.avoidable() > 0;
+    let visible = living.saturating_sub(scene.hatchlings);
+    let usual_losses_stand_out =
+        scene.died.usual > 0 && scene.died.usual.saturating_mul(10) >= visible;
     let title = if !outside.is_empty() {
         "Check water readings."
-    } else if deaths.is_some() {
+    } else if harmful_losses || usual_losses_stand_out {
         "Recent shrimp deaths."
     } else if let Some([title, _]) = high_ph {
         title
@@ -695,7 +699,11 @@ pub(crate) fn headline(tank: &Tank, scene: &Scene) -> [String; 2] {
         "Water readings in range."
     };
     let algae_hide = hidden(tank, scene.algae[0]);
-    let mut detail = Vec::from_iter(deaths);
+    let mut detail = Vec::from_iter(if harmful_losses {
+        deaths
+    } else {
+        scene.usual_deaths_said()
+    });
     // Only where nothing else is to be said of the tank.
     if outside.is_empty() && high_ph.is_none() && !algae_hide {
         detail.extend(scene.losses_said());
@@ -756,10 +764,7 @@ pub(crate) fn events(tanks: &[(&str, &Tank)], comparison: Option<&Comparison>) -
                 EventSeverity::Warning => "Warning",
                 EventSeverity::Critical => "Critical",
             },
-            "text": match event.kind {
-                EventKind::ShrimpDied => event.summary.replace("juvenile", "juvenile or hatchling"),
-                _ => event.summary.clone(),
-            },
+            "text": event.summary,
         })
     };
     let Some(comparison) = comparison else {
@@ -989,12 +994,13 @@ mod tests {
         assert_eq!(
             headline(&colony, &scene),
             [
-                "Recent shrimp deaths.".to_owned(),
-                "2 shrimp died in the last two days.".into()
+                "Water readings in range.".to_owned(),
+                "2 shrimp died lately of age or chance.".into()
             ]
         );
         (scene.died.usual, scene.died.hunger) = (1, 1);
-        let [_, detail] = headline(&colony, &scene);
+        let [title, detail] = headline(&colony, &scene);
+        assert_eq!(title, "Recent shrimp deaths.");
         assert_eq!(
             detail,
             "2 shrimp died in the last two days, some of hunger."
@@ -1028,7 +1034,7 @@ mod tests {
         };
         for (died, hatchlings, expected) in [
             ([0, 0], [34, 0, 0], "Water readings in range. 34 hatchlings were lost in the last two days, which is usual."),
-            ([1, 0], [1, 0, 0], "Recent shrimp deaths. 1 shrimp died in the last two days. 1 hatchling was lost too, which is usual."),
+            ([1, 0], [1, 0, 0], "Recent shrimp deaths. 1 shrimp died lately of age or chance. 1 hatchling was lost too, which is usual."),
             ([0, 1], [34, 0, 0], "Shrimp are dying. 1 shrimp died in the last two days, of hunger."),
             ([2, 0], [34, 0, 0], "Shrimp are dying. 2 shrimp died in the last two days."),
             ([0, 0], [34, 3, 0], "Recent shrimp deaths. 37 hatchlings died in the last two days, some of hunger."),
