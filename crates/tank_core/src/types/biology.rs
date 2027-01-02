@@ -186,6 +186,9 @@ pub struct AnimalState {
     /// What is left of the food given by hand, of which each hour digests the same share.
     pub digesting_given: OrganicMass,
     pub fed: Fed,
+    /// How much faster juveniles grow in the water of the last midnight than in the days of their profile.
+    #[serde(default = "no_faster", skip_serializing_if = "is_no_faster")]
+    pub juvenile_pace: f64,
     #[serde(skip)]
     pub diet: Diet,
     /// Subset bookkeeping only: these shrimp are already included in
@@ -305,8 +308,13 @@ pub struct ShrimpRuntimeParams {
     pub body_carbon_mg_per_g_wet_mass: f64,
     /// Elemental phosphorus in mg per gram of wet shrimp tissue.
     pub body_phosphorus_mg_per_g_wet_mass: f64,
-    /// Base days for juvenile -> sub-adult transition at optimal conditions.
+    /// Base days for juvenile -> sub-adult transition at optimal conditions, and at the first temperature of
+    /// `juvenile_days_at_c` if there is one.
     pub juvenile_to_subadult_days: f64,
+    /// Three temperatures, the coldest first, and the days that fed juveniles took to grow into sub-adults there.
+    /// Omitted, they grow as fast in any water.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub juvenile_days_at_c: Option<[[f64; 2]; 3]>,
     /// Base days for sub-adult -> adult transition at optimal conditions.
     pub subadult_to_adult_days: f64,
     /// Minimum condition for juvenile maturation to proceed.
@@ -456,6 +464,9 @@ pub struct ShrimpRuntimeParams {
     /// Density (shrimp per litre) at which the density factor reaches 50%
     /// of its unpenalised value (half-suppression point).
     pub density_repro_half_suppression_per_l: f64,
+    /// Surface that a grown shrimp of 120 mg clears of hatchlings in a night, in cm². One of another mass clears as much
+    /// more or less as the surface of its body has.
+    pub hatchling_loss_cm2_per_day: f64,
     /// TAN concentration (mg N/L) above which reproduction is suppressed.
     pub tan_repro_threshold_mg_n_per_l: f64,
     /// TAN concentration (mg N/L) at which the reproduction TAN curve reaches
@@ -539,11 +550,135 @@ pub struct StabilityTracker {
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct DetritusState {
     pub particulate_organics: OrganicMass,
+    /// All crumbs, whatever they came from.
     pub fine_detritus: OrganicMass,
+    /// What is known of their origin. The rest is litter that nobody ate yet.
+    pub origins: CrumbOrigins,
     pub dissolved_feed_residue_g_total: f64,
 }
 
+/// Parts of the crumbs, all of them counted in `fine_detritus`.
+#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq)]
+pub struct CrumbOrigins {
+    /// Food that was given, and what shrimp left of it.
+    pub food: OrganicMass,
+    /// Dead shrimp, dead larvae and eggs that were lost.
+    pub bodies: OrganicMass,
+    /// What shrimp left of all else that they ate.
+    pub feces: OrganicMass,
+    /// What a gram of these feces is worth, as a part of what a gram of food given is.
+    pub feces_worth: f64,
+}
+
+/// Crumbs taken from a tank, by origin.
+pub(crate) struct Crumbs {
+    of: CrumbOrigins,
+    litter: OrganicMass,
+}
+
+impl Crumbs {
+    pub fn total(&self) -> OrganicMass {
+        self.of.food + self.of.bodies + self.of.feces + self.litter
+    }
+
+    /// What they are worth, in g of food given.
+    pub fn worth_g(&self, params: &super::ProcessParams) -> f64 {
+        (self.of.food + self.of.bodies).dry_mass_g()
+            + self.litter.dry_mass_g() * params.litter_worth
+            + self.of.feces.dry_mass_g() * self.of.feces_worth
+    }
+}
+
 impl DetritusState {
+    /// All crumbs by origin.
+    pub(crate) fn crumbs(&self) -> Crumbs {
+        let all = self.fine_detritus;
+        let mut of = self.origins;
+        // No part is more than the whole, by rounding or because somebody took crumbs away by hand.
+        let known = of.food + of.bodies + of.feces;
+        let fits = [
+            (all.n_mg, known.n_mg),
+            (all.c_mg, known.c_mg),
+            (all.p_mg, known.p_mg),
+        ]
+        .into_iter()
+        .filter(|(all, known)| known > all)
+        .map(|(all, known)| all / known)
+        .fold(1.0, f64::min);
+        if fits < 1.0 {
+            for part in [&mut of.food, &mut of.bodies, &mut of.feces] {
+                *part = part.scale(fits);
+            }
+        }
+        let rest = all - (of.food + of.bodies + of.feces);
+        let litter = OrganicMass {
+            n_mg: rest.n_mg.max(0.0),
+            c_mg: rest.c_mg.max(0.0),
+            p_mg: rest.p_mg.max(0.0),
+        };
+        Crumbs { of, litter }
+    }
+
+    /// Take a share of what was food given, of bodies and of all else.
+    pub(crate) fn take_crumbs(&mut self, [food, bodies, rest]: [f64; 3]) -> Crumbs {
+        let mut left = self.crumbs();
+        let taken = Crumbs {
+            of: CrumbOrigins {
+                food: left.of.food.take_fraction(food),
+                bodies: left.of.bodies.take_fraction(bodies),
+                feces: left.of.feces.take_fraction(rest),
+                feces_worth: left.of.feces_worth,
+            },
+            litter: left.litter.take_fraction(rest),
+        };
+        self.fine_detritus = left.total();
+        self.origins = left.of;
+        taken
+    }
+
+    pub(crate) fn add_food(&mut self, crumbs: OrganicMass) {
+        self.fine_detritus += crumbs;
+        self.origins.food += crumbs;
+    }
+
+    pub(crate) fn add_bodies(&mut self, dead: OrganicMass) {
+        self.fine_detritus += dead;
+        self.origins.bodies += dead;
+    }
+
+    fn add_feces(&mut self, feces: OrganicMass, worth: f64) {
+        let (new_g, old_g) = (feces.dry_mass_g(), self.origins.feces.dry_mass_g());
+        if new_g > 0.0 {
+            let worth_g = worth * new_g + self.origins.feces_worth * old_g;
+            self.origins.feces_worth = (worth_g / (new_g + old_g)).min(1.0);
+        }
+        self.fine_detritus += feces;
+        self.origins.feces += feces;
+    }
+
+    /// Shrimp have eaten these crumbs, and `fresh` that is worth as much as food given. Return what they assimilate. They
+    /// get less out of poor food, and what they leave of it lies here again.
+    pub(crate) fn leave_feces(
+        &mut self,
+        eaten: &Crumbs,
+        fresh: OrganicMass,
+        params: &super::ProcessParams,
+    ) -> OrganicMass {
+        let share = params.shrimp_assimilation_efficiency;
+        let mut gut = eaten.of.food.scale(share);
+        self.add_food(eaten.of.food - gut);
+        for (food, worth) in [
+            (fresh + eaten.of.bodies, 1.0),
+            (eaten.litter, params.litter_worth),
+            (eaten.of.feces, eaten.of.feces_worth),
+        ] {
+            let assimilated = food.scale(share * worth);
+            gut += assimilated;
+            self.add_feces(food - assimilated, worth * params.feces_worth);
+        }
+        gut
+    }
+
     pub fn particulate_organics_g_total(&self) -> f64 {
         self.particulate_organics.dry_mass_g()
     }
@@ -864,6 +999,7 @@ impl Default for AnimalState {
             digesting: OrganicMass::default(),
             digesting_given: OrganicMass::default(),
             fed: Fed::default(),
+            juvenile_pace: no_faster(),
             diet: Diet::default(),
             berried_females_count: 0,
             molt_stress_index: 0.1,
@@ -983,6 +1119,7 @@ impl Default for ShrimpRuntimeParams {
             body_carbon_mg_per_g_wet_mass: default_shrimp_body_carbon_mg_per_g_wet_mass(),
             body_phosphorus_mg_per_g_wet_mass: 2.0,
             juvenile_to_subadult_days: default_juvenile_to_subadult_days(),
+            juvenile_days_at_c: None,
             subadult_to_adult_days: default_subadult_to_adult_days(),
             juvenile_maturation_condition_threshold:
                 default_juvenile_maturation_condition_threshold(),
@@ -1040,6 +1177,7 @@ impl Default for ShrimpRuntimeParams {
             ),
             density_repro_threshold_per_l: default_density_repro_threshold_per_l(),
             density_repro_half_suppression_per_l: default_density_repro_half_suppression_per_l(),
+            hatchling_loss_cm2_per_day: 8.0,
             tan_repro_threshold_mg_n_per_l: default_tan_repro_threshold_mg_n_per_l(),
             tan_repro_full_suppression_mg_n_per_l: default_tan_repro_full_suppression_mg_n_per_l(),
             no2_repro_threshold_mg_n_per_l: default_no2_repro_threshold_mg_n_per_l(),
@@ -1151,6 +1289,14 @@ fn default_shrimp_body_nitrogen_mg_per_g_wet_mass() -> f64 {
 
 fn default_shrimp_body_carbon_mg_per_g_wet_mass() -> f64 {
     DEFAULT_SHRIMP_BODY_CARBON_MG_PER_G_WET_MASS
+}
+
+fn no_faster() -> f64 {
+    1.0
+}
+
+fn is_no_faster(pace: &f64) -> bool {
+    *pace == no_faster()
 }
 
 fn default_juvenile_to_subadult_days() -> f64 {
@@ -1490,6 +1636,7 @@ impl Default for DetritusState {
         Self {
             particulate_organics: OrganicMass::default(),
             fine_detritus: OrganicMass::default(),
+            origins: CrumbOrigins::default(),
             dissolved_feed_residue_g_total: 0.0,
         }
     }

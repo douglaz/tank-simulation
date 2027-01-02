@@ -65,7 +65,7 @@ All were read as excerpts of a search only.
 
 | Animal | What was found |
 |---|---|
-| *Neocaridina heteropoda*, 90 days at 24, 28 and 32 °C | On day 30 body weight and its increment were lower at 24 °C than at 28 and 32. After that the increment at 24 °C was the larger, and in the end the weights were alike. Survival was good in all and tended to be best at 28 °C. Most females with eggs were at 28 °C; at 32 °C all that mated lost theirs ([Tropea and others 2015](https://doi.org/10.1371/journal.pone.0119468)). **The excerpts give no weights and no days until adult** |
+| *Neocaridina heteropoda*, 90 days at 24, 28 and 32 °C | On day 30 body weight and its increment were lower at 24 °C than at 28 and 32. After that the increment at 24 °C was the larger, and in the end the weights were alike. Survival was good in all and tended to be best at 28 °C. Most females with eggs were at 28 °C; at 32 °C all that mated lost theirs ([Tropea and others 2015](https://doi.org/10.1371/journal.pone.0119468)). **The excerpts gave no weights.** Read in full since, they are in [M53](REALISM_M53.md) |
 | *Palaemonetes argentinus* and *Macrobrachium borellii*, young, 15 to 30 °C | 20.8 and 22.2 days between molts at 15 °C, 9.5 and 9.9 at 30 °C. Growth was less at 30 °C ([Montagna 2011](https://www.scielo.br/j/isz/a/znqtf6trTxzkLBGnLwZWWjB/?lang=en)) |
 | *Macrobrachium amazonicum*, young, 28, 30 and 32 °C | Grew and lived less well at 30 and 32 °C than at 28 ([2018](https://www.alr-journal.org/10.1051/alr/2018010)) |
 | *Macrobrachium rosenbergii*, females, 24, 28 and 32 °C | Molts closer together the warmer it was, and more growth at 28 and 32 °C than at 24 ([1991](https://www.jstage.jst.go.jp/article/suisan1932/57/2/57_2_209/_article/-char/ja)) |

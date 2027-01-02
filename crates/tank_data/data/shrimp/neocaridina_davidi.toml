@@ -8,6 +8,8 @@ gh_max_d = 10.0
 base_spawn_rate = 0.15
 egg_duration_days = 21
 egg_days_at_c = [[24.0, 20.84], [28.0, 14.62], [32.0, 12.4]]
+juvenile_to_subadult_days = 48.5
+juvenile_days_at_c = [[24.0, 48.5], [28.0, 29.0], [32.0, 32.0]]
 hatch_success_base = 0.7
 juvenile_sensitivity = 1.5
 high_temp_repro_penalty_start_c = 28.0
@@ -71,6 +73,7 @@ condition_hourly_stress_penalty_weight = 0.5
 # Reproduction suppression parameters
 density_repro_threshold_per_l = 10.0
 density_repro_half_suppression_per_l = 20.0
+hatchling_loss_cm2_per_day = 8.0
 tan_repro_threshold_mg_n_per_l = 1.0
 # Keep the legacy `excess / (threshold * 2.0)` decline span after suppression onset.
 tan_repro_full_suppression_mg_n_per_l = 3.0
@@ -152,7 +155,7 @@ many young there as at 24°C. The females were raised at each temperature, so \
 the study does not show that a grown one lays more often at 28°C, and none is \
 modeled to. In the wild fewer carried eggs above 25°C than at 15 to 20°C \
 (Prati et al. 2024, doi:10.1007/s10530-024-03324-3), with season, size and \
-food mixed in. Both read in excerpts."""
+food mixed in. The second was read in excerpts."""
 
 [param_meta.egg_days_at_c]
 unit = "°C, days"
@@ -163,7 +166,33 @@ notes = """\
 Days from laying to hatching at 24, 28 and 32°C, of 19, 26 and 20 females that \
 had laid at 27°C. The range is that of the first. In between the logarithm of \
 the days goes straight. Below 24°C it goes on to 18°C and holds there, above \
-32°C it holds. Read in excerpts."""
+32°C it holds. Read in full."""
+
+[param_meta.hatchling_loss_cm2_per_day]
+unit = "cm² for a shrimp of 120 mg"
+source = "An estimate from one keeper's tank; docs/REALISM_M50.md"
+confidence = "placeholder"
+valid_range = [5.0, 10.0]
+notes = """\
+Hatchlings under 5 mm are lost where many grown shrimp walk. No study of \
+Neocaridina tells how many or why. Two facts of one planted tank of 40 liters, \
+counted by eye, set the number: young, medium and large at 2.5, 4.5 and 2.5 in \
+ten, and hundreds of shrimp, read as 200 or more. Of 6, 7, 8 and 10 cm² it is \
+the nearest to that mix among those that keep 200."""
+
+[param_meta.juvenile_days_at_c]
+unit = "°C, days"
+source = "Tropea et al. 2015, doi:10.1371/journal.pone.0119468, Fig. 3"
+confidence = "literature"
+valid_range = [45.0, 52.0]
+notes = """\
+Days from hatching to a body of 24 mg at 24, 28 and 32°C, of fed juveniles, \
+the same number for the first as juvenile_to_subadult_days. Each is set so \
+that a fed brood weighs on day 30 what those of the study did, the mean of two \
+experiments read from the figure by eye: 11, 28.5 and 24 mg, each to about 2. \
+The range is that of the first, for 9.5 to 12.5 mg. Weights on days 60 and 90 \
+were not fitted. In between the logarithm of the days goes straight, and it \
+holds below 24 and above 32°C. Read in full."""
 
 [param_meta.no_hatch_from_c]
 unit = "°C"
@@ -174,7 +203,7 @@ notes = """\
 All females that matured and mated at 32°C lost their eggs. Eggs laid at 27°C \
 hatched at 32°C as at 24 and 28°C, so the water at laying counts. No \
 temperature between was tried, so the straight line from 28°C is a choice. \
-Read in excerpts."""
+Read in full."""
 
 [param_meta.low_temp_repro_ramp_width_c]
 unit = "°C"

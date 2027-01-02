@@ -209,8 +209,8 @@ is a well-documented phenomenon in planted aquaria.
 ### Expected qualitative outcome
 
 A high-productivity planted tank with 30 g total plant biomass, a 12-hour
-light and 12-hour dark cycle, moderate buffering, and suppressed gas exchange
-runs for 72 hours. Both paths sample the light and dark transitions from
+light and 12-hour dark cycle, moderate buffering, 3 cm of planted soil, and suppressed gas exchange
+runs for 72 hours. The soil gives the closed box the carbon that its plants take. Both paths sample the light and dark transitions from
 day 2 onward and require at least two samples of each.
 
 1. End-of-light pH exceeds end-of-dark pH every cycle.
@@ -230,7 +230,9 @@ buffering.
 | End-of-light minus end-of-dark pH in each sampled cycle | > 0 | ≥ 0.001 pH units |
 | Swing amplitude | 0.2–2.0 pH units | 0.2–2.0 pH units |
 
-SRAC 464 describes pronounced daily pH variation in productive freshwater.
+SRAC 464 describes pronounced daily pH variation in productive freshwater. It is about fish ponds, which have beds of soil.
+It was read in excerpts of a search, and none of them speaks of the bed. That the box stands on planted soil is a choice: on inert
+sand its plants run out of carbon once litter rots slowly.
 
 ### Test cross-reference
 

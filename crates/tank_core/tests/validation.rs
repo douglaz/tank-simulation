@@ -852,6 +852,7 @@ fn clock_limit_preserves_state_and_final_hour_reloads() {
 fn advance_rejects_unreloadable_organic_growth_without_consuming_actions() {
     let mut state = tank_core::TankState::new(SimSeed(15));
     state.process_params.fine_detritus_dissolution_rate_per_hour = 0.0;
+    state.process_params.litter_dissolution_rate_per_hour = 0.0;
     state.process_params.feed_leach_rate_per_hour = 1.0;
     state.detritus.fine_detritus = tank_core::OrganicMass::from_nc(0.0, 999_950_000.0);
     let mut engine = Engine::from_parts(state, vec![]);

@@ -1,7 +1,7 @@
 # Shrimp state contract
 
 A tank models one shrimp species in juvenile, sub-adult and adult cohorts.
-Species identity and materialized parameters persist in schema 33. Each stage stores its count, condition,
+Species identity and materialized parameters persist in the [save](API.md#save-compatibility). Each stage stores its count, condition,
 reserve and `ages`: its broods, each with a count, the days of the stage it has behind it, the body
 that each of them has grown since the stage began and its `molts`. The stores are parts of the reserve. An adult has the days since it matured, and grows on to the full
 body of its species. An egg cohort stores the number of females carrying
@@ -32,6 +32,7 @@ demand and the N/C/P ledger. Neocaridina uses 0.0002 g for a hatchling, 0.024 g
 for a new sub-adult, 0.05 g for one that has just matured and 0.12 g for a full-grown adult. All weigh that and what they have grown since,
 [up to the full body](REALISM_M29.md#growth-after-maturity). What an adult has beyond it eats and breathes nothing.
 The base chance to die is that of a full-grown shrimp of the species. It rises [for all that weigh less](REALISM_M32.md#the-cardinals), up to that of a hatchling, which goes by its mass to the power −0.43 whatever the species, and with [age after maturity](REALISM_M29.md#old-age).
+Shrimp under 5 mm are also [lost in a crowd of grown ones](REALISM_M50.md#hatchlings-lost-in-a-crowd), by `hatchling_loss_cm2_per_day` and the surface that has no leaves.
 Crowding is the wet mass of the colony over that of one adult Neocaridina.
 
 ## Molting and reproduction
@@ -49,6 +50,8 @@ condition.
 The store of a shrimp pays what builds 3% of its body for each [shell](REALISM_M31.md#a-shell-is-matter), or what it has if that is less. `shells` of a stage holds those
 that lie in the tank, one entry for each night: how many, the midnights since, the mean body of those that shed them, what they held and the share of it that is left.
 Half of a shell falls into fine detritus in a week, and shrimp that find too little film pick at shells as they do at crumbs. The minerals of a shell are not modeled: water hardness is a signal, and no molt takes from it.
+
+Juveniles grow faster in warm water where the profile has [`juvenile_days_at_c`](REALISM_M53.md). `juvenile_pace` holds how much, by the water of the last midnight.
 
 Each stage is in the condition of its own food and of the water that all share. Hunger alone takes condition to 0.5
 at the lowest, and only below that does bad condition kill.

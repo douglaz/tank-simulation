@@ -50,9 +50,9 @@ The night of laying counts as the first day, as before, so a clutch is up to a d
 | At 32 °C from hatching on: none hatches | 0 of 481 clutches | 0 of 918 | met |
 | Clutches of a female in 100 days: at 28 °C at least as many as at 24 | 2.93 and 3.35 | 3.59 and 3.35 | met |
 | 33 °C: none lays | none | none | met |
-| 90 days from hatching, females with eggs on the last day: most at 28 °C | 70, 57 and 23% at 24, 28 and 32 °C | 70, 55 and 25% | **missed** |
+| 90 days from hatching, females with eggs: most at 28 °C. Counted here on the last day, in the source [most likely once in the 90 days](REALISM_M53.md#what-the-study-counted) | 70, 57 and 23% at 24, 28 and 32 °C | 70, 55 and 25% | **missed** |
 
-**The miss was expected.** Shrimp of the model are adult on the same night at 24 and at 28 °C, so by day 90 all have laid. Those that hatch their eggs in 14 nights carry for a smaller part of the time: in settled colonies 51% of females carry at 28 °C and 67% at 24 °C, though they lay more often. In the source 25 and 27% carried at 24 °C on day 90, so there most had not matured yet. No figure for the age of maturity by temperature was found, and no rule was made up for it (tanksim-w8l5).
+**The miss was expected.** Shrimp of the model are adult on the same night at 24 and at 28 °C, so by day 90 all have laid. Those that hatch their eggs in 14 nights carry for a smaller part of the time: in settled colonies 51% of females carry at 28 °C and 67% at 24 °C, though they lay more often. In the source 25 and 27% were seen with eggs at 24 °C in the 90 days, so there most had not matured yet. [M53](REALISM_M53.md) lets juveniles grow by the warmth of the water. No figure for the age of maturity by temperature was found, and no rule was made up for it (tanksim-w8l5).
 
 ## A year of usual care
 
@@ -153,7 +153,7 @@ All were read as excerpts of a search only.
 
 | Found | What it does not say |
 |---|---|
-| Eggs laid at 27 °C, females then at 24, 28 or 32 °C (19, 26 and 20): 20.84 ± 0.26, 14.62 ± 0.19 and 12.40 days, and 24.16, 24.35 and 24.05 young of a female. Raised for 90 days, most females with eggs at 28 °C. All that matured and mated at 32 °C lost their eggs ([Tropea and others 2015](https://doi.org/10.1371/journal.pone.0119468)) | That a grown female lays more often at 28 than at 24 °C: the 90 days mix the age of maturity with the pace of laying. So the model has 28 °C as good as 24 °C and no better. The shares with eggs came garbled |
+| Eggs laid at 27 °C, females then at 24, 28 or 32 °C (19, 26 and 20): 20.84 ± 0.26, 14.62 ± 0.19 and 12.40 ± 0.28 days, and 24.16, 24.35 and 24.05 young of a female. Raised for 90 days, 25 and 27% of females were seen with eggs at 24 °C, 100 and 73% at 28 °C, 14 and 25% at 32 °C, in two experiments. All that matured and mated at 32 °C lost their eggs ([Tropea and others 2015](https://doi.org/10.1371/journal.pone.0119468)) | That a grown female lays more often at 28 than at 24 °C: the 90 days mix the age of maturity with the pace of laying. So the model has 28 °C as good as 24 °C and no better. Read in full since [M53](REALISM_M53.md) |
 | **Against 28 °C:** wild *Neocaridina* of central Europe, 61.5% of females with eggs in water of 15 to 20 °C and 14.6% above 25 °C ([Prati and others 2024](https://doi.org/10.1007/s10530-024-03324-3)) | Season, size and food are mixed in. The number of females, 316, came garbled, and nothing was found on their food. If it is temperature itself, the model breeds too well in the warm |
 | None with eggs at 33 °C, and eggs again soon at 28 °C ([Baliña and others 2018](https://doi.org/10.1086/698266)) | Eggs laid before the heat |
 | 16 to 19 days to hatching at 25 °C (Pantaleão and others 2017, as a later paper cites it) | How it was measured |
@@ -166,7 +166,7 @@ No survival of eggs by temperature, laying interval by temperature or days to ha
 
 ## What is left
 
-- The age of maturity does not depend on temperature between 22 and 30 °C (tanksim-w8l5).
+- The age of maturity does not depend on temperature between 22 and 30 °C (tanksim-w8l5). It does since [M53](REALISM_M53.md).
 - 38 to 39% of the shrimp in sight in Medium Planted are young, where a keeper sees two or three in ten (tanksim-7fjn). [M45](REALISM_M45.md) tried a ration for the colony, slower growth in a crowd and fairer shares, and took none.
 - Amano shrimp at 29 and 32 °C die evenly, where in the source they die after the first month (tanksim-l5hn).
 - The water of the days before laying does not count, only that of the night.

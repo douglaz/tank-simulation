@@ -1,12 +1,17 @@
-use super::consumer::{hourly_share, route_food, swallow, FoodPartition, FoodRouting};
+use super::consumer::{hourly_share, route_food, FoodPartition, FoodRouting, Scarce};
 use crate::systems::chemistry::{compute_nh3_mg_n_per_l, resolve_carbonate_state};
 use crate::types::glass::{algae_surfaces, store_algae};
 use crate::types::growing::{AgeGroup, Fed, Frailty, Molting, Span, FEMALES, MAX_STAGE_DAYS};
+use crate::types::habitat::hard_areas_cm2;
 use crate::types::{
-    algae_detrital_mass_g, carriers_among, AnimalState, EggCohort, EventCause, EventKind,
-    EventSeverity, HabitatKind, OrganicMass, ShrimpRuntimeParams, StageCohort, TankState,
+    algae_detrital_mass_g, carriers_among, find_habitat, AnimalState, EggCohort, EventCause,
+    EventKind, EventSeverity, HabitatKind, OrganicMass, ShrimpRuntimeParams, StageCohort,
+    TankState, ADULT_SHRIMP_BIOMASS_G,
 };
-const ROUTING_MASS_ASSERT_TOLERANCE_G: f64 = 1e-12;
+/// Crumbs worth less than this are eaten as if they were worth this, which keeps the division finite.
+const LEAST_WORTH: f64 = 1e-9;
+/// Share of all crumbs that the colony finds in a night. A choice.
+const MOST_OF_CRUMBS_A_NIGHT: f64 = 0.2;
 /// Periphyton within reach at which shrimp feed at half their full rate, g of biomass per m².
 ///
 /// The snail *Potamopyrgus antipodarum* assimilates at half its full rate at 0.98 g AFDM/m² (Broekhuizen et
@@ -352,6 +357,8 @@ fn daily_shrimp(
         return DailyShrimpOutput::default();
     }
 
+    let params = &state.shrimp_params;
+    state.animal.juvenile_pace = params.juvenile_pace(state.water.temperature_c);
     // The meal goes by the appetite of the day that ends, before what they ate in it makes them larger.
     plan_diet(state);
     share_out(state);
@@ -536,12 +543,9 @@ fn eat_given_food(state: &mut TankState) {
         .particulate_organics
         .take_fraction((wanted_g / lies_g).clamp(0.0, 1.0));
     state.animal.given_by_hour[hour] = eaten.dry_mass_g();
-    swallow(
-        &mut state.detritus.fine_detritus,
-        &mut state.animal.digesting_given,
-        eaten,
-        state.process_params.shrimp_assimilation_efficiency,
-    );
+    let assimilated = eaten.scale(state.process_params.shrimp_assimilation_efficiency);
+    state.animal.digesting_given += assimilated;
+    state.detritus.add_food(eaten - assimilated);
 }
 
 /// The daily meal of algae, film and crumbs, of what the food given since the last one has left of the
@@ -564,39 +568,41 @@ fn shrimp_feeding(state: &mut TankState) -> f64 {
     let grazed = graze_surfaces(state, food_demand_biomass_g, substrate_surface_access);
     let grazed_route_g = grazed.dry_mass_g();
 
-    // Fine detritus only fills the remaining appetite on the same routing
-    // organic-matter basis used by given_by_hour and reserve routing.
-    // Shrimp pick at empty shells, their own and those of others, as they do at crumbs.
-    let detritus_demand_route_g = (food_demand_route_g - grazed_route_g).max(0.0);
-    let loose_g = state.detritus.fine_detritus_g_total() + state.animal.shell_matter().dry_mass_g();
-    let detritus_consumed_route_g = detritus_demand_route_g.min(loose_g * 0.2).max(0.0);
+    // Crumbs and shells fill what is left of the appetite. Poor ones fill it less, so shrimp eat more of them, as far as
+    // their gut lets them. They pick at empty shells, their own and those of others, as they do at crumbs.
+    let need_g = (food_demand_route_g - grazed_route_g).max(0.0);
+    let shells_g = state.animal.shell_matter().dry_mass_g();
+    let loose_g = state.detritus.fine_detritus_g_total() + shells_g;
+    let params = &state.process_params;
+    // The food of a day of a grown one, here in N + C, is the unit of the diet.
+    let unit_g = food_route_g(state, state.shrimp_params.metabolic_scale());
+    state.animal.fed.most = params.shrimp_most_food_mg_per_day / 1000.0
+        * growth_pace(state.water.temperature_c, &state.shrimp_params)
+        / food_route_g(state, 1.0);
     let fraction = if loose_g > 0.0 {
-        detritus_consumed_route_g / loose_g
+        let worth = (state.detritus.crumbs().worth_g(params) + shells_g) / loose_g;
+        let worth = worth.max(LEAST_WORTH);
+        let most = state.animal.fed.most;
+        let wanted = (state.animal.diet).wanted([given_g, grazed_route_g], unit_g, worth, most);
+        (need_g.min(wanted) / worth / loose_g).min(MOST_OF_CRUMBS_A_NIGHT)
     } else {
         0.0
     };
-    let consumed = grazed
-        + state.detritus.fine_detritus.take_fraction(fraction)
-        + state.animal.take_shells(fraction);
+    let crumbs = state.detritus.take_crumbs([fraction; 3]);
+    let fresh = grazed + state.animal.take_shells(fraction);
 
-    let foraged_g = grazed_route_g + detritus_consumed_route_g;
+    let foraged_g = (fresh + crumbs.total()).dry_mass_g();
+    let worth_g = fresh.dry_mass_g() + crumbs.worth_g(params);
     let fed = &mut state.animal.fed;
-    for (mean, today_g) in [(&mut fed.given, given_g), (&mut fed.found, foraged_g)] {
+    for (mean, today_g) in [(&mut fed.given, given_g), (&mut fed.found, worth_g)] {
         *mean += ((today_g / appetite_g).clamp(0.0, 1.0) - *mean) / DAYS_OF_HUNGER;
     }
+    if foraged_g > 0.0 {
+        fed.worth += ((worth_g / foraged_g).clamp(0.0, 1.0) - fed.worth) / DAYS_OF_HUNGER;
+    }
+    let assimilated = state.detritus.leave_feces(&crumbs, fresh, params);
+    state.animal.digesting += assimilated;
     plan_diet(state);
-    let elemental_food_mass_g = consumed.dry_mass_g();
-    debug_assert!(
-        (foraged_g - elemental_food_mass_g).abs() <= ROUTING_MASS_ASSERT_TOLERANCE_G,
-        "shrimp feeding routed {foraged_g} g but elemental bookkeeping implies {elemental_food_mass_g} g",
-    );
-
-    swallow(
-        &mut state.detritus.fine_detritus,
-        &mut state.animal.digesting,
-        consumed,
-        state.process_params.shrimp_assimilation_efficiency,
-    );
     given_g + foraged_g
 }
 
@@ -635,6 +641,10 @@ fn digest_shrimp(state: &mut TankState, [share, given]: [f64; 2]) -> FoodRouting
         excretion,
         growth,
         o2_per_mg_c: params.shrimp_o2_per_mg_c_respired,
+        scarce: Some(Scarce {
+            body: OrganicMass::shrimp(1.0, &state.shrimp_params),
+            kept: params.shrimp_scarce_nutrient_kept,
+        }),
     };
     let routing = route_food(
         &mut state.water,
@@ -1082,7 +1092,7 @@ fn lose_clutches(state: &mut TankState, lost: &[EggCohort]) {
         let clutch_g = f64::from(cohort.eggs) * params.juvenile_mass_g;
         let reserve = &mut state.animal.adult.reserve;
         let paid = f64::from(fund_biomass(reserve, clutch_g, params, cohort.count));
-        state.detritus.fine_detritus += OrganicMass::shrimp(paid * clutch_g, params);
+        (state.detritus).add_bodies(OrganicMass::shrimp(paid * clutch_g, params));
     }
 }
 
@@ -1247,12 +1257,12 @@ fn egg_development(state: &mut TankState) -> Option<HatchOutput> {
 
     // Resolve in cohort order, leaving space for every funded clutch.
     let mut cohorts = std::mem::take(&mut state.animal.egg_cohorts);
-    let entrants = if params.saltwater_development {
-        state.animal.saltwater_larvae_count()
+    let mut room = if params.saltwater_development {
+        // Larvae of these species never join the colony.
+        u32::MAX
     } else {
-        state.animal.total_count()
+        crate::MAX_SHRIMP.saturating_sub(state.animal.total_count())
     };
-    let mut room = crate::MAX_SHRIMP.saturating_sub(entrants);
     // Price all ready cohorts against the same reserve and round the debit
     // once, so a subnormal cost cannot round away between cohorts.
     let mut available_reserve = state.animal.adult.reserve;
@@ -1336,7 +1346,12 @@ fn egg_development(state: &mut TankState) -> Option<HatchOutput> {
             hatched,
         );
         if params.saltwater_development {
-            state.animal.saltwater_larvae[0] = hatched;
+            // More than the state can count die at once instead of the next night.
+            let room = crate::MAX_SHRIMP.saturating_sub(state.animal.saltwater_larvae_count());
+            let kept = hatched.min(room);
+            state.animal.saltwater_larvae[0] = kept;
+            let wet_mass_g = f64::from(hatched - kept) * params.juvenile_mass_g;
+            (state.detritus).add_bodies(OrganicMass::shrimp(wet_mass_g, &params));
         } else {
             state.detritus.fine_detritus += state.animal.juvenile.receive_entrants(
                 hatched,
@@ -1440,7 +1455,7 @@ fn expire_freshwater_larvae(state: &mut TankState) {
     state.animal.saltwater_larvae = [0, today];
     if expired > 0 {
         let wet_mass_g = f64::from(expired) * state.shrimp_params.juvenile_mass_g;
-        state.detritus.fine_detritus += OrganicMass::shrimp(wet_mass_g, &state.shrimp_params);
+        (state.detritus).add_bodies(OrganicMass::shrimp(wet_mass_g, &state.shrimp_params));
         crate::systems::events::emit_once_per_day_pub(
             state,
             EventSeverity::Info,
@@ -1479,7 +1494,7 @@ fn juvenile_to_subadult(state: &mut TankState) {
         params,
         params.juvenile_span(),
         params.juvenile_maturation_condition_threshold,
-        growth_pace(state.water.temperature_c, params),
+        growth_pace(state.water.temperature_c, params) * animal.juvenile_pace,
     );
     animal.sub_adult.ages.extend(broods);
     state.detritus.fine_detritus += displaced;
@@ -1573,11 +1588,29 @@ fn take_adult_store(
     eggs_gone + rest_gone
 }
 
+/// The chance of a hatchling to be lost in a night where many grown ones walk.
+///
+/// The colony counts as grown shrimp of its mass, and what each clears grows with the surface of its body. Hatchlings and
+/// grown are spread evenly over all that they can walk on, and only those on leaves and moss are safe. These are choices.
+fn lost_in_a_crowd(state: &TankState) -> f64 {
+    let wet = state.water_depth_above_substrate_cm() / state.geometry.fill_height_cm;
+    let [front, back, left, right, hardscape] = hard_areas_cm2(&state.habitat_registry);
+    let open_cm2 =
+        state.geometry.footprint_area_cm2() + wet * (front + back + left + right) + hardscape;
+    let leaves_cm2 = find_habitat(&state.habitat_registry, HabitatKind::PlantSurfaces)
+        .map_or(0.0, |leaves| leaves.colonizable_area_cm2);
+    let params = &state.shrimp_params;
+    let grown = state.animal.wet_biomass_g(params) / params.adult_mass_g;
+    let cleared_cm2 = params.hatchling_loss_cm2_per_day
+        * (params.adult_mass_g / ADULT_SHRIMP_BIOMASS_G).powf(2.0 / 3.0);
+    cleared_cm2 * grown * open_cm2 / (open_cm2 + leaves_cm2).powi(2)
+}
+
 fn mortality(state: &mut TankState) {
     plan_diet(state);
     let params = &state.shrimp_params;
     let base = state.process_params.shrimp_base_mortality_per_day * params.mortality_factor();
-    let frailty = state.animal.frailty(params, base);
+    let frailty = state.animal.frailty(params, base, lost_in_a_crowd(state));
     let probabilities = compute_mortality_probabilities(state);
     let ([adult, sub_adult, juvenile], starved) = apply_mortality(state, probabilities, frailty, 0);
     if adult + sub_adult + juvenile > 0 {
@@ -1685,7 +1718,7 @@ fn compute_mortality_probabilities(state: &TankState) -> MortalityProbabilities 
 /// proportional reserve share enter the same fine_detritus_g_total pool
 /// as feed-derived waste, plant senescence, and algae loss. From there,
 /// the hourly nitrogen cycle (dissolution -> mineralization) processes
-/// it identically to any other fine detritus.
+/// it as any other fine detritus, but faster than litter.
 /// See docs/MASS_FLOW.md, section 9.
 fn route_dead_shrimp_to_detritus(state: &mut TankState, dead: [u32; 3], stores: OrganicMass) {
     if dead == [0; 3] {
@@ -1706,7 +1739,7 @@ fn route_dead_shrimp_to_detritus(state: &mut TankState, dead: [u32; 3], stores: 
         + (juveniles * state.shrimp_params.juvenile_mass_g);
     let bodies = OrganicMass::shrimp(dead_biomass_g, &state.shrimp_params);
     let meal = state.animal.take_meal(dead);
-    state.detritus.fine_detritus += bodies + stores + meal;
+    state.detritus.add_bodies(bodies + stores + meal);
 }
 
 fn deterministic_transfer_count(available: u32, rate: f64, carry: &mut f64) -> u32 {
@@ -2104,9 +2137,8 @@ fn temp_condition_factor(temp: f64, params: &ShrimpRuntimeParams) -> f64 {
 ///
 /// Warm water holds neither back up to the temperature at which the profile leaves hardly any breeding, near the
 /// limit of life. The freshwater shrimp *Palaemon paucidens* shed the more often the warmer it was from 16 to 28 °C
-/// (Kamiguchi, J. Fac. Sci. Hokkaido Univ. 18, 15), and young *Neocaridina* were heavier after 30 days at 28 and 32 °C
-/// than at 24 °C (Tropea and others 2015, doi:10.1371/journal.pone.0119468). Both were read in excerpts without
-/// figures, so the pace does not rise above one.
+/// (Kamiguchi, J. Fac. Sci. Hokkaido Univ. 18, 15), read in an excerpt without figures, so this pace does not rise
+/// above one. How much faster juveniles of a species grow in the warmth is `juvenile_days_at_c`.
 fn growth_pace(temp: f64, params: &ShrimpRuntimeParams) -> f64 {
     if (params.optimal_temp_max_c..=params.high_temp_repro_penalty_full_c).contains(&temp) {
         return 1.0;
@@ -2546,6 +2578,7 @@ mod tests {
         state.animal.adult.reserve = crate::types::OrganicMass::shrimp(1.0, &state.shrimp_params);
         state.animal.set_population_condition_index(1.0);
         state.process_params.shrimp_base_mortality_per_day = 0.0;
+        state.shrimp_params.hatchling_loss_cm2_per_day = 0.0;
 
         super::molt_cycle(&mut state);
         let surviving_adults = state.animal.adult.count;
@@ -2778,6 +2811,7 @@ mod tests {
             .process_params
             .shrimp_periphyton_grazing_g_per_shrimp_per_day = 0.01;
         state.process_params.shrimp_assimilation_efficiency = 1.0 - 1e-12;
+        state.process_params.litter_worth = 1.0;
         for layer in &mut state.substrate_layers {
             layer.grazing_surface_index = 1.0;
         }

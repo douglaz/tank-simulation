@@ -81,6 +81,7 @@ fn microfauna_test_state() -> TankState {
         .background_bod_mg_o2_per_g_biomass_per_hour = 0.0;
     // Zero detritus dissolution so microfauna feeding is the only source of change
     state.process_params.fine_detritus_dissolution_rate_per_hour = 0.0;
+    state.process_params.litter_dissolution_rate_per_hour = 0.0;
     state.process_params.feed_leach_rate_per_hour = 0.0;
 
     state.reseed_stability_tracker();

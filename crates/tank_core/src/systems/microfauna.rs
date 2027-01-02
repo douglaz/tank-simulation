@@ -67,16 +67,15 @@ pub(crate) fn feed_microfauna(state: &mut TankState, first_share: f64) {
             microfauna_periphyton_accessibility(substrate_surface_access, kind)
         });
 
-    // Microfauna also process some fine detritus (modest)
-    let detritus = state
-        .detritus
-        .fine_detritus
-        .take_fraction(MICROFAUNA_DETRITUS_DAILY_FRACTION * candidate_population);
-    let consumed = OrganicMass::algae(periphyton_consumed) + detritus;
+    // Microfauna also process some fine detritus (modest). What they do not assimilate of it stays what it was.
+    let share = MICROFAUNA_DETRITUS_DAILY_FRACTION
+        * candidate_population
+        * state.process_params.microfauna_assimilation_efficiency;
+    state.microfauna.digesting += state.detritus.take_crumbs([share; 3]).total();
     swallow(
         &mut state.detritus.fine_detritus,
         &mut state.microfauna.digesting,
-        consumed,
+        OrganicMass::algae(periphyton_consumed),
         state.process_params.microfauna_assimilation_efficiency,
     );
 
@@ -119,6 +118,7 @@ fn digest_microfauna(state: &mut TankState, share: f64) -> FoodRouting {
         excretion: params.microfauna_excretion_fraction_of_assimilated,
         growth: params.microfauna_growth_fraction_of_assimilated,
         o2_per_mg_c: MICROFAUNA_O2_PER_MG_C_RESPIRED,
+        scarce: None,
     };
     let routing = route_food(
         &mut state.water,

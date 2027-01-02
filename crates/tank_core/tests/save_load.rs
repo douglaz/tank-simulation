@@ -955,6 +955,8 @@ fn a_clutch_of_schema_27_has_what_it_would_have_hatched() {
             .unwrap()
             .remove(later);
     }
+    let params = old["state"]["shrimp_params"].as_object_mut().unwrap();
+    params.remove("hatchling_loss_cm2_per_day").unwrap();
     let loaded = SaveFile::from_json(&old.to_string()).unwrap();
     assert_eq!(loaded.state.animal.egg_cohorts[0].eggs, eggs);
     for damage in [26.into(), 0.into(), (-1).into(), serde_json::Value::Null] {
@@ -1361,6 +1363,8 @@ fn load_rejects_eggs_that_never_were() {
     state.animal.egg_cohorts = vec![serde_json::from_value(cohort).unwrap()];
     // The curve only shares out these days, so a steep one makes too many of them in the cold or in the heat.
     state.shrimp_params.egg_duration_days = 1000;
+    state.shrimp_params.juvenile_days_at_c = state.shrimp_params.egg_days_at_c;
+    state.animal.juvenile_pace = 1.5;
     let save = serde_json::to_value(SaveFile::new(state, vec![])).unwrap();
     SaveFile::load_engine_value(save.clone()).unwrap();
     for (at, bad) in [
@@ -1371,6 +1375,8 @@ fn load_rejects_eggs_that_never_were() {
         ("shrimp_params/egg_days_at_c/1/0", 24.001.into()),
         ("shrimp_params/egg_days_at_c/0/1", 100.0.into()),
         ("shrimp_params/egg_days_at_c/2/1", 100.0.into()),
+        ("shrimp_params/juvenile_days_at_c/1/0", 24.0.into()),
+        ("animal/juvenile_pace", 0.0.into()),
     ] {
         let mut save = save.clone();
         *save.pointer_mut(&format!("/state/{at}")).unwrap() = bad;

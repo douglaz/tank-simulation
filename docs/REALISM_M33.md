@@ -171,7 +171,7 @@ A year of each, 16 seeds:
 
 **Why soil crowds the tank now.** The stems draw the nitrogen out of it in one year instead of two. They become three times as heavy, their leaves carry film and their litter feeds microbes, and Cardinals live on both. It does not hang on the value taken: at both ends of the range soil gives 2.7 to 2.8.
 
-`cardinals_do_not_crowd_their_tank` asks for at most 2.6 as the mean of 4 seeds after a year. On soil it was red, on gravel it is green at 1.8. Its limit was not touched. The fullest of 16 seeds has 2.6.
+`cardinals_do_not_crowd_their_tank` asked for at most 2.6 then, and for 3.3 since [M50](REALISM_M50.md#what-it-misses), as the mean of 4 seeds after a year. On soil it was red, on gravel it was green at 1.8. Its limit was not touched here. The fullest of 16 seeds has 2.6.
 
 Aged planted soil can still be picked, with the figures above, and a tank saved on soil keeps it.
 

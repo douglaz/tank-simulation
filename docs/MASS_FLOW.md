@@ -50,6 +50,7 @@ by `1 − 0.5 × trapping_index`.
 
 ## 3. Dissolution releases dissolved nutrients
 
+Crumbs of given food dissolve faster than dead shrimp, and those faster than litter and feces ([M50](REALISM_M50.md)).
 Each dissolved fraction carries its actual N, C and P. Nitrogen enters DON,
 carbon enters DOC, and phosphorus mineralizes directly to phosphate.
 Dissolved organic phosphorus has no separate intermediate pool.
@@ -132,9 +133,9 @@ and all once no more than 0.001 mg of carbon is left. That
 shrimp breathe as much by day as by night is a choice. Shrimp graze each
 surface by how thick its algae lie and leave what lies too close to it
 ([grazing](REALISM_M24.md#grazing)). The default
-potential assimilation is 50% of intake. In microfauna and in fully fed adult shrimp the assimilated fraction has
+potential assimilation is 50% of intake. Shrimp assimilate less of crumbs that are worth less than given food. In microfauna and in fully fed adult shrimp the assimilated fraction has
 70% respiration, 10% excretion, and 20% retention. Shrimp retain nothing of a food that only keeps their weight, and the young
-retain up to 75% of [what they eat to grow](REALISM_M27.md#food-by-the-body-they-have). What they do not retain or excrete is respired. In each hour the oxygen
+retain up to 75% of [what they eat to grow](REALISM_M27.md#food-by-the-body-they-have). What they do not retain or excrete is respired. Of a food with less N or P for its carbon than their body, they excrete less of it and [retain up to 76% of it](REALISM_M50.md#the-rules). In each hour the oxygen
 budget sets the attainable fraction by comparing available O₂ with that
 hour's respiration demand. What an hour cannot support for want of oxygen
 goes to fine detritus.

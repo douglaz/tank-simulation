@@ -408,6 +408,10 @@ impl PoolSnapshot {
                 ),
                 ("detritus.fine_g", state.detritus.fine_detritus_g_total()),
                 (
+                    "detritus.fine_worth_g",
+                    state.detritus.crumbs().worth_g(&state.process_params),
+                ),
+                (
                     "detritus.feed_residue_g",
                     state.detritus.dissolved_feed_residue_g_total,
                 ),
@@ -762,6 +766,7 @@ const TRACKED_POOL_NAMES: &[&str] = &[
     "microfauna.grazing_pressure",
     "detritus.particulate_g",
     "detritus.fine_g",
+    "detritus.fine_worth_g",
     "detritus.feed_residue_g",
     "animal.adult.reserve.n_mg",
     "animal.adult.reserve.c_mg",

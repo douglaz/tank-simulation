@@ -220,6 +220,7 @@ fn grazing_fixture() -> TankState {
         .process_params
         .background_bod_mg_o2_per_g_biomass_per_hour = 0.0;
     state.process_params.fine_detritus_dissolution_rate_per_hour = 0.0;
+    state.process_params.litter_dissolution_rate_per_hour = 0.0;
     state.process_params.feed_leach_rate_per_hour = 0.0;
 
     // Disable mortality and reproduction so only grazing is active
@@ -791,6 +792,7 @@ fn water_change_fixture() -> TankState {
         .process_params
         .background_bod_mg_o2_per_g_biomass_per_hour = 0.0;
     state.process_params.fine_detritus_dissolution_rate_per_hour = 0.0;
+    state.process_params.litter_dissolution_rate_per_hour = 0.0;
     state.process_params.feed_leach_rate_per_hour = 0.0;
 
     state.plant_guilds.clear();

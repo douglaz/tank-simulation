@@ -180,6 +180,7 @@ fn grazing_fixture() -> TankState {
         .process_params
         .background_bod_mg_o2_per_g_biomass_per_hour = 0.0;
     state.process_params.fine_detritus_dissolution_rate_per_hour = 0.0;
+    state.process_params.litter_dissolution_rate_per_hour = 0.0;
     state.process_params.feed_leach_rate_per_hour = 0.0;
     state.process_params.shrimp_base_mortality_per_day = 0.0;
     state.process_params.shrimp_stress_mortality_scale = 0.0;
@@ -273,6 +274,7 @@ fn water_change_fixture() -> TankState {
         .process_params
         .background_bod_mg_o2_per_g_biomass_per_hour = 0.0;
     state.process_params.fine_detritus_dissolution_rate_per_hour = 0.0;
+    state.process_params.litter_dissolution_rate_per_hour = 0.0;
     state.process_params.feed_leach_rate_per_hour = 0.0;
     state.plant_guilds.clear();
     state.algae.suspended_biomass_g = 0.0;

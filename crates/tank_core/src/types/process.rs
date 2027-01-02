@@ -70,8 +70,14 @@ pub struct ProcessParams {
     // -- Nitrogen cycle: feed leaching --
     /// Fraction of particulate organics that leach to fine detritus per hour.
     pub feed_leach_rate_per_hour: f64,
-    /// Fraction of fine detritus that dissolves to DOC/DON per hour.
+    /// Fraction of the crumbs of given food that dissolves to DOC/DON per hour.
     pub fine_detritus_dissolution_rate_per_hour: f64,
+    /// The same of litter and feces.
+    pub litter_dissolution_rate_per_hour: f64,
+    /// The same of dead shrimp and lost eggs.
+    pub body_dissolution_rate_per_hour: f64,
+    /// Share of the crumbs that drifts in the water. The others lie on the floor.
+    pub drifting_crumb_share: f64,
     /// N:C mass ratio in new feed (mg N per mg C).
     pub feed_n_to_c_ratio: f64,
     /// Elemental phosphorus per modeled gram of feed (N+C routing basis).
@@ -290,6 +296,15 @@ pub struct ProcessParams {
     /// Literature range for detritivorous shrimp: 0.4–0.7.
     pub shrimp_assimilation_efficiency: f64,
 
+    /// What a gram of dead plants, algae and biofilm is worth to shrimp, as a part of what a gram of given food is.
+    pub litter_worth: f64,
+    /// What feces are worth, as a part of what was eaten.
+    pub feces_worth: f64,
+    /// The most N + C that a grown cherry shrimp eats in a day, when it makes up for poor food with more of it.
+    pub shrimp_most_food_mg_per_day: f64,
+    /// The most of the assimilated N and P that shrimp can keep, where their food is poorer in them than their body.
+    pub shrimp_scarce_nutrient_kept: f64,
+
     /// Of the assimilated share, fraction routed to respiration (O2 demand + DIC).
     /// Literature range: 0.6–0.8.
     pub shrimp_respiration_fraction_of_assimilated: f64,
@@ -360,6 +375,9 @@ impl Default for ProcessParams {
 
             feed_leach_rate_per_hour: 0.12,
             fine_detritus_dissolution_rate_per_hour: 0.08,
+            litter_dissolution_rate_per_hour: 0.05 / 24.0,
+            body_dissolution_rate_per_hour: 0.535 / 24.0,
+            drifting_crumb_share: 0.003,
             feed_n_to_c_ratio: 0.16,
             feed_phosphorus_mg_per_g: DEFAULT_FEED_PHOSPHORUS_MG_PER_G,
 
@@ -450,6 +468,10 @@ impl Default for ProcessParams {
             shrimp_condition_smoothing: 0.15,
 
             shrimp_assimilation_efficiency: default_shrimp_assimilation_efficiency(),
+            litter_worth: 0.5,
+            feces_worth: 0.5,
+            shrimp_most_food_mg_per_day: 6.0,
+            shrimp_scarce_nutrient_kept: 0.76,
             shrimp_respiration_fraction_of_assimilated: default_shrimp_respiration_fraction(),
             shrimp_excretion_fraction_of_assimilated: default_shrimp_excretion_fraction(),
             shrimp_growth_fraction_of_assimilated: default_shrimp_growth_fraction(),

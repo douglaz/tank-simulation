@@ -174,6 +174,11 @@ pub(crate) fn validate_mutable_state(state: &TankState) -> Result<(), SimError> 
         state.detritus.particulate_organics,
     )?;
     check_organic("detritus.fine_detritus", state.detritus.fine_detritus)?;
+    let origins = &state.detritus.origins;
+    for part in [origins.food, origins.bodies, origins.feces] {
+        check_organic("detritus.origins", part)?;
+    }
+    check_unit_interval("detritus.origins.feces_worth", origins.feces_worth)?;
     check_non_negative(
         "dissolved_feed_residue_g_total",
         state.detritus.dissolved_feed_residue_g_total,
@@ -224,6 +229,7 @@ pub(crate) fn validate_mutable_state(state: &TankState) -> Result<(), SimError> 
         });
     }
 
+    check_non_negative("animal.fed.most", state.animal.fed.most)?;
     check_organic("microfauna.reserve", state.microfauna.reserve)?;
     check_organic("microfauna.digesting", state.microfauna.digesting)?;
     check_organic("animal.digesting", state.animal.digesting)?;
@@ -333,6 +339,7 @@ fn validate_storage_ranges(state: &TankState) -> Result<(), SimError> {
         ),
         ("animal.fed.given", state.animal.fed.given),
         ("animal.fed.found", state.animal.fed.found),
+        ("animal.fed.worth", state.animal.fed.worth),
         ("animal.failed_molt_accum", state.animal.failed_molt_accum),
         (
             "stability_tracker.instability_index",
@@ -695,19 +702,30 @@ pub fn validate_shrimp_runtime_params(params: &ShrimpRuntimeParams) -> Result<()
         f64::from(params.egg_duration_days),
         1.0..=3660.0,
     )?;
-    let field = "shrimp_params.egg_days_at_c";
-    for [temp_c, days] in params.egg_days_at_c.into_iter().flatten() {
-        check_positive(field, temp_c)?;
-        check_range(field, days, 1.0..=3660.0)?;
-    }
-    if let Some([[a, _], [b, _], [c, _]]) = params.egg_days_at_c {
+    let eggs = |temp_c| f64::from(params.egg_duration_days) / params.egg_pace(temp_c);
+    let young = |temp_c| params.juvenile_to_subadult_days / params.juvenile_pace(temp_c);
+    let curves: [(_, _, &dyn Fn(f64) -> f64); 2] = [
+        ("shrimp_params.egg_days_at_c", params.egg_days_at_c, &eggs),
+        (
+            "shrimp_params.juvenile_days_at_c",
+            params.juvenile_days_at_c,
+            &young,
+        ),
+    ];
+    for (field, curve, days_at) in curves {
+        let Some([[a, _], [b, _], [c, _]]) = curve else {
+            continue;
+        };
+        for [temp_c, days] in curve.into_iter().flatten() {
+            check_positive(field, temp_c)?;
+            check_range(field, days, 1.0..=3660.0)?;
+        }
         check_strictly_increasing(field, a, field, b)?;
         check_strictly_increasing(field, b, field, c)?;
-        // The curve only shares out `egg_duration_days`, so a steep one could take for ever.
-        // It goes on into the cold below its first point.
+        // The curve only shares out the days of the profile, so a steep one could take for ever. That of the eggs
+        // goes on into the cold below its first point.
         for temp_c in [0.0, a, b, c] {
-            let days = f64::from(params.egg_duration_days) / params.egg_pace(temp_c);
-            check_range(field, days, 0.0..=3660.0)?;
+            check_range(field, days_at(temp_c), 0.0..=3660.0)?;
         }
     }
     check_unit_interval(
@@ -1002,6 +1020,10 @@ pub fn validate_shrimp_runtime_params(params: &ShrimpRuntimeParams) -> Result<()
         params.density_repro_threshold_per_l,
         "shrimp_params.density_repro_half_suppression_per_l",
         params.density_repro_half_suppression_per_l,
+    )?;
+    check_non_negative(
+        "shrimp_params.hatchling_loss_cm2_per_day",
+        params.hatchling_loss_cm2_per_day,
     )?;
     check_non_negative(
         "shrimp_params.tan_repro_threshold_mg_n_per_l",

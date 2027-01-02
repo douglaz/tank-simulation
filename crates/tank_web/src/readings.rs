@@ -102,8 +102,13 @@ fn gh(state: &TankState, _: &TankSnapshot) -> Band {
 fn tan(state: &TankState, view: &TankSnapshot) -> Band {
     let params = &state.shrimp_params;
     let breeding = params.tan_repro_threshold_mg_n_per_l;
-    let free_share = view.nh3_mg_n_per_l / view.tan_mg_n_per_l;
-    let stressing = params.nh3_stress_threshold_mg_n_per_l / free_share;
+    // Without any TAN its free share is not known, and nothing stresses.
+    let stressing = if view.tan_mg_n_per_l > 0.0 {
+        let free_share = view.nh3_mg_n_per_l / view.tan_mg_n_per_l;
+        params.nh3_stress_threshold_mg_n_per_l / free_share
+    } else {
+        f64::INFINITY
+    };
     Band {
         scale: [0.0, 2.0 * breeding],
         good: [0.0, breeding.min(stressing)],

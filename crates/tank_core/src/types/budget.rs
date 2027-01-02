@@ -9,8 +9,8 @@ use super::{
 pub const ADULT_SHRIMP_BIOMASS_G: f64 = 0.12;
 /// Wet mass at which a shrimp is grown up (grams).
 ///
-/// *Neocaridina davidi* matures at about 50 mg, from day 50 on (Tropea and others 2015,
-/// doi:10.1371/journal.pone.0119468).
+/// *Neocaridina davidi* shows ovaries from about 40 mg on, and first eggs at 60 to 120 mg, from day 50 on (Tropea and
+/// others 2015, doi:10.1371/journal.pone.0119468). This lies between them.
 pub const MATURE_SHRIMP_BIOMASS_G: f64 = 0.05;
 /// Wet mass at which a juvenile becomes a sub-adult (grams), about where the curve of growth has it after three
 /// fifths of the days to maturity.

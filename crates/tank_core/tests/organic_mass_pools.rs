@@ -175,6 +175,7 @@ fn mixed_imports_trims_siphon_stocking_and_removal() {
         .shrimp_periphyton_grazing_g_per_shrimp_per_day = 0.0;
     s.process_params.feed_leach_rate_per_hour = 0.0;
     s.process_params.fine_detritus_dissolution_rate_per_hour = 0.0;
+    s.process_params.litter_dissolution_rate_per_hour = 0.0;
     let (fed, _) = action(&s, Feed { grams: 0.25 }, 50.0, 200.0, 3.45);
     check_mass(fed.detritus.particulate_organics, 70.0, 680.0);
     let (siphoned, _) = action(
@@ -276,6 +277,7 @@ fn microbial_turnover_and_filter_cleaning_use_tissue_composition() {
     let mut s = mixed_state();
     s.process_params.feed_leach_rate_per_hour = 0.0;
     s.process_params.fine_detritus_dissolution_rate_per_hour = 0.0;
+    s.process_params.litter_dissolution_rate_per_hour = 0.0;
     s.process_params.decomposer_vmax_per_hour = 0.0;
     s.process_params.denitrification_vmax_mg_n_per_l_per_hour = 0.0;
     s.process_params
@@ -325,6 +327,7 @@ fn leaching_dissolution_and_mineralization_preserve_mixed_elements() {
     s.substrate_layers[0].detritus_trapping_index = 0.0;
     s.process_params.feed_leach_rate_per_hour = 0.5;
     s.process_params.fine_detritus_dissolution_rate_per_hour = 0.25;
+    s.process_params.litter_dissolution_rate_per_hour = 0.25;
     s.microbe.set_decomposer_total(0.0);
     s.microbe.ammonia_oxidizer_biomass_g = 0.0;
     s.microbe.nitrite_oxidizer_biomass_g = 0.0;
@@ -357,6 +360,7 @@ fn leaching_dissolution_and_mineralization_preserve_mixed_elements() {
 
     s.process_params.feed_leach_rate_per_hour = 0.0;
     s.process_params.fine_detritus_dissolution_rate_per_hour = 0.0;
+    s.process_params.litter_dissolution_rate_per_hour = 0.0;
     s.microbe.set_decomposer_total(0.1);
     let before = s.clone();
     systems::nitrogen_cycle::step_nitrogen_cycle(&mut s);
@@ -418,6 +422,8 @@ fn mixed_grazing_feces_excretion_respiration_and_retention() {
         s.process_params
             .shrimp_periphyton_grazing_g_per_shrimp_per_day = 1.0;
         s.process_params.microfauna_population_smoothing = 0.0;
+        // Crumbs are worth as much as algae here, so that the shares of the meal are those of both.
+        s.process_params.litter_worth = 1.0;
         s.microfauna.population_index = 1.0;
         s.animal.juvenile = Default::default();
         s.animal.sub_adult = Default::default();
@@ -480,6 +486,7 @@ fn breeder() -> TankState {
     s.shrimp_params.base_clutch_size = 20;
     // Adults are full grown as soon as they mature, so that their stores are only what a test puts there.
     s.shrimp_params.mature_mass_g = s.shrimp_params.adult_mass_g - 1e-15;
+    s.shrimp_params.hatchling_loss_cm2_per_day = 0.0;
     s.process_params.shrimp_base_mortality_per_day = 0.0;
     s.process_params.shrimp_stress_mortality_scale = 0.0;
     s.process_params.shrimp_condition_smoothing = 0.0;
@@ -595,6 +602,31 @@ fn w0_nondefault_shrimp_composition_conserves_n_and_c() -> Result<(), SimError> 
     Ok(())
 }
 
+/// Larvae that need salt water die the next night, so the room in the colony does not limit how many hatch.
+#[test]
+fn larvae_that_need_salt_water_want_no_room_in_the_colony() -> Result<(), SimError> {
+    let mut s = breeder();
+    s.shrimp_params.saltwater_development = true;
+    s.shrimp_params.base_clutch_size = 2400;
+    prepare_hatch(&mut s, 7);
+    s.animal.adult.reserve = OrganicMass {
+        n_mg: 400.0,
+        c_mg: 2000.0,
+        p_mg: 50.0,
+    };
+    let mut engine = Engine::from_parts(s.clone(), vec![]);
+    engine.enable_budget_tracking();
+    engine.step_hours(1)?;
+    let after = engine.full_state();
+    let says = |kind| after.event_log.iter().find(|event| event.kind == kind);
+    assert_eq!(says(EventKind::EggFailure), None);
+    let hatched = says(EventKind::ShrimpHatched).unwrap();
+    assert!(hatched.summary.contains("16800 larva"), "{hatched:?}");
+    assert_eq!(after.animal.saltwater_larvae_count(), MAX_SHRIMP);
+    closed(&s, after);
+    Ok(())
+}
+
 #[test]
 fn limiting_element_caps_whole_clutches_and_both_promotions() {
     for limited in ["N", "C", "P"] {
@@ -706,6 +738,7 @@ fn reseeding_empty_stage_preserves_displaced_reserve() {
     s.animal.adult.count = 0;
     s.animal.adult.reserve = OrganicMass::from_nc(1.25, 4.5);
     s.process_params.fine_detritus_dissolution_rate_per_hour = 0.0;
+    s.process_params.litter_dissolution_rate_per_hour = 0.0;
     let (stocked, _) = action(&s, PlayerAction::AddShrimp { count: 1 }, 4.8, 22.8, 0.24);
     check_mass(stocked.animal.adult.reserve, 0.0, 0.0);
     check_mass(stocked.detritus.fine_detritus, 1.25, 4.5);

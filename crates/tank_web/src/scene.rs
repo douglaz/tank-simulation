@@ -462,9 +462,7 @@ fn haze(state: &TankState) -> (f32, [u8; 3]) {
             [150.0, 112.0, 48.0],
         ),
         (
-            params.detritus_extinction_coeff_per_cm_per_g_l
-                * state.detritus.fine_detritus_g_total()
-                / volume_l,
+            params.detritus_extinction_coeff_per_cm_per_g_l * state.drifting_crumbs_g() / volume_l,
             [118.0, 104.0, 84.0],
         ),
     ]
@@ -1225,8 +1223,8 @@ mod tests {
         state.process_params.shrimp_base_mortality_per_day = 0.0;
         state.animal.juvenile.count = 200;
         state.animal.fed = tank_core::Fed {
-            given: 0.0,
             found: 0.0,
+            ..Default::default()
         };
         state.algae.set_periphyton_total(0.0);
         state.detritus.fine_detritus = Default::default();

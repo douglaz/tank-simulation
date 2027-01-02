@@ -1115,7 +1115,7 @@ fn run_probe_substrate_redox_denitrification_with_suffix(
             .denitrification_vmax_mg_n_per_l_per_hour = 0.25;
         state.process_params.feed_leach_rate_per_hour = 0.0;
         state.process_params.decomposer_vmax_per_hour = 0.0;
-        state.process_params.fine_detritus_dissolution_rate_per_hour = 0.02;
+        state.process_params.litter_dissolution_rate_per_hour = 0.02;
         state.detritus.particulate_organics = Default::default();
         state.detritus.fine_detritus = tank_core::OrganicMass::from_grams(0.5, 0.16);
         state

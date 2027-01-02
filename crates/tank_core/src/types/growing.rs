@@ -27,8 +27,15 @@ const GROWTH_EFFICIENCY: f64 = 0.75;
 /// young *Neocaridina davidi* were past saving after 16 days without food from hatching, and after 9 from
 /// their third stage on (Pantaleão et al. 2015, J. Crustacean Biology 35, 676).
 const WEIGHT_KEEPING: f64 = 0.3;
+/// The ground that an animal searches in a day grows with the mass raised to 0.85 on a surface and to 1.06 in the open
+/// (Pawar, Dell and Savage 2012, doi:10.1038/nature11131). Crumbs, film and algae lie on surfaces.
+const SEARCH_POWER: f64 = 0.85;
 /// Share of its body that a shrimp can burn before it dies of hunger. A choice, range 0.4 to 0.6.
 const BODY_TO_BURN: f64 = 0.5;
+/// Body of 5 mm, where a grown cherry shrimp has 24 mm and 120 mg. Smaller ones are lost in a crowd of grown shrimp, of
+/// whatever species. A choice.
+const LOST_IN_A_CROWD_BELOW_G: f64 =
+    ADULT_SHRIMP_BIOMASS_G * (5.0 * 5.0 * 5.0) / (24.0 * 24.0 * 24.0);
 /// Share of the adults that are females.
 pub(crate) const FEMALES: f64 = 0.5;
 /// Days of a stage that feed no growth. Its first meal comes a day after it begins, and what is eaten on
@@ -177,8 +184,12 @@ pub(crate) struct Molting {
 pub struct Fed {
     /// Of food that was given.
     pub given: f64,
-    /// Of film and crumbs.
+    /// Of film and crumbs, in the worth of given food.
     pub found: f64,
+    /// What a gram of film and crumbs was worth in those days, as a part of what a gram of given food is.
+    pub worth: f64,
+    /// The most that a grown one can eat in a day, in the food of its day.
+    pub most: f64,
 }
 
 impl Default for Fed {
@@ -186,6 +197,8 @@ impl Default for Fed {
         Self {
             given: 0.0,
             found: 1.0,
+            worth: 1.0,
+            most: 0.0,
         }
     }
 }
@@ -206,12 +219,13 @@ pub struct Diet {
     kept: [f64; 3],
     eaters: Vec<Eaters>,
     fed: Fed,
+    juvenile_pace: f64,
 }
 
 /// What adds to the daily chance to die.
 #[derive(Debug, Clone, Copy, Default)]
 pub(crate) struct Frailty {
-    /// The small die more often.
+    /// The small die more often, and the smallest are lost in a crowd.
     pub small: f64,
     /// The part of the body that it can burn that goes for upkeep that the food does not cover.
     pub hungry: f64,
@@ -228,7 +242,16 @@ struct Eaters {
     count: f64,
     mass_g: f64,
     full: Appetite,
+    /// The ground that it searches, as the mass raised to `SEARCH_POWER`.
+    search: f64,
     eaten: f64,
+}
+
+impl Eaters {
+    /// The most that it can eat in a day. It goes with the metabolic rate, and is never less than its appetite.
+    fn ceiling(&self, most: f64) -> f64 {
+        (most * self.full.upkeep).max(self.full.total())
+    }
 }
 
 impl PartialEq for Diet {
@@ -242,6 +265,35 @@ impl Diet {
     pub(crate) fn mean(&self, of_one: impl Fn(f64) -> f64) -> f64 {
         let weighted = |one: &Eaters| one.count * one.full.total() * of_one(one.mass_g);
         self.eaters.iter().map(weighted).sum::<f64>() / self.full().max(f64::MIN_POSITIVE)
+    }
+
+    /// What they want of crumbs, in the worth of given food as `given_and_grazed`, which they had before. A gram of them is worth
+    /// `worth`, and nobody eats more than its ceiling. `unit_g` is the food of a day of a grown one.
+    pub(crate) fn wanted(
+        &self,
+        given_and_grazed: [f64; 2],
+        unit_g: f64,
+        worth: f64,
+        most: f64,
+    ) -> f64 {
+        let [mut given, grazed] = given_and_grazed.map(|food_g| food_g / unit_g);
+        let mut order: Vec<&Eaters> = self.eaters.iter().collect();
+        order.sort_by(|a, b| b.mass_g.total_cmp(&a.mass_g));
+        // What each still wants after the food given, of which the large take first, and what then fits into it.
+        let rooms: Vec<[f64; 3]> = (order.into_iter())
+            .map(|one| {
+                let ate = one.full.total().min(given / one.count.max(1.0));
+                given = (given - ate * one.count).max(0.0);
+                let left = one.full.total() - ate;
+                [one.count, left, one.ceiling(most) - ate]
+            })
+            .collect();
+        let all: f64 = rooms.iter().map(|[count, left, _]| count * left).sum();
+        let part = (grazed / all.max(f64::MIN_POSITIVE)).min(1.0);
+        let wants = |[count, left, room]: [f64; 3]| {
+            count * (left * (1.0 - part)).min(worth * (room - left * part).max(0.0))
+        };
+        unit_g * rooms.into_iter().map(wants).sum::<f64>()
     }
 
     /// Full appetite of the colony.
@@ -365,18 +417,14 @@ impl ShrimpRuntimeParams {
     /// The logarithm of the days goes straight from one temperature to the next. Below the first it goes on as far as
     /// cold slows laying, and beyond that and the last nothing more changes.
     pub(crate) fn egg_pace(&self, temp_c: f64) -> f64 {
-        let Some([first, middle, last]) = self.egg_days_at_c else {
-            return 1.0;
-        };
-        let coldest_c = (self.optimal_temp_min_c - self.low_temp_repro_ramp_width_c).min(first[0]);
-        let temp_c = temp_c.max(coldest_c).min(last[0]);
-        let [from, to] = if temp_c < middle[0] {
-            [first, middle]
-        } else {
-            [middle, last]
-        };
-        let way = (temp_c - from[0]) / (to[0] - from[0]);
-        first[1] / from[1] * (from[1] / to[1]).powf(way)
+        let coldest_c = self.optimal_temp_min_c - self.low_temp_repro_ramp_width_c;
+        pace_at(self.egg_days_at_c, temp_c, coldest_c)
+    }
+
+    /// How much faster juveniles grow than at the first temperature of `juvenile_days_at_c`. Beyond the first and the
+    /// last nothing more changes.
+    pub(crate) fn juvenile_pace(&self, temp_c: f64) -> f64 {
+        pace_at(self.juvenile_days_at_c, temp_c, f64::INFINITY)
     }
 
     /// From maturity to the full body, on the curve of the sub-adults.
@@ -400,10 +448,15 @@ impl ShrimpRuntimeParams {
     }
 
     pub(crate) fn juvenile_span(&self) -> Span {
+        self.juvenile_span_at(1.0)
+    }
+
+    /// The stage of juveniles that grow at `pace`.
+    fn juvenile_span_at(&self, pace: f64) -> Span {
         self.span(
             self.juvenile_mass_g,
             self.sub_adult_mass_g,
-            self.juvenile_to_subadult_days,
+            self.juvenile_to_subadult_days / pace,
         )
     }
 
@@ -450,6 +503,21 @@ impl ShrimpRuntimeParams {
     fn adult_food_g(&self) -> f64 {
         ADULT_ASSIMILATED_MG_C * self.metabolic_scale() / self.body_carbon_mg_per_g_wet_mass
     }
+}
+
+/// How much faster something goes on at `temp_c` than at the first temperature of `curve`, which gives its days at three.
+fn pace_at(curve: Option<[[f64; 2]; 3]>, temp_c: f64, coldest_c: f64) -> f64 {
+    let Some([first, middle, last]) = curve else {
+        return 1.0;
+    };
+    let temp_c = temp_c.max(coldest_c.min(first[0])).min(last[0]);
+    let [from, to] = if temp_c < middle[0] {
+        [first, middle]
+    } else {
+        [middle, last]
+    };
+    let way = (temp_c - from[0]) / (to[0] - from[0]);
+    first[1] / from[1] * (from[1] / to[1]).powf(way)
 }
 
 impl StageCohort {
@@ -710,8 +778,13 @@ impl AnimalState {
     }
 
     /// Chances of each brood, by stage, to die within a day beside those that every shrimp of its stage has.
-    /// `base` is that of an adult at its best.
-    pub(crate) fn frailty(&self, params: &ShrimpRuntimeParams, base: f64) -> [Vec<Frailty>; 3] {
+    /// `base` is that of an adult at its best, and `crowd` that of a hatchling to be lost among the grown.
+    pub(crate) fn frailty(
+        &self,
+        params: &ShrimpRuntimeParams,
+        base: f64,
+        crowd: f64,
+    ) -> [Vec<Frailty>; 3] {
         let food_g = params.adult_food_g();
         let adult_size = params.adult_mass_g.powf(GROWTH_POWER);
         let power = params.death_power() / GROWTH_POWER;
@@ -724,8 +797,13 @@ impl AnimalState {
                 _ => 0.0,
             };
             let lacking = one.full.upkeep * WEIGHT_KEEPING - one.eaten;
+            let crowd = if one.mass_g < LOST_IN_A_CROWD_BELOW_G {
+                crowd
+            } else {
+                0.0
+            };
             frailty[one.stage].push(Frailty {
-                small: base * ((adult_size / one.full.size).powf(power) - 1.0).max(0.0),
+                small: base * ((adult_size / one.full.size).powf(power) - 1.0).max(0.0) + crowd,
                 hungry: if lacking > 0.0 {
                     lacking * food_g / (one.mass_g * BODY_TO_BURN)
                 } else {
@@ -907,6 +985,7 @@ impl AnimalState {
         };
         self.diet.counts == self.counts()
             && self.diet.fed == self.fed
+            && self.diet.juvenile_pace == self.juvenile_pace
             && [
                 (&self.adult, params.mature_mass_g),
                 (&self.sub_adult, params.sub_adult_mass_g),
@@ -927,6 +1006,7 @@ impl AnimalState {
         };
         diet.eaters = self.eaters(params);
         diet.fed = self.fed;
+        diet.juvenile_pace = self.juvenile_pace;
         for one in &diet.eaters {
             diet.appetite[one.stage] += one.count * one.full.total();
             diet.eaten[one.stage] += one.count * one.eaten;
@@ -938,34 +1018,45 @@ impl AnimalState {
 
     /// All shrimp by stage and brood, with what they get of the food of these days.
     fn eaters(&self, params: &ShrimpRuntimeParams) -> Vec<Eaters> {
-        let eaters = |stage, count, mass_g, full| Eaters {
+        let eaters = |stage, count, mass_g: f64, full, search| Eaters {
             stage,
             count: f64::from(count),
             mass_g,
             full,
+            search,
             eaten: 0.0,
         };
+        let search = |mass_g: f64| mass_g.min(params.adult_mass_g).powf(SEARCH_POWER);
         let broods = self.adult.ages.len() + self.sub_adult.ages.len() + self.juvenile.ages.len();
         let mut all = Vec::with_capacity(3 + broods);
         for (i, stage, span) in [
             (0, &self.adult, params.adult_span()),
             (1, &self.sub_adult, params.sub_adult_span()),
-            (2, &self.juvenile, params.juvenile_span()),
+            (
+                2,
+                &self.juvenile,
+                params.juvenile_span_at(self.juvenile_pace),
+            ),
         ] {
             let mut left = stage.count;
             // Broods whose stores are as they were want what they wanted. They keep their order, and new
             // ones come last.
-            let mut known = self.diet.eaters.iter().filter(|one| one.stage == i);
+            let same_pace = self.diet.juvenile_pace == self.juvenile_pace;
+            let known = self.diet.eaters.iter();
+            let mut known = known.filter(|one| one.stage == i && same_pace);
             for group in &stage.ages {
                 let count = group.count.min(left);
                 left -= count;
                 let mass_g = span.from_g + group.stored_g;
-                let full = known.find(|one| one.mass_g == mass_g);
-                let full = full.map_or_else(|| span.appetite(group.stored_g), |one| one.full);
-                all.push(eaters(i, count, mass_g, full));
+                let (full, search) = known.find(|one| one.mass_g == mass_g).map_or_else(
+                    || (span.appetite(group.stored_g), search(mass_g)),
+                    |one| (one.full, one.search),
+                );
+                all.push(eaters(i, count, mass_g, full, search));
             }
             if left > 0 {
-                all.push(eaters(i, left, span.from_g, span.appetite(0.0)));
+                let full = span.appetite(0.0);
+                all.push(eaters(i, left, span.from_g, full, search(span.from_g)));
             }
         }
         let mut order: Vec<&mut Eaters> = all.iter_mut().collect();
@@ -978,23 +1069,34 @@ impl AnimalState {
             given = (given - one.eaten * one.count).max(0.0);
         }
         // Film and crumbs lie everywhere. All search as much as their body lets them, and those that have enough
-        // leave the rest to the others.
-        //
-        // The ground that an animal searches in a day grows with the mass raised to 0.85 on a surface and to 1.06 in
-        // the open (Pawar, Dell and Savage 2012, doi:10.1038/nature11131). Shrimp do both, on glass and leaves and
-        // among them, so mass itself is taken. Appetite rises more slowly, so when food is short the small go
-        // hungry first.
+        // leave the rest to the others. Appetite rises more slowly than the ground that they search, so when food is
+        // short the small go hungry first. Where the food is poor, some are full before they have had their need.
         let mut found = self.fed.found * full;
-        let body_g = |one: &Eaters| one.mass_g.min(params.adult_mass_g);
-        let mut mass_g: f64 = order.iter().map(|one| one.count * body_g(one)).sum();
-        let room = |one: &Eaters| (one.full.total() - one.eaten) / body_g(one);
+        let mut searched: f64 = order.iter().map(|one| one.count * one.search).sum();
+        let Fed { worth, most, .. } = self.fed;
+        let room = |one: &Eaters| {
+            let mut left = one.full.total() - one.eaten;
+            if worth < 1.0 {
+                left = left.min(worth * (one.ceiling(most) - one.eaten));
+            }
+            left / one.search
+        };
         order.sort_by(|a, b| room(a).total_cmp(&room(b)));
         for one in order {
-            let part = found / mass_g.max(f64::MIN_POSITIVE);
-            let more = (part.min(room(one)) * body_g(one)).max(0.0);
+            let part = found / searched.max(f64::MIN_POSITIVE);
+            let more = (part.min(room(one)) * one.search).max(0.0);
             one.eaten += more;
             found = (found - one.count * more).max(0.0);
-            mass_g -= one.count * body_g(one);
+            searched -= one.count * one.search;
+        }
+        // The means of several days may hold more than all ceilings together. It goes by what each still wants.
+        let left = |one: &Eaters| one.full.total() - one.eaten;
+        let wanted: f64 = all.iter().map(|one| one.count * left(one)).sum();
+        if found > 0.0 && wanted > 0.0 {
+            let part = (found / wanted).min(1.0);
+            for one in &mut all {
+                one.eaten += part * left(one);
+            }
         }
         all
     }
@@ -1131,7 +1233,7 @@ mod tests {
             let diet = animal.diet_at(&params, ADULT_KEPT);
             [0, 1, 2].map(|i| {
                 let one = &diet.eaters[i];
-                (one.eaten / one.full.total(), one.eaten / one.mass_g)
+                (one.eaten / one.full.total(), one.eaten / one.search)
             })
         };
         let [adults, larger, hatchlings] = sated(0.5);
@@ -1145,7 +1247,7 @@ mod tests {
         let params = ShrimpRuntimeParams::default();
         let mut animal = AnimalState::with_adults(1, &params);
         animal.juvenile.count = 1;
-        let [adult, _, hatchling] = animal.frailty(&params, 0.002);
+        let [adult, _, hatchling] = animal.frailty(&params, 0.002, 0.0);
         // Of 100 hatchlings 97 see the next day.
         assert!((0.028..0.031).contains(&hatchling[0].small));
         assert_eq!([adult[0].small, hatchling[0].hungry], [0.0; 2]);
@@ -1159,7 +1261,7 @@ mod tests {
         };
         let mut animal = AnimalState::with_adults(1, &small);
         animal.juvenile.count = 1;
-        let [adult, _, of_small] = animal.frailty(&small, 0.002);
+        let [adult, _, of_small] = animal.frailty(&small, 0.002, 0.0);
         assert_eq!(adult[0].small, 0.0);
         assert!((of_small[0].small - hatchling[0].small).abs() < 1e-9);
         // That holds for one whose grown ones die less often too.
@@ -1167,7 +1269,7 @@ mod tests {
             base_mortality_factor: 0.4,
             ..small.clone()
         };
-        let [adult, _, young] = animal.frailty(&steady, 0.4 * 0.002);
+        let [adult, _, young] = animal.frailty(&steady, 0.4 * 0.002, 0.0);
         assert_eq!(adult[0].small, 0.0);
         assert!((0.4 * 0.002 + young[0].small - 0.002 - of_small[0].small).abs() < 1e-9);
         // Also where next to none die.
@@ -1176,13 +1278,13 @@ mod tests {
             ..small.clone()
         };
         let base = hardly.mortality_factor() * 0.002;
-        let young = animal.frailty(&hardly, base)[2][0].small;
+        let young = animal.frailty(&hardly, base, 0.0)[2][0].small;
         assert!((base + young - 0.002 - of_small[0].small).abs() < 1e-9);
         let deathless = ShrimpRuntimeParams {
             base_mortality_factor: 0.0,
             ..small
         };
-        assert_eq!(animal.frailty(&deathless, 0.0)[2][0].small, 0.0);
+        assert_eq!(animal.frailty(&deathless, 0.0, 0.0)[2][0].small, 0.0);
     }
 
     #[test]
