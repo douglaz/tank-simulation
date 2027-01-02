@@ -1952,8 +1952,9 @@ const journeys = {
     comparison.sides[1].stopped = '<sample>';
     comparison.sides[0].rules[0].action = { CleanGlass: { pane: 'Front', fraction: 1, part: { Cells: Array(20).fill(255) } } };
     await page.load(JSON.stringify(comparison));
-    await page.until("T.view.stage === 'compare'", 'the comparison to load');
-    assert.equal(await page.get('T.view.sides[0].name'), 'Fed daily');
+    // A comparison is in view already, so its name tells when the file was read.
+    await page.until("T.view.sides[0].name === 'Fed daily'", 'the comparison to load');
+    assert.equal(await page.get('T.view.stage'), 'compare');
     // A rule that rubs keeps its cells while its days are edited.
     await page.tap('Care');
     await page.tap('Edit rule 1');
