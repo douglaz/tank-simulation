@@ -313,7 +313,8 @@ A leaf has no discount against a stone. What it lacks is counted already: it has
 stand on have no place, shrimp reach under half of what grows there, and a tilted one is worth less. Its sway moves a
 shrimp at a tenth of a body length a second at most, half its slowest walk.
 
-When days pass or the side of a comparison changes, shrimp set out from where they are. A tank that opens or
+When days pass or the side of a comparison changes, shrimp set out from where they are. Back on a side that was shown
+before are the shrimp that were drawn there, with the eggs that they carried. A tank that opens or
 loads starts with everyone where its food would have them, and so does the other side when the device asks for less motion.
 
 ### Up close

@@ -1052,6 +1052,15 @@ const journeys = {
     assert.equal(grown[0][0], born[0][0], 'the same one has grown');
     assert.deepEqual(older, grown, 'nobody changes on the day it becomes a sub-adult');
     assert(crowd[1][1] > 2 * crowd[2][1], 'the largest brood is the longest');
+    // The other side of a comparison has fewer, and meanwhile a female of this one lays: back here all are as they were.
+    const [there, , again] = await page.run(`const { herd } = T.tank;
+      herd.clear();
+      return [[12, 4], [4, 1], [12, 5]].map(([adults, berried], i) => {
+        const shrimp = { adults, females: adults / 2, berried, sub_adults: 0, juveniles: 4 };
+        herd.sync({ ...T.view.scene, shrimp, lengths: [Array(adults).fill(1), [], Array(4).fill(0.3)], dead: [] }, true, false, i > 0);
+        return Object.fromEntries(herd.all.map((s) => [s.seed, !!s.berried]));
+      });`);
+    assert.deepEqual([Object.keys(again).sort(), Object.keys(again).filter((k) => again[k] !== there[k]).length], [Object.keys(there).sort(), 1], 'the same shrimp carry eggs after a look at the other side');
     // Adults, sub-adults, juveniles, and how many were ever bought. In the last two hours all grow up by a stage and a brood
     // hatches, and in the last one is bought as well.
     const hours = await page.run(`const { herd } = T.tank;
