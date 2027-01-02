@@ -1219,6 +1219,15 @@ const journeys = {
       const seen = [...herd.all, ...(herd.arrivals ?? [])].filter((s) => s.poured && s.pos.y >= herd.box.fill - s.size);
       return [seen.length, residents.every(([s, p]) => herd.all.includes(s) && s.pos.equals(p))];`);
     assert.deepEqual(full, [1, true], 'a purchase swims in once without displacing anyone already visible');
+    const undone = await page.run(`const { herd } = T.tank;
+      const scene = { ...T.view.scene, bought: herd.bought - 1, dead: [], lengths: [Array(60).fill(1), [], []],
+        shrimp: { adults: 60, females: 30, berried: 0, sub_adults: 0, juveniles: 0, hidden: 1 } };
+      herd.sync({ ...scene, bought: scene.bought + 2 }, false);
+      const before = herd.arrivals.length;
+      for (const more of [1, 0]) herd.sync({ ...scene, bought: scene.bought + more }, false);
+      for (let i = 0; i < 40; i++) herd.finishArrivals(0.05);
+      return [before, herd.arrivals.length];`);
+    assert.deepEqual(undone, [2, 0], 'those given back one after the other do not swim on');
     const fades = await page.run(`const { herd } = T.tank;
       herd.clear();
       const draw = (n, still) => herd.sync({ ...T.view.scene, dead: [],
@@ -1229,15 +1238,6 @@ const journeys = {
       draw(62, false);
       return added.opacity === 0 && herd.all.every(s => old.includes(s));`);
     assert(fades, 'a changing sample fades in new shrimp and keeps those already on screen');
-    const undone = await page.run(`const { herd } = T.tank;
-      const scene = { ...T.view.scene, bought: herd.bought - 1, dead: [], lengths: [Array(60).fill(1), [], []],
-        shrimp: { adults: 60, females: 30, berried: 0, sub_adults: 0, juveniles: 0, hidden: 1 } };
-      herd.sync({ ...scene, bought: scene.bought + 2 }, false);
-      const before = herd.arrivals.length;
-      for (const more of [1, 0]) herd.sync({ ...scene, bought: scene.bought + more }, false);
-      for (let i = 0; i < 40; i++) herd.finishArrivals(0.05);
-      return [before, herd.arrivals.length];`);
-    assert.deepEqual(undone, [2, 0], 'those given back one after the other do not swim on');
     const lengths = await page.run(`const { herd } = T.tank, { SPECIES, VARIETIES } = await import('./tank/species.js');
       const shrimp = { adults: 0, females: 0, berried: 0, sub_adults: 0, juveniles: 0 };
       herd.clear();

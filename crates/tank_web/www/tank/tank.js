@@ -589,8 +589,10 @@ export class TankView {
     const bottom = -0.45 * k;
     const free = max(120, height - insets.top - insets.bottom);
     const needH = (top - bottom) * (this.wide ? 1 : 0.95);
-    const needW = box.w + (this.wide ? 0.9 : 0.12) * k;
-    const tall = (needH / (2 * t)) * (height / free);
+    // On narrow screens rubbing starts close enough to work on a patch of the glass.
+    const rubbing = !this.wide && insets.roam;
+    const needW = rubbing ? max(box.w * 0.62, 0.9 * k) : box.w + (this.wide ? 0.9 : 0.12) * k;
+    const tall = (needH / (2 * t)) * (height / free) * (rubbing ? 0.55 : 1);
     const broad = (needW / (2 * t) / camera.aspect) * (width / (width - insets.right));
     const distance = max(tall, broad) / view.zoom + box.d / 2;
     const half = (distance - box.d / 2) * t * camera.aspect;
