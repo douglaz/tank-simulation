@@ -20,7 +20,7 @@ fn crumbs_alone(grams: f64, origins: impl Fn(OrganicMass) -> CrumbOrigins) -> Ta
 
 #[test]
 fn litter_lasts_for_weeks_and_bodies_and_food_do_not() -> Result<(), SimError> {
-    // What is left after a day, by 5% and 53.5% a day and 8% an hour, in the steps of a quarter of an hour.
+    // What is left after a day, by rates of 0.05 and 0.535 a day and 0.08 an hour.
     let litter = |_| CrumbOrigins::default();
     let bodies = |bodies| CrumbOrigins {
         bodies,

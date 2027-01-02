@@ -45,8 +45,8 @@ Where real aquariums were measured, the errors of [nitrogen](experiments/nitroge
 | | Value | From |
 |---|---:|---|
 | Crumbs of given food dissolve | 8% an hour, as before | no source |
-| Litter and feces | 5% a day | **Estimate.** Dead water plants, feed and pond soil lose from under 1 to some 25% a day, see [M46](REALISM_M46.md#sources) |
-| Dead shrimp, larvae and lost eggs | 53.5% a day | [Small dead crustaceans, 36 to 71%](https://academic.oup.com/plankt/article/44/3/386/6581995) |
+| Litter and feces | rate of 0.05 a day, 5% in the first | **Estimate.** Dead water plants, feed and pond soil lose from under 1 to some 25% a day, see [M46](REALISM_M46.md#sources) |
+| Dead shrimp, larvae and lost eggs | rate of 0.535 a day, 42% in the first | [Small dead crustaceans, 0.36 to 0.71 a day](https://academic.oup.com/plankt/article/44/3/386/6581995) |
 | Worth of litter, in given food | 0.5 | [Plants 45 to 55% taken up, a review](https://cdnsciencepub.com/doi/10.1139/f72-064); *Caridina nilotica* as low as 10% |
 | Worth of feces, in what was eaten | 0.5 | **A choice** |
 | The most a grown cherry shrimp eats in a day | 6.0 mg N + C | [51% of its dry weight in leaf litter](https://kups.ub.uni-koeln.de/24511); its dry share of 0.20 and 0.49 N + C in litter are choices |
@@ -61,6 +61,7 @@ All studies were read as excerpts of a search.
 - **What it leaves is worth half** of what it ate. Crumbs of given food keep their worth.
 - **Where the food holds less N or P than the body, it excretes less of them.** Litter of plants has a third of the N of a shrimp for its carbon.
 - Only the drifting share dims the light and dirties the filter.
+- Food that shrimp have swallowed and cannot breathe for, where oxygen runs out, comes back as litter, whatever it was.
 - Saves go to schema 35. Nobody wrote down where the crumbs of an older tank came from, so they are litter.
 
 ## Hatchlings lost in a crowd
@@ -72,7 +73,7 @@ Each night a shrimp under 5 mm dies with an added chance of
 - **No source says what becomes of them.** *Neocaridina* is called peaceful, and its young of one age lived at up to 10 a liter with [no grown ones beside them](https://doi.org/10.1093/jcbiol/rux051). So the model says that they are lost, and not how. Grown ones do take young in [an amphipod](https://pmc.ncbi.nlm.nih.gov/articles/PMC4448826).
 - **The 8 is an estimate from two facts of one tank**, the keeper's 40 liters, both told from memory: its mix of sizes, and hundreds of shrimp, read as 200 or more. Of 6, 7, 8 and 10 cm² it is the nearest to the mix among those that keep 200.
 - **One rule for every species.** L is the full length of the species. A line in its data file gives it another number.
-- The colony counts as grown shrimp of its weight. Surface is the floor, the panes in the water, stones and wood, and leaves and moss. Hatchlings and grown are spread evenly over all of it, and those on leaves and moss are safe. These are choices.
+- The colony counts as grown shrimp of its weight, so its young count a little too. Surface is the floor, the panes in the water, stones and wood, and leaves and moss. Hatchlings and grown are spread evenly over all of it, and those on leaves and moss are safe. These are choices.
 - 5 mm are 1.09 mg, on the scale on which the page draws a grown male of 24 mm. Larvae that need salt water are not in the colony, so none of them is taken.
 - The dead stay in the tank as crumbs, and the events count them with the others that died.
 
@@ -84,3 +85,4 @@ It looked at day 365 alone in 384 tanks, where the first waves of young still de
 
 - Whether cherry shrimp lose hatchlings in a crowd at all. A box of grown ones with and without a brood would show it in a week (tanksim-12nm).
 - Cardinals (tanksim-liue), the filter (tanksim-eixw) and the time that a simulated year takes, a fifth more (tanksim-d35r).
+- What an animal had swallowed when oxygen ran out (tanksim-m50a).

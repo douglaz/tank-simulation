@@ -66,7 +66,6 @@ fn more_grown_shrimp_lose_more_hatchlings() -> Result<(), SimError> {
         let state = tank("neocaridina_davidi", grown, 1000, 0.0);
         assert_by_chance(lost(&state)?, cleared(&state, 8.0));
     }
-    assert_eq!(lost(&tank("neocaridina_davidi", 0, 100, 0.0))?, 0.0);
     Ok(())
 }
 

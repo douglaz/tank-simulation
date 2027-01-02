@@ -71,13 +71,13 @@ At 32 °C all eggs were lost that were laid there, and those laid at 27 °C hatc
 | On day 365 | 279 → 301 | 146 → 135 | 62 → 61 | 221 → 233 | 312 → 318 |
 | On day 730 | 209 → 236 | 115 → 108 | 60 → 61 | 174 → 204 | 237 → 244 |
 | Born in year 1 | 1938 → 1914 | 1180 → 1217 | 389 → 369 | 1621 → 1573 | 1978 → 1929 |
-| Starved among 100 born | 33 → 33 | 54 → 61 | 22 → 13 | 51 → 53 | 32 → 36 |
+| Starved among 100 born, at most | 33 → 33 | 54 → 61 | 22 → 13 | 51 → 53 | 32 → 36 |
 | Swing of the share of young, points | 75 → 77 | 75 → 74 | 59 → 62 | 77 → 75 | 74 → 76 |
 | Young of ten | 3.6 → 4.5 | 3.6 → 3.3 | 4.0 → 3.5 | 5.6 → 6.7 | 5.6 → 6.4 |
 | Medium of ten | 3.9 → 2.9 | 3.3 → 3.5 | 2.8 → 3.0 | 1.6 → 0.6 | 1.8 → 0.8 |
 | Large of ten | 2.6 → 2.6 | 3.1 → 3.3 | 3.2 → 3.6 | 2.8 → 2.7 | 2.6 → 2.8 |
 
-No tank shows a new kind of warning, and plants move by 3% at most. All 67 ratings of the calibration are the same, and so is every figure in them: its scenario of breeding has shrimp of its own, without the curve. Of 828 older saves 603 run on for ten days as before, and 225 are refused before and now.
+The starved are all that died on a day on which one starved, so fewer did. No tank shows a new kind of warning, and plants move by 3% at most. All 67 ratings of the calibration are the same, and so is every figure in them: its scenario of breeding has shrimp of its own, without the curve. Of 828 older saves 603 run on for ten days as before, and 225 are refused before and now.
 
 ### With slow litter and the loss of hatchlings
 
@@ -89,7 +89,7 @@ No tank shows a new kind of warning, and plants move by 3% at most. All 67 ratin
 | On day 365 | 317 | 138 | 50 | 215 | 334 |
 | On day 730 | 338 | 141 | 50 | 207 | 313 |
 | Born in year 1 | 3427 | 1665 | 435 | 2882 | 3716 |
-| Starved among 100 born | 0 | 1 | 0 | 0 | 0 |
+| Starved among 100 born, at most | 0 | 1 | 0 | 0 | 0 |
 | Swing of the share of young, points | 59 | 57 | 51 | 66 | 66 |
 | Young of ten, day 365 | 3.8 | 3.4 | 2.8 | 3.0 | 0.3 |
 | Medium of ten, day 365 | 2.8 | 2.5 | 3.9 | 2.0 | 4.7 |
