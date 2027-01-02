@@ -373,7 +373,8 @@ export class Herd {
     this.settle(s, spot);
     this.all.push(s);
     // Only grown ones are bought. Any other that is drawn in another's stead was there all along.
-    if (still || STAGES[stage].young || this.pour-- <= 0) return s;
+    if (still) return s;
+    if (STAGES[stage].young || this.pour-- <= 0) return Object.assign(s, { opacity: 0 });
     // Bought shrimp are released at the surface and swim down.
     const { w, d, fill } = this.box;
     s.dir.copy(heading(r() * TAU));

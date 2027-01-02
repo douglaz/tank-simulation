@@ -672,20 +672,12 @@ fn chances(
 ) -> impl Fn(f64) -> f64 {
     let params = &state.shrimp_params;
     let (grown_g, hatched_g) = (params.adult_mass_g, params.juvenile_mass_g);
-    let older = f64::from(view.adult_shrimp_count) + f64::from(view.sub_adult_count);
-    let crowded = limit > BASE_DRAWN_SHRIMP
-        && grown_cm >= 2.0
-        && older + f64::from(view.juveniles_count) > f64::from(BASE_DRAWN_SHRIMP);
     let worth = move |mass_g: f64| {
         let [from, to] = IN_SIGHT_CM;
         let length_cm = grown_cm * (mass_g / grown_g).cbrt();
-        let seen = ((length_cm - from) / (to - from)).clamp(HATCHLING, 1.0);
-        // On a whole-tank view a small body is harder to make out. More of the
-        // juveniles past hatchling size get drawing places when there is room.
-        let juvenile =
-            ((length_cm - to) / 0.25).clamp(0.0, 1.0) * ((1.65 - length_cm) / 0.35).clamp(0.0, 1.0);
-        seen * if crowded { 1.0 + juvenile } else { 1.0 }
+        ((length_cm - from) / (to - from)).clamp(HATCHLING, 1.0)
     };
+    let older = f64::from(view.adult_shrimp_count) + f64::from(view.sub_adult_count);
     let mut groups: Vec<_> = young(&state.animal.juvenile, view.juveniles_count)
         .map(|(count, stored_g)| (count, worth(hatched_g + stored_g)))
         .collect();
