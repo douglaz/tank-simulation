@@ -1080,8 +1080,10 @@ const journeys = {
       await page.until(`T.view.day * 24 + T.view.hour === ${hour} && T.view.message?.text === 'Save loaded.'`, 'the prepared tank to load');
       await page.run("T.act({ do: 'step', hours: 24 });");
       await page.until(`!T.view.stepping && T.view.day * 24 + T.view.hour === ${hour + 24}`, 'the next night and its History');
-      const rows = await page.get("$$('.events li').filter((li) => li.lastChild.textContent.startsWith('Shrimp died:')).map((li) => [li.dataset.severity, li.lastChild.textContent])");
-      assert(rows.length > 1, 'the night just passed has a row of its own');
+      const deaths = "$$('.events li').filter((li) => li.lastChild.textContent.startsWith('Shrimp died:'))";
+      // The words follow the clock a little later.
+      await page.until(`${deaths}.length > 1`, 'the night just passed to have a row of its own');
+      const rows = await page.get(`${deaths}.map((li) => [li.dataset.severity, li.lastChild.textContent])`);
       assert.deepEqual([rows[0][0], rows.at(-1)], [severity, ['Warning', old]]);
       if (severity === 'Info') {
         const [title, detail] = await page.get("[$('#say b').textContent, $('#say span').textContent]");
@@ -1185,11 +1187,12 @@ const journeys = {
     const undone = await page.run(`const { herd } = T.tank;
       const scene = { ...T.view.scene, bought: herd.bought - 1, dead: [], lengths: [Array(60).fill(1), [], []],
         shrimp: { adults: 60, females: 30, berried: 0, sub_adults: 0, juveniles: 0, hidden: 1 } };
+      herd.sync({ ...scene, bought: scene.bought + 2 }, false);
       const before = herd.arrivals.length;
-      herd.sync(scene, false);
+      for (const more of [1, 0]) herd.sync({ ...scene, bought: scene.bought + more }, false);
       for (let i = 0; i < 40; i++) herd.finishArrivals(0.05);
       return [before, herd.arrivals.length];`);
-    assert.deepEqual(undone, [1, 0], 'one that was given back does not swim on');
+    assert.deepEqual(undone, [2, 0], 'those given back one after the other do not swim on');
     const lengths = await page.run(`const { herd } = T.tank, { SPECIES, VARIETIES } = await import('./tank/species.js');
       const shrimp = { adults: 0, females: 0, berried: 0, sub_adults: 0, juveniles: 0 };
       herd.clear();

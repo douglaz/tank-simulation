@@ -228,7 +228,8 @@ export class Herd {
     const long = scene.lengths[0].filter((share) => share > FULL).length;
     const bought = first ? 0 : max(0, scene.bought - this.bought);
     // Whoever was given back before the hour passed fades.
-    if (scene.bought < this.bought) for (const s of this.arrivals.slice(scene.bought - this.bought)) s.gone = true;
+    const back = this.bought - scene.bought;
+    if (back > 0) for (const s of this.arrivals.filter((s) => !s.gone).slice(-back)) s.gone = true;
     const roomsForAdults = max(0, adults - kept.female.length - kept.male.length);
     const more = min(bought, scene.shrimp.hidden ? min(roomsForAdults, max(0, long - this.long)) : adults);
     Object.assign(this, { bought: scene.bought, long, pour: more });

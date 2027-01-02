@@ -87,8 +87,8 @@ returns to it unchanged.
   hatchling losses have their own sentence when the detail has no other concern.
   Visible shrimp that died of age or chance are mentioned in the detail, unless stress or
   failing plants are to be told. Their deaths take
-  the title if at least a tenth as many died in two days as are left, so the loss of one
-  among ten is easy to see. Harmful losses can take the title at any share.
+  the title if at least a tenth as many died in two days as are left and no reading is out
+  of range, so the loss of one among ten is easy to see. Harmful losses can take the title at any share.
   **Shrimp are dying** appears when within two days a tenth as many shrimp of 5 mm and more
   died as are left, and at least two or one of hunger, bad water or a failed molt. It also
   appears when those three took a tenth as many hatchlings as are left, and at least three,
