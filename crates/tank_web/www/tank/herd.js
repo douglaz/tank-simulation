@@ -27,6 +27,7 @@ const withinReach = (at, point, reachSq, from) => {
   const gapSq = at.distanceToSquared(point);
   return gapSq < reachSq && (!from || !(Math.sqrt(gapSq) > at.distanceTo(from) - 1e-6));
 };
+const nearest = (lengths, share) => lengths.reduce((best, l, i) => (abs(l - share) < abs(lengths[best] - share) ? i : best), 0);
 // What a shrimp is on one side of a comparison, and may not be on the other.
 const OWN = ['stage', 'young', 'share', 'berried', 'ripe'];
 const UNSEEN = [0.6557, 0.918]; // a dead one that nobody saw alive, as shares of a grown female
@@ -309,27 +310,37 @@ export class Herd {
   //
   // The young grow with their broods, so the longest that has not outgrown a length gets it. Adults that lay in lean days
   // weigh less than before and stay as long as they were. So they are paired in order of length, and of those that one too
-  // many leaves or joins, the one that fits least does.
+  // many leaves or joins, the one that fits least does. Of a crowd the one being watched always stays, at the length
+  // nearest to its own.
   raise(animals, lengths, wanted, still, first, previous) {
     const [room, missing] = [{ ...wanted }, { ...wanted }];
-    const watched = previous && animals.includes(this.star) ? this.star : null;
     for (const s of animals) missing[s.stage]--;
     animals.sort((a, b) => b.share - a.share);
     // The bought are full-grown, so the longest lengths are theirs.
     const bought = 'female' in wanted ? this.pour : 0;
+    const { star } = this;
+    const stays = previous && animals.includes(star) && room[star.stage] > 0 && lengths.length > bought;
+    const own = stays ? bought + nearest(lengths.slice(bought), star.share) : -1;
+    if (stays) {
+      animals.splice(animals.indexOf(star), 1);
+      room[star.stage]--;
+    }
     const raised = lengths.map((share, i) => {
+      if (i === own) {
+        star.share = max(star.share, share);
+        return this.grow(star);
+      }
       let s = animals.find((s) => first || s.share <= share * SAME);
       if (i < bought) s = null;
       else if ('female' in wanted) {
         const able = animals.filter((s) => room[s.stage]);
-        const spare = able.length - (lengths.length - i);
+        const spare = able.length - (lengths.length - i - (own > i));
         // Of two that are nearly as long, one with eggs stays.
         const off = (s, length = share) => abs(length - s.share) - (s.berried ? 0.1 : 0);
         s = able.slice(1, 1 + max(spare, 0)).reduce((best, s) => (off(s) < off(best) ? s : best), able[0]);
         // Bought shrimp are longer than many that live here.
         if (s && lengths.slice(i + 1, i + 1 + max(-spare, 0)).some((next) => off(s, next) < off(s))) s = null;
       }
-      if (watched && i >= bought && room[watched.stage] === 1 && animals.includes(watched)) s = watched;
       if (s) {
         animals.splice(animals.indexOf(s), 1);
         s.share = first ? share : max(s.share, share);

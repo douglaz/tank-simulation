@@ -1235,9 +1235,26 @@ const journeys = {
         lengths: [[], [], Array(n).fill(0.3)] }, still);
       draw(62, true); const old = herd.all.slice(); draw(63, false);
       const added = herd.all.find(s => !old.includes(s));
+      const first = added.opacity;
+      herd.fade(0.6);
+      const full = added.opacity;
       draw(62, false);
-      return added.opacity === 0 && herd.all.every(s => old.includes(s));`);
-    assert(fades, 'a changing sample fades in new shrimp and keeps those already on screen');
+      const leaving = herd.departures.length;
+      herd.fade(0.6);
+      return [first, full, leaving, herd.departures.length, herd.all.every(s => old.includes(s))];`);
+    assert.deepEqual(fades, [0, 1, 1, 0, true], 'a changing sample fades shrimp in and out and keeps those already on screen');
+    const watched = await page.run(`const { herd } = T.tank;
+      herd.clear();
+      const draw = (lengths) => herd.sync({ ...T.view.scene, dead: [], lengths: [lengths, [], []],
+        shrimp: { adults: lengths.length, females: 1, berried: 0, sub_adults: 0, juveniles: 0, hidden: 20 } }, true);
+      draw([1, 0.9, 0.75]);
+      const s = (herd.star = herd.all.find(s => s.share === 0.75));
+      draw([1, 0.9, 0.75]);
+      const same = s.share;
+      draw([1, 0.9]);
+      herd.star = null;
+      return [same, herd.all.includes(s)];`);
+    assert.deepEqual(watched, [0.75, true], 'the one being watched stays in a changing sample at its own length');
     const lengths = await page.run(`const { herd } = T.tank, { SPECIES, VARIETIES } = await import('./tank/species.js');
       const shrimp = { adults: 0, females: 0, berried: 0, sub_adults: 0, juveniles: 0 };
       herd.clear();

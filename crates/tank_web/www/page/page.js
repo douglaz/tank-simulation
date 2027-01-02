@@ -152,7 +152,7 @@ export function start(Bridge, seed, quality, drawing, report) {
       pressing.touches.add(event.pointerId);
       return;
     }
-    if (!event.isPrimary || event.button !== 0) return;
+    if (!event.isPrimary || event.button !== 0 || pressing?.touches) return;
     if (pressing) endPress(pressing);
     const press = { id: event.pointerId };
     press.done = new Promise((resolve) => { press.release = resolve; });
