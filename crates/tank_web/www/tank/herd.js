@@ -219,9 +219,9 @@ export class Herd {
     const carry = kept.female.filter((s) => s.berried).sort((a, b) => a.berried - b.berried);
     for (const s of carry.slice(0, max(0, carry.length - berried))) Object.assign(s, { berried: 0, ripe: true });
     // Of the grown that are new only so many were bought. The others matured, and the young behind them took their place.
-    // One that was taken out again left no full-grown one behind.
+    // Of a crowd only some are drawn, and the full-grown among those that are new tell how many of the bought.
     const long = scene.lengths[0].filter((share) => share > FULL).length;
-    const more = first ? 0 : clamp(scene.bought - this.bought, 0, max(0, long - this.long));
+    const more = first ? 0 : clamp(scene.bought - this.bought, 0, scene.shrimp.hidden ? max(0, long - this.long) : adults);
     Object.assign(this, { bought: scene.bought, long, pour: more });
     const promote = (from, to) => {
       const [s] = kept[from].splice(0, 1);
@@ -281,9 +281,12 @@ export class Herd {
     const [room, missing] = [{ ...wanted }, { ...wanted }];
     for (const s of animals) missing[s.stage]--;
     animals.sort((a, b) => b.share - a.share);
+    // The bought are full-grown, so the longest lengths are theirs.
+    const bought = 'female' in wanted ? this.pour : 0;
     const raised = lengths.map((share, i) => {
       let s = animals.find((s) => first || s.share <= share * SAME);
-      if ('female' in wanted) {
+      if (i < bought) s = null;
+      else if ('female' in wanted) {
         const able = animals.filter((s) => room[s.stage]);
         const spare = able.length - (lengths.length - i);
         // Of two that are nearly as long, one with eggs stays.

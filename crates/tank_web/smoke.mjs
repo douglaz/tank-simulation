@@ -657,8 +657,8 @@ const journeys = {
     await page.key('Escape');
     await page.tap('Menu');
     const save = await page.saved('Download save');
-    // Deaths before a load are not shown again, nor named as hunger. What was bought counts from the load on.
-    const scene = () => page.run('const { dead, recent_deaths, starved, bought, ...rest } = T.view.scene; return rest;');
+    // Deaths before a load are not shown again. What was bought counts from the load on.
+    const scene = () => page.run('const { dead, bought, ...rest } = T.view.scene; return rest;');
     const [then, state] = [await page.hour(), await scene()];
     await page.step('Skip ahead, +1 day', 24);
     await page.load(save.text);
@@ -1074,10 +1074,10 @@ const journeys = {
       draw('a', 12, 4);
       return [draw('a', 14, 2), draw('b', 14, 2), draw('a', 14, 2)];`);
     assert.deepEqual(looks, [mine, mine], 'a look at the other side leaves shrimp and eggs as they are');
-    // Adults, sub-adults, juveniles, those ever bought, and adults not full-grown. In three hours all grow up by a stage and a
+    // Adults, sub-adults, juveniles, those ever bought who stayed, and adults not full-grown. In three hours all grow up by a stage and a
     // brood hatches: in the second one is bought, in the third one is taken out again. In the last one is bought as a sub-adult goes.
     const hours = await page.run(`const { herd } = T.tank;
-      return [[2, 0, 0, 0], [1, 1, 0, 0], [2, 1, 0, 1], [2, 1, 1, 1], [3, 1, 1, 1], [5, 1, 1, 2], [6, 1, 1, 3, 1], [7, 0, 1, 4, 1]].map(([adults, sub_adults, juveniles, bought, short = 0], i) => {
+      return [[2, 0, 0, 0], [1, 1, 0, 0], [2, 1, 0, 1], [2, 1, 1, 1], [3, 1, 1, 1], [5, 1, 1, 2], [6, 1, 1, 2, 1], [7, 0, 1, 3, 1]].map(([adults, sub_adults, juveniles, bought, short = 0], i) => {
         const shrimp = { adults, females: 1, berried: 0, sub_adults, juveniles }, lengths = [Array(adults).fill(1).fill(0.75, adults - short), Array(sub_adults).fill(0.7), Array(juveniles).fill(0.2)];
         herd.sync({ ...T.view.scene, shrimp, lengths, bought: T.view.scene.bought + bought, dead: [] }, !i);
         return herd.all.map((s) => [s.seed, s.young ? s.stage : 'adult', !!s.poured]);
@@ -1090,6 +1090,17 @@ const journeys = {
         const [seed] = hours[i - 1].find((s) => s[1] === was);
         assert.equal(hours[i].find((s) => s[0] === seed)?.[1], is, `the ${was} of the hour before is a stage older`);
       }
+    // Two are bought and one that lived here is taken out. And one is bought where the others have lost weight since they grew.
+    const poured = await page.run(`const { herd } = T.tank;
+      return [[[1, 1], [1, 1, 1], 2], [[1, 1], [0.92, 0.92], 0, [1, 0.92, 0.92], 1]].map((steps) => {
+        herd.clear();
+        let bought = T.view.scene.bought;
+        const draw = (adults, more) => herd.sync({ ...T.view.scene, shrimp: { adults: adults.length, females: 1, berried: 0, sub_adults: 0, juveniles: 0 }, lengths: [adults, [], []], bought: (bought += more), dead: [] }, !more);
+        draw(steps[0], 0);
+        for (let i = 1; i < steps.length; i += 2) draw(steps[i], steps[i + 1]);
+        return herd.all.filter((s) => s.poured).map((s) => s.share);
+      });`);
+    assert.deepEqual(poured, [[1, 1], [1]], 'as many full-grown ones swim in as were bought and stayed');
     const lengths = await page.run(`const { herd } = T.tank, { SPECIES, VARIETIES } = await import('./tank/species.js');
       const shrimp = { adults: 0, females: 0, berried: 0, sub_adults: 0, juveniles: 0 };
       herd.clear();

@@ -16,7 +16,7 @@ use tank_core::{
     },
     systems::surface_film::film_g_per_m2,
     GlassCells, GlassPatch, HabitatKind, PlantGuild, PlayerAction, StageCohort, SubstrateKind,
-    TankSnapshot, TankState,
+    TankSnapshot, TankState, Toll,
 };
 
 use crate::{
@@ -224,14 +224,19 @@ pub struct Scene {
     pub shrimp: Shrimp,
     /// Body lengths of the adults, sub-adults and juveniles drawn, as shares of a grown one's, the longest first.
     pub lengths: [Vec<f32>; 3],
-    /// Shrimp bought since the tank was opened, with those that wait for the hour. The drawing tells new ones by it.
+    /// Shrimp bought since the tank was opened, with those that wait for the hour and without those taken out within
+    /// theirs. The drawing tells new ones by it.
     pub bought: u32,
     pub dead: Vec<Dead>,
     pub shells: Vec<Shell>,
-    /// Deaths within the last [`DEATH_CUE_HOURS`], drawn or not.
-    pub recent_deaths: u32,
-    /// Hunger took some of them.
-    pub starved: bool,
+    /// How many of the living are under 5 mm.
+    #[serde(skip)]
+    pub hatchlings: u32,
+    /// Who died within the last [`DEATH_CUE_HOURS`], drawn or not, and the hatchlings that did.
+    #[serde(skip)]
+    pub died: Toll,
+    #[serde(skip)]
+    pub hatchlings_died: Toll,
     pub stress: Vec<Stress>,
     /// Shrimp turn pale and slow while the model accumulates any stress.
     pub sluggish: bool,
@@ -264,10 +269,11 @@ impl Scene {
                 state.to_mut().clean_glass(*pane, part, *fraction);
             }
         }
+        let bought = newcomers(tank.state().animal.adult.count, care);
         let mut scene = Self::from_state(
             &state,
             &expected(tank, care),
-            newcomers(tank.state().animal.adult.count, care),
+            bought,
             &tank.equipment_after(care),
             tank.deaths(),
             tank.seed().0,
@@ -277,13 +283,10 @@ impl Scene {
         scene.fed = care_visibility(cues.fed.0, tank.hour());
         scene.water_changed = care_visibility(cues.water_changed.0, tank.hour());
         scene.given = [cues.fed, cues.water_changed, cues.wiped];
-        scene.bought = tank.bought();
+        scene.bought = tank.bought().saturating_add(bought);
         let next = |given| again(given, tank.hour() + 1);
         for action in care {
             match action {
-                PlayerAction::AddShrimp { count } => {
-                    scene.bought = scene.bought.saturating_add(*count);
-                }
                 PlayerAction::Feed { grams } if *grams > 0.0 => {
                     scene.fed = 1.0;
                     scene.given[0] = next(scene.given[0]);
@@ -301,10 +304,42 @@ impl Scene {
         scene
     }
 
-    pub(crate) fn deaths_said(&self) -> String {
-        let hunger = if self.starved { ", some of hunger" } else { "" };
-        let deaths = self.recent_deaths;
-        format!("{deaths} shrimp died in the last two days{hunger}.")
+    /// Who died in the last two days. Of hatchlings only if hunger, water or a failed molt took some.
+    pub(crate) fn deaths_said(&self) -> Option<String> {
+        let (died, mut hatchlings) = (self.died.all(), self.hatchlings_died.all());
+        if self.hatchlings_died.avoidable() == 0 {
+            hatchlings = 0;
+        }
+        let who = match (died, hatchlings) {
+            (0, 0) => return None,
+            (_, 0) => format!("{died} shrimp"),
+            (0, _) => hatchlings_said(hatchlings),
+            _ => format!("{died} shrimp and {}", hatchlings_said(hatchlings)),
+        };
+        let hunger = match self.died.hunger + self.hatchlings_died.hunger {
+            0 => "",
+            _ if died + hatchlings == 1 => ", of hunger",
+            _ => ", some of hunger",
+        };
+        Some(format!("{who} died in the last two days{hunger}."))
+    }
+
+    /// The hatchlings that were lost as some are in every tank, and many in a full one.
+    pub(crate) fn losses_said(&self) -> Option<String> {
+        let Toll { usual, .. } = self.hatchlings_died;
+        if usual == 0 || self.hatchlings_died.avoidable() > 0 {
+            return None;
+        }
+        let were = if usual == 1 { "was" } else { "were" };
+        let when = if self.died.all() > 0 {
+            "too"
+        } else {
+            "in the last two days"
+        };
+        Some(format!(
+            "{} {were} lost {when}, which is usual.",
+            hatchlings_said(usual)
+        ))
     }
 
     fn from_state(
@@ -383,9 +418,9 @@ impl Scene {
             bought: 0,
             dead: dead(deaths, hour),
             shells: shells(state),
-            recent_deaths: recent(deaths, hour)
-                .fold(0, |total, deaths| total.saturating_add(deaths.count)),
-            starved: recent(deaths, hour).any(|deaths| deaths.starved),
+            hatchlings: state.animal.hatchlings(params),
+            died: recent(deaths, hour).map(|deaths| deaths.shrimp).sum(),
+            hatchlings_died: recent(deaths, hour).map(|deaths| deaths.hatchlings).sum(),
             sluggish: !stress.is_empty(),
             stress,
             fed: 0.0,
@@ -417,7 +452,7 @@ pub fn expected(tank: &Tank, care: &[PlayerAction]) -> TankSnapshot {
 
 /// How many of the adults are new once queued `care` has run in its order. Of those that a keeper takes out the engine
 /// first counts the share of the older ones, so rounding falls to the new.
-fn newcomers(mut adults: u32, care: &[PlayerAction]) -> u32 {
+pub(crate) fn newcomers(mut adults: u32, care: &[PlayerAction]) -> u32 {
     let mut new = 0u32;
     for action in care {
         match action {
@@ -713,18 +748,23 @@ fn lengths(
         .collect()
 }
 
+fn hatchlings_said(count: u32) -> String {
+    format!("{count} hatchling{}", if count == 1 { "" } else { "s" })
+}
+
 fn recent(deaths: &[Deaths], hour: u64) -> impl DoubleEndedIterator<Item = &Deaths> {
     deaths
         .iter()
         .filter(move |deaths| hour >= deaths.hour && hour - deaths.hour < DEATH_CUE_HOURS)
 }
 
+/// The bodies on the bed. Nobody sees those of hatchlings.
 fn dead(deaths: &[Deaths], hour: u64) -> Vec<Dead> {
     let mut dead: Vec<Dead> = recent(deaths, hour)
         .rev()
         .flat_map(|deaths| {
             let opacity = fade(hour - deaths.hour, DEATH_CUE_HOURS);
-            std::iter::repeat_n(Dead { opacity }, deaths.count as usize)
+            std::iter::repeat_n(Dead { opacity }, deaths.shrimp.all() as usize)
         })
         .take(MAX_DRAWN_DEAD as usize)
         .collect();
@@ -943,9 +983,8 @@ pub fn describe(scene: &Scene, view: &TankSnapshot) -> String {
             format!("Water would stress shrimp: {}.", causes.join(", "))
         });
     }
-    if scene.recent_deaths > 0 {
-        parts.push(scene.deaths_said());
-    }
+    parts.extend(scene.deaths_said());
+    parts.extend(scene.losses_said());
     match scene.shells.len() {
         0 => {}
         1 => parts.push("An empty shell lies in the tank.".into()),
@@ -993,13 +1032,19 @@ fn capitalized(text: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use tank_core::{
-        AgeGroup, EventCause, EventKind, GlassPane, PlantGuildState, SimSeed, SimulationEngine,
-    };
+    use tank_core::{AgeGroup, GlassPane, PlantGuildState, SimSeed, SimulationEngine};
 
     fn tank() -> crate::model::Tank {
         let options = tank_scenarios::startup_defaults_for_scenario("medium_planted").unwrap();
         crate::model::Tank::start("medium_planted", SimSeed(7), options).unwrap()
+    }
+
+    fn toll(usual: u32, hunger: u32) -> Toll {
+        Toll {
+            usual,
+            hunger,
+            harm: 0,
+        }
     }
 
     fn scene_of(state: &TankState) -> Scene {
@@ -1155,6 +1200,17 @@ mod tests {
             Scene::with_care(&young, &[two[1].clone(), two[0].clone()], 0.0).lengths[0].clone(),
             &[1.0, 0.747, 0.747, 0.747],
         );
+        // So one has come, before the hour and after it.
+        let mut stayed = young.fork();
+        for care in two.iter().rev() {
+            stayed.queue(care.clone()).unwrap();
+        }
+        assert_eq!(
+            Scene::with_care(&young, &stayed.queued_actions(), 0.0).bought,
+            1
+        );
+        stayed.step_hour().unwrap();
+        assert_eq!(Scene::new(&stayed).bought, 1);
         // One of two goes, and it is the one that was there.
         let mut one = young.state().clone();
         one.animal.adult.count = 1;
@@ -1180,32 +1236,8 @@ mod tests {
     }
 
     #[test]
-    fn only_deaths_of_hunger_since_the_load_are_called_so() {
+    fn only_deaths_of_hunger_are_called_so() {
         let mut state = tank().state().clone();
-        let event = |kind| {
-            tank_core::SimEvent::new(
-                state.environment.day,
-                state.environment.hour_of_day,
-                tank_core::EventSeverity::Warning,
-                kind,
-                vec![EventCause::Starvation],
-                String::new(),
-            )
-        };
-        let killed = |log: &[_], later| {
-            let clock = &state.environment;
-            let hour = u64::from(clock.day) * 24 + u64::from(clock.hour_of_day);
-            crate::model::hunger_killed(log, hour + later)
-        };
-        let died = event(EventKind::ShrimpDied);
-        assert!(killed(&[died.clone(), event(EventKind::EggFailure)], 0));
-        assert!(!killed(std::slice::from_ref(&died), 1));
-        assert!(!killed(
-            &[event(EventKind::MoltFailure), event(EventKind::EggFailure)],
-            0
-        ));
-
-        // The page counts the dead from the load on, and names hunger for these alone.
         let a_day_after_the_load = |state: &TankState| {
             let save = tank_core::SaveFile::new(state.clone(), vec![]);
             let mut tank = crate::model::Tank::load(&save.to_json().unwrap()).unwrap();
@@ -1213,12 +1245,11 @@ mod tests {
                 tank.step_hour().unwrap();
             }
             let scene = Scene::new(&tank);
-            assert!(scene.recent_deaths > 0);
-            scene.starved
+            (scene.died, scene.hatchlings_died)
         };
-        state.event_log = vec![died];
         state.process_params.shrimp_base_mortality_per_day = 0.4;
-        assert!(!a_day_after_the_load(&state));
+        let (grown, _) = a_day_after_the_load(&state);
+        assert!(grown.usual > 0 && grown.avoidable() == 0, "{grown:?}");
         // Of many hatchlings without food for days only hunger takes some.
         state.process_params.shrimp_base_mortality_per_day = 0.0;
         state.animal.juvenile.count = 200;
@@ -1229,7 +1260,9 @@ mod tests {
         state.algae.set_periphyton_total(0.0);
         state.detritus.fine_detritus = Default::default();
         state.detritus.particulate_organics = Default::default();
-        assert!(a_day_after_the_load(&state));
+        let (grown, hatchlings) = a_day_after_the_load(&state);
+        assert_eq!(grown.all() + hatchlings.harm, 0);
+        assert!(hatchlings.hunger > 0);
     }
 
     #[test]
@@ -1429,13 +1462,13 @@ mod tests {
         let deaths = [
             Deaths {
                 hour: 100,
-                count: 2,
-                starved: true,
+                shrimp: toll(0, 2),
+                hatchlings: toll(5, 0),
             },
             Deaths {
                 hour: 140,
-                count: 9,
-                starved: false,
+                shrimp: toll(9, 0),
+                hatchlings: toll(7, 0),
             },
         ];
         let dead = super::dead(&deaths, 147);
@@ -1454,8 +1487,8 @@ mod tests {
         let mut view = tank.snapshot().clone();
         (view.day, view.hour) = (6, 3);
         let scene = Scene::from_state(tank.state(), &view, 0, tank.equipment(), &deaths, 7, 0.0);
-        assert_eq!(scene.recent_deaths, 11, "the count is not capped");
-        assert!(scene.starved, "hunger took some of the first two");
+        assert_eq!(scene.died, toll(9, 2), "the count is not capped");
+        assert_eq!(scene.hatchlings_died, toll(12, 0));
     }
 
     #[test]
@@ -1464,8 +1497,8 @@ mod tests {
         let mut state = tank.state().clone();
         let died = [Deaths {
             hour: 0,
-            count: 3,
-            starved: false,
+            shrimp: toll(3, 0),
+            hatchlings: toll(4, 0),
         }];
         let view = tank.snapshot();
         let scene = Scene::from_state(&state, view, 0, tank.equipment(), &died, 7, 0.0);
@@ -1527,13 +1560,13 @@ mod tests {
             let living = tank.snapshot().total_shrimp_count;
             tank.step_hour().unwrap();
             let now = tank.snapshot().total_shrimp_count;
-            let hatched = native.step_hour_with_hatches().unwrap();
+            let hatched = native.step_hour_counted().unwrap().hatched;
             hatches += u32::from(hatched > 0);
             let died = tank
                 .deaths()
                 .last()
                 .filter(|d| d.hour == tank.hour())
-                .map_or(0, |d| d.count);
+                .map_or(0, |d| d.shrimp.all() + d.hatchlings.all());
             assert_eq!(
                 living + hatched,
                 now + died,
@@ -1550,9 +1583,9 @@ mod tests {
                 let mut loaded = crate::model::Tank::load(&tank.save().unwrap()).unwrap();
                 assert_eq!(loaded.events(), tank.events());
                 assert!(Scene::new(&loaded).dead.is_empty());
-                assert_eq!(Scene::new(&loaded).recent_deaths, 0);
+                assert!(loaded.deaths().is_empty());
                 loaded.step_hour().unwrap();
-                assert_eq!(Scene::new(&loaded).recent_deaths, 0);
+                assert!(loaded.deaths().is_empty());
                 checked_reload = true;
             }
         }
@@ -1658,7 +1691,7 @@ mod tests {
         }
         quiet.stress = vec![Stress::LowOxygen];
         quiet.dead = vec![Dead { opacity: 1.0 }; MAX_DRAWN_DEAD as usize];
-        quiet.recent_deaths = 11;
+        quiet.died = toll(11, 0);
         let text = describe(&quiet, &view);
         assert!(
             text.contains("No shrimp. Water would stress shrimp: low oxygen."),
