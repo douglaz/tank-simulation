@@ -147,24 +147,32 @@ export function start(Bridge, seed, quality, drawing, report) {
     press.release();
   }
   addEventListener('pointerdown', (event) => {
+    const tankTouch = event.pointerType === 'touch' && event.target === $('tank');
+    if (tankTouch && pressing?.touches) {
+      pressing.touches.add(event.pointerId);
+      return;
+    }
     if (!event.isPrimary || event.button !== 0) return;
     if (pressing) endPress(pressing);
     const press = { id: event.pointerId };
     press.done = new Promise((resolve) => { press.release = resolve; });
-    press.timer = setTimeout(() => endPress(press), 1000);
+    if (tankTouch) press.touches = new Set([event.pointerId]);
+    else press.timer = setTimeout(() => endPress(press), 1000);
     pressing = press;
   }, true);
   addEventListener('pointercancel', (event) => {
-    if (pressing?.id === event.pointerId) endPress(pressing);
+    if (!pressing?.touches && pressing?.id === event.pointerId) endPress(pressing);
   }, true);
-  // The canvas handles a touch as it lifts and suppresses its later click.
-  addEventListener('pointerup', (event) => {
-    if (event.pointerType === 'touch' && event.target === $('tank') && pressing?.id === event.pointerId)
-      endPress(pressing);
-  });
+  // Let the canvas finish the gesture before a ready file can replace the tank.
+  const lift = ({ pointerId }) => {
+    const press = pressing;
+    if (press?.touches?.delete(pointerId) && !press.touches.size) endPress(press);
+  };
+  addEventListener('pointerup', lift);
+  addEventListener('pointercancel', lift);
   addEventListener('click', () => {
     const press = pressing;
-    if (press) setTimeout(() => endPress(press), 0);
+    if (press && !press.touches) setTimeout(() => endPress(press), 0);
   }, true);
 
   const load = () => $('file').click();
@@ -510,7 +518,7 @@ export function start(Bridge, seed, quality, drawing, report) {
     write($('say').lastElementChild, now.shell && !now.stopped && toldNow() ? `${detail} ${now.shell}`.trim() : detail);
     announce('state', title);
     const { hidden } = scene.shrimp;
-    write($('more'), `+${hidden} more shrimp, not drawn`);
+    write($('more'), `${hidden} more shrimp live here`);
     reveal($('more'), hidden > 0);
 
     mark($('vitals'), { 'data-paired': paired || null });
@@ -703,10 +711,10 @@ export function start(Bridge, seed, quality, drawing, report) {
 
   function drawTank() {
     if (!tank) return;
-    const { scene, stage, running, playing, speed, look, day, hour } = view;
+    const { scene, stage, playing, speed, look, day, hour } = view;
     const key = drawnAs();
     const stopped = stage === 'compare' && view.sides[side].stopped !== null;
-    const alive = !reduced && (stage === 'setup' || (running && !stopped));
+    const alive = !reduced && (stage === 'setup' || (playing && !stopped));
     const steady = playing && !stopped && speed >= DAY;
     // Hours that pass in a step, or faster than a day a second, leave no time to watch food sink.
     const sinking = playing && !steady;
@@ -824,11 +832,12 @@ export function start(Bridge, seed, quality, drawing, report) {
     const narrow = w <= NARROW;
     // The player above the dock covers more than one row does.
     const stacked = bottom && edge('dock').top >= bottom.bottom;
+    const controls = narrow ? (edge('steps') ?? bottom) : bottom;
     const insets = {
       top: narrow && top && hgt > 520 ? Math.min(top.bottom, hgt * 0.3) : 20,
       right: beside ? w - cover.left : 0,
       bottom:
-        cover && !beside ? hgt - cover.top : bottom ? (narrow || stacked ? Math.max(0, hgt - bottom.top) : 62) : 20,
+        cover && !beside ? hgt - cover.top : bottom ? (narrow || stacked ? Math.max(0, hgt - controls.top) : 62) : 20,
     };
     insets.roam = document.body.classList.contains('rubbing');
     const ratio = Math.min(devicePixelRatio || 1, narrow ? 1.75 : 2);

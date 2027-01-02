@@ -11,7 +11,9 @@ import { Swap } from './swap.js';
 const { sin, cos, abs, min, max, hypot } = Math;
 
 const SPARE = 6; // Drawing places for newcomers when the living sample is full.
-const MOST = 60 + 6 + SPARE; // 60 sampled living, 6 dead
+const BASE_SAMPLE = 60;
+const MAX_SAMPLE = 84; // Matches MAX_DRAWN_SHRIMP in scene.rs.
+const MOST = 2 * MAX_SAMPLE + 6 + SPARE; // Residents, fading departures, bodies and newcomers.
 // How young each stage looks. All have a share of the length of a grown one, by the body of their brood. The young are
 // measured by a male, and females grow on from there.
 const STAGES = {
@@ -44,6 +46,7 @@ export class Herd {
     this.group = new THREE.Group();
     this.all = [];
     this.arrivals = [];
+    this.departures = [];
     this.dead = [];
     this.graves = [];
     this.clutches = 0;
@@ -166,6 +169,7 @@ export class Herd {
   clear() {
     this.all = [];
     this.arrivals = [];
+    this.departures = [];
     this.dead = [];
     this.graves = [];
     this.unseen = null;
@@ -208,8 +212,11 @@ export class Herd {
   // Draw the counts in `scene`. With `still`, everyone new is simply in place; with `landed`, swimmers too. The shrimp of
   // `another` tank that was not drawn yet take the places of these, at their own lengths.
   // `speed` is how fast time runs where shrimp are seen to shed their shells, and `hours` the age of the tank.
-  sync(scene, still, landed = still, another = false, speed = 0, hours = 0) {
+  sync(scene, still, landed = still, another = false, speed = 0, hours = 0, grown = landed || another) {
     const { adults, females, sub_adults, juveniles, berried } = scene.shrimp;
+    const crowd = scene.shrimp.hidden || max(this.all.length, adults + sub_adults + juveniles) > BASE_SAMPLE;
+    const previous = !another && crowd && this.all.length ? new Set(this.all) : null;
+    if (another) this.departures = [];
     this.spare = [];
     if (another || (still && landed)) this.arrivals = [];
     const first = another && !this.turn();
@@ -260,8 +267,12 @@ export class Herd {
         kept[to].push(s);
       }
     this.all = rooms.flatMap((room, i) =>
-      this.raise(Object.keys(room).flatMap((stage) => kept[stage]), scene.lengths[i], room, still, first),
+      this.raise(Object.keys(room).flatMap((stage) => kept[stage]), scene.lengths[i], room, still, first, previous),
     );
+    if (previous) {
+      for (const s of this.all) if (!previous.delete(s)) s.opacity = 0;
+      this.departures = [...previous, ...this.departures].filter((s) => s.opacity > 0).slice(0, MAX_SAMPLE);
+    }
     if (!still && bought > 0 && more === 0 && scene.shrimp.hidden && this.arrivals.length < SPARE) {
       // Full sample: use a spare drawing place for the swim instead of removing a resident on screen.
       this.pour = 1;
@@ -279,7 +290,7 @@ export class Herd {
     // Nobody is left where the days have taken the food.
     const lost = (s) =>
       s.mode === 'dart' || (s.mode === 'swim' ? this.moves.jilted(s) : s.mode !== 'molt' && !s.found !== !this.moves.appeal(s, s));
-    if (still) for (const s of this.all) this.settle(s, !landed || s.afloat ? null : lost(s) ? this.findSpot(s) : s.goal, landed || another);
+    if (still) for (const s of this.all) this.settle(s, !landed || s.afloat ? null : lost(s) ? this.findSpot(s) : s.goal, grown);
     if (still) this.regrown();
     // Whoever sheds lays. Where no shell tells who did, one with a saddle does.
     const free = this.all.filter((s) => s.stage === 'female' && !s.berried).sort((a, b) => b.ripe - a.ripe);
@@ -293,8 +304,9 @@ export class Herd {
   // The young grow with their broods, so the longest that has not outgrown a length gets it. Adults that lay in lean days
   // weigh less than before and stay as long as they were. So they are paired in order of length, and of those that one too
   // many leaves or joins, the one that fits least does.
-  raise(animals, lengths, wanted, still, first) {
+  raise(animals, lengths, wanted, still, first, previous) {
     const [room, missing] = [{ ...wanted }, { ...wanted }];
+    const watched = previous && animals.includes(this.star) ? this.star : null;
     for (const s of animals) missing[s.stage]--;
     animals.sort((a, b) => b.share - a.share);
     // The bought are full-grown, so the longest lengths are theirs.
@@ -311,6 +323,7 @@ export class Herd {
         // Bought shrimp are longer than many that live here.
         if (s && lengths.slice(i + 1, i + 1 + max(-spare, 0)).some((next) => off(s, next) < off(s))) s = null;
       }
+      if (watched && i >= bought && room[watched.stage] === 1 && animals.includes(watched)) s = watched;
       if (s) {
         animals.splice(animals.indexOf(s), 1);
         s.share = first ? share : max(s.share, share);
@@ -354,31 +367,28 @@ export class Herd {
     this.settle(s, spot);
     this.all.push(s);
     // Only grown ones are bought. Any other that is drawn in another's stead was there all along.
-    if (still || stage === 'subAdult' || (stage !== 'juvenile' && this.pour-- <= 0)) return s;
-    if (stage === 'juvenile') {
-      s.size *= 0.3;
-    } else {
-      // Bought shrimp are released at the surface and swim down.
-      const { w, d, fill } = this.box;
-      s.dir.copy(heading(r() * TAU));
-      s.n.copy(up);
-      Object.assign(s, { mode: 'swim', swim: 1, flex: 0, poured: true });
-      let path = null;
-      for (let i = 0; i < (spot.afloat ? 1 : 8) && !path; i++) {
-        s.pos.set(spot.p.x + r.r(-0.4, 0.4), fill - 0.5 * s.size, spot.p.z + r.r(-0.3, 0.3));
-        s.pos.x = clamp(s.pos.x, 0.3 - w / 2, w / 2 - 0.3);
-        s.pos.z = clamp(s.pos.z, 0.3 - d / 2, d / 2 - 0.3);
-        if (!spot.afloat) path = this.moves.route(s, spot);
-      }
-      // Something is in the way: it treads water and looks for another place.
-      if (path) this.moves.launch(s, { ...spot, path });
-      else this.moves.hover(s, { p: s.pos.clone(), n: up.clone(), dir: s.dir.clone(), curl: 0 });
-      s.cruise = r.r(0.8, 1.4);
+    if (still || STAGES[stage].young || this.pour-- <= 0) return s;
+    // Bought shrimp are released at the surface and swim down.
+    const { w, d, fill } = this.box;
+    s.dir.copy(heading(r() * TAU));
+    s.n.copy(up);
+    Object.assign(s, { mode: 'swim', swim: 1, flex: 0, poured: true });
+    let path = null;
+    for (let i = 0; i < (spot.afloat ? 1 : 8) && !path; i++) {
+      s.pos.set(spot.p.x + r.r(-0.4, 0.4), fill - 0.5 * s.size, spot.p.z + r.r(-0.3, 0.3));
+      s.pos.x = clamp(s.pos.x, 0.3 - w / 2, w / 2 - 0.3);
+      s.pos.z = clamp(s.pos.z, 0.3 - d / 2, d / 2 - 0.3);
+      if (!spot.afloat) path = this.moves.route(s, spot);
     }
+    // Something is in the way: it treads water and looks for another place.
+    if (path) this.moves.launch(s, { ...spot, path });
+    else this.moves.hover(s, { p: s.pos.clone(), n: up.clone(), dir: s.dir.clone(), curl: 0 });
+    s.cruise = r.r(0.8, 1.4);
     return s;
   }
 
   lay(from) {
+    if (this.departures.includes(from)) this.departures.splice(this.departures.indexOf(from), 1);
     const { r } = this;
     const luck = from?.luck ?? r();
     const [least, most] = sizes(this.variety.sp, 'female');
@@ -402,7 +412,7 @@ export class Herd {
   }
 
   inWay(p, me, gap, from) {
-    for (const list of [this.all, this.dead, this.arrivals])
+    for (const list of [this.all, this.dead, this.arrivals, this.departures])
       for (const s of list) {
         if (s === me) continue;
         const reach = gap * (s.size + me.size);
@@ -450,7 +460,19 @@ export class Herd {
 
   // In place at once, at `spot` or where it stands; one that is not `grown` goes on growing later.
   settle(s, spot = null, grown = true) {
-    if (grown) s.size = s.fullSize;
+    if (grown && s.size !== s.fullSize) {
+      s.size = s.fullSize;
+      if (!spot && !s.leaf && s.mode === 'graze') {
+        const at = this.moves.stand(s.foot, s.dir, s.size, true);
+        if (at && this.free(at.p, s, GAP)) {
+          s.pos.copy(at.p);
+          s.foot.copy(at.foot);
+          s.dir.copy(at.dir);
+          s.n.copy(at.n);
+          Object.assign(s, { over: at, lift: at.lift, flex: at.curl });
+        } else s.loose = max(s.loose, 0.2);
+      }
+    }
     if (spot) this.moves.place(s, spot);
     s.pale = this.sluggish ? 1 : 0;
   }
@@ -458,7 +480,8 @@ export class Herd {
   move(dt, food, pour = null) {
     const ease = (rate) => min(1, dt * rate);
     for (const s of this.all) {
-      s.size += (s.fullSize - s.size) * ease(0.7);
+      const grow = 0.025 * max(0.05, s.size) * dt;
+      s.size += clamp((s.fullSize - s.size) * ease(0.7), -grow, grow);
       if (abs(s.fullSize - s.size) < 1e-4) s.size = s.fullSize;
       s.pale += ((this.sluggish ? 1 : 0) - s.pale) * ease(0.8);
     }
@@ -467,6 +490,17 @@ export class Herd {
     for (let i = 0; i < steps; i++) this.moves.step(dt / steps, food, pour);
     if (this.arrivals.length) this.finishArrivals(dt);
     this.shells.move(dt);
+  }
+
+  fade(dt) {
+    const change = 2 * dt;
+    let moving = this.departures.length > 0;
+    this.departures = this.departures.filter((s) => (s.opacity -= change) > 0);
+    for (const s of this.all) if (s.opacity < 1) {
+      s.opacity = min(1, s.opacity + change);
+      moving = true;
+    }
+    return moving;
   }
 
   finishArrivals(dt) {
@@ -493,7 +527,7 @@ export class Herd {
     const used = { female: 0, male: 0, eggs: 0 };
     const m = new THREE.Matrix4();
     const at = new V3();
-    for (const s of [...this.all, ...this.dead, ...this.arrivals]) {
+    for (const s of [...this.all, ...this.dead, ...this.arrivals, ...this.departures]) {
       const kind = s.stage === 'female' ? 'female' : 'male';
       const cast = this.casts[kind];
       const i = used[kind]++;
@@ -511,7 +545,7 @@ export class Herd {
       const saddle = s.stage === 'female' && !s.lies && !eggs && (s.ripe || s.berried);
       cast.aLook.setXYZW(i, this.layers[kind], saddle ? 1 : 0, s.young, s.seed);
       cast.aFade.setXYZ(i, s.pale * (s.lies ? 1 : 0.62), s.opacity, s.eats ?? 0);
-      if (eggs) {
+      if (eggs && s.opacity > 0.5) {
         const j = used.eggs++;
         cast.eggs.setMatrixAt(j, m);
         cast.eggAnim.setXYZW(j, s.ph, s.walk, s.swim, curl);
