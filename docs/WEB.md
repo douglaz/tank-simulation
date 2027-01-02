@@ -222,7 +222,8 @@ all four panes, and the underside of the water's surface where a film lies there
 meet. They keep off the filter pipes. Of leaves they use the broad ones of rosettes: they climb the stalk
 from the bed or land on the blade, stand on its upper or lower side while it sways, walk round its edge, and back down
 or swim off. Leaves that lie against wood or reach a pane stay empty, and so do those too small for the shrimp. A leaf
-sways as far as the smallest are long, so beside wood or a stone they keep to where it never touches. The legs keep time with the ground
+sways as far as the smallest are long, so beside wood or a stone they keep to where it does not touch
+in the flow of that moment. The legs keep time with the ground
 they cover. Few of the young climb the glass.
 
 Moss is their cover. They sit low in it, most of all where it is thick and where fronds stand before them, at the back of
@@ -316,7 +317,7 @@ stand on have no place, shrimp reach under half of what grows there, and a tilte
 shrimp at a tenth of a body length a second at most, half its slowest walk.
 
 When days pass or the side of a comparison changes, shrimp set out from where they are. Back on a side that was shown
-before are the shrimp that were drawn there, with the eggs that they carried. A tank that opens or
+before are the shrimp that were drawn there, with the eggs that they carried, unless the device asks for less motion. A tank that opens or
 loads starts with everyone where its food would have them, and so does the other side when the device asks for less motion.
 
 ### Up close
