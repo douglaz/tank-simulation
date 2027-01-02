@@ -19,6 +19,8 @@ const STAGES = {
   subAdult: { young: 0.35 },
   juvenile: { young: 0.85 },
 };
+// What a shrimp is on one side of a comparison, and may not be on the other.
+const OWN = ['stage', 'young', 'share', 'berried', 'ripe'];
 const UNSEEN = [0.6557, 0.918]; // a dead one that nobody saw alive, as shares of a grown female
 // Growth that is no reason to draw another animal: who is this much longer than its brood stays as it is.
 const SAME = 1.05;
@@ -160,6 +162,7 @@ export class Herd {
     this.all = [];
     this.dead = [];
     this.graves = [];
+    this.unseen = null;
     this.shells.clear();
     this.pasture?.rest();
   }
@@ -177,11 +180,32 @@ export class Herd {
     };
   }
 
+  // The other side of a comparison comes into sight. Who was drawn there before is back as it was, where it is now or where
+  // it stood, and those of this side are kept as they are. Who is only of this side is to `spare` for those that are new on
+  // the other. False when that side was not seen yet.
+  turn() {
+    const back = this.unseen;
+    this.unseen = { bought: this.bought, all: this.all.map((s) => [s, OWN.map((key) => s[key])]) };
+    if (!back) return false;
+    const mine = back.all.map(([s]) => s);
+    for (const [s, own] of back.all) this.grow(Object.assign(s, Object.fromEntries(OWN.map((key, i) => [key, own[i]]))));
+    this.bought = back.bought;
+    for (const s of mine.filter((s) => !this.all.includes(s))) {
+      if (!this.free(s.pos, s, GAP * 0.9)) this.settle(s, this.findSpot(s));
+      this.all.push(s);
+    }
+    this.spare = this.all.filter((s) => !mine.includes(s));
+    this.all = this.all.filter((s) => mine.includes(s));
+    return true;
+  }
+
   // Draw the counts in `scene`. With `still`, everyone new is simply in place; with `landed`, swimmers too. The shrimp of
-  // `another` tank take the places of these, at their own lengths.
+  // `another` tank that was not drawn yet take the places of these, at their own lengths.
   // `speed` is how fast time runs where shrimp are seen to shed their shells, and `hours` the age of the tank.
   sync(scene, still, landed = still, another = false, speed = 0, hours = 0) {
     const { adults, females, sub_adults, juveniles, berried } = scene.shrimp;
+    this.spare = [];
+    const first = another && !this.turn();
     this.pasture.sow(scene.food, this.blades.area > 0 || this.planting.moss.edge > 0, scene.patches);
     const rooms = [{ female: females, male: adults - females }, { subAdult: sub_adults }, { juvenile: juveniles }];
     const wanted = Object.assign({}, ...rooms);
@@ -189,19 +213,18 @@ export class Herd {
     for (const s of this.all) kept[s.stage].push(s);
     // The longest grow up first.
     for (const stage in kept) kept[stage].sort((a, b) => b.share - a.share);
-    // The oldest eggs hatch first, and the next ones ripen then. The other side of a comparison leaves them to those who
-    // carried them here.
-    const carry = kept.female.filter((s) => s.berried).sort((a, b) => (another ? b.berried - a.berried : a.berried - b.berried));
-    for (const s of carry.slice(0, max(0, carry.length - berried))) Object.assign(s, { berried: 0, ripe: true, had: another && s.berried });
+    // The oldest eggs hatch first, and the next ones ripen then.
+    const carry = kept.female.filter((s) => s.berried).sort((a, b) => a.berried - b.berried);
+    for (const s of carry.slice(0, max(0, carry.length - berried))) Object.assign(s, { berried: 0, ripe: true });
     // Of the grown that are new only so many were bought. The others matured, and the young behind them took their place.
-    const more = another ? 0 : max(0, scene.bought - this.bought);
+    const more = first ? 0 : max(0, scene.bought - this.bought);
     Object.assign(this, { bought: scene.bought, pour: more });
     const promote = (from, to) => {
       const [s] = kept[from].splice(0, 1);
       this.become(s, to);
       kept[to].push(s);
     };
-    for (let up = another ? 0 : adults - kept.female.length - kept.male.length - more; up > 0 && kept.subAdult.length; up--) {
+    for (let up = first ? 0 : adults - kept.female.length - kept.male.length - more; up > 0 && kept.subAdult.length; up--) {
       promote('subAdult', kept.female.length < females ? 'female' : 'male');
       if (kept.subAdult.length < sub_adults && kept.juvenile.length) promote('juvenile', 'subAdult');
     }
@@ -221,7 +244,7 @@ export class Herd {
         kept[to].push(s);
       }
     this.all = rooms.flatMap((room, i) =>
-      this.raise(Object.keys(room).flatMap((stage) => kept[stage]), scene.lengths[i], room, still, another),
+      this.raise(Object.keys(room).flatMap((stage) => kept[stage]), scene.lengths[i], room, still, first),
     );
     this.graves = this.graves.slice(-6);
     this.sluggish = scene.sluggish;
@@ -236,13 +259,11 @@ export class Herd {
       s.mode === 'dart' || (s.mode === 'swim' ? this.moves.jilted(s) : s.mode !== 'molt' && !s.found !== !this.moves.appeal(s, s));
     if (still) for (const s of this.all) this.settle(s, !landed || s.afloat ? null : lost(s) ? this.findSpot(s) : s.goal, landed || another);
     if (still) this.regrown();
-    // Whoever sheds lays. Where no shell tells who did, one with a saddle does. Back from the other side of a comparison
-    // those who had eggs here have them again.
+    // Whoever sheds lays. Where no shell tells who did, one with a saddle does.
     const free = this.all.filter((s) => s.stage === 'female' && !s.berried).sort((a, b) => b.ripe - a.ripe);
     const laying = max(0, berried - females + free.length);
     const shed = this.shells.sync(scene.shells, still, landed || another, speed, hours, laying);
-    const had = free.filter((s) => another && s.had).sort((a, b) => a.had - b.had);
-    for (const s of [...new Set([...had, ...shed, ...free])].slice(0, laying)) Object.assign(s, { berried: ++this.clutches, ripe: false, had: 0 });
+    for (const s of [...new Set([...shed, ...free])].slice(0, laying)) Object.assign(s, { berried: ++this.clutches, ripe: false });
   }
 
   // Give each length to an animal. `wanted` says how many of each stage there are to be.
@@ -250,12 +271,12 @@ export class Herd {
   // The young grow with their broods, so the longest that has not outgrown a length gets it. Adults that lay in lean days
   // weigh less than before and stay as long as they were. So they are paired in order of length, and of those that one too
   // many leaves or joins, the one that fits least does.
-  raise(animals, lengths, wanted, still, another) {
+  raise(animals, lengths, wanted, still, first) {
     const [room, missing] = [{ ...wanted }, { ...wanted }];
     for (const s of animals) missing[s.stage]--;
     animals.sort((a, b) => b.share - a.share);
     const raised = lengths.map((share, i) => {
-      let s = animals.find((s) => another || s.share <= share * SAME);
+      let s = animals.find((s) => first || s.share <= share * SAME);
       if ('female' in wanted) {
         const able = animals.filter((s) => room[s.stage]);
         const spare = able.length - (lengths.length - i);
@@ -267,13 +288,17 @@ export class Herd {
       }
       if (s) {
         animals.splice(animals.indexOf(s), 1);
-        s.share = another ? share : max(s.share, share);
+        s.share = first ? share : max(s.share, share);
         this.grow(s);
       } else {
         // Both sexes get the same mix of lengths.
         const [stage] = Object.keys(wanted).sort((a, b) => missing[b] / wanted[b] - missing[a] / wanted[a]);
         missing[stage]--;
-        s = this.arrive(stage, still, share);
+        [s] = this.spare.splice(max(0, this.spare.findIndex((s) => s.stage === stage)), 1);
+        if (s) {
+          this.become(Object.assign(s, { share }), stage);
+          this.all.push(s);
+        } else s = this.arrive(stage, still, share);
       }
       room[s.stage]--;
       return s;
