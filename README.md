@@ -74,7 +74,7 @@ Run reproducible seed and parameter studies with the
 - [Plant survival, growth and turnover (M16)](docs/REALISM_M16.md)
 - [Caridina species, water suitability and active-soil acidity (M18)](docs/REALISM_M18.md)
 - [The breath of a planted soil (M49)](docs/REALISM_M49.md)
-- [Litter that rots slowly (M50)](docs/REALISM_M50.md)
+- [Litter that rots slowly, and hatchlings lost in a crowd (M50)](docs/REALISM_M50.md)
 - [Empirical data and measured comparison errors](docs/EMPIRICAL_DATA.md)
 - [Validation scenarios, calibration reports and extended checks](docs/validation_scenarios.md)
 

@@ -184,7 +184,7 @@ Schema 34 adds `organic_matter` to each of `substrate_layers`, what the microbes
 gets what its kind and depth of soil has left at its age. Any in sand, gravel or rock is refused.
 Schema 35 adds `detritus.origins`, the parts of `fine_detritus` that are [crumbs of given food, bodies and feces](REALISM_M50.md), in mg of N, C and P, and
 `feces_worth`, 0 to 1. The rest is litter, and in an older save all of it is. `animal.fed` gets `worth`, what a gram of the found food was worth, and `most`, the food of
-a day that a grown shrimp can hold at most.
+a day that a grown shrimp can hold at most. `shrimp_params` gets `hatchling_loss_cm2_per_day`, the surface that a shrimp of 120 mg [clears of hatchlings](REALISM_M50.md#hatchlings-lost-in-a-crowd) in a night, 8 in an older save.
 A save may hold `shrimp_params.juvenile_days_at_c`, [the days of juveniles at three temperatures](REALISM_M53.md), and then `animal.juvenile_pace`, how much faster than in the first of them they grow by the water of the last midnight. One without them is as valid, and its young grow as before.
 Since [M39](REALISM_M39.md) `animal.spawn_progress_accum` counts the females that wait for their molt, up to half of the adults, and up to 1 in a tank with fewer than two. A build from before then refuses more than 1.
 A saved tank keeps its water and goes on in [the air of a room](REALISM_M28.md#saves).

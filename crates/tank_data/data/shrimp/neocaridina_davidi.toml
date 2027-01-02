@@ -73,6 +73,7 @@ condition_hourly_stress_penalty_weight = 0.5
 # Reproduction suppression parameters
 density_repro_threshold_per_l = 10.0
 density_repro_half_suppression_per_l = 20.0
+hatchling_loss_cm2_per_day = 8.0
 tan_repro_threshold_mg_n_per_l = 1.0
 # Keep the legacy `excess / (threshold * 2.0)` decline span after suppression onset.
 tan_repro_full_suppression_mg_n_per_l = 3.0
@@ -166,6 +167,18 @@ Days from laying to hatching at 24, 28 and 32°C, of 19, 26 and 20 females that 
 had laid at 27°C. The range is that of the first. In between the logarithm of \
 the days goes straight. Below 24°C it goes on to 18°C and holds there, above \
 32°C it holds. Read in full."""
+
+[param_meta.hatchling_loss_cm2_per_day]
+unit = "cm² for a shrimp of 120 mg"
+source = "An estimate from one keeper's tank; docs/REALISM_M50.md"
+confidence = "placeholder"
+valid_range = [5.0, 10.0]
+notes = """\
+Hatchlings under 5 mm are lost where many grown shrimp walk. No study of \
+Neocaridina tells how many or why. Two facts of one planted tank of 40 liters, \
+counted by eye, set the number: young, medium and large at 2.5, 4.5 and 2.5 in \
+ten, and hundreds of shrimp, read as 200 or more. Of 6, 7, 8 and 10 cm² it is \
+the nearest to that mix among those that keep 200."""
 
 [param_meta.juvenile_days_at_c]
 unit = "°C, days"

@@ -486,6 +486,7 @@ fn breeder() -> TankState {
     s.shrimp_params.base_clutch_size = 20;
     // Adults are full grown as soon as they mature, so that their stores are only what a test puts there.
     s.shrimp_params.mature_mass_g = s.shrimp_params.adult_mass_g - 1e-15;
+    s.shrimp_params.hatchling_loss_cm2_per_day = 0.0;
     s.process_params.shrimp_base_mortality_per_day = 0.0;
     s.process_params.shrimp_stress_mortality_scale = 0.0;
     s.process_params.shrimp_condition_smoothing = 0.0;

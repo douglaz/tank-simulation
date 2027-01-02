@@ -464,6 +464,9 @@ pub struct ShrimpRuntimeParams {
     /// Density (shrimp per litre) at which the density factor reaches 50%
     /// of its unpenalised value (half-suppression point).
     pub density_repro_half_suppression_per_l: f64,
+    /// Surface that a grown shrimp of 120 mg clears of hatchlings in a night, in cm². One of another mass clears as much
+    /// more or less as the surface of its body has.
+    pub hatchling_loss_cm2_per_day: f64,
     /// TAN concentration (mg N/L) above which reproduction is suppressed.
     pub tan_repro_threshold_mg_n_per_l: f64,
     /// TAN concentration (mg N/L) at which the reproduction TAN curve reaches
@@ -1174,6 +1177,7 @@ impl Default for ShrimpRuntimeParams {
             ),
             density_repro_threshold_per_l: default_density_repro_threshold_per_l(),
             density_repro_half_suppression_per_l: default_density_repro_half_suppression_per_l(),
+            hatchling_loss_cm2_per_day: 8.0,
             tan_repro_threshold_mg_n_per_l: default_tan_repro_threshold_mg_n_per_l(),
             tan_repro_full_suppression_mg_n_per_l: default_tan_repro_full_suppression_mg_n_per_l(),
             no2_repro_threshold_mg_n_per_l: default_no2_repro_threshold_mg_n_per_l(),

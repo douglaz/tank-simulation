@@ -955,6 +955,8 @@ fn a_clutch_of_schema_27_has_what_it_would_have_hatched() {
             .unwrap()
             .remove(later);
     }
+    let params = old["state"]["shrimp_params"].as_object_mut().unwrap();
+    params.remove("hatchling_loss_cm2_per_day").unwrap();
     let loaded = SaveFile::from_json(&old.to_string()).unwrap();
     assert_eq!(loaded.state.animal.egg_cohorts[0].eggs, eggs);
     for damage in [26.into(), 0.into(), (-1).into(), serde_json::Value::Null] {

@@ -1,4 +1,6 @@
 # Shared starting profiles. The catalog holds each species' names and length, and its body mass follows from the length.
+# For hatchling_loss_cm2_per_day all take that of Neocaridina. A line with another number in a profile gives its species
+# their own.
 [bee]
 ph_min = 5.5
 ph_max = 6.8

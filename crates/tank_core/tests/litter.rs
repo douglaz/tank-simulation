@@ -183,6 +183,7 @@ fn a_tank_saved_before_litter_was_told_apart_goes_on() -> Result<(), SimError> {
     let crumbs: OrganicMass =
         serde_json::from_value(stored["state"]["detritus"]["fine_detritus"].clone()).unwrap();
     assert_eq!(state.detritus.fine_detritus, crumbs);
+    assert_eq!(state.shrimp_params.hatchling_loss_cm2_per_day, 8.0);
     let shrimp = state.animal.total_count();
     let before = state.concentrations();
 

@@ -677,7 +677,9 @@ fn migrate_schema_27_to_28(value: &mut Value) {
     spread_molts(&mut state["animal"]);
     // Files that lack any of these are refused once they are read. The rest of the animals has yet to get later fields.
     let adult = StageCohort::deserialize(&state["animal"]["adult"]);
-    let params = ShrimpRuntimeParams::deserialize(&state["shrimp_params"]);
+    let mut params = state["shrimp_params"].clone();
+    lose_hatchlings(&mut params);
+    let params = ShrimpRuntimeParams::deserialize(&params);
     if let (Ok(adult), Ok(params)) = (adult, params) {
         let animal = AnimalState {
             adult,
@@ -775,6 +777,7 @@ fn migrate_schema_34_to_35(value: &mut Value) {
         state["process_params"][field] = defaults[field].clone();
     }
     // Files that lack any of these are refused once they are read.
+    lose_hatchlings(&mut state["shrimp_params"]);
     if let Some(detritus) = state.get_mut("detritus").and_then(Value::as_object_mut) {
         let nothing = serde_json::json!(crate::CrumbOrigins::default());
         detritus.insert("origins".into(), nothing);
@@ -784,6 +787,14 @@ fn migrate_schema_34_to_35(value: &mut Value) {
         fed.insert("most".into(), 0.0.into());
     }
     value["schema_version"] = Value::from(35);
+}
+
+/// Until schema 35 no hatchling was lost in a crowd.
+fn lose_hatchlings(shrimp_params: &mut Value) {
+    if let Some(params) = shrimp_params.as_object_mut() {
+        let cleared_cm2 = ShrimpRuntimeParams::default().hatchling_loss_cm2_per_day;
+        params.insert("hatchling_loss_cm2_per_day".into(), cleared_cm2.into());
+    }
 }
 
 /// Until schema 29 all of a stage shed at once. Nobody knew when each had shed last, so they are taken to stand anywhere

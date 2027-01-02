@@ -1236,6 +1236,7 @@ fn a_hatch_needs_room_for_the_whole_clutch() {
         .process_params
         .shrimp_periphyton_grazing_g_per_shrimp_per_day = 0.0;
     state.shrimp_params.failed_molt_mortality_scale = 0.0;
+    state.shrimp_params.hatchling_loss_cm2_per_day = 0.0;
     state.shrimp_params.base_clutch_size = 2;
     state.shrimp_params.hatch_success_base = 1.0;
     state.shrimp_params.egg_drop_max_probability = 0.0;

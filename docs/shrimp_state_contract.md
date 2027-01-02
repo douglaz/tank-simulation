@@ -32,6 +32,7 @@ demand and the N/C/P ledger. Neocaridina uses 0.0002 g for a hatchling, 0.024 g
 for a new sub-adult, 0.05 g for one that has just matured and 0.12 g for a full-grown adult. All weigh that and what they have grown since,
 [up to the full body](REALISM_M29.md#growth-after-maturity). What an adult has beyond it eats and breathes nothing.
 The base chance to die is that of a full-grown shrimp of the species. It rises [for all that weigh less](REALISM_M32.md#the-cardinals), up to that of a hatchling, which goes by its mass to the power −0.43 whatever the species, and with [age after maturity](REALISM_M29.md#old-age).
+Shrimp under 5 mm are also [lost in a crowd of grown ones](REALISM_M50.md#hatchlings-lost-in-a-crowd), by `hatchling_loss_cm2_per_day` and the surface that has no leaves.
 Crowding is the wet mass of the colony over that of one adult Neocaridina.
 
 ## Molting and reproduction

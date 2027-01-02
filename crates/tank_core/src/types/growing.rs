@@ -32,6 +32,10 @@ const WEIGHT_KEEPING: f64 = 0.3;
 const SEARCH_POWER: f64 = 0.85;
 /// Share of its body that a shrimp can burn before it dies of hunger. A choice, range 0.4 to 0.6.
 const BODY_TO_BURN: f64 = 0.5;
+/// Body of 5 mm, where a grown cherry shrimp has 24 mm and 120 mg. Smaller ones are lost in a crowd of grown shrimp, of
+/// whatever species. A choice.
+const LOST_IN_A_CROWD_BELOW_G: f64 =
+    ADULT_SHRIMP_BIOMASS_G * (5.0 * 5.0 * 5.0) / (24.0 * 24.0 * 24.0);
 /// Share of the adults that are females.
 pub(crate) const FEMALES: f64 = 0.5;
 /// Days of a stage that feed no growth. Its first meal comes a day after it begins, and what is eaten on
@@ -221,7 +225,7 @@ pub struct Diet {
 /// What adds to the daily chance to die.
 #[derive(Debug, Clone, Copy, Default)]
 pub(crate) struct Frailty {
-    /// The small die more often.
+    /// The small die more often, and the smallest are lost in a crowd.
     pub small: f64,
     /// The part of the body that it can burn that goes for upkeep that the food does not cover.
     pub hungry: f64,
@@ -774,8 +778,13 @@ impl AnimalState {
     }
 
     /// Chances of each brood, by stage, to die within a day beside those that every shrimp of its stage has.
-    /// `base` is that of an adult at its best.
-    pub(crate) fn frailty(&self, params: &ShrimpRuntimeParams, base: f64) -> [Vec<Frailty>; 3] {
+    /// `base` is that of an adult at its best, and `crowd` that of a hatchling to be lost among the grown.
+    pub(crate) fn frailty(
+        &self,
+        params: &ShrimpRuntimeParams,
+        base: f64,
+        crowd: f64,
+    ) -> [Vec<Frailty>; 3] {
         let food_g = params.adult_food_g();
         let adult_size = params.adult_mass_g.powf(GROWTH_POWER);
         let power = params.death_power() / GROWTH_POWER;
@@ -788,8 +797,13 @@ impl AnimalState {
                 _ => 0.0,
             };
             let lacking = one.full.upkeep * WEIGHT_KEEPING - one.eaten;
+            let crowd = if one.mass_g < LOST_IN_A_CROWD_BELOW_G {
+                crowd
+            } else {
+                0.0
+            };
             frailty[one.stage].push(Frailty {
-                small: base * ((adult_size / one.full.size).powf(power) - 1.0).max(0.0),
+                small: base * ((adult_size / one.full.size).powf(power) - 1.0).max(0.0) + crowd,
                 hungry: if lacking > 0.0 {
                     lacking * food_g / (one.mass_g * BODY_TO_BURN)
                 } else {
@@ -1233,7 +1247,7 @@ mod tests {
         let params = ShrimpRuntimeParams::default();
         let mut animal = AnimalState::with_adults(1, &params);
         animal.juvenile.count = 1;
-        let [adult, _, hatchling] = animal.frailty(&params, 0.002);
+        let [adult, _, hatchling] = animal.frailty(&params, 0.002, 0.0);
         // Of 100 hatchlings 97 see the next day.
         assert!((0.028..0.031).contains(&hatchling[0].small));
         assert_eq!([adult[0].small, hatchling[0].hungry], [0.0; 2]);
@@ -1247,7 +1261,7 @@ mod tests {
         };
         let mut animal = AnimalState::with_adults(1, &small);
         animal.juvenile.count = 1;
-        let [adult, _, of_small] = animal.frailty(&small, 0.002);
+        let [adult, _, of_small] = animal.frailty(&small, 0.002, 0.0);
         assert_eq!(adult[0].small, 0.0);
         assert!((of_small[0].small - hatchling[0].small).abs() < 1e-9);
         // That holds for one whose grown ones die less often too.
@@ -1255,7 +1269,7 @@ mod tests {
             base_mortality_factor: 0.4,
             ..small.clone()
         };
-        let [adult, _, young] = animal.frailty(&steady, 0.4 * 0.002);
+        let [adult, _, young] = animal.frailty(&steady, 0.4 * 0.002, 0.0);
         assert_eq!(adult[0].small, 0.0);
         assert!((0.4 * 0.002 + young[0].small - 0.002 - of_small[0].small).abs() < 1e-9);
         // Also where next to none die.
@@ -1264,13 +1278,13 @@ mod tests {
             ..small.clone()
         };
         let base = hardly.mortality_factor() * 0.002;
-        let young = animal.frailty(&hardly, base)[2][0].small;
+        let young = animal.frailty(&hardly, base, 0.0)[2][0].small;
         assert!((base + young - 0.002 - of_small[0].small).abs() < 1e-9);
         let deathless = ShrimpRuntimeParams {
             base_mortality_factor: 0.0,
             ..small
         };
-        assert_eq!(animal.frailty(&deathless, 0.0)[2][0].small, 0.0);
+        assert_eq!(animal.frailty(&deathless, 0.0, 0.0)[2][0].small, 0.0);
     }
 
     #[test]

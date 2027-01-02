@@ -565,6 +565,7 @@ shrimp_preset! {
         condition_hourly_stress_penalty_weight: f64,
         density_repro_threshold_per_l: f64,
         density_repro_half_suppression_per_l: f64,
+        hatchling_loss_cm2_per_day: f64,
         tan_repro_threshold_mg_n_per_l: f64,
         tan_repro_full_suppression_mg_n_per_l: f64,
         no2_repro_threshold_mg_n_per_l: f64,

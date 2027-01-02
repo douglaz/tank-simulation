@@ -2,9 +2,11 @@ use super::consumer::{hourly_share, route_food, FoodPartition, FoodRouting, Scar
 use crate::systems::chemistry::{compute_nh3_mg_n_per_l, resolve_carbonate_state};
 use crate::types::glass::{algae_surfaces, store_algae};
 use crate::types::growing::{AgeGroup, Fed, Frailty, Molting, Span, FEMALES, MAX_STAGE_DAYS};
+use crate::types::habitat::hard_areas_cm2;
 use crate::types::{
-    algae_detrital_mass_g, carriers_among, AnimalState, EggCohort, EventCause, EventKind,
-    EventSeverity, HabitatKind, OrganicMass, ShrimpRuntimeParams, StageCohort, TankState,
+    algae_detrital_mass_g, carriers_among, find_habitat, AnimalState, EggCohort, EventCause,
+    EventKind, EventSeverity, HabitatKind, OrganicMass, ShrimpRuntimeParams, StageCohort,
+    TankState, ADULT_SHRIMP_BIOMASS_G,
 };
 /// Crumbs worth less than this are eaten as if they were worth this, which keeps the division finite.
 const LEAST_WORTH: f64 = 1e-9;
@@ -1586,11 +1588,29 @@ fn take_adult_store(
     eggs_gone + rest_gone
 }
 
+/// The chance of a hatchling to be lost in a night where many grown ones walk.
+///
+/// The colony counts as grown shrimp of its mass, and what each clears grows with the surface of its body. Hatchlings and
+/// grown are spread evenly over all that they can walk on, and only those on leaves and moss are safe. These are choices.
+fn lost_in_a_crowd(state: &TankState) -> f64 {
+    let wet = state.water_depth_above_substrate_cm() / state.geometry.fill_height_cm;
+    let [front, back, left, right, hardscape] = hard_areas_cm2(&state.habitat_registry);
+    let open_cm2 =
+        state.geometry.footprint_area_cm2() + wet * (front + back + left + right) + hardscape;
+    let leaves_cm2 = find_habitat(&state.habitat_registry, HabitatKind::PlantSurfaces)
+        .map_or(0.0, |leaves| leaves.colonizable_area_cm2);
+    let params = &state.shrimp_params;
+    let grown = state.animal.wet_biomass_g(params) / params.adult_mass_g;
+    let cleared_cm2 = params.hatchling_loss_cm2_per_day
+        * (params.adult_mass_g / ADULT_SHRIMP_BIOMASS_G).powf(2.0 / 3.0);
+    cleared_cm2 * grown * open_cm2 / (open_cm2 + leaves_cm2).powi(2)
+}
+
 fn mortality(state: &mut TankState) {
     plan_diet(state);
     let params = &state.shrimp_params;
     let base = state.process_params.shrimp_base_mortality_per_day * params.mortality_factor();
-    let frailty = state.animal.frailty(params, base);
+    let frailty = state.animal.frailty(params, base, lost_in_a_crowd(state));
     let probabilities = compute_mortality_probabilities(state);
     let ([adult, sub_adult, juvenile], starved) = apply_mortality(state, probabilities, frailty, 0);
     if adult + sub_adult + juvenile > 0 {
@@ -2558,6 +2578,7 @@ mod tests {
         state.animal.adult.reserve = crate::types::OrganicMass::shrimp(1.0, &state.shrimp_params);
         state.animal.set_population_condition_index(1.0);
         state.process_params.shrimp_base_mortality_per_day = 0.0;
+        state.shrimp_params.hatchling_loss_cm2_per_day = 0.0;
 
         super::molt_cycle(&mut state);
         let surviving_adults = state.animal.adult.count;

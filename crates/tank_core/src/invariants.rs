@@ -1022,6 +1022,10 @@ pub fn validate_shrimp_runtime_params(params: &ShrimpRuntimeParams) -> Result<()
         params.density_repro_half_suppression_per_l,
     )?;
     check_non_negative(
+        "shrimp_params.hatchling_loss_cm2_per_day",
+        params.hatchling_loss_cm2_per_day,
+    )?;
+    check_non_negative(
         "shrimp_params.tan_repro_threshold_mg_n_per_l",
         params.tan_repro_threshold_mg_n_per_l,
     )?;
